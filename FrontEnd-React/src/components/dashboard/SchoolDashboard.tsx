@@ -170,7 +170,7 @@ export function SchoolDashboard() {
             <MetricCard
               icon={<Inbox className="size-[18px]" />}
               iconClass="bg-warning-soft text-warning"
-              label="Leave Requests"
+              label="Student Leave"
               value={String(p.leaves.asked)}
               trend={changeOf(percentChange(p.leaves.asked, p.leaves.askedBefore), false, true)}
               versus={`vs ${versus}`}

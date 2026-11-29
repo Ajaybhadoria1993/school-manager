@@ -69,7 +69,7 @@ describe("the menu in each look", () => {
 
   it("a deep look: the icon of a folding row (Timetable, Attendance...) is plain like the others, without a chip behind it", () => {
     openMenu("onboarding");
-    for (const name of ["Timetable", "Attendance", "Manage school"]) {
+    for (const name of ["Timetable", "Attendance", "Fees", "Transport"]) {
       for (const row of screen.getAllByRole("button", { name: new RegExp("^" + name) })) {
         const chip = row.querySelector("span")!;
         expect(chip.className, name).not.toContain("bg-surface-muted");

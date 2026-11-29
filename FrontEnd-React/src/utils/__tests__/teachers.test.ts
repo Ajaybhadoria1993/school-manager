@@ -25,6 +25,8 @@ const filled = (over: Partial<TeacherFormValues> = {}): TeacherFormValues => ({
   name: "Meena Singh",
   gender: "Female",
   mobile: "9876543210",
+  // A teacher added without a login (the box unticked).
+  giveLogin: false,
   ...over,
 });
 
@@ -40,7 +42,12 @@ describe("what is wrong with a teacher form", () => {
       name: "Enter the teacher's name",
       gender: "Choose the gender",
       mobile: "Enter a 10-digit mobile number starting with 6, 7, 8 or 9",
+      email: "Enter the email: the login invitation is sent to it",
     });
+  });
+
+  it("starts with Give login access ticked (2026-11-29)", () => {
+    expect(emptyTeacherForm().giveLogin).toBe(true);
   });
 
   it("needs the email when Give login access is ticked (the invitation goes to it), even when the school does not ask the email", () => {
@@ -53,7 +60,7 @@ describe("what is wrong with a teacher form", () => {
   });
 
   it("leaves the gender out when asked to (a teacher who is changed, not added), but still needs the mobile of one with a login", () => {
-    expect(Object.keys(teacherProblems(emptyTeacherForm(), { login: true, requireGender: false })).sort()).toEqual(["mobile", "name"]);
+    expect(Object.keys(teacherProblems({ ...emptyTeacherForm(), giveLogin: false }, { login: true, requireGender: false })).sort()).toEqual(["mobile", "name"]);
   });
 
   it("asks only for the name of a teacher who is changed and has no login", () => {
@@ -92,7 +99,7 @@ describe("what is wrong with a teacher form", () => {
 
   it("says which step a wrong box is on", () => {
     const problems = teacherProblems(emptyTeacherForm(), { login: true });
-    expect(problemKeysOf(problems, "personal")).toEqual(["name", "gender", "mobile"]);
+    expect(problemKeysOf(problems, "personal")).toEqual(["name", "gender", "mobile", "email"]);
     expect(problemKeysOf(problems, "job")).toEqual([]);
     expect(problemKeysOf(teacherProblems(filled({ giveLogin: true }), { login: true }), "personal")).toEqual(["email"]);
   });
@@ -150,6 +157,12 @@ describe("a teacher opened for changing", () => {
     });
     expect(form).toMatchObject({ name: "Meena Singh", mobile: "9876543210", gender: "Female", dateOfBirth: "1988-07-14", addressLine1: "12, MG Road", city: "Bhopal", pincode: "462001", experienceYears: "9", maxPeriodsPerDay: "6", offDays: [6], subjectIds: ["maths"] });
     expect(Object.values(form).every((v) => v !== undefined && v !== null)).toBe(true);
+  });
+
+  it("never asks for login access: an older teacher with no email can still be saved (the change form checks a teacher who has a login)", () => {
+    const form = formFromTeacher({ ...MEENA, gender: "Female", email: null });
+    expect(form.giveLogin).toBe(false);
+    expect(teacherProblems(form, { login: true, requireGender: false }).email).toBeUndefined();
   });
 });
 

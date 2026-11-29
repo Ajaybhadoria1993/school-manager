@@ -40,16 +40,21 @@ type User = ReturnType<typeof userEvent.setup>;
 const next = (user: User) => user.click(screen.getByRole("button", { name: "Next step" }));
 const current = () => document.querySelector('[aria-current="step"]')?.textContent ?? "";
 
+/** Unticks Give login access (ticked as the page opens): these tests are about the school's own rules, not the login. */
+const untick = (user: User) => user.click(screen.getByRole("checkbox", { name: "Give login access" }));
+
 async function fillPersonal(user: User) {
   await user.type(screen.getByLabelText(/^Name/), "Meena Singh");
   await user.click(screen.getByRole("radio", { name: "Female" }));
   await user.type(screen.getByLabelText(/^Mobile number/), "9876543210");
+  await untick(user);
 }
 
 describe("Add teacher: what the school asks", () => {
   it("has no box for a detail the school does not ask, and no Address card when it asks none of the address", async () => {
-    openPage({ dateOfBirth: "hidden", email: "hidden", address: "hidden", city: "hidden", state: "hidden", pincode: "hidden" });
+    const { user } = openPage({ dateOfBirth: "hidden", email: "hidden", address: "hidden", city: "hidden", state: "hidden", pincode: "hidden" });
     await screen.findByLabelText(/^Name/);
+    await untick(user);
     await waitFor(() => expect(screen.queryByText(/^Date of birth/)).not.toBeInTheDocument());
     expect(screen.queryByText(/^Email/)).not.toBeInTheDocument();
     expect(screen.queryByText("Address")).not.toBeInTheDocument();

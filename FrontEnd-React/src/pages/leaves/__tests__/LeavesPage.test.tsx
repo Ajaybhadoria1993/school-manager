@@ -65,7 +65,7 @@ const writes = (calls: Call[]) => calls.filter((c) => c.method !== "GET");
 describe("the leave requests", () => {
   it("shows the waiting ones first: the child, the class, the days, the reason and who sent it", async () => {
     const { calls } = openPage();
-    expect(await screen.findByRole("heading", { name: "Leave requests", level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Student leave", level: 1 })).toBeInTheDocument();
     const card = await screen.findByRole("article", { name: "Asha Verma" });
     expect(card).toHaveTextContent("Class 5 - A");
     expect(card).toHaveTextContent("12 Nov to 13 Nov · 2 days");

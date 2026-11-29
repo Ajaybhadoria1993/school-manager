@@ -155,6 +155,10 @@ Multi-tenant School ERP, built step by step from the specs in [`docs/`](docs/) (
   templates), download it as a PDF; an experience letter for a person who has left. A teacher or staff member reads theirs under **My letters**. Backend module
   `letters`; permissions `letters.view` / `letters.manage`. Design, rules and API: [docs/letters.md](docs/letters.md).
 
+## Testing
+
+- What is waiting to be tested, the commands, and the line that starts a full run: [TESTING.md](TESTING.md).
+
 ## Next steps (planned, in order)
 
 5. Staff: principal / teacher / staff invited by email, with a front-desk **reception** role that can admit students (one line in

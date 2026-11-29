@@ -70,7 +70,8 @@ export const emptyTeacherForm = (): TeacherFormValues => ({
   maxPeriodsPerDay: "",
   maxPeriodsPerWeek: "",
   offDays: [],
-  giveLogin: false,
+  // Ticked as Add teacher opens (2026-11-29): most teachers are given a login; the school unticks it for one who is not.
+  giveLogin: true,
 });
 
 const STEP_OF: Record<TeacherFormKey, TeacherStepKey> = {
@@ -294,6 +295,8 @@ export const formFromTeacher = (t: Teacher): TeacherFormValues => ({
   maxPeriodsPerDay: t.maxPeriodsPerDay === null ? "" : String(t.maxPeriodsPerDay),
   maxPeriodsPerWeek: t.maxPeriodsPerWeek === null ? "" : String(t.maxPeriodsPerWeek),
   offDays: [...(t.offDays ?? [])],
+  // A teacher who is changed is not given a login here (their page does that), so no email is asked for it.
+  giveLogin: false,
 });
 
 // ---- The username and the password the form can suggest ----------------------------------------------------------------------------------

@@ -51,7 +51,7 @@ describe("the kinds of staff", () => {
       counsellor: "Counsellor",
       nurse: "Nurse",
       it_support: "IT / computer support",
-      transport: "Transport in-charge",
+      transport: "Transport manager",
       driver: "Driver",
       security: "Security guard",
       peon: "Peon / attendant",

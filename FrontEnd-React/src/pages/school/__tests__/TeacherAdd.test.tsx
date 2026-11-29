@@ -72,10 +72,15 @@ type User = ReturnType<typeof userEvent.setup>;
 const next = (user: User) => user.click(screen.getByRole("button", { name: "Next step" }));
 const current = () => document.querySelector('[aria-current="step"]')?.textContent ?? "";
 
+/** Unticks Give login access (it is ticked as the page opens). */
+const untick = (user: User) => user.click(screen.getByRole("checkbox", { name: "Give login access" }));
+
+/** The three boxes a teacher without a login needs, with Give login access unticked. */
 async function fillPersonal(user: User) {
   await user.type(screen.getByLabelText(/^Name/), "Meena Singh");
   await user.click(screen.getByRole("radio", { name: "Female" }));
   await user.type(screen.getByLabelText(/^Mobile number/), "9876543210");
+  await untick(user);
 }
 
 /** Personal info filled, and on to the last step (Teaching), where Add teacher is. */
@@ -168,6 +173,7 @@ describe("Add teacher: the steps", () => {
     expect(await screen.findByText("Enter the teacher's name")).toBeInTheDocument();
     expect(screen.getByText("Choose the gender")).toBeInTheDocument();
     expect(screen.getByText("Enter a 10-digit mobile number starting with 6, 7, 8 or 9")).toBeInTheDocument();
+    expect(screen.getByText("Enter the email: the login invitation is sent to it")).toBeInTheDocument();
     expect(current()).toContain("Personal info");
     expect(writes(calls)).toHaveLength(0);
   });
@@ -336,18 +342,18 @@ describe("Add teacher: the boxes", () => {
 });
 
 describe("Add teacher: login access (2026-11-26: the email and an invitation, no username or password)", () => {
-  it("has a Give login access box, not ticked, and nowhere a username or a password", async () => {
+  it("has a Give login access box, ticked as the page opens (2026-11-29), and nowhere a username or a password", async () => {
     const { user } = openPage();
     await screen.findByLabelText(/^Name/);
     const box = screen.getByRole("checkbox", { name: "Give login access" });
-    expect(box).not.toBeChecked();
+    expect(box).toBeChecked();
     expect(screen.queryByLabelText(/^Username/)).not.toBeInTheDocument();
     await toLastStep(user);
     expect(screen.queryByLabelText(/^Username/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/^Password/)).not.toBeInTheDocument();
   });
 
-  it("not ticked: the teacher is added without a login, the email may be empty, and nothing about logins is sent", async () => {
+  it("unticked: the teacher is added without a login, the email may be empty, and nothing about logins is sent", async () => {
     const { calls, user } = openPage();
     await screen.findByLabelText(/^Name/);
     await toLastStep(user);
@@ -361,9 +367,10 @@ describe("Add teacher: login access (2026-11-26: the email and an invitation, no
 
   it("ticked: the email is needed before Next, even when the school does not ask the email", async () => {
     const { calls, user } = openPage({ "GET /staff/teachers/settings": () => ({ fields: { email: "hidden" }, customFields: [], exportColumns: [], exportIsDefault: true }) });
-    await screen.findByLabelText(/^Name/);
-    expect(screen.queryByLabelText(/^Email/)).not.toBeInTheDocument();
+    // Ticked as the page opens, so the email box is there; unticked, the school's choice hides it.
+    expect(await screen.findByLabelText(/^Email/)).toBeInTheDocument();
     await fillPersonal(user);
+    await waitFor(() => expect(screen.queryByLabelText(/^Email/)).not.toBeInTheDocument());
     await user.click(screen.getByRole("checkbox", { name: "Give login access" }));
     // The email box comes with the tick, needed.
     const email = await screen.findByLabelText(/^Email/);
@@ -462,6 +469,7 @@ describe("Add teacher: after it is added", () => {
     expect(await screen.findByRole("link", { name: "View teacher" })).toHaveAttribute("href", "/school/teachers/new-teacher");
     await user.click(screen.getByRole("button", { name: "Add another teacher" }));
     expect(await screen.findByLabelText(/^Name/)).toHaveValue("");
+    expect(screen.getByRole("checkbox", { name: "Give login access" })).toBeChecked();
     expect(current()).toContain("Personal info");
     expect(router.state.location.pathname).toBe("/school/teachers/new");
   });

@@ -52,7 +52,8 @@ export const emptyStaffForm = (): StaffFormValues => ({
   alsoTeacher: false,
   subjectIds: [],
   email: "",
-  giveLogin: false,
+  // Ticked as Add staff opens (2026-11-29): most people are given a login; the school unticks it for one who is not.
+  giveLogin: true,
   mobile: "",
   gender: "",
   dateOfBirth: "",

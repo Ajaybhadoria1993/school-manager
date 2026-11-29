@@ -79,7 +79,10 @@ async function chooseRole(user: ReturnType<typeof userEvent.setup>, label: strin
   await user.click(await screen.findByRole("option", { name: label }));
 }
 
-/** The role and the name: all a person needs. */
+/** Unticks Give login access (it is ticked as the page opens), for a person added without a login. */
+const withoutLogin = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole("checkbox", { name: "Give login access" }));
+
+/** The role and the name: all a person without a login needs. */
 async function fillRequired(user: ReturnType<typeof userEvent.setup>) {
   await chooseRole(user, "Receptionist");
   await user.type(screen.getByLabelText(/^Name/), "Asha Rao");
@@ -95,6 +98,7 @@ describe("Add staff: a photo (optional)", () => {
     expect(writes(calls)).toHaveLength(0);
     await user.type(screen.getByLabelText(/^Name/), "Asha Rao");
     await chooseRole(user, "Receptionist");
+    await withoutLogin(user);
     await send(user);
     await screen.findByText("Asha Rao is added");
     await waitFor(() => expect(writes(calls).map((c) => c.path)).toEqual(["/staff/members", "/staff/members/new-staff/photo"]));
@@ -104,6 +108,7 @@ describe("Add staff: a photo (optional)", () => {
     const { calls, user } = openPage();
     await user.type(screen.getByLabelText(/^Name/), "Asha Rao");
     await chooseRole(user, "Receptionist");
+    await withoutLogin(user);
     await send(user);
     await screen.findByText("Asha Rao is added");
     expect(calls.some((c) => c.path.endsWith("/photo"))).toBe(false);
@@ -111,13 +116,13 @@ describe("Add staff: a photo (optional)", () => {
 });
 
 describe("Add staff", () => {
-  it("opens as one page of boxes with Give login access (not ticked), no username or password, and the Add staff button; asks the server only for the school's own roles", async () => {
+  it("opens as one page of boxes with Give login access (ticked, 2026-11-29), no username or password, and the Add staff button; asks the server only for the school's own roles", async () => {
     const { calls } = openPage();
     expect(await screen.findByRole("heading", { name: "Add staff" })).toBeInTheDocument();
     expect(screen.getByLabelText(/^Name/)).toBeInTheDocument();
     expect(screen.getByLabelText(/^Email/)).toBeInTheDocument();
     expect(screen.getByLabelText(/^Mobile number/)).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: "Give login access" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Give login access" })).toBeChecked();
     expect(screen.queryByLabelText(/^Username/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/^Password/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add staff" })).toBeInTheDocument();
@@ -129,7 +134,6 @@ describe("Add staff", () => {
     const { calls, user } = openPage();
     await screen.findByRole("heading", { name: "Add staff" });
     await fillRequired(user);
-    await user.click(screen.getByRole("checkbox", { name: "Give login access" }));
     await send(user);
     expect(await screen.findByText("Enter the email: the login invitation is sent to it")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByLabelText(/^Email/)).toHaveFocus());
@@ -141,7 +145,6 @@ describe("Add staff", () => {
     await screen.findByRole("heading", { name: "Add staff" });
     await fillRequired(user);
     await user.type(screen.getByLabelText(/^Email/), "Asha@School.Example");
-    await user.click(screen.getByRole("checkbox", { name: "Give login access" }));
     await send(user);
     expect(await screen.findByRole("heading", { name: "Asha Rao is added" })).toBeInTheDocument();
     expect(writes(calls)[0].body).toMatchObject({ email: "asha@school.example", giveLogin: true });
@@ -166,7 +169,9 @@ describe("Add staff", () => {
     expect(await screen.findByText("Enter the name")).toBeInTheDocument();
     expect(document.getElementById("staff-role-error")).toHaveTextContent("Choose the role");
     expect(document.getElementById("staff-name-error")).toHaveTextContent("Enter the name");
+    expect(document.getElementById("staff-email-error")).toHaveTextContent("Enter the email: the login invitation is sent to it");
     // Without login access the email is only a contact: it is not asked.
+    await withoutLogin(user);
     expect(document.getElementById("staff-email-error")).toBeNull();
     expect(writes(calls)).toHaveLength(0);
   });
@@ -175,6 +180,7 @@ describe("Add staff", () => {
     const { calls, user } = openPage();
     await screen.findByRole("heading", { name: "Add staff" });
     await fillRequired(user);
+    await withoutLogin(user);
     await user.type(screen.getByLabelText(/^Email/), "not-an-email");
     await user.type(screen.getByLabelText(/^Mobile number/), "12345");
     await send(user);
@@ -183,10 +189,11 @@ describe("Add staff", () => {
     expect(writes(calls)).toHaveLength(0);
   });
 
-  it("adds the person in one request without a login when it is not ticked (no email needed, empty boxes as null)", async () => {
+  it("adds the person in one request without a login when it is unticked (no email needed, empty boxes as null)", async () => {
     const { calls, user } = openPage();
     await screen.findByRole("heading", { name: "Add staff" });
     await fillRequired(user);
+    await withoutLogin(user);
     await send(user);
     expect(await screen.findByRole("heading", { name: "Asha Rao is added" })).toBeInTheDocument();
     expect(writes(calls)).toHaveLength(1);
@@ -223,12 +230,12 @@ describe("Add staff", () => {
     await screen.findByRole("heading", { name: "Add staff" });
     await fillRequired(user);
     await user.type(screen.getByLabelText(/^Email/), "asha@school.example");
-    await user.click(screen.getByRole("checkbox", { name: "Give login access" }));
+    await withoutLogin(user);
     await send(user);
     await user.click(await screen.findByRole("button", { name: "Add another" }));
     expect(await screen.findByLabelText(/^Name/)).toHaveValue("");
     expect(screen.getByLabelText(/^Email/)).toHaveValue("");
-    expect(screen.getByRole("checkbox", { name: "Give login access" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Give login access" })).toBeChecked();
   });
 
   it("puts the server's refusal of an email that already has a login under the email box", async () => {
@@ -238,7 +245,6 @@ describe("Add staff", () => {
     await screen.findByRole("heading", { name: "Add staff" });
     await fillRequired(user);
     await user.type(screen.getByLabelText(/^Email/), "asha@school.example");
-    await user.click(screen.getByRole("checkbox", { name: "Give login access" }));
     await send(user);
     expect(await screen.findByText("This email already has a login. Use another email, or leave it empty")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByLabelText(/^Email/)).toHaveFocus());
@@ -251,6 +257,7 @@ describe("Add staff", () => {
     const { user } = openPage({ "POST /staff/members": server(409, "A school can have up to 200 staff members.", "LIMIT_REACHED", []) });
     await screen.findByRole("heading", { name: "Add staff" });
     await fillRequired(user);
+    await withoutLogin(user);
     await send(user);
     expect(await screen.findByText("A school can have up to 200 staff members.")).toBeInTheDocument();
   });
@@ -288,7 +295,7 @@ describe("Add staff: the order of the boxes, the roles, Other, and a person who 
       "Counsellor",
       "Nurse",
       "IT / computer support",
-      "Transport in-charge",
+      "Transport manager",
       "Driver",
       "Security guard",
       "Peon / attendant",
@@ -311,6 +318,7 @@ describe("Add staff: the order of the boxes, the roles, Other, and a person who 
     // Its name is known: no Role name box.
     expect(screen.queryByLabelText(/^Role name/)).not.toBeInTheDocument();
     await user.type(screen.getByLabelText(/^Name/), "Asha Rao");
+    await withoutLogin(user);
     await send(user);
     expect(await screen.findByRole("heading", { name: "Asha Rao is added" })).toBeInTheDocument();
     expect(writes(calls)[0].body).toMatchObject({ role: "other", roleOther: "Sports Coach" });
@@ -323,6 +331,7 @@ describe("Add staff: the order of the boxes, the roles, Other, and a person who 
     await chooseRole(user, "Other");
     const box = await screen.findByLabelText(/^Role name/);
     await user.type(screen.getByLabelText(/^Name/), "Asha Rao");
+    await withoutLogin(user);
     await send(user);
     expect(document.getElementById("staff-roleOther-error")).toHaveTextContent("Enter the role's name");
     expect(writes(calls)).toHaveLength(0);
@@ -339,6 +348,7 @@ describe("Add staff: the order of the boxes, the roles, Other, and a person who 
     expect(also).toHaveAttribute("aria-checked", "false");
     expect(screen.queryByRole("group", { name: "Subjects they can teach" })).not.toBeInTheDocument();
     await fillRequired(user);
+    await withoutLogin(user);
     await user.click(also);
     expect(also).toHaveAttribute("aria-checked", "true");
     const subjects = await screen.findByRole("group", { name: "Subjects they can teach" });
@@ -352,6 +362,7 @@ describe("Add staff: the order of the boxes, the roles, Other, and a person who 
     const { calls, user } = openWithSubjects();
     await screen.findByRole("heading", { name: "Add staff" });
     await fillRequired(user);
+    await withoutLogin(user);
     await user.click(screen.getByRole("switch", { name: "Also a teacher" }));
     await user.click(await screen.findByRole("button", { name: "Mathematics" }));
     await user.click(screen.getByRole("switch", { name: "Also a teacher" }));
@@ -367,6 +378,9 @@ describe("Add staff: the order of the boxes, the roles, Other, and a person who 
     await chooseRole(user, "Principal");
     expect(await screen.findByText(/keeps the Principal login/)).toBeInTheDocument();
     await chooseRole(user, "Management");
+    expect(screen.queryByText(/keeps the .* login/)).not.toBeInTheDocument();
+    // An Accountant who teaches signs in as a teacher, with the accountant's permissions on top (the server's rule since 2026-11-26).
+    await chooseRole(user, "Accountant");
     expect(screen.queryByText(/keeps the .* login/)).not.toBeInTheDocument();
   });
 

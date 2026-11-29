@@ -14,11 +14,11 @@ bhi kar sake jaisa admin mein hota hai; add karte waqt ek checkbox ho ki login k
 teachers ko baad mein login ki permission de saken"*. The same holds for **Staff** (`docs/staff.md`). Parents are unchanged (username and password).
 
 * **Add teacher** has three steps (Personal info, Job details, Teaching; the Login step is gone). Personal info has a **Give login access** box
-  (not ticked to start with). Ticked, the **email is needed** (shown even when the school does not ask the email) and is sent with `giveLogin: true`.
+  (**ticked to start with** since 2026-11-29). Ticked, the **email is needed** (shown even when the school does not ask the email) and is sent with `giveLogin: true`.
   The server makes the teacher and a login that is **their email** (`User.invitePending: true`, a random password nobody knows) and emails an
   **invitation** (`templates/loginInvite.ts`, a one-time link `/set-password?token=`, valid `INVITE_TOKEN_TTL_HOURS`, 72 by default). The page then
   shows *Invitation sent to …* and *Login is Pending until they open the link and set their password* (or that the email could not be sent;
-  on a development server with no email service, the link itself with **Copy link**). Not ticked: no login, nothing emailed.
+  on a development server with no email service, the link itself with **Copy link**). Unticked: no login, nothing emailed.
 * **The teacher opens the link** (`pages/auth/SetPassword.tsx`): the school and their email are shown, they choose a password (the platform's rule),
   and are signed in. The login is then **Active**; they sign in with **the email and that password**, and **Forgot password** works for them like
   for the school admin (a reset link to the email; a teacher who lost the invitation can use it too: the reset is their first password).

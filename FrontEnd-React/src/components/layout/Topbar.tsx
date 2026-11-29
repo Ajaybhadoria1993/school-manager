@@ -140,7 +140,7 @@ export function Topbar({
 }: {
   onMenuClick: () => void;
   title: string;
-  /** The small words above the title: the kind of page (People, Daily register...); the school's name when left out. */
+  /** The small words above the title: the menu heading of the page (People, Academics...); the school's name when left out. */
   kicker?: string;
 }) {
   const { user, tenant } = useAuth();

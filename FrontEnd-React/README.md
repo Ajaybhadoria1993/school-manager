@@ -441,11 +441,15 @@ How a few details work:
 - **Menu highlight.** `activeNavItem()` in `nav-config.ts` picks the *longest* matching address, so when one menu address is
   the start of another only one item lights up. Classes overview and class setup share the **Classes** entry; Students remains separate.
   The planned modules in `constants/modules.ts` keep their preview pages but are not in the menu.
-- **The "Manage school" row folds.** Groups listed in `FOLDING_GROUPS` (`nav-config.ts`) are drawn by the sidebar as one row
-  with a chevron instead of a heading: click it and the group's pages slide open underneath (the same in the icon-only
-  menu and in the phone drawer). A group is open by itself when you arrive on one of its pages (a reload, a link, the back
-  button), and after that it stays as you leave it. Closed pages are `invisible` and `inert`, so Tab and screen readers skip them.
-  To fold another group, add its name and icon to `FOLDING_GROUPS`.
+- **The menu's headings (2026-11-29).** In this order: Main (Dashboard, Calendar), People (Students, Teachers, Staff), Academics
+  (Classes, Timetable, Teaching progress, Exam), Attendance & leave (Attendance, Leave & arrangements, Student leave), Finance &
+  transport (Fees, Transport), Office (Letters, Documents), School setup (Academic years, Promotion, Permissions), My work (My leave,
+  My letters) and Account (Settings). Each entry names its own heading (`group`, a `MenuHeading` in `nav-config.ts`), and the top
+  bar's small label is that heading (the school's name for Main and Account). A person sees only the headings that have a page of theirs.
+- **Submenu rows open.** Pages with a `submenu` (Timetable, Attendance, Fees, Transport) are drawn as one row with a chevron:
+  click it and its pages slide open underneath. A row is open by itself when you arrive on one of its pages (a reload, a link,
+  the back button), and after that it stays as you leave it. Closed pages are `invisible` and `inert`, so Tab and screen readers
+  skip them. In the icon-only menu the pages are plain icons.
 - **The classes come from sign-up.** When the platform approves a school, the backend creates the classes between the lowest
   and the highest class the school gave at sign-up (`StructureService.startFromProfile`), with their departments and **no
   sections**, so this page opens as a ready list. A school that has no classes (older, or all deleted) sees the "Add your
@@ -557,16 +561,16 @@ what they touch, and a copy older than a minute is read again. A read that is no
 drops its cached copy and reads it when it is next needed. `chatter.mjs`-style checks (count the requests each action makes) are the way
 to keep this true when a screen changes: a new mutation must list the tags it touches, never "everything".
 
-## Adding the next "Manage school" page
+## Adding the next school page
 
-The menu group **Manage school** is meant to grow one page at a time (timetable, students, ...). To add one:
+To add a page of the school to the app:
 
 1. Backend: a feature folder in `backend/src/main/<name>/` (copy the shape of `academics`) and one line in `backend/src/routes/index.ts`.
 2. Frontend: an API slice in `redux/api/<name>Api.ts` (add it to `apiRoot.ts`), types in `types/<name>.ts`.
 3. A page in `pages/school/`, its components in `components/<name>/`, and its route in `routes/AppRoutes.tsx` (inside the
    `SchoolManagerRoute` block if it is for the people who run the school).
-4. A menu entry in `components/layout/nav-config.ts` with `group: "Manage school"` (it then shows under the folding
-   "Manage school" row on its own).
+4. A menu entry in `components/layout/nav-config.ts` with the heading it belongs to as its `group`, placed beside the other
+   entries of that heading.
 5. Reuse `AppModal`, `Field`, `Select`, `InfoTip`, `WithTip`, `TipButton` and `useSave`, and put the first-time help in the
    page the same way (guide card, `?` tips, hints under fields).
 
@@ -1176,7 +1180,7 @@ choosing it, so the new look would never have shown.
 - **Classic** (a choice now; also what a saved appearance with no theme in it is): the app as it was, with its own **Accent color** and **Display mode**
   (`appearanceStyle` in `AppThemeProvider.tsx`, untouched).
 - **Onboarding** (royal blue menu, `--orange` for the main actions, tinted page, white cards, soft rounded boxes; the menu's lit row is a lighter band with
-  an orange bar, its headings are Main / Finance & transport / Admin by `sectionOf`, the top bar's small label is `kickerOf`) and **Evergreen** (the same in
+  an orange bar, the top bar's small label is `kickerOf`) and **Evergreen** (the same in
   deep green): the look of the reference pictures and of the sign-up form.
   They are light only and have colours of their own (`themes.ts`: one `Palette` each, `themeStyle`), so the accent and the mode belong to Classic: the
   Settings page and the account menu show them only in Classic, and going back to Classic finds them as they were. A new look is one more entry in
@@ -1185,7 +1189,7 @@ choosing it, so the new look would never have shown.
   (Save attendance, Add fee), the orange links of Add student and Collect (`components/fees/collectLink.ts`), the bar under an open tab and the menu's counts. **`components/ui/PageTabs.tsx`**
   is the tab row of a page (underline tabs with an optional count and icon, arrow keys; the caller keeps the open tab in the address): the Students page (Active students | New
   admissions | Fee overdue | Inactive, `?tab=`) and a class's work page use it. The dashboard's charts read `--chart-1..3` (`charts/palette.ts` `SERIES`): bronze, gold, slate in Classic
-  (`index.css`), blue, orange, slate in the other looks (`themes.ts`). The menu's headings (Main, Finance & transport, Admin) are `sectionOf` in `nav-config.ts`: keep the items of one
+  (`index.css`), blue, orange, slate in the other looks (`themes.ts`). The menu's headings are each entry's `group` in `nav-config.ts`: keep the entries of one
   heading together there (a test fails if a heading would be drawn twice).
 - **How a look reaches the screen.** The shell (`Layouts/MainLayout.tsx`) puts the look's tokens on itself with `data-theme`, and `useRootTheme` puts
   them on the page's root too, because a dialog or a dropdown list is drawn outside the shell (Classic puts nothing there). `ThemeScope`

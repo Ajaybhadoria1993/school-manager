@@ -2,9 +2,9 @@ import { KeyRound } from "lucide-react";
 import { cn } from "../../utils/helpers";
 
 /**
- * "Give login access" (2026-11-26), in Add teacher and Add staff: ticked, the person's email is their login and an invitation goes to it
- * (they choose their own password; the school makes no username or password), so the email box becomes needed. Left unticked, the person
- * is added without a login; the school can give one later from the list or their page.
+ * "Give login access" (2026-11-26), in Add teacher and Add staff, ticked as the page opens (2026-11-29): ticked, the person's email is
+ * their login and an invitation goes to it (they choose their own password; the school makes no username or password), so the email box is
+ * needed. Unticked, the person is added without a login; the school can give one later from the list or their page.
  */
 export function LoginAccessBox({ id, checked, onChange, className }: { id: string; checked: boolean; onChange: (next: boolean) => void; className?: string }) {
   return (

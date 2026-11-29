@@ -263,7 +263,7 @@ export const DEFAULT_PERMISSIONS: Readonly<Record<string, readonly string[]>> = 
   parent: ["calendar.view", "child.attendance", "child.timetable", "child.exams", "child.diary", "child.leave", "child.transport", "child.documents", "child.fees"],
   // The accountant starts with the fees (the fee structure is their work).
   accountant: ["dashboard.view", "students.view", "students.export", "calendar.view", "fees.view", "fees.collect", "fees.manage"],
-  // Transport is new: the transport in-charge starts with it (nobody had it before, so nothing is taken away from anyone).
+  // Transport is new: the transport manager starts with it (nobody had it before, so nothing is taken away from anyone).
   transport: ["calendar.view", "transport.view", "transport.manage"],
   ...Object.fromEntries(PROFILES.filter((p) => p.kind === "staff" && p.key !== "accountant" && p.key !== "transport").map((p) => [p.key, SCHOOL_DEFAULT])),
 };

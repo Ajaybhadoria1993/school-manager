@@ -53,7 +53,7 @@ export async function findStudents(school: Types.ObjectId, q: string): Promise<{
 }
 
 /**
- * Which students ride which route, and the parent's view of their own child's bus (docs/transport.md). The school's transport in-charge
+ * Which students ride which route, and the parent's view of their own child's bus (docs/transport.md). The school's transport manager
  * adds a student to a route with the stop they board at; a student has one bus, so adding them again moves them.
  */
 export class RiderService {

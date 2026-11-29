@@ -15,8 +15,8 @@ come later, one line each (see "Adding a role").
 The user asked (2026-11-26) for the same as the school admin: no username or password made by the school. Everything in `docs/teachers.md` >
 "Logins since 2026-11-26" holds for staff too:
 
-* **Add staff** has a **Give login access** box under the email (not ticked to start with). Ticked, the email is needed; the person is added
-  *Active* with a **Pending** login (their email) and an emailed invitation; the page shows where it went. Not ticked: no login (the email is
+* **Add staff** has a **Give login access** box under the email (**ticked to start with** since 2026-11-29). Ticked, the email is needed; the person is added
+  *Active* with a **Pending** login (their email) and an emailed invitation; the page shows where it went. Unticked: no login (the email is
   only a contact). A person who also teaches is a Teacher of the school at once, **with or without a login** (before, only with one).
 * **Staff list:** a **Login** column (No login / Pending / Active / Closed, with the email under the name) and one button for it per person:
   **Give login access** (asks the email when they have none), **Resend invitation** (Pending), **Send password link** (Active). None for an inactive
@@ -62,7 +62,7 @@ gave one):
 | Principal | the school admin's pages, Staff included (an existing role) | school dashboard |
 | Accountant | what the school's modules list for it (existing role; no module of its own yet) | school dashboard |
 | Receptionist, Management, **every other kind** (vice principal, librarian, driver... and Other) | **Dashboard** and **Calendar** | `StaffHome`: greeting + "About you" (name, **their own title**, **username**, email only if there is one, school) |
-| **Also a teacher** (any role except Principal and Accountant) | a teacher's: Dashboard, Calendar, Leave requests | the teacher's home (My classes...) |
+| **Also a teacher** (any role except Principal) | a teacher's, plus what their role's permissions give (docs/permissions.md) | the teacher's home (My classes...) |
 
 A module is opened to a role by adding the role to **that module's own list** (`requireRole(...)` on its routes and `roles` in
 `nav-config.ts`). Nothing else changes.
@@ -70,7 +70,8 @@ A module is opened to a role by adding the role to **that module's own list** (`
 ## Roles, Other, and "Also a teacher"
 
 - **19 roles** (`STAFF_MEMBER_ROLES`): Principal, Vice principal, Accountant, Receptionist, Management, Coordinator, Clerk / office staff, Librarian,
-  Lab assistant, Counsellor, Nurse, IT / computer support, Transport in-charge, Driver, Security guard, Peon / attendant, Housekeeping, Hostel warden,
+  Lab assistant, Counsellor, Nurse, IT / computer support, Transport manager (called Transport in-charge until 2026-11-29; it starts with the transport
+  permissions, docs/transport.md), Driver, Security guard, Peon / attendant, Housekeeping, Hostel warden,
   **Other**. Each has `login`: the *User* role the person signs in with. Principal, Accountant, Receptionist and Management keep their own; **every other
   kind signs in as the plain `staff` role** (Dashboard + Calendar, same as receptionist/management: `SCHOOL_PEOPLE` and the menu list it).
   No kind has more than that until a module opens to it, so a **Vice principal has no admin powers**: pick Principal for that.
@@ -84,8 +85,8 @@ A module is opened to a role by adding the role to **that module's own list** (`
   `StaffTeacher` (`staff/services/staffTeacher.service.ts`).
   - The login's role is `loginRoleOf(role, alsoTeacher)`: **a teacher's** (My classes, class work, exams, self check-in), because those pages test
     `role === "teacher"` in about twenty places. The staff role stays on the record and as the title (`roleLabel`).
-  - **Principal and Accountant keep their own login** (a teacher login would take their pages away): they are a Teacher of the school (classes and
-    periods can be given to them) **without a teacher login** (the Teacher is not linked to the login). Changing a person between such a role and
+  - **Only the Principal keeps their own login** (since 2026-11-26; before, the Accountant too): they are a Teacher of the school (classes and
+    periods can be given to them) **without a teacher login** (the Teacher is not linked to the login). Changing a person between that role and
     another moves the teacher login with it.
   - *Also a teacher* can be switched **on** later (they become a teacher at once, sessions end, they sign in as one) but **not off** (409
     `STILL_A_TEACHER`; the switch is locked): they stop as a teacher by being made inactive on the Teacher page. Details, mobile, code, subjects
@@ -138,7 +139,7 @@ A refused username is `409 USERNAME_TAKEN` with `details[0].path = "login.userna
 - The pages a receptionist or the management would use (admissions, visitors, reports): they see the dashboard and the calendar only.
 - A staff detail page. (The permissions screen exists since 2026-11-10: see docs/permissions.md; Add staff does not show the role's permissions yet.)
 - Bulk upload / export of staff, own fields for staff (teachers have both).
-- A second role for the same login: a Principal or Accountant who teaches has no "My classes" (they would need a login that is both: about twenty
+- A second role for the same login: a Principal who teaches has no "My classes" (they would need a login that is both: about twenty
   `role === "teacher"` checks to open up); switching *Also a teacher* off after they teach; a change on the Teacher page reaching the Staff record.
 - Staff changing their own password (only the school does, as for teachers and parents).
 - Attendance of staff other than teachers.

@@ -208,7 +208,7 @@ export const STAFF_MEMBER_ROLES = [
   { key: "counsellor", label: "Counsellor", login: "staff", description: "Sees the dashboard and the calendar." },
   { key: "nurse", label: "Nurse", login: "staff", description: "Sees the dashboard and the calendar." },
   { key: "it_support", label: "IT / computer support", login: "staff", description: "Sees the dashboard and the calendar." },
-  { key: "transport", label: "Transport in-charge", login: "staff", description: "Sees the dashboard and the calendar." },
+  { key: "transport", label: "Transport manager", login: "staff", description: "Manages the vehicles, drivers, routes and who rides each bus." },
   { key: "driver", label: "Driver", login: "staff", description: "Sees the dashboard and the calendar." },
   { key: "security", label: "Security guard", login: "staff", description: "Sees the dashboard and the calendar." },
   { key: "peon", label: "Peon / attendant", login: "staff", description: "Sees the dashboard and the calendar." },

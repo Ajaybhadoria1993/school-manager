@@ -64,6 +64,7 @@ describe("Add teacher: the school's own fields", () => {
     await user.type(screen.getByLabelText(/^Name/), "Meena Singh");
     await user.click(screen.getByRole("radio", { name: "Female" }));
     await user.type(screen.getByLabelText(/^Mobile number/), "9876543210");
+    await user.click(screen.getByRole("checkbox", { name: "Give login access" }));
     await next(user);
     await screen.findByRole("heading", { name: "Your own fields" });
   }

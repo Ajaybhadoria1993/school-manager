@@ -26,7 +26,7 @@ const TABS = [
 ] as const;
 
 /**
- * Leave requests (`/leaves`, docs/parent-teacher-flow.md phase 2): what parents sent. A class teacher sees their classes', the people who
+ * Student leave (`/leaves`, docs/parent-teacher-flow.md phase 2): what parents sent. A class teacher sees their classes', the people who
  * run the school every one. **Approve** answers in one click; **Decline** asks for a note to the parent first (it may stay empty). Each
  * answer ends in a window that says so. Waiting first; All shows the answered ones too.
  */
@@ -55,7 +55,7 @@ export default function LeavesPage() {
 
   return (
     <div className="space-y-6">
-      <StudentFormHeader title="Leave requests" crumbs={[{ label: "Dashboard", to: "/dashboard" }]} />
+      <StudentFormHeader title="Student leave" crumbs={[{ label: "Dashboard", to: "/dashboard" }]} />
 
       <div role="tablist" aria-label="Which leaves" className="inline-flex gap-1 rounded-xl bg-surface-muted p-1">
         {TABS.map((t) => (

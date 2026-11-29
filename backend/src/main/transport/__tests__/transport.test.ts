@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
+import { emailOf, postStaff } from "../../../test/logins";
 import { addColleague, createSchool } from "../../../test/schools";
 import { DEFAULT_PERMISSIONS } from "../../permissions/constants";
 import { todayInIndia } from "../../students/schemas/students.schemas";
@@ -238,9 +239,31 @@ describe("who may use it (Permissions)", () => {
     expect((await request(app).put("/api/v1/permissions/teacher").set(auth(s.token)).send({ permissions: ["transport.view"] })).status).toBe(400);
   });
 
-  it("the transport in-charge starts with transport (it is new, so nobody loses anything); the others do not", () => {
+  it("the transport manager starts with transport (it is new, so nobody loses anything); the others do not", () => {
     expect(DEFAULT_PERMISSIONS.transport).toEqual(["calendar.view", "transport.view", "transport.manage"]);
     expect(DEFAULT_PERMISSIONS.receptionist).toEqual(["calendar.view"]);
     expect(DEFAULT_PERMISSIONS.driver).toEqual(["calendar.view"]);
+  });
+
+  it("a Transport manager added in Add staff signs in with their email and manages the transport, nothing else of the school (2026-11-29)", async () => {
+    const s = await createSchool("Sunrise Public School");
+    const password = "Bus@Route1";
+    const added = await postStaff(s.token, { name: "Vikram Joshi", role: "transport", login: { username: "vikram_transport", password } });
+    expect(added.status).toBe(201);
+    const signed = await request(app).post("/api/v1/auth/login").send({ identifier: emailOf("vikram_transport"), password });
+    expect(signed.body.data.user).toMatchObject({ role: "staff", roleLabel: "Transport manager" });
+    expect([...signed.body.data.user.permissions].sort()).toEqual(["calendar.view", "transport.manage", "transport.view"]);
+    const manager = signed.body.data.accessToken as string;
+
+    expect((await send("post", manager, "/vehicles", BUS)).status).toBe(201);
+    expect((await send("post", manager, "/drivers", RAMESH)).status).toBe(201);
+    const route = await send("post", manager, "/routes", { name: "Route 1", stops: [{ name: "A" }] });
+    expect(route.status).toBe(201);
+    expect((await get(manager, `/routes/${route.body.data.id}/riders`)).status).toBe(200);
+    expect((await get(manager, "/students/search?q=as")).status).toBe(200);
+
+    for (const path of ["/students", "/staff/members", "/staff/teachers", "/fees/structure", "/fees/students"]) {
+      expect((await request(app).get(`/api/v1${path}`).set(auth(manager))).status, path).toBe(403);
+    }
   });
 });

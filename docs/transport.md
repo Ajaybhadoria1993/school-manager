@@ -37,7 +37,7 @@ wrong kind). No \`yearView\`: these records have no year.
 ## Who may use it (docs/permissions.md)
 
 Two permissions for the staff kinds: \`transport.view\` (the three pages) and \`transport.manage\` (add and change; brings \`transport.view\`). The school admin and
-the principal always. The **Transport in-charge** role starts with both (the module is new, so nobody loses anything); every other kind starts without.
+the principal always. The **Transport manager** role (Add staff; called Transport in-charge until 2026-11-29) starts with both (the module is new, so nobody loses anything); every other kind starts without.
 Teachers and parents never reach these pages (\`requireSchoolPermission\`). The menu row shows only to those who may see it; the buttons Add / Change only to those who may change.
 
 ## Screens (FrontEnd-React)

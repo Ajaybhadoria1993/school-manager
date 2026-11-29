@@ -8,7 +8,8 @@ import { sessionStarted, signedOut } from "../../../redux/slices/authSlice";
 import { Sidebar } from "../Sidebar";
 
 /**
- * Timetable is one expandable row in the main sidebar just below Attendance, with School timings and Class timetables nested inside it.
+ * The menu stands under headings (2026-11-29). Timetable is one expandable row under Academics, with School timings and Class timetables
+ * nested inside it; Attendance is one under Attendance & leave.
  */
 
 const signIn = (role = "school_admin") =>
@@ -48,7 +49,30 @@ const nestedOf = (name: string) => within(document.getElementById(row(name).getA
 const timetableRow = () => row("Timetable");
 const nested = () => nestedOf("Timetable");
 
-describe("the menu: Timetable below Attendance with its two pages nested under it", () => {
+describe("the menu: its headings in order, with every page one click away (2026-11-29)", () => {
+  const headings = () => [...screen.getByRole("navigation", { name: "Main" }).querySelectorAll("p")].map((p) => p.textContent);
+
+  it("draws Main, People, Academics, Attendance & leave, Finance & transport, Office, School setup and Account", () => {
+    openMenu("/dashboard");
+    expect(headings()).toEqual(["Main", "People", "Academics", "Attendance & leave", "Finance & transport", "Office", "School setup", "Account"]);
+  });
+
+  it("has no folding Manage school row: its pages are plain links under their headings", () => {
+    openMenu("/dashboard");
+    expect(screen.queryByRole("button", { name: "Manage school" })).not.toBeInTheDocument();
+    for (const [name, href] of [
+      ["Documents", "/documents"],
+      ["Academic years", "/school/academic-years"],
+      ["Promotion", "/school/promotion"],
+    ]) {
+      const link = screen.getByRole("link", { name });
+      expect(link).toHaveAttribute("href", href);
+      expect(link.closest("[inert]"), name).toBeNull();
+    }
+  });
+});
+
+describe("the menu: Timetable under Academics with its two pages nested under it", () => {
   it("shows one Timetable row at the main sidebar level, closed, with its two pages nested inside", () => {
     openMenu("/school/classes");
     expect(timetableRow()).toHaveAttribute("aria-expanded", "false");
@@ -84,10 +108,10 @@ describe("the menu: Timetable below Attendance with its two pages nested under i
     expect(nested().getByRole("link", { name: "Class timetables" })).toHaveAttribute("aria-current", "page");
   });
 
-  it("keeps class setup under the single Classes entry and Timetable outside Manage school", () => {
+  it("keeps class setup under the single Classes entry, with one row each for Students, Teachers and Timetable", () => {
     openMenu("/school/classes");
     const names = screen.getAllByRole("link").map((a) => a.textContent);
-    // Exam is its own row at the top since 2026-11-26 (it was Test & Exam under Manage school).
+    // Exam is a row of its own (it was Test & Exam under Manage school).
     expect(names).toEqual(expect.arrayContaining(["Classes", "Promotion", "Exam", "Teachers"]));
     expect(names).not.toContain("Active teachers");
     expect(names).not.toContain("Inactive teachers");
@@ -157,6 +181,6 @@ describe("the menu: Attendance with its three pages nested under it", () => {
     openMenu("/teachers");
     expect(row("Attendance")).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByRole("link", { name: "Teachers" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getAllByRole("link", { name: "Staff" }).map((a) => a.getAttribute("href"))).toEqual(["/attendance/staff", "/staff"]);
+    expect(screen.getAllByRole("link", { name: "Staff" }).map((a) => a.getAttribute("href"))).toEqual(["/staff", "/attendance/staff"]);
   });
 });
