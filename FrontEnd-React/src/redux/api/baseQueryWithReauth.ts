@@ -122,9 +122,9 @@ const rawBaseQuery = fetchBaseQuery({
 /**
  * What the API reads for one academic year when asked to (backend: academics/services/viewedYear.ts). While a year that is over is open
  * every change is refused on these, and the reads that belong to a year (students, classes, attendance, exams, the timetable, what a class
- * studies, a teacher's classes) answer for it; the people (teachers, staff), the subjects and the calendar are the same for every year.
+ * studies, a teacher's classes, the fee structure) answer for it; the people (teachers, staff), the subjects and the calendar are the same for every year.
  */
-const YEAR_AWARE = ["/academics", "/students", "/attendance", "/exams", "/timetable", "/subjects", "/staff", "/classroom"];
+const YEAR_AWARE = ["/academics", "/students", "/attendance", "/exams", "/timetable", "/subjects", "/staff", "/classroom", "/fees"];
 /** The year's own work (the years themselves, the promotion list) is always about the running year, whatever year is open. */
 const YEAR_WORKFLOWS = ["/academics/academic-years", "/students/promotions"];
 /** What the server answers when the year sent is not one it can open (the screen then goes back to the running year). */

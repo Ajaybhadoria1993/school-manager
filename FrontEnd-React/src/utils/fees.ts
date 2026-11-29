@@ -1,5 +1,17 @@
-import type { AppliesTo, Concession, FeeFrequency, FeeLine, LateFineMode } from "../types";
-import { MONTH_COUNT, MONTH_NAMES } from "../constants/fees";
+import { FEE_NAMES, MORE_FEE_NAMES } from "../constants/fees";
+import type { PlanType, StudentType } from "../types";
+
+/** The names offered for a fee: the ones already known here first, then the usual ones, each once. A name another row has is left out. */
+export function feeNameChoices(known: readonly string[], taken: readonly string[]): string[] {
+  const seen = new Set(taken.map((n) => n.trim().toLowerCase()));
+  return [...known, ...Object.values(FEE_NAMES).flat(), ...MORE_FEE_NAMES].filter((name) => {
+    const key = name.trim().toLowerCase();
+    // An instalment is a part of the yearly fee, not a fee to add.
+    if (!key || seen.has(key) || /^instalment \d+ of \d+$/.test(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
 
 /** 1200 -> "₹1,200"; 1200.5 -> "₹1,200.50" (paise only when there are some). */
 export function rupees(amount: number): string {
@@ -7,75 +19,47 @@ export function rupees(amount: number): string {
   return `₹${amount.toLocaleString("en-IN", { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 })}`;
 }
 
-/** The months a repeating fee falls due in when the school gave none, counted from the month the session starts (the server's `defaultMonths`). */
-export function defaultMonths(frequency: FeeFrequency, startMonth: number): number[] {
-  const at = (offset: number) => ((startMonth - 1 + offset) % 12) + 1;
-  switch (frequency) {
-    case "one_time":
-      return [];
-    case "yearly":
-      return [at(0)];
-    case "half_yearly":
-      return [at(0), at(6)];
-    case "quarterly":
-      return [at(0), at(3), at(6), at(9)];
-    case "monthly":
-      return Array.from({ length: 12 }, (_, i) => at(i));
+/**
+ * An amount split into `count` instalments: equal whole rupees, the last one taking what is left over (21,001 in four is 5,250, 5,250, 5,250 and
+ * 5,251). The server splits the same way (fees/constants.ts).
+ */
+export function equalSplit(total: number, count: number): number[] {
+  const paise = Math.round(total * 100);
+  const step = paise >= count * 100 ? 100 : 1;
+  const each = Math.floor(paise / count / step) * step;
+  return Array.from({ length: count }, (_, i) => (i < count - 1 ? each : paise - each * (count - 1)) / 100);
+}
+
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/** "2026-11" -> "November 2026". */
+export const monthLabel = (month: string) => `${MONTH_NAMES[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
+
+/** What a fee asks of a new student, or of an old one. */
+export const amountFor = (fee: { amount: number; oldAmount: number }, who: StudentType) => (who === "old" ? fee.oldAmount : fee.amount);
+/** The other kind of student. */
+export const otherType = (who: StudentType): StudentType => (who === "new" ? "old" : "new");
+
+const MONTHS_BETWEEN: Record<Exclude<PlanType, "custom">, number> = { monthly: 1, quarterly: 3, half_yearly: 6, once: 12 };
+
+/** The due dates a way of paying starts with: the 10th of the first month of each period, never outside the session ("2026-04-10"). */
+export function planDates(type: Exclude<PlanType, "custom">, startDate: string, endDate: string): string[] {
+  const [year, month] = startDate.split("-").map(Number);
+  const out: string[] = [];
+  for (let after = 0; after < 12; after += MONTHS_BETWEEN[type]) {
+    const tenth = new Date(Date.UTC(year, month - 1 + after, 10)).toISOString().slice(0, 10);
+    const day = tenth < startDate ? startDate : tenth;
+    if (day > endDate) break;
+    out.push(day);
   }
+  return out;
 }
 
-/** The twelve months in the order of the session, from its first month: [4, 5, ... 12, 1, 2, 3] for a session that starts in April. */
-export const monthsFrom = (startMonth: number): number[] => Array.from({ length: 12 }, (_, i) => ((startMonth - 1 + i) % 12) + 1);
-
-/** A set of months in the order of the session, as their short names: "Apr, Jul, Oct, Jan". */
-export const monthNames = (months: readonly number[], startMonth: number): string =>
-  monthsFrom(startMonth)
-    .filter((m) => months.includes(m))
-    .map((m) => MONTH_NAMES[m - 1])
-    .join(", ");
-
-/** What a fee costs one student over the session: a one-time fee once, a repeating one for each month it falls due in. */
-export const yearlyCost = (amount: number, frequency: FeeFrequency, dueMonths: readonly number[]): number =>
-  Math.round(amount * (frequency === "one_time" ? 1 : dueMonths.length) * 100) / 100;
-
-/** "Once, when joining", "Every month", "10 months a year", "Every year (Apr)", "Quarterly (Apr, Jul, Oct, Jan)". */
-export function howOften(line: Pick<FeeLine, "frequency" | "dueMonths">, startMonth: number): string {
-  const { frequency, dueMonths } = line;
-  if (frequency === "one_time") return "Once, when joining";
-  if (frequency === "monthly") return dueMonths.length === 12 ? "Every month" : `${dueMonths.length} months a year`;
-  const label = frequency === "yearly" ? "Every year" : frequency === "half_yearly" ? "Half-yearly" : "Quarterly";
-  return `${label} (${monthNames(dueMonths, startMonth)})`;
+/** 1 -> "1st", 2 -> "2nd", 11 -> "11th". */
+export function ordinal(n: number): string {
+  const last = n % 10;
+  const teen = n % 100 >= 11 && n % 100 <= 13;
+  return `${n}${teen || last === 0 || last > 3 ? "th" : ["th", "st", "nd", "rd"][last]}`;
 }
-
-/** The sum an Add fee form shows while it is filled: "₹1,200 × 12 months = ₹14,400 a year". Empty until the amount is a number. */
-export function sumWords(amount: number, frequency: FeeFrequency, dueMonths: readonly number[]): string {
-  if (!Number.isFinite(amount) || amount <= 0) return "";
-  if (frequency === "one_time") return `${rupees(amount)}, paid once`;
-  const times = dueMonths.length;
-  if (times === 0) return "";
-  return `${rupees(amount)} × ${times} ${times === 1 ? "time" : "times"} = ${rupees(yearlyCost(amount, frequency, dueMonths))} a year`;
-}
-
-/** What is wrong with the months chosen for a frequency, in words (the server's words), or nothing. */
-export function monthsProblem(frequency: FeeFrequency, dueMonths: readonly number[]): string | undefined {
-  const { min, max } = MONTH_COUNT[frequency];
-  if (frequency === "one_time" || (dueMonths.length >= min && dueMonths.length <= max)) return undefined;
-  if (frequency === "monthly") return "Choose the months the fee is charged in (1 to 12)";
-  const count = frequency === "yearly" ? "1 month" : frequency === "half_yearly" ? "2 months" : "4 months";
-  return `Choose ${count}: the fee is charged ${frequency === "yearly" ? "once" : frequency === "half_yearly" ? "twice" : "four times"} a year`;
-}
-
-/** Who pays a one-time fee: only a child who joins. */
-export const appliesFor = (frequency: FeeFrequency, appliesTo: AppliesTo): AppliesTo => (frequency === "one_time" ? "new" : appliesTo);
-
-/** The note under a raise on last year's fees that is more than a school may do without approval in some states; nothing when it is small. */
-export function raiseNote(percent: number, limit: number): string | undefined {
-  return percent > limit ? `More than ${limit}% over last year needs the fee committee's approval in some states (Madhya Pradesh: ${limit}%). Check your state's rule.` : undefined;
-}
-
-/** "10% off Tuition fee", "₹5,000 off every fee". */
-export const offWords = (c: Pick<Concession, "mode" | "value" | "appliesTo" | "headNames">) =>
-  `${c.mode === "percent" ? `${c.value}%` : rupees(c.value)} off ${c.appliesTo === "all" ? "every fee" : c.headNames.join(", ")}`;
 
 /** The server's word about each box, by path. */
 export function fieldErrorsOf(err: unknown, get: (e: unknown) => { details?: unknown } | null): Record<string, string> {
@@ -85,57 +69,36 @@ export function fieldErrorsOf(err: unknown, get: (e: unknown) => { details?: unk
   return out;
 }
 
-/** 1 -> "1st", 2 -> "2nd", 5 -> "5th", 11 -> "11th", 22 -> "22nd". */
-export function ordinal(n: number): string {
-  const last = n % 10;
-  const teen = n % 100 >= 11 && n % 100 <= 13;
-  return `${n}${teen || last === 0 || last > 3 ? "th" : ["th", "st", "nd", "rd"][last]}`;
-}
-
-/** The school's rules for when a fee is due and what being late costs, as a parent reads them: "Due on the 5th of the month. 3 days to pay without a fine. Late fine: ₹100." */
-export function dueRulesWords(rules: { dueDay: number; graceDays: number; lateFine: { mode: "none" | "flat" | "per_day" | "percent_per_month"; amount: number; maxAmount: number | null } }): string[] {
-  const out = [`Due on the ${ordinal(rules.dueDay)} of the month.`];
-  if (rules.graceDays > 0) out.push(`${rules.graceDays} day${rules.graceDays === 1 ? "" : "s"} to pay without a fine.`);
-  const { mode, amount, maxAmount } = rules.lateFine;
-  const most = maxAmount != null ? ` (up to ${rupees(maxAmount)})` : "";
-  if (mode === "flat") out.push(`Late fine: ${rupees(amount)}.`);
-  else if (mode === "per_day") out.push(`Late fine: ${rupees(amount)} for each day late${most}.`);
-  else if (mode === "percent_per_month") out.push(`Late fine: ${amount}% of what is due for each month late${most}.`);
-  return out;
-}
-
-// ---- collecting ---------------------------------------------------------------------------------------------------------------------------
-
-/** Today in India as "2026-11-19" (the server reckons its days the same way). */
-export const todayInIndia = (now = new Date()): string => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
-
-const dayNumber = (day: string) => Math.floor(new Date(`${day}T00:00:00.000Z`).getTime() / 86_400_000);
-/** Whole days from one "2026-11-10" to another. */
-export const daysBetween = (later: string, earlier: string) => dayNumber(later) - dayNumber(earlier);
-
-/**
- * The late fine on these amounts, by the school's rules (the server's `lateFineFor`): nothing, a flat amount for each late instalment, an amount for
- * each day late, or a percentage for each month (30 days) late; no more than the most a family pays. An instalment is late once the days of grace
- * after its due day have passed. The server decides in the end: this is what the window offers to take.
- */
-export function lateFineFor(
-  rules: { graceDays: number; lateFine: { mode: LateFineMode; amount: number; maxAmount: number | null } },
-  rows: { base: number; dueDate: string }[],
-  on: string,
-): number {
-  const { mode, amount, maxAmount } = rules.lateFine;
-  if (mode === "none" || amount <= 0) return 0;
-  let total = 0;
-  for (const row of rows) {
-    const late = daysBetween(on, row.dueDate);
-    if (late <= rules.graceDays) continue;
-    if (mode === "flat") total += amount;
-    else if (mode === "per_day") total += amount * late;
-    else total += (row.base * amount * Math.ceil(late / 30)) / 100;
-  }
-  if (maxAmount != null) total = Math.min(total, maxAmount);
-  return Math.round(total * 100) / 100;
-}
-
-/** "Tuition fee, 12 instalments" style words for what a receipt or a window says about its items: "3 fees". */
+/** "1 class", "3 students". */
 export const countWords = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+const ONES = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
+const TENS = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+const twoDigits = (n: number) => (n < 20 ? ONES[n] : `${TENS[Math.floor(n / 10)]} ${ONES[n % 10]}`.trim());
+
+/** A whole number in words with crore, lakh and thousand: 12,50,000 -> "Twelve Lakh Fifty Thousand". */
+function indianWords(n: number): string {
+  const parts: string[] = [];
+  const crore = Math.floor(n / 10_000_000);
+  const lakh = Math.floor((n % 10_000_000) / 100_000);
+  const thousand = Math.floor((n % 100_000) / 1000);
+  const hundred = Math.floor((n % 1000) / 100);
+  const rest = n % 100;
+  if (crore) parts.push(`${indianWords(crore)} Crore`);
+  if (lakh) parts.push(`${twoDigits(lakh)} Lakh`);
+  if (thousand) parts.push(`${twoDigits(thousand)} Thousand`);
+  if (hundred) parts.push(`${ONES[hundred]} Hundred`);
+  if (rest) parts.push(twoDigits(rest));
+  return parts.join(" ");
+}
+
+/** The amount as a receipt writes it: "Rupees One Hundred and Fifty Paise Only". */
+export function rupeesInWords(amount: number): string {
+  const paise = Math.round(amount * 100);
+  const whole = Math.floor(paise / 100);
+  const left = paise % 100;
+  return `Rupees ${whole ? indianWords(whole) : "Zero"}${left ? ` and ${twoDigits(left)} Paise` : ""} Only`;
+}
+
+/** Opens WhatsApp on a parent's number (an Indian mobile) with the message written: the school only presses Send. Nothing is sent by itself. */
+export const whatsappLink = (mobile: string, message: string) => `https://wa.me/91${mobile}?text=${encodeURIComponent(message)}`;

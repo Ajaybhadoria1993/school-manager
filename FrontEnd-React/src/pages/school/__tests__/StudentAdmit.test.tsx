@@ -265,10 +265,27 @@ describe("Add student is filled in steps, like the school's onboarding", () => {
       gender: "Female",
       dateOfBirth: "2016-05-14",
       classId: "c1",
+      // Nothing else was said, so a new student.
+      studentType: "new",
       address: { line1: "12 MG Road", city: "Bhopal", state: "Madhya Pradesh", pincode: "462001" },
       previousSchool: { name: "Little Flower School" },
       guardians: [{ name: "Ravi Verma", mobile: "9876543210", relation: "Father", isPrimary: true }],
     });
+  });
+
+  it("asks whether the student is new or old, New chosen to start with, and sends what was chosen", async () => {
+    const calls = school({ "POST /students": () => ADMITTED }, withRules(LENIENT_RULES));
+    const { router, user } = openPage();
+    await addStudent();
+    await personal(user);
+    expect(await screen.findByRole("radio", { name: "New student" })).toBeChecked();
+    await user.click(screen.getByRole("radio", { name: "Old student" }));
+    await academic(user);
+    await parents(user);
+    await waitFor(() => expect(current()).toContain("More details"));
+    await user.click(admitButton());
+    await waitFor(() => expect(router.state.location.pathname).toBe("/school/students/s9"));
+    expect(posts(calls)[0].body).toMatchObject({ studentType: "old" });
   });
 
   it("a school that asks nothing of health, fees or the bus has three steps, and Admit is on Parents", async () => {

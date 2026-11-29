@@ -68,7 +68,7 @@ and an attendant and a route (picking from the lists), the vehicle says which ro
   Screen: the child's page > **School bus** (`components/parent/ChildBus.tsx`): status (On the way / Not running now / Not started / Tracking is off), the details, a call link for the driver, and a map that follows the bus
   while it is live. **The page asks again every 10 seconds** (RTK Query polling, only while the bus can be followed and the tab is in view): the parent is not on the socket, so no room per bus has to be kept in step with
   who may watch which child.
-- Permission `child.transport` (and `child.fees`, docs/fees.md) is **on by default for parents**; a school unticks it in Permissions. A school whose parents already have a saved Permissions row must tick it once.
+- Permission `child.transport` is **on by default for parents**; a school unticks it in Permissions. A school whose parents already have a saved Permissions row must tick it once.
 
 ## Not built (later)
 

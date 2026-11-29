@@ -25,7 +25,7 @@ itKeepsSchoolsApart("permissions", {
   lists: [{ name: "the roles the school made", path: `${api}/roles`, showsRecords: (body) => body.data.items.length > 0 }],
 
   probes: [
-    { name: "changing what its role may do", method: "put", path: (c) => `${api}/${c.key}`, body: () => ({ permissions: ["fees.collect"] }) },
+    { name: "changing what its role may do", method: "put", path: (c) => `${api}/${c.key}`, body: () => ({ permissions: ["fees.view"] }) },
     { name: "putting its role back to Other roles", method: "delete", path: (c) => `${api}/${c.key}` },
     { name: "deleting its role", method: "delete", path: (c) => `${api}/roles/${c.key}` },
   ],

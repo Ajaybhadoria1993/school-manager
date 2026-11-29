@@ -25,6 +25,8 @@ Rule: the people who run the school (school admin, principal) hear of **everythi
 | Exam marks entered | The parent of a child whose mark is new or changed ("Asha Verma: 42 / 50 in Mathematics", or "was absent") | The class teacher (when the school entered them) | Yes, with the class average |
 | Exam duty (2026-11-27, `exam.duty`): a teacher put on duty in a room, taken off, or the room renamed | No | The teacher: "Exam duty: Room 101" (exam, days, "with Dev Patel"), "Exam duty taken off: Room 101", "Exam duty moved to Hall A"; opens their home | No (the school did it) |
 | Holiday / event added, changed, taken off | Everyone of the school | Everyone | Everyone (but the admin who did it) |
+| A joining letter made for a person with a login (`letter.sent`; docs/letters.md) | | The teacher (or the staff member): "Your joining letter is ready"; opens My letters | |
+| Fee due in a few days, or still unpaid (the school's fee reminder, once a day, `fees.due` / `fees.pending`; docs/fees.md) | The child's parents, one line per child: "Fee pending for Asha Verma: ₹17,000"; opens the child's page | | |
 | Class teacher changed | | The new one ("You are the class teacher of Class 5 - A") and the one before | Yes |
 | Subject teacher changed | | The new one ("You teach English in Class 5 - A") and the one before | Yes |
 

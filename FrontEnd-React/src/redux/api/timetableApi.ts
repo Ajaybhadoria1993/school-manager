@@ -113,9 +113,11 @@ export const timetableApi = createApi({
       query: (body) => ({ url: "/staff/teachers", method: "POST", body }),
       invalidatesTags: ["Teacher", "Overview"],
     }),
-    updateTeacher: build.mutation<ApiResponse<Teacher>, { id: string } & TeacherInput>({
+    // `emptiedPeriods`: set when a teacher who left had stood in at periods nobody else could take.
+    updateTeacher: build.mutation<ApiResponse<Teacher & { emptiedPeriods?: number }>, { id: string } & TeacherInput>({
       query: ({ id, ...body }) => ({ url: `/staff/teachers/${id}`, method: "PATCH", body }),
-      invalidatesTags: ["Teacher", "Overview", "Allotment", "TeacherWeek"],
+      // The timetables too: a teacher who leaves is taken off them.
+      invalidatesTags: ["Teacher", "Overview", "Allotment", "TeacherWeek", "Grid"],
     }),
 
     // Give login access (2026-11-26): a login (the teacher's email, or `email` typed now) with an emailed invitation; for a Pending login the

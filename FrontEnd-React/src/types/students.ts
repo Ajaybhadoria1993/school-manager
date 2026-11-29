@@ -1,5 +1,7 @@
 /** The Students module (backend/src/main/students): shapes as the API sends them. Days are calendar days, "2026-04-01". */
 
+import type { StudentType } from "./fees";
+
 export type Gender = "Male" | "Female" | "Other";
 export type Relation = "Father" | "Mother" | "Guardian" | "Other";
 
@@ -237,6 +239,8 @@ export interface AdmitStudentInput extends RecordsInput {
   classId: string;
   sectionId: string | null;
   rollNumber?: number | null;
+  /** A new student, or one who was already in the school (their fees differ). */
+  studentType?: StudentType;
   guardians: GuardianInput[];
   /** The school's own fields that are answered. */
   custom?: CustomAnswers;
@@ -469,6 +473,8 @@ export interface InactiveStudent {
   parentMobile: string | null;
   reason: string | null;
   transfer: TransferSchool | null;
+  /** What they owed when the school admin let them leave with fees due, and why. */
+  dues?: { amount: number; reason: string } | null;
   inactiveAt: string;
   inactiveBy: { name: string; role: string };
 }

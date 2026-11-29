@@ -94,6 +94,8 @@ export interface IStudent {
     rollNumber: number | null;
     /** Set when the student left for another school: the transfer certificate details. */
     transfer: { schoolName: string; tcNumber: string | null; tcDate: string | null; remarks: string | null } | null;
+    /** Set when the school admin let the student leave with fees due: how much it was then, and why. */
+    dues?: { amount: number; reason: string } | null;
   } | null;
   createdAt: Date;
   updatedAt: Date;
@@ -168,6 +170,10 @@ const studentSchema = new Schema<IStudent>(
           },
           reason: { type: String, default: null, maxlength: 200 },
           rollNumber: { type: Number, default: null },
+          dues: {
+            type: new Schema({ amount: { type: Number, required: true }, reason: { type: String, required: true, maxlength: 200 } }, { _id: false }),
+            default: null,
+          },
           transfer: {
             type: new Schema(
               {

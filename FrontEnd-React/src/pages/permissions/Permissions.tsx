@@ -12,7 +12,7 @@ import {
   FileText,
   HeartHandshake,
   LayoutDashboard,
-  MailCheck,
+  MailCheck, MailOpen,
   Plus,
   RotateCcw,
   School,
@@ -58,6 +58,7 @@ const GROUP_ICONS: Record<string, LucideIcon> = {
   transport: Bus,
   fees: Wallet,
   documents: FileText,
+  letters: MailOpen,
   calendar: CalendarDays,
   child: HeartHandshake,
 };

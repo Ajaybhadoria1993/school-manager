@@ -30,7 +30,7 @@ a Parent, a Librarian... When that person signs in, the menu shows what the scho
   teacher is the class teacher of (or a class given to them for a day its class teacher is away), so a subject teacher gets nothing from it.
   (Until 2026-11-26 these keys were on the Teacher list, where ticking "Take attendance" looked like it was for every teacher.)
 - Until the school chooses, a kind has **the list it had before permissions existed** (`DEFAULT_PERMISSIONS`), so nothing changes by itself:
-  Receptionist and the other staff: the calendar; Accountant: dashboard, students, export, calendar; Teacher: their classes' attendance,
+  Receptionist and the other staff: the calendar; Accountant: dashboard, students, export, calendar, the fees (see, collect, change); Teacher: their classes' attendance,
   leave, diary/tests, exams, timetable, calendar; Parent: their child's parts and the calendar.
 
 ## The permissions (`PERMISSION_GROUPS`), and who can be given each
@@ -40,7 +40,8 @@ a Parent, a Librarian... When that person signs in, the menu shows what the scho
 | Dashboard | `dashboard.view` | staff |
 | Transport | `transport.view`, `transport.manage` (vehicles, drivers and attendants, routes; docs/transport.md) | staff |
 | Documents | `documents.view` (ID cards, report cards, admit cards and the certificate register, to print), `documents.manage` (a report card's remark, issuing and cancelling certificates, the grading; docs/documents.md) | staff |
-| Fees | `fees.view`, `fees.manage` (the set-up; also giving a student a concession and cancelling a receipt), `fees.collect` (a student's fee account, taking a payment, receipts, dues; docs/fees.md) | staff |
+| Letters | `letters.view` (see and download teachers' and staff joining and experience letters), `letters.manage` (make and cancel them, the templates; docs/letters.md). On no kind's list until ticked | staff |
+| Fees | `fees.view` (each class's fee structure), `fees.collect` (students' fees, payments, receipts, upload of paid fees), `fees.manage` (change fees, a student's own fees and discount, cancel receipts, final fees; docs/fees.md) | staff |
 | Students | `students.view`, `.add` (Add student + Bulk upload + a parent's first login), `.edit` (also a parent's new password/username), `.status` (inactive/active, transfer out), `.export`, `.settings` (what Add student asks, the Excel layout: Manage fields + the Export page) | staff |
 | Teachers | `teachers.view`, `.add` (Add teacher + Bulk upload; makes subjects), `.edit` (details, classes, class teacher, login, make inactive), `.export`, `.settings` (the extra fields) | staff |
 | Staff | `staff.view`, `.add`, `.edit` (details, login, make inactive, remove) | staff |
@@ -56,7 +57,7 @@ a Parent, a Librarian... When that person signs in, the menu shows what the scho
 | | `timetable.edit` (School timings, Class timetables, subjects and who teaches them, Leave & arrangements > Arrangements: a substitute for a teacher who is away) | staff |
 | Calendar | `calendar.view` | staff, teacher, parent |
 | | `calendar.manage` | staff |
-| Their child | `child.attendance`, `.timetable`, `.exams`, `.diary`, `.leave`, `.transport` (the child's bus and where it is while live), `.fees` (the child's fee chart) | parent |
+| Their child | `child.attendance`, `.timetable`, `.exams`, `.diary`, `.leave`, `.transport` (the child's bus and where it is while live), `.documents`, `.fees` (the child's fees and receipts) | parent |
 
 Only what has a page for that person is offered; more are added with their pages. **A permission that needs another brings it** (`IMPLIES`):
 adding students needs seeing them, taking attendance needs seeing it, deciding leave needs seeing it, `calendar.manage` needs `calendar.view`...

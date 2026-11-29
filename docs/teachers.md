@@ -112,6 +112,12 @@ teacher, the section above is what holds now.
    their username), from `GET /staff/teachers/me` and the subject names; none of the school's setup, numbers or shortcuts (before this, a teacher saw the school
    admin's dashboard, with "Administrators: You, as the school admin"). Through the API they also see their colleagues (names and what they take) and
    published timetables. Their timetable and classes on that page are not built yet.
+* On the page of a teacher who left, **Add photo** and **Upload resume** are switched off (a saved resume can still be downloaded), and **Bring
+  back** asks first, with a box to tick (2026-11-29).
+* A login switched off (the teacher or staff member left) is **signed out at once**: refused at every request (403 `ACCOUNT_DISABLED`), no
+  sign-in, invitation or password link works, and open tabs hear `session:ended` on the socket and go to the sign-in page. A principal who also
+  teaches and is marked as left on the Teacher page loses their own login too (it opens again with Bring back).
+
 5. **A teacher who has left** (Has left, or Give classes with "make them inactive") has their login **closed** at once (cannot sign in; refresh
    tokens deleted; the next request with an old access token is refused as the account is disabled). **Bring back** opens it again.
 
@@ -168,8 +174,14 @@ Fields added to the Teacher: `gender` (Male / Female / Other), `dateOfBirth`, `a
 * **A class teacher** is a `ClassTeacher` row (`staff/models/ClassTeacher.ts`): one per unit (a section, or a class without sections) per
   academic year, unique index `one_class_teacher_per_unit`. A teacher may be the class teacher of more than one unit (small schools); the list
   shows all. Class pages read it in `GET /students/class-overview` (`classTeacher` on each section, and on a class without sections).
-* **A teacher who leaves** (Has left) stops being anybody's class teacher (the rows go); **Give classes** hands the posts to the new teacher
-  with the subjects and lessons.
+* **A teacher who leaves** (Has left) is **never stopped by their classes** (2026-11-29, the owner; before, 409 `TEACHER_HAS_CLASSES` /
+  `TEACHER_HAS_LESSONS`). The question offers **Give their classes to** (optional; Nobody for now to start with; shown to those with
+  `timetable.edit`): a teacher chosen takes the subjects, lessons and class teacher posts in the same step (`POST /timetable/teachers/:id/replace`
+  with `deactivate`; refused while that teacher would be in two places). With nobody: their subjects have no teacher and no backups, they are
+  nobody's backup or class teacher, and a lesson where they stood in for another goes back to the subject's teacher, or is **emptied** if that
+  teacher is busy or off then (the answer's `emptiedPeriods`, said on screen). This year's and the next; a year that is over is not touched
+  (`staff/services/teacherLeaving.service.ts`). **Give classes** (without leaving) works as before. After leaving, those with `letters.manage`
+  are offered **Make experience letter**; a teacher who left has an **Experience letter** button on their page (docs/letters.md).
 * **The subjects a teacher teaches are the timetable's own list** (`Allotment.teacherId`): giving Maths of 5-A to a teacher on their page or
   on the class's page is the same as choosing them in the timetable, so the timetable shows them at once (the period box says "Mathematics ·
   Asha Rao"). Per lesson, the timetable's *Teacher & room* can still name another teacher.

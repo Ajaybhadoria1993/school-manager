@@ -283,6 +283,7 @@ export class AdmissionService {
           classId: placement.classId,
           sectionId: placement.sectionId,
           rollNumber,
+          studentType: input.studentType ?? "new",
           status: "active",
           enrolledAt: new Date(),
         })

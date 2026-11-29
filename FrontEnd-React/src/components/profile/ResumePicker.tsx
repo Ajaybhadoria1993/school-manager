@@ -17,6 +17,7 @@ export function ResumePicker({
   saving = false,
   removing = false,
   downloading = false,
+  locked = false,
   className,
 }: {
   optional?: boolean;
@@ -28,6 +29,8 @@ export function ResumePicker({
   saving?: boolean;
   removing?: boolean;
   downloading?: boolean;
+  /** The upload button is shown but off (a teacher who left): the resume can only be downloaded. */
+  locked?: boolean;
   className?: string;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -68,7 +71,7 @@ export function ResumePicker({
             </span>
           </span>
         ) : (
-          !onPick && <span className="text-sm text-foreground-muted">No resume uploaded</span>
+          !onPick && !locked && <span className="text-sm text-foreground-muted">No resume uploaded</span>
         )}
         <div className="flex flex-wrap items-center gap-2">
           {file && onDownload && (
@@ -77,10 +80,10 @@ export function ResumePicker({
               Download
             </Button>
           )}
-          {onPick && (
+          {(onPick || locked) && (
             <>
               <input ref={input} type="file" accept={RESUME_ACCEPT} aria-label="Choose a resume" className="sr-only" onChange={(e) => void choose(e.target.files?.[0])} />
-              <Button type="button" variant="outline" size="sm" loading={saving} disabled={busy} onClick={() => input.current?.click()}>
+              <Button type="button" variant="outline" size="sm" loading={saving} disabled={busy || locked} onClick={() => input.current?.click()}>
                 <Upload className="size-4" aria-hidden />
                 {file ? "Replace" : "Upload resume"}
               </Button>

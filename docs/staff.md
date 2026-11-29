@@ -48,7 +48,7 @@ The sections below are the version of 2026-11-08 to 2026-11-25.
    you leave this page"). **Add another** gives a clean form with a new password.
 3. On the list, per person: **Change** (`/staff/:id/edit`, the same boxes without the Login card; the **email can be changed or emptied**),
    **Username** (change it; the password and the sessions stay), **New password** (the school makes it, shown once; the old one stops and every
-   session ends), **Make inactive** (asks; the login closes at once) and **Make active** (one click). The windows are the ones the parents' logins use
+   session ends), **Make inactive** (asks; the login closes at once) and **Make active** (asks, and its box must be ticked: 2026-11-29). The windows are the ones the parents' logins use
    (`components/logins/LoginDialogs.tsx`).
 4. **A person with no login yet** is one added before 2026-11-08 (they were *Invited*; the pill and the tab now say **No login**). They get **Make a
    login** (a username from the name and a password already made, same checks) or **Remove** (asks; only a person with no login can be removed: one
@@ -90,8 +90,8 @@ A module is opened to a role by adding the role to **that module's own list** (`
   - *Also a teacher* can be switched **on** later (they become a teacher at once, sessions end, they sign in as one) but **not off** (409
     `STILL_A_TEACHER`; the switch is locked): they stop as a teacher by being made inactive on the Teacher page. Details, mobile, code, subjects
     changed in Staff reach the Teacher record (**one way**: a change on the Teacher page does not come back).
-  - **On and off go together**: Make inactive / active in Staff does the same to the Teacher (refused with `TEACHER_HAS_CLASSES` while classes are given
-    to them: nothing changes); made inactive on the Teacher page, they show Inactive in Staff too.
+  - **On and off go together**: Make inactive / active in Staff does the same to the Teacher (classes given to them do not stop it: they have no teacher
+    then, docs/teachers.md); made inactive on the Teacher page, they show Inactive in Staff too.
 
 ## API (all under `/api/v1/staff`, school admin and principal)
 

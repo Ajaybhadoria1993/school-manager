@@ -1,18 +1,19 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { BookOpen, Briefcase, CalendarDays, KeyRound, ListPlus, LogOut, Pencil, Repeat2, RotateCcw, Send, UserRound } from "lucide-react";
+import { FilePen, BookOpen, Briefcase, CalendarDays, KeyRound, ListPlus, LogOut, Pencil, Repeat2, RotateCcw, Send, UserRound } from "lucide-react";
 import { employmentLabel } from "../../constants/teachers";
 import { useMedium } from "../../hooks/useMedium";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { useTeacherBase } from "../../hooks/useTeacherBase";
 import { DAY_SHORT } from "../../constants/timetable";
-import { useGetSubjectsQuery, useGetTeacherQuery, useGetTeacherSettingsQuery, useGiveTeacherLoginMutation, useUpdateTeacherMutation } from "../../redux/api/timetableApi";
+import { useGetSubjectsQuery, useGetTeacherQuery, useGetTeacherSettingsQuery, useGiveTeacherLoginMutation } from "../../redux/api/timetableApi";
 import { formatDay } from "../../utils/academicYear";
 import { getApiError } from "../../utils/apiErrors";
 import { askedFields, ownAnswerText } from "../../utils/teacherOwn";
 import { formatMobile } from "../../utils/students";
 import type { Teacher } from "../../types";
 import { Block, None, Row } from "../../components/teachers/DetailBlocks";
+import { BringBackTeacherModal } from "../../components/teachers/BringBackTeacherModal";
 import { LeaveTeacherModal } from "../../components/teachers/LeaveTeacherModal";
 import { TeacherClassesBlock } from "../../components/teachers/TeacherClassesBlock";
 import { useCan } from "../../hooks/useCan";
@@ -28,7 +29,6 @@ import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { Skeleton } from "../../components/ui/Skeleton";
-import { useToast } from "../../components/ui/toast-context";
 
 const linkClass =
   "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground shadow-sm transition-all duration-150 hover:border-[#cbd5e1] hover:bg-background focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
@@ -48,19 +48,19 @@ export default function TeacherDetailPage() {
   // Changing a teacher, their classes and their login is a permission of its own (the school's Permissions page).
   const can = useCan();
   const mayChange = can("teachers.edit");
+  // A photo and a resume: those who may change a teacher; for one who left the buttons stay, switched off.
+  const mayEditFiles = !readOnly && mayChange;
   // Only the administrator sees every medium of the school, and a school with one medium has none to add a teacher to.
   const medium = useMedium();
   const { id = "" } = useParams();
   const { base, label } = useTeacherBase();
   const res = useGetTeacherQuery(id);
   const subjectNames = new Map((useGetSubjectsQuery("all").data?.data.items ?? []).map((s) => [s.id, s.name]));
-  const [update] = useUpdateTeacherMutation();
   const [giveLogin] = useGiveTeacherLoginMutation();
   // The school's own fields the school asks (Teacher > Fields): a card of their answers.
   const own = askedFields(useGetTeacherSettingsQuery().data?.data.customFields);
-  const { push } = useToast();
   const navigate = useNavigate();
-  const [dialog, setDialog] = useState<"login" | "leave" | "replace" | null>(null);
+  const [dialog, setDialog] = useState<"login" | "leave" | "replace" | "back" | null>(null);
   const t = res.data?.data;
   const crumbs = [{ label, to: base }];
 
@@ -91,12 +91,6 @@ export default function TeacherDetailPage() {
     );
   }
 
-  const bringBack = () =>
-    void update({ id: t.id, isActive: true }).unwrap().then(
-      () => push("success", `${t.name} is teaching again`),
-      (err) => push("error", getApiError(err)?.message ?? "Could not bring them back.")
-    );
-
   return (
     <div className="space-y-6">
       <StudentFormHeader
@@ -119,25 +113,36 @@ export default function TeacherDetailPage() {
                       <Pencil className="size-4" aria-hidden />
                       Change
                     </Link>
-                    {t.load.sections > 0 ? (
+                    {t.load.sections > 0 && (
                       <Button variant="outline" onClick={() => setDialog("replace")}>
                         <Repeat2 className="size-4" aria-hidden />
                         Give classes
                       </Button>
-                    ) : (
-                      <Button variant="outline" onClick={() => setDialog("leave")}>
-                        <LogOut className="size-4" aria-hidden />
-                        Has left
-                      </Button>
                     )}
+                    {/* Never stopped by their classes: the question offers to give them to someone, or not. */}
+                    <Button variant="outline" onClick={() => setDialog("leave")}>
+                      <LogOut className="size-4" aria-hidden />
+                      Has left
+                    </Button>
                   </>
                 )}
               </>
-            ) : readOnly || !mayChange ? null : (
-              <Button onClick={bringBack}>
-                <RotateCcw className="size-4" aria-hidden />
-                Bring back
-              </Button>
+            ) : (
+              <>
+                {/* A teacher who left: their experience letter (docs/letters.md). */}
+                {can("letters.view") && (
+                  <Link to={`/letters?experience=${t.id}`} className={linkClass}>
+                    <FilePen className="size-4" aria-hidden />
+                    Experience letter
+                  </Link>
+                )}
+                {!readOnly && mayChange && (
+                  <Button onClick={() => setDialog("back")}>
+                    <RotateCcw className="size-4" aria-hidden />
+                    Bring back
+                  </Button>
+                )}
+              </>
             )}
           </>
         }
@@ -146,7 +151,7 @@ export default function TeacherDetailPage() {
       <TeacherClassesBlock teacher={t} onAssign={() => navigate(`${base}/${t.id}/assign-class`)} canChange={mayChange} />
 
       <div className="grid items-start gap-6 md:grid-cols-2">
-        <Block icon={UserRound} tone="primary" title="Personal" index={0} lead={<PersonPhotoField kind="teacher" id={t.id} name={t.name} canChange={!readOnly && mayChange} />}>
+        <Block icon={UserRound} tone="primary" title="Personal" index={0} lead={<PersonPhotoField kind="teacher" id={t.id} name={t.name} canChange={mayEditFiles && t.isActive} locked={mayEditFiles && !t.isActive} />}>
           <Row label="Gender">{t.gender ?? <None />}</Row>
           <Row label="Date of birth">{t.dateOfBirth ? formatDay(t.dateOfBirth) : <None />}</Row>
           <Row label="Mobile">{t.mobile ? formatMobile(t.mobile) : <None />}</Row>
@@ -154,7 +159,7 @@ export default function TeacherDetailPage() {
           <Row label="Address">{addressText(t.address) || <None />}</Row>
         </Block>
 
-        <Block icon={Briefcase} tone="navy" title="Job" index={1} lead={<ResumeField teacherId={t.id} canChange={!readOnly && mayChange} />}>
+        <Block icon={Briefcase} tone="navy" title="Job" index={1} lead={<ResumeField teacherId={t.id} canChange={mayEditFiles && t.isActive} locked={mayEditFiles && !t.isActive} />}>
           <Row label="Employee code">{t.employeeCode ?? <None />}</Row>
           <Row label="Designation">{t.designation ?? <None />}</Row>
           <Row label="Qualification">{t.qualification ?? <None />}</Row>
@@ -229,6 +234,7 @@ export default function TeacherDetailPage() {
         />
       )}
       {dialog === "leave" && <LeaveTeacherModal teacher={t} onClose={() => setDialog(null)} />}
+      {dialog === "back" && <BringBackTeacherModal teacher={t} onClose={() => setDialog(null)} />}
       {dialog === "replace" && <ReplaceTeacherDialog teacher={t} onClose={() => setDialog(null)} />}
     </div>
   );

@@ -1,12 +1,8 @@
 import {
   ArrowLeftRight,
   Backpack,
-  BadgePercent,
   FileText,
-  CircleAlert,
   ChartColumn,
-  HandCoins,
-  ReceiptText,
   Building2,
   CalendarCheck2,
   CalendarClock,
@@ -18,12 +14,12 @@ import {
   ClipboardList,
   LayoutDashboard,
   LayoutGrid,
+  Mail,
   MailCheck,
+  MailOpen,
   Rocket,
   School,
-  ScrollText,
   Settings2,
-  Tags,
   UserCog,
   ShieldCheck,
   Route,
@@ -33,6 +29,7 @@ import {
   IndianRupee,
   Wallet,
   type LucideIcon,
+  ReceiptText,
 } from "lucide-react";
 import type { AuthUser, UserRole } from "../../types";
 import { FULL_ACCESS_ROLES, can, canOnSchool } from "../../utils/permissions";
@@ -218,6 +215,14 @@ export const NAV_ITEMS: NavItem[] = [
     group: "Overview",
   },
   {
+    // The letters the school made for the signed-in teacher or staff member (docs/letters.md).
+    label: "My letters",
+    href: "/my-letters",
+    icon: Mail,
+    roles: ["teacher", "principal", "accountant", "receptionist", "management", "staff"],
+    group: "Overview",
+  },
+  {
     // The people who work for the school without teaching (a receptionist, an accountant, the management): added with a role and an email,
     // invited by email, they set a password and sign in (2026-11-07). STAFF_MANAGERS in constants/staffMembers.ts.
     label: "Staff",
@@ -225,6 +230,16 @@ export const NAV_ITEMS: NavItem[] = [
     icon: UserCog,
     roles: ["school_admin", "principal"],
     permission: ["staff.view"],
+    schoolWide: true,
+    group: "Overview",
+  },
+  {
+    // Joining and experience letters of every teacher and staff member (docs/letters.md).
+    label: "Letters",
+    href: "/letters",
+    icon: MailOpen,
+    roles: ["school_admin", "principal"],
+    permission: ["letters.view"],
     schoolWide: true,
     group: "Overview",
   },
@@ -272,39 +287,7 @@ export const NAV_ITEMS: NavItem[] = [
     submenu: "Transport",
   },
   {
-    // Fees (2026-11-12): the set-up of what the school charges: the fee chart of each class, the list of fees, the concessions and the fee rules.
-    // One row of the menu; for the people the school allowed (fees.view / fees.manage). Collecting (2026-11-19): taking a payment from a student's fee
-    // account, the dues and the receipts, for the people allowed fees.collect (they come first: a cashier opens the row on Collect fees).
-    label: "Collect fees",
-    href: "/fees/collect",
-    icon: HandCoins,
-    roles: ["school_admin", "principal"],
-    permission: ["fees.collect"],
-    schoolWide: true,
-    group: "Overview",
-    submenu: "Fees",
-  },
-  {
-    label: "Dues",
-    href: "/fees/dues",
-    icon: CircleAlert,
-    roles: ["school_admin", "principal"],
-    permission: ["fees.collect"],
-    schoolWide: true,
-    group: "Overview",
-    submenu: "Fees",
-  },
-  {
-    label: "Receipts",
-    href: "/fees/receipts",
-    icon: ReceiptText,
-    roles: ["school_admin", "principal"],
-    permission: ["fees.collect"],
-    schoolWide: true,
-    group: "Overview",
-    submenu: "Fees",
-  },
-  {
+    // Fees: one row of the menu that opens its pages; for the people the school allowed (fees.view / fees.manage).
     label: "Fee structure",
     href: "/fees/structure",
     icon: IndianRupee,
@@ -315,31 +298,12 @@ export const NAV_ITEMS: NavItem[] = [
     submenu: "Fees",
   },
   {
-    label: "Fee heads",
-    href: "/fees/heads",
-    icon: Tags,
+    // Student fees (2026-11-28): every student's fees, payments and receipts.
+    label: "Student fees",
+    href: "/fees/students",
+    icon: ReceiptText,
     roles: ["school_admin", "principal"],
-    permission: ["fees.view"],
-    schoolWide: true,
-    group: "Overview",
-    submenu: "Fees",
-  },
-  {
-    label: "Concessions",
-    href: "/fees/concessions",
-    icon: BadgePercent,
-    roles: ["school_admin", "principal"],
-    permission: ["fees.view"],
-    schoolWide: true,
-    group: "Overview",
-    submenu: "Fees",
-  },
-  {
-    label: "Fee rules",
-    href: "/fees/rules",
-    icon: ScrollText,
-    roles: ["school_admin", "principal"],
-    permission: ["fees.view"],
+    permission: ["fees.collect", "fees.manage"],
     schoolWide: true,
     group: "Overview",
     submenu: "Fees",
@@ -515,7 +479,7 @@ export function kickerOf(item: NavItem | undefined, school: string): string {
   if (href.startsWith("/attendance")) return "Daily register";
   if (href.startsWith("/fees")) return "Finance";
   if (href.startsWith("/transport")) return "Transport";
-  if (href.startsWith("/school/students") || href.startsWith("/teachers") || href === "/staff") return "People";
+  if (href.startsWith("/school/students") || href.startsWith("/teachers") || href === "/staff" || href === "/letters") return "People";
   if (href.startsWith("/school/timings") || href.startsWith("/school/timetable") || href.startsWith("/school/arrangements") || href.startsWith("/school/exams") || href === "/school-class" || href === "/teaching-progress") return "Academics";
   if (["/permissions", "/calendar", "/leaves"].includes(href)) return "Admin";
   return school;

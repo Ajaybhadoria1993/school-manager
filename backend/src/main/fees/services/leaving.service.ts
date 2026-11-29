@@ -1,0 +1,186 @@
+import { Types } from "mongoose";
+import { ApiError } from "../../../utils/ApiError";
+import { Student } from "../../students/models/Student";
+import { fullName } from "../../students/services/shared";
+import { todayInIndia } from "../../students/schemas/students.schemas";
+import { personOf } from "../../users/services/personOf";
+import type { PaymentMode } from "../constants";
+import { FeeAccount, type IFeeAccount } from "../models/FeeAccount";
+import { leavingFee, monthsOfLeaving, rupees, settleLines, sumOf, type Line } from "./accountCalc";
+import { dayOf, lineOf, moneyFor, newId, runningYear, storedLine, syncAccounts, toDate } from "./accountSync";
+import { figureOf, refundedOf, STUDENT_FIELDS, type StudentLean } from "./accountView";
+import { accountOf, changeAccount, merged, problem, studentOf } from "./studentFees.service";
+
+/**
+ * The fees of a student who leaves in the middle of the session (docs/fees.md > A student who leaves): what they are asked for the months
+ * they studied, the final fee the school decides, and the rule that nobody leaves with fees due unless the school admin says so.
+ */
+
+/** What the person making students inactive sends about their fees. */
+export interface LeaveInput {
+  /** The session's final fee as the school decided it (one student at a time). */
+  finalFee?: number;
+  /** The last month charged, "2026-11" (this month when not said); kept in the account's note. */
+  upTo?: string;
+  /** More than the final fee was paid and the rest is given back now. */
+  refund?: { mode: PaymentMode; reference?: string | null };
+  /** Why they may leave with fees due. Only the school admin may say it. */
+  duesReason?: string;
+}
+export interface Leaver {
+  userId: string;
+  /** Runs the school (admin, principal): may let a student leave with fees due. */
+  isAdmin: boolean;
+  mayChangeFees: boolean;
+}
+/** What a student who left with fees due owed, and why they were let go. */
+export type LeftDues = Map<string, { amount: number; reason: string }>;
+
+const GIVEN_BACK = "Money given back earlier";
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const monthName = (month: string) => `${MONTH_NAMES[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
+const asId = (id: string | Types.ObjectId) => new Types.ObjectId(id.toString());
+const dueOf = (accounts: IFeeAccount[], student: StudentLean) => sumOf(accounts.map((a) => ({ amount: figureOf(a, student).totals.due })));
+
+export class FeeLeavingService {
+  /** What the leaving window shows: the months that can be charged, the sum for the one chosen, and what is paid and still owed. */
+  static async preview(tenantId: string, studentId: string, upTo?: string) {
+    const school = asId(tenantId);
+    const student = await studentOf(school, studentId);
+    const year = await runningYear(school);
+    if (year) await syncAccounts(school, year, { studentIds: [student._id] });
+    const accounts = await FeeAccount.find({ tenantId: school, studentId: student._id }).lean<IFeeAccount[]>();
+    const current = year ? accounts.find((a) => a.academicYearId.equals(year._id)) : undefined;
+    const earlierDue = dueOf(accounts.filter((a) => a !== current), student);
+    if (!year || !current || (current.lines.length === 0 && current.payments.length === 0)) return { hasFees: false as const, earlierDue };
+
+    const session = { startDate: dayOf(year.startDate), endDate: dayOf(year.endDate) };
+    const joined = dayOf(student.admissionDate);
+    const months = monthsOfLeaving(session, joined);
+    if (upTo && !months.includes(upTo)) throw problem("upTo", `Choose a month of ${year.name}`);
+    const now = todayInIndia().slice(0, 7);
+    const month = upTo ?? (now < months[0] ? months[0] : now > months[months.length - 1] ? months[months.length - 1] : now);
+    const { lines, totals } = figureOf(current, student);
+    const fee = leavingFee(lines, session, joined, month);
+    return {
+      hasFees: true as const,
+      year: { id: year._id.toString(), name: year.name },
+      months,
+      upTo: month,
+      monthsCharged: fee.monthsCharged,
+      sessionMonths: fee.sessionMonths,
+      parts: fee.parts,
+      suggested: fee.total,
+      paid: totals.paid,
+      refunded: refundedOf(current),
+      currentDue: totals.due,
+      earlierDue,
+    };
+  }
+
+  /**
+   * Asked before students are made inactive, changing nothing: refuses (409 `FEES_DUE`, saying who owes how much) unless everyone's fees are
+   * paid or the school admin says why they leave with fees due. `settle` then writes the final fee, once the student has gone.
+   */
+  static async check(tenantId: string, who: Leaver, studentIds: string[], input: LeaveInput) {
+    const school = asId(tenantId);
+    const { finalFee, refund, duesReason } = input;
+    if (finalFee !== undefined && !who.mayChangeFees) throw ApiError.forbidden("You may not change a student's fees. Ask the school admin or the accountant.", "FORBIDDEN");
+
+    const students = await Student.find({ tenantId: school, _id: { $in: studentIds.map(asId) }, status: "active" }).select(STUDENT_FIELDS).lean<StudentLean[]>();
+    const ids = students.map((s) => s._id);
+    const year = ids.length > 0 ? await runningYear(school) : null;
+    if (year) await syncAccounts(school, year, { studentIds: ids });
+    const accounts = ids.length > 0 ? await FeeAccount.find({ tenantId: school, studentId: { $in: ids } }).lean<IFeeAccount[]>() : [];
+
+    const owing: { studentId: string; name: string; due: number }[] = [];
+    let settling: { studentId: string; finalFee: number; giveBack: number } | null = null;
+    for (const student of students) {
+      const own = accounts.filter((a) => a.studentId.equals(student._id));
+      const current = year ? own.find((a) => a.academicYearId.equals(year._id)) : undefined;
+      let now = current ? figureOf(current, student).totals.due : 0;
+      if (finalFee !== undefined && current) {
+        const paid = figureOf(current, student).totals.paid;
+        now = Math.max(0, sumOf([{ amount: finalFee }, { amount: -paid }]));
+        const extra = sumOf([{ amount: paid }, { amount: -refundedOf(current) }, { amount: -finalFee }]);
+        if (refund && extra <= 0) throw problem("refund", "No more than the final fee has been paid, so there is nothing to give back");
+        settling = { studentId: student._id.toString(), finalFee, giveBack: refund ? extra : 0 };
+      }
+      const due = sumOf([{ amount: now }, { amount: dueOf(own.filter((a) => a !== current), student) }]);
+      if (due > 0) owing.push({ studentId: student._id.toString(), name: fullName(student), due });
+    }
+
+    if (owing.length > 0 && !duesReason) {
+      const message = owing.length === 1 ? `${owing[0].name} still has ${rupees(owing[0].due)} of fees due.` : `${owing.length} students still have fees due.`;
+      throw ApiError.conflict(message, "FEES_DUE", owing.map((o) => ({ path: "duesReason", message: `${o.name}: ${rupees(o.due)} due`, ...o })));
+    }
+    if (owing.length > 0 && !who.isAdmin) throw ApiError.forbidden("Only the school admin can let a student leave with fees due.", "DUES_NEED_ADMIN");
+
+    const dues: LeftDues = new Map(owing.map((o) => [o.studentId, { amount: o.due, reason: duesReason! }]));
+    return {
+      dues,
+      settle: async () => {
+        if (!settling) return;
+        const { studentId, finalFee: total, giveBack } = settling;
+        const by = await personOf(who.userId);
+        const today = todayInIndia();
+        const note = `Left school: fee up to ${monthName(input.upTo ?? today)}`;
+        await changeAccount(
+          () => accountOf(school, studentId),
+          (held) => {
+            const account = held.doc.toObject<IFeeAccount>();
+            held.doc.set("lines", settleLines(account.lines.map(lineOf), moneyFor(account.payments), total, today, newId).map(storedLine));
+            held.doc.custom = true;
+            held.doc.set("discount", null);
+            held.doc.set("settlement", { total, note, by, at: new Date() });
+            if (giveBack > 0) {
+              held.doc.refunds.push({
+                _id: new Types.ObjectId(),
+                paidOn: toDate(today),
+                mode: refund!.mode,
+                reference: refund!.reference ?? null,
+                amount: giveBack,
+                note: "Given back on leaving",
+                by,
+                createdAt: new Date(),
+                cancelled: null,
+              });
+            }
+          }
+        );
+      },
+    };
+  }
+
+  /**
+   * Students active again: a final fee of the running year gives way to the class's fees. Money paid stays on the account; money that was
+   * given back is asked again.
+   */
+  static async comeBack(school: Types.ObjectId, studentIds: Types.ObjectId[]) {
+    const year = studentIds.length > 0 ? await runningYear(school) : null;
+    if (!year) return;
+    const settled = await FeeAccount.find({ tenantId: school, academicYearId: year._id, studentId: { $in: studentIds }, settlement: { $ne: null } }).select("studentId").lean();
+    for (const { studentId } of settled) {
+      await changeAccount(
+        () => accountOf(school, studentId.toString()),
+        async (held) => {
+          const account = held.doc.toObject<IFeeAccount>();
+          if (!account.settlement) return;
+          const money = moneyFor(account.payments);
+          const paid = account.lines.map(lineOf).filter((l) => {
+            const on = money.get(l.id);
+            return !!on && on.paid + on.off > 0;
+          });
+          const today = todayInIndia();
+          const askedBefore = sumOf(paid.filter((l) => l.name === GIVEN_BACK));
+          const returned = sumOf([{ amount: refundedOf(account) }, { amount: -askedBefore }]);
+          const again: Line[] = returned > 0 ? [{ id: newId(), kind: "own", itemId: null, name: GIVEN_BACK, dueDate: today, amount: returned, optional: false, since: today }] : [];
+          held.doc.custom = false;
+          held.doc.set("settlement", null);
+          const lines = await merged(school, held, held.doc.type, [...paid, ...again], paid.filter((l) => l.optional));
+          held.doc.set("lines", lines.map(storedLine));
+        }
+      );
+    }
+  }
+}

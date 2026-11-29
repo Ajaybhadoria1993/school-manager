@@ -12,7 +12,8 @@ promotion, transfer). Written for developers working on this codebase. The scree
    full sections.
 2. **Add student** (`/school/students/new`): filled in **steps**, like the school's onboarding (a row of numbered circles with a tick on
    each step done; on a phone "Step 2 of 4" and a bar): **1 Academic** (the class and section of the current year, each section chip
-   saying how many seats are left, the roll number, the admission date when the school asks it, and the previous school), **2 Personal
+   saying how many seats are left, the roll number, **New student / Old student** (New chosen to start with: the fees differ, docs/fees.md), the admission
+   date when the school asks it, and the previous school), **2 Personal
    info** (the child, the address, the IDs: Aadhaar, Samagra, APAAR, PEN, SR number), **3 Parents** (starting with the mobile number) and,
    only when the school asks for any of it, **4 More details** (nationality, emergency number, disability, medical notes, RTE / BPL, fee
    concession, transport, and the school's own fields). The form is on the left of every step; a live preview, how much is filled in
@@ -212,7 +213,7 @@ admission number, birthday, class and section). The screen shows them with a lin
   * **A username offered is never somebody's** (any school): the one the screen makes from the name (`name.surname_NN`) is checked, and
     when it is taken the first free one the server offers takes its place at once (`useFreeUsername`, in Add teacher, Add student's Parent
     login and every Make a login window); one the person types is left as typed and said to be taken, with free ones to click.
-  * Not built: attendance, fees and marks for parents (no such modules yet).
+  * A parent sees their child's attendance, marks and fees on the child's page (docs/parent-teacher-flow.md, docs/fees.md).
 
 ## The school's own fields
 
@@ -320,7 +321,7 @@ or hidden, never required.
 | `GET /capacity` | `{ academicYear, sections: [{ sectionId, classId, capacity, enrolled, seatsLeft, nextRollNumber }], classes: [{ classId, enrolled, nextRollNumber }], totals: { students, seats, seatsLeft, fullSections, newAdmissions, inactive } }` (`newAdmissions`: of those students, the ones admitted on a day of the year; `inactive`: every inactive student of the school: the two tab counts of the Students page, no request of their own). `nextRollNumber` is the one after the highest roll number given in the section (or, in `classes`, to the students of a class without sections), 1 when none is given yet, null past 999; the same aggregation, no extra query | readers |
 | `GET /class-overview` | the classes at a glance (School Class): `departmentId` (an id or `none`), `classId`, `q` (part of a class name); the server filters. `{ academicYear, departments, summary: { classes, sections, students, seats, seatsLeft, fullSections }, classes: [{ id, name, departmentId, departmentName, students, seats, seatsLeft, percent, sections: [{ id, name, room, capacity, enrolled, seatsLeft, state, percent }] }] }`; `departments` is every department (for the dropdown), `summary` is of the classes returned; inactive students are not counted; a class's `seats` = its sections' seats added up, or its own seats when it has no sections (or none with a limit) | readers |
 | `GET /:id` | the student with `guardians`, `place`, `enrolments` (every year, newest first) and `siblings` | readers |
-| `POST /` | the admission (above). `admissionDate` defaults to today; `allowOverCapacity`, `confirmNotDuplicate` are the person's answers | writers |
+| `POST /` | the admission (above). `studentType` (`new`, the default, or `old`) is kept on the enrolment and read by fees. `admissionDate` defaults to today; `allowOverCapacity`, `confirmNotDuplicate` are the person's answers | writers |
 | `PATCH /:id` | the student's own details, only what is sent (null clears an optional one); the age rule is checked on the result; the admission number never changes | writers |
 | `PATCH /:id/enrolment` | `{ classId?, sectionId?, rollNumber?, allowOverCapacity?, reason? }`: another class or section of the **current** year, or only the roll number, with the same rules. A changed class or section drops the old roll number unless a new one is sent | writers |
 | `POST /guardians/lookup` | `{ mobile }`: the school's guardian with that number and their children, or null | writers |
@@ -333,10 +334,11 @@ or hidden, never required.
 | `POST /import/read` | `multipart/form-data`, one `file` (`.xlsx` or `.csv`, up to 5 MB, up to 1000 rows): `{ fileName, sheetName, headerRow, headers, rows: [{ row, cells }] }`. Nothing is kept | writers |
 | `POST /import/match` | `{ rows: [{ row, firstName, lastName, dateOfBirth, mobile?, admissionNumber?, aadhaarNumber? }] }`, 1 to 1000 rows: which rows of a file are students the school already has, in ONE request, before anything is uploaded. `{ matches: [{ row, kind, student: { id, name, admissionNumber, dateOfBirth, className, sectionName, inactive } }] }`, only the rows that meet somebody; nothing is written. `kind`: `same` (the same child), `maybe` (same name and birthday, another parent's mobile), `number` / `aadhaar` (the admission number, or the Aadhaar number, of ANOTHER child). 400 for a bad day or more than 1000 rows | writers |
 | `POST /import` | `{ dryRun, allowOverCapacity, rows: [{ row, admissionNumber?, student }] }`, 1 to 100 rows: `{ dryRun, results: [{ row, ok, errors, warnings, student? }], ok, failed, seatsRaised }`. With `allowOverCapacity` (not a check) a section left with more students than seats gets as many seats as it has students, and its class as many as its sections hold when they no longer fit: `seatsRaised: [{ classId, className, sectionId, sectionName, from, to, classFrom, classTo }]` (`classFrom/classTo` null when the class was not changed; empty otherwise) | writers |
-| `POST /deactivate` | `{ ids, reason? }` (1 to 200; the reason up to 200 letters): makes active students inactive. `{ deactivated, skipped }` | writers |
+| `GET /:id/leaving?upTo=2026-11` | the fees of a student who is leaving: the months, what they come to, paid and due (docs/fees.md) | `students.status` |
+| `POST /deactivate` | `{ ids, reason?, finalFee?, upTo?, refund?: { mode, reference? }, duesReason? }` (1 to 200; the reason up to 200 letters): makes active students inactive. With fees due: 409 `FEES_DUE` unless the school admin sends `duesReason`; `finalFee` is for one student and needs `fees.manage` (docs/fees.md). `{ deactivated, skipped }` | writers |
 | `GET /inactive` | the inactive students: `q`, `page`, `limit` (1 to 50, default 20); newest first. A row has the student, the class and section they were in, the roll number they had, the primary parent, `reason`, `inactiveAt` and `inactiveBy: { name, role }` | writers |
 | `POST /reactivate` | `{ ids, placement?: { classId, sectionId? } }`: active again, in their class and section. A student with no place in the running year (they left in an earlier year) needs the `placement`; without it they are left as they are and counted in `needsPlacement`. `{ reactivated, skipped, rollNumbersLost, needsPlacement? }` | writers |
-| `POST /:id/transfer-out` | `{ schoolName, tcNumber?, tcDate?, remarks? }`: the student leaves for another school: inactive (reason "Transferred to ...") with the certificate kept on them and in their moves. The only thing needed is the school's name; `tcDate` is a real day, not in the future | writers |
+| `POST /:id/transfer-out` | `{ schoolName, tcNumber?, tcDate?, remarks? }` and the same fee fields as `/deactivate`: the student leaves for another school: inactive (reason "Transferred to ...") with the certificate kept on them and in their moves. The only thing needed is the school's name; `tcDate` is a real day, not in the future | writers |
 | `GET /promotions` | `?toAcademicYearId=`: the open promotion list for the year that waits, or null | writers |
 | `POST /promotions` | `{ toAcademicYearId }`: makes the draft list with a suggestion for every student of the running year | writers |
 | `PATCH /promotions/:id` | `{ entries: [{ studentId, outcome: promote|retain|leave, classId?, sectionId? }] }`: changes a draft | writers |
@@ -388,9 +390,8 @@ other record is inactive (`details[0].student.inactive`), and the screen sends t
 On the screens (2026-11-22): Students is ONE sidebar row and ONE page with tabs side by side, kept in the address (`?tab=`): **Active students**, **New admissions**
 (`?tab=new`: this year's admissions, the same search and class filters, `admitted=year`) and **Inactive** (`?tab=inactive`; only for `students.status`; it was the
 page `/school/students/inactive`, which now redirects there). Each tab shows its count. A tab of the new look has an orange bar; **Add student** is the orange
-button. **Fee overdue** (`?tab=fees`, 2026-11-22; for `fees.collect`, running year only) lists the students who owe, from the same read as Fees > Dues (`GET /fees/dues`, which
-also gives the tab's number): class, due now, late, oldest due and an orange **Collect** that opens the student's fee account; it has its own search and class
-filter (both done by the server). The earlier note that the fee collection module did not exist was wrong: Collect fees, Dues and Receipts were already built. In the active
+button. (The **Fee overdue** tab was removed on 2026-11-28 with the old fee collection; students who owe fees are on **Fees > Student fees** with Show "Fee due" or
+"Late", docs/fees.md.) In the active
 list, tick rows (the List view) and press **Make inactive** (a dialog with an optional reason), or use the button on a student's page. The
 inactive list shows who made each student inactive, when and why, and has **Make active** for one or the ticked ones. An inactive student's
 page shows a banner and **Make active**; Edit, Admit a sibling and Make inactive are hidden.

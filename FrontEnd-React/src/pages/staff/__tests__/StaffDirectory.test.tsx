@@ -234,7 +234,7 @@ describe("Staff", () => {
     expect(writes(calls)[0]).toMatchObject({ method: "DELETE", path: "/staff/members/ravi" });
   });
 
-  it("makes a person inactive after asking (their login closes) and active again with one click", async () => {
+  it("makes a person inactive after asking (their login closes) and active again only after a ticked box", async () => {
     const { calls, user } = openPage([ASHA, KABIR], {
       "PATCH /staff/members/asha": () => ({ ...ASHA, status: "inactive" }),
       "PATCH /staff/members/kabir": () => ({ ...KABIR, status: "active" }),
@@ -248,7 +248,13 @@ describe("Staff", () => {
     expect(writes(calls)[0]).toMatchObject({ method: "PATCH", path: "/staff/members/asha", body: { isActive: false } });
     await user.click(within(screen.getByRole("dialog", { name: "Asha Rao is inactive" })).getByRole("button", { name: "OK" }));
 
+    // A click by mistake brings nobody back: the window asks, and its box must be ticked (2026-11-29).
     await user.click(within(rowOf("Kabir Khan")).getByRole("button", { name: "Make Kabir Khan active" }));
+    const sure = await screen.findByRole("dialog", { name: "Make Kabir Khan active?" });
+    expect(within(sure).getByRole("button", { name: "Make active" })).toBeDisabled();
+    expect(writes(calls)).toHaveLength(1);
+    await user.click(within(sure).getByRole("checkbox", { name: "Yes, make Kabir Khan active" }));
+    await user.click(within(sure).getByRole("button", { name: "Make active" }));
     const again = await screen.findByRole("dialog", { name: "Kabir Khan is active again" });
     expect(again).toHaveTextContent("They can sign in again.");
     expect(writes(calls)[1]).toMatchObject({ path: "/staff/members/kabir", body: { isActive: true } });

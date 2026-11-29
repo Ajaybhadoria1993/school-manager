@@ -14,6 +14,7 @@ import type {
   ImportSheet,
   InactivePage,
   InactiveQuery,
+  LeaveFees,
   MoveStudentInput,
   Promotion,
   PromotionChange,
@@ -32,8 +33,19 @@ import type {
 } from "../../types";
 import { MAX_ROLL_NUMBER } from "../../constants/students";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
+import { feesApi } from "./feesApi";
 
 type Seat = (Pick<StudentPlace, "classId" | "sectionId"> & Partial<Pick<StudentPlace, "rollNumber">>) | null | undefined;
+
+/** A student left or came back: their fees (a final fee, the school's totals) are read again where they are on screen. */
+async function staleFees(done: Promise<unknown>, dispatch: (action: ReturnType<typeof feesApi.util.invalidateTags>) => unknown) {
+  try {
+    await done;
+    dispatch(feesApi.util.invalidateTags(["StudentFees", "FeeAccount", "Leaving"]));
+  } catch {
+    // A refused change changed nothing.
+  }
+}
 
 /** The name the server gave a downloaded file (Content-Disposition), or null. */
 function fileNameOf(disposition: string | null): string | null {
@@ -223,7 +235,7 @@ export const studentsApi = createApi({
      * A spreadsheet the server makes (the sample template, the export): saved by the browser under the server's name. Nothing is
      * cached (only a null lands in the store; the file goes straight to the browser).
      */
-    downloadSheet: build.mutation<null, { url: "/students/import/template" | "/students/export" | "/staff/teachers/import/template" | "/staff/teachers/export" | "/classroom/progress/export" | "/profile/resume/file" | `/staff/teachers/${string}/resume/file`; params?: Record<string, string>; fallbackName: string }>({
+    downloadSheet: build.mutation<null, { url: "/students/import/template" | "/fees/collection/template" | "/students/export" | "/staff/teachers/import/template" | "/staff/teachers/export" | "/classroom/progress/export" | "/profile/resume/file" | `/staff/teachers/${string}/resume/file`; params?: Record<string, string>; fallbackName: string }>({
       async queryFn({ url, params, fallbackName }, _api, _extra, baseQuery) {
         const result = await baseQuery({
           url,
@@ -268,22 +280,25 @@ export const studentsApi = createApi({
       query: (params) => ({ url: "/students/inactive", params }),
       providesTags: ["StudentInactive"],
     }),
-    deactivateStudents: build.mutation<ApiResponse<StatusResult>, { ids: string[]; reason?: string }>({
+    deactivateStudents: build.mutation<ApiResponse<StatusResult>, { ids: string[]; reason?: string } & LeaveFees>({
       query: (body) => ({ url: "/students/deactivate", method: "POST", body }),
       invalidatesTags: ["StudentList", "Capacity", "Student", "StudentInactive"],
+      onQueryStarted: (_body, { dispatch, queryFulfilled }) => staleFees(queryFulfilled, dispatch),
     }),
     reactivateStudents: build.mutation<ApiResponse<StatusResult>, { ids: string[]; placement?: ReactivatePlacement }>({
       query: (body) => ({ url: "/students/reactivate", method: "POST", body }),
       invalidatesTags: ["StudentList", "Capacity", "Student", "StudentInactive"],
+      onQueryStarted: (_body, { dispatch, queryFulfilled }) => staleFees(queryFulfilled, dispatch),
     }),
 
     /**
      * A student leaves for another school: inactive, with the transfer certificate kept (nothing is deleted). The student's own page takes
      * the answer; the lists, the seats and the inactive list are read again where they are on screen.
      */
-    transferOutStudent: build.mutation<ApiResponse<StudentDetail>, { id: string } & TransferOutInput>({
+    transferOutStudent: build.mutation<ApiResponse<StudentDetail>, { id: string } & TransferOutInput & LeaveFees>({
       query: ({ id, ...body }) => ({ url: `/students/${id}/transfer-out`, method: "POST", body }),
       invalidatesTags: ["StudentList", "Capacity", "StudentInactive", "Student"],
+      onQueryStarted: (_body, { dispatch, queryFulfilled }) => staleFees(queryFulfilled, dispatch),
     }),
 
     /**

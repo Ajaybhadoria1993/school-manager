@@ -18,6 +18,7 @@ export function PhotoPicker({
   onRemove,
   saving = false,
   removing = false,
+  locked = false,
   className,
 }: {
   /** The words above the picture ("Your photo"); left out, the picture stands alone. */
@@ -30,6 +31,8 @@ export function PhotoPicker({
   onRemove?: () => unknown;
   saving?: boolean;
   removing?: boolean;
+  /** The add button is shown but off (a teacher who left): the picture is only looked at. */
+  locked?: boolean;
   className?: string;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -73,10 +76,10 @@ export function PhotoPicker({
         <span className={cn("flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-primary-soft text-lg font-bold text-primary-deep")}>
           {photo ? <img src={photo} alt={`Photo of ${name || "this person"}`} className="size-full object-cover" /> : <span aria-hidden>{initials(name)}</span>}
         </span>
-        {onPick && (
+        {(onPick || locked) && (
           <div className="flex flex-wrap items-center gap-2">
             <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" aria-label="Choose a photo" className="sr-only" onChange={(e) => void choose(e.target.files?.[0])} />
-            <Button type="button" variant="outline" size="sm" loading={saving} disabled={busy} onClick={() => input.current?.click()}>
+            <Button type="button" variant="outline" size="sm" loading={saving} disabled={busy || locked} onClick={() => input.current?.click()}>
               {photo ? "Change photo" : "Add photo"}
             </Button>
             {photo && onRemove && (

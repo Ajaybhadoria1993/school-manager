@@ -51,6 +51,8 @@ const routes: RouteObject[] = [
           { path: "leaves", ...lazyRoute(() => import("../pages/leaves/LeavesPage")) },
           // A teacher's or a staff member's own leave (2026-11-24): they apply and see the answer; the API says who may.
           { path: "my-leave", ...lazyRoute(() => import("../pages/leaves/MyLeavePage")) },
+          // The letters the school made for the signed-in teacher or staff member (docs/letters.md).
+          { path: "my-letters", ...lazyRoute(() => import("../pages/letters/MyLetters")) },
           // A class's work: attendance (class teacher, the school), diary and tests (docs/parent-teacher-flow.md); the API checks who.
           { path: "class-work/:classId", ...lazyRoute(() => import("../pages/classwork/ClassWorkPage")) },
           { path: "modules/:slug", ...lazyRoute(() => import("../pages/modules/ModulePreview")) },
@@ -201,6 +203,11 @@ const routes: RouteObject[] = [
             element: <PermissionRoute keys={["staff.edit"]} />,
             children: [{ ...lazyRoute(() => import("./RunningYearRoute")), children: [{ path: "staff/:id/edit", ...lazyRoute(() => import("../pages/staff/StaffEdit")) }] }],
           },
+          // Letters: the joining and experience letters of teachers and staff (letters.view).
+          {
+            element: <PermissionRoute keys={["letters.view"]} schoolWide />,
+            children: [{ path: "letters", ...lazyRoute(() => import("../pages/letters/Letters")) }],
+          },
           // Students: the list, a student's page, the admission form, the bulk upload, the inactive list, what the school keeps (fixed paths before ":id").
           {
             element: <PermissionRoute keys={["students.settings"]} />,
@@ -249,25 +256,25 @@ const routes: RouteObject[] = [
             element: <PermissionRoute keys={["documents.view"]} />,
             children: [{ path: "documents", ...lazyRoute(() => import("../pages/documents/Documents")) }],
           },
-          // Collecting fees: a student's fee account and taking a payment, the dues, the receipts (fees.collect).
-          {
-            element: <PermissionRoute keys={["fees.collect"]} />,
-            children: [
-              { path: "fees/collect", ...lazyRoute(() => import("../pages/fees/CollectFees")) },
-              { path: "fees/dues", ...lazyRoute(() => import("../pages/fees/Dues")) },
-              { path: "fees/receipts", ...lazyRoute(() => import("../pages/fees/Receipts")) },
-            ],
-          },
-          // Fees set-up: the fee chart of each class, the list of fees, the concessions, the fee rules (one row of the menu; /fees leads to the first).
+          // Fees: each class's fee structure (one row of the menu; /fees leads to it).
           {
             element: <PermissionRoute keys={["fees.view"]} />,
             children: [
               { path: "fees", element: <Navigate to="/fees/structure" replace /> },
               { path: "fees/structure", ...lazyRoute(() => import("../pages/fees/FeeStructure")) },
-              { path: "fees/heads", ...lazyRoute(() => import("../pages/fees/FeeHeads")) },
-              { path: "fees/concessions", ...lazyRoute(() => import("../pages/fees/Concessions")) },
-              { path: "fees/rules", ...lazyRoute(() => import("../pages/fees/FeeRules")) },
             ],
+          },
+          // Student fees (2026-11-28): the list and one student's account; the upload of money already paid is for those who take payments.
+          {
+            element: <PermissionRoute keys={["fees.collect", "fees.manage"]} schoolWide />,
+            children: [
+              { path: "fees/students", ...lazyRoute(() => import("../pages/fees/StudentFees")) },
+              { path: "fees/students/:studentId", ...lazyRoute(() => import("../pages/fees/StudentAccount")) },
+            ],
+          },
+          {
+            element: <PermissionRoute keys={["fees.collect"]} schoolWide />,
+            children: [{ path: "fees/students/upload", ...lazyRoute(() => import("../pages/fees/UploadPaidFees")) }],
           },
           {
             // Every class's attendance: a class teacher's attendance.view is their own class's (they take it in its work page), so it does not open these.

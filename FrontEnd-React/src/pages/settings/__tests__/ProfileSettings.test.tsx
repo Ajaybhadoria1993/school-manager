@@ -94,7 +94,7 @@ describe("Settings: who sees what", () => {
   it("the administrator opens on School details, with Personal details and Appearance", async () => {
     const { calls } = openPage("school_admin");
     expect(await field(/^School name/)).toHaveValue("Sunrise Public School");
-    expect(tabs()).toEqual(["School details", "Personal details", "Appearance"]);
+    expect(tabs()).toEqual(["School details", "Personal details", "Letter templates", "Appearance"]);
     expect(screen.getByRole("button", { name: "Upload logo" })).toBeInTheDocument();
     // Only what this tab shows is asked for.
     expect(calls.map((c) => c.path).filter((p) => p.startsWith("/profile"))).toEqual([]);

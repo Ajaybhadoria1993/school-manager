@@ -1,99 +1,79 @@
 /**
- * Fees (2026-11-12): what the school charges, set up before anything is collected. The school's fee heads (Tuition, Admission, Exam,
- * Uniform...), each class's fee chart for a session (which heads, how much, how often, for whom), the concessions it gives (sibling, staff
- * child, RTE...) and its rules (due day, late fine). Collecting money, receipts and dues are a later phase: nothing here bills anyone.
+ * Where a fee belongs: `yearly` (the yearly fee, paid in instalments), `separate` (a fee with a due date of its own: an exam fee), `admission`
+ * (paid once by a new student).
  */
+export const FEE_GROUPS = ["yearly", "separate", "admission"] as const;
+export type FeeGroup = (typeof FEE_GROUPS)[number];
 
 /**
- * What a fee is about. It groups the fee chart and carries the few rules that depend on the kind: a `deposit` (caution money) is refundable,
- * `transport` comes from the stop a child boards at (Transport > Routes), not from the class, and `development` is held to the Supreme
- * Court's 15% of tuition.
+ * The sections of the fee structure page. The school names them, adds its own, orders and removes them; a section's `kind` says how what is
+ * in it is paid: a group of fees, or `plan` (the instalments of the yearly fee, at most one). Fees of every `yearly` section are paid in the
+ * same instalments.
  */
-export const FEE_KINDS = ["tuition", "admission", "development", "annual", "exam", "facility", "deposit", "transport", "hostel", "supplies", "other"] as const;
-export type FeeKind = (typeof FEE_KINDS)[number];
-export const FEE_KIND_LABELS: Record<FeeKind, string> = {
-  tuition: "Tuition",
-  admission: "Registration and admission",
-  development: "Development",
-  annual: "Annual charges",
-  exam: "Exam",
-  facility: "Facilities and activities",
-  deposit: "Refundable deposit",
-  transport: "Transport",
-  hostel: "Hostel and mess",
-  supplies: "Uniform, books and stationery",
-  other: "Other",
-};
+export const SECTION_KINDS = [...FEE_GROUPS, "plan"] as const;
+export type SectionKind = (typeof SECTION_KINDS)[number];
+export interface FeeSection {
+  id: string;
+  name: string;
+  kind: SectionKind;
+}
+/** What a school that has not changed them gets. Their ids are the kind's own name. */
+export const DEFAULT_SECTIONS: readonly FeeSection[] = [
+  { id: "yearly", name: "Yearly fee", kind: "yearly" },
+  { id: "plan", name: "How the yearly fee is paid", kind: "plan" },
+  { id: "separate", name: "Separate fees", kind: "separate" },
+  { id: "admission", name: "At admission", kind: "admission" },
+];
+export const MAX_SECTIONS = 12;
+export const MAX_SECTION_NAME = 40;
 
-/** How often a fee is charged. `one_time` is once, when the child joins; the others repeat in the session. */
-export const FEE_FREQUENCIES = ["one_time", "yearly", "half_yearly", "quarterly", "monthly"] as const;
-export type FeeFrequency = (typeof FEE_FREQUENCIES)[number];
-/** How many due months each frequency has (monthly: any 1 to 12: a school that does not charge May and June has 10). */
-export const MONTHS_OF: Record<FeeFrequency, { min: number; max: number }> = {
-  one_time: { min: 0, max: 0 },
-  yearly: { min: 1, max: 1 },
-  half_yearly: { min: 2, max: 2 },
-  quarterly: { min: 4, max: 4 },
-  monthly: { min: 1, max: 12 },
-};
+/** How a school says the yearly fee is paid. It names the choice; the instalments themselves (dates and amounts) are what is kept. */
+export const PLAN_TYPES = ["monthly", "quarterly", "half_yearly", "once", "custom"] as const;
+export type PlanType = (typeof PLAN_TYPES)[number];
 
-/** Who pays it: every student, only a student who joins (registration, admission, caution money), only one who is already in the school (re-admission). */
-export const APPLIES_TO = ["all", "new", "existing"] as const;
-export type AppliesTo = (typeof APPLIES_TO)[number];
-
-/** Why a concession is given: the school's own reasons, as schools in India give them. */
-export const CONCESSION_BASES = ["sibling", "staff_ward", "merit", "need", "rte", "defence", "sports", "single_girl", "other"] as const;
-export type ConcessionBasis = (typeof CONCESSION_BASES)[number];
-export const CONCESSION_MODES = ["percent", "flat"] as const;
-export type ConcessionMode = (typeof CONCESSION_MODES)[number];
-
-/** What a late payment costs: nothing, one flat amount, an amount for each day late, or a percentage of what is due for each month late. */
-export const LATE_FINE_MODES = ["none", "flat", "per_day", "percent_per_month"] as const;
-export type LateFineMode = (typeof LATE_FINE_MODES)[number];
-
-/** The Supreme Court (Modern School v. Union of India, 2004) lets a school charge a development fee of up to this share of its tuition fee. */
-export const DEVELOPMENT_FEE_CAP_PERCENT = 15;
-
-export const MAX_FEE_HEADS = 80;
-export const MAX_CONCESSIONS = 40;
-export const MAX_CLASSES_AT_ONCE = 60;
-export const MAX_HEADS_AT_ONCE = 40;
-/** The most one fee line may be, in rupees (ten lakh): a typing mistake of an extra zero is caught. */
+/** The most fees one class may have. */
+export const MAX_ITEMS = 40;
+export const MAX_INSTALMENTS = 12;
+/** The most one fee may be, in rupees (ten lakh): a typing mistake of an extra zero is caught. */
 export const MAX_AMOUNT = 1_000_000;
 export const MAX_NAME = 60;
-export const MAX_NOTE = 200;
+export const MAX_CLASSES_AT_ONCE = 60;
 
-/** The month numbers (1 = January) a recurring fee falls due in when the school gave none, counted from the month the session starts. */
-export function defaultMonths(frequency: FeeFrequency, startMonth: number): number[] {
-  const at = (offset: number) => ((startMonth - 1 + offset) % 12) + 1;
-  switch (frequency) {
-    case "one_time":
-      return [];
-    case "yearly":
-      return [at(0)];
-    case "half_yearly":
-      return [at(0), at(6)];
-    case "quarterly":
-      return [at(0), at(3), at(6), at(9)];
-    case "monthly":
-      return Array.from({ length: 12 }, (_, i) => at(i));
-  }
-}
+/** The fee reminder's days, and what a school that has not chosen gets: 5 days before the due date, then every 7 days until paid. */
+export const MAX_REMINDER_DAYS = 30;
+export const DEFAULT_REMINDER = { beforeDays: 5, everyDays: 7 } as const;
 
-/** What a line costs one student over the session, in rupees: a one-time fee once, a repeating one for each due month. */
-export const yearlyCost = (amount: number, frequency: FeeFrequency, dueMonths: readonly number[]): number =>
-  Math.round(amount * (frequency === "one_time" ? 1 : dueMonths.length) * 100) / 100;
+/** Student fees (docs/fees.md). "own" is a fee the school wrote for one student. */
+export const LINE_KINDS = [...FEE_GROUPS, "own"] as const;
+/** A class's fee has an amount for a new student and one for an old one (0: that student does not pay it). */
+export const STUDENT_TYPES = ["new", "old"] as const;
+export type StudentType = (typeof STUDENT_TYPES)[number];
 
-// ---- collecting (2026-11-19) -----------------------------------------------------------------------------------------------------------
-
-/** How a family paid. Online (a payment gateway) is not built: `upi` and `online` here are a payment the office checked and is writing down. */
-export const PAYMENT_MODES = ["cash", "cheque", "dd", "upi", "card", "online"] as const;
+/** A fee's amount for old students. One saved with none is the same as for new students, and nothing at admission. */
+export const oldAmountOf = (fee: { group: FeeGroup; amount: number; oldAmount?: number | null }) => fee.oldAmount ?? (fee.group === "admission" ? 0 : fee.amount);
+export const PAYMENT_MODES = ["cash", "upi", "cheque", "dd", "card", "online"] as const;
 export type PaymentMode = (typeof PAYMENT_MODES)[number];
-export const PAYMENT_MODE_LABELS: Record<PaymentMode, string> = { cash: "Cash", cheque: "Cheque", dd: "Demand draft", upi: "UPI", card: "Card", online: "Online transfer" };
-/** A cheque or a draft is told apart by its number: it is asked for. */
-export const MODES_WITH_REFERENCE: readonly PaymentMode[] = ["cheque", "dd"];
+export const MODE_LABELS: Record<PaymentMode, string> = { cash: "Cash", upi: "UPI", cheque: "Cheque", dd: "Demand draft", card: "Card", online: "Online transfer" };
+/** Reasons and notes, cheque and transaction numbers. */
+export const MAX_NOTE = 200;
+export const MAX_REFERENCE = 60;
+/** The fees a school may write for one student. */
+export const MAX_OWN_LINES = 60;
+/** A payment may be dated up to a year before the session (money taken in advance, old records). */
+export const PAY_DAYS_BEFORE_SESSION = 365;
+export const STUDENTS_PER_PAGE = 50;
+/** Rows of one upload of paid fees. */
+export const MAX_UPLOAD_ROWS = 2000;
+/** Students marked new or old at once. */
+export const MAX_AT_ONCE = 500;
 
-/** The most charges one receipt may settle (a whole year's tuition and more). */
-export const MAX_RECEIPT_ITEMS = 60;
-/** The receipts one list answers with. */
-export const RECEIPT_PAGE = 100;
+/**
+ * An amount split into `count` instalments: equal whole rupees, the last one taking what is left over (21,001 in four is 5,250, 5,250, 5,250 and
+ * 5,251). The frontend splits the same way (utils/fees.ts).
+ */
+export function equalSplit(total: number, count: number): number[] {
+  const paise = Math.round(total * 100);
+  const step = paise >= count * 100 ? 100 : 1;
+  const each = Math.floor(paise / count / step) * step;
+  return Array.from({ length: count }, (_, i) => (i < count - 1 ? each : paise - each * (count - 1)) / 100);
+}

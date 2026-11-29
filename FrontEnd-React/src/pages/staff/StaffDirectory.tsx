@@ -67,7 +67,7 @@ export default function StaffDirectoryPage() {
   const [update] = useUpdateStaffMemberMutation();
   const [giveLogin] = useGiveStaffLoginMutation();
   const result = useResultModal();
-  const [asking, setAsking] = useState<{ kind: "remove" | "off"; member: StaffMember } | null>(null);
+  const [asking, setAsking] = useState<{ kind: "remove" | "off" | "on"; member: StaffMember } | null>(null);
   const [loginOf, setLoginOf] = useState<StaffMember | null>(null);
 
   const items = res.data?.data.items ?? [];
@@ -246,7 +246,7 @@ export default function StaffDirectoryPage() {
                         </Button>
                       )}
                       {m.status === "inactive" && (
-                        <Button variant="outline" size="sm" aria-label={`Make ${m.name} active`} onClick={() => void turn(m, true)}>
+                        <Button variant="outline" size="sm" aria-label={`Make ${m.name} active`} onClick={() => setAsking({ kind: "on", member: m })}>
                           <RotateCcw className="size-4" aria-hidden />
                           Make active
                         </Button>
@@ -260,7 +260,27 @@ export default function StaffDirectoryPage() {
         </Card>
       )}
 
-      {asking && (
+      {asking?.kind === "on" && (
+        <ConfirmModal
+          title={`Make ${asking.member.name} active?`}
+          confirmLabel="Make active"
+          icon={RotateCcw}
+          tone="primary"
+          tick={`Yes, make ${asking.member.name} active`}
+          onClose={() => setAsking(null)}
+          onConfirm={async () => {
+            const { member } = asking;
+            setAsking(null);
+            await turn(member, true);
+          }}
+        >
+          <p>
+            {asking.member.login ? "They are on the staff again and can sign in again." : "They are on the staff list again."}
+            {asking.member.isTeacher ? " Classes they had before are not given back by themselves." : ""}
+          </p>
+        </ConfirmModal>
+      )}
+      {asking && asking.kind !== "on" && (
         <ConfirmModal
           title={asking.kind === "remove" ? `Remove ${asking.member.name}?` : `Make ${asking.member.name} inactive?`}
           confirmLabel={asking.kind === "remove" ? "Remove" : "Make inactive"}

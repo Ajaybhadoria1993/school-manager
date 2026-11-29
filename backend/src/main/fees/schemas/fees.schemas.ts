@@ -1,310 +1,280 @@
 import { z } from "zod";
 import {
-  APPLIES_TO,
-  CONCESSION_BASES,
-  CONCESSION_MODES,
-  FEE_FREQUENCIES,
-  FEE_KINDS,
-  LATE_FINE_MODES,
+  FEE_GROUPS,
   MAX_AMOUNT,
+  MAX_AT_ONCE,
   MAX_CLASSES_AT_ONCE,
-  MAX_HEADS_AT_ONCE,
+  MAX_INSTALMENTS,
+  MAX_ITEMS,
   MAX_NAME,
   MAX_NOTE,
-  MAX_RECEIPT_ITEMS,
-  MONTHS_OF,
+  MAX_OWN_LINES,
+  MAX_REFERENCE,
+  MAX_REMINDER_DAYS,
+  MAX_SECTION_NAME,
+  MAX_SECTIONS,
+  MAX_UPLOAD_ROWS,
   PAYMENT_MODES,
-  type AppliesTo,
-  type FeeFrequency,
+  PLAN_TYPES,
+  SECTION_KINDS,
+  STUDENT_TYPES,
+  type PaymentMode,
 } from "../constants";
 
 const OBJECT_ID = /^[a-f\d]{24}$/i;
-export const objectId = z.string().regex(OBJECT_ID, "Invalid id");
-export const idParamSchema = z.object({ id: objectId });
+const objectId = z.string().regex(OBJECT_ID, "Invalid id");
 
-/** A name typed by a person: trimmed, inner spaces collapsed, no angle brackets. */
-const label = (what: string, max = MAX_NAME) =>
-  z
-    .string({ required_error: `Enter the ${what}`, invalid_type_error: `Enter the ${what}` })
-    .trim()
-    .min(1, `Enter the ${what}`)
-    .max(max, `Keep the ${what} under ${max} characters`)
-    .regex(/^[^<>]*$/, `The ${what} cannot contain < or >`)
-    .transform((v) => v.replace(/\s+/g, " "));
+export const classParamsSchema = z.object({ classId: objectId });
+export const itemParamsSchema = z.object({ classId: objectId, itemId: objectId });
 
-/** An optional note: empty means none. */
-const note = z
-  .string({ invalid_type_error: "The note must be text" })
+const twoDecimals = (v: number) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6;
+const realDay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00.000Z`)) && new Date(`${v}T00:00:00.000Z`).toISOString().slice(0, 10) === v;
+
+/** A day written "2026-04-10"; `missing` is what is said when there is none. */
+const day = (missing: string) => z.string({ required_error: missing, invalid_type_error: missing }).min(1, missing).refine(realDay, "Choose a real day");
+
+/** A fee's name: trimmed, inner spaces collapsed, no angle brackets. */
+const name = z
+  .string({ required_error: "Enter the name of the fee", invalid_type_error: "Enter the name of the fee" })
   .trim()
-  .max(MAX_NOTE, `Keep the note under ${MAX_NOTE} characters`)
-  .regex(/^[^<>]*$/, "The note cannot contain < or >")
-  .nullish()
-  .transform((v) => (v ? v.replace(/\s+/g, " ") : null));
+  .min(1, "Enter the name of the fee")
+  .max(MAX_NAME, `Keep the name under ${MAX_NAME} characters`)
+  .regex(/^[^<>]*$/, "The name cannot contain < or >")
+  .transform((v) => v.replace(/\s+/g, " "));
 
-/** Rupees, up to two decimals, above zero and no more than ten lakh (an extra zero typed by mistake is caught). */
-export const rupees = z
+const rupeeNumber = () => z.number({ required_error: "Enter the amount", invalid_type_error: "Enter the amount" });
+const TOO_MUCH = `The amount cannot be more than ${MAX_AMOUNT.toLocaleString("en-IN")}`;
+const PAISE = "Use at most two decimals (paise)";
+
+/** Rupees, up to two decimals, above zero and no more than ten lakh. */
+const amount = rupeeNumber().positive("Enter an amount above 0").max(MAX_AMOUNT, TOO_MUCH).refine(twoDecimals, PAISE);
+/** The same, where 0 is an answer: a fee only one kind of student pays. */
+const amountOrNone = (low: string) => rupeeNumber().min(0, low).max(MAX_AMOUNT, TOO_MUCH).refine(twoDecimals, PAISE);
+
+const yesNo = z.boolean({ invalid_type_error: "Say yes or no" }).optional();
+
+const feeItemShape = z
+  .object({
+    name,
+    group: z.enum(FEE_GROUPS, { errorMap: () => ({ message: "Choose where the fee belongs" }) }),
+    /** What a new student pays. */
+    amount: amountOrNone("Enter an amount above 0"),
+    /** What an old student pays; unsaid = the same, and nothing at admission. */
+    oldAmount: amountOrNone("Enter 0 or more").optional(),
+    dueDate: z.string({ invalid_type_error: "Choose the due date" }).nullish(),
+    optional: yesNo,
+    refundable: yesNo,
+    /** The section of the page it goes in; none = the section of its group (or where it already is). */
+    sectionId: z.string({ invalid_type_error: "Choose a section" }).max(40, "Choose a section").optional(),
+  })
+  .superRefine((item, ctx) => {
+    const say = (path: string, message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+    if (item.group === "separate") {
+      if (!item.dueDate) say("dueDate", "Choose the due date");
+      else if (!realDay(item.dueDate)) say("dueDate", "Choose a real day");
+    } else if (item.dueDate) say("dueDate", "Only a separate fee has its own due date");
+    if (item.optional && item.group !== "separate") say("optional", "Only a separate fee can be left to the parent");
+    if (item.refundable && item.group !== "admission") say("refundable", "Only a fee paid at admission can be given back");
+  })
+  .transform((item) => ({ ...item, dueDate: item.dueDate || null, optional: item.optional ?? false, refundable: item.refundable ?? false }));
+/**
+ * A fee somebody pays: 0 for a new student needs an old student's amount. Looked at before the rest is read, so it is said together with
+ * every other message (a rule on the whole object is not reached when one box is wrong).
+ */
+export const feeItemSchema = z.preprocess((raw, ctx) => {
+  const fee = raw as { amount?: unknown; oldAmount?: unknown } | null | undefined;
+  if (fee?.amount === 0 && !(typeof fee.oldAmount === "number" && fee.oldAmount > 0)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["amount"], message: "Enter an amount above 0" });
+  return raw;
+}, feeItemShape);
+export type FeeItemInput = z.output<typeof feeItemSchema>;
+
+export const planSchema = z.object({
+  type: z.enum(PLAN_TYPES, { errorMap: () => ({ message: "Choose how it is paid" }) }),
+  instalments: z
+    .array(z.object({ dueDate: day("Choose the due date"), amount }), { required_error: "Add at least one instalment", invalid_type_error: "Add at least one instalment" })
+    .min(1, "Add at least one instalment")
+    .max(MAX_INSTALMENTS, `Up to ${MAX_INSTALMENTS} instalments`)
+    .superRefine((rows, ctx) => {
+      const seen = new Set<string>();
+      rows.forEach((row, i) => {
+        if (seen.has(row.dueDate)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [i, "dueDate"], message: "Each instalment needs its own date" });
+        seen.add(row.dueDate);
+      });
+    }),
+});
+export type PlanInput = z.output<typeof planSchema>;
+
+export const fullPaySchema = z.object({
+  percent: z
+    .number({ required_error: "Enter the percentage", invalid_type_error: "Enter the percentage" })
+    .positive("Enter a percentage above 0")
+    .max(100, "A percentage cannot be more than 100")
+    .refine(twoDecimals, "Use at most two decimals"),
+  lastDay: day("Choose the last day"),
+  /** The yearly fees it takes off; none = every yearly fee. */
+  itemIds: z
+    .array(objectId, { invalid_type_error: "Choose the fees it takes off" })
+    .max(MAX_ITEMS, "Choose the fees it takes off")
+    .default([])
+    .transform((ids) => [...new Set(ids)]),
+});
+export type FullPayInput = z.output<typeof fullPaySchema>;
+
+export const copySchema = z.object({
+  toClassIds: z
+    .array(objectId, { required_error: "Choose at least one class", invalid_type_error: "Choose the classes" })
+    .min(1, "Choose at least one class")
+    .max(MAX_CLASSES_AT_ONCE, `Choose up to ${MAX_CLASSES_AT_ONCE} classes at a time`)
+    .transform((ids) => [...new Set(ids)]),
+});
+export type CopyInput = z.output<typeof copySchema>;
+
+const NO_FEE_SECTION = "Keep at least one section for fees";
+const sectionName = z
+  .string({ required_error: "Enter the name of the section", invalid_type_error: "Enter the name of the section" })
+  .trim()
+  .min(1, "Enter the name of the section")
+  .max(MAX_SECTION_NAME, `Keep the name under ${MAX_SECTION_NAME} characters`)
+  .regex(/^[^<>]*$/, "The name cannot contain < or >")
+  .transform((v) => v.replace(/\s+/g, " "));
+
+export const sectionsSchema = z.object({
+  sections: z
+    .array(z.object({ id: z.string().max(40).optional(), name: sectionName, kind: z.enum(SECTION_KINDS, { errorMap: () => ({ message: "Choose how its fees are paid" }) }) }), {
+      required_error: NO_FEE_SECTION,
+      invalid_type_error: NO_FEE_SECTION,
+    })
+    .min(1, NO_FEE_SECTION)
+    .max(MAX_SECTIONS, `Up to ${MAX_SECTIONS} sections`)
+    .superRefine((rows, ctx) => {
+      const say = (path: (string | number)[], message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path, message });
+      const names = new Set<string>();
+      let plans = 0;
+      rows.forEach((row, i) => {
+        const key = row.name.toLowerCase();
+        if (names.has(key)) say([i, "name"], "Two sections have this name");
+        names.add(key);
+        if (row.kind === "plan" && ++plans > 1) say([i, "kind"], "Only one section for the instalments");
+      });
+      if (rows.length > 0 && rows.every((row) => row.kind === "plan")) say([], NO_FEE_SECTION);
+    }),
+});
+export type SectionsInput = z.output<typeof sectionsSchema>;
+
+// ---- student fees --------------------------------------------------------------------------------------------------------------------------
+const unique = (ids: string[]) => [...new Set(ids)];
+
+export const studentParamsSchema = z.object({ studentId: objectId });
+export const paymentParamsSchema = z.object({ studentId: objectId, paymentId: objectId });
+export const refundParamsSchema = z.object({ studentId: objectId, refundId: objectId });
+
+export const SHOW = ["all", "due", "late", "paid", "left"] as const;
+export const studentListSchema = z.object({
+  classId: objectId.optional(),
+  show: z.enum(SHOW, { errorMap: () => ({ message: "Choose whom to show" }) }).default("all"),
+  q: z.string().trim().max(60, "Keep the search under 60 characters").optional(),
+  page: z.coerce.number().int().min(1).default(1),
+});
+export type StudentListQuery = z.output<typeof studentListSchema>;
+export const accountQuerySchema = z.object({ yearId: objectId.optional() });
+
+export const typeSchema = z.object({
+  studentIds: z.array(objectId, { required_error: "Choose at least one student", invalid_type_error: "Choose the students" }).min(1, "Choose at least one student").max(MAX_AT_ONCE, `Choose up to ${MAX_AT_ONCE} students at a time`).transform(unique),
+  type: z.enum(STUDENT_TYPES, { errorMap: () => ({ message: "Choose new or old" }) }),
+});
+export type TypeInput = z.output<typeof typeSchema>;
+
+export const optionalSchema = z.object({ itemIds: z.array(objectId, { required_error: "Choose the fees", invalid_type_error: "Choose the fees" }).max(MAX_ITEMS, "Choose the fees").transform(unique) });
+
+/** A sentence a person must write: why something is done. */
+const reason = (missing: string) =>
+  z
+    .string({ required_error: missing, invalid_type_error: missing })
+    .trim()
+    .min(3, missing)
+    .max(MAX_NOTE, `Keep it under ${MAX_NOTE} characters`)
+    .regex(/^[^<>]*$/, "It cannot contain < or >");
+
+export const discountSchema = z
+  .object({
+    mode: z.enum(["percent", "amount"], { errorMap: () => ({ message: "Choose a percentage or an amount" }) }),
+    value: amount,
+    reason: reason("Say why the discount is given"),
+  })
+  .superRefine((d, ctx) => {
+    if (d.mode === "percent" && d.value > 100) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["value"], message: "A percentage cannot be more than 100" });
+  });
+export type DiscountInput = z.output<typeof discountSchema>;
+
+export const ownLinesSchema = z.object({
+  lines: z
+    .array(z.object({ id: objectId.optional(), name, dueDate: day("Choose the due date"), amount }), { required_error: "Add the fees", invalid_type_error: "Add the fees" })
+    .max(MAX_OWN_LINES, `Up to ${MAX_OWN_LINES} fees`),
+});
+export type OwnLinesInput = z.output<typeof ownLinesSchema>;
+
+/** Money received or given back: rupees up to a crore in one go. */
+const money = z
   .number({ required_error: "Enter the amount", invalid_type_error: "Enter the amount" })
   .positive("Enter an amount above 0")
-  .max(MAX_AMOUNT, `The amount cannot be more than ${MAX_AMOUNT.toLocaleString("en-IN")}`)
-  .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, "Use at most two decimals (paise)");
-
-const months = z
-  .array(z.number({ invalid_type_error: "Choose the months" }).int("Choose the months").min(1, "Choose the months").max(12, "Choose the months"), { invalid_type_error: "Choose the months" })
-  .max(12, "Choose the months");
-
-/** What is wrong with a frequency and the months it falls due in, in words; nothing when it fits. */
-export function monthsProblem(frequency: FeeFrequency, dueMonths: readonly number[]): string | null {
-  if (new Set(dueMonths).size !== dueMonths.length) return "A month is chosen once";
-  const { min, max } = MONTHS_OF[frequency];
-  if (frequency === "one_time") return dueMonths.length === 0 ? null : "A one-time fee has no months: it is paid when the child joins";
-  if (dueMonths.length >= min && dueMonths.length <= max) return null;
-  if (frequency === "monthly") return "Choose the months the fee is charged in (1 to 12)";
-  const count: Record<string, string> = { yearly: "1 month", half_yearly: "2 months", quarterly: "4 months" };
-  return `Choose ${count[frequency]}: the fee is charged ${frequency === "yearly" ? "once" : frequency === "half_yearly" ? "twice" : "four times"} a year`;
-}
-
-/** A one-time fee is only for a child who joins; any other fee is for everyone unless the school said otherwise. */
-export function appliesProblem(frequency: FeeFrequency, appliesTo: AppliesTo): string | null {
-  return frequency === "one_time" && appliesTo !== "new" ? "A one-time fee is for new students only" : null;
-}
-
-const classIds = z
-  .array(objectId, { required_error: "Choose at least one class", invalid_type_error: "Choose the classes" })
-  .min(1, "Choose at least one class")
-  .max(MAX_CLASSES_AT_ONCE, `Choose up to ${MAX_CLASSES_AT_ONCE} classes at a time`)
-  .transform((ids) => [...new Set(ids)]);
-
-const status = z.enum(["active", "inactive", "all"]).default("active");
-
-// ---- fee heads ------------------------------------------------------------------------------------------------------------------
-
-const headShape = {
-  name: label("name of the fee"),
-  kind: z.enum(FEE_KINDS, { message: "Choose what the fee is about" }),
-  refundable: z.boolean({ invalid_type_error: "Say yes or no" }).optional(),
-  defaultFrequency: z.enum(FEE_FREQUENCIES, { message: "Choose how often it is charged" }).optional(),
-  defaultAppliesTo: z.enum(APPLIES_TO, { message: "Choose who pays it" }).optional(),
-  defaultOptional: z.boolean({ invalid_type_error: "Say yes or no" }).optional(),
-  notes: note,
-};
-
-/** A head with the boxes the form leaves out filled in: a one-time fee is for new students, a deposit is refundable. */
-function withHeadDefaults<T extends { kind: string; refundable?: boolean; defaultFrequency?: FeeFrequency; defaultAppliesTo?: AppliesTo; defaultOptional?: boolean }>(head: T) {
-  const defaultFrequency = head.defaultFrequency ?? (head.kind === "tuition" || head.kind === "transport" || head.kind === "hostel" ? "monthly" : head.kind === "admission" || head.kind === "deposit" ? "one_time" : "yearly");
-  return {
-    ...head,
-    refundable: head.refundable ?? head.kind === "deposit",
-    defaultFrequency,
-    defaultAppliesTo: defaultFrequency === "one_time" ? ("new" as const) : (head.defaultAppliesTo ?? "all"),
-    defaultOptional: head.defaultOptional ?? (head.kind === "transport" || head.kind === "hostel" || head.kind === "supplies"),
-  };
-}
-
-const oneHead = z
-  .object(headShape)
-  .superRefine((head, ctx) => {
-    const problem = head.defaultFrequency && head.defaultAppliesTo ? appliesProblem(head.defaultFrequency, head.defaultAppliesTo) : null;
-    if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["defaultAppliesTo"], message: problem });
-  })
-  .transform(withHeadDefaults);
-export const createHeadSchema = oneHead;
-export type HeadInput = z.output<typeof oneHead>;
-
-export const createHeadsSchema = z.object({
-  heads: z
-    .array(oneHead, { required_error: "Choose the fees to add", invalid_type_error: "Choose the fees to add" })
-    .min(1, "Choose the fees to add")
-    .max(MAX_HEADS_AT_ONCE, `Add up to ${MAX_HEADS_AT_ONCE} fees at a time`),
-});
-
-export const updateHeadSchema = z
-  .object({
-    name: headShape.name.optional(),
-    kind: headShape.kind.optional(),
-    refundable: headShape.refundable,
-    defaultFrequency: headShape.defaultFrequency,
-    defaultAppliesTo: headShape.defaultAppliesTo,
-    defaultOptional: headShape.defaultOptional,
-    notes: z.string().trim().max(MAX_NOTE).regex(/^[^<>]*$/, "The note cannot contain < or >").nullish().transform((v) => (v === undefined ? undefined : v ? v.replace(/\s+/g, " ") : null)),
-    isActive: z.boolean({ invalid_type_error: "Say yes or no" }).optional(),
-  })
-  .refine((v) => Object.values(v).some((x) => x !== undefined), "Send something to change");
-export type HeadUpdate = z.output<typeof updateHeadSchema>;
-
-export const listHeadsQuerySchema = z.object({ status });
-
-// ---- the fee chart --------------------------------------------------------------------------------------------------------------
-
-/** The session a screen means: the running one when it says nothing, or the school's upcoming (not started yet) one. */
-const yearId = objectId.optional();
-
-export const structureQuerySchema = z.object({ yearId });
-
-const lineShape = {
-  amount: rupees,
-  frequency: z.enum(FEE_FREQUENCIES, { message: "Choose how often it is charged" }),
-  dueMonths: months.optional(),
-  appliesTo: z.enum(APPLIES_TO, { message: "Choose who pays it" }).optional(),
-  optional: z.boolean({ invalid_type_error: "Say yes or no" }).optional(),
-  notes: note,
-};
-
-export const createLinesSchema = z
-  .object({ yearId, classIds, headId: objectId, ...lineShape })
-  .superRefine((line, ctx) => {
-    const applies = line.appliesTo ?? (line.frequency === "one_time" ? "new" : "all");
-    const problem = appliesProblem(line.frequency, applies);
-    if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["appliesTo"], message: problem });
-    if (line.dueMonths) {
-      const months = monthsProblem(line.frequency, line.dueMonths);
-      if (months) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["dueMonths"], message: months });
-    }
-  })
-  .transform((line) => ({ ...line, appliesTo: line.appliesTo ?? (line.frequency === "one_time" ? ("new" as const) : ("all" as const)), optional: line.optional ?? false }));
-export type CreateLinesInput = z.output<typeof createLinesSchema>;
-
-export const updateLineSchema = z
-  .object({
-    amount: lineShape.amount.optional(),
-    frequency: lineShape.frequency.optional(),
-    dueMonths: lineShape.dueMonths,
-    appliesTo: lineShape.appliesTo,
-    optional: lineShape.optional,
-    notes: z.string().trim().max(MAX_NOTE).regex(/^[^<>]*$/, "The note cannot contain < or >").nullish().transform((v) => (v === undefined ? undefined : v ? v.replace(/\s+/g, " ") : null)),
-  })
-  .refine((v) => Object.values(v).some((x) => x !== undefined), "Send something to change");
-export type UpdateLineInput = z.output<typeof updateLineSchema>;
-
-export const copyClassSchema = z.object({
-  yearId,
-  fromClassId: objectId,
-  toClassIds: classIds,
-  /** A fee the other class already has is changed to this class's (otherwise it is left as it is). */
-  replace: z.boolean({ invalid_type_error: "Say yes or no" }).default(false),
-});
-export type CopyClassInput = z.output<typeof copyClassSchema>;
-
-export const copyYearSchema = z.object({
-  yearId,
-  /** Added to every amount copied (0 = the same fees). */
-  raisePercent: z.number({ invalid_type_error: "Enter the percentage" }).min(0, "The percentage cannot be below 0").max(100, "The percentage cannot be above 100").default(0),
-});
-export type CopyYearInput = z.output<typeof copyYearSchema>;
-
-// ---- concessions ----------------------------------------------------------------------------------------------------------------
-
-const concessionShape = {
-  name: label("name of the concession"),
-  basis: z.enum(CONCESSION_BASES, { message: "Choose why it is given" }),
-  mode: z.enum(CONCESSION_MODES, { message: "Choose a percentage or an amount" }),
-  value: z.number({ required_error: "Enter the value", invalid_type_error: "Enter the value" }).positive("Enter a value above 0").max(MAX_AMOUNT, "That is too much"),
-  appliesTo: z.enum(["all", "selected"], { message: "Choose the fees it takes off" }).default("all"),
-  headIds: z.array(objectId, { invalid_type_error: "Choose the fees" }).max(MAX_HEADS_AT_ONCE).default([]),
-  needsApproval: z.boolean({ invalid_type_error: "Say yes or no" }).default(true),
-  notes: note,
-};
-
-type ConcessionShape = { mode: "percent" | "flat"; value: number; appliesTo: "all" | "selected"; headIds: string[] };
-const concessionProblems = (c: ConcessionShape, ctx: z.RefinementCtx) => {
-  if (c.mode === "percent" && c.value > 100) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["value"], message: "A percentage cannot be more than 100" });
-  if (c.mode === "percent" && Math.abs(c.value * 100 - Math.round(c.value * 100)) > 1e-6) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["value"], message: "Use at most two decimals" });
-  if (c.appliesTo === "selected" && c.headIds.length === 0) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["headIds"], message: "Choose the fees it takes off" });
-};
-
-export const createConcessionSchema = z.object(concessionShape).superRefine(concessionProblems).transform((c) => ({ ...c, headIds: c.appliesTo === "selected" ? [...new Set(c.headIds)] : [] }));
-export type ConcessionInput = z.output<typeof createConcessionSchema>;
-
-export const updateConcessionSchema = z
-  .object({
-    name: concessionShape.name.optional(),
-    basis: concessionShape.basis.optional(),
-    mode: concessionShape.mode.optional(),
-    value: concessionShape.value.optional(),
-    appliesTo: z.enum(["all", "selected"], { message: "Choose the fees it takes off" }).optional(),
-    headIds: z.array(objectId, { invalid_type_error: "Choose the fees" }).max(MAX_HEADS_AT_ONCE).optional(),
-    needsApproval: z.boolean({ invalid_type_error: "Say yes or no" }).optional(),
-    notes: z.string().trim().max(MAX_NOTE).regex(/^[^<>]*$/, "The note cannot contain < or >").nullish().transform((v) => (v === undefined ? undefined : v ? v.replace(/\s+/g, " ") : null)),
-    isActive: z.boolean({ invalid_type_error: "Say yes or no" }).optional(),
-  })
-  .refine((v) => Object.values(v).some((x) => x !== undefined), "Send something to change");
-export type ConcessionUpdate = z.output<typeof updateConcessionSchema>;
-export const listConcessionsQuerySchema = z.object({ status });
-
-// ---- rules ----------------------------------------------------------------------------------------------------------------------
-
-export const feeRulesSchema = z
-  .object({
-    dueDay: z.number({ required_error: "Enter the due day", invalid_type_error: "Enter the due day" }).int("Enter a whole day").min(1, "The due day is 1 to 28").max(28, "The due day is 1 to 28"),
-    graceDays: z.number({ invalid_type_error: "Enter the days" }).int("Enter whole days").min(0, "Enter 0 or more days").max(30, "Grace is up to 30 days"),
-    lateFine: z.object({
-      mode: z.enum(LATE_FINE_MODES, { message: "Choose how a late payment is charged" }),
-      amount: z.number({ invalid_type_error: "Enter the amount" }).min(0, "The amount cannot be below 0").max(MAX_AMOUNT, "That is too much"),
-      maxAmount: z.number({ invalid_type_error: "Enter the most a family pays" }).min(0, "The limit cannot be below 0").max(MAX_AMOUNT, "That is too much").nullable(),
-    }),
-    allowPartial: z.boolean({ invalid_type_error: "Say yes or no" }),
-    holdReportCard: z.boolean({ invalid_type_error: "Say yes or no" }),
-    holdCertificate: z.boolean({ invalid_type_error: "Say yes or no" }),
-  })
-  .superRefine((rules, ctx) => {
-    const fine = rules.lateFine;
-    if (fine.mode !== "none" && fine.amount <= 0) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["lateFine", "amount"], message: fine.mode === "percent_per_month" ? "Enter the percentage" : "Enter the fine" });
-    if (fine.mode === "percent_per_month" && fine.amount > 100) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["lateFine", "amount"], message: "A percentage cannot be more than 100" });
-  })
-  .transform((rules) => ({ ...rules, lateFine: rules.lateFine.mode === "none" ? { mode: "none" as const, amount: 0, maxAmount: null } : rules.lateFine }));
-export type FeeRulesInput = z.output<typeof feeRulesSchema>;
-
-// ---- collecting (2026-11-19) -----------------------------------------------------------------------------------------------------------
-const dayText = (what: string) =>
+  .max(MAX_AMOUNT * 10, "That amount is too large")
+  .refine(twoDecimals, "Use at most two decimals (paise)");
+const paymentMode = z.enum(PAYMENT_MODES, { errorMap: () => ({ message: "Choose how it was paid" }) });
+/** A short optional text: nothing typed is null. */
+const optionalText = (max: number) =>
   z
-    .string({ invalid_type_error: `Write the ${what} as a day` })
+    .string({ invalid_type_error: "Enter it as text" })
     .trim()
-    .refine((v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(`${v}T00:00:00.000Z`).toISOString().slice(0, 10) === v, `Write the ${what} as a real day, YYYY-MM-DD`);
-
-/** An amount of money that may be 0 (a waived fine): up to two decimals. */
-const money = (what: string) =>
-  z
-    .number({ invalid_type_error: `Enter the ${what}` })
-    .min(0, `The ${what} cannot be below 0`)
-    .max(MAX_AMOUNT, `The ${what} is too large`)
-    .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, "Use at most two decimals (paise)");
-
-export const studentSearchQuerySchema = z.object({ q: z.string().trim().max(60).default("") });
-export const accountQuerySchema = z.object({ yearId: objectId.optional() });
-export const studentParamsSchema = z.object({ id: objectId });
-export const optionalParamsSchema = z.object({ id: objectId, lineId: objectId });
-
-export const collectSchema = z.object({
-  studentId: objectId,
-  mode: z.enum(PAYMENT_MODES, { errorMap: () => ({ message: "Choose how it was paid" }) }),
-  reference: z
-    .string({ invalid_type_error: "The reference must be text" })
-    .trim()
-    .max(60, "Keep the reference under 60 characters")
-    .regex(/^[^<>]*$/, "The reference cannot contain < or >")
+    .max(max, `Keep it under ${max} characters`)
+    .regex(/^[^<>]*$/, "It cannot contain < or >")
     .nullish()
-    .transform((v) => v || null),
-  paidOn: dayText("day paid").optional(),
-  items: z
-    .array(z.object({ chargeId: objectId, amount: rupees }), { required_error: "Choose what is being paid", invalid_type_error: "Choose what is being paid" })
-    .min(1, "Choose what is being paid")
-    .max(MAX_RECEIPT_ITEMS, `One receipt takes up to ${MAX_RECEIPT_ITEMS} fees`),
-  /** The late fine taken; left out = what the rules say; less = the part the school waives; more is refused. */
-  lateFine: money("late fine").optional(),
-  note,
-});
-export type CollectInput = z.output<typeof collectSchema>;
+    .transform((v) => v || null);
+const moneyShape = { amount: money, paidOn: day("Choose the day it was paid"), mode: paymentMode, reference: optionalText(MAX_REFERENCE), yearId: objectId.optional() };
+/** A cheque and a demand draft are known by their number. */
+const needsNumber = (m: { mode: PaymentMode; reference: string | null }, ctx: z.RefinementCtx) => {
+  if (m.reference) return;
+  if (m.mode === "cheque") ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["reference"], message: "Enter the cheque number" });
+  if (m.mode === "dd") ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["reference"], message: "Enter the demand draft number" });
+};
 
-export const cancelReceiptSchema = z.object({ reason: label("reason", MAX_NOTE) });
-export const receiptsQuerySchema = z.object({
-  from: dayText("first day").optional(),
-  to: dayText("last day").optional(),
-  studentId: objectId.optional(),
-  mode: z.enum(PAYMENT_MODES).optional(),
-  status: z.enum(["valid", "cancelled", "all"]).default("all"),
+export const paymentSchema = z.object({ ...moneyShape, note: optionalText(MAX_NOTE), once: z.boolean().optional() }).superRefine(needsNumber);
+export type PaymentInput = z.output<typeof paymentSchema>;
+
+export const refundSchema = z.object({ ...moneyShape, note: reason("Say what is given back") }).superRefine(needsNumber);
+export type RefundInput = z.output<typeof refundSchema>;
+
+export const cancelSchema = z.object({ reason: reason("Say why it is cancelled") });
+
+export const settleSchema = z.object({
+  total: z
+    .number({ required_error: "Enter the total fee", invalid_type_error: "Enter the total fee" })
+    .min(0, "Enter 0 or more")
+    .max(MAX_AMOUNT * 10, "That amount is too large")
+    .refine(twoDecimals, "Use at most two decimals (paise)"),
+  note: reason("Say why"),
+  yearId: objectId.optional(),
 });
-export const duesQuerySchema = z.object({ classId: objectId.optional(), search: z.string().trim().max(60).optional() });
-export const summaryQuerySchema = z.object({ from: dayText("first day").optional(), to: dayText("last day").optional() });
-export const generateAllSchema = z.object({ classId: objectId.optional() });
-export const giveConcessionSchema = z.object({ concessionId: objectId, note });
-export const addOptionalSchema = z.object({ lineId: objectId });
-export const studentConcessionParamsSchema = z.object({ id: objectId });
+export type SettleInput = z.output<typeof settleSchema>;
+
+// ---- the upload of money already paid -------------------------------------------------------------------------------------------------------
+export const templateQuerySchema = z.object({ classId: objectId.optional() });
+
+/** A cell as the file wrote it (checked row by row by the service, which says what is wrong with each). */
+const cell = z.string({ invalid_type_error: "Send the rows as the file has them" }).max(300, "A cell is too long");
+export const uploadSchema = z.object({
+  rows: z
+    .array(z.object({ row: z.number().int().min(1), admissionNumber: cell, amount: cell, paidOn: cell, mode: cell, reference: cell, note: cell }), {
+      required_error: "Choose a file first",
+      invalid_type_error: "Choose a file first",
+    })
+    .min(1, "Choose a file first")
+    .max(MAX_UPLOAD_ROWS, `Up to ${MAX_UPLOAD_ROWS} rows at a time`),
+});
+export type UploadInput = z.output<typeof uploadSchema>;
+
+const BAD_DAYS = `Enter 1 to ${MAX_REMINDER_DAYS} days`;
+/** Days of a reminder, or null for off. */
+const reminderDays = z.number({ required_error: BAD_DAYS, invalid_type_error: BAD_DAYS }).int(BAD_DAYS).min(1, BAD_DAYS).max(MAX_REMINDER_DAYS, BAD_DAYS).nullable();
+
+export const reminderSchema = z.object({ beforeDays: reminderDays, everyDays: reminderDays });
+export type ReminderInput = z.output<typeof reminderSchema>;

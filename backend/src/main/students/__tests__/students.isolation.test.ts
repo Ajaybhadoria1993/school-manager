@@ -69,6 +69,7 @@ itKeepsSchoolsApart("students", {
 
   probes: [
     { name: "reading its student", method: "get", path: (c) => `${api}/${c.studentId}` },
+    { name: "the fee of its student who is leaving", method: "get", path: (c) => `${api}/${c.studentId}/leaving` },
     { name: "changing its student", method: "patch", path: (c) => `${api}/${c.studentId}`, body: () => ({ firstName: "Hacked" }) },
     // 404 before 400: an invalid body does not tell school B anything either.
     { name: "changing its student with a wrong body", method: "patch", path: (c) => `${api}/${c.studentId}`, body: () => ({ firstName: "" }) },

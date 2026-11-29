@@ -115,9 +115,9 @@ describe("a staff member who also teaches (2026-11-26)", () => {
     const sunil = await signInAs(emailOf("sun.sunil"));
     const me = (await get("/auth/me", sunil)).body.data.user;
     expect(me.role).toBe("teacher");
-    expect(me.schoolPermissions).toEqual(expect.arrayContaining(["students.view", "fees.collect"]));
+    expect(me.schoolPermissions).toEqual(expect.arrayContaining(["students.view", "fees.view"]));
     expect(await status("/classroom/my-classes", sunil)).toBe(200);
     expect(await status("/students", sunil)).toBe(200);
-    expect(await status("/fees/heads", sunil)).toBe(200);
+    expect(await status("/fees/structure", sunil)).toBe(200);
   });
 });

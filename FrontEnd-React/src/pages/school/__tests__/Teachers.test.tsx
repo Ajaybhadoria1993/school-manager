@@ -9,6 +9,7 @@ import store from "../../../redux/store";
 import { yearViewChanged } from "../../../redux/slices/yearViewSlice";
 import { fakeApi, type Call, type Handler } from "../../../test/fakeApi";
 import { DEV, ENGLISH, MATHS, MEENA } from "../../../test/timetableFixtures";
+import { signInAs, signOut } from "../../../test/session";
 import type { Teacher } from "../../../types";
 import TeachersPage from "../Teachers";
 
@@ -21,6 +22,7 @@ function openPage(teachers: Teacher[], extra: Record<string, Handler> = {}) {
   const router = createMemoryRouter(
     [
       { path: "/school/teachers", element: <TeachersPage /> },
+      { path: "/letters", element: <p>Letters page</p> },
       { path: "/school/teachers/new", element: <p>Add a teacher page</p> },
       { path: "/school/teachers/import", element: <p>Bulk upload page</p> },
       { path: "/school/teachers/fields", element: <p>Teacher fields page</p> },
@@ -43,6 +45,7 @@ function openPage(teachers: Teacher[], extra: Record<string, Handler> = {}) {
 afterEach(() => {
   cleanup();
   for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
+  signOut();
   vi.unstubAllGlobals();
 });
 
@@ -200,7 +203,6 @@ describe("Teachers: one who leaves", () => {
 
   it("a teacher with classes is led to give them to another teacher; the other teacher is picked and everything goes in one request", async () => {
     const { calls, user } = openPage([MEENA, DEV], { "POST /timetable/teachers/meena/replace": () => ({ allotments: 2, lessons: 1 }) });
-    expect(screen.queryByRole("button", { name: "Meena Singh has left" })).not.toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Give Meena Singh's classes to another teacher" }));
     const d = await screen.findByRole("dialog");
     expect(d).toHaveTextContent("Meena Singh teaches 2 classes (12 periods a week)");
@@ -217,6 +219,66 @@ describe("Teachers: one who leaves", () => {
     await pick(user, "replace-with", "Dev Patel");
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Give them over" }));
     expect(await screen.findByText("Class 5 - A: Dev Patel is teaching Class 5 - C (English) at the same time")).toBeInTheDocument();
+  });
+});
+
+describe("Teachers: leaving is never stopped by classes (2026-11-29)", () => {
+  const open = async (extra: Record<string, Handler> = {}) => {
+    signInAs("school_admin");
+    const page = openPage([MEENA, DEV], extra);
+    await page.user.click(await screen.findByRole("button", { name: "Meena Singh has left" }));
+    return { ...page, dialog: await screen.findByRole("dialog", { name: "Meena Singh has left?" }) };
+  };
+  const yes = "Yes, they have left";
+
+  it("leaving without giving the classes to anyone is one request, and then offers the experience letter", async () => {
+    const { calls, user, router, dialog } = await open({ "PATCH /staff/teachers/meena": () => ({ ...MEENA, isActive: false }) });
+    expect(dialog).toHaveTextContent("Meena Singh teaches 2 classes (12 periods a week)");
+    expect(within(dialog).getByRole("button", { name: /Give their classes to/ })).toHaveTextContent("Nobody for now");
+    expect(dialog).toHaveTextContent("stay without a teacher");
+    await user.click(within(dialog).getByRole("button", { name: yes }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0]).toMatchObject({ method: "PATCH", path: "/staff/teachers/meena", body: { isActive: false } });
+    const done = await screen.findByRole("dialog", { name: "Meena Singh is marked as left" });
+    await user.click(within(done).getByRole("button", { name: "Make experience letter" }));
+    expect(router.state.location.pathname + router.state.location.search).toBe("/letters?experience=meena");
+  });
+
+  it("gives the classes to the teacher chosen, and they leave, in one request", async () => {
+    const { calls, user, dialog } = await open({ "POST /timetable/teachers/meena/replace": () => ({ allotments: 2, lessons: 1 }) });
+    await pick(user, "leave-handover", "Dev Patel");
+    expect(dialog).not.toHaveTextContent("stay without a teacher");
+    await user.click(within(dialog).getByRole("button", { name: yes }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0]).toMatchObject({ method: "POST", path: "/timetable/teachers/meena/replace", body: { withTeacherId: "dev", deactivate: true } });
+    const done = await screen.findByRole("dialog", { name: "Meena Singh is marked as left" });
+    await user.click(within(done).getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("says where the chosen teacher is busy, and leaving without giving them still works", async () => {
+    const { calls, user, dialog } = await open({
+      "POST /timetable/teachers/meena/replace": server(409, "Class 5 - A: Dev Patel is teaching Class 5 - C (English) at the same time", "TIMETABLE_CLASHES"),
+      "PATCH /staff/teachers/meena": () => ({ ...MEENA, isActive: false, emptiedPeriods: 2 }),
+    });
+    await pick(user, "leave-handover", "Dev Patel");
+    await user.click(within(dialog).getByRole("button", { name: yes }));
+    expect(await within(dialog).findByText("Class 5 - A: Dev Patel is teaching Class 5 - C (English) at the same time")).toBeInTheDocument();
+    await pick(user, "leave-handover", "Nobody for now");
+    await user.click(within(dialog).getByRole("button", { name: yes }));
+    const done = await screen.findByRole("dialog", { name: "Meena Singh is marked as left" });
+    expect(done).toHaveTextContent("2 periods of the timetable were emptied");
+    expect(writes(calls).map((c) => c.method)).toEqual(["POST", "PATCH"]);
+  });
+
+  it("asks someone who may not change timetables or make letters only the question, and closes", async () => {
+    signInAs("receptionist", ["teachers.view", "teachers.edit"]);
+    const { user } = openPage([MEENA, DEV], { "PATCH /staff/teachers/meena": () => ({ ...MEENA, isActive: false }) });
+    await user.click(await screen.findByRole("button", { name: "Meena Singh has left" }));
+    const d = await screen.findByRole("dialog", { name: "Meena Singh has left?" });
+    expect(within(d).queryByRole("button", { name: /Give their classes to/ })).not.toBeInTheDocument();
+    await user.click(within(d).getByRole("button", { name: yes }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 });
 

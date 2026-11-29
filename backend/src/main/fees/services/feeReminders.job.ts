@@ -1,0 +1,137 @@
+import { Types } from "mongoose";
+import { indiaNow } from "../../../utils/clock";
+import { reportError } from "../../../utils/logger";
+import { Audience } from "../../notifications/services/audience";
+import { NotificationService, type Message } from "../../notifications/services/notification.service";
+import { Student } from "../../students/models/Student";
+import { fullName } from "../../students/services/shared";
+import { Tenant } from "../../tenants/models/Tenant";
+import { DEFAULT_REMINDER } from "../constants";
+import { FeeAccount, type IFeeAccount } from "../models/FeeAccount";
+import { FeeReminder } from "../models/FeeReminder";
+import { rupees, sumOf, type LineView } from "./accountCalc";
+import { runningYear, syncAccounts } from "./accountSync";
+import { figureOf } from "./accountView";
+import { FeeReminderService } from "./feeReminder.service";
+
+/** Reminders go between 9 in the morning and 10 at night in India: a server that comes up late does not ring anyone at night. */
+const FIRST_MINUTE = 9 * 60;
+const LAST_MINUTE = 22 * 60;
+const DAY_MS = 86_400_000;
+const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00.000Z`) - Date.parse(`${from}T00:00:00.000Z`)) / DAY_MS);
+const SHORT_DAY = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+const shortDay = (day: string) => SHORT_DAY.format(new Date(`${day}T00:00:00.000Z`));
+const listed = (lines: LineView[]) => [...lines].sort((a, b) => a.dueDate.localeCompare(b.dueDate)).map((l) => `${l.name} ${rupees(l.due)} (${shortDay(l.dueDate)})`).join(", ");
+
+/**
+ * The fee reminder (docs/fees.md), once a day for each school: the accounts are brought up to date, and each child's parents hear of what
+ * falls due in a few days, or (every few days) of what is still unpaid. One line for each child. The server asks `runDue` every few minutes.
+ */
+export class FeeReminderJob {
+  /** Every running school that has not had today's reminders. One school's failure does not stop the others. */
+  static async runDue(): Promise<void> {
+    const { date, minutes } = indiaNow();
+    if (minutes < FIRST_MINUTE || minutes >= LAST_MINUTE) return;
+    const schools = await Tenant.find({ approvalStatus: "approved", isActive: true }).select("_id parentTenantId").lean();
+    const open = new Set(schools.map((s) => s._id.toString()));
+    for (const school of schools) {
+      // A medium of a school that is switched off is off too.
+      if (school.parentTenantId && !open.has(school.parentTenantId.toString())) continue;
+      const tenantId = school._id.toString();
+      try {
+        if (await FeeReminderJob.claim(school._id, date)) await FeeReminderJob.send(tenantId, date);
+      } catch (err) {
+        reportError(err, { source: "feeReminders", tenantId });
+      }
+    }
+  }
+
+  /** Takes today for this school; false when it was taken already (by an earlier run, or another server at the same moment). */
+  private static async claim(tenantId: Types.ObjectId, date: string): Promise<boolean> {
+    try {
+      // A school that never chose keeps the usual reminder: the record made here must not switch it off.
+      const done = await FeeReminder.updateOne({ tenantId, lastRunOn: { $ne: date } }, { $set: { lastRunOn: date }, $setOnInsert: { ...DEFAULT_REMINDER } }, { upsert: true });
+      return done.modifiedCount + done.upsertedCount > 0;
+    } catch (err) {
+      // The school's record exists with today on it: the insert the upsert tried meets the unique index.
+      if ((err as { code?: number }).code === 11000) return false;
+      throw err;
+    }
+  }
+
+  /** This school's reminders of one day. */
+  static async send(tenantId: string, date: string): Promise<void> {
+    const school = new Types.ObjectId(tenantId);
+    const year = await runningYear(school);
+    if (!year) return;
+    await syncAccounts(school, year);
+    const { beforeDays, everyDays } = await FeeReminderService.get(tenantId);
+    if (!beforeDays && !everyDays) return;
+
+    // Earlier years' dues are asked for too.
+    const accounts = await FeeAccount.find({ tenantId: school }).lean<IFeeAccount[]>();
+    if (accounts.length === 0) return;
+    const students = await Student.find({ tenantId: school, status: "active", _id: { $in: accounts.map((a) => a.studentId) } })
+      .select("firstName lastName admissionDate")
+      .sort({ firstName: 1, lastName: 1 })
+      .lean();
+    const accountsOf = new Map<string, IFeeAccount[]>();
+    for (const account of accounts) {
+      const key = account.studentId.toString();
+      accountsOf.set(key, [...(accountsOf.get(key) ?? []), account]);
+    }
+
+    const found = students.flatMap((student) => {
+      const lines = (accountsOf.get(student._id.toString()) ?? []).flatMap((a) => figureOf(a, student, date).lines).filter((l) => l.due > 0);
+      const soon = beforeDays ? lines.filter((l) => l.status === "upcoming" && daysBetween(date, l.dueDate) === beforeDays) : [];
+      const owed = lines.filter((l) => l.status !== "upcoming");
+      // Counted from the due date, or from the day the fee was written when that is later.
+      const again =
+        !!everyDays &&
+        owed.some((l) => {
+          const days = daysBetween(l.since > l.dueDate ? l.since : l.dueDate, date);
+          return days > 0 && days % everyDays === 0;
+        });
+      return again || soon.length > 0 ? [{ student, soon, owed: again ? owed : [] }] : [];
+    });
+    if (found.length === 0) return;
+
+    const parents = await Audience.parentsOf(
+      tenantId,
+      found.map((f) => f.student._id.toString())
+    );
+    for (const { student, soon, owed } of found) {
+      const id = student._id.toString();
+      const to = parents.get(id) ?? [];
+      if (to.length === 0) continue;
+      const name = fullName(student);
+      const asked = owed.length > 0 ? owed : soon;
+      const message: Message = {
+        to,
+        kind: owed.length > 0 ? "fees.pending" : "fees.due",
+        title: `${owed.length > 0 ? "Fee pending" : "Fee due soon"} for ${name}: ${rupees(sumOf(asked.map((l) => ({ amount: l.due }))))}`,
+        body: listed([...asked, ...(owed.length > 0 ? soon : [])]),
+        link: `/my-children/${id}`,
+        childId: id,
+      };
+      // Sent one child at a time: a parent of two hears of both.
+      await NotificationService.send(tenantId, null, [message]);
+    }
+  }
+}
+
+/** Looks every few minutes for schools that have not had today's fee reminders. Returns how to stop. */
+export function startFeeReminders(everyMs = 5 * 60_000): () => void {
+  let running = false;
+  const tick = () => {
+    if (running) return;
+    running = true;
+    FeeReminderJob.runDue()
+      .catch((err) => reportError(err, { source: "feeReminders" }))
+      .finally(() => (running = false));
+  };
+  const timer = setInterval(tick, everyMs);
+  timer.unref();
+  tick();
+  return () => clearInterval(timer);
+}

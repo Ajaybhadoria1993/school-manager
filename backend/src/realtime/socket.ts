@@ -81,6 +81,15 @@ export function pushTo(userId: string, event: string, payload: unknown): void {
   io?.to(roomOf(userId)).emit(event, payload);
 }
 
+/**
+ * A login that was just switched off (a teacher or a staff member who left): every open tab of theirs is told, so it goes to the sign-in page at
+ * once instead of at its next request, and its line is closed.
+ */
+export function signOutNow(userId: string): void {
+  io?.to(roomOf(userId)).emit("session:ended", { reason: "disabled" });
+  io?.in(roomOf(userId)).disconnectSockets(true);
+}
+
 /** Sends an event to every open socket of the school's people who may watch the vehicles. Does nothing when no socket server runs. */
 export function pushToTracking(tenantId: string, event: string, payload: unknown): void {
   io?.to(trackingRoomOf(tenantId)).emit(event, payload);

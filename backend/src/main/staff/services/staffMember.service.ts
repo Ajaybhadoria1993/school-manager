@@ -286,7 +286,7 @@ export class StaffMemberService {
     if (alsoTeacher && (!current.teacherId || !current.alsoTeacher || input.mobile !== undefined || input.employeeCode !== undefined || input.subjectIds !== undefined)) {
       await StaffTeacher.assertCan(tenantId, { mobile, employeeCode, subjectIds }, teacherId);
     }
-    // Their teacher record is on and off with them: first, because it may refuse (classes still given to them) and then nothing changes.
+    // Their teacher record is on and off with them: first, so that if it is refused nothing changes.
     if (input.isActive !== undefined && teacherId) await TeacherService.update(tenantId, teacherId, { isActive: input.isActive });
 
     const set: Record<string, unknown> = { roleOther, alsoTeacher, subjectIds: subjectIds.map((sid) => new Types.ObjectId(sid)) };

@@ -1,4 +1,5 @@
 import { Schema, model, Types } from "mongoose";
+import { STUDENT_TYPES, type StudentType } from "../../fees/constants";
 import { tenantScope } from "../../tenants/plugins/tenantScope";
 import { ENROLMENT_STATUSES, MAX_ROLL_NUMBER, type EnrolmentStatus } from "../constants";
 
@@ -15,6 +16,8 @@ export interface IEnrolment {
   classId: Types.ObjectId;
   sectionId: Types.ObjectId | null;
   rollNumber: number | null;
+  /** What the school said while adding the student: a new one, or one who was already in the school. Fees read it (docs/fees.md). */
+  studentType?: StudentType;
   status: EnrolmentStatus;
   /** Set when the enrolment was made by an approved promotion list (so cancelling the list can take it back); null for an admission. */
   promotionBatchId: Types.ObjectId | null;
@@ -30,6 +33,8 @@ const enrolmentSchema = new Schema<IEnrolment>(
     classId: { type: Schema.Types.ObjectId, ref: "SchoolClass", required: true },
     sectionId: { type: Schema.Types.ObjectId, ref: "Section", default: null },
     rollNumber: { type: Number, default: null, min: 1, max: MAX_ROLL_NUMBER },
+    // No default: a place made later (a promotion) says nothing, and the fees go by the earlier years.
+    studentType: { type: String, enum: STUDENT_TYPES },
     status: { type: String, enum: ENROLMENT_STATUSES, required: true, default: "active" },
     promotionBatchId: { type: Schema.Types.ObjectId, ref: "PromotionBatch", default: null },
     enrolledAt: { type: Date, required: true },

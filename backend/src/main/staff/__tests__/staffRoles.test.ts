@@ -236,7 +236,7 @@ describe("a staff member who also teaches", () => {
     expect((await login(signInOf(made))).status).toBe(200);
   });
 
-  it("cannot be made inactive while they still have classes: nothing changes, and the school is told to give them to someone else", async () => {
+  it("can be made inactive while they still have classes: those have no teacher then", async () => {
     const s = await timetableSchool("Sunrise Public School");
     const maths = await addSubject(s.token, "Mathematics");
     const klass = await addClass(s.token, "Class 5");
@@ -244,10 +244,9 @@ describe("a staff member who also teaches", () => {
     const teacherId = (await teachers(s.token))[0].id;
     expect((await saveAllotments(s.token, { classId: klass.id, sectionId: null }, [{ subjectId: maths, periodsPerWeek: 5, teacherId }])).status).toBe(200);
     const off = await patch(s.token, made.body.data.id, { isActive: false });
-    expect(off.status).toBe(409);
-    expect(off.body.code).toBe("TEACHER_HAS_CLASSES");
-    expect((await request(app).get(`${api}/${made.body.data.id}`).set(auth(s.token))).body.data.status).toBe("active");
-    expect((await login(signInOf(made))).status).toBe(200);
+    expect(off.status).toBe(200);
+    expect(off.body.data.status).toBe("inactive");
+    expect((await login(signInOf(made))).status).toBe(403);
   });
 
   it("made inactive on the Teacher page, they show as inactive in Staff too", async () => {

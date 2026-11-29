@@ -28,7 +28,10 @@ export type NotificationKind =
   | "timetable.substitute"
   | "staff_leave.applied"
   | "staff_leave.decided"
-  | "staff_leave.cancelled";
+  | "staff_leave.cancelled"
+  | "fees.due"
+  | "fees.pending"
+  | "letter.sent";
 
 /** One line of the signed-in person's bell. `link` is the page it opens; `childId` the child it is about (for a parent). */
 export interface NotificationItem {

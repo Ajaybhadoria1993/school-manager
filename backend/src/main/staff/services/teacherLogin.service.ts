@@ -1,3 +1,4 @@
+import { signOutNow } from "../../../realtime/socket";
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import { generateToken, hashPassword } from "../../../utils/authUtils";
@@ -165,11 +166,14 @@ export class TeacherLogin {
     await TokenService.revokeAllForUser(userId);
   }
 
-  /** On when the teacher teaches here, off when they have left. Switching it off ends their sessions. */
+  /** On when the teacher teaches here, off when they have left. Switching it off ends their sessions and signs their open tabs out. */
   static async setActive(userId: Types.ObjectId | null | undefined, isActive: boolean): Promise<void> {
     if (!userId) return;
     await User.updateOne({ _id: userId }, { $set: { isActive } });
-    if (!isActive) await TokenService.revokeAllForUser(userId);
+    if (!isActive) {
+      await TokenService.revokeAllForUser(userId);
+      signOutNow(userId.toString());
+    }
   }
 
   /**

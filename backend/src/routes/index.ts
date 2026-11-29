@@ -19,6 +19,7 @@ import feesRoutes from "../main/fees/routes/v1/fees.routes";
 import permissionRoutes from "../main/permissions/routes/v1/permissions.routes";
 import publicRoutes from "../main/tenants/routes/v1/public.routes";
 import profileRoutes from "../main/profile/routes/v1/profile.routes";
+import lettersRoutes from "../main/letters/routes/v1/letters.routes";
 
 // One line per feature module. Add new modules here as they are built.
 const router = Router();
@@ -47,7 +48,9 @@ router.use("/dashboard", dashboardRoutes);
 router.use("/transport", transportRoutes);
 // The ID card and the exam report card of a student, and the student's photo (2026-11-19).
 router.use("/documents", documentsRoutes);
-// Fees (set-up only): the fee heads, each class's fee chart for a session, the concessions and the fee rules.
+// The joining and experience letters of teachers and staff, and each person's own (docs/letters.md).
+router.use("/letters", lettersRoutes);
+// Fees: each class's fee structure for a session and the discount for paying the year at once.
 router.use("/fees", feesRoutes);
 // What each kind of person of the school (Receptionist, Teacher, Parent...) may do: the Permissions page.
 router.use("/permissions", permissionRoutes);

@@ -69,6 +69,7 @@ export interface AllotmentRow {
   periodsPerWeek: number;
   blockSize?: number;
   teacherId?: string | null;
+  backupTeacherIds?: string[];
   group?: string | null;
 }
 

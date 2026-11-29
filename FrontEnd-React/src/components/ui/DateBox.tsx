@@ -41,7 +41,7 @@ export function DateBox({
   compact = false,
   clearable = true,
 }: {
-  /** One step shorter (36px), and without the clear button, for a box that sits in a line of small buttons (the filters of a list). */
+  /** For a box in a narrow line, such as a row of a table: without the clear button and the icon at the left (the calendar's button is enough). */
   compact?: boolean;
   /** `false`: no clear button, at the usual height (a day that must always be chosen, like the one a register is opened on). */
   clearable?: boolean;
@@ -91,7 +91,7 @@ export function DateBox({
             className={cn(
               "relative flex w-full items-center gap-1 rounded-lg border pr-1.5 text-sm text-foreground shadow-none transition-all",
               controlHeight(style),
-              iconPadding(style),
+              compact ? "pl-3" : iconPadding(style),
               style === "filled"
                 ? "border-transparent bg-primary-soft focus-within:border-primary focus-within:bg-surface focus-within:ring-4 focus-within:ring-primary/15"
                 : style === "soft"
@@ -101,12 +101,12 @@ export function DateBox({
                 : style === "boxed"
                   ? "rounded-[10px] border-foreground/60! bg-surface text-[15px] hover:border-foreground/80! focus-within:border-primary! focus-within:ring-4 focus-within:ring-primary/15 group-data-[invalid=true]:border-danger!"
                   : "border-border bg-surface focus-within:border-primary focus-within:ring-4 focus-within:ring-primary/15",
-              "group-data-[invalid=true]:border-danger group-data-[invalid=true]:ring-2 group-data-[invalid=true]:ring-danger/30",
-              compact && "h-9"
+              "group-data-[invalid=true]:border-danger group-data-[invalid=true]:ring-2 group-data-[invalid=true]:ring-danger/30"
             )}
           >
-            <ControlIcon icon={CalendarDays} />
-            <DateField.Input className="flex min-w-0 flex-1 items-center">
+            {!compact && <ControlIcon icon={CalendarDays} />}
+            {/* px-0 and me-0: HeroUI's own spacing, added to ours, pushed the calendar button over the year in a narrow box. */}
+            <DateField.Input className="flex min-w-0 flex-1 items-center px-0">
               {(segment) => (
                 <DateField.Segment
                   segment={segment}
@@ -114,7 +114,7 @@ export function DateBox({
                 />
               )}
             </DateField.Input>
-            <DateField.Suffix className="flex shrink-0 items-center gap-0.5">
+            <DateField.Suffix className="me-0 flex shrink-0 items-center gap-0.5">
               {value && !compact && clearable && (
                 <button
                   type="button"

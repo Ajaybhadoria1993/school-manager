@@ -31,6 +31,9 @@ export const NOTIFICATION_KINDS = [
   "staff_leave.applied",
   "staff_leave.decided",
   "staff_leave.cancelled",
+  "fees.due",
+  "fees.pending",
+  "letter.sent",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 

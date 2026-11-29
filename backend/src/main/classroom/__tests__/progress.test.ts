@@ -4,7 +4,7 @@ import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
 import { addColleague } from "../../../test/schools";
-import { auth } from "../../../test/timetable";
+import { addClass, addSubject, addTeacher, auth, timetableSchool } from "../../../test/timetable";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 
 /**
@@ -81,16 +81,12 @@ describe("progress", () => {
     expect(data.summary).toEqual({ updates: 1, homework: 1, chaptersDone: 1, chaptersTotal: 3, withoutUpdate: 1, behind: 0 });
   });
 
-  it("filtered by class, subject or teacher; the choices are those of the whole scope", async () => {
+  it("filtered by class, subject or teacher", async () => {
     const s = await taughtSchool();
     expect(pairs(await rowsOf(s.token, { subjectId: s.maths }))).toEqual(["Class 5 / Mathematics"]);
     expect(pairs(await rowsOf(s.token, { teacherId: s.dev }))).toEqual(["Class 5 / English"]);
     expect(pairs(await rowsOf(s.token, { classId: s.a.classId, sectionId: s.a.sectionId! }))).toEqual(["Class 5 / English", "Class 5 / Mathematics"]);
     expect(await rowsOf(s.token, { classId: s.one.classId, sectionId: "none" })).toEqual([]);
-    const options = (await progress(s.token, { subjectId: s.maths })).body.data.options;
-    expect(options.classes).toEqual([{ classId: s.a.classId, sectionId: s.a.sectionId, label: "Class 5" }]);
-    expect(options.subjects.map((x: { name: string }) => x.name)).toEqual(["English", "Mathematics"]);
-    expect(options.teachers.map((x: { name: string }) => x.name)).toEqual(["Dev Patel", "Meena Singh"]);
   });
 
   it("a class teacher sees their class's every subject; a subject's teacher their own; a teacher with no class nothing", async () => {
@@ -120,6 +116,55 @@ describe("progress", () => {
     expect((await progress(s.token, { from: today, to: yesterday })).status).toBe(400);
     expect((await progress(s.token, { from: shift(today, -400), to: today })).status).toBe(400);
     expect((await request(app).get(`${API}/progress`).set(auth(s.token))).status).toBe(400);
+  });
+});
+
+describe("the choices of the filters", () => {
+  const choices = async (token: string, query: Record<string, string> = {}) => {
+    const { options } = (await progress(token, query)).body.data as { options: { classes: { label: string }[]; subjects: { name: string }[]; teachers: { name: string }[] } };
+    return { classes: options.classes.map((c) => c.label), subjects: options.subjects.map((x) => x.name), teachers: options.teachers.map((x) => x.name) };
+  };
+  const five = (s: { a: { classId: string; sectionId: string | null } }) => ({ classId: s.a.classId, sectionId: s.a.sectionId! });
+
+  it("nothing chosen: every class, every subject the school teaches and every teacher, given to a class or not", async () => {
+    const s = await classroomSchool();
+    await addSubject(s.token, "Music");
+    expect(await choices(s.token)).toEqual({ classes: ["Class 1", "Class 5"], subjects: ["English", "Mathematics", "Music"], teachers: ["Dev Patel", "Kiran Rao", "Meena Singh"] });
+  });
+
+  it("a school that has given no subject to any class still offers its classes, subjects and teachers", async () => {
+    const s = await timetableSchool();
+    await addClass(s.token, "Class 2");
+    await addSubject(s.token, "Hindi");
+    await addTeacher(s.token, "Asha Rao");
+    expect(await choices(s.token)).toEqual({ classes: ["Class 2"], subjects: ["Hindi"], teachers: ["Asha Rao"] });
+    expect(await rowsOf(s.token)).toEqual([]);
+  });
+
+  it("a class chosen: its own subjects and their teachers; a class with none has none", async () => {
+    const s = await classroomSchool();
+    await addSubject(s.token, "Music");
+    expect(await choices(s.token, five(s))).toEqual({ classes: ["Class 1", "Class 5"], subjects: ["English", "Mathematics"], teachers: ["Dev Patel", "Meena Singh"] });
+    expect(await choices(s.token, { classId: s.one.classId, sectionId: "none" })).toEqual({ classes: ["Class 1", "Class 5"], subjects: [], teachers: [] });
+  });
+
+  it("a teacher chosen offers their subjects; a subject chosen offers its teachers", async () => {
+    const s = await classroomSchool();
+    expect((await choices(s.token, { teacherId: s.dev })).subjects).toEqual(["English"]);
+    expect((await choices(s.token, { subjectId: s.maths })).teachers).toEqual(["Meena Singh"]);
+    expect((await choices(s.token, { ...five(s), teacherId: s.meena })).subjects).toEqual(["Mathematics"]);
+    // The list a choice was made from does not shrink to that choice.
+    expect((await choices(s.token, { ...five(s), teacherId: s.meena })).teachers).toEqual(["Dev Patel", "Meena Singh"]);
+  });
+
+  it("a teacher is offered only their own classes and subjects, and a class they head before it has any subject", async () => {
+    const s = await classroomSchool();
+    await addSubject(s.token, "Music");
+    expect(await choices(s.tokens.dev)).toEqual({ classes: ["Class 5"], subjects: ["English"], teachers: ["Dev Patel"] });
+    expect(await choices(s.tokens.kiran)).toEqual({ classes: [], subjects: [], teachers: [] });
+    const made = await request(app).put("/api/v1/staff/class-teachers").set(auth(s.token)).send({ ...s.one, teacherId: s.kiran });
+    expect(made.status).toBe(200);
+    expect(await choices(s.tokens.kiran)).toEqual({ classes: ["Class 1"], subjects: [], teachers: [] });
   });
 });
 

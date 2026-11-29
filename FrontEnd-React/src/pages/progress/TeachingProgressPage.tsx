@@ -13,6 +13,7 @@ import { classKey } from "../../utils/teachingProgress";
 import type { ProgressFilter } from "../../types";
 import { StatTile } from "../../components/dashboard/school/StatTile";
 import { DailyUpdates } from "../../components/progress/DailyUpdates";
+import { NothingAssigned } from "../../components/progress/NothingAssigned";
 import { ReminderDialog } from "../../components/progress/ReminderDialog";
 import { ChapterProgressTable, TeacherTable } from "../../components/progress/ProgressTables";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
@@ -64,6 +65,8 @@ export default function TeachingProgressPage() {
   const setsReminder = (role === "school_admin" || role === "principal") && !viewing;
   const [reminding, setReminding] = useState(false);
   const result = useResultModal();
+  // No row at all, with no subject or teacher chosen: nothing is assigned yet (for a teacher it only means none is theirs).
+  const unassigned = !!data && data.rows.length === 0 && !picked.subjectId && !picked.teacherId && role !== "teacher";
   const behindLink = new URLSearchParams(params);
   behindLink.set("tab", "chapters");
   behindLink.set("behind", "1");
@@ -108,7 +111,7 @@ export default function TeachingProgressPage() {
       <div role="search" aria-label="Filters" className="flex flex-wrap items-center gap-2.5">
         <DateRangeControl range={{ from: filter.from, to: filter.to }} noFuture onChange={(r) => change({ from: r.from, to: r.to })} />
         <div className="w-full sm:w-44">
-          <FilterSelect id="progress-class" name="Class" all="All classes" value={picked.classKey} options={(data?.options.classes ?? []).map((c) => ({ value: classKey(c), label: c.label }))} onChange={(v) => change({ class: v })} />
+          <FilterSelect id="progress-class" name="Class" all="All classes" value={picked.classKey} options={(data?.options.classes ?? []).map((c) => ({ value: classKey(c), label: c.label }))} onChange={(v) => change({ class: v, subject: "", teacher: "" })} />
         </div>
         <div className="w-full sm:w-44">
           <FilterSelect id="progress-subject" name="Subject" all="All subjects" value={picked.subjectId} options={(data?.options.subjects ?? []).map((s) => ({ value: s.id, label: s.name }))} onChange={(v) => change({ subject: v })} />
@@ -133,9 +136,15 @@ export default function TeachingProgressPage() {
           </section>
           <PageTabs label="What to look at" tabs={TABS} value={tab} onChange={(next) => change({ tab: next })} />
           <TabPanel tab={tab} role="tabpanel" aria-label={TABS.find((t) => t.id === tab)?.label}>
-            {tab === "daily" && <DailyUpdates filter={filter} page={page} onPage={(next) => change({ page: String(next) })} />}
-            {tab === "chapters" && <ChapterProgressTable rows={data.rows} onlyBehind={params.get("behind") === "1"} onOnlyBehind={(only) => change({ behind: only ? "1" : "" })} />}
-            {tab === "teachers" && <TeacherTable rows={data.rows} onView={(teacherId) => change({ teacher: teacherId, tab: "daily" })} />}
+            {unassigned ? (
+              <NothingAssigned chosen={data.options.classes.find((c) => classKey(c) === picked.classKey)} />
+            ) : (
+              <>
+                {tab === "daily" && <DailyUpdates filter={filter} page={page} onPage={(next) => change({ page: String(next) })} />}
+                {tab === "chapters" && <ChapterProgressTable rows={data.rows} onlyBehind={params.get("behind") === "1"} onOnlyBehind={(only) => change({ behind: only ? "1" : "" })} />}
+                {tab === "teachers" && <TeacherTable rows={data.rows} onView={(teacherId) => change({ teacher: teacherId, tab: "daily" })} />}
+              </>
+            )}
           </TabPanel>
         </div>
       )}

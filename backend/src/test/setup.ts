@@ -28,6 +28,11 @@ import { ExamMark } from "../main/exams/models/ExamMark";
 import { ExamPaper } from "../main/exams/models/ExamPaper";
 import { Notification } from "../main/notifications/models/Notification";
 import { NotificationService } from "../main/notifications/services/notification.service";
+import { FeeStructure } from "../main/fees/models/FeeStructure";
+import { FeeReminder } from "../main/fees/models/FeeReminder";
+import { FeeLayout } from "../main/fees/models/FeeLayout";
+import { FeeAccount } from "../main/fees/models/FeeAccount";
+import { FeeCounter } from "../main/fees/models/FeeCounter";
 
 beforeAll(async () => {
   // Safety net: this setup wipes and drops the database, so it must only ever be a local test database.
@@ -63,6 +68,11 @@ beforeAll(async () => {
     PersonPhoto.syncIndexes(),
     TeacherResume.syncIndexes(),
     Notification.syncIndexes(),
+    FeeStructure.syncIndexes(),
+    FeeReminder.syncIndexes(),
+    FeeLayout.syncIndexes(),
+    FeeAccount.syncIndexes(),
+    FeeCounter.syncIndexes(),
   ]);
 });
 

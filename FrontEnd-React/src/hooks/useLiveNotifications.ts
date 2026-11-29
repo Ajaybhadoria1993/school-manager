@@ -1,6 +1,9 @@
 import { useEffect } from "react";
+import { sessionEnded } from "../redux/slices/authSlice";
+import { clearTokens } from "../utils/auth";
 import { useToast } from "../components/ui/toast-context";
 import { classroomApi } from "../redux/api/classroomApi";
+import { lettersApi } from "../redux/api/lettersApi";
 import { attendanceApi } from "../redux/api/attendanceApi";
 import { examsApi } from "../redux/api/examsApi";
 import { addLive, notificationsApi, setUnread } from "../redux/api/notificationsApi";
@@ -17,7 +20,7 @@ import { useAuth } from "./useAuth";
  */
 function staleBy(n: NotificationItem) {
   const child = n.childId;
-  const ofChild = (type: "ChildLeaves" | "ChildAttendance" | "ChildDiary" | "ChildTests" | "ChildExams") => (child ? [parentApi.util.invalidateTags([{ type, id: child }])] : []);
+  const ofChild = (type: "ChildLeaves" | "ChildAttendance" | "ChildDiary" | "ChildTests" | "ChildExams" | "ChildFees") => (child ? [parentApi.util.invalidateTags([{ type, id: child }])] : []);
   switch (n.kind) {
     case "leave.applied":
     case "leave.cancelled":
@@ -70,6 +73,12 @@ function staleBy(n: NotificationItem) {
     case "timetable.special_day":
       // A special day was set, changed or taken off: the School timings page reads its list again (when it is open).
       return [timetableApi.util.invalidateTags(["SpecialDays"])];
+    case "fees.due":
+    case "fees.pending":
+      return ofChild("ChildFees");
+    case "letter.sent":
+      // A new letter of the signed-in person: My letters reads again.
+      return [lettersApi.util.invalidateTags(["MyLetters"])];
     default:
       return [];
   }
@@ -105,6 +114,11 @@ export function useLiveNotifications() {
         dispatch(timetableApi.util.invalidateTags(["Arrangement"]));
       },
       onStaffAttendance: () => dispatch(attendanceApi.util.invalidateTags(["StaffAttendance"])),
+      // The school switched this login off: signed out now, not at the next request (the app goes to the sign-in page and says why).
+      onSessionEnded: () => {
+        clearTokens();
+        dispatch(sessionEnded("disabled"));
+      },
     });
   }, [userId, dispatch, push]);
 }

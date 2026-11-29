@@ -1,5 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { AdmitCard, ApiResponse, ChildAttendance, ChildBus, IdCard, ReportCard, ChildDetail, ChildDiary, ChildExams, ChildFees, ChildTests, ChildTimetable, Leave, LeaveInput, MyChildren } from "../../types";
+import type { AdmitCard, ApiResponse, ChildAttendance, ChildBus, IdCard, ReportCard, ChildDetail, ChildDiary, ChildExams, ChildTests, ChildTimetable, FeeAccount, Leave, LeaveInput, MyChildren } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
 /**
@@ -42,14 +42,15 @@ export const parentApi = createApi({
       query: (id) => `/parent/children/${id}/exams`,
       providesTags: (_result, _error, id) => [{ type: "ChildExams", id }],
     }),
-    // Where the bus is changes every few seconds, so the screen asks again on its own (`pollingInterval` where it is used); the fee chart changes rarely.
+    // Where the bus is changes every few seconds, so the screen asks again on its own (`pollingInterval` where it is used).
     getChildBus: build.query<ApiResponse<ChildBus>, string>({
       query: (id) => `/parent/children/${id}/bus`,
       providesTags: (_result, _error, id) => [{ type: "ChildBus", id }],
     }),
-    getChildFees: build.query<ApiResponse<ChildFees>, string>({
-      query: (id) => `/parent/children/${id}/fees`,
-      providesTags: (_result, _error, id) => [{ type: "ChildFees", id }],
+    // The child's fees, what is paid and the receipts (2026-11-28); an earlier year when asked.
+    getChildFees: build.query<ApiResponse<FeeAccount>, { id: string; yearId?: string }>({
+      query: ({ id, yearId }) => ({ url: `/parent/children/${id}/fees`, params: yearId ? { yearId } : {} }),
+      providesTags: (_result, _error, { id }) => [{ type: "ChildFees", id }],
     }),
     // The child's own ID card and exam report card, to read and print (2026-11-19).
     getChildIdCard: build.query<ApiResponse<IdCard>, string>({ query: (id) => `/parent/children/${id}/id-card`, providesTags: (_r, _e, id) => [{ type: "Child", id }] }),

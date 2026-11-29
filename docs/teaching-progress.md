@@ -24,7 +24,11 @@ A subject teacher sees only their own subjects on Teaching progress.
 
 ## Teaching progress (`/teaching-progress`)
 
-Filters: days (opens on today), class, subject, teacher. Five figures: updates, homework given, chapters finished, subjects without an
+Filters: days (opens on today), class, subject, teacher. **Class** offers every class the person may see, with or without subjects.
+**Subject** and **Teacher** offer what the chosen class has (a teacher chosen narrows the subjects, a subject the teachers; changing the
+class clears both); with nothing chosen, someone who sees the whole school is offered all its subjects and teachers (2026-11-28: they came
+only from assigned subjects, so a school with none saw empty lists). Rows need a subject **assigned to the class** (class page > Timetable &
+teachers > Add subject): with none, the page says so and links there (**Assign subjects**). Five figures: updates, homework given, chapters finished, subjects without an
 update, subjects behind schedule (it opens Chapter progress with only those). Three tabs: **Daily updates** (each entry, 25 a page),
 **Chapter progress** (each class subject; View lists every chapter with the days it was taught and its planned day), **Teachers** (totals per
 teacher). **Export** downloads an Excel of the chosen days and filters: sheets Daily updates, Subjects, Chapters, Teachers (up to 20,000

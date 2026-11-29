@@ -10,6 +10,7 @@ import type {
   Relation,
   StudentDetail,
   StudentPlace,
+  StudentType,
   UpdateGuardianInput,
   UpdateStudentInput,
 } from "../types";
@@ -77,6 +78,8 @@ export type StudentFormValues = {
   /** "" = none picked (or the class has no sections). */
   sectionId: string;
   rollNumber: string;
+  /** Asked while adding a student only: a new one, or one who was already in the school. */
+  studentType: StudentType;
   guardians: GuardianDraft[];
   address: { line1: string; line2: string; city: string; state: string; pincode: string };
   bloodGroup: string;
@@ -143,6 +146,7 @@ export const emptyStudentForm = (rules?: FieldRules): StudentFormValues => ({
   classId: "",
   sectionId: "",
   rollNumber: "",
+  studentType: "new",
   guardians: rules?.secondParent === "required" ? [emptyGuardian(true, "Father"), emptyGuardian(false, "Mother")] : [emptyGuardian(true, "Father")],
   address: { line1: "", line2: "", city: "", state: "", pincode: "" },
   bloodGroup: "",
@@ -165,6 +169,8 @@ export function formFromStudent(s: StudentDetail): StudentFormValues {
     classId: s.place?.classId ?? "",
     sectionId: s.place?.sectionId ?? "",
     rollNumber: s.place?.rollNumber != null ? String(s.place.rollNumber) : "",
+    // Not changed here (the school changes it on Student fees).
+    studentType: "new",
     guardians: s.guardians.map((g) => ({
       ...emptyGuardian(g.isPrimary, g.relation),
       key: g.id,
@@ -492,6 +498,7 @@ export function toAdmission(v: StudentFormValues, flags: { allowOverCapacity: bo
     classId: v.classId,
     sectionId: v.sectionId || null,
     rollNumber: v.rollNumber.trim() ? Number(v.rollNumber) : undefined,
+    studentType: v.studentType,
     guardians: v.guardians.map((g) => {
       const base = { relation: g.relation as Relation, isPrimary: g.isPrimary, mobile: g.mobile || undefined };
       const details = { alternateMobile: g.alternateMobile || undefined, email: orUndefined(g.email), occupation: orUndefined(g.occupation) };

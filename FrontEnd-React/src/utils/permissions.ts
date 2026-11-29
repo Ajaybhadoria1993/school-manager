@@ -9,8 +9,8 @@ export const FULL_ACCESS_ROLES: readonly UserRole[] = ["school_admin", "principa
  */
 const USUAL: Partial<Record<UserRole, readonly string[]>> = {
   teacher: ["calendar.view", "attendance.view", "attendance.mark", "leaves.view", "leaves.decide", "classwork.view", "classwork.manage", "exams.view", "exams.marks", "timetable.view"],
-  parent: ["calendar.view", "child.attendance", "child.timetable", "child.exams", "child.diary", "child.leave", "child.transport", "child.fees", "child.documents"],
-  accountant: ["dashboard.view", "students.view", "students.export", "calendar.view", "fees.view", "fees.manage", "fees.collect"],
+  parent: ["calendar.view", "child.attendance", "child.timetable", "child.exams", "child.diary", "child.leave", "child.transport", "child.documents", "child.fees"],
+  accountant: ["dashboard.view", "students.view", "students.export", "calendar.view", "fees.view", "fees.collect", "fees.manage"],
   receptionist: ["calendar.view"],
   management: ["calendar.view"],
   staff: ["calendar.view"],
@@ -63,8 +63,10 @@ export const IMPLIES: Readonly<Record<string, string>> = {
   "classes.manage": "classes.view",
   "years.manage": "classes.view",
   "transport.manage": "transport.view",
+  "fees.collect": "fees.view",
   "fees.manage": "fees.view",
   "documents.manage": "documents.view",
+  "letters.manage": "letters.view",
   "staffleaves.decide": "staffleaves.view",
 };
 

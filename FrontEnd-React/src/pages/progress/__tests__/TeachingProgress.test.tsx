@@ -229,6 +229,44 @@ describe("teaching progress", () => {
     expect(screen.queryByRole("button", { name: "Reminder" })).not.toBeInTheDocument();
   });
 
+  const NOTHING = { ...PROGRESS, summary: { updates: 0, homework: 0, chaptersDone: 0, chaptersTotal: 0, withoutUpdate: 0, behind: 0 }, rows: [] };
+
+  it("with no subject given to any class it says so, on every tab, and leads to the classes", async () => {
+    const { calls, user } = openPage("/teaching-progress", { "GET /classroom/progress": () => NOTHING });
+    expect(await screen.findByText("No subject is assigned to any class yet")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Assign subjects" })).toHaveAttribute("href", "/school-class");
+    await user.click(screen.getByRole("tab", { name: "Teachers" }));
+    expect(screen.getByText("No subject is assigned to any class yet")).toBeInTheDocument();
+    // There is nothing to list entry by entry.
+    expect(calls.some((c) => c.path === "/classroom/progress/log")).toBe(false);
+  });
+
+  it("a class with no subject is named, with the way to its Timetable & teachers", async () => {
+    openPage("/teaching-progress?tab=chapters&class=c5:c5-A", { "GET /classroom/progress": () => NOTHING });
+    expect(await screen.findByText("No subject is assigned to Class 5 yet")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Assign subjects" })).toHaveAttribute("href", "/school-class/c5/timetable?section=c5-A");
+  });
+
+  it("a subject or a teacher with nothing says only that; someone who may not assign gets no link", async () => {
+    openPage("/teaching-progress?tab=teachers&subject=maths", { "GET /classroom/progress": () => NOTHING });
+    expect(await screen.findByText("No class or subject to show")).toBeInTheDocument();
+    cleanup();
+    for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
+    openPage("/teaching-progress", { "GET /classroom/progress": () => NOTHING }, "receptionist", ["progress.view"]);
+    expect(await screen.findByText("No subject is assigned to any class yet")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Assign subjects" })).not.toBeInTheDocument();
+  });
+
+  it("choosing another class starts its subjects and teachers afresh", async () => {
+    const { router, user } = openPage("/teaching-progress?tab=chapters&subject=maths&teacher=meena");
+    await screen.findByRole("table", { name: "Chapter progress" });
+    await user.click(screen.getByRole("button", { name: /Class$/ }));
+    await user.click(await screen.findByRole("option", { name: "Class 5" }));
+    await waitFor(() => expect(router.state.location.search).toContain("class=c5"));
+    expect(router.state.location.search).not.toContain("subject=");
+    expect(router.state.location.search).not.toContain("teacher=");
+  });
+
   it("staff who only see the progress get no way into the class's diary", async () => {
     const { user } = openPage("/teaching-progress?tab=chapters", {}, "receptionist", ["progress.view"]);
     await user.click(await screen.findByRole("button", { name: "View Mathematics of Class 5" }));

@@ -135,9 +135,9 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
     key: "fees",
     label: "Fees",
     items: [
-      { key: "fees.collect", label: "Collect fees: take a payment, give the receipt, see the dues and the day's collection", for: ["staff"] },
-      { key: "fees.view", label: "See the fee set-up: fee heads, each class's fee chart, concessions and rules", for: ["staff"] },
-      { key: "fees.manage", label: "Change the fee set-up, give a student a concession, cancel a receipt", for: ["staff"] },
+      { key: "fees.view", label: "See each class's fee structure", for: ["staff"] },
+      { key: "fees.collect", label: "See students' fees, take payments, give receipts and upload paid fees", for: ["staff"] },
+      { key: "fees.manage", label: "Change fees: the class fees, a student's own fees and discount, cancel receipts", for: ["staff"] },
     ],
   },
   {
@@ -146,6 +146,15 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
     items: [
       { key: "documents.view", label: "See and print ID cards, report cards, admit cards and certificates", for: ["staff"] },
       { key: "documents.manage", label: "Write report card remarks, issue and cancel certificates, set the grading", for: ["staff"] },
+    ],
+  },
+  {
+    // Joining and experience letters of teachers and staff (docs/letters.md). A person reads their own without a permission.
+    key: "letters",
+    label: "Letters",
+    items: [
+      { key: "letters.view", label: "See and download the joining and experience letters of teachers and staff", for: ["staff"] },
+      { key: "letters.manage", label: "Make and cancel letters, and change their templates", for: ["staff"] },
     ],
   },
   {
@@ -166,8 +175,8 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       { key: "child.diary", label: "See their child's diary, homework and tests", for: ["parent"] },
       { key: "child.leave", label: "Send leave requests and see them", for: ["parent"] },
       { key: "child.transport", label: "See their child's school bus: route, stop, driver and where it is now", for: ["parent"] },
-      { key: "child.fees", label: "See their child's fee account and fee chart", for: ["parent"] },
       { key: "child.documents", label: "See and print their child's ID card and exam report card", for: ["parent"] },
+      { key: "child.fees", label: "See their child's fees and receipts", for: ["parent"] },
     ],
   },
 ];
@@ -198,8 +207,10 @@ export const IMPLIES: Readonly<Record<string, string>> = {
   "classes.manage": "classes.view",
   "years.manage": "classes.view",
   "transport.manage": "transport.view",
+  "fees.collect": "fees.view",
   "fees.manage": "fees.view",
   "documents.manage": "documents.view",
+  "letters.manage": "letters.view",
   "staffleaves.decide": "staffleaves.view",
 };
 
@@ -248,10 +259,10 @@ export const DEFAULT_PERMISSIONS: Readonly<Record<string, readonly string[]>> = 
   teacher: ["calendar.view", "classwork.view", "classwork.manage", "exams.view", "exams.marks", "timetable.view"],
   // What was on every teacher's list and only a class teacher could use (2026-11-26: a list of its own).
   class_teacher: ["attendance.view", "attendance.mark", "leaves.view", "leaves.decide"],
-  // The bus and the fee chart are new and are only the parent's own child's: they start on, and the school unticks them in Permissions.
-  parent: ["calendar.view", "child.attendance", "child.timetable", "child.exams", "child.diary", "child.leave", "child.transport", "child.fees", "child.documents"],
-  // Fees are new: the accountant starts with them (the fee chart and taking fees are their work), so nobody loses anything.
-  accountant: ["dashboard.view", "students.view", "students.export", "calendar.view", "fees.view", "fees.manage", "fees.collect"],
+  // The bus is new and is only the parent's own child's: it starts on, and the school unticks it in Permissions.
+  parent: ["calendar.view", "child.attendance", "child.timetable", "child.exams", "child.diary", "child.leave", "child.transport", "child.documents", "child.fees"],
+  // The accountant starts with the fees (the fee structure is their work).
+  accountant: ["dashboard.view", "students.view", "students.export", "calendar.view", "fees.view", "fees.collect", "fees.manage"],
   // Transport is new: the transport in-charge starts with it (nobody had it before, so nothing is taken away from anyone).
   transport: ["calendar.view", "transport.view", "transport.manage"],
   ...Object.fromEntries(PROFILES.filter((p) => p.kind === "staff" && p.key !== "accountant" && p.key !== "transport").map((p) => [p.key, SCHOOL_DEFAULT])),

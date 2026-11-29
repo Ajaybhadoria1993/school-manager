@@ -174,17 +174,16 @@ export default function TeachersPage() {
                                 <Pencil className="size-4" aria-hidden />
                                 Change
                               </Link>
-                              {t.load.sections > 0 ? (
+                              {t.load.sections > 0 && (
                                 <Button variant="ghost" size="sm" onClick={() => setReplacing(t)} aria-label={`Give ${t.name}'s classes to another teacher`}>
                                   <Repeat2 className="size-4" aria-hidden />
                                   Give classes
                                 </Button>
-                              ) : (
-                                <Button variant="ghost" size="sm" onClick={() => setLeaving(t)} aria-label={`${t.name} has left`}>
-                                  <LogOut className="size-4" aria-hidden />
-                                  Has left
-                                </Button>
                               )}
+                              <Button variant="ghost" size="sm" onClick={() => setLeaving(t)} aria-label={`${t.name} has left`}>
+                                <LogOut className="size-4" aria-hidden />
+                                Has left
+                              </Button>
                             </>
                           )}
                         </>

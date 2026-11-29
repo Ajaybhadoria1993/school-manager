@@ -15,6 +15,7 @@ import { User } from "../../users/models/User";
 import { LoginInviteService, type LoginInviteDelivery } from "../../auth/services/loginInvite.service";
 import { NEEDS_EMAIL_MESSAGE, type CreateTeacherInput, type GiveLoginInput, type ListTeachersQuery, type UpdateTeacherInput } from "../schemas/staff.schemas";
 import { ClassTeacherService, describeUnits, type UnitRefDto } from "./classTeacher.service";
+import { TeacherLeaving } from "./teacherLeaving.service";
 import { TeacherLogin, type TeacherLoginDto } from "./teacherLogin.service";
 import { TeacherSettingsService } from "./teacherSettings.service";
 
@@ -375,24 +376,13 @@ export class TeacherService {
     return { ...toTeacherDto(teacher, undefined, { username: null, email: teacher.email, isActive: true, pending: true }), invite };
   }
 
-  static async update(tenantId: string, id: string, input: UpdateTeacherInput): Promise<TeacherDto> {
+  static async update(tenantId: string, id: string, input: UpdateTeacherInput): Promise<TeacherDto & { emptiedPeriods?: number }> {
     const current = await Teacher.findOne({ _id: id, tenantId }).lean();
     if (!current) throw NOT_FOUND();
 
-    if (input.isActive === false && current.isActive) {
-      const load = (await teacherLoads(tenantId)).get(id);
-      if (load && load.sections > 0) {
-        throw ApiError.conflict(
-          `${current.name} teaches ${load.sections} section${load.sections === 1 ? "" : "s"} this year (${load.periodsAllotted} period${load.periodsAllotted === 1 ? "" : "s"} a week). Give those classes to another teacher first.`,
-          "TEACHER_HAS_CLASSES"
-        );
-      }
-      // A lesson of a timetable may name a teacher on its own (a substitute for a subject's usual teacher).
-      const years = await openYearIds(tenantId);
-      if (years.length > 0 && (await Timetable.exists({ tenantId, academicYearId: { $in: years }, "cells.lessons.teacherId": new Types.ObjectId(id) }))) {
-        throw ApiError.conflict(`${current.name} is named on lessons of a timetable. Give those lessons to another teacher first.`, "TEACHER_HAS_LESSONS");
-      }
-    }
+    // Leaving (2026-11-29): classes and timetable lessons never stop it. What is still theirs is left without a teacher (worked out before anything
+    // is written, docs/teachers.md). Giving them to another teacher first is the school's choice (timetable replace).
+    const leaving = input.isActive === false && current.isActive ? await TeacherLeaving.plan(tenantId, id) : null;
     await TeacherSettingsService.checkDetails(tenantId, input, "change");
     if (input.subjectIds) await TeacherService.assertSubjects(tenantId, input.subjectIds);
     await TeacherService.assertFree(tenantId, input.mobile ?? null, input.employeeCode ?? null, id, input.email ?? null);
@@ -406,6 +396,7 @@ export class TeacherService {
     const answers = input.custom !== undefined ? await TeacherSettingsService.check(tenantId, input.custom, "change") : null;
     for (const [key, value] of Object.entries(answers?.set ?? {})) changes[`custom.${key}`] = value;
     const cleared = Object.fromEntries((answers?.clear ?? []).map((key) => [`custom.${key}`, ""]));
+    if (leaving) await TeacherLeaving.apply(tenantId, leaving);
     let teacher;
     try {
       teacher = await Teacher.findOneAndUpdate({ _id: id, tenantId }, { ...(Object.keys(changes).length > 0 ? { $set: changes } : {}), ...(Object.keys(cleared).length > 0 ? { $unset: cleared } : {}) }, { new: true });
@@ -427,7 +418,13 @@ export class TeacherService {
     if (input.isActive === false && current.isActive) await ClassTeacherService.release(tenantId, id);
     // A staff member who also teaches (Staff > Add staff) is on and off with their teacher record, on both lists.
     if (input.isActive !== undefined) await StaffMember.updateOne({ tenantId, teacherId: current._id, status: { $ne: "invited" } }, { $set: { status: input.isActive ? "active" : "inactive" } });
-    return TeacherService.get(tenantId, id);
+    // A staff member who keeps a login of their own beside the teacher record (a principal): it closes and opens with them too.
+    if (input.isActive !== undefined) {
+      const staff = await StaffMember.findOne({ tenantId, teacherId: current._id }).select("userId").lean();
+      if (staff?.userId && String(staff.userId) !== String(current.userId ?? "")) await TeacherLogin.setActive(staff.userId, input.isActive);
+    }
+    const dto = await TeacherService.get(tenantId, id);
+    return leaving?.emptied ? { ...dto, emptiedPeriods: leaving.emptied } : dto;
   }
 
   /**

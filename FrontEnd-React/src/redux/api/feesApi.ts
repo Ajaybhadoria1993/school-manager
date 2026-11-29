@@ -1,153 +1,196 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
 import type {
+  AccountView,
   ApiResponse,
-  CollectBody,
-  CollectionSummary,
-  Concession,
-  ConcessionBody,
-  Dues,
+  ClassFees,
   FeeAccount,
-  FeeHead,
-  FeeHeadBody,
-  FeeLine,
-  FeeLineBody,
-  FeeLinePatch,
-  FeeRules,
-  FeeStatus,
+  FeeItemBody,
+  FeePlanBody,
+  FeeReminder,
+  FeeSection,
+  FeeSectionBody,
+  FeeShow,
   FeeStructure,
-  PaymentMode,
-  Receipt,
-  ReceiptSheet,
-  SavedFeeRules,
-  StudentToCollect,
+  FullPayBody,
+  LeavingPreview,
+  OwnLineBody,
+  PaymentBody,
+  StudentFeeList,
+  StudentType,
+  UploadRead,
+  UploadResult,
+  UploadRow,
 } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
 /**
- * The school's fees (2026-11-12): the fee heads, each class's fee chart for a session, the concessions and the fee rules. Every change marks
- * what is on screen as stale (one tag), so each page asks again once, only while it is open.
+ * A change answered with the account only marks the list of students (and a leaving student's sum) stale: the page it was made on gets the
+ * answer itself.
+ */
+const listStale = (result: unknown) => (result ? ["StudentFees" as const, "Leaving" as const] : []);
+/** Puts the account a change answered with into the page (a refused change leaves the page as it is; its window shows why). */
+async function keep<T>(done: Promise<{ data: T }>, put: (data: T) => void): Promise<void> {
+  try {
+    put((await done).data);
+  } catch {
+    // Shown where the change was made.
+  }
+}
+
+/**
+ * The school's fees: each class's fees of a session (with the reminder), every student's fee account, receipts and the upload of paid fees.
+ * One read for each page. A change of one account answers with the account, which goes straight into the page (no second read); the list of
+ * students is only marked stale.
  */
 export const feesApi = createApi({
   reducerPath: "feesApi",
   baseQuery: baseQueryWithReauth,
-  tagTypes: ["Fees", "Collect"],
+  tagTypes: ["Fees", "StudentFees", "FeeAccount", "Leaving"],
   refetchOnMountOrArgChange: true,
   endpoints: (build) => ({
-    getFeeHeads: build.query<ApiResponse<{ items: FeeHead[] }>, FeeStatus>({
-      query: (status) => ({ url: "/fees/heads", params: { status } }),
-      providesTags: ["Fees"],
-    }),
-    createFeeHead: build.mutation<ApiResponse<FeeHead>, FeeHeadBody>({ query: (body) => ({ url: "/fees/heads", method: "POST", body }), invalidatesTags: ["Fees"] }),
-    createFeeHeads: build.mutation<ApiResponse<{ created: number; skipped: number; items: FeeHead[] }>, { heads: FeeHeadBody[] }>({
-      query: (body) => ({ url: "/fees/heads/many", method: "POST", body }),
+    getFeeStructure: build.query<ApiResponse<FeeStructure>, void>({ query: () => "/fees/structure", providesTags: ["Fees"] }),
+    addFeeItem: build.mutation<ApiResponse<ClassFees>, { classId: string; body: FeeItemBody }>({
+      query: ({ classId, body }) => ({ url: `/fees/structure/${classId}/items`, method: "POST", body }),
       invalidatesTags: ["Fees"],
     }),
-    updateFeeHead: build.mutation<ApiResponse<FeeHead>, { id: string; body: Partial<FeeHeadBody> }>({
-      query: ({ id, body }) => ({ url: `/fees/heads/${id}`, method: "PATCH", body }),
+    updateFeeItem: build.mutation<ApiResponse<ClassFees>, { classId: string; itemId: string; body: FeeItemBody }>({
+      query: ({ classId, itemId, body }) => ({ url: `/fees/structure/${classId}/items/${itemId}`, method: "PUT", body }),
       invalidatesTags: ["Fees"],
     }),
-    deleteFeeHead: build.mutation<ApiResponse<null>, string>({ query: (id) => ({ url: `/fees/heads/${id}`, method: "DELETE" }), invalidatesTags: ["Fees"] }),
+    removeFeeItem: build.mutation<ApiResponse<ClassFees>, { classId: string; itemId: string }>({
+      query: ({ classId, itemId }) => ({ url: `/fees/structure/${classId}/items/${itemId}`, method: "DELETE" }),
+      invalidatesTags: ["Fees"],
+    }),
+    saveFeePlan: build.mutation<ApiResponse<ClassFees>, { classId: string; body: FeePlanBody }>({
+      query: ({ classId, body }) => ({ url: `/fees/structure/${classId}/plan`, method: "PUT", body }),
+      invalidatesTags: ["Fees"],
+    }),
+    saveFeeSections: build.mutation<ApiResponse<{ sections: FeeSection[] }>, FeeSectionBody[]>({
+      query: (sections) => ({ url: "/fees/sections", method: "PUT", body: { sections } }),
+      invalidatesTags: ["Fees"],
+    }),
+    saveFeeReminder: build.mutation<ApiResponse<FeeReminder>, FeeReminder>({
+      query: (body) => ({ url: "/fees/reminder", method: "PUT", body }),
+      invalidatesTags: ["Fees"],
+    }),
+    saveFullPay: build.mutation<ApiResponse<ClassFees>, { classId: string; body: FullPayBody }>({
+      query: ({ classId, body }) => ({ url: `/fees/structure/${classId}/full-pay`, method: "PUT", body }),
+      invalidatesTags: ["Fees"],
+    }),
+    removeFullPay: build.mutation<ApiResponse<ClassFees>, string>({
+      query: (classId) => ({ url: `/fees/structure/${classId}/full-pay`, method: "DELETE" }),
+      invalidatesTags: ["Fees"],
+    }),
+    copyFees: build.mutation<ApiResponse<{ copied: number }>, { classId: string; toClassIds: string[] }>({
+      query: ({ classId, toClassIds }) => ({ url: `/fees/structure/${classId}/copy`, method: "POST", body: { toClassIds } }),
+      invalidatesTags: ["Fees"],
+    }),
 
-    getFeeStructure: build.query<ApiResponse<FeeStructure>, { yearId?: string }>({
-      query: ({ yearId }) => ({ url: "/fees/structure", params: yearId ? { yearId } : undefined }),
-      providesTags: ["Fees"],
+    // ---- student fees ----------------------------------------------------------------------------------------------------------------
+    getStudentFees: build.query<ApiResponse<StudentFeeList>, { classId?: string; show?: FeeShow; q?: string; page?: number }>({
+      query: ({ classId, show, q, page }) => ({
+        url: "/fees/students",
+        params: { ...(classId ? { classId } : {}), ...(show && show !== "all" ? { show } : {}), ...(q ? { q } : {}), ...(page && page > 1 ? { page } : {}) },
+      }),
+      providesTags: ["StudentFees"],
     }),
-    createFeeLines: build.mutation<ApiResponse<{ created: number }>, FeeLineBody>({ query: (body) => ({ url: "/fees/structure/lines", method: "POST", body }), invalidatesTags: ["Fees"] }),
-    updateFeeLine: build.mutation<ApiResponse<FeeLine>, { id: string; body: FeeLinePatch }>({
-      query: ({ id, body }) => ({ url: `/fees/structure/lines/${id}`, method: "PATCH", body }),
-      invalidatesTags: ["Fees"],
+    getFeeAccount: build.query<ApiResponse<FeeAccount>, AccountView>({
+      query: ({ studentId, yearId }) => ({ url: `/fees/students/${studentId}`, params: yearId ? { yearId } : {} }),
+      providesTags: (_result, _error, { studentId }) => [{ type: "FeeAccount", id: studentId }],
     }),
-    deleteFeeLine: build.mutation<ApiResponse<null>, string>({ query: (id) => ({ url: `/fees/structure/lines/${id}`, method: "DELETE" }), invalidatesTags: ["Fees"] }),
-    copyFeesToClasses: build.mutation<ApiResponse<{ added: number; replaced: number; skipped: number }>, { yearId?: string; fromClassId: string; toClassIds: string[]; replace: boolean }>({
-      query: (body) => ({ url: "/fees/structure/copy-class", method: "POST", body }),
-      invalidatesTags: ["Fees"],
+    getLeaving: build.query<ApiResponse<LeavingPreview>, { studentId: string; upTo?: string }>({
+      query: ({ studentId, upTo }) => ({ url: `/students/${studentId}/leaving`, params: upTo ? { upTo } : {} }),
+      providesTags: ["Leaving"],
     }),
-    copyFeesFromLastYear: build.mutation<ApiResponse<{ added: number; skipped: number; from: string; raisePercent: number }>, { yearId?: string; raisePercent: number }>({
-      query: (body) => ({ url: "/fees/structure/copy-year", method: "POST", body }),
-      invalidatesTags: ["Fees"],
+    setStudentType: build.mutation<ApiResponse<{ changed: number }>, { studentIds: string[]; type: StudentType }>({
+      query: (body) => ({ url: "/fees/students/type", method: "PUT", body }),
+      invalidatesTags: ["StudentFees", "FeeAccount"],
     }),
-
-    getConcessions: build.query<ApiResponse<{ items: Concession[] }>, FeeStatus>({
-      query: (status) => ({ url: "/fees/concessions", params: { status } }),
-      providesTags: ["Fees"],
+    setOptionalFees: build.mutation<ApiResponse<FeeAccount>, { view: AccountView; itemIds: string[] }>({
+      query: ({ view, itemIds }) => ({ url: `/fees/students/${view.studentId}/optional`, method: "PUT", body: { itemIds } }),
+      invalidatesTags: listStale,
+      onQueryStarted: ({ view }, { dispatch, queryFulfilled }) => keep(queryFulfilled, (data) => void dispatch(feesApi.util.upsertQueryData("getFeeAccount", view, data))),
     }),
-    createConcession: build.mutation<ApiResponse<Concession>, ConcessionBody>({ query: (body) => ({ url: "/fees/concessions", method: "POST", body }), invalidatesTags: ["Fees"] }),
-    updateConcession: build.mutation<ApiResponse<Concession>, { id: string; body: Partial<ConcessionBody> }>({
-      query: ({ id, body }) => ({ url: `/fees/concessions/${id}`, method: "PATCH", body }),
-      invalidatesTags: ["Fees"],
+    saveDiscount: build.mutation<ApiResponse<FeeAccount>, { view: AccountView; body: { mode: "percent" | "amount"; value: number; reason: string } }>({
+      query: ({ view, body }) => ({ url: `/fees/students/${view.studentId}/discount`, method: "PUT", body }),
+      invalidatesTags: listStale,
+      onQueryStarted: ({ view }, { dispatch, queryFulfilled }) => keep(queryFulfilled, (data) => void dispatch(feesApi.util.upsertQueryData("getFeeAccount", view, data))),
     }),
-    deleteConcession: build.mutation<ApiResponse<null>, string>({ query: (id) => ({ url: `/fees/concessions/${id}`, method: "DELETE" }), invalidatesTags: ["Fees"] }),
-
-    getFeeRules: build.query<ApiResponse<SavedFeeRules>, void>({ query: () => "/fees/rules", providesTags: ["Fees"] }),
-    saveFeeRules: build.mutation<ApiResponse<SavedFeeRules>, FeeRules>({ query: (body) => ({ url: "/fees/rules", method: "PUT", body }), invalidatesTags: ["Fees"] }),
-
-    // ---- collecting (2026-11-19): a student's fee account, payments, receipts, the dues and the day's collection. One tag, `Collect`: every
-    // payment, cancellation, concession or fee added makes what is on screen stale, and each page asks again once.
-    searchFeeStudents: build.query<ApiResponse<{ items: StudentToCollect[] }>, string>({ query: (q) => ({ url: "/fees/students/search", params: { q } }) }),
-    getFeeAccount: build.query<ApiResponse<FeeAccount>, string>({ query: (id) => `/fees/students/${id}/account`, providesTags: ["Collect"] }),
-    addOptionalFee: build.mutation<ApiResponse<FeeAccount>, { studentId: string; lineId: string }>({
-      query: ({ studentId, lineId }) => ({ url: `/fees/students/${studentId}/optional`, method: "POST", body: { lineId } }),
-      invalidatesTags: ["Collect"],
+    removeDiscount: build.mutation<ApiResponse<FeeAccount>, { view: AccountView }>({
+      query: ({ view }) => ({ url: `/fees/students/${view.studentId}/discount`, method: "DELETE" }),
+      invalidatesTags: listStale,
+      onQueryStarted: ({ view }, { dispatch, queryFulfilled }) => keep(queryFulfilled, (data) => void dispatch(feesApi.util.upsertQueryData("getFeeAccount", view, data))),
     }),
-    removeOptionalFee: build.mutation<ApiResponse<FeeAccount>, { studentId: string; lineId: string }>({
-      query: ({ studentId, lineId }) => ({ url: `/fees/students/${studentId}/optional/${lineId}`, method: "DELETE" }),
-      invalidatesTags: ["Collect"],
+    saveOwnFees: build.mutation<ApiResponse<FeeAccount>, { view: AccountView; lines: OwnLineBody[] }>({
+      query: ({ view, lines }) => ({ url: `/fees/students/${view.studentId}/lines`, method: "PUT", body: { lines } }),
+      invalidatesTags: listStale,
+      onQueryStarted: ({ view }, { dispatch, queryFulfilled }) => keep(queryFulfilled, (data) => void dispatch(feesApi.util.upsertQueryData("getFeeAccount", view, data))),
     }),
-    giveStudentConcession: build.mutation<ApiResponse<FeeAccount>, { studentId: string; concessionId: string; note: string }>({
-      query: ({ studentId, ...body }) => ({ url: `/fees/students/${studentId}/concessions`, method: "POST", body }),
-      invalidatesTags: ["Collect"],
+    resetOwnFees: build.mutation<ApiResponse<FeeAccount>, { view: AccountView }>({
+      query: ({ view }) => ({ url: `/fees/students/${view.studentId}/lines`, method: "DELETE" }),
+      invalidatesTags: listStale,
+      onQueryStarted: ({ view }, { dispatch, queryFulfilled }) => keep(queryFulfilled, (data) => void dispatch(feesApi.util.upsertQueryData("getFeeAccount", view, data))),
     }),
-    approveStudentConcession: build.mutation<ApiResponse<FeeAccount>, string>({ query: (id) => ({ url: `/fees/student-concessions/${id}/approve`, method: "POST" }), invalidatesTags: ["Collect"] }),
-    revokeStudentConcession: build.mutation<ApiResponse<FeeAccount>, string>({ query: (id) => ({ url: `/fees/student-concessions/${id}`, method: "DELETE" }), invalidatesTags: ["Collect"] }),
-    generateFeeAccounts: build.mutation<ApiResponse<{ students: number; charges: number }>, { classId?: string }>({
-      query: (body) => ({ url: "/fees/generate", method: "POST", body }),
-      invalidatesTags: ["Collect"],
+    takePayment: build.mutation<ApiResponse<{ receiptId: string; account: FeeAccount }>, { view: AccountView; body: PaymentBody }>({
+      query: ({ view, body }) => ({ url: `/fees/students/${view.studentId}/payments`, method: "POST", body }),
+      invalidatesTags: listStale,
+      onQueryStarted: ({ view }, { dispatch, queryFulfilled }) => keep(queryFulfilled, (data) => void dispatch(feesApi.util.upsertQueryData("getFeeAccount", view, { success: true, data: data.data.account }))),
     }),
-    collectFees: build.mutation<ApiResponse<Receipt>, CollectBody>({ query: (body) => ({ url: "/fees/collect", method: "POST", body }), invalidatesTags: ["Collect"] }),
-    getReceipts: build.query<ApiResponse<{ items: Receipt[]; limit: number }>, { from?: string; to?: string; mode?: PaymentMode; status?: "valid" | "cancelled" | "all" }>({
-      query: (params) => ({ url: "/fees/receipts", params }),
-      providesTags: ["Collect"],
+    cancelPayment: build.mutation<ApiResponse<FeeAccount>, { view: AccountView; paymentId: string; reason: string }>({
+      query: ({ view, paymentId, reason }) => ({ url: `/fees/students/${view.studentId}/payments/${paymentId}/cancel`, method: "POST", body: { reason } }),
+      invalidatesTags: listStale,
+      onQueryStarted: ({ view }, { dispatch, queryFulfilled }) => keep(queryFulfilled, (data) => void dispatch(feesApi.util.upsertQueryData("getFeeAccount", view, data))),
     }),
-    getReceipt: build.query<ApiResponse<ReceiptSheet>, string>({ query: (id) => `/fees/receipts/${id}`, providesTags: ["Collect"] }),
-    cancelReceipt: build.mutation<ApiResponse<Receipt>, { id: string; reason: string }>({
-      query: ({ id, reason }) => ({ url: `/fees/receipts/${id}/cancel`, method: "POST", body: { reason } }),
-      invalidatesTags: ["Collect"],
+    settleFees: build.mutation<ApiResponse<FeeAccount>, { view: AccountView; total: number; note: string; yearId?: string }>({
+      query: ({ view, ...body }) => ({ url: `/fees/students/${view.studentId}/settle`, method: "POST", body }),
+      invalidatesTags: listStale,
+      onQueryStarted: ({ view }, { dispatch, queryFulfilled }) => keep(queryFulfilled, (data) => void dispatch(feesApi.util.upsertQueryData("getFeeAccount", view, data))),
     }),
-    getDues: build.query<ApiResponse<Dues>, { classId?: string; search?: string }>({ query: (params) => ({ url: "/fees/dues", params }), providesTags: ["Collect"] }),
-    getCollection: build.query<ApiResponse<CollectionSummary>, { from?: string; to?: string }>({ query: (params) => ({ url: "/fees/collection", params }), providesTags: ["Collect"] }),
+    giveRefund: build.mutation<ApiResponse<FeeAccount>, { view: AccountView; body: PaymentBody }>({
+      query: ({ view, body }) => ({ url: `/fees/students/${view.studentId}/refunds`, method: "POST", body }),
+      invalidatesTags: listStale,
+      onQueryStarted: ({ view }, { dispatch, queryFulfilled }) => keep(queryFulfilled, (data) => void dispatch(feesApi.util.upsertQueryData("getFeeAccount", view, data))),
+    }),
+    cancelRefund: build.mutation<ApiResponse<FeeAccount>, { view: AccountView; refundId: string; reason: string }>({
+      query: ({ view, refundId, reason }) => ({ url: `/fees/students/${view.studentId}/refunds/${refundId}/cancel`, method: "POST", body: { reason } }),
+      invalidatesTags: listStale,
+      onQueryStarted: ({ view }, { dispatch, queryFulfilled }) => keep(queryFulfilled, (data) => void dispatch(feesApi.util.upsertQueryData("getFeeAccount", view, data))),
+    }),
+    readFeeUpload: build.mutation<ApiResponse<UploadRead>, FormData>({
+      query: (body) => ({ url: "/fees/collection/read", method: "POST", body }),
+    }),
+    enterFeeUpload: build.mutation<ApiResponse<UploadResult>, UploadRow[]>({
+      query: (rows) => ({ url: "/fees/collection/import", method: "POST", body: { rows } }),
+      invalidatesTags: (result) => (result ? ["StudentFees", "FeeAccount"] : []),
+    }),
   }),
 });
 
 export const {
-  useGetFeeHeadsQuery,
-  useCreateFeeHeadMutation,
-  useCreateFeeHeadsMutation,
-  useUpdateFeeHeadMutation,
-  useDeleteFeeHeadMutation,
   useGetFeeStructureQuery,
-  useCreateFeeLinesMutation,
-  useUpdateFeeLineMutation,
-  useDeleteFeeLineMutation,
-  useCopyFeesToClassesMutation,
-  useCopyFeesFromLastYearMutation,
-  useGetConcessionsQuery,
-  useCreateConcessionMutation,
-  useUpdateConcessionMutation,
-  useDeleteConcessionMutation,
-  useGetFeeRulesQuery,
-  useSaveFeeRulesMutation,
-  useSearchFeeStudentsQuery,
+  useAddFeeItemMutation,
+  useUpdateFeeItemMutation,
+  useRemoveFeeItemMutation,
+  useSaveFeePlanMutation,
+  useSaveFeeReminderMutation,
+  useSaveFeeSectionsMutation,
+  useSaveFullPayMutation,
+  useRemoveFullPayMutation,
+  useCopyFeesMutation,
+  useGetStudentFeesQuery,
   useGetFeeAccountQuery,
-  useAddOptionalFeeMutation,
-  useRemoveOptionalFeeMutation,
-  useGiveStudentConcessionMutation,
-  useApproveStudentConcessionMutation,
-  useRevokeStudentConcessionMutation,
-  useGenerateFeeAccountsMutation,
-  useCollectFeesMutation,
-  useGetReceiptsQuery,
-  useGetReceiptQuery,
-  useCancelReceiptMutation,
-  useGetDuesQuery,
-  useGetCollectionQuery,
+  useGetLeavingQuery,
+  useSetStudentTypeMutation,
+  useSetOptionalFeesMutation,
+  useSaveDiscountMutation,
+  useRemoveDiscountMutation,
+  useSaveOwnFeesMutation,
+  useResetOwnFeesMutation,
+  useTakePaymentMutation,
+  useCancelPaymentMutation,
+  useSettleFeesMutation,
+  useGiveRefundMutation,
+  useCancelRefundMutation,
+  useReadFeeUploadMutation,
+  useEnterFeeUploadMutation,
 } = feesApi;

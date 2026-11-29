@@ -26,6 +26,12 @@ interface Row {
 
 const keyOf = (r: { classId: unknown; sectionId?: unknown; subjectId: unknown }) => `${String(r.classId)}:${r.sectionId ? String(r.sectionId) : ""}:${String(r.subjectId)}`;
 const unitKey = (r: { classId: unknown; sectionId?: unknown }) => `${String(r.classId)}:${r.sectionId ? String(r.sectionId) : ""}`;
+/** A class (or one section of it) as the Class filter offers it. */
+interface ClassChoice {
+  classId: string;
+  sectionId: string | null;
+  label: string;
+}
 const byName = <T extends { name: string }>(list: T[]) => list.sort((a, b) => a.name.localeCompare(b.name));
 const uniqueBy = <T>(list: T[], key: (item: T) => string) => [...new Map(list.map((item) => [key(item), item])).values()];
 
@@ -35,18 +41,23 @@ const uniqueBy = <T>(list: T[], key: (item: T) => string) => [...new Map(list.ma
  * teach. The year is the one the screen is about (the running one, or a past one being looked at).
  */
 export class ProgressService {
-  /** Every subject of every class the caller may see, in the school's class order, and the ones the query asks for among them. */
+  /**
+   * Every subject of every class the caller may see, in the school's class order, and the ones the query asks for among them; and the
+   * classes (or sections) the caller may see, whether or not a subject has been given to them yet.
+   */
   private static async scope(tenantId: string, caller: Caller, query: ProgressQuery) {
     const school = new Types.ObjectId(tenantId);
     if (query.classId && !(await SchoolClass.exists({ _id: query.classId, tenantId: school }))) throw ApiError.notFound("Class not found", "CLASS_NOT_FOUND");
+    const everyone = worksOnAllClasses(caller, "progress.view");
     const units = await shownUnits(tenantId);
-    if (units.length === 0) return { school, yearId: null, all: [] as Row[], rows: [] as Row[] };
+    if (units.length === 0) return { school, everyone, yearId: null, all: [] as Row[], rows: [] as Row[], classes: [] as ClassChoice[] };
     const yearId = units[0].yearId;
     let allotments = await Allotment.find({ tenantId: school, academicYearId: yearId }).select("classId sectionId subjectId teacherId").lean();
 
-    if (!worksOnAllClasses(caller, "progress.view")) {
+    let heads: Awaited<ReturnType<typeof classTeacherUnits>> = [];
+    if (!everyone) {
       const teacher = caller.role === "teacher" ? await teacherOfUser(tenantId, caller.userId) : null;
-      const heads = teacher ? await classTeacherUnits(tenantId, teacher._id) : [];
+      heads = teacher ? await classTeacherUnits(tenantId, teacher._id) : [];
       allotments = teacher ? allotments.filter((a) => a.teacherId?.equals(teacher._id) || heads.some((h) => sameUnit(h, a))) : [];
     }
 
@@ -88,17 +99,38 @@ export class ProgressService {
         (!query.subjectId || r.subjectId === query.subjectId) &&
         (!query.teacherId || r.teacherId === query.teacherId)
     );
-    return { school, yearId, all, rows };
+    const theirs = new Set(all.map(unitKey));
+    const classes: ClassChoice[] = units
+      .filter((u) => everyone || theirs.has(unitKey(u)) || heads.some((h) => sameUnit(h, u)))
+      .map((u) => ({ classId: u.classId, sectionId: u.sectionId, label: place.get(unitKey(u))!.label }));
+    return { school, everyone, yearId, all, rows, classes };
+  }
+
+  /**
+   * What the filters offer. Every class the caller may see; the subjects and teachers of the class chosen (a teacher chosen narrows the
+   * subjects, a subject the teachers; a list is never narrowed by its own choice). With nothing chosen to narrow them, someone who sees the
+   * whole school is offered all its subjects and teachers, given to a class or not.
+   */
+  private static async options(scope: Awaited<ReturnType<typeof ProgressService.scope>>, query: ProgressQuery) {
+    const { school, everyone, all, classes } = scope;
+    const section = query.sectionId === "none" ? null : query.sectionId;
+    const inClass = all.filter((r) => (!query.classId || r.classId === query.classId) && (section === undefined || r.sectionId === section));
+    const [subjects, teachers] = await Promise.all([
+      everyone && !query.classId && !query.teacherId
+        ? Subject.find({ tenantId: school, isActive: { $ne: false } }).select("name").lean().then((list) => list.map((s) => ({ id: s._id.toString(), name: s.name })))
+        : uniqueBy(inClass.filter((r) => !query.teacherId || r.teacherId === query.teacherId), (r) => r.subjectId).map((r) => ({ id: r.subjectId, name: r.subjectName })),
+      everyone && !query.classId && !query.subjectId
+        ? Teacher.find({ tenantId: school, isActive: true }).select("name").lean().then((list) => list.map((t) => ({ id: t._id.toString(), name: t.name })))
+        : uniqueBy(inClass.filter((r) => r.teacherName && (!query.subjectId || r.subjectId === query.subjectId)), (r) => r.teacherId!).map((r) => ({ id: r.teacherId!, name: r.teacherName! })),
+    ]);
+    return { classes, subjects: byName(subjects), teachers: byName(teachers) };
   }
 
   /** Each subject of each class: its chapters, the one going on, and the updates and homework of the days asked. */
   static async overview(tenantId: string, caller: Caller, query: ProgressQuery) {
-    const { school, yearId, all, rows } = await ProgressService.scope(tenantId, caller, query);
-    const options = {
-      classes: uniqueBy(all, unitKey).map((r) => ({ classId: r.classId, sectionId: r.sectionId, label: r.classLabel })),
-      subjects: byName(uniqueBy(all, (r) => r.subjectId).map((r) => ({ id: r.subjectId, name: r.subjectName }))),
-      teachers: byName(uniqueBy(all.filter((r) => r.teacherName), (r) => r.teacherId!).map((r) => ({ id: r.teacherId!, name: r.teacherName! }))),
-    };
+    const scope = await ProgressService.scope(tenantId, caller, query);
+    const { school, yearId, rows } = scope;
+    const options = await ProgressService.options(scope, query);
     const classIds = [...new Set(rows.map((r) => r.classId))].map((id) => new Types.ObjectId(id));
     const match = { tenantId: school, academicYearId: yearId, classId: { $in: classIds } };
     type Key = { classId: Types.ObjectId; sectionId: Types.ObjectId | null; subjectId: Types.ObjectId };

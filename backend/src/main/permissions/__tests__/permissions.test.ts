@@ -36,10 +36,10 @@ describe("the catalogue of what a person may be allowed", () => {
       for (const key of DEFAULT_PERMISSIONS[profile.key]) expect(offered, `${profile.key} ${key}`).toContain(key);
     }
     expect(DEFAULT_PERMISSIONS.receptionist).toEqual(["calendar.view"]);
-    // Fees are new, so the accountant starts with them (their fee chart is their work).
-    expect(DEFAULT_PERMISSIONS.accountant).toEqual(["dashboard.view", "students.view", "students.export", "calendar.view", "fees.view", "fees.manage", "fees.collect"]);
+    // The accountant starts with the fees (the fee structure is their work).
+    expect(DEFAULT_PERMISSIONS.accountant).toEqual(["dashboard.view", "students.view", "students.export", "calendar.view", "fees.view", "fees.collect", "fees.manage"]);
     expect(DEFAULT_PERMISSIONS.parent).toContain("child.attendance");
-    expect(permissionsFor("parent")).toEqual(["calendar.view", "child.attendance", "child.timetable", "child.exams", "child.diary", "child.leave", "child.transport", "child.fees", "child.documents"]);
+    expect(permissionsFor("parent")).toEqual(["calendar.view", "child.attendance", "child.timetable", "child.exams", "child.diary", "child.leave", "child.transport", "child.documents", "child.fees"]);
     expect(permissionsFor("staff")).not.toContain("child.attendance");
     // Only what has a page for that person is offered: a teacher works with their own classes, the staff with the school's pages.
     expect(permissionsFor("teacher")).toEqual(expect.arrayContaining(["classwork.manage", "exams.marks", "timetable.view"]));
@@ -189,9 +189,9 @@ describe("what a login may do follows its kind", () => {
     expect((await profilesOf(s.token)).find((p) => p.key === "other:sports coach")).toMatchObject({ label: "Sports Coach", custom: true, people: 0 });
 
     // Its own list, then a person added with the role has it.
-    expect((await put(s.token, encodeURIComponent("other:sports coach"), ["students.view", "fees.collect"])).status).toBe(200);
+    expect((await put(s.token, encodeURIComponent("other:sports coach"), ["students.view", "fees.view"])).status).toBe(200);
     const coach = await staffOf(s.tenantId, "other", "sports coach");
-    expect(await PermissionService.grantedTo({ ...coach, role: "staff" })).toEqual(["students.view", "fees.collect"]);
+    expect(await PermissionService.grantedTo({ ...coach, role: "staff" })).toEqual(["students.view", "fees.view"]);
     expect((await profilesOf(s.token)).find((p) => p.key === "other:sports coach")).toMatchObject({ people: 1 });
 
     // Add staff's list of the roles the school named: for anyone who adds or changes staff, not only the admin.

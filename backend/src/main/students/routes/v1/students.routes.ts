@@ -20,6 +20,7 @@ import {
   exportStudents,
   getPromotion,
   getSettings,
+  getLeaving,
   getStudent,
   guardianExists,
   importStudents,
@@ -50,6 +51,7 @@ import {
   exportStudentsQuerySchema,
   idParamSchema,
   importStudentsSchema,
+  leavingQuerySchema,
   matchImportSchema,
   listStudentsQuerySchema,
   listInactiveQuerySchema,
@@ -124,6 +126,8 @@ router.post("/guardians/:id/reset-password", editors, validate(idParamSchema, "p
 router.post("/", adders, validateForSchool(admitSchemaFor, "body"), admitStudent);
 router.get("/:id", readers, validate(idParamSchema, "params"), getStudent);
 router.patch("/:id", editors, validate(idParamSchema, "params"), studentExists, validateForSchool(updateSchemaFor, "student"), updateStudent);
+// The fees of a student who is leaving: the months they can be charged and the sum (asked before they are made inactive or transferred).
+router.get("/:id/leaving", leavers, validate(idParamSchema, "params"), studentExists, validate(leavingQuerySchema, "query"), getLeaving);
 // Leaving for another school: inactive, with the transfer certificate kept (nothing is deleted).
 router.post("/:id/transfer-out", leavers, validate(idParamSchema, "params"), studentExists, validate(transferOutSchema), transferOutStudent);
 router.patch("/:id/enrolment", editors, validate(idParamSchema, "params"), studentExists, validate(moveStudentSchema), moveStudent);

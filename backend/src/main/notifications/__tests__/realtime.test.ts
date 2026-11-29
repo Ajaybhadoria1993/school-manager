@@ -58,6 +58,26 @@ const settle = async () => {
   await new Promise((resolve) => setTimeout(resolve, 150));
 };
 
+describe("a login that is switched off (2026-11-29)", () => {
+  it("a teacher made inactive is signed out at once: every open tab hears it and the line closes, nobody else's, and there is no signing in", async () => {
+    const s = await classroomSchool();
+    const tabs = [await open(s.tokens.meena), await open(s.tokens.meena)];
+    const told = tabs.map((tab) => heard<{ reason: string }>(tab, "session:ended"));
+    const closed = tabs.map((tab) => new Promise<string>((resolve) => tab.once("disconnect", resolve)));
+    const dev = await open(s.tokens.dev);
+    const devTold = heard(dev, "session:ended");
+
+    expect((await request(app).patch(`/api/v1/staff/teachers/${s.meena}`).set(auth(s.token)).send({ isActive: false })).status).toBe(200);
+    await Promise.all(closed);
+    expect(told).toEqual([[{ reason: "disabled" }], [{ reason: "disabled" }]]);
+    expect(devTold).toHaveLength(0);
+    expect(dev.connected).toBe(true);
+    // The token they had is refused, and the line cannot be opened again.
+    expect((await request(app).get("/api/v1/auth/me").set(auth(s.tokens.meena))).body.code).toBe("ACCOUNT_DISABLED");
+    await expect(open(s.tokens.meena)).rejects.toThrow("ACCOUNT_DISABLED");
+  });
+});
+
 describe("the notification socket", () => {
   it("refuses a connection without a valid sign-in", async () => {
     await expect(open(undefined)).rejects.toThrow("TOKEN_MISSING");

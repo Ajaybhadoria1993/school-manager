@@ -549,6 +549,11 @@ export const Notify = {
     ]);
   },
 
+  /** The school made a joining letter for a person with a login: they read and download it under My letters. */
+  letterSent(tenantId: string, actorId: string, facts: { userId: string; schoolName: string }) {
+    NotificationService.later(tenantId, actorId, async () => [{ kind: "letter.sent" as const, title: "Your joining letter is ready", body: facts.schoolName, link: "/my-letters", to: [facts.userId] }]);
+  },
+
   /** The teacher a substitute was put in for is back (their leave was taken back): that substitute hears the periods are not theirs any more. */
   substituteReleased(tenantId: string, actorId: string, facts: { teacherId: string; absentName: string; days: string[] }) {
     NotificationService.later(tenantId, actorId, async () => [

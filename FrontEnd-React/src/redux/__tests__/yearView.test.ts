@@ -6,6 +6,7 @@ import { academicsApi } from "../api/academicsApi";
 import { attendanceApi } from "../api/attendanceApi";
 import { authApi } from "../api/authApi";
 import { examsApi } from "../api/examsApi";
+import { feesApi } from "../api/feesApi";
 import { classroomApi } from "../api/classroomApi";
 import { staffApi } from "../api/staffApi";
 import { timetableApi } from "../api/timetableApi";
@@ -51,6 +52,8 @@ const YEAR_READS: readonly (readonly [string, () => unknown])[] = [
   ["/timetable/overview", () => timetableApi.endpoints.getOverview.initiate({ status: "all" } as never)],
   ["/staff/teachers", () => timetableApi.endpoints.getTeachers.initiate({ status: "active" } as never)],
   ["/subjects/allotments", () => timetableApi.endpoints.getAllotments.initiate({ classId: "c6", sectionId: "c6-A" } as never)],
+  // A session's fee structure (2026-11-28).
+  ["/fees/structure", () => feesApi.endpoints.getFeeStructure.initiate()],
 ];
 
 /** Reads that carry the year so that a change is refused while a year that is over is open, but whose answer is the same for every year. */

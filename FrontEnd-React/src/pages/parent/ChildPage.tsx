@@ -11,7 +11,7 @@ import { ChildAttendance } from "../../components/parent/ChildAttendance";
 import { ChildDocuments } from "../../components/parent/ChildDocuments";
 import { ChildBus } from "../../components/parent/ChildBus";
 import { ChildExamsSection } from "../../components/parent/ChildExams";
-import { ChildFeesSection } from "../../components/parent/ChildFees";
+import { ChildFees } from "../../components/parent/ChildFees";
 import { ChildLeaves } from "../../components/parent/ChildLeaves";
 import { ChildDiary, ChildTests } from "../../components/parent/ChildWork";
 import { ClassWeekView } from "../../components/schoolClass/ClassWeekView";
@@ -113,9 +113,9 @@ export default function ChildPage() {
 
       {can("child.leave") && <ChildLeaves childId={child.id} childName={child.name} />}
 
-      {can("child.transport") && <ChildBus childId={child.id} />}
+      {can("child.fees") && <ChildFees childId={child.id} />}
 
-      {can("child.fees") && <ChildFeesSection childId={child.id} />}
+      {can("child.transport") && <ChildBus childId={child.id} />}
 
       {can("child.documents") && <ChildDocuments childId={child.id} />}
 

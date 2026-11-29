@@ -12,7 +12,7 @@ import { useGetClassExamsQuery } from "../../../redux/api/examsApi";
 import { useGetTeachersAttendanceQuery } from "../../../redux/api/attendanceApi";
 import { useGetChildExamsQuery } from "../../../redux/api/parentApi";
 import { fakeApi, type Handler } from "../../../test/fakeApi";
-import { clearTokens, setTokens } from "../../../utils/auth";
+import { clearTokens, getToken, setTokens } from "../../../utils/auth";
 import type { NotificationItem } from "../../../types";
 import { AppThemeProvider } from "../../../theme/AppThemeProvider";
 import { Topbar } from "../Topbar";
@@ -204,6 +204,15 @@ describe("live, on the socket", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Homework in English");
     await user.click(await bell());
     expect(within(screen.getByRole("dialog", { name: "Notifications" })).getAllByRole("listitem")[0]).toHaveTextContent("Homework in English");
+  });
+
+  it("a login that was switched off is signed out at once, without waiting for a request (2026-11-29)", async () => {
+    openApp();
+    await waitFor(() => expect(fake.connects).toBe(1));
+    await fire("session:ended", { reason: "disabled" });
+    expect(store.getState().auth.user).toBeNull();
+    expect(store.getState().auth.endedReason).toBe("disabled");
+    expect(getToken()).toBeUndefined();
   });
 
   it("reading in another tab is heard here", async () => {

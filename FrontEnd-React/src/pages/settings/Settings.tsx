@@ -1,7 +1,8 @@
 import { useSearchParams } from "react-router";
-import { Building2, Check, Moon, Palette, Sun, UserRound, type LucideIcon } from "lucide-react";
+import { Building2, Check, MailOpen, Moon, Palette, Sun, UserRound, type LucideIcon } from "lucide-react";
 import { PROFILE_ROLES } from "../../constants/profile";
 import { useAuth } from "../../hooks/useAuth";
+import { LetterTemplatesTab } from "../../components/settings/LetterTemplatesTab";
 import { PersonalDetailsTab } from "../../components/settings/PersonalDetailsTab";
 import { SchoolDetailsTab } from "../../components/settings/SchoolDetailsTab";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
@@ -10,22 +11,26 @@ import { Card } from "../../components/ui/Card";
 import { ACCENT_PRESETS, useAppTheme } from "../../theme/AppThemeProvider";
 import { THEMES } from "../../theme/themes";
 import { cn } from "../../utils/helpers";
+import { canOnSchool } from "../../utils/permissions";
 
 const choice =
   "flex min-h-14 items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
 
-type Tab = "school" | "personal" | "appearance";
+type Tab = "school" | "personal" | "letters" | "appearance";
 
 /**
  * Settings: **School details** (the school's administrator: the logo and the school's details), **Personal details** (everyone who works at
- * the school: their photo and details, docs/profiles.md) and **Appearance** (this device's look). The tab is kept in the address.
+ * the school: their photo and details, docs/profiles.md), **Letter templates** (who may change letters, docs/letters.md) and **Appearance** (this
+ * device's look). The tab is kept in the address.
  */
 export default function SettingsPage() {
-  const role = useAuth().user?.role;
+  const { user } = useAuth();
+  const role = user?.role;
   const [params, setParams] = useSearchParams();
   const tabs: { id: Tab; label: string; icon: LucideIcon }[] = [
     ...(role === "school_admin" ? [{ id: "school" as const, label: "School details", icon: Building2 }] : []),
     ...(role && PROFILE_ROLES.includes(role) ? [{ id: "personal" as const, label: "Personal details", icon: UserRound }] : []),
+    ...(role !== "super_admin" && canOnSchool(user, "letters.manage") ? [{ id: "letters" as const, label: "Letter templates", icon: MailOpen }] : []),
     { id: "appearance", label: "Appearance", icon: Palette },
   ];
   const tab = tabs.find((t) => t.id === params.get("tab"))?.id ?? tabs[0].id;
@@ -57,6 +62,7 @@ export default function SettingsPage() {
 
         {tab === "school" && <SchoolDetailsTab />}
         {tab === "personal" && <PersonalDetailsTab />}
+        {tab === "letters" && <LetterTemplatesTab />}
         {tab === "appearance" && <Appearance />}
       </div>
     </div>

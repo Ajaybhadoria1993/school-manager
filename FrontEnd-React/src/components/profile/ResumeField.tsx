@@ -7,7 +7,7 @@ import { ResumePicker } from "./ResumePicker";
  * A saved teacher's resume (`teacherId`), or the signed-in teacher's own without one: uploaded and removed at once; only downloaded without
  * `canChange`.
  */
-export function ResumeField({ teacherId, canChange }: { teacherId?: string; canChange: boolean }) {
+export function ResumeField({ teacherId, canChange, locked }: { teacherId?: string; canChange: boolean; locked?: boolean }) {
   const owner = teacherId ?? "mine";
   const res = useGetResumeQuery(owner);
   const [save, saving] = useSaveResumeMutation();
@@ -19,6 +19,7 @@ export function ResumeField({ teacherId, canChange }: { teacherId?: string; canC
 
   return (
     <ResumePicker
+      locked={locked}
       file={resume}
       saving={saving.isLoading}
       removing={removing.isLoading}

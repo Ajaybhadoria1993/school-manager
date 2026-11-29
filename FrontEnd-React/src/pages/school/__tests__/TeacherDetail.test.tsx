@@ -158,9 +158,40 @@ describe("A teacher's login (2026-11-26: their email and an invitation; the scho
     expect(card).toHaveTextContent("Closed");
     expect(within(card).queryByRole("button")).not.toBeInTheDocument();
     expect(screen.getByText("Left")).toBeInTheDocument();
+    // One click does nothing: the window asks, and its box must be ticked.
     await user.click(screen.getByRole("button", { name: "Bring back" }));
+    const ask = await screen.findByRole("dialog", { name: "Bring Meena Singh back?" });
+    expect(within(ask).getByRole("button", { name: "Bring back" })).toBeDisabled();
+    expect(writes(calls)).toHaveLength(0);
+    await user.click(within(ask).getByRole("checkbox", { name: "Yes, bring Meena Singh back" }));
+    await user.click(within(ask).getByRole("button", { name: "Bring back" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(writes(calls)[0]).toMatchObject({ path: "/staff/teachers/meena", body: { isActive: true } });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("closing the question brings nobody back, and the box starts empty again", async () => {
+    const left = { ...FULL, isActive: false, load: { sections: 0, periodsAllotted: 0 } };
+    const { calls, user } = openPage(left);
+    await user.click(await screen.findByRole("button", { name: "Bring back" }));
+    await user.click(screen.getByRole("checkbox", { name: "Yes, bring Meena Singh back" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Bring back" }));
+    expect(screen.getByRole("checkbox", { name: "Yes, bring Meena Singh back" })).not.toBeChecked();
+    expect(writes(calls)).toHaveLength(0);
+  });
+
+  it("keeps the photo and the resume of a teacher who left as they are: the buttons are off", async () => {
+    const kept = { "GET /staff/teachers/meena/resume": () => ({ resume: null }), "GET /staff/teachers/meena/photo": () => ({ photo: null }) };
+    openPage({ ...FULL, isActive: false }, kept);
+    expect(await screen.findByRole("button", { name: "Upload resume" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add photo" })).toBeDisabled();
+    cleanup();
+    for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
+    openPage(FULL, kept);
+    expect(await screen.findByRole("button", { name: "Upload resume" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Add photo" })).toBeEnabled();
   });
 
   it("gives a teacher with no login (a bulk upload) login access with the email they have, in one request", async () => {
@@ -223,10 +254,10 @@ describe("A teacher who leaves, from their page", () => {
     expect(writes(calls)[0]).toMatchObject({ path: "/staff/teachers/dev", body: { isActive: false } });
   });
 
-  it("is led to give the classes to another teacher first when there are some", async () => {
+  it("can be marked as left, or give the classes over, when there are some", async () => {
     openPage(FULL);
     await screen.findByRole("heading", { name: "Meena Singh" });
-    expect(screen.queryByRole("button", { name: "Has left" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Has left" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Give classes" })).toBeInTheDocument();
   });
 });

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_AMOUNT, MAX_REFERENCE, PAYMENT_MODES, STUDENT_TYPES } from "../../fees/constants";
 import { INDIAN_STATES } from "../../tenants/constants";
 import { INDIAN_MOBILE, optional, phoneNumber } from "../../../utils/formFields";
 import {
@@ -359,6 +360,8 @@ export const admitStudentSchema = z
     classId,
     sectionId,
     rollNumber,
+    // A new student unless the school says they were already in the school (the fees differ).
+    studentType: z.enum(STUDENT_TYPES, { errorMap: () => ({ message: "Choose new or old" }) }).optional(),
     custom: customAnswers,
     guardians: z
       .array(guardianEntry, { required_error: "Add at least one guardian", invalid_type_error: "Add at least one guardian" })
@@ -522,15 +525,51 @@ export const classOverviewQuerySchema = z.object({
 const statusIds = z.array(objectId).min(1, "Choose at least one student").max(MAX_STATUS_BATCH, `Choose up to ${MAX_STATUS_BATCH} students at a time`);
 
 /** The students to make inactive: a list of ids (as many as one request may carry) and, when the person says, why. */
-export const deactivateStudentsSchema = z.object({
-  ids: statusIds,
-  reason: z
-    .string()
-    .trim()
-    .max(MAX_STATUS_REASON, `The reason is up to ${MAX_STATUS_REASON} letters`)
-    .optional()
-    .transform((value) => value || null),
-});
+/** What is said about the fees of a student who leaves (docs/fees.md > A student who leaves). */
+const leavingShape = {
+  /** The session's final fee as the school decided it. */
+  finalFee: z
+    .number({ invalid_type_error: "Enter the final fee" })
+    .min(0, "Enter 0 or more")
+    .max(MAX_AMOUNT * 10, "That amount is too large")
+    .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, "Use at most two decimals (paise)")
+    .optional(),
+  /** The last month charged, "2026-11". */
+  upTo: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Choose the month").optional(),
+  /** What was paid over the final fee is given back now. */
+  refund: z
+    .object({
+      mode: z.enum(PAYMENT_MODES, { errorMap: () => ({ message: "Choose how it was given back" }) }),
+      reference: z
+        .string()
+        .trim()
+        .max(MAX_REFERENCE, `Keep it under ${MAX_REFERENCE} characters`)
+        .nullish()
+        .transform((value) => value || null),
+    })
+    .superRefine((r, ctx) => {
+      if (!r.reference && (r.mode === "cheque" || r.mode === "dd")) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["reference"], message: r.mode === "cheque" ? "Enter the cheque number" : "Enter the demand draft number" });
+    })
+    .optional(),
+  /** Why they may leave with fees due (the school admin only). */
+  duesReason: z.string().trim().min(3, "Say why they leave with fees due").max(MAX_STATUS_REASON, `The reason is up to ${MAX_STATUS_REASON} letters`).optional(),
+};
+export const leavingQuerySchema = z.object({ upTo: leavingShape.upTo });
+
+export const deactivateStudentsSchema = z
+  .object({
+    ids: statusIds,
+    reason: z
+      .string()
+      .trim()
+      .max(MAX_STATUS_REASON, `The reason is up to ${MAX_STATUS_REASON} letters`)
+      .optional()
+      .transform((value) => value || null),
+    ...leavingShape,
+  })
+  .superRefine((input, ctx) => {
+    if (input.finalFee !== undefined && input.ids.length > 1) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["finalFee"], message: "Set the final fee for one student at a time" });
+  });
 
 /**
  * A student leaving for another school: its name (the only thing needed) and, when the school has them, the transfer certificate's number
@@ -553,6 +592,7 @@ export const transferOutSchema = z.object({
     .max(MAX_STATUS_REASON, `The remark is up to ${MAX_STATUS_REASON} letters`)
     .optional()
     .transform((value) => value || null),
+  ...leavingShape,
 });
 
 /**
