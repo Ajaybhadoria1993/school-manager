@@ -110,14 +110,11 @@ describe("Teacher (the menu entry on top)", () => {
     expect(router.state.location.pathname).toBe("/teachers/export");
   });
 
-  it("has a Fields button, first in the header: the school's fields for its teachers (Manage fields)", async () => {
-    const { user, router } = openPage();
+  it("has no Fields button: the school's fields are managed from Add teacher and Bulk upload (2026-11-30)", async () => {
+    openPage();
     await screen.findByRole("heading", { name: "All Teachers", level: 1 });
-    const fields = screen.getByRole("link", { name: "Fields" });
-    expect(fields).toHaveAttribute("href", "/teachers/fields");
-    expect(fields.nextElementSibling).toBe(screen.getByRole("link", { name: "Export" }));
-    await user.click(fields);
-    expect(router.state.location.pathname).toBe("/teachers/fields");
+    expect(screen.queryByRole("link", { name: "Fields" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Export" })).toBeInTheDocument();
   });
 
   it("opens Export even while the list shows nobody: the Export page shows the file with a sample row (2026-11-13)", async () => {
@@ -356,7 +353,7 @@ describe("Teacher (the menu entry on top)", () => {
 
 describe("the Teacher page for a person the school allowed (Permissions)", () => {
   const person = (permissions: string[]) => ({ role: "receptionist" as const, permissions });
-  const buttons = () => ["Fields", "Export", "Bulk upload", "Add teacher"].filter((name) => screen.queryByRole("link", { name }) || screen.queryByRole("button", { name }));
+  const buttons = () => ["Fields", "Manage fields", "Export", "Bulk upload", "Add teacher"].filter((name) => screen.queryByRole("link", { name }) || screen.queryByRole("button", { name }));
 
   it("a person who may only see the teachers reads the list: no Add teacher, Bulk upload, Fields, Export, and no pencil to change one", async () => {
     openPage("/teachers", {}, person(["teachers.view"]));
@@ -378,7 +375,7 @@ describe("the Teacher page for a person the school allowed (Permissions)", () =>
 
     openPage("/teachers", {}, person(["teachers.view", "teachers.settings"]));
     await screen.findByText("Asha Rao");
-    expect(buttons()).toEqual(["Fields"]);
+    expect(buttons()).toEqual([]);
     cleanup();
 
     openPage("/teachers", {}, person(["teachers.view", "teachers.edit"]));
@@ -390,6 +387,6 @@ describe("the Teacher page for a person the school allowed (Permissions)", () =>
   it("the school admin and the principal have everything", async () => {
     openPage("/teachers", {}, { role: "principal", permissions: [] });
     await screen.findByText("Asha Rao");
-    expect(buttons()).toEqual(["Fields", "Export", "Bulk upload", "Add teacher"]);
+    expect(buttons()).toEqual(["Export", "Bulk upload", "Add teacher"]);
   });
 });

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useCan } from "../../hooks/useCan";
-import { BookX, FileUp, FilterX, ListPlus, Pencil, Plus, Search, SearchX, UserRoundCheck, UserRoundMinus, UsersRound } from "lucide-react";
+import { BookX, FileUp, FilterX, Pencil, Plus, Search, SearchX, UserRoundCheck, UserRoundMinus, UsersRound } from "lucide-react";
 import { DESIGNATIONS } from "../../constants/teachers";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
@@ -247,12 +247,6 @@ export default function TeacherDirectoryPage() {
         actions={
           <>
             {/* Like the students' header: Export (the list as Excel), Bulk upload (the teachers a school already has, from Excel), Add teacher. */}
-            {!readOnly && can("teachers.settings") && (
-              <Link to="/teachers/fields" className={outlineLink}>
-                <ListPlus className="size-4" aria-hidden />
-                Fields
-              </Link>
-            )}
             {can("teachers.export") && <ExportTeachersButton query={query} base="/teachers" />}
             {!readOnly && can("teachers.add") && (
               <Link to="/teachers/import" className={outlineLink}>

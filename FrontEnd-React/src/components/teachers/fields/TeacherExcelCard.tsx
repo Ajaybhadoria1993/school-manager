@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, PencilLine, Table2 } from "lucide-react";
-import { CUSTOM_FIELD_TYPES, MAX_EXPORT_HEADING, type CustomFieldDef } from "../../../constants/studentFields";
+import { ChevronDown, ChevronUp, PencilLine, Plus, Table2 } from "lucide-react";
+import { CUSTOM_FIELD_TYPES, MAX_CUSTOM_FIELDS, MAX_EXPORT_HEADING, type CustomFieldDef } from "../../../constants/studentFields";
 import { cn } from "../../../utils/helpers";
 import { columnLetters, tidyHeading } from "../../../utils/exportLayout";
 import {
@@ -15,6 +15,7 @@ import {
 } from "../../../utils/teacherLayout";
 import { Toggle } from "../../students/export/Toggle";
 import { TeacherMandatoryCell } from "./TeacherMandatoryCell";
+import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
 import { Input } from "../../ui/Input";
 
@@ -36,6 +37,7 @@ export function TeacherExcelCard({
   open: wanted,
   onOpenChange,
   collapsible = true,
+  onAdd,
 }: {
   draft: TeacherFieldsDraft;
   problems: Record<string, string>;
@@ -44,6 +46,8 @@ export function TeacherExcelCard({
   onOpenChange: (open: boolean) => void;
   /** False where the list is always open and has no arrow. */
   collapsible?: boolean;
+  /** "Add your own field" at the top of the card (Manage fields): the field is a column here and is asked on the form. */
+  onAdd?: () => void;
 }) {
   const open = wanted || !collapsible;
   const [moved, setMoved] = useState<string | null>(null);
@@ -204,9 +208,9 @@ export function TeacherExcelCard({
 
   return (
     <Card className="overflow-hidden" role="region" aria-label="Excel columns">
-      <div className="flex items-center gap-3 px-4 py-3 sm:px-5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-5">
         {/* The title opens and closes the columns too (a bigger target than the arrow); the arrow is the control a keyboard uses. */}
-        <div aria-hidden onClick={() => collapsible && onOpenChange(!open)} className={cn("flex min-w-0 flex-1 select-none items-center gap-3", collapsible && "cursor-pointer")}>
+        <div aria-hidden onClick={() => collapsible && onOpenChange(!open)} className={cn("flex min-w-0 flex-1 basis-56 select-none items-center gap-3", collapsible && "cursor-pointer")}>
           <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-success-soft text-success">
             <Table2 className="size-4.5" />
           </span>
@@ -222,6 +226,12 @@ export function TeacherExcelCard({
             </span>
           </span>
         </div>
+        {onAdd && (
+          <Button variant="outline" size="sm" className="shrink-0" disabled={draft.custom.length >= MAX_CUSTOM_FIELDS} onClick={onAdd}>
+            <Plus className="size-4" aria-hidden />
+            Add your own field
+          </Button>
+        )}
         {collapsible && (
           <button
             type="button"

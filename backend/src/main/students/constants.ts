@@ -77,7 +77,7 @@ export type SheetColumnKind = "required" | "parent" | "optional";
 export const STUDENT_SHEET_COLUMNS = [
   { key: "admissionNumber", header: "Admission No.", kind: "optional", width: 16, note: "Optional. The number your school already gave this student (letters, digits and / - . _, up to 30). Leave it empty and the software gives the next one, for example ADM-2026-0001." },
   { key: "firstName", header: "First Name", kind: "required", width: 18, note: "Required. Up to 50 letters; an initial is fine." },
-  { key: "lastName", header: "Last Name", kind: "optional", width: 18, note: "Optional: leave it empty for a child known by one name. Up to 50 letters." },
+  { key: "lastName", header: "Last Name", kind: "required", width: 18, note: "Required. Up to 50 letters; an initial is fine." },
   { key: "gender", header: "Gender", kind: "required", width: 10, note: "Required. Male, Female or Other." },
   { key: "dateOfBirth", header: "Date of Birth", kind: "required", width: 15, note: "Required. DD-MM-YYYY, for example 14-05-2016. The student must be 2 to 25 years old on the admission date." },
   { key: "className", header: "Class", kind: "required", width: 14, note: "Required. A class of your school, as written in the Classes sheet: Nursery, LKG, Class 5..." },
@@ -502,3 +502,24 @@ export interface SchoolNeeds {
 export const ADMISSION_PREFIX = "ADM";
 export const admissionNumberOf = (startYear: number, sequence: number) =>
   `${ADMISSION_PREFIX}-${startYear}-${String(sequence).padStart(4, "0")}`;
+
+/** Which students a document is asked of: every one, those of Class 1 and above, or those of a reserved category. */
+export type DocumentApplies = "all" | "classOne" | "reserved";
+
+/** The usual admission documents (the photo of the ID card is its own, see documents module). A school switches them on or off. */
+export const STUDENT_DOCUMENTS = [
+  { key: "birthCertificate", label: "Birth certificate", applies: "all" },
+  { key: "aadhaarCard", label: "Student's Aadhaar card", applies: "all" },
+  { key: "parentAadhaar", label: "Parent's Aadhaar card", applies: "all" },
+  { key: "addressProof", label: "Address proof", applies: "all" },
+  { key: "transferCertificate", label: "Transfer certificate (TC)", applies: "classOne" },
+  { key: "marksheet", label: "Previous class marksheet", applies: "classOne" },
+  { key: "casteCertificate", label: "Caste certificate (SC / ST / OBC)", applies: "reserved" },
+  { key: "medicalRecord", label: "Medical / vaccination record", applies: "all" },
+] as const satisfies readonly { key: string; label: string; applies: DocumentApplies }[];
+
+export const RESERVED_CATEGORIES: readonly string[] = ["SC", "ST", "OBC"];
+/** A document of the school's own has a key of its own. */
+export const OWN_DOCUMENT_KEY = /^d_[a-z0-9]{4,20}$/;
+export const MAX_OWN_DOCUMENTS = 15;
+export const MAX_DOCUMENT_LABEL = 60;

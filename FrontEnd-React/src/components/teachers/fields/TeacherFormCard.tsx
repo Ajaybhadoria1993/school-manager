@@ -1,4 +1,4 @@
-import { Pencil, Plus, UserRoundPlus } from "lucide-react";
+import { ChevronDown, Pencil, Plus, UserRoundPlus } from "lucide-react";
 import { MAX_CUSTOM_FIELDS, CUSTOM_FIELD_TYPES, type CustomFieldDef } from "../../../constants/studentFields";
 import { TEACHER_DETAILS } from "../../../constants/teacherFields";
 import { cn } from "../../../utils/helpers";
@@ -48,11 +48,15 @@ export function TeacherFormCard({
   onChange,
   onAdd,
   onEdit,
+  open,
+  onOpenChange,
 }: {
   draft: TeacherFieldsDraft;
   onChange: (draft: TeacherFieldsDraft) => void;
   onAdd: () => void;
   onEdit: (field: CustomFieldDef) => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
   const own: FormRow[] = draft.custom.map((f) => ({ key: f.key, label: f.label, detail: { kind: "custom", key: f.key } as TeacherDetail, own: f }));
   const all = [...SECTIONS, ...(own.length > 0 ? [{ title: "Your own fields", rows: own }] : [])];
@@ -61,9 +65,10 @@ export function TeacherFormCard({
   const needed = decided.filter((r) => isRequiredDetail(draft, r.detail!)).length;
 
   return (
-    <Card className="p-4 sm:p-5" role="region" aria-label="Add teacher form">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
+    <Card className="overflow-hidden" role="region" aria-label="Add teacher form">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3 sm:px-5">
+        {/* The title opens and closes the form too; the arrow is the control a keyboard uses. */}
+        <div onClick={() => onOpenChange(!open)} className="flex min-w-0 flex-1 basis-56 cursor-pointer select-none items-center gap-3">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary-deep">
             <UserRoundPlus className="size-4.5" aria-hidden />
           </span>
@@ -81,9 +86,26 @@ export function TeacherFormCard({
           <Plus className="size-4" aria-hidden />
           Add your own field
         </Button>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls="teacher-form-fields"
+          aria-label={open ? "Hide the form" : "Show the form"}
+          title={open ? "Hide the form" : "Show the form"}
+          onClick={() => onOpenChange(!open)}
+          className={cn(
+            "flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20",
+            open ? "border-primary/30 bg-primary-soft text-primary-deep" : "border-border bg-surface text-foreground-muted hover:border-primary/30 hover:text-primary-deep"
+          )}
+        >
+          <ChevronDown className={cn("size-5 transition-transform duration-300", open && "rotate-180")} aria-hidden />
+        </button>
       </div>
 
-      <div className="mt-4 grid gap-x-8 gap-y-5 xl:grid-cols-2">
+      {/* Opens and closes smoothly; while closed it is out of the way of the keyboard and screen readers. */}
+      <div id="teacher-form-fields" className={cn("grid transition-[grid-template-rows] duration-300 ease-out", open ? "grid-rows-[1fr]" : "grid-rows-[0fr]")} inert={!open}>
+      <div className="overflow-hidden">
+      <div className="grid gap-x-8 gap-y-5 border-t border-border px-4 pb-4 pt-3 sm:px-5 sm:pb-5 xl:grid-cols-2">
         {all.map((section) => (
           <section key={section.title} aria-label={section.title}>
             <div aria-hidden className={cn(GRID, "hidden px-2.5 pb-1 text-[11px] font-bold uppercase tracking-wider text-foreground-muted sm:grid")}>
@@ -134,6 +156,8 @@ export function TeacherFormCard({
             </ul>
           </section>
         ))}
+      </div>
+      </div>
       </div>
     </Card>
   );

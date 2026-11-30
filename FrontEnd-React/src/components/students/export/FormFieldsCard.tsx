@@ -29,8 +29,8 @@ const STEP_BUTTON = "flex size-6 shrink-0 cursor-pointer items-center justify-ce
  * step of the school's own (it can be renamed, put earlier or later, or taken out; a step with nothing asked is not on Add student).
  * Changes wait for the page's Save. The school's own fields are made here ("Add your own field").
  */
-export function FormFieldsCard({ draft, onChange }: { draft: FieldsDraft; onChange: (draft: FieldsDraft) => void }) {
-  const [open, setOpen] = useState(true);
+export function FormFieldsCard({ draft, onChange, defaultOpen = true }: { draft: FieldsDraft; onChange: (draft: FieldsDraft) => void; defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const [dialog, setDialog] = useState<{ field: CustomFieldDef | null } | null>(null);
@@ -303,6 +303,8 @@ export function FormFieldsCard({ draft, onChange }: { draft: FieldsDraft; onChan
           onSave={(field) => {
             onChange(dialog.field ? editCustom(draft, field) : addCustom(draft, field));
             setDialog(null);
+            // What was added from a closed card is shown.
+            setOpen(true);
           }}
           onDelete={
             dialog.field
@@ -322,6 +324,7 @@ export function FormFieldsCard({ draft, onChange }: { draft: FieldsDraft; onChan
           onSave={(name) => {
             onChange(stepOfDialog ? renameStep(draft, stepOfDialog.key, name) : addStep(draft, name));
             setStepDialog(null);
+            setOpen(true);
           }}
         />
       )}

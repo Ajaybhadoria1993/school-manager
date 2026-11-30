@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import { RouterProvider, createMemoryRouter } from "react-router";
@@ -61,14 +61,14 @@ function server(extra: Record<string, Handler> = {}, start: StudentSettings = SE
 }
 
 /** The page, reached from `from` (Add student's page is the one before it in the history) or opened directly (nothing before it). */
-function open(from: "admit" | "students" | null = "admit") {
-  const entries = from
-    ? [{ pathname: from === "admit" ? "/school/students/new" : "/school/students" }, { pathname: "/school/students/fields", state: { from } }]
-    : [{ pathname: "/school/students/fields" }];
+function open(from: "admit" | "students" | "import" | null = "admit") {
+  const before = { admit: "/school/students/new", students: "/school/students", import: "/school/students/import" };
+  const entries = from ? [{ pathname: before[from] }, { pathname: "/school/students/fields", state: { from } }] : [{ pathname: "/school/students/fields" }];
   const router = createMemoryRouter(
     [
       { path: "/school/students/fields", element: <ManageFieldsPage /> },
       { path: "/school/students/new", element: <p>The Add student page</p> },
+      { path: "/school/students/import", element: <p>The Bulk upload page</p> },
       { path: "/school/students", element: <p>The students</p> },
     ],
     { initialEntries: entries, initialIndex: entries.length - 1 }
@@ -86,7 +86,13 @@ const puts = (calls: ReturnType<typeof fakeApi>) => calls.filter((c) => c.method
 /** The two cards: what the form asks, and the Excel's columns. */
 const formCard = () => screen.getByRole("region", { name: "Add student form" });
 const excelCard = () => screen.getByRole("region", { name: "Excel columns" });
-const ready = () => screen.findByRole("region", { name: "Excel columns" });
+const loaded = () => screen.findByRole("region", { name: "Excel columns" });
+/** Both cards start closed: opens them, as the school does before changing anything in them. */
+async function ready() {
+  await loaded();
+  fireEvent.click(screen.getByRole("button", { name: "Show the form" }));
+  fireEvent.click(screen.getByRole("button", { name: "Show the columns" }));
+}
 const step = (name: string) => within(formCard()).getByRole("group", { name: `${name} step` });
 const formRow = (stepName: string, id: string) => step(stepName).querySelector(`li[data-detail="${id}"]`) as HTMLElement;
 const inForm = (stepName: string) => [...step(stepName).querySelectorAll("li")].map((li) => li.getAttribute("data-detail"));
@@ -108,11 +114,13 @@ describe("Manage fields: the form and the Excel, on a page of their own", () => 
     open();
     expect(await screen.findByRole("heading", { name: "Manage fields" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    await ready();
+    await loaded();
     expect(formCard()).toHaveTextContent("Add student form");
     expect(excelCard()).toHaveTextContent("Excel columns");
     expect(screen.getByText(/\d+ in the Excel · \d+ out/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Hide the columns" })).toHaveAttribute("aria-expanded", "true");
+    // Both cards start closed (the owner's wish, 2026-11-30).
+    expect(screen.getByRole("button", { name: "Show the form" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: "Show the columns" })).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByText("All saved")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
     // No students are needed (a new school has none): the Excel's preview is not asked for.
@@ -124,7 +132,7 @@ describe("Manage fields: the form and the Excel, on a page of their own", () => 
     const { user } = open();
     await ready();
     expect(screen.queryByText(/Two lists, each yours to arrange/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Bulk upload is flexible/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Bulk upload asks the same/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "How the fields work" }));
     const dialog = await screen.findByRole("dialog", { name: "How the fields work" });
@@ -138,8 +146,8 @@ describe("Manage fields: the form and the Excel, on a page of their own", () => 
     expect(within(dialog).getByText(/every school keeps these/i).closest("p")).toHaveTextContent(
       "Student Name, Gender, Date of Birth, Age, Category, Class and Section, both parents' names and mobile numbers, the Address (always needed) and the Previous School (needed from Class 1; Nursery, LKG and UKG may leave it empty). Section is asked when the class has sections"
     );
-    // Add student is the strict one; a bulk upload is flexible (an old register seldom holds all of it).
-    expect(within(dialog).getByText(/Bulk upload is flexible/).closest("p")).toHaveTextContent("Only the name, gender, date of birth, class and a parent's mobile number are needed");
+    // A bulk upload is held to the same Mandatory as Add student.
+    expect(within(dialog).getByText(/Bulk upload asks the same/).closest("p")).toHaveTextContent("A row without a mandatory detail is shown in red and is not uploaded until it is filled");
     // The steps: what can be moved and what stays.
     expect(within(dialog).getByText(/Where each detail goes/i)).toBeInTheDocument();
 
@@ -246,6 +254,63 @@ describe("Manage fields: the form and the Excel, on a page of their own", () => 
     await user.click(screen.getByRole("button", { name: "Back to Add student" }));
     expect(router.state.location.pathname).toBe("/school/students/new");
     expect(await screen.findByText("The Add student page")).toBeInTheDocument();
+  });
+
+  it("opened from Bulk upload, the crumbs say so and Back goes there", async () => {
+    server();
+    const { router, user } = open("import");
+    await loaded();
+    expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent("StudentsBulk uploadManage fields");
+    await user.click(screen.getByRole("button", { name: "Back to Bulk upload" }));
+    expect(router.state.location.pathname).toBe("/school/students/import");
+  });
+
+  it("adding a step or a field of its own from a closed form card opens it, to show what was added", async () => {
+    server();
+    const { user } = open();
+    await loaded();
+    await user.click(within(formCard()).getByRole("button", { name: "Add a step" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a step" });
+    await user.type(within(dialog).getByLabelText(/^Name of the step/), "Health");
+    await user.click(within(dialog).getByRole("button", { name: "Add the step" }));
+    expect(screen.getByRole("button", { name: "Hide the form" })).toHaveAttribute("aria-expanded", "true");
+    await user.click(screen.getByRole("button", { name: "Hide the form" }));
+    await user.click(within(formCard()).getByRole("button", { name: "Add your own field" }));
+    const field = await screen.findByRole("dialog", { name: "Add your own field" });
+    await user.type(within(field).getByLabelText(/^Name of the field/), "Hostel room");
+    await user.click(within(field).getByRole("button", { name: "Add the field" }));
+    expect(screen.getByRole("button", { name: "Hide the form" })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("Add your own field is a button of the Excel columns' card too: the field is a column (the card opens to show it) and is asked on the form", async () => {
+    const calls = server();
+    const { user } = open();
+    await loaded();
+    await user.click(within(excelCard()).getByRole("button", { name: "Add your own field" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add your own field" });
+    await user.type(within(dialog).getByLabelText(/^Name of the field/), "Hostel room");
+    await user.click(within(dialog).getByRole("button", { name: "Add the field" }));
+    expect(screen.getByRole("button", { name: "Hide the columns" })).toHaveAttribute("aria-expanded", "true");
+    expect(within(excelCard()).getByRole("switch", { name: "Hostel room in the Excel" })).toBeChecked();
+    expect(inForm("More details").some((id) => id?.startsWith("c_"))).toBe(true);
+    expect(puts(calls)).toHaveLength(0);
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("All saved");
+    expect(puts(calls)).toHaveLength(1);
+    expect((puts(calls)[0].body as { customFields: { label: string }[] }).customFields.map((f) => f.label)).toEqual(["Hostel room"]);
+  });
+
+  it("a heading that needs a fix opens the columns when Save is pressed", async () => {
+    const calls = server();
+    const { user } = open();
+    await ready();
+    await user.click(within(excelCard()).getByRole("button", { name: "Rename Aadhaar No. in the Excel" }));
+    await user.clear(within(excelCard()).getByLabelText("Heading of Aadhaar No. in the Excel"));
+    await user.click(screen.getByRole("button", { name: "Hide the columns" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByRole("button", { name: "Hide the columns" })).toHaveAttribute("aria-expanded", "true");
+    expect(puts(calls)).toHaveLength(0);
   });
 
   it("opened from the Students page, Back goes there; opened directly, Back goes to the Students page too", async () => {

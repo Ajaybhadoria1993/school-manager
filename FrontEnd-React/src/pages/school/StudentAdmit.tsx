@@ -452,6 +452,7 @@ function AdmitForm({
                 fieldsEditor.setError(null);
                 setAddingField(step);
               }}
+              canAddStream={can("classes.manage")}
             />
             {stepKeyOfPath("guardians", placements) === stepKey && (
               <ParentLoginCard

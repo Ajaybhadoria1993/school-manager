@@ -44,7 +44,7 @@ export function FieldBox({ form, rule }: { form: StudentForm; rule: MovableKey }
   return (
     <Field id={fieldId(rule)} label={label} optional={mayLeave(form.rules, rule)} error={form.errorOf(rule)}>
       {box.kind === "choice" ? (
-        <ChoiceSelect form={form} path={rule} options={box.options} placeholder={box.placeholder} />
+        <ChoiceSelect form={form} path={rule} options={box.options} placeholder={box.placeholder} required={!mayLeave(form.rules, rule)} />
       ) : box.kind === "mobile" ? (
         <Input {...form.bind(rule, "digits")} icon={Phone} prefix="+91" type="tel" inputMode="numeric" maxLength={10} />
       ) : box.kind === "digits" ? (
@@ -74,7 +74,7 @@ export function CustomBox({ form, field }: { form: StudentForm; field: CustomFie
   return (
     <Field id={fieldId(path)} label={field.label} optional={field.mode !== "required"} error={form.errorOf(path)}>
       {field.type === "choice" ? (
-        <ChoiceSelect form={form} path={path} options={field.options} placeholder={`Choose the ${field.label}`} />
+        <ChoiceSelect form={form} path={path} options={field.options} placeholder={`Choose the ${field.label}`} required={field.mode === "required"} />
       ) : field.type === "date" ? (
         <Input {...form.bind(path)} type="date" icon={CalendarDays} />
       ) : field.type === "number" ? (

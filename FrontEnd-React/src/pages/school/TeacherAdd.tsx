@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router";
-import { ArrowLeft, ArrowRight, CircleCheck, UserPlus } from "lucide-react";
+import { Link, useNavigate } from "react-router";
+import { ArrowLeft, ArrowRight, CircleCheck, ListChecks, UserPlus } from "lucide-react";
 import { DEFAULT_TEACHER_RULES } from "../../constants/teacherFields";
+import { useCan } from "../../hooks/useCan";
 import { useTeacherForm } from "../../hooks/useTeacherForm";
 import { useTeacherBase } from "../../hooks/useTeacherBase";
 import { useNewPhoto } from "../../hooks/useNewPhoto";
@@ -16,6 +17,8 @@ import type { Teacher } from "../../types";
 import { InviteSentCard } from "../../components/logins/InviteSentCard";
 import { OwnFieldsCard } from "../../components/teachers/OwnFieldsCard";
 import { JobFields, PersonalFields, TeachingFields } from "../../components/teachers/TeacherFields";
+import { ManageFieldsLink } from "../../components/students/export/ManageFieldsLink";
+import { AskDialog } from "../../components/students/form/AskDialog";
 import { FormActionBar } from "../../components/students/form/FormActionBar";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { ModalError } from "../../components/ui/AppModal";
@@ -63,6 +66,12 @@ export default function TeacherAddPage() {
   // Optional: kept until the teacher is made, then saved for them.
   const photo = useNewPhoto();
   const resume = useNewResume();
+
+  // "Manage fields" at the top: leaving clears what was typed or chosen, so it is asked first.
+  const can = useCan();
+  const navigate = useNavigate();
+  const [askFields, setAskFields] = useState(false);
+  const typed = form.changed || Object.values(ownValues).some((v) => v !== "") || !!photo.preview || !!resume.file;
 
   const step = steps[Math.min(position, steps.length - 1)];
   const last = position === steps.length - 1;
@@ -200,8 +209,26 @@ export default function TeacherAddPage() {
   }
 
   return (
+    <>
     <form onSubmit={submit} noValidate className="space-y-6">
-      <StudentFormHeader title="Add teacher" crumbs={crumbs} />
+      <StudentFormHeader
+        title="Add teacher"
+        crumbs={crumbs}
+        actions={
+          can("teachers.settings") && (
+            <ManageFieldsLink
+              from="add"
+              to={`${base}/fields`}
+              tip="Choose what Add teacher asks and the columns of the Excel. A mandatory detail is in both."
+              guard={() => {
+                if (!typed) return true;
+                setAskFields(true);
+                return false;
+              }}
+            />
+          )
+        }
+      />
 
       {formError && <ModalError message={formError} />}
 
@@ -267,5 +294,12 @@ export default function TeacherAddPage() {
         </div>
       </FormActionBar>
     </form>
+    {/* Outside the form: a dialog's buttons must not submit it. */}
+    {askFields && (
+      <AskDialog title="Leave this form?" icon={ListChecks} confirmLabel="Go to Manage fields" onClose={() => setAskFields(false)} onConfirm={() => navigate(`${base}/fields`, { state: { from: "add" } })}>
+        <p>Everything you typed is cleared, because the form starts again when you come back. Nothing has been saved yet.</p>
+      </AskDialog>
+    )}
+    </>
   );
 }

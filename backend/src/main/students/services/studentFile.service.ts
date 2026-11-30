@@ -1,0 +1,174 @@
+import { Types } from "mongoose";
+import { ApiError } from "../../../utils/ApiError";
+import { StudentPhoto } from "../../documents/models/StudentPhoto";
+import { pictureType } from "../../onboarding/services/onboarding.service";
+import { documentType } from "../../profile/services/resume.service";
+import { classNumber } from "../classNumber";
+import { RESERVED_CATEGORIES, STUDENT_DOCUMENTS, type DocumentApplies } from "../constants";
+import { Enrolment } from "../models/Enrolment";
+import { Guardian } from "../models/Guardian";
+import { Student, type IStudent } from "../models/Student";
+import { StudentFile } from "../models/StudentFile";
+import { StudentSettings } from "../models/StudentSettings";
+import type { DocumentListInput } from "../schemas/students.schemas";
+import { currentClassNameOf } from "./classNames";
+import { StudentSettingsService } from "./settings.service";
+import { STUDENT_NOT_FOUND } from "./shared";
+
+/** One kind of document of the school's list. */
+export interface DocumentKind {
+  key: string;
+  label: string;
+  /** The school asks for it. */
+  on: boolean;
+  /** The school's own (it can be taken off the list). */
+  custom: boolean;
+  /** Which students it is asked of. */
+  applies: DocumentApplies;
+}
+
+export interface FileInfo {
+  name: string;
+  /** In bytes. */
+  size: number;
+  contentType: string;
+  uploadedAt: string;
+}
+
+/** How complete a student's record is: the documents asked of them, and the details of their record. */
+export interface StudentProfile {
+  /** The photo of the ID card. */
+  photo: boolean;
+  documents: { key: string; label: string; file: FileInfo | null }[];
+  details: { key: string; label: string; done: boolean }[];
+}
+
+const asId = (id: string) => new Types.ObjectId(id);
+const bad = (code: string, message: string) => ApiError.badRequest(message, code, [{ path: "document", message }]);
+
+const ENDINGS: Record<string, string> = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+
+/** What the file really is, from its bytes: a PDF or a picture, or null. */
+function typeOf(file: Buffer): string | null {
+  const document = documentType(file);
+  if (document === "application/pdf") return document;
+  return document ? null : pictureType(file);
+}
+
+/** The name it is downloaded under: the document and the student's admission number, ending as the file really is. */
+const nameFor = (label: string, admissionNumber: string, contentType: string) =>
+  `${`${label} ${admissionNumber}`.replace(/[\u0000-\u001f<>:"|?*/\\]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120)}.${ENDINGS[contentType]}`;
+
+/**
+ * The admission documents of students (2026-11-30, the owner): the school keeps its own list of the documents it asks for (the usual
+ * ones, switched on or off, and its own), each student has at most one file of each, uploaded at admission or any time later, and the
+ * student's page says how complete the record is. A parent's documents asked of some students only (a TC from Class 1, a caste
+ * certificate for SC / ST / OBC) are not asked of the others.
+ */
+export class StudentFileService {
+  static async list(tenantId: string): Promise<{ items: DocumentKind[] }> {
+    const saved = (await StudentSettings.findOne({ tenantId: asId(tenantId) }).select("documentList").lean())?.documentList ?? [];
+    const switched = new Map(saved.map((item) => [item.key, item.on]));
+    const usual = STUDENT_DOCUMENTS.map((d) => ({ key: d.key, label: d.label, applies: d.applies, custom: false, on: switched.get(d.key) ?? true }));
+    const known = new Set<string>(STUDENT_DOCUMENTS.map((d) => d.key));
+    const own = saved.filter((item) => !known.has(item.key)).map((item) => ({ key: item.key, label: item.label, applies: "all" as const, custom: true, on: item.on }));
+    return { items: [...usual, ...own] };
+  }
+
+  /** The whole list at once: the usual ones keep their names; the school's own are what is sent. */
+  static async saveList(tenantId: string, userId: string | null, input: DocumentListInput) {
+    const usual = new Map(STUDENT_DOCUMENTS.map((d) => [d.key as string, d.label]));
+    const documentList = input.items.map((item) => ({ key: item.key, label: usual.get(item.key) ?? item.label, on: item.on }));
+    await StudentSettings.updateOne({ tenantId: asId(tenantId) }, { $set: { documentList, updatedBy: userId ? asId(userId) : null } }, { upsert: true });
+    return StudentFileService.list(tenantId);
+  }
+
+  private static async studentOf(tenantId: string, studentId: string) {
+    const student = await Student.findOne({ _id: studentId, tenantId: asId(tenantId) }).lean();
+    if (!student) throw STUDENT_NOT_FOUND();
+    return student;
+  }
+
+  /** Whether the school asks this document of this student. */
+  private static asked(kind: DocumentKind, student: Pick<IStudent, "category">, fromClassOne: boolean): boolean {
+    if (!kind.on) return false;
+    if (kind.applies === "classOne") return fromClassOne;
+    if (kind.applies === "reserved") return !!student.category && RESERVED_CATEGORIES.includes(student.category);
+    return true;
+  }
+
+  static async profile(tenantId: string, studentId: string): Promise<StudentProfile> {
+    const school = asId(tenantId);
+    const student = await StudentFileService.studentOf(tenantId, studentId);
+    const [{ items }, files, photo, className, { fields: rules }] = await Promise.all([
+      StudentFileService.list(tenantId),
+      StudentFile.find({ tenantId: school, studentId: student._id }).select("key fileName size contentType updatedAt").lean(),
+      StudentPhoto.exists({ tenantId: school, studentId: student._id }),
+      currentClassNameOf(school, student._id.toString()),
+      StudentSettingsService.get(tenantId),
+    ]);
+    const fromClassOne = !!className && classNumber(className) !== null;
+    const byKey = new Map(files.map((f) => [f.key, { name: f.fileName, size: f.size, contentType: f.contentType, uploadedAt: f.updatedAt.toISOString() }]));
+    // A file already received stays in the list, whatever the school asks now, so it is never out of sight.
+    const documents = items
+      .filter((kind) => byKey.has(kind.key) || StudentFileService.asked(kind, student, fromClassOne))
+      .map((kind) => ({ key: kind.key, label: kind.label, file: byKey.get(kind.key) ?? null }));
+
+    const details: StudentProfile["details"] = [];
+    const add = (key: string, label: string, done: unknown) => details.push({ key, label, done: !!done });
+    const address = student.address;
+    if (rules.addressLine1 !== "hidden") add("address", "Address", address?.line1 && address.city && address.state && address.pincode);
+    if (rules.category !== "hidden") add("category", "Category", student.category);
+    if (rules.bloodGroup !== "hidden") add("bloodGroup", "Blood group", student.bloodGroup);
+    if (rules.aadhaarNumber !== "hidden") add("aadhaarNumber", "Aadhaar number", student.aadhaarNumber);
+    if (fromClassOne && rules.previousSchoolName !== "hidden") add("previousSchool", "Previous school", student.previousSchool?.name);
+    // The IDs and other details only when the school made them mandatory.
+    const ifNeeded = [
+      ["samagraId", "Samagra ID"],
+      ["apaarId", "APAAR ID"],
+      ["pen", "PEN"],
+      ["srNumber", "SR / Scholar number"],
+      ["religion", "Religion"],
+      ["nationality", "Nationality"],
+      ["emergencyMobile", "Emergency number"],
+      ["disability", "Disability (CWSN)"],
+      ["medicalNotes", "Medical conditions"],
+    ] as const;
+    for (const [key, label] of ifNeeded) if (rules[key] === "required") add(key, label, student[key]);
+    const enrolled = student.status === "active" ? await Enrolment.findOne({ tenantId: school, studentId: student._id, status: "active" }).sort({ _id: -1 }).select("rollNumber").lean() : null;
+    if (enrolled) add("rollNumber", "Roll number", enrolled.rollNumber);
+    const relations = new Set(student.guardians.map((g) => g.relation));
+    add("bothParents", "Father and mother", relations.has("Father") && relations.has("Mother"));
+    const primary = student.guardians.find((g) => g.isPrimary) ?? student.guardians[0];
+    add("parentLogin", "Parent login", primary && (await Guardian.exists({ _id: primary.guardianId, tenantId: school, userId: { $ne: null } })));
+    return { photo: !!photo, documents, details };
+  }
+
+  static async save(tenantId: string, userId: string | null, studentId: string, key: string, file: Buffer | undefined) {
+    const student = await StudentFileService.studentOf(tenantId, studentId);
+    const kind = (await StudentFileService.list(tenantId)).items.find((item) => item.key === key && item.on);
+    if (!kind) throw ApiError.notFound("This document is not on your school's list", "DOCUMENT_NOT_FOUND");
+    if (!file || file.length === 0) throw bad("DOCUMENT_MISSING", "Choose a file.");
+    const contentType = typeOf(file);
+    if (!contentType) throw bad("DOCUMENT_TYPE", "The document must be a PDF, JPG, PNG or WebP file.");
+    await StudentFile.updateOne(
+      { tenantId: asId(tenantId), studentId: student._id, key },
+      { $set: { data: file, contentType, size: file.length, fileName: nameFor(kind.label, student.admissionNumber, contentType), uploadedBy: userId ? asId(userId) : null } },
+      { upsert: true }
+    );
+    return StudentFileService.profile(tenantId, studentId);
+  }
+
+  static async file(tenantId: string, studentId: string, key: string) {
+    const student = await StudentFileService.studentOf(tenantId, studentId);
+    const found = await StudentFile.findOne({ tenantId: asId(tenantId), studentId: student._id, key }).lean();
+    if (!found) throw ApiError.notFound("No file has been uploaded for this document", "DOCUMENT_NOT_FOUND");
+    return { buffer: Buffer.from((found.data as unknown as { buffer: Uint8Array }).buffer), fileName: found.fileName, contentType: found.contentType };
+  }
+
+  static async remove(tenantId: string, studentId: string, key: string) {
+    const student = await StudentFileService.studentOf(tenantId, studentId);
+    await StudentFile.deleteOne({ tenantId: asId(tenantId), studentId: student._id, key });
+    return StudentFileService.profile(tenantId, studentId);
+  }
+}

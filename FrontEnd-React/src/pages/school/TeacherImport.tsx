@@ -3,6 +3,7 @@ import { useBlocker, useNavigate } from "react-router";
 import { ChevronLeft, ChevronRight, FolderTree, RefreshCw, UserPlus } from "lucide-react";
 import { IMPORT_ROWS_PER_PAGE } from "../../constants/students";
 import { MAX_CUSTOM_FIELDS, isCustomKey, newCustomKey, type CustomFieldDef } from "../../constants/studentFields";
+import { useCan } from "../../hooks/useCan";
 import { useSampleDownload } from "../../hooks/useSampleDownload";
 import { useTeacherBase } from "../../hooks/useTeacherBase";
 import { useAppDispatch } from "../../redux/hooks";
@@ -35,6 +36,7 @@ import {
 import { ConfirmModal } from "../../components/classes/ConfirmModal";
 import { TEACHER_WORDS } from "../../constants/teachers";
 import { CustomFieldDialog } from "../../components/students/export/CustomFieldDialog";
+import { ManageFieldsLink } from "../../components/students/export/ManageFieldsLink";
 import { AskDialog } from "../../components/students/form/AskDialog";
 import { FileChip, ProgressCard, StoppedNote } from "../../components/students/import/ImportPanels";
 import { ImportStepper } from "../../components/students/import/ImportStepper";
@@ -82,6 +84,7 @@ export default function TeacherImportPage() {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const { base, label } = useTeacherBase();
+  const can = useCan();
   const { download: downloadTemplate, downloading } = useSampleDownload("teachers");
   const [importRows] = useImportTeachersMutation();
   const { push } = useToast();
@@ -422,19 +425,25 @@ export default function TeacherImportPage() {
 
   // ---- The page -----------------------------------------------------------------------------------------------------------------
 
-  // Choose another file is at the right of the title while the table is open: one button, in the one place, not a card and a bar.
+  // At the right of the title: Manage fields (not while teachers are being added; with rows in the table, leaving asks first, below)
+  // and, while the table is open, Choose another file: one button, in the one place, not a card and a bar.
   const header = (
     <StudentFormHeader
       title="Bulk upload teachers"
       crumbs={[{ label, to: base }]}
       current="Bulk upload"
       actions={
-        step === 1 && file ? (
-          <Button variant="outline" size="sm" onClick={startOver} disabled={!!busy}>
-            <RefreshCw className="size-3.5" aria-hidden />
-            Choose another file
-          </Button>
-        ) : undefined
+        <>
+          {can("teachers.settings") && !busy && (
+            <ManageFieldsLink from="import" to={`${base}/fields`} tip="Choose what Add teacher asks and the columns of the Excel. A mandatory detail is in both." />
+          )}
+          {step === 1 && file && (
+            <Button variant="outline" size="sm" onClick={startOver} disabled={!!busy}>
+              <RefreshCw className="size-3.5" aria-hidden />
+              Choose another file
+            </Button>
+          )}
+        </>
       }
     />
   );
@@ -451,7 +460,7 @@ export default function TeacherImportPage() {
           {step === 1 && sheet && file && <FileChip file={file} sheetName={sheet.sheetName} />}
         </div>
 
-        {step === 0 && <TeacherUploadStep onFile={(f) => void readFile(f)} reading={reading} error={readError} onTemplate={downloadTemplate} downloading={downloading} manageFieldsTo={`${base}/fields`} />}
+        {step === 0 && <TeacherUploadStep onFile={(f) => void readFile(f)} reading={reading} error={readError} onTemplate={downloadTemplate} downloading={downloading} />}
 
         {step === 1 && sheet && mapping && file && (
           <>

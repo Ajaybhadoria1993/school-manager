@@ -13,6 +13,7 @@ import type { StudentDetail } from "../../types";
 import { EditStudentForm } from "../../components/students/detail/EditStudentForm";
 import { StudentDocumentsCard } from "../../components/students/detail/StudentDocumentsCard";
 import { StudentOverview } from "../../components/students/detail/StudentOverview";
+import { StudentProfileCard } from "../../components/students/profile/StudentProfileCard";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { StudentsNotice } from "../../components/students/StudentsNotice";
 import { Button } from "../../components/ui/Button";
@@ -272,9 +273,16 @@ function StudentView({
         </Card>
       )}
 
-      <StudentDocumentsCard student={student} readOnlyYear={readOnly} />
-
-      <StudentOverview student={student} custom={custom} />
+      {/* The record at the left, how complete it is at the right, staying in view as the record is read (on top on a phone). */}
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="@container min-w-0 space-y-6">
+          <StudentDocumentsCard student={student} readOnlyYear={readOnly} />
+          <StudentOverview student={student} custom={custom} />
+        </div>
+        <aside className="row-start-1 lg:sticky lg:top-0 lg:row-start-auto lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
+          <StudentProfileCard student={student} readOnlyYear={readOnly} onEdit={onEdit} />
+        </aside>
+      </div>
 
       {asking && <DeactivateDialog students={[student]} onClose={() => setAsking(false)} />}
       {transferring && <TransferDialog student={student} onClose={() => setTransferring(false)} />}

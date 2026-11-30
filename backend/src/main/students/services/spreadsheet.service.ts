@@ -11,9 +11,13 @@ import {
   DISABILITIES,
   GENDERS,
   MAX_IMPORT_ROWS,
+  PREVIOUS_SCHOOL_RULES,
   RELIGIONS,
+  RULE_OF_COLUMN,
   STUDENT_SHEET_COLUMNS,
+  type CustomFieldDef,
   type ExportColumnKey,
+  type SchoolNeeds,
   type SheetColumnKey,
   type SheetColumnKind,
 } from "../constants";
@@ -134,14 +138,51 @@ async function writeBuffer(workbook: ExcelJS.Workbook): Promise<Buffer> {
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }
 
+/** A column of the sample file as this school's copy has it: its title, its colour and its note. */
+interface TemplateColumn {
+  header: string;
+  kind: SheetColumnKind;
+  width: number;
+  note: string;
+}
+
+/** "Class 11 and 12" for a field of the school's own that is for some classes only. */
+const classesSaid = (numbers: number[]) => `Class ${numbers.length === 1 ? numbers[0] : `${numbers.slice(0, -1).join(", ")} and ${numbers[numbers.length - 1]}`}`;
+
+/** What a mandatory field of the school's own says on its column. */
+function ownNote(field: CustomFieldDef): string {
+  const needed = field.classNumbers?.length ? `Needed for ${classesSaid(field.classNumbers)}.` : "Required.";
+  const how = field.type === "choice" ? `One of: ${field.options.join(", ")}.` : field.type === "date" ? "DD-MM-YYYY." : field.type === "number" ? "A number." : "";
+  return `${needed} ${how}`.trim();
+}
+
 /**
- * The header row of the sample file: bold, coloured by kind (green needed, blue parents, yellow optional), each with its note. Only the
- * five basics are green: a school brings in the students it already has, and an old register seldom holds the rest (the address, the
- * previous school, the IDs...), so what the school made mandatory on Add student does not make a column green here.
+ * The columns of this school's sample file. Green is what every student needs: the five basics and what the school made mandatory on
+ * Manage fields (the upload holds a row to it, like Add student). A mandatory field of the school's own gets a column at the end.
  */
-function writeHeader(sheet: ExcelJS.Worksheet, rowNumber: number) {
+function templateColumns(needs: SchoolNeeds): TemplateColumn[] {
+  const needed = (key: SheetColumnKey) => {
+    const rule = RULE_OF_COLUMN[key as ExportColumnKey];
+    if (rule && needs.rules[rule] === "required") return rule;
+    // Both parents: the father's name is needed as much as the mother's.
+    return key === "fatherName" && needs.rules.secondParent === "required" ? ("secondParent" as const) : undefined;
+  };
+  const listed = STUDENT_SHEET_COLUMNS.map((c): TemplateColumn => {
+    const rule = needed(c.key);
+    if (!rule) return c;
+    const note = PREVIOUS_SCHOOL_RULES.includes(rule) ? `Needed for Class 1 to 12; optional before Class 1. ${c.note}` : `Required. ${c.note.replace(/^Optional\.\s*/, "")}`;
+    return { ...c, kind: "required", note };
+  });
+  const own = needs.custom
+    .filter((f) => f.mode === "required" && f.type !== "yesNo")
+    .map((f): TemplateColumn => ({ header: f.label, kind: "required", width: Math.min(30, Math.max(12, f.label.length + 6)), note: ownNote(f) }));
+  return [...listed, ...own];
+}
+
+/** The header row of the sample file: bold, coloured by kind (green needed, blue parents, yellow optional), each with its note. */
+function writeHeader(sheet: ExcelJS.Worksheet, rowNumber: number, columns: TemplateColumn[]) {
   const row = sheet.getRow(rowNumber);
-  STUDENT_SHEET_COLUMNS.forEach((column, i) => {
+  columns.forEach((column, i) => {
     const kind = column.kind;
     const cell = row.getCell(i + 1);
     cell.value = kind === "required" ? `${column.header} *` : column.header;
@@ -157,32 +198,33 @@ function writeHeader(sheet: ExcelJS.Worksheet, rowNumber: number) {
 export class SpreadsheetService {
   /**
    * The sample file a school fills in to bring its students in at once. The Students sheet has an instruction line, the coloured
-   * column titles with a note on each (green: the five basics every student needs), dropdowns (gender, class, state, blood
+   * column titles with a note on each (green: what every student of this school needs), dropdowns (gender, class, state, blood
    * group, category, religion, disability, yes / no) and text cells for numbers that must keep their digits (mobile numbers, PIN codes,
    * IDs, dates as DD-MM-YYYY). The Classes sheet lists this school's classes with this year's sections and the seats left.
    */
   static async template(tenantId: string): Promise<SheetFile> {
-    const [tenant, structure, capacity] = await Promise.all([
+    const [tenant, structure, capacity, needs] = await Promise.all([
       Tenant.findById(tenantId).select("name").lean(),
       StructureService.get(tenantId),
       CapacityService.summary(tenantId),
+      StudentSettingsService.needs(tenantId),
     ]);
+    const columns = templateColumns(needs);
     const workbook = new ExcelJS.Workbook();
     workbook.creator = "EduShiksha";
     workbook.created = new Date();
 
     // ---- Students: the sheet that is filled in ----------------------------------------------------------------------
     const sheet = workbook.addWorksheet("Students");
-    sheet.columns = STUDENT_SHEET_COLUMNS.map((c) => ({ key: c.key, width: c.width }));
-    const last = letterOf(STUDENT_SHEET_COLUMNS[STUDENT_SHEET_COLUMNS.length - 1].key);
-    sheet.mergeCells(`A1:${last}1`);
+    sheet.columns = columns.map((c, i) => ({ key: STUDENT_SHEET_COLUMNS[i]?.key ?? `own${i}`, width: c.width }));
+    sheet.mergeCells(`A1:${lettersOf(columns.length)}1`);
     const instruction = sheet.getCell("A1");
     instruction.value =
       "Green = required | Blue = at least one parent with name and mobile | Yellow = optional | Dates as DD-MM-YYYY | Class as in the Classes sheet | Section when the class has sections | One student per row, from row 3 | Do not change row 2";
     instruction.font = { bold: true, color: { argb: "FFFF0000" } };
     instruction.alignment = { vertical: "middle", wrapText: true };
     sheet.getRow(1).height = 32;
-    writeHeader(sheet, 2);
+    writeHeader(sheet, 2, columns);
     sheet.views = [{ state: "frozen", ySplit: 2 }];
 
     // Numbers that are really text (a mobile number, a PIN code, an ID, a day typed as 14-05-2016) are kept as typed.
@@ -264,19 +306,19 @@ export class SpreadsheetService {
     listSheet.getColumn(1).width = 40;
 
     // ---- How to fill ----------------------------------------------------------------------------------------------------
-    const needed = STUDENT_SHEET_COLUMNS.filter((c) => c.kind === "required").map((c) => c.header);
+    const needed = columns.filter((c) => c.kind === "required").map((c) => c.header);
     const help = workbook.addWorksheet("How to fill");
     help.getColumn(1).width = 120;
     [
       "How to fill the Students sheet",
       "",
       "1. One student per row, starting from row 3. Do not change or move row 2 (the column titles).",
-      `2. Green columns are the only ones every student needs: ${needed.join(", ")}.`,
+      `2. Green columns are needed for every student: ${needed.join(", ")}. They are what the software needs and what your school made mandatory (Students > Manage fields). The previous school is needed for Class 1 to 12 only.`,
       "3. Blue columns: at least one parent (Father, Mother or Guardian) with a name and a 10-digit mobile number. The first of them with a mobile number becomes the primary contact.",
       "4. A parent who already has a child in your school is found by the mobile number and linked to the new child: brothers and sisters share one parent record.",
       "5. Dates as DD-MM-YYYY, for example 14-05-2016. The student must be 2 to 25 years old on the admission date (empty Admission Date = today).",
       "6. Class exactly as in the Classes sheet. Class 11 and 12 are taught in streams: write the stream with the class, for example Class 11 Science (or add a Stream column). Section is optional: leave it empty and the students are shared between the sections of the class.",
-      "7. Everything else is optional here: the address, the previous school, the IDs... Fill what your old register has and leave the rest empty. Add student on the Students page asks for more, for a new admission.",
+      "7. Yellow columns can be left empty. A green box left empty is shown in red on the next screen, where you can fill it (one value for every row, if it is the same) before uploading.",
       "8. Admission No. is optional: fill it to keep the number your school already gave the student, or leave it empty for the next number (ADM-2026-0001).",
       `9. Up to ${MAX_IMPORT_ROWS} students per file. Upload it with Bulk upload on the Students page: you see every row checked before anything is saved.`,
       "10. You can also upload your school's own Excel or CSV file: its columns are recognised by their titles, and you can change any of them on the next screen.",

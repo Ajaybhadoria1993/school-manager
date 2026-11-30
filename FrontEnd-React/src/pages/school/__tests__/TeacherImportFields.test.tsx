@@ -5,6 +5,8 @@ import { Provider } from "react-redux";
 import { RouterProvider, createMemoryRouter } from "react-router";
 import store from "../../../redux/store";
 import { allApiSlices } from "../../../redux/api/apiRoot";
+import { sessionStarted, signedOut } from "../../../redux/slices/authSlice";
+import type { AuthUser } from "../../../types";
 import { ToastProvider } from "../../../components/ui/toast-context";
 import type { CustomFieldDef } from "../../../constants/studentFields";
 import type { ImportSheet } from "../../../types";
@@ -52,7 +54,8 @@ function fakeApi(initial: CustomFieldDef[], extra: Record<string, Handler> = {},
   });
 }
 
-function openPage() {
+function openPage(role: "school_admin" | "receptionist" = "school_admin") {
+  store.dispatch(sessionStarted({ user: { id: "u1", name: "Admin", role, permissions: ["teachers.view", "teachers.add"] } as unknown as AuthUser, tenant: null }));
   const router = createMemoryRouter([{ path: "/school/teachers/import", element: <TeacherImportPage /> }, { path: "/school/teachers", element: <p>list</p> }], { initialEntries: ["/school/teachers/import"] });
   render(
     <Provider store={store}>
@@ -80,6 +83,7 @@ const imports = (calls: Call[]) => calls.filter((c) => c.method === "POST" && c.
 
 afterEach(() => {
   cleanup();
+  store.dispatch(signedOut());
   for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
   vi.unstubAllGlobals();
 });
@@ -246,9 +250,21 @@ describe("Bulk upload of teachers: the school's own fields", () => {
     expect(heading("Hobby")).toHaveValue("Not uploaded");
   });
 
-  it("leads to Manage fields from the first step", async () => {
+  it("leads to Manage fields with one button at the top of the page", async () => {
     fakeApi([PAN]);
     openPage();
     expect(await screen.findByRole("link", { name: "Manage fields" })).toHaveAttribute("href", "/school/teachers/fields");
+  });
+
+  it("offers it to a person who may change the fields only, and asks before a table is left", async () => {
+    fakeApi([PAN]);
+    const user = openPage();
+    await openFile(user);
+    await user.click(screen.getByRole("link", { name: "Manage fields" }));
+    expect(await screen.findByRole("dialog", { name: "Leave without uploading?" })).toBeInTheDocument();
+    cleanup();
+    openPage("receptionist");
+    await screen.findByText("Drag and drop your teachers file here");
+    expect(screen.queryByRole("link", { name: "Manage fields" })).not.toBeInTheDocument();
   });
 });

@@ -371,9 +371,9 @@ describe("the columns the table adds, empty, when a file lacks what every studen
     expect(columnsToAdd(autoMap(headers), [], CLASSES)).toEqual(["gender", "dateOfBirth", "fatherName", "fatherMobile"]);
   });
 
-  it("the class and a parent's name; a last name is not asked for (a child may be known by one name)", () => {
+  it("the missing half of a split name, and the class", () => {
     const headers = ["First Name", "Gender", "DOB", "Mobile"];
-    expect(columnsToAdd(autoMap(headers), [], CLASSES)).toEqual(["className", "fatherName"]);
+    expect(columnsToAdd(autoMap(headers), [], CLASSES)).toEqual(["lastName", "className", "fatherName"]);
   });
 
   it("no address, no previous school and no section column: an old register seldom holds them, so the file is not asked for them", () => {
@@ -485,13 +485,17 @@ describe("one row of the file as an admission", () => {
     expect(fromCell.warnings).toEqual(["Class 1 has no sections: the section in the file (A) is not used."]);
   });
 
-  it("takes a whole name of one word, an initial, a comma and a Master before it", () => {
+  it("a whole name of one word asks for the last name in the name cell", () => {
+    const p = prepare({ ...AARAV, "Student Name": "Riya" });
+    expect(problemFor(p, "fullName")).toEqual([expect.objectContaining({ label: "Student name" })]);
+  });
+
+  it("takes an initial, a comma and a Master before a whole name", () => {
     const named = (name: string) => {
       const p = prepare({ ...AARAV, "Student Name": name });
       expect(problemFor(p, "fullName"), name).toEqual([]);
       return [p.input.student.firstName, p.input.student.lastName];
     };
-    expect(named("Riya")).toEqual(["Riya", ""]);
     expect(named("R Sharma")).toEqual(["R", "Sharma"]);
     expect(named("Priya K")).toEqual(["Priya", "K"]);
     expect(named("Sharma, Riya")).toEqual(["Riya", "Sharma"]);
@@ -821,9 +825,7 @@ describe("a file against the students the school already has", () => {
   });
 
   it("does not ask about a row with no name or no real birthday: it needs a fix first, and nobody can be matched on it", () => {
-    expect(matchInputOf([make(4, { "Student Name": "" }), make(5, { DOB: "31-02-2016" }), make(6, { DOB: "" })])).toEqual([]);
-    // One name is a whole name: that child can be matched.
-    expect(matchInputOf([make(7, { "Student Name": "Asha" })])).toEqual([expect.objectContaining({ row: 7, firstName: "Asha", lastName: "" })]);
+    expect(matchInputOf([make(4, { "Student Name": "" }), make(5, { DOB: "31-02-2016" }), make(6, { DOB: "" }), make(7, { "Student Name": "Asha" })])).toEqual([]);
   });
 
   it("says, for a student already in the school, who they are and where", () => {

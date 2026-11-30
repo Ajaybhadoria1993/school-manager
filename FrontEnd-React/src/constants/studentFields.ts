@@ -69,7 +69,7 @@ export const LENIENT_FIELD_RULES = Object.fromEntries(STUDENT_FORM_FIELDS.map((f
 export const fieldOf = (key: FormFieldKey) => STUDENT_FORM_FIELDS.find((f) => f.key === key)!;
 
 /** Always needed, whatever the school decides: the software itself depends on them. */
-export const ALWAYS_NEEDED = ["Student's first name", "Gender", "Date of birth", "Class (and section, when the class has sections)", "Primary parent's name and mobile number"];
+export const ALWAYS_NEEDED = ["Student's first and last name", "Gender", "Date of birth", "Class (and section, when the class has sections)", "Primary parent's name and mobile number"];
 
 /** Every column an export can have, with its heading until the school renames it; `locked` ones are in every export. */
 export const EXPORT_COLUMNS = [

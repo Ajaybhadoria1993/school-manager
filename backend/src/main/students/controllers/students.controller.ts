@@ -32,6 +32,7 @@ import type {
   UpdateStudentInput,
   UpdateStudentSettingsInput,
   ParentLoginSheetInput,
+  DocumentListInput,
   ParentLoginsInput,
 } from "../schemas/students.schemas";
 import { StudentSettingsService } from "../services/settings.service";
@@ -46,6 +47,7 @@ import type { ChangeUsernameInput, LoginAccountInput, ResetPasswordInput } from 
 import { GuardianService } from "../services/guardian.service";
 import { ParentLoginService } from "../services/parentLogin.service";
 import { ParentLoginBulkService } from "../services/parentLoginBulk.service";
+import { StudentFileService } from "../services/studentFile.service";
 import { ImportService } from "../services/import.service";
 import { ImportMatchService } from "../services/importMatch.service";
 import { GUARDIAN_NOT_FOUND, STUDENT_NOT_FOUND } from "../services/shared";
@@ -253,6 +255,31 @@ export const updateGuardian = asyncHandler(async (req: Request, res: Response) =
 });
 
 // A parent's login (the guardian's): make it, change its username, give it a new password.
+export const getDocumentList = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await StudentFileService.list(tenantOf(req)));
+});
+
+export const saveDocumentList = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await StudentFileService.saveList(tenantOf(req), req.user?.userId ?? null, body<DocumentListInput>(req)), "Saved");
+});
+
+/** How complete a student's record is: their documents and the details of their record. */
+export const getStudentProfile = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await StudentFileService.profile(tenantOf(req), idOf(req)));
+});
+
+export const saveStudentFile = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await StudentFileService.save(tenantOf(req), req.user?.userId ?? null, idOf(req), String(req.params.key), req.file?.buffer), "Uploaded");
+});
+
+export const getStudentFile = asyncHandler(async (req: Request, res: Response) => {
+  return sendFile(res, await StudentFileService.file(tenantOf(req), idOf(req), String(req.params.key)));
+});
+
+export const removeStudentFile = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await StudentFileService.remove(tenantOf(req), idOf(req), String(req.params.key)), "Removed");
+});
+
 export const makeParentLogins = asyncHandler(async (req: Request, res: Response) => {
   const result = await ParentLoginBulkService.make(tenantOf(req), body<ParentLoginsInput>(req));
   res.setHeader("Cache-Control", "no-store");

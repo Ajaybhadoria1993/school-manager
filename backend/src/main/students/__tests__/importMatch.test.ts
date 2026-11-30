@@ -183,6 +183,20 @@ describe("which rows of a file are students the school already has", () => {
     expect(found(res)[0]).toMatchObject({ kind: "same", student: { id: asha.id, inactive: true } });
   });
 
+  it("says which of the parents' numbers the school already has, its own only (a linked parent is not asked for details again)", async () => {
+    const s = await school();
+    await admit(s);
+    const ask = (token: string) =>
+      request(app)
+        .post(`${api}/import/match`)
+        .set(auth(token))
+        .send({ rows: [line(2, { firstName: "Kabir" })], parentMobiles: ["9876543210", "9111111111", "abc", "9876543210"] });
+    const res = await ask(s.token);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.data.knownParents).toEqual(["9876543210"]);
+    expect((await ask((await school("Moonlight School")).token)).body.data.knownParents).toEqual([]);
+  });
+
   it("sees only this school's students: another school's Asha Verma is nobody here", async () => {
     const mine = await school("Sunrise Public School");
     const theirs = await school("Moonlight Public School");

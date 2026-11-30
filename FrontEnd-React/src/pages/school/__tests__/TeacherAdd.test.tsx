@@ -6,9 +6,10 @@ import { RouterProvider, createMemoryRouter } from "react-router";
 import { ToastProvider } from "../../../components/ui/toast-context";
 import { allApiSlices } from "../../../redux/api/apiRoot";
 import store from "../../../redux/store";
+import { sessionStarted, signedOut } from "../../../redux/slices/authSlice";
 import { fakeApi, type Call, type Handler } from "../../../test/fakeApi";
 import { ENGLISH, MATHS, MEENA } from "../../../test/timetableFixtures";
-import type { Subject } from "../../../types";
+import type { AuthUser, Subject } from "../../../types";
 import { todayInIndia } from "../../../utils/students";
 import TeacherAddPage from "../TeacherAdd";
 
@@ -39,6 +40,7 @@ function openPage(extra: Record<string, Handler> = {}, path = "/school/teachers/
   const router = createMemoryRouter(
     [
       { path: "/school/teachers/new", element: <TeacherAddPage /> },
+      { path: "/school/teachers/fields", element: <p>Teacher fields</p> },
       { path: "/school/teachers", element: <p>The teachers</p> },
       { path: "/school/teachers/:id", element: <p>One teacher</p> },
       { path: "/teachers/new", element: <TeacherAddPage /> },
@@ -59,6 +61,7 @@ function openPage(extra: Record<string, Handler> = {}, path = "/school/teachers/
 
 afterEach(() => {
   cleanup();
+  store.dispatch(signedOut());
   for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
   vi.unstubAllGlobals();
 });
@@ -90,6 +93,38 @@ async function toLastStep(user: User) {
   await next(user);
   await screen.findByRole("button", { name: "Add teacher" });
 }
+
+describe("Add teacher: Manage fields", () => {
+  const signIn = (role: "school_admin" | "receptionist") => store.dispatch(sessionStarted({ user: { id: "u1", name: "Admin", role, permissions: ["teachers.view", "teachers.add"] } as unknown as AuthUser, tenant: null }));
+
+  it("is a button at the top; with nothing typed it goes straight there, saying where it came from", async () => {
+    signIn("school_admin");
+    const { user, router } = openPage();
+    const link = screen.getByRole("link", { name: "Manage fields" });
+    expect(link).toHaveAttribute("href", "/school/teachers/fields");
+    await user.click(link);
+    expect(await screen.findByText("Teacher fields")).toBeInTheDocument();
+    expect(router.state.location.state).toEqual({ from: "add" });
+  });
+
+  it("asks first when something is typed, and goes only when told to", async () => {
+    signIn("school_admin");
+    const { user, router } = openPage();
+    await user.type(screen.getByLabelText(/^Name/), "Meena");
+    await user.click(screen.getByRole("link", { name: "Manage fields" }));
+    const dialog = await screen.findByRole("dialog", { name: "Leave this form?" });
+    expect(router.state.location.pathname).toBe("/school/teachers/new");
+    await user.click(within(dialog).getByRole("button", { name: "Go to Manage fields" }));
+    expect(await screen.findByText("Teacher fields")).toBeInTheDocument();
+    expect(router.state.location.state).toEqual({ from: "add" });
+  });
+
+  it("is not offered to a person who may not change the fields", () => {
+    signIn("receptionist");
+    openPage();
+    expect(screen.queryByRole("link", { name: "Manage fields" })).not.toBeInTheDocument();
+  });
+});
 
 describe("Add teacher: a photo (optional)", () => {
   const photo = () => new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "me.png", { type: "image/png" });

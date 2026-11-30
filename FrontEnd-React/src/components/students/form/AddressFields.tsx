@@ -38,7 +38,7 @@ export function AddressFields({ form, index = 0 }: { form: StudentForm; index?: 
         )}
         {asks(r, "addressState") && (
           <Field id={fieldId("address.state")} label="State" optional={mayLeave(r, "addressState")} error={form.errorOf("address.state")}>
-            <ChoiceSelect form={form} path="address.state" options={STATES} placeholder="Choose the state" />
+            <ChoiceSelect form={form} path="address.state" options={STATES} placeholder="Choose the state" required={!mayLeave(r, "addressState")} />
           </Field>
         )}
         {asks(r, "addressPincode") && (

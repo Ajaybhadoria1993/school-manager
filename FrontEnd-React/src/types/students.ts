@@ -404,6 +404,31 @@ export interface ImportResult {
 export type ImportMatchKind = "same" | "maybe" | "number" | "aadhaar";
 
 /** One row of a file asked about before anything is uploaded: only what tells one child from another. */
+/** What the school's admission needs of a bulk upload row: its settings of Manage fields. */
+export interface ImportNeeds {
+  rules: import("../constants/studentFields").FieldRules;
+  custom: import("../constants/studentFields").CustomFieldDef[];
+}
+
+/** A stream of Class 11 or 12 the school does not have yet, to be added. */
+export interface StreamAsk {
+  key: string;
+  number: 11 | 12;
+  /** As a file writes it; "" when it is not named yet (Add student). */
+  asked: string;
+  /** How many students of the file are waiting for it. */
+  students?: number;
+}
+
+/** What was done about a stream asked for: the class its students go to. */
+export interface StreamAnswer {
+  key: string;
+  number: 11 | 12;
+  asked: string;
+  className: string;
+  classId: string;
+}
+
 export interface ImportMatchRow {
   row: number;
   firstName: string;
@@ -633,4 +658,29 @@ export interface ClassOverviewQuery {
   classId?: string;
   /** Part of a class name. */
   q?: string;
+}
+
+/** One kind of admission document of the school's list. */
+export interface DocumentKind {
+  key: string;
+  label: string;
+  /** The school asks for it. */
+  on: boolean;
+  /** The school's own: it can be taken off the list. */
+  custom: boolean;
+  applies: "all" | "classOne" | "reserved";
+}
+
+export interface StudentFileInfo {
+  name: string;
+  size: number;
+  contentType: string;
+  uploadedAt: string;
+}
+
+/** How complete a student's record is: the documents asked of them and the details of their record. */
+export interface StudentProfile {
+  photo: boolean;
+  documents: { key: string; label: string; file: StudentFileInfo | null }[];
+  details: { key: string; label: string; done: boolean }[];
 }

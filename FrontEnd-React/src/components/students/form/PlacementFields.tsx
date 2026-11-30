@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { Check, CircleCheck, FolderTree, Hash, Users, Wand2 } from "lucide-react";
+import { Check, CircleCheck, FolderTree, Hash, Plus, Users, Wand2 } from "lucide-react";
 import { MAX_ROLL_NUMBER } from "../../../constants/students";
 import { fieldId, type StudentForm } from "../../../hooks/useStudentForm";
 import { plural } from "../../../utils/academics";
@@ -9,6 +9,7 @@ import { cn } from "../../../utils/helpers";
 import type { AcademicStructure, ClassItem, SectionItem, SectionLoad, StudentCapacity } from "../../../types";
 import { Field } from "../../ui/Field";
 import { Input } from "../../ui/Input";
+import { AddStreamsDialog } from "../AddStreamsDialog";
 import { FormSection } from "./FormSection";
 
 type SeatState = "open" | "almost" | "full" | "unlimited";
@@ -113,6 +114,7 @@ export function PlacementFields({
   onFullClass,
   raisedTo = null,
   pickOnlySection = "withRoom",
+  canAddStream = false,
   index = 0,
 }: {
   form: StudentForm;
@@ -132,6 +134,8 @@ export function PlacementFields({
    * no such question, so a full one is left for the person to press).
    */
   pickOnlySection?: "always" | "withRoom";
+  /** The person may make classes: a stream of Class 11 or 12 the school lacks can be added right here. */
+  canAddStream?: boolean;
   index?: number;
 }) {
   const name = useId();
@@ -143,6 +147,8 @@ export function PlacementFields({
   // Class 11 and 12 are taught in streams, each its own class ("Class 11 Science"): they show as one chip each, and the stream is asked
   // before anything else. The class stays empty until a stream is picked, so a student is never put in "Class 11" as a whole.
   const [asked, setAsked] = useState<11 | 12 | null>(null);
+  // The class a new stream is being added to.
+  const [adding, setAdding] = useState<11 | 12 | null>(null);
   const seniorNumber = (klass ? seniorOf(klass) : null) ?? asked;
   const streamClasses = seniorNumber ? structure.classes.filter((c) => seniorOf(c) === seniorNumber && streamOf(c.name) !== null) : [];
   const streamMissing = seniorNumber !== null && !values.classId;
@@ -298,7 +304,7 @@ export function PlacementFields({
 
           {seniorNumber !== null && (
             <Field id={fieldId("stream")} label={`Stream of Class ${seniorNumber}`} error={streamMissing && form.errorOf("classId") ? "Choose the stream" : undefined}>
-              {streamClasses.length === 0 ? (
+              {streamClasses.length === 0 && !canAddStream ? (
                 <p className="rounded-xl border border-dashed border-border bg-background px-4 py-4 text-sm text-foreground-muted">
                   Class {seniorNumber} has no streams yet.{" "}
                   <Link to="/school-class" className="font-semibold text-primary-deep underline-offset-2 hover:underline">
@@ -307,8 +313,24 @@ export function PlacementFields({
                   first.
                 </p>
               ) : (
-                <div role="radiogroup" aria-label={`Stream of Class ${seniorNumber}`} className="flex flex-wrap gap-2">
-                  {streamClasses.map((c) => chip(c.id, c.name, c.id === values.classId, () => pickClass(c.id, true), { text: streamOf(c.name), group: "stream" }))}
+                <div className="flex flex-wrap items-center gap-2">
+                  {streamClasses.length === 0 ? (
+                    <p className="mr-1 text-sm text-foreground-muted">Class {seniorNumber} has no streams yet.</p>
+                  ) : (
+                    <div role="radiogroup" aria-label={`Stream of Class ${seniorNumber}`} className="flex flex-wrap gap-2">
+                      {streamClasses.map((c) => chip(c.id, c.name, c.id === values.classId, () => pickClass(c.id, true), { text: streamOf(c.name), group: "stream" }))}
+                    </div>
+                  )}
+                  {canAddStream && (
+                    <button
+                      type="button"
+                      onClick={() => setAdding(seniorNumber)}
+                      className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-lg border border-dashed border-primary/50 px-3.5 text-sm font-semibold text-primary-deep transition-colors hover:bg-primary-soft"
+                    >
+                      <Plus className="size-4" aria-hidden />
+                      Add stream
+                    </button>
+                  )}
                 </div>
               )}
             </Field>
@@ -433,6 +455,21 @@ export function PlacementFields({
             </Field>
           </div>
         </div>
+      )}
+      {adding !== null && (
+        <AddStreamsDialog
+          asks={[{ key: `${adding}:`, number: adding, asked: "" }]}
+          structure={structure}
+          onClose={() => setAdding(null)}
+          onDone={([added]) => {
+            setAdding(null);
+            if (!added?.classId) return;
+            // The new class is picked at once (its chip is lit when the classes are read again).
+            setAsked(added.number);
+            form.set("classId", added.classId);
+            form.set("sectionId", "");
+          }}
+        />
       )}
     </FormSection>
   );

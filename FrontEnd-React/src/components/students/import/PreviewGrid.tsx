@@ -1,11 +1,12 @@
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { CircleAlert, CircleCheck, Info, Plus, Trash2, UserCheck } from "lucide-react";
 import { STATES } from "../../../constants/schoolOptions";
 import { BLOOD_GROUPS, CATEGORIES, GENDERS } from "../../../constants/students";
 import { DISABILITIES, RELIGIONS, type CustomFieldDef } from "../../../constants/studentFields";
 import { cn } from "../../../utils/helpers";
-import { IMPORT_FIELDS, fieldDef, maskDayInput, streamNames, type CellInput, type ImportField, type RowProblem } from "../../../utils/studentImport";
+import { IMPORT_FIELDS, fieldDef, streamNames, type CellInput, type ImportField, type RowProblem } from "../../../utils/studentImport";
 import type { AcademicStructure } from "../../../types";
+import { GridBox } from "../../ui/GridBox";
 import { SearchSelect } from "../../ui/SearchSelect";
 
 const NOT_IMPORTED = "none";
@@ -71,16 +72,20 @@ function columnInfo(key: string | null, custom: readonly CustomFieldDef[]): { la
   return { label: def.label, list: input === "text" || input === "date" ? undefined : listId(input), placeholder: input === "date" ? "DD-MM-YYYY" : undefined, date: input === "date" };
 }
 
-/** Puts the dashes of a day in while it is typed, keeping the caret after the same digit. */
-function maskTypedDay(e: React.ChangeEvent<HTMLInputElement>) {
-  const el = e.target;
-  const masked = maskDayInput(el.value);
-  if (masked === el.value) return;
-  const digitsBefore = el.value.slice(0, el.selectionStart ?? el.value.length).replace(/\D/g, "").length;
-  el.value = masked;
-  let at = 0;
-  for (let seen = 0; at < masked.length && seen < digitsBefore; at++) if (/\d/.test(masked[at])) seen++;
-  el.setSelectionRange(at, at);
+/**
+ * A list box (class, section, gender, state...): the choice the typed word is, from the box's suggestions ("class 6" is "Class 6"), kept
+ * at once so its red goes. null while the word could still go on into another choice ("Class 1" on the way to "Class 10"): it waits.
+ * undefined for any other word (kept when the box is left, or at once when it takes the box's problem away).
+ */
+function choiceIn(list: string, typed: string, was: string, picked: boolean): string | null | undefined {
+  const word = typed.trim().toLowerCase();
+  if (!word || word === was.trim().toLowerCase()) return undefined;
+  const choices = [...(document.getElementById(list)?.querySelectorAll("option") ?? [])].map((o) => o.value);
+  const choice = choices.find((c) => c.toLowerCase() === word);
+  const longer = choices.some((c) => c !== choice && c.toLowerCase().startsWith(word));
+  // A choice taken from the browser's list arrives as one change; typing arrives a letter at a time.
+  if (choice) return longer && !picked ? null : choice;
+  return longer ? null : undefined;
 }
 
 /**
@@ -90,8 +95,9 @@ function maskTypedDay(e: React.ChangeEvent<HTMLInputElement>) {
  *    school's own when the detail is not in it. The "+" at the end adds a column (a detail the file lacks, or a field of the school's own);
  *  - every cell can be changed (Enter keeps the change and goes down, Escape puts it back); a list column suggests its values (gender,
  *    class, section, state...);
- *  - a box that needs a fix has a red border and says under it what is wrong; the row's Status lists the details to fix, each a button
- *    that takes the person to its box (or adds its column when the file has none). The bin removes a row from the upload.
+ *  - a box that needs a fix has a red border and says under it what is wrong; it goes back to normal the moment what is typed in it is
+ *    right (`wouldFix`), without leaving the box; the row's Status lists the details to fix, each a button that takes the person to its
+ *    box (or adds its column when the file has none). The bin removes a row from the upload.
  * The row number and the bin stay at the left while the table scrolls sideways; the headings stay on top while it scrolls down.
  */
 export function PreviewGrid({
@@ -107,6 +113,7 @@ export function PreviewGrid({
   onAddColumn,
   onNewField,
   newFieldProblem,
+  wouldFix,
 }: {
   headers: string[];
   rows: GridRow[];
@@ -114,8 +121,13 @@ export function PreviewGrid({
   byColumn: (string | null)[];
   custom: readonly CustomFieldDef[];
   structure: AcademicStructure;
-  /** `hadProblem`: the box needed a fix (the page then offers the same change for the other rows with the same value). */
-  onCell: (row: number, column: number, value: string, hadProblem: boolean) => void;
+  /**
+   * `hadProblem`: the box needed a fix (the page then offers the same change for the other rows with the same value). `live`: kept while
+   * it is being typed (the box was red and what is typed is right); it is handed over again when the box is left.
+   */
+  onCell: (row: number, column: number, value: string, hadProblem: boolean, live?: boolean) => void;
+  /** Whether `typed`, put in the box of this row and column, would take its problem away (asked only of a box that is red, at each letter). */
+  wouldFix?: (row: number, column: number, typed: string) => boolean;
   onRemove: (row: number) => void;
   onColumn: (column: number, key: string | null) => void;
   /** A detail to fix that has no column yet: the page adds it (and takes the person to the box). */
@@ -133,38 +145,6 @@ export function PreviewGrid({
   ];
 
   const wrap = useRef<HTMLDivElement>(null);
-  // The box (row:column) to give the focus back to once the table has drawn the change it just kept (a kept box is drawn again).
-  const refocus = useRef<string | null>(null);
-  useEffect(() => {
-    const at = refocus.current;
-    if (!at) return;
-    refocus.current = null;
-    const box = wrap.current?.querySelector<HTMLInputElement>(`[data-at="${at}"]`);
-    if (!box || box === document.activeElement) return;
-    box.focus({ preventScroll: true });
-    box.setSelectionRange(box.value.length, box.value.length);
-  });
-
-  /**
-   * A list box (class, section, gender, state...) is kept as soon as it holds one of its choices: picked from the list, or typed in
-   * full ("class 6" becomes "Class 6"), so its red message goes at once. While the words could still go on into another choice
-   * ("Class 1" on the way to "Class 10") it waits, and a word that is none of the choices is kept when the person leaves the box.
-   */
-  function keepChoice(e: React.ChangeEvent<HTMLInputElement>, list: string, row: number, column: number, was: string, hadProblem: boolean) {
-    const typed = e.target.value.trim().toLowerCase();
-    if (!typed || typed === was.trim().toLowerCase()) return;
-    const choices = [...(document.getElementById(list)?.querySelectorAll("option") ?? [])].map((o) => o.value);
-    const choice = choices.find((c) => c.toLowerCase() === typed);
-    if (!choice) return;
-    // A choice taken from the browser's list arrives as one change; typing arrives a letter at a time.
-    const native = e.nativeEvent as InputEvent;
-    const picked = !(native instanceof InputEvent) || native.inputType === "insertReplacementText";
-    if (!picked && choices.some((c) => c !== choice && c.toLowerCase().startsWith(typed))) return;
-    refocus.current = `${row}:${column}`;
-    // Leaving the box later must not keep it a second time.
-    e.target.dataset.kept = e.target.value;
-    onCell(row, column, choice, hadProblem);
-  }
 
   /**
    * Focuses a box and scrolls only the table (not the page) just enough to show it: below the headings, right of the row column.
@@ -183,18 +163,6 @@ export function PreviewGrid({
     else if (at.bottom > area.bottom) view.scrollTop += at.bottom - area.bottom;
     if (at.left < left) view.scrollLeft -= left - at.left;
     else if (at.right > area.right) view.scrollLeft += at.right - area.right;
-  }
-
-  /** Enter: keep the change and go to the same column of the next row. */
-  function keyDown(e: React.KeyboardEvent<HTMLInputElement>, original: string, index: number, column: number) {
-    if (e.key === "Escape") {
-      e.currentTarget.value = original;
-      e.currentTarget.blur();
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      e.currentTarget.blur();
-      focusBox(document.querySelector<HTMLInputElement>(`[data-cell="${index + 1}:${column}"]`));
-    }
   }
 
   /** A detail to fix: its box in this row gets the focus (scrolled into view), or its column is added. */
@@ -345,33 +313,23 @@ export function PreviewGrid({
                   const messages = key ? bad.get(key) : undefined;
                   return (
                     <td key={column} className={cn("border-b border-r border-border p-0 align-top", !key && "bg-surface-muted/60")}>
-                      {/* A box that needs a fix: a red border, and what is wrong under it. */}
-                      <div className={cn(messages && "m-0.5 rounded-md bg-danger-soft/50 ring-2 ring-inset ring-danger")}>
-                        <input
-                          // A new key when the value changes from outside (an added column, the same change for other rows), so the box shows it.
-                          key={`${r.row}:${column}:${value}`}
-                          defaultValue={value}
-                          data-cell={`${index}:${column}`}
-                          data-at={`${r.row}:${column}`}
-                          list={info?.list}
-                          placeholder={info?.placeholder}
-                          aria-label={`${title || `Column ${column + 1}`}, row ${r.row}`}
-                          aria-invalid={messages ? true : undefined}
-                          title={messages?.join("\n")}
-                          onChange={info?.date ? maskTypedDay : info?.list ? (e) => keepChoice(e, info.list!, r.row, column, value, !!messages) : undefined}
-                          onBlur={(e) => {
-                            if (e.target.dataset.kept === e.target.value) return;
-                            if (e.target.value !== value) onCell(r.row, column, e.target.value, !!messages);
-                          }}
-                          onKeyDown={(e) => keyDown(e, value, index, column)}
-                          className={cn(
-                            "h-10 w-full min-w-0 bg-transparent px-2.5 text-sm text-foreground outline-none transition-colors placeholder:text-foreground-muted/50 focus:bg-surface focus:ring-2 focus:ring-inset focus:ring-primary/40",
-                            !key && "text-foreground-muted",
-                            messages && "h-9 font-semibold text-danger"
-                          )}
-                        />
-                        {messages && <p className="px-2.5 pb-1.5 text-[11px] font-medium leading-snug text-danger">{messages.join(" · ")}</p>}
-                      </div>
+                      <GridBox
+                        index={index}
+                        column={column}
+                        at={`${r.row}:${column}`}
+                        label={`${title || `Column ${column + 1}`}, row ${r.row}`}
+                        value={value}
+                        list={info?.list}
+                        placeholder={info?.placeholder}
+                        date={info?.date}
+                        muted={!key}
+                        messages={messages}
+                        choiceOf={info?.list ? (typed, picked) => choiceIn(info.list!, typed, value, picked) : undefined}
+                        fixes={wouldFix ? (typed) => wouldFix(r.row, column, typed) : undefined}
+                        // A box kept while typing is said so; when it is left it is an ordinary change.
+                        onKeep={(next, live) => (live ? onCell(r.row, column, next, !!messages, true) : onCell(r.row, column, next, !!messages))}
+                        onEnter={() => focusBox(document.querySelector<HTMLInputElement>(`[data-cell="${index + 1}:${column}"]`))}
+                      />
                     </td>
                   );
                 })}

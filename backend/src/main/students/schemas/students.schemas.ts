@@ -45,6 +45,10 @@ import {
   MAX_IMPORT_ROWS,
   MAX_IMPORT_ROWS_PER_REQUEST,
   MAX_LOGIN_BATCH,
+  MAX_DOCUMENT_LABEL,
+  MAX_OWN_DOCUMENTS,
+  OWN_DOCUMENT_KEY,
+  STUDENT_DOCUMENTS,
   MAX_ROLL_NUMBER,
   MIN_AGE,
   MIN_GUARDIANS,
@@ -115,16 +119,16 @@ const personName = (what: string, max: number) =>
     });
 
 /**
- * A student's own name (2026-11-30, the owner's rule): an initial of one letter is fine ("R Sharma", "Priya K"), and a child known by one
- * name has no last name. So only the first name is needed, and neither has a shortest length.
+ * A student's own first or last name (2026-11-30, the owner's rule): both are needed, and neither has a shortest length: an initial of
+ * one letter is fine ("R Sharma", "Priya K").
  */
-const studentName = (what: string, max: number, needed: boolean) =>
+const studentName = (what: string, max: number) =>
   z
     .string({ required_error: `Enter the ${what}`, invalid_type_error: `Enter the ${what}` })
     .transform((value, ctx) => {
       const tidy = value.trim().replace(/\s+/g, " ");
       const problem =
-        needed && !tidy
+        !tidy
           ? `Enter the ${what}`
           : tidy.length > max
             ? `Keep the ${what} under ${max} characters`
@@ -304,9 +308,8 @@ const customAnswers = z
 
 /** The student's own details: the same rules when admitting and when changing them. */
 const profileShape = {
-  firstName: studentName("first name", 50, true),
-  // Left out is "no last name" when admitting; a change sends it only when it changes (.optional() below keeps a missing one).
-  lastName: z.preprocess((v) => v ?? "", studentName("last name", 50, false)),
+  firstName: studentName("first name", 50),
+  lastName: studentName("last name", 50),
   gender: z.enum(GENDERS, { message: "Choose the gender" }),
   dateOfBirth: calendarDay("date of birth", "The date of birth cannot be in the future"),
   admissionDate: calendarDay("admission date", "The admission date cannot be in the future"),
@@ -732,6 +735,8 @@ export const matchImportSchema = z.object({
     )
     .min(1, "Add at least one row")
     .max(MAX_IMPORT_ROWS, `Send up to ${MAX_IMPORT_ROWS} rows at a time`),
+  /** The parents' mobile numbers of the file: the answer says which of them are parents the school already has. */
+  parentMobiles: z.array(z.unknown()).max(MAX_IMPORT_ROWS * 3, "Too many mobile numbers").optional(),
 });
 
 /** Which students an export holds: the list's search, class and section (every student of this year when none is given). */
@@ -771,8 +776,8 @@ const SINGLE_KEYS = ["admissionDate", "category", "bloodGroup", ...RECORD_KEYS] 
 const missing = (v: unknown) => v === undefined || v === null || (typeof v === "string" && v.trim() === "");
 
 /**
- * What an admission lacks of what the school needs, box by box, in the words of the form. The bulk import says these as warnings (a
- * school's old sheets seldom hold everything); the admission form and POST /students refuse them (`admitSchemaFor`).
+ * What an admission lacks of what the school needs, box by box, in the words of the form. The admission form, POST /students
+ * (`admitSchemaFor`) and a bulk upload row all refuse these.
  */
 export function missingForSchool(input: AdmitStudentInput, rules: FieldRules): Issue[] {
   const issues: Issue[] = [];
@@ -860,8 +865,8 @@ function customProblem(field: CustomFieldDef, value: unknown): string | undefine
 
 /**
  * What is wrong with the answers to the school's own fields (`custom`, by key), in the form's words. An admission (`admit`) must answer
- * every needed one; a change (`change`) cannot clear a needed one (null), like the details of the list; a bulk upload row (`format`)
- * is only checked for what it gives (what it lacks is a warning). A yes / no is never needed.
+ * every needed one; a change (`change`) cannot clear a needed one (null), like the details of the list; `format` only checks what is
+ * given (a bulk upload row first, before its class says which fields it needs). A yes / no is never needed.
  */
 export function customIssues(answers: unknown, fields: CustomFieldDef[], kind: "admit" | "change" | "format"): Issue[] {
   const issues: Issue[] = [];
@@ -1152,3 +1157,37 @@ export const parentLoginSheetSchema = z.object({
     .max(5000),
 });
 export type ParentLoginSheetInput = z.infer<typeof parentLoginSheetSchema>;
+
+/** One document of one student: the id and the document's key. */
+export const documentKeyParamSchema = z.object({ id: objectId, key: z.string().regex(/^[A-Za-z0-9_]{2,40}$/, "Unknown document") });
+
+/** The school's list of documents: the usual ones switched on or off, and its own. */
+export const documentListSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        key: z.string().max(40),
+        label: z.string({ required_error: "Name the document" }).trim().min(2, "Name the document").max(MAX_DOCUMENT_LABEL, `Keep the name under ${MAX_DOCUMENT_LABEL} characters`).regex(/^[^<>]*$/, "The name cannot contain < or >"),
+        on: z.boolean(),
+      })
+    )
+    .max(STUDENT_DOCUMENTS.length + MAX_OWN_DOCUMENTS, `A school can add up to ${MAX_OWN_DOCUMENTS} documents of its own`)
+    .superRefine((items, ctx) => {
+      const usual = new Set<string>(STUDENT_DOCUMENTS.map((d) => d.key));
+      const keys = new Set<string>();
+      const labels = new Set<string>(STUDENT_DOCUMENTS.map((d) => d.label.toLowerCase()));
+      items.forEach((item, i) => {
+        const wrong = (path: string, message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [i, path], message });
+        if (keys.has(item.key)) wrong("key", "This document is listed twice");
+        keys.add(item.key);
+        if (usual.has(item.key)) return;
+        if (!OWN_DOCUMENT_KEY.test(item.key)) wrong("key", "Unknown document");
+        if (labels.has(item.label.toLowerCase())) wrong("label", `There is already a document called "${item.label}"`);
+        labels.add(item.label.toLowerCase());
+      });
+      if (items.filter((item) => !usual.has(item.key)).length > MAX_OWN_DOCUMENTS) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [], message: `A school can add up to ${MAX_OWN_DOCUMENTS} documents of its own` });
+      }
+    }),
+});
+export type DocumentListInput = z.infer<typeof documentListSchema>;

@@ -191,18 +191,16 @@ describe("admitting a student", () => {
     expect(empty.body.data.previousSchool).toBeNull();
   });
 
-  it("admits a child known by one name, and one with an initial; the name keeps no stray space", async () => {
+  it("takes an initial as a first or a last name; both are needed", async () => {
     const s = await ready();
-    const one = await post(s.token, "", admission(s.class5.id, s.a, { firstName: "Priya", lastName: undefined }));
-    expect(one.status, JSON.stringify(one.body)).toBe(201);
-    expect(one.body.data).toMatchObject({ firstName: "Priya", lastName: "", name: "Priya" });
     const initial = await post(
       s.token,
       "",
-      admission(s.class5.id, s.a, { firstName: "R", lastName: "", guardians: [{ name: "Anil Rao", relation: "Father", isPrimary: true, mobile: "9111111111" }] })
+      admission(s.class5.id, s.a, { firstName: "R", lastName: "K", guardians: [{ name: "Anil Rao", relation: "Father", isPrimary: true, mobile: "9111111111" }] })
     );
     expect(initial.status, JSON.stringify(initial.body)).toBe(201);
-    expect(initial.body.data.name).toBe("R");
+    expect(initial.body.data.name).toBe("R K");
+    expect(details(await post(s.token, "", admission(s.class5.id, s.a, { lastName: "" })))).toEqual([{ path: "lastName", message: "Enter the last name" }]);
     // A change that does not send the last name keeps it.
     const asha = await post(
       s.token,
@@ -221,6 +219,7 @@ describe("admitting a student", () => {
       [{ firstName: "x".repeat(51) }, "firstName", "Keep the first name under 50 characters"],
       [{ firstName: "<b>Asha" }, "firstName", "The first name cannot contain < or >"],
       [{ lastName: "x".repeat(51) }, "lastName", "Keep the last name under 50 characters"],
+      [{ lastName: undefined }, "lastName", "Enter the last name"],
       [{ gender: "Boy" }, "gender", "Choose the gender"],
       [{ dateOfBirth: "" }, "dateOfBirth", "Choose the date of birth"],
       [{ dateOfBirth: "2016-02-30" }, "dateOfBirth", "Choose a valid date of birth"],

@@ -6,7 +6,8 @@ import { RouterProvider, createMemoryRouter } from "react-router";
 import store from "../../../redux/store";
 import { allApiSlices } from "../../../redux/api/apiRoot";
 import { ToastProvider } from "../../../components/ui/toast-context";
-import type { ImportSheet } from "../../../types";
+import { DEFAULT_FIELD_RULES, type FieldRules } from "../../../constants/studentFields";
+import type { ImportSheet, StudentSettings } from "../../../types";
 import { defaultLayout } from "../../../utils/exportLayout";
 import { fakeApi as pretendApi, spreadsheet, type Handler } from "../../../test/fakeApi";
 import { CAPACITY, SETTINGS, STRUCTURE } from "../../../test/fixtures";
@@ -14,6 +15,9 @@ import StudentImportPage from "../StudentImport";
 
 /** Every row has the address and the school it comes from (the details every school needs), so only what a test is about is wrong. */
 const HOME = ["12 MG Road", "Bhopal", "MP", "462001", "Little Flower School"];
+const HOME_HEADERS = ["Address", "City", "State", "PIN", "Previous School"];
+/** A school that made nothing else mandatory (what it does when it has: StudentImportNeeds.test.tsx). */
+const CLASSIC: StudentSettings = { ...SETTINGS, fields: Object.fromEntries(Object.keys(DEFAULT_FIELD_RULES).map((key) => [key, "optional"])) as FieldRules };
 /** The school's own sheet: no Section column although Class 6 has sections (no problem: it is placed); "Class 9" (not a class of the school) twice. */
 const SHEET: ImportSheet = {
   fileName: "list.csv",
@@ -35,7 +39,7 @@ const fakeApi = (extra: Record<string, Handler> = {}) =>
   pretendApi({
     "GET /academics/structure": () => STRUCTURE,
     "GET /students/capacity": () => CAPACITY,
-    "GET /students/settings": () => SETTINGS,
+    "GET /students/settings": () => CLASSIC,
     "POST /students/import/read": () => SHEET,
     // Nobody in the file is a student the school already has, unless a test says so.
     "POST /students/import/match": () => ({ matches: [] }),
@@ -136,26 +140,26 @@ describe("Bulk upload: Preview & fix is just the table", () => {
     expect(uploadButton()).toHaveTextContent("Upload 2 students");
   });
 
-  it("a file without an address or a previous school is accepted as it is: no such columns are added and every row is ready (an old register seldom holds them)", async () => {
+  it("a file without the address or the previous school gets those columns, empty, and its rows wait for them (no school can switch them off)", async () => {
     fakeApi({
       "POST /students/import/read": () => ({
         fileName: "bare.csv",
         sheetName: "",
         headerRow: 1,
-        headers: ["Student Name", "Class", "Gender", "DOB", "Father Name", "Mobile No"],
+        headers: ["Student Name", "Class", "Gender", "DOB", "Father Name", "Parent Mobile"],
         rows: [
-          { row: 2, cells: ["Asha Verma", "Class 1", "F", "14-05-2016", "Ravi Verma", "9876543210"] },
-          { row: 3, cells: ["Bina Rao", "Class 1", "F", "02-02-2016", "Anil Rao", "9111111111"] },
+          { row: 2, cells: ["Asha Verma", "Class 1", "F", "14-05-2016", "Ravi Verma", "98765 43210"] },
+          { row: 3, cells: ["Bina Rao", "Class 1", "F", "02-02-2016", "Anil Rao", "91111 11111"] },
         ],
       }),
     });
     const user = openPage();
     await openFile(user);
-    for (const absent of ["Address", "City", "State", "PIN code", "Previous school"]) {
-      expect(screen.queryByRole("combobox", { name: new RegExp(`What the column "${absent}" is$`) }), absent).not.toBeInTheDocument();
+    for (const added of ["Address", "City", "State", "PIN code", "Previous school"]) {
+      expect(screen.getByRole("combobox", { name: new RegExp(`What the column "${added}" is$`) }), added).toBeInTheDocument();
     }
-    // Both rows are ready as they are.
-    expect(screen.getByRole("button", { name: /^Upload \d+ students?$/ })).toHaveTextContent("Upload 2 students");
+    expect(screen.getByRole("region", { name: "Fill what your school needs" })).toHaveTextContent("City · 2 rows empty");
+    expect(uploadButton()).toHaveTextContent("Upload 0 students");
   });
 
   it("fixes in place: a class changed once and the same change offered for the other row", async () => {
@@ -187,11 +191,11 @@ describe("Bulk upload: Preview & fix is just the table", () => {
         fileName: "no-sections.csv",
         sheetName: "",
         headerRow: 1,
-        headers: ["Student Name", "Class", "Gender", "DOB", "Father Name", "Mobile No"],
+        headers: ["Student Name", "Class", "Gender", "DOB", "Father Name", "Mobile No", ...HOME_HEADERS],
         rows: [
-          { row: 2, cells: ["Sara Khan", "6", "F", "03-03-2015", "Imran Khan", "9866677788"] },
-          { row: 3, cells: ["Tina Das", "Class 6", "F", "04-04-2015", "Amit Das", "9866677799"] },
-          { row: 4, cells: ["Uma Rao", "Class 1", "F", "05-05-2016", "Anil Rao", "9111111111"] },
+          { row: 2, cells: ["Sara Khan", "6", "F", "03-03-2015", "Imran Khan", "9866677788", ...HOME] },
+          { row: 3, cells: ["Tina Das", "Class 6", "F", "04-04-2015", "Amit Das", "9866677799", ...HOME] },
+          { row: 4, cells: ["Uma Rao", "Class 1", "F", "05-05-2016", "Anil Rao", "9111111111", ...HOME] },
         ],
       }),
     });
@@ -212,8 +216,8 @@ describe("Bulk upload: Preview & fix is just the table", () => {
         fileName: "odd.csv",
         sheetName: "",
         headerRow: 1,
-        headers: ["Student Name", "Class", "Section", "Gender", "DOB", "Father Name", "Mobile No"],
-        rows: [{ row: 2, cells: ["Sara Khan", "6", "C", "F", "03-03-2015", "Imran Khan", "9866677788"] }],
+        headers: ["Student Name", "Class", "Section", "Gender", "DOB", "Father Name", "Mobile No", ...HOME_HEADERS],
+        rows: [{ row: 2, cells: ["Sara Khan", "6", "C", "F", "03-03-2015", "Imran Khan", "9866677788", ...HOME] }],
       }),
       "POST /students/import": () => ({ dryRun: false, ok: 1, failed: 0, results: [{ row: 2, ok: true, errors: [], warnings: [], student: { id: "s1", name: "Sara Khan", admissionNumber: "ADM-2026-0001" } }] }),
     });
@@ -234,8 +238,8 @@ describe("Bulk upload: Preview & fix is just the table", () => {
         fileName: "one.csv",
         sheetName: "",
         headerRow: 1,
-        headers: ["Student Name", "Class", "Gender", "DOB", "Father Name", "Mobile No"],
-        rows: [{ row: 2, cells: ["Sara", "6", "F", "03-03-2015", "Imran Khan", "9866677788"] }],
+        headers: ["Student Name", "Class", "Gender", "DOB", "Father Name", "Mobile No", ...HOME_HEADERS],
+        rows: [{ row: 2, cells: ["Sara Khan", "6", "F", "03-03-2015", "Imran Khan", "9866677788", ...HOME] }],
       }),
       "POST /students/import": () => ({ dryRun: false, ok: 1, failed: 0, results: [{ row: 2, ok: true, errors: [], warnings: [], student: { id: "s1", name: "Sara", admissionNumber: "ADM-2026-0001" } }] }),
       "POST /students/guardians/logins": () => ({
@@ -272,7 +276,7 @@ describe("Bulk upload: Preview & fix is just the table", () => {
 
   it("makes a new field of the school's own from the + (saved once, at the end of the file) and sends its answers with the rows", async () => {
     const calls = fakeApi({
-      "PUT /students/settings": (body) => ({ ...SETTINGS, ...(body as object), exportIsDefault: false }),
+      "PUT /students/settings": (body) => ({ ...CLASSIC, ...(body as object), exportIsDefault: false }),
       "POST /students/import": () => ({
         dryRun: false,
         ok: 1,
@@ -320,7 +324,7 @@ describe("Bulk upload: Preview & fix is just the table", () => {
     };
     const calls = fakeApi({
       "POST /students/import/read": () => withRoute,
-      "PUT /students/settings": (body) => ({ ...SETTINGS, ...(body as object), exportIsDefault: false }),
+      "PUT /students/settings": (body) => ({ ...CLASSIC, ...(body as object), exportIsDefault: false }),
       "POST /students/import": () => ({
         dryRun: false,
         ok: 1,
@@ -364,7 +368,7 @@ describe("Bulk upload: Preview & fix is just the table", () => {
     const withAge: ImportSheet = { ...SHEET, headers: [...SHEET.headers, "Age"], rows: SHEET.rows.map((r, i) => ({ ...r, cells: [...r.cells, String(6 + i)] })) };
     const calls = fakeApi({
       "POST /students/import/read": () => withAge,
-      "PUT /students/settings": (body) => ({ ...SETTINGS, ...(body as object), exportIsDefault: false }),
+      "PUT /students/settings": (body) => ({ ...CLASSIC, ...(body as object), exportIsDefault: false }),
       "POST /students/import": () => ({
         dryRun: false,
         ok: 1,
@@ -422,7 +426,7 @@ describe("Bulk upload: Preview & fix is just the table", () => {
 
   it("a word typed in a heading becomes the new field's name, and Cancel in the dialog leaves the column as it was", async () => {
     const withRoute: ImportSheet = { ...SHEET, headers: [...SHEET.headers, "Locker No"], rows: SHEET.rows.map((r) => ({ ...r, cells: [...r.cells, "L-12"] })) };
-    const calls = fakeApi({ "POST /students/import/read": () => withRoute, "PUT /students/settings": () => SETTINGS });
+    const calls = fakeApi({ "POST /students/import/read": () => withRoute, "PUT /students/settings": () => CLASSIC });
     const user = openPage();
     await openFile(user);
     const route = screen.getByRole("combobox", { name: /What the column "Locker No" is$/ });
@@ -479,12 +483,12 @@ const SENIORS: ImportSheet = {
   fileName: "seniors.csv",
   sheetName: "",
   headerRow: 1,
-  headers: ["Student Name", "Class", "Gender", "DOB", "Father Name", "Mobile No"],
+  headers: ["Student Name", "Class", "Gender", "DOB", "Father Name", "Mobile No", ...HOME_HEADERS],
   rows: [
-    { row: 2, cells: ["Ria Sen", "11", "F", "03-03-2010", "Amit Sen", "9866600001"] },
-    { row: 3, cells: ["Tia Sen", "Class 11", "F", "04-04-2010", "Amit Sen", "9866600002"] },
-    { row: 4, cells: ["Uma Rao", "11 Commerce", "F", "05-05-2010", "Anil Rao", "9866600003"] },
-    { row: 5, cells: ["Veer Rao", "Class 6", "M", "06-06-2015", "Anil Rao", "9866600004"] },
+    { row: 2, cells: ["Ria Sen", "11", "F", "03-03-2010", "Amit Sen", "9866600001", ...HOME] },
+    { row: 3, cells: ["Tia Sen", "Class 11", "F", "04-04-2010", "Amit Sen", "9866600002", ...HOME] },
+    { row: 4, cells: ["Uma Rao", "11 Commerce", "F", "05-05-2010", "Anil Rao", "9866600003", ...HOME] },
+    { row: 5, cells: ["Veer Rao", "Class 6", "M", "06-06-2015", "Anil Rao", "9866600004", ...HOME] },
   ],
 };
 
@@ -850,11 +854,11 @@ const CLASS_FIVE_FILE: ImportSheet = {
   fileName: "class5.csv",
   sheetName: "",
   headerRow: 1,
-  headers: ["Student Name", "Gender", "DOB", "Father Name", "Mobile No"],
+  headers: ["Student Name", "Gender", "DOB", "Father Name", "Mobile No", ...HOME_HEADERS],
   rows: [
-    { row: 2, cells: ["Asha Verma", "F", "14-05-2016", "Ravi Verma", "9876543210"] },
-    { row: 3, cells: ["Bina Rao", "F", "02-02-2016", "Anil Rao", "9111111111"] },
-    { row: 4, cells: ["Chetan Das", "M", "03-03-2016", "Amit Das", "9222222222"] },
+    { row: 2, cells: ["Asha Verma", "F", "14-05-2016", "Ravi Verma", "9876543210", ...HOME] },
+    { row: 3, cells: ["Bina Rao", "F", "02-02-2016", "Anil Rao", "9111111111", ...HOME] },
+    { row: 4, cells: ["Chetan Das", "M", "03-03-2016", "Amit Das", "9222222222", ...HOME] },
   ],
 };
 const oneClassApi = (extra: Record<string, Handler> = {}) =>
@@ -933,11 +937,11 @@ describe("Bulk upload: a file made for one class or one section", () => {
     oneClassApi({
       "POST /students/import/read": () => ({
         ...CLASS_FIVE_FILE,
-        headers: ["Student Name", "Class", "Gender", "DOB", "Father Name", "Mobile No"],
+        headers: ["Student Name", "Class", "Gender", "DOB", "Father Name", "Mobile No", ...HOME_HEADERS],
         rows: [
-          { row: 2, cells: ["Asha Verma", "5", "F", "14-05-2016", "Ravi Verma", "9876543210"] },
-          { row: 3, cells: ["Bina Rao", "Class 6", "F", "02-02-2016", "Anil Rao", "9111111111"] },
-          { row: 4, cells: ["Chetan Das", "", "M", "03-03-2016", "Amit Das", "9222222222"] },
+          { row: 2, cells: ["Asha Verma", "5", "F", "14-05-2016", "Ravi Verma", "9876543210", ...HOME] },
+          { row: 3, cells: ["Bina Rao", "Class 6", "F", "02-02-2016", "Anil Rao", "9111111111", ...HOME] },
+          { row: 4, cells: ["Chetan Das", "", "M", "03-03-2016", "Amit Das", "9222222222", ...HOME] },
         ],
       }),
     });

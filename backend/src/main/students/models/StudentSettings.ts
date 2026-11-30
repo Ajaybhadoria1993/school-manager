@@ -46,6 +46,8 @@ export interface IStudentSettings {
   placements: Placement[] | null;
   /** The steps after Parents, in order (More details and the school's own); null = More details alone. */
   steps: StepDef[] | null;
+  /** The admission documents the school asks for (switched on or off, and its own); null = the usual ones, all on. */
+  documentList: { key: string; label: string; on: boolean }[] | null;
   updatedBy: Types.ObjectId | null;
   createdAt: Date;
   updatedAt: Date;
@@ -126,6 +128,10 @@ const studentSettingsSchema = new Schema<IStudentSettings>(
           { _id: false }
         ),
       ],
+      default: null,
+    },
+    documentList: {
+      type: [new Schema({ key: { type: String, required: true, maxlength: 40 }, label: { type: String, required: true, maxlength: 60 }, on: { type: Boolean, required: true } }, { _id: false })],
       default: null,
     },
     updatedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },

@@ -236,10 +236,10 @@ function nameProblem(value: string, what: string, max: number): string | undefin
   if (ANGLE.test(t)) return MESSAGES.brackets(what);
 }
 
-/** A student's own name, as the server holds it: an initial is fine, and only the first name is needed (a child may be known by one). */
-function studentNameProblem(value: string, what: string, max: number, needed: boolean): string | undefined {
+/** A student's own first or last name, as the server holds it: both are needed, and an initial is fine. */
+function studentNameProblem(value: string, what: string, max: number): string | undefined {
   const t = tidy(value);
-  if (!t) return needed ? MESSAGES.enter(what) : undefined;
+  if (!t) return MESSAGES.enter(what);
   if (t.length > max) return MESSAGES.tooLong(what, max);
   if (ANGLE.test(t)) return MESSAGES.brackets(what);
 }
@@ -336,8 +336,8 @@ export function checkStudentForm(
     if (message && !errors[path]) errors[path] = message;
   };
 
-  put("firstName", studentNameProblem(v.firstName, "first name", 50, true));
-  put("lastName", studentNameProblem(v.lastName, "last name", 50, false));
+  put("firstName", studentNameProblem(v.firstName, "first name", 50));
+  put("lastName", studentNameProblem(v.lastName, "last name", 50));
   if (!v.gender) put("gender", MESSAGES.gender);
   put("dateOfBirth", dayProblem(v.dateOfBirth, "date of birth", MESSAGES.bornInFuture, today));
   // An admission may leave it empty (the server takes today) unless the school needs it; a saved student keeps one.

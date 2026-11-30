@@ -11,7 +11,7 @@ import { Textarea } from "../../ui/Input";
 import { TargetPicker } from "./TargetPicker";
 
 const LEGEND = [
-  { colour: "bg-[#92D050]", label: "Green columns are needed for every student" },
+  { colour: "bg-[#92D050]", label: "Green: needed, your school's mandatory fields too" },
   { colour: "bg-[#9BC2E6]", label: "Blue: at least one parent with a mobile number" },
   { colour: "bg-[#FFD966]", label: "Yellow columns can be left empty" },
 ];
@@ -214,6 +214,7 @@ export function UploadStep({
           <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-foreground">
             <li>Use the sample file, or your school's own Excel or CSV sheet as it is: its columns (Name, Class, Father's Mobile...) are recognised by their titles. No file? Paste a copied table, or type the students in an empty table.</li>
             <li>The file opens as a table. Change any cell, choose what each column is, add a missing column or leave a row out; red cells show what to fix.</li>
+            <li>What your school made mandatory (Students, Manage fields) is needed here too. Fill it in the file, or on the next screen with one value for many rows.</li>
             <li>Every student goes into the class (and section) written in the file, in {year}. "V", "5th", "Class 5" and "5-A" are all understood.</li>
             <li>A file for one class? Choose that class (and a section) above: the file then needs no Class column, and a row of another class is shown in red.</li>
             <li>A parent whose mobile number is already in your school is linked to the child, never added twice. Brothers and sisters in one file share their parents.</li>

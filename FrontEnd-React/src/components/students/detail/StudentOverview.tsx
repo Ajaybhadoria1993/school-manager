@@ -32,10 +32,10 @@ import { Card } from "../../ui/Card";
 import { InfoTip } from "../../ui/Hint";
 import { StudentAvatar } from "../StudentAvatar";
 
-function Block({ icon: Icon, tone, title, tip, index, className, children }: { icon: LucideIcon; tone: Tone; title: string; tip?: ReactNode; index: number; className?: string; children: ReactNode }) {
+function Block({ icon: Icon, tone, title, tip, index, className, anchor, children }: { icon: LucideIcon; tone: Tone; title: string; tip?: ReactNode; index: number; className?: string; anchor?: string; children: ReactNode }) {
   const t = TONES[tone];
   return (
-    <Card className={cn("stagger-item relative overflow-hidden p-5", className)} style={{ "--i": index } as React.CSSProperties}>
+    <Card id={anchor} className={cn("stagger-item relative overflow-hidden p-5", className)} style={{ "--i": index } as React.CSSProperties}>
       <div aria-hidden className={cn("pointer-events-none absolute -right-12 -top-12 size-40 rounded-full bg-gradient-to-br to-transparent blur-2xl", t.glow)} />
       <h2 className="text-section-heading relative flex items-center gap-2.5">
         <span aria-hidden className={cn("flex size-9 items-center justify-center rounded-xl", t.gradient)}>
@@ -83,7 +83,7 @@ export function StudentOverview({ student, custom = [] }: { student: StudentDeta
   const current = student.enrolments.find((e) => e.current);
 
   return (
-    <div className="grid gap-5 lg:grid-cols-2">
+    <div className="grid gap-5 @2xl:grid-cols-2">
       <Block icon={FolderTree} tone="success" title="This year" index={0} tip="The class and section of the current academic year. Moving the student changes this year only; earlier years stay in the history below.">
         {place ? (
           <>
@@ -122,11 +122,12 @@ export function StudentOverview({ student, custom = [] }: { student: StudentDeta
         icon={UsersRound}
         tone="warning"
         title="Parents and guardians"
+        anchor="student-parents"
         index={2}
-        className="lg:col-span-2"
+        className="@2xl:col-span-2"
         tip="One parent is one record for all their children, and one login shows them all of their children."
       >
-        <ul className="grid gap-3 md:grid-cols-2">
+        <ul className="grid gap-3 @2xl:grid-cols-2">
           {student.guardians.map((g) => (
             <li key={g.id} aria-label={g.name} className={cn("rounded-2xl border p-4", g.isPrimary ? "border-primary/30 bg-primary-soft/30" : "border-border bg-background/60")}>
               <div className="flex items-center gap-3">

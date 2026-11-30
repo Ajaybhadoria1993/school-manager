@@ -6,16 +6,16 @@ import { Button } from "../../ui/Button";
 import { Input } from "../../ui/Input";
 import { Select } from "../../ui/Select";
 
-/** The one value for every row of an added column, in the box its detail needs (a list, a day, or text). */
-function ValueBox({ choice, value, onChange }: { choice: ColumnChoice; value: string; onChange: (value: string) => void }) {
-  if (choice.list) return <Select aria-label={`${choice.label} for every row`} placeholder="Same for every row (optional)" value={value} options={choice.list} onChange={onChange} />;
+/** One value for many rows (an added column, an empty mandatory detail), in the box its detail needs (a list, a day, or text). */
+export function ValueBox({ choice, value, onChange, placeholder = "Same for every row (optional)" }: { choice: ColumnChoice; value: string; onChange: (value: string) => void; placeholder?: string }) {
+  if (choice.list) return <Select aria-label={`${choice.label} for every row`} placeholder={placeholder} value={value} options={choice.list} onChange={onChange} />;
   return (
     <Input
       aria-label={`${choice.label} for every row`}
       type={choice.date ? "date" : "text"}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      placeholder={choice.date ? undefined : "Same for every row (optional)"}
+      placeholder={choice.date ? undefined : placeholder}
     />
   );
 }

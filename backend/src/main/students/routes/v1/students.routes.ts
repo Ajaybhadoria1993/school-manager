@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { documentFile } from "../../../../middleware/uploadDocument";
 import { requireAuth, requireRole } from "../../../../middleware/auth";
 import { requirePermission, requireSchoolPermission } from "../../../../middleware/permission";
 import { importFile } from "../../../../middleware/uploadSheet";
@@ -12,6 +13,12 @@ import {
   changeGuardianUsername,
   createGuardianLogin,
   makeParentLogins,
+  getDocumentList,
+  saveDocumentList,
+  getStudentProfile,
+  saveStudentFile,
+  getStudentFile,
+  removeStudentFile,
   parentLoginSheet,
   resetGuardianPassword,
   cancelPromotion,
@@ -60,6 +67,8 @@ import {
   lookupGuardianSchema,
   moveStudentSchema,
   parentLoginSheetSchema,
+  documentKeyParamSchema,
+  documentListSchema,
   parentLoginsSchema,
   promotionQuerySchema,
   reactivateStudentsSchema,
@@ -101,6 +110,9 @@ router.get("/export/preview", exporters, validate(exportStudentsQuerySchema, "qu
 // How this school keeps its students' records: what the admission form needs, and the export's columns and headings.
 router.get("/settings", readers, getSettings);
 router.put("/settings", settingsMakers, validate(updateStudentSettingsSchema), updateSettings);
+// The admission documents the school asks for (switched on or off, and its own).
+router.get("/document-list", readers, getDocumentList);
+router.put("/document-list", settingsMakers, validate(documentListSchema), saveDocumentList);
 // Active and inactive students: a student who leaves is made inactive (never deleted) and is active again with one click.
 router.post("/deactivate", leavers, validate(deactivateStudentsSchema), deactivateStudents);
 router.get("/inactive", leavers, validate(listInactiveQuerySchema, "query"), listInactive);
@@ -135,6 +147,11 @@ router.get("/:id", readers, validate(idParamSchema, "params"), getStudent);
 router.patch("/:id", editors, validate(idParamSchema, "params"), studentExists, validateForSchool(updateSchemaFor, "student"), updateStudent);
 // The fees of a student who is leaving: the months they can be charged and the sum (asked before they are made inactive or transferred).
 router.get("/:id/leaving", leavers, validate(idParamSchema, "params"), studentExists, validate(leavingQuerySchema, "query"), getLeaving);
+// A student's documents and how complete their record is. One file a document; PDF or picture, up to 2 MB.
+router.get("/:id/profile", readers, validate(idParamSchema, "params"), getStudentProfile);
+router.put("/:id/files/:key", editors, validate(documentKeyParamSchema, "params"), studentExists, documentFile, saveStudentFile);
+router.get("/:id/files/:key", readers, validate(documentKeyParamSchema, "params"), getStudentFile);
+router.delete("/:id/files/:key", editors, validate(documentKeyParamSchema, "params"), studentExists, removeStudentFile);
 // Leaving for another school: inactive, with the transfer certificate kept (nothing is deleted).
 router.post("/:id/transfer-out", leavers, validate(idParamSchema, "params"), studentExists, validate(transferOutSchema), transferOutStudent);
 router.patch("/:id/enrolment", editors, validate(idParamSchema, "params"), studentExists, validate(moveStudentSchema), moveStudent);

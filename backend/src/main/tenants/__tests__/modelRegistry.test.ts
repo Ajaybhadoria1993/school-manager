@@ -51,6 +51,7 @@ const YEAR_FREE_MODELS: Record<string, string> = {
   VehiclePosition: "where a vehicle was last seen is a moment, one row per vehicle that is replaced by the next ping; it belongs to no session",
   TransportRoute: "a route with its stops is the school's own list and lasts across sessions",
   DocumentSettings: "how the school grades and what it passes is the school's own rule, the same every session",
+  StudentFile: "a child's admission papers (birth certificate, TC...) are the child's, the same every session until the school changes them",
   StudentPhoto: "a child's photo is the child's, not a session's: it is the same on every card until the school changes it",
   RouteRider: "a child keeps their bus and stop from one session to the next until the school changes it, like the route itself; a fee a session bills for it would carry the year",
   FeeLayout: "the names, order and kinds of the sections a school writes its fees in are its own way of working; the fees in them are a session's FeeStructure",
