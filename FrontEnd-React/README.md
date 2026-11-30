@@ -145,11 +145,12 @@ Nothing you can see. Under the hood:
 
 # Manage school: Classes & Sections
 
-The **Classes** page (`/school-class`) is the single sidebar entry for the school's classes. It shows class cards and student counts; its
-**Manage classes** button opens **Classes & Sections** (`/school/classes`) for setup and editing. Both addresses highlight the same
-Classes entry. The setup screen is where the principal or school admin
-builds the layout of the school *before* any student or teacher exists: which classes the school runs, and which
-sections each class has. Students, attendance, timetable and fees will all point at these sections later.
+The **Classes** page (`/school-class`) is the single sidebar entry for the school's classes. It shows class cards and student counts, and it
+is where the principal or school admin builds the layout of the school: each department has **Manage <department>** (its own screen,
+`/school/classes/departments/:departmentId`, where classes are added too), the header has **Create department**, the inactive ones wait at the bottom, and a
+school with no classes sees the quick setup there. (Since 2026-11-29 there is no separate Classes & Sections page: its old address
+`/school/classes` goes to `/school-class`, and its Guide card, seats tile and "Use quick setup" link are gone.) Students, attendance,
+timetable and fees all point at these sections.
 
 Who can use it: **school admin** and **principal** (they can read and change). Teachers and accountants can read the
 data through the API (they will need it for attendance and marks) but have no page for it yet. The platform owner
@@ -165,16 +166,18 @@ Department   a heading that groups classes          Primary          (optional)
 
 - A **department** is only a label. **A department and a class are never deleted** (a class holds students and their history): the school makes
   them **inactive**, and active again. An inactive one leaves every picker and list (admission, timetable, promotion, fees, the dashboard) and
-  waits in the **Inactive** list at the bottom of the Classes & Sections page, with who made it inactive and when, and a Make active button.
+  waits in the **Inactive** list at the bottom of the Classes page, with who made it inactive and when, and a Make active button.
   Their names stay taken ("Class 5" cannot be made again while an inactive Class 5 exists; the message says to make it active instead).
 - A **class** has a name, a place in the teaching order and its **seats**: how many students the whole class can take, **with or without
   sections**. The seats are decided when the class is made (the *Add class* dialog and the department screen's *Add class* box ask for
   them; the server refuses a new class without them, `400` with `details: [{ path: "capacity" }]`) and can be changed later from the class's
-  screen. Its sections **share** the class's seats: all of them together cannot hold more (`SECTION_SEATS_OVER_CLASS` when a section
-  would take them past it, `CLASS_SEATS_BELOW_SECTIONS` when the class is given fewer seats than its sections already hold). A class made
+  screen. **A class with sections has as many seats as they do together** (2026-11-30): its screen has no seats box, and the server sets
+  its number after a section is added, changed, deleted or the class is divided (`seatsFollowSections`; when a section has no seats of its own
+  the class only grows). A new section is never refused for want of seats, only past 2000 in all (`CLASS_SEATS_TOO_MANY`); the API still refuses
+  to lower a class below its sections (`CLASS_SEATS_BELOW_SECTIONS`). A class made
   in bulk (quick setup, the classes made when a school is approved) or before seats existed has **no seats yet**: it says *Seats not
   set* and is held to nothing until the school enters them. Class names are unique in a school ("class 5" and "Class  5" are the same name).
-- A **section** has a name (A, B, or a stream like *Science* for Class 11 and 12), **seats** (the most students it should hold, out of the class's)
+- A **section** has a name (A, B, or a stream like *Science*; its first letter is always a capital), **seats** (the most students it should hold)
   and a **room**. Seats and room are **required by default**; the school can make them optional with the switch above the sections (see
   *Seats and room required* below). Section names are unique inside a class.
 - A class is **not tied to a school year**: Class 5 exists every year. Its **sections are**: they belong to the school's
@@ -187,20 +190,17 @@ Department   a heading that groups classes          Primary          (optional)
 | :-- | :-- | :-- |
 | Create every class at once | Empty page: pick the first and last class and the number of sections, press **Create N classes** | A preview shows exactly what will be made. Classes you already have are left alone, so it is safe to run again. The range is filled in from what the school told us when it registered. |
 | Add one class | **Add class** (header) | Everything is picked with one click on chips: the usual classes of a school in India (Pre-Nursery, Nursery, LKG, UKG, Class 1 to 12; the ones the school already has are left out) or **Other...**, which opens a box for a name of your own; then the department (it follows the class you pick, until you pick one yourself) and how many sections to start with (None, or 1 to 10), with what they will be called written right under it ("Class 5 will have 3 sections: A, B, C."). When the school already has every usual class, the box for a name of your own is open at once. See *Adding a class* below. |
-| Group classes in a department | **Add department** on the "Other classes" heading (or **Create department** in the header) | One dialog: pick the department with one click on a chip (Pre-Primary, Primary, Middle, Secondary, Senior Secondary, Kindergarten, the NEP stages...; the ones the school already has say *In school*) or choose **Other...** and type a name of your own, then tick the classes that go in it. Picking a usual name ticks its usual classes (Primary: Class 1 to 5, Pre-Primary: Nursery to UKG); a name of your own ticks every loose class, and the ticks can be changed. A department the school already has is reused, so the same dialog also moves classes into it. See *Adding a department* below. |
+| Group classes in a department | **Create department** in the header | One dialog: pick the department with one click on a chip (Pre-Primary, Primary, Middle, Secondary, Senior Secondary, Kindergarten, the NEP stages...; the ones the school already has say *In school*) or choose **Other...** and type a name of your own, then tick the classes that go in it. Picking a usual name ticks its usual classes (Primary: Class 1 to 5, Pre-Primary: Nursery to UKG); a name of your own ticks every loose class, and the ticks can be changed. A department the school already has is reused, so the same dialog also moves classes into it. See *Adding a department* below. |
 | Rename a department | **Manage** on its heading, then the small **pencil** beside its name | A small window: pick a usual name from the dropdown (the ones no department uses yet) or choose **Other...** and type your own. Picking renames it at once; a name another department already has is refused with a message and the box stays open. It is only a heading, so nothing else changes. |
 | Make a department inactive | **Manage** on its heading, then the small **pencil** beside its name, then **Make inactive** in the window | Asks first. Only when none of its classes is active (the window says how many are, and the button is off): the order is the student, the class, the department. Nothing is deleted; it comes back from the Inactive list. |
-| Change a department's classes, or any class or section in it | **Manage** on the department's heading | Opens the department's own screen: everything below is done there, see *One department's own screen*. The list only shows: its department headings have no pencil and no bin, only **Manage**. |
-| Put the classes that are in no department somewhere | **Manage** on the "Other classes" heading (a department dropdown on each class), or **Add department** there to give several classes a department at once | |
+| Change a department's classes, or any class or section in it | **Manage <department>** on the department's heading | Opens the department's own screen: everything below is done there, see *One department's own screen*. |
+| Put the classes that are in no department somewhere | **Manage other classes** on that heading (a department dropdown on each class), or **Create department** and tick several at once | |
 
-**First-time help** is built in: a *How this page works* card (close it with the X, bring it back with **Guide**; it is
-remembered on this device), a **?** next to things that need a word of explanation, and a tooltip on every button and
-icon. Every form also has its hint written under the field, because a hover tip does not exist on a phone.
+A school with no departments at all has **Add class** in the header. Every form has its hint written under the field.
 
 ## One department's own screen (the workspace)
 
-On the list, the class cards only **show** (no buttons at all), and each department's heading has one button, **Manage**; on a phone it
-drops to a second line under the name. Renaming or deleting a department is done inside Manage (the small pencil beside its name). Manage
+On the Classes page a class card opens that class; each department's heading has **Manage <department>** and **View students** (they wrap on a phone). Renaming or deleting a department is done inside Manage (the small pencil beside its name). Manage
 opens `/school/classes/departments/:departmentId`, the one place where the classes in a department and their sections are changed. The
 "Other classes" heading has Manage too: its address ends in `none` instead of an id and it lists the classes that are in no
 department. The page is a **list with a detail**, like a patient list with the patient's tests: pick a class on the left and it
@@ -211,7 +211,7 @@ changed) that saves the class name and every changed section together, and a chi
 +--------------------------------------------------------------------------------------------------------------+
 | Primary (pencil)                                                                [ < Pre-Primary ] [ Middle > ] |
 | 5 classes . 3 sections . 300 seats        (a plain header, as on Students)                                   |
-| ( <- ) Classes & Sections > Primary                                                                          |
+| ( <- ) Classes > Primary                                                                                     |
 +--------------------------------------------------------------------------------------------------------------+
 | [ search class name ............................................. ]  [ Sort: Order v ]  [ ^ Lowest first ]  |
 +--------------------------------------------------------------------------------------------------------------+
@@ -235,7 +235,7 @@ per page, the arrows) appear only when there is more than one page, or when a pa
 
 - **The header** (`components/classes/department/DepartmentHeader.tsx`) is plain, like the Students page and the list page (no
   banner): the department's name with the small pencil, one line that counts what is in it (classes, sections, and seats once any
-  class has them: the classes' own seats added up), the round Back arrow with the trail *Classes & Sections > Primary* under it, and the
+  class has them: the classes' own seats added up), the round Back arrow with the trail *Classes > Primary* under it, and the
   departments before and after it at the right. "Other classes" has no pencil. The line is counted from the same `getStructure` data,
   so it follows every change at once.
 - **Going back** (`components/ui/PageBackNav.tsx`) is one pattern in the whole app, as on a new-patient page: under the page title, a
@@ -283,7 +283,13 @@ per page, the arrows) appear only when there is more than one page, or when a pa
 - **Make inactive** is in the header, beside Save (a class has no Delete): it asks first and says nothing is deleted. The server refuses it while
   students are still in the class (the window shows its sentence: "Class 1 has 12 students. Move them to another class, or make them inactive,
   first."). An inactive class opened by a link is shown read-only (`department/InactiveClassView.tsx`): who made it inactive and when, its
-  sections as they were, and Make active. A section still has its bin (a section with no students can be deleted).
+  sections as they were, and Make active. A section still has its bin (`RemoveSectionDialog`): a section with students is never just deleted. The window says how many it has and
+  moves them to another section of the class (the only other one is chosen already) in the same request, then deletes it:
+  `DELETE /academics/sections/:id?moveTo=<sectionId>` (`students/services/sectionMove.ts`: free roll numbers are kept, taken ones numbered
+  after the highest, the target's seats grow to hold everyone, each move is in the student's history; 200 at most in a section).
+  **Fewer seats than students** (Save): with another section, `MoveStudentsDialog` lists the section's students
+  (`GET /academics/sections/:id/students`), the last roll numbers ticked, and saves with `PATCH /academics/sections/:id`
+  `{ capacity, move: { to, studentIds } }` in one request; with only one section (or none) the refusal is only shown.
 - **A class's department is not asked for here.** You came in through a department, so the class is already in it and nothing about
   departments is shown on the right. Only a class that is in no department (the **Other classes** screen) shows a row of the school's
   departments as chips, each in its colour, under the name: one click puts the class in it (the chip shows as picked straight away) and a
@@ -513,8 +519,8 @@ Good to know:
   sections still asks. **The seats a person added show at once**: the picked section's card and note say "30 of 31 seats", not "Full" (the seats are
   written when the student is admitted). **A full section's window has a second answer for someone who may manage classes: Add a section**
   (name = the next letter, seats = the full section's, room only when the school requires it): `POST /classes/:id/sections` with
-  `raiseClassSeats: true`, which makes the class's seats grow when the new section would not fit in what its sections share (refused above 2000, put
-  back if the section cannot be made; without the flag the old `SECTION_SEATS_OVER_CLASS` stays). The new section is picked for the student and the form
+  the class's seats grow when the new section does not fit beside the others (refused above 2000, put back if the section cannot be made;
+  `raiseClassSeats` is still accepted and no longer needed). The new section is picked for the student and the form
   goes on; the seat counts are read again (`createSection` invalidates `Capacity`). A class with no sections still offers **Make sections** (divide).
 - Quick setup uses these departments: Pre-Primary (Pre-Nursery to UKG), Primary (1-5), Middle (6-8), Secondary (9-10),
   Senior Secondary (11-12). The names must match `backend/src/main/academics/constants.ts`.

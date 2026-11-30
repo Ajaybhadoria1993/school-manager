@@ -266,7 +266,7 @@ export function ClassTimetables({ onGoTimings }: { onGoTimings: () => void }) {
   }
   if (overview.summary.units === 0) {
     return frame(
-      <StudentsNotice icon={FolderTree} tone="primary" title="No classes yet" actions={<Link to="/school/classes" className={plainLink}>Add your classes</Link>}>
+      <StudentsNotice icon={FolderTree} tone="primary" title="No classes yet" actions={<Link to="/school-class" className={plainLink}>Add your classes</Link>}>
         <p>A timetable is made for each class (or section). Add your classes first.</p>
       </StudentsNotice>
     );

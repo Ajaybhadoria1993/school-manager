@@ -181,7 +181,7 @@ describe("Class timetables: when there is nothing to show yet", () => {
   it("asks the school to add its classes first", async () => {
     openPage(withState({ units: [], summary: noUnits }));
     expect(await screen.findByText("No classes yet", { selector: "h2" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Add your classes" })).toHaveAttribute("href", "/school/classes");
+    expect(screen.getByRole("link", { name: "Add your classes" })).toHaveAttribute("href", "/school-class");
   });
 
   it("asks for the school timings first, and goes there", async () => {

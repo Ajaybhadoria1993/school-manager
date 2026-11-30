@@ -446,7 +446,7 @@ export function pathForMenu(location: { pathname: string; state: unknown; search
 export const pageTitleOf = (item: NavItem | undefined): string => item?.title ?? item?.label ?? "Dashboard";
 
 export function activeNavItem(pathname: string, items: readonly NavItem[] = NAV_ITEMS): NavItem | undefined {
-  // Class setup is reached from the Classes overview's Manage classes button, so both addresses light the same sidebar entry.
+  // A department's own screen is reached from the Classes page (Manage), so both addresses light the same sidebar entry.
   if (pathname === "/school/classes" || pathname.startsWith("/school/classes/")) {
     return items.find((item) => item.href === "/school-class");
   }

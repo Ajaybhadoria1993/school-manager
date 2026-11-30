@@ -1,68 +1,140 @@
-import { ArrowLeft, GraduationCap, Pencil, School, Send, type LucideIcon } from "lucide-react";
+import { ArrowLeft, CalendarDays, GraduationCap, MapPin, Pencil, School, Send, UserRound, type LucideIcon } from "lucide-react";
 import { API_URL } from "../../redux/api/baseQueryWithReauth";
 import { Button } from "../ui/Button";
 import { boardLabel, designationLabel, formatAffiliations, formatBoards, formatPhone } from "../../constants/schoolOptions";
 import { ONBOARDING_STAGES, stageOfServerStep } from "../../constants/onboardingStages";
 import { formatDayRange } from "../../utils/academicYear";
 import { plural } from "../../utils/academics";
-import { planFacts } from "../../utils/mediumPlans";
-import type { SchoolSteps } from "../../types";
+import { defaultBranchName } from "../../utils/branches";
+import { planFacts, type PlanFacts } from "../../utils/mediumPlans";
+import { cn } from "../../utils/helpers";
+import type { BoardEntry, SchoolSteps } from "../../types";
 
-/** One line of the review: what it is (small capitals) and what was answered, or "Not provided" in grey. */
-function Row({ label, value }: { label: string; value?: string | number | null }) {
-  const empty = value === undefined || value === null || value === "";
+type Answer = string | number | null | undefined;
+const isEmpty = (value: Answer) => value === undefined || value === null || value === "";
+
+/** What was answered, or "Not provided" in grey. */
+function Value({ value }: { value: Answer }) {
+  const empty = isEmpty(value);
+  return <dd className={cn("text-sm [overflow-wrap:anywhere]", empty ? "text-foreground-muted/60" : "font-semibold text-foreground")}>{empty ? "Not provided" : value}</dd>;
+}
+
+const LABEL = "text-[11px] font-semibold uppercase tracking-wider text-foreground-muted";
+
+/** The answers of a part that has the whole width: each with its name above it, in columns that line up. */
+function Facts({ children }: { children: React.ReactNode }) {
+  return <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">{children}</dl>;
+}
+
+function Fact({ label, value, wide }: { label: string; value: Answer; wide?: boolean }) {
   return (
-    <div className="grid gap-x-4 gap-y-0.5 py-2.5 text-sm sm:grid-cols-[8.5rem_minmax(0,1fr)]">
-      <dt className="text-[11px] font-semibold uppercase tracking-wider text-foreground-muted sm:pt-0.5">{label}</dt>
-      <dd className={empty ? "text-foreground-muted/60" : "font-medium text-foreground [overflow-wrap:anywhere]"}>{empty ? "Not provided" : value}</dd>
+    <div className={cn("min-w-0 space-y-1", wide && "sm:col-span-2")}>
+      <dt className={LABEL}>{label}</dt>
+      <Value value={value} />
     </div>
   );
 }
 
-/** A part of a card (the school, its address, the year, one medium, you): its name, a button that opens the screen where it was filled in, and its lines. */
-function Part({ title, screen, onEdit, children }: { title: string; screen: number; onEdit: (stage: number) => void; children: React.ReactNode }) {
+/** The answers of a narrow box: one under the other, every name in the same column and every answer in the next. */
+function Lines({ children }: { children: React.ReactNode }) {
+  return <dl className="divide-y divide-border/70">{children}</dl>;
+}
+
+function Line({ label, value, children }: { label: string; value?: Answer; children?: React.ReactNode }) {
   return (
-    <section className="py-4 first:pt-0 last:pb-0">
-      <div className="mb-1 flex items-center justify-between gap-3">
-        <h4 className="text-sm font-bold text-foreground">{title}</h4>
-        <button
-          type="button"
-          aria-label={`Edit ${title}`}
-          onClick={() => onEdit(screen)}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-1.5 text-xs font-semibold text-foreground-muted transition-colors hover:border-primary/40 hover:bg-primary-soft hover:text-primary"
-        >
-          <Pencil className="size-3" aria-hidden />
-          Edit
-        </button>
-      </div>
-      <dl className="divide-y divide-border">{children}</dl>
+    <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-baseline gap-x-3 py-2">
+      <dt className={LABEL}>{label}</dt>
+      {children ? <dd className="min-w-0">{children}</dd> : <Value value={value} />}
+    </div>
+  );
+}
+
+/** Opens the screen where a part was filled in; what was typed there is still there. */
+function EditButton({ part, onClick }: { part: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={`Edit ${part}`}
+      onClick={onClick}
+      className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-white px-3 py-1.5 text-xs font-semibold text-foreground-muted transition-colors hover:border-primary/40 hover:bg-primary-soft hover:text-primary"
+    >
+      <Pencil className="size-3" aria-hidden />
+      Edit
+    </button>
+  );
+}
+
+/** One step of the form read back, as its own card: the same name as in the list at the side. */
+function StepCard({ icon: Icon, title, action, children }: { icon: LucideIcon; title: string; action?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section aria-label={title} className="overflow-hidden rounded-2xl border border-white bg-white/90 shadow-raised">
+      <header className="flex items-center gap-3 border-b border-border px-4 py-3.5 sm:px-6">
+        <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
+          <Icon className="size-5" />
+        </span>
+        <h3 className="min-w-0 flex-1 text-base font-bold text-foreground">{title}</h3>
+        {action}
+      </header>
+      <div className="p-4 sm:p-6">{children}</div>
     </section>
   );
 }
 
-/** One of the two big cards: a heading with its icon, and its parts one under the other, set apart by a line. */
-function ReviewCard({ icon: Icon, title, note, children }: { icon: LucideIcon; title: string; note: string; children: React.ReactNode }) {
+/** A box inside a card (a branch's address, one medium's classes): its name on a tinted strip with its Edit, then its lines. */
+function Box({ title, edit, children }: { title: string; edit: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section aria-label={title} className="rounded-2xl border border-white bg-white/90 p-4 shadow-raised sm:p-6">
-      <header className="mb-5 flex items-center gap-3.5 border-b border-border pb-4">
-        <span aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
-          <Icon className="size-[22px]" />
-        </span>
-        <div className="min-w-0">
-          <h3 className="text-lg font-bold leading-tight text-foreground">{title}</h3>
-          <p className="text-sm text-foreground-muted">{note}</p>
-        </div>
-      </header>
-      <div className="divide-y divide-border">{children}</div>
-    </section>
+    <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border">
+      <div className="flex items-center justify-between gap-3 border-b border-border bg-surface-muted/60 px-4 py-2.5">
+        <h4 className="min-w-0 text-sm font-bold text-foreground [overflow-wrap:anywhere]">{title}</h4>
+        {edit}
+      </div>
+      <div className="flex-1 px-4 py-1">{children}</div>
+    </div>
+  );
+}
+
+/** One of the figures at the top. */
+function Figure({ value, label }: { value: number; label: string }) {
+  return (
+    <div className="rounded-xl border border-primary/15 bg-white px-4 py-2.5 text-center">
+      <p className="text-xl font-bold leading-tight tabular-nums text-primary">{value}</p>
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-foreground-muted">{label}</p>
+    </div>
+  );
+}
+
+/** One medium's classes: how many, their seats, the streams of 11 and 12, and when school is. */
+function MediumBox({ title, part, facts, onEdit }: { title: string; part: string; facts: PlanFacts; onEdit: () => void }) {
+  return (
+    <Box title={title} edit={<EditButton part={part} onClick={onEdit} />}>
+      <Lines>
+        <Line label="Classes" value={facts.range ? `${facts.range} · ${plural(facts.classes, "class")}` : null} />
+        <Line label="Sections and seats" value={`${facts.sections > 0 ? plural(facts.sections, "section") : "No sections"} · ${plural(facts.seats, "seat")} in all`} />
+        {facts.rooms > 0 && <Line label="Rooms" value={`${facts.rooms} of ${plural(facts.classes, "class")} ${facts.rooms === 1 ? "has" : "have"} a room`} />}
+        {facts.streams.length > 0 && (
+          <Line label="Streams">
+            <ul aria-label="Streams" className="flex flex-wrap gap-1.5">
+              {facts.streams.map((stream) => (
+                <li key={stream} className="rounded-full bg-primary-soft px-2.5 py-0.5 text-xs font-semibold text-primary">
+                  {stream}
+                </li>
+              ))}
+            </ul>
+          </Line>
+        )}
+        <Line label="School days" value={facts.days} />
+        <Line label="Timing" value={[facts.timing, facts.saturday && `Saturday ${facts.saturday}`].filter(Boolean).join(" · ")} />
+      </Lines>
+    </Box>
   );
 }
 
 /**
- * The last screen before the form is sent: everything the school wrote, in two cards. The first is the school and how to reach it (and who is
- * registering it); the second is the academics: the year and the boards, and, for each medium, its classes, sections, seats, days and timing.
- * Each part has an Edit button that opens the screen where it was filled in (`onEdit` is given the screen's number, 1 to 4), and what was
- * typed there is still there. Below: the confirmation, and Previous and Submit.
+ * The last screen before the form is sent: everything the school wrote. A summary at the top (the school and its figures), then one card
+ * for each step in the order they were filled in: School Details (the school, and each branch's address and contact), Academic Year (the
+ * year and the boards), Class Sections (a box for each medium, under its branch) and Your Profile. Every Edit button opens the screen
+ * where that part was filled in (`onEdit` is given the screen's number, 1 to 4), and what was typed there is still there. Below: the
+ * confirmation, and Previous and Submit.
  */
 export function StepReview({
   steps,
@@ -92,83 +164,150 @@ export function StepReview({
   const s1 = steps[1];
   const s2 = steps[2];
   const s3 = steps[3];
-  // Every medium of every board, named by its board too once the school follows more than one.
-  const mediums = s1.boards.flatMap((entry) =>
-    (entry.plans ?? []).map((plan) => ({ title: `${s1.boards.length > 1 && entry.board ? `${boardLabel(entry)} · ` : ""}${plan.medium} Medium`, facts: planFacts(plan) }))
-  );
+  // A school with more than one branch: each has its own address and boards. The first branch is the school's own answers.
+  const others = s2.branches ?? [];
+  const many = others.length > 0;
+  const branchNames = [s2.branchName || defaultBranchName(0), ...others.map((b, i) => b.branchName || defaultBranchName(i + 1))];
+  const places = [{ ...s2, udiseCode: s1.udiseCode }, ...others];
+  const boardsOf = [s1.boards, ...others.map((b) => s1.branchBoards?.find((x) => x.key === b.key)?.boards ?? [])];
+  // Every medium of every board, named by its board too when the school has several branches or the branch follows more than one board.
+  const mediumsOf = (boards: BoardEntry[]) =>
+    boards.flatMap((entry) =>
+      (entry.plans ?? []).map((plan) => ({
+        title: `${(many || boards.length > 1) && entry.board ? `${boardLabel(entry)} · ` : ""}${plan.medium} Medium`,
+        facts: planFacts(plan),
+      }))
+    );
+  const branchMediums = boardsOf.map(mediumsOf);
+  const mediums = branchMediums.flat();
+  const total = (pick: (facts: PlanFacts) => number) => mediums.reduce((n, m) => n + pick(m.facts), 0);
+  // Branches with one medium each stand next to each other, so no half of the card is left empty.
+  const sideBySide = many && branchMediums.every((list) => list.length === 1);
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-start gap-3 rounded-2xl border border-primary/20 bg-primary-soft/70 p-4">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-          <Send className="size-[18px]" aria-hidden />
+    <div className="space-y-5">
+      {/* The whole school at a glance. */}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-4 rounded-2xl border border-primary/20 bg-primary-soft/60 p-4 sm:p-5">
+        <span className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-white bg-white shadow-card">
+          {s1.logoUrl ? <img src={`${API_URL}${s1.logoUrl}`} alt="School logo" className="size-full object-contain" /> : <School className="size-7 text-primary" aria-hidden />}
         </span>
-        <p className="text-sm">
-          <span className="block font-semibold text-foreground">Almost there!</span>
-          <span className="text-foreground-muted">Read through your details. You can edit any part before you submit.</span>
-        </p>
+        <div className="min-w-0 flex-1">
+          <p className="text-xl font-bold leading-tight text-foreground [overflow-wrap:anywhere]">{s1.schoolName}</p>
+          <p className="mt-1 text-sm text-foreground-muted">
+            {[s1.schoolType, s1.academicYear?.name && `Session ${s1.academicYear.name}`, [s2.city, s2.state].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}
+          </p>
+        </div>
+        <div className="grid w-full grid-cols-2 gap-2.5 sm:flex sm:w-auto">
+          {many && <Figure value={branchNames.length} label="Branches" />}
+          <Figure value={mediums.length} label={mediums.length === 1 ? "Medium" : "Mediums"} />
+          <Figure value={total((f) => f.classes)} label="Classes" />
+          <Figure value={total((f) => f.seats)} label="Seats" />
+        </div>
       </div>
 
-      <div className="grid items-start gap-5 lg:grid-cols-2">
-        <ReviewCard icon={School} title="School and contact" note="Your school, where it is and who is registering it">
-          <Part title="School" screen={1} onEdit={onEdit}>
-            <Row label="Name" value={s1.schoolName} />
-            <Row label="Type" value={s1.schoolType} />
-            <Row label="UDISE+ code" value={s1.udiseCode} />
-            <Row label="Established" value={s1.establishedYear} />
-            <Row label="Students" value={s1.approxStudents} />
-            {s1.logoUrl && (
-              <div className="grid items-center gap-x-4 gap-y-0.5 py-2.5 text-sm sm:grid-cols-[8.5rem_minmax(0,1fr)]">
-                <dt className="text-[11px] font-semibold uppercase tracking-wider text-foreground-muted">Logo</dt>
-                <dd>
-                  <img src={`${API_URL}${s1.logoUrl}`} alt="School logo" className="size-12 rounded-lg border border-border object-contain" />
-                </dd>
+      <StepCard icon={School} title="School Details" action={<EditButton part="School" onClick={() => onEdit(1)} />}>
+        <div className="space-y-6">
+          <Facts>
+            <Fact label="Name" value={s1.schoolName} />
+            <Fact label="Type" value={s1.schoolType} />
+            <Fact label="Students" value={s1.approxStudents} />
+            <Fact label="Established" value={s1.establishedYear} />
+            {many ? <Fact label="Branches" value={branchNames.join(", ")} wide /> : <Fact label="UDISE+ code" value={s1.udiseCode} />}
+          </Facts>
+          {many ? (
+            // One box for each branch, side by side, so they can be compared; together they fill the width.
+            <div className={cn("grid gap-4 md:grid-cols-2", places.length > 2 && "xl:grid-cols-3")}>
+              {places.map((place, i) => (
+                <Box key={i} title={`Address and contact · ${branchNames[i]}`} edit={<EditButton part={`Address and contact · ${branchNames[i]}`} onClick={() => onEdit(1)} />}>
+                  <Lines>
+                    <Line label="Address" value={[place.addressLine1, place.addressLine2].filter(Boolean).join(", ")} />
+                    <Line label="City" value={place.city} />
+                    <Line label="District" value={place.district} />
+                    <Line label="Division" value={place.division} />
+                    <Line label="State" value={place.state} />
+                    <Line label="PIN code" value={place.pincode} />
+                    <Line label="Phone" value={formatPhone(place.schoolPhone)} />
+                    <Line label="Email" value={place.schoolEmail} />
+                    <Line label="Website" value={place.website} />
+                    <Line label="UDISE+ code" value={place.udiseCode} />
+                  </Lines>
+                </Box>
+              ))}
+            </div>
+          ) : (
+            <div className="border-t border-border pt-5">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <h4 className="flex items-center gap-2 text-sm font-bold text-foreground">
+                  <MapPin className="size-4 text-primary" aria-hidden />
+                  Address and contact
+                </h4>
+                <EditButton part="Address and contact" onClick={() => onEdit(1)} />
               </div>
-            )}
-          </Part>
-          <Part title="Address and contact" screen={1} onEdit={onEdit}>
-            <Row label="Address" value={[s2.addressLine1, s2.addressLine2].filter(Boolean).join(", ")} />
-            <Row label="City" value={s2.city} />
-            <Row label="District" value={s2.district} />
-            <Row label="Division" value={s2.division} />
-            <Row label="State" value={s2.state} />
-            <Row label="PIN code" value={s2.pincode} />
-            <Row label="Phone" value={formatPhone(s2.schoolPhone)} />
-            <Row label="Email" value={s2.schoolEmail} />
-            <Row label="Website" value={s2.website} />
-          </Part>
-          <Part title="Registered by" screen={4} onEdit={onEdit}>
-            <Row label="Name" value={s3.adminName} />
-            <Row label="Role" value={designationLabel(s3.designation, s3.designationOther)} />
-            <Row label="Mobile" value={formatPhone(s3.mobile)} />
-            <Row label="Alternate mobile" value={formatPhone(s3.alternateMobile)} />
-          </Part>
-        </ReviewCard>
-
-        <ReviewCard icon={GraduationCap} title="Academics" note="The session, the boards and the classes of each medium">
-          <Part title="Academic year" screen={2} onEdit={onEdit}>
-            <Row label="Academic year" value={s1.academicYear?.name} />
-            <Row label="Session" value={formatDayRange(s1.academicYear?.startDate ?? "", s1.academicYear?.endDate ?? "")} />
-            <Row label="Board and medium" value={formatBoards(s1.boards)} />
-            <Row label="Affiliation no." value={formatAffiliations(s1.boards)} />
-          </Part>
-          {mediums.length === 0 && (
-            <Part title="Classes and timing" screen={3} onEdit={onEdit}>
-              <Row label="Classes" value={null} />
-            </Part>
+              <Facts>
+                <Fact label="Address" value={[s2.addressLine1, s2.addressLine2].filter(Boolean).join(", ")} wide />
+                <Fact label="City" value={s2.city} />
+                <Fact label="PIN code" value={s2.pincode} />
+                <Fact label="District" value={s2.district} />
+                <Fact label="Division" value={s2.division} />
+                <Fact label="State" value={s2.state} />
+                <Fact label="Phone" value={formatPhone(s2.schoolPhone)} />
+                <Fact label="Email" value={s2.schoolEmail} wide />
+                <Fact label="Website" value={s2.website} wide />
+              </Facts>
+            </div>
           )}
-          {mediums.map(({ title, facts }) => (
-            <Part key={title} title={title} screen={3} onEdit={onEdit}>
-              <Row label="Classes" value={facts.range ? `${facts.range} · ${plural(facts.classes, "class")}` : null} />
-              <Row label="Sections and seats" value={`${plural(facts.sections, "section")} · ${plural(facts.seats, "seat")} in all`} />
-              {facts.rooms > 0 && <Row label="Rooms" value={`${facts.rooms} of ${plural(facts.classes, "class")} ${facts.rooms === 1 ? "has" : "have"} a room`} />}
-              {facts.streams.length > 0 && <Row label="Streams" value={facts.streams.join(", ")} />}
-              <Row label="School days" value={facts.days} />
-              <Row label="Timing" value={[facts.timing, facts.saturday && `Saturday ${facts.saturday}`].filter(Boolean).join(" · ")} />
-            </Part>
-          ))}
-        </ReviewCard>
-      </div>
+        </div>
+      </StepCard>
+
+      <StepCard icon={CalendarDays} title="Academic Year" action={<EditButton part="Academic year" onClick={() => onEdit(2)} />}>
+        <Facts>
+          <Fact label="Academic year" value={s1.academicYear?.name} />
+          <Fact label="Session" value={formatDayRange(s1.academicYear?.startDate ?? "", s1.academicYear?.endDate ?? "")} />
+          {many ? (
+            boardsOf.map((boards, i) => <Fact key={i} label={branchNames[i]} value={[formatBoards(boards), formatAffiliations(boards)].filter(Boolean).join(" · ")} />)
+          ) : (
+            <>
+              <Fact label="Board and medium" value={formatBoards(s1.boards)} />
+              <Fact label="Affiliation no." value={formatAffiliations(s1.boards)} />
+            </>
+          )}
+        </Facts>
+      </StepCard>
+
+      <StepCard icon={GraduationCap} title="Class Sections" action={mediums.length === 0 ? <EditButton part="Classes and timing" onClick={() => onEdit(3)} /> : undefined}>
+        {mediums.length === 0 ? (
+          <Facts>
+            <Fact label="Classes" value={null} />
+          </Facts>
+        ) : (
+          <div className={cn(sideBySide ? cn("grid items-start gap-4 lg:grid-cols-2", branchMediums.length > 2 && "xl:grid-cols-3") : "space-y-6")}>
+            {branchMediums.map((list, b) => (
+              <div key={b} className="min-w-0">
+                {many && (
+                  <p className="mb-3 flex items-center gap-2 text-sm font-bold text-foreground">
+                    <span className="rounded-lg bg-primary px-2.5 py-1 text-xs font-bold text-primary-foreground">{branchNames[b]}</span>
+                    <span className="h-px flex-1 bg-border" aria-hidden />
+                  </p>
+                )}
+                <div className={cn("grid items-start gap-4", list.length > 1 && "lg:grid-cols-2", list.length > 2 && "2xl:grid-cols-3")}>
+                  {list.map(({ title, facts }) => (
+                    <MediumBox key={title} title={title} part={many ? `${branchNames[b]} · ${title}` : title} facts={facts} onEdit={() => onEdit(3)} />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </StepCard>
+
+      <StepCard icon={UserRound} title="Your Profile" action={<EditButton part="Registered by" onClick={() => onEdit(4)} />}>
+        <Facts>
+          <Fact label="Registered by" value={s3.adminName} />
+          <Fact label="Role" value={designationLabel(s3.designation, s3.designationOther)} />
+          <Fact label="Mobile" value={formatPhone(s3.mobile)} />
+          <Fact label="Alternate mobile" value={formatPhone(s3.alternateMobile)} />
+        </Facts>
+      </StepCard>
 
       {missingSteps.length > 0 && (
         <p role="alert" className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
@@ -188,7 +327,7 @@ export function StepReview({
         </p>
       )}
 
-      <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-white bg-white/90 px-4 py-3.5 text-sm text-foreground shadow-card transition-colors has-[:checked]:border-primary/40 has-[:checked]:bg-primary-soft/60">
+      <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-white bg-white/90 px-4 py-4 text-sm font-medium text-foreground shadow-card transition-colors has-[:checked]:border-primary/40 has-[:checked]:bg-primary-soft/60 sm:px-6">
         <input
           type="checkbox"
           checked={confirmed}
@@ -209,7 +348,7 @@ export function StepReview({
           <ArrowLeft className="size-4" aria-hidden />
           Previous
         </Button>
-        <Button type="button" onClick={onSubmit} loading={submitting} disabled={!confirmed}>
+        <Button type="button" onClick={onSubmit} loading={submitting} disabled={!confirmed} className="rounded-xl px-6">
           <Send className="size-4" aria-hidden />
           {resubmit ? "Resubmit for approval" : "Submit for approval"}
         </Button>

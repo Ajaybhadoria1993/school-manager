@@ -722,7 +722,7 @@ describe("Add student: the parent's login (2026-11-04)", () => {
   };
   const loginPosts = (calls: Call[]) => calls.filter((c) => c.method === "POST" && c.path === "/students/guardians/g9/login");
 
-  it("is an option under the parents (off unless ticked): ticked, it makes the primary parent's login right after the admission and the student's page shows it once", async () => {
+  it("is under the parents, ticked unless unticked: it makes the primary parent's login right after the admission and the student's page shows it once", async () => {
     const calls = school(
       {
         "POST /students": () => WITH_PARENT,
@@ -739,8 +739,7 @@ describe("Add student: the parent's login (2026-11-04)", () => {
     await user.type(await boxWhenShown("guardians.0.name"), "Ravi Verma");
     const card = screen.getByRole("region", { name: "Parent login" });
     const tick = within(card).getByRole("checkbox", { name: "Make a login for Ravi Verma" });
-    expect(tick).not.toBeChecked();
-    await user.click(tick);
+    expect(tick).toBeChecked();
     const username = within(card).getByLabelText(/^Username/) as HTMLInputElement;
     expect(username.value).toMatch(/^ravi\.verma_\d{2}$/);
     await next(user);
@@ -754,17 +753,31 @@ describe("Add student: the parent's login (2026-11-04)", () => {
     expect(router.state.location.state).toMatchObject({ admitted: true, parentLogin: { name: "Ravi Verma", username: username.value, password: sent.password } });
   });
 
-  it("left unticked, the admission is as before: no login is made", async () => {
+  it("unticked, the admission is as before: no login is made", async () => {
     const calls = school({ "POST /students": () => WITH_PARENT }, withRules(LENIENT_RULES));
     const { router, user } = openPage();
     await addStudent();
     await personal(user);
     await academic(user);
-    await parents(user);
+    await user.type(await boxWhenShown("guardians.0.mobile"), "9876543210");
+    await user.type(await boxWhenShown("guardians.0.name"), "Ravi Verma");
+    await user.click(within(screen.getByRole("region", { name: "Parent login" })).getByRole("checkbox"));
+    await next(user);
     await waitFor(() => expect(current()).toContain("More details"));
     await user.click(admitButton());
     await waitFor(() => expect(router.state.location.pathname).toBe("/school/students/s9"));
     expect(loginPosts(calls)).toHaveLength(0);
+  });
+
+  it("a parent whose name is typed in Hindi still gets a username", async () => {
+    school({ "GET /staff/usernames/check": () => ({ available: true, suggestions: [] }) }, withRules(LENIENT_RULES));
+    const { user } = openPage();
+    await addStudent();
+    await personal(user);
+    await academic(user);
+    await user.type(await boxWhenShown("guardians.0.name"), "रवि वर्मा");
+    const username = within(screen.getByRole("region", { name: "Parent login" })).getByLabelText(/^Username/) as HTMLInputElement;
+    await waitFor(() => expect(username.value).toMatch(/^parent_\d{2}$/));
   });
 
   it("a parent already in the school with a login: the card says so, and the new child joins that login", async () => {

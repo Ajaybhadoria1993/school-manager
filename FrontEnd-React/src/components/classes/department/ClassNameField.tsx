@@ -3,7 +3,7 @@ import { FIELD_TITLE } from "./fieldStyles";
 
 /**
  * The class's name box (not too wide). It only edits what the class screen's draft holds; the one Save in the header saves it,
- * together with the sections. Escape puts the saved name back. `name` is the saved name (the label does not change while typing).
+ * together with the sections. A wrong name only marks the box (`problem`): the header says why in its one line under the boxes. Escape puts the saved name back. `name` is the saved name (the label does not change while typing).
  */
 export function ClassNameField({
   name,
@@ -39,11 +39,6 @@ export function ClassNameField({
           }}
         />
       </div>
-      {problem && (
-        <p role="alert" className="mt-1.5 text-xs font-medium text-danger">
-          {problem}
-        </p>
-      )}
     </div>
   );
 }

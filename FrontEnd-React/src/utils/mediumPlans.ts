@@ -10,20 +10,26 @@ import { DEFAULT_SETUP, daysLabel, describeDay, generateDay, setupFromSlots, set
 const FIRST_DAYS = [1, 2, 3, 4, 5, 6];
 const FIRST_SECTIONS = 1;
 const FIRST_SEATS = 40;
-/** A class starts with up to one section for each letter A to Z; a section holds up to 200 seats and a class up to 2000 in all (the server checks the same). */
-export const MAX_SECTIONS = 26;
+/**
+ * A class starts with up to four sections; one section is shown as "No section" (the class is not split). A section holds up to 200 seats
+ * and a class up to 2000 in all (the server checks the same).
+ */
+export const MAX_SECTIONS = 4;
 export const MAX_SEATS = 200;
 export const MAX_CLASS_SEATS = 2000;
 
 const levelIndex = (level: string) => CLASS_LEVELS.indexOf(level as (typeof CLASS_LEVELS)[number]);
 const classNameOf = (level: string) => (Number.isNaN(Number(level)) ? level : `Class ${level}`);
 
-/** The classes of a range, in teaching order; nothing until both ends are chosen, or for a range that runs backwards. */
+/**
+ * The classes of a range, in teaching order; nothing until both ends are chosen, or for a range that runs backwards. Class 11 and 12 are
+ * never plain classes: they appear only as one class per stream, once the streams are chosen.
+ */
 export function plannedClassNames(lowest: string, highest: string, streams: readonly string[]): string[] {
   const from = levelIndex(lowest);
   const to = levelIndex(highest);
   if (from < 0 || to < from) return [];
-  return CLASS_LEVELS.slice(from, to + 1).flatMap((level) => (streams.length > 0 && (level === "11" || level === "12") ? streams.map((s) => `${classNameOf(level)} ${s}`) : [classNameOf(level)]));
+  return CLASS_LEVELS.slice(from, to + 1).flatMap((level) => (level === "11" || level === "12" ? streams.map((s) => `${classNameOf(level)} ${s}`) : [classNameOf(level)]));
 }
 
 /** Streams only mean something for a range that reaches Class 11. */
@@ -68,18 +74,24 @@ export const removeStream = (plan: MediumPlanDraft, name: string): MediumPlanDra
 /** The seats of a class in all: its sections times their seats, or its own seats when it has no sections. */
 export const classSeats = (row: PlanClass) => (row.sections > 0 ? row.sections * row.seats : row.seats);
 
+/** How many sections a class is split into: a class with one (or none) is not split, so it counts as no section. */
+const splitSections = (row: PlanClass) => (row.sections > 1 ? row.sections : 0);
+
 /** The classes, the sections and the seats of a whole plan, added up. */
 export const planTotals = (plan: MediumPlanDraft) => ({
   classes: plan.classes.length,
-  sections: plan.classes.reduce((n, c) => n + c.sections, 0),
+  sections: plan.classes.reduce((n, c) => n + splitSections(c), 0),
   seats: plan.classes.reduce((n, c) => n + classSeats(c), 0),
 });
 
 /** The same sections, or the same seats, for every class. */
 export const setAllClasses = (plan: MediumPlanDraft, values: { sections?: number; seats?: number }): MediumPlanDraft => ({ ...plan, classes: plan.classes.map((c) => ({ ...c, ...values })) });
 
-/** A room's name is up to 30 letters (the server keeps the same limit). */
-export const MAX_ROOM = 30;
+/** A room number is up to 6 digits, and seats up to 3 (the server checks the same room rule). */
+export const MAX_ROOM = 6;
+export const MAX_SEAT_DIGITS = 3;
+/** What a room box keeps of what is typed: its digits, 6 at most. */
+export const roomDigits = (text: string) => text.replace(/\D/g, "").slice(0, MAX_ROOM);
 
 /**
  * Room numbers counted up from the first: "101" gives 101, 102, 103; "Room 12" gives "Room 12", "Room 13"; a leading zero is kept ("A-009"
@@ -153,14 +165,15 @@ export function planErrors(plan: MediumPlanDraft, prefix: string): Record<string
   if (!plan.highestClass) found[`${prefix}.highestClass`] = "Choose the last class.";
   if (plan.lowestClass && plan.highestClass && levelIndex(plan.lowestClass) > levelIndex(plan.highestClass)) found[`${prefix}.highestClass`] = "The last class cannot be lower than the first class.";
   if (plan.seniorStreams.length > MAX_SENIOR_STREAMS) found[`${prefix}.seniorStreams`] = `A medium can run up to ${MAX_SENIOR_STREAMS} streams.`;
+  if (plan.lowestClass && hasSeniorClasses(plan.highestClass) && plan.seniorStreams.length === 0) found[`${prefix}.seniorStreams`] = "Choose the streams of Class 11 and 12.";
   plan.classes.forEach((c, i) => {
     if (!Number.isInteger(c.sections) || c.sections < 0 || c.sections > MAX_SECTIONS) found[`${prefix}.classes.${i}.sections`] = `Up to ${MAX_SECTIONS}`;
     const seats = `${prefix}.classes.${i}.seats`;
     if (!Number.isInteger(c.seats) || c.seats < 1) found[seats] = "Enter the seats";
     else if (c.sections === 0 && c.seats > MAX_CLASS_SEATS) found[seats] = `Up to ${MAX_CLASS_SEATS} seats`;
-    else if (c.sections > 0 && c.seats > MAX_SEATS) found[seats] = `Up to ${MAX_SEATS} seats in a section`;
+    else if (c.sections > 0 && c.seats > MAX_SEATS) found[seats] = c.sections > 1 ? `Up to ${MAX_SEATS} seats in a section` : `Up to ${MAX_SEATS} seats`;
     else if (c.sections > 0 && c.sections * c.seats > MAX_CLASS_SEATS) found[seats] = `A class holds up to ${MAX_CLASS_SEATS} seats in all`;
-    if ((c.room ?? "").trim().length > MAX_ROOM) found[`${prefix}.classes.${i}.room`] = `Keep the room under ${MAX_ROOM} characters`;
+    if (!/^[0-9]{0,6}$/.test((c.room ?? "").trim())) found[`${prefix}.classes.${i}.room`] = `The room number is up to ${MAX_ROOM} digits`;
   });
   if (plan.days.length === 0) found[`${prefix}.week.days`] = "Choose the days school is open.";
   const usual = dayProblem(plan.usual);
@@ -187,7 +200,8 @@ export const planFromApi = (plan: MediumPlan): MediumPlanDraft => ({
   lowestClass: plan.lowestClass,
   highestClass: plan.highestClass,
   seniorStreams: [...plan.seniorStreams],
-  classes: plan.classes.map((c) => ({ ...c })),
+  // Saved before the limits changed: no section is one section on the screen, and more than four become four.
+  classes: plan.classes.map((c) => ({ ...c, sections: Math.min(MAX_SECTIONS, Math.max(1, c.sections)) })),
   days: [...plan.week.days],
   usual: setupFromSlots(plan.week.usual),
   saturday: plan.week.saturday ? setupFromSlots(plan.week.saturday) : null,
@@ -236,7 +250,7 @@ export function planFacts(plan: MediumPlan): PlanFacts {
   return {
     range: rangeText(plan.lowestClass, plan.highestClass),
     classes: plan.classes.length,
-    sections: plan.classes.reduce((n, c) => n + c.sections, 0),
+    sections: plan.classes.reduce((n, c) => n + splitSections(c), 0),
     seats: plan.classes.reduce((n, c) => n + classSeats(c), 0),
     rooms: plan.classes.filter((c) => c.sections > 0 && (c.room ?? "").trim() !== "").length,
     streams: [...plan.seniorStreams],

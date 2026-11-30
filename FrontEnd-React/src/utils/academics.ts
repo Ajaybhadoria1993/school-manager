@@ -23,7 +23,19 @@ export function classSeatsProblem(text: string): string | null {
 }
 
 /** The seats of a class as people say it ("120 seats"); null when the school has not said yet. */
-export const seatsLabel = (c: Pick<ClassItem, "capacity">): string | null => (c.capacity == null ? null : plural(c.capacity, "seat"));
+export const seatsLabel = (c: Pick<ClassItem, "capacity"> & Partial<Pick<ClassItem, "sections">>): string | null => {
+  const seats = shownClassSeats(c);
+  return seats == null ? null : plural(seats, "seat");
+};
+
+/**
+ * The seats a class has, as the screens show them: its sections' seats added up when every section has its seats (the server keeps the
+ * class's own number the same); otherwise the class's own number. null: not set.
+ */
+export function shownClassSeats(c: Pick<ClassItem, "capacity"> & Partial<Pick<ClassItem, "sections">>): number | null {
+  const sections = c.sections ?? [];
+  return sections.length > 0 && sections.every((s) => s.capacity != null) ? sections.reduce((sum, s) => sum + (s.capacity ?? 0), 0) : c.capacity;
+}
 
 /** The seats the sections of a class hold between them (a section with no seats holds none). */
 export const sectionSeats = (c: Pick<ClassItem, "sections">): number => c.sections.reduce((sum, s) => sum + (s.capacity ?? 0), 0);
@@ -44,6 +56,15 @@ export function sectionedName(className: string, sectionName: string | null, sec
   if (!sectionName || sectionCount <= 1) return className;
   return /\d$/.test(className) && /^[A-Za-z]{1,2}$/.test(sectionName) ? `${className}${sectionName}` : `${className} - ${sectionName}`;
 }
+
+/**
+ * How many sections to show a class as having: only a class split into two or more has sections. One section is simply the class itself,
+ * so it counts as none and its name is not shown.
+ */
+export const splitSectionCount = (sections: readonly unknown[]): number => (sections.length > 1 ? sections.length : 0);
+
+/** The first letter always a capital, as a section's name is kept ("science" -> "Science"). */
+export const capitalizeFirst = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** What "N sections" will be called: 2 -> "A, B", 3 -> "A, B, C", 8 -> "A to H". */
 export function describeSections(count: number): string {

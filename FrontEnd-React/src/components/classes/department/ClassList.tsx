@@ -41,8 +41,8 @@ function Row({ item, structure, selected, onSelect }: { item: ClassItem; structu
             {inactive && <span className="shrink-0 rounded-full bg-surface-muted px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-foreground-muted ring-1 ring-inset ring-border">Inactive</span>}
           </span>
           <span className="block truncate text-xs text-foreground-muted">
-            {item.sections.length === 0 ? "No sections" : plural(item.sections.length, "section")}
-            {item.capacity === null ? <span className="font-semibold text-warning"> · Seats not set</span> : <> · {seatsLabel(item)}</>}
+            {item.sections.length > 1 && <>{plural(item.sections.length, "section")} · </>}
+            {seatsLabel(item) ?? <span className="font-semibold text-warning">Seats not set</span>}
           </span>
         </span>
         <ChevronRight className={cn("size-4 shrink-0 text-foreground-muted/60 transition-transform group-hover:translate-x-0.5", selected && cn("translate-x-0.5", t.text))} aria-hidden />

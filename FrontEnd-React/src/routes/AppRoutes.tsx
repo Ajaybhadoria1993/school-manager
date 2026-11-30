@@ -43,6 +43,8 @@ const routes: RouteObject[] = [
         children: [
           { path: "dashboard", ...lazyRoute(() => import("../pages/dashboard/Dashboard")) },
           { path: "settings", ...lazyRoute(() => import("../pages/settings/Settings")) },
+          // The school's administrator adds a branch (its address, boards, classes and timing); the API refuses anyone else.
+          { path: "settings/branches/new", ...lazyRoute(() => import("../pages/settings/AddBranch")) },
           // A signed-in parent's child (their home lists the children; the API answers only for their own).
           { path: "my-children/:id", ...lazyRoute(() => import("../pages/parent/ChildPage")) },
           // The school's holidays and events: everyone of the school sees them; the people who run it change them (the API checks).
@@ -92,14 +94,15 @@ const routes: RouteObject[] = [
               { path: "school-class/:classId/timetable", ...lazyRoute(() => import("../pages/school/SchoolClassTimetable")) },
             ],
           },
-          // Classes & Sections, Academic years and the Promotion: in the running year only (RunningYearRoute says so while a year that is over is open).
+          // The setup page that was here is part of the Classes page now (2026-11-29): its old address goes there.
+          { path: "school/classes", element: <Navigate to="/school-class" replace /> },
+          // A department's classes, Academic years and the Promotion: in the running year only (RunningYearRoute says so while a year that is over is open).
           {
             element: <PermissionRoute keys={["classes.manage"]} />,
             children: [
               {
                 ...lazyRoute(() => import("./RunningYearRoute")),
                 children: [
-                  { path: "school/classes", ...lazyRoute(() => import("../pages/school/Classes")) },
                   { path: "school/classes/departments/:departmentId", ...lazyRoute(() => import("../pages/school/DepartmentManage")) },
                 ],
               },

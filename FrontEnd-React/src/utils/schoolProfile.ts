@@ -23,6 +23,7 @@ export function draftFrom(steps: SchoolSteps): ProfileDraft {
     schoolPhone: steps[2].schoolPhone,
     schoolEmail: steps[2].schoolEmail,
     website: steps[2].website,
+    branchName: steps[2].branchName ?? "",
   };
 }
 
@@ -31,4 +32,6 @@ export const toProfileInput = (draft: ProfileDraft): UpdateSchoolProfileInput =>
   ...draft,
   approxStudents: Number(draft.approxStudents),
   establishedYear: draft.establishedYear ? Number(draft.establishedYear) : null,
+  // Only a school with more than one branch has a name for its first one.
+  branchName: draft.branchName?.trim() || undefined,
 });

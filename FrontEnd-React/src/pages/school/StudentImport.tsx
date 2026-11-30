@@ -49,10 +49,16 @@ import {
   type OwnColumn,
   type PreparedRow,
   type RowProblem,
+  inSection,
+  overSeats,
+  rowsToMove,
 } from "../../utils/studentImport";
 import type { ImportMatch, ImportSheet, ImportTarget, SeatsRaised } from "../../types";
 import { CustomFieldDialog } from "../../components/students/export/CustomFieldDialog";
 import { DoneCard, FileBar, ProgressCard, SeatWarning, StoppedNote } from "../../components/students/import/ImportPanels";
+import { ParentLoginsPanel } from "../../components/students/logins/ParentLogins";
+import { Card } from "../../components/ui/Card";
+import { useParentLogins } from "../../hooks/useParentLogins";
 import { ImportRowsTable, type ViewRow } from "../../components/students/import/ImportRowsTable";
 import { ImportStepper } from "../../components/students/import/ImportStepper";
 import { PreviewGrid, type GridRow } from "../../components/students/import/PreviewGrid";
@@ -218,6 +224,8 @@ export default function StudentImportPage() {
   // The target as the school still has it (a class made inactive since is no target any more).
   const target = useMemo(() => usableTarget(chosen, structure?.classes ?? []), [chosen, structure]);
   const rowCache = useMemo(() => ({ mapping, structure, ownList, target, rows: new WeakMap<SheetRow, PreparedRow>() }), [mapping, structure, ownList, target]);
+  // The rows sent to another section of their class from the seats warning (row number -> section).
+  const [moved, setMoved] = useState<ReadonlyMap<number, string>>(new Map());
   const prepared = useMemo(() => {
     const { mapping: m, structure: s, ownList: own, target: t, rows: cache } = rowCache;
     if (!sheet || !m || !s) return [];
@@ -227,9 +235,11 @@ export default function StudentImportPage() {
         p = prepareRow(r, m, s, own, t);
         cache.set(r, p);
       }
+      // A row the person sent to another section (the seats warning).
+      p = inSection(p, moved.get(r.row), s.classes);
       return p;
     });
-  }, [sheet, rowCache]);
+  }, [sheet, rowCache, moved]);
   // Each row's identity as it is now: an answer of the check is that of the row only while it is the same.
   const sigs = useMemo(() => new Map(matchInputOf(prepared).map((r) => [r.row, JSON.stringify(r)])), [prepared]);
   // A row of a class that is split into sections, with no section of its own (none given, or one the class does not have), is placed
@@ -304,22 +314,16 @@ export default function StudentImportPage() {
       warnings: r.warnings,
       already: r.already,
       // Where a student with no section of their own goes (the file names none): said under Ready.
-      placed: r.p.autoSection && !r.p.autoSection.word && r.p.sectionId ? r.p.classLabel : undefined,
+      placed: (moved.has(r.p.row) || (r.p.autoSection && !r.p.autoSection.word)) && r.p.sectionId ? r.p.classLabel : undefined,
     }));
 
-  // The sections the rows to upload would fill past their seats this year: the ready ones, and the ones refused only for the seats.
-  const coming = new Map<string, number>();
-  for (const r of filled) {
-    const goes = !r.already && r.own.length === 0 && (!answers.has(r.p.row) || r.seatsOnly);
-    if (goes && r.p.sectionId) coming.set(r.p.sectionId, (coming.get(r.p.sectionId) ?? 0) + 1);
-  }
-  const over = [...coming].flatMap(([sectionId, count]) => {
-    const load = capacity?.sections.find((s) => s.sectionId === sectionId);
-    if (!load || load.seatsLeft === null || count <= load.seatsLeft) return [];
-    const klass = structure?.classes.find((c) => c.id === load.classId);
-    const section = klass?.sections.find((s) => s.id === sectionId);
-    return [{ label: `${klass?.name ?? "Class"} - ${section?.name ?? ""}`, className: klass?.name ?? "Class", coming: count, seatsLeft: load.seatsLeft }];
-  });
+  // The places the rows to upload would fill past their seats this year: the ready ones, and the ones refused only for the seats.
+  const over = overSeats(
+    filled.filter((r) => !r.already && r.own.length === 0 && (!answers.has(r.p.row) || r.seatsOnly)).map((r) => r.p),
+    structure?.classes ?? [],
+    capacity?.sections ?? [],
+    capacity?.classes ?? []
+  );
 
   // Which students of a new file the school already has: ONE request for the whole file, once its rows are prepared. A failed check
   // is no reason to stop: the server checks every row again at the upload.
@@ -362,6 +366,7 @@ export default function StudentImportPage() {
     setChecking(false);
     setCheckFailed(false);
     setAdmitted([]);
+    setMoved(new Map());
     setLastRun(null);
     setFilter("all");
     setFixing(new Set());
@@ -457,6 +462,7 @@ export default function StudentImportPage() {
     setChecking(false);
     setCheckFailed(false);
     setAdmitted([]);
+    setMoved(new Map());
     setLastRun(null);
     setOffer(null);
     setStopped(null);
@@ -577,6 +583,10 @@ export default function StudentImportPage() {
     return own ? { label: own.label, message, fields: [own.key] } : problemOf(path, message, p.guardianSources, wholeName);
   }
 
+  /** Parent logins for the students admitted (ticked in the question before the upload). */
+  const [giveLogins, setGiveLogins] = useState(true);
+  const parentLogins = useParentLogins();
+
   /** Admits the ready rows, 100 a request. Admitted rows leave the table; the ones the server refused stay with its reason. */
   async function upload() {
     if (!sheet) return;
@@ -633,7 +643,10 @@ export default function StudentImportPage() {
     setSheet((s) => (s ? { ...s, rows: s.rows.filter((r) => !gone.has(r.row)) } : s));
     setAnswers((a) => new Map([...[...a].filter(([row]) => !gone.has(row)), ...refused]));
     setAdmitted((list) => [...list, ...made]);
+    setMoved((m) => new Map([...m].filter(([row]) => !gone.has(row))));
     if (made.length > 0) dispatch(refreshAfterImport());
+    const admittedIds = made.flatMap((m) => (m.studentId ? [m.studentId] : []));
+    if (giveLogins && admittedIds.length > 0) void parentLogins.make({ studentIds: admittedIds });
     // The seats of a section (and of its class) changed: the class pages and the structure are read again.
     if (raised.length > 0) dispatch(refreshClass());
     if (failure) {
@@ -682,8 +695,8 @@ export default function StudentImportPage() {
           tone={noYear ? "warning" : "success"}
           title={noYear ? "Your school has no current academic year yet" : "Add your classes first"}
           actions={
-            <Link to={noYear ? "/dashboard" : "/school/classes"} className={plainLink}>
-              {noYear ? "Go to the dashboard" : "Open Classes & Sections"}
+            <Link to={noYear ? "/dashboard" : "/school-class"} className={plainLink}>
+              {noYear ? "Go to the dashboard" : "Open Classes"}
             </Link>
           }
         >
@@ -750,7 +763,7 @@ export default function StudentImportPage() {
 
         {step === 1 && sheet && mapping && file && (
           <>
-            <FileBar file={file} sheetName={sheet.sheetName} rows={filled.length} ready={ready.length} toFix={toFix} already={skipped.length} onChangeFile={startOver} disabled={!!busy}>
+            <FileBar file={file} sheetName={sheet.sheetName} skippedSheets={sheet.skippedSheets} rows={filled.length} ready={ready.length} toFix={toFix} already={skipped.length} onChangeFile={startOver} disabled={!!busy}>
               <TargetPicker classes={structure.classes} target={target} onChange={changeTarget} disabled={!!busy} />
             </FileBar>
             {checking && (
@@ -775,7 +788,14 @@ export default function StudentImportPage() {
                 need a fix.
               </p>
             )}
-            {over.length > 0 && <SeatWarning over={over} />}
+            {(over.length > 0 || moved.size > 0) && (
+              <SeatWarning
+                over={over}
+                moved={moved.size}
+                onUndo={() => setMoved(new Map())}
+                onMove={(place, sectionId, free) => setMoved((now) => new Map([...now, ...rowsToMove(place, free).map((row) => [row, sectionId] as const)]))}
+              />
+            )}
             {busy && <ProgressCard label="Admitting the students..." done={busy.done} total={busy.total} note="Keep this page open until it finishes." />}
             {stopped && !busy && <StoppedNote message={stopped} />}
 
@@ -901,6 +921,11 @@ export default function StudentImportPage() {
             <ImportRowsTable rows={doneRows} goodLabel="Admitted" badLabel="Not admitted" />
           </>
         )}
+        {(parentLogins.run.busy || parentLogins.run.done) && (
+          <Card className="fade-in p-5">
+            <ParentLoginsPanel run={parentLogins.run} />
+          </Card>
+        )}
       </div>
 
       {creating && settings && (
@@ -915,6 +940,15 @@ export default function StudentImportPage() {
             , in {year}, with the parents of their row (a parent already in your school is linked).
           </p>
           {toFix > 0 && <p>The {toFix} row{toFix === 1 ? "" : "s"} that need a fix are not uploaded; they stay in the table.</p>}
+          {over.length > 0 && (
+            <p className="font-semibold text-warning">
+              Seats will be raised: {over.map((o) => `${o.label} ${o.seats} to ${o.raisedTo}`).join(", ")}.
+            </p>
+          )}
+          <label className="flex cursor-pointer items-center gap-2.5 pt-1 font-semibold text-foreground">
+            <input type="checkbox" className="size-4 accent-primary" checked={giveLogins} onChange={(e) => setGiveLogins(e.target.checked)} />
+            Make parent logins (an Excel sheet of usernames and passwords)
+          </label>
           {skipped.length > 0 && (
             <p>
               The {skipped.length} row{skipped.length === 1 ? " already in your school is" : "s already in your school are"} not uploaded again.

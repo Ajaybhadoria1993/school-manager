@@ -7,7 +7,7 @@ import { FormSection } from "./FormSection";
 import { Field } from "../../ui/Field";
 import { Input } from "../../ui/Input";
 
-/** The parent's login Add student may make (off until ticked). */
+/** The parent's login Add student makes unless it is unticked. */
 export interface ParentLoginChoice {
   on: boolean;
   username: string;
@@ -17,7 +17,7 @@ export interface ParentLoginChoice {
 }
 
 /**
- * Add student's Parent login (2026-11-04), under the parents: a tick makes the primary parent a login right after the admission (a
+ * Add student's Parent login (2026-11-04), under the parents: unless unticked, the primary parent gets a login right after the admission (a
  * username from their name, checked free on the whole platform as it is typed, and a password already made); the student's page then
  * shows them once to hand over. A parent the school already has, with a login, needs none: the new child joins that login.
  */

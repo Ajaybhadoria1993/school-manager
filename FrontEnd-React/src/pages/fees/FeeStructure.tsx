@@ -197,8 +197,8 @@ export default function FeeStructurePage() {
         tone="primary"
         title="Add your classes first"
         actions={
-          <Link to="/school/classes" className="inline-flex h-11 items-center rounded-xl bg-primary px-5 text-sm font-semibold text-white">
-            Open Classes & Sections
+          <Link to="/school-class" className="inline-flex h-11 items-center rounded-xl bg-primary px-5 text-sm font-semibold text-white">
+            Open Classes
           </Link>
         }
       />

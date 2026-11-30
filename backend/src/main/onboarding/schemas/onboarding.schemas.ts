@@ -1,10 +1,13 @@
 import { z } from "zod";
 import {
   BOARDS,
+  BRANCH_KEY,
   CLASS_LEVELS,
+  defaultBranchName,
   DESIGNATIONS,
   INDIAN_STATES,
   MAX_BOARDS,
+  MAX_OTHER_BRANCHES,
   MEDIUMS,
   OTHER_CHOICE,
   SCHOOL_TYPES,
@@ -74,7 +77,7 @@ const schoolShape = {
     .number({ message: "Enter the number of students" })
     .int("Enter a whole number")
     .min(1, "Enter the number of students")
-    .max(50000, "That looks too high"),
+    .max(99999, "Enter at most 5 digits"),
   udiseCode: optional(z.string().trim().regex(/^\d{11}$/, "UDISE+ code is 11 digits")),
   establishedYear: optional(
     z.coerce
@@ -91,8 +94,7 @@ const addressShape = {
   addressLine2: optional(z.string().trim().max(200)),
   city: z.string().trim().min(2, "Enter the city").max(80),
   state: z.enum(INDIAN_STATES, { message: "Choose the state" }),
-  // Not every state has divisions, so it is optional; every place has a district.
-  division: optional(z.string().trim().max(80)),
+  division: z.string().trim().min(2, "Enter the division").max(80),
   district: z.string().trim().min(2, "Enter the district").max(80),
   pincode: z.string().trim().regex(/^\d{6}$/, "PIN code is 6 digits"),
   schoolPhone: phoneNumber("Enter a 10-digit phone number"),
@@ -100,40 +102,89 @@ const addressShape = {
   website: optional(z.string().trim().url("Enter a full web address, like https://school.in").max(200)),
 };
 
-/** Step 1: the school and where it is: its name, type, size and numbers, its address and how to reach it. */
-export const step1Schema = z.object({ ...schoolShape, ...addressShape });
+/** A branch's name is optional (it is then "Branch 1", "Branch 2"); one that is typed has at least 2 letters. */
+const branchNameSchema = z.string().trim().min(2, "Enter at least 2 letters").max(80, "Keep the branch name under 80 letters");
+
+/** A branch other than the first: its own name, address, contact and UDISE+ code. `key` is missing for a branch the form has just added. */
+const otherBranchSchema = z.object({
+  key: optional(z.string().regex(BRANCH_KEY, "Unknown branch")),
+  branchName: optional(branchNameSchema),
+  ...addressShape,
+  udiseCode: schoolShape.udiseCode,
+});
+
+/**
+ * Step 1: the school and where it is: its name, type, size and numbers, its address and how to reach it. A school with more than one
+ * branch: the boxes above are its first branch (named by `branchName`), and `branches` are the others, each with its own address.
+ */
+export const step1Schema = z
+  .object({
+    ...schoolShape,
+    ...addressShape,
+    branchName: optional(branchNameSchema),
+    branches: z
+      .array(otherBranchSchema, { invalid_type_error: "Unknown branches" })
+      .max(MAX_OTHER_BRANCHES, `A school can have at most ${MAX_OTHER_BRANCHES + 1} branches`)
+      .default([]),
+  })
+  .superRefine((d, ctx) => {
+    if (d.branches.length === 0) return;
+    // Two branches with one name could not be told apart in the top bar (an empty name counts as what it will be called).
+    const seen = new Set<string>([(d.branchName ?? defaultBranchName(0)).toLowerCase()]);
+    const keys = new Set<string>();
+    d.branches.forEach((branch, i) => {
+      const name = (branch.branchName ?? defaultBranchName(i + 1)).toLowerCase();
+      if (seen.has(name)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["branches", i, "branchName"], message: "Another branch has this name" });
+      seen.add(name);
+      if (branch.key && keys.has(branch.key)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["branches", i, "key"], message: "Unknown branch" });
+      if (branch.key) keys.add(branch.key);
+    });
+  })
+  .transform((d) => ({
+    ...d,
+    branchName: d.branches.length > 0 ? (d.branchName ?? defaultBranchName(0)) : undefined,
+    branches: d.branches.map((branch, i) => ({ ...branch, branchName: branch.branchName ?? defaultBranchName(i + 1) })),
+  }));
 
 /**
  * Step 2: the academic year (name, first and last day: the school's own dates) and what the school runs in it: every board, with the
  * medium(s) it is taught in, and for each medium its classes, sections, seats and timing. The month the session starts in is read from the
  * year's start date, and the school's first and last class from its mediums, so none can disagree with what was typed.
  */
-export const step2Schema = z
-  .object({
-    academicYear: academicYearInputSchema,
-    boards: z
-      .array(boardEntrySchema, { required_error: "Add at least one board", invalid_type_error: "Add at least one board" })
-      .min(1, "Add at least one board")
-      .max(MAX_BOARDS, `A school can list at most ${MAX_BOARDS} boards`),
-    // Accepted from older clients but not used: the saved month always comes from the academic year's start date.
-    sessionStartMonth: optional(z.coerce.number({ message: "Choose a month" }).int().min(1, "Choose a month").max(12, "Choose a month")),
-  })
-  .superRefine((d, ctx) => {
-    // The same board (the same state board, the same "Other" board) twice is a slip, not a second answer.
+/** The boards of one branch: at least one, each once (the same state board, the same "Other" board twice is a slip, not a second answer). */
+const boardsSchema = z
+  .array(boardEntrySchema, { required_error: "Add at least one board", invalid_type_error: "Add at least one board" })
+  .min(1, "Add at least one board")
+  .max(MAX_BOARDS, `A school can list at most ${MAX_BOARDS} boards`)
+  .superRefine((boards, ctx) => {
     const seen = new Set<string>();
-    d.boards.forEach((entry, index) => {
+    boards.forEach((entry, index) => {
       const detail = entry.stateBoard ?? entry.otherBoard?.toLowerCase() ?? "";
       const key = `${entry.board}|${detail}`;
       if (seen.has(key)) {
         const part = entry.stateBoard ? "stateBoard" : entry.otherBoard ? "otherBoard" : "board";
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          path: ["boards", index, part],
+          path: [index, part],
           message: entry.stateBoard ? "This state board is already added" : "This board is already added",
         });
       }
       seen.add(key);
     });
+  });
+
+export const step2Schema = z
+  .object({
+    academicYear: academicYearInputSchema,
+    /** The first branch's boards (the only one, for most schools). */
+    boards: boardsSchema,
+    /** The other branches' boards, by the branch's key: one for every branch step 1 saved (the service checks the keys). */
+    branchBoards: z
+      .array(z.object({ key: z.string().regex(BRANCH_KEY, "Unknown branch"), boards: boardsSchema }), { invalid_type_error: "Unknown branches" })
+      .max(MAX_OTHER_BRANCHES)
+      .default([]),
+    // Accepted from older clients but not used: the saved month always comes from the academic year's start date.
+    sessionStartMonth: optional(z.coerce.number({ message: "Choose a month" }).int().min(1, "Choose a month").max(12, "Choose a month")),
   })
   .transform((d) => {
     const plans = d.boards.flatMap((entry) => entry.plans);
@@ -146,6 +197,28 @@ export const step2Schema = z
       highestClass: CLASS_LEVELS[Math.max(...highs)],
     };
   });
+
+/**
+ * An approved school's own details (Settings > School details): the school, and its first branch's address and contact. `branchName`
+ * renames the first branch of a school that has more than one; the other branches are changed one by one (`branchPlaceSchema`).
+ */
+export const profileSchema = z.object({ ...schoolShape, ...addressShape, branchName: optional(branchNameSchema) });
+export type ProfileInput = z.infer<typeof profileSchema>;
+
+/** A branch other than the first after approval (Settings > School details): its name, address, contact and UDISE+ code. */
+export const branchPlaceSchema = otherBranchSchema.omit({ key: true });
+
+export const branchKeyParamSchema = z.object({ key: z.string().regex(BRANCH_KEY, "Unknown branch") });
+
+/**
+ * A branch added after approval: where it is, and its boards (each medium with its classes, sections, seats and timing), built at once in
+ * the running academic year. `mainBranchName` names the branch the school already has, the first time it gets a second one.
+ */
+export const addBranchSchema = z.object({
+  mainBranchName: optional(branchNameSchema),
+  branch: branchPlaceSchema,
+  boards: boardsSchema,
+});
 
 /** Step 3: the person registering. They become the school's administrator; "role" is only what they are called in the school. */
 export const step3Schema = z
@@ -173,5 +246,7 @@ export const stepParamSchema = z.object({
 });
 
 export type Step1Input = z.infer<typeof step1Schema>;
+export type BranchPlaceInput = z.infer<typeof branchPlaceSchema>;
+export type AddBranchInput = z.infer<typeof addBranchSchema>;
 export type Step2Input = z.infer<typeof step2Schema>;
 export type Step3Input = z.infer<typeof step3Schema>;

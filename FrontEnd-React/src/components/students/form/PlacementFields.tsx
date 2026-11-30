@@ -262,8 +262,8 @@ export function PlacementFields({
       {structure.classes.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border bg-background px-4 py-5 text-sm text-foreground-muted">
           Your school has no classes yet.{" "}
-          <Link to="/school/classes" className="font-semibold text-primary-deep underline-offset-2 hover:underline">
-            Add them in Classes & Sections
+          <Link to="/school-class" className="font-semibold text-primary-deep underline-offset-2 hover:underline">
+            Add them on the Classes page
           </Link>{" "}
           first.
         </p>
@@ -301,8 +301,8 @@ export function PlacementFields({
               {streamClasses.length === 0 ? (
                 <p className="rounded-xl border border-dashed border-border bg-background px-4 py-4 text-sm text-foreground-muted">
                   Class {seniorNumber} has no streams yet.{" "}
-                  <Link to="/school/classes" className="font-semibold text-primary-deep underline-offset-2 hover:underline">
-                    Add them in Classes & Sections
+                  <Link to="/school-class" className="font-semibold text-primary-deep underline-offset-2 hover:underline">
+                    Add them on the Classes page
                   </Link>{" "}
                   first.
                 </p>

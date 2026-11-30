@@ -226,7 +226,7 @@ export function UploadStep({
             Note
           </p>
           <p className="mt-1.5 text-sm text-foreground">
-            Only the first sheet of the file is read, from its row of column titles down. Dates are read day first (14-05-2016).
+            Every sheet that holds students is read, from its row of column titles down; a sheet named as a class (Class 5) gives that class to its rows. Dates are read day first (14-05-2016).
           </p>
           <p className="mt-1.5 text-sm text-foreground">
             A student your school already has is found when the file opens and is not admitted again, so the same file, or a file that holds some of

@@ -92,12 +92,14 @@ function withPlans(body: { boards?: unknown; lowestClass?: string; highestClass?
   if (!Array.isArray(body.boards)) return body;
   const lowest = (body.lowestClass ?? "Nursery") as "Nursery";
   const highest = (body.highestClass ?? "12") as "12";
+  const streams = ["11", "12"].includes(highest) ? ["Science"] : [];
   const planOf = (medium: unknown) => ({
     medium,
     lowestClass: lowest,
     highestClass: highest,
-    seniorStreams: [],
-    classes: plannedClasses(lowest, highest).map((c) => ({ name: c.name, sections: 1, seats: 40 })),
+    // Class 11 and 12 run as streams.
+    seniorStreams: streams,
+    classes: plannedClasses(lowest, highest, streams).map((c) => ({ name: c.name, sections: 1, seats: 40 })),
     week: { days: [1, 2, 3, 4, 5, 6], usual: [{ kind: "period", label: "", start: "08:00", end: "08:40" }], saturday: null },
   });
   const boards = body.boards.map((b) => {
@@ -472,7 +474,7 @@ describe("onboarding form", () => {
       expect(twice.body.details[0]).toMatchObject({ path: "boards.1.otherBoard", message: "This board is already added" });
     });
 
-    it("takes the state from the list, with its district and an optional division", async () => {
+    it("takes the state from the list, with its district and its division", async () => {
       const { session } = await selfRegister();
       const token = session.accessToken;
       const free = await put(token, 1, { ...step1, state: "Narnia" });
@@ -482,9 +484,9 @@ describe("onboarding form", () => {
       const noDistrict = await put(token, 1, { ...step1, district: "" });
       expect(messages(noDistrict)).toMatchObject({ district: "Enter the district" });
 
-      const noDivision = await put(token, 1, { ...step1, state: "Kerala", division: "", district: "Thrissur" });
-      expect(noDivision.status).toBe(200);
-      expect(noDivision.body.data.steps[2]).toMatchObject({ state: "Kerala", district: "Thrissur", division: "" });
+      const noDivision = await put(token, 1, { ...step1, division: "" });
+      expect(noDivision.status).toBe(400);
+      expect(messages(noDivision)).toMatchObject({ division: "Enter the division" });
 
       const full = await put(token, 1, { ...step1, state: "Madhya Pradesh", division: "Bhopal", district: "Sehore" });
       expect(full.body.data.steps[2]).toMatchObject({ state: "Madhya Pradesh", division: "Bhopal", district: "Sehore" });
@@ -578,7 +580,8 @@ describe("onboarding form", () => {
     expect(tenant?.profile?.boardEntries?.[0]).toMatchObject({ board: "CBSE" });
     expect(tenant?.profile?.highestClass).toBe("12");
     expect(tenant?.profile?.approxStudents).toBe(850);
-    expect(tenant?.schoolEmail).toBe("office@sunrise.example");
+    // The form sent another address: the school's email stays the one it signed up with.
+    expect(tenant?.schoolEmail).toBe("principal@sunrise.example");
 
     const admin = await User.findOne({ role: "school_admin" });
     expect(admin).toMatchObject({ name: "Asha Verma", designation: "Principal", phone: "9876543210" });

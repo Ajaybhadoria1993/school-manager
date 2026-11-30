@@ -1,10 +1,10 @@
 import { useRef, useState } from "react";
-import type { BoardDraft } from "../../types";
+import type { BoardDraft, BranchBoardsDraft, BranchDetails } from "../../types";
 
 export type FieldErrors = Record<string, string>;
 
 /** A box holds text; a multiple choice holds a list; the boards hold a list of boards being filled in. */
-export type FormValue = string | string[] | BoardDraft[];
+export type FormValue = string | string[] | BoardDraft[] | BranchDetails[] | BranchBoardsDraft[];
 export type FormValues = Record<string, FormValue>;
 
 /**

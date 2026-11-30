@@ -113,7 +113,8 @@ const guardianLinkSchema = new Schema<IGuardianLink>(
 const studentSchema = new Schema<IStudent>(
   {
     firstName: { type: String, required: true, trim: true, maxlength: 50 },
-    lastName: { type: String, required: true, trim: true, maxlength: 50 },
+    // Empty for a child known by one name.
+    lastName: { type: String, default: "", trim: true, maxlength: 50 },
     nameKey: { type: String, required: true },
     gender: { type: String, enum: GENDERS, required: true },
     dateOfBirth: { type: Date, required: true },

@@ -1,7 +1,7 @@
 import { BookOpenCheck, CalendarDays, GraduationCap, Layers, type LucideIcon } from "lucide-react";
 import { useCountUp } from "../../hooks/useMotion";
-import { boardLabel, formatClassRange, MONTHS } from "../../constants/schoolOptions";
-import { classCount } from "../../utils/review";
+import { formatClassRange, MONTHS } from "../../constants/schoolOptions";
+import { boardNames, classCount, schoolClassRange } from "../../utils/review";
 import { TONES, type Tone } from "../../constants/tones";
 import { cn } from "../../utils/helpers";
 import type { SchoolSteps } from "../../types";
@@ -52,9 +52,12 @@ function Tile({
   );
 }
 
-/** The four numbers a reviewer looks at first. */
-export function ReviewStats({ s1 }: { s1: SchoolSteps[1] }) {
-  const classes = classCount(s1.lowestClass, s1.highestClass);
+/** The four numbers a reviewer looks at first. Classes and boards are of the whole school, every branch of it. */
+export function ReviewStats({ steps }: { steps: SchoolSteps }) {
+  const s1 = steps[1];
+  const { lowest, highest } = schoolClassRange(steps);
+  const classes = classCount(lowest, highest);
+  const boards = boardNames(steps);
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <Tile
@@ -69,15 +72,15 @@ export function ReviewStats({ s1 }: { s1: SchoolSteps[1] }) {
         index={2}
         label="Classes"
         value={classes}
-        hint={formatClassRange(s1.lowestClass, s1.highestClass) || "Not given"}
+        hint={formatClassRange(lowest, highest) || "Not given"}
         icon={Layers}
         tone="info"
       />
       <Tile
         index={3}
         label="Boards"
-        value={s1.boards.length > 0 ? s1.boards.length : null}
-        hint={s1.boards.map(boardLabel).join(", ") || "None added"}
+        value={boards.length > 0 ? boards.length : null}
+        hint={boards.join(", ") || "None added"}
         icon={BookOpenCheck}
         tone="success"
       />

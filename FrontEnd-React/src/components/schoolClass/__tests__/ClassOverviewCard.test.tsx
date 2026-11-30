@@ -87,8 +87,8 @@ describe("a department panel's picture", () => {
   it("is ABC blocks for Pre-Primary and an open book for Primary, like the reference", () => {
     render(
       <MemoryRouter>
-        <DepartmentPanel name="Pre-Primary" departmentId="d1" tone="primary" classes={[klass("LKG")]} />
-        <DepartmentPanel name="Primary" departmentId="d2" tone="success" classes={[klass("Class 1")]} />
+        <DepartmentPanel name="Pre-Primary" departmentId="d1" tone="primary" classes={[klass("LKG")]} mayManage />
+        <DepartmentPanel name="Primary" departmentId="d2" tone="success" classes={[klass("Class 1")]} mayManage />
       </MemoryRouter>
     );
     // The panel's top comes before its cards, so its picture is the first one in it.

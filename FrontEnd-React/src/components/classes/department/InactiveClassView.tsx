@@ -53,9 +53,9 @@ export function InactiveClassView({ classItem }: { classItem: ClassItem }) {
         </p>
         <p className="font-semibold text-foreground">
           {seatsLabel(classItem) ?? "Seats not set"}
-          {classItem.sections.length > 0 && <span className="font-normal text-foreground-muted"> · {plural(classItem.sections.length, "section")}</span>}
+          {classItem.sections.length > 1 && <span className="font-normal text-foreground-muted"> · {plural(classItem.sections.length, "section")}</span>}
         </p>
-        {classItem.sections.length > 0 && (
+        {classItem.sections.length > 1 && (
           <ul className="divide-y divide-border rounded-xl border border-border">
             {classItem.sections.map((s) => (
               <li key={s.id} className="flex items-center justify-between gap-3 px-4 py-2.5">

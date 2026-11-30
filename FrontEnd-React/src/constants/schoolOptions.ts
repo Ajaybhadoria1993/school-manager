@@ -75,10 +75,12 @@ export const STATES = [
 export const OTHER_CHOICE = "Other";
 export const DESIGNATIONS = ["Owner", "Chairman", "Director", "Principal", "Trustee", "Administrator", "Other"] as const;
 export const MEDIUMS = ["English", "Hindi", "Regional"] as const;
-/** The streams of Class 11 and 12: a medium that runs them gets one class per stream ("Class 11 Science"). */
-export const SENIOR_STREAMS = ["Science", "Commerce", "Arts", "Maths"] as const;
+/** The streams of Class 11 and 12 that are suggested: each one a medium runs is a class of its own ("Class 11 Science"). A school adds others. */
+export const SENIOR_STREAMS = ["Science", "Maths", "Biology", "Commerce", "Arts", "Agriculture", "Home Science"] as const;
+/** The subjects a combination is made with ("Commerce + Computer"); the school can type any other name. */
+export const STREAM_SUBJECTS = ["Maths", "Biology", "Computer", "IP", "Economics", "Physical Edu", "Psychology", "Hindi"] as const;
 /** A medium can run up to this many streams, and a stream's name is up to this long (the server checks the same). */
-export const MAX_SENIOR_STREAMS = 8;
+export const MAX_SENIOR_STREAMS = 12;
 export const MAX_STREAM_NAME = 30;
 export const CLASS_LEVELS = [
   "Pre-Nursery",

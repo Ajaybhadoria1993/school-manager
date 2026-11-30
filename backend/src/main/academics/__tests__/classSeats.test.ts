@@ -110,32 +110,34 @@ describe("the sections of a class fit inside the class's seats", () => {
   const section = (token: string, classId: string, name: string, capacity: number | null) =>
     post(token, `/classes/${classId}/sections`, { name, capacity });
 
-  it("refuses a section that would take the sections past the class's seats, naming the seats box", async () => {
+  it("a new section is never refused for want of seats: the class grows to hold it", async () => {
     const { token, klass } = await classOf(100);
     expect((await section(token, klass.id, "A", 40)).status).toBe(201);
     expect((await section(token, klass.id, "B", 40)).status).toBe(201);
-
-    const over = await section(token, klass.id, "C", 30);
-    expect(over.status).toBe(400);
-    expect(over.body.code).toBe("SECTION_SEATS_OVER_CLASS");
-    expect(details(over)).toEqual([{ path: "capacity", message: expect.stringContaining("20") }]);
-    expect(over.body.message).toContain("Class 5");
-
-    expect((await section(token, klass.id, "C", 20)).status).toBe(201);
-    expect((await get(token, `/classes/${klass.id}`)).body.data.sections).toHaveLength(3);
+    // 20 were left; 30 are asked.
+    expect((await section(token, klass.id, "C", 30)).status).toBe(201);
+    const after = (await get(token, `/classes/${klass.id}`)).body.data;
+    expect(after.sections).toHaveLength(3);
+    expect(after.capacity).toBe(110);
   });
 
-  it("checks a change of a section's seats the same way, counting the other sections but not itself", async () => {
+  it("the class's seats follow its sections: more or fewer, and a section deleted", async () => {
     const { token, klass } = await classOf(100);
     const a = (await section(token, klass.id, "A", 40)).body.data;
     await section(token, klass.id, "B", 40);
+    expect((await patch(token, `/sections/${a.id}`, { capacity: 75 })).body.data.capacity).toBe(75);
+    expect((await get(token, `/classes/${klass.id}`)).body.data.capacity).toBe(115);
+    expect((await patch(token, `/sections/${a.id}`, { capacity: 10 })).status).toBe(200);
+    expect((await get(token, `/classes/${klass.id}`)).body.data.capacity).toBe(50);
+    expect((await request(app).delete(`/api/v1/academics/sections/${a.id}`).set({ Authorization: `Bearer ${token}` })).status).toBe(200);
+    expect((await get(token, `/classes/${klass.id}`)).body.data.capacity).toBe(40);
+  });
 
-    const over = await patch(token, `/sections/${a.id}`, { capacity: 61 });
-    expect(over.status).toBe(400);
-    expect(over.body.code).toBe("SECTION_SEATS_OVER_CLASS");
-    expect((await patch(token, `/sections/${a.id}`, { capacity: 60 })).body.data.capacity).toBe(60);
-    // a rename keeps its own seats and so cannot trip the rule
-    expect((await patch(token, `/sections/${a.id}`, { name: "Red" })).status).toBe(200);
+  it("a section's name always starts with a capital, when it is made and when it is renamed", async () => {
+    const { token, klass } = await classOf(100);
+    const made = await section(token, klass.id, "science", 20);
+    expect(made.body.data.name).toBe("Science");
+    expect((await patch(token, `/sections/${made.body.data.id}`, { name: "red house" })).body.data.name).toBe("Red house");
   });
 
   it("does not stop a section with no seats, and does not apply to a class that has no seats set", async () => {
@@ -156,7 +158,7 @@ describe("the sections of a class fit inside the class's seats", () => {
     expect(low.status).toBe(400);
     expect(low.body.code).toBe("CLASS_SEATS_BELOW_SECTIONS");
     expect(details(low)).toEqual([{ path: "capacity", message: expect.stringContaining("80") }]);
-    expect((await get(token, `/classes/${klass.id}`)).body.data.capacity).toBe(100);
+    expect((await get(token, `/classes/${klass.id}`)).body.data.capacity).toBe(80);
 
     expect((await patch(token, `/classes/${klass.id}`, { capacity: 80 })).body.data.capacity).toBe(80);
     // a name alone is never held up by it

@@ -6,6 +6,9 @@ const objectId = z.string().regex(/^[a-f\d]{24}$/i, "Invalid id");
 
 export const idParamSchema = z.object({ id: objectId });
 
+/** Removing a section: `moveTo` is the section of the same class its students go to (needed when it has any). */
+export const removeSectionQuerySchema = z.object({ moveTo: objectId.optional() });
+
 /** A name typed by a person: trimmed, inner spaces collapsed, no angle brackets. */
 function label(what: string, max: number) {
   return z
@@ -16,6 +19,9 @@ function label(what: string, max: number) {
     .regex(/^[^<>]*$/, `The ${what} cannot contain < or >`)
     .transform((value) => value.replace(/\s+/g, " "));
 }
+
+/** A section's name: tidied like any name, and its first letter always a capital ("science" is kept as "Science"). */
+const sectionName = label("section name", 20).transform((value) => value.charAt(0).toUpperCase() + value.slice(1));
 
 const capacity = z
   .number({ invalid_type_error: "Capacity must be a number" })
@@ -125,7 +131,7 @@ export const academicSettingsSchema = z.object({
 });
 
 export const createSectionSchema = z.object({
-  name: label("section name", 20),
+  name: sectionName,
   capacity: capacity.nullable().optional(),
   room: room.nullable().optional(),
   /**
@@ -135,10 +141,20 @@ export const createSectionSchema = z.object({
   raiseClassSeats: z.boolean({ invalid_type_error: "Choose yes or no" }).optional(),
 });
 
+/**
+ * `move`: with fewer seats than its students, the ones chosen go to another section of the class in the same request (it is only taken
+ * with `capacity`).
+ */
 export const updateSectionSchema = z
-  .object({ name: label("section name", 20), capacity: capacity.nullable(), room: room.nullable() })
+  .object({
+    name: sectionName,
+    capacity: capacity.nullable(),
+    room: room.nullable(),
+    move: z.object({ to: objectId, studentIds: z.array(objectId).min(1, "Choose the students to move").max(MAX_SECTION_CAPACITY) }),
+  })
   .partial()
-  .refine(hasAChange, NOTHING_TO_CHANGE);
+  .refine(hasAChange, NOTHING_TO_CHANGE)
+  .refine((value) => value.move === undefined || value.capacity !== undefined, { message: "Enter the seats of the section", path: ["capacity"] });
 
 /**
  * "Divide this class into sections": `count` sections (A, B...), each with `capacity` seats and a room, and the students that sit in the

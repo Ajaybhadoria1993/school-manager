@@ -11,6 +11,8 @@ import {
   approvePromotion,
   changeGuardianUsername,
   createGuardianLogin,
+  makeParentLogins,
+  parentLoginSheet,
   resetGuardianPassword,
   cancelPromotion,
   capacity,
@@ -57,6 +59,8 @@ import {
   listInactiveQuerySchema,
   lookupGuardianSchema,
   moveStudentSchema,
+  parentLoginSheetSchema,
+  parentLoginsSchema,
   promotionQuerySchema,
   reactivateStudentsSchema,
   rejectPromotionSchema,
@@ -117,6 +121,9 @@ router.post("/import/match", adders, validate(matchImportSchema), matchImportRow
 // A POST, so a mobile number never appears in an address (or in a log of addresses).
 router.post("/guardians/lookup", requirePermission("students.add", "students.edit"), validate(lookupGuardianSchema), lookupGuardian);
 router.patch("/guardians/:id", editors, validate(idParamSchema, "params"), guardianExists, validateForSchool(updateGuardianSchemaFor), updateGuardian);
+// Logins for many parents at once, and the Excel sheet of the ones just made (the only time their passwords are known).
+router.post("/guardians/logins", adders, validate(parentLoginsSchema), makeParentLogins);
+router.post("/guardians/logins/sheet", adders, validate(parentLoginSheetSchema), parentLoginSheet);
 // A parent's login (one for all their children): make it, another username, a new password. The password is never sent back later.
 router.post("/guardians/:id/login", adders, validate(idParamSchema, "params"), guardianExists, validate(loginAccountSchema), createGuardianLogin);
 router.patch("/guardians/:id/login", editors, validate(idParamSchema, "params"), guardianExists, validate(changeUsernameSchema), changeGuardianUsername);

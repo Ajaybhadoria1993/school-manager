@@ -69,6 +69,37 @@ export interface MediumPlanDraft {
 /** A board while the form is being filled in. */
 export type BoardDraft = Omit<BoardEntry, "plans"> & { plans: MediumPlanDraft[] };
 
+/** Where a branch other than the first is and how to reach it, named like the School Details boxes. `key` is "" for one not saved yet. */
+export interface BranchDetails {
+  key: string;
+  branchName: string;
+  addressLine1: string;
+  addressLine2: string;
+  city: string;
+  state: string;
+  pincode: string;
+  division: string;
+  district: string;
+  schoolPhone: string;
+  schoolEmail: string;
+  website: string;
+  udiseCode: string;
+}
+
+/** The boards of a branch other than the first, as saved. */
+export interface BranchBoards {
+  key: string;
+  branchName: string;
+  boards: BoardEntry[];
+}
+
+/** The same while the form is being filled in. */
+export interface BranchBoardsDraft {
+  key: string;
+  branchName: string;
+  boards: BoardDraft[];
+}
+
 /** The onboarding answers, exactly as the API returns and accepts them. Empty boxes are "" or null. */
 export interface SchoolSteps {
   1: {
@@ -76,6 +107,8 @@ export interface SchoolSteps {
     schoolType: string | null;
     /** Every board the school follows, each with its medium(s). Empty until the school adds one. */
     boards: BoardEntry[];
+    /** The boards of every other branch, in the order of `steps[2].branches` (a branch not filled in yet has none). */
+    branchBoards?: BranchBoards[];
     /** The first and the last class the school runs. */
     lowestClass: string | null;
     highestClass: string | null;
@@ -102,6 +135,10 @@ export interface SchoolSteps {
     schoolPhone: string;
     schoolEmail: string;
     website: string;
+    /** What the first branch is called; "" for a school with one branch. */
+    branchName?: string;
+    /** The school's other branches; empty for a school with one. */
+    branches?: BranchDetails[];
   };
   3: {
     adminName: string;
@@ -121,8 +158,23 @@ export interface OnboardingState {
   steps: SchoolSteps;
 }
 
+/** A branch other than the first, as Settings changes it or adds it: its boxes without the key. */
+export type BranchPlaceInput = Omit<BranchDetails, "key">;
+
+/**
+ * A branch added after approval: where it is and its boards (each medium with its classes and timing, as the API takes them).
+ * `mainBranchName` names the branch the school has, the first time it gets a second one.
+ */
+export interface AddBranchInput {
+  mainBranchName?: string;
+  branch: BranchPlaceInput;
+  boards: unknown[];
+}
+
 /** Public school details that an approved school administrator can update from School Details. */
 export interface UpdateSchoolProfileInput {
+  /** Renames the first branch; only for a school with more than one. */
+  branchName?: string;
   schoolName: string;
   schoolType: string;
   approxStudents: number;

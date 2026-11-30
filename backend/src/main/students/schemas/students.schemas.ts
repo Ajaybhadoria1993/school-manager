@@ -44,6 +44,7 @@ import {
   MAX_GUARDIANS,
   MAX_IMPORT_ROWS,
   MAX_IMPORT_ROWS_PER_REQUEST,
+  MAX_LOGIN_BATCH,
   MAX_ROLL_NUMBER,
   MIN_AGE,
   MIN_GUARDIANS,
@@ -108,6 +109,28 @@ const personName = (what: string, max: number) =>
           : !NO_ANGLE_BRACKETS.test(tidy)
             ? `The ${what} cannot contain < or >`
             : null;
+      if (!problem) return tidy;
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem });
+      return z.NEVER;
+    });
+
+/**
+ * A student's own name (2026-11-30, the owner's rule): an initial of one letter is fine ("R Sharma", "Priya K"), and a child known by one
+ * name has no last name. So only the first name is needed, and neither has a shortest length.
+ */
+const studentName = (what: string, max: number, needed: boolean) =>
+  z
+    .string({ required_error: `Enter the ${what}`, invalid_type_error: `Enter the ${what}` })
+    .transform((value, ctx) => {
+      const tidy = value.trim().replace(/\s+/g, " ");
+      const problem =
+        needed && !tidy
+          ? `Enter the ${what}`
+          : tidy.length > max
+            ? `Keep the ${what} under ${max} characters`
+            : !NO_ANGLE_BRACKETS.test(tidy)
+              ? `The ${what} cannot contain < or >`
+              : null;
       if (!problem) return tidy;
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem });
       return z.NEVER;
@@ -281,8 +304,9 @@ const customAnswers = z
 
 /** The student's own details: the same rules when admitting and when changing them. */
 const profileShape = {
-  firstName: personName("first name", 50),
-  lastName: personName("last name", 50),
+  firstName: studentName("first name", 50, true),
+  // Left out is "no last name" when admitting; a change sends it only when it changes (.optional() below keeps a missing one).
+  lastName: z.preprocess((v) => v ?? "", studentName("last name", 50, false)),
   gender: z.enum(GENDERS, { message: "Choose the gender" }),
   dateOfBirth: calendarDay("date of birth", "The date of birth cannot be in the future"),
   admissionDate: calendarDay("admission date", "The admission date cannot be in the future"),
@@ -698,7 +722,7 @@ export const matchImportSchema = z.object({
       z.object({
         row: z.number({ invalid_type_error: "A row number" }).int().min(1).max(1_000_000),
         firstName: z.string({ required_error: "Enter the first name", invalid_type_error: "Enter the first name" }).trim().min(1, "Enter the first name").max(100),
-        lastName: z.string({ required_error: "Enter the last name", invalid_type_error: "Enter the last name" }).trim().min(1, "Enter the last name").max(100),
+        lastName: z.string({ invalid_type_error: "Enter the last name" }).trim().max(100).default(""),
         dateOfBirth: dayText("date of birth"),
         mobile: z.unknown().optional(),
         admissionNumber: z.unknown().optional(),
@@ -1102,3 +1126,29 @@ export type UpdatePromotionInput = z.infer<typeof updatePromotionSchema>;
 export type RejectPromotionInput = z.infer<typeof rejectPromotionSchema>;
 export type ApprovePromotionInput = z.infer<typeof approvePromotionSchema>;
 export type ListInactiveQuery = z.infer<typeof listInactiveQuerySchema>;
+
+/** Parent logins for many students: the ones chosen (a part at a time), or every parent of the school who has none. */
+export const parentLoginsSchema = z
+  .object({
+    studentIds: z.array(objectId).min(1, "Choose at least one student").max(MAX_LOGIN_BATCH, `Send up to ${MAX_LOGIN_BATCH} students at a time`).optional(),
+    all: z.literal(true).optional(),
+  })
+  .refine((v) => (v.studentIds !== undefined) !== (v.all === true), { message: "Choose the students, or every parent without a login", path: ["studentIds"] });
+export type ParentLoginsInput = z.infer<typeof parentLoginsSchema>;
+
+/** The logins just made, sent back to be written as an Excel sheet (nothing is saved). */
+export const parentLoginSheetSchema = z.object({
+  logins: z
+    .array(
+      z.object({
+        parent: z.string().max(100),
+        mobile: z.string().max(20).nullable().optional(),
+        username: z.string().max(30),
+        password: z.string().max(72),
+        students: z.string().max(1000),
+      })
+    )
+    .min(1, "There is no login to write")
+    .max(5000),
+});
+export type ParentLoginSheetInput = z.infer<typeof parentLoginSheetSchema>;

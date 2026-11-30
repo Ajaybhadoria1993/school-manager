@@ -208,15 +208,16 @@ function AdmitForm({
     push("success", `${field.label} added: Add student asks it from now on`);
   }
 
-  // The primary parent's login (Parent login under the parents): off until ticked; the username follows the parent's name until typed.
+  // The primary parent's login (Parent login under the parents): made unless unticked (2026-11-30); the username follows the parent's
+  // name until typed (a name with no English letters gives "parent_41").
   const [createLogin] = useCreateGuardianLoginMutation();
-  const [parentLogin, setParentLogin] = useState<ParentLoginChoice>(() => ({ on: false, username: "", password: generatePassword(), typed: false }));
+  const [parentLogin, setParentLogin] = useState<ParentLoginChoice>(() => ({ on: true, username: "", password: generatePassword(), typed: false }));
   const [loginTried, setLoginTried] = useState(false);
   const primary = form.values.guardians.find((g) => g.isPrimary) ?? form.values.guardians[0];
   const primaryName = primary?.match?.name ?? primary?.name ?? "";
   const existingLogin = primary?.match?.login?.username ?? null;
   useEffect(() => {
-    if (!parentLogin.typed) setParentLogin((p) => ({ ...p, username: usernameFor(p.username, primaryName) }));
+    if (!parentLogin.typed) setParentLogin((p) => ({ ...p, username: usernameFor(p.username, primaryName) || (primaryName.trim() ? usernameFor(p.username, "parent") : "") }));
   }, [primaryName, parentLogin.typed]);
   const usernameCheck = useUsernameCheck(parentLogin.username, parentLogin.on && !existingLogin);
   // The username made from the name is swapped for a free one when somebody (any school) already has it.
@@ -541,6 +542,24 @@ function AdmitForm({
           canMakeSections={can("classes.manage")}
           admitting={ask.admitting}
           onClose={() => setAsk(null)}
+          freeSections={
+            // The class's other sections with a seat to spare, for the full one's student to go to instead.
+            ask.unit.sectionId
+              ? (structure.classes.find((c) => c.id === ask.unit.classId)?.sections ?? []).flatMap((section) => {
+                  const load = capacity?.sections.find((l) => l.sectionId === section.id);
+                  if (section.id === ask.unit.sectionId || !load || (load.seatsLeft !== null && load.seatsLeft <= 0)) return [];
+                  return [{ id: section.id, name: section.name, free: load.seatsLeft }];
+                })
+              : []
+          }
+          onUseSection={(section) => {
+            const { admitting, next: goOn } = ask;
+            setAsk(null);
+            setRaise(null);
+            form.set("sectionId", section.id);
+            if (admitting) void send({ allowOverCapacity: false, confirmNotDuplicate: false }, { sectionId: section.id });
+            else if (goOn) advance();
+          }}
           onAddSeats={(to) => {
             const { unit } = ask;
             setAsk(null);

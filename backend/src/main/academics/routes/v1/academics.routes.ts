@@ -21,6 +21,7 @@ import {
   getStructure,
   listAcademicYears,
   listClasses,
+  listSectionStudents,
   quickSetup,
   reactivateClass,
   reactivateDepartment,
@@ -41,6 +42,7 @@ import {
   idParamSchema,
   listClassesQuerySchema,
   quickSetupSchema,
+  removeSectionQuerySchema,
   updateClassSchema,
   updateSectionSchema,
 } from "../../schemas/academics.schemas";
@@ -94,7 +96,9 @@ router.post("/classes/:id/reactivate", classMakers, validate(idParamSchema, "par
 // A class with no sections, and students sitting in it, is divided into sections: they are made and the students shared out.
 router.post("/classes/:id/divide", classMakers, validate(idParamSchema, "params"), validate(divideClassSchema), divideClass);
 router.post("/classes/:id/sections", classMakers, validate(idParamSchema, "params"), validate(createSectionSchema), createSection);
+// Who studies in a section: for choosing who moves out when its seats are lowered.
+router.get("/sections/:id/students", classMakers, validate(idParamSchema, "params"), listSectionStudents);
 router.patch("/sections/:id", classMakers, validate(idParamSchema, "params"), validate(updateSectionSchema), updateSection);
-router.delete("/sections/:id", classMakers, validate(idParamSchema, "params"), deleteSection);
+router.delete("/sections/:id", classMakers, validate(idParamSchema, "params"), validate(removeSectionQuerySchema, "query"), deleteSection);
 
 export default router;

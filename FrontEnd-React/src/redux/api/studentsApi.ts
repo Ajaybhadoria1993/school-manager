@@ -27,6 +27,8 @@ import type {
   StatusResult,
   StudentSettings,
   TransferOutInput,
+  ParentLoginsResult,
+  ParentLoginsTarget,
   UpdateGuardianInput,
   UpdateStudentInput,
   UpdateStudentSettingsInput,
@@ -235,11 +237,13 @@ export const studentsApi = createApi({
      * A spreadsheet the server makes (the sample template, the export): saved by the browser under the server's name. Nothing is
      * cached (only a null lands in the store; the file goes straight to the browser).
      */
-    downloadSheet: build.mutation<null, { url: "/students/import/template" | "/fees/collection/template" | "/students/export" | "/staff/teachers/import/template" | "/staff/teachers/export" | "/classroom/progress/export" | "/profile/resume/file" | `/staff/teachers/${string}/resume/file`; params?: Record<string, string>; fallbackName: string }>({
-      async queryFn({ url, params, fallbackName }, _api, _extra, baseQuery) {
+    downloadSheet: build.mutation<null, { url: "/students/import/template" | "/fees/collection/template" | "/students/export" | "/staff/teachers/import/template" | "/staff/teachers/export" | "/classroom/progress/export" | "/profile/resume/file" | `/staff/teachers/${string}/resume/file` | "/students/guardians/logins/sheet"; params?: Record<string, string>; body?: unknown; fallbackName: string }>({
+      async queryFn({ url, params, body, fallbackName }, _api, _extra, baseQuery) {
         const result = await baseQuery({
           url,
           params,
+          // A sheet made from what is sent (the parent logins just made) is asked for with a POST.
+          ...(body === undefined ? {} : { method: "POST", body }),
           responseHandler: async (response) => {
             if (!response.ok) return response.json().catch(() => null);
             saveFile(await response.blob(), fileNameOf(response.headers.get("content-disposition")) ?? fallbackName);
@@ -342,6 +346,11 @@ export const studentsApi = createApi({
       query: ({ id, ...body }) => ({ url: `/students/guardians/${id}/login`, method: "POST", body }),
       invalidatesTags: ["Student"],
     }),
+    /** Logins for many parents at once, a part at a time (hooks/useParentLogins.ts). The passwords are answered only here. */
+    makeParentLogins: build.mutation<ApiResponse<ParentLoginsResult>, ParentLoginsTarget>({
+      query: (body) => ({ url: "/students/guardians/logins", method: "POST", body }),
+      invalidatesTags: ["Student"],
+    }),
     changeGuardianUsername: build.mutation<ApiResponse<GuardianLoginAnswer>, { id: string; username: string }>({
       query: ({ id, ...body }) => ({ url: `/students/guardians/${id}/login`, method: "PATCH", body }),
       invalidatesTags: ["Student"],
@@ -388,6 +397,7 @@ export const {
   useMoveStudentMutation,
   useUpdateGuardianMutation,
   useCreateGuardianLoginMutation,
+  useMakeParentLoginsMutation,
   useChangeGuardianUsernameMutation,
   useResetGuardianPasswordMutation,
   useGetInactiveQuery,

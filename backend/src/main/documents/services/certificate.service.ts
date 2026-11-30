@@ -84,7 +84,7 @@ export class CertificateService {
       }
     }
     return {
-      studentName: `${student.firstName} ${student.lastName}`,
+      studentName: `${student.firstName} ${student.lastName}`.trim(),
       admissionNumber: student.admissionNumber,
       gender: student.gender,
       dateOfBirth: dayOf(student.dateOfBirth),

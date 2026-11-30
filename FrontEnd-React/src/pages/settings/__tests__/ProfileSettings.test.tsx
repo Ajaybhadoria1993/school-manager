@@ -52,7 +52,7 @@ const SCHOOL = {
   rejectionReason: null,
   steps: {
     1: { schoolName: "Sunrise Public School", schoolType: "Private", approxStudents: 400, udiseCode: "", establishedYear: 1999, logoUrl: "", boards: [], lowestClass: null, highestClass: null, sessionStartMonth: 4, academicYear: null },
-    2: { addressLine1: "12 MG Road", addressLine2: "", city: "Bhopal", state: "Madhya Pradesh", division: "", district: "Bhopal", pincode: "462001", schoolPhone: "9812345678", schoolEmail: "office@sunrise.example", website: "" },
+    2: { addressLine1: "12 MG Road", addressLine2: "", city: "Bhopal", state: "Madhya Pradesh", division: "Bhopal", district: "Bhopal", pincode: "462001", schoolPhone: "9812345678", schoolEmail: "office@sunrise.example", website: "" },
     3: { adminName: "Asha Verma", designation: "Principal", designationOther: "", mobile: "9876543210", alternateMobile: "" },
     4: { confirmed: true },
   },

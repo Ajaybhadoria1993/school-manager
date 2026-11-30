@@ -1,7 +1,7 @@
 import type { IAcademicYear } from "../../academics/models/AcademicYear";
 import { minutesToClock } from "../../timetable/time";
 import type { IUser } from "../../users/models/User";
-import type { IMediumPlan, IPlanSlot, ITenant } from "../models/Tenant";
+import type { IMediumPlan, IOtherBranch, IPlanSlot, ITenant } from "../models/Tenant";
 
 /** A row of a day as the form shows it: times as "08:30". */
 export interface PlanSlotDto {
@@ -32,6 +32,64 @@ const toPlanDto = (plan: IMediumPlan): MediumPlanDto => ({
   week: { days: [...(plan.week?.days ?? [])], usual: toSlotDtos(plan.week?.usual ?? []), saturday: plan.week?.saturday?.length ? toSlotDtos(plan.week.saturday) : null },
 });
 
+/** One board as the form fills from it. */
+export interface BoardDto {
+  board: string;
+  /** Only for "State Board"; "" otherwise. */
+  stateBoard: string;
+  /** Only for "Other": what the school calls the board; "" otherwise. */
+  otherBoard: string;
+  /** This board's own affiliation / recognition number; "" when not given. */
+  affiliationNumber: string;
+  mediums: string[];
+  /** Each medium's classes and timing; empty until the school has filled them in. */
+  plans: MediumPlanDto[];
+}
+
+/** Where a branch other than the first is and how to reach it, named like step 1's boxes. */
+export interface BranchDetailsDto {
+  key: string;
+  branchName: string;
+  addressLine1: string;
+  addressLine2: string;
+  city: string;
+  state: string;
+  pincode: string;
+  division: string;
+  district: string;
+  schoolPhone: string;
+  schoolEmail: string;
+  website: string;
+  udiseCode: string;
+}
+
+type BoardEntry = NonNullable<NonNullable<ITenant["profile"]>["boardEntries"]>[number];
+
+const toBoardDto = (entry: BoardEntry): BoardDto => ({
+  board: entry.board,
+  stateBoard: entry.stateBoard ?? "",
+  otherBoard: entry.otherBoard ?? "",
+  affiliationNumber: entry.affiliationNumber ?? "",
+  mediums: [...entry.mediums],
+  plans: (entry.plans ?? []).map(toPlanDto),
+});
+
+const toBranchDetails = (b: IOtherBranch): BranchDetailsDto => ({
+  key: b.key,
+  branchName: b.name,
+  addressLine1: b.address?.line1 ?? "",
+  addressLine2: b.address?.line2 ?? "",
+  city: b.address?.city ?? "",
+  state: b.address?.state ?? "",
+  pincode: b.address?.pincode ?? "",
+  division: b.address?.division ?? "",
+  district: b.address?.district ?? "",
+  schoolPhone: b.contactPhone ?? "",
+  schoolEmail: b.schoolEmail ?? "",
+  website: b.website ?? "",
+  udiseCode: b.udiseCode ?? "",
+});
+
 /**
  * The onboarding answers as the API shows them, read back from where they are really stored
  * (the school, and the administrator's own user record). Empty boxes are "" or null so a form can
@@ -41,19 +99,10 @@ export interface SchoolSteps {
   1: {
     schoolName: string;
     schoolType: string | null;
-    /** Every board the school follows, each with its medium(s). Empty until the school adds one. */
-    boards: {
-      board: string;
-      /** Only for "State Board"; "" otherwise. */
-      stateBoard: string;
-      /** Only for "Other": what the school calls the board; "" otherwise. */
-      otherBoard: string;
-      /** This board's own affiliation / recognition number; "" when not given. */
-      affiliationNumber: string;
-      mediums: string[];
-      /** Each medium's classes and timing; empty until the school has filled them in. */
-      plans: MediumPlanDto[];
-    }[];
+    /** Every board the school (its first branch) follows, each with its medium(s). Empty until the school adds one. */
+    boards: BoardDto[];
+    /** The boards of every other branch, in the order of `steps[2].branches`; a branch not filled in yet has none. */
+    branchBoards: { key: string; branchName: string; boards: BoardDto[] }[];
     /** The first and the last class the school runs (across all its mediums). */
     lowestClass: string | null;
     highestClass: string | null;
@@ -76,14 +125,18 @@ export interface SchoolSteps {
     city: string;
     state: string;
     pincode: string;
-    /** Not every state has divisions; "" when the school has none to name. */
+    /** "" only for a school saved before the division had to be given. */
     division: string;
     district: string;
     /** The 10 digits after +91. */
     schoolPhone: string;
-    /** Suggested from the administrator's login email until the admin saves their own. */
+    /** The email the school signed up with; it cannot be changed. */
     schoolEmail: string;
     website: string;
+    /** What the first branch is called; "" for a school with one branch. */
+    branchName: string;
+    /** The school's other branches; empty for a school with one. */
+    branches: BranchDetailsDto[];
   };
   3: {
     adminName: string;
@@ -102,21 +155,21 @@ type YearLike = Pick<IAcademicYear, "name" | "startDate" | "endDate" | "status">
 
 const calendarDay = (date: Date) => date.toISOString().slice(0, 10);
 
+/** The states in which the school can still fill in its sign-up form. */
+const BEING_FILLED: readonly ITenant["approvalStatus"][] = ["invited", "onboarding", "rejected"];
+
 export function buildSchoolSteps(tenant: ITenant, admin: AdminLike | null, year: YearLike | null = null): SchoolSteps {
   const profile = tenant.profile ?? {};
   const address = tenant.address ?? {};
+  // The school's one email, for every branch: while the form is still being filled it is always the sign-up email (it cannot be changed);
+  // afterwards, what was stored.
+  const schoolEmail = BEING_FILLED.includes(tenant.approvalStatus) ? tenant.contactEmail : (tenant.schoolEmail ?? tenant.contactEmail);
   return {
     1: {
       schoolName: tenant.name,
       schoolType: profile.schoolType ?? null,
-      boards: (profile.boardEntries ?? []).map((entry) => ({
-        board: entry.board,
-        stateBoard: entry.stateBoard ?? "",
-        otherBoard: entry.otherBoard ?? "",
-        affiliationNumber: entry.affiliationNumber ?? "",
-        mediums: [...entry.mediums],
-        plans: (entry.plans ?? []).map(toPlanDto),
-      })),
+      boards: (profile.boardEntries ?? []).map(toBoardDto),
+      branchBoards: (profile.otherBranches ?? []).map((b) => ({ key: b.key, branchName: b.name, boards: (b.boardEntries ?? []).map(toBoardDto) })),
       lowestClass: profile.lowestClass ?? null,
       highestClass: profile.highestClass ?? null,
       approxStudents: profile.approxStudents ?? null,
@@ -137,8 +190,10 @@ export function buildSchoolSteps(tenant: ITenant, admin: AdminLike | null, year:
       division: address.division ?? "",
       district: address.district ?? "",
       schoolPhone: tenant.contactPhone ?? "",
-      schoolEmail: tenant.schoolEmail ?? tenant.contactEmail,
+      schoolEmail,
       website: tenant.website ?? "",
+      branchName: profile.branchName ?? "",
+      branches: (profile.otherBranches ?? []).map((b) => ({ ...toBranchDetails(b), schoolEmail })),
     },
     3: {
       adminName: admin?.name ?? "",

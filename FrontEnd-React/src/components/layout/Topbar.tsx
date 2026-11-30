@@ -10,6 +10,7 @@ import { cn, initials } from "../../utils/helpers";
 import { ROLE_LABELS } from "./nav-config";
 import { NotificationsBell } from "./NotificationsBell";
 import { HeaderClock } from "./HeaderClock";
+import { BranchSwitcher } from "./BranchSwitcher";
 import { MediumSwitcher } from "./MediumSwitcher";
 import { NewMenu } from "./NewMenu";
 import { YearSwitcher } from "./YearSwitcher";
@@ -171,6 +172,7 @@ export function Topbar({
       <div className="flex items-center gap-2 sm:gap-3">
         <NewMenu />
         <HeaderClock />
+        <BranchSwitcher />
         <MediumSwitcher />
         <YearSwitcher />
         <NotificationsBell />

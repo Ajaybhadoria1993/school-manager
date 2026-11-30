@@ -118,12 +118,12 @@ describe("dividing a class into sections", () => {
     expect((await admit(s.token, s.one, "Farida", { sectionId: a })).status).toBe(201);
   });
 
-  it("keeps the class's seats when they are enough already", async () => {
+  it("the class then has its new sections' seats together", async () => {
     const s = await school();
     const one = await makeClass(s.token, "Class 1", 100);
     await admit(s.token, one, "Anil");
     const res = await divide(s.token, one, { count: 2, capacity: 20 });
-    expect(res.body.data.classSeats).toEqual({ from: 100, to: 100 });
+    expect(res.body.data.classSeats).toEqual({ from: 100, to: 40 });
   });
 
   it("works for a class nobody has joined yet", async () => {

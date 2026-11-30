@@ -205,7 +205,8 @@ export interface GuardianMatchDto {
   children: (SiblingDto & { relation: Relation })[];
 }
 
-export const fullName = (s: Pick<IStudent, "firstName" | "lastName">) => `${s.firstName} ${s.lastName}`;
+/** A child known by one name has no last name: no space is left behind. */
+export const fullName = (s: Pick<IStudent, "firstName" | "lastName">) => `${s.firstName} ${s.lastName}`.trim();
 /** "asha verma": what the search and the duplicate check compare. */
 export const nameKeyOf = (firstName: string, lastName: string) => `${firstName} ${lastName}`.trim().toLowerCase().replace(/\s+/g, " ");
 

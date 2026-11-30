@@ -228,6 +228,33 @@ describe("Bulk upload: Preview & fix is just the table", () => {
     expect((sent?.body as { rows: { student: { classId: string; sectionId: string } }[] }).rows[0].student).toMatchObject({ classId: "c6", sectionId: "c6-A" });
   });
 
+  it("makes parent logins for the students just admitted (ticked unless unticked) and offers their Excel sheet", async () => {
+    const calls = fakeApi({
+      "POST /students/import/read": () => ({
+        fileName: "one.csv",
+        sheetName: "",
+        headerRow: 1,
+        headers: ["Student Name", "Class", "Gender", "DOB", "Father Name", "Mobile No"],
+        rows: [{ row: 2, cells: ["Sara", "6", "F", "03-03-2015", "Imran Khan", "9866677788"] }],
+      }),
+      "POST /students/import": () => ({ dryRun: false, ok: 1, failed: 0, results: [{ row: 2, ok: true, errors: [], warnings: [], student: { id: "s1", name: "Sara", admissionNumber: "ADM-2026-0001" } }] }),
+      "POST /students/guardians/logins": () => ({
+        logins: [{ guardianId: "g1", parent: "Imran Khan", mobile: "9866677788", username: "imran.khan_12", password: "Secret@123x", students: "Sara (Class 6 - A)" }],
+        alreadyHad: 0,
+        remaining: 0,
+        failed: [],
+      }),
+    });
+    const user = openPage();
+    await openFile(user);
+    await user.click(uploadButton());
+    expect(await screen.findByRole("checkbox", { name: /Make parent logins/ })).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Upload and admit" }));
+    expect(await screen.findByText("1 parent login made")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download Excel" })).toBeInTheDocument();
+    expect(calls.find((c) => c.path === "/students/guardians/logins")?.body).toEqual({ studentIds: ["s1"] });
+  });
+
   it('"Need a fix" keeps its rows while they are fixed; opened again, it shows what is left', async () => {
     fakeApi();
     const user = openPage();
@@ -758,14 +785,15 @@ describe("Bulk upload: more students than seats", () => {
     const user = openPage();
     await openFile(user);
     // Before the upload: a note, no question and no checkbox.
-    expect(screen.getByText("Class 6 - A will get more seats")).toBeInTheDocument();
-    expect(screen.getByText(/3 students in the file, 1 seat left/)).toBeInTheDocument();
+    expect(screen.getByText("Class 6 will get more seats")).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem").some((li) => li.textContent === "Class 6 has 30 seats (1 free) and 3 students are coming: its seats will be raised to 32.")).toBe(true);
     expect(screen.getByText(/Recommended: divide Class 6 into more sections/)).toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     expect(uploadButton()).toHaveTextContent("Upload 3 students");
 
     await user.click(uploadButton());
     expect(screen.queryByText(/only up to their seats/)).not.toBeInTheDocument();
+    expect(await screen.findByText("Seats will be raised: Class 6 30 to 32.")).toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Upload and admit" }));
     await screen.findByRole("heading", { name: "3 students admitted to 2026-2027" });
     // Every row was sent with the yes already given, and none was refused for the seats.

@@ -7,7 +7,7 @@ import {
   FileUp,
   FolderTree,
   GraduationCap,
-  HelpCircle,
+  HelpCircle, KeyRound,
   SearchX,
   ShieldAlert,
   UserPlus,
@@ -19,6 +19,8 @@ import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { useStudentFilters, type StudentTab } from "../../hooks/useStudentFilters";
 import { useToast } from "../../components/ui/toast-context";
 import { useCan } from "../../hooks/useCan";
+import { ParentLoginsDialog } from "../../components/students/logins/ParentLogins";
+import type { ParentLoginsTarget } from "../../types";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
 import { useDownloadSheetMutation, useGetCapacityQuery, useGetStudentsQuery } from "../../redux/api/studentsApi";
 import { getApiError } from "../../utils/apiErrors";
@@ -73,7 +75,7 @@ const outlineLink =
  * switch), searched, filtered by class and section, sorted and paged by the server. A plain header (the title and the page's two
  * buttons), the tiles, the tabs (Active students, New admissions, Inactive: under the tiles, above the filters), one row of
  * filters, the students, and the pages. Three reads, each once: the page of students, how full each
- * section is (the tiles and the counts in the dropdowns), and the class layout (the dropdowns' names, shared with Classes & Sections).
+ * section is (the tiles and the counts in the dropdowns), and the class layout (the dropdowns' names, shared with the Classes page).
  * The search, the class, the section, the sort, the page and the view are kept in the address.
  */
 export default function StudentsPage() {
@@ -97,6 +99,10 @@ export default function StudentsPage() {
   // The students ticked to be made inactive (only those of the page on screen count, so a tick on another page is never sent).
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [asking, setAsking] = useState(false);
+  // Whose parents are being given a login (the window that asks and makes them).
+  const [logins, setLogins] = useState<ParentLoginsTarget | null>(null);
+  const mayStatus = !readOnly && can("students.status");
+  const mayLogins = !readOnly && can("students.add");
 
   const structure = structureRes.data?.data;
   const capacity = capacityRes.data?.data;
@@ -213,7 +219,7 @@ export default function StudentsPage() {
             ? "Of " + selectedSeatCapacity + " seats in sections"
             : "Set seats on this class's sections"
       : (capacity?.totals.seats ?? 0) > 0
-        ? "Of " + capacity?.totals.seats + " seats in sections"
+        ? "Of " + capacity?.totals.seats + " seats"
         : "Set seats on your sections";
 
   return (
@@ -267,6 +273,14 @@ export default function StudentsPage() {
                 <FileUp className="size-4" aria-hidden />
                 Bulk upload
               </Link>
+            </WithTip>
+          )}
+          {!noYear && mayLogins && total > 0 && (
+            <WithTip tip="A username and password for every parent who has none, as an Excel sheet to hand out.">
+              <Button variant="outline" onClick={() => setLogins({ all: true })}>
+                <KeyRound className="size-4" aria-hidden />
+                Parent logins
+              </Button>
             </WithTip>
           )}
           {!noYear && !readOnly && can("students.add") && (
@@ -342,7 +356,7 @@ export default function StudentsPage() {
                 icon={Armchair}
                 tone="warning"
               />
-              <KpiCard index={3} label="Full sections" value={fullSections} hint={hasClassScope ? "In " + (studentScopeName ?? selectedClass?.name ?? "selected class") : "One more asks first"} icon={ShieldAlert} tone="danger" />
+              <KpiCard index={3} label="Full sections" value={fullSections} hint={hasClassScope ? "In " + (studentScopeName ?? selectedClass?.name ?? "selected class") : "With no seat left"} icon={ShieldAlert} tone="danger" />
             </section>
           )}
 
@@ -359,13 +373,13 @@ export default function StudentsPage() {
               tone="success"
               title="Add your classes first"
               actions={
-                <Link to="/school/classes" className={plainLink}>
-                  Open Classes & Sections
+                <Link to="/school-class" className={plainLink}>
+                  Open Classes
                 </Link>
               }
             >
               <p>A student is admitted into a class (and a section, if the class is split into sections).</p>
-              <p>Your school has no classes yet: create them in Classes & Sections, then Add your first student here.</p>
+              <p>Your school has no classes yet: create them on the Classes page, then add your first student here.</p>
             </StudentsNotice>
           ) : total === 0 ? (
             <StudentsNotice
@@ -381,7 +395,7 @@ export default function StudentsPage() {
                     </Link>
                   )}
                   {can("classes.manage") && (
-                    <Link to="/school/classes" className={outlineLink}>
+                    <Link to="/school-class" className={outlineLink}>
                       <FolderTree className="size-4" aria-hidden />
                       Check your classes and sections
                     </Link>
@@ -418,14 +432,22 @@ export default function StudentsPage() {
                           <X className="size-4" aria-hidden />
                           Clear
                         </Button>
-                        <Button onClick={() => setAsking(true)}>
-                          <UserX className="size-4" aria-hidden />
-                          Make inactive
-                        </Button>
+                        {mayLogins && (
+                          <Button variant="outline" onClick={() => setLogins({ studentIds: chosen.map((s) => s.id) })}>
+                            <KeyRound className="size-4" aria-hidden />
+                            Make parent logins
+                          </Button>
+                        )}
+                        {mayStatus && (
+                          <Button onClick={() => setAsking(true)}>
+                            <UserX className="size-4" aria-hidden />
+                            Make inactive
+                          </Button>
+                        )}
                       </div>
                     </div>
                   )}
-                  <StudentTable students={page.items} loading={listRes.isFetching} selection={readOnly || !can("students.status") ? undefined : selection} />
+                  <StudentTable students={page.items} loading={listRes.isFetching} selection={mayStatus || mayLogins ? selection : undefined} />
                 </>
               ) : (
                 <ul
@@ -449,6 +471,7 @@ export default function StudentsPage() {
       )}
 
       {asking && chosen.length > 0 && <DeactivateDialog students={chosen} onClose={() => setAsking(false)} onDone={() => setTicked(new Set())} />}
+      {logins && <ParentLoginsDialog target={logins} onClose={() => setLogins(null)} />}
     </div>
   );
 }

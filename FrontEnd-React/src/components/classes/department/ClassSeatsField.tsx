@@ -6,7 +6,8 @@ import { FIELD_TITLE } from "./fieldStyles";
 /**
  * The seats of the whole class, a small box beside its name: how many students the class can take, with or without sections. Like
  * the name it only edits what the class screen's draft holds; the one Save in the header saves it. Escape puts the saved seats back.
- * A class made before seats existed (or in bulk) has none yet: its box is empty and asks for them.
+ * A class made before seats existed (or in bulk) has none yet: its box is empty and asks for them. A wrong number only marks the box
+ * (`problem`): the header says why in its one line under the boxes.
  */
 export function ClassSeatsField({
   name,
@@ -32,8 +33,8 @@ export function ClassSeatsField({
       <p className={`${FIELD_TITLE} flex items-center gap-1`}>
         Seats
         <InfoTip label="What are the class's seats?" className="size-4">
-          How many students this whole class can take, whether or not it has sections. Its sections share these seats: all of them together
-          cannot have more. You can change the number later.
+          How many students this whole class can take, whether or not it has sections. It is never fewer than its sections together: a section
+          given more seats makes it grow. You can change the number later.
         </InfoTip>
       </p>
       <Input
@@ -52,11 +53,6 @@ export function ClassSeatsField({
           }
         }}
       />
-      {problem && (
-        <p role="alert" className="mt-1.5 max-w-64 text-xs font-medium text-danger">
-          {problem}
-        </p>
-      )}
     </div>
   );
 }

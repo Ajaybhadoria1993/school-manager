@@ -49,7 +49,7 @@ export function StudentFields({
         <Field id={fieldId("firstName")} label="First name" error={form.errorOf("firstName")}>
           <Input {...form.bind("firstName")} maxLength={50} autoComplete="off" placeholder="For example Asha" />
         </Field>
-        <Field id={fieldId("lastName")} label="Last name" error={form.errorOf("lastName")}>
+        <Field id={fieldId("lastName")} label="Last name" optional error={form.errorOf("lastName")}>
           <Input {...form.bind("lastName")} maxLength={50} autoComplete="off" placeholder="For example Verma" />
         </Field>
         <Field id={fieldId("gender")} label="Gender" error={form.errorOf("gender")}>

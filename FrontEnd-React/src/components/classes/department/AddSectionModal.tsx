@@ -3,6 +3,7 @@ import { DoorOpen, Plus, Users } from "lucide-react";
 import { Button } from "@heroui/react";
 import { MAX_SECTION_CAPACITY } from "../../../constants/academics";
 import { useCreateSectionMutation } from "../../../redux/api/academicsApi";
+import { capitalizeFirst } from "../../../utils/academics";
 import { getApiError } from "../../../utils/apiErrors";
 import { AppModal, ModalError } from "../../ui/AppModal";
 import { Field } from "../../ui/Field";
@@ -26,7 +27,6 @@ export function AddSectionModal({
   className,
   suggestedName,
   required,
-  classSeats,
   heldBySections,
   onDivide,
   onClose,
@@ -35,14 +35,12 @@ export function AddSectionModal({
   className: string;
   suggestedName: string;
   required: boolean;
-  /** The seats of the whole class (null when not set yet) and what its sections already hold: this section's seats come out of the rest. */
-  classSeats: number | null;
+  /** What the class's sections already hold: the class then has this section's seats added to it. */
   heldBySections: number;
   /** The class has students sitting in the class itself, so a first section cannot be added by hand: the class is divided instead. */
   onDivide: (enrolled: number) => void;
   onClose: () => void;
 }) {
-  const seatsLeft = classSeats === null ? null : Math.max(0, classSeats - heldBySections);
   const { push } = useToast();
   const [create] = useCreateSectionMutation();
   const [values, setValues] = useState<Record<Box, string>>({ name: suggestedName, seats: "", room: "" });
@@ -51,15 +49,20 @@ export function AddSectionModal({
   // How many students sit in the class itself, when the server says a first section would leave them in no section.
   const [unsectioned, setUnsectioned] = useState<number | null>(null);
 
+  // What the class's seats become with this section (its sections added up); null until a number is typed.
+  const typedSeats = Number(values.seats.trim());
+  const classThen = Number.isInteger(typedSeats) && typedSeats > 0 ? heldBySections + typedSeats : null;
+
   const change = (box: Box) => (e: React.ChangeEvent<HTMLInputElement>) => {
-    setValues((v) => ({ ...v, [box]: e.target.value }));
+    const text = box === "name" ? capitalizeFirst(e.target.value) : e.target.value;
+    setValues((v) => ({ ...v, [box]: text }));
     setProblems((p) => ({ ...p, [box]: undefined, form: undefined }));
   };
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
-    const name = values.name.trim().replace(/\s+/g, " ");
+    const name = capitalizeFirst(values.name.trim().replace(/\s+/g, " "));
     const seatsText = values.seats.trim();
     const room = values.room.trim();
     const seats = seatsText === "" ? null : Number(seatsText);
@@ -68,9 +71,6 @@ export function AddSectionModal({
     if (!name) wrong.name = "Enter the section name.";
     if (seats === null ? required : !Number.isInteger(seats) || seats < 1 || seats > MAX_SECTION_CAPACITY) {
       wrong.seats = seats === null ? "Enter the seats." : `Seats must be a whole number from 1 to ${MAX_SECTION_CAPACITY}.`;
-    }
-    if (!wrong.seats && seats !== null && seatsLeft !== null && seats > seatsLeft) {
-      wrong.seats = seatsLeft === 0 ? "No seats are left in the class." : `At most ${seatsLeft} seats are left in the class.`;
     }
     if (required && !room) wrong.room = "Enter the room.";
     setProblems(wrong);
@@ -129,11 +129,7 @@ export function AddSectionModal({
             label="Seats"
             optional={!required}
             error={problems.seats}
-            hint={
-              seatsLeft === null
-                ? "The most students this section should have."
-                : `The most students this section should have. ${className} has ${seatsLeft} of its ${classSeats} seats left for sections.`
-            }
+            hint={classThen === null ? "The most students this section should have." : `The most students this section should have. ${className} will then have ${classThen} seats.`}
           >
             <Input
               id="new-section-seats"

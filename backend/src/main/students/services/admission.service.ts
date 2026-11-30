@@ -316,7 +316,7 @@ export class AdmissionService {
       throw translate(err, placement, rollNumber, own);
     }
 
-    return { id: studentId!, name: `${input.firstName} ${input.lastName}`, admissionNumber: admissionNumber! };
+    return { id: studentId!, name: `${input.firstName} ${input.lastName}`.trim(), admissionNumber: admissionNumber! };
   }
 }
 

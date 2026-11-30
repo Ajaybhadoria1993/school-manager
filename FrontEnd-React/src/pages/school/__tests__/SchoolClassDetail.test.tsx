@@ -92,37 +92,37 @@ describe("one class of School Class", () => {
     expect(calls.find((c) => c.path === "/students/class-overview")?.query).toBe("?classId=c5");
   });
 
-  it("a class with sections and none picked still has its buttons (no search box: there is nobody listed yet)", async () => {
-    openPage();
-    await screen.findByRole("heading", { name: "Which section's students?" });
-    const tools = screen.getByRole("group", { name: "Search and actions" });
-    expect(within(tools).getByRole("link", { name: "Timetable & teachers" })).toBeInTheDocument();
-    expect(within(tools).getByRole("link", { name: "Add student" })).toBeInTheDocument();
-    expect(within(tools).queryByRole("textbox")).not.toBeInTheDocument();
-  });
-
-  it("asks which section first: the cards are there, the students are not listed until one is picked", async () => {
+  it("a class with sections opens on All sections: everyone is listed with one request, with the search box and the buttons", async () => {
     const { calls } = openPage();
-    const cards = within(await screen.findByRole("navigation", { name: "Sections of Class 5" })).getAllByRole("link");
+    expect(await screen.findByText("Asha Verma")).toBeInTheDocument();
+    expect(screen.getByText("Bina Rao")).toBeInTheDocument();
+    const cards = within(sections()).getAllByRole("link");
     expect(cards.map((c) => c.textContent)).toEqual(["All sections22students in the whole class", "Section AOpen20of 40 seats filledRoom 5A", "Section BFull2of 2 seats filled"]);
-    expect(cards.every((c) => !c.hasAttribute("aria-current"))).toBe(true);
-    expect(screen.getByRole("heading", { name: "Which section's students?" })).toBeInTheDocument();
-    expect(screen.queryByText("Asha Verma")).not.toBeInTheDocument();
-    expect(lists(calls)).toHaveLength(0);
+    expect(cards.map((c) => c.getAttribute("aria-current"))).toEqual(["page", null, null]);
+    expect(screen.queryByRole("heading", { name: "Which section's students?" })).not.toBeInTheDocument();
+    expect(lists(calls)).toHaveLength(1);
+    expect(lists(calls)[0].query).toContain("classId=c5");
+    expect(lists(calls)[0].query).not.toContain("sectionId");
+    const tools = screen.getByRole("group", { name: "Search and actions" });
+    expect(within(tools).getByRole("textbox", { name: "Search the students of Class 5" })).toBeInTheDocument();
+    for (const name of ["Timetable & teachers", "Export", "Add student"]) {
+      expect(within(tools).getByRole("link", { name })).toBeInTheDocument();
+    }
   });
 
-  it("picking a section shows the students of that section with one request; All sections shows the whole class", async () => {
+  it("picking a section shows the students of that section with one request; All sections shows the whole class again", async () => {
     const { calls, user, router } = openPage();
-    await screen.findByRole("heading", { name: "Which section's students?" });
+    await screen.findByText("Asha Verma");
     await user.click(within(sections()).getByRole("link", { name: /Section B/ }));
+    await waitFor(() => expect(screen.queryByText("Asha Verma")).not.toBeInTheDocument());
     expect(await screen.findByText("Bina Rao")).toBeInTheDocument();
-    expect(screen.queryByText("Asha Verma")).not.toBeInTheDocument();
     expect(router.state.location.search).toBe("?section=c5-B");
     expect(screen.getByRole("region", { name: "Students of Class 5 - B" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: /Students of/ })).not.toBeInTheDocument();
-    expect(lists(calls)).toHaveLength(1);
-    expect(lists(calls)[0].query).toContain("classId=c5");
-    expect(lists(calls)[0].query).toContain("sectionId=c5-B");
+    // The whole class on opening, then one more request for the section.
+    expect(lists(calls)).toHaveLength(2);
+    expect(lists(calls)[1].query).toContain("classId=c5");
+    expect(lists(calls)[1].query).toContain("sectionId=c5-B");
     expect(screen.getByRole("link", { name: "Add student" })).toHaveAttribute("href", "/school/students/new?class=c5&section=c5-B");
     expect(screen.getByRole("link", { name: "Export" })).toHaveAttribute("href", "/school/students/export?class=c5&section=c5-B");
     // The class and its sections were read once: picking a section asks only for the students.
@@ -132,18 +132,19 @@ describe("one class of School Class", () => {
     expect(await screen.findByText("Asha Verma")).toBeInTheDocument();
     expect(screen.getByText("Bina Rao")).toBeInTheDocument();
     expect(router.state.location.search).toBe("?section=all");
-    expect(lists(calls).at(-1)?.query).not.toContain("sectionId");
     expect(within(sections()).getByRole("link", { name: /All sections/ })).toHaveAttribute("aria-current", "page");
   });
 
-  it("opens straight on the section a link names (a section chip of the class card); a wrong one asks again", async () => {
+  it("opens straight on the section a link names (a section chip of the class card); a wrong one shows All sections", async () => {
     openPage("/school-class/c5?section=c5-A");
     expect(await screen.findByText("Asha Verma")).toBeInTheDocument();
     expect(screen.queryByText("Bina Rao")).not.toBeInTheDocument();
     cleanup();
     for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
     openPage("/school-class/c5?section=nope");
-    expect(await screen.findByRole("heading", { name: "Which section's students?" })).toBeInTheDocument();
+    expect(await screen.findByText("Bina Rao")).toBeInTheDocument();
+    expect(screen.getByText("Asha Verma")).toBeInTheDocument();
+    expect(within(sections()).getByRole("link", { name: /All sections/ })).toHaveAttribute("aria-current", "page");
   });
 
   it("a search narrows the students, one request once typing stops, and says so when nobody matches", async () => {

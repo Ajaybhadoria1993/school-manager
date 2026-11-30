@@ -62,7 +62,7 @@ AdmissionCounter (one per school and academic year: the running number behind ad
 
 | Field | Meaning |
 | :-- | :-- |
-| `firstName`, `lastName`, `nameKey` | 2 to 50 characters each, trimmed, inner spaces collapsed, no `<` `>`; `nameKey` = "asha verma" (search, duplicate check) |
+| `firstName`, `lastName`, `nameKey` | first name needed, last name optional, up to 50 characters each, trimmed, inner spaces collapsed, no `<` `>`; `nameKey` = "asha verma" (search, duplicate check) |
 | `gender` | Male, Female, Other |
 | `dateOfBirth`, `admissionDate` | calendar days stored as midnight UTC (like the academic year's days); neither in the future (today in India); age 2 to 25 **on the admission date** (not today): the message says how old the student was on which day, so the person knows which date to fix: "The student was 1 year old on the admission date (03-04-2022); a student must be 2 to 25 years old then. Fix the date of birth or the admission date" ("less than a year old" under 1; an empty admission date is today) |
 | `admissionNumber` | made by the server, unique in the school, immutable: `ADM-<first year of the active academic year>-<4 digits>`, e.g. `ADM-2026-0001` |
@@ -187,14 +187,20 @@ admission number, birthday, class and section). The screen shows them with a lin
   Verma already signs in as ravi.verma_12"). The username is checked free on the whole platform (the teachers' check,
   `GET /staff/usernames/check`, and `USERNAME_TAKEN` with free ones); only a hash of the password is kept, so it is shown once, to hand
   over (Copy login details), and a lost one is replaced (the old one and its sessions stop at once).
-  * Where the school does it: **Add student** has *Parent login* under the parents (off until ticked: a username from the primary
-    parent's name and a password already made); the login is made right after the admission and the student's page shows it once (if the
+  * Where the school does it: **Add student** has *Parent login* under the parents (ticked unless unticked since 2026-11-30: a username
+    from the primary parent's name, `parent_NN` when the name has no English letters, and a password already made); the login is made right after the admission and the student's page shows it once (if the
     login is refused after the student is in, the page says why and it is made from the parent's card). On **a student's page** each
     parent's card has a *Login* line: the username with *Username* (change it) and *New password*, or *Make a login*.
   * API (school admin, principal): `POST /students/guardians/:id/login { username, password }` (409 `GUARDIAN_HAS_LOGIN`),
     `PATCH /students/guardians/:id/login { username }`, `POST /students/guardians/:id/reset-password { password }` (409
     `GUARDIAN_HAS_NO_LOGIN`); answers `{ guardianId, login: { username, isActive } }`. Each guardian on a student's page and in the lookup
     carries `login` (null when none). `ParentLoginService` (students module) on top of the teachers' `TeacherLogin`.
+  * **Many at once** (2026-11-30, the owner): the Students page's **Parent logins** button (every parent who has none) and **Make parent
+    logins** on ticked students, and **Bulk upload** (a tick in the question before the upload, on unless unticked). Each primary parent
+    without a login gets a username from their name and a random password; the answer is the only time the passwords are known, and
+    **Download Excel** writes them to `parent-logins.xlsx`. API (`students.add`): `POST /students/guardians/logins { studentIds }` (up to
+    50) or `{ all: true }` (50 parents a call, `remaining` says how many are left) -> `{ logins, alreadyHad, remaining, failed }`;
+    `POST /students/guardians/logins/sheet { logins }` -> the Excel (nothing saved). `ParentLoginBulkService`, `useParentLogins.ts`.
   * **What a parent sees** (`/api/v1/parent`, parents only, `main/parents/`): `GET /children` (their active children with the class and
     roll: `{ parent: { name, school }, items }`), `GET /children/:id` (the child's record: who they are, the class, roll and **class
     teacher**, the parents, the address, the previous school and the records; not the school's bookkeeping: moves, own fields, logins) and
@@ -214,6 +220,18 @@ admission number, birthday, class and section). The screen shows them with a lin
     when it is taken the first free one the server offers takes its place at once (`useFreeUsername`, in Add teacher, Add student's Parent
     login and every Make a login window); one the person types is left as typed and said to be taken, with free ones to click.
   * A parent sees their child's attendance, marks and fees on the child's page (docs/parent-teacher-flow.md, docs/fees.md).
+
+## Names, files and seats (2026-11-30)
+
+* **Names:** only the first name is needed; an initial of one letter is fine and a child known by one name has no last name (`lastName` ""),
+  on Add student, Edit and bulk upload alike. Up to 50 characters, no `<` `>`.
+* **Files** (`sheetReader.ts`, `utils/studentImport.ts`): CSV in UTF-8, UTF-16 or Windows letters; the title row is found under a title
+  block; repeated titles, serial-only and total lines are left out; **every sheet** with students is read (a sheet named as a class gives
+  that class), a sheet that holds a table but could not be read is named on the screen. Titles are known in English, Hindi and both; dates,
+  gender words, class spellings ("5A", "Five", "11-Sci") and two mobile numbers in one box are read. Old `.xls` is not read yet.
+* **Seats:** the upload says which places will get more seats (from, to), offers to **move** the extra students to another section of the
+  class that has room, and repeats the raise in the question before the upload. Add student's *is full* window offers **Use Section B**
+  beside Add seats and Add a section.
 
 ## The school's own fields
 

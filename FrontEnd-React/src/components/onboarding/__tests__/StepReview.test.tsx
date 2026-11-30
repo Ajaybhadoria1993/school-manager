@@ -5,7 +5,7 @@ import { generateDay, DEFAULT_SETUP } from "../../../utils/timings";
 import type { SchoolSteps } from "../../../types";
 import { StepReview } from "../StepReview";
 
-/** The last screen before the form is sent: two cards (the school and contact; the academics), each part with its own Edit. */
+/** The last screen before the form is sent: a summary, then a card for each step with its own Edit. */
 
 const USUAL = generateDay(DEFAULT_SETUP).slots;
 const plan = (medium: string, over: object = {}) => ({
@@ -32,7 +32,7 @@ const steps = (boards: SchoolSteps[1]["boards"]): SchoolSteps => ({
     establishedYear: null,
     logoUrl: "",
   },
-  2: { addressLine1: "12 MG Road", addressLine2: "", city: "Bhopal", state: "Madhya Pradesh", pincode: "462001", division: "", district: "Bhopal", schoolPhone: "9876543210", schoolEmail: "office@ganesha.in", website: "" },
+  2: { addressLine1: "12 MG Road", addressLine2: "", city: "Bhopal", state: "Madhya Pradesh", pincode: "462001", division: "Bhopal", district: "Bhopal", schoolPhone: "9876543210", schoolEmail: "office@ganesha.in", website: "" },
   3: { adminName: "Anuj", designation: "Principal", designationOther: "", mobile: "9876543211", alternateMobile: "" },
   4: { confirmed: false },
 });
@@ -47,36 +47,49 @@ function show(boards: unknown[] = [cbse(plan("English"))], over: { confirmed?: b
 
 afterEach(() => cleanup());
 
-describe("two cards to read", () => {
-  it("are the school and contact, and the academics", () => {
+const part = (name: string) => within(screen.getByRole("region", { name }));
+
+describe("a card for each step", () => {
+  it("are School Details, Academic Year, Class Sections and Your Profile, in the order they were filled in", () => {
     show();
-    expect(screen.getByRole("region", { name: "School and contact" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Academics" })).toBeInTheDocument();
-    expect(screen.getAllByRole("region")).toHaveLength(2);
+    expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual(["School Details", "Academic Year", "Class Sections", "Your Profile"]);
   });
 
-  it("the first holds the school, its address and contact, and who registers it", () => {
+  it("sums the school up at the top: its name, type and session, and its figures", () => {
     show();
-    const card = within(screen.getByRole("region", { name: "School and contact" }));
-    for (const part of ["School", "Address and contact", "Registered by"]) expect(card.getByRole("heading", { name: part })).toBeInTheDocument();
+    expect(screen.getByText("Private · Session 2026-2027 · Bhopal, Madhya Pradesh")).toBeInTheDocument();
+    for (const [label, value] of [["Medium", "1"], ["Classes", "5"], ["Seats", "300"]]) {
+      expect(screen.getByText(label, { selector: "p" }).previousElementSibling).toHaveTextContent(value);
+    }
+  });
+
+  it("School Details holds the school, its address and contact", () => {
+    show();
+    const card = part("School Details");
     expect(card.getByText("Ganesha Public School")).toBeInTheDocument();
+    expect(card.getByRole("heading", { name: "Address and contact" })).toBeInTheDocument();
     expect(card.getByText("12 MG Road")).toBeInTheDocument();
     expect(card.getByText("+91 98765 43210")).toBeInTheDocument();
+  });
+
+  it("Your Profile says who is registering the school", () => {
+    show();
+    const card = part("Your Profile");
+    expect(card.getByText("Anuj")).toBeInTheDocument();
     expect(card.getByText("Principal")).toBeInTheDocument();
   });
 
-  it("the second holds the year and the boards, and each medium's classes", () => {
+  it("Academic Year holds the year, the session and the boards", () => {
     show();
-    const card = within(screen.getByRole("region", { name: "Academics" }));
-    expect(card.getByRole("heading", { name: "Academic year" })).toBeInTheDocument();
+    const card = part("Academic Year");
     expect(card.getByText("2026-2027")).toBeInTheDocument();
     expect(card.getByText("CBSE (English)")).toBeInTheDocument();
-    expect(card.getByRole("heading", { name: "English Medium" })).toBeInTheDocument();
   });
 
-  it("says a medium's classes, sections, seats, rooms, days and timing, so the school can check them", () => {
+  it("Class Sections says a medium's classes, sections, seats, rooms, days and timing, so the school can check them", () => {
     show();
-    const card = within(screen.getByRole("region", { name: "Academics" }));
+    const card = part("Class Sections");
+    expect(card.getByRole("heading", { name: "English Medium" })).toBeInTheDocument();
     expect(card.getByText("Nursery to 2nd · 5 classes")).toBeInTheDocument();
     expect(card.getByText("10 sections · 300 seats in all")).toBeInTheDocument();
     expect(card.getByText("2 of 5 classes have a room")).toBeInTheDocument();
@@ -84,24 +97,25 @@ describe("two cards to read", () => {
     expect(card.getByText(/^\d\d:\d\d to \d\d:\d\d$/)).toBeInTheDocument();
   });
 
-  it("each medium of a school with two boards is its own part, named with its board", () => {
+  it("each medium of a school with two boards is its own box, named with its board", () => {
     show([cbse(plan("English")), { board: "State Board", stateBoard: "M.P. Board", otherBoard: "", affiliationNumber: "", mediums: ["Hindi"], plans: [plan("Hindi")] }]);
-    const card = within(screen.getByRole("region", { name: "Academics" }));
+    const card = part("Class Sections");
     expect(card.getByRole("heading", { name: "CBSE · English Medium" })).toBeInTheDocument();
     expect(card.getByRole("heading", { name: "M.P. Board · Hindi Medium" })).toBeInTheDocument();
   });
 
-  it("lists the streams of a medium that has some", () => {
-    show([cbse(plan("English", { lowestClass: "11", highestClass: "12", seniorStreams: ["Science", "Arts"], classes: [] }))]);
-    expect(within(screen.getByRole("region", { name: "Academics" })).getByText("Science, Arts")).toBeInTheDocument();
+  it("lists the streams of a medium that has some, each on its own", () => {
+    show([cbse(plan("English", { lowestClass: "11", highestClass: "12", seniorStreams: ["Science", "Commerce + Computer"], classes: [] }))]);
+    const streams = within(part("Class Sections").getByRole("list", { name: "Streams" })).getAllByRole("listitem");
+    expect(streams.map((li) => li.textContent)).toEqual(["Science", "Commerce + Computer"]);
   });
 
   it("says Not provided, in grey, for what was left empty", () => {
     show();
-    expect(within(screen.getByRole("region", { name: "School and contact" })).getAllByText("Not provided").length).toBeGreaterThan(0);
+    expect(part("School Details").getAllByText("Not provided").length).toBeGreaterThan(0);
   });
 
-  it("a school with no medium yet says so under Classes and timing and sends the person to Class Sections", async () => {
+  it("a school with no medium yet says so and sends the person to Class Sections", async () => {
     const { user, onEdit } = show([]);
     await user.click(screen.getByRole("button", { name: "Edit Classes and timing" }));
     expect(onEdit).toHaveBeenCalledWith(3);

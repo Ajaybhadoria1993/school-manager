@@ -94,6 +94,29 @@ export interface GuardianLoginAnswer {
   login: ParentLogin;
 }
 
+/** A parent login just made for many students at once: the only time its password is known. */
+export interface MadeParentLogin {
+  guardianId: string;
+  parent: string;
+  mobile: string | null;
+  username: string;
+  password: string;
+  /** The parent's children, "Asha Verma (Class 5 - A)". */
+  students: string;
+}
+
+export interface ParentLoginsResult {
+  logins: MadeParentLogin[];
+  /** Parents of the students asked about who have a login already. */
+  alreadyHad: number;
+  /** Parents who still have none (when everyone was asked for: ask again). */
+  remaining: number;
+  failed: { parent: string; reason: string }[];
+}
+
+/** Whose parents are given a login: the students chosen, or every parent who has none. */
+export type ParentLoginsTarget = { studentIds: string[] } | { all: true };
+
 /** Another child of one of the student's guardians. */
 export interface Sibling {
   id: string;
@@ -321,6 +344,8 @@ export interface ImportSheet {
   headerRow: number;
   headers: string[];
   rows: { row: number; cells: string[] }[];
+  /** Sheets of the workbook that hold a table but were not read. */
+  skippedSheets?: string[];
 }
 
 /**

@@ -5,7 +5,7 @@ import { cn } from "../../utils/helpers";
 import type { ClassOverview } from "../../types";
 import { SEAT_LOOK } from "./seatLook";
 
-/** The "section" of the address that stands for the whole class (no section chosen is nothing at all). */
+/** The "section" of the address that stands for the whole class. */
 export const ALL_SECTIONS = "all";
 
 /**
@@ -21,7 +21,7 @@ export function SectionPicker({
 }: {
   overview: ClassOverview;
   tone: Tone;
-  /** "" while nothing is chosen, `ALL_SECTIONS` for the whole class, or a section id. */
+  /** `ALL_SECTIONS` for the whole class (also when the address names no section), or a section id. */
   picked: string;
   /** The address of this page with that section chosen. */
   to: (section: string) => string;

@@ -31,6 +31,8 @@ import type {
   UpdatePromotionInput,
   UpdateStudentInput,
   UpdateStudentSettingsInput,
+  ParentLoginSheetInput,
+  ParentLoginsInput,
 } from "../schemas/students.schemas";
 import { StudentSettingsService } from "../services/settings.service";
 
@@ -43,6 +45,7 @@ import { classNameOf, currentClassNameOf } from "../services/classNames";
 import type { ChangeUsernameInput, LoginAccountInput, ResetPasswordInput } from "../../staff/schemas/staff.schemas";
 import { GuardianService } from "../services/guardian.service";
 import { ParentLoginService } from "../services/parentLogin.service";
+import { ParentLoginBulkService } from "../services/parentLoginBulk.service";
 import { ImportService } from "../services/import.service";
 import { ImportMatchService } from "../services/importMatch.service";
 import { GUARDIAN_NOT_FOUND, STUDENT_NOT_FOUND } from "../services/shared";
@@ -250,6 +253,16 @@ export const updateGuardian = asyncHandler(async (req: Request, res: Response) =
 });
 
 // A parent's login (the guardian's): make it, change its username, give it a new password.
+export const makeParentLogins = asyncHandler(async (req: Request, res: Response) => {
+  const result = await ParentLoginBulkService.make(tenantOf(req), body<ParentLoginsInput>(req));
+  res.setHeader("Cache-Control", "no-store");
+  return sendCreated(res, result, result.logins.length === 1 ? "1 parent login made" : `${result.logins.length} parent logins made`);
+});
+
+export const parentLoginSheet = asyncHandler(async (req: Request, res: Response) => {
+  return sendFile(res, await ParentLoginBulkService.sheet(body<ParentLoginSheetInput>(req)));
+});
+
 export const createGuardianLogin = asyncHandler(async (req: Request, res: Response) => {
   return sendCreated(res, await ParentLoginService.create(tenantOf(req), idOf(req), body<LoginAccountInput>(req)), "Login made");
 });

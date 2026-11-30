@@ -6,19 +6,24 @@ import { RouterProvider, createMemoryRouter } from "react-router";
 import { allApiSlices } from "../../../redux/api/apiRoot";
 import store from "../../../redux/store";
 import type { AcademicStructure, StudentCapacity } from "../../../types";
-import { fakeApi, type Call } from "../../../test/fakeApi";
+import { fakeApi, type Call, type Handler } from "../../../test/fakeApi";
+import { signInAs, signOut } from "../../../test/session";
+import { ToastProvider } from "../../../components/ui/toast-context";
+import type { UserRole } from "../../../types";
 import { STRUCTURE, classOverviewFor, studentsFor } from "../../../test/schoolClass";
 import SchoolClassPage from "../SchoolClass";
 
 /** The school's seat counts (the tiles): 23 students in 72 seats. */
 const CAPACITY: StudentCapacity = { academicYear: { id: "y1", name: "2026-2027" }, sections: [], classes: [], totals: { students: 23, seats: 72, seatsLeft: 49, fullSections: 1, newAdmissions: 0, inactive: 0 } };
 
-function openPage(entry = "/school-class", structure: AcademicStructure = STRUCTURE) {
+function openPage(entry = "/school-class", structure: AcademicStructure = STRUCTURE, who: { role?: UserRole; permissions?: string[] } = {}, extra: Record<string, Handler> = {}) {
+  signInAs(who.role ?? "school_admin", who.permissions);
   const calls = fakeApi({
     "GET /academics/structure": () => structure,
     "GET /students/class-overview": (_body, query) => classOverviewFor(query),
     "GET /students": (_body, query) => studentsFor(query),
     "GET /students/capacity": () => CAPACITY,
+    ...extra,
   });
   const router = createMemoryRouter(
     [
@@ -33,7 +38,9 @@ function openPage(entry = "/school-class", structure: AcademicStructure = STRUCT
   );
   render(
     <Provider store={store}>
-      <RouterProvider router={router} />
+      <ToastProvider>
+        <RouterProvider router={router} />
+      </ToastProvider>
     </Provider>
   );
   return { calls, router, user: userEvent.setup() };
@@ -42,6 +49,7 @@ function openPage(entry = "/school-class", structure: AcademicStructure = STRUCT
 afterEach(() => {
   cleanup();
   for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
+  signOut();
   vi.unstubAllGlobals();
 });
 
@@ -55,7 +63,7 @@ const overviewCalls = (calls: Call[]) => calls.filter((c) => c.path === "/studen
 const studentCalls = (calls: Call[]) => calls.filter((c) => c.method === "GET" && c.path === "/students");
 
 describe("School Class: laid out like the Teacher page, with filters the server answers", () => {
-  it("has the plain header (title, year, breadcrumb and one blue button, Manage classes: no Add student here), no tabs and no subtitle or banner", async () => {
+  it("has the plain header (title, year, breadcrumb and one blue button, Create department: no Add student here), no tabs and no subtitle or banner", async () => {
     openPage();
     expect(await screen.findByRole("heading", { name: "Classes", level: 1 })).toBeInTheDocument();
     expect(await screen.findByText("2026-2027")).toBeInTheDocument();
@@ -66,10 +74,9 @@ describe("School Class: laid out like the Teacher page, with filters the server 
     expect(screen.queryByRole("tab")).not.toBeInTheDocument();
     expect(await screen.findByRole("link", { name: /^Class 5:/ })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "School Class" })).not.toBeInTheDocument();
-    const manage = screen.getByRole("link", { name: "Manage classes" });
-    expect(manage).toHaveAttribute("href", "/school/classes");
-    // The page's one button is in the primary colour (solid blue), like Add student on the Students page.
-    expect(manage.className).toContain("bg-primary");
+    // The separate setup page is gone (2026-11-29): no button leads to it; departments are added from here.
+    expect(screen.queryByRole("link", { name: "Manage classes" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Create department" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Add student" })).not.toBeInTheDocument();
   });
 
@@ -78,7 +85,8 @@ describe("School Class: laid out like the Teacher page, with filters the server 
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce"), media: query, addEventListener: () => {}, removeEventListener: () => {} }));
     const { calls } = openPage();
     const counts = await screen.findByRole("region", { name: "School counts" });
-    await waitFor(() => expect(counts).toHaveTextContent(/Departments\s*2.*Classes\s*4.*Sections\s*3.*Students\s*23/));
+    // Sections counts only the classes split into two or more: Class 5's two (Class 6's one is just the class).
+    await waitFor(() => expect(counts).toHaveTextContent(/Departments\s*2.*Classes\s*4.*Sections\s*2.*Students\s*23/));
     expect(calls.filter((c) => c.path === "/students/capacity")).toHaveLength(1);
     expect(calls.filter((c) => c.path === "/academics/structure")).toHaveLength(1);
   });
@@ -86,7 +94,10 @@ describe("School Class: laid out like the Teacher page, with filters the server 
   it("shows each class as a card with its students, sections and how full its seats are, wing by wing", async () => {
     openPage();
     expect(await screen.findByRole("link", { name: /^Class 5: 22 students, 2 sections/ })).toBeInTheDocument();
-    expect(card("Class 1")).toHaveAccessibleName("Class 1: 1 student, no sections");
+    expect(card("Class 1")).toHaveAccessibleName("Class 1: 1 student");
+    // A class with one section is just a class: no section is mentioned.
+    expect(card("Class 6")).toHaveAccessibleName(/^Class 6: \d+ students?$/);
+    expect(screen.getByRole("heading", { name: /^Class 6:/ }).closest("li")).not.toHaveTextContent("Section");
     // No line of totals above the classes.
     expect(screen.queryByText(/4 classes · /)).not.toBeInTheDocument();
     const five = screen.getByRole("heading", { name: /^Class 5:/ }).closest("li")!;
@@ -103,16 +114,18 @@ describe("School Class: laid out like the Teacher page, with filters the server 
     expect(screen.getByRole("region", { name: "Other classes" })).toHaveTextContent("Class 9");
   });
 
-  it("each department is one panel: its icon and name, how many classes and which (a range), Add class and a menu; no students count line", async () => {
+  it("each department is one panel: its icon and name, how many classes and which (a range), Manage and a menu; no students count line", async () => {
     openPage();
     await screen.findByRole("link", { name: /^Class 5:/ });
     const primary = screen.getByRole("region", { name: "Primary" });
     expect(within(primary).getByRole("heading", { name: "Primary", level: 2 })).toBeInTheDocument();
     expect(within(primary).getByText("2 classes")).toBeInTheDocument();
     expect(within(primary).getByText("Classes 1 to 5")).toBeInTheDocument();
-    // Add class opens the department's own screen, where its classes are added.
-    expect(within(primary).getByRole("link", { name: "Add class to Primary" })).toHaveAttribute("href", "/school/classes/departments/d1");
-    expect(within(primary).getByRole("button", { name: "More for Primary" })).toBeInTheDocument();
+    // No Add class on the heading (2026-11-30): classes are added inside Manage, a button of its own, not hidden in the menu.
+    expect(within(primary).queryByRole("link", { name: /Add class/ })).not.toBeInTheDocument();
+    expect(within(primary).getByRole("link", { name: "Manage Primary" })).toHaveAttribute("href", "/school/classes/departments/d1");
+    expect(within(screen.getByRole("region", { name: "Other classes" })).getByRole("link", { name: "Manage other classes" })).toHaveAttribute("href", "/school/classes/departments/none");
+    expect(within(primary).getByRole("link", { name: "View students of Primary" })).toBeInTheDocument();
     // One class: its count, and no range.
     const middle = screen.getByRole("region", { name: "Middle" });
     expect(within(middle).getByText("1 class")).toBeInTheDocument();
@@ -124,23 +137,17 @@ describe("School Class: laid out like the Teacher page, with filters the server 
     expect(panelOf("Class 6")).not.toBe(panelOf("Class 5"));
     // No "4 classes · 189 students" line (the user asked it away).
     expect(screen.queryByText(/\d+ classes? · \d+ students?/)).not.toBeInTheDocument();
-    // The classes in no department take no new class from here.
-    expect(within(screen.getByRole("region", { name: "Other classes" })).queryByRole("link", { name: /^Add class/ })).not.toBeInTheDocument();
   });
 
-  it("a department's menu opens its own screen and its students; Escape closes it", async () => {
-    const { user } = openPage();
+  it("View students is a button on each department's heading: no menu to open first", async () => {
+    openPage();
     await screen.findByRole("link", { name: /^Class 5:/ });
-    await user.click(screen.getByRole("button", { name: "More for Primary" }));
-    const menu = screen.getByRole("menu", { name: "Primary" });
-    expect(within(menu).getByRole("menuitem", { name: "Manage Primary" })).toHaveAttribute("href", "/school/classes/departments/d1");
-    expect(within(menu).getByRole("menuitem", { name: "View students" })).toHaveAttribute("href", "/school-class/students?department=d1");
-    await user.keyboard("{Escape}");
+    const view = within(screen.getByRole("region", { name: "Primary" })).getByRole("link", { name: "View students of Primary" });
+    expect(view).toHaveTextContent("View students");
+    expect(view).toHaveAttribute("href", "/school-class/students?department=d1");
+    expect(within(screen.getByRole("region", { name: "Other classes" })).getByRole("link", { name: "View students of Other classes" })).toHaveAttribute("href", "/school-class/students?department=none");
+    expect(screen.queryByRole("button", { name: /^More for/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "More for Other classes" }));
-    const other = screen.getByRole("menu", { name: "Other classes" });
-    expect(within(other).getByRole("menuitem", { name: "Manage other classes" })).toHaveAttribute("href", "/school/classes/departments/none");
-    expect(within(other).getByRole("menuitem", { name: "View students" })).toHaveAttribute("href", "/school-class/students?department=none");
   });
 
   it("a class without sections says only its students: no Sections part, no seats bar, no help line", async () => {
@@ -149,9 +156,10 @@ describe("School Class: laid out like the Teacher page, with filters the server 
     expect(one).toHaveTextContent("1 Student");
     expect(one).not.toHaveTextContent("Section");
     expect(within(one).queryByRole("progressbar")).not.toBeInTheDocument();
-    expect(card("Class 1")).toHaveAccessibleName("Class 1: 1 student, no sections");
+    expect(card("Class 1")).toHaveAccessibleName("Class 1: 1 student");
     expect(one).not.toHaveTextContent("the class sits together");
-    expect(screen.queryByText("View students")).not.toBeInTheDocument();
+    // A card has no View students of its own: that button is on the department's heading.
+    expect(within(one).queryByText("View students")).not.toBeInTheDocument();
   });
 
   it("the department and class dropdowns are requests: the server keeps the classes, the browser keeps none away", async () => {
@@ -348,13 +356,147 @@ describe("School Class: the Students page (/school-class/students, the menu's St
   });
 });
 
+const EMPTY: AcademicStructure = { ...STRUCTURE, classes: [], departments: [], totals: { departments: 0, classes: 0, sections: 0, seats: 0 } };
+const reopen = () => {
+  cleanup();
+  for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
+};
+
+describe("School Class: setting up the classes (what the removed setup page did)", () => {
+  it("Create department opens its window", async () => {
+    const { user } = openPage();
+    await user.click(await screen.findByRole("button", { name: "Create department" }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent(/department/i);
+  });
+
+  it("someone who may only look sees no Create department, no Add class and no Manage", async () => {
+    openPage("/school-class", STRUCTURE, { role: "teacher", permissions: ["classes.view"] });
+    await screen.findByRole("link", { name: /^Class 5:/ });
+    expect(screen.queryByRole("button", { name: "Create department" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^Manage/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View students of Primary" })).toBeInTheDocument();
+  });
+
+  it("lists what was made inactive at the bottom, to make it active again", async () => {
+    openPage("/school-class", { ...STRUCTURE, inactiveDepartments: [{ id: "d9", name: "Old wing", classCount: 0 }] } as AcademicStructure);
+    await screen.findByRole("link", { name: /^Class 5:/ });
+    expect(screen.getByRole("button", { name: /inactive/i })).toBeInTheDocument();
+  });
+
+  it("a school with no departments has Add class in the header: it asks for the class's seats before adding", async () => {
+    const flat: AcademicStructure = { ...STRUCTURE, departments: [], classes: STRUCTURE.classes.map((c) => ({ ...c, departmentId: null })) };
+    const { calls, user } = openPage("/school-class", flat);
+    await user.click(await screen.findByRole("button", { name: "Add class" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("radio", { name: "Nursery" }));
+    await user.click(within(dialog).getByRole("button", { name: "Add class" }));
+    expect(await within(dialog).findByText("Enter the seats of the class.")).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+  });
+});
+
+/** STRUCTURE with a third department that has no class yet. */
+const WITH_EMPTY: AcademicStructure = { ...STRUCTURE, departments: [...STRUCTURE.departments, { id: "d3", name: "Junior Wing", classCount: 0 }] };
+
+describe("School Class: departments and creating one (2026-11-30)", () => {
+  it("a department with no class yet is shown too: it says so, has Manage, and no View students", async () => {
+    openPage("/school-class", WITH_EMPTY);
+    await screen.findByRole("link", { name: /^Class 5:/ });
+    const wing = screen.getByRole("region", { name: "Junior Wing" });
+    expect(wing).toHaveTextContent("0 classes");
+    expect(wing).toHaveTextContent("No classes yet.");
+    expect(within(wing).getByRole("link", { name: "Manage Junior Wing" })).toHaveAttribute("href", "/school/classes/departments/d3");
+    expect(within(wing).queryByRole("link", { name: /View students/ })).not.toBeInTheDocument();
+  });
+
+  it("a search or a picked class hides it; picking that department shows it, not 'No class matches'", async () => {
+    openPage("/school-class?q=5", WITH_EMPTY);
+    await screen.findByRole("link", { name: /^Class 5:/ });
+    expect(screen.queryByRole("region", { name: "Junior Wing" })).not.toBeInTheDocument();
+    reopen();
+    openPage("/school-class?class=c5", WITH_EMPTY);
+    await screen.findByRole("link", { name: /^Class 5:/ });
+    expect(screen.queryByRole("region", { name: "Junior Wing" })).not.toBeInTheDocument();
+    reopen();
+    openPage("/school-class?department=d3", WITH_EMPTY);
+    expect(await screen.findByRole("region", { name: "Junior Wing" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Clear filters" })).toBeInTheDocument());
+    expect(screen.queryByRole("heading", { name: "No class matches" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Primary" })).not.toBeInTheDocument();
+  });
+
+  it("a school with departments and no class yet lists them under the quick setup", async () => {
+    openPage("/school-class", { ...EMPTY, departments: [{ id: "d3", name: "Junior Wing", classCount: 0 }] });
+    expect(await screen.findByRole("heading", { name: /Add your classes/ })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Junior Wing" })).toBeInTheDocument();
+  });
+
+  it("the department just created is shown on the page", async () => {
+    let structure = STRUCTURE;
+    const { calls, user } = openPage("/school-class", STRUCTURE, {}, {
+      "GET /academics/structure": () => structure,
+      "POST /academics/departments/assign": () => {
+        structure = { ...STRUCTURE, departments: [...STRUCTURE.departments, { id: "d4", name: "Senior Wing", classCount: 0 }] };
+        return { department: { id: "d4", name: "Senior Wing", classCount: 0 }, created: true, assigned: 0 };
+      },
+    });
+    await screen.findByRole("link", { name: /^Class 5:/ });
+    await user.click(screen.getByRole("button", { name: "Create department" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("radio", { name: "Senior Wing" }));
+    // The class in no department is ticked by itself; this department is created empty.
+    await user.click(within(dialog).getByRole("button", { name: "Clear" }));
+    await user.click(within(dialog).getByRole("button", { name: "Create department" }));
+    expect(await screen.findByRole("region", { name: "Senior Wing" })).toBeInTheDocument();
+    expect(screen.getByText("Senior Wing created")).toBeInTheDocument();
+    expect(calls.find((c) => c.path === "/academics/departments/assign")?.body).toEqual({ name: "Senior Wing", classIds: [] });
+  });
+
+  it("a department the school has cannot be created again: its choice is off, an inactive one too, and a typed name says so", async () => {
+    // Every class is in a department, so there is nothing to move into an existing one.
+    const full: AcademicStructure = {
+      ...WITH_EMPTY,
+      classes: STRUCTURE.classes.filter((c) => c.departmentId),
+      inactiveDepartments: [{ id: "d9", name: "Senior Wing", classCount: 0 }],
+    };
+    const { calls, user } = openPage("/school-class", full);
+    await screen.findByRole("link", { name: /^Class 5:/ });
+    await user.click(screen.getByRole("button", { name: "Create department" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("radio", { name: /^Primary\s*In school$/ })).toBeDisabled();
+    expect(within(dialog).getByRole("radio", { name: /^Junior Wing\s*In school$/ })).toBeDisabled();
+    expect(within(dialog).getByRole("radio", { name: /^Senior Wing\s*Inactive$/ })).toBeDisabled();
+    expect(within(dialog).getByRole("radio", { name: "Pre-School" })).toBeEnabled();
+
+    await user.click(within(dialog).getByRole("radio", { name: "Other..." }));
+    await user.type(within(dialog).getByRole("textbox", { name: "Department: type a name" }), "junior  wing");
+    expect(dialog).toHaveTextContent('"Junior Wing" is already in your school.');
+    expect(within(dialog).getByRole("button", { name: "Create department" })).toBeDisabled();
+    await user.clear(within(dialog).getByRole("textbox", { name: "Department: type a name" }));
+    await user.type(within(dialog).getByRole("textbox", { name: "Department: type a name" }), "senior wing");
+    expect(dialog).toHaveTextContent('"Senior Wing" is already in your school, and it is inactive.');
+    expect(within(dialog).getByRole("button", { name: "Create department" })).toBeDisabled();
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+  });
+
+  it("with a class in no department, a department the school has can still be picked to put it in", async () => {
+    const { user } = openPage();
+    await screen.findByRole("link", { name: /^Class 5:/ });
+    await user.click(screen.getByRole("button", { name: "Create department" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("radio", { name: /^Primary\s*In school$/ })).toBeEnabled();
+  });
+});
+
 describe("School Class: a school that is not ready", () => {
-  it("with no classes it sends the person to Classes & Sections; with no academic year to the dashboard", async () => {
-    openPage("/school-class", { ...STRUCTURE, classes: [], departments: [], totals: { departments: 0, classes: 0, sections: 0, seats: 0 } });
-    expect(await screen.findByRole("heading", { name: "Add your classes first" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open Classes & Sections" })).toHaveAttribute("href", "/school/classes");
-    cleanup();
-    for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
+  it("with no classes it offers the quick setup here; the Students page points to Classes; with no academic year, the dashboard", async () => {
+    openPage("/school-class", EMPTY);
+    expect(await screen.findByRole("heading", { name: /Add your classes/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add a single class" })).toBeInTheDocument();
+    reopen();
+    openPage("/school-class/students", EMPTY);
+    expect(await screen.findByRole("link", { name: "Open Classes" })).toHaveAttribute("href", "/school-class");
+    reopen();
     openPage("/school-class", { ...STRUCTURE, academicYear: null });
     expect(await screen.findByRole("heading", { name: "Your school has no current academic year yet" })).toBeInTheDocument();
   });

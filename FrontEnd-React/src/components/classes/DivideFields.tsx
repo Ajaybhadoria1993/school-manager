@@ -26,7 +26,8 @@ export function DivideFields({
   classSeats: number | null;
   newcomer: boolean;
 }) {
-  const classSeatsAfter = form.eachProblem ? null : Math.max(classSeats ?? 0, form.count * form.each);
+  // The class then has as many seats as its new sections do together.
+  const classSeatsAfter = form.eachProblem ? null : form.count * form.each;
   return (
     <div className="space-y-4">
       <div>

@@ -69,11 +69,15 @@ export function Wizard({
   });
 
   const maxOpen = Math.max(stageOfServerStep(state.onboarding.currentStep), active);
+  // The other branches as School Details saved them. The Academic Year screen opens as soon as that save is answered, sometimes before
+  // this list has the answer: a changed list opens the screen afresh (what was typed is kept in the draft), so its tabs are never missing.
+  const branchList = JSON.stringify((state.steps[1].branchBoards ?? []).map((b) => [b.key, b.branchName]));
 
   // The range the school typed for its one medium ("Nursery to 10th"), for the line under the heading of Class Sections.
   const boards: BoardDraft[] = (drafts[2]?.boards as BoardDraft[] | undefined) ?? state.steps[1].boards.map(boardFromApi);
   const plans = boards.flatMap((entry) => entry.plans);
-  const range = plans.length === 1 ? rangeText(plans[0].lowestClass, plans[0].highestClass) : "";
+  // With several branches the line says no range: the first branch's would stand over another branch's tab.
+  const range = plans.length === 1 && !state.steps[2].branches?.length ? rangeText(plans[0].lowestClass, plans[0].highestClass) : "";
   useReportProgress({
     active,
     done: doneStages(state.onboarding.completedSteps),
@@ -156,8 +160,9 @@ export function Wizard({
           {active === 1 && <StepSchool key="s1" initial={{ ...state.steps[1], ...state.steps[2] }} draft={draftFor(1)} onSubmit={save(1)} saving={saving} />}
           {active === ACADEMIC_STAGE && (
             <StepAcademic
-              key={`s2-${academicFix?.n ?? 0}`}
+              key={`s2-${academicFix?.n ?? 0}-${branchList}`}
               initial={state.steps[1]}
+              branchName={state.steps[2].branchName}
               draft={draftFor(2)}
               errorsFromNext={academicFix?.errors}
               onContinue={() => setActive(CLASSES_STAGE)}
@@ -166,8 +171,9 @@ export function Wizard({
           )}
           {active === CLASSES_STAGE && (
             <StepClasses
-              key="s3"
+              key={`s3-${branchList}`}
               initial={state.steps[1]}
+              branchName={state.steps[2].branchName}
               draft={draftFor(2)}
               onSubmit={save(2)}
               onBack={() => setActive(ACADEMIC_STAGE)}

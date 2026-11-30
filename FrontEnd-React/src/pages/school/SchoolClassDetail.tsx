@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router";
 import { cameFrom } from "../../components/layout/nav-config";
-import { ArrowLeft, ArrowRight, CalendarDays, Download, FileUp, FolderTree, MousePointerClick, NotebookPen, Search, SearchX, UserPlus, UserRound, UsersRound } from "lucide-react";
+import { ArrowLeft, ArrowRight, CalendarDays, Download, FileUp, FolderTree, NotebookPen, Search, SearchX, UserPlus, UserRound, UsersRound } from "lucide-react";
 import { STUDENT_PAGE_SIZES } from "../../constants/students";
 import { useCan } from "../../hooks/useCan";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
 import { useGetClassOverviewQuery, useGetStudentsQuery } from "../../redux/api/studentsApi";
-import { plural, toneOf } from "../../utils/academics";
+import { toneOf } from "../../utils/academics";
 import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
 import { admitLink, importLink } from "../../utils/students";
@@ -32,9 +32,9 @@ const arrowLink =
 
 /**
  * One class of School Class (`/school-class/:classId`), in the same plain look as the other pages: the name and numbers of the class, the
- * classes before and after it, a card for each section, and the students. A class split into two or more sections **asks which section
- * first**: the students appear once a section (or All sections) is picked, so the page never lists a whole class by accident. A class
- * without sections, or with just ONE (it is the whole class: nothing to pick, no card), shows its students at once. The picked section (`?section=`, "all" for everyone), the search, the page and the page size are
+ * classes before and after it, a card for each section, and the students. A class split into two or more sections **opens on All
+ * sections** (everyone in the class, 2026-11-30); a section card narrows the list to that section. A class
+ * without sections, or with just ONE (it is the whole class: nothing to pick, no card), lists its students the same way. The picked section (`?section=`, "all" or nothing for everyone), the search, the page and the page size are
  * in the address. The numbers and sections of the class come from the server (`/students/class-overview?classId=`), the students from
  * `/students`, filtered by the server; picking a section or searching asks only for the students. The class teacher is named beside the
  * title (N/A when there is none; for the people who may change it a button: **Add class teacher**, or the name, which replaces them: 2026-11-13);
@@ -61,11 +61,9 @@ export default function SchoolClassDetailPage() {
   // A class with ONE section has nothing to pick: that section is the whole class, so its students are listed at once and no section
   // card is shown. `only` is that section; it is still the one Add student, the class teacher and the timetable go by.
   const only = overview?.sections.length === 1 ? overview.sections[0] : undefined;
-  // "" while nothing is chosen, "all" for the whole class, or one of this class's sections (a wrong id in the address is nothing chosen).
-  const wanted = params.get("section") ?? "";
-  const picked = wanted === ALL_SECTIONS ? ALL_SECTIONS : (overview?.sections.find((s) => s.id === wanted)?.id ?? "");
+  // The whole class unless the address names one of this class's sections ("all", nothing or a wrong id: everyone).
+  const picked = overview?.sections.find((s) => s.id === params.get("section"))?.id ?? ALL_SECTIONS;
   const section = only ? undefined : overview?.sections.find((s) => s.id === picked);
-  const showStudents = !!overview && (!hasSections || !!only || picked !== "");
   const q = params.get("q") ?? "";
   const page = Math.max(1, Number(params.get("page")) || 1);
   const limitParam = Number(params.get("limit"));
@@ -73,7 +71,8 @@ export default function SchoolClassDetailPage() {
 
   const listRes = useGetStudentsQuery(
     { classId, ...(section ? { sectionId: section.id } : {}), ...(q.trim() ? { q: q.trim() } : {}), page, limit },
-    { skip: !showStudents }
+    // Waits for the class's sections, so a link to a section asks for that section only.
+    { skip: !overview }
   );
   const list = listRes.data?.data;
 
@@ -169,7 +168,7 @@ export default function SchoolClassDetailPage() {
         crumbs={[{ label: "Classes", to: "/school-class" }]}
         info={
           // Right beside the title: the arrows to the class before and after (a missing neighbour is a dimmed arrow, so the pair never moves),
-          // then the class teacher of the class (no sections) or of the picked section; with no section picked each section's card says its own.
+          // then the class teacher of the class (no sections) or of the picked section; on All sections each section's card says its own.
           <span className="inline-flex flex-wrap items-center gap-2 self-center">
             <span className="inline-flex items-center gap-1.5">
               {before ? (
@@ -193,7 +192,7 @@ export default function SchoolClassDetailPage() {
             </span>
             {(!hasSections || active) &&
               (mayChangeHead ? (
-                <ClassTeacherButton classId={classId} sectionId={active?.id ?? null} label={active ? `${overview.name} - ${active.name}` : overview.name} current={headTeacher} />
+                <ClassTeacherButton classId={classId} sectionId={active?.id ?? null} label={where} current={headTeacher} />
               ) : (
                 <Badge tone={headTeacher ? "primary" : "neutral"} className="gap-1.5">
                   <UserRound className="size-3.5" aria-hidden />
@@ -208,24 +207,22 @@ export default function SchoolClassDetailPage() {
 
       {/* The search box and the page's buttons, one row: the box at the left (only when students are listed), the buttons at the right. */}
       <div role="group" aria-label="Search and actions" className="flex flex-wrap items-center justify-between gap-3">
-        {showStudents && (
-          <div className="w-full sm:max-w-xs">
-            <Input
-              aria-label={`Search the students of ${where}`}
-              icon={Search}
-              maxLength={60}
-              placeholder="Search by name or admission number"
-              value={text}
-              onFocus={() => (typing.current = true)}
-              onBlur={() => (typing.current = false)}
-              onChange={(e) => {
-                setText(e.target.value);
-                window.clearTimeout(timer.current);
-                timer.current = window.setTimeout(() => change({ q: e.target.value }), 300);
-              }}
-            />
-          </div>
-        )}
+        <div className="w-full sm:max-w-xs">
+          <Input
+            aria-label={`Search the students of ${where}`}
+            icon={Search}
+            maxLength={60}
+            placeholder="Search by name or admission number"
+            value={text}
+            onFocus={() => (typing.current = true)}
+            onBlur={() => (typing.current = false)}
+            onChange={(e) => {
+              setText(e.target.value);
+              window.clearTimeout(timer.current);
+              timer.current = window.setTimeout(() => change({ q: e.target.value }), 300);
+            }}
+          />
+        </div>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           <Link to={timetableTo} className={outlineLink}>
             <CalendarDays className="size-4" aria-hidden />
@@ -257,80 +254,70 @@ export default function SchoolClassDetailPage() {
         </div>
       </div>
 
-      {!showStudents ? (
-        <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-border bg-surface px-6 py-10 text-center">
-          <MousePointerClick className="size-6 text-foreground-muted" aria-hidden />
-          <h2 className="text-section-heading">Which section&apos;s students?</h2>
-          <p className="max-w-md text-sm text-foreground-muted">
-            {overview.name} has {plural(overview.sections.length, "section")}. Pick one above to see its students, or All sections to see the whole class.
-          </p>
-        </div>
-      ) : (
-        <section aria-label={`Students of ${where}`} className="space-y-4">
-          {listRes.error && !list ? (
-            <Card className="flex flex-col items-center gap-3 py-10 text-center">
-              <p className="text-sm text-danger">{getApiError(listRes.error)?.message ?? "Could not load the students."}</p>
-              <Button variant="outline" onClick={() => listRes.refetch()}>
-                Try again
-              </Button>
-            </Card>
-          ) : !list ? (
-            <StudentTableSkeleton />
-          ) : list.items.length === 0 ? (
-            q.trim() ? (
-              <StudentsNotice
-                icon={SearchX}
-                tone="navy"
-                title="Nobody matches"
-                actions={
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setText("");
-                      change({ q: "" });
-                    }}
-                  >
-                    Clear the search
-                  </Button>
-                }
-              >
-                <p>
-                  No student of {where} matches &quot;{q.trim()}&quot;.
-                </p>
-              </StudentsNotice>
-            ) : (
-              <StudentsNotice
-                icon={UsersRound}
-                tone={tone}
-                title={`No students in ${where} yet`}
-                actions={
-                  readOnly ? undefined : (
-                    <>
-                      <Link to={admitLink({ classId, sectionId: active?.id })} state={cameFrom(`${here.pathname}${here.search}`, overview.name)} className={plainLink}>
-                        <UserPlus className="size-4" aria-hidden />
-                        Add a student
-                      </Link>
-                      {mayUpload && (
-                        <Link to={importLink({ classId, sectionId: active?.id })} state={cameFrom(`${here.pathname}${here.search}`, overview.name)} className={outlineLink}>
-                          <FileUp className="size-4" aria-hidden />
-                          Bulk upload
-                        </Link>
-                      )}
-                    </>
-                  )
-                }
-              >
-                <p>Admit a student into this {section ? "section" : "class"} and they will be listed here.</p>
-              </StudentsNotice>
-            )
+      <section aria-label={`Students of ${where}`} className="space-y-4">
+        {listRes.error && !list ? (
+          <Card className="flex flex-col items-center gap-3 py-10 text-center">
+            <p className="text-sm text-danger">{getApiError(listRes.error)?.message ?? "Could not load the students."}</p>
+            <Button variant="outline" onClick={() => listRes.refetch()}>
+              Try again
+            </Button>
+          </Card>
+        ) : !list ? (
+          <StudentTableSkeleton />
+        ) : list.items.length === 0 ? (
+          q.trim() ? (
+            <StudentsNotice
+              icon={SearchX}
+              tone="navy"
+              title="Nobody matches"
+              actions={
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setText("");
+                    change({ q: "" });
+                  }}
+                >
+                  Clear the search
+                </Button>
+              }
+            >
+              <p>
+                No student of {where} matches &quot;{q.trim()}&quot;.
+              </p>
+            </StudentsNotice>
           ) : (
-            <>
-              <StudentTable students={list.items} loading={listRes.isFetching} />
-              <StudentPager page={list} limit={limit} onPage={(p) => change({ page: String(p) }, true)} onLimit={(l) => change({ limit: String(l) })} />
-            </>
-          )}
-        </section>
-      )}
+            <StudentsNotice
+              icon={UsersRound}
+              tone={tone}
+              title={`No students in ${where} yet`}
+              actions={
+                readOnly ? undefined : (
+                  <>
+                    <Link to={admitLink({ classId, sectionId: active?.id })} state={cameFrom(`${here.pathname}${here.search}`, overview.name)} className={plainLink}>
+                      <UserPlus className="size-4" aria-hidden />
+                      Add a student
+                    </Link>
+                    {mayUpload && (
+                      <Link to={importLink({ classId, sectionId: active?.id })} state={cameFrom(`${here.pathname}${here.search}`, overview.name)} className={outlineLink}>
+                        <FileUp className="size-4" aria-hidden />
+                        Bulk upload
+                      </Link>
+                    )}
+                  </>
+                )
+              }
+            >
+              <p>Admit a student into this {section ? "section" : "class"} and they will be listed here.</p>
+            </StudentsNotice>
+          )
+        ) : (
+          <>
+            <StudentTable students={list.items} loading={listRes.isFetching} />
+            <StudentPager page={list} limit={limit} onPage={(p) => change({ page: String(p) }, true)} onLimit={(l) => change({ limit: String(l) })} />
+          </>
+        )}
+      </section>
     </div>
   );
 }

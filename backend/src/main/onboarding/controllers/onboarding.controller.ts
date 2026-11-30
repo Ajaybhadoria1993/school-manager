@@ -3,7 +3,7 @@ import { ApiError } from "../../../utils/ApiError";
 import { asyncHandler } from "../../../utils/asyncHandler";
 import { sendOk } from "../../../utils/response";
 import { OnboardingService } from "../services/onboarding.service";
-import type { Step1Input } from "../schemas/onboarding.schemas";
+import type { AddBranchInput, BranchPlaceInput, ProfileInput } from "../schemas/onboarding.schemas";
 
 /** The school admin's own school, taken from the signed-in user, never from the request. */
 function caller(req: Request) {
@@ -21,7 +21,16 @@ export const saveStep = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const updateSchoolProfile = asyncHandler(async (req: Request, res: Response) => {
-  return sendOk(res, await OnboardingService.updateSchoolProfile(caller(req), req.validatedBody as Step1Input), "School details saved");
+  return sendOk(res, await OnboardingService.updateSchoolProfile(caller(req), req.validatedBody as ProfileInput), "School details saved");
+});
+
+export const updateBranch = asyncHandler(async (req: Request, res: Response) => {
+  const { key } = req.validatedParams as { key: string };
+  return sendOk(res, await OnboardingService.updateBranch(caller(req), key, req.validatedBody as BranchPlaceInput), "Branch details saved");
+});
+
+export const addBranch = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await OnboardingService.addBranch(caller(req), req.validatedBody as AddBranchInput), "Branch added");
 });
 
 export const saveLogo = asyncHandler(async (req: Request, res: Response) => {

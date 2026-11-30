@@ -88,7 +88,7 @@ describe("a medium with no classes yet", () => {
     const { user } = show(initial([empty()]));
     expect(screen.queryByLabelText("Nursery: sections")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Nursery to 10th" }));
-    expect(screen.getByLabelText("Nursery: sections")).toHaveValue(1);
+    expect(screen.getByLabelText("Nursery: sections")).toHaveTextContent("No section");
     expect(screen.getByLabelText("Class 10: seats")).toHaveValue(40);
     expect(screen.getByText("13 Classes Selected")).toBeInTheDocument();
     expect(screen.getByText("All Set!")).toBeInTheDocument();
@@ -115,21 +115,19 @@ describe("the cards", () => {
     expect(classes.find((c) => c.name === "Class 2")).toEqual({ name: "Class 2", sections: 1, seats: 40 });
   });
 
-  it("a class with no sections has no room to give: its box is off and empty", async () => {
-    const { user } = show(initial());
-    await user.type(screen.getByLabelText("Class 1: room"), "104");
-    fireEvent.change(screen.getByLabelText("Class 1: sections"), { target: { value: "0" } });
-    expect(screen.getByLabelText("Class 1: room")).toBeDisabled();
-    expect(screen.getByLabelText("Class 1: room")).toHaveValue("");
-    // The seats are then the whole class's, and the card says so.
+  it("a class with no section keeps its room, and its seats are just 'Seats'", () => {
+    show(initial());
+    const room = screen.getByLabelText("Class 1: room");
+    expect(screen.getByLabelText("Class 1: sections")).toHaveTextContent("No section");
+    expect(room).toBeEnabled();
     expect(within(screen.getByLabelText("Class 1: seats").closest("li")!).getByText("Seats")).toBeInTheDocument();
   });
 
   it("says all is set, with the classes and the whole plan", () => {
     show(initial([savedPlan("English", "Nursery", "2")]));
     expect(screen.getByText("All Set!")).toBeInTheDocument();
-    expect(screen.getByText(/You have configured sections for 5 classes from Nursery to 2nd\./)).toBeInTheDocument();
-    expect(screen.getByText("5 classes · 5 sections · 200 seats in all")).toBeInTheDocument();
+    expect(screen.getByText(/You have configured 5 classes from Nursery to 2nd\./)).toBeInTheDocument();
+    expect(screen.getByText("5 classes · 200 seats in all")).toBeInTheDocument();
   });
 });
 
@@ -150,8 +148,7 @@ describe("Quick Fill", () => {
   it("sets the sections and the seats of every class and counts the rooms up from the first", async () => {
     const { user } = show(initial());
     const box = await open(user);
-    await user.clear(within(box).getByLabelText(/^Sections/));
-    await user.type(within(box).getByLabelText(/^Sections/), "2");
+    await user.click(within(within(box).getByRole("radiogroup", { name: "Sections" })).getByRole("radio", { name: "2" }));
     await user.clear(within(box).getByLabelText(/Seats in each section/));
     await user.type(within(box).getByLabelText(/Seats in each section/), "35");
     await user.type(within(box).getByLabelText(/First room number/), "101");
@@ -159,7 +156,7 @@ describe("Quick Fill", () => {
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     for (const [i, name] of ["Nursery", "LKG", "UKG", "Class 1", "Class 2"].entries()) {
-      expect(screen.getByLabelText(`${name}: sections`)).toHaveValue(2);
+      expect(screen.getByLabelText(`${name}: sections`)).toHaveTextContent("2");
       expect(screen.getByLabelText(`${name}: seats`)).toHaveValue(35);
       expect(screen.getByLabelText(`${name}: room`)).toHaveValue(String(101 + i));
     }
@@ -173,15 +170,15 @@ describe("Quick Fill", () => {
     expect(screen.getByLabelText("Class 1: room")).toHaveValue("9");
   });
 
-  it("refuses seats that are not right, and a room that cannot be counted up, changing nothing", async () => {
+  it("refuses seats that are not right, changing nothing; a room takes digits only", async () => {
     const { user } = show(initial());
     const box = await open(user);
-    await user.clear(within(box).getByLabelText(/Seats in each section/));
-    await user.type(within(box).getByLabelText(/Seats in each section/), "0");
+    await user.clear(within(box).getByLabelText(/^Seats/));
+    await user.type(within(box).getByLabelText(/^Seats/), "0");
     await user.type(within(box).getByLabelText(/First room number/), "Library");
+    expect(within(box).getByLabelText(/First room number/)).toHaveValue("");
     await user.click(within(box).getByRole("button", { name: "Apply to all classes" }));
     expect(within(box).getByText("Enter 1 to 200.")).toBeInTheDocument();
-    expect(within(box).getByText("End it with a number, for example 101.")).toBeInTheDocument();
     expect(screen.getByLabelText("Class 1: seats")).toHaveValue(40);
   });
 
@@ -348,8 +345,8 @@ describe("in the frame, a medium alone puts its bar and Quick Fill beside the he
     const side = screen.getByTestId("side");
     await user.click(await within(side).findByRole("button", { name: "Quick Fill for English Medium" }));
     const box = within(side).getByRole("dialog", { name: "Quick Fill for English Medium" });
-    await user.clear(within(box).getByLabelText(/Seats in each section/));
-    await user.type(within(box).getByLabelText(/Seats in each section/), "30");
+    await user.clear(within(box).getByLabelText(/^Seats/));
+    await user.type(within(box).getByLabelText(/^Seats/), "30");
     await user.click(within(box).getByRole("button", { name: "Apply to all classes" }));
     expect(screen.getByLabelText("Class 1: seats")).toHaveValue(30);
   });
@@ -365,12 +362,20 @@ describe("in the frame, a medium alone puts its bar and Quick Fill beside the he
 
 describe("ticking a stream does not make the screen jump", () => {
   const senior = () => show(initial([savedPlan("English", "9", "12")]));
+  /** Opens the streams window, ticks these and closes it. */
+  async function pick(user: ReturnType<typeof userEvent.setup>, ...streams: string[]) {
+    await user.click(screen.getByRole("button", { name: /Choose streams|Add or change streams/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Streams of Class 11 and 12" });
+    const chips = within(dialog).getByRole("group", { name: "Streams" });
+    for (const stream of streams) await user.click(within(chips).getByRole("button", { name: stream }));
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+  }
 
   it("the streams are above the cards, so the chips stay where the finger is while cards come in under them", () => {
     senior();
-    const science = screen.getByRole("button", { name: "Science" });
+    const button = screen.getByRole("button", { name: "Choose streams" });
     const grid = screen.getByRole("list", { name: "English Medium: classes" });
-    expect(science.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(button.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // The school days and the timing stay below the cards (nobody is pressing them while cards come in).
     expect(grid.compareDocumentPosition(screen.getByText("School days")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -379,9 +384,7 @@ describe("ticking a stream does not make the screen jump", () => {
     const { user } = senior();
     fireEvent.change(screen.getByLabelText("Class 10: seats"), { target: { value: "55" } });
     const before = screen.getByLabelText("Class 10: seats").closest("li");
-    await user.click(screen.getByRole("button", { name: "Commerce" }));
-    await user.click(screen.getByRole("button", { name: "Arts" }));
-    await user.click(screen.getByRole("button", { name: "Maths" }));
+    await pick(user, "Commerce", "Arts", "Maths");
     expect(screen.getByLabelText("Class 10: seats").closest("li")).toBe(before);
     expect(screen.getByLabelText("Class 10: seats")).toHaveValue(55);
     for (const name of ["Class 11 Commerce", "Class 11 Arts", "Class 11 Maths", "Class 12 Commerce", "Class 12 Arts", "Class 12 Maths"]) {
@@ -392,7 +395,7 @@ describe("ticking a stream does not make the screen jump", () => {
   it("cards only fade in: no slide, no delay that depends on where the card is, so no card moves when the list changes", async () => {
     const { user } = senior();
     const first = screen.getByLabelText("Class 9: seats").closest("li") as HTMLElement;
-    await user.click(screen.getByRole("button", { name: "Commerce" }));
+    await pick(user, "Commerce");
     for (const card of screen.getByRole("list", { name: "English Medium: classes" }).querySelectorAll(":scope > li")) {
       expect(card.className).toContain("fade-in");
       expect(card.className).not.toContain("rise-in");
@@ -403,11 +406,11 @@ describe("ticking a stream does not make the screen jump", () => {
 
   it("a card keeps what was typed in it when a stream takes its neighbour away", async () => {
     const { user } = senior();
-    await user.click(screen.getByRole("button", { name: "Arts" }));
+    await pick(user, "Arts");
     fireEvent.change(screen.getByLabelText("Class 12 Arts: room"), { target: { value: "210" } });
-    await user.click(screen.getByRole("button", { name: "Commerce" }));
+    await pick(user, "Commerce");
     expect(screen.getByLabelText("Class 12 Arts: room")).toHaveValue("210");
-    await user.click(screen.getByRole("button", { name: "Commerce" }));
+    await user.click(screen.getByRole("button", { name: "Remove Commerce" }));
     expect(screen.getByLabelText("Class 12 Arts: room")).toHaveValue("210");
   });
 });

@@ -339,7 +339,7 @@ export class SpreadsheetService {
       const primary = s.guardians.find((link) => link.isPrimary);
       const values: ExportRow = {
         admissionNumber: s.admissionNumber,
-        studentName: `${s.firstName} ${s.lastName}`,
+        studentName: `${s.firstName} ${s.lastName}`.trim(),
         firstName: s.firstName,
         lastName: s.lastName,
         gender: s.gender,

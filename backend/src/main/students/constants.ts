@@ -62,6 +62,8 @@ export const MAX_ROLL_NUMBER = 999;
 export const MAX_IMPORT_ROWS = 1000;
 export const MAX_IMPORT_ROWS_PER_REQUEST = 100;
 export const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024;
+/** Parent logins are made this many to a request (the screen asks again for the rest): each password's hash takes a moment. */
+export const MAX_LOGIN_BATCH = 50;
 /** The most columns of a file that are read (a school's own sheet may have many we do not use). */
 export const MAX_IMPORT_COLUMNS = 60;
 
@@ -74,8 +76,8 @@ export type SheetColumnKind = "required" | "parent" | "optional";
  */
 export const STUDENT_SHEET_COLUMNS = [
   { key: "admissionNumber", header: "Admission No.", kind: "optional", width: 16, note: "Optional. The number your school already gave this student (letters, digits and / - . _, up to 30). Leave it empty and the software gives the next one, for example ADM-2026-0001." },
-  { key: "firstName", header: "First Name", kind: "required", width: 18, note: "Required. 2 to 50 letters." },
-  { key: "lastName", header: "Last Name", kind: "required", width: 18, note: "Required. 2 to 50 letters." },
+  { key: "firstName", header: "First Name", kind: "required", width: 18, note: "Required. Up to 50 letters; an initial is fine." },
+  { key: "lastName", header: "Last Name", kind: "optional", width: 18, note: "Optional: leave it empty for a child known by one name. Up to 50 letters." },
   { key: "gender", header: "Gender", kind: "required", width: 10, note: "Required. Male, Female or Other." },
   { key: "dateOfBirth", header: "Date of Birth", kind: "required", width: 15, note: "Required. DD-MM-YYYY, for example 14-05-2016. The student must be 2 to 25 years old on the admission date." },
   { key: "className", header: "Class", kind: "required", width: 14, note: "Required. A class of your school, as written in the Classes sheet: Nursery, LKG, Class 5..." },

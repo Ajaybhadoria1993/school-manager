@@ -72,7 +72,7 @@ export function RenameDepartmentModal({
         <p className="mt-1 text-xs text-foreground-muted">
           {blocked
             ? `It still has ${plural(department.classCount, "active class")}. Make ${department.classCount === 1 ? "it" : "them"} inactive first.`
-            : "Nothing is deleted. You can make it active again from the Inactive list on the Classes & Sections page."}
+            : "Nothing is deleted. You can make it active again from the Inactive list on the Classes page."}
         </p>
         <Button
           variant="outline"

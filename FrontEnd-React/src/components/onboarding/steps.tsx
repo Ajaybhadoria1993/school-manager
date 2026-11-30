@@ -1,9 +1,11 @@
+import { useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
   BadgeCheck,
   BookOpen,
   Building,
+  Building2,
   CalendarDays,
   Globe,
   Hash,
@@ -26,11 +28,13 @@ import { Select } from "../ui/Select";
 import { DESIGNATIONS, OTHER_CHOICE, SCHOOL_TYPES, STATES, STATE_BOARD_CHOICE, boardLabel } from "../../constants/schoolOptions";
 import { checkAcademicYear } from "../../utils/academicYear";
 import { boardFromApi, boardToApi, planErrors } from "../../utils/mediumPlans";
-import { isIndianMobile, isPhone, isPinCode, isEmail, isUdise } from "../../utils/validators";
-import type { BoardDraft, MediumPlanDraft, SchoolSteps } from "../../types";
+import { isIndianMobile } from "../../utils/validators";
+import { SHARED_WITH_FIRST, branchBoardsDrafts, branchBoardsToApi, branchNameErrors, defaultBranchName, emptyBranch, firstBranchWithProblem, placeErrors, problemsByBranch, type PlaceValues } from "../../utils/branches";
+import type { BoardDraft, BranchBoardsDraft, BranchDetails, MediumPlanDraft, SchoolSteps } from "../../types";
 import { PAGE_GRID } from "../students/form/formGrid";
 import { AcademicYearFields } from "./AcademicYearFields";
 import { BoardsField, emptyBoard } from "./BoardsField";
+import { BRANCH_COUNTS, BranchTabs } from "./BranchTabs";
 import { LogoField } from "./LogoField";
 import { MyPhotoField } from "../profile/MyPhotoField";
 import { OnboardSection } from "./OnboardSection";
@@ -87,13 +91,95 @@ function showFirstProblem() {
   requestAnimationFrame(() => document.querySelector('[aria-invalid="true"], [data-invalid="true"], form [role="alert"]')?.scrollIntoView?.({ block: "center", behavior: "smooth" }));
 }
 
-/** The school and where it is: its name, type and logo, its address and contact, its size and numbers. */
+/**
+ * Where one branch is and how to reach it: its Location and Contact cards. `prefix` names the boxes ("" for the first branch, whose boxes
+ * are the school's own, "branches.0." for the next). With more than one branch, each branch also has its name and its own UDISE+ code here.
+ */
+export function BranchPlace({
+  prefix,
+  values,
+  errors,
+  onChange,
+  many,
+  position,
+}: {
+  prefix: string;
+  values: PlaceValues & { branchName: string };
+  errors: FieldErrors;
+  onChange: (field: keyof PlaceValues | "branchName", value: string) => void;
+  many: boolean;
+  /** Which branch this is (0 the first): what it is called while its name is empty. */
+  position: number;
+}) {
+  const id = (field: string) => `${prefix}${field}`;
+  const err = (field: string) => errors[`${prefix}${field}`];
+  return (
+    <>
+      <OnboardSection icon={MapPin} title="Location">
+        <div className={PAGE_GRID}>
+          {many && (
+            <Field id={id("branchName")} label="Branch name" optional error={err("branchName")} className="sm:col-span-2" hint={`For example Vijay Nagar. Left empty, it is called ${defaultBranchName(position)}.`}>
+              <Input id={id("branchName")} icon={Building2} value={values.branchName} onChange={(e) => onChange("branchName", e.target.value)} maxLength={80} placeholder={defaultBranchName(position)} aria-invalid={!!err("branchName")} />
+            </Field>
+          )}
+          <Field id={id("addressLine1")} label="Street address" error={err("addressLine1")} className="sm:col-span-2">
+            <Input id={id("addressLine1")} icon={MapPin} value={values.addressLine1} onChange={(e) => onChange("addressLine1", e.target.value)} autoComplete="address-line1" aria-invalid={!!err("addressLine1")} />
+          </Field>
+          <Field id={id("addressLine2")} label="Area, landmark" optional error={err("addressLine2")}>
+            <Input id={id("addressLine2")} icon={MapPinned} value={values.addressLine2} onChange={(e) => onChange("addressLine2", e.target.value)} autoComplete="address-line2" />
+          </Field>
+          <Field id={id("pincode")} label="PIN code" error={err("pincode")}>
+            <Input id={id("pincode")} icon={Hash} value={values.pincode} onChange={(e) => onChange("pincode", e.target.value.replace(/\D/g, ""))} inputMode="numeric" maxLength={6} autoComplete="postal-code" aria-invalid={!!err("pincode")} />
+          </Field>
+          <Field id={id("state")} label="State" error={err("state")}>
+            <Select id={id("state")} icon={Map} value={values.state} onChange={(value) => onChange("state", value)} options={STATES} placeholder="Choose state" invalid={!!err("state")} />
+          </Field>
+          <Field id={id("division")} label="Division" error={err("division")}>
+            <Input id={id("division")} icon={Landmark} value={values.division} onChange={(e) => onChange("division", e.target.value)} maxLength={80} placeholder="For example Bhopal" aria-invalid={!!err("division")} />
+          </Field>
+          <Field id={id("district")} label="District" error={err("district")}>
+            <Input id={id("district")} icon={MapPinned} value={values.district} onChange={(e) => onChange("district", e.target.value)} maxLength={80} aria-invalid={!!err("district")} />
+          </Field>
+          <Field id={id("city")} label="City / town" error={err("city")}>
+            <Input id={id("city")} icon={Building} value={values.city} onChange={(e) => onChange("city", e.target.value)} autoComplete="address-level2" aria-invalid={!!err("city")} />
+          </Field>
+        </div>
+      </OnboardSection>
+
+      <OnboardSection icon={Phone} title="Contact">
+        <div className={PAGE_GRID}>
+          <Field id={id("schoolPhone")} label={many ? "Branch phone" : "School phone"} error={err("schoolPhone")}>
+            <Input id={id("schoolPhone")} icon={Phone} prefix="+91" type="tel" value={values.schoolPhone} onChange={(e) => onChange("schoolPhone", e.target.value.replace(/\D/g, ""))} inputMode="numeric" maxLength={10} placeholder="10 digits" autoComplete="tel-national" aria-invalid={!!err("schoolPhone")} />
+          </Field>
+          {/* One email for the whole school, every branch of it: the one the sign-up link went to. Shown, never changed. */}
+          <Field id={id("schoolEmail")} label="School email" error={err("schoolEmail")} hint="The email you signed up with. It cannot be changed.">
+            <Input id={id("schoolEmail")} icon={Mail} type="email" value={values.schoolEmail} disabled readOnly aria-invalid={!!err("schoolEmail")} />
+          </Field>
+          <Field id={id("website")} label="Website" optional error={err("website")} className={many ? undefined : "sm:col-span-2"}>
+            <Input id={id("website")} icon={Globe} type="url" value={values.website} onChange={(e) => onChange("website", e.target.value)} placeholder="https://school.in" aria-invalid={!!err("website")} />
+          </Field>
+          {many && (
+            <Field id={id("udiseCode")} label="UDISE+ code" optional error={err("udiseCode")} hint="11 digits, this branch's own.">
+              <Input id={id("udiseCode")} icon={Hash} value={values.udiseCode} onChange={(e) => onChange("udiseCode", e.target.value)} inputMode="numeric" maxLength={11} aria-invalid={!!err("udiseCode")} />
+            </Field>
+          )}
+        </div>
+      </OnboardSection>
+    </>
+  );
+}
+
+/**
+ * The school and where it is: its name, type and logo, its address and contact, its size and numbers. A school with more than one branch
+ * chooses how many in Basics; each branch then has a tab with its own name, address, contact and UDISE+ code.
+ */
 export function StepSchool({ initial, draft, onSubmit, saving }: StepProps<SchoolSteps[1] & SchoolSteps[2]>) {
   // The defaults cover answers saved before district and division existed (an input that starts as undefined makes React warn).
   const f = useFormValues(
     {
       schoolName: initial.schoolName,
-      schoolType: str(initial.schoolType),
+      // Most schools that sign up are private: chosen to begin with, and changed in one click.
+      schoolType: str(initial.schoolType) || "Private",
       addressLine1: initial.addressLine1 ?? "",
       addressLine2: initial.addressLine2 ?? "",
       pincode: initial.pincode ?? "",
@@ -107,102 +193,128 @@ export function StepSchool({ initial, draft, onSubmit, saving }: StepProps<Schoo
       approxStudents: str(initial.approxStudents),
       udiseCode: initial.udiseCode ?? "",
       establishedYear: str(initial.establishedYear),
+      branchName: initial.branchName ?? "",
+      branches: (initial.branches ?? []) as BranchDetails[],
     },
     draft
   );
   const { values: v, errors, set } = f;
+  // Every branch has the school's own email.
+  const branches = (v.branches as BranchDetails[]).map((b) => ({ ...b, schoolEmail: v.schoolEmail }));
+  const many = branches.length > 0;
+  const [tab, setTab] = useState(0);
+  const open = Math.min(tab, branches.length);
+
+  // A new branch starts with the first branch's contact and place (the same school, usually the same city): only its street, area, PIN
+  // code and name are left to fill in. All of it can be changed but the email, which is the school's. The number of branches is usually
+  // chosen BEFORE the first branch's address is typed, so a new branch is filled again when it is opened (and when the form is saved):
+  // only boxes that are still empty and were never typed in.
+  const typedIn = useRef(new Set<string>());
+  const likeFirst = (branch: BranchDetails, index: number): BranchDetails => {
+    if (branch.key) return branch;
+    const take = SHARED_WITH_FIRST.filter((field) => !branch[field] && v[field] && !typedIn.current.has(`${index}.${field}`));
+    return take.length === 0 ? branch : { ...branch, ...Object.fromEntries(take.map((field) => [field, v[field]])) };
+  };
+  /** The branches, each new one filled from the first; saved in the form only when that changed something. */
+  function fillNewBranches(): BranchDetails[] {
+    const filled = branches.map(likeFirst);
+    if (filled.some((branch, i) => branch !== branches[i])) set("branches", filled);
+    return filled;
+  }
+  function openTab(next: number) {
+    if (next > 0) fillNewBranches();
+    setTab(next);
+  }
+  function setCount(count: number) {
+    const others = count - 1;
+    set("branches", others <= branches.length ? branches.slice(0, others) : [...branches, ...Array.from({ length: others - branches.length }, (_, i) => likeFirst(emptyBranch(), branches.length + i))]);
+    if (tab > others) setTab(others);
+  }
+  const setBranch = (index: number, field: keyof BranchDetails, value: string) => {
+    typedIn.current.add(`${index}.${field}`);
+    set("branches", branches.map((b, i) => (i === index ? { ...b, [field]: value } : b)));
+    // The box's own message goes as it is typed in, as it does for the first branch.
+    const box = `branches.${index}.${field}`;
+    f.setErrors(Object.fromEntries(Object.entries(errors).filter(([k]) => k !== box)));
+  };
+
+  /** Shows the branch with the first problem, then brings the problem into view. */
+  function showProblems(found: FieldErrors) {
+    const first = firstBranchWithProblem(Object.keys(found));
+    if (first !== null) setTab(first);
+    showFirstProblem();
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const next: FieldErrors = {};
     if (v.schoolName.trim().length < 2) next.schoolName = "Enter the school name.";
     if (!v.schoolType) next.schoolType = "Choose the type of school.";
-    if (v.addressLine1.trim().length < 3) next.addressLine1 = "Enter the street address.";
-    if (!STATES.includes(v.state as never)) next.state = "Choose the state.";
-    if (v.district.trim().length < 2) next.district = "Enter the district.";
-    if (v.city.trim().length < 2) next.city = "Enter the city.";
-    if (!isPinCode(v.pincode)) next.pincode = "PIN code is 6 digits.";
-    if (!isPhone(v.schoolPhone)) next.schoolPhone = "Enter a 10-digit phone number (for a landline, the STD code and the number).";
-    if (!isEmail(v.schoolEmail)) next.schoolEmail = "Enter a valid email address.";
-    if (v.website && !/^https?:\/\/\S+\.\S+/.test(v.website.trim())) next.website = "Enter a full web address, like https://school.in";
+    Object.assign(next, placeErrors(v));
+    // A branch whose tab was never opened still gets the first one's details before it is checked and sent.
+    const filled = fillNewBranches();
+    filled.forEach((b, i) => Object.assign(next, placeErrors(b, `branches.${i}.`)));
+    Object.assign(next, branchNameErrors(v.branchName, filled));
     const students = Number(v.approxStudents);
     if (!Number.isInteger(students) || students < 1) next.approxStudents = "Enter the number of students.";
-    if (v.udiseCode && !isUdise(v.udiseCode)) next.udiseCode = "UDISE+ code is 11 digits.";
     if (v.establishedYear && !/^\d{4}$/.test(v.establishedYear.trim())) next.establishedYear = "Enter a 4-digit year.";
     f.setErrors(next);
     if (Object.keys(next).length > 0) {
-      showFirstProblem();
+      showProblems(next);
       return;
     }
-    const serverErrors = await onSubmit(v);
+    const serverErrors = await onSubmit({ ...v, branchName: many ? v.branchName : "", branches: filled.map((b) => ({ ...b, key: b.key || undefined })) as never });
     if (serverErrors) {
       f.setErrors(serverErrors);
-      showFirstProblem();
+      showProblems(serverErrors);
     }
   }
+
+  const names = [v.branchName, ...branches.map((b) => b.branchName)];
+  const openValues = open === 0 ? { ...v, branchName: v.branchName } : branches[open - 1];
 
   return (
     <form onSubmit={submit} className="space-y-6" noValidate>
       <OnboardSection icon={School} title="Basics">
-        <div className={PAGE_GRID}>
+        {/* One line on a wide screen, the same boxes whatever is chosen (nothing comes and goes): the logo (as wide as its buttons), the
+            name (the widest), the type and the number of branches. Two across on a tablet, one on a phone. */}
+        <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2 xl:grid-cols-[auto_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)]">
+          <LogoField logoUrl={initial.logoUrl ?? ""} />
           <Field id="schoolName" label="School name" error={errors.schoolName}>
             <Input id="schoolName" icon={School} value={v.schoolName} onChange={(e) => set("schoolName", e.target.value)} required autoComplete="organization" aria-invalid={!!errors.schoolName} />
           </Field>
           <Field id="schoolType" label="Type of school" error={errors.schoolType}>
             <Select id="schoolType" icon={Landmark} value={v.schoolType} onChange={(value) => set("schoolType", value)} options={SCHOOL_TYPES} placeholder="Choose type" invalid={!!errors.schoolType} />
           </Field>
-          <LogoField logoUrl={initial.logoUrl ?? ""} />
-        </div>
-      </OnboardSection>
-
-      <OnboardSection icon={MapPin} title="Location">
-        <div className={PAGE_GRID}>
-          <Field id="addressLine1" label="Street address" error={errors.addressLine1} className="sm:col-span-2">
-            <Input id="addressLine1" icon={MapPin} value={v.addressLine1} onChange={(e) => set("addressLine1", e.target.value)} autoComplete="address-line1" aria-invalid={!!errors.addressLine1} />
-          </Field>
-          <Field id="addressLine2" label="Area, landmark" optional error={errors.addressLine2}>
-            <Input id="addressLine2" icon={MapPinned} value={v.addressLine2} onChange={(e) => set("addressLine2", e.target.value)} autoComplete="address-line2" />
-          </Field>
-          <Field id="pincode" label="PIN code" error={errors.pincode}>
-            <Input id="pincode" icon={Hash} value={v.pincode} onChange={(e) => set("pincode", e.target.value.replace(/\D/g, ""))} inputMode="numeric" maxLength={6} autoComplete="postal-code" aria-invalid={!!errors.pincode} />
-          </Field>
-          <Field id="state" label="State" error={errors.state}>
-            <Select id="state" icon={Map} value={v.state} onChange={(value) => set("state", value)} options={STATES} placeholder="Choose state" invalid={!!errors.state} />
-          </Field>
-          <Field id="division" label="Division" optional error={errors.division} hint="Leave empty if your state has no divisions.">
-            <Input id="division" icon={Landmark} value={v.division} onChange={(e) => set("division", e.target.value)} maxLength={80} placeholder="For example Bhopal" />
-          </Field>
-          <Field id="district" label="District" error={errors.district}>
-            <Input id="district" icon={MapPinned} value={v.district} onChange={(e) => set("district", e.target.value)} maxLength={80} aria-invalid={!!errors.district} />
-          </Field>
-          <Field id="city" label="City / town" error={errors.city}>
-            <Input id="city" icon={Building} value={v.city} onChange={(e) => set("city", e.target.value)} autoComplete="address-level2" aria-invalid={!!errors.city} />
+          <Field id="branchCount" label="How many branches?" error={errors.branches}>
+            <Select id="branchCount" icon={Building2} value={String(branches.length + 1)} onChange={(value) => setCount(Number(value))} options={BRANCH_COUNTS} />
           </Field>
         </div>
       </OnboardSection>
 
-      <OnboardSection icon={Phone} title="Contact">
-        <div className={PAGE_GRID}>
-          <Field id="schoolPhone" label="School phone" error={errors.schoolPhone}>
-            <Input id="schoolPhone" icon={Phone} prefix="+91" type="tel" value={v.schoolPhone} onChange={(e) => set("schoolPhone", e.target.value.replace(/\D/g, ""))} inputMode="numeric" maxLength={10} placeholder="10 digits" autoComplete="tel-national" aria-invalid={!!errors.schoolPhone} />
-          </Field>
-          <Field id="schoolEmail" label="School email" error={errors.schoolEmail} hint="The address parents and the office will see.">
-            <Input id="schoolEmail" icon={Mail} type="email" value={v.schoolEmail} onChange={(e) => set("schoolEmail", e.target.value)} aria-invalid={!!errors.schoolEmail} />
-          </Field>
-          <Field id="website" label="Website" optional error={errors.website} className="sm:col-span-2">
-            <Input id="website" icon={Globe} type="url" value={v.website} onChange={(e) => set("website", e.target.value)} placeholder="https://school.in" aria-invalid={!!errors.website} />
-          </Field>
-        </div>
-      </OnboardSection>
+      {many && <BranchTabs names={names} active={open} onChange={openTab} problems={problemsByBranch(Object.keys(errors), names.length)} />}
+
+      <div key={open} role={many ? "tabpanel" : undefined} aria-labelledby={many ? `branch-tab-${open}` : undefined} className="space-y-6">
+        <BranchPlace
+          prefix={open === 0 ? "" : `branches.${open - 1}.`}
+          values={openValues}
+          errors={errors}
+          many={many}
+          position={open}
+          onChange={(field, value) => (open === 0 ? set(field, value) : setBranch(open - 1, field, value))}
+        />
+      </div>
 
       <OnboardSection icon={Hash} title="Registration">
         <div className={PAGE_GRID}>
-          <Field id="approxStudents" label="Students (approximately)" error={errors.approxStudents}>
-            <Input id="approxStudents" icon={Users} value={v.approxStudents} onChange={(e) => set("approxStudents", e.target.value)} inputMode="numeric" aria-invalid={!!errors.approxStudents} />
+          <Field id="approxStudents" label={many ? "Students in all branches (approximately)" : "Students (approximately)"} error={errors.approxStudents}>
+            <Input id="approxStudents" icon={Users} value={v.approxStudents} onChange={(e) => set("approxStudents", e.target.value.replace(/\D/g, "").slice(0, 5))} inputMode="numeric" maxLength={5} aria-invalid={!!errors.approxStudents} />
           </Field>
-          <Field id="udiseCode" label="UDISE+ code" optional error={errors.udiseCode} hint="11 digits, printed on your UDISE+ certificate.">
-            <Input id="udiseCode" icon={Hash} value={v.udiseCode} onChange={(e) => set("udiseCode", e.target.value)} inputMode="numeric" maxLength={11} aria-invalid={!!errors.udiseCode} />
-          </Field>
+          {!many && (
+            <Field id="udiseCode" label="UDISE+ code" optional error={errors.udiseCode} hint="11 digits, printed on your UDISE+ certificate.">
+              <Input id="udiseCode" icon={Hash} value={v.udiseCode} onChange={(e) => set("udiseCode", e.target.value)} inputMode="numeric" maxLength={11} aria-invalid={!!errors.udiseCode} />
+            </Field>
+          )}
           <Field id="establishedYear" label="Year established" optional error={errors.establishedYear}>
             <Input id="establishedYear" icon={CalendarDays} value={v.establishedYear} onChange={(e) => set("establishedYear", e.target.value)} inputMode="numeric" maxLength={4} placeholder="For example 1998" aria-invalid={!!errors.establishedYear} />
           </Field>
@@ -214,10 +326,17 @@ export function StepSchool({ initial, draft, onSubmit, saving }: StepProps<Schoo
   );
 }
 
-/** What the Academic Year and Class Sections screens start from: the saved year and boards (each medium with its plan), with any unsaved draft laid over. */
+
+
+/**
+ * What the Academic Year and Class Sections screens start from: the saved year and boards (each medium with its plan) of every branch,
+ * with any unsaved draft laid over. The other branches are always the ones School Details saved, so a draft of a branch that is gone is
+ * dropped and a new branch starts with one empty board (`branchBoardsDrafts`).
+ */
 function academicInitial(initial: SchoolSteps[1]) {
   return {
     boards: initial.boards.length > 0 ? initial.boards.map(boardFromApi) : [emptyBoard()],
+    branchBoards: branchBoardsDrafts(initial.branchBoards ?? []),
     // Named like the server's error paths ("academicYear.endDate"), so its messages land under the right box.
     "academicYear.name": initial.academicYear?.name ?? "",
     "academicYear.startDate": initial.academicYear?.startDate ?? "",
@@ -226,15 +345,30 @@ function academicInitial(initial: SchoolSteps[1]) {
 }
 type AcademicValues = ReturnType<typeof academicInitial>;
 
+/** The wizard's draft of the two screens, its other branches matched to the ones School Details saved. */
+function academicDraft(initial: SchoolSteps[1], draft?: FormDraft): FormDraft | undefined {
+  if (!draft?.values) return draft;
+  const typed = draft.values.branchBoards as BranchBoardsDraft[] | undefined;
+  return { ...draft, values: { ...draft.values, branchBoards: branchBoardsDrafts(initial.branchBoards ?? [], typed) } };
+}
+
+/** Every branch's boards, the first branch's first, with the prefix of their boxes ("boards", "branchBoards.0.boards"). */
+const branchRows = (v: AcademicValues) => [
+  { prefix: "boards", boards: v.boards },
+  ...v.branchBoards.map((b, i) => ({ prefix: `branchBoards.${i}.boards`, boards: b.boards })),
+];
+
 /** What is wrong with the year and with each board's board and medium (the Academic Year screen's boxes), by the name of the box. */
 function yearAndBoardErrors(v: AcademicValues): FieldErrors {
   const next: FieldErrors = {};
-  v.boards.forEach((entry, i) => {
-    if (!entry.board) next[`boards.${i}.board`] = "Choose the board.";
-    if (entry.board === STATE_BOARD_CHOICE && !entry.stateBoard) next[`boards.${i}.stateBoard`] = "Choose the state board.";
-    if (entry.board === OTHER_CHOICE && entry.otherBoard.trim().length < 2) next[`boards.${i}.otherBoard`] = "Enter the name of the board.";
-    if (entry.mediums.length === 0) next[`boards.${i}.mediums`] = "Choose at least one medium.";
-  });
+  for (const { prefix, boards } of branchRows(v)) {
+    boards.forEach((entry, i) => {
+      if (!entry.board) next[`${prefix}.${i}.board`] = "Choose the board.";
+      if (entry.board === STATE_BOARD_CHOICE && !entry.stateBoard) next[`${prefix}.${i}.stateBoard`] = "Choose the state board.";
+      if (entry.board === OTHER_CHOICE && entry.otherBoard.trim().length < 2) next[`${prefix}.${i}.otherBoard`] = "Enter the name of the board.";
+      if (entry.mediums.length === 0) next[`${prefix}.${i}.mediums`] = "Choose at least one medium.";
+    });
+  }
   const year = checkAcademicYear(v["academicYear.name"], v["academicYear.startDate"], v["academicYear.endDate"]);
   for (const [field, message] of Object.entries(year)) if (message) next[`academicYear.${field}`] = message;
   return next;
@@ -243,32 +377,60 @@ function yearAndBoardErrors(v: AcademicValues): FieldErrors {
 /** What is wrong with each medium's classes and timing (the Class Sections screen's boxes), by the name of the box. */
 function planProblems(v: AcademicValues): FieldErrors {
   const next: FieldErrors = {};
-  v.boards.forEach((entry, i) => entry.plans.forEach((plan, p) => Object.assign(next, planErrors(plan, `boards.${i}.plans.${p}`))));
+  for (const { prefix, boards } of branchRows(v)) {
+    boards.forEach((entry, i) => entry.plans.forEach((plan, p) => Object.assign(next, planErrors(plan, `${prefix}.${i}.plans.${p}`))));
+  }
   return next;
 }
 
-/** Whether a message from the server is about a box of the Academic Year screen (the year, or a board's board or medium). */
-const isAcademicBox = (path: string) => path === "boards" || path.startsWith("academicYear") || /^boards\.\d+\.(board|stateBoard|otherBoard|mediums|affiliationNumber)$/.test(path);
+/** Whether a message from the server is about a box of the Academic Year screen (the year, or a board's board or medium, of any branch). */
+const isAcademicBox = (path: string) =>
+  path === "boards" ||
+  path === "branchBoards" ||
+  path.startsWith("academicYear") ||
+  /^(branchBoards\.\d+\.)?boards(\.\d+\.(board|stateBoard|otherBoard|mediums|affiliationNumber))?$/.test(path);
+
+/** The branches (0 the first) with something to fix, from the boxes of the boards only (a problem with the year is no branch's). */
+const branchProblems = (errors: FieldErrors, count: number) =>
+  problemsByBranch(Object.keys(errors).filter((k) => k.startsWith("boards") || k.startsWith("branchBoards")), count, "branchBoards");
+const firstBranchOf = (errors: FieldErrors) => firstBranchWithProblem(Object.keys(errors).filter((k) => k.startsWith("boards") || k.startsWith("branchBoards")), "branchBoards");
 
 /**
- * The Academic Year screen: the session, and the boards the school follows with the medium(s) of each. It saves nothing by itself: the
- * year, the boards and each medium's classes are one step on the server, saved when the next screen, Class Sections, is. Continue checks
- * these boxes and opens it; what was typed stays (the wizard keeps it) when the person goes back and forth.
+ * The Academic Year screen: the session (one for every branch), and the boards each branch follows with the medium(s) of each, a tab per
+ * branch. It saves nothing by itself: the year, the boards and each medium's classes are one step on the server, saved when the next
+ * screen, Class Sections, is. Continue checks these boxes and opens it; what was typed stays (the wizard keeps it) when the person goes
+ * back and forth.
  */
-export function StepAcademic({ initial, draft, onContinue, onBack, errorsFromNext }: Omit<StepProps<SchoolSteps[1]>, "onSubmit" | "saving"> & { onContinue: () => void; errorsFromNext?: FieldErrors }) {
-  const f = useFormValues(academicInitial(initial), draft, errorsFromNext);
+export function StepAcademic({
+  initial,
+  draft,
+  onContinue,
+  onBack,
+  errorsFromNext,
+  branchName = "",
+}: Omit<StepProps<SchoolSteps[1]>, "onSubmit" | "saving"> & { onContinue: () => void; errorsFromNext?: FieldErrors; branchName?: string }) {
+  const f = useFormValues(academicInitial(initial), academicDraft(initial, draft), errorsFromNext);
   const { values: v, errors, set } = f;
+  const names = [branchName, ...v.branchBoards.map((b) => b.branchName)];
+  const many = names.length > 1;
+  const [tab, setTab] = useState(() => (errorsFromNext ? (firstBranchOf(errorsFromNext) ?? 0) : 0));
+  const open = Math.min(tab, names.length - 1);
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
     const next = yearAndBoardErrors(v);
     f.setErrors(next);
     if (Object.keys(next).length > 0) {
+      const first = firstBranchOf(next);
+      if (first !== null) setTab(first);
       showFirstProblem();
       return;
     }
     onContinue();
   }
+
+  const setBoards = (boards: BoardDraft[]) =>
+    open === 0 ? set("boards", boards) : set("branchBoards", v.branchBoards.map((b, i) => (i === open - 1 ? { ...b, boards } : b)));
 
   return (
     <form onSubmit={submit} className="space-y-6" noValidate>
@@ -281,9 +443,19 @@ export function StepAcademic({ initial, draft, onContinue, onBack, errorsFromNex
         />
       </OnboardSection>
 
-      <OnboardSection icon={BookOpen} title="Board and medium">
-        <BoardsField value={v.boards} onChange={(boards) => set("boards", boards)} errors={errors} />
-      </OnboardSection>
+      {many && <BranchTabs names={names} active={open} onChange={setTab} problems={branchProblems(errors, names.length)} />}
+
+      <div key={open} role={many ? "tabpanel" : undefined} aria-labelledby={many ? `branch-tab-${open}` : undefined}>
+        <OnboardSection icon={BookOpen} title={many ? `Board and medium · ${names[open].trim() || `Branch ${open + 1}`}` : "Board and medium"}>
+          <BoardsField
+            value={open === 0 ? v.boards : v.branchBoards[open - 1].boards}
+            onChange={setBoards}
+            errors={errors}
+            prefix={open === 0 ? "boards" : `branchBoards.${open - 1}.boards`}
+          />
+        </OnboardSection>
+      </div>
+      {errors.branchBoards && <ErrorSummary message={errors.branchBoards} />}
       <ErrorSummary message={errors._form} />
       <Footer onBack={onBack} saving={false} />
     </form>
@@ -292,8 +464,9 @@ export function StepAcademic({ initial, draft, onContinue, onBack, errorsFromNex
 
 /**
  * The Class Sections screen: for each medium of each board, the classes it runs with their sections, seats and room, its timing and (for
- * Class 11 and 12) its streams. Saving it saves the whole step 2: the year and the boards from the screen before, and these. A problem in
- * the year or a board is shown on the Academic Year screen (`onFixAcademic` opens it with the messages), a problem here under its box.
+ * Class 11 and 12) its streams; a tab per branch. Saving it saves the whole step 2: the year and every branch's boards from the screen
+ * before, and these. A problem in the year or a board is shown on the Academic Year screen (`onFixAcademic` opens it with the messages),
+ * a problem here under its box (its branch's tab opened).
  */
 export function StepClasses({
   initial,
@@ -303,19 +476,36 @@ export function StepClasses({
   onFixAcademic,
   onEditYear,
   saving,
-}: StepProps<SchoolSteps[1]> & { onFixAcademic: (errors: FieldErrors) => void; onEditYear: () => void }) {
-  const f = useFormValues(academicInitial(initial), draft);
+  branchName = "",
+}: StepProps<SchoolSteps[1]> & { onFixAcademic: (errors: FieldErrors) => void; onEditYear: () => void; branchName?: string }) {
+  const f = useFormValues(academicInitial(initial), academicDraft(initial, draft));
   const { values: v, errors, set } = f;
-  const rows = v.boards;
-  // Where the frame lets this screen put its bar and Quick Fill (only used when there is one medium).
+  // Where the frame lets this screen put its bar and Quick Fill (only used when the school has one medium in all).
   const slots = useHeaderSlots();
+  const names = [branchName, ...v.branchBoards.map((b) => b.branchName)];
+  const many = names.length > 1;
+  const [tab, setTab] = useState(0);
+  const open = Math.min(tab, names.length - 1);
+  const rows = open === 0 ? v.boards : v.branchBoards[open - 1].boards;
+  const prefix = open === 0 ? "boards" : `branchBoards.${open - 1}.boards`;
 
+  const setRows = (boards: BoardDraft[]) =>
+    open === 0 ? set("boards", boards) : set("branchBoards", v.branchBoards.map((b, i) => (i === open - 1 ? { ...b, boards } : b)));
   const updatePlan = (boardIndex: number, planIndex: number, next: MediumPlanDraft) =>
-    set("boards", rows.map((entry, b) => (b === boardIndex ? { ...entry, plans: entry.plans.map((plan, p) => (p === planIndex ? next : plan)) } : entry)));
-  // What a medium is called: its board too, once the school follows more than one.
-  const titleOf = (entry: BoardDraft, plan: MediumPlanDraft) => `${rows.length > 1 && entry.board ? `${boardLabel(entry)} · ` : ""}${plan.medium} Medium`;
-  // How many mediums the school has: one is its own page, several are told apart by their names.
+    setRows(rows.map((entry, b) => (b === boardIndex ? { ...entry, plans: entry.plans.map((plan, p) => (p === planIndex ? next : plan)) } : entry)));
+  // What a medium is called: its board too, once the branch follows more than one, or the school has several branches (each branch can be on
+  // a board of its own, so every tab says which).
+  const titleOf = (entry: BoardDraft, plan: MediumPlanDraft) => `${(many || rows.length > 1) && entry.board ? `${boardLabel(entry)} · ` : ""}${plan.medium} Medium`;
+  // How many mediums the open branch has, and the whole school: one in all is its own page, several are told apart by their names.
   const count = rows.reduce((n, entry) => n + entry.plans.length, 0);
+  const total = branchRows(v).reduce((n, r) => n + r.boards.reduce((m, entry) => m + entry.plans.length, 0), 0);
+
+  function showHere(found: FieldErrors) {
+    f.setErrors(found);
+    const first = firstBranchOf(found);
+    if (first !== null) setTab(first);
+    showFirstProblem();
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -326,14 +516,15 @@ export function StepClasses({
       return;
     }
     const next = planProblems(v);
-    f.setErrors(next);
     if (Object.keys(next).length > 0) {
-      showFirstProblem();
+      showHere(next);
       return;
     }
+    f.setErrors({});
     // The month the session starts in, and the first and last class of the school, are read by the server.
     const serverErrors = await onSubmit({
       boards: v.boards.map(boardToApi),
+      branchBoards: branchBoardsToApi(v.branchBoards),
       academicYear: { name: v["academicYear.name"].trim(), startDate: v["academicYear.startDate"], endDate: v["academicYear.endDate"] },
     });
     if (!serverErrors) return;
@@ -343,43 +534,46 @@ export function StepClasses({
       onFixAcademic(fixThere);
       return;
     }
-    f.setErrors(fixHere);
-    showFirstProblem();
+    showHere(fixHere);
   }
 
   return (
     <form onSubmit={submit} className="space-y-8" noValidate>
-      {count === 0 && (
-        <p className="rounded-2xl border border-dashed border-border bg-white/70 p-5 text-center text-sm text-foreground-muted">
-          Choose a board and a medium on the Academic Year screen first: each medium gets its classes here.
-        </p>
-      )}
-      {rows.flatMap((entry, b) =>
-        entry.plans.map((plan, p) => (
-          <PlanSections
-            key={`${b}.${plan.medium}`}
-            title={titleOf(entry, plan)}
-            plan={plan}
-            prefix={`boards.${b}.plans.${p}`}
-            errors={errors}
-            yearName={v["academicYear.name"]}
-            showTitle={count > 1}
-            onChange={(next) => updatePlan(b, p, next)}
-            onEditYear={onEditYear}
-            slots={count === 1 ? slots : undefined}
-          />
-        ))
-      )}
-      {rows.map((_, b) => errors[`boards.${b}.plans`] && (
-        <p key={b} role="alert" className="text-xs font-medium text-danger">
-          {errors[`boards.${b}.plans`]}
-        </p>
-      ))}
+      {many && <BranchTabs names={names} active={open} onChange={setTab} problems={branchProblems(errors, names.length)} />}
+      <div key={open} role={many ? "tabpanel" : undefined} aria-labelledby={many ? `branch-tab-${open}` : undefined} className="space-y-8">
+        {count === 0 && (
+          <p className="rounded-2xl border border-dashed border-border bg-white/70 p-5 text-center text-sm text-foreground-muted">
+            Choose a board and a medium on the Academic Year screen first: each medium gets its classes here.
+          </p>
+        )}
+        {rows.flatMap((entry, b) =>
+          entry.plans.map((plan, p) => (
+            <PlanSections
+              key={`${open}.${b}.${plan.medium}`}
+              title={titleOf(entry, plan)}
+              plan={plan}
+              prefix={`${prefix}.${b}.plans.${p}`}
+              errors={errors}
+              yearName={v["academicYear.name"]}
+              showTitle={count > 1 || many}
+              onChange={(next) => updatePlan(b, p, next)}
+              onEditYear={onEditYear}
+              slots={total === 1 ? slots : undefined}
+            />
+          ))
+        )}
+        {rows.map((_, b) => errors[`${prefix}.${b}.plans`] && (
+          <p key={b} role="alert" className="text-xs font-medium text-danger">
+            {errors[`${prefix}.${b}.plans`]}
+          </p>
+        ))}
+      </div>
       <ErrorSummary message={errors._form} />
       <Footer onBack={onBack} saving={saving} />
     </form>
   );
 }
+
 
 export function StepProfile({ initial, draft, onSubmit, onBack, saving }: StepProps<SchoolSteps[3]>) {
   const f = useFormValues(

@@ -1,13 +1,10 @@
-import { useState } from "react";
 import { Plus, X } from "lucide-react";
-import { SENIOR_STREAMS } from "../../constants/schoolOptions";
 import { DAY_SHORT } from "../../constants/timetable";
-import { addStream, removeStream, setStreams, streamProblem } from "../../utils/mediumPlans";
+import { removeStream } from "../../utils/mediumPlans";
 import { cn } from "../../utils/helpers";
 import type { DaySetup } from "../../utils/timings";
 import type { MediumPlanDraft } from "../../types";
 import { DayFields, DayPreview } from "../timetable/DayFields";
-import { Input } from "../ui/Input";
 
 const WEEK = [1, 2, 3, 4, 5, 6, 7];
 const SATURDAY = 6;
@@ -55,58 +52,25 @@ function Problem({ message }: { message?: string }) {
   );
 }
 
-/** The streams of Class 11 and 12: the usual ones to tick, and any of the school's own. Each stream is a class of its own. */
-export function PlanStreams({ plan, onChange, error }: { plan: MediumPlanDraft; onChange: (next: MediumPlanDraft) => void; error?: string }) {
-  const toggleStream = (stream: string) => onChange(plan.seniorStreams.includes(stream) ? removeStream(plan, stream) : setStreams(plan, [...plan.seniorStreams, stream]));
-  // A stream of the school's own: typed here, added with the button or Enter (Enter must not send the whole form).
-  const [typedStream, setTypedStream] = useState("");
-  const [streamError, setStreamError] = useState<string | null>(null);
-  const ownStreams = plan.seniorStreams.filter((s) => !SENIOR_STREAMS.some((p) => p.toLowerCase() === s.toLowerCase()));
-  function addOwnStream() {
-    const problem = streamProblem(typedStream, plan.seniorStreams);
-    setStreamError(problem);
-    if (problem) return;
-    onChange(addStream(plan, typedStream));
-    setTypedStream("");
-  }
-
+/**
+ * The streams a medium runs in Class 11 and 12, each a class of its own, with a way to take one away; the button opens the window that
+ * suggests them and takes others (StreamsModal).
+ */
+export function PlanStreams({ plan, onChange, onChoose, error }: { plan: MediumPlanDraft; onChange: (next: MediumPlanDraft) => void; onChoose: () => void; error?: string }) {
+  const chosen = plan.seniorStreams;
   return (
     <div>
       <Heading>Class 11 and 12 streams</Heading>
       <div className="flex flex-wrap items-center gap-2">
-        {SENIOR_STREAMS.map((stream) => (
-          <Toggle key={stream} on={plan.seniorStreams.includes(stream)} onClick={() => toggleStream(stream)}>
-            {stream}
-          </Toggle>
-        ))}
-        {ownStreams.map((stream) => (
+        {chosen.map((stream) => (
           <OwnStream key={stream} name={stream} onRemove={() => onChange(removeStream(plan, stream))} />
         ))}
-        <span className="flex items-center gap-2">
-          <Input
-            aria-label="Add a stream"
-            className="h-10 w-48"
-            value={typedStream}
-            maxLength={30}
-            placeholder="Another stream"
-            aria-invalid={!!streamError}
-            onChange={(e) => {
-              setTypedStream(e.target.value);
-              if (streamError) setStreamError(null);
-            }}
-            onKeyDown={(e) => {
-              if (e.key !== "Enter") return;
-              e.preventDefault();
-              addOwnStream();
-            }}
-          />
-          <button type="button" aria-label="Add stream" onClick={addOwnStream} className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-sm font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-primary-soft hover:text-primary">
-            <Plus className="size-4" aria-hidden />
-            Add
-          </button>
-        </span>
+        <button type="button" onClick={onChoose} className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-sm font-semibold text-foreground transition-colors hover:border-primary/40 hover:bg-primary-soft hover:text-primary">
+          <Plus className="size-4" aria-hidden />
+          {chosen.length > 0 ? "Add or change streams" : "Choose streams"}
+        </button>
       </div>
-      <Problem message={streamError ?? error} />
+      <Problem message={error} />
     </div>
   );
 }

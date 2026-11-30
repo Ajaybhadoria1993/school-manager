@@ -23,6 +23,7 @@ import { ClassService } from "../services/class.service";
 import { DepartmentService } from "../services/department.service";
 import { DivideClassService } from "../services/divide.service";
 import { SectionService } from "../services/section.service";
+import { sectionStudents } from "../../students/services/sectionMove";
 import { StructureService } from "../services/structure.service";
 
 /** The caller's own school, taken from the signed-in user, never from the request. */
@@ -143,12 +144,17 @@ export const createSection = asyncHandler(async (req: Request, res: Response) =>
 export const updateSection = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(
     res,
-    await SectionService.update(tenantOf(req), idOf(req), body<UpdateSectionInput>(req)),
+    await SectionService.update(tenantOf(req), actorOf(req), idOf(req), body<UpdateSectionInput>(req)),
     "Section updated"
   );
 });
 
+export const listSectionStudents = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await sectionStudents(tenantOf(req), idOf(req)));
+});
+
 export const deleteSection = asyncHandler(async (req: Request, res: Response) => {
-  await SectionService.remove(tenantOf(req), idOf(req));
-  return sendOk(res, null, "Section deleted");
+  const { moveTo } = req.validatedQuery as { moveTo?: string };
+  const { moved } = await SectionService.remove(tenantOf(req), actorOf(req), idOf(req), moveTo);
+  return sendOk(res, { moved }, "Section deleted");
 });

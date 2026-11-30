@@ -7,8 +7,10 @@ import { slotProblems } from "../../timetable/services/scheduleRules";
 
 const DAYS_MESSAGE = "Choose the days school is open";
 
-/** A class starts with up to one section for each letter A to Z (the sections are named A, B, C...). */
-export const MAX_PLAN_SECTIONS = 26;
+/** A class starts with up to four sections (A to D); the school can add more later from Classes & Sections. */
+export const MAX_PLAN_SECTIONS = 4;
+/** A room number at sign-up: up to 6 digits. */
+const ROOM_NUMBER = /^[0-9]{0,6}$/;
 
 /** A stream's name: letters and numbers, with a few marks a name can have, one space between words. */
 const streamNameSchema = z
@@ -40,8 +42,7 @@ const classRowSchema = z.object({
   room: z
     .string()
     .trim()
-    .max(30, "Keep the room under 30 characters")
-    .regex(/^[^<>]*$/, "The room cannot contain < or >")
+    .regex(ROOM_NUMBER, "The room number is up to 6 digits")
     .nullable()
     .optional()
     .transform((value) => value || null),
@@ -86,6 +87,11 @@ export const mediumPlanSchema = z
     const to = CLASS_LEVELS.indexOf(plan.highestClass);
     if (from > to) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["highestClass"], message: "The last class cannot be lower than the first class" });
+      return;
+    }
+    // Class 11 and 12 are never plain classes: they run as streams, each a class of its own.
+    if (to >= CLASS_LEVELS.indexOf("11") && plan.seniorStreams.length === 0) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["seniorStreams"], message: "Choose the streams of Class 11 and 12" });
       return;
     }
     const wanted = plannedClasses(plan.lowestClass, plan.highestClass, plan.seniorStreams).map((c) => c.name);

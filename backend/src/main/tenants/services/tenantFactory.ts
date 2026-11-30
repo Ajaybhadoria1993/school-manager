@@ -40,25 +40,39 @@ export async function createMediumSide(
   parent: Pick<ITenant, "_id" | "name" | "nameKey" | "slug" | "subscriptionTier" | "source" | "contactEmail" | "schoolEmail" | "contactPhone" | "website" | "address" | "profile" | "review" | "isActive">,
   medium: { key: string; label: string },
   entry: NonNullable<NonNullable<ITenant["profile"]>["boardEntries"]>[number],
-  range: { lowestClass: NonNullable<ITenant["profile"]>["lowestClass"]; highestClass: NonNullable<ITenant["profile"]>["highestClass"] }
+  range: { lowestClass: NonNullable<ITenant["profile"]>["lowestClass"]; highestClass: NonNullable<ITenant["profile"]>["highestClass"] },
+  /** The branch the side belongs to, and (for a branch other than the first) where it is and how to reach it. */
+  where: { branch?: { key: string; name: string }; place?: Pick<ITenant, "address" | "contactPhone" | "schoolEmail" | "website"> & { udiseCode?: string } } = {}
 ): Promise<ITenant> {
+  const place = where.place;
   try {
     return await Tenant.create({
       name: parent.name,
       nameKey: `${parent.nameKey}#${medium.key}`,
-      slug: await uniqueSlug(`${parent.slug} ${medium.key.replace("|", " ")}`),
+      slug: await uniqueSlug(`${parent.slug} ${medium.key.replace(/[|:]/g, " ")}`),
       parentTenantId: parent._id,
       medium,
+      ...(where.branch ? { branch: where.branch } : {}),
       subscriptionTier: parent.subscriptionTier,
       approvalStatus: "approved",
       source: parent.source,
       isActive: parent.isActive,
       contactEmail: parent.contactEmail,
-      schoolEmail: parent.schoolEmail,
-      contactPhone: parent.contactPhone,
-      website: parent.website,
-      address: parent.address,
-      profile: { ...parent.profile, boardEntries: [entry], lowestClass: range.lowestClass, highestClass: range.highestClass },
+      // One email for the whole school, every branch of it.
+      schoolEmail: parent.schoolEmail ?? parent.contactEmail,
+      contactPhone: place ? place.contactPhone : parent.contactPhone,
+      website: place ? place.website : parent.website,
+      address: place ? place.address : parent.address,
+      // A side never lists the school's branches: only the school's own record does.
+      profile: {
+        ...parent.profile,
+        ...(place ? { udiseCode: place.udiseCode ?? "" } : {}),
+        otherBranches: undefined,
+        branchName: undefined,
+        boardEntries: [entry],
+        lowestClass: range.lowestClass,
+        highestClass: range.highestClass,
+      },
       onboarding: { status: "COMPLETED", currentStep: 4, completedSteps: [1, 2, 3, 4], resubmittedCount: 0 },
       review: parent.review,
     });

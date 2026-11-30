@@ -58,9 +58,18 @@ describe("step 1: the school and where it is", () => {
     expect(Object.keys(found).sort()).toEqual(["city", "pincode", "schoolEmail", "schoolName", "schoolType"]);
   });
 
-  it("keeps the optional boxes optional: UDISE+ code, year established, area, division, website", () => {
-    const bare = { ...school, ...address, udiseCode: "", establishedYear: "", addressLine2: "", division: "", website: "" };
+  it("asks for the division", () => {
+    expect(problems(step1Schema, { ...school, ...address, division: "" })).toEqual({ division: "Enter the division" });
+  });
+
+  it("keeps the optional boxes optional: UDISE+ code, year established, area, website", () => {
+    const bare = { ...school, ...address, udiseCode: "", establishedYear: "", addressLine2: "", website: "" };
     expect(problems(step1Schema, bare)).toEqual({});
+  });
+
+  it("takes up to 5 digits of students", () => {
+    expect(problems(step1Schema, { ...school, ...address, approxStudents: 99999 })).toEqual({});
+    expect(problems(step1Schema, { ...school, ...address, approxStudents: 100000 })).toEqual({ approxStudents: "Enter at most 5 digits" });
   });
 
   it("checks the number of students and the UDISE+ code", () => {

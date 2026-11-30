@@ -5,7 +5,7 @@ import { Alert, Avatar, Button, Chip } from "@heroui/react";
 import { useNow } from "../../hooks/useNow";
 import { useDecideTenantMutation, useGetSchoolReviewQuery } from "../../redux/api/tenantApi";
 import { getApiError } from "../../utils/apiErrors";
-import { buildSignals, buildTimeline } from "../../utils/review";
+import { boardsByBranch, buildSignals, buildTimeline, schoolClassRange } from "../../utils/review";
 import { designationLabel, formatClassRange, formatPhone } from "../../constants/schoolOptions";
 import { formatDateTime } from "../../utils/status";
 import { initials } from "../../utils/helpers";
@@ -146,15 +146,22 @@ export default function SchoolReviewPage() {
   const s1 = steps[1];
   const s2 = steps[2];
   const s3 = steps[3];
-  const street = [s2.addressLine1, s2.addressLine2].filter(Boolean).join(", ");
-  const fullAddress = [street, s2.city, s2.district, s2.state, s2.pincode].filter(Boolean).join(", ");
+  // A school with more than one branch: each has its own address, contact, UDISE+ code and boards (the first is the school's own answers).
+  const others = s2.branches ?? [];
+  const many = others.length > 0;
+  const boards = boardsByBranch(steps);
+  const branches = [
+    { name: s2.branchName || "Branch 1", place: { ...s2, udiseCode: s1.udiseCode }, boards: boards[0] },
+    ...others.map((b, i) => ({ name: b.branchName || `Branch ${i + 2}`, place: b, boards: boards[i + 1] })),
+  ];
+  const range = schoolClassRange(steps);
 
   return (
     <div className="space-y-6">
       {back}
 
       <ReviewHero data={data} signals={signals} now={now} />
-      <ReviewStats s1={s1} />
+      <ReviewStats steps={steps} />
 
       <div className="grid items-start gap-6 lg:grid-cols-3">
         {/* On a phone the decision comes first; on a wide screen it stays in view while you read. */}
@@ -171,26 +178,36 @@ export default function SchoolReviewPage() {
         </div>
 
         <div className="order-2 space-y-6 lg:order-1 lg:col-span-2">
-          <BoardsCard boards={s1.boards} index={5} />
+          {branches.map((b, i) => (
+            <BoardsCard key={i} boards={b.boards} index={5} branch={many ? b.name : undefined} />
+          ))}
 
           <DetailCard icon={Building2} title="School" subtitle="What it is and how it is registered" index={6}>
             <DetailRow label="Name" copyText={s1.schoolName}>
               {s1.schoolName}
             </DetailRow>
             <DetailRow label="Type of school">{s1.schoolType}</DetailRow>
-            <DetailRow label="Classes">{formatClassRange(s1.lowestClass, s1.highestClass)}</DetailRow>
+            <DetailRow label="Classes">{formatClassRange(range.lowest, range.highest)}</DetailRow>
             <DetailRow label="Academic year" important>
               {s1.academicYear?.name
                 ? `${s1.academicYear.name}: ${formatDayRange(s1.academicYear.startDate, s1.academicYear.endDate)}${s1.academicYear.status === "pending" ? " (becomes active when you approve)" : ""}`
                 : ""}
             </DetailRow>
-            <DetailRow label="UDISE+ code" mono copyText={s1.udiseCode} important>
-              {s1.udiseCode}
-            </DetailRow>
+            {many ? (
+              <DetailRow label="Branches">{branches.map((b) => b.name).join(", ")}</DetailRow>
+            ) : (
+              <DetailRow label="UDISE+ code" mono copyText={s1.udiseCode} important>
+                {s1.udiseCode}
+              </DetailRow>
+            )}
             <DetailRow label="Established">{s1.establishedYear}</DetailRow>
           </DetailCard>
 
-          <DetailCard icon={MapPin} title="Address and contact" subtitle="Where it is and how to reach it" tone="info" index={7}>
+          {branches.map(({ name, place }, i) => {
+            const street = [place.addressLine1, place.addressLine2].filter(Boolean).join(", ");
+            const fullAddress = [street, place.city, place.district, place.state, place.pincode].filter(Boolean).join(", ");
+            return (
+          <DetailCard key={i} icon={MapPin} title={many ? `Address and contact · ${name}` : "Address and contact"} subtitle="Where it is and how to reach it" tone="info" index={7}>
             <DetailRow
               label="Address"
               copyText={fullAddress}
@@ -198,35 +215,42 @@ export default function SchoolReviewPage() {
             >
               {street}
             </DetailRow>
-            <DetailRow label="City or town">{s2.city}</DetailRow>
-            <DetailRow label="District">{s2.district}</DetailRow>
-            <DetailRow label="Division">{s2.division}</DetailRow>
-            <DetailRow label="State">{s2.state}</DetailRow>
-            <DetailRow label="PIN code" mono copyText={s2.pincode}>
-              {s2.pincode}
+            <DetailRow label="City or town">{place.city}</DetailRow>
+            <DetailRow label="District">{place.district}</DetailRow>
+            <DetailRow label="Division">{place.division}</DetailRow>
+            <DetailRow label="State">{place.state}</DetailRow>
+            <DetailRow label="PIN code" mono copyText={place.pincode}>
+              {place.pincode}
             </DetailRow>
             <DetailRow
               label="School phone"
-              copyText={withCode(s2.schoolPhone)}
-              actions={<ActionLink href={dial(s2.schoolPhone)} label="Call the school" icon={Phone} />}
+              copyText={withCode(place.schoolPhone)}
+              actions={<ActionLink href={dial(place.schoolPhone)} label="Call the school" icon={Phone} />}
             >
-              {formatPhone(s2.schoolPhone)}
+              {formatPhone(place.schoolPhone)}
             </DetailRow>
             <DetailRow
               label="School email"
-              copyText={s2.schoolEmail}
-              actions={<ActionLink href={`mailto:${s2.schoolEmail}`} label="Write to the school" icon={Mail} />}
+              copyText={place.schoolEmail}
+              actions={<ActionLink href={`mailto:${place.schoolEmail}`} label="Write to the school" icon={Mail} />}
             >
-              {s2.schoolEmail}
+              {place.schoolEmail}
             </DetailRow>
             <DetailRow
               label="Website"
-              copyText={s2.website}
-              actions={<ActionLink href={s2.website} label="Open the website" icon={Globe} external />}
+              copyText={place.website}
+              actions={<ActionLink href={place.website} label="Open the website" icon={Globe} external />}
             >
-              {s2.website}
+              {place.website}
             </DetailRow>
+            {many && (
+              <DetailRow label="UDISE+ code" mono copyText={place.udiseCode} important>
+                {place.udiseCode}
+              </DetailRow>
+            )}
           </DetailCard>
+            );
+          })}
 
           <DetailCard
             icon={UserRound}

@@ -167,7 +167,7 @@ describe("Add class teacher on a class's page", () => {
     expect(await within(ask).findByText("Dev Patel is no longer teaching here")).toBeInTheDocument();
   });
 
-  it("a class with sections has the button on the picked section (its own class teacher), and none until one is picked", async () => {
+  it("a class with sections has the button on the picked section (its own class teacher), and none on All sections", async () => {
     const { user } = openPage("/school-class/c5");
     await screen.findByRole("navigation", { name: "Sections of Class 5" });
     expect(screen.queryByRole("button", { name: /class teacher/i })).not.toBeInTheDocument();
