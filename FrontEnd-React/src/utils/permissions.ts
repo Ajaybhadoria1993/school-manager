@@ -41,6 +41,18 @@ export function canOnSchool(user: AuthUser | null | undefined, ...keys: string[]
   return keys.some((key) => list.includes(key));
 }
 
+/**
+ * A pickup handover is recorded only by the staff role the school assigned it to. School admins and
+ * principals may audit its register, but the UI must never give them the student list or release action.
+ * The server enforces the same rule in `requirePickupPermission`.
+ */
+export function canStudentPickup(user: AuthUser | null | undefined, ...keys: string[]): boolean {
+  if (!user) return false;
+  if (FULL_ACCESS_ROLES.includes(user.role)) return keys.includes("pickup.register");
+  const list = user.schoolPermissions ?? [];
+  return keys.some((key) => list.includes(key));
+}
+
 /** A permission that needs another to make sense (a person who adds students must see them): the server adds it too. */
 export const IMPLIES: Readonly<Record<string, string>> = {
   "students.add": "students.view",
@@ -53,6 +65,7 @@ export const IMPLIES: Readonly<Record<string, string>> = {
   "exams.marks": "exams.view",
   "calendar.manage": "calendar.view",
   "students.settings": "students.view",
+  "pickup.release": "pickup.view",
   "promotion.manage": "students.view",
   "teachers.add": "teachers.view",
   "teachers.edit": "teachers.view",

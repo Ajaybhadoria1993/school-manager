@@ -25,6 +25,15 @@ export interface TeacherLoad {
   periodsAllotted: number;
 }
 
+/** One class or section and the subjects this teacher teaches there, for the Teacher list. */
+export interface TeacherAssignmentSummary {
+  academicYear: { id: string; name: string };
+  classId: string;
+  sectionId: string | null;
+  label: string;
+  subjectNames: string[];
+}
+
 export interface TeacherDto {
   id: string;
   name: string;
@@ -52,6 +61,8 @@ export interface TeacherDto {
   login: TeacherLoginDto | null;
   /** The units they are the class teacher of, this year and the next ("Class 5 - A"). */
   classTeacherOf: string[];
+  /** The actual class and subject assignments, so the Teacher list says what they teach instead of only a total. */
+  assignments: TeacherAssignmentSummary[];
 }
 
 /** A subject of a class that a teacher teaches (their page). */
@@ -83,7 +94,7 @@ export interface TeacherSummaryDto {
  */
 export type ColleagueDto = Pick<
   TeacherDto,
-  "id" | "name" | "mobile" | "email" | "employeeCode" | "subjectIds" | "maxPeriodsPerDay" | "maxPeriodsPerWeek" | "offDays" | "isActive" | "load" | "designation" | "classTeacherOf"
+  "id" | "name" | "mobile" | "email" | "employeeCode" | "subjectIds" | "maxPeriodsPerDay" | "maxPeriodsPerWeek" | "offDays" | "isActive" | "load" | "designation" | "classTeacherOf" | "assignments"
 >;
 
 type TeacherLike = Pick<
@@ -94,7 +105,13 @@ type TeacherLike = Pick<
 
 const dayOf = (date: Date | null | undefined): string | null => (date ? date.toISOString().slice(0, 10) : null);
 
-export const toTeacherDto = (t: TeacherLike, load: TeacherLoad = { sections: 0, periodsAllotted: 0 }, login: TeacherLoginDto | null = null, classTeacherOf: string[] = []): TeacherDto => ({
+export const toTeacherDto = (
+  t: TeacherLike,
+  load: TeacherLoad = { sections: 0, periodsAllotted: 0 },
+  login: TeacherLoginDto | null = null,
+  classTeacherOf: string[] = [],
+  assignments: TeacherAssignmentSummary[] = []
+): TeacherDto => ({
   id: t._id.toString(),
   name: t.name,
   mobile: t.mobile ?? null,
@@ -117,6 +134,7 @@ export const toTeacherDto = (t: TeacherLike, load: TeacherLoad = { sections: 0, 
   custom: { ...(t.custom ?? {}) },
   login,
   classTeacherOf,
+  assignments,
 });
 
 export const toColleagueDto = (dto: TeacherDto): ColleagueDto => ({
@@ -133,6 +151,7 @@ export const toColleagueDto = (dto: TeacherDto): ColleagueDto => ({
   load: dto.load,
   designation: dto.designation,
   classTeacherOf: dto.classTeacherOf,
+  assignments: dto.assignments,
 });
 
 /** A login as the list's Login filter names it. */
@@ -153,6 +172,54 @@ export async function teacherLoads(tenantId: string): Promise<Map<string, Teache
     { $group: { _id: "$teacherId", sections: { $sum: 1 }, periods: { $sum: "$periodsPerWeek" } } },
   ]);
   return new Map(rows.map((r) => [r._id.toString(), { sections: r.sections, periodsAllotted: r.periods }]));
+}
+
+/** The subjects each teacher was given, grouped by class/section for a concise, useful Teacher list. */
+export async function teacherAssignments(tenantId: string, teacherIds?: Types.ObjectId[]): Promise<Map<string, TeacherAssignmentSummary[]>> {
+  const years = await openYearIds(tenantId);
+  if (years.length === 0) return new Map();
+  const school = new Types.ObjectId(tenantId);
+  const rows = await Allotment.find({
+    tenantId: school,
+    academicYearId: { $in: years },
+    teacherId: { $ne: null },
+    ...(teacherIds ? { teacherId: { $in: teacherIds } } : {}),
+  })
+    .select("academicYearId classId sectionId subjectId teacherId")
+    .lean();
+  if (rows.length === 0) return new Map();
+
+  const [subjects, named] = await Promise.all([
+    Subject.find({ tenantId: school, _id: { $in: rows.map((row) => row.subjectId) } }).select("name").lean(),
+    describeUnits(tenantId, rows),
+  ]);
+  const subjectName = new Map(subjects.map((subject) => [subject._id.toString(), subject.name]));
+  const byTeacher = new Map<string, Map<string, TeacherAssignmentSummary>>();
+  for (const { row, ref } of named) {
+    if (!row.teacherId) continue;
+    const teacherId = row.teacherId.toString();
+    const key = `${ref.academicYear.id}:${ref.classId}:${ref.sectionId ?? "-"}`;
+    const units = byTeacher.get(teacherId) ?? new Map<string, TeacherAssignmentSummary>();
+    const assignment = units.get(key) ?? {
+      academicYear: ref.academicYear,
+      classId: ref.classId,
+      sectionId: ref.sectionId,
+      label: ref.label,
+      subjectNames: [],
+    };
+    const name = subjectName.get(row.subjectId.toString());
+    if (name && !assignment.subjectNames.includes(name)) assignment.subjectNames.push(name);
+    units.set(key, assignment);
+    byTeacher.set(teacherId, units);
+  }
+  return new Map(
+    [...byTeacher].map(([teacherId, units]) => [
+      teacherId,
+      [...units.values()]
+        .map((assignment) => ({ ...assignment, subjectNames: assignment.subjectNames.sort((a, b) => a.localeCompare(b)) }))
+        .sort((a, b) => a.academicYear.name.localeCompare(b.academicYear.name) || a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: "base" })),
+    ])
+  );
 }
 
 /** The boxes of a change as the Teacher model keeps them (an address part given is set, the others are left alone). */
@@ -210,13 +277,21 @@ export class TeacherService {
     if (!colleague && (query.login === "with" || query.login === "closed" || query.login === "pending")) filter.userId = { $ne: null };
     if (and.length > 0) filter.$and = and;
 
-    const [teachers, loads] = await Promise.all([Teacher.find(filter).lean(), teacherLoads(tenantId)]);
+    const [teachers, loads, assignments] = await Promise.all([Teacher.find(filter).lean(), teacherLoads(tenantId), teacherAssignments(tenantId)]);
     const [logins, heads] = await Promise.all([
       colleague ? Promise.resolve(new Map<string, TeacherLoginDto>()) : TeacherLogin.byIds(teachers.flatMap((t) => (t.userId ? [t.userId] : []))),
       ClassTeacherService.labelsByTeacher(tenantId, teachers.map((t) => t._id)),
     ]);
     const items = teachers
-      .map((t) => toTeacherDto(t, loads.get(t._id.toString()), t.userId ? (logins.get(t.userId.toString()) ?? null) : null, heads.get(t._id.toString()) ?? []))
+      .map((t) =>
+        toTeacherDto(
+          t,
+          loads.get(t._id.toString()),
+          t.userId ? (logins.get(t.userId.toString()) ?? null) : null,
+          heads.get(t._id.toString()) ?? [],
+          assignments.get(t._id.toString()) ?? []
+        )
+      )
       // A login that works, one whose invitation is still pending, or one that is switched off: told by the login itself.
       .filter((t) => colleague || !query.login || query.login === "without" || (t.login !== null && loginState(t.login) === query.login))
       .sort(byName);
@@ -246,12 +321,19 @@ export class TeacherService {
   static async get(tenantId: string, id: string): Promise<TeacherDto> {
     const teacher = await Teacher.findOne({ _id: id, tenantId }).lean();
     if (!teacher) throw NOT_FOUND();
-    const [loads, logins, heads] = await Promise.all([
+    const [loads, logins, heads, assignments] = await Promise.all([
       teacherLoads(tenantId),
       TeacherLogin.byIds(teacher.userId ? [teacher.userId] : []),
       ClassTeacherService.labelsByTeacher(tenantId, [teacher._id]),
+      teacherAssignments(tenantId, [teacher._id]),
     ]);
-    return toTeacherDto(teacher, loads.get(id), teacher.userId ? (logins.get(teacher.userId.toString()) ?? null) : null, heads.get(id) ?? []);
+    return toTeacherDto(
+      teacher,
+      loads.get(id),
+      teacher.userId ? (logins.get(teacher.userId.toString()) ?? null) : null,
+      heads.get(id) ?? [],
+      assignments.get(id) ?? []
+    );
   }
 
   /** What a teacher has been given this year (and the next): the classes they are the class teacher of, and each subject of a class they teach. */

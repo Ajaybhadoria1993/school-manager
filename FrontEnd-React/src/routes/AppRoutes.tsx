@@ -3,6 +3,7 @@ import { Navigate, createBrowserRouter, redirect, type RouteObject } from "react
 import { PageSpinner } from "../components/shared/PageSpinner";
 import { RootLayout } from "./RootLayout";
 import PermissionRoute from "./PermissionRoute";
+import StudentPickupRoute from "./StudentPickupRoute";
 
 /**
  * A route whose page is loaded when it is first visited (its own chunk), so the sign-in page does not
@@ -240,6 +241,11 @@ const routes: RouteObject[] = [
             // The inactive students are the Inactive tab of the Students page (2026-11-22); the old address lands there.
             element: <PermissionRoute keys={["students.view"]} />,
             children: [{ path: "school/students/inactive", ...lazyRoute(() => import("../pages/school/InactiveStudents")) }],
+          },
+          // Student pickup: assigned staff release students; admins audit only the dated handover register.
+          {
+            element: <StudentPickupRoute />,
+            children: [{ path: "student-pickup", ...lazyRoute(() => import("../pages/studentPickup/StudentPickup")) }],
           },
           // Transport: vehicles, drivers and attendants, routes (one row of the menu; /transport leads to the first).
           {

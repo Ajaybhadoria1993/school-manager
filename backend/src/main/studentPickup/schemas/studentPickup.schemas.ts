@@ -1,0 +1,39 @@
+import { z } from "zod";
+
+const OBJECT_ID = /^[a-f\d]{24}$/i;
+const objectId = z.string().regex(OBJECT_ID, "That is not a valid class or section.");
+const calendarDay = (value: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value && date.getUTCFullYear() >= 1900 && date.getUTCFullYear() <= 2100;
+};
+
+const filters = {
+  q: z.string().trim().max(60).optional().transform((value) => value || undefined),
+  classId: objectId.optional(),
+  sectionId: objectId.optional(),
+  page: z.coerce.number().int().min(1).max(1000).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(12),
+};
+
+/** A small filtered list, with no guardian, address or other private student details. */
+export const pickupStudentsQuerySchema = z.object(filters);
+
+/** One calendar day at a time. `date` is the school's date in India. */
+export const pickupRegisterQuerySchema = z.object({
+  ...filters,
+  date: z.string().refine(calendarDay, "Choose a valid date.").optional(),
+});
+
+export const studentPickupIdParamSchema = z.object({ id: objectId });
+
+export const releaseStudentSchema = z.object({
+  pickedUpByName: z.string().trim().min(2, "Enter the name of the person collecting the student.").max(80, "Keep the name under 80 characters."),
+  relation: z.string().trim().min(2, "Enter how this person is related to the student.").max(40, "Keep the relation under 40 characters."),
+  mobile: z.preprocess((value) => (value === "" ? null : value), z.string().regex(/^[6-9]\d{9}$/, "Enter a 10-digit mobile number starting with 6, 7, 8 or 9.").nullable().optional()),
+  note: z.preprocess((value) => (value === "" ? null : value), z.string().trim().max(200, "Keep the note under 200 characters.").nullable().optional()),
+});
+
+export type PickupStudentsQuery = z.infer<typeof pickupStudentsQuerySchema>;
+export type PickupRegisterQuery = z.infer<typeof pickupRegisterQuerySchema>;
+export type ReleaseStudentInput = z.infer<typeof releaseStudentSchema>;

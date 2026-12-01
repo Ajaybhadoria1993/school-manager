@@ -40,6 +40,15 @@ export interface TeacherAddress {
   pincode: string | null;
 }
 
+/** A class/section and the subjects this teacher has been assigned in an academic year. */
+export interface TeacherAssignment {
+  academicYear: { id: string; name: string };
+  classId: string;
+  sectionId: string | null;
+  label: string;
+  subjectNames: string[];
+}
+
 /** A medium of the school, as a teacher's page lists it. */
 export interface TeacherMedium {
   id: string;
@@ -77,6 +86,8 @@ export interface Teacher {
   login: TeacherLogin | null;
   /** The units they are the class teacher of, this year and the next ("Class 5 - A"). */
   classTeacherOf: string[];
+  /** The actual class and subject assignments, used by the Teacher list and detail page. */
+  assignments: TeacherAssignment[];
   /** Only in the answer that sent an invitation. */
   invite?: LoginInvite;
 }

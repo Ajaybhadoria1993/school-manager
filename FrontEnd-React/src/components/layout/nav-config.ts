@@ -24,6 +24,7 @@ import {
   Route,
   MapPinned,
   UserRoundCog,
+  UserCheck,
   UsersRound,
   IndianRupee,
   Wallet,
@@ -249,6 +250,16 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ["school_admin", "principal"],
     // Its Arrangements tab is timetable.edit, its Leave requests tab staffleaves.view (2026-11-26): either opens the page.
     permission: ["timetable.edit", "staffleaves.view"],
+    schoolWide: true,
+    group: "Attendance & leave",
+  },
+  {
+    // A small dismissal screen for the attendant, with a dated handover register for the school.
+    label: "Student pickup",
+    href: "/student-pickup",
+    icon: UserCheck,
+    roles: ["school_admin", "principal"],
+    permission: ["pickup.view", "pickup.register"],
     schoolWide: true,
     group: "Attendance & leave",
   },

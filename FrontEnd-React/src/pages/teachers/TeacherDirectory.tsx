@@ -61,13 +61,13 @@ function CanTeach({ names }: { names: string[] }) {
   );
 }
 
-/** The classes they were given: the ones they are the class teacher of, then their subjects of classes this year. */
+/** The classes and actual subjects they were given, so the list answers "who teaches what where?" without opening every profile. */
 function Classes({ teacher: t }: { teacher: Teacher }) {
   const heads = t.classTeacherOf;
-  const given =
-    t.load.sections > 0 ? `${t.load.sections} class${t.load.sections === 1 ? "" : "es"} · ${t.load.periodsAllotted} periods a week` : heads.length > 0 ? "No subjects yet" : "Nothing yet";
+  const shown = t.assignments.slice(0, 2);
+  const remaining = t.assignments.length - shown.length;
   return (
-    <span className="block">
+    <div className="min-w-48 space-y-1">
       {heads.length > 0 && (
         <span className="mb-1 flex flex-wrap items-center gap-1">
           <span className="text-xs text-foreground-muted">Class teacher</span>
@@ -78,9 +78,17 @@ function Classes({ teacher: t }: { teacher: Teacher }) {
           ))}
         </span>
       )}
-      <span className={cn("block whitespace-nowrap", t.load.sections > 0 ? "text-foreground" : "text-foreground-muted")}>{given}</span>
-      {t.maxPeriodsPerWeek !== null && t.load.periodsAllotted > t.maxPeriodsPerWeek && <span className="block text-xs font-semibold text-warning">Over their {t.maxPeriodsPerWeek}</span>}
-    </span>
+      {shown.map((assignment) => (
+        <p key={`${assignment.academicYear.id}:${assignment.classId}:${assignment.sectionId ?? "-"}`} title={`${assignment.label} · ${assignment.subjectNames.join(", ")}`} className="truncate text-sm text-foreground">
+          <span className="font-semibold">{assignment.label}</span>
+          <span className="text-foreground-muted"> · {assignment.subjectNames.join(", ")}</span>
+        </p>
+      ))}
+      {remaining > 0 && <p className="text-xs font-semibold text-primary-deep">+{remaining} more class{remaining === 1 ? "" : "es"}</p>}
+      {t.assignments.length === 0 && <p className="text-sm text-foreground-muted">{heads.length > 0 ? "No subject assigned yet" : "Nothing assigned yet"}</p>}
+      {t.load.periodsAllotted > 0 && <p className="text-xs text-foreground-muted">{t.load.periodsAllotted} periods a week</p>}
+      {t.maxPeriodsPerWeek !== null && t.load.periodsAllotted > t.maxPeriodsPerWeek && <p className="text-xs font-semibold text-warning">Over their {t.maxPeriodsPerWeek}</p>}
+    </div>
   );
 }
 
@@ -341,7 +349,7 @@ export default function TeacherDirectoryPage() {
                     Can teach
                   </th>
                   <th scope="col" className={cn(TH, "hidden lg:table-cell")}>
-                    Classes
+                    Classes & subjects
                   </th>
                   <th scope="col" className={cn(TH, "hidden w-14 pr-4 text-right sm:table-cell")}>
                     <span className="sr-only">Change</span>

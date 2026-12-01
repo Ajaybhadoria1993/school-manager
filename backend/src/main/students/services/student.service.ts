@@ -215,9 +215,9 @@ export class StudentService {
    * database: one aggregation over the year's enrolments, so a screen never downloads every student to filter them. Each row carries
    * the class and section names and the primary guardian.
    */
-  static async list(tenantId: string, query: ListStudentsQuery): Promise<StudentPage> {
+  static async list(tenantId: string, query: ListStudentsQuery, currentYearOnly = false): Promise<StudentPage> {
     const school = new Types.ObjectId(tenantId);
-    const year = await shownYear(school);
+    const year = currentYearOnly ? await activeYear(school) : await shownYear(school);
     if (!year) return { academicYear: null, items: [], page: query.page, limit: query.limit, total: 0, totalPages: 1 };
 
     const match: Record<string, unknown> = { tenantId: school, academicYearId: year._id, ...seatedIn(year._id) };
@@ -281,6 +281,7 @@ export class StudentService {
         guardians: 1,
       }),
       { $match: { student: { $exists: true } } },
+      ...(currentYearOnly ? [{ $match: { "student.status": "active" } } as PipelineStage] : []),
       ...(query.gender ? [{ $match: { "student.gender": query.gender } } as PipelineStage] : []),
       // New admissions: admitted on a day of this year (a student brought in from another school's sheet keeps the admission date it had).
       ...(query.admitted === "year" ? [{ $match: { "student.admissionDate": { $gte: year.startDate, $lte: year.endDate } } } as PipelineStage] : []),

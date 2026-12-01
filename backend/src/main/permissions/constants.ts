@@ -70,6 +70,15 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
     ],
   },
   {
+    key: "pickup",
+    label: "Student pickup",
+    items: [
+      { key: "pickup.view", label: "See students waiting for pickup", for: ["staff"] },
+      { key: "pickup.release", label: "Record when a student is collected", for: ["staff"] },
+      { key: "pickup.register", label: "See the student pickup register", for: ["staff"] },
+    ],
+  },
+  {
     key: "leaves",
     label: "Students' leave (sent by parents)",
     items: [
@@ -197,6 +206,7 @@ export const IMPLIES: Readonly<Record<string, string>> = {
   "exams.marks": "exams.view",
   "calendar.manage": "calendar.view",
   "students.settings": "students.view",
+  "pickup.release": "pickup.view",
   "promotion.manage": "students.view",
   "teachers.add": "teachers.view",
   "teachers.edit": "teachers.view",
@@ -265,7 +275,9 @@ export const DEFAULT_PERMISSIONS: Readonly<Record<string, readonly string[]>> = 
   accountant: ["dashboard.view", "students.view", "students.export", "calendar.view", "fees.view", "fees.collect", "fees.manage"],
   // Transport is new: the transport manager starts with it (nobody had it before, so nothing is taken away from anyone).
   transport: ["calendar.view", "transport.view", "transport.manage"],
-  ...Object.fromEntries(PROFILES.filter((p) => p.kind === "staff" && p.key !== "accountant" && p.key !== "transport").map((p) => [p.key, SCHOOL_DEFAULT])),
+  ...Object.fromEntries(PROFILES.filter((p) => p.kind === "staff" && p.key !== "accountant" && p.key !== "transport" && p.key !== "peon").map((p) => [p.key, SCHOOL_DEFAULT])),
+  // The attendant's daily work: search the student list and record each collection.
+  peon: ["calendar.view", "pickup.view", "pickup.release"],
 };
 
 /** The logins that have a profile of their own (a staff login of any other kind is looked up by the person's role). */

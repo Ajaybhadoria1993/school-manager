@@ -56,3 +56,22 @@ export function requireSchoolPermission(...keys: string[]) {
     next();
   });
 }
+
+/**
+ * Dismissal is deliberately different from the other school pages: school admins and principals audit the
+ * pickup register, but must not release a child. The staff member assigned pickup permission records the
+ * handover. This check is also used by the API, so a release URL cannot be called directly by an admin.
+ */
+export function requirePickupPermission(...keys: string[]) {
+  return asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
+    const user = req.user;
+    if (!user) throw ApiError.unauthorized("Authentication required", "TOKEN_MISSING");
+    if (FULL_ACCESS_ROLES.includes(user.role)) {
+      if (keys.includes("pickup.register")) return next();
+      throw FORBIDDEN();
+    }
+    const { schoolPermissions } = await loadAccess(user);
+    if (!keys.some((key) => schoolPermissions.includes(key))) throw FORBIDDEN();
+    next();
+  });
+}

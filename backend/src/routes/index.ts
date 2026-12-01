@@ -21,6 +21,7 @@ import permissionRoutes from "../main/permissions/routes/v1/permissions.routes";
 import publicRoutes from "../main/tenants/routes/v1/public.routes";
 import profileRoutes from "../main/profile/routes/v1/profile.routes";
 import lettersRoutes from "../main/letters/routes/v1/letters.routes";
+import studentPickupRoutes from "../main/studentPickup/routes/v1/studentPickup.routes";
 
 // One line per feature module. Add new modules here as they are built.
 const router = Router();
@@ -30,6 +31,7 @@ router.use("/tenants", tenantRoutes);
 router.use("/onboarding", onboardingRoutes);
 router.use("/academics", academicsRoutes);
 router.use("/students", studentsRoutes);
+router.use("/student-pickup", studentPickupRoutes);
 router.use("/subjects", subjectsRoutes);
 router.use("/staff", staffRoutes);
 router.use("/timetable", timetableRoutes);

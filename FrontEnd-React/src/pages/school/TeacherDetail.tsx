@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
-import { FilePen, BookOpen, Briefcase, CalendarDays, KeyRound, ListPlus, LogOut, Pencil, Repeat2, RotateCcw, Send, UserRound, RefreshCw } from "lucide-react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { FilePen, BookOpen, Briefcase, KeyRound, ListPlus, LogOut, Pencil, Repeat2, RotateCcw, Send, UserRound, RefreshCw } from "lucide-react";
 import { employmentLabel } from "../../constants/teachers";
 import { useMedium } from "../../hooks/useMedium";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { useTeacherBase } from "../../hooks/useTeacherBase";
 import { DAY_SHORT } from "../../constants/timetable";
-import { useGetSubjectsQuery, useGetTeacherQuery, useGetTeacherSettingsQuery, useGiveTeacherLoginMutation, useResetTeacherLoginMutation } from "../../redux/api/timetableApi";
+import { useGetSubjectsQuery, useGetTeacherQuery, useGetTeacherSettingsQuery, useGetTeacherWeekQuery, useGiveTeacherLoginMutation, useResetTeacherLoginMutation } from "../../redux/api/timetableApi";
 import { formatDay } from "../../utils/academicYear";
 import { getApiError } from "../../utils/apiErrors";
 import { askedFields, ownAnswerText } from "../../utils/teacherOwn";
@@ -16,6 +16,7 @@ import { Block, None, Row } from "../../components/teachers/DetailBlocks";
 import { BringBackTeacherModal } from "../../components/teachers/BringBackTeacherModal";
 import { LeaveTeacherModal } from "../../components/teachers/LeaveTeacherModal";
 import { TeacherClassesBlock } from "../../components/teachers/TeacherClassesBlock";
+import { TeacherWeekPanel } from "../../components/teachers/TeacherWeekPanel";
 import { useCan } from "../../hooks/useCan";
 import { TeacherMediumsBlock } from "../../components/teachers/TeacherMediumsBlock";
 import { GiveLoginDialog } from "../../components/logins/GiveLoginDialog";
@@ -29,11 +30,14 @@ import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { Skeleton } from "../../components/ui/Skeleton";
+import { PageTabs, type PageTab } from "../../components/ui/PageTabs";
+import { TabPanel } from "../../components/ui/TabPanel";
 
 const linkClass =
   "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground shadow-sm transition-all duration-150 hover:border-[#cbd5e1] hover:bg-background focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
 
 const addressText = (a: Teacher["address"]) => [a.line1, a.city, a.state, a.pincode].filter(Boolean).join(", ");
+type TeacherTab = "overview" | "classes" | "timetable";
 
 /**
  * One teacher (`/teachers/:id` from Teacher, `/school/teachers/:id` from Manage Teacher): the classes they are given (class teacher of,
@@ -49,11 +53,13 @@ export default function TeacherDetailPage() {
   // Changing a teacher, their classes and their login is a permission of its own (the school's Permissions page).
   const can = useCan();
   const mayChange = can("teachers.edit");
+  const canSeeTimetable = can("timetable.view", "timetable.edit");
   // A photo and a resume: those who may change a teacher; for one who left the buttons stay, switched off.
   const mayEditFiles = !readOnly && mayChange;
   // Only the administrator sees every medium of the school, and a school with one medium has none to add a teacher to.
   const medium = useMedium();
   const { id = "" } = useParams();
+  const [params, setParams] = useSearchParams();
   const { base, label } = useTeacherBase();
   const res = useGetTeacherQuery(id);
   const subjectNames = new Map((useGetSubjectsQuery("all").data?.data.items ?? []).map((s) => [s.id, s.name]));
@@ -65,6 +71,9 @@ export default function TeacherDetailPage() {
   const [dialog, setDialog] = useState<"login" | "restart" | "leave" | "replace" | "back" | null>(null);
   const t = res.data?.data;
   const crumbs = [{ label, to: base }];
+  const askedTab = params.get("tab");
+  const activeTab: TeacherTab = askedTab === "classes" ? "classes" : askedTab === "timetable" && canSeeTimetable ? "timetable" : "overview";
+  const weekRes = useGetTeacherWeekQuery(id, { skip: activeTab !== "timetable" || !canSeeTimetable });
 
   if (res.isLoading) {
     return (
@@ -93,6 +102,20 @@ export default function TeacherDetailPage() {
     );
   }
 
+  const tabs: PageTab<TeacherTab>[] = [
+    { id: "overview", label: "Overview" },
+    { id: "classes", label: "Classes & subjects", count: t.assignments.length + t.classTeacherOf.length },
+    ...(canSeeTimetable ? [{ id: "timetable" as const, label: "Timetable", count: t.load.periodsAllotted }] : []),
+  ];
+  const chooseTab = (next: TeacherTab) => {
+    setParams((current) => {
+      const updated = new URLSearchParams(current);
+      if (next === "overview") updated.delete("tab");
+      else updated.set("tab", next);
+      return updated;
+    }, { replace: true });
+  };
+
   return (
     <div className="space-y-6">
       <StudentFormHeader
@@ -103,12 +126,6 @@ export default function TeacherDetailPage() {
           <>
             {t.isActive ? (
               <>
-                {can("timetable.edit") && (
-                  <Link to={`/school/timetable/teacher/${t.id}`} className={linkClass}>
-                    <CalendarDays className="size-4" aria-hidden />
-                    Week
-                  </Link>
-                )}
                 {!readOnly && mayChange && (
                   <>
                     <Link to={`${base}/${t.id}/edit`} className={linkClass}>
@@ -150,8 +167,23 @@ export default function TeacherDetailPage() {
         }
       />
 
-      <TeacherClassesBlock teacher={t} onAssign={() => navigate(`${base}/${t.id}/assign-class`)} canChange={mayChange} />
+      <PageTabs label="Teacher details" tabs={tabs} value={activeTab} onChange={chooseTab} />
 
+      <TabPanel tab={activeTab} className="space-y-6">
+      {activeTab === "classes" ? (
+        <TeacherClassesBlock teacher={t} onAssign={() => navigate(`${base}/${t.id}/assign-class`)} canChange={mayChange} />
+      ) : activeTab === "timetable" ? (
+        weekRes.isLoading ? (
+          <Skeleton className="h-96 rounded-2xl" aria-busy="true" />
+        ) : weekRes.error || !weekRes.data?.data ? (
+          <Card className="flex flex-col items-center gap-3 py-10 text-center">
+            <p className="text-sm text-danger">{getApiError(weekRes.error)?.message ?? "Could not load this teacher's timetable."}</p>
+            <Button variant="outline" onClick={() => weekRes.refetch()}>Try again</Button>
+          </Card>
+        ) : (
+          <TeacherWeekPanel week={weekRes.data.data} />
+        )
+      ) : (
       <div className="grid items-start gap-6 md:grid-cols-2">
         <Block icon={UserRound} tone="primary" title="Personal" index={0} lead={<PersonPhotoField kind="teacher" id={t.id} name={t.name} canChange={mayEditFiles && t.isActive} locked={mayEditFiles && !t.isActive} />}>
           <Row label="Gender">{t.gender ?? <None />}</Row>
@@ -231,6 +263,8 @@ export default function TeacherDetailPage() {
 
         {medium.isAdmin && medium.mediums.length > 1 && <TeacherMediumsBlock teacher={t} readOnly={readOnly} index={5} />}
       </div>
+      )}
+      </TabPanel>
 
       {dialog === "login" && (
         <GiveLoginDialog
