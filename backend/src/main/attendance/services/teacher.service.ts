@@ -84,8 +84,8 @@ export type TeacherLike = { _id: Types.ObjectId; offDays?: number[]; joiningDate
 /**
  * The first day that counts for a teacher: the LATER of the day they joined and the day they were added to the app (the day of adding alone
  * when the school gave no joining date). A teacher who joined years ago but was added to the app last week has no attendance before last
- * week: nobody could take it, so those days are "Not joined", not absences (2026-11-22). A joining date still to come holds the start back
- * until then.
+ * week: nobody could take it, so those days are `before` ("Not counted"), not absences (2026-11-22). A joining date still to come holds the
+ * start back until then.
  */
 const startOf = (t: TeacherLike) => {
   const added = indianDay(t.createdAt);
@@ -101,7 +101,8 @@ const logOf = (record: DayRecord): LogLineDto[] =>
 
 /**
  * What a teacher's day is: a mark wins (Present, Late when it was after school started, Absent or Leave as the school put it); otherwise a
- * day before they joined (or were added to the app, or the day they were added once school was over) does not count, a holiday and a day off are not absences, nor is a working day of a teacher with no login (they
+ * day before they joined or were added to the app (`before`), and the day they were added once school was over (`added_late`), do not count,
+ * a holiday and a day off are not absences, nor is a working day of a teacher with no login (they
  * cannot mark), a day that has passed is Absent, and today is Absent once school has ended (Not yet until then). A working day inside an approved
  * leave (`onLeave`, 2026-11-24) is Leave, not Absent, with no mark needed: the person asked and the school said yes.
  */
@@ -109,8 +110,8 @@ export function dayStatus(args: { date: string; today: string; nowMinutes: numbe
   const { date, today, nowMinutes, school, teacher, record, onLeave } = args;
   if (record) return record.mark === "absent" ? "absent" : record.mark === "leave" ? "leave" : (record.lateByMinutes ?? 0) > 0 ? "late" : "present";
   if (date < startOf(teacher)) return "before";
-  // The day they were added to the app, but after school was over: nobody could take it either.
-  if (date === indianDay(teacher.createdAt) && date === startOf(teacher) && school.end !== null && indiaMinutes(teacher.createdAt) >= school.end) return "before";
+  // The day they were added to the app, but after school was over: nobody could take it either. Said as its own thing (2026-12-01).
+  if (date === indianDay(teacher.createdAt) && date === startOf(teacher) && school.end !== null && indiaMinutes(teacher.createdAt) >= school.end) return "added_late";
   if (school.holiday) return "holiday";
   if (!school.working || (teacher.offDays ?? []).includes(school.weekday)) return "off";
   if (onLeave) return "leave";

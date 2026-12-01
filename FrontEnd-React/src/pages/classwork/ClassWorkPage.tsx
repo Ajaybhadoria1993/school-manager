@@ -5,7 +5,6 @@ import { useCan } from "../../hooks/useCan";
 import { useGetMyClassesQuery } from "../../redux/api/classroomApi";
 import { useGetClassOverviewQuery } from "../../redux/api/studentsApi";
 import { todayInIndia } from "../../utils/students";
-import { StudentAttendance } from "../../components/attendance/StudentAttendance";
 import { AttendancePanel } from "../../components/classwork/AttendancePanel";
 import { DiaryPanel } from "../../components/classwork/DiaryPanel";
 import { ExamsPanel } from "../../components/classwork/ExamsPanel";
@@ -40,7 +39,7 @@ export default function ClassWorkPage() {
   const label = myClass?.label ?? (klass ? (section ? `${klass.name} - ${section.name}` : klass.name) : "Class work");
   // Only the class teacher TAKES attendance (2026-11-17); the school sees it. A teacher who is not the class teacher has no Attendance tab.
   const isClassTeacher = !!myClass?.isClassTeacher;
-  // A teacher who was given today's attendance of a class whose class teacher is away (2026-11-24) takes that day's sheet: not the week's register, not another day.
+  // A teacher who was given today's attendance of a class whose class teacher is away (2026-11-24) takes that day's sheet, no other day.
   const coversToday = !isClassTeacher && !!myClass?.coversToday;
   const takesAttendance = runsSchool || isClassTeacher || coversToday;
   // Given only today's attendance (they teach nothing in the class): the diary, the tests and the exams of the class are not theirs, so they have no tab.
@@ -85,14 +84,8 @@ export default function ClassWorkPage() {
         }
       />
       <TabPanel tab={tab ?? tabs[0].id} role="tabpanel" aria-label={tabs.find((t) => t.id === tab)?.label}>
-        {tab === "attendance" && (
-          <div className="space-y-8">
-            {/* The class teacher's week: Not taken, and a click on a cell marks one child on one day. */}
-            {isClassTeacher && <StudentAttendance unit={{ classId, sectionId }} canMark />}
-            {/* The whole day in one Save (the class teacher, or the teacher given today), or only to look at (the school). */}
-            <AttendancePanel classId={classId} sectionId={sectionId} canMark={isClassTeacher || coversToday} {...(coversToday ? { date: todayInIndia() } : {})} />
-          </div>
-        )}
+        {/* One thing (2026-12-01, the owner): the day's sheet. The whole day in one Save (the class teacher, or the teacher given today), or only to look at (the school). */}
+        {tab === "attendance" && <AttendancePanel classId={classId} sectionId={sectionId} canMark={isClassTeacher || coversToday} {...(coversToday ? { date: todayInIndia() } : {})} />}
         {tab === "diary" && <DiaryPanel classId={classId} sectionId={sectionId} />}
         {tab === "tests" && <TestsPanel classId={classId} sectionId={sectionId} subjects={testSubjects} />}
         {tab === "exams" && <ExamsPanel classId={classId} sectionId={sectionId} />}

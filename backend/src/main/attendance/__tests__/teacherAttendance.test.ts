@@ -268,15 +268,17 @@ describe("the school's sheet of the teachers", () => {
     expect(await Teacher.countDocuments({ tenantId: s.tenantId, name: "Mira Nair" })).toBe(1);
   });
 
-  it("the day they were added counts only if school was still on: added after school ended (4 PM, school ends 2:20 PM), that day is Not joined too (2026-11-22)", async () => {
+  it("the day they were added counts only if school was still on: added after school ended (4 PM, school ends 2:20 PM), that day says so and counts for nothing (2026-11-22)", async () => {
     const { s, sheet, row } = await setUp();
     await addedToTheApp(s.tenantId, [s.dev], "2026-11-04", "16:00");
     await addedToTheApp(s.tenantId, [s.kiran], "2026-11-04", "10:00");
     at(FRI, "16:00");
-    const res = await sheet(s.token, "2026-11-04", FRI);
-    // Dev was added at 4 PM on Wed 4: nobody could take that day. Kiran was added at 10 AM, school on: the day counts.
-    expect(row(res, s.dev).records.map((r) => r.status)).toEqual(["before", "absent", "absent"]);
-    expect(row(res, s.kiran).records.map((r) => r.status)).toEqual(["absent", "absent", "absent"]);
+    const res = await sheet(s.token, "2026-11-03", FRI);
+    // Dev was added at 4 PM on Wed 4: nobody could take that day (said as its own thing, 2026-12-01); the day before is simply before them.
+    // Kiran was added at 10 AM, school on: the day counts.
+    expect(row(res, s.dev).records.map((r) => r.status)).toEqual(["before", "added_late", "absent", "absent"]);
+    expect(row(res, s.dev).tally).toMatchObject({ absent: 2, days: 2 });
+    expect(row(res, s.kiran).records.map((r) => r.status)).toEqual(["before", "absent", "absent", "absent"]);
   });
 
   it("a joining date after the day they were added still counts: Not joined until the day they join", async () => {

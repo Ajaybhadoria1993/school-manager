@@ -18,13 +18,6 @@ export interface StudentRangeDay {
   taken: boolean;
 }
 
-/** The school marks one child on one day (a cell of the register): there or not there. */
-export interface MarkStudentInput {
-  studentId: string;
-  date: string;
-  status: "present" | "absent";
-}
-
 /** A column of the register: a day the server sent, or (`coming`) a day of the week asked for that has not come yet. */
 export interface RegisterDay extends StudentRangeDay {
   coming?: boolean;
@@ -63,9 +56,9 @@ export interface StudentRange {
  * What a teacher's day is: `present` / `late` (they marked themselves, `late` after school started), `absent` (not marked by the time
  * school ended), `leave` (the school put the day on leave: not counted against them), `off` (a day the school does not run, or their own off day), `holiday`, `no_login` (a working day of a teacher the school
  * has given no login: they cannot mark, so it is not counted), `pending` (today, school still on, not marked),
- * `upcoming`, `before` (they had not joined).
+ * `upcoming`, `before` (they had not joined or were not in the app yet), `added_late` (added to the app that day after school had ended).
  */
-export type TeacherDayStatus = "present" | "late" | "absent" | "leave" | "off" | "holiday" | "no_login" | "pending" | "upcoming" | "before";
+export type TeacherDayStatus = "present" | "late" | "absent" | "leave" | "off" | "holiday" | "no_login" | "pending" | "upcoming" | "before" | "added_late";
 
 export interface LogLine {
   /** "08:42", Indian time. */

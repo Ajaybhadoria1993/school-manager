@@ -182,7 +182,8 @@ const LOOKS: Record<TeacherDayStatus, Look> = {
   no_login: { label: "No login", letter: "?", tone: "bg-surface-muted text-foreground-muted" },
   pending: { label: "Not yet", letter: "·", tone: "bg-surface-muted text-foreground-muted" },
   upcoming: { label: "Coming", letter: "·", tone: "bg-surface-muted text-foreground-muted" },
-  before: { label: "Not joined", letter: "", tone: "bg-surface-muted text-foreground-muted" },
+  before: { label: "Not counted", letter: "", tone: "bg-surface-muted text-foreground-muted" },
+  added_late: { label: "Added after school hours", letter: "", tone: "bg-surface-muted text-foreground-muted" },
 };
 
 export const teacherLook = (status: TeacherDayStatus): Look => LOOKS[status];
