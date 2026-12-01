@@ -5,7 +5,8 @@ import { asyncHandler } from "../../../utils/asyncHandler";
 import { sendCreated, sendFile, sendOk } from "../../../utils/response";
 import { readSheet } from "../../students/services/sheetReader";
 import { MAX_TEACHER_EXPORT_PREVIEW_ROWS, MAX_TEACHER_IMPORT_ROWS, STAFF_WRITERS } from "../constants";
-import type { CreateStaffMemberInput, CreateTeacherInput, GiveLoginInput, ImportTeachersInput, ListStaffMembersQuery, UpdateStaffMemberInput, UpdateTeacherSettingsInput, ListTeachersQuery, SetClassTeacherInput, UpdateTeacherInput, UsernameCheckQuery } from "../schemas/staff.schemas";
+import { LoginResetService } from "../services/loginReset.service";
+import type { CreateStaffMemberInput, CreateTeacherInput, GiveLoginInput, ImportTeachersInput, ListStaffMembersQuery, UpdateStaffMemberInput, UpdateTeacherSettingsInput, ListTeachersQuery, ResetLoginInput, SetClassTeacherInput, UpdateTeacherInput, UsernameCheckQuery } from "../schemas/staff.schemas";
 import { ClassTeacherService } from "../services/classTeacher.service";
 import { StaffMemberService } from "../services/staffMember.service";
 import { TeacherExportService } from "../services/teacherExport.service";
@@ -82,6 +83,11 @@ export const giveTeacherLogin = asyncHandler(async (req: Request, res: Response)
   return sendOk(res, await TeacherService.giveLogin(tenantOf(req), idOf(req), body<GiveLoginInput>(req)), "Invitation sent");
 });
 
+/** Reset login: the password is taken back and an invitation goes to the email given. */
+export const resetTeacherLogin = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await LoginResetService.teacher(tenantOf(req), idOf(req), body<ResetLoginInput>(req)), "Invitation sent");
+});
+
 /** The sample spreadsheet for a bulk upload of teachers, made for this school (its subjects listed). */
 export const teachersTemplate = asyncHandler(async (req: Request, res: Response) => {
   return sendFile(res, await TeacherSheetService.template(tenantOf(req)));
@@ -148,6 +154,11 @@ export const updateStaffMember = asyncHandler(async (req: Request, res: Response
 /** Give login access to a staff member (as for a teacher). */
 export const giveStaffLogin = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(res, await StaffMemberService.giveLogin(tenantOf(req), idOf(req), body<GiveLoginInput>(req)), "Invitation sent");
+});
+
+/** Reset login of a staff member (as for a teacher). */
+export const resetStaffLogin = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await LoginResetService.staff(tenantOf(req), idOf(req), body<ResetLoginInput>(req)), "Invitation sent");
 });
 
 /** Takes away a person who has no login. */

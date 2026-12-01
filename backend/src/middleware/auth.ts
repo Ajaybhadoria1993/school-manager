@@ -42,7 +42,7 @@ export async function userFromToken(token: string | null | undefined, requireApp
   }
   if (!payload.userId) throw ApiError.unauthorized("Invalid or expired session", "TOKEN_INVALID");
 
-  const user = await User.findById(payload.userId).select("role tenantId isActive passwordChangedAt").lean();
+  const user = await User.findById(payload.userId).select("role tenantId isActive passwordChangedAt invitePending").lean();
   if (!user) throw ApiError.unauthorized("Invalid or expired session", "TOKEN_INVALID");
 
   if (!user.isActive) {
@@ -53,6 +53,9 @@ export async function userFromToken(token: string | null | undefined, requireApp
   if (user.passwordChangedAt && (payload.iat ?? 0) < Math.floor(user.passwordChangedAt.getTime() / 1000)) {
     throw ApiError.unauthorized("Your password was changed. Please sign in again.", "TOKEN_INVALID");
   }
+
+  // A login whose password was taken back (Reset login) has no session until a new one is chosen, also one made in the same second.
+  if (user.invitePending) throw ApiError.unauthorized("Your password was changed. Please sign in again.", "TOKEN_INVALID");
 
   if (user.tenantId) {
     const tenant = await Tenant.findById(user.tenantId).select("isActive approvalStatus").lean();

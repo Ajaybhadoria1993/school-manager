@@ -82,11 +82,11 @@ export function pushTo(userId: string, event: string, payload: unknown): void {
 }
 
 /**
- * A login that was just switched off (a teacher or a staff member who left): every open tab of theirs is told, so it goes to the sign-in page at
- * once instead of at its next request, and its line is closed.
+ * A login that was just switched off (a teacher or a staff member who left) or reset by the school: every open tab of theirs is told why, so it
+ * goes to the sign-in page at once instead of at its next request, and its line is closed.
  */
-export function signOutNow(userId: string): void {
-  io?.to(roomOf(userId)).emit("session:ended", { reason: "disabled" });
+export function signOutNow(userId: string, reason: "disabled" | "reset" = "disabled"): void {
+  io?.to(roomOf(userId)).emit("session:ended", { reason });
   io?.in(roomOf(userId)).disconnectSockets(true);
 }
 

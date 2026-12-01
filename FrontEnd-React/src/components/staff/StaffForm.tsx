@@ -3,6 +3,7 @@ import { Briefcase, Hash, Home, Mail, Phone, UserRound } from "lucide-react";
 import { useGetRoleChoicesQuery } from "../../redux/api/permissionsApi";
 import { MAX_ROLE_OTHER, ROLES_KEEPING_THEIR_LOGIN, STAFF_ROLES } from "../../constants/staffMembers";
 import { STATES } from "../../constants/schoolOptions";
+import { EMAIL_LOCKED_HINT } from "../../utils/loginAccess";
 import { TEACHER_LIMITS } from "../../constants/teachers";
 import { namedRoleKey, staffFieldId, type StaffFormKey, type StaffFormValues, type StaffProblems } from "../../utils/staffMembers";
 import { birthDateRange, joiningShortcuts, latestJoiningDate, onlyDigits } from "../../utils/teachers";
@@ -29,7 +30,8 @@ type TextKey = Exclude<StaffFormKey, "gender" | "role" | "state" | "dateOfBirth"
  * their login, with an invitation to choose a password; the school makes no username or password)), the address, the role (the role, the
  * name of a role of the school's own for Other, whether they also teach and what, the designation, the employee code and the joining date).
  * `editing`: no login access box (the Staff list gives it). `teachingLocked`: the person already teaches here, so *Also a teacher* stays on
- * (they stop as a teacher on the Teacher page). A box says what is wrong under it once `errors` has a message for it; nothing is sent from here.
+ * (they stop as a teacher on the Teacher page). `lockedEmail`: their login's password is set, so the email box is off. A box says what is
+ * wrong under it once `errors` has a message for it; nothing is sent from here.
  */
 export function StaffForm({
   values,
@@ -38,6 +40,7 @@ export function StaffForm({
   onReveal,
   editing = false,
   teachingLocked = false,
+  lockedEmail = false,
   photo,
 }: {
   values: StaffFormValues;
@@ -47,6 +50,7 @@ export function StaffForm({
   onReveal: (key: StaffFormKey) => void;
   editing?: boolean;
   teachingLocked?: boolean;
+  lockedEmail?: boolean;
   /** The person's photo, at the top of the first card. */
   photo?: React.ReactNode;
 }) {
@@ -112,8 +116,8 @@ export function StaffForm({
           <Field id={staffFieldId("mobile")} label="Mobile number" optional error={errors.mobile}>
             <Input {...text("mobile", mobileDigits)} icon={Phone} prefix="+91" type="tel" inputMode="numeric" autoComplete="off" placeholder="98765 43210" />
           </Field>
-          <Field id={staffFieldId("email")} label="Email" optional={editing || !values.giveLogin} error={errors.email}>
-            <Input {...text("email")} icon={Mail} type="email" autoComplete="off" placeholder="asha@school.example" />
+          <Field id={staffFieldId("email")} label="Email" optional={editing || !values.giveLogin} error={errors.email} hint={lockedEmail ? EMAIL_LOCKED_HINT : undefined}>
+            <Input {...text("email")} icon={Mail} type="email" autoComplete="off" placeholder="asha@school.example" disabled={lockedEmail} />
           </Field>
         </div>
         {!editing && <LoginAccessBox id={staffFieldId("giveLogin")} className="mt-5 w-fit" checked={values.giveLogin} onChange={(on) => onChange("giveLogin", on)} />}

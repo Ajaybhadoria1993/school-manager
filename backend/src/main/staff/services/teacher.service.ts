@@ -385,10 +385,12 @@ export class TeacherService {
     const leaving = input.isActive === false && current.isActive ? await TeacherLeaving.plan(tenantId, id) : null;
     await TeacherSettingsService.checkDetails(tenantId, input, "change");
     if (input.subjectIds) await TeacherService.assertSubjects(tenantId, input.subjectIds);
-    await TeacherService.assertFree(tenantId, input.mobile ?? null, input.employeeCode ?? null, id, input.email ?? null);
-    // The login repeats the email: it must be free before the teacher is changed, and a login that is the email cannot lose it.
-    if (current.userId && input.email) await TeacherLogin.assertFree(null, input.email, current.userId);
+    // The login repeats the email: a login that is the email cannot lose it, one whose password is set keeps it, and it must be free before
+    // the teacher is changed.
     await TeacherLogin.assertKeepsEmail(current.userId, input.email);
+    await TeacherLogin.assertEmailCanChange(current.userId, input.email, current.email);
+    await TeacherService.assertFree(tenantId, input.mobile ?? null, input.employeeCode ?? null, id, input.email ?? null);
+    if (current.userId && input.email) await TeacherLogin.assertFree(null, input.email, current.userId);
 
     const changes = detailsOf(input);
     if (input.isActive !== undefined) changes.isActive = input.isActive;
@@ -430,8 +432,9 @@ export class TeacherService {
   /**
    * Give login access (2026-11-26), from the teacher's page or the list: a teacher with no login (one brought in by a bulk upload) gets one, their
    * email, and the invitation; a login still pending gets the invitation again; a login that works gets a link to choose a new password (an
-   * older login with only a username gets an email this way). `email`: the teacher's email when they have none, or another one (it becomes
-   * their email and the login's). A teacher who has left gets nothing; a staff member who also teaches gets their login from the Staff page.
+   * older login with only a username gets an email this way). `email`: the teacher's email when they have none, or another one while the
+   * password is not set (it becomes their email and the login's). A teacher who has left gets nothing; a staff member who also teaches gets
+   * their login from the Staff page.
    */
   static async giveLogin(tenantId: string, id: string, input: GiveLoginInput): Promise<TeacherDto & { invite: LoginInviteDelivery }> {
     const teacher = await Teacher.findOne({ _id: id, tenantId }).lean();
@@ -442,6 +445,7 @@ export class TeacherService {
     }
     const email = input.email ?? teacher.email ?? null;
     if (!email) throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "email", message: NEEDS_EMAIL_MESSAGE }]);
+    await TeacherLogin.assertEmailCanChange(teacher.userId, input.email, teacher.email);
     const changed = email !== (teacher.email ?? null);
     if (changed) await TeacherService.assertFree(tenantId, null, null, id, email);
     if (changed || !teacher.userId) await TeacherLogin.assertFree(null, email, teacher.userId ?? null);

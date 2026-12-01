@@ -7,6 +7,7 @@ import { useTeacherForm } from "../../hooks/useTeacherForm";
 import type { CustomFieldDef } from "../../constants/studentFields";
 import { useGetTeacherQuery, useGetTeacherSettingsQuery, useUpdateTeacherMutation } from "../../redux/api/timetableApi";
 import { getApiError } from "../../utils/apiErrors";
+import { emailLocked } from "../../utils/loginAccess";
 import { formFromTeacher, toTeacherInput, type TeacherFormKey } from "../../utils/teachers";
 import { askedFields, ownAnswersOf, ownFieldId, ownProblems, ownValuesOf, refusedOwn, type OwnValues } from "../../utils/teacherOwn";
 import type { Teacher } from "../../types";
@@ -126,7 +127,7 @@ function EditForm({ teacher, fields, rules }: { teacher: Teacher; fields: Custom
 
       {formError && <ModalError message={formError} />}
 
-      <PersonalFields form={form} needed={hasLogin} genderNeeded={false} uploads={
+      <PersonalFields form={form} needed={hasLogin} genderNeeded={false} lockedEmail={emailLocked(teacher.login) && !!teacher.email} uploads={
         <>
           <PersonPhotoField kind="teacher" id={teacher.id} name={teacher.name} canChange label="Photo" />
           <ResumeField teacherId={teacher.id} canChange />

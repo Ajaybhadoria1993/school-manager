@@ -4,6 +4,7 @@ import { Save } from "lucide-react";
 import { useGetStaffMemberQuery, useUpdateStaffMemberMutation } from "../../redux/api/staffApi";
 import type { StaffMember } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
+import { emailLocked } from "../../utils/loginAccess";
 import { formFromStaff, staffFieldId, staffKeyOfPath, staffProblems, toStaffInput, type StaffFormKey, type StaffFormValues, type StaffProblems } from "../../utils/staffMembers";
 import { StaffForm } from "../../components/staff/StaffForm";
 import { PersonPhotoField } from "../../components/profile/PersonPhotoField";
@@ -117,6 +118,7 @@ function EditForm({ member }: { member: StaffMember }) {
         onReveal={(key) => setRevealed((now) => new Set([...now, key]))}
         editing
         teachingLocked={member.isTeacher}
+        lockedEmail={emailLocked(member.login) && !!member.email}
         photo={<PersonPhotoField kind="staff" id={member.id} name={member.name} canChange label="Photo" />}
       />
       <FormActionBar>

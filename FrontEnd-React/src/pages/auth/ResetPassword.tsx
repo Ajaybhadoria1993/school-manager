@@ -67,10 +67,10 @@ export default function ResetPassword() {
 
   if (!token || linkInvalid) {
     return (
-      <AuthShell title="This link doesn't work" tall>
-        <div className="space-y-4 text-sm text-foreground-muted">
-          <p>The reset link is invalid, has already been used, or has expired. Reset links work only once and expire after a short time.</p>
-          <Link to="/forgot-password">
+      <AuthShell title="This link doesn't work">
+        <div className="space-y-[var(--lp-block)] text-center">
+          <p className="login-subtitle text-sm text-foreground-muted">The reset link is invalid, has already been used, or has expired. Reset links work only once and expire after a short time.</p>
+          <Link to="/forgot-password" className="block">
             <Button size="lg" className="h-[var(--lp-btn)] w-full rounded-full text-lg">Get a new link</Button>
           </Link>
         </div>
@@ -81,12 +81,15 @@ export default function ResetPassword() {
   const mismatch = confirm.length > 0 && password !== confirm;
 
   return (
-    <AuthShell title="Choose a new password" subtitle="You will be signed in on this device and signed out everywhere else." tall>
-      <form onSubmit={onSubmit} className="space-y-4" noValidate>
+    <AuthShell title="Choose a new password" subtitle="You will be signed in on this device and signed out everywhere else.">
+      <form onSubmit={onSubmit} className="space-y-[var(--lp-gap)]" noValidate>
         <div>
-          <Label htmlFor="password">New password</Label>
+          <Label htmlFor="password" className="sr-only">
+            New password
+          </Label>
           <PasswordInput
             id="password"
+            placeholder="New password"
             autoComplete="new-password"
             required
             autoFocus
@@ -97,9 +100,12 @@ export default function ResetPassword() {
           <PasswordChecklist password={password} />
         </div>
         <div>
-          <Label htmlFor="confirm">Confirm new password</Label>
+          <Label htmlFor="confirm" className="sr-only">
+            Confirm new password
+          </Label>
           <PasswordInput
             id="confirm"
+            placeholder="Confirm new password"
             autoComplete="new-password"
             required
             value={confirm}
@@ -107,11 +113,11 @@ export default function ResetPassword() {
             aria-invalid={mismatch}
             className="h-[var(--lp-field)]"
           />
-          {mismatch && <p className="mt-1 text-xs text-danger">The passwords do not match.</p>}
+          {mismatch && <p className="mt-1 text-center text-xs text-danger">The passwords do not match.</p>}
         </div>
 
         {error && (
-          <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+          <p role="alert" className="login-notice rounded-xl bg-danger-soft px-3 py-2 text-center text-sm text-danger">
             {error}
           </p>
         )}

@@ -41,6 +41,8 @@ const emailTaken = () => {
   return ApiError.conflict(message, "LOGIN_EMAIL_TAKEN", [{ path: "email", message }]);
 };
 
+const EMAIL_LOCKED = "Their password is set: the login email cannot be changed";
+
 /** A duplicate the pre-check could not see (two requests at once), said the same way. */
 async function explain(err: unknown, username: string, path?: string): Promise<unknown> {
   if (!isDuplicateKey(err)) return err;
@@ -166,6 +168,23 @@ export class TeacherLogin {
     await TokenService.revokeAllForUser(userId);
   }
 
+  /**
+   * Reset login (LoginResetService, 2026-12-01): the same login starts again on `email`, as if newly given: no password (a random one nobody
+   * knows) and Pending until the invitation is opened. Its sessions end, links sent before stop working, and an older username is no way in any
+   * more. The account stays, so everything kept against it stays the person's.
+   */
+  static async reset(userId: Types.ObjectId, email: string): Promise<void> {
+    const passwordHash = await hashPassword(generateToken());
+    try {
+      await User.updateOne({ _id: userId }, { $set: { email, passwordHash, passwordChangedAt: new Date(), invitePending: true }, $unset: { username: "", emailVerifiedAt: "" } });
+    } catch (err) {
+      throw await explain(err, "");
+    }
+    await LoginInviteService.cancel(userId);
+    await TokenService.revokeAllForUser(userId);
+    signOutNow(userId.toString(), "reset");
+  }
+
   /** On when the teacher teaches here, off when they have left. Switching it off ends their sessions and signs their open tabs out. */
   static async setActive(userId: Types.ObjectId | null | undefined, isActive: boolean): Promise<void> {
     if (!userId) return;
@@ -188,11 +207,30 @@ export class TeacherLogin {
   }
 
   /**
-   * The login repeats the person's name, phone and email. An empty email takes the email away (only for an older login a username still opens).
-   * A changed email ends every link sent to the old one; a login still pending gets its invitation again, at the new address.
+   * The email of a login can be changed only until its password is set (the owner's rule, 2026-11-30): while it is Pending a wrong address is
+   * corrected, afterwards it stays. An older login with only a username may still be given its first email. `next`: the email asked for
+   * (undefined: not asked); `current`: the person's email as their record has it (a form sends every box, so the same one is no change).
+   * Checked before anything is changed.
+   */
+  static async assertEmailCanChange(userId: Types.ObjectId | null | undefined, next: string | null | undefined, current: string | null | undefined): Promise<void> {
+    if (!userId || next === undefined || (next ?? null) === (current ?? null)) return;
+    const login = await User.findById(userId).select("email invitePending").lean();
+    if (!login?.email || login.invitePending || login.email === next) return;
+    throw ApiError.conflict(EMAIL_LOCKED, "LOGIN_EMAIL_LOCKED", [{ path: "email", message: EMAIL_LOCKED }]);
+  }
+
+  /**
+   * The login repeats the person's name, phone and email. An email changes only while the login has no password of its own (see
+   * assertEmailCanChange): once it has one, its email is left as it is (also if the password was set between the check and now). A changed email
+   * ends every link sent to the old one; a login still pending gets its invitation again, at the new address.
    */
   static async sync(userId: Types.ObjectId, details: LoginDetails, { resend = true }: { resend?: boolean } = {}): Promise<void> {
     const before = details.email !== undefined ? await User.findById(userId).select("email invitePending").lean() : null;
+    if (before?.email && !before.invitePending) {
+      const { email: _kept, ...rest } = details;
+      await TeacherLogin.write(userId, rest);
+      return;
+    }
     await TeacherLogin.write(userId, details);
     if (!before || (before.email ?? null) === (details.email ?? null)) return;
     await LoginInviteService.cancel(userId);

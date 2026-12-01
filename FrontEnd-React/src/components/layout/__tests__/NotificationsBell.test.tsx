@@ -215,6 +215,14 @@ describe("live, on the socket", () => {
     expect(getToken()).toBeUndefined();
   });
 
+  it("a login that was reset says so, not that the account is disabled (2026-12-01)", async () => {
+    openApp();
+    await waitFor(() => expect(fake.connects).toBe(1));
+    await fire("session:ended", { reason: "reset" });
+    expect(store.getState().auth.user).toBeNull();
+    expect(store.getState().auth.endedReason).toBe("reset");
+  });
+
   it("reading in another tab is heard here", async () => {
     openApp();
     await waitFor(async () => expect(await badge()).toHaveTextContent("1"));

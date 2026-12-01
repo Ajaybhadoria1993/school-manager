@@ -3,6 +3,7 @@ import { DESIGNATIONS, EMPLOYMENT_OPTIONS, TEACHER_LIMITS } from "../../constant
 import { STATES } from "../../constants/schoolOptions";
 import { GENDERS } from "../../constants/students";
 import { teacherFieldId, type TeacherForm } from "../../hooks/useTeacherForm";
+import { EMAIL_LOCKED_HINT } from "../../utils/loginAccess";
 import { birthDateRange, jobAsked, joiningShortcuts, latestJoiningDate, onlyDigits } from "../../utils/teachers";
 import { mobileDigits, todayInIndia } from "../../utils/students";
 import { FormCard } from "../students/form/FormCard";
@@ -21,6 +22,7 @@ import { SubjectChips } from "./SubjectChips";
  * one page. A box shows the star when it is needed and "(optional)" when it is not; `needed` says which of the two a box is on the
  * form that shows it (a teacher who is added needs a gender and a mobile number, one who is only changed does not). `loginAccess` (Add
  * teacher): the "Give login access" box under the details; ticked, the email box is shown and needed (the invitation goes to it).
+ * `lockedEmail` (Change teacher): their login's password is set, so the email box is off.
  */
 
 /** Three boxes to a row on a laptop, two on a tablet, one on a phone: the page is as wide as the screen allows. */
@@ -28,7 +30,7 @@ export const TEACHER_GRID = "grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-3"
 
 const twoDigits = onlyDigits(2);
 
-export function PersonalFields({ form, needed, genderNeeded = needed, index = 0, loginAccess = false, uploads }: { form: TeacherForm; needed: boolean; genderNeeded?: boolean; index?: number; loginAccess?: boolean; /** The photo and the resume, at the top of the first card. */ uploads?: React.ReactNode }) {
+export function PersonalFields({ form, needed, genderNeeded = needed, index = 0, loginAccess = false, lockedEmail = false, uploads }: { form: TeacherForm; needed: boolean; genderNeeded?: boolean; index?: number; loginAccess?: boolean; lockedEmail?: boolean; /** The photo and the resume, at the top of the first card. */ uploads?: React.ReactNode }) {
   const { values, rules } = form;
   const loginEmail = loginAccess && values.giveLogin;
   const born = birthDateRange(todayInIndia());
@@ -70,8 +72,8 @@ export function PersonalFields({ form, needed, genderNeeded = needed, index = 0,
             <Input {...form.bind("mobile", mobileDigits)} icon={Phone} prefix="+91" type="tel" inputMode="numeric" autoComplete="off" placeholder="98765 43210" />
           </Field>
           {(rules.email !== "hidden" || loginEmail) && (
-            <Field id={teacherFieldId("email")} label="Email" optional={rules.email !== "required" && !loginEmail} error={form.errorOf("email")}>
-              <Input {...form.bind("email")} icon={Mail} type="email" maxLength={254} autoComplete="off" placeholder="meena@example.com" />
+            <Field id={teacherFieldId("email")} label="Email" optional={rules.email !== "required" && !loginEmail} error={form.errorOf("email")} hint={lockedEmail ? EMAIL_LOCKED_HINT : undefined}>
+              <Input {...form.bind("email")} icon={Mail} type="email" maxLength={254} autoComplete="off" placeholder="meena@example.com" disabled={lockedEmail} />
             </Field>
           )}
         </div>

@@ -24,8 +24,11 @@ The user asked (2026-11-26) for the same as the school admin: no username or pas
   password buttons are gone.
 * The person opens the link (`/set-password`), chooses a password and signs in with the email; **Forgot password** works for every staff
   role (`SCHOOL_SET_PASSWORD` is only `parent` now). A login whose role is a teacher's links their Teacher record to it.
+* **The email changes only until the password is set** (2026-11-30, as for teachers: `docs/teachers.md`): after that it cannot be changed on Change
+  staff or in the Send password link window (409 `LOGIN_EMAIL_LOCKED`; the box is off). For another email the **school admin** uses **Reset login**
+  on the Staff list (2026-12-01, `POST /members/:id/login/reset` `{ email }`): same account and records, new invitation, Pending again.
 * **API:** `POST /members` `{ …, giveLogin?: true }` (then `email` needed) → the person + `invite`; `POST /members/:id/login` `{ email? }` = give /
-  resend / password link (409 `INVALID_STATE` for an inactive person, `LOGIN_EMAIL_TAKEN`, `EMAIL_IN_USE`); `login` is
+  resend / password link (409 `INVALID_STATE` for an inactive person, `LOGIN_EMAIL_TAKEN`, `LOGIN_EMAIL_LOCKED`, `EMAIL_IN_USE`); `login` is
   `{ username, email, isActive, pending }`. `POST /members/:id/reset-password` and `PATCH /members/:id/login` are gone (404). Older logins
   (username and password) keep working.
 

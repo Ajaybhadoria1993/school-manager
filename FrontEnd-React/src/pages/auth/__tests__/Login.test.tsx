@@ -142,6 +142,26 @@ describe("The sign-in page's look (the school's new picture, the form in its cir
       </Provider>
     );
     expect(await screen.findByRole("status")).toHaveTextContent("Your session has expired. Please sign in again.");
+    // The reason takes the place of the line under the title, so the form still fits its circle.
+    expect(screen.queryByText("Access your dashboard and explore more")).not.toBeInTheDocument();
+  });
+
+  it("says a login was reset by the school (2026-12-01)", async () => {
+    fakeApi({});
+    const router = createMemoryRouter([{ path: "/login", element: <LoginPage /> }], { initialEntries: ["/login?reason=reset"] });
+    render(
+      <Provider store={store}>
+        <RouterProvider router={router} />
+      </Provider>
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent("Your school reset this login. Set a new password from the invitation email.");
+  });
+
+  it("never scrolls inside the circle (2026-12-01): a form too tall for it is shown smaller", () => {
+    expect(css).not.toMatch(/\.login-content\s*\{[^}]*overflow-y:\s*auto/);
+    expect(css).toMatch(/\.login-main\s*\{[^}]*--lp-fit:\s*0\.9/);
+    // No second kind of frame: every screen of the family is the circle.
+    expect(css).not.toContain("login-main--tall");
   });
 });
 

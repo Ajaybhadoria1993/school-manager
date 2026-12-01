@@ -182,6 +182,15 @@ export const NEEDS_EMAIL_MESSAGE = "Enter the email: the login invitation is sen
 export const giveLoginSchema = z.object({ email: fields.email.optional() });
 export type GiveLoginInput = z.infer<typeof giveLoginSchema>;
 
+/** `POST /staff/teachers/:id/login/reset` and `POST /staff/members/:id/login/reset` (2026-12-01): the email the login starts again on. */
+export const resetLoginSchema = z
+  .object({ email: email.optional() })
+  .superRefine((value, ctx) => {
+    if (!value.email) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["email"], message: NEEDS_EMAIL_MESSAGE });
+  })
+  .transform((value) => ({ email: value.email as string }));
+export type ResetLoginInput = z.infer<typeof resetLoginSchema>;
+
 export const createTeacherSchema = z
   .object({
     name: fields.name,

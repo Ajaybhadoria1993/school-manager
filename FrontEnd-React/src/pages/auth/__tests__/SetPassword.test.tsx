@@ -69,9 +69,17 @@ describe("Set your password (a teacher's or a staff member's login invitation)",
   it("shows the school and the email they will sign in with, and asks for nothing but a password; the token is checked in a POST body", async () => {
     const { calls, router } = openPage();
     expect(await screen.findByRole("heading", { name: "Set your password" })).toBeInTheDocument();
-    expect(screen.getByLabelText(/^School/)).toHaveValue("Sunrise Public School");
-    expect(screen.getByLabelText(/^Email/)).toHaveValue("meena@school.example");
-    expect(screen.getByLabelText(/^Email/)).toBeDisabled();
+    // The school and the email are words under the title (2026-12-01: on the circle), not boxes.
+    expect(screen.getByText("Sunrise Public School")).toBeInTheDocument();
+    expect(screen.getByText("meena@school.example")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^School/)).not.toBeInTheDocument();
+    // The browser's password manager is still told which login the password is for.
+    expect(screen.getByLabelText("Email")).toHaveValue("meena@school.example");
+    expect(screen.getByLabelText("Email")).toHaveAttribute("autocomplete", "username");
+    expect(screen.getByLabelText("Email")).toHaveAttribute("readonly");
+    expect(screen.getByRole("heading", { name: "Set your password" }).closest("main")?.className).toContain("login-main");
+    expect(screen.getByPlaceholderText("Password")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Confirm password")).toBeInTheDocument();
     expect(screen.queryByLabelText(/Username/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/full name/)).not.toBeInTheDocument();
     expect(calls).toEqual([expect.objectContaining({ method: "POST", path: "/auth/login-invite/check", body: { token: "abc123" } })]);

@@ -145,10 +145,84 @@ describe("A teacher's login (2026-11-26: their email and an invitation; the scho
     await user.click(within(card).getByRole("button", { name: "Resend invitation" }));
     const d = await screen.findByRole("dialog", { name: "Resend invitation to Meena Singh" });
     expect(within(d).getByLabelText(/^Email/)).toHaveValue("meena@school.example");
+    // Pending: a wrong address can still be corrected here.
+    expect(within(d).getByLabelText(/^Email/)).toBeEnabled();
     await user.click(within(d).getByRole("button", { name: "Send invitation" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(writes(calls)[0]).toMatchObject({ method: "POST", path: "/staff/teachers/meena/login", body: { email: "meena@school.example" } });
     expect(await within(d).findByRole("region", { name: "Login invitation" })).toHaveTextContent("Invitation sent to meena@school.example");
+  });
+
+  it("once the password is set the email cannot be changed (2026-11-30): its box is off, says why, and the link goes to that email", async () => {
+    const active = { ...FULL, login: { username: null, email: "meena@school.example", isActive: true, pending: false } };
+    const { calls, user } = openPage(active, { "POST /staff/teachers/meena/login": () => ({ ...active, invite: invite("meena@school.example") }) });
+    const card = await screen.findByRole("region", { name: "Login" });
+    await user.click(within(card).getByRole("button", { name: "Send password link" }));
+    const d = await screen.findByRole("dialog", { name: "Send Meena Singh a password link" });
+    expect(within(d).getByLabelText(/^Email/)).toBeDisabled();
+    expect(within(d).getByLabelText(/^Email/)).toHaveValue("meena@school.example");
+    expect(d).toHaveTextContent("Their password is set: the login email cannot be changed");
+    await user.click(within(d).getByRole("button", { name: "Send link" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0]).toMatchObject({ path: "/staff/teachers/meena/login", body: { email: "meena@school.example" } });
+  });
+
+  const ACTIVE = { ...FULL, login: { username: null, email: "meena@school.example", isActive: true, pending: false } };
+
+  it("Reset login (2026-12-01): says what happens, asks for the new email, sends it in one request and shows where the invitation went", async () => {
+    const { calls, user } = openPage(ACTIVE, { "POST /staff/teachers/meena/login/reset": () => ({ ...ACTIVE, invite: invite("meena.new@school.example") }) });
+    const card = await screen.findByRole("region", { name: "Login" });
+    await user.click(within(card).getByRole("button", { name: "Reset login" }));
+    const d = await screen.findByRole("dialog", { name: "Reset Meena Singh's login" });
+    expect(d).toHaveTextContent("Their old password stops working and they are signed out at once. Their records stay.");
+    expect(within(d).getByLabelText(/^New email/)).toHaveValue("");
+    expect(within(d).getByLabelText(/^New email/)).toBeEnabled();
+    await user.click(within(d).getByRole("button", { name: "Reset login" }));
+    expect(await within(d).findByText("Enter the email: the login invitation is sent to it")).toBeInTheDocument();
+    expect(writes(calls)).toHaveLength(0);
+    await user.type(within(d).getByLabelText(/^New email/), "Meena.New@School.Example");
+    await user.click(within(d).getByRole("button", { name: "Reset login" }));
+    expect(await within(d).findByRole("region", { name: "Login invitation" })).toHaveTextContent("Invitation sent to meena.new@school.example");
+    expect(writes(calls)).toEqual([expect.objectContaining({ method: "POST", path: "/staff/teachers/meena/login/reset", body: { email: "meena.new@school.example" } })]);
+  });
+
+  it("Reset login shows a refused email under its box", async () => {
+    const message = "This email already has a login. Use another email, or leave it empty";
+    const { user } = openPage(ACTIVE, { "POST /staff/teachers/meena/login/reset": server(409, message, "LOGIN_EMAIL_TAKEN", [{ path: "email", message }]) });
+    await user.click(await screen.findByRole("button", { name: "Reset login" }));
+    const d = await screen.findByRole("dialog", { name: "Reset Meena Singh's login" });
+    await user.type(within(d).getByLabelText(/^New email/), "taken@school.example");
+    await user.click(within(d).getByRole("button", { name: "Reset login" }));
+    expect(await within(d).findByText(message)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["a Pending login", { ...FULL, login: { username: null, email: "meena@school.example", isActive: true, pending: true } }],
+    ["a teacher with no login", { ...FULL, login: null }],
+    ["a teacher who has left", { ...ACTIVE, isActive: false, load: { sections: 0, periodsAllotted: 0 }, login: { ...ACTIVE.login, isActive: false } }],
+  ])("has no Reset login for %s", async (_what, teacher) => {
+    openPage(teacher);
+    await screen.findByRole("region", { name: "Login" });
+    expect(screen.queryByRole("button", { name: "Reset login" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["the principal", "principal" as UserRole, undefined],
+    ["a person allowed to change teachers", "receptionist" as UserRole, ["teachers.view", "teachers.edit"]],
+  ])("keeps Reset login for the school admin: not for %s", async (_who, role, permissions) => {
+    if (permissions) signInAs(role, permissions);
+    else signInAs(role);
+    openPage(ACTIVE);
+    const card = await screen.findByRole("region", { name: "Login" });
+    expect(within(card).queryByRole("button", { name: "Reset login" })).not.toBeInTheDocument();
+  });
+
+  it("an older login with only a username can still be given its first email", async () => {
+    const { user } = openPage({ ...FULL, email: null });
+    const card = await screen.findByRole("region", { name: "Login" });
+    await user.click(within(card).getByRole("button", { name: "Send password link" }));
+    const d = await screen.findByRole("dialog", { name: "Send Meena Singh a password link" });
+    expect(within(d).getByLabelText(/^Email/)).toBeEnabled();
   });
 
   it("says the login is closed for a teacher who has left, offers no login button, and brings the teacher back", async () => {

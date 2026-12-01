@@ -108,6 +108,21 @@ describe("Change staff", () => {
     expect(writes(calls)[0].body).toMatchObject({ email: "asha.new@school.example" });
   });
 
+  it("the email of a login whose password is set cannot be changed (2026-11-30): the box is off, says why, and is sent as it is", async () => {
+    const { calls, user } = openPage({ "GET /staff/members/asha": () => ({ ...ASHA, login: { username: null, email: "asha@school.example", isActive: true, pending: false } }) });
+    expect(await screen.findByLabelText(/^Email/)).toBeDisabled();
+    expect(screen.getByText("Their password is set: the login email cannot be changed")).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/^Name/), " Devi");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByText("All staff");
+    expect(writes(calls)[0].body).toMatchObject({ name: "Asha Rao Devi", email: "asha@school.example" });
+  });
+
+  it("the email of a Pending login can still be corrected", async () => {
+    openPage({ "GET /staff/members/asha": () => ({ ...ASHA, login: { username: null, email: "asha@school.example", isActive: true, pending: true } }) });
+    expect(await screen.findByLabelText(/^Email/)).toBeEnabled();
+  });
+
   it("a person with no email shows an empty box, and saves without inventing one", async () => {
     const { calls, user } = openPage({ "GET /staff/members/asha": () => ({ ...ASHA, email: null }) });
     const name = await screen.findByLabelText(/^Name/);

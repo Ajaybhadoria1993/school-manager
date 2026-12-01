@@ -36,6 +36,11 @@ export const staffApi = createApi({
       query: ({ id, ...body }) => ({ url: `/staff/members/${id}/login`, method: "POST", body }),
       invalidatesTags: ["StaffMember"],
     }),
+    /** Reset login (the school admin): the password is taken back and the login starts again on this email. */
+    resetStaffLogin: build.mutation<ApiResponse<StaffMember>, { id: string; email: string }>({
+      query: ({ id, ...body }) => ({ url: `/staff/members/${id}/login/reset`, method: "POST", body }),
+      invalidatesTags: ["StaffMember"],
+    }),
     /** Takes away a person who has no login yet (one with a login is made inactive instead). */
     removeStaffMember: build.mutation<ApiResponse<Record<string, never>>, string>({
       query: (id) => ({ url: `/staff/members/${id}`, method: "DELETE" }),
@@ -50,5 +55,6 @@ export const {
   useCreateStaffMemberMutation,
   useUpdateStaffMemberMutation,
   useGiveStaffLoginMutation,
+  useResetStaffLoginMutation,
   useRemoveStaffMemberMutation,
 } = staffApi;

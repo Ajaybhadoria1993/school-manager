@@ -126,6 +126,11 @@ export const timetableApi = createApi({
       query: ({ id, ...body }) => ({ url: `/staff/teachers/${id}/login`, method: "POST", body }),
       invalidatesTags: ["Teacher"],
     }),
+    /** Reset login (the school admin): the password is taken back and the login starts again on this email. */
+    resetTeacherLogin: build.mutation<ApiResponse<Teacher>, { id: string; email: string }>({
+      query: ({ id, ...body }) => ({ url: `/staff/teachers/${id}/login/reset`, method: "POST", body }),
+      invalidatesTags: ["Teacher"],
+    }),
     // Where a teacher teaches, in a school with more than one medium, and adding them to another with the login they have.
     getTeacherMediums: build.query<ApiResponse<{ items: TeacherMedium[] }>, string>({
       query: (id) => `/staff/teachers/${id}/mediums`,
@@ -430,6 +435,7 @@ export const {
   useGetTeacherQuery,
   useGetMyTeacherQuery,
   useGiveTeacherLoginMutation,
+  useResetTeacherLoginMutation,
   useGetTeacherMediumsQuery,
   useAddTeacherToMediumMutation,
   useCheckUsernameQuery,

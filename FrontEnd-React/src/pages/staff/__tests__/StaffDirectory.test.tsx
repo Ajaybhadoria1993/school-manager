@@ -206,9 +206,47 @@ describe("Staff", () => {
     await user.click(within(rowOf("Priya Nair")).getByRole("button", { name: "Resend invitation: Priya Nair" }));
     const dialog = await screen.findByRole("dialog", { name: "Resend invitation to Priya Nair" });
     expect(within(dialog).getByLabelText(/^Email/)).toHaveValue("priya@school.example");
+    expect(within(dialog).getByLabelText(/^Email/)).toBeEnabled();
     await user.click(within(dialog).getByRole("button", { name: "Send invitation" }));
     expect(await within(dialog).findByRole("region", { name: "Login invitation" })).toBeInTheDocument();
     expect(writes(calls)[0]).toMatchObject({ path: "/staff/members/priya/login", body: { email: "priya@school.example" } });
+  });
+
+  it("Reset login (2026-12-01): only for a login whose password is set; asks for the new email and sends it in one request", async () => {
+    const { calls, user } = openPage([ASHA, PRIYA, RAVI, KABIR], {
+      "POST /staff/members/asha/login/reset": () => ({ ...ASHA, invite: { email: "asha.new@school.example", inviteExpiresAt: "2026-11-29T10:00:00.000Z", emailSent: true } }),
+    });
+    await screen.findByRole("table", { name: "Staff" });
+    for (const name of ["Priya Nair", "Ravi Menon", "Kabir Khan"]) {
+      expect(within(rowOf(name)).queryByRole("button", { name: /Reset login/ })).not.toBeInTheDocument();
+    }
+    await user.click(within(rowOf("Asha Rao")).getByRole("button", { name: "Reset login: Asha Rao" }));
+    const dialog = await screen.findByRole("dialog", { name: "Reset Asha Rao's login" });
+    expect(within(dialog).getByLabelText(/^New email/)).toHaveValue("");
+    await user.type(within(dialog).getByLabelText(/^New email/), "asha.new@school.example");
+    await user.click(within(dialog).getByRole("button", { name: "Reset login" }));
+    expect(await within(dialog).findByRole("region", { name: "Login invitation" })).toHaveTextContent("Invitation sent to asha.new@school.example");
+    expect(writes(calls)).toEqual([expect.objectContaining({ method: "POST", path: "/staff/members/asha/login/reset", body: { email: "asha.new@school.example" } })]);
+  });
+
+  it("keeps Reset login for the school admin: a person allowed to change staff does not get it", async () => {
+    openPage([ASHA], {}, { role: "receptionist", permissions: ["staff.view", "staff.edit"] });
+    expect(await screen.findByRole("button", { name: "Send password link: Asha Rao" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Reset login/ })).not.toBeInTheDocument();
+  });
+
+  it("Send password link keeps the email of a login whose password is set (2026-11-30): the box is off and says why", async () => {
+    const { calls, user } = openPage([ASHA], {
+      "POST /staff/members/asha/login": () => ({ ...ASHA, invite: { email: "asha@school.example", inviteExpiresAt: "2026-11-29T10:00:00.000Z", emailSent: true } }),
+    });
+    await screen.findByRole("table", { name: "Staff" });
+    await user.click(within(rowOf("Asha Rao")).getByRole("button", { name: "Send password link: Asha Rao" }));
+    const dialog = await screen.findByRole("dialog", { name: "Send Asha Rao a password link" });
+    expect(within(dialog).getByLabelText(/^Email/)).toBeDisabled();
+    expect(dialog).toHaveTextContent("Their password is set: the login email cannot be changed");
+    await user.click(within(dialog).getByRole("button", { name: "Send link" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0]).toMatchObject({ path: "/staff/members/asha/login", body: { email: "asha@school.example" } });
   });
 
   it("says why when the invitation could not be sent, under the email box, in the same window", async () => {

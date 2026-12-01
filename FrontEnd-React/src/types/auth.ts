@@ -69,4 +69,4 @@ export interface LoginInviteInfo {
 }
 
 /** Why a session was ended for the user (shown on the sign-in page). */
-export type SessionEndReason = "expired" | "disabled" | "suspended";
+export type SessionEndReason = "expired" | "disabled" | "suspended" | "reset";

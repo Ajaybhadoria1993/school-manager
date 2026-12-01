@@ -577,7 +577,7 @@ body {
     height: var(--Hd);
     object-fit: fill;
   }
-  /* The ring's own square: the form is centred in it (a card taller than the circle spreads evenly above and below). */
+  /* The ring's own square: the form is centred in it. */
   .login-slot {
     position: absolute;
     left: calc(var(--cx) - var(--Df) / 2);
@@ -607,14 +607,14 @@ body {
     --lp-title: calc(var(--Df) * 0.049);
     --lp-gap: calc(var(--Df) * 0.021);
     --lp-block: calc(var(--Df) * 0.028);
+    /* The share of the circle's height a form may take: a taller one is shown smaller (AuthShell), so it never scrolls. */
+    --lp-fit: 0.9;
   }
   /* The form's own block is a little narrower than the circle, so its corners stay inside it; the 0.375rem is room for a focus ring. */
   .login-content {
+    flex: none;
     width: calc(var(--Df) * 0.66 + 0.75rem);
-    max-height: 90%;
-    overflow-y: auto;
     padding: 0.375rem;
-    scrollbar-width: thin;
   }
   .login-logo,
   .login-portal {
@@ -623,43 +623,24 @@ body {
   .login-footer {
     font-size: calc(var(--Df) * 0.027);
   }
-  /* A form too tall for a circle (a password and its rules): a round-cornered card on the circle's spot, as wide as the circle. */
-  .login-main--tall {
-    height: auto;
-    max-height: calc(100dvh - 2rem);
-    display: block;
-    overflow-y: auto;
-    border-radius: 1.75rem;
-    padding: 1rem 2rem;
-    --lp-field: 2.5rem;
-    --lp-btn: 3rem;
-    --lp-title: 1.5rem;
-    --lp-gap: 0.75rem;
-    --lp-block: 0.75rem;
-  }
-  /* The rules of a password in a wrapping row, and a tighter rhythm, so the longest card (the account's set-up) fits a laptop window. */
-  .login-main--tall form > * + * {
-    margin-top: 0.625rem;
-  }
-  .login-main--tall .password-rules {
+  /* The rules of a password in a wrapping row, so its form stays short. */
+  .login-main .password-rules {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.25rem 0.75rem;
+    justify-content: center;
+    gap: 0.125rem 0.75rem;
   }
-  .login-main--tall .login-content {
-    width: 100%;
-    max-height: none;
-    overflow: visible;
-    padding: 0;
-  }
-  .login-main--tall .login-subtitle {
-    font-size: 0.875rem;
-  }
-  .login-main--tall .login-footer {
-    font-size: 0.875rem;
+  .login-main .password-rules > * {
+    margin: 0;
   }
   .login-main .login-subtitle {
     font-size: calc(var(--Df) * 0.028);
+  }
+  /* A notice or an error takes the circle's own size of words. */
+  .login-main .login-notice {
+    font-size: calc(var(--Df) * 0.029);
+    line-height: 1.35;
+    padding-block: calc(var(--Df) * 0.012);
   }
   /* The link to a new school is a little pill in the middle of the circle, not a bar as wide as the boxes. */
   .login-main .login-register {

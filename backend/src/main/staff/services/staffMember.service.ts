@@ -201,7 +201,8 @@ export class StaffMemberService {
   /**
    * Give login access (2026-11-26): a person with no login gets one (their email, and the invitation); a login still pending gets the
    * invitation again; a login that works gets a link to choose a new password (an older login with only a username gets an email this way).
-   * `email`: their email when they have none, or another one (it becomes theirs and the login's). Someone made inactive gets nothing.
+   * `email`: their email when they have none, or another one while the password is not set (it becomes theirs and the login's). Someone made
+   * inactive gets nothing.
    */
   static async giveLogin(tenantId: string, id: string, input: GiveLoginInput): Promise<StaffMemberDto & { invite: LoginInviteDelivery }> {
     const member = await StaffMember.findOne({ _id: id, tenantId }).lean();
@@ -209,6 +210,7 @@ export class StaffMemberService {
     if (member.status === "inactive") throw BAD_STATE(`${member.name} is inactive. Make them active first.`);
     const email = input.email ?? member.email ?? null;
     if (!email) throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "email", message: NEEDS_EMAIL_MESSAGE }]);
+    await TeacherLogin.assertEmailCanChange(member.userId, input.email, member.email);
     const changed = email !== (member.email ?? null);
     if (changed && (await StaffMember.exists({ tenantId, email, _id: { $ne: member._id } }))) throw EMAIL_IN_USE();
     if (changed || !member.userId) await TeacherLogin.assertFree(null, email, member.userId ?? null);
@@ -255,17 +257,19 @@ export class StaffMemberService {
   }
 
   /**
-   * Some details (the email too: it is only a contact and a second way in), the role, who also teaches, and on / off for a person with a login.
+   * Some details (the email too, until the login's password is set), the role, who also teaches, and on / off for a person with a login.
    * A role changes the login's role (and ends its sessions, so the new role applies at the next sign-in); off closes the login at once, on
    * opens it. Everything that could refuse the change is checked before anything is changed.
    */
   static async update(tenantId: string, id: string, input: UpdateStaffMemberInput): Promise<StaffMemberDto> {
     const current = await StaffMember.findOne({ _id: id, tenantId }).lean();
     if (!current) throw NOT_FOUND();
-    if (input.email && input.email !== current.email && (await StaffMember.exists({ tenantId, email: input.email, _id: { $ne: current._id } }))) throw EMAIL_IN_USE();
-    // The login repeats the email: it must be free before the staff member is changed, and a login that is the email cannot lose it.
-    if (current.userId && input.email) await TeacherLogin.assertFree(null, input.email, current.userId);
+    // The login repeats the email: a login that is the email cannot lose it, one whose password is set keeps it, and it must be free before
+    // the staff member is changed.
     await TeacherLogin.assertKeepsEmail(current.userId, input.email);
+    await TeacherLogin.assertEmailCanChange(current.userId, input.email, current.email);
+    if (input.email && input.email !== current.email && (await StaffMember.exists({ tenantId, email: input.email, _id: { $ne: current._id } }))) throw EMAIL_IN_USE();
+    if (current.userId && input.email) await TeacherLogin.assertFree(null, input.email, current.userId);
     if (input.employeeCode && input.employeeCode !== current.employeeCode && (await StaffMember.exists({ tenantId, employeeCode: input.employeeCode, _id: { $ne: current._id } }))) throw CODE_IN_USE();
 
     // The role (Other needs its name), and who also teaches. Whoever teaches now is a teacher for good here: they are made inactive as one.

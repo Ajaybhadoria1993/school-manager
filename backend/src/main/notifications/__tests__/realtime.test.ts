@@ -78,6 +78,19 @@ describe("a login that is switched off (2026-11-29)", () => {
   });
 });
 
+describe("a login that is reset (2026-12-01)", () => {
+  it("signs its open tabs out at once, and says it was reset (not that the account is disabled)", async () => {
+    const s = await classroomSchool();
+    const tab = await open(s.tokens.meena);
+    const told = heard<{ reason: string }>(tab, "session:ended");
+    const closed = new Promise<string>((resolve) => tab.once("disconnect", resolve));
+    const res = await request(app).post(`/api/v1/staff/teachers/${s.meena}/login/reset`).set(auth(s.token)).send({ email: "meena.new@school.example" });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    await closed;
+    expect(told).toEqual([{ reason: "reset" }]);
+  });
+});
+
 describe("the notification socket", () => {
   it("refuses a connection without a valid sign-in", async () => {
     await expect(open(undefined)).rejects.toThrow("TOKEN_MISSING");

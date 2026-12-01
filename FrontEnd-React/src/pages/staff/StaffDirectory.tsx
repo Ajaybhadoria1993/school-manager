@@ -1,17 +1,18 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { KeyRound, Pencil, Plus, Power, RotateCcw, Search, Send, Trash2, UserCog } from "lucide-react";
+import { KeyRound, Pencil, Plus, Power, RotateCcw, Search, Send, Trash2, UserCog, RefreshCw } from "lucide-react";
 import { STAFF_ROLES, staffRoleLabel } from "../../constants/staffMembers";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
-import { useGetStaffMembersQuery, useGiveStaffLoginMutation, useRemoveStaffMemberMutation, useUpdateStaffMemberMutation } from "../../redux/api/staffApi";
+import { useGetStaffMembersQuery, useGiveStaffLoginMutation, useRemoveStaffMemberMutation, useResetStaffLoginMutation, useUpdateStaffMemberMutation } from "../../redux/api/staffApi";
 import type { StaffMember, StaffMemberQuery, StaffMemberStatus } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
 import { formatMobile } from "../../utils/students";
 import { ConfirmModal } from "../../components/classes/ConfirmModal";
 import { GiveLoginDialog } from "../../components/logins/GiveLoginDialog";
-import { LOGIN_ACTION_LABELS, loginActionOf } from "../../utils/loginAccess";
+import { LOGIN_ACTION_LABELS, canResetLogin, emailLocked, loginActionOf } from "../../utils/loginAccess";
+import { useAuth } from "../../hooks/useAuth";
 import { LoginStatusBadge } from "../../components/logins/LoginStatusBadge";
 import { StudentAvatar } from "../../components/students/StudentAvatar";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
@@ -48,7 +49,8 @@ const TH = "whitespace-nowrap px-4 py-3 text-left text-[13.5px] font-semibold te
  * (2026-11-26: their email is the login, with an emailed invitation to choose a password; the school makes no username or password). Here:
  * everyone, by status (Active, Inactive; No login only while a person from before 2026-11-08 is left) with the count of each, a role and a
  * search (one request each, answered by the server), each login's state (No login, Pending, Active, Closed), and for each person what can
- * be done: change them, Give login access / Resend invitation / Send password link, make them inactive (a login closes) or active again; a
+ * be done: change them, Give login access / Resend invitation / Send password link (and, for the school admin, Reset login: another email for
+ * a login whose password is set), make them inactive (a login closes) or active again; a
  * person with no login can be removed. Every action ends in a window that says what happened.
  */
 export default function StaffDirectoryPage() {
@@ -66,9 +68,12 @@ export default function StaffDirectoryPage() {
   const [removeMember] = useRemoveStaffMemberMutation();
   const [update] = useUpdateStaffMemberMutation();
   const [giveLogin] = useGiveStaffLoginMutation();
+  const [resetLogin] = useResetStaffLoginMutation();
+  const isAdmin = useAuth().user?.role === "school_admin";
   const result = useResultModal();
   const [asking, setAsking] = useState<{ kind: "remove" | "off" | "on"; member: StaffMember } | null>(null);
   const [loginOf, setLoginOf] = useState<StaffMember | null>(null);
+  const [resetOf, setResetOf] = useState<StaffMember | null>(null);
 
   const items = res.data?.data.items ?? [];
   const counts = res.data?.data.counts;
@@ -233,6 +238,12 @@ export default function StaffDirectoryPage() {
                           {LOGIN_ACTION_LABELS[loginActionOf(m.login)]}
                         </Button>
                       )}
+                      {isAdmin && m.status !== "inactive" && canResetLogin(m.login) && (
+                        <Button variant="outline" size="sm" aria-label={`${LOGIN_ACTION_LABELS.restart}: ${m.name}`} onClick={() => setResetOf(m)}>
+                          <RefreshCw className="size-4" aria-hidden />
+                          {LOGIN_ACTION_LABELS.restart}
+                        </Button>
+                      )}
                       {!m.login && (
                         <Button variant="ghost" size="sm" aria-label={`Remove ${m.name}`} onClick={() => setAsking({ kind: "remove", member: m })}>
                           <Trash2 className="size-4" aria-hidden />
@@ -305,9 +316,13 @@ export default function StaffDirectoryPage() {
           name={loginOf.name}
           email={loginOf.login?.email ?? loginOf.email}
           action={loginActionOf(loginOf.login)}
+          locked={emailLocked(loginOf.login)}
           send={async (email) => (await giveLogin({ id: loginOf.id, email }).unwrap()).data.invite}
           onClose={() => setLoginOf(null)}
         />
+      )}
+      {resetOf && (
+        <GiveLoginDialog name={resetOf.name} email={null} action="restart" send={async (email) => (await resetLogin({ id: resetOf.id, email }).unwrap()).data.invite} onClose={() => setResetOf(null)} />
       )}
       {result.modal}
     </div>

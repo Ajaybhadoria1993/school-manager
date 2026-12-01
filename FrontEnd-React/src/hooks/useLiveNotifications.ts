@@ -114,10 +114,10 @@ export function useLiveNotifications() {
         dispatch(timetableApi.util.invalidateTags(["Arrangement"]));
       },
       onStaffAttendance: () => dispatch(attendanceApi.util.invalidateTags(["StaffAttendance"])),
-      // The school switched this login off: signed out now, not at the next request (the app goes to the sign-in page and says why).
-      onSessionEnded: () => {
+      // The school switched this login off or reset it: signed out now, not at the next request (the app goes to the sign-in page and says why).
+      onSessionEnded: (reason) => {
         clearTokens();
-        dispatch(sessionEnded("disabled"));
+        dispatch(sessionEnded(reason));
       },
     });
   }, [userId, dispatch, push]);

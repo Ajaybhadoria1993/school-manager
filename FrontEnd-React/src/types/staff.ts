@@ -21,7 +21,7 @@ export interface TeacherLogin {
 }
 
 /** What Give login access does, by the login the person has now: none (give it), Pending (the invitation again), or one that works (a password link). */
-export type LoginAction = "give" | "resend" | "reset";
+export type LoginAction = "give" | "resend" | "reset" | "restart";
 
 /** What the school is told after an invitation (Add teacher / Add staff with login access, Give login access, Resend). */
 export interface LoginInvite {

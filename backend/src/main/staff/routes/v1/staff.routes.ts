@@ -28,6 +28,8 @@ import {
   listTeachers,
   readTeachersFile,
   removeStaffMember,
+  resetStaffLogin,
+  resetTeacherLogin,
   staffMemberExists,
   setClassTeacher,
   teacherExists,
@@ -46,6 +48,7 @@ import {
   importTeachersSchema,
   listStaffMembersQuerySchema,
   listTeachersQuerySchema,
+  resetLoginSchema,
   setClassTeacherSchema,
   updateStaffMemberSchema,
   updateTeacherSchema,
@@ -83,6 +86,9 @@ router.get("/members/:id", seeStaff, validate(idParamSchema, "params"), getStaff
 router.patch("/members/:id", editStaff, validate(idParamSchema, "params"), staffMemberExists, validate(updateStaffMemberSchema), updateStaffMember);
 // Give login access (2026-11-26): their email becomes the login, Pending until they choose a password from the invitation; again = the invitation again.
 router.post("/members/:id/login", editStaff, validate(idParamSchema, "params"), staffMemberExists, validate(giveLoginSchema), giveStaffLogin);
+// Reset login (2026-12-01): the password is taken back and the login starts again on the email given. It moves a login that works to another
+// address, so it is the school administrator's alone, whatever the Permissions say.
+router.post("/members/:id/login/reset", requireRole("school_admin"), validate(idParamSchema, "params"), staffMemberExists, validate(resetLoginSchema), resetStaffLogin);
 router.delete("/members/:id", editStaff, validate(idParamSchema, "params"), staffMemberExists, removeStaffMember);
 // The school's own fields for its teachers (before ":id").
 router.get("/teachers/settings", requirePermission("teachers.view"), getTeacherSettings);
@@ -100,6 +106,7 @@ router.post("/teachers", addTeachers, validate(createTeacherSchema), createTeach
 router.patch("/teachers/:id", editTeachers, validate(idParamSchema, "params"), teacherExists, validate(updateTeacherSchema), updateTeacher);
 // Give login access (2026-11-26), as for staff.
 router.post("/teachers/:id/login", editTeachers, validate(idParamSchema, "params"), teacherExists, validate(giveLoginSchema), giveTeacherLogin);
+router.post("/teachers/:id/login/reset", requireRole("school_admin"), validate(idParamSchema, "params"), teacherExists, validate(resetLoginSchema), resetTeacherLogin);
 // What a teacher has been given (their page): class teacher of, and the subjects of classes they teach.
 router.get("/teachers/:id/classes", seeTeachers, validate(idParamSchema, "params"), getTeacherClasses);
 // A teacher who teaches in more than one medium of the school keeps one login: only the school's administrator, who can see every medium, adds them.

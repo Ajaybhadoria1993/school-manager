@@ -262,10 +262,24 @@ describe("one login, two mediums", () => {
     expect(await User.countDocuments({ email: teacher.email })).toBe(1);
   });
 
-  it("the name, mobile and email changed on one side change on the other", async () => {
+  it("the name and mobile changed on one side change on the other; the email stays on both once the password is set", async () => {
     const { token, teacher, hindi } = await teacherInBoth();
-    await patch(token, teacher.id, { name: "Meena Rao", mobile: "9222222222", email: "rao@tm.example" });
-    expect(await Teacher.findOne({ tenantId: hindi, userId: { $ne: null } }).lean()).toMatchObject({ name: "Meena Rao", nameKey: "meena rao", mobile: "9222222222", email: "rao@tm.example" });
+    expect((await patch(token, teacher.id, { name: "Meena Rao", mobile: "9222222222" })).status).toBe(200);
+    expect(await Teacher.findOne({ tenantId: hindi, userId: { $ne: null } }).lean()).toMatchObject({ name: "Meena Rao", nameKey: "meena rao", mobile: "9222222222", email: teacher.email });
+    // One login on both sides: neither side can move it.
+    const there = await Teacher.findOne({ tenantId: hindi, userId: { $ne: null } }).lean();
+    expect((await patch(token, there!._id.toString(), { email: "rao@tm.example" }, hindi)).body.code).toBe("LOGIN_EMAIL_LOCKED");
+    expect(await Teacher.countDocuments({ tenantId: hindi, email: teacher.email })).toBe(1);
+  });
+
+  it("an email corrected while the invitation is Pending changes on both sides", async () => {
+    const s = await school();
+    const res = await request(app).post(api).set(auth(s.token)).send({ name: "Meena Singh", mobile: "9333333333", email: "meena@tm.exmple", giveLogin: true });
+    expect(res.status).toBe(201);
+    expect((await addTo(s.token, res.body.data.id, s.hindi)).status).toBe(201);
+    expect((await patch(s.token, res.body.data.id, { email: "meena@tm.example" })).status).toBe(200);
+    expect(await Teacher.findOne({ tenantId: s.hindi, userId: { $ne: null } }).lean()).toMatchObject({ email: "meena@tm.example" });
+    expect(await User.countDocuments({ email: "meena@tm.example" })).toBe(1);
   });
 
   it("the school can find them by their login's email on either side", async () => {
@@ -364,5 +378,21 @@ describe("what a teacher hears", () => {
     const { teacher, hindi } = await teacherInBoth();
     const there = await Teacher.findOne({ tenantId: hindi, mobile: teacher.mobile }).lean();
     expect(await Audience.everyone(hindi)).toContain(there!.userId!.toString());
+  });
+});
+
+describe("Reset login on a school with two mediums (2026-12-01)", () => {
+  it("is the one login's: the email changes on both sides and the teacher still opens both", async () => {
+    const { token, tenantId, teacher, hindi } = await teacherInBoth();
+    const there = await Teacher.findOne({ tenantId: hindi, mobile: teacher.mobile }).lean();
+    const res = await request(app).post(`${api}/${there!._id}/login/reset`).set(auth(token, hindi)).send({ email: "moved@tm.example" });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(await Teacher.countDocuments({ tenantId: hindi, email: "moved@tm.example" })).toBe(1);
+    expect((await Teacher.findOne({ tenantId, _id: teacher.id }).lean())?.email).toBe("moved@tm.example");
+    expect((await acceptLoginInvite(res.body.data.invite.devInviteLink, TEACHER_PASSWORD)).status).toBe(200);
+    const again = await signIn("moved@tm.example");
+    expect(again.status).toBe(200);
+    expect(again.body.data.tenant.mediums).toHaveLength(2);
+    expect(await User.countDocuments({ role: "teacher" })).toBe(1);
   });
 });

@@ -31,14 +31,31 @@ teachers ko baad mein login ki permission de saken"*. The same holds for **Staff
 * **Status** of a login, everywhere the same words: **No login**, **Pending**, **Active**, **Closed** (left). Manage Teacher's Login column shows it with the
   email; the Teacher list shows *Login pending* under the name; the teacher's page shows it in the Login card; the Excel export's **Login** column has
   the email (and "(invitation pending)").
-* **Changing the email** of a Pending login sends the invitation again to the new email and the old link stops; the email of a login that is its email
-  cannot be emptied (400 `email`). Two teachers of a school cannot have the same email (409 `TEACHER_EMAIL_EXISTS`), with or without a login.
+* **The email changes only until the password is set** (the owner's rule, 2026-11-30). While **Pending**, a wrong address is corrected on Change teacher
+  or in the Resend invitation window: the same login moves to it, the invitation goes to the new email and the old link stops. Once a password is set
+  (**Active**, or Closed after that) the email **cannot be changed**, by either way: 409 `LOGIN_EMAIL_LOCKED` under `email`, nothing of that request
+  is kept; the box is off on Change teacher / Change staff and in the Send password link window, with "Their password is set: the login email cannot be
+  changed". An older login with only a username may still be given its first email, which then stays. A login that is its email cannot be emptied
+  (400 `email`). Checked in `TeacherLogin.assertEmailCanChange` (teacher and staff, change and Give login access). Two teachers of a school cannot
+  have the same email (409 `TEACHER_EMAIL_EXISTS`), with or without a login.
+* **Reset login** (2026-12-01): the way out when the password is set and the email is wrong (somebody else opened the invitation) or can no longer be
+  opened. **School admin only** (not the principal, not anyone allowed by Permissions: it moves a working login to another address). On the teacher's
+  Login card and the Staff list, for an open login whose password is set. The window says what happens and asks the **new email** (the box starts
+  empty; the same email is allowed, to force a new password). Then, on the **same login account**: the old password stops working, every session
+  ends at once (access tokens too: a Pending login's token is refused), links sent before stop working, an older username is removed, the email
+  moves on the teacher record (every medium) and the staff record, and an invitation goes to it; the login is **Pending** (its email can be
+  corrected again) until the password is chosen. Because the account and the records are the same ones, classes, timetable, attendance, leave,
+  diary, marks, photo and notifications stay; whatever a wrong person did meanwhile also stays, under the teacher's name. A teacher who has left is
+  brought back first. An open tab of theirs goes to the sign-in page, which says *Your school reset this login. Set a new password from the
+  invitation email.* (`session:ended` with `reason: "reset"`). `LoginResetService` + `TeacherLogin.reset`; `POST /staff/teachers/:id/login/reset` `{ email }` and
+  `POST /staff/members/:id/login/reset` (400 `email`; 409 `LOGIN_EMAIL_TAKEN`, `TEACHER_EMAIL_EXISTS`, `EMAIL_IN_USE`, `TEACHER_HAS_LEFT`,
+  `TEACHER_HAS_NO_LOGIN`, `INVALID_STATE` for staff; 403 for anyone but the school admin).
 * **Gone:** the school's username and password for a teacher (Login step, Make a login, New password, Change username, the bulk upload's Username and
   Password columns and its logins file). `POST /staff/teachers/:id/reset-password` and `PATCH /staff/teachers/:id/login` no longer exist (404).
   **Older logins keep working** (username and password as before); Send password link gives them an email and a password of their own.
 * **API:** `POST /staff/teachers` `{ …, giveLogin?: true }` (then `email` needed) answers the teacher with `invite: { email, inviteExpiresAt, emailSent,
   devInviteLink? }`; `POST /staff/teachers/:id/login` `{ email? }` = Give login access / Resend / password link (answer: the teacher + `invite`;
-  409 `TEACHER_HAS_LEFT`, `LOGIN_FROM_STAFF`, `LOGIN_EMAIL_TAKEN`, `TEACHER_EMAIL_EXISTS`; 400 `email` when there is none); `login` in a teacher is
+  409 `TEACHER_HAS_LEFT`, `LOGIN_FROM_STAFF`, `LOGIN_EMAIL_TAKEN`, `LOGIN_EMAIL_LOCKED`, `TEACHER_EMAIL_EXISTS`; 400 `email` when there is none); `login` in a teacher is
   `{ username: string | null, email: string | null, isActive, pending }`; the list's `login` filter takes `pending` too. Public:
   `POST /auth/login-invite/check { token }` → `{ name, email, schoolName, expiresAt }`, `POST /auth/login-invite/accept { token, password }` → a session.
   Code: `auth/services/loginInvite.service.ts`, `TeacherLogin.createInvited` / `sync` (staff/services/teacherLogin.service.ts),

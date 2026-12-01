@@ -16,8 +16,8 @@ import Signup from "../Signup";
 /**
  * Forgot password, Register your school, Choose a new password and Set up the school's account all stand in the same frame as the sign-in
  * page (2026-11-21): the school's picture, and the form on its circle. The old split screen (a campus photo with "One place for your whole
- * school" and three points) is gone. A form that is too tall for a circle (a password, its rules, a confirmation) is a round-cornered card
- * on the same spot instead.
+ * school" and three points) is gone. Since 2026-12-01 every one of them is on the circle, also the ones with a password, its rules and a
+ * confirmation (they were a card): a form too tall for the circle is shown smaller (AuthShell), never with a scroll bar.
  */
 
 const SCHOOL_LINK = { kind: "invite", email: "admin@school.example", schoolName: "Sunrise Public School", expiresAt: "2026-11-09T00:00:00.000Z" };
@@ -137,15 +137,16 @@ describe("Register your school: the form is on the picture's circle", () => {
   });
 });
 
-describe("The two screens an email link opens: the same picture, the form on a card too tall for a circle", () => {
-  it("Choose a new password is a card on the circle's spot, with the rules of a password", async () => {
+describe("The screens an email link opens: the same picture, the form on the circle like the sign-in page's", () => {
+  it("Choose a new password is on the circle, with the rules of a password; the words are in the boxes", async () => {
     open("/reset-password?token=abc", <ResetPassword />);
     expect(await screen.findByRole("heading", { name: "Choose a new password", level: 1 })).toBeInTheDocument();
     expect(document.querySelector(PICTURE)).not.toBeNull();
     const frame = frameOf("Choose a new password");
-    expect(frame?.className).toContain("login-main--tall");
-    expect(screen.getByLabelText("New password")).toBeInTheDocument();
-    expect(screen.getByLabelText("Confirm new password")).toBeInTheDocument();
+    expect(frame?.className).toContain("login-main");
+    expect(frame?.className).not.toContain("login-main--tall");
+    expect(screen.getByPlaceholderText("New password")).toBe(screen.getByLabelText("New password"));
+    expect(screen.getByPlaceholderText("Confirm new password")).toBe(screen.getByLabelText("Confirm new password"));
     expect(screen.getByRole("list", { name: "Password requirements" })).toBeInTheDocument();
     expectNoOldSplitScreen();
   });
@@ -158,15 +159,51 @@ describe("The two screens an email link opens: the same picture, the form on a c
     expectNoOldSplitScreen();
   });
 
-  it("Set up the school's account is a card on the circle's spot too: the school, the email, the name, the password", async () => {
+  it("Set up the school's account is on the circle too: the school, the email, the name, the password", async () => {
     open("/accept-invite?token=abc123", <AcceptInvite />);
     expect(await screen.findByRole("heading", { name: "Set up Sunrise Public School", level: 1 })).toBeInTheDocument();
     expect(document.querySelector(PICTURE)).not.toBeNull();
-    expect(frameOf("Set up Sunrise Public School")?.className).toContain("login-main--tall");
+    expect(frameOf("Set up Sunrise Public School")?.className).not.toContain("login-main--tall");
+    expect(screen.getByText("admin@school.example")).toBeInTheDocument();
     expect(screen.getByLabelText(/^Your full name/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Create my account" })).toBeDisabled();
     expect(screen.getByRole("link", { name: /Already have an account\? Sign in/ })).toHaveAttribute("href", "/login");
     expectNoOldSplitScreen();
+  });
+});
+
+describe("A form too tall for its circle (2026-12-01)", () => {
+  /** A window with a circle 400 tall, of which a form may take 90%, and a form `tall` pixels high. */
+  function windowWith(tall: number) {
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+      const style = real(el, pseudo);
+      if (!(el as HTMLElement).classList?.contains("login-main")) return style;
+      return { ...style, getPropertyValue: (name: string) => (name === "--lp-fit" ? "0.9" : style.getPropertyValue(name)) } as CSSStyleDeclaration;
+    });
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("login-main") ? 400 : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains("login-content") ? tall : 0;
+    });
+  }
+  const content = () => document.querySelector<HTMLElement>(".login-content")!;
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("is shown smaller, just enough to fit", async () => {
+    windowWith(450);
+    open("/forgot-password", <ForgotPassword />);
+    await screen.findByRole("heading", { name: "Forgot your password?" });
+    expect(content().style.transform).toBe("scale(0.8)");
+  });
+
+  it("is left as it is when it fits", async () => {
+    windowWith(300);
+    open("/forgot-password", <ForgotPassword />);
+    await screen.findByRole("heading", { name: "Forgot your password?" });
+    expect(content().style.transform).toBe("");
   });
 });
 

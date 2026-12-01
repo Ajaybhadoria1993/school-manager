@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { FilePen, BookOpen, Briefcase, CalendarDays, KeyRound, ListPlus, LogOut, Pencil, Repeat2, RotateCcw, Send, UserRound } from "lucide-react";
+import { FilePen, BookOpen, Briefcase, CalendarDays, KeyRound, ListPlus, LogOut, Pencil, Repeat2, RotateCcw, Send, UserRound, RefreshCw } from "lucide-react";
 import { employmentLabel } from "../../constants/teachers";
 import { useMedium } from "../../hooks/useMedium";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { useTeacherBase } from "../../hooks/useTeacherBase";
 import { DAY_SHORT } from "../../constants/timetable";
-import { useGetSubjectsQuery, useGetTeacherQuery, useGetTeacherSettingsQuery, useGiveTeacherLoginMutation } from "../../redux/api/timetableApi";
+import { useGetSubjectsQuery, useGetTeacherQuery, useGetTeacherSettingsQuery, useGiveTeacherLoginMutation, useResetTeacherLoginMutation } from "../../redux/api/timetableApi";
 import { formatDay } from "../../utils/academicYear";
 import { getApiError } from "../../utils/apiErrors";
 import { askedFields, ownAnswerText } from "../../utils/teacherOwn";
@@ -19,7 +19,7 @@ import { TeacherClassesBlock } from "../../components/teachers/TeacherClassesBlo
 import { useCan } from "../../hooks/useCan";
 import { TeacherMediumsBlock } from "../../components/teachers/TeacherMediumsBlock";
 import { GiveLoginDialog } from "../../components/logins/GiveLoginDialog";
-import { LOGIN_ACTION_LABELS, loginActionOf } from "../../utils/loginAccess";
+import { LOGIN_ACTION_LABELS, canResetLogin, emailLocked, loginActionOf } from "../../utils/loginAccess";
 import { LoginStatusBadge } from "../../components/logins/LoginStatusBadge";
 import { ReplaceTeacherDialog } from "../../components/teachers/ReplaceTeacherDialog";
 import { PersonPhotoField } from "../../components/profile/PersonPhotoField";
@@ -40,7 +40,8 @@ const addressText = (a: Teacher["address"]) => [a.line1, a.city, a.state, a.pinc
  * the subjects they teach, Assign class), then everything the school keeps about them in four cards (personal, job, teaching, login),
  * with Week, Change and the teacher leaving (or coming back) at the top. The login card (2026-11-26) shows what they sign in with (their
  * email; an older login's username) and its status (Pending until the invitation is opened, Active, Closed), with Give login access /
- * Resend invitation / Send password link. The school never sees or sets a password.
+ * Resend invitation / Send password link, and for the school admin Reset login (another email for a login whose password is set). The school
+ * never sees or sets a password.
  */
 export default function TeacherDetailPage() {
   // A year that is over is only looked at: no Change, Give classes, Has left, login changes (the server refuses them too).
@@ -57,10 +58,11 @@ export default function TeacherDetailPage() {
   const res = useGetTeacherQuery(id);
   const subjectNames = new Map((useGetSubjectsQuery("all").data?.data.items ?? []).map((s) => [s.id, s.name]));
   const [giveLogin] = useGiveTeacherLoginMutation();
+  const [resetLogin] = useResetTeacherLoginMutation();
   // The school's own fields the school asks (Teacher > Fields): a card of their answers.
   const own = askedFields(useGetTeacherSettingsQuery().data?.data.customFields);
   const navigate = useNavigate();
-  const [dialog, setDialog] = useState<"login" | "leave" | "replace" | "back" | null>(null);
+  const [dialog, setDialog] = useState<"login" | "restart" | "leave" | "replace" | "back" | null>(null);
   const t = res.data?.data;
   const crumbs = [{ label, to: base }];
 
@@ -217,6 +219,12 @@ export default function TeacherDetailPage() {
                 <Send className="size-4" aria-hidden />
                 {LOGIN_ACTION_LABELS[loginActionOf(t.login)]}
               </Button>
+              {medium.isAdmin && canResetLogin(t.login) && (
+                <Button variant="outline" onClick={() => setDialog("restart")}>
+                  <RefreshCw className="size-4" aria-hidden />
+                  {LOGIN_ACTION_LABELS.restart}
+                </Button>
+              )}
             </div>
           )}
         </Block>
@@ -229,9 +237,13 @@ export default function TeacherDetailPage() {
           name={t.name}
           email={t.login?.email ?? t.email}
           action={loginActionOf(t.login)}
+          locked={emailLocked(t.login)}
           send={async (email) => (await giveLogin({ id: t.id, email }).unwrap()).data.invite}
           onClose={() => setDialog(null)}
         />
+      )}
+      {dialog === "restart" && (
+        <GiveLoginDialog name={t.name} email={null} action="restart" send={async (email) => (await resetLogin({ id: t.id, email }).unwrap()).data.invite} onClose={() => setDialog(null)} />
       )}
       {dialog === "leave" && <LeaveTeacherModal teacher={t} onClose={() => setDialog(null)} />}
       {dialog === "back" && <BringBackTeacherModal teacher={t} onClose={() => setDialog(null)} />}

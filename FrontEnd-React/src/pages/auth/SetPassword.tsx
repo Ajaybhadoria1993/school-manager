@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
-import { Building2, Mail } from "lucide-react";
 import { useAuth } from "../../hooks/useAuth";
 import { useNoReferrer } from "../../hooks/useNoReferrer";
 import { useAcceptLoginInviteMutation, useCheckLoginInviteMutation } from "../../redux/api/authApi";
@@ -13,7 +12,6 @@ import { PasswordInput } from "../../components/auth/PasswordInput";
 import { PageSpinner } from "../../components/shared/PageSpinner";
 import { Button } from "../../components/ui/Button";
 import { Field } from "../../components/ui/Field";
-import { Input } from "../../components/ui/Input";
 import { useToast } from "../../components/ui/toast-context";
 import type { LoginInviteInfo } from "../../types";
 
@@ -103,8 +101,8 @@ export default function SetPassword() {
 
   if (!token) {
     return (
-      <AuthShell title="This link doesn't work" tall>
-        <p className="text-sm text-foreground-muted">The link is incomplete. Open the link from your email again, or ask your school to send it again.</p>
+      <AuthShell title="This link doesn't work">
+        <p className="login-subtitle text-center text-sm text-foreground-muted">The link is incomplete. Open the link from your email again, or ask your school to send it again.</p>
       </AuthShell>
     );
   }
@@ -113,10 +111,10 @@ export default function SetPassword() {
 
   if (link.kind === "problem") {
     return (
-      <AuthShell title={PROBLEM_TITLES[link.code] ?? "This link doesn't work"} tall>
-        <div className="space-y-4 text-sm text-foreground-muted">
-          <p>{link.message}</p>
-          <Link to="/login">
+      <AuthShell title={PROBLEM_TITLES[link.code] ?? "This link doesn't work"}>
+        <div className="space-y-[var(--lp-block)] text-center">
+          <p className="login-subtitle text-sm text-foreground-muted">{link.message}</p>
+          <Link to="/login" className="block">
             <Button size="lg" className="h-[var(--lp-btn)] w-full rounded-full text-lg">
               Go to sign in
             </Button>
@@ -130,33 +128,35 @@ export default function SetPassword() {
   const mismatch = confirm.length > 0 && password !== confirm;
 
   return (
-    <AuthShell tall title="Set your password" subtitle={`Hi ${info.name}, choose a password. You will sign in with your email and this password.`}>
+    <AuthShell
+      title="Set your password"
+      subtitle={
+        <>
+          {info.schoolName && <span className="block font-semibold text-foreground">{info.schoolName}</span>}
+          <span className="block break-all">{info.email}</span>
+        </>
+      }
+    >
       {user && (
-        <p role="status" className="mb-4 rounded-lg bg-info-soft px-3 py-2 text-sm text-info">
+        <p role="status" className="login-notice mb-[var(--lp-gap)] rounded-xl bg-info-soft px-3 py-2 text-center text-sm text-info">
           You are signed in as {user.email ?? user.username}. Setting this password signs you out of that account.
         </p>
       )}
-      <form onSubmit={onSubmit} className="space-y-4" noValidate>
-        {info.schoolName && (
-          <Field id="school" label="School">
-            <Input id="school" icon={Building2} value={info.schoolName} readOnly disabled className="h-[var(--lp-field)]" />
-          </Field>
-        )}
-        <Field id="email" label="Email">
-          <Input id="email" icon={Mail} type="email" value={info.email} readOnly disabled autoComplete="username" className="h-[var(--lp-field)]" />
-        </Field>
+      <form onSubmit={onSubmit} className="space-y-[var(--lp-gap)]" noValidate>
+        {/* Not shown (the email is under the title): the browser's password manager reads which login the password is for. */}
+        <input type="email" aria-label="Email" value={info.email} readOnly tabIndex={-1} autoComplete="username" className="sr-only" />
         <div>
-          <Field id="password" label="Password">
-            <PasswordInput id="password" autoComplete="new-password" required autoFocus value={password} onChange={(e) => setPassword(e.target.value)} className="h-[var(--lp-field)]" />
+          <Field id="password" label="Password" hideLabel>
+            <PasswordInput id="password" placeholder="Password" autoComplete="new-password" required autoFocus value={password} onChange={(e) => setPassword(e.target.value)} className="h-[var(--lp-field)]" />
           </Field>
           <PasswordChecklist password={password} />
         </div>
-        <Field id="confirm" label="Confirm password" error={mismatch ? "The passwords do not match." : undefined}>
-          <PasswordInput id="confirm" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} aria-invalid={mismatch} className="h-[var(--lp-field)]" />
+        <Field id="confirm" label="Confirm password" hideLabel error={mismatch ? "The passwords do not match." : undefined}>
+          <PasswordInput id="confirm" placeholder="Confirm password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} aria-invalid={mismatch} className="h-[var(--lp-field)]" />
         </Field>
 
         {error && (
-          <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+          <p role="alert" className="login-notice rounded-xl bg-danger-soft px-3 py-2 text-center text-sm text-danger">
             {error}
           </p>
         )}

@@ -54,6 +54,7 @@ const teacherCount = () => Teacher.countDocuments().setOptions(ALL_TENANTS);
 const teacherById = (id: string) => Teacher.findById(id).setOptions(ALL_TENANTS).lean();
 
 const PASSWORD = "Sch00l@Teach1";
+const LOCKED = "Their password is set: the login email cannot be changed";
 const MEENA = { name: "Meena Singh", mobile: "9876543210", email: "meena@school.example", giveLogin: true };
 
 /** Meena added with login access, and the invitation opened with PASSWORD. */
@@ -243,6 +244,33 @@ describe("Give login access, for a teacher who has none (a bulk upload) or whose
     expect(await User.countDocuments({ email: "meena@school.example" })).toBe(1);
   });
 
+  it("changes the email while Pending: Resend invitation with another one moves the same login, and the old link stops", async () => {
+    const { token } = await createSchool("Sunrise Public School");
+    const first = await post(token, MEENA);
+    const res = await post(token, { email: "meena.new@school.example" }, `/${first.body.data.id}/login`);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.data).toMatchObject({ email: "meena.new@school.example", login: { email: "meena.new@school.example", pending: true } });
+    expect(await User.countDocuments({ role: "teacher" })).toBe(1);
+    expect((await acceptLoginInvite(first.body.data.invite.devInviteLink, PASSWORD)).body.code).toBe("INVITE_INVALID");
+    expect((await acceptLoginInvite(res.body.data.invite.devInviteLink, PASSWORD)).status).toBe(200);
+  });
+
+  it("keeps the email once the password is set: Send password link refuses another one and sends nothing", async () => {
+    const { token } = await createSchool("Sunrise Public School");
+    const id = await meenaSignedUp(token);
+    sent.length = 0;
+    const res = await post(token, { email: "someone.else@school.example" }, `/${id}/login`);
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("LOGIN_EMAIL_LOCKED");
+    expect(details(res)).toEqual([{ path: "email", message: LOCKED }]);
+    expect(sent).toHaveLength(0);
+    expect((await teacherById(id))?.email).toBe("meena@school.example");
+    expect((await User.findOne({ role: "teacher" }).lean())?.email).toBe("meena@school.example");
+    // The same email: the link to choose a new password goes to it, as before.
+    expect((await post(token, { email: "meena@school.example" }, `/${id}/login`)).status).toBe(200);
+    expect(sent.map((m) => m.to)).toEqual(["meena@school.example"]);
+  });
+
   it("sends a login that works a link to choose a new password: the old one works until then, and its sessions end after", async () => {
     const { token } = await createSchool("Sunrise Public School");
     const id = await meenaSignedUp(token);
@@ -272,6 +300,8 @@ describe("Give login access, for a teacher who has none (a bulk upload) or whose
     expect((await acceptLoginInvite(res.body.data.invite.devInviteLink, "N3w@Passw0rd")).status).toBe(200);
     expect((await signIn("old@school.example", "N3w@Passw0rd")).status).toBe(200);
     expect((await signIn("old.teacher", "N3w@Passw0rd")).status).toBe(200);
+    // It has its email now, and a password: it stays.
+    expect((await post(token, { email: "another@school.example" }, `/${id}/login`)).body.code).toBe("LOGIN_EMAIL_LOCKED");
   });
 
   it("is refused for a teacher who has left and for a staff member's teacher record; 404 for another school's; 403 for a teacher", async () => {
@@ -368,14 +398,21 @@ describe("a teacher who has left", () => {
 });
 
 describe("changing a teacher who has a login", () => {
-  it("keeps the login's name, phone and email the same as the teacher's", async () => {
+  it("keeps the login's name and phone the same as the teacher's; once the password is set the email stays", async () => {
     const { token } = await createSchool("Sunrise Public School");
     const id = await meenaSignedUp(token);
-    const res = await patch(token, id, { name: "Meena Rathore", mobile: "9000000001", email: "meena.r@school.example" });
-    expect(res.status).toBe(200);
-    expect(await User.findOne({ role: "teacher" }).lean()).toMatchObject({ name: "Meena Rathore", phone: "9000000001", email: "meena.r@school.example" });
-    expect((await signIn("meena.r@school.example", PASSWORD)).status).toBe(200);
-    expect((await signIn("meena@school.example", PASSWORD)).status).toBe(401);
+    // Changing the email is refused as a whole: nothing of that request is kept.
+    const refused = await patch(token, id, { name: "Meena Rathore", email: "meena.r@school.example" });
+    expect(refused.status).toBe(409);
+    expect(refused.body.code).toBe("LOGIN_EMAIL_LOCKED");
+    expect(details(refused)).toEqual([{ path: "email", message: LOCKED }]);
+    expect((await teacherById(id))?.name).toBe("Meena Singh");
+    // The email as it is (a form sends every box) is no change.
+    const res = await patch(token, id, { name: "Meena Rathore", mobile: "9000000001", email: "meena@school.example" });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(await User.findOne({ role: "teacher" }).lean()).toMatchObject({ name: "Meena Rathore", phone: "9000000001", email: "meena@school.example" });
+    expect((await signIn("meena@school.example", PASSWORD)).status).toBe(200);
+    expect((await signIn("meena.r@school.example", PASSWORD)).status).toBe(401);
   });
 
   it("will not empty the email of a login that is the email, nor give it an email another login has", async () => {
@@ -384,10 +421,13 @@ describe("changing a teacher who has a login", () => {
     const empty = await patch(token, id, { email: "" });
     expect(empty.status).toBe(400);
     expect(details(empty)).toEqual([{ path: "email", message: "Their login is this email: it cannot be left empty" }]);
-    const taken = await patch(token, id, { email: "school_admin@sunrisepublicschool.example" });
-    expect(taken.status).toBe(409);
-    expect(taken.body.code).toBe("LOGIN_EMAIL_TAKEN");
+    const other = await patch(token, id, { email: "school_admin@sunrisepublicschool.example" });
+    expect(other.status).toBe(409);
+    expect(other.body.code).toBe("LOGIN_EMAIL_LOCKED");
     expect((await teacherById(id))?.email).toBe("meena@school.example");
+    // While Pending, an email another login has is refused as such.
+    const pending = (await post(token, { ...MEENA, name: "Dev Patel", mobile: "9876500009", email: "dev@school.example" })).body.data.id as string;
+    expect((await patch(token, pending, { email: "meena@school.example" })).status).toBe(409);
   });
 
   it("sends a Pending login's invitation again to a corrected email: the link sent to the wrong one stops working", async () => {
@@ -448,5 +488,129 @@ describe("a teacher's own record", () => {
     expect((await request(app).get(`${api}/me`).set(auth(token))).status).toBe(403);
     expect((await request(app).get(`${api}/me`).set(auth(principal))).status).toBe(403);
     expect((await request(app).get(`${api}/me`)).status).toBe(401);
+  });
+});
+
+describe("Reset login (2026-12-01): the way out when the password is set and the email is wrong or cannot be opened", () => {
+  const NEW = "meena.new@school.example";
+  const reset = (token: string, id: string, body: object = { email: NEW }) => post(token, body, `/${id}/login/reset`);
+  const me = (accessToken: string) => request(app).get("/api/v1/auth/me").set(auth(accessToken));
+  const refresh = (refreshToken: string) => request(app).post("/api/v1/auth/refresh").send({ refreshToken });
+  const userOf = () => User.findOne({ role: "teacher" }).lean();
+
+  it("starts the same login again on a new email: Pending, the old password and sessions end at once, the invitation goes to the new email", async () => {
+    const { token } = await createSchool("Sunrise Public School");
+    const id = await meenaSignedUp(token);
+    const before = await userOf();
+    const session = await signIn("meena@school.example", PASSWORD, "android");
+    expect((await me(session.body.data.accessToken)).status).toBe(200);
+    sent.length = 0;
+
+    const res = await reset(token, id, { email: "Meena.New@School.Example" });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.data).toMatchObject({
+      id,
+      email: NEW,
+      login: { username: null, email: NEW, isActive: true, pending: true },
+      invite: { email: NEW, emailSent: true },
+    });
+    expect(sent.map((m) => m.to)).toEqual([NEW]);
+
+    // The same login account, so everything kept about the person is still theirs.
+    expect(await User.countDocuments({ role: "teacher" })).toBe(1);
+    expect(String((await userOf())?._id)).toBe(String(before?._id));
+    expect(String((await teacherById(id))?.userId)).toBe(String(before?._id));
+    expect((await teacherById(id))?.email).toBe(NEW);
+
+    // Whoever knew the old password is out: no sign-in, no session, no renewal.
+    expect((await signIn("meena@school.example", PASSWORD)).status).toBe(401);
+    expect((await signIn(NEW, PASSWORD)).status).toBe(401);
+    expect((await me(session.body.data.accessToken)).status).toBe(401);
+    expect((await refresh(session.body.data.refreshToken)).status).toBe(401);
+
+    expect((await acceptLoginInvite(linkMailedTo(NEW), "N3w@Passw0rd")).status).toBe(200);
+    expect((await signIn(NEW, "N3w@Passw0rd")).status).toBe(200);
+    expect((await userOf())?.invitePending).toBeUndefined();
+  });
+
+  it("stops the links sent to the old email, and Forgot password for the old email does nothing", async () => {
+    const { token } = await createSchool("Sunrise Public School");
+    const id = await meenaSignedUp(token);
+    const link = (await post(token, {}, `/${id}/login`)).body.data.invite.devInviteLink as string;
+    expect((await reset(token, id)).status).toBe(200);
+    expect((await acceptLoginInvite(link, "N3w@Passw0rd")).body.code).toBe("INVITE_INVALID");
+    sent.length = 0;
+    await PasswordService.requestReset("meena@school.example");
+    expect(sent).toHaveLength(0);
+  });
+
+  it("while it is Pending again, the new email can still be corrected", async () => {
+    const { token } = await createSchool("Sunrise Public School");
+    const id = await meenaSignedUp(token);
+    await reset(token, id, { email: "meena.nwe@school.example" });
+    expect((await patch(token, id, { email: NEW })).status).toBe(200);
+    expect((await userOf())?.email).toBe(NEW);
+    expect((await acceptLoginInvite(linkMailedTo(NEW), "N3w@Passw0rd")).status).toBe(200);
+  });
+
+  it("may keep the same email: the password is asked for again", async () => {
+    const { token } = await createSchool("Sunrise Public School");
+    const id = await meenaSignedUp(token);
+    expect((await reset(token, id, { email: "meena@school.example" })).status).toBe(200);
+    expect((await signIn("meena@school.example", PASSWORD)).status).toBe(401);
+    expect((await userOf())?.invitePending).toBe(true);
+  });
+
+  it("an older login with a username becomes an email login: the username opens nothing", async () => {
+    const { tenantId, token } = await createSchool("Sunrise Public School");
+    const user = await User.create({ name: "Old Teacher", username: "old.teacher", passwordHash: await hashPassword(PASSWORD), role: "teacher", tenantId, isActive: true });
+    const id = (await post(token, { name: "Old Teacher", mobile: "9876500011" })).body.data.id as string;
+    await Teacher.updateOne({ _id: id, tenantId }, { $set: { userId: user._id } });
+    const res = await reset(token, id);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.data.login).toEqual({ username: null, email: NEW, isActive: true, pending: true });
+    expect((await acceptLoginInvite(linkMailedTo(NEW), "N3w@Passw0rd")).status).toBe(200);
+    expect((await signIn("old.teacher", "N3w@Passw0rd")).status).toBe(401);
+    expect((await signIn(NEW, "N3w@Passw0rd")).status).toBe(200);
+  });
+
+  it("changes nothing when it is refused: no email, an email somebody else has, no login, a teacher who has left", async () => {
+    const { token } = await createSchool("Sunrise Public School");
+    const id = await meenaSignedUp(token);
+    const session = await signIn("meena@school.example", PASSWORD, "android");
+
+    for (const body of [{}, { email: "" }]) {
+      const none = await reset(token, id, body);
+      expect(none.status).toBe(400);
+      expect(details(none)).toEqual([{ path: "email", message: "Enter the email: the login invitation is sent to it" }]);
+    }
+    const admin = await reset(token, id, { email: "school_admin@sunrisepublicschool.example" });
+    expect(admin.status).toBe(409);
+    expect(admin.body.code).toBe("LOGIN_EMAIL_TAKEN");
+    await post(token, { name: "Dev Patel", email: "dev@school.example" });
+    expect((await reset(token, id, { email: "dev@school.example" })).body.code).toBe("TEACHER_EMAIL_EXISTS");
+    expect((await signIn("meena@school.example", PASSWORD)).status).toBe(200);
+    expect((await refresh(session.body.data.refreshToken)).status).toBe(200);
+    expect((await teacherById(id))?.email).toBe("meena@school.example");
+
+    const noLogin = (await post(token, { name: "Asha Rao" })).body.data.id as string;
+    expect((await reset(token, noLogin)).body.code).toBe("TEACHER_HAS_NO_LOGIN");
+    expect((await patch(token, id, { isActive: false })).status).toBe(200);
+    expect((await reset(token, id)).body.code).toBe("TEACHER_HAS_LEFT");
+    expect((await userOf())?.email).toBe("meena@school.example");
+  });
+
+  it("is the school administrator's alone, and only for their own school's teachers", async () => {
+    const a = await createSchool("Sunrise Public School");
+    const b = await createSchool("Moonrise Public School");
+    const id = await meenaSignedUp(a.token);
+    const teacher = (await signIn("meena@school.example", PASSWORD)).body.data.accessToken as string;
+    const principal = await addColleague(a.tenantId, "principal");
+    const reception = await addColleague(a.tenantId, "receptionist");
+    await request(app).put("/api/v1/permissions/receptionist").set(auth(a.token)).send({ permissions: ["teachers.view", "teachers.edit"] });
+    for (const who of [teacher, principal, reception]) expect((await reset(who, id)).status).toBe(403);
+    expect((await reset(b.token, id)).status).toBe(404);
+    expect((await reset(b.token, id, {})).status).toBe(404);
+    expect((await userOf())?.email).toBe("meena@school.example");
   });
 });
