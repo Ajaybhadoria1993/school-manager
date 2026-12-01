@@ -6,7 +6,6 @@ import { documentType } from "../../profile/services/resume.service";
 import { classNumber } from "../classNumber";
 import { RESERVED_CATEGORIES, STUDENT_DOCUMENTS, type DocumentApplies } from "../constants";
 import { Enrolment } from "../models/Enrolment";
-import { Guardian } from "../models/Guardian";
 import { Student, type IStudent } from "../models/Student";
 import { StudentFile } from "../models/StudentFile";
 import { StudentSettings } from "../models/StudentSettings";
@@ -139,8 +138,6 @@ export class StudentFileService {
     if (enrolled) add("rollNumber", "Roll number", enrolled.rollNumber);
     const relations = new Set(student.guardians.map((g) => g.relation));
     add("bothParents", "Father and mother", relations.has("Father") && relations.has("Mother"));
-    const primary = student.guardians.find((g) => g.isPrimary) ?? student.guardians[0];
-    add("parentLogin", "Parent login", primary && (await Guardian.exists({ _id: primary.guardianId, tenantId: school, userId: { $ne: null } })));
     return { photo: !!photo, documents, details };
   }
 

@@ -62,8 +62,6 @@ export const MAX_ROLL_NUMBER = 999;
 export const MAX_IMPORT_ROWS = 1000;
 export const MAX_IMPORT_ROWS_PER_REQUEST = 100;
 export const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024;
-/** Parent logins are made this many to a request (the screen asks again for the rest): each password's hash takes a moment. */
-export const MAX_LOGIN_BATCH = 50;
 /** The most columns of a file that are read (a school's own sheet may have many we do not use). */
 export const MAX_IMPORT_COLUMNS = 60;
 
@@ -149,7 +147,7 @@ export type FieldMode = (typeof FIELD_MODES)[number];
  * The details of an admission that each school decides about (on the Export screen, beside each column): needed, optional or not
  * asked. The rest is always needed and is not on this list: the name, gender, date of birth, the class (and the section of a class that
  * has sections) and the primary parent's name and mobile number, because the software itself depends on them (the duplicate guard, the
- * age rule, the enrolment, the parent's login). `default` is how a new school starts: what is in the default export layout is asked
+ * age rule, the enrolment, the parent app's sign-in by mobile number). `default` is how a new school starts: what is in the default export layout is asked
  * (the school's own list), the rest is not asked until the school turns it on. `yesNo` details are a tick, never "needed". `message` is
  * said when a needed detail is missing, in the form and by the server.
  */

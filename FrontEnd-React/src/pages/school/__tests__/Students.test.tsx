@@ -246,8 +246,7 @@ describe("Students, a school that has students", () => {
     openPage();
     expect(await screen.findByText("Asha Verma")).toBeInTheDocument();
     expect(screen.queryByText("No students yet")).not.toBeInTheDocument();
-    // With students there are parents to give a login to.
-    expect(headerButtons()).toEqual(["Guide", "Export", "Bulk upload", "Parent logins", "Add student"]);
+    expect(headerButtons()).toEqual(["Guide", "Export", "Bulk upload", "Add student"]);
     expect(screen.getByRole("link", { name: "Bulk upload" })).toHaveAttribute("href", "/school/students/import");
   });
 });
@@ -424,41 +423,19 @@ describe("Students while a year that is over is open (read only)", () => {
     school([ASHA]);
     openPage();
     expect(await screen.findByText("Asha Verma")).toBeInTheDocument();
-    expect(headerButtons()).toEqual(["Guide", "Export", "Bulk upload", "Parent logins", "Add student"]);
+    expect(headerButtons()).toEqual(["Guide", "Export", "Bulk upload", "Add student"]);
     expect(screen.getAllByRole("checkbox").length).toBeGreaterThan(0);
   });
 });
 
-describe("Parent logins from the students list", () => {
-  const MADE = { logins: [{ guardianId: "g1", parent: "Ravi Verma", mobile: "9876543210", username: "ravi.verma_12", password: "Secret@123x", students: "Asha Verma (Class 5 - A)" }], alreadyHad: 0, remaining: 0, failed: [] };
-
-  it("asks first, then makes one for every parent without a login; closing without the sheet asks once more", async () => {
-    const calls = school([ASHA], { "POST /students/guardians/logins": () => MADE });
+describe("Students: no parent logins (2026-12-01)", () => {
+  it("offers no login for parents, in the header or on the students ticked", async () => {
+    school([ASHA]);
     const user = openPage();
     await screen.findByText("Asha Verma");
-    await user.click(screen.getByRole("button", { name: "Parent logins" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
-    await user.click(within(dialog).getByRole("button", { name: "Make logins" }));
-    expect(await within(dialog).findByText("1 parent login made")).toBeInTheDocument();
-    expect(within(dialog).getByRole("button", { name: "Download Excel" })).toBeInTheDocument();
-    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ all: true });
-    // The window's cross and its Close button both ask the same once more.
-    await user.click(within(dialog).getAllByRole("button", { name: "Close" }).at(-1)!);
-    expect(within(dialog).getByRole("alert")).toHaveTextContent("The passwords are not shown again");
-    await user.click(within(dialog).getByRole("button", { name: "Close without the sheet" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-  });
-
-  it("makes them for the students ticked", async () => {
-    const calls = school([ASHA], { "POST /students/guardians/logins": () => MADE });
-    const user = openPage();
-    await screen.findByText("Asha Verma");
+    expect(screen.queryByRole("button", { name: /parent logins?/i })).not.toBeInTheDocument();
     await user.click(screen.getAllByRole("checkbox")[1]);
-    await user.click(screen.getByRole("button", { name: "Make parent logins" }));
-    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Make logins" }));
-    await screen.findByText("1 parent login made");
-    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ studentIds: [ASHA.id] });
+    expect(screen.queryByRole("button", { name: /parent logins?/i })).not.toBeInTheDocument();
   });
 });
 
@@ -478,7 +455,7 @@ describe("Students for a person the school allowed (Permissions)", () => {
     school([ASHA]);
     openPage("/school/students", reception(["students.view", "students.add"]));
     await screen.findByText("Asha Verma");
-    expect(headerButtons()).toEqual(["Guide", "Bulk upload", "Parent logins", "Add student"]);
+    expect(headerButtons()).toEqual(["Guide", "Bulk upload", "Add student"]);
     cleanup();
 
     school([ASHA]);
@@ -512,6 +489,6 @@ describe("Students for a person the school allowed (Permissions)", () => {
     school([ASHA]);
     openPage("/school/students", { role: "principal", permissions: [] });
     await screen.findByText("Asha Verma");
-    expect(headerButtons()).toEqual(["Guide", "Export", "Bulk upload", "Parent logins", "Add student"]);
+    expect(headerButtons()).toEqual(["Guide", "Export", "Bulk upload", "Add student"]);
   });
 });

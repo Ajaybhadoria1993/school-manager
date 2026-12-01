@@ -2,9 +2,7 @@ import { DEFAULT_TEACHER_RULES, type TeacherDetailKey, type TeacherFieldRules } 
 import { TEACHER_LIMITS } from "../constants/teachers";
 import type { EmploymentType, Teacher, TeacherGender, TeacherInput } from "../types";
 import { ageOn, todayInIndia } from "./students";
-import { isEmail, isIndianMobile, isUsername } from "./validators";
-
-export { isUsername };
+import { isEmail, isIndianMobile } from "./validators";
 
 /**
  * The boxes of Add teacher and Change teacher, and the rules they follow. The server has the last word and says the same things;
@@ -130,9 +128,6 @@ export const MESSAGES = {
   experienceYears: `Experience is 0 to ${TEACHER_LIMITS.maxExperience} whole years`,
   maxPeriodsPerDay: `A teacher can take 1 to ${TEACHER_LIMITS.maxPeriodsPerDay} periods a day`,
   maxPeriodsPerWeek: `A teacher can take 1 to ${TEACHER_LIMITS.maxPeriodsPerWeek} periods a week`,
-  /** A parent's login (the school makes its username and password: components/logins/LoginDialogs.tsx). */
-  username: "A username is 3 to 30 letters, digits, dots or underscores, starting with a letter",
-  password: "Password must be 8-72 characters with an uppercase letter, a lowercase letter, a number and a special character",
   /** The server's words when login access is ticked and the email is empty. */
   loginEmail: "Enter the email: the login invitation is sent to it",
 } as const;
@@ -299,47 +294,6 @@ export const formFromTeacher = (t: Teacher): TeacherFormValues => ({
   giveLogin: false,
 });
 
-// ---- The username and the password the form can suggest ----------------------------------------------------------------------------------
-
-const TITLES = new Set(["mr", "mrs", "ms", "miss", "dr", "smt", "shri", "sri", "prof", "sir", "madam"]);
-
-/**
- * `first.last` in lower case from the name: titles dropped, accents and symbols removed, a middle name left out. A name with no
- * letters a-z (typed in Hindi) gives nothing: the school types one. A name too short to be a username (Al) is made longer.
- */
-export function suggestUsername(name: string): string {
-  const words = name
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .split(/\s+/)
-    .map((word) => word.replace(/[^a-z0-9]/g, ""))
-    .filter((word) => word !== "" && !TITLES.has(word));
-  const letters = words.filter((word) => /[a-z]/.test(word));
-  if (letters.length === 0) return "";
-  const joined = letters.length === 1 ? letters[0] : `${letters[0]}.${letters[letters.length - 1]}`;
-  const username = (/^[a-z]/.test(joined) ? joined : `t${joined}`).slice(0, 30).replace(/\.$/, "");
-  return username.length >= 3 ? username : `${username}.teacher`;
-}
-
-/**
- * The username put in the box on the Login step: `first.last`, an underscore and a two-digit number (meena.singh_41). A username is
- * one on the whole platform, so the plain name is often someone's already; with a number it rarely is (the box still checks).
- */
-export function defaultUsername(name: string, below: (max: number) => number = randomBelow): string {
-  const base = suggestUsername(name);
-  if (base === "") return "";
-  return `${base.slice(0, 27).replace(/[._]+$/, "")}_${10 + below(90)}`;
-}
-
-/** The username for the Login step: the one already in the box when it was made for this name, otherwise a new one. */
-export function usernameFor(current: string, name: string, below: (max: number) => number = randomBelow): string {
-  const base = suggestUsername(name);
-  if (base === "") return "";
-  const madeForThisName = new RegExp(`^${base.slice(0, 27).replace(/[._]+$/, "").replace(/\./g, "\\.")}_\\d{2}$`).test(current);
-  return madeForThisName ? current : defaultUsername(name, below);
-}
-
 /** A box that takes only digits, at most `max` of them (a PIN code, years, a count). */
 export const onlyDigits =
   (max: number) =>
@@ -372,34 +326,3 @@ export function birthDateRange(today: string = todayInIndia()): { min: string; m
   return { min: `${Number(y) - TEACHER_LIMITS.maxAge - 1}-${m}-${d}`, max: `${Number(y) - TEACHER_LIMITS.minAge}-${m}-${d}` };
 }
 
-// No 0 O o 1 l I: read out over the phone or copied by hand they are mistaken for each other.
-const UPPER = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-const LOWER = "abcdefghijkmnpqrstuvwxyz";
-const DIGITS = "23456789";
-const SPECIAL = "@#$%&*!?";
-
-const randomBelow = (max: number): number => {
-  const bucket = new Uint32Array(1);
-  const limit = Math.floor(0x100000000 / max) * max;
-  do crypto.getRandomValues(bucket);
-  while (bucket[0] >= limit);
-  return bucket[0] % max;
-};
-
-/** A first password for a teacher: 10 characters with a capital, a small letter, a number and a symbol, easy to read out. */
-export function generatePassword(below: (max: number) => number = randomBelow): string {
-  const pick = (set: string) => set[below(set.length)];
-  const all = UPPER + LOWER + DIGITS + SPECIAL;
-  const chars = [pick(UPPER), pick(LOWER), pick(DIGITS), pick(SPECIAL), ...Array.from({ length: 6 }, () => pick(all))];
-  // A shuffle, so the four kinds are not always first.
-  for (let i = chars.length - 1; i > 0; i--) {
-    const j = below(i + 1);
-    [chars[i], chars[j]] = [chars[j], chars[i]];
-  }
-  return chars.join("");
-}
-
-/** The message the school sends the teacher: where to sign in and with what. */
-export function loginMessage(args: { school?: string; teacher: string; username: string; password: string; origin: string }): string {
-  return [`${args.school ? `${args.school} - ` : ""}Login for ${args.teacher}`, `Sign in: ${args.origin}/login`, `Username: ${args.username}`, `Password: ${args.password}`].join("\n");
-}

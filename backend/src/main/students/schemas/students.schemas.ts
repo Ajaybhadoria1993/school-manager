@@ -44,7 +44,6 @@ import {
   MAX_GUARDIANS,
   MAX_IMPORT_ROWS,
   MAX_IMPORT_ROWS_PER_REQUEST,
-  MAX_LOGIN_BATCH,
   MAX_DOCUMENT_LABEL,
   MAX_OWN_DOCUMENTS,
   OWN_DOCUMENT_KEY,
@@ -1131,32 +1130,6 @@ export type UpdatePromotionInput = z.infer<typeof updatePromotionSchema>;
 export type RejectPromotionInput = z.infer<typeof rejectPromotionSchema>;
 export type ApprovePromotionInput = z.infer<typeof approvePromotionSchema>;
 export type ListInactiveQuery = z.infer<typeof listInactiveQuerySchema>;
-
-/** Parent logins for many students: the ones chosen (a part at a time), or every parent of the school who has none. */
-export const parentLoginsSchema = z
-  .object({
-    studentIds: z.array(objectId).min(1, "Choose at least one student").max(MAX_LOGIN_BATCH, `Send up to ${MAX_LOGIN_BATCH} students at a time`).optional(),
-    all: z.literal(true).optional(),
-  })
-  .refine((v) => (v.studentIds !== undefined) !== (v.all === true), { message: "Choose the students, or every parent without a login", path: ["studentIds"] });
-export type ParentLoginsInput = z.infer<typeof parentLoginsSchema>;
-
-/** The logins just made, sent back to be written as an Excel sheet (nothing is saved). */
-export const parentLoginSheetSchema = z.object({
-  logins: z
-    .array(
-      z.object({
-        parent: z.string().max(100),
-        mobile: z.string().max(20).nullable().optional(),
-        username: z.string().max(30),
-        password: z.string().max(72),
-        students: z.string().max(1000),
-      })
-    )
-    .min(1, "There is no login to write")
-    .max(5000),
-});
-export type ParentLoginSheetInput = z.infer<typeof parentLoginSheetSchema>;
 
 /** One document of one student: the id and the document's key. */
 export const documentKeyParamSchema = z.object({ id: objectId, key: z.string().regex(/^[A-Za-z0-9_]{2,40}$/, "Unknown document") });

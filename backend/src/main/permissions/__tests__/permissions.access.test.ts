@@ -266,15 +266,6 @@ describe("what stays with the people who run the school, whatever a kind is give
     }
   });
 
-  it("a parent's login: making one goes with adding students; a new password or username goes with changing students", async () => {
-    await tell(school.token, "receptionist", ["students.add"]);
-    expect(await status("post", `/students/guardians/${ANY_ID}/login`, reception, {})).not.toBe(403);
-    expect(await status("post", `/students/guardians/${ANY_ID}/reset-password`, reception, {})).toBe(403);
-    await tell(school.token, "receptionist", ["students.edit"]);
-    expect(await status("post", `/students/guardians/${ANY_ID}/reset-password`, reception, {})).not.toBe(403);
-    expect(await status("patch", `/students/guardians/${ANY_ID}/login`, reception, {})).not.toBe(403);
-  });
-
   it("the calendar: seen by default, changed only with calendar.manage; a kind with no calendar permission does not see it", async () => {
     expect(await status("get", "/classroom/calendar?from=2026-11-01&to=2026-11-30", reception)).toBe(200);
     expect(await status("post", "/classroom/calendar", reception, {})).toBe(403);
@@ -311,7 +302,6 @@ describe("the school's own work, given key by key (Teachers, Staff, the set-up, 
     // Add teacher makes the subjects it is given.
     expect(await status("post", "/subjects", reception, {})).toBe(400);
     expect(await status("get", "/staff/teachers/import/template", reception)).toBe(200);
-    expect(await status("get", "/staff/usernames/check?username=free.name_01", reception)).toBe(200);
     expect(await status("get", "/staff/teachers", reception)).toBe(200);
     expect(await status("patch", `/staff/teachers/${ANY_ID}`, reception, {})).toBe(403);
 
@@ -336,7 +326,6 @@ describe("the school's own work, given key by key (Teachers, Staff, the set-up, 
     expect(await status("delete", `/staff/members/${ANY_ID}`, reception)).toBe(403);
     await as(["staff.add"]);
     expect(await status("post", "/staff/members", reception, {})).toBe(400);
-    expect(await status("get", "/staff/usernames/check?username=free.name_01", reception)).toBe(200);
     expect(await status("patch", `/staff/members/${ANY_ID}`, reception, {})).toBe(403);
     await as(["staff.edit"]);
     expect(await status("patch", `/staff/members/${ANY_ID}`, reception, {})).not.toBe(403);

@@ -43,7 +43,6 @@ import type { TeacherMedium,
   TimetableOverview,
   UnitRef,
   UpdateTeacherSettingsInput,
-  UsernameCheck,
 } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 import { studentsApi } from "./studentsApi";
@@ -213,12 +212,6 @@ export const timetableApi = createApi({
         }
       },
     }),
-    // Is this username free on the whole platform (Add teacher, while it is typed)? Never kept: someone may take it any moment.
-    checkUsername: build.query<ApiResponse<UsernameCheck>, string>({
-      query: (username) => ({ url: "/staff/usernames/check", params: { username } }),
-      keepUnusedDataFor: 0,
-    }),
-
     // ---- The school's timings -------------------------------------------------------------------------------------------------------
     getSchedules: build.query<ApiResponse<{ items: Schedule[] }>, void>({
       query: () => "/timetable/schedules",
@@ -438,7 +431,6 @@ export const {
   useResetTeacherLoginMutation,
   useGetTeacherMediumsQuery,
   useAddTeacherToMediumMutation,
-  useCheckUsernameQuery,
   useGetTeacherClassesQuery,
   useSetClassTeacherMutation,
   useAssignTeacherMutation,

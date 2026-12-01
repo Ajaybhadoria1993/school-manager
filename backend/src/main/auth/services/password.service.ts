@@ -18,11 +18,11 @@ const RESEND_COOLDOWN_MS = 60 * 1000;
 const inFlight = new Set<Promise<void>>();
 
 /**
- * The people whose password only their school sets (a new one from the student's page), never by themselves: a parent's login, which the school
- * makes with a username. Teachers and staff sign in with their email since 2026-11-26 (the user: "forget bhi kr skte h uss mail s, jesa admin
- * m hota h"), so they reset it themselves like the school admin. An older teacher login with only a username has no email to send a link to.
+ * The people who have no password at all, so no reset link is ever made for them: parents (2026-12-01), who sign in to their mobile app by a
+ * code on WhatsApp. Teachers and staff sign in with their email since 2026-11-26 (the user: "forget bhi kr skte h uss mail s, jesa admin m hota h"), so they
+ * reset it themselves like the school admin. An older teacher login with only a username has no email to send a link to.
  */
-const SCHOOL_SET_PASSWORD: ReadonlySet<string> = new Set(["parent"]);
+const NO_PASSWORD: ReadonlySet<string> = new Set(["parent"]);
 
 export class PasswordService {
   /**
@@ -46,8 +46,7 @@ export class PasswordService {
     const user = await User.findOne({ email, isActive: true });
     // A person who signs in with a username and has no email has no link to be sent to: their school resets the password.
     if (!user || !user.email) return;
-    // A teacher's, a parent's or a staff member's password is the one the school gives (2026-11-04 and 2026-11-08, the user): only the school changes it.
-    if (SCHOOL_SET_PASSWORD.has(user.role)) return;
+    if (NO_PASSWORD.has(user.role)) return;
 
     const recent = await AuthToken.exists({
       type: "password_reset",
@@ -86,7 +85,7 @@ export class PasswordService {
     if (!claimed || !claimed.userId) throw RESET_INVALID();
 
     const user = await User.findOne({ _id: claimed.userId, isActive: true });
-    if (!user || SCHOOL_SET_PASSWORD.has(user.role)) throw RESET_INVALID();
+    if (!user || NO_PASSWORD.has(user.role)) throw RESET_INVALID();
 
     user.passwordHash = await hashPassword(newPassword);
     user.passwordChangedAt = new Date();

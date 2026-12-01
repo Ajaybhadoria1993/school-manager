@@ -6,6 +6,10 @@ holidays**, and **applies for leave** for the child so the teacher and the admin
 test is**; the admin sees it and the parent understands it too. "Keep the flow simple in UI/UX and in what it does; on the parent's and
 the teacher's side everything in 1 or 2 clicks; show a proper modal with every action."
 
+> **2026-12-01:** parents no longer sign in on the website (the owner). Their screens described here (the parent home, the child's page) are
+> removed from the web app and will be built in the parent mobile app, on the same `/api/v1/parent` API. The teacher's and the school's
+> screens are unchanged. See `docs/students.md` > Guardians.
+
 ## Decisions (mine; the user did not choose: change if asked)
 
 * **Calendar**: the school admin / principal adds a **Holiday** or an **Event** (a function, an activity) for a day or a few days, with a

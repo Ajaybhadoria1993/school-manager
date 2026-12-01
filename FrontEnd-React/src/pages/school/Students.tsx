@@ -7,7 +7,7 @@ import {
   FileUp,
   FolderTree,
   GraduationCap,
-  HelpCircle, KeyRound,
+  HelpCircle,
   SearchX,
   ShieldAlert,
   UserPlus,
@@ -19,8 +19,6 @@ import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { useStudentFilters, type StudentTab } from "../../hooks/useStudentFilters";
 import { useToast } from "../../components/ui/toast-context";
 import { useCan } from "../../hooks/useCan";
-import { ParentLoginsDialog } from "../../components/students/logins/ParentLogins";
-import type { ParentLoginsTarget } from "../../types";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
 import { useDownloadSheetMutation, useGetCapacityQuery, useGetStudentsQuery } from "../../redux/api/studentsApi";
 import { getApiError } from "../../utils/apiErrors";
@@ -99,10 +97,7 @@ export default function StudentsPage() {
   // The students ticked to be made inactive (only those of the page on screen count, so a tick on another page is never sent).
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [asking, setAsking] = useState(false);
-  // Whose parents are being given a login (the window that asks and makes them).
-  const [logins, setLogins] = useState<ParentLoginsTarget | null>(null);
   const mayStatus = !readOnly && can("students.status");
-  const mayLogins = !readOnly && can("students.add");
 
   const structure = structureRes.data?.data;
   const capacity = capacityRes.data?.data;
@@ -275,14 +270,6 @@ export default function StudentsPage() {
               </Link>
             </WithTip>
           )}
-          {!noYear && mayLogins && total > 0 && (
-            <WithTip tip="A username and password for every parent who has none, as an Excel sheet to hand out.">
-              <Button variant="outline" onClick={() => setLogins({ all: true })}>
-                <KeyRound className="size-4" aria-hidden />
-                Parent logins
-              </Button>
-            </WithTip>
-          )}
           {!noYear && !readOnly && can("students.add") && (
             <WithTip tip="Opens the admission form: the student, the class and section (the one chosen in the list, if any), a parent and the address.">
               <Link to={admitLink({ classId: filters.classId, sectionId: filters.sectionId })} className={orangeLink}>
@@ -432,12 +419,6 @@ export default function StudentsPage() {
                           <X className="size-4" aria-hidden />
                           Clear
                         </Button>
-                        {mayLogins && (
-                          <Button variant="outline" onClick={() => setLogins({ studentIds: chosen.map((s) => s.id) })}>
-                            <KeyRound className="size-4" aria-hidden />
-                            Make parent logins
-                          </Button>
-                        )}
                         {mayStatus && (
                           <Button onClick={() => setAsking(true)}>
                             <UserX className="size-4" aria-hidden />
@@ -447,7 +428,7 @@ export default function StudentsPage() {
                       </div>
                     </div>
                   )}
-                  <StudentTable students={page.items} loading={listRes.isFetching} selection={mayStatus || mayLogins ? selection : undefined} />
+                  <StudentTable students={page.items} loading={listRes.isFetching} selection={mayStatus ? selection : undefined} />
                 </>
               ) : (
                 <ul
@@ -471,7 +452,6 @@ export default function StudentsPage() {
       )}
 
       {asking && chosen.length > 0 && <DeactivateDialog students={chosen} onClose={() => setAsking(false)} onDone={() => setTicked(new Set())} />}
-      {logins && <ParentLoginsDialog target={logins} onClose={() => setLogins(null)} />}
     </div>
   );
 }

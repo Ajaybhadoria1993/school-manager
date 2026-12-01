@@ -88,6 +88,21 @@ export const resetPasswordLimiter = limiter({
   message: tooMany("Too many requests. Please wait a few minutes and try again."),
 });
 
+// The parent app's sign-in codes cost a WhatsApp message each. Each number has its own limit (ParentAuthService); this one stops one place
+// asking for many numbers, and is roomy because many phones can share one mobile network's address.
+export const parentCodeLimiter = limiter({
+  windowMs: 15 * MINUTE,
+  limit: 30,
+  message: tooMany("Too many codes asked for. Please wait a few minutes and try again."),
+});
+
+// Typing a code and choosing the school (a code also stops after a few wrong tries).
+export const parentCodeCheckLimiter = limiter({
+  windowMs: 15 * MINUTE,
+  limit: 60,
+  message: tooMany("Too many attempts. Please wait a few minutes and try again."),
+});
+
 // Looking up and accepting an invitation or sign-up link (one-time tokens, so a handful per IP is plenty).
 export const inviteLinkLimiter = limiter({
   windowMs: 15 * MINUTE,

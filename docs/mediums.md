@@ -75,8 +75,7 @@ sides that exist are left alone. A school approved from a form without plans get
 
 Staff, students, parents, the academic year, the calendar and the student and teacher field settings all belong to one side.
 
-- A parent with children in two mediums has one login per side, because a username is unique across the platform. **Not built:** one parent
-  login across sides.
+- A parent with children in two mediums is a guardian on each side. **Not built:** one parent-app sign-in that shows both sides.
 - Next year, promotion and closing a year are done side by side.
 - The bell shows the side that is open; a live notification from another side still pops up.
 

@@ -31,9 +31,7 @@ import type {
   UpdatePromotionInput,
   UpdateStudentInput,
   UpdateStudentSettingsInput,
-  ParentLoginSheetInput,
   DocumentListInput,
-  ParentLoginsInput,
 } from "../schemas/students.schemas";
 import { StudentSettingsService } from "../services/settings.service";
 
@@ -43,10 +41,7 @@ import { AdmissionService } from "../services/admission.service";
 import { CapacityService } from "../services/capacity.service";
 import { ClassOverviewService } from "../services/classOverview.service";
 import { classNameOf, currentClassNameOf } from "../services/classNames";
-import type { ChangeUsernameInput, LoginAccountInput, ResetPasswordInput } from "../../staff/schemas/staff.schemas";
 import { GuardianService } from "../services/guardian.service";
-import { ParentLoginService } from "../services/parentLogin.service";
-import { ParentLoginBulkService } from "../services/parentLoginBulk.service";
 import { StudentFileService } from "../services/studentFile.service";
 import { ImportService } from "../services/import.service";
 import { ImportMatchService } from "../services/importMatch.service";
@@ -254,7 +249,6 @@ export const updateGuardian = asyncHandler(async (req: Request, res: Response) =
   return sendOk(res, await GuardianService.update(tenantOf(req), idOf(req), body<UpdateGuardianInput>(req)), "Guardian updated");
 });
 
-// A parent's login (the guardian's): make it, change its username, give it a new password.
 export const getDocumentList = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(res, await StudentFileService.list(tenantOf(req)));
 });
@@ -278,26 +272,4 @@ export const getStudentFile = asyncHandler(async (req: Request, res: Response) =
 
 export const removeStudentFile = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(res, await StudentFileService.remove(tenantOf(req), idOf(req), String(req.params.key)), "Removed");
-});
-
-export const makeParentLogins = asyncHandler(async (req: Request, res: Response) => {
-  const result = await ParentLoginBulkService.make(tenantOf(req), body<ParentLoginsInput>(req));
-  res.setHeader("Cache-Control", "no-store");
-  return sendCreated(res, result, result.logins.length === 1 ? "1 parent login made" : `${result.logins.length} parent logins made`);
-});
-
-export const parentLoginSheet = asyncHandler(async (req: Request, res: Response) => {
-  return sendFile(res, await ParentLoginBulkService.sheet(body<ParentLoginSheetInput>(req)));
-});
-
-export const createGuardianLogin = asyncHandler(async (req: Request, res: Response) => {
-  return sendCreated(res, await ParentLoginService.create(tenantOf(req), idOf(req), body<LoginAccountInput>(req)), "Login made");
-});
-
-export const changeGuardianUsername = asyncHandler(async (req: Request, res: Response) => {
-  return sendOk(res, await ParentLoginService.changeUsername(tenantOf(req), idOf(req), body<ChangeUsernameInput>(req).username), "Username changed");
-});
-
-export const resetGuardianPassword = asyncHandler(async (req: Request, res: Response) => {
-  return sendOk(res, await ParentLoginService.resetPassword(tenantOf(req), idOf(req), body<ResetPasswordInput>(req).password), "New password saved");
 });

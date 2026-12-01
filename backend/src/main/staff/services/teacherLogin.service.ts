@@ -7,8 +7,6 @@ import { isDuplicateKey } from "../../academics/services/shared";
 import { LoginInviteService } from "../../auth/services/loginInvite.service";
 import { TokenService } from "../../auth/services/token.service";
 import { User, type UserRole } from "../../users/models/User";
-import type { LoginAccountInput } from "../schemas/staff.schemas";
-import { suggestUsernames } from "./usernames.service";
 
 /**
  * A teacher's (or staff member's) login as the list and their page show it. The password is never part of it. Since 2026-11-26 a new login is
@@ -29,13 +27,6 @@ export interface LoginDetails {
   email?: string | null;
 }
 
-/** A taken username is said so with free ones like it (meena.singh_41), the same ones Add teacher offers as it is typed. */
-async function usernameTaken(username: string, path = "login.username"): Promise<ApiError> {
-  const free = await suggestUsernames(username, 2);
-  const message = `This username is taken. Try another${free.length > 0 ? `, for example ${free.join(" or ")}` : ""}`;
-  return ApiError.conflict(message, "USERNAME_TAKEN", [{ path, message }]);
-}
-
 const emailTaken = () => {
   const message = "This email already has a login. Use another email, or leave it empty";
   return ApiError.conflict(message, "LOGIN_EMAIL_TAKEN", [{ path: "email", message }]);
@@ -44,33 +35,26 @@ const emailTaken = () => {
 const EMAIL_LOCKED = "Their password is set: the login email cannot be changed";
 
 /** A duplicate the pre-check could not see (two requests at once), said the same way. */
-async function explain(err: unknown, username: string, path?: string): Promise<unknown> {
-  if (!isDuplicateKey(err)) return err;
-  const pattern = (err as { keyPattern?: Record<string, unknown> }).keyPattern ?? {};
-  return "email" in pattern ? emailTaken() : usernameTaken(username, path);
+function explain(err: unknown): unknown {
+  return isDuplicateKey(err) ? emailTaken() : err;
 }
 
-/** Who a login is for, and where a refused username is said ("login.username" in Add teacher, "username" in a login of its own). */
+/** Who a login is for. */
 export interface LoginOptions {
-  /** The login's role: a teacher's (the default), a parent's, or a staff member's (Staff > Add staff, 2026-11-08). */
+  /** The login's role: a teacher's (the default) or a staff member's (Staff > Add staff, 2026-11-08). */
   role?: UserRole;
   /** A staff member's own title ("Librarian"), shown instead of the role's name. */
   roleLabel?: string | null;
-  path?: string;
 }
 
 /**
- * The sign-in account of a teacher (and, since 2026-11-04, of a parent: ParentLoginService): a User with the role "teacher" or
- * "parent", made when the school gives the person a login and kept in step with them after that (name, phone, email, and switched off
- * when a teacher has left). It signs in through the same /auth/login as everyone, with the username, from the web page now and from the
- * mobile app later. Only a hash of the password is kept.
+ * The sign-in account of a teacher or a staff member: a User made when the school gives the person a login and kept in step with them after
+ * that (name, phone, email, and switched off when a teacher has left). Only a hash of the password is kept.
  */
 export class TeacherLogin {
-  /** The username and the email are nobody else's login (on the whole platform). `except` is the login being changed. */
-  static async assertFree(username: string | null, email: string | null, except: Types.ObjectId | null = null, path?: string): Promise<void> {
-    const other = except ? { _id: { $ne: except } } : {};
-    if (username && (await User.exists({ username, ...other }))) throw await usernameTaken(username, path);
-    if (email && (await User.exists({ email, ...other }))) throw emailTaken();
+  /** The email is nobody else's login (on the whole platform). `except` is the login being changed. */
+  static async assertFree(email: string | null, except: Types.ObjectId | null = null): Promise<void> {
+    if (email && (await User.exists({ email, ...(except ? { _id: { $ne: except } } : {}) }))) throw emailTaken();
   }
 
   /**
@@ -80,7 +64,7 @@ export class TeacherLogin {
   static async createInvited(
     tenantId: string,
     person: { name: string; mobile: string | null; email: string; isActive: boolean },
-    { role = "teacher", roleLabel }: Omit<LoginOptions, "path"> = {}
+    { role = "teacher", roleLabel }: LoginOptions = {}
   ): Promise<Types.ObjectId> {
     // A random password nobody knows stands in until they choose theirs (the field is required, and the login refuses a pending invite anyway).
     const passwordHash = await hashPassword(generateToken());
@@ -98,47 +82,7 @@ export class TeacherLogin {
       });
       return user._id;
     } catch (err) {
-      throw await explain(err, "");
-    }
-  }
-
-  /** Makes the login and returns its id (a parent's login, which the school makes with a username and a password). */
-  static async create(
-    tenantId: string,
-    person: { name: string; mobile: string | null; email: string | null; isActive: boolean },
-    login: LoginAccountInput,
-    { role = "teacher", roleLabel, path }: LoginOptions = {}
-  ): Promise<Types.ObjectId> {
-    const passwordHash = await hashPassword(login.password);
-    try {
-      const user = await User.create({
-        name: person.name,
-        username: login.username,
-        ...(person.email ? { email: person.email } : {}),
-        ...(person.mobile ? { phone: person.mobile } : {}),
-        passwordHash,
-        role,
-        ...(roleLabel ? { roleLabel } : {}),
-        tenantId,
-        isActive: person.isActive,
-      });
-      return user._id;
-    } catch (err) {
-      throw await explain(err, login.username, path);
-    }
-  }
-
-  /**
-   * Another username for the login (the school changes it; the password and the sessions stay). Someone else's username is refused with
-   * free ones; the login's own is no change.
-   */
-  static async setUsername(userId: Types.ObjectId, username: string): Promise<void> {
-    if (await User.exists({ username, _id: { $ne: userId } })) throw await usernameTaken(username, "username");
-    try {
-      await User.updateOne({ _id: userId }, { $set: { username } });
-    } catch (err) {
-      if (isDuplicateKey(err)) throw await usernameTaken(username, "username");
-      throw err;
+      throw explain(err);
     }
   }
 
@@ -154,20 +98,6 @@ export class TeacherLogin {
     return new Map(users.map((u) => [u._id.toString(), { username: u.username ?? null, email: u.email ?? null, isActive: u.isActive, pending: u.invitePending === true }]));
   }
 
-  /** A parent's login of each of these users, by id: the username it signs in with (a parent's login always has one). */
-  static async usernamesByIds(ids: Types.ObjectId[]): Promise<Map<string, { username: string; isActive: boolean }>> {
-    if (ids.length === 0) return new Map();
-    const users = await User.find({ _id: { $in: ids } }).select("username isActive").lean();
-    return new Map(users.filter((u) => u.username).map((u) => [u._id.toString(), { username: u.username as string, isActive: u.isActive }]));
-  }
-
-  /** A new password. Every session the teacher has is ended (their refresh tokens go; older access tokens are refused from the next second). */
-  static async setPassword(userId: Types.ObjectId, password: string): Promise<void> {
-    const passwordHash = await hashPassword(password);
-    await User.updateOne({ _id: userId }, { $set: { passwordHash, passwordChangedAt: new Date() } });
-    await TokenService.revokeAllForUser(userId);
-  }
-
   /**
    * Reset login (LoginResetService, 2026-12-01): the same login starts again on `email`, as if newly given: no password (a random one nobody
    * knows) and Pending until the invitation is opened. Its sessions end, links sent before stop working, and an older username is no way in any
@@ -178,11 +108,18 @@ export class TeacherLogin {
     try {
       await User.updateOne({ _id: userId }, { $set: { email, passwordHash, passwordChangedAt: new Date(), invitePending: true }, $unset: { username: "", emailVerifiedAt: "" } });
     } catch (err) {
-      throw await explain(err, "");
+      throw explain(err);
     }
     await LoginInviteService.cancel(userId);
     await TokenService.revokeAllForUser(userId);
     signOutNow(userId.toString(), "reset");
+  }
+
+  /** Ends every session of this account (refresh tokens go; older access tokens are refused from the next second) and its open connections. */
+  static async signOut(userId: Types.ObjectId): Promise<void> {
+    await User.updateOne({ _id: userId }, { $set: { passwordChangedAt: new Date() } });
+    await TokenService.revokeAllForUser(userId);
+    signOutNow(userId.toString());
   }
 
   /** On when the teacher teaches here, off when they have left. Switching it off ends their sessions and signs their open tabs out. */
@@ -256,7 +193,7 @@ export class TeacherLogin {
     try {
       await User.updateOne({ _id: userId }, update);
     } catch (err) {
-      throw await explain(err, "");
+      throw explain(err);
     }
   }
 }

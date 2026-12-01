@@ -1,6 +1,6 @@
 # Students
 
-How students are admitted and kept, how parents (guardians) are linked to them, and how the module is meant to grow (parent login,
+How students are admitted and kept, how parents (guardians) are linked to them, and how the module is meant to grow (the parent app,
 promotion, transfer). Written for developers working on this codebase. The screens are described in
 [`FrontEnd-React/README.md`](../FrontEnd-React/README.md#manage-school-students).
 
@@ -167,7 +167,7 @@ number as a student the school has is answered `409 DUPLICATE_STUDENT`, with tha
 admission number, birthday, class and section). The screen shows them with a link and asks; `confirmNotDuplicate: true` admits anyway
 (twins, two children of one family with one name). Merging two records that were both admitted is not built.
 
-## Guardians, siblings, and the parent login
+## Guardians, siblings, and how a parent will sign in
 
 - **Lookup by mobile.** The admission form shows every box of a guardian from the start (Full name, Relation, Mobile number, Another
   number, Occupation, Email, in that order) and asks the server once, when exactly 10 valid digits are typed in the mobile box: `POST /students/guardians/lookup { mobile }`. A POST, so a mobile number never appears in an address (or in a
@@ -179,60 +179,36 @@ admission number, birthday, class and section). The screen shows them with a lin
   the server answers `GUARDIAN_EXISTS` with the guardian, and the screen shows them with *Use as is* / *Update details*.
 - **A guardian's own details** are changed with `PATCH /students/guardians/:id` (for every child of theirs). A new mobile number must be
   free in the school (`GUARDIAN_MOBILE_TAKEN`) and resets `mobileVerifiedAt` to null.
-- **Parent login (built 2026-11-04, the user: "like the teacher's username and password").** The school gives a **guardian** a username
-  and a password, as it does a teacher; the parent signs in at `/login` (the same box: email or username) on the website now and in the
-  mobile app later. It is the guardian's (`Guardian.userId` -> a User with the role `parent`, no email, named and numbered like the
-  guardian: a change of the guardian's name or mobile follows to it), so **one login shows all of that parent's children**, and a brother's
-  or sister's admission that links the same guardian joins it by itself (the lookup answer carries `login`, and Add student says "Ravi
-  Verma already signs in as ravi.verma_12"). The username is checked free on the whole platform (the teachers' check,
-  `GET /staff/usernames/check`, and `USERNAME_TAKEN` with free ones); only a hash of the password is kept, so it is shown once, to hand
-  over (Copy login details), and a lost one is replaced (the old one and its sessions stop at once).
-  * Where the school does it: **Add student** has *Parent login* under the parents (ticked unless unticked since 2026-11-30: a username
-    from the primary parent's name, `parent_NN` when the name has no English letters, and a password already made); the login is made right after the admission and the student's page shows it once (if the
-    login is refused after the student is in, the page says why and it is made from the parent's card). On **a student's page** each
-    parent's card has a *Login* line: the username with *Username* (change it) and *New password*, or *Make a login*.
-  * API (school admin, principal): `POST /students/guardians/:id/login { username, password }` (409 `GUARDIAN_HAS_LOGIN`),
-    `PATCH /students/guardians/:id/login { username }`, `POST /students/guardians/:id/reset-password { password }` (409
-    `GUARDIAN_HAS_NO_LOGIN`); answers `{ guardianId, login: { username, isActive } }`. Each guardian on a student's page and in the lookup
-    carries `login` (null when none). `ParentLoginService` (students module) on top of the teachers' `TeacherLogin`.
-  * **Many at once** (2026-11-30, the owner): the Students page's **Parent logins** button (every parent who has none) and **Make parent
-    logins** on ticked students, and **Bulk upload** (a tick in the question before the upload, on unless unticked). Each primary parent
-    without a login gets a username from their name and a random password; the answer is the only time the passwords are known, and
-    **Download Excel** writes them to `parent-logins.xlsx`. API (`students.add`): `POST /students/guardians/logins { studentIds }` (up to
-    50) or `{ all: true }` (50 parents a call, `remaining` says how many are left) -> `{ logins, alreadyHad, remaining, failed }`;
-    `POST /students/guardians/logins/sheet { logins }` -> the Excel (nothing saved). `ParentLoginBulkService`, `useParentLogins.ts`.
-  * **What a parent sees** (`/api/v1/parent`, parents only, `main/parents/`): `GET /children` (their active children with the class and
-    roll: `{ parent: { name, school }, items }`), `GET /children/:id` (the child's record: who they are, the class, roll and **class
-    teacher**, the parents, the address, the previous school and the records; not the school's bookkeeping: moves, own fields, logins) and
-    `GET /children/:id/timetable` (the class's week **once published**, else null: days and times, subjects, teachers' names and rooms;
-    not the other classes' or the teachers' loads). Another family's child, or another school's, is 404. Screens: the parent's home (the
-    Dashboard: *Your children*) and `/my-children/:id` (Class, About, Parents, Address, More details, Timetable). Their menu is Dashboard
-    only; the school's pages stay closed to them (the API refuses them too).
-  * **The login follows the children** (2026-11-04, the user): it is open while at least one child of the parent is an active student;
-    making the last one inactive (Make inactive, Transfer, a promotion that lets them go: all go through
-    `StudentStatusService.deactivate`) closes it at once, sessions too ("Your account has been disabled"); a child made active again
-    opens it (`ParentLoginService.followChildren`). A login made for a parent whose children have all left is made closed. A teacher's
-    login does the same with the teacher (Has left closes it, Bring back opens it; staff module).
-  * **Only the school sets the password** (the user): there is no "change my password" for a teacher or a parent, and the forgot-password
-    email makes no link for them (`SCHOOL_SET_PASSWORD` in `password.service.ts`; a reset link made earlier is refused too). The school
-    gives a new one from the teacher's or the student's page. No OTP (the user: not wanted now).
-  * **A username offered is never somebody's** (any school): the one the screen makes from the name (`name.surname_NN`) is checked, and
-    when it is taken the first free one the server offers takes its place at once (`useFreeUsername`, in Add teacher, Add student's Parent
-    login and every Make a login window); one the person types is left as typed and said to be taken, with free ones to click.
-  * A parent sees their child's attendance, marks and fees on the child's page (docs/parent-teacher-flow.md, docs/fees.md).
+- **No parent login on the website (2026-12-01, the owner: "parent ko web par login nahi karna").** Parents use a **mobile app of their
+  own** (React Native, a separate project, not built yet) and sign in with the **mobile number the school registered** (father, mother or
+  guardian) and a **code on WhatsApp**: the server side is built, **`docs/parent-app-login.md`**.
+  The username and password the school used to make for a parent (2026-11-04 to 2026-11-30) are gone: the routes
+  (`/students/guardians/:id/login`, `.../reset-password`, `/students/guardians/logins[/sheet]`, `/staff/usernames/check`), the screens (Add
+  student, the student's page, the Students list, Bulk upload), the parent's web pages (the parent home and `/my-children/:id`) and the
+  "Parent login" line of the profile card. `POST /auth/login` and `/auth/refresh` refuse the role `parent`, so a username made before opens
+  nothing.
+  * **Kept for the app: the parent API** (`/api/v1/parent`, parents only, `main/parents/`): `GET /children` (their active children with the
+    class and roll: `{ parent: { name, school }, items }`), `GET /children/:id` (the child's record: who they are, the class, roll and
+    **class teacher**, the parents, the address, the previous school and the records; not the school's bookkeeping: moves, own fields),
+    `/children/:id/timetable` (once published), attendance, leave, diary, tests, exams, bus, fees, ID card, admit card and report card.
+    Another family's child, another school's, or a child who has left is 404. What a parent may open is the school's **Permissions** (kind
+    Parent, the `child.*` keys).
+  * **The parent's account** is `Guardian.userId` (a User with the role `parent`): the parent API and the notifications go by it. It is made
+    at the first sign-in in the app; one made before (with a username) is used again. One guardian is one parent for all their children, so
+    brothers and sisters show together. A test that needs a signed-in parent uses `parentOf` (`backend/src/test/parents.ts`).
 
 ## Documents and the profile card (2026-11-30)
 
 * A student's page has a **Profile** card at the right (on top on a narrow screen): a ring with the percent complete, the **documents** of
   the school's list (green tick when received, **Upload** when not; download, upload again, remove) and the **details** of the record
-  (**Add** opens Edit; Parent login goes to the parent's card). Documents are never needed to admit: they are uploaded any time.
+  (**Add** opens Edit). Documents are never needed to admit: they are uploaded any time.
 * The usual list (`STUDENT_DOCUMENTS`): birth certificate, student's and parent's Aadhaar, address proof, TC and marksheet (Class 1 and
   above), caste certificate (SC / ST / OBC), medical record; plus the photo of the ID card. **Documents list** (`students.settings`)
   switches them on or off and adds the school's own. A file already received stays listed whatever the list says.
 * One file a document, PDF / JPG / PNG / WebP up to 2 MB (a bigger picture is made smaller in the browser), kept in `StudentFile`
   (year-free, tenant scoped). API: `GET /students/:id/profile`, `PUT|GET|DELETE /students/:id/files/:key`,
   `GET|PUT /students/document-list`. `StudentFileService`, `components/students/profile/`.
-* Not built: a parent uploading from their own login.
+* Not built: a parent uploading from the parent app.
 
 ## Names, files and seats (2026-11-30)
 

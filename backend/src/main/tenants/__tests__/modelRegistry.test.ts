@@ -17,6 +17,7 @@ const PLATFORM_MODELS: Record<string, string> = {
   Tenant: "is the school itself",
   AuthToken: "invite and reset tokens, found by the token and tied to a user",
   RefreshToken: "a user's session, found by the token and tied to a user",
+  ParentOtp: "the parent app's sign-in code, found by the mobile number, which may be a parent's in several schools",
 };
 
 /**

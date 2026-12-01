@@ -50,13 +50,11 @@ export interface StudentGuardianDto {
   relation: Relation;
   isPrimary: boolean;
   mobile: string | null;
-  /** The number was proved by an OTP (the parent login, later). Always false today. */
+  /** The number was proved by an OTP (the parent app's sign-in, not built yet). Always false today. */
   mobileVerified: boolean;
   alternateMobile: string | null;
   email: string | null;
   occupation: string | null;
-  /** The parent's login (its username; the password is never sent), or null. */
-  login: { username: string; isActive: boolean } | null;
 }
 
 /** Another child of one of this student's guardians. */
@@ -200,8 +198,6 @@ export interface GuardianMatchDto {
   alternateMobile: string | null;
   email: string | null;
   occupation: string | null;
-  /** The parent's login (a brother's or sister's admission: the new child joins it by itself). */
-  login: { username: string; isActive: boolean } | null;
   children: (SiblingDto & { relation: Relation })[];
 }
 
@@ -210,11 +206,7 @@ export const fullName = (s: Pick<IStudent, "firstName" | "lastName">) => `${s.fi
 /** "asha verma": what the search and the duplicate check compare. */
 export const nameKeyOf = (firstName: string, lastName: string) => `${firstName} ${lastName}`.trim().toLowerCase().replace(/\s+/g, " ");
 
-export const toGuardianDto = (
-  g: IGuardian,
-  link: { relation: Relation; isPrimary: boolean },
-  login: { username: string; isActive: boolean } | null = null
-): StudentGuardianDto => ({
+export const toGuardianDto = (g: IGuardian, link: { relation: Relation; isPrimary: boolean }): StudentGuardianDto => ({
   id: g._id.toString(),
   name: g.name,
   relation: link.relation,
@@ -224,7 +216,6 @@ export const toGuardianDto = (
   alternateMobile: g.alternateMobile ?? null,
   email: g.email ?? null,
   occupation: g.occupation ?? null,
-  login,
 });
 
 /** "Class 5 - A", or "Class 5" for a class with no sections. */

@@ -2,6 +2,7 @@ import request from "supertest";
 import app from "../app";
 import { addClass, addSubject, addTeacher, auth, saveAllotments, timetableSchool } from "./timetable";
 import { emailOf } from "./logins";
+import { parentOf } from "./parents";
 
 /** The password of every login made here. */
 export const LOGIN_PASSWORD = "Sch00l@Login1";
@@ -28,9 +29,10 @@ function admit(token: string, classId: string, sectionId: string | null, firstNa
 
 /**
  * A school for the daily flow of parents and teachers (docs/parent-teacher-flow.md): Class 5 - A with two children of two families
- * (Asha Verma, father Ravi: login `<prefix>ravi`; Kabir Rao, mother Sita: login `<prefix>sita`), Class 1 with one child (Mira Shah); Meena
- * Singh is the class teacher of 5 - A and teaches its Mathematics (login `<prefix>meena@mail.test`: a teacher's login is their email); Dev Patel teaches 5 - A's English and is
- * nobody's class teacher (login `<prefix>dev`); Kiran Rao teaches nothing (login `<prefix>kiran`).
+ * (Asha Verma, father Ravi; Kabir Rao, mother Sita), Class 1 with one child (Mira Shah, father Anil), each parent with an account and a
+ * session (`tokens.ravi` ...: see test/parents.ts); Meena Singh is the class teacher of 5 - A and teaches its Mathematics (login
+ * `<prefix>meena@mail.test`: a teacher's login is their email); Dev Patel teaches 5 - A's English and is nobody's class teacher (login
+ * `<prefix>dev`); Kiran Rao teaches nothing (login `<prefix>kiran`).
  */
 export async function classroomSchool(name = "Sunrise Public School", prefix = "sun.") {
   const s = await timetableSchool(name);
@@ -52,9 +54,7 @@ export async function classroomSchool(name = "Sunrise Public School", prefix = "
   const asha = (await admit(s.token, a.classId, a.sectionId, "Asha", "Verma", { name: "Ravi Verma", relation: "Father", isPrimary: true, mobile: mobile(11) })).body.data;
   const kabir = (await admit(s.token, a.classId, a.sectionId, "Kabir", "Rao", { name: "Sita Rao", relation: "Mother", isPrimary: true, mobile: mobile(12) })).body.data;
   const mira = (await admit(s.token, class1.id, null, "Mira", "Shah", { name: "Anil Shah", relation: "Father", isPrimary: true, mobile: mobile(13) })).body.data;
-  for (const [child, who] of [[asha, "ravi"], [kabir, "sita"], [mira, "anil"]] as const) {
-    await request(app).post(`/api/v1/students/guardians/${child.guardians[0].id}/login`).set(auth(s.token)).send(login(who));
-  }
+  const [ravi, sita, anil] = await Promise.all([asha, kabir, mira].map(async (child) => (await parentOf(child.guardians[0].id)).token));
   return {
     ...s,
     class5,
@@ -74,9 +74,9 @@ export async function classroomSchool(name = "Sunrise Public School", prefix = "
       meena: await signInAs(emailOf(`${prefix}meena`)),
       dev: await signInAs(emailOf(`${prefix}dev`)),
       kiran: await signInAs(emailOf(`${prefix}kiran`)),
-      ravi: await signInAs(`${prefix}ravi`),
-      sita: await signInAs(`${prefix}sita`),
-      anil: await signInAs(`${prefix}anil`),
+      ravi,
+      sita,
+      anil,
     },
   };
 }

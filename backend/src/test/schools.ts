@@ -1,5 +1,6 @@
 import request from "supertest";
 import app from "../app";
+import { TokenService } from "../main/auth/services/token.service";
 import { STUDENT_FORM_FIELDS, type FieldRules } from "../main/students/constants";
 import { StudentSettings } from "../main/students/models/StudentSettings";
 import { createTenant } from "../main/tenants/services/tenantFactory";
@@ -43,9 +44,10 @@ export async function createSchool(name: string, role: UserRole = "school_admin"
   return { tenantId: tenant._id.toString(), token: await signIn(email) };
 }
 
-/** The same school's other staff member (a teacher, say), signed in. */
+/** The same school's other staff member (a teacher, say), signed in. A parent (to try what they may not) gets a session without signing in: parents have no password sign-in. */
 export async function addColleague(tenantId: string, role: UserRole): Promise<string> {
   const email = `${role}.${tenantId}@school.example`;
-  await User.create({ name: "Colleague", email, passwordHash: await passwordHash, role, tenantId });
+  const user = await User.create({ name: "Colleague", email, passwordHash: await passwordHash, role, tenantId });
+  if (role === "parent") return (await TokenService.issueTokenPair(user)).accessToken;
   return signIn(email);
 }

@@ -11,7 +11,6 @@ import { permissionsApi } from "./permissionsApi";
 import { transportApi } from "./transportApi";
 import { feesApi } from "./feesApi";
 import { lettersApi } from "./lettersApi";
-import { parentApi } from "./parentApi";
 import { profileApi } from "./profileApi";
 import { staffApi } from "./staffApi";
 import { studentsApi } from "./studentsApi";
@@ -22,4 +21,4 @@ import { timetableApi } from "./timetableApi";
  * Every RTK Query slice of the app. store.ts builds the reducers and the middleware from this list, so a new
  * slice (src/redux/api/*Api.ts) must be added here or it is never wired in.
  */
-export const allApiSlices = [authApi, tenantApi, onboardingApi, academicsApi, studentsApi, timetableApi, parentApi, classroomApi, examsApi, attendanceApi, notificationsApi, staffApi, dashboardApi, permissionsApi, transportApi, feesApi, documentsApi, profileApi, lettersApi];
+export const allApiSlices = [authApi, tenantApi, onboardingApi, academicsApi, studentsApi, timetableApi, classroomApi, examsApi, attendanceApi, notificationsApi, staffApi, dashboardApi, permissionsApi, transportApi, feesApi, documentsApi, profileApi, lettersApi];

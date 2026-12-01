@@ -7,7 +7,6 @@ import { lettersApi } from "../redux/api/lettersApi";
 import { attendanceApi } from "../redux/api/attendanceApi";
 import { examsApi } from "../redux/api/examsApi";
 import { addLive, notificationsApi, setUnread } from "../redux/api/notificationsApi";
-import { parentApi } from "../redux/api/parentApi";
 import { timetableApi } from "../redux/api/timetableApi";
 import { useAppDispatch } from "../redux/hooks";
 import { connectNotifications } from "../realtime/notificationSocket";
@@ -15,28 +14,23 @@ import type { NotificationItem } from "../types";
 import { useAuth } from "./useAuth";
 
 /**
- * What a notification makes stale on a page that is open now: that part is read again (only if it is on screen), so the parent sees the
- * leave answered, the homework or the marks without reloading. A page someone is filling in (attendance) is left alone.
+ * What a notification makes stale on a page that is open now: that part is read again (only if it is on screen), so the person sees the
+ * leave sent, the homework or the marks without reloading. A page someone is filling in (attendance) is left alone.
  */
 function staleBy(n: NotificationItem) {
-  const child = n.childId;
-  const ofChild = (type: "ChildLeaves" | "ChildAttendance" | "ChildDiary" | "ChildTests" | "ChildExams" | "ChildFees") => (child ? [parentApi.util.invalidateTags([{ type, id: child }])] : []);
   switch (n.kind) {
     case "leave.applied":
     case "leave.cancelled":
-      return [classroomApi.util.invalidateTags(["Leaves"])];
     case "leave.decided":
-      return [classroomApi.util.invalidateTags(["Leaves"]), ...ofChild("ChildLeaves")];
-    case "attendance.saved":
-      return ofChild("ChildAttendance");
+      return [classroomApi.util.invalidateTags(["Leaves"])];
     case "diary.saved":
-      return [classroomApi.util.invalidateTags(["Diary", "Progress"]), ...ofChild("ChildDiary")];
+      return [classroomApi.util.invalidateTags(["Diary", "Progress"])];
     case "syllabus.behind":
       return [classroomApi.util.invalidateTags(["Progress"])];
     case "test.added":
     case "test.removed":
     case "marks.saved":
-      return [classroomApi.util.invalidateTags(["Tests"]), ...ofChild("ChildTests")];
+      return [classroomApi.util.invalidateTags(["Tests"])];
     case "exam.scheduled":
     case "exam.changed":
     case "exam.removed":
@@ -44,9 +38,8 @@ function staleBy(n: NotificationItem) {
     case "exam.paper_changed":
     case "exam.paper_removed":
     case "exam.marks":
-      // The school's exam list and page, a class's exams and marks sheets (a teacher's tab), a teacher's exam duty (its days and papers), and the child's
-      // exams (a parent's page) that is on screen.
-      return [examsApi.util.invalidateTags(["Exams", "Exam", "ClassExams", "MarksSheet", "MyExamDuties"]), ...(child ? ofChild("ChildExams") : [parentApi.util.invalidateTags(["ChildExams"])])];
+      // The school's exam list and page, a class's exams and marks sheets (a teacher's tab), and a teacher's exam duty (its days and papers).
+      return [examsApi.util.invalidateTags(["Exams", "Exam", "ClassExams", "MarksSheet", "MyExamDuties"])];
     case "exam.duty":
       // The teacher was put on duty in a room, taken off, or their room was renamed: their home's Exam duty card reads again.
       return [examsApi.util.invalidateTags(["MyExamDuties"])];
@@ -73,9 +66,6 @@ function staleBy(n: NotificationItem) {
     case "timetable.special_day":
       // A special day was set, changed or taken off: the School timings page reads its list again (when it is open).
       return [timetableApi.util.invalidateTags(["SpecialDays"])];
-    case "fees.due":
-    case "fees.pending":
-      return ofChild("ChildFees");
     case "letter.sent":
       // A new letter of the signed-in person: My letters reads again.
       return [lettersApi.util.invalidateTags(["MyLetters"])];

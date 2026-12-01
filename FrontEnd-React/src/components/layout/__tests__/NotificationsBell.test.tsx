@@ -10,7 +10,6 @@ import { sessionStarted, signedOut } from "../../../redux/slices/authSlice";
 import { useLiveNotifications } from "../../../hooks/useLiveNotifications";
 import { useGetClassExamsQuery } from "../../../redux/api/examsApi";
 import { useGetTeachersAttendanceQuery } from "../../../redux/api/attendanceApi";
-import { useGetChildExamsQuery } from "../../../redux/api/parentApi";
 import { fakeApi, type Handler } from "../../../test/fakeApi";
 import { clearTokens, getToken, setTokens } from "../../../utils/auth";
 import type { NotificationItem } from "../../../types";
@@ -73,11 +72,10 @@ function Shell() {
   );
 }
 
-/** A page that shows exams (a parent's child page, a teacher's class tab): what the exam notifications must make stale. */
+/** A page that shows exams (a teacher's class tab): what the exam notifications must make stale. */
 function ExamsProbe() {
-  const child = useGetChildExamsQuery("s1");
   const klass = useGetClassExamsQuery({ classId: "c5", sectionId: null });
-  return <p>{child.isSuccess && klass.isSuccess ? "Exams are shown" : "Exams are loading"}</p>;
+  return <p>{klass.isSuccess ? "Exams are shown" : "Exams are loading"}</p>;
 }
 
 /** The school's open sheet of the teachers' attendance. */
@@ -199,7 +197,7 @@ describe("live, on the socket", () => {
   it("a new notification: the count goes up, it is first in the list, and a toast says it", async () => {
     const { user } = openApp();
     await waitFor(async () => expect(await badge()).toHaveTextContent("1"));
-    await fire("notification", item("n9", { kind: "diary.saved", title: "Homework in English", body: "Learn the poem", link: "/my-children/s1" }));
+    await fire("notification", item("n9", { kind: "diary.saved", title: "Homework in English", body: "Learn the poem", link: "/class-work/c5?tab=diary" }));
     await waitFor(async () => expect(await badge()).toHaveTextContent("2"));
     expect(screen.getByRole("status")).toHaveTextContent("Homework in English");
     await user.click(await bell());
@@ -244,32 +242,19 @@ describe("live, on the socket", () => {
 describe("the exam notifications refresh what is on screen (2026-11-06)", () => {
   const examReads = (calls: { path: string }[], path: string) => calls.filter((c) => c.path === path).length;
   const handlers = {
-    "GET /parent/children/s1/exams": () => ({ items: [], week: { from: "2026-09-14", to: "2026-09-20", days: [] } }),
     "GET /exams/class": () => ({ label: "Class 5", items: [], week: { from: "2026-09-14", to: "2026-09-20", days: [] } }),
   };
 
   it.each(["exam.scheduled", "exam.changed", "exam.removed", "exam.timetable", "exam.paper_changed", "exam.paper_removed", "exam.marks"] as const)(
-    "%s reads the child's exams and the class's exams again",
+    "%s reads the class's exams again",
     async (kind) => {
       const { calls } = openApp(handlers, "/exams-probe");
       expect(await screen.findByText("Exams are shown")).toBeInTheDocument();
-      expect(examReads(calls, "/parent/children/s1/exams")).toBe(1);
       expect(examReads(calls, "/exams/class")).toBe(1);
-      await fire("notification", item("n20", { kind, title: "Half-Yearly Exam", childId: "s1", link: "/my-children/s1" }));
-      await waitFor(() => expect(examReads(calls, "/parent/children/s1/exams")).toBe(2));
+      await fire("notification", item("n20", { kind, title: "Half-Yearly Exam", link: "/class-work/c5?tab=exams" }));
       await waitFor(() => expect(examReads(calls, "/exams/class")).toBe(2));
     }
   );
-
-  it("one for another child leaves this child's exams alone; one with no child (a teacher's) still refreshes the class", async () => {
-    const { calls } = openApp(handlers, "/exams-probe");
-    expect(await screen.findByText("Exams are shown")).toBeInTheDocument();
-    await fire("notification", item("n21", { kind: "exam.marks", title: "Marks", childId: "s2", link: "/my-children/s2" }));
-    await waitFor(() => expect(examReads(calls, "/exams/class")).toBe(2));
-    expect(examReads(calls, "/parent/children/s1/exams")).toBe(1);
-    await fire("notification", item("n22", { kind: "exam.timetable", title: "Timetable", childId: null, link: "/class-work/c5?tab=exams" }));
-    await waitFor(() => expect(examReads(calls, "/exams/class")).toBe(3));
-  });
 });
 
 describe("the school's open sheet of the teachers' attendance (2026-11-06)", () => {

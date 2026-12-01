@@ -9,6 +9,7 @@ import staffRoutes from "../main/staff/routes/v1/staff.routes";
 import timetableRoutes from "../main/timetable/routes/v1/timetable.routes";
 import documentsRoutes from "../main/documents/routes/v1/documents.routes";
 import parentRoutes from "../main/parents/routes/v1/parents.routes";
+import parentAuthRoutes from "../main/parents/routes/v1/parentAuth.routes";
 import classroomRoutes from "../main/classroom/routes/v1/classroom.routes";
 import notificationRoutes from "../main/notifications/routes/v1/notifications.routes";
 import examRoutes from "../main/exams/routes/v1/exams.routes";
@@ -32,6 +33,8 @@ router.use("/students", studentsRoutes);
 router.use("/subjects", subjectsRoutes);
 router.use("/staff", staffRoutes);
 router.use("/timetable", timetableRoutes);
+// The parent app's sign-in: mobile number and a WhatsApp code (docs/parent-app-login.md).
+router.use("/parent-auth", parentAuthRoutes);
 // A signed-in parent's own reads: their children, a child's record and published timetable.
 router.use("/parent", parentRoutes);
 // The daily flow of parents and teachers: calendar, leave, attendance, diary, tests (docs/parent-teacher-flow.md).

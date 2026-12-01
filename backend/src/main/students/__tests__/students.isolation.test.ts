@@ -80,14 +80,10 @@ itKeepsSchoolsApart("students", {
     { name: "changing its student with a wrong body", method: "patch", path: (c) => `${api}/${c.studentId}`, body: () => ({ firstName: "" }) },
     { name: "moving its student", method: "patch", path: (c) => `${api}/${c.studentId}/enrolment`, body: (c) => ({ sectionId: c.sectionId }) },
     { name: "changing its guardian", method: "patch", path: (c) => `${api}/guardians/${c.guardianId}`, body: () => ({ name: "Hacked" }) },
-    // The parent's login (2026-11-04): making one, renaming it, a new password.
     // The documents (2026-11-30): reading how complete a record is, uploading, reading and removing a file.
     { name: "reading its student's documents", method: "get", path: (c) => `${api}/${c.studentId}/profile` },
     { name: "reading its student's file", method: "get", path: (c) => `${api}/${c.studentId}/files/birthCertificate` },
     { name: "removing its student's file", method: "delete", path: (c) => `${api}/${c.studentId}/files/birthCertificate` },
-    { name: "making a login for its parent", method: "post", path: (c) => `${api}/guardians/${c.guardianId}/login`, body: () => ({ username: "hacker_1", password: "Sch00l@Hacked1" }) },
-    { name: "changing its parent's username", method: "patch", path: (c) => `${api}/guardians/${c.guardianId}/login`, body: () => ({ username: "hacker_2" }) },
-    { name: "giving its parent's login a new password", method: "post", path: (c) => `${api}/guardians/${c.guardianId}/reset-password`, body: () => ({ password: "Sch00l@Hacked1" }) },
   ],
 });
 // Ids of school A's class, section and guardian sent in school B's request BODY are checked below (school B needs its own year and

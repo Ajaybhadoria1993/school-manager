@@ -9,7 +9,6 @@ import { importFile } from "../../../../middleware/uploadSheet";
 import { validate } from "../../../../middleware/validate";
 import {
   addTeacherToMedium,
-  checkUsernameFree,
   createTeacher,
   createStaffMember,
   exportTeachers,
@@ -53,7 +52,6 @@ import {
   updateStaffMemberSchema,
   updateTeacherSchema,
   updateTeacherSettingsSchema,
-  usernameCheckQuerySchema,
 } from "../../schemas/staff.schemas";
 
 const router = Router();
@@ -75,8 +73,6 @@ const editTeachers = requirePermission("teachers.edit");
 const seeStaff = requirePermission("staff.view");
 const addStaff = requirePermission("staff.add");
 const editStaff = requirePermission("staff.edit");
-// Is this username free (on the whole platform)? Asked by every form that makes a login while the username is typed.
-router.get("/usernames/check", requirePermission("teachers.add", "teachers.edit", "staff.add", "staff.edit", "students.add", "students.edit"), validate(usernameCheckQuerySchema, "query"), checkUsernameFree);
 // The numbers on top of the Teacher page (before ":id" so "summary" is not read as an id).
 router.get("/teachers/summary", seeTeachers, getTeacherSummary);
 // Staff: the people who work for the school without teaching. A login is their email, given with an invitation (2026-11-26).

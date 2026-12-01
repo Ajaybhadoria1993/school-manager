@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { INDIAN_MOBILE, nationalNumber } from "../../../utils/formFields";
-import { passwordSchema, usernameSchema } from "../../auth/schemas/auth.schemas";
 import { idParamSchema, label, objectId } from "../../subjects/schemas/subjects.schemas";
 import { CUSTOM_KEY, FIELD_MODES, MAX_CUSTOM_FIELDS, MAX_EXPORT_HEADING } from "../../students/constants";
 import { ageOn, customFieldListSchema, todayInIndia } from "../../students/schemas/students.schemas";
@@ -160,17 +159,6 @@ export const fields = {
 
 // ---- The login ------------------------------------------------------------------------------------------------------------------------
 
-/** What a teacher signs in with. The password is the school's first one for them; it follows the platform's password rules. */
-export const loginAccountSchema = z.object({ username: usernameSchema, password: passwordSchema });
-
-/** `GET /staff/usernames/check?username=`: only a username that could be one is looked up. */
-export const usernameCheckQuerySchema = z.object({ username: usernameSchema });
-export type UsernameCheckQuery = z.infer<typeof usernameCheckQuerySchema>;
-export type LoginAccountInput = z.infer<typeof loginAccountSchema>;
-
-export const resetPasswordSchema = z.object({ password: passwordSchema });
-export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
-
 export const NEEDS_MOBILE_MESSAGE = "Enter the teacher's mobile number";
 /** Said under the email box when the login is ticked and the email is empty (Add teacher, Add staff, Give login access). */
 export const NEEDS_EMAIL_MESSAGE = "Enter the email: the login invitation is sent to it";
@@ -265,10 +253,6 @@ export const setClassTeacherSchema = z.object({
   releaseOthers: z.boolean().optional(),
 });
 export type SetClassTeacherInput = z.infer<typeof setClassTeacherSchema>;
-
-/** `PATCH /staff/teachers/:id/login`: another username for a teacher's login (the password stays). */
-export const changeUsernameSchema = z.object({ username: usernameSchema });
-export type ChangeUsernameInput = z.infer<typeof changeUsernameSchema>;
 
 // ---- Bringing many teachers in from a file -----------------------------------------------------------------------------------------------
 

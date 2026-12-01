@@ -63,7 +63,7 @@ describe("a student's documents", () => {
     const s = await setUp();
     const details = (await profile(s.token, s.asha)).body.data.details as { key: string; done: boolean }[];
     const done = Object.fromEntries(details.map((d) => [d.key, d.done]));
-    expect(done).toMatchObject({ address: true, category: true, previousSchool: true, rollNumber: false, bothParents: false, parentLogin: false, aadhaarNumber: false });
+    expect(done).toMatchObject({ address: true, category: true, previousSchool: true, rollNumber: false, bothParents: false, aadhaarNumber: false });
     // LKG has no previous school to ask about.
     expect((await profile(s.token, s.bina)).body.data.details.map((d: { key: string }) => d.key)).not.toContain("previousSchool");
   });

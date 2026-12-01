@@ -11,7 +11,7 @@ screen to add one (the handoff of the same day, open point 1).
 The user (Hinglish, 2026-11-26): *"teacher aur staff ko static username aur password nahi dena; add ho to uska email mange, invitation link uske
 mail par jaye, jab tak pending status rahe; teacher link click karke password set karega, phir pending se complete; mail aur password se login, forget
 bhi kar sake jaisa admin mein hota hai; add karte waqt ek checkbox ho ki login ki permission deni hai, tick ho to mail mange; bulk upload waale
-teachers ko baad mein login ki permission de saken"*. The same holds for **Staff** (`docs/staff.md`). Parents are unchanged (username and password).
+teachers ko baad mein login ki permission de saken"*. The same holds for **Staff** (`docs/staff.md`). Parents have no website login since 2026-12-01 (`docs/students.md` > Guardians).
 
 * **Add teacher** has three steps (Personal info, Job details, Teaching; the Login step is gone). Personal info has a **Give login access** box
   (**ticked to start with** since 2026-11-29). Ticked, the **email is needed** (shown even when the school does not ask the email) and is sent with `giveLogin: true`.

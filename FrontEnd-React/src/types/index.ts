@@ -7,7 +7,6 @@ export * from "./students";
 export * from "./staff";
 export * from "./timetable";
 export * from "./documents";
-export * from "./parent";
 export * from "./classroom";
 export * from "./exams";
 export * from "./attendance";

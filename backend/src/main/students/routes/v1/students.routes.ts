@@ -6,21 +6,15 @@ import { importFile } from "../../../../middleware/uploadSheet";
 import { validate } from "../../../../middleware/validate";
 import { yearView } from "../../../../middleware/yearView";
 import { STUDENT_APPROVERS, STUDENT_READERS, STUDENT_WRITERS } from "../../constants";
-import { changeUsernameSchema, loginAccountSchema, resetPasswordSchema } from "../../../staff/schemas/staff.schemas";
 import {
   admitStudent,
   approvePromotion,
-  changeGuardianUsername,
-  createGuardianLogin,
-  makeParentLogins,
   getDocumentList,
   saveDocumentList,
   getStudentProfile,
   saveStudentFile,
   getStudentFile,
   removeStudentFile,
-  parentLoginSheet,
-  resetGuardianPassword,
   cancelPromotion,
   capacity,
   classOverview,
@@ -66,10 +60,8 @@ import {
   listInactiveQuerySchema,
   lookupGuardianSchema,
   moveStudentSchema,
-  parentLoginSheetSchema,
   documentKeyParamSchema,
   documentListSchema,
-  parentLoginsSchema,
   promotionQuerySchema,
   reactivateStudentsSchema,
   rejectPromotionSchema,
@@ -88,7 +80,7 @@ const router = Router();
 router.use(requireAuth, yearView);
 
 // Who may do what follows the school's Permissions (docs/permissions.md): the school admin and the principal everything, anyone else by the
-// kind of person they are. `writers` is what only the people who run the school do (the school's settings, the promotion, a parent's login).
+// kind of person they are. `writers` is what only the people who run the school do (the school's settings, the promotion).
 const readers = requirePermission("students.view");
 const adders = requirePermission("students.add");
 const editors = requirePermission("students.edit");
@@ -133,13 +125,6 @@ router.post("/import/match", adders, validate(matchImportSchema), matchImportRow
 // A POST, so a mobile number never appears in an address (or in a log of addresses).
 router.post("/guardians/lookup", requirePermission("students.add", "students.edit"), validate(lookupGuardianSchema), lookupGuardian);
 router.patch("/guardians/:id", editors, validate(idParamSchema, "params"), guardianExists, validateForSchool(updateGuardianSchemaFor), updateGuardian);
-// Logins for many parents at once, and the Excel sheet of the ones just made (the only time their passwords are known).
-router.post("/guardians/logins", adders, validate(parentLoginsSchema), makeParentLogins);
-router.post("/guardians/logins/sheet", adders, validate(parentLoginSheetSchema), parentLoginSheet);
-// A parent's login (one for all their children): make it, another username, a new password. The password is never sent back later.
-router.post("/guardians/:id/login", adders, validate(idParamSchema, "params"), guardianExists, validate(loginAccountSchema), createGuardianLogin);
-router.patch("/guardians/:id/login", editors, validate(idParamSchema, "params"), guardianExists, validate(changeUsernameSchema), changeGuardianUsername);
-router.post("/guardians/:id/reset-password", editors, validate(idParamSchema, "params"), guardianExists, validate(resetPasswordSchema), resetGuardianPassword);
 
 // An admission and a change are held to what this school needs (its settings); the previous school by the class (Class 1 to 12 only).
 router.post("/", adders, validateForSchool(admitSchemaFor, "body"), admitStudent);

@@ -11,7 +11,6 @@ import type { ListInactiveQuery } from "../schemas/students.schemas";
 import { actorRecord, type Actor, type ActorRecord } from "./actor";
 import { day, escapeRegex, fullName, placesOf, STUDENT_NOT_FOUND, type StudentDetailDto } from "./shared";
 import { StudentService } from "./student.service";
-import { ParentLoginService } from "./parentLogin.service";
 import { resolvePlacement, seatsFull, seatsTakenIn } from "./placement";
 
 /** Who is doing it, as the session knows them (the name is read here, from their account). */
@@ -143,8 +142,6 @@ export class StudentStatusService {
       if (!left) continue;
       await StudentStatusService.log(school, "deactivated", by, [reason, `Left with ${rupees(left.amount)} of fees due: ${left.reason}`].filter(Boolean).join(". "), [s], places);
     }
-    // A parent whose last child here has left cannot sign in any more (2026-11-04, the user).
-    await ParentLoginService.followChildren(school, moved);
     return { deactivated: moved.length, skipped: wanted.length - moved.length };
   }
 
@@ -272,8 +269,6 @@ export class StudentStatusService {
     await StudentStatusService.log(school, "reactivated", by, null, back, places);
     // A final fee set when they left gives way to the class's fees again.
     await FeeLeavingService.comeBack(school, back.map((s) => s._id));
-    // A parent whose child is back can sign in again.
-    await ParentLoginService.followChildren(school, back);
     return { reactivated: back.length, skipped: wanted.length - back.length - needsPlacement, rollNumbersLost, ...(needsPlacement > 0 ? { needsPlacement } : {}) };
   }
 }

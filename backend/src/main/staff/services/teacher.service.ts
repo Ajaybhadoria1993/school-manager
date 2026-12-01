@@ -327,7 +327,7 @@ export class TeacherService {
     await TeacherService.assertFree(tenantId, input.mobile ?? null, input.employeeCode ?? null, null, input.email ?? null);
     // Everything that can be checked is checked before anything is made: a refusal leaves nothing behind.
     if (input.giveLogin) {
-      await TeacherLogin.assertFree(null, input.email ?? null);
+      await TeacherLogin.assertFree(input.email ?? null);
       await TeacherMediumService.assertNoLoginElsewhere(tenantId, input.mobile);
     }
 
@@ -390,7 +390,7 @@ export class TeacherService {
     await TeacherLogin.assertKeepsEmail(current.userId, input.email);
     await TeacherLogin.assertEmailCanChange(current.userId, input.email, current.email);
     await TeacherService.assertFree(tenantId, input.mobile ?? null, input.employeeCode ?? null, id, input.email ?? null);
-    if (current.userId && input.email) await TeacherLogin.assertFree(null, input.email, current.userId);
+    if (current.userId && input.email) await TeacherLogin.assertFree(input.email, current.userId);
 
     const changes = detailsOf(input);
     if (input.isActive !== undefined) changes.isActive = input.isActive;
@@ -448,7 +448,7 @@ export class TeacherService {
     await TeacherLogin.assertEmailCanChange(teacher.userId, input.email, teacher.email);
     const changed = email !== (teacher.email ?? null);
     if (changed) await TeacherService.assertFree(tenantId, null, null, id, email);
-    if (changed || !teacher.userId) await TeacherLogin.assertFree(null, email, teacher.userId ?? null);
+    if (changed || !teacher.userId) await TeacherLogin.assertFree(email, teacher.userId ?? null);
     if (!teacher.userId) await TeacherMediumService.assertNoLoginElsewhere(tenantId, teacher.mobile);
 
     let userId = teacher.userId ?? null;

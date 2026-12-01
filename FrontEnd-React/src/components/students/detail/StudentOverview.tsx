@@ -23,7 +23,6 @@ import type { CustomFieldDef } from "../../../constants/studentFields";
 import { TONES, type Tone } from "../../../constants/tones";
 import { formatDay } from "../../../utils/academicYear";
 import { cn } from "../../../utils/helpers";
-import { GuardianLogin } from "./GuardianLogin";
 import { MovesList } from "./MovesList";
 import { customFieldIsFor } from "../../../utils/fieldRules";
 import { ageText, avatarTone, formatAadhaar, formatMobile, placeLabel } from "../../../utils/students";
@@ -32,10 +31,10 @@ import { Card } from "../../ui/Card";
 import { InfoTip } from "../../ui/Hint";
 import { StudentAvatar } from "../StudentAvatar";
 
-function Block({ icon: Icon, tone, title, tip, index, className, anchor, children }: { icon: LucideIcon; tone: Tone; title: string; tip?: ReactNode; index: number; className?: string; anchor?: string; children: ReactNode }) {
+function Block({ icon: Icon, tone, title, tip, index, className, children }: { icon: LucideIcon; tone: Tone; title: string; tip?: ReactNode; index: number; className?: string; children: ReactNode }) {
   const t = TONES[tone];
   return (
-    <Card id={anchor} className={cn("stagger-item relative overflow-hidden p-5", className)} style={{ "--i": index } as React.CSSProperties}>
+    <Card className={cn("stagger-item relative overflow-hidden p-5", className)} style={{ "--i": index } as React.CSSProperties}>
       <div aria-hidden className={cn("pointer-events-none absolute -right-12 -top-12 size-40 rounded-full bg-gradient-to-br to-transparent blur-2xl", t.glow)} />
       <h2 className="text-section-heading relative flex items-center gap-2.5">
         <span aria-hidden className={cn("flex size-9 items-center justify-center rounded-xl", t.gradient)}>
@@ -122,10 +121,9 @@ export function StudentOverview({ student, custom = [] }: { student: StudentDeta
         icon={UsersRound}
         tone="warning"
         title="Parents and guardians"
-        anchor="student-parents"
         index={2}
         className="@2xl:col-span-2"
-        tip="One parent is one record for all their children, and one login shows them all of their children."
+        tip="One parent is one record for all their children."
       >
         <ul className="grid gap-3 @2xl:grid-cols-2">
           {student.guardians.map((g) => (
@@ -180,7 +178,6 @@ export function StudentOverview({ student, custom = [] }: { student: StudentDeta
                   </div>
                 )}
               </dl>
-              <GuardianLogin guardian={g} />
             </li>
           ))}
         </ul>

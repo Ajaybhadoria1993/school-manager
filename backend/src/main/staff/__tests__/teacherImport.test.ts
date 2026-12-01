@@ -4,11 +4,9 @@ import ExcelJS from "exceljs";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { addColleague, createSchool } from "../../../test/schools";
-import { generatePassword, PASSWORD_POLICY_REGEX } from "../../../utils/authUtils";
 import { Subject } from "../../subjects/models/Subject";
 import { User } from "../../users/models/User";
 import { Teacher } from "../models/Teacher";
-import { usernameBase } from "../services/usernames.service";
 
 const api = "/api/v1/staff/teachers";
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
@@ -35,30 +33,6 @@ const meena = { name: "Meena Singh", mobile: "9876543210", gender: "Female" };
 
 beforeEach(async () => {
   await seedSuperAdmin();
-});
-
-describe("what the import makes up for a teacher", () => {
-  it("makes a password that follows the platform's rule, different each time, easy to read out", () => {
-    const seen = new Set<string>();
-    for (let i = 0; i < 300; i += 1) {
-      const password = generatePassword();
-      expect(password).toMatch(PASSWORD_POLICY_REGEX);
-      expect(password).toHaveLength(10);
-      expect(password).not.toMatch(/[0O1lI]/);
-      seen.add(password);
-    }
-    expect(seen.size).toBeGreaterThan(290);
-  });
-
-  it("makes the username from the name like Add teacher does: first.last, no titles, nothing for a name with no a-z letters", () => {
-    expect(usernameBase("Meena Singh")).toBe("meena.singh");
-    expect(usernameBase("Dr. Meena  Kumari Singh")).toBe("meena.singh");
-    expect(usernameBase("Asha")).toBe("asha");
-    expect(usernameBase("Al")).toBe("al.teacher");
-    expect(usernameBase("Zoë Müller")).toBe("zoe.muller");
-    expect(usernameBase("मीना सिंह")).toBe("");
-    expect(usernameBase("1234 Raj")).toBe("raj");
-  });
 });
 
 describe("the sample template", () => {

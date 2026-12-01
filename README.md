@@ -123,8 +123,8 @@ Multi-tenant School ERP, built step by step from the specs in [`docs/`](docs/) (
   choose. Everything is the school's own: no other school sees it.
 - Three records, never one: the student (year-free), the guardian (year-free, one per mobile number in a school, linked to every child of
   theirs) and the enrolment (one per student per academic year). One admission is one request, made safe without database transactions.
-  A school with no current academic year is sent to the dashboard to set it up first. Parent login (by mobile number and OTP) is planned on
-  top of the guardian records; nothing makes logins yet.
+  A school with no current academic year is sent to the dashboard to set it up first. Parents have no website login: their own mobile app
+  signs in by mobile number and WhatsApp code (docs/parent-app-login.md).
 - Design, API, rules and tests: [docs/students.md](docs/students.md); the screens: [`FrontEnd-React/README.md`](FrontEnd-React/README.md#manage-school-students).
 
 ## Manage school: Timetable (subjects, teachers, timings, each class's week)
@@ -165,7 +165,7 @@ Multi-tenant School ERP, built step by step from the specs in [`docs/`](docs/) (
    `backend/src/main/students/constants.ts`).
 6. Teacher allocation (class teacher and subject teachers per section, per academic year); teachers then read their own sections' students.
 7. Attendance (per enrolment), then fees.
-8. Parent login by mobile number + OTP, on top of the guardian records (one parent, every child).
+8. The parent mobile app (React Native). Its sign-in and APIs are built (docs/parent-app-login.md); the app itself is next.
 
 ## Tech stack
 

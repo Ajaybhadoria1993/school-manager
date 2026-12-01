@@ -74,48 +74,12 @@ export interface StudentGuardian {
   relation: Relation;
   isPrimary: boolean;
   mobile: string | null;
-  /** Proved by an OTP (the parent login, not built yet). */
+  /** Proved by an OTP (the parent app's sign-in, not built yet). */
   mobileVerified: boolean;
   alternateMobile: string | null;
   email: string | null;
   occupation: string | null;
-  /** The parent's login (its username; the password is never sent), or null: one login for all their children. */
-  login?: ParentLogin | null;
 }
-
-export interface ParentLogin {
-  username: string;
-  isActive: boolean;
-}
-
-/** The answer to making, renaming or giving a new password to a parent's login. */
-export interface GuardianLoginAnswer {
-  guardianId: string;
-  login: ParentLogin;
-}
-
-/** A parent login just made for many students at once: the only time its password is known. */
-export interface MadeParentLogin {
-  guardianId: string;
-  parent: string;
-  mobile: string | null;
-  username: string;
-  password: string;
-  /** The parent's children, "Asha Verma (Class 5 - A)". */
-  students: string;
-}
-
-export interface ParentLoginsResult {
-  logins: MadeParentLogin[];
-  /** Parents of the students asked about who have a login already. */
-  alreadyHad: number;
-  /** Parents who still have none (when everyone was asked for: ask again). */
-  remaining: number;
-  failed: { parent: string; reason: string }[];
-}
-
-/** Whose parents are given a login: the students chosen, or every parent who has none. */
-export type ParentLoginsTarget = { studentIds: string[] } | { all: true };
 
 /** Another child of one of the student's guardians. */
 export interface Sibling {
@@ -167,8 +131,6 @@ export interface GuardianMatch {
   alternateMobile: string | null;
   email: string | null;
   occupation: string | null;
-  /** The parent's login: a brother's or sister's admission joins it by itself. */
-  login?: ParentLogin | null;
   children: (Sibling & { relation: Relation })[];
 }
 

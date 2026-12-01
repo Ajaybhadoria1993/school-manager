@@ -44,7 +44,7 @@ export class LoginResetService {
    * teacher record a staff record is linked to (a principal who teaches). Everything is checked before anything is changed.
    */
   private static async startAgain(tenantId: string, userId: Types.ObjectId, email: string): Promise<LoginInviteDelivery> {
-    await TeacherLogin.assertFree(null, email, userId);
+    await TeacherLogin.assertFree(email, userId);
     const records: { tenantId: string; staffIds: Types.ObjectId[]; teacherIds: string[] }[] = [];
     for (const side of await recordsOfSchool(tenantId)) {
       const school = side.toString();

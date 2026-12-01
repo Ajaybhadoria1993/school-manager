@@ -3,6 +3,7 @@ import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { account, admit, auth, day, feeSchool, pay, put } from "../../../test/fees";
+import { parentOf } from "../../../test/parents";
 import { clock, instantAt } from "../../../utils/clock";
 import { Notification } from "../../notifications/models/Notification";
 import { FeeReminder } from "../models/FeeReminder";
@@ -12,8 +13,6 @@ import { FeeReminderJob } from "../services/feeReminders.job";
  * The fee reminder as it is sent (docs/fees.md): to the parent's bell, so many days before a due date and then every so many days while
  * something is unpaid. A due date only reminds; nothing extra is charged.
  */
-const LOGIN = "Sch00l@Login1";
-
 beforeEach(async () => {
   await seedSuperAdmin();
 });
@@ -21,12 +20,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** Asha with a parent who can sign in; the reminder 5 days before, then every 7 days. */
+/** Asha with a parent who has an account; the reminder 5 days before, then every 7 days. */
 async function withParent() {
   const s = await feeSchool();
   const asha = await admit(s.token, s.c1, "Asha");
-  const login = await request(app).post(`/api/v1/students/guardians/${asha.guardians[0].id}/login`).set(auth(s.token)).send({ username: "sun.parent", password: LOGIN });
-  expect(login.status, JSON.stringify(login.body)).toBeLessThan(300);
+  await parentOf(asha.guardians[0].id);
   // The account exists from today, as when the school first opens the fees.
   await account(s.token, asha.id);
   return { ...s, asha };

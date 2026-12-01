@@ -64,9 +64,6 @@ import { AddStreamsDialog } from "../../components/students/AddStreamsDialog";
 import { NeededPanel, type NeededDetail } from "../../components/students/import/NeededPanel";
 import { CustomFieldDialog } from "../../components/students/export/CustomFieldDialog";
 import { DoneCard, FileBar, ProgressCard, SeatWarning, StoppedNote } from "../../components/students/import/ImportPanels";
-import { ParentLoginsPanel } from "../../components/students/logins/ParentLogins";
-import { Card } from "../../components/ui/Card";
-import { useParentLogins } from "../../hooks/useParentLogins";
 import { ImportRowsTable, type ViewRow } from "../../components/students/import/ImportRowsTable";
 import { ImportStepper } from "../../components/students/import/ImportStepper";
 import { PreviewGrid, type GridRow } from "../../components/students/import/PreviewGrid";
@@ -729,10 +726,6 @@ export default function StudentImportPage() {
     return own ? { label: own.label, message, fields: [own.key] } : problemOf(path, message, p.guardianSources, wholeName);
   }
 
-  /** Parent logins for the students admitted (ticked in the question before the upload). */
-  const [giveLogins, setGiveLogins] = useState(true);
-  const parentLogins = useParentLogins();
-
   /** Admits the ready rows, 100 a request. Admitted rows leave the table; the ones the server refused stay with its reason. */
   async function upload() {
     if (!sheet) return;
@@ -791,8 +784,6 @@ export default function StudentImportPage() {
     setAdmitted((list) => [...list, ...made]);
     setMoved((m) => new Map([...m].filter(([row]) => !gone.has(row))));
     if (made.length > 0) dispatch(refreshAfterImport());
-    const admittedIds = made.flatMap((m) => (m.studentId ? [m.studentId] : []));
-    if (giveLogins && admittedIds.length > 0) void parentLogins.make({ studentIds: admittedIds });
     // The seats of a section (and of its class) changed: the class pages and the structure are read again.
     if (raised.length > 0) dispatch(refreshClass());
     if (failure) {
@@ -1111,11 +1102,6 @@ export default function StudentImportPage() {
             <ImportRowsTable rows={doneRows} goodLabel="Admitted" badLabel="Not admitted" />
           </>
         )}
-        {(parentLogins.run.busy || parentLogins.run.done) && (
-          <Card className="fade-in p-5">
-            <ParentLoginsPanel run={parentLogins.run} />
-          </Card>
-        )}
       </div>
 
       {streamAsks && structure && <AddStreamsDialog asks={streamAsks} structure={structure} onClose={() => setStreamAsks(null)} onDone={applyStreams} />}
@@ -1136,10 +1122,6 @@ export default function StudentImportPage() {
               Seats will be raised: {over.map((o) => `${o.label} ${o.seats} to ${o.raisedTo}`).join(", ")}.
             </p>
           )}
-          <label className="flex cursor-pointer items-center gap-2.5 pt-1 font-semibold text-foreground">
-            <input type="checkbox" className="size-4 accent-primary" checked={giveLogins} onChange={(e) => setGiveLogins(e.target.checked)} />
-            Make parent logins (an Excel sheet of usernames and passwords)
-          </label>
           {skipped.length > 0 && (
             <p>
               The {skipped.length} row{skipped.length === 1 ? " already in your school is" : "s already in your school are"} not uploaded again.

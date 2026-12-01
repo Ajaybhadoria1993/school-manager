@@ -6,7 +6,7 @@ import { sendCreated, sendFile, sendOk } from "../../../utils/response";
 import { readSheet } from "../../students/services/sheetReader";
 import { MAX_TEACHER_EXPORT_PREVIEW_ROWS, MAX_TEACHER_IMPORT_ROWS, STAFF_WRITERS } from "../constants";
 import { LoginResetService } from "../services/loginReset.service";
-import type { CreateStaffMemberInput, CreateTeacherInput, GiveLoginInput, ImportTeachersInput, ListStaffMembersQuery, UpdateStaffMemberInput, UpdateTeacherSettingsInput, ListTeachersQuery, ResetLoginInput, SetClassTeacherInput, UpdateTeacherInput, UsernameCheckQuery } from "../schemas/staff.schemas";
+import type { CreateStaffMemberInput, CreateTeacherInput, GiveLoginInput, ImportTeachersInput, ListStaffMembersQuery, UpdateStaffMemberInput, UpdateTeacherSettingsInput, ListTeachersQuery, ResetLoginInput, SetClassTeacherInput, UpdateTeacherInput } from "../schemas/staff.schemas";
 import { ClassTeacherService } from "../services/classTeacher.service";
 import { StaffMemberService } from "../services/staffMember.service";
 import { TeacherExportService } from "../services/teacherExport.service";
@@ -14,7 +14,6 @@ import { TeacherImportService } from "../services/teacherImport.service";
 import { TeacherService } from "../services/teacher.service";
 import { TeacherSettingsService } from "../services/teacherSettings.service";
 import { TeacherSheetService } from "../services/teacherSheet.service";
-import { checkUsername } from "../services/usernames.service";
 
 /** The caller's own school, taken from the signed-in user, never from the request. */
 function tenantOf(req: Request): string {
@@ -66,9 +65,6 @@ export const setClassTeacher = asyncHandler(async (req: Request, res: Response) 
   return sendOk(res, await ClassTeacherService.set(tenantOf(req), body<SetClassTeacherInput>(req), req.user!.userId), "Class teacher saved");
 });
 
-export const checkUsernameFree = asyncHandler(async (req: Request, res: Response) => {
-  return sendOk(res, await checkUsername((req.validatedQuery as UsernameCheckQuery).username));
-});
 
 export const listTeacherMediums = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(res, await TeacherMediumService.list(tenantOf(req), idOf(req)));

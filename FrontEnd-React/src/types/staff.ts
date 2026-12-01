@@ -94,12 +94,6 @@ export interface TeacherSummary {
   left: number;
 }
 
-/** `GET /staff/usernames/check`: free or taken on the whole platform; a taken one comes with free ones like it. */
-export interface UsernameCheck {
-  available: boolean;
-  suggestions: string[];
-}
-
 export interface TeacherInput {
   name?: string;
   mobile?: string | null;

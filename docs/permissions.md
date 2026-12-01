@@ -42,7 +42,7 @@ a Parent, a Librarian... When that person signs in, the menu shows what the scho
 | Documents | `documents.view` (ID cards, report cards, admit cards and the certificate register, to print), `documents.manage` (a report card's remark, issuing and cancelling certificates, the grading; docs/documents.md) | staff |
 | Letters | `letters.view` (see and download teachers' and staff joining and experience letters), `letters.manage` (make and cancel them, the templates; docs/letters.md). On no kind's list until ticked | staff |
 | Fees | `fees.view` (each class's fee structure), `fees.collect` (students' fees, payments, receipts, upload of paid fees), `fees.manage` (change fees, a student's own fees and discount, cancel receipts, final fees; docs/fees.md) | staff |
-| Students | `students.view`, `.add` (Add student + Bulk upload + a parent's first login), `.edit` (also a parent's new password/username), `.status` (inactive/active, transfer out), `.export`, `.settings` (what Add student asks, the Excel layout: Manage fields + the Export page) | staff |
+| Students | `students.view`, `.add` (Add student + Bulk upload), `.edit` (details, parents), `.status` (inactive/active, transfer out), `.export`, `.settings` (what Add student asks, the Excel layout: Manage fields + the Export page) | staff |
 | Teachers | `teachers.view`, `.add` (Add teacher + Bulk upload; makes subjects), `.edit` (details, classes, class teacher, login, make inactive), `.export`, `.settings` (the extra fields) | staff |
 | Staff | `staff.view`, `.add`, `.edit` (details, login, make inactive, remove) | staff |
 | The school's set-up | `classes.view` (Classes pages), `classes.manage` (Classes & Sections: classes, sections, departments), `years.manage` (the next academic year), `promotion.manage` (prepare and send the promotion list) | staff |
@@ -111,8 +111,7 @@ their own Settings. A teacher also always sees their own classes on their home a
   (`/school/students`); Attendance opens Student / Teacher by `attendance.view` / `attendance.teachers`; Calendar and Leave requests by their keys.
 - Pages: `PermissionRoute` (keys) guards the student list and a student's page (`students.view`), Add student and Bulk upload
   (`students.add`, inside `RunningYearRoute`), the inactive list (`students.status`), attendance pages. On the pages, each button follows its
-  key: Students (Export: the school admin and the principal open the layout page, anyone else with `students.export` downloads the file at once; Bulk upload, Add student, the inactive tab, the ticks), a student's page (Add a sibling, Transfer, Make inactive, Edit,
-  the parent's login), Attendance > Student gets **Take attendance** (to `/class-work/:classId?section=...&tab=attendance`) for
+  key: Students (Export: the school admin and the principal open the layout page, anyone else with `students.export` downloads the file at once; Bulk upload, Add student, the inactive tab, the ticks), a student's page (Add a sibling, Transfer, Make inactive, Edit), Attendance > Student gets **Take attendance** (to `/class-work/:classId?section=...&tab=attendance`) for
   `attendance.mark` (teachers only), a class's work page (tabs by key; the marks are fixed for everyone but the class teacher, whatever is ticked), Leave requests (Approve/Decline by
   `leaves.decide`), Calendar (`calendar.manage`), the dashboard (`dashboard.view`, else the person's own home), the parent's child page (each
   part by its `child.*` key, and a part not allowed is not asked for).

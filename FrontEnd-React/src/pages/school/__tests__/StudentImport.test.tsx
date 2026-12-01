@@ -232,7 +232,7 @@ describe("Bulk upload: Preview & fix is just the table", () => {
     expect((sent?.body as { rows: { student: { classId: string; sectionId: string } }[] }).rows[0].student).toMatchObject({ classId: "c6", sectionId: "c6-A" });
   });
 
-  it("makes parent logins for the students just admitted (ticked unless unticked) and offers their Excel sheet", async () => {
+  it("admits the students and asks nothing about a login for their parents", async () => {
     const calls = fakeApi({
       "POST /students/import/read": () => ({
         fileName: "one.csv",
@@ -242,21 +242,16 @@ describe("Bulk upload: Preview & fix is just the table", () => {
         rows: [{ row: 2, cells: ["Sara Khan", "6", "F", "03-03-2015", "Imran Khan", "9866677788", ...HOME] }],
       }),
       "POST /students/import": () => ({ dryRun: false, ok: 1, failed: 0, results: [{ row: 2, ok: true, errors: [], warnings: [], student: { id: "s1", name: "Sara", admissionNumber: "ADM-2026-0001" } }] }),
-      "POST /students/guardians/logins": () => ({
-        logins: [{ guardianId: "g1", parent: "Imran Khan", mobile: "9866677788", username: "imran.khan_12", password: "Secret@123x", students: "Sara (Class 6 - A)" }],
-        alreadyHad: 0,
-        remaining: 0,
-        failed: [],
-      }),
     });
     const user = openPage();
     await openFile(user);
     await user.click(uploadButton());
-    expect(await screen.findByRole("checkbox", { name: /Make parent logins/ })).toBeChecked();
-    await user.click(screen.getByRole("button", { name: "Upload and admit" }));
-    expect(await screen.findByText("1 parent login made")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Download Excel" })).toBeInTheDocument();
-    expect(calls.find((c) => c.path === "/students/guardians/logins")?.body).toEqual({ studentIds: ["s1"] });
+    const confirm = await screen.findByRole("button", { name: "Upload and admit" });
+    expect(screen.queryByRole("checkbox", { name: /parent login/i })).not.toBeInTheDocument();
+    await user.click(confirm);
+    await screen.findByRole("heading", { name: "1 student admitted to 2026-2027" });
+    expect(screen.queryByText(/parent login/i)).not.toBeInTheDocument();
+    expect(calls.filter((c) => c.method === "POST" && c.path.startsWith("/students/guardians"))).toHaveLength(0);
   });
 
   it('"Need a fix" keeps its rows while they are fixed; opened again, it shows what is left', async () => {

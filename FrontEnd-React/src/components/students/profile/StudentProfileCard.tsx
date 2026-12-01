@@ -155,8 +155,6 @@ export function StudentProfileCard({ student, readOnlyYear, onEdit }: { student:
     await run("photo", () => savePhoto({ studentId: student.id, body: photoForm(small, chosen.name) }).unwrap(), "The photo could not be saved. Please try again.");
   }
 
-  const toParents = () => document.getElementById("student-parents")?.scrollIntoView?.({ behavior: "smooth", block: "center" });
-
   return (
     <Card className="p-5" role="region" aria-label="Profile">
       <h2 className="text-section-heading">Profile</h2>
@@ -234,7 +232,7 @@ export function StudentProfileCard({ student, readOnlyYear, onEdit }: { student:
         {profile.details.map((d) => (
           <Item key={d.key} label={d.label} done={d.done}>
             {!d.done && mayChange && (
-              <Button type="button" variant="ghost" size="sm" aria-label={`Add ${d.label}`} onClick={d.key === "parentLogin" ? toParents : onEdit}>
+              <Button type="button" variant="ghost" size="sm" aria-label={`Add ${d.label}`} onClick={onEdit}>
                 <Pencil className="size-3.5" aria-hidden />
                 Add
               </Button>

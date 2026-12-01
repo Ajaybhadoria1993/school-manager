@@ -163,7 +163,7 @@ export class StaffMemberService {
     const giveLogin = input.giveLogin === true;
     if (email && (await StaffMember.exists({ tenantId, email }))) throw EMAIL_IN_USE();
     if (input.employeeCode && (await StaffMember.exists({ tenantId, employeeCode: input.employeeCode }))) throw CODE_IN_USE();
-    if (giveLogin) await TeacherLogin.assertFree(null, email);
+    if (giveLogin) await TeacherLogin.assertFree(email);
     const alsoTeacher = input.alsoTeacher === true;
     const subjectIds = alsoTeacher ? (input.subjectIds ?? []) : [];
     if (alsoTeacher) await StaffTeacher.assertCan(tenantId, { mobile: input.mobile ?? null, employeeCode: input.employeeCode ?? null, subjectIds }, null);
@@ -213,7 +213,7 @@ export class StaffMemberService {
     await TeacherLogin.assertEmailCanChange(member.userId, input.email, member.email);
     const changed = email !== (member.email ?? null);
     if (changed && (await StaffMember.exists({ tenantId, email, _id: { $ne: member._id } }))) throw EMAIL_IN_USE();
-    if (changed || !member.userId) await TeacherLogin.assertFree(null, email, member.userId ?? null);
+    if (changed || !member.userId) await TeacherLogin.assertFree(email, member.userId ?? null);
     // A person who also teaches and has no Teacher record yet (added before 2026-11-26 without a login) becomes one now: checked first.
     if (!member.userId && member.alsoTeacher && !member.teacherId) {
       await StaffTeacher.assertCan(tenantId, { mobile: member.mobile ?? null, employeeCode: member.employeeCode ?? null, subjectIds: member.subjectIds.map(String) }, null);
@@ -269,7 +269,7 @@ export class StaffMemberService {
     await TeacherLogin.assertKeepsEmail(current.userId, input.email);
     await TeacherLogin.assertEmailCanChange(current.userId, input.email, current.email);
     if (input.email && input.email !== current.email && (await StaffMember.exists({ tenantId, email: input.email, _id: { $ne: current._id } }))) throw EMAIL_IN_USE();
-    if (current.userId && input.email) await TeacherLogin.assertFree(null, input.email, current.userId);
+    if (current.userId && input.email) await TeacherLogin.assertFree(input.email, current.userId);
     if (input.employeeCode && input.employeeCode !== current.employeeCode && (await StaffMember.exists({ tenantId, employeeCode: input.employeeCode, _id: { $ne: current._id } }))) throw CODE_IN_USE();
 
     // The role (Other needs its name), and who also teaches. Whoever teaches now is a teacher for good here: they are made inactive as one.

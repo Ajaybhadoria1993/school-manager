@@ -1,18 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { isPasswordValid } from "../validators";
 import {
   TEACHER_STEPS,
   emptyTeacherForm,
   formFromTeacher,
   formKeyOfPath,
-  defaultUsername,
-  generatePassword,
   joiningShortcuts,
   onlyDigits,
   problemKeysOf,
-  suggestUsername,
-  usernameFor,
-  isUsername,
   teacherProblems,
   toTeacherInput,
   type TeacherFormValues,
@@ -166,55 +160,6 @@ describe("a teacher opened for changing", () => {
   });
 });
 
-describe("the username suggested from the name", () => {
-  it("is first.last in lower case", () => {
-    expect(suggestUsername("Meena Singh")).toBe("meena.singh");
-    expect(suggestUsername("  Dr. Asha   Rao ")).toBe("asha.rao");
-    expect(suggestUsername("Ravi Kumar Sharma")).toBe("ravi.sharma");
-  });
-
-  it("copes with one name, accents and symbols, and a name too short to be a username", () => {
-    expect(suggestUsername("Meena")).toBe("meena");
-    expect(suggestUsername("Zoë O'Neil")).toBe("zoe.oneil");
-    expect(suggestUsername("Al")).toBe("al.teacher");
-    expect(suggestUsername("")).toBe("");
-    expect(suggestUsername("राम शर्मा")).toBe("");
-  });
-
-  it("always passes the username rules when it is not empty, and fits in 30 characters", () => {
-    for (const name of ["Meena Singh", "Al", "Zoë O'Neil", "A".repeat(80) + " " + "B".repeat(80)]) {
-      const username = suggestUsername(name);
-      expect(isUsername(username), name).toBe(true);
-      expect(username.length).toBeLessThanOrEqual(30);
-    }
-  });
-});
-
-describe("the username put in a parent's login box", () => {
-  it("is the name with a number after it, so it is rarely someone else's on the platform", () => {
-    expect(defaultUsername("Meena Singh", () => 31)).toBe("meena.singh_41");
-    expect(defaultUsername("Meena Singh", () => 0)).toBe("meena.singh_10");
-    expect(defaultUsername("Meena Singh", () => 89)).toBe("meena.singh_99");
-    for (let i = 0; i < 50; i++) expect(defaultUsername("Meena Singh")).toMatch(/^meena\.singh_[1-9]\d$/);
-  });
-
-  it("fits in 30 characters and passes the rules; a name with no letters a-z gives nothing", () => {
-    const long = defaultUsername("A".repeat(80) + " " + "B".repeat(80), () => 5);
-    expect(long.length).toBeLessThanOrEqual(30);
-    expect(long).toMatch(/_15$/);
-    expect(isUsername(long)).toBe(true);
-    expect(defaultUsername("राम शर्मा")).toBe("");
-    expect(defaultUsername("")).toBe("");
-  });
-
-  it("stays the same when the step is opened again for the same name, and follows a new name", () => {
-    expect(usernameFor("meena.singh_41", "Meena Singh", () => 0)).toBe("meena.singh_41");
-    expect(usernameFor("meena.singh_41", "Meena Rathore", () => 0)).toBe("meena.rathore_10");
-    expect(usernameFor("", "Meena Singh", () => 0)).toBe("meena.singh_10");
-    expect(usernameFor("meena.singh_41", "", () => 0)).toBe("");
-  });
-});
-
 describe("the joining date in one click", () => {
   it("offers today, tomorrow, next Monday and the 1st of next month", () => {
     // 3 November 2026 is a Tuesday.
@@ -249,19 +194,3 @@ describe("a box that takes only digits", () => {
   });
 });
 
-describe("the password the school can have made", () => {
-  it("passes the password rules every time, is 10 characters, and is different each time", () => {
-    const seen = new Set<string>();
-    for (let i = 0; i < 200; i++) {
-      const password = generatePassword();
-      expect(password).toHaveLength(10);
-      expect(isPasswordValid(password), password).toBe(true);
-      seen.add(password);
-    }
-    expect(seen.size).toBeGreaterThan(190);
-  });
-
-  it("leaves out the characters that are mistaken for each other when read out or written down", () => {
-    for (let i = 0; i < 200; i++) expect(generatePassword()).not.toMatch(/[0OIl1o]/);
-  });
-});

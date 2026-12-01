@@ -4,6 +4,7 @@ import { ApiError } from "../utils/ApiError";
 import { verifyAccessToken } from "../utils/authUtils";
 import { asyncHandler } from "../utils/asyncHandler";
 import { User, type UserRole } from "../main/users/models/User";
+import { parentIsOpen } from "../main/parents/services/parentIsOpen";
 import { Teacher } from "../main/staff/models/Teacher";
 import { Tenant } from "../main/tenants/models/Tenant";
 
@@ -70,6 +71,11 @@ export async function userFromToken(token: string | null | undefined, requireApp
         approvalStatus: tenant.approvalStatus,
       });
     }
+  }
+
+  // A parent's session lasts only while a child of theirs studies at that school (2026-12-01).
+  if (user.role === "parent" && !(await parentIsOpen(user.tenantId, user._id))) {
+    throw ApiError.forbidden("No child of yours is studying at this school now.", "NO_ACTIVE_CHILD");
   }
 
   return {

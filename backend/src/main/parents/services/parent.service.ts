@@ -27,7 +27,7 @@ export interface ChildSummaryDto {
   place: ChildPlaceDto | null;
 }
 
-/** One child as their parent sees them: the child's own record, not the school's bookkeeping (moves, own fields, logins, who did what). */
+/** One child as their parent sees them: the child's own record, not the school's bookkeeping (moves, own fields, who did what). */
 export interface ChildDetailDto extends ChildSummaryDto {
   firstName: string;
   lastName: string;
@@ -59,7 +59,7 @@ const placeOf = (p: { className: string; sectionName: string | null; rollNumber:
 
 /**
  * What a signed-in parent sees (2026-11-04): their children at the school, each one's record, class teacher and published timetable. The
- * parent is the guardian whose login this is (Guardian.userId); every read is of that school and of that guardian's active children only,
+ * parent is the guardian whose account this is (Guardian.userId); every read is of that school and of that guardian's active children only,
  * so another family's child, or another school's, is simply not found.
  */
 export class ParentService {

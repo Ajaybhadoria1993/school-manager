@@ -3,7 +3,7 @@ import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { itKeepsSchoolsApart } from "../../../test/tenantIsolation";
-import { LOGIN_PASSWORD, signInAs } from "../../../test/classroom";
+import { parentOf } from "../../../test/parents";
 import { addClass, addSubject, auth, saveAllotments } from "../../../test/timetable";
 import { Tenant } from "../../tenants/models/Tenant";
 
@@ -36,9 +36,7 @@ itKeepsSchoolsApart("classroom", {
           guardians: [{ name: "Ravi Verma", relation: "Father", isPrimary: true, mobile: "9876543210" }],
         })
     ).body.data;
-    const username = `ravi.${a.tenantId.slice(-6)}`;
-    await request(app).post(`/api/v1/students/guardians/${child.guardians[0].id}/login`).set(auth(a.token)).send({ username, password: LOGIN_PASSWORD });
-    const parent = await signInAs(username);
+    const parent = (await parentOf(child.guardians[0].id)).token;
     const leave = (await request(app).post(`/api/v1/parent/children/${child.id}/leaves`).set(auth(parent)).send({ fromDate: "2026-11-12", reason: "Fever" })).body.data;
     // A subject of the section and a test of it.
     const unit = { classId: klass.id, sectionId: klass.sections[0].id };

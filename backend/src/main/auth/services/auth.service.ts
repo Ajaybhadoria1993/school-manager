@@ -62,7 +62,8 @@ export class AuthService {
     // Unknown email or username and wrong password must be indistinguishable (same message, similar timing).
     const passwordOk = await comparePassword(password, user ? user.passwordHash : await getDummyHash());
     // A login whose invitation is still pending has no password yet (only a random one nobody knows): it never opens, and says no more than a wrong password.
-    if (!user || !passwordOk || user.invitePending) {
+    // Parents have no password sign-in (2026-12-01): their mobile app signs them in by a code (ParentAuthService), so an old parent username opens nothing.
+    if (!user || !passwordOk || user.invitePending || user.role === "parent") {
       throw ApiError.unauthorized("Invalid email/username or password");
     }
 

@@ -45,8 +45,6 @@ const routes: RouteObject[] = [
           { path: "settings", ...lazyRoute(() => import("../pages/settings/Settings")) },
           // The school's administrator adds a branch (its address, boards, classes and timing); the API refuses anyone else.
           { path: "settings/branches/new", ...lazyRoute(() => import("../pages/settings/AddBranch")) },
-          // A signed-in parent's child (their home lists the children; the API answers only for their own).
-          { path: "my-children/:id", ...lazyRoute(() => import("../pages/parent/ChildPage")) },
           // The school's holidays and events: everyone of the school sees them; the people who run it change them (the API checks).
           { path: "calendar", ...lazyRoute(() => import("../pages/calendar/CalendarPage")) },
           // Leave sent by parents: a class teacher's classes', or every one for the people who run the school (the API decides).
