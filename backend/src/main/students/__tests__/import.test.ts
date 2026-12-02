@@ -81,22 +81,21 @@ describe("the sample template", () => {
     expect(sheet.getCell("D3").dataValidation).toMatchObject({ type: "list", formulae: ['"Male,Female,Other"'] });
     expect(sheet.getCell("F3").dataValidation).toMatchObject({ type: "list", formulae: ["'Classes'!$A$2:$A$3"] });
 
-    // Only the five basics are green: an old register seldom holds the rest, so the address and the previous school are optional here
-    // (Add student is the one that asks for them), and the sheet says so.
+    // Green is what every student needs: the five basics and what this school made mandatory (the address, the previous school).
     const header = (title: string) => {
       const cell = (sheet.getRow(2).values as unknown[]).findIndex((v) => String(v).replace(" *", "") === title);
       return sheet.getRow(2).getCell(cell);
     };
-    for (const title of ["First Name", "Last Name", "Gender", "Date of Birth", "Class"]) expect(String(header(title).value)).toBe(`${title} *`);
-    for (const title of ["Address", "City", "State", "PIN Code", "Previous School", "Last Class", "TC No.", "Category", "Aadhaar No."]) {
-      expect(String(header(title).value), title).toBe(title);
+    for (const title of ["First Name", "Last Name", "Gender", "Date of Birth", "Class", "Address", "City", "State", "PIN Code", "Previous School"]) {
+      expect(String(header(title).value), title).toBe(`${title} *`);
     }
-    expect(String(header("Previous School").note)).not.toContain("Needed");
+    for (const title of ["Last Class", "TC No.", "Category", "Aadhaar No."]) expect(String(header(title).value), title).toBe(title);
+    expect(String(header("Previous School").note)).toContain("Needed for Class 1 to 12");
     const help = workbook.getWorksheet("How to fill")!;
     const lines = help.getColumn(1).values as unknown[];
-    expect(lines.some((line) => String(line).includes("Green columns are the only ones every student needs: First Name, Last Name, Gender, Date of Birth, Class"))).toBe(true);
-    expect(lines.some((line) => String(line).includes("Everything else is optional"))).toBe(true);
-    expect(lines.some((line) => String(line).includes("needed for Class 1 to 12"))).toBe(false);
+    const said = (text: string) => lines.some((line) => String(line).includes(text));
+    expect(said("Green columns are needed for every student: First Name, Last Name, Gender, Date of Birth, Class, Address, City, State, PIN Code, Previous School")).toBe(true);
+    expect(said("Yellow columns can be left empty")).toBe(true);
 
     const classes = workbook.getWorksheet("Classes")!;
     // Class 1 sits before Class 5 in teaching order.
@@ -104,15 +103,41 @@ describe("the sample template", () => {
     expect([classes.getCell("A3").value, classes.getCell("B3").value, classes.getCell("C3").value]).toEqual(["Class 5", "A, B", 41]);
   });
 
-  it("does not turn a column green because the school made it mandatory on Add student (the upload never insists on it)", async () => {
+  it("turns a column green when the school makes it mandatory, and adds a column for a mandatory field of the school's own", async () => {
     const s = await school();
-    const saved = await request(app).put(`${api}/settings`).set(auth(s.token)).send({ fields: { aadhaarNumber: "required", category: "required" } });
-    expect(saved.status).toBe(200);
+    const saved = await request(app)
+      .put(`${api}/settings`)
+      .set(auth(s.token))
+      .send({
+        fields: { aadhaarNumber: "required", category: "required", secondParent: "required" },
+        customFields: [
+          { key: "c_house1", label: "House", type: "choice", options: ["Red", "Blue"], mode: "required" },
+          { key: "c_bus001", label: "Bus pass no.", type: "text", options: [], mode: "optional" },
+        ],
+      });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
     const sheet = (await workbookOf((await download(s.token, "/import/template")).body)).getWorksheet("Students")!;
     const titles = (sheet.getRow(2).values as unknown[]).map(String);
-    expect(titles).toContain("Aadhaar No.");
-    expect(titles).toContain("Category");
-    expect(titles.filter((t) => t.endsWith(" *"))).toEqual(["First Name *", "Last Name *", "Gender *", "Date of Birth *", "Class *"]);
+    expect(titles.filter((t) => t.endsWith(" *"))).toEqual([
+      "First Name *",
+      "Last Name *",
+      "Gender *",
+      "Date of Birth *",
+      "Class *",
+      "Father's Name *",
+      "Mother's Name *",
+      "Address *",
+      "City *",
+      "State *",
+      "PIN Code *",
+      "Category *",
+      "Previous School *",
+      "Aadhaar No. *",
+      "House *",
+    ]);
+    // Only a mandatory field of the school's own gets a column here.
+    expect(titles.some((t) => t.startsWith("Bus pass no."))).toBe(false);
+    expect(String(sheet.getRow(2).getCell(titles.indexOf("House *")).note)).toContain("Red, Blue");
   });
 
   it("is for the people who admit students only", async () => {
@@ -343,14 +368,14 @@ describe("importing the rows", () => {
 
   it("students past the last seat are admitted and the section's seats grow to hold them; the answer says what was raised", async () => {
     const s = await school();
-    // Class 5 - B has 1 seat; three students come. Class 5 has 2000 seats, so only the section needs more.
+    // Class 5 - B has 1 seat; three students come. Class 5 has its sections' 41 seats, so it grows with B.
     const res = await importRows(s.token, { dryRun: false, allowOverCapacity: true, rows: kids(s.class5, s.b, 3) });
     expect(res.body.data).toMatchObject({ ok: 3, failed: 0 });
     expect(res.body.data.seatsRaised).toEqual([
-      { classId: s.class5, className: "Class 5", sectionId: s.b, sectionName: "B", from: 1, to: 3, classFrom: null, classTo: null },
+      { classId: s.class5, className: "Class 5", sectionId: s.b, sectionName: "B", from: 1, to: 3, classFrom: 41, classTo: 43 },
     ]);
     expect(await seatsOf(s.tenantId, s.b)).toBe(3);
-    expect(await classSeatsOf(s.tenantId, s.class5)).toBe(2000);
+    expect(await classSeatsOf(s.tenantId, s.class5)).toBe(43);
   });
 
   it("the seats of the class grow too when its sections no longer fit in them", async () => {
@@ -386,7 +411,7 @@ describe("importing the rows", () => {
 describe("the details every school has, in a bulk upload", () => {
   const nursery = async (token: string) => (await request(app).post(`${academics}/classes`).set(auth(token)).send({ name: "Nursery", capacity: 2000, sectionCount: 0 })).body.data.id as string;
 
-  it("a row without an address, or into Class 1 to 12 without a previous school, is still admitted (an old register seldom holds them) and says what the school still needs", async () => {
+  it("a row without the address, or into Class 1 to 12 without the previous school, waits for them, as on Add student", async () => {
     const s = await school();
     const small = await nursery(s.token);
     const rows = [
@@ -397,18 +422,17 @@ describe("the details every school has, in a bulk upload", () => {
     ];
     // A check says the same as the import.
     const check = await importRows(s.token, { dryRun: true, rows });
-    expect(check.body.data.ok).toBe(4);
+    expect(check.body.data.ok).toBe(2);
 
     const res = await importRows(s.token, { dryRun: false, rows });
-    const byRow = Object.fromEntries(res.body.data.results.map((r: { row: number }) => [r.row, r])) as Record<number, { ok: boolean; warnings: string[] }>;
-    expect(res.body.data.ok).toBe(4);
-    // Class 1: the school needs a previous school; Nursery does not; the address is needed for everyone.
-    expect(byRow[3].warnings.join(" ")).toContain("Previous school");
-    expect(byRow[4].warnings.join(" ")).not.toContain("Previous school");
-    expect(byRow[5].warnings.join(" ")).toContain("House and street");
-    expect(byRow[5].warnings.join(" ")).toContain("PIN code");
-    expect(byRow[6].warnings).toEqual([]);
-    expect(await Student.countDocuments({ tenantId: s.tenantId })).toBe(4);
+    const byRow = Object.fromEntries(res.body.data.results.map((r: { row: number }) => [r.row, r])) as Record<number, { ok: boolean; errors: { path: string }[]; warnings: string[] }>;
+    expect(res.body.data).toMatchObject({ ok: 2, failed: 2 });
+    // Class 1 needs a previous school; Nursery does not; the address is needed for everyone.
+    expect(byRow[3].errors.map((e) => e.path)).toEqual(["previousSchool.name"]);
+    expect(byRow[4].ok).toBe(true);
+    expect(byRow[5].errors.map((e) => e.path)).toEqual(["address.line1", "address.city", "address.state", "address.pincode"]);
+    expect(byRow[6]).toMatchObject({ ok: true, warnings: [] });
+    expect(await Student.countDocuments({ tenantId: s.tenantId })).toBe(2);
   });
 
   it("an address that is given is still checked: a PIN code of 5 digits is refused", async () => {
@@ -580,5 +604,85 @@ describe("the export", () => {
     const res = await importRows(b.token, { dryRun: false, rows: [row(3, studentBody(a.class5, a.a, family("Anil Rao", "9111111111")))] });
     expect(res.body.data.results[0]).toMatchObject({ ok: false, errors: [{ path: "classId" }] });
     expect(await Student.countDocuments({ tenantId: b.tenantId })).toBe(0);
+  });
+});
+
+describe("reading the files schools really have (2026-11-30)", () => {
+  /** One school for a test, made at its first read. */
+  let token: string | null = null;
+  beforeEach(() => {
+    token = null;
+  });
+  const read = async (name: string, content: Buffer) => {
+    token ??= (await school()).token;
+    return upload(token, name, content);
+  };
+  const book = async (sheets: [string, string[][]][]) => {
+    const workbook = new ExcelJS.Workbook();
+    for (const [name, rows] of sheets) workbook.addWorksheet(name).addRows(rows);
+    return Buffer.from(await workbook.xlsx.writeBuffer());
+  };
+
+  it("reads a CSV saved by Excel in Windows or UTF-16 text, with its letters kept", async () => {
+    const windows = Buffer.concat([Buffer.from("Name,Class,DOB\nJos"), Buffer.from([0xe9]), Buffer.from(" Mathew,5,14-05-2016\n")]);
+    expect((await read("win.csv", windows)).body.data.rows[0].cells[0]).toBe("José Mathew");
+    const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from("नाम\tकक्षा\tजन्म तिथि\nप्रिया शर्मा\t5\t14-05-2016\n", "utf16le")]);
+    const res = await read("hindi.csv", utf16);
+    expect(res.body.data.headers).toEqual(["नाम", "कक्षा", "जन्म तिथि"]);
+    expect(res.body.data.rows[0].cells[0]).toBe("प्रिया शर्मा");
+  });
+
+  it("finds the row of column titles under a title block, and leaves out repeated titles, serial-only lines and totals", async () => {
+    const csv = ["Sunrise School,Session 2026-27,Class list", "S.No,Student Name,Class,DOB,Father Name,Mobile", "1,Asha Verma,5,14-05-2016,Ravi,9876543210", "S.No,Student Name,Class,DOB,Father Name,Mobile", "2,,,,,", "3,Bina Rao,5,15-05-2016,Anil,9111111111", "Total students: 2,,,,,"].join("\n");
+    const res = await read("register.csv", Buffer.from(csv));
+    expect(res.body.data.headerRow).toBe(2);
+    expect(res.body.data.rows.map((r: { cells: string[] }) => r.cells[1])).toEqual(["Asha Verma", "Bina Rao"]);
+  });
+
+  it("reads every sheet of a workbook that keeps a class on each, and takes the class from the sheet's name", async () => {
+    const file = await book([
+      ["Class 5", [["Student Name", "DOB", "Father Name", "Mobile"], ["Asha Verma", "14-05-2016", "Ravi", "9876543210"]]],
+      ["Notes", [["Remember to collect forms"]]],
+      ["6", [["DOB", "Student Name", "Mobile No"], ["15-05-2015", "Bina Rao", "9111111111"]]],
+    ]);
+    const res = await read("school.xlsx", file);
+    expect(res.status).toBe(200);
+    const { headers, rows } = res.body.data;
+    const column = (title: string) => headers.indexOf(title);
+    expect(headers.slice(0, 1)).toEqual(["Sheet"]);
+    expect(rows.map((r: { cells: string[] }) => [r.cells[column("Sheet")], r.cells[column("Class")], r.cells[column("Student Name")], r.cells[column("DOB")]])).toEqual([
+      ["Class 5", "Class 5", "Asha Verma", "14-05-2016"],
+      ["6", "6", "Bina Rao", "15-05-2015"],
+    ]);
+    // Each row has its own number.
+    expect(new Set(rows.map((r: { row: number }) => r.row)).size).toBe(2);
+  });
+
+  it("puts first and last names, and a Parent Name, into the same columns as the other sheets", async () => {
+    const file = await book([
+      ["Class 5", [["Student Name", "DOB", "Father Name", "Mobile"], ["Asha Verma", "14-05-2016", "Ravi", "9876543210"]]],
+      ["Class 6", [["First", "Last", "Birth Date", "Parent Name", "Contact Number"], ["Bina", "Rao", "15-05-2015", "Anil", "9111111111"]]],
+    ]);
+    const { headers, rows } = (await read("mixed.xlsx", file)).body.data;
+    expect(headers).toEqual(["Sheet", "Student Name", "DOB", "Father Name", "Mobile", "Class"]);
+    expect(rows[1].cells).toEqual(["Class 6", "Bina Rao", "15-05-2015", "Anil", "9111111111", "Class 6"]);
+  });
+
+  it("reads a class sheet whose names are a First and a Last column, and says which sheet it could not read", async () => {
+    const file = await book([
+      ["Class 5", [["First", "Last", "Birth Date", "Father", "Phone Number"], ["Asha", "Verma", "14-05-2016", "Ravi", "9876543210"]]],
+      ["Class 6", [["First", "Last", "Birth Date", "Father", "Phone Number"], ["Bina", "Rao", "15-05-2015", "Anil", "9111111111"]]],
+      ["Bus list", [["Route", "Driver", "Stop"], ["1", "Mohan", "Chowk"], ["2", "Sohan", "Bazaar"]]],
+    ]);
+    const res = await read("split.xlsx", file);
+    expect(res.body.data.rows).toHaveLength(2);
+    expect(res.body.data.skippedSheets).toEqual(["Bus list"]);
+  });
+
+  it("takes the class from the name of the only sheet when the sheet has no class column", async () => {
+    const file = await book([["Class 5 - A", [["Student Name", "DOB", "Mobile"], ["Asha Verma", "14-05-2016", "9876543210"]]]]);
+    const res = await read("one.xlsx", file);
+    expect(res.body.data.headers).toContain("Class");
+    expect(res.body.data.rows[0].cells[res.body.data.headers.indexOf("Class")]).toBe("Class 5 - A");
   });
 });

@@ -8,7 +8,26 @@ import { PrintPortal } from "./PrintPortal";
  * A document on screen with a Print button: the person reads it first, then prints it (or saves it as a PDF from the browser's print window). What is
  * printed is the same documents, laid out on their own pages; nothing else of the app is printed.
  */
-export function DocumentDialog({ title, onClose, children, extra }: { title: string; onClose: () => void; children: ReactNode; extra?: ReactNode }) {
+export function DocumentDialog({
+  title,
+  onClose,
+  children,
+  extra,
+  printLabel = "Print",
+  actions,
+  ready = true,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  extra?: ReactNode;
+  /** What the print button is called ("Download / Print" where the file is what the person is after). */
+  printLabel?: string;
+  /** More buttons, before Print. */
+  actions?: ReactNode;
+  /** `false` while there is nothing to print yet. */
+  ready?: boolean;
+}) {
   const [printing, setPrinting] = useState(false);
   const done = useCallback(() => setPrinting(false), []);
   return (
@@ -19,9 +38,10 @@ export function DocumentDialog({ title, onClose, children, extra }: { title: str
       onClose={onClose}
       footer={
         <>
-          <Button variant="outline" onClick={() => setPrinting(true)}>
+          {actions}
+          <Button variant="outline" onClick={() => setPrinting(true)} disabled={!ready}>
             <Printer className="size-4" aria-hidden />
-            Print
+            {printLabel}
           </Button>
           <Button onClick={onClose}>Done</Button>
         </>

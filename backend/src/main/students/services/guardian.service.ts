@@ -27,13 +27,12 @@ export class GuardianService {
 
   /** A guardian as the lookup and the edit answer: their details and every child of theirs at the school. */
   static async withChildren(school: Types.ObjectId, guardian: IGuardian): Promise<GuardianMatchDto> {
-    const [academicYearId, children, logins] = await Promise.all([
+    const [academicYearId, children] = await Promise.all([
       AcademicYearService.activeYearId(school),
       Student.find({ tenantId: school, status: "active", "guardians.guardianId": guardian._id })
         .select("firstName lastName admissionNumber guardians")
         .sort({ admissionNumber: 1 })
         .lean(),
-      TeacherLogin.byIds(guardian.userId ? [guardian.userId] : []),
     ]);
     const places = await placesOf(school, academicYearId, children.map((c) => c._id));
     return {
@@ -43,7 +42,6 @@ export class GuardianService {
       alternateMobile: guardian.alternateMobile ?? null,
       email: guardian.email ?? null,
       occupation: guardian.occupation ?? null,
-      login: guardian.userId ? (logins.get(guardian.userId.toString()) ?? null) : null,
       children: children.map((child) => {
         const place = places.get(child._id.toString());
         return {
@@ -60,7 +58,7 @@ export class GuardianService {
 
   /**
    * Changes a guardian's own details (for every child they are linked to). A new mobile number must not be another guardian's
-   * (the database refuses it), and it is no longer verified: the number is the parent's future login.
+   * (the database refuses it), and it is no longer verified: the number is what the parent will sign in to the parent app with.
    */
   static async update(tenantId: string, id: string, input: UpdateGuardianInput): Promise<GuardianMatchDto> {
     const school = new Types.ObjectId(tenantId);
@@ -84,9 +82,11 @@ export class GuardianService {
     try {
       const updated = await Guardian.findOneAndUpdate({ _id: id, tenantId: school }, { $set: set }, { new: true }).lean();
       if (!updated) throw GUARDIAN_NOT_FOUND();
-      // The parent's login says the parent's name and number too.
+      // The parent's account (the one their children's notifications go to) says their name and number too.
       if (updated.userId && (set.name !== undefined || set.mobile !== undefined)) {
         await TeacherLogin.sync(updated.userId, { ...(set.name !== undefined ? { name: updated.name } : {}), ...(set.mobile !== undefined ? { phone: updated.mobile } : {}) });
+        // Whoever signed in with the old number is signed out: the new number signs in afresh.
+        if (set.mobile !== undefined) await TeacherLogin.signOut(updated.userId);
       }
       return GuardianService.withChildren(school, updated);
     } catch (err) {

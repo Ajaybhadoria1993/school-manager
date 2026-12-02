@@ -54,7 +54,12 @@ const newChild = (classId: string, sectionId: string, guardianId?: string) => ({
 });
 
 itKeepsSchoolsApart("students", {
-  seed: (a) => schoolWithStudent(a),
+  seed: async (a) => {
+    const seeded = await schoolWithStudent(a);
+    // A document of its student, for the probes of the files.
+    await request(app).put(`${api}/${seeded.studentId}/files/birthCertificate`).set(as(a.token)).attach("document", Buffer.from("%PDF-1.4\n%%EOF"), "birth.pdf");
+    return seeded;
+  },
 
   snapshot: async (a, ctx) => ({
     student: (await request(app).get(`${api}/${ctx.studentId}`).set(as(a.token))).body.data,
@@ -69,15 +74,16 @@ itKeepsSchoolsApart("students", {
 
   probes: [
     { name: "reading its student", method: "get", path: (c) => `${api}/${c.studentId}` },
+    { name: "the fee of its student who is leaving", method: "get", path: (c) => `${api}/${c.studentId}/leaving` },
     { name: "changing its student", method: "patch", path: (c) => `${api}/${c.studentId}`, body: () => ({ firstName: "Hacked" }) },
     // 404 before 400: an invalid body does not tell school B anything either.
     { name: "changing its student with a wrong body", method: "patch", path: (c) => `${api}/${c.studentId}`, body: () => ({ firstName: "" }) },
     { name: "moving its student", method: "patch", path: (c) => `${api}/${c.studentId}/enrolment`, body: (c) => ({ sectionId: c.sectionId }) },
     { name: "changing its guardian", method: "patch", path: (c) => `${api}/guardians/${c.guardianId}`, body: () => ({ name: "Hacked" }) },
-    // The parent's login (2026-11-04): making one, renaming it, a new password.
-    { name: "making a login for its parent", method: "post", path: (c) => `${api}/guardians/${c.guardianId}/login`, body: () => ({ username: "hacker_1", password: "Sch00l@Hacked1" }) },
-    { name: "changing its parent's username", method: "patch", path: (c) => `${api}/guardians/${c.guardianId}/login`, body: () => ({ username: "hacker_2" }) },
-    { name: "giving its parent's login a new password", method: "post", path: (c) => `${api}/guardians/${c.guardianId}/reset-password`, body: () => ({ password: "Sch00l@Hacked1" }) },
+    // The documents (2026-11-30): reading how complete a record is, uploading, reading and removing a file.
+    { name: "reading its student's documents", method: "get", path: (c) => `${api}/${c.studentId}/profile` },
+    { name: "reading its student's file", method: "get", path: (c) => `${api}/${c.studentId}/files/birthCertificate` },
+    { name: "removing its student's file", method: "delete", path: (c) => `${api}/${c.studentId}/files/birthCertificate` },
   ],
 });
 // Ids of school A's class, section and guardian sent in school B's request BODY are checked below (school B needs its own year and

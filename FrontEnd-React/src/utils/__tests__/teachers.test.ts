@@ -1,52 +1,60 @@
 import { describe, expect, it } from "vitest";
-import { isPasswordValid } from "../validators";
 import {
   TEACHER_STEPS,
   emptyTeacherForm,
   formFromTeacher,
   formKeyOfPath,
-  defaultUsername,
-  generatePassword,
   joiningShortcuts,
   onlyDigits,
   problemKeysOf,
-  suggestUsername,
-  usernameFor,
   teacherProblems,
   toTeacherInput,
   type TeacherFormValues,
 } from "../teachers";
 import { MEENA } from "../../test/timetableFixtures";
+import { DEFAULT_TEACHER_RULES } from "../../constants/teacherFields";
 
 const filled = (over: Partial<TeacherFormValues> = {}): TeacherFormValues => ({
   ...emptyTeacherForm(),
   name: "Meena Singh",
   gender: "Female",
   mobile: "9876543210",
-  username: "meena.singh",
-  password: "Sch00l@Teach1",
+  // A teacher added without a login (the box unticked).
+  giveLogin: false,
   ...over,
 });
 
 describe("the steps of Add teacher", () => {
-  it("are Personal info, Job details, Teaching and Login, in that order", () => {
-    expect(TEACHER_STEPS.map((s) => s.label)).toEqual(["Personal info", "Job details", "Teaching", "Login"]);
+  it("are Personal info, Job details and Teaching, in that order (no Login step since 2026-11-26: login access is a box in the first step)", () => {
+    expect(TEACHER_STEPS.map((s) => s.label)).toEqual(["Personal info", "Job details", "Teaching"]);
   });
 });
 
 describe("what is wrong with a teacher form", () => {
-  it("asks for the name, the gender and the mobile number of a teacher who gets a login", () => {
-    expect(teacherProblems(emptyTeacherForm(), { login: true })).toMatchObject({
+  it("asks for the name, the gender and the mobile number of a teacher who is added, and no username or password", () => {
+    expect(teacherProblems(emptyTeacherForm(), { login: true })).toEqual({
       name: "Enter the teacher's name",
       gender: "Choose the gender",
       mobile: "Enter a 10-digit mobile number starting with 6, 7, 8 or 9",
-      username: expect.stringContaining("A username is 3 to 30"),
-      password: expect.stringContaining("Password must be 8-72 characters"),
+      email: "Enter the email: the login invitation is sent to it",
     });
   });
 
+  it("starts with Give login access ticked (2026-11-29)", () => {
+    expect(emptyTeacherForm().giveLogin).toBe(true);
+  });
+
+  it("needs the email when Give login access is ticked (the invitation goes to it), even when the school does not ask the email", () => {
+    expect(teacherProblems(filled({ giveLogin: true }), { login: true })).toEqual({ email: "Enter the email: the login invitation is sent to it" });
+    expect(teacherProblems(filled({ giveLogin: true, email: "nope" }), { login: true })).toEqual({ email: "Enter a valid email address" });
+    expect(teacherProblems(filled({ giveLogin: true, email: "meena@school.example" }), { login: true })).toEqual({});
+    expect(teacherProblems(filled({ giveLogin: true }), { login: true, rules: { ...DEFAULT_TEACHER_RULES, email: "hidden" } })).toEqual({ email: "Enter the email: the login invitation is sent to it" });
+    // Unticked, the email may be left empty.
+    expect(teacherProblems(filled({ giveLogin: false }), { login: true })).toEqual({});
+  });
+
   it("leaves the gender out when asked to (a teacher who is changed, not added), but still needs the mobile of one with a login", () => {
-    expect(Object.keys(teacherProblems(emptyTeacherForm(), { login: true, requireGender: false })).sort()).toEqual(["mobile", "name", "password", "username"]);
+    expect(Object.keys(teacherProblems({ ...emptyTeacherForm(), giveLogin: false }, { login: true, requireGender: false })).sort()).toEqual(["mobile", "name"]);
   });
 
   it("asks only for the name of a teacher who is changed and has no login", () => {
@@ -83,26 +91,16 @@ describe("what is wrong with a teacher form", () => {
     expect(teacherProblems(filled({ maxPeriodsPerDay: "5", maxPeriodsPerWeek: "30" }), { login: true })).toEqual({});
   });
 
-  it("does not take a username or password that the server would refuse", () => {
-    for (const username of ["ab", "9meena", "meena singh", "Meena@x"]) {
-      expect(teacherProblems(filled({ username }), { login: true }).username, username).toBeDefined();
-    }
-    // Capital letters do not matter: the server lower-cases them.
-    expect(teacherProblems(filled({ username: "Meena.Singh" }), { login: true }).username).toBeUndefined();
-    expect(teacherProblems(filled({ password: "weakpass" }), { login: true }).password).toBeDefined();
-  });
-
   it("says which step a wrong box is on", () => {
     const problems = teacherProblems(emptyTeacherForm(), { login: true });
-    expect(problemKeysOf(problems, "personal")).toEqual(["name", "gender", "mobile"]);
+    expect(problemKeysOf(problems, "personal")).toEqual(["name", "gender", "mobile", "email"]);
     expect(problemKeysOf(problems, "job")).toEqual([]);
-    expect(problemKeysOf(problems, "login")).toEqual(["username", "password"]);
+    expect(problemKeysOf(teacherProblems(filled({ giveLogin: true }), { login: true }), "personal")).toEqual(["email"]);
   });
 
   it("knows the box the server's path points at", () => {
     expect(formKeyOfPath("address.pincode")).toBe("pincode");
-    expect(formKeyOfPath("login.username")).toBe("username");
-    expect(formKeyOfPath("login.password")).toBe("password");
+    expect(formKeyOfPath("email")).toBe("email");
     expect(formKeyOfPath("offDays")).toBe("offDays");
     expect(formKeyOfPath("subjectIds.0")).toBe("subjectIds");
     expect(formKeyOfPath("somethingElse")).toBeNull();
@@ -132,8 +130,11 @@ describe("what is sent", () => {
     });
   });
 
-  it("adds the login, the username in lower case, when a login is made", () => {
-    expect(toTeacherInput(filled({ username: " Meena.Singh " }), { login: true }).login).toEqual({ username: "meena.singh", password: "Sch00l@Teach1" });
+  it("asks for login access only when it is ticked in Add teacher (no username or password is ever sent)", () => {
+    expect(toTeacherInput(filled({ giveLogin: true, email: "meena@school.example" }), { login: true })).toMatchObject({ giveLogin: true, email: "meena@school.example" });
+    expect(toTeacherInput(filled({ giveLogin: false }), { login: true })).not.toHaveProperty("giveLogin");
+    expect(toTeacherInput(filled({ giveLogin: true }), { login: false })).not.toHaveProperty("giveLogin");
+    expect(toTeacherInput(filled({ giveLogin: true }), { login: true })).not.toHaveProperty("login");
   });
 });
 
@@ -151,54 +152,11 @@ describe("a teacher opened for changing", () => {
     expect(form).toMatchObject({ name: "Meena Singh", mobile: "9876543210", gender: "Female", dateOfBirth: "1988-07-14", addressLine1: "12, MG Road", city: "Bhopal", pincode: "462001", experienceYears: "9", maxPeriodsPerDay: "6", offDays: [6], subjectIds: ["maths"] });
     expect(Object.values(form).every((v) => v !== undefined && v !== null)).toBe(true);
   });
-});
 
-describe("the username suggested from the name", () => {
-  it("is first.last in lower case", () => {
-    expect(suggestUsername("Meena Singh")).toBe("meena.singh");
-    expect(suggestUsername("  Dr. Asha   Rao ")).toBe("asha.rao");
-    expect(suggestUsername("Ravi Kumar Sharma")).toBe("ravi.sharma");
-  });
-
-  it("copes with one name, accents and symbols, and a name too short to be a username", () => {
-    expect(suggestUsername("Meena")).toBe("meena");
-    expect(suggestUsername("Zoë O'Neil")).toBe("zoe.oneil");
-    expect(suggestUsername("Al")).toBe("al.teacher");
-    expect(suggestUsername("")).toBe("");
-    expect(suggestUsername("राम शर्मा")).toBe("");
-  });
-
-  it("always passes the username rules when it is not empty, and fits in 30 characters", () => {
-    for (const name of ["Meena Singh", "Al", "Zoë O'Neil", "A".repeat(80) + " " + "B".repeat(80)]) {
-      const username = suggestUsername(name);
-      expect(teacherProblems(filled({ username }), { login: true }).username, name).toBeUndefined();
-      expect(username.length).toBeLessThanOrEqual(30);
-    }
-  });
-});
-
-describe("the username put in the box on the Login step", () => {
-  it("is the name with a number after it, so it is rarely someone else's on the platform", () => {
-    expect(defaultUsername("Meena Singh", () => 31)).toBe("meena.singh_41");
-    expect(defaultUsername("Meena Singh", () => 0)).toBe("meena.singh_10");
-    expect(defaultUsername("Meena Singh", () => 89)).toBe("meena.singh_99");
-    for (let i = 0; i < 50; i++) expect(defaultUsername("Meena Singh")).toMatch(/^meena\.singh_[1-9]\d$/);
-  });
-
-  it("fits in 30 characters and passes the rules; a name with no letters a-z gives nothing", () => {
-    const long = defaultUsername("A".repeat(80) + " " + "B".repeat(80), () => 5);
-    expect(long.length).toBeLessThanOrEqual(30);
-    expect(long).toMatch(/_15$/);
-    expect(teacherProblems(filled({ username: long }), { login: true }).username).toBeUndefined();
-    expect(defaultUsername("राम शर्मा")).toBe("");
-    expect(defaultUsername("")).toBe("");
-  });
-
-  it("stays the same when the step is opened again for the same name, and follows a new name", () => {
-    expect(usernameFor("meena.singh_41", "Meena Singh", () => 0)).toBe("meena.singh_41");
-    expect(usernameFor("meena.singh_41", "Meena Rathore", () => 0)).toBe("meena.rathore_10");
-    expect(usernameFor("", "Meena Singh", () => 0)).toBe("meena.singh_10");
-    expect(usernameFor("meena.singh_41", "", () => 0)).toBe("");
+  it("never asks for login access: an older teacher with no email can still be saved (the change form checks a teacher who has a login)", () => {
+    const form = formFromTeacher({ ...MEENA, gender: "Female", email: null });
+    expect(form.giveLogin).toBe(false);
+    expect(teacherProblems(form, { login: true, requireGender: false }).email).toBeUndefined();
   });
 });
 
@@ -236,19 +194,3 @@ describe("a box that takes only digits", () => {
   });
 });
 
-describe("the password the school can have made", () => {
-  it("passes the password rules every time, is 10 characters, and is different each time", () => {
-    const seen = new Set<string>();
-    for (let i = 0; i < 200; i++) {
-      const password = generatePassword();
-      expect(password).toHaveLength(10);
-      expect(isPasswordValid(password), password).toBe(true);
-      seen.add(password);
-    }
-    expect(seen.size).toBeGreaterThan(190);
-  });
-
-  it("leaves out the characters that are mistaken for each other when read out or written down", () => {
-    for (let i = 0; i < 200; i++) expect(generatePassword()).not.toMatch(/[0OIl1o]/);
-  });
-});

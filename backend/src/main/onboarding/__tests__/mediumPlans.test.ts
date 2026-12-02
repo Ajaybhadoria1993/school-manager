@@ -14,7 +14,10 @@ const WEEK = { days: [1, 2, 3, 4, 5, 6], usual: DAY, saturday: null };
 const rows = (lowest: string, highest: string, streams: string[] = []) =>
   plannedClasses(lowest as never, highest as never, streams).map((c) => ({ name: c.name, sections: 2, seats: 40 }));
 
-const plan = (medium: string, lowest = "1", highest = "5", over: object = {}) => ({ medium, lowestClass: lowest, highestClass: highest, seniorStreams: [], classes: rows(lowest, highest), week: WEEK, ...over });
+/** A range that reaches Class 11 runs a stream there. */
+const usualStreams = (highest: string) => (["11", "12"].includes(highest) ? ["Science"] : []);
+
+const plan = (medium: string, lowest = "1", highest = "5", over: object = {}) => ({ medium, lowestClass: lowest, highestClass: highest, seniorStreams: usualStreams(highest), classes: rows(lowest, highest, usualStreams(highest)), week: WEEK, ...over });
 
 const base = {
   boards: [{ board: "CBSE", stateBoard: "", otherBoard: "", affiliationNumber: "", mediums: ["English"], plans: [plan("English")] }],
@@ -78,10 +81,10 @@ describe("step 2: each medium's plan", () => {
 
   it("checks the numbers of a class", () => {
     const bad = rows("1", "2");
-    bad[0] = { ...bad[0], sections: 27 };
+    bad[0] = { ...bad[0], sections: 5 };
     bad[1] = { ...bad[1], seats: 0 };
     expect(problems(withBoard({ plans: [plan("English", "1", "2", { classes: bad })] }))).toEqual({
-      "boards.0.plans.0.classes.0.sections": "A class can start with up to 26 sections",
+      "boards.0.plans.0.classes.0.sections": "A class can start with up to 4 sections",
       "boards.0.plans.0.classes.1.seats": "Enter the seats",
     });
   });
@@ -125,14 +128,18 @@ describe("step 2: each medium's plan", () => {
 describe("step 2: how many sections and seats", () => {
   const one = (sections: number, seats: number) => withBoard({ plans: [plan("English", "1", "1", { classes: [{ name: "Class 1", sections, seats }] })] });
 
-  it("takes up to 26 sections, one for each letter A to Z", () => {
-    expect(problems(one(26, 70))).toEqual({});
-    expect(problems(one(27, 40))).toEqual({ "boards.0.plans.0.classes.0.sections": "A class can start with up to 26 sections" });
+  it("takes up to 4 sections", () => {
+    expect(problems(one(4, 70))).toEqual({});
+    expect(problems(one(5, 40))).toEqual({ "boards.0.plans.0.classes.0.sections": "A class can start with up to 4 sections" });
   });
 
-  it("a class holds up to 2000 seats in all, as it does when the school edits it later", () => {
-    expect(problems(one(10, 200))).toEqual({});
-    expect(problems(one(11, 200))).toEqual({ "boards.0.plans.0.classes.0.seats": "A class holds up to 2000 seats in all" });
+  it("asks for the streams of Class 11 and 12: they are never plain classes", () => {
+    expect(problems(withBoard({ plans: [plan("English", "11", "12", { seniorStreams: [], classes: rows("11", "12") })] }))).toEqual({
+      "boards.0.plans.0.seniorStreams": "Choose the streams of Class 11 and 12",
+    });
+    expect(problems(withBoard({ plans: [plan("English", "Nursery", "11", { seniorStreams: [], classes: rows("Nursery", "11") })] }))).toEqual({
+      "boards.0.plans.0.seniorStreams": "Choose the streams of Class 11 and 12",
+    });
   });
 
   it("a section holds up to 200 seats", () => {
@@ -183,10 +190,10 @@ describe("step 2: the streams of Class 11 and 12", () => {
     expect(Object.keys(problems(withStreams(["Maths; DROP"])))).toContain(path);
   });
 
-  it("takes up to 8 streams", () => {
-    const eight = ["Science", "Commerce", "Arts", "Maths", "Biology", "Agriculture", "Vocational", "Sports"];
-    expect(problems(withStreams(eight))).toEqual({});
-    expect(Object.keys(problems(withStreams([...eight, "Music"])))).toContain("boards.0.plans.0.seniorStreams");
+  it("takes up to 12 streams, combinations among them", () => {
+    const twelve = ["Science", "Maths", "Biology", "Commerce", "Arts", "Agriculture", "Home Science", "Commerce + Computer", "Commerce + Economics", "Science + Maths", "PCM", "Vocational"];
+    expect(problems(withStreams(twelve))).toEqual({});
+    expect(Object.keys(problems(withStreams([...twelve, "Music"])))).toContain("boards.0.plans.0.seniorStreams");
   });
 
   it("needs a row for each class a stream makes, custom ones too", () => {
@@ -209,8 +216,10 @@ describe("step 2: the room of a class", () => {
     expect(step2Schema.parse(withRoom("   ")).boards[0].plans[0].classes[0].room).toBeNull();
   });
 
-  it("is refused when it is too long or has angle brackets, naming the box", () => {
-    expect(problems(withRoom("R".repeat(31)))).toEqual({ "boards.0.plans.0.classes.0.room": "Keep the room under 30 characters" });
-    expect(problems(withRoom("<b>1</b>"))).toEqual({ "boards.0.plans.0.classes.0.room": "The room cannot contain < or >" });
+  it("is a number of up to 6 digits, naming the box when it is not", () => {
+    expect(problems(withRoom("123456"))).toEqual({});
+    for (const room of ["1234567", "A-12", "<b>1</b>"]) {
+      expect(problems(withRoom(room))).toEqual({ "boards.0.plans.0.classes.0.room": "The room number is up to 6 digits" });
+    }
   });
 });

@@ -7,11 +7,11 @@ import { DetailCard } from "./DetailCard";
 import { CopyButton } from "./RowActions";
 
 /** Each board the school follows, with its medium(s) and its own affiliation number. */
-export function BoardsCard({ boards, index }: { boards: BoardEntry[]; index: number }) {
+export function BoardsCard({ boards, index, branch }: { boards: BoardEntry[]; index: number; /** The branch these boards are of, once the school has more than one. */ branch?: string }) {
   return (
     <DetailCard
       icon={BookOpen}
-      title="Boards and medium"
+      title={branch ? `Boards and medium · ${branch}` : "Boards and medium"}
       subtitle={boards.length === 0 ? "None added yet" : `${boards.length} board${boards.length === 1 ? "" : "s"}, each with its own medium and number`}
       tone="success"
       index={index}

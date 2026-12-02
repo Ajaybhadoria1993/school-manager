@@ -267,7 +267,7 @@ const STATE: OnboardingState = {
       establishedYear: null,
       logoUrl: "",
     },
-    2: { addressLine1: "12 MG Road", addressLine2: "", city: "Bhopal", state: "Madhya Pradesh", pincode: "462001", division: "", district: "Bhopal", schoolPhone: "9876543210", schoolEmail: "o@g.in", website: "" },
+    2: { addressLine1: "12 MG Road", addressLine2: "", city: "Bhopal", state: "Madhya Pradesh", pincode: "462001", division: "Bhopal", district: "Bhopal", schoolPhone: "9876543210", schoolEmail: "o@g.in", website: "" },
     3: { adminName: "Anuj", designation: "Principal", designationOther: "", mobile: "9876543210", alternateMobile: "" },
     4: { confirmed: false },
   },

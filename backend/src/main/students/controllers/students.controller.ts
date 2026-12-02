@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from "express";
 import type { ZodTypeAny } from "zod";
+import { loadAccess } from "../../../middleware/permission";
 import { validate } from "../../../middleware/validate";
 import { ApiError } from "../../../utils/ApiError";
 import { asyncHandler } from "../../../utils/asyncHandler";
@@ -7,6 +8,8 @@ import { sendCreated, sendFile, sendOk } from "../../../utils/response";
 import { needsForClass, type SchoolNeeds } from "../constants";
 import { Guardian } from "../models/Guardian";
 import { Student } from "../models/Student";
+import { FeeLeavingService, type Leaver } from "../../fees/services/leaving.service";
+import { FULL_ACCESS_ROLES } from "../../permissions/constants";
 import type {
   AdmitStudentInput,
   ApprovePromotionInput,
@@ -28,6 +31,7 @@ import type {
   UpdatePromotionInput,
   UpdateStudentInput,
   UpdateStudentSettingsInput,
+  DocumentListInput,
 } from "../schemas/students.schemas";
 import { StudentSettingsService } from "../services/settings.service";
 
@@ -37,9 +41,8 @@ import { AdmissionService } from "../services/admission.service";
 import { CapacityService } from "../services/capacity.service";
 import { ClassOverviewService } from "../services/classOverview.service";
 import { classNameOf, currentClassNameOf } from "../services/classNames";
-import type { ChangeUsernameInput, LoginAccountInput, ResetPasswordInput } from "../../staff/schemas/staff.schemas";
 import { GuardianService } from "../services/guardian.service";
-import { ParentLoginService } from "../services/parentLogin.service";
+import { StudentFileService } from "../services/studentFile.service";
 import { ImportService } from "../services/import.service";
 import { ImportMatchService } from "../services/importMatch.service";
 import { GUARDIAN_NOT_FOUND, STUDENT_NOT_FOUND } from "../services/shared";
@@ -106,14 +109,29 @@ export const moveStudent = asyncHandler(async (req: Request, res: Response) => {
 /** Who is calling, for the record of who changed a student's status (the name is read from their account). */
 const actorOf = (req: Request): StatusActor => ({ userId: req.user!.userId, role: req.user!.role });
 
+/** What the caller may do about the fees of a student who leaves. */
+const leaverOf = async (req: Request): Promise<Leaver> => {
+  const user = req.user!;
+  const runsSchool = FULL_ACCESS_ROLES.includes(user.role);
+  return { userId: user.userId, isAdmin: runsSchool, mayChangeFees: runsSchool || (await loadAccess(user)).permissions.includes("fees.manage") };
+};
+
+export const getLeaving = asyncHandler(async (req: Request, res: Response) => sendOk(res, await FeeLeavingService.preview(tenantOf(req), idOf(req), (req.validatedQuery as { upTo?: string }).upTo)));
+
 export const deactivateStudents = asyncHandler(async (req: Request, res: Response) => {
-  const { ids, reason } = body<DeactivateStudentsInput>(req);
-  const result = await StudentStatusService.deactivate(tenantOf(req), actorOf(req), ids, reason);
+  const { ids, reason, ...fees } = body<DeactivateStudentsInput>(req);
+  // Nobody leaves with fees due unless the admin says why: asked before anything is changed.
+  const check = await FeeLeavingService.check(tenantOf(req), await leaverOf(req), ids, fees);
+  const result = await StudentStatusService.deactivate(tenantOf(req), actorOf(req), ids, reason, null, undefined, check.dues);
+  if (result.deactivated > 0) await check.settle();
   return sendOk(res, result, result.deactivated === 1 ? "1 student made inactive" : `${result.deactivated} students made inactive`);
 });
 
 export const transferOutStudent = asyncHandler(async (req: Request, res: Response) => {
-  const student = await StudentStatusService.transferOut(tenantOf(req), actorOf(req), idOf(req), body<TransferOutInput>(req));
+  const { finalFee, upTo, refund, duesReason, ...to } = body<TransferOutInput>(req);
+  const check = await FeeLeavingService.check(tenantOf(req), await leaverOf(req), [idOf(req)], { finalFee, upTo, refund, duesReason });
+  const student = await StudentStatusService.transferOut(tenantOf(req), actorOf(req), idOf(req), to, check.dues);
+  await check.settle();
   return sendOk(res, student, `${student.name} is transferred to another school`);
 });
 
@@ -231,15 +249,27 @@ export const updateGuardian = asyncHandler(async (req: Request, res: Response) =
   return sendOk(res, await GuardianService.update(tenantOf(req), idOf(req), body<UpdateGuardianInput>(req)), "Guardian updated");
 });
 
-// A parent's login (the guardian's): make it, change its username, give it a new password.
-export const createGuardianLogin = asyncHandler(async (req: Request, res: Response) => {
-  return sendCreated(res, await ParentLoginService.create(tenantOf(req), idOf(req), body<LoginAccountInput>(req)), "Login made");
+export const getDocumentList = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await StudentFileService.list(tenantOf(req)));
 });
 
-export const changeGuardianUsername = asyncHandler(async (req: Request, res: Response) => {
-  return sendOk(res, await ParentLoginService.changeUsername(tenantOf(req), idOf(req), body<ChangeUsernameInput>(req).username), "Username changed");
+export const saveDocumentList = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await StudentFileService.saveList(tenantOf(req), req.user?.userId ?? null, body<DocumentListInput>(req)), "Saved");
 });
 
-export const resetGuardianPassword = asyncHandler(async (req: Request, res: Response) => {
-  return sendOk(res, await ParentLoginService.resetPassword(tenantOf(req), idOf(req), body<ResetPasswordInput>(req).password), "New password saved");
+/** How complete a student's record is: their documents and the details of their record. */
+export const getStudentProfile = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await StudentFileService.profile(tenantOf(req), idOf(req)));
+});
+
+export const saveStudentFile = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await StudentFileService.save(tenantOf(req), req.user?.userId ?? null, idOf(req), String(req.params.key), req.file?.buffer), "Uploaded");
+});
+
+export const getStudentFile = asyncHandler(async (req: Request, res: Response) => {
+  return sendFile(res, await StudentFileService.file(tenantOf(req), idOf(req), String(req.params.key)));
+});
+
+export const removeStudentFile = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await StudentFileService.remove(tenantOf(req), idOf(req), String(req.params.key)), "Removed");
 });

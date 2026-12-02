@@ -1,13 +1,16 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { Building2, Check, ChevronDown, LogOut, Menu, Moon, Sun } from "lucide-react";
+import { PROFILE_ROLES } from "../../constants/profile";
 import { useAuth } from "../../hooks/useAuth";
+import { useGetMyPhotoQuery } from "../../redux/api/profileApi";
 import { useDismiss } from "../../hooks/useDismiss";
 import { useAppTheme } from "../../theme/AppThemeProvider";
 import { cn, initials } from "../../utils/helpers";
 import { ROLE_LABELS } from "./nav-config";
 import { NotificationsBell } from "./NotificationsBell";
 import { HeaderClock } from "./HeaderClock";
+import { BranchSwitcher } from "./BranchSwitcher";
 import { MediumSwitcher } from "./MediumSwitcher";
 import { NewMenu } from "./NewMenu";
 import { YearSwitcher } from "./YearSwitcher";
@@ -18,6 +21,8 @@ function UserMenu() {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const ref = useDismiss(open, () => setOpen(false));
+  // The photo of someone who works at the school (Settings > Personal details), read once and kept.
+  const photo = useGetMyPhotoQuery(undefined, { skip: !user || !PROFILE_ROLES.includes(user.role) }).data?.data.photo;
   if (!user) return null;
   return (
     <div ref={ref} className="relative">
@@ -28,7 +33,7 @@ function UserMenu() {
         className="flex items-center gap-2.5 rounded-full border border-border bg-surface py-1 pl-1 pr-3 transition-all hover:border-[#cbd5e1] hover:shadow-card"
       >
         <span className="relative flex size-8 items-center justify-center rounded-full bg-primary text-xs font-bold text-white">
-          {initials(user.name)}
+          {photo ? <img src={photo} alt="" className="size-full rounded-full object-cover" /> : initials(user.name)}
           <span
             className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-surface bg-success"
             aria-hidden
@@ -136,7 +141,7 @@ export function Topbar({
 }: {
   onMenuClick: () => void;
   title: string;
-  /** The small words above the title: the kind of page (People, Daily register...); the school's name when left out. */
+  /** The small words above the title: the menu heading of the page (People, Academics...); the school's name when left out. */
   kicker?: string;
 }) {
   const { user, tenant } = useAuth();
@@ -167,6 +172,7 @@ export function Topbar({
       <div className="flex items-center gap-2 sm:gap-3">
         <NewMenu />
         <HeaderClock />
+        <BranchSwitcher />
         <MediumSwitcher />
         <YearSwitcher />
         <NotificationsBell />

@@ -5,353 +5,343 @@ import { Department } from "../../academics/models/Department";
 import { SchoolClass } from "../../academics/models/SchoolClass";
 import { NOT_INACTIVE } from "../../academics/models/status";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
-import { viewedYear } from "../../academics/services/viewedYear";
-import { DEVELOPMENT_FEE_CAP_PERCENT, defaultMonths, yearlyCost, type AppliesTo, type FeeFrequency } from "../constants";
-import { FeeCharge } from "../models/FeeCharge";
-import { FeeHead, type IFeeHead } from "../models/FeeHead";
-import { FeeLine, type IFeeLine } from "../models/FeeLine";
-import { appliesProblem, monthsProblem, type CopyClassInput, type CopyYearInput, type CreateLinesInput, type UpdateLineInput } from "../schemas/fees.schemas";
-import { asId, headDto, isDuplicateKey } from "./feeHead.service";
+import { equalSplit, FEE_GROUPS, MAX_ITEMS, oldAmountOf, type FeeSection } from "../constants";
+import { planBase, sharedAmounts } from "./accountCalc";
+import { syncAccounts, type FeeYear } from "./accountSync";
+import { FeeSectionsService, sectionFor, withMissing } from "./feeSections.service";
+import { FeeStructure, type IFeeItem, type IFullPay, type IPlan } from "../models/FeeStructure";
+import type { FeeItemInput, FullPayInput, PlanInput } from "../schemas/fees.schemas";
+import { personOf } from "../../users/services/personOf";
+import { FeeReminderService } from "./feeReminder.service";
 
-type Detail = { path: string; message: string };
-const validation = (details: Detail[]) => ApiError.badRequest("Validation failed", "VALIDATION_ERROR", details);
-const LINE_NOT_FOUND = () => ApiError.notFound("Fee not found on this class's fee chart", "FEE_LINE_NOT_FOUND");
-const NO_YEAR = () => ApiError.conflict("Set up the school's academic year first", "NO_ACADEMIC_YEAR");
-const CLASS_NOT_FOUND = () => ApiError.badRequest("A class you chose is not in your school", "CLASS_NOT_FOUND", [{ path: "classIds", message: "Choose classes of your school" }]);
-
+const asId = (id: string | Types.ObjectId) => new Types.ObjectId(id.toString());
 const round2 = (n: number) => Math.round(n * 100) / 100;
+const dayOf = (d: Date) => d.toISOString().slice(0, 10);
+const toDate = (day: string) => new Date(`${day}T00:00:00.000Z`);
+const rupees = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+const keyOf = (text: string) => text.toLowerCase().replace(/\s+/g, " ").trim();
+const validation = (details: { path: string; message: string }[]) => ApiError.badRequest("Validation failed", "VALIDATION_ERROR", details);
 
-interface YearInfo {
-  id: Types.ObjectId;
+const CLASS_NOT_FOUND = () => ApiError.notFound("Class not found", "CLASS_NOT_FOUND");
+const ITEM_NOT_FOUND = () => ApiError.notFound("That fee is not on this class", "FEE_ITEM_NOT_FOUND");
+const NO_YEAR = () => ApiError.conflict("Set up the school's academic year first", "NO_ACADEMIC_YEAR");
+const NO_YEARLY_FEE = () => ApiError.conflict("Add a yearly fee first.", "NO_YEARLY_FEE");
+const NAME_TAKEN = (name: string) => ApiError.conflict(`This class already has ${name}.`, "FEE_NAME_TAKEN", [{ path: "name", message: "This class already has a fee with this name" }]);
+
+/** What a class holds for a session: its fees, the instalments of the yearly fee, and the discount for paying it at once. */
+interface Held {
+  items: IFeeItem[];
+  plan: IPlan | null;
+  fullPay: IFullPay | null;
+  /** When and by whom it was last changed (nothing for a class never set). */
+  updatedAt?: Date | null;
+  updatedBy?: { name: string } | null;
+}
+const NOTHING: Held = { items: [], plan: null, fullPay: null };
+type Person = { userId: Types.ObjectId; name: string };
+
+interface ClassRecord {
+  _id: Types.ObjectId;
   name: string;
-  startDate: Date;
-  status: "pending" | "active" | "closed";
+  departmentId?: Types.ObjectId | null;
 }
+type RunningYear = FeeYear;
 
-export interface LineDto {
+export interface FeeItemDto {
   id: string;
-  headId: string;
-  headName: string;
-  kind: IFeeHead["kind"];
-  refundable: boolean;
+  name: string;
+  group: IFeeItem["group"];
   amount: number;
-  frequency: FeeFrequency;
-  dueMonths: number[];
-  appliesTo: AppliesTo;
+  oldAmount: number;
+  dueDate: string | null;
   optional: boolean;
-  notes: string | null;
-  /** What one student pays for it over the session. */
-  yearly: number;
+  refundable: boolean;
+  sectionId: string;
 }
 
-const lineKey = (classId: unknown, headId: unknown, appliesTo: string) => `${String(classId)}|${String(headId)}|${appliesTo}`;
+const NO_SECTION = () => validation([{ path: "sectionId", message: "Choose a section" }]);
 
-/** The order a fee chart reads in: what is paid on joining first, then tuition, then the rest. */
-const kindOrder = (l: LineDto) => ["admission", "deposit", "tuition", "development", "annual", "exam", "facility", "supplies", "hostel", "transport", "other"].indexOf(l.kind);
+const sum = (rows: { amount: number }[]) => round2(rows.reduce((total, r) => total + r.amount, 0));
+/** What old students pay, added up. */
+const oldSum = (items: IFeeItem[]) => round2(items.reduce((total, i) => total + oldAmountOf(i), 0));
+const yearlyOf = (items: IFeeItem[]) => items.filter((i) => i.group === "yearly");
+/** What the amounts written on the instalments must add up to (`planBase`). */
+const planned = (items: IFeeItem[]) => planBase(sum(yearlyOf(items)), oldSum(yearlyOf(items)));
 
-/** What a class's fee chart comes to for each kind of student, in rupees. Only compulsory fees are in the first three; the optional ones are said apart. */
-function totalsOf(lines: LineDto[]) {
-  const sum = (rows: LineDto[]) => round2(rows.reduce((total, l) => total + l.yearly, 0));
-  const compulsory = lines.filter((l) => !l.optional);
-  const forNew = compulsory.filter((l) => l.appliesTo !== "existing");
-  const forExisting = compulsory.filter((l) => l.appliesTo !== "new");
+function totalsOf(items: IFeeItem[]) {
+  const yearly = yearlyOf(items);
+  const separate = items.filter((i) => i.group === "separate" && !i.optional);
+  const atAdmission = items.filter((i) => i.group === "admission");
+  const asked = [...yearly, ...separate, ...atAdmission];
   return {
-    /** A student who joins, in their first session. */
-    newStudent: sum(forNew),
-    /** Only what is paid once, at joining (registration, admission, caution money). */
-    atJoining: sum(forNew.filter((l) => l.frequency === "one_time")),
-    /** A student who is already in the school, for the session. */
-    existingStudent: sum(forExisting),
-    /** The refundable part of what a new student pays (caution money). */
-    refundable: sum(forNew.filter((l) => l.refundable)),
-    /** Everything the family may choose to add (a uniform, a hostel bed), over the session. */
-    optional: sum(lines.filter((l) => l.optional)),
+    /** The yearly fee, the one paid in instalments: a new student's, and an old one's. */
+    yearly: sum(yearly),
+    oldYearly: oldSum(yearly),
+    newStudent: sum(asked),
+    existingStudent: oldSum(asked),
+    /** The separate fees only some students take. */
+    optional: sum(items.filter((i) => i.group === "separate" && i.optional)),
+    /** The part of a new student's fees that is given back later. */
+    refundable: sum(atAdmission.filter((i) => i.refundable)),
   };
 }
 
-/** Plain words about a class's fee chart that a school should read twice (the law's limit on a development fee). */
-function warningsOf(lines: LineDto[]): string[] {
-  const warnings: string[] = [];
-  for (const audience of ["new", "existing"] as const) {
-    const rows = lines.filter((l) => !l.optional && l.appliesTo !== (audience === "new" ? "existing" : "new"));
-    const tuition = rows.filter((l) => l.kind === "tuition").reduce((t, l) => t + l.yearly, 0);
-    const development = rows.filter((l) => l.kind === "development").reduce((t, l) => t + l.yearly, 0);
-    if (tuition > 0 && development > (tuition * DEVELOPMENT_FEE_CAP_PERCENT) / 100 + 0.005) {
-      warnings.push(`The development fee is ${Math.round((development / tuition) * 100)}% of the tuition fee. The Supreme Court allows up to ${DEVELOPMENT_FEE_CAP_PERCENT}% (some states set a lower limit).`);
-      break;
-    }
-  }
-  return warnings;
+function planDto(plan: IPlan | null, yearly: number, oldYearly: number) {
+  if (!plan) return null;
+  const total = sum(plan.instalments);
+  const base = planBase(yearly, oldYearly);
+  const old = oldYearly > 0 ? sharedAmounts(plan.instalments.map((i) => i.amount), oldYearly, base) : plan.instalments.map(() => 0);
+  return {
+    type: plan.type,
+    instalments: plan.instalments.map((i, n) => ({ dueDate: dayOf(i.dueDate), amount: i.amount, oldAmount: old[n] })),
+    total,
+    /** False when the school's own amounts no longer add up to the yearly fee (it changed since). */
+    matches: Math.round(total * 100) === Math.round(base * 100),
+  };
 }
 
-/** A class's fee chart for a session: the lines, what they come to, and what to look at twice. */
+function fullPayDto(fullPay: IFullPay | null, items: IFeeItem[]) {
+  if (!fullPay) return null;
+  const named = fullPay.itemIds ?? [];
+  const chosen = yearlyOf(items).filter((i) => named.length === 0 || named.some((id) => id.equals(i._id)));
+  // A discount is a whole rupee: nobody is asked for 19,958.95.
+  const off = Math.round((sum(chosen) * fullPay.percent) / 100);
+  const oldOff = Math.round((oldSum(chosen) * fullPay.percent) / 100);
+  const totals = totalsOf(items);
+  return {
+    percent: fullPay.percent,
+    lastDay: dayOf(fullPay.lastDay),
+    /** Empty = every yearly fee. */
+    itemIds: named.length === 0 ? [] : chosen.map((i) => i._id.toString()),
+    itemNames: named.length === 0 ? [] : chosen.map((i) => i.name),
+    off,
+    oldOff,
+    yearly: round2(totals.yearly - off),
+    oldYearly: round2(totals.oldYearly - oldOff),
+    newStudent: round2(totals.newStudent - off),
+    existingStudent: round2(totals.existingStudent - oldOff),
+  };
+}
+
+function classDto(klass: ClassRecord, department: string | null, held: Held, sections: readonly FeeSection[]) {
+  // Grouped as the page reads it (yearly, separate by due date, admission); otherwise in the order the school added them.
+  const items = [...held.items].sort((a, b) => FEE_GROUPS.indexOf(a.group) - FEE_GROUPS.indexOf(b.group) || (a.dueDate?.getTime() ?? 0) - (b.dueDate?.getTime() ?? 0));
+  const totals = totalsOf(items);
+  return {
+    id: klass._id.toString(),
+    name: klass.name,
+    department,
+    items: items.map(
+      (i): FeeItemDto => ({
+        id: i._id.toString(),
+        name: i.name,
+        group: i.group,
+        amount: i.amount,
+        oldAmount: oldAmountOf(i),
+        // A fee saved before the due dates existed has none of these boxes.
+        dueDate: i.dueDate ? dayOf(i.dueDate) : null,
+        optional: !!i.optional,
+        refundable: !!i.refundable,
+        sectionId: sectionFor(i, sections) ?? i.group,
+      })
+    ),
+    totals,
+    plan: planDto(held.plan ?? null, totals.yearly, totals.oldYearly),
+    fullPay: fullPayDto(held.fullPay ?? null, items),
+    updatedAt: held.updatedAt ? held.updatedAt.toISOString() : null,
+    updatedBy: held.updatedBy?.name ?? null,
+  };
+}
+
+/**
+ * What follows a change of the fees: equal instalments are split again on the new yearly fee; the instalments and the discount go with the
+ * last yearly fee; a discount on named fees loses the ones that are no longer yearly, and goes when none is left.
+ */
+function settle(next: Held): Pick<Held, "items" | "plan" | "fullPay"> {
+  const yearly = yearlyOf(next.items);
+  const total = planned(next.items);
+  let plan = yearly.length > 0 ? next.plan : null;
+  if (plan?.equal) {
+    const amounts = equalSplit(total, plan.instalments.length);
+    plan = { type: plan.type, equal: true, instalments: plan.instalments.map((i, n) => ({ dueDate: i.dueDate, amount: amounts[n] })) };
+  }
+  let fullPay = yearly.length > 0 ? next.fullPay : null;
+  if (fullPay && (fullPay.itemIds?.length ?? 0) > 0) {
+    const left = fullPay.itemIds.filter((id) => yearly.some((i) => i._id.equals(id)));
+    fullPay = left.length > 0 ? { percent: fullPay.percent, lastDay: fullPay.lastDay, itemIds: left } : null;
+  }
+  return { items: next.items, plan, fullPay };
+}
+
+/** Another save of the same class got in first (or made the record first): read it again and make the change on that. */
+const isRace = (err: unknown) => (err as { name?: string }).name === "VersionError" || (err as { code?: number }).code === 11000;
+
 export class FeeStructureService {
-  /** The session a read is about: the one asked for (any of the school's), else the one being looked at, else the running one. */
-  private static async readYear(school: Types.ObjectId, yearId?: string): Promise<YearInfo | null> {
-    if (yearId) {
-      const year = await AcademicYear.findOne({ _id: yearId, tenantId: school }).select("name startDate status").lean();
-      if (!year) throw ApiError.notFound("That academic year is not in your school.", "YEAR_NOT_FOUND");
-      return { id: year._id, name: year.name, startDate: year.startDate, status: year.status };
-    }
-    const year = await AcademicYearService.shownYear(school);
-    return year ? { id: year._id, name: year.name, startDate: year.startDate, status: year.status } : null;
-  }
-
-  /** The session a change goes to: the one asked for (the running one or the upcoming one), else the running one. A year that is over is never changed. */
-  private static async writeYear(school: Types.ObjectId, yearId?: string): Promise<YearInfo> {
-    if (viewedYear()) throw ApiError.conflict("A year that is over can only be looked at.", "YEAR_READ_ONLY");
-    const year = yearId
-      ? await AcademicYear.findOne({ _id: yearId, tenantId: school }).select("name startDate status").lean()
-      : await AcademicYear.findOne({ tenantId: school, status: "active" }).select("name startDate status").lean();
-    if (!year) throw yearId ? ApiError.notFound("That academic year is not in your school.", "YEAR_NOT_FOUND") : NO_YEAR();
-    if (year.status === "closed") throw ApiError.conflict(`${year.name} is over, so its fees can only be looked at.`, "YEAR_READ_ONLY");
-    return { id: year._id, name: year.name, startDate: year.startDate, status: year.status };
-  }
-
-  private static lineDto(l: IFeeLine, head: IFeeHead | undefined): LineDto {
-    return {
-      id: l._id.toString(),
-      headId: l.headId.toString(),
-      headName: head?.name ?? "A fee that was removed",
-      kind: head?.kind ?? "other",
-      refundable: head?.refundable ?? false,
-      amount: l.amount,
-      frequency: l.frequency,
-      dueMonths: l.dueMonths,
-      appliesTo: l.appliesTo,
-      optional: l.optional,
-      notes: l.notes,
-      yearly: yearlyCost(l.amount, l.frequency, l.dueMonths),
-    };
-  }
-
-  static async get(tenantId: string, yearId?: string) {
+  /** Every class with its fees, for the session being looked at (a past one is only read) or the running one, plus the school's reminder. */
+  static async get(tenantId: string) {
     const school = asId(tenantId);
-    const year = await FeeStructureService.readYear(school, yearId);
-    const [classes, departments, heads, years] = await Promise.all([
+    const year = await AcademicYearService.shownYear(school);
+    const [classes, departments, held, reminder, own] = await Promise.all([
       SchoolClass.find({ tenantId: school, ...NOT_INACTIVE }).sort({ order: 1, nameKey: 1 }).lean(),
       Department.find({ tenantId: school }).select("name").lean(),
-      FeeHead.find({ tenantId: school }).sort({ nameKey: 1 }).lean(),
-      AcademicYear.find({ tenantId: school, status: { $in: ["active", "pending"] } }).sort({ startDate: 1 }).select("name status").lean(),
+      year ? FeeStructure.find({ tenantId: school, academicYearId: year._id }).lean() : Promise.resolve([]),
+      FeeReminderService.get(tenantId),
+      FeeSectionsService.get(tenantId),
     ]);
-    const lines = year ? await FeeLine.find({ tenantId: school, academicYearId: year.id }).lean() : [];
-    const headById = new Map(heads.map((h) => [h._id.toString(), h]));
     const departmentName = new Map(departments.map((d) => [d._id.toString(), d.name]));
-    const byClass = new Map<string, LineDto[]>();
-    for (const l of lines) {
-      const list = byClass.get(l.classId.toString()) ?? [];
-      list.push(FeeStructureService.lineDto(l, headById.get(l.headId.toString())));
-      byClass.set(l.classId.toString(), list);
-    }
-    const order = kindOrder;
+    const byClass = new Map(held.map((h) => [h.classId.toString(), h]));
+    const sections = withMissing(own, held.flatMap((h) => h.items));
     return {
-      // `startMonth` (1 = January) is where the usual months of a repeating fee start from: the session's own first month, not always April.
-      year: year ? { id: year.id.toString(), name: year.name, status: year.status, startMonth: year.startDate.getUTCMonth() + 1 } : null,
-      years: years.map((y) => ({ id: y._id.toString(), name: y.name, status: y.status })),
-      classes: classes.map((c) => {
-        const list = (byClass.get(c._id.toString()) ?? []).sort((a, b) => order(a) - order(b) || a.headName.localeCompare(b.headName));
-        return {
-          id: c._id.toString(),
-          name: c.name,
-          department: c.departmentId ? (departmentName.get(c.departmentId.toString()) ?? null) : null,
-          lines: list,
-          totals: totalsOf(list),
-          warnings: warningsOf(list),
-        };
-      }),
-      heads: heads.filter((h) => h.isActive).map((h) => headDto(h)),
+      year: year ? { id: year._id.toString(), name: year.name, status: year.status, startDate: dayOf(year.startDate), endDate: dayOf(year.endDate) } : null,
+      sections,
+      classes: classes.map((c) => classDto(c, c.departmentId ? (departmentName.get(c.departmentId.toString()) ?? null) : null, byClass.get(c._id.toString()) ?? NOTHING, sections)),
+      reminder,
     };
   }
 
-  /**
-   * What ONE student of a class pays in a session, as a parent reads it: the fees for their kind of student (everyone's, plus the new
-   * student's or the existing student's), in reading order, and what the compulsory and the optional ones come to over the session.
-   * It is the school's fee chart for that class, not a bill: nothing is collected in the software yet (docs/fees.md).
-   */
-  static async chartFor(school: Types.ObjectId, yearId: Types.ObjectId, classId: Types.ObjectId, audience: "new" | "existing") {
-    const [lines, heads] = await Promise.all([
-      FeeLine.find({ tenantId: school, academicYearId: yearId, classId, appliesTo: { $in: ["all", audience] } }).lean(),
-      FeeHead.find({ tenantId: school }).lean(),
-    ]);
-    const headById = new Map(heads.map((h) => [h._id.toString(), h]));
-    const dtos = lines.map((l) => FeeStructureService.lineDto(l, headById.get(l.headId.toString()))).sort((a, b) => kindOrder(a) - kindOrder(b) || a.headName.localeCompare(b.headName));
-    const sum = (rows: LineDto[]) => round2(rows.reduce((total, l) => total + l.yearly, 0));
-    const compulsory = dtos.filter((l) => !l.optional);
-    return { lines: dtos, compulsory: sum(compulsory), optional: sum(dtos.filter((l) => l.optional)), refundable: sum(compulsory.filter((l) => l.refundable)) };
+  /** The class, when it is the school's own and in use; asked before a request's body is looked at (404 before 400). */
+  static async classOf(school: Types.ObjectId | string, classId: string): Promise<ClassRecord> {
+    const klass = await SchoolClass.findOne({ _id: classId, tenantId: asId(school), ...NOT_INACTIVE }).lean();
+    if (!klass) throw CLASS_NOT_FOUND();
+    return klass;
   }
 
-  /** Looks at the classes and the head a change names: all must be the school's, and the head must be on, and not transport. */
-  private static async check(school: Types.ObjectId, classIds: string[], headId: string) {
-    const [classes, head] = await Promise.all([SchoolClass.find({ tenantId: school, _id: { $in: classIds } }).select("name").lean(), FeeHead.findOne({ _id: headId, tenantId: school }).lean()]);
-    if (classes.length !== classIds.length) throw CLASS_NOT_FOUND();
-    if (!head) throw ApiError.badRequest("Choose a fee from your list", "FEE_HEAD_NOT_FOUND", [{ path: "headId", message: "Choose a fee from your list" }]);
-    if (!head.isActive) throw ApiError.badRequest(`${head.name} is switched off. Switch it on in Fee heads first.`, "FEE_HEAD_OFF", [{ path: "headId", message: `${head.name} is switched off` }]);
-    if (head.kind === "transport") {
-      throw ApiError.badRequest("The transport fee comes from the stop a child boards at: set it in Transport > Routes.", "TRANSPORT_FEE_BY_STOP", [{ path: "headId", message: "Transport is set by the stop, in Transport > Routes" }]);
-    }
-    return { classes, head };
+  /** Changes go to the running session (a past one is refused before this, by `yearView`). */
+  private static async runningYear(school: Types.ObjectId): Promise<RunningYear> {
+    const year = await AcademicYear.findOne({ tenantId: school, status: "active" }).select("name status startDate endDate").lean<RunningYear>();
+    if (!year) throw NO_YEAR();
+    return year;
   }
 
-  static async createLines(tenantId: string, input: CreateLinesInput) {
-    const school = asId(tenantId);
-    const year = await FeeStructureService.writeYear(school, input.yearId);
-    const { classes, head } = await FeeStructureService.check(school, input.classIds, input.headId);
-    const startMonth = year.startDate.getUTCMonth() + 1;
-    const dueMonths = input.frequency === "one_time" ? [] : (input.dueMonths ?? defaultMonths(input.frequency, startMonth));
-    const problem = monthsProblem(input.frequency, dueMonths);
-    if (problem) throw validation([{ path: "dueMonths", message: problem }]);
-
-    const taken = await FeeLine.find({ tenantId: school, academicYearId: year.id, headId: head._id, appliesTo: input.appliesTo, classId: { $in: input.classIds.map(asId) } }).select("classId").lean();
-    if (taken.length > 0) {
-      const names = classes.filter((c) => taken.some((t) => t.classId.equals(c._id))).map((c) => c.name);
-      const who = input.appliesTo === "new" ? " for new students" : input.appliesTo === "existing" ? " for existing students" : "";
-      throw ApiError.conflict(`${head.name}${who} is already on the fee chart of ${names.join(", ")}. Change it there, or choose other classes.`, "FEE_LINE_EXISTS", [
-        { path: "classIds", message: `Already has ${head.name}: ${names.join(", ")}` },
-      ]);
-    }
-    try {
-      await FeeLine.insertMany(
-        input.classIds.map((classId) => ({
-          tenantId: school,
-          academicYearId: year.id,
-          classId: asId(classId),
-          headId: head._id,
-          amount: input.amount,
-          frequency: input.frequency,
-          dueMonths,
-          appliesTo: input.appliesTo,
-          optional: input.optional,
-          notes: input.notes,
-        }))
-      );
-    } catch (err) {
-      if (isDuplicateKey(err)) throw ApiError.conflict(`${head.name} is already on one of these fee charts.`, "FEE_LINE_EXISTS", [{ path: "classIds", message: "Already on a fee chart" }]);
-      throw err;
-    }
-    return { created: input.classIds.length };
-  }
-
-  static async updateLine(tenantId: string, id: string, input: UpdateLineInput) {
-    const school = asId(tenantId);
-    const line = await FeeLine.findOne({ _id: id, tenantId: school }).lean();
-    if (!line) throw LINE_NOT_FOUND();
-    const year = await AcademicYear.findOne({ _id: line.academicYearId, tenantId: school }).select("name startDate status").lean();
-    if (viewedYear() || year?.status === "closed") throw ApiError.conflict(`${year?.name ?? "That year"} is over, so its fees can only be looked at.`, "YEAR_READ_ONLY");
-
-    const frequency = input.frequency ?? line.frequency;
-    const appliesTo = input.appliesTo ?? (input.frequency === "one_time" ? "new" : line.appliesTo);
-    const startMonth = (year?.startDate ?? new Date()).getUTCMonth() + 1;
-    // A new frequency without months gets the usual ones; the months kept for the same frequency stay.
-    const dueMonths = frequency === "one_time" ? [] : (input.dueMonths ?? (input.frequency && input.frequency !== line.frequency ? defaultMonths(frequency, startMonth) : line.dueMonths));
-    const details: Detail[] = [];
-    const months = monthsProblem(frequency, dueMonths);
-    if (months) details.push({ path: "dueMonths", message: months });
-    const applies = appliesProblem(frequency, appliesTo);
-    if (applies) details.push({ path: "appliesTo", message: applies });
-    if (details.length > 0) throw validation(details);
-
-    const set: Record<string, unknown> = { frequency, dueMonths, appliesTo };
-    if (input.amount !== undefined) set.amount = input.amount;
-    if (input.optional !== undefined) set.optional = input.optional;
-    if (input.notes !== undefined) set.notes = input.notes;
-    try {
-      const saved = await FeeLine.findOneAndUpdate({ _id: id, tenantId: school }, { $set: set }, { new: true }).lean();
-      const head = await FeeHead.findOne({ _id: saved!.headId, tenantId: school }).lean();
-      return FeeStructureService.lineDto(saved!, head ?? undefined);
-    } catch (err) {
-      if (isDuplicateKey(err)) throw ApiError.conflict("This class already has this fee for that kind of student.", "FEE_LINE_EXISTS", [{ path: "appliesTo", message: "Already on this fee chart" }]);
-      throw err;
-    }
-  }
-
-  static async removeLine(tenantId: string, id: string) {
-    const school = asId(tenantId);
-    const line = await FeeLine.findOne({ _id: id, tenantId: school }).lean();
-    if (!line) throw LINE_NOT_FOUND();
-    const year = await AcademicYear.findOne({ _id: line.academicYearId, tenantId: school }).select("name status").lean();
-    if (viewedYear() || year?.status === "closed") throw ApiError.conflict(`${year?.name ?? "That year"} is over, so its fees can only be looked at.`, "YEAR_READ_ONLY");
-    // Money taken on it is on receipts: the fee stays on the chart (change its amount for the students who have not paid, or leave it).
-    if (await FeeCharge.exists({ tenantId: school, lineId: line._id, paid: { $gt: 0 } })) {
-      throw ApiError.conflict("Families have already paid this fee, so it cannot be removed from the chart.", "FEE_LINE_HAS_PAYMENTS");
-    }
-    await FeeCharge.deleteMany({ tenantId: school, lineId: line._id, paid: 0 });
-    await FeeLine.deleteOne({ _id: id, tenantId: school });
-  }
-
-  /** Gives other classes the same fee chart as one class (Class 6, 7 and 8 often pay the same). A fee a class already has is kept, or changed when `replace` says so. */
-  static async copyClass(tenantId: string, input: CopyClassInput) {
-    const school = asId(tenantId);
-    const year = await FeeStructureService.writeYear(school, input.yearId);
-    const to = input.toClassIds.filter((id) => id !== input.fromClassId);
-    if (to.length === 0) throw validation([{ path: "toClassIds", message: "Choose a class other than the one you copy from" }]);
-    const classes = await SchoolClass.find({ tenantId: school, _id: { $in: [input.fromClassId, ...to] } }).select("_id").lean();
-    if (classes.length !== to.length + 1) throw CLASS_NOT_FOUND();
-    const source = await FeeLine.find({ tenantId: school, academicYearId: year.id, classId: asId(input.fromClassId) }).lean();
-    if (source.length === 0) throw ApiError.conflict("This class has no fees yet, so there is nothing to copy.", "NOTHING_TO_COPY");
-    const existing = await FeeLine.find({ tenantId: school, academicYearId: year.id, classId: { $in: to.map(asId) } }).select("classId headId appliesTo").lean();
-    const have = new Map(existing.map((l) => [lineKey(l.classId, l.headId, l.appliesTo), l._id]));
-
-    const add: Record<string, unknown>[] = [];
-    let replaced = 0;
-    let skipped = 0;
-    for (const classId of to) {
-      for (const l of source) {
-        const found = have.get(lineKey(classId, l.headId, l.appliesTo));
-        const body = { amount: l.amount, frequency: l.frequency, dueMonths: l.dueMonths, optional: l.optional, notes: l.notes };
-        if (!found) add.push({ ...body, tenantId: school, academicYearId: year.id, classId: asId(classId), headId: l.headId, appliesTo: l.appliesTo });
-        else if (input.replace) {
-          await FeeLine.updateOne({ _id: found, tenantId: school }, { $set: body });
-          replaced += 1;
-        } else skipped += 1;
+  /** Reads a class's record, applies the change (and what follows from it) and saves it. */
+  private static async save(school: Types.ObjectId, yearId: Types.ObjectId, classId: Types.ObjectId, by: Person, change: (now: Held) => Held): Promise<Held> {
+    const key = { tenantId: school, academicYearId: yearId, classId };
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const doc = (await FeeStructure.findOne(key)) ?? new FeeStructure(key);
+      const plain = doc.toObject();
+      const next = settle(change({ items: plain.items, plan: plain.plan ?? null, fullPay: plain.fullPay ?? null }));
+      doc.set({ items: next.items, plan: next.plan, fullPay: next.fullPay, updatedBy: by });
+      try {
+        await doc.save();
+        return { ...next, updatedAt: doc.updatedAt, updatedBy: by };
+      } catch (err) {
+        if (!isRace(err)) throw err;
       }
     }
-    try {
-      if (add.length > 0) await FeeLine.insertMany(add);
-    } catch (err) {
-      if (isDuplicateKey(err)) throw ApiError.conflict("Someone else changed these fee charts at the same moment. Try again.", "FEE_LINE_EXISTS");
-      throw err;
-    }
-    return { added: add.length, replaced, skipped };
+    throw ApiError.conflict("These fees were changed at the same moment. Please try again.", "FEES_CHANGED");
   }
 
-  /** Starts a session's fee chart from the session before it, every amount raised by a percentage (0 = the same). Fees a class already has are kept. */
-  static async copyYear(tenantId: string, input: CopyYearInput) {
+  /** One change to one class, answered with the class as it now is. */
+  private static async edit(tenantId: string, userId: string, classId: string, change: (now: Held, year: RunningYear, sections: FeeSection[]) => Held) {
     const school = asId(tenantId);
-    const year = await FeeStructureService.writeYear(school, input.yearId);
-    const previous = await AcademicYear.findOne({ tenantId: school, startDate: { $lt: year.startDate } }).sort({ startDate: -1 }).select("name").lean();
-    if (!previous) throw ApiError.conflict("There is no earlier session to copy the fees from.", "NO_PREVIOUS_YEAR");
-    const source = await FeeLine.find({ tenantId: school, academicYearId: previous._id }).lean();
-    if (source.length === 0) throw ApiError.conflict(`${previous.name} has no fees to copy.`, "NOTHING_TO_COPY");
-    const [existing, classes] = await Promise.all([
-      FeeLine.find({ tenantId: school, academicYearId: year.id }).select("classId headId appliesTo").lean(),
-      SchoolClass.find({ tenantId: school, ...NOT_INACTIVE }).select("_id").lean(),
-    ]);
-    const have = new Set(existing.map((l) => lineKey(l.classId, l.headId, l.appliesTo)));
-    const classIds = new Set(classes.map((c) => c._id.toString()));
-    const heads = new Set((await FeeHead.find({ tenantId: school }).select("_id").lean()).map((h) => h._id.toString()));
-    const factor = 1 + input.raisePercent / 100;
+    const klass = await FeeStructureService.classOf(school, classId);
+    const year = await FeeStructureService.runningYear(school);
+    const sections = await FeeSectionsService.get(tenantId);
+    // The students' accounts follow the class: brought up to date with the old fees first (what has fallen due stays), then with the new.
+    await syncAccounts(school, year, { classIds: [klass._id] });
+    const held = await FeeStructureService.save(school, year._id, klass._id, await personOf(userId), (now) => change(now, year, sections));
+    await syncAccounts(school, year, { classIds: [klass._id] });
+    const department = klass.departmentId ? await Department.findOne({ _id: klass.departmentId, tenantId: school }).select("name").lean() : null;
+    return classDto(klass, department?.name ?? null, held, withMissing(sections, held.items));
+  }
 
-    const add = source
-      .filter((l) => classIds.has(l.classId.toString()) && heads.has(l.headId.toString()) && !have.has(lineKey(l.classId, l.headId, l.appliesTo)))
-      .map((l) => ({
-        tenantId: school,
-        academicYearId: year.id,
-        classId: l.classId,
-        headId: l.headId,
-        // A raised fee is a whole rupee: nobody charges 1,337.50.
-        amount: input.raisePercent === 0 ? l.amount : Math.max(1, Math.round(l.amount * factor)),
-        frequency: l.frequency,
-        dueMonths: l.dueMonths,
-        appliesTo: l.appliesTo,
-        optional: l.optional,
-        notes: l.notes,
-      }));
-    try {
-      if (add.length > 0) await FeeLine.insertMany(add);
-    } catch (err) {
-      if (isDuplicateKey(err)) throw ApiError.conflict("Someone else changed this fee chart at the same moment. Try again.", "FEE_LINE_EXISTS");
-      throw err;
+  private static inSession(day: string, year: RunningYear): boolean {
+    return day >= dayOf(year.startDate) && day <= dayOf(year.endDate);
+  }
+
+  /** The fee as it is kept; a due date must be a day of the session, and its section one of the school's that is paid the same way. */
+  private static itemOf(input: FeeItemInput, id: Types.ObjectId, year: RunningYear, sections: FeeSection[], was?: IFeeItem): IFeeItem {
+    if (input.dueDate && !FeeStructureService.inSession(input.dueDate, year)) throw validation([{ path: "dueDate", message: `Choose a day in ${year.name}` }]);
+    const sectionId = input.sectionId
+      ? (sections.find((s) => s.id === input.sectionId && s.kind === input.group)?.id ?? null)
+      : sectionFor({ group: input.group, sectionId: was?.sectionId }, sections);
+    if (!sectionId) throw NO_SECTION();
+    return { ...input, oldAmount: oldAmountOf(input), _id: id, dueDate: input.dueDate ? toDate(input.dueDate) : null, sectionId };
+  }
+
+  static addItem(tenantId: string, userId: string, classId: string, input: FeeItemInput) {
+    const id = new Types.ObjectId();
+    return FeeStructureService.edit(tenantId, userId, classId, (now, year, sections) => {
+      const item = FeeStructureService.itemOf(input, id, year, sections);
+      if (now.items.some((i) => keyOf(i.name) === keyOf(input.name))) throw NAME_TAKEN(input.name);
+      if (now.items.length >= MAX_ITEMS) throw ApiError.badRequest(`A class can have ${MAX_ITEMS} fees.`, "TOO_MANY_FEES");
+      return { ...now, items: [...now.items, item] };
+    });
+  }
+
+  static updateItem(tenantId: string, userId: string, classId: string, itemId: string, input: FeeItemInput) {
+    return FeeStructureService.edit(tenantId, userId, classId, (now, year, sections) => {
+      const current = now.items.find((i) => i._id.toString() === itemId);
+      if (!current) throw ITEM_NOT_FOUND();
+      const item = FeeStructureService.itemOf(input, current._id, year, sections, current);
+      if (now.items.some((i) => i !== current && keyOf(i.name) === keyOf(input.name))) throw NAME_TAKEN(input.name);
+      return { ...now, items: now.items.map((i) => (i === current ? item : i)) };
+    });
+  }
+
+  static removeItem(tenantId: string, userId: string, classId: string, itemId: string) {
+    return FeeStructureService.edit(tenantId, userId, classId, (now) => {
+      const items = now.items.filter((i) => i._id.toString() !== itemId);
+      if (items.length === now.items.length) throw ITEM_NOT_FOUND();
+      return { ...now, items };
+    });
+  }
+
+  /** The instalments of the yearly fee: days of the session, adding up to it exactly. */
+  static setPlan(tenantId: string, userId: string, classId: string, input: PlanInput) {
+    return FeeStructureService.edit(tenantId, userId, classId, (now, year) => {
+      const yearly = yearlyOf(now.items);
+      if (yearly.length === 0) throw NO_YEARLY_FEE();
+      const outside = input.instalments.flatMap((i, n) => (FeeStructureService.inSession(i.dueDate, year) ? [] : [{ path: `instalments.${n}.dueDate`, message: `Choose a day in ${year.name}` }]));
+      if (outside.length > 0) throw validation(outside);
+      const total = planned(now.items);
+      const written = sum(input.instalments);
+      if (Math.round(written * 100) !== Math.round(total * 100)) {
+        throw validation([{ path: "instalments", message: `The instalments add up to ${rupees(written)}, but the yearly fee is ${rupees(total)}` }]);
+      }
+      const rows = [...input.instalments].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+      const equal = equalSplit(total, rows.length).every((amount, n) => amount === rows[n].amount);
+      return { ...now, plan: { type: input.type, equal, instalments: rows.map((i) => ({ dueDate: toDate(i.dueDate), amount: i.amount })) } };
+    });
+  }
+
+  static setFullPay(tenantId: string, userId: string, classId: string, input: FullPayInput) {
+    return FeeStructureService.edit(tenantId, userId, classId, (now, year) => {
+      const yearly = new Set(yearlyOf(now.items).map((i) => i._id.toString()));
+      if (yearly.size === 0) throw NO_YEARLY_FEE();
+      if (!FeeStructureService.inSession(input.lastDay, year)) throw validation([{ path: "lastDay", message: `Choose a day in ${year.name}` }]);
+      if (input.itemIds.some((id) => !yearly.has(id))) throw validation([{ path: "itemIds", message: "Choose from the yearly fees" }]);
+      return { ...now, fullPay: { percent: input.percent, lastDay: toDate(input.lastDay), itemIds: input.itemIds.map(asId) } };
+    });
+  }
+
+  static removeFullPay(tenantId: string, userId: string, classId: string) {
+    return FeeStructureService.edit(tenantId, userId, classId, (now) => ({ ...now, fullPay: null }));
+  }
+
+  /** Gives other classes the fees, the instalments and the discount of one class; what they had is replaced. */
+  static async copy(tenantId: string, userId: string, fromClassId: string, toClassIds: string[]) {
+    const school = asId(tenantId);
+    const from = await FeeStructureService.classOf(school, fromClassId);
+    const to = toClassIds.filter((id) => id !== fromClassId);
+    if (to.length === 0) throw validation([{ path: "toClassIds", message: "Choose a class other than the one you copy from" }]);
+    const found = await SchoolClass.countDocuments({ tenantId: school, _id: { $in: to.map(asId) }, ...NOT_INACTIVE });
+    if (found !== to.length) throw ApiError.badRequest("A class you chose is not in your school", "CLASS_NOT_FOUND", [{ path: "toClassIds", message: "Choose classes of your school" }]);
+    const year = await FeeStructureService.runningYear(school);
+    const source = await FeeStructure.findOne({ tenantId: school, academicYearId: year._id, classId: from._id }).lean();
+    if (!source || source.items.length === 0) throw ApiError.conflict(`${from.name} has no fees yet, so there is nothing to copy.`, "NOTHING_TO_COPY");
+
+    const by = await personOf(userId);
+    const classIds = to.map(asId);
+    await syncAccounts(school, year, { classIds });
+    for (const classId of to) {
+      // Each class gets fees of its own (new ids), and its discount points at them.
+      const ids = new Map(source.items.map((i) => [i._id.toString(), new Types.ObjectId()]));
+      const items = source.items.map((i) => ({ ...i, _id: ids.get(i._id.toString())! }));
+      const fullPay = source.fullPay ? { ...source.fullPay, itemIds: (source.fullPay.itemIds ?? []).map((id) => ids.get(id.toString())!) } : null;
+      await FeeStructureService.save(school, year._id, asId(classId), by, () => ({ items, plan: source.plan ?? null, fullPay }));
     }
-    return { added: add.length, skipped: source.length - add.length, from: previous.name, raisePercent: input.raisePercent };
+    await syncAccounts(school, year, { classIds });
+    return { copied: to.length };
   }
 }

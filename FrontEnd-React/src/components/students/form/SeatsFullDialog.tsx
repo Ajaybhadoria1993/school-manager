@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Armchair, Plus, Rows3 } from "lucide-react";
+import { Armchair, ArrowRightLeft, Plus, Rows3 } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
 import { MAX_CLASS_CAPACITY, MAX_SECTION_CAPACITY } from "../../../constants/academics";
 import { useDivideForm } from "../../../hooks/useDivideForm";
@@ -32,7 +32,8 @@ const asNumber = (text: string) => (/^\d+$/.test(text.trim()) ? Number(text) : N
  *     goes to the section with the fewest.
  * A section that is full offers more seats, or (for someone who may manage classes) a new section of the class for this student: its name
  * (the next letter), its seats and, when the school asks for it, its room; the class's seats grow with it when they would not hold it.
- * The other answer is to pick another section, which is Cancel. Nothing is changed until the button is pressed. `admitting` says whether
+ * Where another section of the class has a seat to spare (\`freeSections\`), the student may be put there instead (2026-11-30).
+ * Another answer is to pick any other section, which is Cancel. Nothing is changed until the button is pressed. `admitting` says whether
  * the student is being admitted right now (the words follow it).
  */
 export function SeatsFullDialog({
@@ -44,8 +45,14 @@ export function SeatsFullDialog({
   onSectionAdded,
   onDivided,
   onClose,
+  freeSections = [],
+  onUseSection,
 }: {
   unit: SeatsUnit;
+  /** The class's other sections with room (\`free\` null: no seat limit). */
+  freeSections?: { id: string; name: string; free: number | null }[];
+  /** The person chose to put the student in one of them. */
+  onUseSection?: (section: { id: string; name: string }) => void;
   structure: AcademicStructure;
   canMakeSections: boolean;
   /** True when the form is being submitted (the buttons say "and admit"); false when a full place was only picked. */
@@ -63,7 +70,9 @@ export function SeatsFullDialog({
   const canDivide = unit.sectionId === null && canMakeSections && (klass?.sections.length ?? 0) === 0;
   // A full section: the class already has sections, so a new one can be added beside it.
   const canAddSection = unit.sectionId !== null && canMakeSections;
-  const [choice, setChoice] = useState<"seats" | "sections" | "section">("seats");
+  // "seats", "sections", "section", or "use:<section id>" for a section with room.
+  const [choice, setChoice] = useState("seats");
+  const useFree = freeSections.find((s) => choice === `use:${s.id}`);
   const [divide, { isLoading: dividing }] = useDivideClassMutation();
   const [createSection, { isLoading: addingSection }] = useCreateSectionMutation();
   const [error, setError] = useState<string | null>(null);
@@ -142,6 +151,10 @@ export function SeatsFullDialog({
   }
 
   function submit() {
+    if (useFree) {
+      onUseSection?.({ id: useFree.id, name: useFree.name });
+      return;
+    }
     if (choice === "sections") {
       void makeSections();
       return;
@@ -157,7 +170,7 @@ export function SeatsFullDialog({
     onAddSeats(to);
   }
 
-  const option = (value: "seats" | "sections" | "section", icon: typeof Plus, heading: string, text: string) => {
+  const option = (value: string, icon: typeof Plus, heading: string, text: string) => {
     const Icon = icon;
     const on = choice === value;
     return (
@@ -189,8 +202,9 @@ export function SeatsFullDialog({
     );
   };
 
-  const go =
-    choice === "seats"
+  const go = useFree
+    ? admitting ? `Use Section ${useFree.name} and admit` : `Use Section ${useFree.name}`
+    : choice === "seats"
       ? admitting ? "Add seats and admit" : "Add seats"
       : choice === "section"
         ? admitting ? "Add section and admit" : "Add section"
@@ -219,15 +233,19 @@ export function SeatsFullDialog({
           {unit.enrolled} of {unit.capacity} seats
         </span>{" "}
         are taken, so there is no seat for this student.{" "}
-        {canDivide || canAddSection ? "Choose what to do:" : unit.sectionId ? "Add seats to it, or cancel and pick another section." : "Add seats to continue."}
+        {canDivide || canAddSection || freeSections.length > 0 ? "Choose what to do:" : unit.sectionId ? "Add seats to it, or cancel and pick another section." : "Add seats to continue."}
       </p>
 
-      {(canDivide || canAddSection) && (
+      {(canDivide || canAddSection || freeSections.length > 0) && (
         <div role="radiogroup" aria-label={`What to do about ${title}`} className="grid gap-2 sm:grid-cols-2">
           {option("seats", Plus, "Add seats", canAddSection ? `For a few more students: raise the seats of ${title}.` : `For a few more students: raise the seats of ${unit.className}.`)}
-          {canDivide
-            ? option("sections", Rows3, "Make sections", `Divide ${unit.className} into sections (A, B...) and share its students between them.`)
-            : option("section", Rows3, "Add a section", `Make a new section of ${unit.className} and put this student in it.`)}
+          {freeSections.map((s) => (
+            <div key={s.id}>
+              {option(`use:${s.id}`, ArrowRightLeft, `Use Section ${s.name}`, s.free === null ? "It has no seat limit." : `It has ${plural(s.free, "seat")} free.`)}
+            </div>
+          ))}
+          {canDivide && option("sections", Rows3, "Make sections", `Divide ${unit.className} into sections (A, B...) and share its students between them.`)}
+          {canAddSection && option("section", Rows3, "Add a section", `Make a new section of ${unit.className} and put this student in it.`)}
         </div>
       )}
 
@@ -292,6 +310,10 @@ export function SeatsFullDialog({
               `${unit.className} - ${sectionName.trim() || "the new section"} is made and this student goes there.${classGrowsFor ? ` ${unit.className} has ${klass?.capacity} seats and its sections share them, so its seats grow to ${classGrowsFor}.` : ""}`}
           </p>
         </div>
+      ) : useFree ? (
+        <p className="text-sm text-foreground-muted">
+          This student goes to {unit.className} - {useFree.name} instead. The seats stay as they are.
+        </p>
       ) : choice === "seats" ? (
         <div>
           <label htmlFor="seats-full-to" className="mb-1.5 block text-sm font-semibold text-foreground">

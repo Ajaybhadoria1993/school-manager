@@ -1,6 +1,20 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { ApiResponse, OnboardingState, UpdateSchoolProfileInput } from "../../types";
+import type { AddBranchInput, ApiResponse, BranchPlaceInput, OnboardingState, UpdateSchoolProfileInput } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
+
+/** The server answers with the whole form after a change made from Settings: it replaces what was read. */
+async function replaceAll(_arg: unknown, { dispatch, queryFulfilled }: { dispatch: (action: unknown) => unknown; queryFulfilled: Promise<{ data: ApiResponse<OnboardingState> }> }) {
+  try {
+    const { data } = await queryFulfilled;
+    dispatch(
+      onboardingApi.util.updateQueryData("getOnboarding", undefined, (draft) => {
+        draft.data = data.data;
+      }),
+    );
+  } catch {
+    // The caller shows the error; the cache stays as it was.
+  }
+}
 
 /** The server answers with the whole form: only the logo's address changes, so the boxes being typed in are not disturbed. */
 async function replaceForm(_arg: unknown, { dispatch, queryFulfilled }: { dispatch: (action: unknown) => unknown; queryFulfilled: Promise<{ data: ApiResponse<OnboardingState> }> }) {
@@ -60,6 +74,18 @@ export const onboardingApi = createApi({
       },
     }),
 
+    /** Changes a branch other than the first (its name, address, contact, UDISE+ code) after approval. */
+    updateBranch: build.mutation<ApiResponse<OnboardingState>, { key: string; body: BranchPlaceInput }>({
+      query: ({ key, body }) => ({ url: `/onboarding/branches/${encodeURIComponent(key)}`, method: "PUT", body }),
+      onQueryStarted: replaceAll,
+    }),
+
+    /** Adds a branch after approval: its place, boards, classes and timing are built at once. `sideId` is the new branch's first side. */
+    addBranch: build.mutation<ApiResponse<OnboardingState & { sideId: string | null }>, AddBranchInput>({
+      query: (body) => ({ url: "/onboarding/branches", method: "POST", body }),
+      onQueryStarted: replaceAll,
+    }),
+
     /** The school's logo saves on its own, as soon as a picture is chosen. */
     saveLogo: build.mutation<ApiResponse<OnboardingState>, FormData>({
       query: (body) => ({ url: "/onboarding/logo", method: "PUT", body }),
@@ -99,6 +125,8 @@ export const {
   useLazyGetOnboardingQuery,
   useSaveOnboardingStepMutation,
   useUpdateSchoolProfileMutation,
+  useUpdateBranchMutation,
+  useAddBranchMutation,
   useConfirmOnboardingMutation,
   useSubmitOnboardingMutation,
   useSaveLogoMutation,

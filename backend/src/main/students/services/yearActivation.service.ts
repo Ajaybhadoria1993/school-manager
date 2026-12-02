@@ -5,6 +5,7 @@ import { SchoolClass } from "../../academics/models/SchoolClass";
 import { NOT_INACTIVE } from "../../academics/models/status";
 import { toAcademicYearDto, type AcademicYearDto } from "../../academics/services/academicYear.service";
 import { isDuplicateKey } from "../../academics/services/shared";
+import { syncRunningYear } from "../../fees/services/accountSync";
 import { Enrolment } from "../models/Enrolment";
 import { PromotionBatch } from "../models/PromotionBatch";
 import { Student } from "../models/Student";
@@ -48,6 +49,9 @@ export class YearActivationService {
         [{ path: "students", message: `Without a place: ${sample.map(fullName).join(", ")}${unplaced.length > sample.length ? " and others" : ""}`, count: unplaced.length }]
       );
     }
+
+    // Every student of the closing year has a fee account first, so what they owe stays on the record.
+    await syncRunningYear(school);
 
     // The switch: close the running year, then switch the waiting one on; if the second fails, the first is taken back.
     const closed = await AcademicYear.updateOne({ _id: running._id, tenantId: school, status: "active" }, { $set: { status: "closed", closedAt: new Date() } });

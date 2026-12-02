@@ -1,7 +1,10 @@
+import type { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
+import type { Actor } from "../../students/services/actor";
+import { moveSectionStudents } from "../../students/services/sectionMove";
 import { nameKeyOf } from "../../tenants/services/tenantFactory";
 import { TimetableCleanup } from "../../timetable/services/cleanup";
-import { MAX_CLASS_CAPACITY, MAX_SECTIONS_PER_CLASS } from "../constants";
+import { MAX_SECTIONS_PER_CLASS } from "../constants";
 import { SchoolClass } from "../models/SchoolClass";
 import { Section } from "../models/Section";
 import { isInactive } from "../models/status";
@@ -9,7 +12,7 @@ import type { CreateSectionInput, UpdateSectionInput } from "../schemas/academic
 import { AcademicSettingsService } from "./academicSettings.service";
 import { AcademicYearService } from "./academicYear.service";
 import { classInactive } from "./guards";
-import { assertSectionFits, assertSeatsHold, seatsHeldBySections } from "./seats";
+import { assertSeatsHold, classGrowsTo, seatsFollowSections, seatsHeldBySections } from "./seats";
 import { isDuplicateKey, toSectionDto, type SectionDto } from "./shared";
 import { studentCountsBySection, studentsInClassItself } from "./usage";
 
@@ -51,17 +54,8 @@ export class SectionService {
     assertDetails((await AcademicSettingsService.get(tenantId)).sectionDetailsRequired, input.capacity ?? null, input.room ?? null);
     // A new section is for the school's current session; the limit and the "already exists" check are per session too.
     const academicYearId = await AcademicYearService.activeYearId(tenantId);
-    // Its seats come out of the class's seats, with those of the sections the class already has. With `raiseClassSeats` a section that does not
-    // fit makes the class's seats grow (written below, once nothing else can refuse the section).
-    const held = await seatsHeldBySections(tenantId, classId, academicYearId);
-    const growsTo =
-      input.raiseClassSeats && klass.capacity != null && input.capacity != null && held + input.capacity > klass.capacity ? held + input.capacity : null;
-    if (growsTo === null) assertSectionFits(klass.name, klass.capacity, held, input.capacity);
-    else if (growsTo > MAX_CLASS_CAPACITY) {
-      throw ApiError.badRequest(`${klass.name} would need ${growsTo} seats: a class can have at most ${MAX_CLASS_CAPACITY}.`, "CLASS_SEATS_TOO_MANY", [
-        { path: "capacity", message: `At most ${MAX_CLASS_CAPACITY - held} seats for this section` },
-      ]);
-    }
+    // A section that does not fit beside the others makes the class's seats grow (written below, once nothing else can refuse the section).
+    const growsTo = classGrowsTo(klass.name, klass.capacity, await seatsHeldBySections(tenantId, classId, academicYearId), input.capacity);
     const existing = await Section.countDocuments({ tenantId, classId, academicYearId });
     if (existing >= MAX_SECTIONS_PER_CLASS) {
       throw ApiError.conflict(`A class can have up to ${MAX_SECTIONS_PER_CLASS} sections.`, "LIMIT_REACHED");
@@ -90,6 +84,7 @@ export class SectionService {
         capacity: input.capacity ?? null,
         room: input.room ?? null,
       });
+      await seatsFollowSections(tenantId, classId, academicYearId);
       return toSectionDto(section);
     } catch (err) {
       if (growsTo !== null) await SchoolClass.updateOne({ _id: classId, tenantId }, { $set: { capacity: klass.capacity } });
@@ -98,7 +93,7 @@ export class SectionService {
     }
   }
 
-  static async update(tenantId: string, id: string, input: UpdateSectionInput): Promise<SectionDto> {
+  static async update(tenantId: string, actor: Actor, id: string, input: UpdateSectionInput): Promise<SectionDto> {
     // The section as it will be after this change must have what the school requires; a section that never had its seats or
     // room (made before the rule, or in bulk with its class) is completed the first time it is changed.
     const current = await Section.findOne({ _id: id, tenantId }).select("name capacity room academicYearId classId").lean();
@@ -111,11 +106,25 @@ export class SectionService {
       input.capacity !== undefined ? input.capacity : (current.capacity ?? null),
       input.room !== undefined ? input.room : (current.room ?? null)
     );
-    // New seats must fit in the class with the other sections' seats, and hold the students already in the section; a change of anything
-    // else never trips this (a section that was filled past its seats "anyway" can still change its room).
+    // New seats must hold the students already in the section, and the class grows if they no longer fit beside the other sections; a
+    // change of anything else never trips this (a section that was filled past its seats "anyway" can still change its room).
+    // `move`: the students chosen leave for another section first, so the new seats only have to hold the rest.
+    let growsTo: number | null = null;
+    let move: { target: { _id: Types.ObjectId; name: string; capacity?: number | null }; only: string[] } | null = null;
     if (input.capacity != null && klass) {
-      assertSectionFits(klass.name, klass.capacity, await seatsHeldBySections(tenantId, current.classId.toString(), current.academicYearId, id), input.capacity);
-      assertSeatsHold(`${klass.name} - ${current.name}`, input.capacity, (await studentCountsBySection(tenantId, [id])).get(id) ?? 0, "SECTION_SEATS_BELOW_STUDENTS");
+      const students = (await studentCountsBySection(tenantId, [id])).get(id) ?? 0;
+      if (input.move) {
+        const target =
+          input.move.to === id ? null : await Section.findOne({ _id: input.move.to, tenantId, classId: current.classId, academicYearId: current.academicYearId }).select("name capacity").lean();
+        if (!target || !current.academicYearId) {
+          throw ApiError.badRequest("Choose another section of this class.", "SECTION_TARGET_INVALID", [{ path: "move", message: "Choose another section of this class" }]);
+        }
+        move = { target, only: [...new Set(input.move.studentIds)] };
+      }
+      // A class's only section is the class itself: it is named without a section.
+      const alone = (await Section.countDocuments({ tenantId, classId: current.classId, academicYearId: current.academicYearId })) === 1;
+      assertSeatsHold(alone ? klass.name : `${klass.name} - ${current.name}`, input.capacity, students - (move?.only.length ?? 0), "SECTION_SEATS_BELOW_STUDENTS");
+      growsTo = classGrowsTo(klass.name, klass.capacity, await seatsHeldBySections(tenantId, current.classId.toString(), current.academicYearId, id), input.capacity);
     }
 
     const changes: Record<string, unknown> = {};
@@ -123,33 +132,76 @@ export class SectionService {
     if (input.capacity !== undefined) changes.capacity = input.capacity;
     if (input.room !== undefined) changes.room = input.room;
 
+    const moved =
+      move && current.academicYearId
+        ? await moveSectionStudents(
+            tenantId,
+            actor,
+            { classId: current.classId, className: klass?.name ?? "", academicYearId: current.academicYearId },
+            { _id: current._id, name: current.name },
+            move.target,
+            { only: move.only, reason: `Seats of section ${current.name} reduced` }
+          )
+        : null;
+    // The class grows first and is put back when the section cannot be saved.
+    if (growsTo !== null) await SchoolClass.updateOne({ _id: current.classId, tenantId }, { $set: { capacity: growsTo } });
     try {
       const section = await Section.findOneAndUpdate({ _id: id, tenantId }, { $set: changes }, { new: true });
       if (!section) throw NOT_FOUND();
+      if (input.capacity !== undefined) await seatsFollowSections(tenantId, current.classId.toString(), current.academicYearId);
       return toSectionDto(section);
     } catch (err) {
+      if (growsTo !== null) await SchoolClass.updateOne({ _id: current.classId, tenantId }, { $set: { capacity: klass?.capacity } });
+      await moved?.undo();
       if (isDuplicateKey(err)) throw EXISTS(input.name ?? "");
       throw err;
     }
   }
 
-  /** A section with students cannot be deleted (the students module reports that, see usage.ts). */
-  static async remove(tenantId: string, id: string): Promise<void> {
-    const section = await Section.findOne({ _id: id, tenantId }).select("academicYearId classId").lean();
+  /**
+   * A section with students is deleted only together with moving them: `moveTo` names another section of the class, which takes them all
+   * (students/services/sectionMove.ts). Without it such a section stays (the students module reports them, see usage.ts).
+   */
+  static async remove(tenantId: string, actor: Actor, id: string, moveTo?: string): Promise<{ moved: number }> {
+    const section = await Section.findOne({ _id: id, tenantId }).select("name academicYearId classId").lean();
     if (!section) throw NOT_FOUND();
     const klass = await SchoolClass.findOne({ _id: section.classId, tenantId }).select("name status").lean();
     if (klass && isInactive(klass)) throw classInactive(klass.name);
     await assertCurrentYear(tenantId, section.academicYearId);
 
     const students = (await studentCountsBySection(tenantId, [id])).get(id) ?? 0;
-    if (students > 0) {
+    if (students > 0 && !moveTo) {
       throw ApiError.conflict(
         `This section has ${students} student${students === 1 ? "" : "s"}. Move them to another section first.`,
-        "SECTION_HAS_STUDENTS"
+        "SECTION_HAS_STUDENTS",
+        [{ path: "moveTo", message: "Choose the section they move to", enrolled: students }]
       );
     }
-    await Section.deleteOne({ _id: id, tenantId });
+
+    let moved: Awaited<ReturnType<typeof moveSectionStudents>> | null = null;
+    if (moveTo) {
+      const target =
+        moveTo === id ? null : await Section.findOne({ _id: moveTo, tenantId, classId: section.classId, academicYearId: section.academicYearId }).select("name capacity").lean();
+      if (!target || !section.academicYearId) {
+        throw ApiError.badRequest("Choose another section of this class.", "SECTION_TARGET_INVALID", [{ path: "moveTo", message: "Choose another section of this class" }]);
+      }
+      moved = await moveSectionStudents(
+        tenantId,
+        actor,
+        { classId: section.classId, className: klass?.name ?? "", academicYearId: section.academicYearId },
+        { _id: section._id, name: section.name },
+        target
+      );
+    }
+    try {
+      await Section.deleteOne({ _id: id, tenantId });
+    } catch (err) {
+      await moved?.undo();
+      throw err;
+    }
+    await seatsFollowSections(tenantId, section.classId.toString(), section.academicYearId);
     // What it studied and its timetable go with it.
     await TimetableCleanup.forSection(tenantId, id);
+    return { moved: moved?.moved ?? 0 };
   }
 }

@@ -3,10 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { ArrowLeft, ArrowRight, CalendarX2, CopyCheck, Eraser, ListChecks, Trash2, UserPlus } from "lucide-react";
 import { useStudentForm } from "../../hooks/useStudentForm";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
-import { useAdmitStudentMutation, useCreateGuardianLoginMutation, useGetCapacityQuery, useGetStudentSettingsQuery, useLookupGuardianMutation } from "../../redux/api/studentsApi";
-import { useFreeUsername, useUsernameCheck } from "../../hooks/useUsernameCheck";
-import { generatePassword, MESSAGES, usernameFor } from "../../utils/teachers";
-import { ParentLoginCard, type ParentLoginChoice } from "../../components/students/form/ParentLoginCard";
+import { useAdmitStudentMutation, useGetCapacityQuery, useGetStudentSettingsQuery, useLookupGuardianMutation } from "../../redux/api/studentsApi";
 import type { Arrived } from "./StudentDetail";
 import { USUAL_STEPS, effectivePlacements, effectiveSteps, type CustomFieldDef, type FieldRules, type Placement, type StepDef } from "../../constants/studentFields";
 import { useFieldsEditor } from "../../hooks/useFieldsEditor";
@@ -15,7 +12,7 @@ import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
 import { fullPlaceOf } from "../../utils/placeSeats";
 import { emptyGuardian, emptyStudentForm, formatMobile, placeLabel, toAdmission, type StudentFormValues } from "../../utils/students";
-import { isIndianMobile, isPasswordValid, isUsername } from "../../utils/validators";
+import { isIndianMobile } from "../../utils/validators";
 import type { AcademicStructure, GuardianMatch, Relation, StudentAddress, StudentCapacity } from "../../types";
 import { AdmitStepBody } from "../../components/students/form/AdmitStepBody";
 import { ManageFieldsLink } from "../../components/students/export/ManageFieldsLink";
@@ -208,24 +205,6 @@ function AdmitForm({
     push("success", `${field.label} added: Add student asks it from now on`);
   }
 
-  // The primary parent's login (Parent login under the parents): off until ticked; the username follows the parent's name until typed.
-  const [createLogin] = useCreateGuardianLoginMutation();
-  const [parentLogin, setParentLogin] = useState<ParentLoginChoice>(() => ({ on: false, username: "", password: generatePassword(), typed: false }));
-  const [loginTried, setLoginTried] = useState(false);
-  const primary = form.values.guardians.find((g) => g.isPrimary) ?? form.values.guardians[0];
-  const primaryName = primary?.match?.name ?? primary?.name ?? "";
-  const existingLogin = primary?.match?.login?.username ?? null;
-  useEffect(() => {
-    if (!parentLogin.typed) setParentLogin((p) => ({ ...p, username: usernameFor(p.username, primaryName) }));
-  }, [primaryName, parentLogin.typed]);
-  const usernameCheck = useUsernameCheck(parentLogin.username, parentLogin.on && !existingLogin);
-  // The username made from the name is swapped for a free one when somebody (any school) already has it.
-  useFreeUsername(usernameCheck, parentLogin.typed, (free) => setParentLogin((p) => ({ ...p, username: free })));
-  const loginProblems = {
-    username: loginTried && !isUsername(parentLogin.username) ? MESSAGES.username : undefined,
-    password: loginTried && !isPasswordValid(parentLogin.password) ? MESSAGES.password : undefined,
-  };
-
   // A full section (or class) the person said "add seats" to: the seats it will have, sent with the admission. Keyed by the place, so
   // picking another place forgets it.
   const [raise, setRaise] = useState<{ key: string; to: number } | null>(null);
@@ -310,30 +289,11 @@ function AdmitForm({
 
   async function send(flags: { allowOverCapacity: boolean; confirmNotDuplicate: boolean; raiseSeatsTo?: number }, put?: { sectionId: string }) {
     setFormError(null);
-    // The parent's login, when ticked: checked before anything is sent.
-    const wantLogin = parentLogin.on && !existingLogin;
-    if (wantLogin && (!isUsername(parentLogin.username) || !isPasswordValid(parentLogin.password) || usernameCheck.state === "taken")) {
-      setLoginTried(true);
-      setFormError("The parent's login needs a change: see the messages in red.");
-      showStepOf(["guardians"]);
-      return;
-    }
     try {
       const res = await admit(toAdmission(put ? { ...form.values, ...put } : form.values, flags, form.custom.filter((f) => f.mode !== "hidden"))).unwrap();
       push("success", res.message ?? `${res.data.name} admitted`);
       if (flags.raiseSeatsTo) push("info", `The seats of ${placeName(put?.sectionId ?? form.values.sectionId)} are now ${flags.raiseSeatsTo}.`);
       const arrived: Arrived = { admitted: true };
-      // The student is in: the primary parent's login is made now (a refusal is said on the student's page, where it can be made again).
-      const parent = res.data.guardians?.find((g) => g.isPrimary) ?? res.data.guardians?.[0];
-      if (wantLogin && parent && !parent.login) {
-        const username = parentLogin.username.trim().toLowerCase();
-        try {
-          const made = await createLogin({ id: parent.id, username, password: parentLogin.password }).unwrap();
-          arrived.parentLogin = { name: parent.name, username: made.data.login.username, password: parentLogin.password };
-        } catch (loginErr) {
-          arrived.parentLoginError = getApiError(loginErr)?.message ?? "Could not make the login.";
-        }
-      }
       navigate(`/school/students/${res.data.id}`, { state: arrived });
     } catch (err) {
       const error = getApiError(err);
@@ -451,17 +411,8 @@ function AdmitForm({
                 fieldsEditor.setError(null);
                 setAddingField(step);
               }}
+              canAddStream={can("classes.manage")}
             />
-            {stepKeyOfPath("guardians", placements) === stepKey && (
-              <ParentLoginCard
-                parentName={primaryName}
-                existing={existingLogin}
-                value={parentLogin}
-                onChange={(patch) => setParentLogin((p) => ({ ...p, ...patch }))}
-                check={usernameCheck}
-                problems={loginProblems}
-              />
-            )}
         </Card>
 
         <FormActionBar dock>
@@ -541,6 +492,24 @@ function AdmitForm({
           canMakeSections={can("classes.manage")}
           admitting={ask.admitting}
           onClose={() => setAsk(null)}
+          freeSections={
+            // The class's other sections with a seat to spare, for the full one's student to go to instead.
+            ask.unit.sectionId
+              ? (structure.classes.find((c) => c.id === ask.unit.classId)?.sections ?? []).flatMap((section) => {
+                  const load = capacity?.sections.find((l) => l.sectionId === section.id);
+                  if (section.id === ask.unit.sectionId || !load || (load.seatsLeft !== null && load.seatsLeft <= 0)) return [];
+                  return [{ id: section.id, name: section.name, free: load.seatsLeft }];
+                })
+              : []
+          }
+          onUseSection={(section) => {
+            const { admitting, next: goOn } = ask;
+            setAsk(null);
+            setRaise(null);
+            form.set("sectionId", section.id);
+            if (admitting) void send({ allowOverCapacity: false, confirmNotDuplicate: false }, { sectionId: section.id });
+            else if (goOn) advance();
+          }}
           onAddSeats={(to) => {
             const { unit } = ask;
             setAsk(null);

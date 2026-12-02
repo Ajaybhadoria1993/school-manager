@@ -113,7 +113,7 @@ describe("Class 11 and 12 ask for the stream (a student is never put in the clas
     expect(chosen()).toBe("none");
     expect(screen.queryByRole("radiogroup", { name: "Stream of Class 12" })).not.toBeInTheDocument();
     expect(screen.getByText(/Class 12 has no streams yet/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Add them in Classes & Sections" })).toHaveAttribute("href", "/school/classes");
+    expect(screen.getByRole("link", { name: "Add them on the Classes page" })).toHaveAttribute("href", "/school-class");
   });
 
   it("a class that is not 11 or 12 is picked as it always was", async () => {

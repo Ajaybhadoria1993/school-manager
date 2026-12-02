@@ -1,0 +1,115 @@
+# Parent app: sign-in and APIs
+
+Parents have no website sign-in. The parent app (React Native, a separate project) signs them in with the **mobile number the school
+registered** (father's, mother's or guardian's) and a **6 digit code on WhatsApp**, the same way as Medi Arogya. Built 2026-12-01 in
+`backend/src/main/parents` (`ParentAuthService`).
+
+## Who can sign in
+
+* The number must be a guardian's **mobile** in a school (not the "another number" box).
+* The school must be open (approved, not suspended).
+* At least one child of that guardian must be an **active** student there. A school where every child has left is not offered, and a
+  session of it stops working at once.
+* One number in several such schools (also two mediums or branches of one school): the parent chooses one.
+
+## The calls
+
+Base address `/api/v1`. Every answer is `{ success, message?, data }`; a refusal is `{ success: false, message, code }`. `message` is
+written for the parent and can be shown as it is; branch on `code`.
+
+### 1. Ask for a code
+
+`POST /parent-auth/send-otp` `{ "mobile": "9000000001" }` (`+91` and spaces are fine)
+
+```json
+{ "expiresInSeconds": 600, "resendAfterSeconds": 60 }
+```
+
+On a development server with no WhatsApp set up, nothing is sent and the answer also has `"devOtp": "123456"` (it is printed in the server
+log too).
+
+**Resend**: `POST /parent-auth/resend-otp` with the same body.
+
+### 2. Check the code
+
+`POST /parent-auth/verify-otp` `{ "mobile": "9000000001", "otp": "123456", "device": "android" }` (`device`: `android` or `ios`)
+
+One school: the session.
+
+```json
+{
+  "chooseSchool": false,
+  "user": { "id": "...", "name": "Ravi Verma", "role": "parent", "tenantId": "...", "permissions": ["child.attendance", "..."] },
+  "tenant": { "id": "...", "name": "Sunrise Public School" },
+  "accessToken": "...",
+  "refreshToken": "..."
+}
+```
+
+Several schools: the list to choose from.
+
+```json
+{
+  "chooseSchool": true,
+  "selectionToken": "...",
+  "schools": [
+    { "tenantId": "...", "name": "Sunrise Public School", "branch": null, "medium": "English Medium", "address": "12 MG Road, Bhopal ...", "children": ["Asha Verma"] }
+  ]
+}
+```
+
+### 3. Choose the school (only after `chooseSchool: true`)
+
+`POST /parent-auth/select-school` `{ "selectionToken": "...", "tenantId": "...", "device": "android" }` answers the session of step 2. The
+token works once, for 10 minutes. To move to another school later, the parent signs out and signs in again.
+
+## The session
+
+* Send `Authorization: Bearer <accessToken>`. It lasts 15 minutes.
+* `POST /auth/refresh` `{ refreshToken }` answers a new pair; keep the new refresh token each time (30 days).
+* `POST /auth/logout` `{ refreshToken }` signs out. `GET /auth/me` says who is signed in.
+* One session for each kind of device: signing in on a second Android phone signs the first one out.
+* Send the parent to the sign-in screen when a call answers **401**, or **403** with `NO_ACTIVE_CHILD` (no child of theirs studies there
+  now), `TENANT_INACTIVE` (school suspended) or `ACCOUNT_DISABLED`. A school changing the parent's number also signs them out.
+
+## What the app can read (`/parent`, the signed-in parent's own children only)
+
+| Call | What |
+|---|---|
+| `GET /parent/children` | the children, with class and roll number |
+| `GET /parent/children/:id` | one child's record |
+| `GET /parent/children/:id/timetable` | the class's week, once published |
+| `GET /parent/children/:id/attendance?month=YYYY-MM` | the month's days and the year's tally |
+| `GET /parent/children/:id/diary?date=YYYY-MM-DD` | taught today and homework |
+| `GET /parent/children/:id/tests` | tests and marks |
+| `GET /parent/children/:id/exams` | exams, results, this week's exam days |
+| `GET /parent/children/:id/leaves`, `POST` the same, `POST .../leaves/:leaveId/cancel` | the child's leave |
+| `GET /parent/children/:id/bus` | route, stop, driver, live position |
+| `GET /parent/children/:id/fees` | fees and receipts |
+| `GET /parent/children/:id/id-card`, `/admit-card?examId=`, `/report-card?examId=` | documents |
+| `GET /classroom/calendar?from=&to=` | holidays and events |
+| `GET /notifications` | the parent's notifications (`docs/notifications.md`); use `childId` and `kind` to open a screen, `link` is a web address |
+
+Each part follows the school's Permissions (kind Parent): `user.permissions` lists what is allowed; a call that is not answers 403.
+
+## Refusal codes of the sign-in
+
+| Code | Status | When |
+|---|---|---|
+| `PARENT_NOT_REGISTERED` | 404 | the number is no parent's, or no child of theirs studies anywhere now |
+| `OTP_TOO_SOON` | 429 | asked again within a minute (`details.retryAfterSeconds`) |
+| `OTP_LIMIT` | 429 | five codes in ten minutes |
+| `OTP_NOT_ASKED` | 400 | resend before any code was asked for |
+| `OTP_NOT_SENT` | 502 | WhatsApp did not take the message; try again at once |
+| `OTP_UNAVAILABLE` | 503 | a live server with no WhatsApp set up |
+| `OTP_INVALID` | 400 | wrong code |
+| `OTP_LOCKED` | 429 | five wrong tries: ask for a new code |
+| `OTP_EXPIRED` | 400 | the code is older than ten minutes, or already used |
+| `SELECTION_EXPIRED` | 400 | the school choice is over: start again |
+| `SCHOOL_NOT_AVAILABLE` | 403 | that school is not open to this number |
+
+## Server setup (WhatsApp, Meta Cloud API)
+
+In `backend/.env` (see `.env.example`): `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, and when they differ from the defaults
+`WHATSAPP_TEMPLATE_OTP` (`otp_verification`), `WHATSAPP_LANGUAGE_CODE` (`en`), `WHATSAPP_API_VERSION` (`v25.0`). The template is an
+approved **Authentication** template with a "Copy code" button. A live server (`NODE_ENV` not `development`) must have these.

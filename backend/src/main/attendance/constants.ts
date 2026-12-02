@@ -13,7 +13,8 @@ export const MAX_RANGE_DAYS = 366;
  * What a teacher's day says. `present` / `late` are kept (the teacher marked, `late` when it was after school started); `absent` is
  * worked out (no mark by the time school ended, or the day has passed); `off` is a day the school does not run or the teacher's own off day;
  * `leave` (the school put the day on leave: not counted against the teacher); `holiday`; `no_login` (a working day of a teacher the school has given no login: they cannot mark themselves, so it is neither
- * present nor absent); `pending` (today, school still on, not marked); `upcoming` (a day to come); `before` (the teacher had not joined yet).
+ * present nor absent); `pending` (today, school still on, not marked); `upcoming` (a day to come); `before` (the teacher had not joined or
+ * was not in the app yet); `added_late` (the day they were added to the app, after school had ended).
  */
-export const TEACHER_DAY_STATUSES = ["present", "late", "absent", "leave", "off", "holiday", "no_login", "pending", "upcoming", "before"] as const;
+export const TEACHER_DAY_STATUSES = ["present", "late", "absent", "leave", "off", "holiday", "no_login", "pending", "upcoming", "before", "added_late"] as const;
 export type TeacherDayStatus = (typeof TEACHER_DAY_STATUSES)[number];

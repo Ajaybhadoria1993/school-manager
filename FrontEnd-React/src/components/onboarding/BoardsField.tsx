@@ -22,11 +22,14 @@ export function BoardsField({
   value,
   onChange,
   errors,
+  prefix = "boards",
 }: {
   value: BoardDraft[];
   onChange: (next: BoardDraft[]) => void;
   /** All the form's errors; this reads "boards.<row>.<part>" for board, stateBoard, otherBoard, mediums and affiliationNumber. */
   errors: FieldErrors;
+  /** The name of the boxes before the row: "boards" for the first branch, "branchBoards.0.boards" for the next. */
+  prefix?: string;
 }) {
   // A board saved before a field existed (or still held by a page that was opened earlier) can lack it. Filling
   // the gaps keeps every box controlled; an input whose value starts as undefined makes React warn once typed in.
@@ -41,7 +44,7 @@ export function BoardsField({
       {rows.map((entry, i) => {
         const askState = entry.board === STATE_BOARD_CHOICE;
         const askName = entry.board === OTHER_CHOICE;
-        const error = (part: keyof BoardEntry) => errors[`boards.${i}.${part}`];
+        const error = (part: keyof BoardEntry) => errors[`${prefix}.${i}.${part}`];
         return (
           <div key={i} className="rounded-xl border border-border bg-surface-muted/40 p-3 sm:p-4">
             {rows.length > 1 && (

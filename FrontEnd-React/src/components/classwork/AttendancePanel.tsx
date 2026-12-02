@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { CalendarOff, CheckCheck, RotateCcw, Save, Search } from "lucide-react";
 import { useGetAttendanceQuery, useSaveAttendanceMutation } from "../../redux/api/classroomApi";
-import { addDays, shortDay } from "../../utils/calendar";
+import { shortDay } from "../../utils/calendar";
 import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
 import { todayInIndia } from "../../utils/students";
@@ -11,7 +11,7 @@ import { MARKS, SUMMARY_LINES as SUMMARY, isSunday } from "../attendance/marks";
 import { StudentAvatar } from "../students/StudentAvatar";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
-import { DateBox } from "../ui/DateBox";
+import { DayStepper } from "../ui/DayStepper";
 import { Field } from "../ui/Field";
 import { Input } from "../ui/Input";
 import { useResultModal } from "../ui/ResultModal";
@@ -19,7 +19,7 @@ import { Skeleton } from "../ui/Skeleton";
 
 /**
  * A class's (or section's) attendance for a day (docs/parent-teacher-flow.md phase 3), in the look of the reference pictures (2026-11-22,
- * rebuilt as one card 2026-11-23): the day (Today / Yesterday in one click, unless the page gives it: `date`), a card with the class, its
+ * rebuilt as one card 2026-11-23): the day on top (arrows, a date box and Today, in no card, unless the page gives it: `date`), a card with the class, its
  * number of children and its class teacher, a search, and (the class teacher) **Mark all present** and **Reset**; every child with the roll
  * number, a photo, name and admission number, four short buttons P / A / L / Lv (Present to start with, an approved leave already Leave) and
  * a note; at the side **Today's summary**: a ring, the four counts and (the class teacher) the one orange **Save attendance**, after which a
@@ -30,7 +30,7 @@ import { Skeleton } from "../ui/Skeleton";
  * Present is only where a day starts): no mark is lit, the ring and the counts say "Not taken" (a Sunday says there is no school). A child
  * on leave has Leave lit and the words "On leave" in the note; an absence with no reason says "Not informed".
  *
- * `date` makes the page the one that picks the day (Attendance > Student has its own Date box), so the panel has no heading and no Day box;
+ * `date` makes the page the one that picks the day (the teacher given today's attendance), so the panel has no day filter;
  * `title` is what the class is called there ("Class 5A": a class with one section is just "Class 6"). (Attendance > Student, the school's page,
  * shows every class through `StudentDayList` since 2026-11-22; this panel is the class teacher's, in their class page.)
  */
@@ -95,28 +95,15 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
   const shown = everyone.filter((s) => !word || s.name.toLowerCase().includes(word) || s.admissionNumber.toLowerCase().includes(word) || String(s.rollNumber ?? "").includes(word));
   // How many children the class has: not what a search left.
   const total = sheet?.total ?? everyone.length;
-  const Title = given === undefined ? "h3" : "h2";
 
   return (
     <section aria-label="Attendance of the day" className="space-y-4">
+      {/* The one filter (2026-12-01): which day, on the page itself (no card), above the sheet it opens. */}
       {given === undefined && (
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <h2 className="pt-1 text-section-heading">{canMark ? "Mark attendance" : "Attendance of the day"}</h2>
-          <div className="w-full sm:w-72">
-            <Field id="attendance-day" label="Day">
-              <DateBox
-                id="attendance-day"
-                label="Day"
-                value={own}
-                onChange={setOwn}
-                max={today}
-                shortcuts={[
-                  { label: "Today", value: today },
-                  { label: "Yesterday", value: addDays(today, -1) },
-                ]}
-              />
-            </Field>
-          </div>
+        <div role="search" aria-label="Choose the day" className="flex flex-wrap items-center gap-2.5">
+          <Field id="attendance-day" label="Date" quiet hideLabel className="w-full sm:w-auto">
+            <DayStepper id="attendance-day" label="Date" value={own} onChange={setOwn} max={today} jump={{ label: "Today", value: today }} />
+          </Field>
         </div>
       )}
 
@@ -141,9 +128,9 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
           <div className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface shadow-card">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3.5">
               <div className="min-w-0">
-                <Title className="truncate text-base font-bold text-foreground">
+                <h2 className="truncate text-base font-bold text-foreground">
                   {title ?? sheet.label} · {total} {total === 1 ? "student" : "students"}
-                </Title>
+                </h2>
                 {sheet.classTeacher && <p className="mt-0.5 text-xs text-foreground-muted">Class teacher: {sheet.classTeacher.name}</p>}
               </div>
               <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
@@ -250,6 +237,8 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
               ))}
             </dl>
             {sheet.saved && sheet.markedBy && <p className="mt-4 text-xs text-foreground-muted">Saved by {sheet.markedBy.name}</p>}
+            {/* The class teacher's day starts as everyone Present: this says it is not kept until Save is pressed. */}
+            {!sheet.saved && canMark && <p className="mt-4 text-xs font-semibold text-warning">Not saved yet</p>}
             {canMark && (
               <Button variant="accent" size="lg" className="mt-5 w-full" loading={saving} onClick={() => void send()}>
                 {!saving && <Save className="size-4" aria-hidden />}

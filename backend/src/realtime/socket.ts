@@ -26,14 +26,14 @@ let io: Server | null = null;
 const roomOf = (userId: string) => `user:${userId}`;
 const trackingRoomOf = (tenantId: string) => `tenant:${tenantId}:tracking`;
 
-/** A teacher, a parent or a student never watches the vehicles of the whole school (the same rule as requireSchoolPermission). */
-const OWN_ONLY_ROLES: readonly string[] = ["teacher", "parent", "student"];
-
-/** Who may watch the school's vehicles live: whoever may see Transport (transport.view), the school admin and the principal always. */
+/**
+ * Who may watch the school's vehicles live: whoever may see Transport on the whole school (transport.view: the same rule as
+ * requireSchoolPermission; a teacher or a parent only through a staff role), the school admin and the principal always.
+ */
 async function mayWatchVehicles(user: { userId: string; role: string; tenantId: string | null }): Promise<boolean> {
-  if (!user.tenantId || OWN_ONLY_ROLES.includes(user.role)) return false;
+  if (!user.tenantId) return false;
   if (FULL_ACCESS_ROLES.includes(user.role)) return true;
-  return (await PermissionService.grantedTo(user)).includes("transport.view");
+  return (await PermissionService.accessOf(user)).schoolPermissions.includes("transport.view");
 }
 
 export function startRealtime(httpServer: HttpServer): Server {
@@ -79,6 +79,15 @@ export async function stopRealtime(): Promise<void> {
 /** Sends an event to every open socket of this person. Does nothing when no socket server runs (the tests, a script). */
 export function pushTo(userId: string, event: string, payload: unknown): void {
   io?.to(roomOf(userId)).emit(event, payload);
+}
+
+/**
+ * A login that was just switched off (a teacher or a staff member who left) or reset by the school: every open tab of theirs is told why, so it
+ * goes to the sign-in page at once instead of at its next request, and its line is closed.
+ */
+export function signOutNow(userId: string, reason: "disabled" | "reset" = "disabled"): void {
+  io?.to(roomOf(userId)).emit("session:ended", { reason });
+  io?.in(roomOf(userId)).disconnectSockets(true);
 }
 
 /** Sends an event to every open socket of the school's people who may watch the vehicles. Does nothing when no socket server runs. */

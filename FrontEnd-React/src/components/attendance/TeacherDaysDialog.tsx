@@ -14,7 +14,7 @@ import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { useResultModal } from "../ui/ResultModal";
 
-const TONE = { present: "success", late: "warning", absent: "danger", leave: "info", off: "neutral", holiday: "info", no_login: "neutral", pending: "neutral", upcoming: "neutral", before: "neutral" } as const;
+const TONE = { present: "success", late: "warning", absent: "danger", leave: "info", off: "neutral", holiday: "info", no_login: "neutral", pending: "neutral", upcoming: "neutral", before: "neutral", added_late: "neutral" } as const;
 type Mark = "present" | "absent" | "leave";
 const MARKS: { value: Mark; label: string }[] = [
   { value: "present", label: "Present" },

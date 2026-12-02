@@ -18,7 +18,6 @@ import AttendanceRedirect from "../AttendanceRedirect";
 import StaffAttendancePage from "../StaffAttendance";
 // The school's register (weeks, months) since 2026-11-23: Attendance > Student itself is the day of one class (StudentDayAttendance.test.tsx).
 import StudentAttendancePage from "../StudentRegister";
-import { StudentAttendance } from "../../../components/attendance/StudentAttendance";
 import TeacherAttendancePage from "../TeacherAttendance";
 
 /**
@@ -756,113 +755,6 @@ describe("Student: the school only looks (2026-11-17)", () => {
   });
 });
 
-describe("The class teacher's register: Not taken, and a click to mark one child on one day (2026-11-17)", () => {
-  // Monday 16 and Tuesday 17 are sent (the server stops at today). Asha came on Monday; nobody has a mark on Tuesday; Kabir has none at all.
-  const SHEET: StudentRange = {
-    ...RANGE,
-    from: "2026-11-16",
-    to: "2026-11-17",
-    days: [day("2026-11-16", 1), day("2026-11-17", 2, { taken: false })],
-    students: [kid("s1", "Asha Verma", 1, [{ date: "2026-11-16", status: "present", reason: null }]), kid("s2", "Kabir Rao", 2, [])],
-    summary: { students: 2, present: 1, absent: 0, late: 0, leave: 0, percent: 100 },
-  };
-  const MARKED = { studentId: "s2", date: "2026-11-16", status: "absent" };
-  const UNIT = { classId: "c5", sectionId: "c5-A" };
-
-  /** The register as the class teacher has it in their class page: one class, no filters of classes, marking on. */
-  function openRegister(extra: Record<string, Handler> = {}, props: { canMark?: boolean; range?: { from: string; to: string } } = {}) {
-    store.dispatch(
-      sessionStarted({
-        user: { id: "u2", name: "Meena Singh", email: null, username: "meena", role: "teacher", tenantId: "t1", emailVerifiedAt: null },
-        tenant: { id: "t1", name: "Sunrise Public School", approvalStatus: "approved", isActive: true },
-      } as never)
-    );
-    const calls = fakeApi({
-      "GET /classroom/attendance/register": () => SHEET,
-      "PUT /classroom/attendance/student": () => MARKED,
-      ...extra,
-    });
-    const router = createMemoryRouter([{ path: "/x", element: <StudentAttendance unit={UNIT} canMark={props.canMark ?? true} /> }], {
-      initialEntries: [props.range ? `/x?from=${props.range.from}&to=${props.range.to}` : "/x?from=2026-11-16&to=2026-11-21"],
-    });
-    render(
-      <Provider store={store}>
-        <ToastProvider>
-          <RouterProvider router={router} />
-        </ToastProvider>
-      </Provider>
-    );
-    return { calls, user: userEvent.setup() };
-  }
-  const notTaken = (row: HTMLElement) => within(row).queryAllByText("Not taken");
-
-  it("is the one class: no class or section to pick, no warning of other classes, only the days; it reads the class's own register", async () => {
-    const { calls } = openRegister();
-    await screen.findByRole("table", { name: "Attendance of Class 5" });
-    expect(screen.queryByRole("radiogroup", { name: "Class" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("radiogroup", { name: "Section" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Attendance not taken today" })).not.toBeInTheDocument();
-    // The week the address names (2026-11-23: it was THIS_WEEK, which matched only while today was in 16 to 22 Nov).
-    expect(dateBox({ from: "2026-11-16", to: "2026-11-21" })).toBeInTheDocument();
-    const read = reads(calls, "/classroom/attendance/register");
-    expect(read).toHaveLength(1);
-    expect(Object.fromEntries(new URLSearchParams(read[0].query))).toMatchObject({ classId: "c5", sectionId: "c5-A" });
-    // The school's pages and its list of classes are not asked.
-    expect(calls.some((c) => c.path === "/academics/structure" || c.path.startsWith("/attendance/"))).toBe(false);
-  });
-
-  it("a child with no mark on a day up to today says Not taken", async () => {
-    openRegister();
-    await screen.findByRole("table", { name: "Attendance of Class 5" });
-    expect(notTaken(rowOf("Kabir Rao"))).toHaveLength(2);
-    expect(notTaken(rowOf("Asha Verma"))).toHaveLength(1);
-  });
-
-  it("a click on a Not taken cell opens Present and Absent for that child and day; Absent sends that one mark and reads the register again", async () => {
-    const { calls, user } = openRegister();
-    await screen.findByRole("table", { name: "Attendance of Class 5" });
-    await user.click(within(rowOf("Kabir Rao")).getByLabelText("Kabir Rao, 16 Nov: not taken"));
-    const menu = await screen.findByRole("dialog", { name: /Kabir Rao, Mon 16 Nov/ });
-    expect(within(menu).getAllByRole("button").map((b) => b.textContent)).toEqual(["PPresent", "AAbsent"]);
-    await user.click(within(menu).getByRole("button", { name: /Absent/ }));
-    await waitFor(() => expect(puts(calls)).toHaveLength(1));
-    expect(puts(calls)[0]).toMatchObject({ path: "/classroom/attendance/student", body: { studentId: "s2", date: "2026-11-16", status: "absent" } });
-    await waitFor(() => expect(reads(calls, "/classroom/attendance/register")).toHaveLength(2));
-    expect(screen.queryByRole("dialog", { name: /Kabir Rao/ })).not.toBeInTheDocument();
-  });
-
-  it("a mark can be changed: a click on a P offers the other answer; the answer it already is sends nothing (late is there)", async () => {
-    const late: StudentRange = { ...SHEET, students: [kid("s1", "Asha Verma", 1, [{ date: "2026-11-16", status: "late", reason: "Bus was late" }]), SHEET.students[1]] };
-    const { calls, user } = openRegister({ "GET /classroom/attendance/register": () => late });
-    await screen.findByRole("table", { name: "Attendance of Class 5" });
-    await user.click(within(rowOf("Asha Verma")).getByLabelText("Asha Verma, 16 Nov: Late, Bus was late"));
-    let menu = await screen.findByRole("dialog", { name: /Asha Verma, Mon 16 Nov/ });
-    expect(within(menu).getByRole("button", { name: /Present/ })).toHaveAttribute("aria-pressed", "true");
-    await user.click(within(menu).getByRole("button", { name: /Present/ }));
-    expect(puts(calls)).toHaveLength(0);
-    await user.click(within(rowOf("Asha Verma")).getByLabelText("Asha Verma, 16 Nov: Late, Bus was late"));
-    menu = await screen.findByRole("dialog", { name: /Asha Verma, Mon 16 Nov/ });
-    await user.click(within(menu).getByRole("button", { name: /Absent/ }));
-    await waitFor(() => expect(puts(calls)).toHaveLength(1));
-    expect(puts(calls)[0].body).toEqual({ studentId: "s1", date: "2026-11-16", status: "absent" });
-  });
-
-  it("what the server refuses is said in a message and nothing changes", async () => {
-    const { user } = openRegister({ "PUT /classroom/attendance/student": () => new Response(JSON.stringify({ success: false, message: "Only the class teacher of this class takes its attendance.", code: "NOT_CLASS_TEACHER" }), { status: 403, headers: { "Content-Type": "application/json" } }) });
-    await screen.findByRole("table", { name: "Attendance of Class 5" });
-    await user.click(within(rowOf("Kabir Rao")).getByLabelText("Kabir Rao, 16 Nov: not taken"));
-    await user.click(within(await screen.findByRole("dialog", { name: /Kabir Rao/ })).getByRole("button", { name: /Present/ }));
-    expect(await screen.findByText("Only the class teacher of this class takes its attendance.")).toBeInTheDocument();
-  });
-
-  it("without the right to mark (not the class teacher) Not taken is read and there is nothing to click", async () => {
-    openRegister({}, { canMark: false });
-    await screen.findByRole("table", { name: "Attendance of Class 5" });
-    expect(notTaken(rowOf("Kabir Rao")).length).toBeGreaterThan(0);
-    expect(screen.queryByRole("button", { name: /not taken/ })).not.toBeInTheDocument();
-  });
-});
-
 describe("Student: only what is needed, did the child come or not (2026-11-17)", () => {
   const IN_WEEK = "/attendance/students?from=2026-11-16&to=2026-11-21";
   const headsOf = (table: HTMLElement) => within(table).getAllByRole("columnheader").map((h) => h.getAttribute("aria-label") ?? h.textContent);
@@ -1086,7 +978,9 @@ describe("Teacher: who came, and when", () => {
   });
 
   it("a month keeps the marks small: the time of each day is in its hover, not written", async () => {
-    open(`/attendance/teachers?from=${THIS_MONTH.from}&to=${THIS_MONTH.to}`);
+    // A whole month that is over: "this month" is one day long on the 1st, and would be drawn like a week.
+    const november = { from: "2026-11-01", to: "2026-11-30" };
+    open(`/attendance/teachers?from=${november.from}&to=${november.to}`, { "GET /attendance/teachers": () => ({ ...TEACHERS, ...november }) });
     await screen.findByRole("table", { name: "Attendance of the teachers" });
     const mark = within(rowOf("Dev Patel")).getByLabelText("Dev Patel, 2 Nov: Late at 9:00 AM, Late by 30 min");
     expect(mark).toHaveAttribute("title", "Dev Patel, 2 Nov: Late at 9:00 AM, Late by 30 min");

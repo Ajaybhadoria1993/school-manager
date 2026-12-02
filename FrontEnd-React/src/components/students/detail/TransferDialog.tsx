@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { ArrowRightLeft } from "lucide-react";
 import { Button } from "@heroui/react";
+import { useCan } from "../../../hooks/useCan";
+import { useLeaveFlow } from "../../../hooks/useLeaveFlow";
+import { useLeavingFees } from "../../../hooks/useLeavingFees";
 import { useGetStructureQuery } from "../../../redux/api/academicsApi";
 import { useMoveStudentMutation, useTransferOutStudentMutation } from "../../../redux/api/studentsApi";
 import { MAX_ROLL_NUMBER } from "../../../constants/students";
@@ -13,6 +16,9 @@ import { Field } from "../../ui/Field";
 import { Input } from "../../ui/Input";
 import { Select } from "../../ui/Select";
 import { useToast } from "../../ui/toast-context";
+import { CollectLeavingFee } from "../status/CollectLeavingFee";
+import { LeaveWarnings } from "../status/LeaveWarnings";
+import { LeavingFees } from "../status/LeavingFees";
 
 type Kind = "place" | "school";
 const NONE = "none";
@@ -21,7 +27,8 @@ const NONE = "none";
  * "Transfer": a student goes to another class or section of this school, or to another school. Nothing is deleted either way: a move
  * is written into the student's history (where from, where to, who, when, why), and a transfer to another school makes them inactive
  * with the transfer certificate kept. A full section is said and can be gone over only with the person's yes (Transfer anyway). The
- * new school needs only its name; the certificate's number and day and a remark are kept when given.
+ * new school needs only its name; the certificate's number and day and a remark are kept when given. For another school the student's
+ * fees are shown first, and while any are due the window warns twice (only the school admin may go on).
  */
 export function TransferDialog({ student, onClose }: { student: StudentDetail; onClose: () => void }) {
   const structureRes = useGetStructureQuery();
@@ -46,20 +53,31 @@ export function TransferDialog({ student, onClose }: { student: StudentDetail; o
   const classes = structureRes.data?.data.classes ?? [];
   const klass = classes.find((c) => c.id === classId);
 
+  const [collecting, setCollecting] = useState(false);
+  const mayCollect = useCan()("fees.collect");
+  const fees = useLeavingFees(kind === "school" ? student.id : null);
+  const leave = useLeaveFlow({
+    send: async (about) => {
+      const res = await transferOut({
+        id: student.id,
+        schoolName: schoolName.trim(),
+        ...(tcNumber.trim() ? { tcNumber: tcNumber.trim() } : {}),
+        ...(tcDate ? { tcDate } : {}),
+        ...(remarks.trim() ? { remarks: remarks.trim() } : {}),
+        ...about,
+      }).unwrap();
+      push("success", res.message ?? "Transferred to another school");
+    },
+    onSent: onClose,
+  });
+  const collect = mayCollect && fees.currentDue > 0 ? () => setCollecting(true) : undefined;
+
   async function send(allowOverCapacity: boolean) {
     setProblem(null);
     if (kind === "school") {
       if (schoolName.trim().length < 2) return setProblem({ field: "schoolName", message: "Enter the name of the new school" });
-      await run(async () => {
-        const res = await transferOut({
-          id: student.id,
-          schoolName: schoolName.trim(),
-          ...(tcNumber.trim() ? { tcNumber: tcNumber.trim() } : {}),
-          ...(tcDate ? { tcDate } : {}),
-          ...(remarks.trim() ? { remarks: remarks.trim() } : {}),
-        }).unwrap();
-        push("success", res.message ?? "Transferred to another school");
-      });
+      const about = fees.body();
+      if (about) leave.start(about, fees.due > 0 ? [{ studentId: student.id, name: student.name, due: fees.due }] : []);
       return;
     }
     if (!klass) return setProblem({ field: "classId", message: "Choose the class" });
@@ -86,15 +104,39 @@ export function TransferDialog({ student, onClose }: { student: StudentDetail; o
 
   const full = error?.code === "SECTION_FULL" || error?.code === "CLASS_FULL";
 
+  if (collecting) return <CollectLeavingFee studentId={student.id} amount={fees.currentDue} onDone={() => setCollecting(false)} />;
+  if (leave.warning) {
+    return (
+      <LeaveWarnings
+        owing={leave.warning.owing}
+        confirmLabel="Yes, make inactive"
+        busy={leave.busy}
+        error={leave.error}
+        onBack={leave.back}
+        onCollect={
+          collect &&
+          (() => {
+            leave.back();
+            collect();
+          })
+        }
+        onConfirm={leave.confirm}
+      />
+    );
+  }
+  const sending = busy || leave.busy;
+
   return (
     <AppModal
       title={`Transfer ${student.name}`}
       icon={ArrowRightLeft}
-      busy={busy}
+      busy={sending}
+      size={kind === "school" ? "lg" : "md"}
+      wide={kind === "school"}
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onPress={onClose} isDisabled={busy}>
+          <Button variant="secondary" onPress={onClose} isDisabled={sending}>
             Cancel
           </Button>
           {full && (
@@ -102,7 +144,7 @@ export function TransferDialog({ student, onClose }: { student: StudentDetail; o
               Transfer anyway
             </Button>
           )}
-          <Button variant="primary" isPending={busy} onPress={() => void send(false)}>
+          <Button variant="primary" isPending={sending} isDisabled={fees.loading} onPress={() => void send(false)}>
             Transfer student
           </Button>
         </>
@@ -181,10 +223,13 @@ export function TransferDialog({ student, onClose }: { student: StudentDetail; o
           <p className="text-xs text-foreground-muted sm:col-span-2">
             {student.name} becomes inactive with these details kept. Nothing is deleted: their record, their class history and their parents stay, and Make active brings them back.
           </p>
+          <div className="sm:col-span-2">
+            <LeavingFees name={student.name} state={fees} onCollect={collect} />
+          </div>
         </div>
       )}
 
-      <ModalError message={error?.message ?? null} />
+      <ModalError message={kind === "school" ? leave.error : (error?.message ?? null)} />
     </AppModal>
   );
 }

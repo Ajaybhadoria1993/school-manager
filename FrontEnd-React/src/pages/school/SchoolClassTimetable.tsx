@@ -77,7 +77,9 @@ export default function SchoolClassTimetablePage() {
     );
   }
 
-  const label = section ? `${overview.name} - ${section.name}` : overview.name;
+  // A class with one section is simply the class: no section name and no section tabs.
+  const split = overview.sections.length > 1;
+  const label = section && split ? `${overview.name} - ${section.name}` : overview.name;
   const headTeacher = section ? section.classTeacher : overview.classTeacher;
   const groups = grid ? timingGroups(grid.days) : [];
   const main = groups.reduce<(typeof groups)[number] | undefined>((best, g) => (!best || g.periods > best.periods ? g : best), undefined);
@@ -94,7 +96,7 @@ export default function SchoolClassTimetablePage() {
         ]}
       />
 
-      {hasSections && (
+      {split && (
         <nav aria-label={`Sections of ${overview.name}`} className="inline-flex flex-wrap gap-1 rounded-xl bg-surface-muted p-1">
           {overview.sections.map((s) => (
             <Link

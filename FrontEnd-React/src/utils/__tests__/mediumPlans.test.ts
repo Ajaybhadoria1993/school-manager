@@ -35,6 +35,11 @@ describe("the classes of a range", () => {
     expect(plannedClassNames("10", "12", ["Science", "Arts"])).toEqual(["Class 10", "Class 11 Science", "Class 11 Arts", "Class 12 Science", "Class 12 Arts"]);
   });
 
+  it("never makes a plain Class 11 or 12: only one class per stream", () => {
+    expect(plannedClassNames("10", "12", [])).toEqual(["Class 10"]);
+    expect(plannedClassNames("11", "12", [])).toEqual([]);
+  });
+
   it("is empty until both ends are chosen, and for a range that runs backwards", () => {
     expect(plannedClassNames("", "5", [])).toEqual([]);
     expect(plannedClassNames("10", "5", [])).toEqual([]);
@@ -125,26 +130,34 @@ describe("what is wrong with a plan", () => {
 
   it("checks the sections and the seats of each class", () => {
     const plan = filled();
-    plan.classes[1] = { ...plan.classes[1], sections: 27 };
+    plan.classes[1] = { ...plan.classes[1], sections: 5 };
     plan.classes[2] = { ...plan.classes[2], seats: 0 };
-    expect(planErrors(plan, prefix)).toEqual({ [`${prefix}.classes.1.sections`]: "Up to 26", [`${prefix}.classes.2.seats`]: "Enter the seats" });
+    expect(planErrors(plan, prefix)).toEqual({ [`${prefix}.classes.1.sections`]: "Up to 4", [`${prefix}.classes.2.seats`]: "Enter the seats" });
   });
 
-  it("allows up to 26 sections in a class, one for each letter", () => {
+  it("allows up to 4 sections in a class", () => {
     const plan = filled();
-    plan.classes[0] = { ...plan.classes[0], sections: 26, seats: 70 };
+    plan.classes[0] = { ...plan.classes[0], sections: 4, seats: 70 };
     expect(planErrors(plan, prefix)).toEqual({});
   });
 
-  it("a section holds up to 200 seats, and a class up to 2000 in all", () => {
+  it("a section holds up to 200 seats", () => {
     const plan = filled();
     plan.classes[0] = { ...plan.classes[0], sections: 2, seats: 201 };
-    plan.classes[1] = { ...plan.classes[1], sections: 11, seats: 200 };
-    plan.classes[2] = { ...plan.classes[2], sections: 10, seats: 200 };
+    plan.classes[1] = { ...plan.classes[1], sections: 1, seats: 201 };
     expect(planErrors(plan, prefix)).toEqual({
       [`${prefix}.classes.0.seats`]: "Up to 200 seats in a section",
-      [`${prefix}.classes.1.seats`]: "A class holds up to 2000 seats in all",
+      [`${prefix}.classes.1.seats`]: "Up to 200 seats",
     });
+  });
+
+  it("Class 11 and 12 need a stream", () => {
+    expect(planErrors(filled({ lowestClass: "11", highestClass: "12" }), prefix)).toEqual({ [`${prefix}.seniorStreams`]: "Choose the streams of Class 11 and 12." });
+  });
+
+  it("a plan saved with more sections or none is shown with at most 4, at least one", () => {
+    const saved = { medium: "English", lowestClass: "1", highestClass: "2", seniorStreams: [], classes: [{ name: "Class 1", sections: 12, seats: 30 }, { name: "Class 2", sections: 0, seats: 30 }], week: { days: [1], usual: [], saturday: null } };
+    expect(planFromApi(saved as never).classes.map((c) => c.sections)).toEqual([4, 1]);
   });
 
   it("a class with no sections holds up to 2000 seats of its own", () => {
@@ -226,8 +239,8 @@ describe("the seats of a class and of the whole plan", () => {
 describe("the streams of Class 11 and 12", () => {
   const senior = () => setClassRange(emptyPlan("English"), "11", "12");
 
-  it("offers Maths along with Science, Commerce and Arts", () => {
-    expect([...SENIOR_STREAMS]).toEqual(["Science", "Commerce", "Arts", "Maths"]);
+  it("suggests Science, Maths, Biology, Commerce, Arts, Agriculture and Home Science", () => {
+    expect([...SENIOR_STREAMS]).toEqual(["Science", "Maths", "Biology", "Commerce", "Arts", "Agriculture", "Home Science"]);
   });
 
   it("tidies a name: trimmed, one space between words", () => {
@@ -262,6 +275,7 @@ describe("the streams of Class 11 and 12", () => {
     expect(streamProblem("x".repeat(31), [])).toBe("A stream's name is up to 30 letters.");
     expect(streamProblem("<b>", [])).toBe("Use letters and numbers in a stream's name.");
     expect(streamProblem("Computer Science", [])).toBeNull();
+    expect(streamProblem("Commerce + Computer", [])).toBeNull();
   });
 
   it("says when it is already there, whatever the case", () => {
@@ -270,8 +284,8 @@ describe("the streams of Class 11 and 12", () => {
 
   it("takes up to 8", () => {
     const eight = ["Science", "Commerce", "Arts", "Maths", "Biology", "Agriculture", "Vocational", "Sports"];
-    expect(streamProblem("Music", eight)).toBe("A medium can run up to 8 streams.");
-    expect(streamProblem("Music", eight.slice(0, 7))).toBeNull();
+    expect(streamProblem("Music", [...eight, "A1", "A2", "A3", "A4"])).toBe("A medium can run up to 12 streams.");
+    expect(streamProblem("Music", [...eight, "A1", "A2", "A3"])).toBeNull();
   });
 
   it("a name that is not allowed changes nothing", () => {

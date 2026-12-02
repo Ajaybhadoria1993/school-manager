@@ -11,6 +11,11 @@
     size: A4;
     margin: 10mm;
   }
+  /* The paper stays white under what is printed, also when the browser prints background colours. */
+  html,
+  body {
+    background: white !important;
+  }
   body > *:not(.print-root) {
     display: none !important;
   }
@@ -268,6 +273,15 @@
   display: flex;
   justify-content: space-between;
   margin-top: 3mm;
+}
+/* A joining or experience letter: the lines stay as the school wrote them. */
+.report-card .letter-body {
+  margin: 0;
+  min-height: 130mm;
+  font-size: 3.9mm;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
 }
 .report-card ol {
   margin: 1mm 0 0;

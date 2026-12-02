@@ -15,6 +15,7 @@ const REASON_MESSAGES: Record<string, string> = {
   expired: "Your session has expired. Please sign in again.",
   disabled: "Your account has been disabled. Please contact your administrator.",
   suspended: "Your school has been suspended, so you were signed out. Please contact the platform administrator.",
+  reset: "Your school reset this login. Set a new password from the invitation email.",
 };
 
 export default function Login() {
@@ -60,7 +61,8 @@ export default function Login() {
   return (
     <AuthShell
       title="Login to Your Account"
-      subtitle="Access your dashboard and explore more"
+      // A reason for being here takes the place of the line under the title: the form still fits its circle.
+      subtitle={notice ? undefined : "Access your dashboard and explore more"}
       footer={
         // Where the design has "or / Login as Student": students have no login of their own, so this is the way to a new school
         // (the landing page, which used to lead there, is gone).
@@ -81,7 +83,7 @@ export default function Login() {
       }
     >
       {notice && (
-        <p role="status" className="mb-4 rounded-xl bg-info-soft px-3.5 py-2.5 text-sm text-info">
+        <p role="status" className="login-notice mb-[var(--lp-gap)] rounded-xl bg-info-soft px-3.5 py-2 text-center text-sm text-info">
           {notice}
         </p>
       )}
@@ -139,7 +141,7 @@ export default function Login() {
         </div>
 
         {error && (
-          <p role="alert" className="rounded-xl bg-danger-soft px-3.5 py-2.5 text-sm text-danger">
+          <p role="alert" className="login-notice rounded-xl bg-danger-soft px-3.5 py-2 text-center text-sm text-danger">
             {error}
           </p>
         )}

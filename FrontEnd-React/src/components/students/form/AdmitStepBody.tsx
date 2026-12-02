@@ -30,6 +30,7 @@ export function AdmitStepBody({
   onFullClass,
   raisedTo,
   onAddField,
+  canAddStream,
 }: {
   form: StudentForm;
   stepKey: string;
@@ -45,15 +46,17 @@ export function AdmitStepBody({
   raisedTo?: number | null;
   /** Adds "Add your own field" to the steps after Parents: the page says which step the button is on. */
   onAddField?: (step: string) => void;
+  /** A stream of Class 11 or 12 the school lacks can be added from the class box. */
+  canAddStream?: boolean;
 }) {
   if (stepKey === "academic") {
     return (
       <>
         {structure ? (
-          <PlacementFields form={form} structure={structure} capacity={capacity} index={0} onPickFull={onPickFull ?? (() => {})} onFullClass={onFullClass} raisedTo={raisedTo} pickOnlySection="always" />
+          <PlacementFields form={form} structure={structure} capacity={capacity} index={0} onPickFull={onPickFull ?? (() => {})} onFullClass={onFullClass} raisedTo={raisedTo} pickOnlySection="always" canAddStream={canAddStream} />
         ) : (
           <FormSection index={0} icon={FolderTree} title="Class and section">
-            <p className="text-sm text-foreground-muted">Your classes and sections are shown here once they are set up in Classes & Sections.</p>
+            <p className="text-sm text-foreground-muted">Your classes and sections are shown here once they are set up on the Classes page.</p>
           </FormSection>
         )}
         <AdmissionCard form={form} index={1} />

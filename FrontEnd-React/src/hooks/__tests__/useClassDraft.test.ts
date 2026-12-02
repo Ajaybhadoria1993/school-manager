@@ -77,12 +77,20 @@ describe("the class's seats in the one Save", () => {
     expect(draft().classSeatsProblem).toBeUndefined();
   });
 
-  it("will not save sections that would hold more than the class has (the server says the same)", async () => {
-    const { draft, saver } = open(klass(100, [["A", 40], ["B", 40]]));
+  it("sends a section given more than the class has: the class grows on the server", async () => {
+    const { draft, saver, calls } = open(klass(100, [["A", 40], ["B", 40]]));
     act(() => draft().changeSection(section("A"), "seats", "70"));
     await act(() => draft().save(saver));
-    expect(draft().classSeatsProblem).toBe("The sections would hold 110 seats, more than the class's 100. Raise the class's seats or lower the sections'.");
-    expect(saver.saveSection).not.toHaveBeenCalled();
+    expect(draft().classSeatsProblem).toBeUndefined();
+    expect(calls).toEqual(['section A {"capacity":70}']);
+  });
+
+  it("will not save class seats typed below what the sections hold (the server says the same)", async () => {
+    const { draft, saver } = open(klass(100, [["A", 40], ["B", 40]]));
+    act(() => draft().changeClassSeats("60"));
+    await act(() => draft().save(saver));
+    expect(draft().classSeatsProblem).toBe("The sections hold 80 seats, so the class needs at least 80.");
+    expect(saver.saveClass).not.toHaveBeenCalled();
   });
 
   it("accepts sections and a class that change together when they fit in the end", async () => {

@@ -1,39 +1,53 @@
 import {
   ArrowLeftRight,
   Backpack,
-  BadgePercent,
   FileText,
-  CircleAlert,
-  HandCoins,
-  ReceiptText,
+  ChartColumn,
   Building2,
   CalendarCheck2,
   CalendarClock,
+  CalendarMinus,
   Clock3,
   CalendarDays,
   Bus,
   CalendarRange,
   ClipboardList,
   LayoutDashboard,
-  LayoutGrid,
+  Mail,
   MailCheck,
+  MailOpen,
   Rocket,
   School,
-  ScrollText,
   Settings2,
-  Tags,
   UserCog,
   ShieldCheck,
   Route,
   MapPinned,
   UserRoundCog,
+  UserCheck,
   UsersRound,
   IndianRupee,
   Wallet,
   type LucideIcon,
+  ReceiptText,
 } from "lucide-react";
 import type { AuthUser, UserRole } from "../../types";
-import { FULL_ACCESS_ROLES, can } from "../../utils/permissions";
+import { FULL_ACCESS_ROLES, can, canOnSchool } from "../../utils/permissions";
+
+/**
+ * The headings of the menu, in the order they stand (2026-11-29): the daily start, the people, what is taught, who came and who is away, the
+ * money and the buses, the papers, setting the school up, a person's own leave and letters, and their account.
+ */
+export type MenuHeading =
+  | "Main"
+  | "People"
+  | "Academics"
+  | "Attendance & leave"
+  | "Finance & transport"
+  | "Office"
+  | "School setup"
+  | "My work"
+  | "Account";
 
 export interface NavItem {
   label: string;
@@ -46,12 +60,13 @@ export interface NavItem {
    */
   permission?: string[];
   /**
-   * A page about the WHOLE school (every student, every class's attendance): a teacher, a parent or a student is not given it by a permission,
-   * because what they may do is about their own classes or children (the server refuses them these pages too).
+   * A page about the WHOLE school (every student, every class's attendance): a teacher, a parent or a student is not given it by their own
+   * list, because what they may do is about their own classes or children (the server refuses them these pages too). A teacher who is also on
+   * the staff (a Coordinator who takes a class) is given it by what their staff role's list has (`schoolPermissions`, 2026-11-26).
    */
   schoolWide?: boolean;
-  /** The menu heading this item sits under. Items of one group are kept next to each other. */
-  group: string;
+  /** The menu heading this item sits under (also the small words above the page's name in the top bar). Items of one group are kept next to each other. */
+  group: MenuHeading;
   /** What the top bar calls the page, when the menu's short word would not say it ("Teacher attendance", where the menu says "Teacher"). */
   title?: string;
   /**
@@ -68,6 +83,7 @@ export interface NavItem {
 // The menu holds the pages that exist today; planned modules in constants/modules.ts stay out until they are built.
 // The menu draws a heading whenever the group changes, so keep the items of one group together.
 export const NAV_ITEMS: NavItem[] = [
+  // Main
   {
     label: "Dashboard",
     href: "/dashboard",
@@ -84,18 +100,26 @@ export const NAV_ITEMS: NavItem[] = [
       "parent",
       "student",
     ],
-    group: "Overview",
+    group: "Main",
   },
   {
-    // The school's class overview and its setup page share one menu entry. Manage classes from the overview; Students stays separate.
-    label: "Classes",
-    href: "/school-class",
-    icon: School,
+    // The school's holidays and events (2026-11-04): the school adds them, everyone of the school (teachers, parents) sees them.
+    label: "Calendar",
+    href: "/calendar",
+    icon: CalendarDays,
     roles: ["school_admin", "principal"],
-    permission: ["classes.view"],
-    schoolWide: true,
-    group: "Overview",
+    permission: ["calendar.view"],
+    group: "Main",
   },
+  {
+    label: "Schools",
+    href: "/super-admin/schools",
+    icon: Building2,
+    roles: ["super_admin"],
+    group: "Main",
+    showPendingBadge: true,
+  },
+  // People
   {
     // Students is ONE row (2026-11-22): its lists (Active students, New admissions, Inactive) are tabs on its page, not pages of a submenu.
     label: "Students",
@@ -104,7 +128,7 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ["school_admin", "principal"],
     permission: ["students.view"],
     schoolWide: true,
-    group: "Overview",
+    group: "People",
   },
   {
     // Teachers is ONE row (2026-11-22), like Students: the active and the inactive teachers are tabs on its page, not pages of a submenu.
@@ -114,73 +138,7 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ["school_admin", "principal"],
     permission: ["teachers.view"],
     schoolWide: true,
-    group: "Overview",
-  },
-  {
-    // Attendance, for the people who run the school: one row of the menu that opens Student, Teacher and Staff (2026-11-10; they were three tabs).
-    // A teacher marks themselves present on their home; a class teacher takes a class's attendance in its work page.
-    label: "Student",
-    title: "Student attendance",
-    href: "/attendance/students",
-    icon: Backpack,
-    roles: ["school_admin", "principal"],
-    permission: ["attendance.view"],
-    schoolWide: true,
-    group: "Overview",
-    submenu: "Attendance",
-  },
-  {
-    label: "Teacher",
-    title: "Teacher attendance",
-    href: "/attendance/teachers",
-    icon: UsersRound,
-    roles: ["school_admin", "principal"],
-    permission: ["attendance.teachers"],
-    schoolWide: true,
-    group: "Overview",
-    submenu: "Attendance",
-  },
-  {
-    label: "Staff",
-    title: "Staff attendance",
-    href: "/attendance/staff",
-    icon: UserRoundCog,
-    roles: ["school_admin", "principal"],
-    group: "Overview",
-    submenu: "Attendance",
-  },
-  {
-    // School timings and class timetables sit just below Attendance in the main sidebar (2026-11-11).
-    label: "School timings",
-    href: "/school/timings",
-    icon: Clock3,
-    roles: ["school_admin", "principal"],
-    permission: ["timetable.edit"],
-    schoolWide: true,
-    group: "Overview",
-    submenu: "Timetable",
-  },
-  {
-    // Each class's weekly timetable. Its subjects page and a teacher's week are longer addresses under it, so they light it up too.
-    label: "Class timetables",
-    href: "/school/timetable",
-    icon: CalendarClock,
-    roles: ["school_admin", "principal"],
-    permission: ["timetable.edit"],
-    schoolWide: true,
-    group: "Overview",
-    submenu: "Timetable",
-  },
-  {
-    // The day's arrangement (2026-11-22): who is away today, their periods, and a free teacher put in for each.
-    label: "Arrangements",
-    href: "/school/arrangements",
-    icon: ArrowLeftRight,
-    roles: ["school_admin", "principal"],
-    permission: ["timetable.edit"],
-    schoolWide: true,
-    group: "Overview",
-    submenu: "Timetable",
+    group: "People",
   },
   {
     // The people who work for the school without teaching (a receptionist, an accountant, the management): added with a role and an email,
@@ -191,7 +149,152 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ["school_admin", "principal"],
     permission: ["staff.view"],
     schoolWide: true,
-    group: "Overview",
+    group: "People",
+  },
+  // Academics
+  {
+    // The school's class overview and its setup page share one menu entry. Manage classes from the overview; Students stays separate.
+    label: "Classes",
+    href: "/school-class",
+    icon: School,
+    roles: ["school_admin", "principal"],
+    permission: ["classes.view"],
+    schoolWide: true,
+    group: "Academics",
+  },
+  {
+    // School timings and class timetables are one row, right after Classes: the day first, then each class's week.
+    label: "School timings",
+    href: "/school/timings",
+    icon: Clock3,
+    roles: ["school_admin", "principal"],
+    permission: ["timetable.edit"],
+    schoolWide: true,
+    group: "Academics",
+    submenu: "Timetable",
+  },
+  {
+    // Each class's weekly timetable. Its subjects page and a teacher's week are longer addresses under it, so they light it up too.
+    label: "Class timetables",
+    href: "/school/timetable",
+    icon: CalendarClock,
+    roles: ["school_admin", "principal"],
+    permission: ["timetable.edit"],
+    schoolWide: true,
+    group: "Academics",
+    submenu: "Timetable",
+  },
+  {
+    // Teaching progress (docs/teaching-progress.md): who taught what, the chapters and the homework. The school sees every class, a teacher
+    // their own (as class teacher every subject of the class), staff every class when the school allowed it. Not `schoolWide`: it is a teacher's page too.
+    label: "Teaching progress",
+    href: "/teaching-progress",
+    icon: ChartColumn,
+    roles: ["school_admin", "principal"],
+    permission: ["progress.view", "classwork.view"],
+    group: "Academics",
+  },
+  {
+    // Exams and tests of the year (2026-11-06): Half-Yearly, Annual, Unit, Monthly, Class test. A row of its own (2026-11-26, the user:
+    // "Exam ka alag tab"; it was Test & Exam under Manage school): the page has the tabs Exams and Exam Time Table.
+    label: "Exam",
+    href: "/school/exams",
+    icon: ClipboardList,
+    roles: ["school_admin", "principal"],
+    permission: ["exams.manage"],
+    schoolWide: true,
+    group: "Academics",
+  },
+  // Attendance & leave
+  {
+    // Attendance, for the people who run the school: one row of the menu that opens Student, Teacher and Staff (2026-11-10; they were three tabs).
+    // A teacher marks themselves present on their home; a class teacher takes a class's attendance in its work page.
+    label: "Student",
+    title: "Student attendance",
+    href: "/attendance/students",
+    icon: Backpack,
+    roles: ["school_admin", "principal"],
+    permission: ["attendance.view"],
+    schoolWide: true,
+    group: "Attendance & leave",
+    submenu: "Attendance",
+  },
+  {
+    label: "Teacher",
+    title: "Teacher attendance",
+    href: "/attendance/teachers",
+    icon: UsersRound,
+    roles: ["school_admin", "principal"],
+    permission: ["attendance.teachers"],
+    schoolWide: true,
+    group: "Attendance & leave",
+    submenu: "Attendance",
+  },
+  {
+    label: "Staff",
+    title: "Staff attendance",
+    href: "/attendance/staff",
+    icon: UserRoundCog,
+    roles: ["school_admin", "principal"],
+    permission: ["attendance.staff"],
+    schoolWide: true,
+    group: "Attendance & leave",
+    submenu: "Attendance",
+  },
+  {
+    // The day's arrangement (2026-11-22) and, since 2026-11-24, the leave of the teachers and the staff: who is away, their periods, a free teacher put
+    // in for each, and the applications sent from their own logins. A row of its own, not a page of Timetable (user, 2026-11-24).
+    label: "Leave & arrangements",
+    href: "/school/arrangements",
+    icon: ArrowLeftRight,
+    roles: ["school_admin", "principal"],
+    // Its Arrangements tab is timetable.edit, its Leave requests tab staffleaves.view (2026-11-26): either opens the page.
+    permission: ["timetable.edit", "staffleaves.view"],
+    schoolWide: true,
+    group: "Attendance & leave",
+  },
+  {
+    // A small dismissal screen for the attendant, with a dated handover register for the school.
+    label: "Student pickup",
+    href: "/student-pickup",
+    icon: UserCheck,
+    roles: ["school_admin", "principal"],
+    permission: ["pickup.view", "pickup.register"],
+    schoolWide: true,
+    group: "Attendance & leave",
+  },
+  {
+    // Leave sent by parents (2026-11-04): a class teacher answers their classes', the people who run the school every one. Called Student
+    // leave since 2026-11-29: "Leave requests" is also the teachers' and staff's tab of Leave & arrangements.
+    label: "Student leave",
+    href: "/leaves",
+    icon: MailCheck,
+    roles: ["school_admin", "principal"],
+    permission: ["leaves.view"],
+    group: "Attendance & leave",
+  },
+  // Finance & transport
+  {
+    // Fees: one row of the menu that opens its pages; for the people the school allowed (fees.view / fees.manage).
+    label: "Fee structure",
+    href: "/fees/structure",
+    icon: IndianRupee,
+    roles: ["school_admin", "principal"],
+    permission: ["fees.view"],
+    schoolWide: true,
+    group: "Finance & transport",
+    submenu: "Fees",
+  },
+  {
+    // Student fees (2026-11-28): every student's fees, payments and receipts.
+    label: "Student fees",
+    href: "/fees/students",
+    icon: ReceiptText,
+    roles: ["school_admin", "principal"],
+    permission: ["fees.collect", "fees.manage"],
+    schoolWide: true,
+    group: "Finance & transport",
+    submenu: "Fees",
   },
   {
     // Transport (2026-11-10): the school's vehicles, the drivers and attendants, and the routes with their stops: one row of the menu that opens
@@ -202,7 +305,7 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ["school_admin", "principal"],
     permission: ["transport.view"],
     schoolWide: true,
-    group: "Overview",
+    group: "Finance & transport",
     submenu: "Transport",
   },
   {
@@ -212,7 +315,7 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ["school_admin", "principal"],
     permission: ["transport.view"],
     schoolWide: true,
-    group: "Overview",
+    group: "Finance & transport",
     submenu: "Transport",
   },
   {
@@ -222,7 +325,7 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ["school_admin", "principal"],
     permission: ["transport.view"],
     schoolWide: true,
-    group: "Overview",
+    group: "Finance & transport",
     submenu: "Transport",
   },
   {
@@ -233,117 +336,20 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ["school_admin", "principal"],
     permission: ["transport.view"],
     schoolWide: true,
-    group: "Overview",
+    group: "Finance & transport",
     submenu: "Transport",
   },
+  // Office
   {
-    // Fees (2026-11-12): the set-up of what the school charges: the fee chart of each class, the list of fees, the concessions and the fee rules.
-    // One row of the menu; for the people the school allowed (fees.view / fees.manage). Collecting (2026-11-19): taking a payment from a student's fee
-    // account, the dues and the receipts, for the people allowed fees.collect (they come first: a cashier opens the row on Collect fees).
-    label: "Collect fees",
-    href: "/fees/collect",
-    icon: HandCoins,
+    // Joining and experience letters of every teacher and staff member (docs/letters.md).
+    label: "Letters",
+    href: "/letters",
+    icon: MailOpen,
     roles: ["school_admin", "principal"],
-    permission: ["fees.collect"],
+    permission: ["letters.view"],
     schoolWide: true,
-    group: "Overview",
-    submenu: "Fees",
+    group: "Office",
   },
-  {
-    label: "Dues",
-    href: "/fees/dues",
-    icon: CircleAlert,
-    roles: ["school_admin", "principal"],
-    permission: ["fees.collect"],
-    schoolWide: true,
-    group: "Overview",
-    submenu: "Fees",
-  },
-  {
-    label: "Receipts",
-    href: "/fees/receipts",
-    icon: ReceiptText,
-    roles: ["school_admin", "principal"],
-    permission: ["fees.collect"],
-    schoolWide: true,
-    group: "Overview",
-    submenu: "Fees",
-  },
-  {
-    label: "Fee structure",
-    href: "/fees/structure",
-    icon: IndianRupee,
-    roles: ["school_admin", "principal"],
-    permission: ["fees.view"],
-    schoolWide: true,
-    group: "Overview",
-    submenu: "Fees",
-  },
-  {
-    label: "Fee heads",
-    href: "/fees/heads",
-    icon: Tags,
-    roles: ["school_admin", "principal"],
-    permission: ["fees.view"],
-    schoolWide: true,
-    group: "Overview",
-    submenu: "Fees",
-  },
-  {
-    label: "Concessions",
-    href: "/fees/concessions",
-    icon: BadgePercent,
-    roles: ["school_admin", "principal"],
-    permission: ["fees.view"],
-    schoolWide: true,
-    group: "Overview",
-    submenu: "Fees",
-  },
-  {
-    label: "Fee rules",
-    href: "/fees/rules",
-    icon: ScrollText,
-    roles: ["school_admin", "principal"],
-    permission: ["fees.view"],
-    schoolWide: true,
-    group: "Overview",
-    submenu: "Fees",
-  },
-  {
-    // What each kind of person of the school (Receptionist, Teacher, Parent...) may do, with checkboxes (2026-11-10). Only the school admin changes it.
-    label: "Permissions",
-    href: "/permissions",
-    icon: ShieldCheck,
-    roles: ["school_admin"],
-    group: "Overview",
-  },
-  {
-    // The school's holidays and events (2026-11-04): the school adds them, everyone of the school (teachers, parents) sees them.
-    label: "Calendar",
-    href: "/calendar",
-    icon: CalendarDays,
-    roles: ["school_admin", "principal"],
-    permission: ["calendar.view"],
-    group: "Overview",
-  },
-  {
-    // Leave sent by parents (2026-11-04): a class teacher answers their classes', the people who run the school every one.
-    label: "Leave requests",
-    href: "/leaves",
-    icon: MailCheck,
-    roles: ["school_admin", "principal"],
-    permission: ["leaves.view"],
-    group: "Overview",
-  },
-  {
-    label: "Schools",
-    href: "/super-admin/schools",
-    icon: Building2,
-    roles: ["super_admin"],
-    group: "Overview",
-    showPendingBadge: true,
-  },
-  // The pages of Manage school sit together (2026-11-22: Documents was between Fees and Permissions, so the menu drew the folding row twice).
   {
     // Documents (2026-11-19): the ID cards and the exam report cards of a class, to print; for the people the school allowed (documents.view).
     label: "Documents",
@@ -352,8 +358,9 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ["school_admin", "principal"],
     permission: ["documents.view"],
     schoolWide: true,
-    group: "Manage school",
+    group: "Office",
   },
+  // School setup
   {
     label: "Academic years",
     href: "/school/academic-years",
@@ -361,7 +368,7 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ["school_admin", "principal"],
     permission: ["years.manage"],
     schoolWide: true,
-    group: "Manage school",
+    group: "School setup",
   },
   {
     // Who goes to which class when the year ends; the school admin approves the list.
@@ -371,18 +378,34 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ["school_admin", "principal"],
     permission: ["promotion.manage"],
     schoolWide: true,
-    group: "Manage school",
+    group: "School setup",
   },
   {
-    // Exams and tests of the year (2026-11-06): Half-Yearly, Annual, Unit, Monthly, Class test; which classes write what, when and for how long.
-    label: "Test & Exam",
-    href: "/school/exams",
-    icon: ClipboardList,
-    roles: ["school_admin", "principal"],
-    permission: ["exams.manage"],
-    schoolWide: true,
-    group: "Manage school",
+    // What each kind of person of the school (Receptionist, Teacher, Parent...) may do, with checkboxes (2026-11-10). Only the school admin changes it.
+    label: "Permissions",
+    href: "/permissions",
+    icon: ShieldCheck,
+    roles: ["school_admin"],
+    group: "School setup",
   },
+  // My work
+  {
+    // A teacher's or a staff member's own leave (2026-11-24): they ask the school from their login and see its answer. The school answers on Leave & arrangements.
+    label: "My leave",
+    href: "/my-leave",
+    icon: CalendarMinus,
+    roles: ["teacher", "principal", "accountant", "receptionist", "management", "staff"],
+    group: "My work",
+  },
+  {
+    // The letters the school made for the signed-in teacher or staff member (docs/letters.md).
+    label: "My letters",
+    href: "/my-letters",
+    icon: Mail,
+    roles: ["teacher", "principal", "accountant", "receptionist", "management", "staff"],
+    group: "My work",
+  },
+  // Account
   {
     label: "Settings",
     href: "/settings",
@@ -396,8 +419,7 @@ export const NAV_ITEMS: NavItem[] = [
 export function navVisible(item: NavItem, user: AuthUser): boolean {
   if (item.roles.includes(user.role)) return true;
   if (!item.permission || user.role === "super_admin" || FULL_ACCESS_ROLES.includes(user.role)) return false;
-  if (item.schoolWide && (user.role === "teacher" || user.role === "parent" || user.role === "student")) return false;
-  return can(user, ...item.permission);
+  return item.schoolWide ? canOnSchool(user, ...item.permission) : can(user, ...item.permission);
 }
 
 /**
@@ -435,7 +457,7 @@ export function pathForMenu(location: { pathname: string; state: unknown; search
 export const pageTitleOf = (item: NavItem | undefined): string => item?.title ?? item?.label ?? "Dashboard";
 
 export function activeNavItem(pathname: string, items: readonly NavItem[] = NAV_ITEMS): NavItem | undefined {
-  // Class setup is reached from the Classes overview's Manage classes button, so both addresses light the same sidebar entry.
+  // A department's own screen is reached from the Classes page (Manage), so both addresses light the same sidebar entry.
   if (pathname === "/school/classes" || pathname.startsWith("/school/classes/")) {
     return items.find((item) => item.href === "/school-class");
   }
@@ -452,14 +474,6 @@ export function activeNavItem(pathname: string, items: readonly NavItem[] = NAV_
     .sort((a, b) => b.href.length - a.href.length)[0];
 }
 
-/**
- * Groups that fold under one menu row instead of showing their pages under a heading: click the row ("Manage school")
- * and its pages open below it. The row takes this icon. Every other group is a plain heading with its pages.
- */
-export const FOLDING_GROUPS: Record<string, { icon: LucideIcon }> = {
-  "Manage school": { icon: LayoutGrid },
-};
-
 /** The rows of the menu that open their own pages (`NavItem.submenu`): the row's name is the key, and it takes this icon. */
 export const SUBMENUS: Record<string, { icon: LucideIcon }> = {
   Timetable: { icon: CalendarClock },
@@ -469,36 +483,16 @@ export const SUBMENUS: Record<string, { icon: LucideIcon }> = {
 };
 
 /**
- * The heading of the menu an item stands under (2026-11-22, from the reference pictures): Main (the daily pages), Finance & transport
- * (fees and the buses) and Admin (permissions, the calendar, leave). An item of a folding group (Manage school) or Settings keeps its own
- * group's name. `group` itself is unchanged: it is what the pages and the permissions know the item by.
- */
-export function sectionOf(item: NavItem): string {
-  if (item.group !== "Overview") return item.group;
-  if (item.href.startsWith("/transport") || item.href.startsWith("/fees")) return "Finance & transport";
-  if (["/permissions", "/calendar", "/leaves", "/super-admin/schools"].includes(item.href)) return "Admin";
-  return "Main";
-}
-
-/**
- * The small capital words above the page's name in the top bar: the kind of page (People, Daily register, Finance...); the school's name for
- * the dashboard and for a page with no kind of its own.
+ * The small capital words above the page's name in the top bar: the heading the page stands under in the menu; the school's name for the
+ * pages of Main and Account, and for a page with no entry.
  */
 export function kickerOf(item: NavItem | undefined, school: string): string {
-  if (!item) return school;
-  const { href } = item;
-  if (href === "/dashboard") return school;
-  if (href.startsWith("/attendance")) return "Daily register";
-  if (href.startsWith("/fees")) return "Finance";
-  if (href.startsWith("/transport")) return "Transport";
-  if (href.startsWith("/school/students") || href.startsWith("/teachers") || href === "/staff") return "People";
-  if (href.startsWith("/school/timings") || href.startsWith("/school/timetable") || href.startsWith("/school/arrangements") || href === "/school-class") return "Academics";
-  if (["/permissions", "/calendar", "/leaves"].includes(href)) return "Admin";
-  return school;
+  if (!item || item.group === "Main" || item.group === "Account") return school;
+  return item.group;
 }
 
 /** The menu heading as the person sees it: the platform team has a single "Platform" section. */
-export const groupLabel = (group: string, role: UserRole) =>
+export const groupLabel = (group: MenuHeading, role: UserRole) =>
   role === "super_admin" ? "Platform" : group;
 
 export const ROLE_LABELS: Record<UserRole, string> = {

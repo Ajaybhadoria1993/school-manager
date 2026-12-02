@@ -322,7 +322,7 @@ describe("the five figures", () => {
 
   it("leave requests are how many fall on the days, against the days before", async () => {
     openDashboard();
-    const leaves = await tileWhenThere("Leave Requests");
+    const leaves = await tileWhenThere("Student Leave");
     expect(await within(leaves).findByText("4")).toBeInTheDocument();
     expect(within(leaves).getByText("↑ +100%")).toBeInTheDocument();
   });
@@ -347,7 +347,7 @@ describe("the five figures", () => {
 
   it("a figure with nothing before it says New", async () => {
     openDashboard(dashboard({ period: { ...dashboard().period, leaves: { asked: 3, askedBefore: 0 } } }));
-    expect(await within(await tileWhenThere("Leave Requests")).findByText("New")).toBeInTheDocument();
+    expect(await within(await tileWhenThere("Student Leave")).findByText("New")).toBeInTheDocument();
   });
 
   it("leads to the pages for the people who run the school; an accountant's figures are plain", async () => {
@@ -356,12 +356,12 @@ describe("the five figures", () => {
     expect(tile("Students").closest("a")).toHaveAttribute("href", "/school/students");
     expect(tile("Teachers and Staff").closest("a")).toHaveAttribute("href", "/teachers");
     expect(tile("Attendance").closest("a")).toHaveAttribute("href", "/attendance/students");
-    expect(tile("Leave Requests").closest("a")).toHaveAttribute("href", "/leaves");
+    expect(tile("Student Leave").closest("a")).toHaveAttribute("href", "/leaves");
     cleanup();
     openDashboard(dashboard(), "accountant");
     await within(await tileWhenThere("Students")).findByText("120");
     expect(tile("Students").closest("a")).toBeNull();
-    expect(tile("Leave Requests").closest("a")).toHaveAttribute("href", "/leaves");
+    expect(tile("Student Leave").closest("a")).toHaveAttribute("href", "/leaves");
   });
 });
 

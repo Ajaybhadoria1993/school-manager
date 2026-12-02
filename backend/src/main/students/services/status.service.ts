@@ -1,15 +1,16 @@
 import { Types } from "mongoose";
 import { AcademicYear } from "../../academics/models/AcademicYear";
+import { rupees } from "../../fees/services/accountCalc";
+import { FeeLeavingService, type LeftDues } from "../../fees/services/leaving.service";
 import { Enrolment } from "../models/Enrolment";
 import { EnrolmentChange, type ITransferSchool } from "../models/EnrolmentChange";
 import { Guardian } from "../models/Guardian";
 import { Student, type IStudent } from "../models/Student";
 import { StudentStatusLog, type StatusAction } from "../models/StudentStatusLog";
-import type { ListInactiveQuery, TransferOutInput } from "../schemas/students.schemas";
+import type { ListInactiveQuery } from "../schemas/students.schemas";
 import { actorRecord, type Actor, type ActorRecord } from "./actor";
 import { day, escapeRegex, fullName, placesOf, STUDENT_NOT_FOUND, type StudentDetailDto } from "./shared";
 import { StudentService } from "./student.service";
-import { ParentLoginService } from "./parentLogin.service";
 import { resolvePlacement, seatsFull, seatsTakenIn } from "./placement";
 
 /** Who is doing it, as the session knows them (the name is read here, from their account). */
@@ -30,6 +31,8 @@ export interface InactiveStudentDto {
   reason: string | null;
   /** The transfer certificate details, when the student left for another school. */
   transfer: ITransferSchool | null;
+  /** What they owed when the school admin let them leave with fees due, and why. */
+  dues: { amount: number; reason: string } | null;
   inactiveAt: string;
   inactiveBy: { name: string; role: string };
 }
@@ -93,7 +96,9 @@ export class StudentStatusService {
     reason: string | null,
     transfer: ITransferSchool | null = null,
     /** The year their place is read from (and its roll number freed in); the running year when not given. */
-    inYear?: Types.ObjectId
+    inYear?: Types.ObjectId,
+    /** Students the school admin let go with fees due (`FeeLeavingService.check`, asked first by whoever calls this for a person). */
+    dues?: LeftDues
   ): Promise<{ deactivated: number; skipped: number }> {
     const school = new Types.ObjectId(tenantId);
     const wanted = uniqueIds(ids);
@@ -107,7 +112,7 @@ export class StudentStatusService {
       students.map(async (s) => {
         const roll = places.get(s._id.toString())?.rollNumber ?? null;
         // The condition is the last word when two people press at the same moment: only the first one counts.
-        const done = await Student.updateOne({ _id: s._id, tenantId: school, status: "active" }, { $set: { status: "inactive", inactive: { at, by, reason, rollNumber: roll, transfer } } });
+        const done = await Student.updateOne({ _id: s._id, tenantId: school, status: "active" }, { $set: { status: "inactive", inactive: { at, by, reason, rollNumber: roll, transfer, dues: dues?.get(s._id.toString()) ?? null } } });
         if (done.modifiedCount === 0) return;
         moved.push(s);
         await Enrolment.updateMany({ tenantId: school, studentId: s._id, status: "active" }, { $set: { status: "inactive" } });
@@ -130,9 +135,13 @@ export class StudentStatusService {
         }
       })
     );
-    await StudentStatusService.log(school, "deactivated", by, reason, moved, places);
-    // A parent whose last child here has left cannot sign in any more (2026-11-04, the user).
-    await ParentLoginService.followChildren(school, moved);
+    await StudentStatusService.log(school, "deactivated", by, reason, moved.filter((s) => !dues?.has(s._id.toString())), places);
+    // One who left with fees due: the record says how much and why, beside the reason.
+    for (const s of moved) {
+      const left = dues?.get(s._id.toString());
+      if (!left) continue;
+      await StudentStatusService.log(school, "deactivated", by, [reason, `Left with ${rupees(left.amount)} of fees due: ${left.reason}`].filter(Boolean).join(". "), [s], places);
+    }
     return { deactivated: moved.length, skipped: wanted.length - moved.length };
   }
 
@@ -140,9 +149,9 @@ export class StudentStatusService {
    * A student leaves for another school: they become inactive (nothing is deleted) with the new school's name and the transfer certificate
    * kept on them and in their history. One student at a time (the certificate is theirs). 404 when they are not an active student of this school.
    */
-  static async transferOut(tenantId: string, actor: StatusActor, id: string, input: TransferOutInput): Promise<StudentDetailDto> {
+  static async transferOut(tenantId: string, actor: StatusActor, id: string, input: ITransferSchool, dues?: LeftDues): Promise<StudentDetailDto> {
     const transfer: ITransferSchool = { schoolName: input.schoolName, tcNumber: input.tcNumber, tcDate: input.tcDate, remarks: input.remarks };
-    const done = await StudentStatusService.deactivate(tenantId, actor, [id], `Transferred to ${input.schoolName}`, transfer);
+    const done = await StudentStatusService.deactivate(tenantId, actor, [id], `Transferred to ${input.schoolName}`, transfer, undefined, dues);
     if (done.deactivated === 0) throw STUDENT_NOT_FOUND();
     return StudentService.get(tenantId, id);
   }
@@ -186,6 +195,7 @@ export class StudentStatusService {
           parentMobile: parent?.mobile ?? null,
           reason: s.inactive?.reason ?? null,
           transfer: s.inactive?.transfer ?? null,
+          dues: s.inactive?.dues ? { amount: s.inactive.dues.amount, reason: s.inactive.dues.reason } : null,
           inactiveAt: (s.inactive?.at ?? s.updatedAt).toISOString(),
           inactiveBy: { name: s.inactive?.by.name ?? "Unknown", role: s.inactive?.by.role ?? "" },
         };
@@ -257,8 +267,8 @@ export class StudentStatusService {
       })
     );
     await StudentStatusService.log(school, "reactivated", by, null, back, places);
-    // A parent whose child is back can sign in again.
-    await ParentLoginService.followChildren(school, back);
+    // A final fee set when they left gives way to the class's fees again.
+    await FeeLeavingService.comeBack(school, back.map((s) => s._id));
     return { reactivated: back.length, skipped: wanted.length - back.length - needsPlacement, rollNumbersLost, ...(needsPlacement > 0 ? { needsPlacement } : {}) };
   }
 }

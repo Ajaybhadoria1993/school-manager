@@ -2,22 +2,23 @@ import { DEFAULT_TEACHER_RULES, type TeacherDetailKey, type TeacherFieldRules } 
 import { TEACHER_LIMITS } from "../constants/teachers";
 import type { EmploymentType, Teacher, TeacherGender, TeacherInput } from "../types";
 import { ageOn, todayInIndia } from "./students";
-import { isEmail, isIndianMobile, isPasswordValid, isUsername } from "./validators";
-
-export { isUsername };
+import { isEmail, isIndianMobile } from "./validators";
 
 /**
  * The boxes of Add teacher and Change teacher, and the rules they follow. The server has the last word and says the same things;
  * these are the same words so a box is marked before anything is sent.
  */
 
-export type TeacherStepKey = "personal" | "job" | "teaching" | "login";
+export type TeacherStepKey = "personal" | "job" | "teaching";
 
+/**
+ * The steps of Add teacher. There is no Login step since 2026-11-26: the school ticks "Give login access" next to the email in the first
+ * step (the email is then needed), and the teacher gets an invitation to choose their own password. The school makes no username or password.
+ */
 export const TEACHER_STEPS: { key: TeacherStepKey; label: string }[] = [
   { key: "personal", label: "Personal info" },
   { key: "job", label: "Job details" },
   { key: "teaching", label: "Teaching" },
-  { key: "login", label: "Login" },
 ];
 
 /** Every box of the form, flat. A box the server points at by a path (`address.pincode`) is found by `formKeyOfPath`. */
@@ -41,8 +42,8 @@ export interface TeacherFormValues {
   maxPeriodsPerDay: string;
   maxPeriodsPerWeek: string;
   offDays: number[];
-  username: string;
-  password: string;
+  /** Add teacher: give the teacher a login (their email), with an invitation to choose a password. */
+  giveLogin: boolean;
 }
 export type TeacherFormKey = keyof TeacherFormValues;
 export type TeacherProblems = Partial<Record<TeacherFormKey, string>>;
@@ -67,8 +68,8 @@ export const emptyTeacherForm = (): TeacherFormValues => ({
   maxPeriodsPerDay: "",
   maxPeriodsPerWeek: "",
   offDays: [],
-  username: "",
-  password: "",
+  // Ticked as Add teacher opens (2026-11-29): most teachers are given a login; the school unticks it for one who is not.
+  giveLogin: true,
 });
 
 const STEP_OF: Record<TeacherFormKey, TeacherStepKey> = {
@@ -91,8 +92,7 @@ const STEP_OF: Record<TeacherFormKey, TeacherStepKey> = {
   maxPeriodsPerDay: "teaching",
   maxPeriodsPerWeek: "teaching",
   offDays: "teaching",
-  username: "login",
-  password: "login",
+  giveLogin: "personal",
 };
 const ORDER = Object.keys(STEP_OF) as TeacherFormKey[];
 
@@ -109,8 +109,6 @@ export function formKeyOfPath(path: string): TeacherFormKey | null {
     "address.city": "city",
     "address.state": "state",
     "address.pincode": "pincode",
-    "login.username": "username",
-    "login.password": "password",
   };
   if (named[path]) return named[path];
   return head in STEP_OF ? (head as TeacherFormKey) : null;
@@ -130,8 +128,8 @@ export const MESSAGES = {
   experienceYears: `Experience is 0 to ${TEACHER_LIMITS.maxExperience} whole years`,
   maxPeriodsPerDay: `A teacher can take 1 to ${TEACHER_LIMITS.maxPeriodsPerDay} periods a day`,
   maxPeriodsPerWeek: `A teacher can take 1 to ${TEACHER_LIMITS.maxPeriodsPerWeek} periods a week`,
-  username: "A username is 3 to 30 letters, digits, dots or underscores, starting with a letter",
-  password: "Password must be 8-72 characters with an uppercase letter, a lowercase letter, a number and a special character",
+  /** The server's words when login access is ticked and the email is empty. */
+  loginEmail: "Enter the email: the login invitation is sent to it",
 } as const;
 
 
@@ -189,8 +187,9 @@ const isRealDay = (value: string) => {
 const daysFromNow = (days: number) => new Date(new Date(`${todayInIndia()}T00:00:00.000Z`).getTime() + days * 86400000).toISOString().slice(0, 10);
 
 /**
- * What is wrong with the form. `login`: the teacher gets a login now, so the mobile number, the gender and the username and password
- * are needed; for a teacher who is only changed, the name is all that is needed (the older teachers were added with nothing else).
+ * What is wrong with the form. `login`: the teacher is being added (Add teacher), so the mobile number and the gender are needed, and the email
+ * when "Give login access" is ticked; for a teacher who is only changed, the name is all that is needed (the older teachers were added with
+ * nothing else).
  * `requireGender: false` (the change form) leaves the gender optional: an older teacher who was given a login later has none.
  * `rules`: what the school needs of the usual details (Teacher > Manage fields): a needed one must be answered, and a detail the school does
  * not ask is not looked at (its box is not on the form, so a wrong old value in it must not stop a save).
@@ -206,7 +205,10 @@ export function teacherProblems(v: TeacherFormValues, options: { login: boolean;
   } else if (v.mobile.trim() !== "" && !isIndianMobile(nationalNumber(v.mobile))) {
     problems.mobile = MESSAGES.mobile;
   }
-  if (shown("email") && v.email.trim() !== "" && (!isEmail(v.email) || v.email.trim().length > 254)) problems.email = MESSAGES.email;
+  // Login access shows the email box whatever the school's fields say: the invitation goes to it.
+  const loginEmail = options.login && v.giveLogin;
+  if ((shown("email") || loginEmail) && v.email.trim() !== "" && (!isEmail(v.email) || v.email.trim().length > 254)) problems.email = MESSAGES.email;
+  if (loginEmail && v.email.trim() === "") problems.email = MESSAGES.loginEmail;
   if (shown("dateOfBirth") && v.dateOfBirth !== "") {
     if (!isRealDay(v.dateOfBirth)) problems.dateOfBirth = MESSAGES.dateInvalid("date of birth");
     else {
@@ -235,10 +237,6 @@ export function teacherProblems(v: TeacherFormValues, options: { login: boolean;
     const given = key === "subjectIds" ? v.subjectIds.length > 0 : String(v[key]).trim() !== "";
     if (!given && problems[key] === undefined) problems[key] = NEEDED_MESSAGES[detail];
   }
-  if (options.login) {
-    if (!isUsername(v.username)) problems.username = MESSAGES.username;
-    if (!isPasswordValid(v.password)) problems.password = MESSAGES.password;
-  }
   return problems;
 }
 
@@ -246,7 +244,7 @@ export function teacherProblems(v: TeacherFormValues, options: { login: boolean;
 
 const orNull = (text: string) => (text.trim() === "" ? null : text.trim());
 
-/** What is sent: an empty box is `null` (the server clears it), numbers are numbers; the login only when one is being made. */
+/** What is sent: an empty box is `null` (the server clears it), numbers are numbers; login access only from Add teacher. */
 export function toTeacherInput(v: TeacherFormValues, options: { login: boolean }): TeacherInput {
   const body: TeacherInput = {
     name: v.name.trim(),
@@ -266,7 +264,7 @@ export function toTeacherInput(v: TeacherFormValues, options: { login: boolean }
     maxPeriodsPerWeek: v.maxPeriodsPerWeek.trim() === "" ? null : Number(v.maxPeriodsPerWeek),
     offDays: v.offDays,
   };
-  if (options.login) body.login = { username: v.username.trim().toLowerCase(), password: v.password };
+  if (options.login && v.giveLogin) body.giveLogin = true;
   return body;
 }
 
@@ -292,48 +290,9 @@ export const formFromTeacher = (t: Teacher): TeacherFormValues => ({
   maxPeriodsPerDay: t.maxPeriodsPerDay === null ? "" : String(t.maxPeriodsPerDay),
   maxPeriodsPerWeek: t.maxPeriodsPerWeek === null ? "" : String(t.maxPeriodsPerWeek),
   offDays: [...(t.offDays ?? [])],
+  // A teacher who is changed is not given a login here (their page does that), so no email is asked for it.
+  giveLogin: false,
 });
-
-// ---- The username and the password the form can suggest ----------------------------------------------------------------------------------
-
-const TITLES = new Set(["mr", "mrs", "ms", "miss", "dr", "smt", "shri", "sri", "prof", "sir", "madam"]);
-
-/**
- * `first.last` in lower case from the name: titles dropped, accents and symbols removed, a middle name left out. A name with no
- * letters a-z (typed in Hindi) gives nothing: the school types one. A name too short to be a username (Al) is made longer.
- */
-export function suggestUsername(name: string): string {
-  const words = name
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .split(/\s+/)
-    .map((word) => word.replace(/[^a-z0-9]/g, ""))
-    .filter((word) => word !== "" && !TITLES.has(word));
-  const letters = words.filter((word) => /[a-z]/.test(word));
-  if (letters.length === 0) return "";
-  const joined = letters.length === 1 ? letters[0] : `${letters[0]}.${letters[letters.length - 1]}`;
-  const username = (/^[a-z]/.test(joined) ? joined : `t${joined}`).slice(0, 30).replace(/\.$/, "");
-  return username.length >= 3 ? username : `${username}.teacher`;
-}
-
-/**
- * The username put in the box on the Login step: `first.last`, an underscore and a two-digit number (meena.singh_41). A username is
- * one on the whole platform, so the plain name is often someone's already; with a number it rarely is (the box still checks).
- */
-export function defaultUsername(name: string, below: (max: number) => number = randomBelow): string {
-  const base = suggestUsername(name);
-  if (base === "") return "";
-  return `${base.slice(0, 27).replace(/[._]+$/, "")}_${10 + below(90)}`;
-}
-
-/** The username for the Login step: the one already in the box when it was made for this name, otherwise a new one. */
-export function usernameFor(current: string, name: string, below: (max: number) => number = randomBelow): string {
-  const base = suggestUsername(name);
-  if (base === "") return "";
-  const madeForThisName = new RegExp(`^${base.slice(0, 27).replace(/[._]+$/, "").replace(/\./g, "\\.")}_\\d{2}$`).test(current);
-  return madeForThisName ? current : defaultUsername(name, below);
-}
 
 /** A box that takes only digits, at most `max` of them (a PIN code, years, a count). */
 export const onlyDigits =
@@ -367,34 +326,3 @@ export function birthDateRange(today: string = todayInIndia()): { min: string; m
   return { min: `${Number(y) - TEACHER_LIMITS.maxAge - 1}-${m}-${d}`, max: `${Number(y) - TEACHER_LIMITS.minAge}-${m}-${d}` };
 }
 
-// No 0 O o 1 l I: read out over the phone or copied by hand they are mistaken for each other.
-const UPPER = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-const LOWER = "abcdefghijkmnpqrstuvwxyz";
-const DIGITS = "23456789";
-const SPECIAL = "@#$%&*!?";
-
-const randomBelow = (max: number): number => {
-  const bucket = new Uint32Array(1);
-  const limit = Math.floor(0x100000000 / max) * max;
-  do crypto.getRandomValues(bucket);
-  while (bucket[0] >= limit);
-  return bucket[0] % max;
-};
-
-/** A first password for a teacher: 10 characters with a capital, a small letter, a number and a symbol, easy to read out. */
-export function generatePassword(below: (max: number) => number = randomBelow): string {
-  const pick = (set: string) => set[below(set.length)];
-  const all = UPPER + LOWER + DIGITS + SPECIAL;
-  const chars = [pick(UPPER), pick(LOWER), pick(DIGITS), pick(SPECIAL), ...Array.from({ length: 6 }, () => pick(all))];
-  // A shuffle, so the four kinds are not always first.
-  for (let i = chars.length - 1; i > 0; i--) {
-    const j = below(i + 1);
-    [chars[i], chars[j]] = [chars[j], chars[i]];
-  }
-  return chars.join("");
-}
-
-/** The message the school sends the teacher: where to sign in and with what. */
-export function loginMessage(args: { school?: string; teacher: string; username: string; password: string; origin: string }): string {
-  return [`${args.school ? `${args.school} - ` : ""}Login for ${args.teacher}`, `Sign in: ${args.origin}/login`, `Username: ${args.username}`, `Password: ${args.password}`].join("\n");
-}

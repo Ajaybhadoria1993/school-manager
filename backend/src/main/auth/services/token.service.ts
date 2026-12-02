@@ -11,6 +11,7 @@ import {
   type Platform,
   type RefreshTokenPayload,
 } from "../../../utils/authUtils";
+import { parentIsOpen } from "../../parents/services/parentIsOpen";
 import { User, type UserRole } from "../../users/models/User";
 import { Tenant } from "../../tenants/models/Tenant";
 import { RefreshToken } from "../models/RefreshToken";
@@ -99,7 +100,9 @@ export class TokenService {
 
     const user = await User.findById(payload.sub).select("role tenantId isActive").lean();
     const tenantActive = !user?.tenantId || (await Tenant.exists({ _id: user.tenantId, isActive: true }));
-    if (!user || !user.isActive || !tenantActive) {
+    // A parent goes on only in the app (a website session from before 2026-12-01 ends here) and while a child of theirs studies there.
+    const parentShut = user?.role === "parent" && (payload.platform === "web" || !(await parentIsOpen(user.tenantId, payload.sub)));
+    if (!user || !user.isActive || !tenantActive || parentShut) {
       await RefreshToken.deleteMany({ userId: payload.sub });
       throw SESSION_EXPIRED();
     }

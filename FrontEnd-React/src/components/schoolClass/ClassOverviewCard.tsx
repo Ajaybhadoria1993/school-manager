@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Armchair, Baby, ChevronRight, Layers, Star, UsersRound, type LucideIcon } from "lucide-react";
-import { classMark, keyOf, plural } from "../../utils/academics";
+import { classMark, keyOf, plural, splitSectionCount } from "../../utils/academics";
 import { cn } from "../../utils/helpers";
 import type { ClassOverview } from "../../types";
 import { AbcBlocks, BearFace, Duotone, RockingHorse } from "./kidIcons";
@@ -70,7 +70,7 @@ export function ClassOverviewCard({ overview, index }: { overview: ClassOverview
         <h3 className="text-section-heading truncate">
           <Link
             to={`/school-class/${id}`}
-            aria-label={`${name}: ${plural(students, "student")}, ${sections.length === 0 ? "no sections" : plural(sections.length, "section")}`}
+            aria-label={`${name}: ${plural(students, "student")}${splitSectionCount(sections) ? `, ${plural(sections.length, "section")}` : ""}`}
             className="after:absolute after:inset-0 after:rounded-xl after:content-[''] focus-visible:outline-none"
           >
             {name}
@@ -80,7 +80,7 @@ export function ClassOverviewCard({ overview, index }: { overview: ClassOverview
           <Fact icon={UsersRound} first>
             {count(students, "Student")}
           </Fact>
-          {sections.length > 0 && <Fact icon={Layers}>{count(sections.length, "Section")}</Fact>}
+          {splitSectionCount(sections) > 0 && <Fact icon={Layers}>{count(sections.length, "Section")}</Fact>}
           {seats > 0 && <Fact icon={Armchair}>{count(seats, "Seat")}</Fact>}
         </p>
         {seats > 0 && (

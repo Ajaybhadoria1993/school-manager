@@ -5,7 +5,7 @@ import { Button } from "../../ui/Button";
 
 /**
  * The (i) beside the title of Manage fields: pressed, it opens the explanation of the page (the form and the Excel are two lists, what
- * Asked, Mandatory, In Excel and Always mean, what every school keeps, how a bulk upload differs, where each detail goes).
+ * Asked, Mandatory, In Excel and Always mean, what every school keeps, what a bulk upload asks, where each detail goes).
  */
 export function FieldsGuide() {
   const [open, setOpen] = useState(false);
@@ -39,8 +39,8 @@ export function FieldsGuide() {
               may leave it empty). Section is asked when the class has sections, and can be changed later on the student's page.
             </p>
             <p>
-              <strong className="text-foreground">Bulk upload is flexible</strong>: an old register seldom holds all of this, so a file is accepted without the rest. Only the name,
-              gender, date of birth, class and a parent's mobile number are needed there. Add student is the strict one.
+              <strong className="text-foreground">Bulk upload asks the same</strong> as Add student. A row without a mandatory detail is shown in red and is not uploaded until it is filled:
+              in the file, in the table, or with one value for many rows.
             </p>
             <ul className="list-disc space-y-1 pl-5">
               <li>

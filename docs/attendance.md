@@ -66,6 +66,11 @@ the old `?tab=` addresses go to the right page with their filters (`AttendanceRe
   Attendance tab) shows **the register for their one class (`<StudentAttendance unit canMark />`: no class or section to pick, only the days) above the old day sheet**
   (`AttendancePanel canMark`); the school's view of the tab is the sheet with the marks fixed. **The marking sheet (2026-11-22, the reference pictures):** a search for a child (name, roll or admission number; it only decides who is on screen), **Mark all present** (everyone Present except a child on an approved Leave; the notes go) and **Reset** (back to what the day was when opened) for the class teacher, four short buttons per child **P / A / L / Lv** (a solid colour when lit; the radio's name is still the full word), the note box for Absent / Late, and at the side **Today's summary**: a ring (`AttendanceDonut`: the percentage of the class that came, late counted as there), the four counts and the one orange **Save attendance**. Nothing about the server changed. The mark mutation and the register query live in `classroomApi` (tag "Attendance",
   so the register, the sheet and a save refresh each other). A teacher who is not the class teacher has no Attendance tab.
+  **2026-12-01 (the owner: "upar alag hi chal raha hai, upar wala section hatao"): the class teacher's Attendance tab is ONE thing.** The
+  week register above the sheet is gone from `/class-work/:id` (and with it marking one child from a cell: `MarkMenu`, the register read and
+  the single mark in `classroomApi`; the two server routes stay). On top is one filter on the page itself, no card: the day with its arrows
+  and **Today** (`DayStepper`, no day after today); below it the sheet. A day not saved says **Not saved yet** beside Save. The school's
+  register (`/attendance/students/register`) is unchanged. The seventh and eighth rounds above describe the register as it was.
   This week stays the default; the Filters are how he looks at any other days. The table is `border-separate`, so today's column can have **round corners**: its outline needs `!` colours (`border-x-primary/60!`), because `index.css` sets
   `* { border-color }` unlayered and beats every Tailwind border colour. Seen in a headless Chrome at 1498px.
 
@@ -102,7 +107,7 @@ The teacher's home has a card **My attendance** (`components/dashboard/MyAttenda
   `lateByMinutes` = minutes after the school's start (0 = in time; null when no timing is set). It then pushes `attendance:teacher` to the school's admins.
 * `GET /api/v1/attendance/teachers/me?date?`: the teacher's own day (status, time, late by, the log, the school's hours, `canCheckIn`, `why` not).
 
-**Absent is worked out, not stored** (`teacher.service.ts dayStatus`; nothing has to run at the end of the day): a mark wins; a day before the teacher **counts** is `before` ("Not joined"). **A teacher counts from the LATER of their `joiningDate` and the day they were added to the app** (2026-11-22: a teacher who joined in 2016 but was added to the app on 21 Nov has no attendance before that: nobody could take it, so those days are Not joined, not Absent; KKR's 10 teachers showed Absent on 20 Nov before this), and **the day they were added counts only if school was still on** (`createdAt` before the day's end time; added at 4 PM, school ends 2:20 PM: that day is `before` too; with no timing the day counts). A joining date still to come holds the start back until then; a school or standard holiday is `holiday`; a day the school does not run (a weekday no timing has; with no
+**Absent is worked out, not stored** (`teacher.service.ts dayStatus`; nothing has to run at the end of the day): a mark wins; a day before the teacher **counts** is `before` ("Not counted"; "Not joined" until 2026-12-01, which read as if the person never joined). **A teacher counts from the LATER of their `joiningDate` and the day they were added to the app** (2026-11-22: a teacher who joined in 2016 but was added to the app on 21 Nov has no attendance before that: nobody could take it, so those days are Not counted, not Absent; KKR's 10 teachers showed Absent on 20 Nov before this), and **the day they were added counts only if school was still on** (`createdAt` before the day's end time; added at 4 PM, school ends 2:20 PM: that day is `before` too; with no timing the day counts). A joining date still to come holds the start back until then; a school or standard holiday is `holiday`; a day the school does not run (a weekday no timing has; with no
 timing set at all, Sunday) or the teacher's own off day is `off`; a teacher the school gave **no login** cannot mark, so their working days are `no_login` (not
 counted: a school that logs in only some teachers does not see the rest "absent"); a day that has passed is `absent`; **today is `absent` once school has ended**
 (`pending` = "Not yet" until then; with no timing set, today stays pending). The school's hours of a day (`attendance/services/schoolDays.ts`) = the earliest
@@ -159,11 +164,36 @@ absent: ... Family function") and in this page. The teacher's page (`AttendanceP
 * The Teacher page opens on **This month** like the Student page; **Today** is one click away and shows the times.
 * Staff (non-teaching) attendance is not built.
 
+## Leave of the teachers and the staff (2026-11-24)
+
+User: "teacher kal ki chhutti aaj nahi bata sakta; teacher login karega to leave daal sake, aur admin side par reason ke saath application jaisi aa jaye, with status". A
+teacher or a staff member applies from their own login; the school answers. Model `StaffLeave` (`attendance/models/StaffLeave.ts`: `kind` teacher|staff, `userId`,
+`fromDate`/`toDate`, `reason` up to 300, `status` pending|approved|declined|cancelled, the school's `note`, `decidedBy`; year-bound, tenant-scoped), service
+`StaffLeaveService`.
+
+* **The person** (sidebar **My leave**, `/my-leave`; roles teacher, principal, accountant, receptionist, management, staff): `GET/POST /attendance/leaves/mine`,
+  `POST /attendance/leaves/mine/:id/cancel`. From today or a day to come (never a day that is over), up to 60 days, a reason; 409 `LEAVE_OVERLAP` with their own
+  waiting or approved leave (a declined or taken-back one does not stop a new one). They can take back a waiting leave any time and an approved one until
+  it begins (409 `LEAVE_BEGUN` after: ask the school).
+* **The school** (Leave & arrangements > Leave requests; school admin and principal): `GET /attendance/leaves?status=pending|all&who=all|teacher|staff` (waiting: the oldest day
+  first; all: newest first; `waiting` = how many are waiting) and `POST /attendance/leaves/:id/decide` (`approved` | `declined` + a note). Approve is one click, Decline asks for a note
+  (optional). 403 `OWN_LEAVE` (nobody answers their own leave: the principal's is for the school admin), 409 `LEAVE_ANSWERED`, 409 `LEAVE_OVER` (its days are over).
+* **Attendance reads it**: a working day inside an approved leave is **Leave**, not Absent, with no mark needed (`dayStatus(... onLeave)`; sheets, "my day" with the reason
+  "On approved leave", the month). A Sunday or a holiday inside it stays a day off. A waiting or declined leave changes nothing. A mark the school puts on the day wins.
+* **Arrangements read it**: see `docs/timetable.md` (the days to come of an approved leave, the free lists, taking it back). A class teacher's leave also asks who takes her
+  class's **student attendance** that day (given to a teacher with a period in that class; `docs/timetable.md`, "A class teacher who is away").
+* **Bells**: `staff_leave.applied` (to the people who run the school, opens `/school/arrangements?view=leave`), `staff_leave.decided` (to the person, opens `/my-leave`),
+  `staff_leave.cancelled` (to the school), and `timetable.substitute` for the substitute put in or taken off.
+* Tests: backend `attendance/__tests__/staffLeaves.test.ts`, `attendance.isolation.test.ts` ("staff leave"); frontend `pages/leaves/__tests__/MyLeave.test.tsx`,
+  `pages/school/__tests__/Arrangements.test.tsx` (Leave requests tab), `components/layout/__tests__/navConfig.test.ts`.
+* Not built: a leave for a part of a day; leave types or balances (sick / casual), a leave of a teacher who has no login (nobody can apply), a limit on how many
+  teachers may be off the same day, a reminder when a leave has waited long.
+
 ## Not built (ask when wanted)
 
 * A grace time, half days, check-out time, location or school-WiFi checks (a teacher could mark from home), how early a teacher may mark, an alert to the principal when teachers
   have not marked by a time (needs a background job; none exists), substitutes.
-* Leave **requests** for teachers (the school sets Leave by hand for now).
+* Leave **requests** for teachers and staff are built (see above); leave balances / types are not.
 * A quick-pick list of reasons for an absence (it is free text).
 * Staff attendance (its page says so); export of a range to Excel / printing.
 

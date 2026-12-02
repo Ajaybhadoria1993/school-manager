@@ -18,13 +18,6 @@ export interface StudentRangeDay {
   taken: boolean;
 }
 
-/** The school marks one child on one day (a cell of the register): there or not there. */
-export interface MarkStudentInput {
-  studentId: string;
-  date: string;
-  status: "present" | "absent";
-}
-
 /** A column of the register: a day the server sent, or (`coming`) a day of the week asked for that has not come yet. */
 export interface RegisterDay extends StudentRangeDay {
   coming?: boolean;
@@ -63,9 +56,9 @@ export interface StudentRange {
  * What a teacher's day is: `present` / `late` (they marked themselves, `late` after school started), `absent` (not marked by the time
  * school ended), `leave` (the school put the day on leave: not counted against them), `off` (a day the school does not run, or their own off day), `holiday`, `no_login` (a working day of a teacher the school
  * has given no login: they cannot mark, so it is not counted), `pending` (today, school still on, not marked),
- * `upcoming`, `before` (they had not joined).
+ * `upcoming`, `before` (they had not joined or were not in the app yet), `added_late` (added to the app that day after school had ended).
  */
-export type TeacherDayStatus = "present" | "late" | "absent" | "leave" | "off" | "holiday" | "no_login" | "pending" | "upcoming" | "before";
+export type TeacherDayStatus = "present" | "late" | "absent" | "leave" | "off" | "holiday" | "no_login" | "pending" | "upcoming" | "before" | "added_late";
 
 export interface LogLine {
   /** "08:42", Indian time. */
@@ -233,4 +226,56 @@ export interface StudentsDay {
   groups: StudentsDayGroup[];
   /** Of every class asked for (a search never narrows it); the counts are of the classes that were taken. */
   summary: { students: number; classes: number; taken: number; counts: Record<AttendanceStatus, number> };
+}
+
+// ---- The leave of the teachers and the staff (2026-11-24) ---------------------------------------------------------------------------------
+// A person applies from their own login for today or days to come; the school (admin, principal) answers. Approved days are "Leave" in the
+// attendance, and a teacher's lessons on them can be arranged ahead (Leave & arrangements).
+
+export type StaffLeaveKind = "teacher" | "staff";
+
+/** One application: who, their role ("Teacher", "Receptionist"), the days, the reason and where it stands. */
+export interface StaffLeave {
+  id: string;
+  kind: StaffLeaveKind;
+  personId: string;
+  name: string;
+  roleLabel: string;
+  fromDate: string;
+  toDate: string;
+  days: number;
+  reason: string;
+  status: "pending" | "approved" | "declined" | "cancelled";
+  /** The school's note with the answer. */
+  note: string | null;
+  decidedBy: { name: string; role: string } | null;
+  decidedAt: string | null;
+  createdAt: string;
+  /** The person can take it back (their own list): waiting, or approved and not begun. */
+  canCancel: boolean;
+}
+
+/** The school's list: the applications and how many are waiting in all (the count on the tab). */
+export interface StaffLeaveList {
+  items: StaffLeave[];
+  waiting: number;
+}
+
+export type StaffLeaveWho = "all" | "teacher" | "staff";
+
+export interface StaffLeaveQuery {
+  status: "pending" | "all";
+  who: StaffLeaveWho;
+}
+
+export interface StaffLeaveInput {
+  fromDate: string;
+  toDate?: string | null;
+  reason: string;
+}
+
+export interface StaffLeaveDecision {
+  id: string;
+  status: "approved" | "declined";
+  note?: string | null;
 }

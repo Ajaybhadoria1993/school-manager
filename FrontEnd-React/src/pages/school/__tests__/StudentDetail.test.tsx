@@ -102,6 +102,17 @@ describe("a student's page: making them inactive", () => {
   });
 });
 
+describe("a parent's card on a student's page", () => {
+  it("says nothing about a login: a parent will sign in to the parent app by their mobile number", async () => {
+    const RAVI = { id: "g1", name: "Ravi Verma", relation: "Father" as const, isPrimary: true, mobile: "9000000001", mobileVerified: false, alternateMobile: null, email: null, occupation: null };
+    openPage({ "GET /students/s1": () => ({ ...ASHA, guardians: [RAVI] }) });
+    const card = await screen.findByRole("listitem", { name: "Ravi Verma" });
+    expect(card).toHaveTextContent("Father");
+    expect(card).not.toHaveTextContent(/login|username|password/i);
+    expect(within(card).queryByRole("button", { name: /login|username|password/i })).not.toBeInTheDocument();
+  });
+});
+
 describe("the page of an inactive student", () => {
   const INACTIVE: StudentDetail = { ...ASHA, status: "inactive", inactive: { at: "2026-10-25T10:30:00.000Z", by: { name: "Meena Singh", role: "school_admin" }, reason: "Left the school", transfer: null } };
 
@@ -135,11 +146,10 @@ describe("a student's page while a year that is over is open (read only)", () =>
     store.dispatch(yearViewChanged(null));
   });
 
-  it("is only looked at: no Edit, Transfer, Make inactive or Add a sibling, and the parent's login has no buttons", async () => {
+  it("is only looked at: no Edit, Transfer, Make inactive or Add a sibling", async () => {
     store.dispatch(yearViewChanged("y26"));
     openPage();
     expect(await screen.findByRole("heading", { name: ASHA.name, level: 1 })).toBeInTheDocument();
     for (const name of ["Edit", "Transfer", "Make inactive", "Add a sibling"]) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Make a login for|New password for|Change the username of/ })).not.toBeInTheDocument();
   });
 });

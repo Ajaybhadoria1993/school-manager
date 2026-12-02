@@ -1,6 +1,6 @@
 import { DoorOpen, Minus, Plus, Users } from "lucide-react";
 import { CLASS_TONES, classMarkOf } from "../../constants/classTones";
-import { MAX_CLASS_SEATS, MAX_ROOM, MAX_SEATS, MAX_SECTIONS, classSeats } from "../../utils/mediumPlans";
+import { MAX_CLASS_SEATS, MAX_ROOM, MAX_SEATS, MAX_SEAT_DIGITS, MAX_SECTIONS, classSeats, roomDigits } from "../../utils/mediumPlans";
 import { cn } from "../../utils/helpers";
 import type { PlanClass } from "../../types";
 
@@ -11,9 +11,8 @@ const BOX =
   "h-8 min-w-0 rounded-lg border border-border bg-white px-2 text-center text-sm font-semibold text-foreground transition-colors placeholder:font-normal placeholder:text-foreground-muted/50 hover:border-primary/40 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15 disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-foreground-muted";
 
 /**
- * One class of a medium, as a small pastel card: its mark and name, how many sections it starts with (a stepper), the seats of each
- * section (of the whole class when it has no sections) and the room it sits in (the first section's: a class with no sections has no room
- * to give). It hovers up a little. A card that is new only fades in: nothing moves and no other card is touched, so ticking a stream or
+ * One class of a medium, as a small pastel card: its mark and name, how many sections it starts with (a stepper: "No section", then 2 to
+ * 4), the seats (of each section once there are several) and the room it sits in (the first section's). It hovers up a little. A card that is new only fades in: nothing moves and no other card is touched, so ticking a stream or
  * changing the range never makes the cards around it jump. `error` is the one message of the card, under its boxes.
  */
 export function ClassCard({
@@ -33,8 +32,8 @@ export function ClassCard({
   const mark = classMarkOf(row.name, position);
   const tone = CLASS_TONES[mark.tone];
   const Icon = mark.icon;
-  const setSections = (sections: number) => onChange({ sections: Math.min(MAX_SECTIONS, Math.max(0, sections)) });
-  const noSections = row.sections === 0;
+  const setSections = (sections: number) => onChange({ sections: Math.min(MAX_SECTIONS, sections) });
+  const split = row.sections > 1;
 
   return (
     <li className={cn("fade-in overflow-hidden rounded-2xl border border-white bg-white shadow-raised transition-all duration-200 hover:-translate-y-0.5 hover:shadow-float", className)}>
@@ -55,26 +54,21 @@ export function ClassCard({
             <button
               type="button"
               aria-label={`Fewer sections in ${row.name}`}
-              disabled={row.sections <= 0}
-              onClick={() => setSections(row.sections - 1)}
+              disabled={!split}
+              onClick={() => setSections(Math.max(1, row.sections - 1))}
               className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-border bg-white text-foreground-secondary transition-all hover:border-primary/40 hover:text-primary active:scale-90 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Minus className="size-3.5" aria-hidden />
             </button>
-            <input
-              aria-label={`${row.name}: sections`}
-              className="h-7 w-8 min-w-0 rounded-md border-0 bg-transparent px-0 text-center text-sm font-bold tabular-nums text-foreground [appearance:textfield] focus:outline-none focus:ring-2 focus:ring-primary/30 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-              type="number"
-              min={0}
-              max={MAX_SECTIONS}
-              value={row.sections}
-              onChange={(e) => setSections(numberOf(e.target.value))}
-            />
+            {/* The same width whatever it says, so nothing moves as it changes. */}
+            <output aria-label={`${row.name}: sections`} className={cn("inline-block w-[4.5rem] text-center tabular-nums text-foreground", split ? "text-sm font-bold" : "text-xs font-semibold")}>
+              {split ? row.sections : "No section"}
+            </output>
             <button
               type="button"
               aria-label={`More sections in ${row.name}`}
               disabled={row.sections >= MAX_SECTIONS}
-              onClick={() => setSections(row.sections + 1)}
+              onClick={() => setSections(Math.max(1, row.sections) + 1)}
               className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-border bg-white text-foreground-secondary transition-all hover:border-primary/40 hover:text-primary active:scale-90 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Plus className="size-3.5" aria-hidden />
@@ -83,18 +77,18 @@ export function ClassCard({
         </div>
 
         <label className="flex items-center justify-between gap-2">
-          <span className="min-w-0 truncate text-xs font-medium text-foreground-secondary">{noSections ? "Seats" : "Seats in each"}</span>
+          <span className="min-w-0 truncate text-xs font-medium text-foreground-secondary">{split ? "Seats in each" : "Seats"}</span>
           <span className="flex shrink-0 items-center gap-1.5">
             <Users className="size-3.5 shrink-0 text-foreground-secondary" aria-hidden />
             <input
               aria-label={`${row.name}: seats`}
               aria-invalid={error ? true : undefined}
-              className={cn(BOX, "w-14 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none")}
+              className={cn(BOX, "w-20 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none")}
               type="number"
               min={1}
-              max={noSections ? MAX_CLASS_SEATS : MAX_SEATS}
+              max={row.sections === 0 ? MAX_CLASS_SEATS : MAX_SEATS}
               value={row.seats || ""}
-              onChange={(e) => onChange({ seats: numberOf(e.target.value) })}
+              onChange={(e) => onChange({ seats: numberOf(e.target.value.slice(0, MAX_SEAT_DIGITS)) })}
             />
           </span>
         </label>
@@ -105,13 +99,12 @@ export function ClassCard({
             <DoorOpen className="size-3.5 shrink-0 text-foreground-secondary" aria-hidden />
             <input
               aria-label={`${row.name}: room`}
-              className={cn(BOX, "w-14")}
+              className={cn(BOX, "w-20")}
+              inputMode="numeric"
               maxLength={MAX_ROOM}
-              disabled={noSections}
-              title={noSections ? "A class with no sections has no room to give" : undefined}
-              placeholder={noSections ? "-" : "101"}
-              value={noSections ? "" : (row.room ?? "")}
-              onChange={(e) => onChange({ room: e.target.value })}
+              placeholder="101"
+              value={row.room ?? ""}
+              onChange={(e) => onChange({ room: roomDigits(e.target.value) })}
             />
           </span>
         </label>

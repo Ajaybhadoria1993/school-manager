@@ -7,6 +7,8 @@ export const NOTIFICATION_KINDS = [
   "leave.decided",
   "attendance.saved",
   "diary.saved",
+  "diary.reminder",
+  "syllabus.behind",
   "test.added",
   "test.removed",
   "marks.saved",
@@ -17,6 +19,7 @@ export const NOTIFICATION_KINDS = [
   "exam.paper_changed",
   "exam.paper_removed",
   "exam.marks",
+  "exam.duty",
   "teacher.attendance",
   "calendar.added",
   "calendar.changed",
@@ -25,6 +28,12 @@ export const NOTIFICATION_KINDS = [
   "subject.assigned",
   "timetable.special_day",
   "timetable.substitute",
+  "staff_leave.applied",
+  "staff_leave.decided",
+  "staff_leave.cancelled",
+  "fees.due",
+  "fees.pending",
+  "letter.sent",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 

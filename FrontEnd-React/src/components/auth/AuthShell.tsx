@@ -1,5 +1,4 @@
-import type { ReactNode } from "react";
-import { cn } from "../../utils/helpers";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { SoftControls } from "../ui/Input";
 
 /**
@@ -10,8 +9,9 @@ import { SoftControls } from "../ui/Input";
  * campus photo and three points is gone). The circle's place and size are worked out from the picture's own numbers (`.login-page` in
  * index.css), so the form stays in the circle however the window is shaped.
  *
- *  - A short form (a couple of boxes and a button) is the circle itself. A form too tall for a circle (a password, the rules of a password,
- *    its confirmation: `tall`) is a round-cornered card on the same spot, as wide as the circle.
+ *  - Every form is the circle itself (2026-12-01: the ones with a password, its rules and a confirmation were a card before). A form taller
+ *    than its share of the circle (`--lp-fit` in index.css: a notice, an error, a long form in a short window) is shown smaller, so nothing
+ *    in the circle ever scrolls.
  *  - A phone or a window with no room for a circle gets a card in the middle of the picture, with the logo in it.
  *  - The picture fills the window by `.login-picture` (index.css): a squeeze or a stretch of 5% at most (too little to see), then a thin trim;
  *    a window narrower than the picture loses a strip at its right (the circle's form then slides left to stay whole). The user turned down
@@ -23,16 +23,34 @@ export function AuthShell({
   subtitle,
   children,
   footer,
-  tall = false,
 }: {
   title: string;
-  subtitle?: string;
+  subtitle?: ReactNode;
   children: ReactNode;
   /** What stands under the form: the way to another screen of the family (the sign-in page has "or" and a way to register). */
   footer?: ReactNode;
-  /** The form is too tall for a circle: it is a card on the circle's spot. */
-  tall?: boolean;
 }) {
+  const frame = useRef<HTMLElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+
+  // Measured, not guessed: whatever the form holds, and again when it changes (a notice, an error) or the window does.
+  useLayoutEffect(() => {
+    const circle = frame.current;
+    const form = content.current;
+    if (!circle || !form) return;
+    const fit = () => {
+      // The share is set only where there is a circle; a card on a small screen grows with its form.
+      const room = circle.clientHeight * (parseFloat(getComputedStyle(circle).getPropertyValue("--lp-fit")) || 0);
+      const height = form.offsetHeight;
+      form.style.transform = room > 0 && height > room ? `scale(${room / height})` : "";
+    };
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(circle);
+    watch.observe(form);
+    return () => watch.disconnect();
+  }, []);
+
   return (
     <div className="login-card login-page relative isolate min-h-dvh overflow-hidden bg-[#d6ebfb]">
       {/* The picture: decoration, so no text of its own. */}
@@ -49,12 +67,10 @@ export function AuthShell({
 
       <div className="login-slot mx-auto flex min-h-dvh w-full items-center justify-center px-4 py-4 sm:px-8 lg:justify-end lg:py-6 lg:pr-[6vw]">
         <main
-          className={cn(
-            "login-main rise-in w-full max-w-[34rem] rounded-[1.75rem] border border-white/70 bg-white/95 px-6 pb-[var(--lp-pb)] pt-[var(--lp-pt)] shadow-float backdrop-blur-sm sm:px-10",
-            tall && "login-main--tall"
-          )}
+          ref={frame}
+          className="login-main rise-in w-full max-w-[34rem] rounded-[1.75rem] border border-white/70 bg-white/95 px-6 pb-[var(--lp-pb)] pt-[var(--lp-pt)] shadow-float backdrop-blur-sm sm:px-10"
         >
-          <div className="login-content">
+          <div ref={content} className="login-content">
             {/* The logo is in the picture when the form is in its circle; a card on a small screen has it here. */}
             <img src="/images/EduShiksha_logo.png" alt="EduShiksha" width={1520} height={1049} className="login-logo mx-auto h-auto w-[var(--lp-logo)]" decoding="async" />
 

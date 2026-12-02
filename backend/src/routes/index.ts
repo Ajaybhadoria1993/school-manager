@@ -9,6 +9,7 @@ import staffRoutes from "../main/staff/routes/v1/staff.routes";
 import timetableRoutes from "../main/timetable/routes/v1/timetable.routes";
 import documentsRoutes from "../main/documents/routes/v1/documents.routes";
 import parentRoutes from "../main/parents/routes/v1/parents.routes";
+import parentAuthRoutes from "../main/parents/routes/v1/parentAuth.routes";
 import classroomRoutes from "../main/classroom/routes/v1/classroom.routes";
 import notificationRoutes from "../main/notifications/routes/v1/notifications.routes";
 import examRoutes from "../main/exams/routes/v1/exams.routes";
@@ -18,6 +19,9 @@ import transportRoutes from "../main/transport/routes/v1/transport.routes";
 import feesRoutes from "../main/fees/routes/v1/fees.routes";
 import permissionRoutes from "../main/permissions/routes/v1/permissions.routes";
 import publicRoutes from "../main/tenants/routes/v1/public.routes";
+import profileRoutes from "../main/profile/routes/v1/profile.routes";
+import lettersRoutes from "../main/letters/routes/v1/letters.routes";
+import studentPickupRoutes from "../main/studentPickup/routes/v1/studentPickup.routes";
 
 // One line per feature module. Add new modules here as they are built.
 const router = Router();
@@ -27,9 +31,12 @@ router.use("/tenants", tenantRoutes);
 router.use("/onboarding", onboardingRoutes);
 router.use("/academics", academicsRoutes);
 router.use("/students", studentsRoutes);
+router.use("/student-pickup", studentPickupRoutes);
 router.use("/subjects", subjectsRoutes);
 router.use("/staff", staffRoutes);
 router.use("/timetable", timetableRoutes);
+// The parent app's sign-in: mobile number and a WhatsApp code (docs/parent-app-login.md).
+router.use("/parent-auth", parentAuthRoutes);
 // A signed-in parent's own reads: their children, a child's record and published timetable.
 router.use("/parent", parentRoutes);
 // The daily flow of parents and teachers: calendar, leave, attendance, diary, tests (docs/parent-teacher-flow.md).
@@ -46,10 +53,14 @@ router.use("/dashboard", dashboardRoutes);
 router.use("/transport", transportRoutes);
 // The ID card and the exam report card of a student, and the student's photo (2026-11-19).
 router.use("/documents", documentsRoutes);
-// Fees (set-up only): the fee heads, each class's fee chart for a session, the concessions and the fee rules.
+// The joining and experience letters of teachers and staff, and each person's own (docs/letters.md).
+router.use("/letters", lettersRoutes);
+// Fees: each class's fee structure for a session and the discount for paying the year at once.
 router.use("/fees", feesRoutes);
 // What each kind of person of the school (Receptionist, Teacher, Parent...) may do: the Permissions page.
 router.use("/permissions", permissionRoutes);
+// The signed-in person's own details and photo (Settings > Personal details).
+router.use("/profile", profileRoutes);
 // What needs no sign-in: a school's logo, for an image tag.
 router.use("/public", publicRoutes);
 

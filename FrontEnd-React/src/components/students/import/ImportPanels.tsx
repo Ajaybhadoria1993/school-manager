@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { TONES } from "../../../constants/tones";
 import type { SeatsRaised } from "../../../types";
 import { cn } from "../../../utils/helpers";
-import { joinNames } from "../../../utils/studentImport";
+import { joinNames, rowsToMove, type OverSeats } from "../../../utils/studentImport";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
 
@@ -21,6 +21,7 @@ export function FileBar({
   ready,
   toFix,
   already = 0,
+  skippedSheets = [],
   onChangeFile,
   disabled,
   children,
@@ -36,6 +37,8 @@ export function FileBar({
   already?: number;
   onChangeFile: () => void;
   disabled?: boolean;
+  /** Sheets of the workbook that were not read. */
+  skippedSheets?: string[];
 }) {
   return (
     <Card className="flex flex-wrap items-center justify-between gap-3 p-3.5">
@@ -68,6 +71,12 @@ export function FileBar({
         <RefreshCw className="size-3.5" aria-hidden />
         Choose another file
       </Button>
+      {skippedSheets.length > 0 && (
+        <p role="alert" className="flex w-full items-start gap-2 rounded-lg bg-warning-soft px-3 py-2 text-xs font-semibold text-foreground">
+          <TriangleAlert className="mt-px size-3.5 shrink-0 text-warning" aria-hidden />
+          Not read: {skippedSheets.join(", ")}. No column titles for students were found on {skippedSheets.length === 1 ? "this sheet" : "these sheets"}.
+        </p>
+      )}
       {children && <div className="w-full border-t border-border pt-3">{children}</div>}
     </Card>
   );
@@ -91,26 +100,52 @@ export function FileChip({ file, sheetName }: { file: { name: string; size: numb
 }
 
 /**
- * The sections the ready rows would fill past their seats. Nobody is turned away: everyone is admitted and the seats are raised to fit
- * them, so this only tells the person (no question), and recommends dividing the class into more sections.
+ * The places the ready rows would fill past their seats. Nobody is turned away: everyone is admitted and the seats are raised to fit,
+ * and this says from what to what. Where another section of the class has room, the extra students may go there instead (`onMove`);
+ * `moved` rows sent that way can be put back (`onUndo`).
  */
-export function SeatWarning({ over }: { over: { label: string; className: string; coming: number; seatsLeft: number }[] }) {
+export function SeatWarning({ over, onMove, moved = 0, onUndo }: { over: OverSeats[]; onMove?: (place: OverSeats, sectionId: string, free: number | null) => void; moved?: number; onUndo?: () => void }) {
   return (
     <div className="fade-in rounded-2xl border border-warning-line bg-warning-soft p-4 sm:p-5">
-      <p className="flex items-center gap-2 text-sm font-bold text-warning">
-        <Armchair className="size-4" aria-hidden />
-        {over.length === 1 ? `${over[0].label} will get more seats` : `${over.length} sections will get more seats`}
-      </p>
-      <ul className="mt-2 space-y-1 text-sm text-foreground">
-        {over.map((o) => (
-          <li key={o.label}>
-            <span className="font-semibold">{o.label}</span>: {o.coming} student{o.coming === 1 ? "" : "s"} in the file, {o.seatsLeft} seat{o.seatsLeft === 1 ? "" : "s"} left
-          </li>
-        ))}
-      </ul>
-      <p className="mt-3 text-sm text-foreground">
-        Everyone is admitted and the seats are raised to fit. <span className="font-semibold">Recommended: divide {joinNames(over.map((o) => o.className))} into more sections.</span>
-      </p>
+      {over.length > 0 && (
+        <>
+          <p className="flex items-center gap-2 text-sm font-bold text-warning">
+            <Armchair className="size-4" aria-hidden />
+            {over.length === 1 ? `${over[0].label} will get more seats` : `${over.length} places will get more seats`}
+          </p>
+          <ul className="mt-2 max-h-64 space-y-2 overflow-y-auto text-sm text-foreground">
+            {over.map((o) => (
+              <li key={o.key} className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                <span>
+                  <span className="font-semibold">{o.label}</span> has {o.seats} seat{o.seats === 1 ? "" : "s"} ({o.seatsLeft} free) and {o.coming} student
+                  {o.coming === 1 ? " is" : "s are"} coming: its seats will be raised to <span className="font-semibold">{o.raisedTo}</span>.
+                </span>
+                {onMove &&
+                  o.elsewhere.map((there) => {
+                    const count = rowsToMove(o, there.free).length;
+                    return (
+                      <Button key={there.sectionId} type="button" variant="outline" size="sm" onClick={() => onMove(o, there.sectionId, there.free)}>
+                        Move {count} to Section {there.name} ({there.free === null ? "no limit" : `${there.free} free`})
+                      </Button>
+                    );
+                  })}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-sm text-foreground">
+            Everyone is admitted and the seats are raised to fit.{" "}
+            <span className="font-semibold">Recommended: divide {over.length > 3 ? "these classes" : joinNames([...new Set(over.map((o) => o.className))])} into more sections.</span>
+          </p>
+        </>
+      )}
+      {moved > 0 && (
+        <p className={cn("flex flex-wrap items-center gap-3 text-sm font-semibold text-foreground", over.length > 0 && "mt-3")}>
+          {moved} student{moved === 1 ? "" : "s"} moved to another section.
+          <Button type="button" variant="ghost" size="sm" onClick={onUndo}>
+            Undo
+          </Button>
+        </p>
+      )}
     </div>
   );
 }

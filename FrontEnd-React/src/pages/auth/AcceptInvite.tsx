@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
-import { Building2, Mail, UserRound } from "lucide-react";
+import { UserRound } from "lucide-react";
 import { useAuth } from "../../hooks/useAuth";
 import { useNoReferrer } from "../../hooks/useNoReferrer";
 import { useAcceptInviteMutation, useCheckInviteMutation } from "../../redux/api/authApi";
@@ -146,8 +146,8 @@ export default function AcceptInvite() {
 
   if (!token) {
     return (
-      <AuthShell title="This link doesn't work" tall>
-        <p className="text-sm text-foreground-muted">
+      <AuthShell title="This link doesn't work">
+        <p className="login-subtitle text-center text-sm text-foreground-muted">
           The link is incomplete. Open the link from your email again, or
           register your school again to get a new one.
         </p>
@@ -159,11 +159,11 @@ export default function AcceptInvite() {
 
   if (link.kind === "problem") {
     return (
-      <AuthShell title={PROBLEM_TITLES[link.code] ?? "This link doesn't work"} tall>
-        <div className="space-y-4 text-sm text-foreground-muted">
-          <p>{link.message}</p>
+      <AuthShell title={PROBLEM_TITLES[link.code] ?? "This link doesn't work"}>
+        <div className="space-y-[var(--lp-block)] text-center">
+          <p className="login-subtitle text-sm text-foreground-muted">{link.message}</p>
           {link.code === "ALREADY_REGISTERED" && (
-            <Link to="/login">
+            <Link to="/login" className="block">
               <Button size="lg" className="h-[var(--lp-btn)] w-full rounded-full text-lg">
                 Go to sign in
               </Button>
@@ -172,7 +172,7 @@ export default function AcceptInvite() {
           {(link.code === "SCHOOL_EXISTS" ||
             link.code === "INVITE_EXPIRED" ||
             link.code === "INVITE_INVALID") && (
-            <Link to="/signup">
+            <Link to="/signup" className="block">
               <Button variant="outline" size="lg" className="h-[var(--lp-btn)] w-full rounded-full">
                 Register your school again
               </Button>
@@ -189,12 +189,12 @@ export default function AcceptInvite() {
 
   return (
     <AuthShell
-      tall
       title={isSignup ? "Confirm your email" : `Set up ${info.schoolName}`}
       subtitle={
-        isSignup
-          ? "Your email is confirmed by opening this link. Choose your name and a password to create your account."
-          : "Choose your name and a password to create the school administrator account."
+        <>
+          {isSignup && <span className="block font-semibold text-foreground">{info.schoolName}</span>}
+          <span className="block break-all">{info.email}</span>
+        </>
       }
       footer={
         <Link
@@ -208,49 +208,26 @@ export default function AcceptInvite() {
       {user && (
         <p
           role="status"
-          className="mb-4 rounded-lg bg-info-soft px-3 py-2 text-sm text-info"
+          className="login-notice mb-[var(--lp-gap)] rounded-xl bg-info-soft px-3 py-2 text-center text-sm text-info"
         >
           You are signed in as {user.email}. Creating this account will sign you
           out of that one.
         </p>
       )}
 
-      <form onSubmit={onSubmit} className="space-y-4" noValidate>
-        <Field id="school" label="School">
-          <Input
-            id="school"
-            icon={Building2}
-            value={info.schoolName}
-            readOnly
-            disabled
-            className="h-[var(--lp-field)]"
-          />
-        </Field>
-        <Field
-          id="email"
-          label="Email"
-          hint="This is the email you will sign in with."
-        >
-          <Input
-            id="email"
-            icon={Mail}
-            type="email"
-            value={info.email}
-            readOnly
-            disabled
-            autoComplete="username"
-            className="h-[var(--lp-field)]"
-          />
-        </Field>
-
+      <form onSubmit={onSubmit} className="space-y-[var(--lp-gap)]" noValidate>
+        {/* Not shown (the email is under the title): the browser's password manager reads which login the password is for. */}
+        <input type="email" aria-label="Email" value={info.email} readOnly tabIndex={-1} autoComplete="username" className="sr-only" />
         <Field
           id="name"
           label="Your full name"
+          hideLabel
           error={errors.name || undefined}
         >
           <Input
             icon={UserRound}
             id="name"
+            placeholder="Your full name"
             autoComplete="name"
             required
             autoFocus
@@ -265,10 +242,12 @@ export default function AcceptInvite() {
           <Field
             id="password"
             label="Password"
+            hideLabel
             error={errors.password || undefined}
           >
             <PasswordInput
               id="password"
+              placeholder="Password"
               autoComplete="new-password"
               required
               value={password}
@@ -283,6 +262,7 @@ export default function AcceptInvite() {
         <Field
           id="confirm"
           label="Confirm password"
+          hideLabel
           error={
             mismatch || errors.confirm
               ? "The passwords do not match."
@@ -291,6 +271,7 @@ export default function AcceptInvite() {
         >
           <PasswordInput
             id="confirm"
+            placeholder="Confirm password"
             autoComplete="new-password"
             required
             value={confirm}
@@ -303,7 +284,7 @@ export default function AcceptInvite() {
         {formError && (
           <p
             role="alert"
-            className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger"
+            className="login-notice rounded-xl bg-danger-soft px-3 py-2 text-center text-sm text-danger"
           >
             {formError}
           </p>

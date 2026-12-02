@@ -19,6 +19,8 @@ export interface NotificationHandlers {
   onTeacherAttendance?: () => void;
   /** A staff member marked themselves present, or the school marked a staff day (2026-11-22): the staff's open sheet reads again. */
   onStaffAttendance?: () => void;
+  /** This login was switched off (the person left the school) or reset by the school: the app signs out at once and says which. */
+  onSessionEnded?: (reason: "disabled" | "reset") => void;
 }
 
 /**
@@ -54,6 +56,7 @@ export function connectNotifications(handlers: NotificationHandlers): () => void
   socket.on("notifications:unread", (p: { unread: number; id?: string }) => handlers.onUnread(p.unread, p.id));
   socket.on("attendance:teacher", () => handlers.onTeacherAttendance?.());
   socket.on("attendance:staff", () => handlers.onStaffAttendance?.());
+  socket.on("session:ended", (p?: { reason?: string }) => handlers.onSessionEnded?.(p?.reason === "reset" ? "reset" : "disabled"));
   socket.on("connect_error", (err: Error) => {
     if (stopped) return;
     const code = err.message;

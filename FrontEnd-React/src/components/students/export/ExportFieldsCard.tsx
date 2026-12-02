@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, GripVertical, Lock, PencilLine, Table2 } from "lucide-react";
-import { CUSTOM_FIELD_TYPES, MAX_EXPORT_HEADING, type CustomFieldDef } from "../../../constants/studentFields";
+import { ChevronDown, ChevronUp, GripVertical, Lock, PencilLine, Plus, Table2 } from "lucide-react";
+import { CUSTOM_FIELD_TYPES, MAX_CUSTOM_FIELDS, MAX_EXPORT_HEADING, type CustomFieldDef } from "../../../constants/studentFields";
 import { cn } from "../../../utils/helpers";
 import {
+  addCustom,
   columnIsMandatory,
   columnLetters,
   dragRow,
@@ -16,8 +17,10 @@ import {
   type FieldRow,
   type FieldsDraft,
 } from "../../../utils/exportLayout";
+import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
 import { Input } from "../../ui/Input";
+import { CustomFieldDialog } from "./CustomFieldDialog";
 
 /**
  * A bare on / off switch (the row says what it is about), a real switch for a screen reader. `tone` tells the two switches of a row
@@ -141,6 +144,7 @@ export function ExportFieldsCard({
   open: wanted,
   onOpenChange,
   collapsible = true,
+  canAddField = false,
 }: {
   draft: FieldsDraft;
   problems: Record<string, string>;
@@ -149,8 +153,11 @@ export function ExportFieldsCard({
   onOpenChange: (open: boolean) => void;
   /** False where the list is always open and has no arrow. */
   collapsible?: boolean;
+  /** "Add your own field" at the top of the card (Manage fields): the field is a column here and is asked on the form. */
+  canAddField?: boolean;
 }) {
   const open = wanted || !collapsible;
+  const [adding, setAdding] = useState(false);
   const [armed, setArmed] = useState<string | null>(null);
   const [dragging, setDragging] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
@@ -347,9 +354,9 @@ export function ExportFieldsCard({
 
   return (
     <Card className="overflow-hidden" role="region" aria-label="Excel columns">
-      <div className="flex items-center gap-3 px-4 py-3 sm:px-5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-5">
         {/* The title opens and closes the columns too (a bigger target than the arrow); the arrow is the control a keyboard uses. */}
-        <div aria-hidden onClick={() => collapsible && onOpenChange(!open)} className={cn("flex min-w-0 flex-1 select-none items-center gap-3", collapsible && "cursor-pointer")}>
+        <div aria-hidden onClick={() => collapsible && onOpenChange(!open)} className={cn("flex min-w-0 flex-1 basis-56 select-none items-center gap-3", collapsible && "cursor-pointer")}>
           <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-success-soft text-success">
             <Table2 className="size-4.5" />
           </span>
@@ -365,6 +372,13 @@ export function ExportFieldsCard({
             </span>
           </span>
         </div>
+        {canAddField && (
+          <Button variant="outline" size="sm" className="shrink-0" aria-label="Add your own field" disabled={draft.custom.length >= MAX_CUSTOM_FIELDS} onClick={() => setAdding(true)}>
+            <Plus className="size-4" aria-hidden />
+            <span className="hidden sm:inline">Add your own field</span>
+            <span className="sm:hidden">Add field</span>
+          </Button>
+        )}
         {collapsible && (
           <button
             type="button"
@@ -402,6 +416,20 @@ export function ExportFieldsCard({
           </div>
         </div>
       </div>
+      {adding && (
+        <CustomFieldDialog
+          field={null}
+          others={draft.custom}
+          onClose={() => setAdding(false)}
+          onSave={(field) => {
+            onChange(addCustom(draft, field));
+            setAdding(false);
+            // The new column is shown: the card opens and its row is lit for a moment.
+            onOpenChange(true);
+            setMoved(field.key);
+          }}
+        />
+      )}
     </Card>
   );
 }

@@ -41,6 +41,36 @@ export interface IMediumPlan {
   week: { days: number[]; usual: IPlanSlot[]; saturday?: IPlanSlot[] | null };
 }
 
+/** A branch's address, the same shape as the school's own. */
+export interface ITenantAddress {
+  line1?: string;
+  line2?: string;
+  city?: string;
+  state?: string;
+  division?: string;
+  district?: string;
+  pincode?: string;
+}
+
+type IBoardEntry = NonNullable<NonNullable<ITenant["profile"]>["boardEntries"]>[number];
+
+/**
+ * A branch of the school other than the first, as the school described it at sign-up: its own name, address, contact, UDISE+ code and
+ * boards (each medium with its classes and timing). The first branch is the school's own fields. Approval makes a side for every medium of
+ * every branch (MediumService.setUp).
+ */
+export interface IOtherBranch {
+  key: string;
+  name: string;
+  address: ITenantAddress;
+  contactPhone: string;
+  schoolEmail: string;
+  website?: string;
+  udiseCode?: string;
+  /** Empty until the school has filled in step 2 for this branch. */
+  boardEntries: IBoardEntry[];
+}
+
 export interface ITenant {
   _id: Types.ObjectId;
   name: string;
@@ -55,6 +85,11 @@ export interface ITenant {
   parentTenantId?: Types.ObjectId | null;
   /** Which side this is, when the school has more than one: `key` tells them apart ("cbse|english"), `label` is what the top bar says. */
   medium?: { key: string; label: string };
+  /**
+   * Which branch this side belongs to, when the school has more than one: `key` "main" for the first branch (the school's own record and
+   * its other mediums), the branch's key otherwise; `name` is what the top bar says. Missing for a school with one branch.
+   */
+  branch?: { key: string; name: string };
   subscriptionTier: SubscriptionTier;
   isActive: boolean;
   approvalStatus: ApprovalStatus;
@@ -70,16 +105,8 @@ export interface ITenant {
   schoolEmail?: string;
   contactPhone?: string;
   website?: string;
-  address?: {
-    line1?: string;
-    line2?: string;
-    city?: string;
-    /** Where the school is, from the largest part down: state, then division (not every state has them), district, city. */
-    state?: string;
-    division?: string;
-    district?: string;
-    pincode?: string;
-  };
+  /** Where the school (its first branch, or the branch of this side) is: state, then division (not every state has them), district, city. */
+  address?: ITenantAddress;
   profile?: {
     schoolType?: (typeof SCHOOL_TYPES)[number];
     /**
@@ -104,6 +131,10 @@ export interface ITenant {
     highestClass?: (typeof CLASS_LEVELS)[number];
     approxStudents?: number;
     sessionStartMonth?: number;
+    /** What the first branch is called, once the school has more than one ("Vijay Nagar"). */
+    branchName?: string;
+    /** The school's other branches (see IOtherBranch). Only on the school's own record; empty or missing for one branch. */
+    otherBranches?: IOtherBranch[];
     /** When the logo was last changed: there is one (kept in SchoolLogo), and its address changes with it. */
     logoUpdatedAt?: Date;
   };
@@ -182,6 +213,42 @@ const mediumPlanSchema = new Schema<IMediumPlan>(
   { _id: false }
 );
 
+const addressFields = {
+  line1: { type: String, trim: true, maxlength: 200 },
+  line2: { type: String, trim: true, maxlength: 200 },
+  city: { type: String, trim: true, maxlength: 80 },
+  state: { type: String, trim: true, maxlength: 80 },
+  division: { type: String, trim: true, maxlength: 80 },
+  district: { type: String, trim: true, maxlength: 80 },
+  pincode: { type: String, trim: true, maxlength: 6 },
+};
+
+const boardEntrySchema = new Schema(
+  {
+    board: { type: String, enum: BOARDS, required: true },
+    stateBoard: { type: String, enum: STATE_BOARDS },
+    otherBoard: { type: String, trim: true, maxlength: 80 },
+    affiliationNumber: { type: String, trim: true, maxlength: 50 },
+    mediums: { type: [{ type: String, enum: MEDIUMS }] },
+    plans: { type: [mediumPlanSchema], default: undefined },
+  },
+  { _id: false }
+);
+
+const otherBranchSchema = new Schema<IOtherBranch>(
+  {
+    key: { type: String, required: true },
+    name: { type: String, required: true, trim: true, maxlength: 80 },
+    address: { type: new Schema(addressFields, { _id: false }), default: {} },
+    contactPhone: { type: String, trim: true, maxlength: 20 },
+    schoolEmail: { type: String, lowercase: true, trim: true, maxlength: 254 },
+    website: { type: String, trim: true, maxlength: 200 },
+    udiseCode: { type: String, trim: true, maxlength: 11 },
+    boardEntries: { type: [boardEntrySchema], default: [] },
+  },
+  { _id: false }
+);
+
 const tenantSchema = new Schema<ITenant>(
   {
     name: { type: String, required: true, trim: true, maxlength: 150 },
@@ -189,6 +256,7 @@ const tenantSchema = new Schema<ITenant>(
     slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
     parentTenantId: { type: Schema.Types.ObjectId, ref: "Tenant", default: null },
     medium: { type: new Schema({ key: { type: String, required: true }, label: { type: String, required: true, maxlength: 120 } }, { _id: false }), default: undefined },
+    branch: { type: new Schema({ key: { type: String, required: true }, name: { type: String, required: true, maxlength: 80 } }, { _id: false }), default: undefined },
     subscriptionTier: { type: String, enum: SUBSCRIPTION_TIERS, default: "basic" },
     isActive: { type: Boolean, default: true },
     approvalStatus: { type: String, enum: APPROVAL_STATUSES, required: true, default: "invited" },
@@ -200,32 +268,10 @@ const tenantSchema = new Schema<ITenant>(
     schoolEmail: { type: String, lowercase: true, trim: true, maxlength: 254 },
     contactPhone: { type: String, trim: true, maxlength: 20 },
     website: { type: String, trim: true, maxlength: 200 },
-    address: {
-      line1: { type: String, trim: true, maxlength: 200 },
-      line2: { type: String, trim: true, maxlength: 200 },
-      city: { type: String, trim: true, maxlength: 80 },
-      state: { type: String, trim: true, maxlength: 80 },
-      division: { type: String, trim: true, maxlength: 80 },
-      district: { type: String, trim: true, maxlength: 80 },
-      pincode: { type: String, trim: true, maxlength: 6 },
-    },
+    address: addressFields,
     profile: {
       schoolType: { type: String, enum: SCHOOL_TYPES },
-      boardEntries: {
-        type: [
-          new Schema(
-            {
-              board: { type: String, enum: BOARDS, required: true },
-              stateBoard: { type: String, enum: STATE_BOARDS },
-              otherBoard: { type: String, trim: true, maxlength: 80 },
-              affiliationNumber: { type: String, trim: true, maxlength: 50 },
-              mediums: { type: [{ type: String, enum: MEDIUMS }] },
-              plans: { type: [mediumPlanSchema], default: undefined },
-            },
-            { _id: false }
-          ),
-        ],
-      },
+      boardEntries: { type: [boardEntrySchema] },
       udiseCode: { type: String, trim: true, maxlength: 11 },
       establishedYear: { type: Number },
       lowestClass: { type: String, enum: CLASS_LEVELS },
@@ -233,6 +279,8 @@ const tenantSchema = new Schema<ITenant>(
       approxStudents: { type: Number },
       sessionStartMonth: { type: Number },
       logoUpdatedAt: { type: Date },
+      branchName: { type: String, trim: true, maxlength: 80 },
+      otherBranches: { type: [otherBranchSchema], default: undefined },
     },
 
     settings: {

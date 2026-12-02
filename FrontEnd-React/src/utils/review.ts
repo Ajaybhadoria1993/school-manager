@@ -1,12 +1,33 @@
-import { CLASS_LEVELS } from "../constants/schoolOptions";
+import { CLASS_LEVELS, boardLabel } from "../constants/schoolOptions";
 import { formatDateTime } from "./status";
-import type { SchoolReview } from "../types";
+import type { BoardEntry, SchoolReview, SchoolSteps } from "../types";
 
 /** How many classes run from the first to the last the school named, or null until it has said. */
 export function classCount(lowest: string | null, highest: string | null): number | null {
   const from = CLASS_LEVELS.findIndex((c) => c === lowest);
   const to = CLASS_LEVELS.findIndex((c) => c === highest);
   return from >= 0 && to >= from ? to - from + 1 : null;
+}
+
+// ---------------------------------------------------------------- a school with more than one branch
+
+/** Each branch's boards, in order (one list for a school with one branch). The first branch is the school's own answers. */
+export function boardsByBranch(steps: SchoolSteps): BoardEntry[][] {
+  const s1 = steps[1];
+  return [s1.boards, ...(steps[2].branches ?? []).map((branch) => s1.branchBoards?.find((x) => x.key === branch.key)?.boards ?? [])];
+}
+
+/** The boards the school follows anywhere, each named once. */
+export const boardNames = (steps: SchoolSteps): string[] => [...new Set(boardsByBranch(steps).flat().map(boardLabel))];
+
+/** The first and the last class run anywhere in the school: in any medium of any branch. */
+export function schoolClassRange(steps: SchoolSteps): { lowest: string | null; highest: string | null } {
+  const named = [steps[1], ...boardsByBranch(steps).flat().flatMap((entry) => entry.plans ?? [])];
+  const places = (pick: (range: (typeof named)[number]) => string | null) =>
+    named.map((range) => CLASS_LEVELS.findIndex((level) => level === pick(range))).filter((at) => at >= 0);
+  const from = places((range) => range.lowestClass);
+  const to = places((range) => range.highestClass);
+  return { lowest: from.length ? CLASS_LEVELS[Math.min(...from)] : null, highest: to.length ? CLASS_LEVELS[Math.max(...to)] : null };
 }
 
 // ---------------------------------------------------------------- what to check before deciding
@@ -27,8 +48,13 @@ export function buildSignals(data: SchoolReview): Signal[] {
   const s1 = steps[1];
   const s2 = steps[2];
   const s3 = steps[3];
-  const withNumber = s1.boards.filter((entry) => entry.affiliationNumber).length;
-  const allNumbered = s1.boards.length > 0 && withNumber === s1.boards.length;
+  // Every branch has its own boards and its own UDISE+ code: all of them are counted.
+  const boards = boardsByBranch(steps).flat();
+  const withNumber = boards.filter((entry) => entry.affiliationNumber).length;
+  const allNumbered = boards.length > 0 && withNumber === boards.length;
+  const codes = [s1.udiseCode, ...(s2.branches ?? []).map((branch) => branch.udiseCode)];
+  const coded = codes.filter(Boolean).length;
+  const udiseHint = coded === 0 ? "Not given" : codes.length === 1 ? s1.udiseCode : coded === codes.length ? `Given for all ${coded} branches` : `${coded} of ${codes.length} branches have one`;
 
   return [
     {
@@ -42,15 +68,15 @@ export function buildSignals(data: SchoolReview): Signal[] {
       label: "Affiliation number for every board",
       state: allNumbered ? "ok" : "warn",
       hint:
-        s1.boards.length === 0
+        boards.length === 0
           ? "No board added yet"
           : allNumbered
-            ? s1.boards.length === 1
+            ? boards.length === 1
               ? "Given"
-              : `Given for all ${s1.boards.length} boards`
-            : `${withNumber} of ${s1.boards.length} boards have one`,
+              : `Given for all ${boards.length} boards`
+            : `${withNumber} of ${boards.length} boards have one`,
     },
-    { id: "udise", label: "UDISE+ code", state: s1.udiseCode ? "ok" : "warn", hint: s1.udiseCode || "Not given" },
+    { id: "udise", label: "UDISE+ code", state: coded === codes.length ? "ok" : "warn", hint: udiseHint },
     {
       id: "declaration",
       label: "Declaration accepted",

@@ -10,7 +10,7 @@ import type { ChildExamsQuery } from "../../exams/schemas/exams.schemas";
 import { ChildExamsService } from "../../exams/services/view.service";
 import { RiderService } from "../../transport/services/rider.service";
 import { DocumentsService } from "../../documents/services/documents.service";
-import { ChildFeesService } from "../services/childFees.service";
+import { StudentFeesService } from "../../fees/services/studentFees.service";
 import { ParentService } from "../services/parent.service";
 
 function who(req: Request): { tenantId: string; userId: string } {
@@ -68,7 +68,7 @@ export const getChildTests = asyncHandler(async (req: Request, res: Response) =>
   return sendOk(res, await WorkService.childTests(tenantId, userId, idOf(req)));
 });
 
-// ---- Bus and fees (2026-11-19) --------------------------------------------------------------------------------------------------------
+// ---- Bus (2026-11-19) -----------------------------------------------------------------------------------------------------------------
 export const getChildBus = asyncHandler(async (req: Request, res: Response) => {
   const { tenantId, userId } = who(req);
   // The child must be this parent's own before anything of their bus is read.
@@ -76,9 +76,11 @@ export const getChildBus = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(res, await RiderService.forChild(tenantId, idOf(req)));
 });
 
+// ---- Fees (2026-11-28): the child's fees, what is paid and the receipts ---------------------------------------------------------------
 export const getChildFees = asyncHandler(async (req: Request, res: Response) => {
   const { tenantId, userId } = who(req);
-  return sendOk(res, await ChildFeesService.get(tenantId, userId, idOf(req)));
+  await ParentService.childOf(tenantId, userId, idOf(req));
+  return sendOk(res, await StudentFeesService.forFamily(tenantId, idOf(req), (req.validatedQuery as { yearId?: string }).yearId));
 });
 
 // ---- Documents (2026-11-19): the child's own ID card and exam report card ---------------------------------------------------------------------

@@ -18,7 +18,7 @@ export const STAFF_ROLES = [
   { key: "counsellor", label: "Counsellor", description: "Sees the dashboard and the calendar." },
   { key: "nurse", label: "Nurse", description: "Sees the dashboard and the calendar." },
   { key: "it_support", label: "IT / computer support", description: "Sees the dashboard and the calendar." },
-  { key: "transport", label: "Transport in-charge", description: "Sees the dashboard and the calendar." },
+  { key: "transport", label: "Transport manager", description: "Manages the vehicles, drivers, routes and who rides each bus." },
   { key: "driver", label: "Driver", description: "Sees the dashboard and the calendar." },
   { key: "security", label: "Security guard", description: "Sees the dashboard and the calendar." },
   { key: "peon", label: "Peon / attendant", description: "Sees the dashboard and the calendar." },
@@ -36,10 +36,10 @@ export const MAX_ROLE_OTHER = 40;
 export const staffRoleLabel = (role: string, other?: string | null) => (role === "other" && other ? other : (STAFF_ROLES.find((r) => r.key === role)?.label ?? role));
 
 /**
- * A role with pages of its own keeps its login even when the person also teaches (the server's ROLES_KEEPING_THEIR_LOGIN): a Principal
- * who takes a class is still the principal; they are a teacher of the school without a teacher login.
+ * The principal keeps their login even when they also teach (the server's ROLES_KEEPING_THEIR_LOGIN): they are still the principal, and a
+ * teacher of the school without a teacher login. Every other role who also teaches signs in as a teacher, keeping what their role may do.
  */
-export const ROLES_KEEPING_THEIR_LOGIN: readonly string[] = ["principal", "accountant"];
+export const ROLES_KEEPING_THEIR_LOGIN: readonly string[] = ["principal"];
 
 /** Who may add and manage staff (the server's STAFF_WRITERS). */
 export const STAFF_MANAGERS: readonly UserRole[] = ["school_admin", "principal"];

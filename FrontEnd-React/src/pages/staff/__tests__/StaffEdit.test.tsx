@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import { RouterProvider, createMemoryRouter } from "react-router";
@@ -30,7 +30,7 @@ const ASHA: StaffMember = {
   employeeCode: "S-1",
   joiningDate: null,
   status: "active",
-  login: { username: "asha.rao_41", isActive: true },
+  login: { username: "asha.rao_41", email: null, isActive: true, pending: false },
 };
 
 function openPage(extra: Record<string, Handler> = {}) {
@@ -80,7 +80,8 @@ describe("Change staff", () => {
     expect(screen.getByLabelText(/^Mobile number/)).toHaveValue("9876543210");
     expect(screen.getByLabelText(/^Designation/)).toHaveValue("Front desk");
     expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
-    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /staff/members/asha"]);
+    // The person, their photo, and the Role list's roles the school named (2026-11-26).
+    await waitFor(() => expect(calls.map((c) => `${c.method} ${c.path}`).sort()).toEqual(["GET /permissions/roles", "GET /staff/members/asha", "GET /staff/members/asha/photo"]));
   });
 
   it("saves in one request without any login, goes back to Staff, and says it is saved", async () => {
@@ -105,6 +106,21 @@ describe("Change staff", () => {
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     await screen.findByText("All staff");
     expect(writes(calls)[0].body).toMatchObject({ email: "asha.new@school.example" });
+  });
+
+  it("the email of a login whose password is set cannot be changed (2026-11-30): the box is off, says why, and is sent as it is", async () => {
+    const { calls, user } = openPage({ "GET /staff/members/asha": () => ({ ...ASHA, login: { username: null, email: "asha@school.example", isActive: true, pending: false } }) });
+    expect(await screen.findByLabelText(/^Email/)).toBeDisabled();
+    expect(screen.getByText("Their password is set: the login email cannot be changed")).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/^Name/), " Devi");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByText("All staff");
+    expect(writes(calls)[0].body).toMatchObject({ name: "Asha Rao Devi", email: "asha@school.example" });
+  });
+
+  it("the email of a Pending login can still be corrected", async () => {
+    openPage({ "GET /staff/members/asha": () => ({ ...ASHA, login: { username: null, email: "asha@school.example", isActive: true, pending: true } }) });
+    expect(await screen.findByLabelText(/^Email/)).toBeEnabled();
   });
 
   it("a person with no email shows an empty box, and saves without inventing one", async () => {

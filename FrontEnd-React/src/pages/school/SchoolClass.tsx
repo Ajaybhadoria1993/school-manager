@@ -1,16 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useSearchParams } from "react-router";
-import { Building2, CalendarX2, FilterX, FolderTree, GraduationCap, LayoutGrid, Search, SearchX, UserPlus, UsersRound } from "lucide-react";
+import { Building2, CalendarX2, FilterX, FolderPlus, FolderTree, GraduationCap, LayoutGrid, Plus, Search, SearchX, UserPlus, UsersRound } from "lucide-react";
 import { STUDENT_PAGE_SIZES } from "../../constants/students";
+import { useCan } from "../../hooks/useCan";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
+import { useSchoolProfile } from "../../hooks/useSchoolProfile";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
 import { useGetCapacityQuery, useGetClassOverviewQuery, useGetStudentsQuery } from "../../redux/api/studentsApi";
-import { departmentTone } from "../../utils/academics";
+import { departmentTone, splitSectionCount } from "../../utils/academics";
 import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
 import { manageStudentsLink } from "../../utils/students";
 import { cameFrom } from "../../components/layout/nav-config";
 import type { ClassOverview, ClassOverviewPage, Gender, StudentSort } from "../../types";
+import { AddDepartmentModal } from "../../components/classes/AddDepartmentModal";
+import { ClassModal } from "../../components/classes/ClassModal";
+import { InactiveList } from "../../components/classes/InactiveList";
+import { QuickSetupPanel } from "../../components/classes/QuickSetupPanel";
 import { StatTile } from "../../components/dashboard/school/StatTile";
 import { DepartmentPanel } from "../../components/schoolClass/DepartmentPanel";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
@@ -44,15 +50,17 @@ const plainLink =
   "inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-[0_4px_10px_-2px_rgb(37_99_235/0.4)] transition-all duration-150 hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
 
 /**
- * School Class, laid out like the Teacher page (2026-11-03): the plain header (title with the year, the breadcrumb, Manage classes and
- * Add student), four numbers of the school (departments, classes and sections from the class layout, students from the seat counts:
+ * School Class, laid out like the Teacher page (2026-11-03): the plain header (title with the year, the breadcrumb and the page's button),
+ * four numbers of the school (departments, classes and sections from the class layout, students from the seat counts:
  * reads the app already has), and a row of search and filters (no labels: each dropdown shows its name until something is picked).
  *
  * Two addresses under one menu entry for each area: **Classes** (`/school-class`): a
  * card for each class that matches (its students, sections and seats; a class opens its own page, a section on a card opens that
- * section's students); filters: department, class, part of a class name. **Students** (`/school-class/students`): every student that
- * matches, class by class; filters: department, class, section, gender, a search and the order. Each has ONE button in the primary colour (Manage
- * classes on Classes, Add student on Students). Every filter is a request to the server
+ * section's students); filters: department, class, part of a class name. This page is also where the classes are set up (2026-11-29, the
+ * separate Classes & Sections page was removed): each department has Add class and Manage, the header has Create department, the inactive
+ * ones wait at the bottom, and a school with no classes sees the quick setup here. **Students** (`/school-class/students`): every student
+ * that matches, class by class; filters: department, class, section, gender, a search and the order. Each has ONE button in the primary
+ * colour (Create department on Classes, Add student on Students). Every filter is a request to the server
  * (the class cards from `/students/class-overview`, the students from `/students`): nothing is filtered in the browser. The filters, the
  * page and the page size are in the address. Add student (the header button, 2026-11-09) goes to the Students management page with the chosen
  * class and section in the address (the admission form is one press further, from there). The old address
@@ -70,8 +78,15 @@ export default function SchoolClassPage() {
 }
 
 function SchoolClassView({ view }: { view: View }) {
-  // A year that is over is only looked at: no Add student, no Manage classes (the server refuses them too).
+  // A year that is over is only looked at: no Add student, nothing about classes changes (the server refuses it too).
   const readOnly = useReadOnlyYear();
+  const can = useCan();
+  const mayManage = !readOnly && can("classes.manage");
+  // What is open on top of the page: the window that adds a department, or a single class.
+  const [dialog, setDialog] = useState<"department" | "class" | null>(null);
+  const close = () => setDialog(null);
+  // The department the window just saved: its panel is scrolled into view (a new one is at the end of the page).
+  const [saved, setSaved] = useState<string | null>(null);
   const [params, setParams] = useSearchParams();
   // The empty list's "Add the first student" opens the admission form and says it came from this list (with its filters), so the menu and the way back stay in Students.
   const here = useLocation();
@@ -150,6 +165,15 @@ function SchoolClassView({ view }: { view: View }) {
   const classesToPick = (structure?.classes ?? []).filter((c) => (!departmentId ? true : departmentId === "none" ? !c.departmentId : c.departmentId === departmentId));
   const year = structure?.academicYear?.name ?? null;
   const noYear = !!structure && !structure.academicYear;
+  const noClasses = !!structure && structure.classes.length === 0;
+  // A department with no class yet is listed too (one just created has none): a search or a picked class shows only what matches. Which
+  // ones are empty comes from the class layout, not from the (filtered) cards.
+  const emptyDepartments =
+    q.trim() || classId
+      ? []
+      : departments.filter((d) => (!departmentId || departmentId === d.id) && !structure?.classes.some((c) => c.departmentId === d.id)).map((d) => d.id);
+  // The school's answers from sign-up only fill in the first-time setup panel: not asked for otherwise.
+  const profile = useSchoolProfile(!(view === "classes" && mayManage && noClasses));
 
   const failed = structureRes.error;
   if (failed && !structure) {
@@ -170,19 +194,28 @@ function SchoolClassView({ view }: { view: View }) {
         crumbs={[{ label: "Dashboard", to: "/dashboard" }]}
         info={year ? <Badge tone="primary">{year}</Badge> : undefined}
         actions={
-          // One button, in the primary colour: Manage classes on Classes, Add student on Students (the management page keeps the chosen class and section).
-          ready && !readOnly ? (
-            view === "students" ? (
+          // One button, in the primary colour: Create department on Classes, Add student on Students (the management page keeps the chosen
+          // class and section). A school with no departments has no Add class on a department's heading, so it is here.
+          view === "students" ? (
+            ready && !readOnly ? (
               <Link to={manageStudentsLink({ classId, sectionId })} className={plainLink}>
                 <UserPlus className="size-4" aria-hidden />
                 Add student
               </Link>
-            ) : (
-              <Link to="/school/classes" className={plainLink}>
-                <FolderTree className="size-4" aria-hidden />
-                Manage classes
-              </Link>
-            )
+            ) : undefined
+          ) : mayManage && structure?.academicYear ? (
+            <>
+              {structure.departments.length === 0 && !noClasses && (
+                <Button variant="outline" onClick={() => setDialog("class")}>
+                  <Plus className="size-4" aria-hidden />
+                  Add class
+                </Button>
+              )}
+              <Button onClick={() => setDialog("department")}>
+                <FolderPlus className="size-4" aria-hidden />
+                Create department
+              </Button>
+            </>
           ) : undefined
         }
       />
@@ -210,25 +243,43 @@ function SchoolClassView({ view }: { view: View }) {
           <p>Classes are counted for an academic year. Set it up once on the dashboard, then come back here.</p>
         </StudentsNotice>
       ) : structure.classes.length === 0 ? (
-        <StudentsNotice
-          icon={FolderTree}
-          tone="success"
-          title="Add your classes first"
-          actions={
-            <Link to="/school/classes" className={outlineLink}>
-              Open Classes & Sections
-            </Link>
-          }
-        >
-          <p>This page shows every class with its sections and students. Your school has no classes yet: create them in Classes & Sections.</p>
-        </StudentsNotice>
+        view === "classes" && mayManage ? (
+          <div className="space-y-6">
+            <QuickSetupPanel
+              defaultFrom={profile?.steps[1].lowestClass ?? "Nursery"}
+              defaultTo={profile?.steps[1].highestClass ?? "12"}
+              fromSignup={!!(profile?.steps[1].lowestClass && profile.steps[1].highestClass)}
+              onAddSingle={() => setDialog("class")}
+            />
+            {departments.map((d, position) => (
+              <DepartmentPanel key={d.id} name={d.name} departmentId={d.id} tone={departmentTone(position)} classes={[]} mayManage={mayManage} focus={saved === d.id} />
+            ))}
+            <InactiveList structure={structure} />
+          </div>
+        ) : (
+          <StudentsNotice
+            icon={FolderTree}
+            tone="success"
+            title="Add your classes first"
+            actions={
+              view === "students" ? (
+                <Link to="/school-class" className={outlineLink}>
+                  Open Classes
+                </Link>
+              ) : undefined
+            }
+          >
+            <p>Your school has no classes yet.</p>
+          </StudentsNotice>
+        )
       ) : (
         <>
           <section aria-label="School counts" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             {/* (Not "seats left": the seat counts know only the seats of sections, so a school whose classes have no sections would read a dash.) */}
             <StatTile label="Departments" value={structure.totals.departments} icon={Building2} tone="navy" />
             <StatTile label="Classes" value={structure.totals.classes} icon={FolderTree} tone="primary" />
-            <StatTile label="Sections" value={structure.totals.sections} icon={LayoutGrid} tone="info" />
+            {/* Only the sections of classes split into two or more: a class with one is just a class. */}
+            <StatTile label="Sections" value={structure.classes.reduce((n, c) => n + splitSectionCount(c.sections), 0)} icon={LayoutGrid} tone="info" />
             <StatTile label="Students" value={capacity?.totals.students ?? null} icon={GraduationCap} tone="success" />
           </section>
 
@@ -308,7 +359,7 @@ function SchoolClassView({ view }: { view: View }) {
 
             {/* Clear filters when a filter is on and something is shown (the count is the pager's, under the table; when nothing matches,
                 the notice has its own Clear filters). */}
-            {filtersSet > 0 && (view === "students" ? !!list && list.items.length > 0 : !!overview && overview.classes.length > 0) && (
+            {filtersSet > 0 && (view === "students" ? !!list && list.items.length > 0 : !!overview && (overview.classes.length > 0 || emptyDepartments.length > 0)) && (
               <div className="flex justify-end">
                 <Button variant="ghost" size="sm" onClick={clearAll}>
                   <FilterX className="size-4" aria-hidden />
@@ -324,7 +375,10 @@ function SchoolClassView({ view }: { view: View }) {
               retry={() => overviewRes.refetch()}
               overview={overview}
               departments={departments}
+              emptyDepartments={emptyDepartments}
+              focus={saved}
               onClear={clearAll}
+              mayManage={mayManage}
             />
           ) : listRes.error && !list ? (
             <Card className="flex flex-col items-center gap-3 py-10 text-center">
@@ -362,7 +416,23 @@ function SchoolClassView({ view }: { view: View }) {
             </div>
           )}
           </div>
+          {view === "classes" && mayManage && <InactiveList structure={structure} />}
         </>
+      )}
+
+      {mayManage && structure && dialog === "class" && <ClassModal structure={structure} onClose={close} />}
+      {mayManage && structure && dialog === "department" && (
+        <AddDepartmentModal
+          classes={structure.classes.filter((c) => !c.departmentId)}
+          departments={structure.departments}
+          inactive={structure.inactiveDepartments}
+          onSaved={(id) => {
+            // A filter would hide what was just saved.
+            if (filtersSet > 0) clearAll();
+            setSaved(id);
+          }}
+          onClose={close}
+        />
       )}
     </div>
   );
@@ -375,13 +445,21 @@ function ClassCards({
   error,
   retry,
   departments,
+  emptyDepartments,
+  focus,
   onClear,
+  mayManage,
 }: {
+  mayManage: boolean;
   overview: ClassOverviewPage | undefined;
   loading: boolean;
   error: string | null;
   retry: () => void;
   departments: { id: string; name: string }[];
+  /** The departments with no class that are listed all the same. */
+  emptyDepartments: string[];
+  /** The department to scroll to (the one just saved). */
+  focus: string | null;
   onClear: () => void;
 }) {
   const groups = useMemo(() => {
@@ -393,8 +471,8 @@ function ClassCards({
       classes: overview.classes.filter((c) => c.departmentId === d.id),
     }));
     rows.push({ key: "none", name: departments.length > 0 ? "Other classes" : null, position: -1, classes: overview.classes.filter((c) => !c.departmentId || !departments.some((d) => d.id === c.departmentId)) });
-    return rows.filter((g) => g.classes.length > 0);
-  }, [overview, departments]);
+    return rows.filter((g) => g.classes.length > 0 || emptyDepartments.includes(g.key));
+  }, [overview, departments, emptyDepartments]);
 
   if (error) {
     return (
@@ -415,7 +493,7 @@ function ClassCards({
       </div>
     );
   }
-  if (overview.classes.length === 0) {
+  if (groups.length === 0) {
     return (
       <StudentsNotice
         icon={SearchX}
@@ -441,6 +519,8 @@ function ClassCards({
           departmentId={group.key}
           tone={group.position >= 0 ? departmentTone(group.position) : "navy"}
           classes={group.classes}
+          mayManage={mayManage}
+          focus={focus === group.key}
         />
       ))}
     </div>

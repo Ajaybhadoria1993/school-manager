@@ -4,13 +4,12 @@ import { SchoolClass } from "../../academics/models/SchoolClass";
 import { Section } from "../../academics/models/Section";
 import { seatsHeldBySections } from "../../academics/services/seats";
 import { Guardian } from "../models/Guardian";
-import { needsForClass, STUDENT_FORM_FIELDS, type SchoolNeeds } from "../constants";
+import { needsForClass, type SchoolNeeds } from "../constants";
 import {
   admitStudentSchema,
   customIssues,
   importAdmissionNumberSchema,
   missingForSchool,
-  RULE_OF_PATH,
   type AdmitStudentInput,
   type ImportStudentsInput,
 } from "../schemas/students.schemas";
@@ -65,16 +64,8 @@ export interface ImportResult {
 }
 
 const tidy = (text: string) => text.trim().replace(/\s+/g, " ");
-const FIELD_LABEL = new Map<string, string>(STUDENT_FORM_FIELDS.map((f) => [f.key, f.label]));
-/** A missing detail's path as its name: ["address", "city"] -> "City or village", ["guardians", 0, "occupation"] -> "Parent's occupation". */
-function labelOfIssue(path: (string | number)[]): string {
-  if (path[0] === "guardians") return FIELD_LABEL.get(path[2] === "occupation" ? "guardianOccupation" : "secondParent")!;
-  const joined = path.join(".");
-  return FIELD_LABEL.get(RULE_OF_PATH[joined] ?? joined) ?? joined;
-}
 const fromIssues = (issues: { path: (string | number)[]; message: string }[]): Problem[] =>
   issues.map((issue) => ({ path: issue.path.join("."), message: issue.message }));
-const hasAnswer = (v: unknown) => v !== undefined && v !== null && !(typeof v === "string" && v.trim() === "");
 
 /** A refusal of the admission rules, as the row's problems (the same words as the admission form gets). */
 function fromApiError(err: ApiError): Problem[] {
@@ -100,7 +91,8 @@ function classesOfAdmitted(input: ImportStudentsInput, results: ImportRowResult[
 export class ImportService {
   /**
    * A part of a bulk import (up to 100 rows), one row after another. Each row is an admission like the form's, checked by the same
-   * schema and the same rules (AdmissionService.plan), with two differences that suit a school bringing in the students it already has:
+   * schema and the same rules (AdmissionService.plan; what the school made mandatory included), with two differences that suit a
+   * school bringing in the students it already has:
    *  - a parent whose mobile number the school already has is LINKED to the child as they are saved (never copied, never changed), and
    *    the row says so in a warning: the second, third... child of a family, or a brother in the same file;
    *  - the school may keep the admission number it already gave the student.
@@ -207,15 +199,6 @@ export class ImportService {
     if (!parsed.success || errors.length > 0) return { row: row.row, ok: false, errors, warnings };
 
     const student: AdmitStudentInput = parsed.data;
-    // What the school's admission form needs but the row lacks (the address, the previous school of a student of Class 1 to 12, the IDs...):
-    // said, never refused. A school brings in the students it already has, and an old register seldom holds every detail; the student's
-    // page shows what is still to fill in. A detail that IS given is still checked (a PIN code of 5 digits is refused above).
-    const forClass = needsForClass(needs, await className(student.classId));
-    const rules = forClass.rules;
-    // A field of the school's own for some classes only (Stream: Class 11 and 12) is lacking only in a row of those classes.
-    const ownLacking = forClass.custom.filter((f) => f.mode === "required" && f.type !== "yesNo" && !hasAnswer(student.custom?.[f.key])).map((f) => f.label);
-    const lacks = [...new Set([...missingForSchool(student, rules).map((issue) => labelOfIssue(issue.path)), ...ownLacking])];
-    if (lacks.length > 0) warnings.push(`Not in the file, but your school needs it: ${lacks.join(", ")}.`);
     // A parent the school already has (another child, or a brother earlier in this file) is linked as saved.
     for (const [index, guardian] of student.guardians.entries()) {
       if (guardian.guardianId || !guardian.mobile) continue;
@@ -225,6 +208,13 @@ export class ImportService {
       const otherName = tidy(guardian.name).toLowerCase() !== existing.name.toLowerCase() ? ` The name in the file (${guardian.name}) is not used.` : "";
       warnings.push(`${existing.name} (${guardian.mobile}) is already in your school: linked as saved.${otherName}`);
     }
+
+    // What the school made mandatory (Manage fields) and the row lacks, as on Add student: the row waits until it is filled in. Asked
+    // after the parents are linked, so a parent the school has is not asked again; the previous school and a field of the school's own
+    // for some classes only are asked by the row's class.
+    const forClass = needsForClass(needs, await className(student.classId));
+    const lacking = [...missingForSchool(student, forClass.rules), ...customIssues(student.custom, forClass.custom, "admit")];
+    if (lacking.length > 0) return { row: row.row, ok: false, errors: fromIssues(lacking), warnings };
 
     try {
       if (input.dryRun) {

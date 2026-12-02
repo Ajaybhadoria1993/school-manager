@@ -7,7 +7,7 @@ import { addColleague } from "../../../test/schools";
 import { RouteRider } from "../models/RouteRider";
 
 /**
- * Which students ride which route (docs/transport.md): the transport in-charge puts a student on a route at one of its stops, a student has
+ * Which students ride which route (docs/transport.md): the transport manager puts a student on a route at one of its stops, a student has
  * one bus, and one school never reaches another's routes or students.
  */
 const api = "/api/v1/transport";

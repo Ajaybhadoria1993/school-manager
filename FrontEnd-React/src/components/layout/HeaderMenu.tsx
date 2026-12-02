@@ -17,6 +17,7 @@ export function HeaderMenu({
   caption,
   tone = "default",
   width = "w-64",
+  title,
   children,
 }: {
   icon: LucideIcon;
@@ -29,6 +30,8 @@ export function HeaderMenu({
   caption: string;
   tone?: "default" | "warning";
   width?: string;
+  /** Shown when the pointer rests on the box (a branch's address). */
+  title?: string;
   children: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -43,6 +46,7 @@ export function HeaderMenu({
         aria-label={ariaLabel}
         aria-haspopup="menu"
         aria-expanded={open}
+        title={title}
         className={cn(
           "inline-flex h-10 max-w-[11rem] shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border bg-surface px-3 text-sm font-semibold transition-colors sm:max-w-[16rem]",
           tone === "warning" ? "border-warning-line bg-warning-soft text-warning" : "text-foreground",
@@ -70,11 +74,14 @@ export function MenuRow({
   selected,
   onClick,
   trailing,
+  title,
   children,
 }: {
   icon: LucideIcon;
   selected: boolean;
   onClick: () => void;
+  /** Shown when the pointer rests on the row. */
+  title?: string;
   /** Something small after the words (a "Current" tag). */
   trailing?: ReactNode;
   children: ReactNode;
@@ -85,6 +92,7 @@ export function MenuRow({
       role="menuitemradio"
       aria-checked={selected}
       onClick={onClick}
+      title={title}
       className={cn(
         "flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left text-sm transition-colors",
         selected ? "bg-primary-soft/60 font-semibold text-foreground" : "font-medium text-foreground hover:bg-surface-muted"

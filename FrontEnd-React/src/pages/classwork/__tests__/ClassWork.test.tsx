@@ -10,6 +10,7 @@ import { sessionStarted, signedOut } from "../../../redux/slices/authSlice";
 import { fakeApi, type Call, type Handler } from "../../../test/fakeApi";
 import type { AttendanceSheet, MyClass, UserRole } from "../../../types";
 import { todayInIndia } from "../../../utils/students";
+import { addDays } from "../../../utils/calendar";
 import DashboardPage from "../../dashboard/Dashboard";
 import ClassWorkPage from "../ClassWorkPage";
 
@@ -44,8 +45,6 @@ function openPage(path: string, role: UserRole = "teacher", extra: Record<string
     "GET /staff/teachers/me": () => new Response(JSON.stringify({ success: false, message: "Not found" }), { status: 404, headers: { "Content-Type": "application/json" } }),
     "GET /subjects": () => ({ items: [] }),
     "GET /classroom/attendance": () => SHEET,
-    "GET /classroom/attendance/register": () => REGISTER,
-    "PUT /classroom/attendance/student": () => ({ studentId: "s1", date: today, status: "absent" }),
     "PUT /classroom/attendance": (body) => {
       const marks = (body as { marks: { studentId: string; status: string }[] }).marks;
       const students = SHEET.students.map((st) => ({ ...st, status: (marks.find((m) => m.studentId === st.id)?.status ?? "present") as AttendanceSheet["students"][number]["status"] }));
@@ -93,44 +92,54 @@ describe("a teacher's home", () => {
   });
 });
 
-// The class teacher's week (2026-11-17): today is sent, nobody has a mark yet, so today says Not taken.
-const REGISTER = {
-  label: "Class 5 - A",
-  from: today,
-  to: today,
-  // A Tuesday whatever day the tests run on (a Sunday would say nothing).
-  days: [{ date: today, weekday: 2, holiday: null, taken: false }],
-  students: SHEET.students.map((st) => ({ id: st.id, name: st.name, admissionNumber: st.admissionNumber, rollNumber: st.rollNumber, section: "A", records: [], tally: { present: 0, absent: 0, late: 0, leave: 0, days: 0, percent: null } })),
-  summary: { students: SHEET.students.length, present: 0, absent: 0, late: 0, leave: 0, percent: null },
-};
+describe("the class teacher's Attendance tab is the day's sheet, with the day picked on top (2026-12-01)", () => {
+  const yesterday = addDays(today, -1);
+  const days = (calls: Call[]) => calls.filter((c) => c.method === "GET" && c.path === "/classroom/attendance").map((c) => new URLSearchParams(c.query).get("date"));
 
-describe("the class teacher's register in the Attendance tab (2026-11-17)", () => {
-  it("is above the day's sheet: the week with Not taken, and the sheet to take the whole day", async () => {
+  it("has no week register above it: one filter, the day with its arrows, and then the sheet", async () => {
     const { calls } = openPage("/class-work/c5?section=c5-A");
-    expect(await screen.findByRole("table", { name: "Attendance of Class 5 - A" })).toBeInTheDocument();
-    expect(await screen.findByRole("list", { name: "Attendance" })).toBeInTheDocument();
-    const read = calls.find((c) => c.path === "/classroom/attendance/register");
-    expect(read?.query).toContain("classId=c5");
-    expect(read?.query).toContain("sectionId=c5-A");
+    const list = await screen.findByRole("list", { name: "Attendance" });
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Filters" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Mark attendance" })).not.toBeInTheDocument();
+    expect(calls.some((c) => c.path === "/classroom/attendance/register")).toBe(false);
+    const filter = screen.getByRole("search", { name: "Choose the day" });
+    expect(within(filter).getByRole("button", { name: "Previous day" })).toBeEnabled();
+    // No day after today can be taken.
+    expect(within(filter).getByRole("button", { name: "Next day" })).toBeDisabled();
+    // The filter comes before the sheet.
+    expect(filter.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // It stands on the page itself, in no card.
+    expect(filter.className).not.toMatch(/bg-surface|shadow|border/);
   });
 
-  it("a click on a cell marks one child on one day, with one request for that child", async () => {
+  it("the left arrow opens the day before, and Today comes back", async () => {
     const { calls, user } = openPage("/class-work/c5?section=c5-A");
-    const table = await screen.findByRole("table", { name: "Attendance of Class 5 - A" });
-    const row = within(table).getByRole("row", { name: /Asha Verma/ });
-    const notTaken = within(row).getAllByRole("button", { name: /not taken/ });
-    await user.click(notTaken[0]);
-    await user.click(within(await screen.findByRole("dialog", { name: /Asha Verma/ })).getByRole("button", { name: /Absent/ }));
-    await waitFor(() => expect(calls.filter((c) => c.method === "PUT" && c.path === "/classroom/attendance/student")).toHaveLength(1));
-    expect(calls.find((c) => c.path === "/classroom/attendance/student")?.body).toEqual({ studentId: "s1", date: today, status: "absent" });
-    // The class's day sheet is the whole day's and was not saved by it.
-    expect(calls.filter((c) => c.method === "PUT" && c.path === "/classroom/attendance")).toHaveLength(0);
+    await screen.findByRole("list", { name: "Attendance" });
+    expect(screen.queryByRole("button", { name: "Today" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Previous day" }));
+    await waitFor(() => expect(days(calls)).toContain(yesterday));
+    await user.click(screen.getByRole("button", { name: "Today" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Today" })).not.toBeInTheDocument());
   });
 
-  it("a teacher who is not the class teacher has neither the register nor the sheet", async () => {
+  it("a day not saved yet says so beside Save; a saved one says who saved it", async () => {
+    openPage("/class-work/c5?section=c5-A");
+    const summary = () => within(screen.getByRole("region", { name: "Summary of the day" }));
+    await screen.findByRole("list", { name: "Attendance" });
+    expect(summary().getByText("Not saved yet")).toBeInTheDocument();
+    cleanup();
+    for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
+    openPage("/class-work/c5?section=c5-A", "teacher", { "GET /classroom/attendance": () => ({ ...SHEET, saved: true, markedBy: { name: "Meena Singh", role: "teacher" } }) });
+    await screen.findByRole("list", { name: "Attendance" });
+    expect(summary().getByText("Saved by Meena Singh")).toBeInTheDocument();
+    expect(summary().queryByText("Not saved yet")).not.toBeInTheDocument();
+  });
+
+  it("a teacher who is not the class teacher has no attendance here", async () => {
     openPage("/class-work/c5?section=c5-A", "teacher", { "GET /classroom/my-classes": () => ({ items: [{ ...FIVE_A, isClassTeacher: false }] }) });
     await screen.findByRole("heading", { name: "Class 5 - A", level: 1 });
-    expect(screen.queryByRole("table", { name: /Attendance of/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("search", { name: "Choose the day" })).not.toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Attendance" })).not.toBeInTheDocument();
   });
 });
@@ -325,7 +334,46 @@ describe("the marking sheet in the look of the reference pictures (2026-11-22)",
 
   it("the tabs of a class's work are the page tabs: the open one has the orange bar", async () => {
     await open();
-    expect(screen.getByRole("tab", { name: "Attendance" }).className).toContain("after:bg-orange");
-    expect(screen.getByRole("tab", { name: "Diary" }).className).not.toContain("after:bg-orange");
+    expect(screen.getByRole("tab", { name: "Attendance" }).className).toContain("after:scale-x-100");
+    expect(screen.getByRole("tab", { name: "Diary" }).className).not.toContain("after:scale-x-100");
+  });
+});
+
+// A class whose class teacher is away: the school gave today's attendance to another teacher (2026-11-24, Leave & arrangements).
+describe("the teacher given today's attendance of a class (2026-11-24)", () => {
+  const COVER: MyClass = { classId: "c5", sectionId: "c5-A", label: "Class 5 - A", isClassTeacher: false, coversToday: true, subjects: [] };
+  const asCover = (items: MyClass[] = [COVER]): Record<string, Handler> => ({ "GET /classroom/my-classes": () => ({ items }) });
+
+  it("their home lists the class with Takes attendance today, and it is not marked as theirs", async () => {
+    openPage("/dashboard", "teacher", asCover());
+    const item = within(await screen.findByRole("list", { name: "My classes" })).getByRole("link", { name: /Class 5 - A/ });
+    expect(item).toHaveTextContent("Takes attendance today");
+    expect(item).not.toHaveTextContent("Class teacher");
+  });
+
+  it("the class page has the Attendance tab only: today's sheet to take and save, no other day to pick", async () => {
+    const { calls, user } = openPage("/class-work/c5?section=c5-A", "teacher", asCover());
+    expect(await screen.findByRole("heading", { name: "Class 5 - A", level: 1 })).toBeInTheDocument();
+    const list = await screen.findByRole("list", { name: "Attendance" });
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Attendance"]);
+    // Today's sheet is the day given: no filter to go to another day.
+    expect(screen.queryByRole("search", { name: "Choose the day" })).not.toBeInTheDocument();
+    expect(calls.find((c) => c.path === "/classroom/attendance")?.query).toBe(`?classId=c5&sectionId=c5-A&date=${today}`);
+    await user.click(within(within(list).getByRole("listitem", { name: "Asha Verma" })).getByRole("radio", { name: "Absent" }));
+    await user.click(screen.getByRole("button", { name: "Save attendance" }));
+    await waitFor(() => expect(puts(calls)).toHaveLength(1));
+    expect(puts(calls)[0].body).toMatchObject({ classId: "c5", sectionId: "c5-A", date: today });
+  });
+
+  it("a teacher who also teaches a subject in the class keeps its Diary and Tests tabs", async () => {
+    openPage("/class-work/c5?section=c5-A", "teacher", asCover([{ ...COVER, subjects: [{ id: "maths", name: "Mathematics" }] }]));
+    await screen.findByRole("heading", { name: "Class 5 - A", level: 1 });
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(expect.arrayContaining(["Attendance", "Diary", "Tests"]));
+  });
+
+  it("a class they were not given has no attendance tab (coversToday false)", async () => {
+    openPage("/class-work/c5?section=c5-A", "teacher", asCover([{ ...COVER, coversToday: false, subjects: [{ id: "maths", name: "Mathematics" }] }]));
+    await screen.findByRole("heading", { name: "Class 5 - A", level: 1 });
+    expect(screen.queryByRole("tab", { name: "Attendance" })).not.toBeInTheDocument();
   });
 });

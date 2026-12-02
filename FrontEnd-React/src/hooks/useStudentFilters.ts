@@ -5,9 +5,9 @@ import type { StudentListQuery } from "../types";
 
 export type StudentView = "table" | "grid";
 
-/** The tabs of the Students page: the students on the rolls, those admitted this year, those who owe fees, and those who are inactive. */
-export type StudentTab = "active" | "new" | "fees" | "inactive";
-const TABS: readonly StudentTab[] = ["active", "new", "fees", "inactive"];
+/** The tabs of the Students page: the students on the rolls, those admitted this year, and those who are inactive. */
+export type StudentTab = "active" | "new" | "inactive";
+const TABS: readonly StudentTab[] = ["active", "new", "inactive"];
 
 /** What the person has asked of the student list, as it is in the address (a reload, a link and the back button keep it). */
 export interface StudentFilters {

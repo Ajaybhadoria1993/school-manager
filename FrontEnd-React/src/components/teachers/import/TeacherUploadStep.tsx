@@ -1,5 +1,4 @@
 import { useRef, useState } from "react";
-import { Link } from "react-router";
 import { Download, FileSpreadsheet, KeyRound, ListPlus, Loader2, TriangleAlert, Upload } from "lucide-react";
 import { TEACHER_IMPORT } from "../../../constants/teachers";
 import { TONES } from "../../../constants/tones";
@@ -23,15 +22,12 @@ export function TeacherUploadStep({
   error,
   onTemplate,
   downloading,
-  manageFieldsTo,
 }: {
   onFile: (file: File) => void;
   reading: boolean;
   error: string | null;
   onTemplate: () => void;
   downloading: boolean;
-  /** Where the school's own fields are managed. */
-  manageFieldsTo: string;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -126,9 +122,6 @@ export function TeacherUploadStep({
             Your own fields
           </h2>
           <p className="mt-1 text-sm text-foreground-muted">A column of your file that is not on the list can become a field of your own: it comes in with the teachers, shows on their page and goes out in the Excel.</p>
-          <Link to={manageFieldsTo} className="mt-3 inline-flex h-9 items-center justify-center rounded-lg border border-border bg-surface px-3.5 text-sm font-semibold text-foreground shadow-sm transition-all duration-150 hover:bg-background focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20">
-            Manage fields
-          </Link>
         </Card>
         <Card className="p-5">
           <h2 className="flex items-center gap-2 text-sm font-bold text-foreground">

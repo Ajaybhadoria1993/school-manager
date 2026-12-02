@@ -23,7 +23,7 @@ const FULL: Teacher = {
   employmentType: "full_time",
   maxPeriodsPerDay: 6,
   offDays: [6],
-  login: { username: "meena.singh", isActive: true },
+  login: { username: "meena.singh", email: null, isActive: true, pending: false },
 };
 
 function openPage(teacher: Teacher, extra: Record<string, Handler> = {}) {
@@ -127,7 +127,7 @@ describe("Change teacher", () => {
   });
 
   it("does not ask for a gender, even of a teacher who has a login (an older teacher was given a login without one)", async () => {
-    const older = { ...MEENA, gender: null, login: { username: "meena.singh", isActive: true } };
+    const older = { ...MEENA, gender: null, login: { username: "meena.singh", email: null, isActive: true, pending: false } };
     const { calls, user } = openPage(older, { "PATCH /staff/teachers/meena": () => older });
     await user.type(await screen.findByLabelText(/^Name/), " Rathore");
     expect(screen.getByText("Gender").closest("label")).not.toHaveTextContent("*");
@@ -150,6 +150,23 @@ describe("Change teacher", () => {
     await user.type(await screen.findByLabelText(/^Name/), " Rathore");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
+  });
+
+  it("the email of a login whose password is set cannot be changed (2026-11-30): the box is off, says why, and is sent as it is", async () => {
+    const active = { ...FULL, email: "meena@school.example", login: { username: null, email: "meena@school.example", isActive: true, pending: false } };
+    const { calls, user } = openPage(active, { "PATCH /staff/teachers/meena": () => active });
+    expect(await screen.findByLabelText(/^Email/)).toBeDisabled();
+    expect(screen.getByText("Their password is set: the login email cannot be changed")).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/^Name/), " Rathore");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0].body).toMatchObject({ email: "meena@school.example" });
+  });
+
+  it("the email of a Pending login can still be corrected", async () => {
+    openPage({ ...FULL, email: "meena@schol.example", login: { username: null, email: "meena@schol.example", isActive: true, pending: true } });
+    expect(await screen.findByLabelText(/^Email/)).toBeEnabled();
+    expect(screen.queryByText("Their password is set: the login email cannot be changed")).not.toBeInTheDocument();
   });
 
   it("shows the server's reason under the box it is about, and stays on the form", async () => {

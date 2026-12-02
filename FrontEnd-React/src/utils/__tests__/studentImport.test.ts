@@ -25,6 +25,9 @@ import {
   matchProblemOf,
   matchClass,
   mergeSeatsRaised,
+  overSeats,
+  rowsToMove,
+  inSection,
   placeInSections,
   normaliseBloodGroup,
   normaliseCategory,
@@ -487,6 +490,18 @@ describe("one row of the file as an admission", () => {
     expect(problemFor(p, "fullName")).toEqual([expect.objectContaining({ label: "Student name" })]);
   });
 
+  it("takes an initial, a comma and a Master before a whole name", () => {
+    const named = (name: string) => {
+      const p = prepare({ ...AARAV, "Student Name": name });
+      expect(problemFor(p, "fullName"), name).toEqual([]);
+      return [p.input.student.firstName, p.input.student.lastName];
+    };
+    expect(named("R Sharma")).toEqual(["R", "Sharma"]);
+    expect(named("Priya K")).toEqual(["Priya", "K"]);
+    expect(named("Sharma, Riya")).toEqual(["Riya", "Sharma"]);
+    expect(named("Master Rohan Das")).toEqual(["Rohan", "Das"]);
+  });
+
   it("a day that is not real, a wrong mobile, a word that is no gender: each in its own cell", () => {
     const p = prepare({ ...AARAV, DOB: "31-02-2015", "Mobile No": "12345", Gender: "robot" });
     expect(problemFor(p, "dateOfBirth")).toHaveLength(1);
@@ -662,7 +677,7 @@ describe("Class 11 and 12 are put in a stream, never in the class as a whole", (
   it("a school with no stream of that class says where to add them, and there is no box to fix it in", () => {
     const none: AcademicStructure = { ...STRUCTURE, classes: CLASSES.filter((c) => !c.name.startsWith("Class 12")) };
     expect(senior("12", "Science", "", none).problems).toEqual([
-      { label: "Stream", message: "Class 12 is taught in streams, and your school has none yet: add them in Classes & Sections", fields: [] },
+      { label: "Stream", message: "Class 12 is taught in streams, and your school has none yet: add them on the Classes page", fields: [] },
     ]);
   });
 
@@ -1075,5 +1090,92 @@ describe("who a file is for, in words", () => {
     expect(targetLabel({ classId: "gone", sectionId: null }, CLASSES)).toBeNull();
     expect(usableTarget({ classId: "c5", sectionId: "c5-Z" }, CLASSES)).toEqual({ classId: "c5", sectionId: null });
     expect(usableTarget({ classId: "c5", sectionId: "c5-A" }, CLASSES)).toEqual({ classId: "c5", sectionId: "c5-A" });
+  });
+});
+
+describe("the many ways a real register writes things (2026-11-30)", () => {
+  it("knows the usual column titles, English, Hindi and bilingual", () => {
+    const mapped = (headers: string[]) => {
+      const mapping = autoMap(headers);
+      return headers.map((_, i) => Object.entries(mapping).find(([, column]) => column === i)?.[0] ?? null);
+    };
+    expect(mapped(["Pupil Name", "Class/Sec", "Boy/Girl", "Mob. No.", "Aadhar Card No"])).toEqual(["fullName", "className", "gender", "fatherMobile", "aadhaarNumber"]);
+    expect(mapped(["Candidate Name", "Parent Name", "Parent Mobile No.", "Gender (M/F)", "Present Address"])).toEqual(["fullName", "fatherName", "fatherMobile", "gender", "address"]);
+    expect(mapped(["First", "Last", "D O B", "M/F", "Contact Number"])).toEqual(["firstName", "lastName", "dateOfBirth", "gender", "fatherMobile"]);
+    expect(mapped(["Name (in capital letters)", "Phone Number"])).toEqual(["fullName", "fatherMobile"]);
+    expect(mapped(["छात्र का नाम", "पिता का नाम", "माता का नाम", "जन्म तिथि", "कक्षा", "सेक्शन", "लिंग", "मोबाइल नंबर", "पता"])).toEqual([
+      "fullName", "fatherName", "motherName", "dateOfBirth", "className", "sectionName", "gender", "fatherMobile", "address",
+    ]);
+    expect(mapped(["Student Name / छात्र का नाम", "Class (कक्षा)"])).toEqual(["fullName", "className"]);
+  });
+
+  it("reads a day however it is written", () => {
+    for (const day of ["14-May-16", "14th May 2016", "May 14, 2016", "14052016", "20160514", "14/05/2016 00:00", "2016-05-14T00:00:00.000Z", "14 - 05 - 2016", "14-May-2016"]) {
+      expect(normaliseDay(day), day).toBe("2016-05-14");
+    }
+    expect(normaliseDay("4052016")).toBe("2016-05-04");
+    // Not a day: passed on as typed, for the row to say so.
+    expect(normaliseDay("31-02-2016")).toBe("31-02-2016");
+    expect(normaliseDay("14th Maybe")).toBe("14th Maybe");
+  });
+
+  it("reads gender words in Hindi and with a full stop", () => {
+    for (const word of ["F.", "Ladki", "Balika", "महिला", "लड़की"]) expect(normaliseGender(word), word).toBe("Female");
+    for (const word of ["M.", "Ladka", "Balak", "पुरुष", "लड़का"]) expect(normaliseGender(word), word).toBe("Male");
+  });
+
+  it("finds the class and section however they are written", () => {
+    const found = (value: string) => {
+      const match = matchClass(value, CLASSES);
+      const klass = CLASSES.find((c) => c.id === match?.classId);
+      return klass ? [klass.name, klass.sections.find((s) => s.id === match!.sectionId)?.name ?? null] : null;
+    };
+    for (const value of ["5A", "VA", "05 A", "Fifth A", "five-a", "5 A"]) expect(found(value), value).toEqual(["Class 5", "A"]);
+    expect(found("05")).toEqual(["Class 5", null]);
+    expect(found("K.G.1")).toEqual(["LKG", null]);
+    expect(found("KG-I")).toEqual(["LKG", null]);
+    expect(found("VI")).toEqual(["Class 6", null]);
+    expect(found("5Z")).toEqual(["Class 5", null]);
+  });
+
+  it("takes the first of two mobile numbers and keeps the second as the other number", () => {
+    expect(normaliseMobile("9876543210 / 9812345678")).toBe("9876543210");
+    expect(normaliseMobile("0091 9876543210")).toBe("9876543210");
+    expect(normaliseMobile("12345")).toBe("12345");
+    const p = prepare({ ...AARAV, "Mobile No": "9876543210, 9812345678" });
+    expect(p.problems).toEqual([]);
+    expect(p.input.student.guardians[0]).toMatchObject({ mobile: "9876543210", alternateMobile: "9812345678" });
+    expect(p.warnings.join(" ")).toContain("9812345678");
+  });
+});
+
+describe("seats the file would fill past (2026-11-30)", () => {
+  const rows = (count: number, classValue: string) =>
+    Array.from({ length: count }, (_, i) => prepare({ ...AARAV, "Student Name": `Child ${i}`, Class: classValue, Section: "" }, i + 2));
+  const load = (sectionId: string, capacity: number | null, enrolled: number) => ({ sectionId, capacity, enrolled, seatsLeft: capacity === null ? null : capacity - enrolled });
+
+  it("says how many seats a full section will have, and offers the room another section of the class has", () => {
+    const going = rows(12, "5-A");
+    const [place, ...rest] = overSeats(going, CLASSES, [load("c5-A", 40, 35), load("c5-B", 40, 36)], []);
+    expect(rest).toEqual([]);
+    expect(place).toMatchObject({ label: "Class 5 - A", seats: 40, coming: 12, seatsLeft: 5, raisedTo: 47 });
+    expect(place.elsewhere).toEqual([{ sectionId: "c5-B", name: "B", free: 4 }]);
+    // The last rows go, as many as the other section has room for.
+    const moved = rowsToMove(place, 4);
+    expect(moved).toEqual(going.slice(-4).map((r) => r.row));
+    const after = going.map((r) => inSection(r, moved.includes(r.row) ? "c5-B" : undefined, CLASSES));
+    expect(after.filter((r) => r.sectionId === "c5-B")).toHaveLength(4);
+    expect(after.at(-1)).toMatchObject({ classLabel: "Class 5 - B", input: { student: { sectionId: "c5-B" } } });
+    // What is left over is still said, and B has no room left to offer.
+    expect(overSeats(after, CLASSES, [load("c5-A", 40, 35), load("c5-B", 40, 36)], [])[0]).toMatchObject({ coming: 8, raisedTo: 43, elsewhere: [] });
+  });
+
+  it("moves only what does not fit into a section with room to spare, and says a class without sections too", () => {
+    const [place] = overSeats(rows(7, "5-A"), CLASSES, [load("c5-A", 40, 35), load("c5-B", null, 10)], []);
+    expect(place.elsewhere).toEqual([{ sectionId: "c5-B", name: "B", free: null }]);
+    expect(rowsToMove(place, null)).toHaveLength(2);
+    const one = CLASSES.map((c) => (c.id === "c1" ? { ...c, capacity: 40 } : c));
+    expect(overSeats(rows(50, "1"), one, [], [{ classId: "c1", enrolled: 0 }])).toEqual([expect.objectContaining({ label: "Class 1", seats: 40, coming: 50, raisedTo: 50, elsewhere: [] })]);
+    expect(overSeats(rows(40, "1"), one, [], [])).toEqual([]);
   });
 });

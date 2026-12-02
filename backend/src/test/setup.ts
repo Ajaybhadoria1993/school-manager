@@ -20,11 +20,20 @@ import { Allotment } from "../main/subjects/models/Allotment";
 import { Subject } from "../main/subjects/models/Subject";
 import { HiddenHoliday } from "../main/classroom/models/HiddenHoliday";
 import { TeacherAttendance } from "../main/attendance/models/TeacherAttendance";
+import { ClassworkReminder } from "../main/classroom/models/ClassworkReminder";
+import { PersonPhoto } from "../main/profile/models/PersonPhoto";
+import { TeacherResume } from "../main/profile/models/TeacherResume";
 import { Exam } from "../main/exams/models/Exam";
 import { ExamMark } from "../main/exams/models/ExamMark";
 import { ExamPaper } from "../main/exams/models/ExamPaper";
 import { Notification } from "../main/notifications/models/Notification";
 import { NotificationService } from "../main/notifications/services/notification.service";
+import { FeeStructure } from "../main/fees/models/FeeStructure";
+import { FeeReminder } from "../main/fees/models/FeeReminder";
+import { FeeLayout } from "../main/fees/models/FeeLayout";
+import { FeeAccount } from "../main/fees/models/FeeAccount";
+import { FeeCounter } from "../main/fees/models/FeeCounter";
+import { ParentOtp } from "../main/parents/models/ParentOtp";
 
 beforeAll(async () => {
   // Safety net: this setup wipes and drops the database, so it must only ever be a local test database.
@@ -56,7 +65,16 @@ beforeAll(async () => {
     ExamPaper.syncIndexes(),
     ExamMark.syncIndexes(),
     TeacherAttendance.syncIndexes(),
+    ClassworkReminder.syncIndexes(),
+    PersonPhoto.syncIndexes(),
+    TeacherResume.syncIndexes(),
     Notification.syncIndexes(),
+    FeeStructure.syncIndexes(),
+    FeeReminder.syncIndexes(),
+    FeeLayout.syncIndexes(),
+    FeeAccount.syncIndexes(),
+    FeeCounter.syncIndexes(),
+    ParentOtp.syncIndexes(),
   ]);
 });
 

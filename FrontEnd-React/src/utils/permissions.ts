@@ -9,8 +9,8 @@ export const FULL_ACCESS_ROLES: readonly UserRole[] = ["school_admin", "principa
  */
 const USUAL: Partial<Record<UserRole, readonly string[]>> = {
   teacher: ["calendar.view", "attendance.view", "attendance.mark", "leaves.view", "leaves.decide", "classwork.view", "classwork.manage", "exams.view", "exams.marks", "timetable.view"],
-  parent: ["calendar.view", "child.attendance", "child.timetable", "child.exams", "child.diary", "child.leave", "child.transport", "child.fees", "child.documents"],
-  accountant: ["dashboard.view", "students.view", "students.export", "calendar.view"],
+  parent: ["calendar.view", "child.attendance", "child.timetable", "child.exams", "child.diary", "child.leave", "child.transport", "child.documents", "child.fees"],
+  accountant: ["dashboard.view", "students.view", "students.export", "calendar.view", "fees.view", "fees.collect", "fees.manage"],
   receptionist: ["calendar.view"],
   management: ["calendar.view"],
   staff: ["calendar.view"],
@@ -27,6 +27,32 @@ export function can(user: AuthUser | null | undefined, ...keys: string[]): boole
   return keys.some((key) => list.includes(key));
 }
 
+/** A login that works on its own classes or children, not on the school. */
+const OWN_ONLY_ROLES: readonly UserRole[] = ["teacher", "parent", "student"];
+
+/**
+ * Whether this person may do it on the WHOLE school's pages (the menu's Students, Fees, every class's attendance): a teacher or a parent only
+ * by what their staff role gives (a Coordinator who takes a class: 2026-11-26), never by their teacher's or parent's list; anyone else as `can`.
+ */
+export function canOnSchool(user: AuthUser | null | undefined, ...keys: string[]): boolean {
+  if (!user) return false;
+  if (!OWN_ONLY_ROLES.includes(user.role)) return can(user, ...keys);
+  const list = user.schoolPermissions ?? [];
+  return keys.some((key) => list.includes(key));
+}
+
+/**
+ * A pickup handover is recorded only by the staff role the school assigned it to. School admins and
+ * principals may audit its register, but the UI must never give them the student list or release action.
+ * The server enforces the same rule in `requirePickupPermission`.
+ */
+export function canStudentPickup(user: AuthUser | null | undefined, ...keys: string[]): boolean {
+  if (!user) return false;
+  if (FULL_ACCESS_ROLES.includes(user.role)) return keys.includes("pickup.register");
+  const list = user.schoolPermissions ?? [];
+  return keys.some((key) => list.includes(key));
+}
+
 /** A permission that needs another to make sense (a person who adds students must see them): the server adds it too. */
 export const IMPLIES: Readonly<Record<string, string>> = {
   "students.add": "students.view",
@@ -39,6 +65,7 @@ export const IMPLIES: Readonly<Record<string, string>> = {
   "exams.marks": "exams.view",
   "calendar.manage": "calendar.view",
   "students.settings": "students.view",
+  "pickup.release": "pickup.view",
   "promotion.manage": "students.view",
   "teachers.add": "teachers.view",
   "teachers.edit": "teachers.view",
@@ -49,7 +76,11 @@ export const IMPLIES: Readonly<Record<string, string>> = {
   "classes.manage": "classes.view",
   "years.manage": "classes.view",
   "transport.manage": "transport.view",
+  "fees.collect": "fees.view",
   "fees.manage": "fees.view",
+  "documents.manage": "documents.view",
+  "letters.manage": "letters.view",
+  "staffleaves.decide": "staffleaves.view",
 };
 
 /** The list after one box is ticked or cleared: ticking brings what it needs, clearing takes away what needed it. */

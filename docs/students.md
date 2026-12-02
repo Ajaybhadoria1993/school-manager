@@ -1,6 +1,6 @@
 # Students
 
-How students are admitted and kept, how parents (guardians) are linked to them, and how the module is meant to grow (parent login,
+How students are admitted and kept, how parents (guardians) are linked to them, and how the module is meant to grow (the parent app,
 promotion, transfer). Written for developers working on this codebase. The screens are described in
 [`FrontEnd-React/README.md`](../FrontEnd-React/README.md#manage-school-students).
 
@@ -12,7 +12,8 @@ promotion, transfer). Written for developers working on this codebase. The scree
    full sections.
 2. **Add student** (`/school/students/new`): filled in **steps**, like the school's onboarding (a row of numbered circles with a tick on
    each step done; on a phone "Step 2 of 4" and a bar): **1 Academic** (the class and section of the current year, each section chip
-   saying how many seats are left, the roll number, the admission date when the school asks it, and the previous school), **2 Personal
+   saying how many seats are left, the roll number, **New student / Old student** (New chosen to start with: the fees differ, docs/fees.md), the admission
+   date when the school asks it, and the previous school), **2 Personal
    info** (the child, the address, the IDs: Aadhaar, Samagra, APAAR, PEN, SR number), **3 Parents** (starting with the mobile number) and,
    only when the school asks for any of it, **4 More details** (nationality, emergency number, disability, medical notes, RTE / BPL, fee
    concession, transport, and the school's own fields). The form is on the left of every step; a live preview, how much is filled in
@@ -61,7 +62,7 @@ AdmissionCounter (one per school and academic year: the running number behind ad
 
 | Field | Meaning |
 | :-- | :-- |
-| `firstName`, `lastName`, `nameKey` | 2 to 50 characters each, trimmed, inner spaces collapsed, no `<` `>`; `nameKey` = "asha verma" (search, duplicate check) |
+| `firstName`, `lastName`, `nameKey` | both needed, up to 50 characters each, trimmed, inner spaces collapsed, no `<` `>`; `nameKey` = "asha verma" (search, duplicate check) |
 | `gender` | Male, Female, Other |
 | `dateOfBirth`, `admissionDate` | calendar days stored as midnight UTC (like the academic year's days); neither in the future (today in India); age 2 to 25 **on the admission date** (not today): the message says how old the student was on which day, so the person knows which date to fix: "The student was 1 year old on the admission date (03-04-2022); a student must be 2 to 25 years old then. Fix the date of birth or the admission date" ("less than a year old" under 1; an empty admission date is today) |
 | `admissionNumber` | made by the server, unique in the school, immutable: `ADM-<first year of the active academic year>-<4 digits>`, e.g. `ADM-2026-0001` |
@@ -166,7 +167,7 @@ number as a student the school has is answered `409 DUPLICATE_STUDENT`, with tha
 admission number, birthday, class and section). The screen shows them with a link and asks; `confirmNotDuplicate: true` admits anyway
 (twins, two children of one family with one name). Merging two records that were both admitted is not built.
 
-## Guardians, siblings, and the parent login
+## Guardians, siblings, and how a parent will sign in
 
 - **Lookup by mobile.** The admission form shows every box of a guardian from the start (Full name, Relation, Mobile number, Another
   number, Occupation, Email, in that order) and asks the server once, when exactly 10 valid digits are typed in the mobile box: `POST /students/guardians/lookup { mobile }`. A POST, so a mobile number never appears in an address (or in a
@@ -178,41 +179,49 @@ admission number, birthday, class and section). The screen shows them with a lin
   the server answers `GUARDIAN_EXISTS` with the guardian, and the screen shows them with *Use as is* / *Update details*.
 - **A guardian's own details** are changed with `PATCH /students/guardians/:id` (for every child of theirs). A new mobile number must be
   free in the school (`GUARDIAN_MOBILE_TAKEN`) and resets `mobileVerifiedAt` to null.
-- **Parent login (built 2026-11-04, the user: "like the teacher's username and password").** The school gives a **guardian** a username
-  and a password, as it does a teacher; the parent signs in at `/login` (the same box: email or username) on the website now and in the
-  mobile app later. It is the guardian's (`Guardian.userId` -> a User with the role `parent`, no email, named and numbered like the
-  guardian: a change of the guardian's name or mobile follows to it), so **one login shows all of that parent's children**, and a brother's
-  or sister's admission that links the same guardian joins it by itself (the lookup answer carries `login`, and Add student says "Ravi
-  Verma already signs in as ravi.verma_12"). The username is checked free on the whole platform (the teachers' check,
-  `GET /staff/usernames/check`, and `USERNAME_TAKEN` with free ones); only a hash of the password is kept, so it is shown once, to hand
-  over (Copy login details), and a lost one is replaced (the old one and its sessions stop at once).
-  * Where the school does it: **Add student** has *Parent login* under the parents (off until ticked: a username from the primary
-    parent's name and a password already made); the login is made right after the admission and the student's page shows it once (if the
-    login is refused after the student is in, the page says why and it is made from the parent's card). On **a student's page** each
-    parent's card has a *Login* line: the username with *Username* (change it) and *New password*, or *Make a login*.
-  * API (school admin, principal): `POST /students/guardians/:id/login { username, password }` (409 `GUARDIAN_HAS_LOGIN`),
-    `PATCH /students/guardians/:id/login { username }`, `POST /students/guardians/:id/reset-password { password }` (409
-    `GUARDIAN_HAS_NO_LOGIN`); answers `{ guardianId, login: { username, isActive } }`. Each guardian on a student's page and in the lookup
-    carries `login` (null when none). `ParentLoginService` (students module) on top of the teachers' `TeacherLogin`.
-  * **What a parent sees** (`/api/v1/parent`, parents only, `main/parents/`): `GET /children` (their active children with the class and
-    roll: `{ parent: { name, school }, items }`), `GET /children/:id` (the child's record: who they are, the class, roll and **class
-    teacher**, the parents, the address, the previous school and the records; not the school's bookkeeping: moves, own fields, logins) and
-    `GET /children/:id/timetable` (the class's week **once published**, else null: days and times, subjects, teachers' names and rooms;
-    not the other classes' or the teachers' loads). Another family's child, or another school's, is 404. Screens: the parent's home (the
-    Dashboard: *Your children*) and `/my-children/:id` (Class, About, Parents, Address, More details, Timetable). Their menu is Dashboard
-    only; the school's pages stay closed to them (the API refuses them too).
-  * **The login follows the children** (2026-11-04, the user): it is open while at least one child of the parent is an active student;
-    making the last one inactive (Make inactive, Transfer, a promotion that lets them go: all go through
-    `StudentStatusService.deactivate`) closes it at once, sessions too ("Your account has been disabled"); a child made active again
-    opens it (`ParentLoginService.followChildren`). A login made for a parent whose children have all left is made closed. A teacher's
-    login does the same with the teacher (Has left closes it, Bring back opens it; staff module).
-  * **Only the school sets the password** (the user): there is no "change my password" for a teacher or a parent, and the forgot-password
-    email makes no link for them (`SCHOOL_SET_PASSWORD` in `password.service.ts`; a reset link made earlier is refused too). The school
-    gives a new one from the teacher's or the student's page. No OTP (the user: not wanted now).
-  * **A username offered is never somebody's** (any school): the one the screen makes from the name (`name.surname_NN`) is checked, and
-    when it is taken the first free one the server offers takes its place at once (`useFreeUsername`, in Add teacher, Add student's Parent
-    login and every Make a login window); one the person types is left as typed and said to be taken, with free ones to click.
-  * Not built: attendance, fees and marks for parents (no such modules yet).
+- **No parent login on the website (2026-12-01, the owner: "parent ko web par login nahi karna").** Parents use a **mobile app of their
+  own** (React Native, a separate project, not built yet) and sign in with the **mobile number the school registered** (father, mother or
+  guardian) and a **code on WhatsApp**: the server side is built, **`docs/parent-app-login.md`**.
+  The username and password the school used to make for a parent (2026-11-04 to 2026-11-30) are gone: the routes
+  (`/students/guardians/:id/login`, `.../reset-password`, `/students/guardians/logins[/sheet]`, `/staff/usernames/check`), the screens (Add
+  student, the student's page, the Students list, Bulk upload), the parent's web pages (the parent home and `/my-children/:id`) and the
+  "Parent login" line of the profile card. `POST /auth/login` and `/auth/refresh` refuse the role `parent`, so a username made before opens
+  nothing.
+  * **Kept for the app: the parent API** (`/api/v1/parent`, parents only, `main/parents/`): `GET /children` (their active children with the
+    class and roll: `{ parent: { name, school }, items }`), `GET /children/:id` (the child's record: who they are, the class, roll and
+    **class teacher**, the parents, the address, the previous school and the records; not the school's bookkeeping: moves, own fields),
+    `/children/:id/timetable` (once published), attendance, leave, diary, tests, exams, bus, fees, ID card, admit card and report card.
+    Another family's child, another school's, or a child who has left is 404. What a parent may open is the school's **Permissions** (kind
+    Parent, the `child.*` keys).
+  * **The parent's account** is `Guardian.userId` (a User with the role `parent`): the parent API and the notifications go by it. It is made
+    at the first sign-in in the app; one made before (with a username) is used again. One guardian is one parent for all their children, so
+    brothers and sisters show together. A test that needs a signed-in parent uses `parentOf` (`backend/src/test/parents.ts`).
+
+## Documents and the profile card (2026-11-30)
+
+* A student's page has a **Profile** card at the right (on top on a narrow screen): a ring with the percent complete, the **documents** of
+  the school's list (green tick when received, **Upload** when not; download, upload again, remove) and the **details** of the record
+  (**Add** opens Edit). Documents are never needed to admit: they are uploaded any time.
+* The usual list (`STUDENT_DOCUMENTS`): birth certificate, student's and parent's Aadhaar, address proof, TC and marksheet (Class 1 and
+  above), caste certificate (SC / ST / OBC), medical record; plus the photo of the ID card. **Documents list** (`students.settings`)
+  switches them on or off and adds the school's own. A file already received stays listed whatever the list says.
+* One file a document, PDF / JPG / PNG / WebP up to 2 MB (a bigger picture is made smaller in the browser), kept in `StudentFile`
+  (year-free, tenant scoped). API: `GET /students/:id/profile`, `PUT|GET|DELETE /students/:id/files/:key`,
+  `GET|PUT /students/document-list`. `StudentFileService`, `components/students/profile/`.
+* Not built: a parent uploading from the parent app.
+
+## Names, files and seats (2026-11-30)
+
+* **Names:** the first and the last name are both needed (the owner took back the one-name rule the same day); an initial of one letter is
+  fine, on Add student, Edit and bulk upload alike. Up to 50 characters, no `<` `>`. (A few students admitted in between have no last
+  name: Edit asks for it.)
+* **Files** (`sheetReader.ts`, `utils/studentImport.ts`): CSV in UTF-8, UTF-16 or Windows letters; the title row is found under a title
+  block; repeated titles, serial-only and total lines are left out; **every sheet** with students is read (a sheet named as a class gives
+  that class), a sheet that holds a table but could not be read is named on the screen. Titles are known in English, Hindi and both; dates,
+  gender words, class spellings ("5A", "Five", "11-Sci") and two mobile numbers in one box are read. Old `.xls` is not read yet.
+* **Seats:** the upload says which places will get more seats (from, to), offers to **move** the extra students to another section of the
+  class that has room, and repeats the raise in the question before the upload. Add student's *is full* window offers **Use Section B**
+  beside Add seats and Add a section.
 
 ## The school's own fields
 
@@ -260,13 +269,12 @@ or hidden, never required.
   messages and the school's come in one answer (`withSchoolNeeds`: a refinement would not run once a box is refused), one per box.
 - **Editing** refuses only emptying a required detail that was saved; a detail never filled (a student admitted before the rule, or
   from an old register) is not forced on every later save.
-- **The bulk upload is flexible: it accepts what an old register has** (the user's rule, 2026-10-24). Add student is the strict one;
-  an upload needs only the basics (first and last name, gender, date of birth and class; the section is placed, see below) and a parent's name and mobile
-  number (a student is placed by class, and a parent is linked by mobile). The address, the previous school, the category, the IDs...
-  are optional there: every row is held to `LENIENT_FIELD_RULES` on the screen (`prepareRow`) and the server asks only what the
-  schema asks (`ImportService.one`); what the school's own form needs and the row lacks is said by the server as a warning (*Not in the
-  file, but your school needs it: House and street, Previous school.*, class-aware: Nursery is not asked for a previous school) and
-  left out of the screen. A detail that **is** given is still checked (a PIN code of 5 digits is a problem in its box).
+- **The bulk upload is held to the same Mandatory** (the owner's rule, 2026-11-30; it replaces the flexible upload of 2026-10-24).
+  On the screen `prepareRow` checks each row with `effectiveRules(fields, class)` and the school's mandatory own fields, so a missing
+  detail is a red box with the form's words; the server refuses such a row the same way (`ImportService.one`: `missingForSchool` +
+  `customIssues(..., "admit")`, after the parents are linked). So a parent the school already has (or one an earlier row brings) is not
+  asked for the occupation again (`knownParents` of `POST /import/match`, `forgiveKnownParents`); the previous school is asked of
+  Class 1 to 12 only. A school whose old register lacks a detail fills it for many rows at once, or makes it optional on Manage fields.
 - **The school's own fields** (a house, a bus pass number...: *Add your own field* on Manage fields or on the last step of Add student). Each has a name (2 to 40
   characters, not one of the list's names, once), a kind (`CUSTOM_FIELD_TYPES`: text up to 200, a number, a day 1900 to 2100, yes /
   no, a list of 1 to 30 choices) fixed once added (the answers kept would not fit another kind; the server refuses a change), and
@@ -301,7 +309,10 @@ or hidden, never required.
   Manage fields' **Add student form** card has the steps as the form has them (a row for every box, the ones the software always
   asks with a lock, the others with Asked and Mandatory; drag a movable row with its grip, or use its **Move** list, the app's own
   dropdown that names only the other steps), the buttons **Preview**, **Add a step** and **Add your own field** at the top, and an own
-  field is a row like the others with its own pencil. **Preview** opens a window with Add student as it is drawn, with what is on the
+  field is a row like the others with its own pencil. **Add your own field** is on the Excel columns' card too (`canAddField`; the same
+  window, the field is a column and is asked in More details). Both cards **start closed** (2026-11-30); adding a step
+  or a field from the form's card opens it (from the Excel's card, the columns), a heading that needs a fix opens the columns on Save. **Manage fields** is a button on Add student,
+  Export and **Bulk upload** (there it asks first when a file is open; the crumbs and Back lead back). **Preview** opens a window with Add student as it is drawn, with what is on the
   page now (not saved yet too): the same components as the page (`AdmitStepBody`), the stepper, the school's classes, the side
   column; the boxes are for looking at only. Add student draws each step's placed details in one card (`PlacedFields`): the boxes in
   the order given, the ticks last; the card of a step the school added is named after it. Edit student keeps its own cards (every
@@ -320,7 +331,7 @@ or hidden, never required.
 | `GET /capacity` | `{ academicYear, sections: [{ sectionId, classId, capacity, enrolled, seatsLeft, nextRollNumber }], classes: [{ classId, enrolled, nextRollNumber }], totals: { students, seats, seatsLeft, fullSections, newAdmissions, inactive } }` (`newAdmissions`: of those students, the ones admitted on a day of the year; `inactive`: every inactive student of the school: the two tab counts of the Students page, no request of their own). `nextRollNumber` is the one after the highest roll number given in the section (or, in `classes`, to the students of a class without sections), 1 when none is given yet, null past 999; the same aggregation, no extra query | readers |
 | `GET /class-overview` | the classes at a glance (School Class): `departmentId` (an id or `none`), `classId`, `q` (part of a class name); the server filters. `{ academicYear, departments, summary: { classes, sections, students, seats, seatsLeft, fullSections }, classes: [{ id, name, departmentId, departmentName, students, seats, seatsLeft, percent, sections: [{ id, name, room, capacity, enrolled, seatsLeft, state, percent }] }] }`; `departments` is every department (for the dropdown), `summary` is of the classes returned; inactive students are not counted; a class's `seats` = its sections' seats added up, or its own seats when it has no sections (or none with a limit) | readers |
 | `GET /:id` | the student with `guardians`, `place`, `enrolments` (every year, newest first) and `siblings` | readers |
-| `POST /` | the admission (above). `admissionDate` defaults to today; `allowOverCapacity`, `confirmNotDuplicate` are the person's answers | writers |
+| `POST /` | the admission (above). `studentType` (`new`, the default, or `old`) is kept on the enrolment and read by fees. `admissionDate` defaults to today; `allowOverCapacity`, `confirmNotDuplicate` are the person's answers | writers |
 | `PATCH /:id` | the student's own details, only what is sent (null clears an optional one); the age rule is checked on the result; the admission number never changes | writers |
 | `PATCH /:id/enrolment` | `{ classId?, sectionId?, rollNumber?, allowOverCapacity?, reason? }`: another class or section of the **current** year, or only the roll number, with the same rules. A changed class or section drops the old roll number unless a new one is sent | writers |
 | `POST /guardians/lookup` | `{ mobile }`: the school's guardian with that number and their children, or null | writers |
@@ -331,12 +342,13 @@ or hidden, never required.
 | `GET /export` | this year's students (`q`, `classId`, `sectionId` as in the list; every page) as an `.xlsx` file, in the school's saved layout | readers |
 | `GET /import/template` | the sample file `.xlsx`, made with the school's own classes and sections | writers |
 | `POST /import/read` | `multipart/form-data`, one `file` (`.xlsx` or `.csv`, up to 5 MB, up to 1000 rows): `{ fileName, sheetName, headerRow, headers, rows: [{ row, cells }] }`. Nothing is kept | writers |
-| `POST /import/match` | `{ rows: [{ row, firstName, lastName, dateOfBirth, mobile?, admissionNumber?, aadhaarNumber? }] }`, 1 to 1000 rows: which rows of a file are students the school already has, in ONE request, before anything is uploaded. `{ matches: [{ row, kind, student: { id, name, admissionNumber, dateOfBirth, className, sectionName, inactive } }] }`, only the rows that meet somebody; nothing is written. `kind`: `same` (the same child), `maybe` (same name and birthday, another parent's mobile), `number` / `aadhaar` (the admission number, or the Aadhaar number, of ANOTHER child). 400 for a bad day or more than 1000 rows | writers |
+| `POST /import/match` | `{ rows: [{ row, firstName, lastName, dateOfBirth, mobile?, admissionNumber?, aadhaarNumber? }], parentMobiles? }` (with `parentMobiles` the answer has `knownParents`: those that are parents of the school), 1 to 1000 rows: which rows of a file are students the school already has, in ONE request, before anything is uploaded. `{ matches: [{ row, kind, student: { id, name, admissionNumber, dateOfBirth, className, sectionName, inactive } }] }`, only the rows that meet somebody; nothing is written. `kind`: `same` (the same child), `maybe` (same name and birthday, another parent's mobile), `number` / `aadhaar` (the admission number, or the Aadhaar number, of ANOTHER child). 400 for a bad day or more than 1000 rows | writers |
 | `POST /import` | `{ dryRun, allowOverCapacity, rows: [{ row, admissionNumber?, student }] }`, 1 to 100 rows: `{ dryRun, results: [{ row, ok, errors, warnings, student? }], ok, failed, seatsRaised }`. With `allowOverCapacity` (not a check) a section left with more students than seats gets as many seats as it has students, and its class as many as its sections hold when they no longer fit: `seatsRaised: [{ classId, className, sectionId, sectionName, from, to, classFrom, classTo }]` (`classFrom/classTo` null when the class was not changed; empty otherwise) | writers |
-| `POST /deactivate` | `{ ids, reason? }` (1 to 200; the reason up to 200 letters): makes active students inactive. `{ deactivated, skipped }` | writers |
+| `GET /:id/leaving?upTo=2026-11` | the fees of a student who is leaving: the months, what they come to, paid and due (docs/fees.md) | `students.status` |
+| `POST /deactivate` | `{ ids, reason?, finalFee?, upTo?, refund?: { mode, reference? }, duesReason? }` (1 to 200; the reason up to 200 letters): makes active students inactive. With fees due: 409 `FEES_DUE` unless the school admin sends `duesReason`; `finalFee` is for one student and needs `fees.manage` (docs/fees.md). `{ deactivated, skipped }` | writers |
 | `GET /inactive` | the inactive students: `q`, `page`, `limit` (1 to 50, default 20); newest first. A row has the student, the class and section they were in, the roll number they had, the primary parent, `reason`, `inactiveAt` and `inactiveBy: { name, role }` | writers |
 | `POST /reactivate` | `{ ids, placement?: { classId, sectionId? } }`: active again, in their class and section. A student with no place in the running year (they left in an earlier year) needs the `placement`; without it they are left as they are and counted in `needsPlacement`. `{ reactivated, skipped, rollNumbersLost, needsPlacement? }` | writers |
-| `POST /:id/transfer-out` | `{ schoolName, tcNumber?, tcDate?, remarks? }`: the student leaves for another school: inactive (reason "Transferred to ...") with the certificate kept on them and in their moves. The only thing needed is the school's name; `tcDate` is a real day, not in the future | writers |
+| `POST /:id/transfer-out` | `{ schoolName, tcNumber?, tcDate?, remarks? }` and the same fee fields as `/deactivate`: the student leaves for another school: inactive (reason "Transferred to ...") with the certificate kept on them and in their moves. The only thing needed is the school's name; `tcDate` is a real day, not in the future | writers |
 | `GET /promotions` | `?toAcademicYearId=`: the open promotion list for the year that waits, or null | writers |
 | `POST /promotions` | `{ toAcademicYearId }`: makes the draft list with a suggestion for every student of the running year | writers |
 | `PATCH /promotions/:id` | `{ entries: [{ studentId, outcome: promote|retain|leave, classId?, sectionId? }] }`: changes a draft | writers |
@@ -370,6 +382,11 @@ single letter after the number is a section, a stream's name is two letters or m
 - **Bulk upload:** the Stream column (titles Stream, Group, Faculty, Subject Group) is added empty when a row names Class 11/12 without a stream;
   the stream may also be written in the class cell ("11 Science", "XI-Commerce"). A missing or unknown stream is a red Stream box; the school's
   Class 11 as a whole is never an answer.
+- **A stream the school lacks is added where it is needed** (2026-11-30, `components/students/AddStreamsDialog.tsx`, people with
+  `classes.manage`). Bulk upload opens the window by itself for the streams the file names that the school has not (a line above the
+  table opens it again); each can be added (name and seats), taken as one the school has (a mistyped "Scince": the rows get that
+  class) or left. Add / Edit student have an **Add stream** button beside the stream chips. A new stream is a class without sections
+  ("Class 11 Biology") in the department of the other streams (`utils/streams.ts`).
 
 ## Active and inactive students
 
@@ -388,9 +405,8 @@ other record is inactive (`details[0].student.inactive`), and the screen sends t
 On the screens (2026-11-22): Students is ONE sidebar row and ONE page with tabs side by side, kept in the address (`?tab=`): **Active students**, **New admissions**
 (`?tab=new`: this year's admissions, the same search and class filters, `admitted=year`) and **Inactive** (`?tab=inactive`; only for `students.status`; it was the
 page `/school/students/inactive`, which now redirects there). Each tab shows its count. A tab of the new look has an orange bar; **Add student** is the orange
-button. **Fee overdue** (`?tab=fees`, 2026-11-22; for `fees.collect`, running year only) lists the students who owe, from the same read as Fees > Dues (`GET /fees/dues`, which
-also gives the tab's number): class, due now, late, oldest due and an orange **Collect** that opens the student's fee account; it has its own search and class
-filter (both done by the server). The earlier note that the fee collection module did not exist was wrong: Collect fees, Dues and Receipts were already built. In the active
+button. (The **Fee overdue** tab was removed on 2026-11-28 with the old fee collection; students who owe fees are on **Fees > Student fees** with Show "Fee due" or
+"Late", docs/fees.md.) In the active
 list, tick rows (the List view) and press **Make inactive** (a dialog with an optional reason), or use the button on a student's page. The
 inactive list shows who made each student inactive, when and why, and has **Make active** for one or the ticked ones. An inactive student's
 page shows a banner and **Make active**; Edit, Admit a sibling and Make inactive are hidden.
@@ -446,8 +462,9 @@ row; it checks each row with the admission form's own `checkStudentForm`. The **
 1. *Upload.* The sample file, offered by the **Download sample template** button of this first step (the Students page's header is
    the same four buttons with or without students, so the sample is not repeated there; one hook, `useSampleDownload`; `GET
    /import/template`, `services/spreadsheet.service.ts`): a **Students** sheet whose row 2 holds the column
-   titles (green = the five basics every student needs: First Name, Last Name, Gender, Date of Birth, Class; blue = at least one parent
-   with a mobile; yellow = everything else, optional, whatever the school made mandatory on Add student; a note on each title), dropdowns for gender, class (this year's classes), state, blood group, category, relation, religion, disability and Yes / No,
+   titles (green = what every student of this school needs: First Name, Last Name, Gender, Date of Birth, Class and what the school made
+   mandatory on Manage fields, a mandatory field of its own as a last column; blue = at least one parent
+   with a mobile; yellow = optional; a note on each title), dropdowns for gender, class (this year's classes), state, blood group, category, relation, religion, disability and Yes / No,
    number-like columns stored as text (so a mobile or an Aadhaar keeps its digits); a **Classes** sheet (each class, its sections this year and the seats left) and a **How to fill** sheet. Or the school's own
    sheet: the row of titles is the first of the first 10 rows with at least 3 filled cells, so a school name or a title above it is fine.
    Only the first visible sheet is read. `.xls` (the old format) is refused with "save it as .xlsx".
@@ -458,13 +475,17 @@ row; it checks each row with the admission form's own `checkStudentForm`. The **
      "Mobile No", "DOB", "Village", "Pin", "Aadhar No", "Samagra ID", "SR No", "CWSN", "RTE"...), first by the headings of the school's
      own export layout, and the school's own fields by their name or export heading (`ownColumnsOf`; an own field's heading stays that
      field even when it is also a usual name, such as Route), so a file it exported comes back as it is. Change it only when a column was read wrong (a detail is in one column only). A whole-name column is split at its last word;
-   - a column every student needs that the file lacks (the name, gender, date of birth, class, a parent's name and mobile) is
-     **added empty at the right** when the file opens (`columnsToAdd`): its red boxes say what to type. The Section is NOT one of them
-     (the user's rule, 2026-11-10: a section is never a reason to stop a row). No other column is added: the address and the previous school are never asked of a file (a column for one of them,
-     or for any detail, is added from the **+**, with one value for every row if wanted). When a value that fixes a box is typed, the
+   - a column students need that the file lacks (the name, gender, date of birth, class, a parent's name and mobile, and every detail
+     the school made mandatory, the previous school only when a row is of Class 1 to 12) is **added empty at the right** when the file
+     opens (`columnsToAdd`, `ownColumnsToAdd`): its red boxes say what to type. The Section is NOT one of them (the user's rule,
+     2026-11-10: a section is never a reason to stop a row). Above the table **Fill what your school needs** (`NeededPanel`) lists each
+     mandatory detail left empty with the number of rows, and one value fills every empty box of it (not names, mobiles or ID numbers:
+     `FILL_TOGETHER`). Any other column is added from the **+**. When a value that fixes a box is typed, the
      screen offers it for the other rows with the same problem (`SameValueOffer`: *1 more row has "Class 9" in Class. Change it to
      "Class 8" too?*);
-   - every cell can be changed in place (list columns suggest their values; a date column says DD-MM-YYYY); the bin leaves a row out;
+   - every cell can be changed in place (list columns suggest their values; a date column says DD-MM-YYYY); the bin leaves a row out. A
+     red box goes back to normal **the moment what is typed in it is right**, without leaving it (`components/ui/GridBox.tsx`, shared
+     with the teachers' upload; `wouldFix`); the offer for the other rows is made when the box is left;
    - each value of the Class column is matched to a class of the school (`matchClass`: "V", "5th", "5 th", "Std 5", "5th Std",
      "Class-5", "LKG", "KG 1", and with a section, "5-A", "V B", "LKG A"). A value that is no class of the school says so in its box
      (*Your school has no "Class 9": type one of your classes*); a class with sections and no section given (no Section column, an empty box, or a section the class does not have, "5-C" in
@@ -486,9 +507,8 @@ row; it checks each row with the admission form's own `checkStudentForm`. The **
      and a ".0" from Excel dropped). A value the form offers as a list (gender, state, blood group, category, religion, disability) that
      is still not on it is red in its box with what to write, so a row is never shown Ready and then refused by the server. Father, mother and guardian become guardians, each with their occupation column; the first with a
      10-digit mobile is the primary contact and gets the email;
-   - only what every student needs stops a row (name, gender, birthday, class and its section, a parent's mobile, a value that is not
-     right). What the school's form needs besides (the address, the previous school, Aadhaar, the TC number...) never stops a row and is
-     not said here at all: the students are admitted all the same (the server's warning about it is left out of the screen);
+   - a row stops for what every student needs (name, gender, birthday, class, a parent's mobile), for what the school made mandatory,
+     and for a value that is not right;
    - a problem gives its **box** a red border and the message **under it**, and a short red label in the row's Status ("Father's
      mobile") that takes the person to that box when pressed (or adds its column back if it was set to Not uploaded); the same student,
      admission number, Aadhaar number or roll number twice in the file is found too (the same name and birthday twice with another
@@ -504,8 +524,9 @@ row; it checks each row with the admission form's own `checkStudentForm`. The **
      **Already in school** (only when there are some), "N already in your school" on the file bar. A file whose every student is already
      there says so and has nothing to upload. A `maybe` row stays Ready with a note (it may be another child: leave it out with the bin,
      or change it). A `number` / `aadhaar` row needs a fix in that box ("Admission number 2019/47 is already Meera Joshi's"). The answer
-     belongs to the row **as asked**: a change to its name, birthday, mobile, number or Aadhaar number takes it back (nothing more is
-     asked; the server decides at the upload), a change to anything else keeps it. If the check cannot be made the table works as
+     belongs to the row **as asked**: a change to its name, birthday, mobile, number or Aadhaar number takes it back, a change to
+     anything else keeps it. A new admission or Aadhaar number is asked about again when its box is left (that row only), so a number
+     that is somebody else's too is said at once; for the rest the server decides at the upload. If the check cannot be made the table works as
      before and says so;
 3. *Done.* **Upload** admits the ready rows, 100 a request (`dryRun: false`); the list and the seats are refreshed once
    (`refreshAfterImport`). Admitted rows leave the table. A row the server refuses (a child already admitted, a taken admission
@@ -683,7 +704,7 @@ read: `GET /timetable/grid` for the class.
 - `fields.test.ts`: the school's own fields (asked, checked by kind, kept, changed, cleared, exported, a kind change refused, deleted,
   another school's), the defaults, a school's needs on admission and on edit (emptying a saved one, a never-filled one), the change rules
   and their messages, roles, isolation, every record's format, Aadhaar once per school, the export layout (headings, order, preview,
-  locked and duplicate headings, back to the default) and the import's warnings. The other test files make their schools with the
+  locked and duplicate headings, back to the default) and a bulk upload held to the school's needs. The other test files make their schools with the
   "classic" needs (only the address), `createSchool(name, role, "classic")` in `src/test/schools.ts`.
 - `tenants/__tests__/modelRegistry.test.ts`: `Student`, `Guardian` and `StudentSettings` are year-free; `Enrolment` and
   `AdmissionCounter` carry a required `academicYearId`.

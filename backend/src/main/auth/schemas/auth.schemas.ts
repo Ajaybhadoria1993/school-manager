@@ -3,11 +3,8 @@ import { PASSWORD_POLICY_MESSAGE, PASSWORD_POLICY_REGEX } from "../../../utils/a
 
 const emailSchema = z.string().trim().toLowerCase().email("Enter a valid email address").max(254);
 
-/** A login name: 3 to 30 letters, digits, dots or underscores, starting with a letter (so it can never be read as an email or a number). */
+/** An older login name (a teacher's, made before logins became the email): 3 to 30 letters, digits, dots or underscores, starting with a letter (so it can never be read as an email or a number). */
 export const USERNAME_REGEX = /^[a-z][a-z0-9._]{2,29}$/;
-export const USERNAME_MESSAGE = "A username is 3 to 30 letters, digits, dots or underscores, starting with a letter";
-/** A username as typed: spaces round it and capital letters do not matter. */
-export const usernameSchema = z.string({ required_error: "Enter a username", invalid_type_error: "Enter a username" }).trim().toLowerCase().regex(USERNAME_REGEX, USERNAME_MESSAGE);
 
 /** What the sign-in box takes: an email, or a username (an email always has the @, a username never can). */
 const identifierSchema = z
@@ -67,6 +64,14 @@ export const acceptInviteSchema = z.object({
   password: passwordSchema,
   device: platformSchema.optional().default("web"),
 });
+
+/** `POST /auth/login-invite/accept`: the link a teacher or a staff member got by email, and the password they choose. */
+export const acceptLoginInviteSchema = z.object({
+  token: z.string().min(1, "Invitation token is required").max(200),
+  password: passwordSchema,
+  device: platformSchema.optional().default("web"),
+});
+export type AcceptLoginInviteInput = z.infer<typeof acceptLoginInviteSchema>;
 
 export type LoginInput = z.infer<typeof loginSchema>;
 export type SignupInput = z.infer<typeof signupSchema>;

@@ -3,6 +3,20 @@ import type { OnboardingProgress, SchoolSteps } from "./onboarding";
 /** invited -> onboarding -> pending -> approved (pending -> rejected -> pending on resubmit). */
 export type ApprovalStatus = "invited" | "onboarding" | "pending" | "approved" | "rejected";
 
+/** A branch, as the top bar shows it: its address is shown when the pointer rests on it. */
+export interface BranchInfo {
+  key: string;
+  name: string;
+  address: string;
+}
+
+/** A side of the school: one medium of one branch. `branch` is missing for a school with one branch. */
+export interface SchoolSide {
+  id: string;
+  label: string;
+  branch?: BranchInfo;
+}
+
 /** The signed-in user's school. null for the super admin. */
 export interface TenantState {
   id: string;
@@ -14,7 +28,7 @@ export interface TenantState {
   /** Only while the school is rejected. */
   rejectionReason: string | null;
   /** The sides the school's administrator can move between (English Medium, Hindi Medium). Empty when there is nothing to switch. */
-  mediums?: { id: string; label: string }[];
+  mediums?: SchoolSide[];
 }
 
 export type SubscriptionTier = "basic" | "standard" | "premium";

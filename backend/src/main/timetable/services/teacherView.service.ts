@@ -3,10 +3,9 @@ import { ApiError } from "../../../utils/ApiError";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { Teacher } from "../../staff/models/Teacher";
 import { ClassTeacherService } from "../../staff/services/classTeacher.service";
-import { TeacherLogin } from "../../staff/services/teacherLogin.service";
+import { TeacherService } from "../../staff/services/teacher.service";
 import { Allotment } from "../../subjects/models/Allotment";
 import { openYearIds } from "../../subjects/services/subject.service";
-import type { UserRole } from "../../users/models/User";
 import { Timetable } from "../models/Timetable";
 import type { ReplaceTeacherBody } from "../schemas/timetable.schemas";
 import { minutesToClock } from "../time";
@@ -36,8 +35,8 @@ export interface TeacherWeek {
 }
 
 export class TeacherTimetableService {
-  /** A teacher's week across every class. A teacher sees only what is published; the people who make the timetables see drafts too. */
-  static async get(tenantId: string, role: UserRole, teacherId: string): Promise<TeacherWeek> {
+  /** A teacher's week across every class. A teacher sees only what is published; the people who make the timetables (`drafts`) see drafts too. */
+  static async get(tenantId: string, drafts: boolean, teacherId: string): Promise<TeacherWeek> {
     const teacher = await Teacher.findOne({ _id: teacherId, tenantId }).lean();
     if (!teacher) throw ApiError.notFound("Teacher not found", "TEACHER_NOT_FOUND");
     const year = await AcademicYearService.shownYear(tenantId);
@@ -47,7 +46,7 @@ export class TeacherTimetableService {
     const world = await loadWorld(tenantId, year._id);
     const lessons: TeacherWeek["lessons"] = [];
     for (const [key, timetable] of world.timetables) {
-      if (role === "teacher" && timetable.status !== "published") continue;
+      if (!drafts && timetable.status !== "published") continue;
       const periods = new Map(unitDays(world, timetable.classId).map((d) => [d.day, new Map(d.periods.map((p) => [p.period, p]))]));
       const allotments = world.allotments.get(key);
       for (const cell of timetable.cells) {
@@ -114,6 +113,8 @@ export class TeacherTimetableService {
 
     const oldId = new Types.ObjectId(teacherId);
     const newId = new Types.ObjectId(input.withTeacherId);
+    // The new teacher is never also their own backup.
+    await Allotment.updateMany({ tenantId: school, academicYearId: { $in: years }, teacherId: oldId }, { $pull: { backupTeacherIds: newId } });
     const changedAllotments = await Allotment.updateMany({ tenantId: school, academicYearId: { $in: years }, teacherId: oldId }, { $set: { teacherId: newId } });
     const named = await Timetable.find({ tenantId: school, academicYearId: { $in: years }, "cells.lessons.teacherId": oldId }).select("cells").lean();
     const lessons = named.reduce((sum, t) => sum + t.cells.reduce((s, c) => s + c.lessons.filter((l) => l.teacherId?.equals(oldId)).length, 0), 0);
@@ -124,11 +125,8 @@ export class TeacherTimetableService {
     );
     // Their class teacher posts go to the new teacher too.
     await ClassTeacherService.handOver(tenantId, years, oldId, newId);
-    if (input.deactivate) {
-      const left = await Teacher.findOneAndUpdate({ _id: oldId, tenantId: school }, { $set: { isActive: false } }).select("userId").lean();
-      // A teacher who has left cannot sign in any more.
-      await TeacherLogin.setActive(left?.userId, false);
-    }
+    // Leaving the usual way: the login closes, the staff list follows, and they are nobody's backup any more.
+    if (input.deactivate) await TeacherService.update(tenantId, teacherId, { isActive: false });
     return { allotments: changedAllotments.modifiedCount, lessons };
   }
 

@@ -10,6 +10,30 @@ for the school admin only** (the platform's invitation and the confirmation of a
 `school_signup`, `AcceptInviteService`, `/accept-invite`). Staff have no invitation, no accept page and no "forgot password" link. More roles will
 come later, one line each (see "Adding a role").
 
+## Logins since 2026-11-26: the email and an invitation (replaces the username and password below)
+
+The user asked (2026-11-26) for the same as the school admin: no username or password made by the school. Everything in `docs/teachers.md` >
+"Logins since 2026-11-26" holds for staff too:
+
+* **Add staff** has a **Give login access** box under the email (**ticked to start with** since 2026-11-29). Ticked, the email is needed; the person is added
+  *Active* with a **Pending** login (their email) and an emailed invitation; the page shows where it went. Unticked: no login (the email is
+  only a contact). A person who also teaches is a Teacher of the school at once, **with or without a login** (before, only with one).
+* **Staff list:** a **Login** column (No login / Pending / Active / Closed, with the email under the name) and one button for it per person:
+  **Give login access** (asks the email when they have none), **Resend invitation** (Pending), **Send password link** (Active). None for an inactive
+  person. **Make inactive / Make active** works with or without a login now; **Remove** only for a person with no login. The Username and New
+  password buttons are gone.
+* The person opens the link (`/set-password`), chooses a password and signs in with the email; **Forgot password** works for every staff
+  role (`SCHOOL_SET_PASSWORD` is only `parent` now). A login whose role is a teacher's links their Teacher record to it.
+* **The email changes only until the password is set** (2026-11-30, as for teachers: `docs/teachers.md`): after that it cannot be changed on Change
+  staff or in the Send password link window (409 `LOGIN_EMAIL_LOCKED`; the box is off). For another email the **school admin** uses **Reset login**
+  on the Staff list (2026-12-01, `POST /members/:id/login/reset` `{ email }`): same account and records, new invitation, Pending again.
+* **API:** `POST /members` `{ …, giveLogin?: true }` (then `email` needed) → the person + `invite`; `POST /members/:id/login` `{ email? }` = give /
+  resend / password link (409 `INVALID_STATE` for an inactive person, `LOGIN_EMAIL_TAKEN`, `LOGIN_EMAIL_LOCKED`, `EMAIL_IN_USE`); `login` is
+  `{ username, email, isActive, pending }`. `POST /members/:id/reset-password` and `PATCH /members/:id/login` are gone (404). Older logins
+  (username and password) keep working.
+
+The sections below are the version of 2026-11-08 to 2026-11-25.
+
 ## What the school does
 
 1. **Staff** (menu, Overview group, after Attendance; school admin and principal only) lists everyone: name, **the username they sign in with**, role,
@@ -27,7 +51,7 @@ come later, one line each (see "Adding a role").
    you leave this page"). **Add another** gives a clean form with a new password.
 3. On the list, per person: **Change** (`/staff/:id/edit`, the same boxes without the Login card; the **email can be changed or emptied**),
    **Username** (change it; the password and the sessions stay), **New password** (the school makes it, shown once; the old one stops and every
-   session ends), **Make inactive** (asks; the login closes at once) and **Make active** (one click). The windows are the ones the parents' logins use
+   session ends), **Make inactive** (asks; the login closes at once) and **Make active** (asks, and its box must be ticked: 2026-11-29). The windows are the ones the parents' logins use
    (`components/logins/LoginDialogs.tsx`).
 4. **A person with no login yet** is one added before 2026-11-08 (they were *Invited*; the pill and the tab now say **No login**). They get **Make a
    login** (a username from the name and a password already made, same checks) or **Remove** (asks; only a person with no login can be removed: one
@@ -41,7 +65,7 @@ gave one):
 | Principal | the school admin's pages, Staff included (an existing role) | school dashboard |
 | Accountant | what the school's modules list for it (existing role; no module of its own yet) | school dashboard |
 | Receptionist, Management, **every other kind** (vice principal, librarian, driver... and Other) | **Dashboard** and **Calendar** | `StaffHome`: greeting + "About you" (name, **their own title**, **username**, email only if there is one, school) |
-| **Also a teacher** (any role except Principal and Accountant) | a teacher's: Dashboard, Calendar, Leave requests | the teacher's home (My classes...) |
+| **Also a teacher** (any role except Principal) | a teacher's, plus what their role's permissions give (docs/permissions.md) | the teacher's home (My classes...) |
 
 A module is opened to a role by adding the role to **that module's own list** (`requireRole(...)` on its routes and `roles` in
 `nav-config.ts`). Nothing else changes.
@@ -49,7 +73,8 @@ A module is opened to a role by adding the role to **that module's own list** (`
 ## Roles, Other, and "Also a teacher"
 
 - **19 roles** (`STAFF_MEMBER_ROLES`): Principal, Vice principal, Accountant, Receptionist, Management, Coordinator, Clerk / office staff, Librarian,
-  Lab assistant, Counsellor, Nurse, IT / computer support, Transport in-charge, Driver, Security guard, Peon / attendant, Housekeeping, Hostel warden,
+  Lab assistant, Counsellor, Nurse, IT / computer support, Transport manager (called Transport in-charge until 2026-11-29; it starts with the transport
+  permissions, docs/transport.md), Driver, Security guard, Peon / attendant, Housekeeping, Hostel warden,
   **Other**. Each has `login`: the *User* role the person signs in with. Principal, Accountant, Receptionist and Management keep their own; **every other
   kind signs in as the plain `staff` role** (Dashboard + Calendar, same as receptionist/management: `SCHOOL_PEOPLE` and the menu list it).
   No kind has more than that until a module opens to it, so a **Vice principal has no admin powers**: pick Principal for that.
@@ -63,14 +88,14 @@ A module is opened to a role by adding the role to **that module's own list** (`
   `StaffTeacher` (`staff/services/staffTeacher.service.ts`).
   - The login's role is `loginRoleOf(role, alsoTeacher)`: **a teacher's** (My classes, class work, exams, self check-in), because those pages test
     `role === "teacher"` in about twenty places. The staff role stays on the record and as the title (`roleLabel`).
-  - **Principal and Accountant keep their own login** (a teacher login would take their pages away): they are a Teacher of the school (classes and
-    periods can be given to them) **without a teacher login** (the Teacher is not linked to the login). Changing a person between such a role and
+  - **Only the Principal keeps their own login** (since 2026-11-26; before, the Accountant too): they are a Teacher of the school (classes and
+    periods can be given to them) **without a teacher login** (the Teacher is not linked to the login). Changing a person between that role and
     another moves the teacher login with it.
   - *Also a teacher* can be switched **on** later (they become a teacher at once, sessions end, they sign in as one) but **not off** (409
     `STILL_A_TEACHER`; the switch is locked): they stop as a teacher by being made inactive on the Teacher page. Details, mobile, code, subjects
     changed in Staff reach the Teacher record (**one way**: a change on the Teacher page does not come back).
-  - **On and off go together**: Make inactive / active in Staff does the same to the Teacher (refused with `TEACHER_HAS_CLASSES` while classes are given
-    to them: nothing changes); made inactive on the Teacher page, they show Inactive in Staff too.
+  - **On and off go together**: Make inactive / active in Staff does the same to the Teacher (classes given to them do not stop it: they have no teacher
+    then, docs/teachers.md); made inactive on the Teacher page, they show Inactive in Staff too.
 
 ## API (all under `/api/v1/staff`, school admin and principal)
 
@@ -117,7 +142,7 @@ A refused username is `409 USERNAME_TAKEN` with `details[0].path = "login.userna
 - The pages a receptionist or the management would use (admissions, visitors, reports): they see the dashboard and the calendar only.
 - A staff detail page. (The permissions screen exists since 2026-11-10: see docs/permissions.md; Add staff does not show the role's permissions yet.)
 - Bulk upload / export of staff, own fields for staff (teachers have both).
-- A second role for the same login: a Principal or Accountant who teaches has no "My classes" (they would need a login that is both: about twenty
+- A second role for the same login: a Principal who teaches has no "My classes" (they would need a login that is both: about twenty
   `role === "teacher"` checks to open up); switching *Also a teacher* off after they teach; a change on the Teacher page reaching the Staff record.
 - Staff changing their own password (only the school does, as for teachers and parents).
 - Attendance of staff other than teachers.

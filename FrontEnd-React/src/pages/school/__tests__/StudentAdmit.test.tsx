@@ -265,10 +265,27 @@ describe("Add student is filled in steps, like the school's onboarding", () => {
       gender: "Female",
       dateOfBirth: "2016-05-14",
       classId: "c1",
+      // Nothing else was said, so a new student.
+      studentType: "new",
       address: { line1: "12 MG Road", city: "Bhopal", state: "Madhya Pradesh", pincode: "462001" },
       previousSchool: { name: "Little Flower School" },
       guardians: [{ name: "Ravi Verma", mobile: "9876543210", relation: "Father", isPrimary: true }],
     });
+  });
+
+  it("asks whether the student is new or old, New chosen to start with, and sends what was chosen", async () => {
+    const calls = school({ "POST /students": () => ADMITTED }, withRules(LENIENT_RULES));
+    const { router, user } = openPage();
+    await addStudent();
+    await personal(user);
+    expect(await screen.findByRole("radio", { name: "New student" })).toBeChecked();
+    await user.click(screen.getByRole("radio", { name: "Old student" }));
+    await academic(user);
+    await parents(user);
+    await waitFor(() => expect(current()).toContain("More details"));
+    await user.click(admitButton());
+    await waitFor(() => expect(router.state.location.pathname).toBe("/school/students/s9"));
+    expect(posts(calls)[0].body).toMatchObject({ studentType: "old" });
   });
 
   it("a school that asks nothing of health, fees or the bus has three steps, and Admit is on Parents", async () => {
@@ -697,76 +714,28 @@ describe("Add student with a step the school added", () => {
   });
 });
 
-describe("Add student: the parent's login (2026-11-04)", () => {
-  /** The admitted child as the server answers, with the primary parent and no login yet. */
-  const WITH_PARENT = {
-    ...ADMITTED,
-    guardians: [{ id: "g9", name: "Ravi Verma", relation: "Father", isPrimary: true, mobile: "9876543210", mobileVerified: false, alternateMobile: null, email: null, occupation: null, login: null }],
-  };
-  const loginPosts = (calls: Call[]) => calls.filter((c) => c.method === "POST" && c.path === "/students/guardians/g9/login");
-
-  it("is an option under the parents (off unless ticked): ticked, it makes the primary parent's login right after the admission and the student's page shows it once", async () => {
-    const calls = school(
-      {
-        "POST /students": () => WITH_PARENT,
-        "GET /staff/usernames/check": () => ({ available: true, suggestions: [] }),
-        "POST /students/guardians/g9/login": (body) => ({ guardianId: "g9", login: { username: (body as { username: string }).username, isActive: true } }),
-      },
-      withRules(LENIENT_RULES)
-    );
+describe("Add student: no login is made for a parent (2026-12-01: they will sign in to the parent app by mobile number)", () => {
+  it("asks no username or password under the parents, and admitting sends the admission and nothing else", async () => {
+    const WITH_PARENT = {
+      ...ADMITTED,
+      guardians: [{ id: "g9", name: "Ravi Verma", relation: "Father", isPrimary: true, mobile: "9876543210", mobileVerified: false, alternateMobile: null, email: null, occupation: null }],
+    };
+    const calls = school({ "POST /students": () => WITH_PARENT }, withRules(LENIENT_RULES));
     const { router, user } = openPage();
     await addStudent();
     await personal(user);
     await academic(user);
     await user.type(await boxWhenShown("guardians.0.mobile"), "9876543210");
     await user.type(await boxWhenShown("guardians.0.name"), "Ravi Verma");
-    const card = screen.getByRole("region", { name: "Parent login" });
-    const tick = within(card).getByRole("checkbox", { name: "Make a login for Ravi Verma" });
-    expect(tick).not.toBeChecked();
-    await user.click(tick);
-    const username = within(card).getByLabelText(/^Username/) as HTMLInputElement;
-    expect(username.value).toMatch(/^ravi\.verma_\d{2}$/);
+    expect(screen.queryByRole("region", { name: "Parent login" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^(Username|Password)/)).not.toBeInTheDocument();
     await next(user);
     await waitFor(() => expect(current()).toContain("More details"));
     await user.click(admitButton());
     await waitFor(() => expect(router.state.location.pathname).toBe("/school/students/s9"));
-    expect(posts(calls)).toHaveLength(1);
-    expect(loginPosts(calls)).toHaveLength(1);
-    const sent = loginPosts(calls)[0].body as { username: string; password: string };
-    expect(sent.username).toBe(username.value);
-    expect(router.state.location.state).toMatchObject({ admitted: true, parentLogin: { name: "Ravi Verma", username: username.value, password: sent.password } });
-  });
-
-  it("left unticked, the admission is as before: no login is made", async () => {
-    const calls = school({ "POST /students": () => WITH_PARENT }, withRules(LENIENT_RULES));
-    const { router, user } = openPage();
-    await addStudent();
-    await personal(user);
-    await academic(user);
-    await parents(user);
-    await waitFor(() => expect(current()).toContain("More details"));
-    await user.click(admitButton());
-    await waitFor(() => expect(router.state.location.pathname).toBe("/school/students/s9"));
-    expect(loginPosts(calls)).toHaveLength(0);
-  });
-
-  it("a parent already in the school with a login: the card says so, and the new child joins that login", async () => {
-    school(
-      {
-        "POST /students/guardians/lookup": () => ({
-          guardian: { id: "g1", name: "Ravi Verma", mobile: "9876543210", alternateMobile: null, email: null, occupation: null, login: { username: "ravi.verma_12", isActive: true }, children: [] },
-        }),
-      },
-      withRules(LENIENT_RULES)
-    );
-    const { user } = openPage();
-    await addStudent();
-    await personal(user);
-    await academic(user);
-    await user.type(await boxWhenShown("guardians.0.mobile"), "9876543210");
-    const card = await screen.findByRole("region", { name: "Parent login" });
-    await waitFor(() => expect(card).toHaveTextContent("Ravi Verma already signs in as ravi.verma_12"));
-    expect(within(card).queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(calls.filter((c) => c.method === "POST" && c.path !== "/students/guardians/lookup").map((c) => c.path)).toEqual(["/students"]);
+    expect(calls.some((c) => c.path === "/staff/usernames/check")).toBe(false);
+    expect(router.state.location.state).toEqual({ admitted: true });
   });
 });
 

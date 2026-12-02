@@ -13,6 +13,7 @@ import type { StudentDetail } from "../../types";
 import { EditStudentForm } from "../../components/students/detail/EditStudentForm";
 import { StudentDocumentsCard } from "../../components/students/detail/StudentDocumentsCard";
 import { StudentOverview } from "../../components/students/detail/StudentOverview";
+import { StudentProfileCard } from "../../components/students/profile/StudentProfileCard";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { StudentsNotice } from "../../components/students/StudentsNotice";
 import { Button } from "../../components/ui/Button";
@@ -23,7 +24,6 @@ import { useToast } from "../../components/ui/toast-context";
 import { PlacementDialog } from "../../components/students/status/PlacementDialog";
 import { TransferDialog } from "../../components/students/detail/TransferDialog";
 import { DeactivateDialog } from "../../components/students/status/DeactivateDialog";
-import { CredentialsCard } from "../../components/teachers/CredentialsCard";
 import type { SiblingOf } from "./StudentAdmit";
 
 /**
@@ -35,15 +35,12 @@ import type { SiblingOf } from "./StudentAdmit";
 /** The page's address state from Add student. */
 export interface Arrived {
   admitted?: boolean;
-  parentLogin?: { name: string; username: string; password: string };
-  parentLoginError?: string;
 }
 
 export default function StudentDetailPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
-  const arrived = useLocation().state as Arrived | null;
-  const justAdmitted = !!arrived?.admitted;
+  const justAdmitted = !!(useLocation().state as Arrived | null)?.admitted;
   const [editing, setEditing] = useState(false);
   const studentRes = useGetStudentQuery(id);
   // Only the edit form needs these.
@@ -108,7 +105,6 @@ export default function StudentDetailPage() {
       student={student}
       custom={settingsRes.data?.data.customFields ?? []}
       justAdmitted={justAdmitted}
-      arrived={arrived}
       onEdit={() => setEditing(true)}
       onSibling={(family) => navigate("/school/students/new", { state: { siblingOf: family } })}
     />
@@ -119,15 +115,12 @@ function StudentView({
   student,
   custom,
   justAdmitted,
-  arrived,
   onEdit,
   onSibling,
 }: {
   student: StudentDetail;
   custom: CustomFieldDef[];
   justAdmitted: boolean;
-  /** What Add student says on arriving: the parent's login it made (shown once), or why it could not. */
-  arrived: Arrived | null;
   onEdit: () => void;
   onSibling: (family: SiblingOf) => void;
 }) {
@@ -259,22 +252,16 @@ function StudentView({
         </Card>
       )}
 
-      {/* The parent's login Add student made: shown this once, to hand over (only a hash of the password is kept). */}
-      {arrived?.parentLogin && (
-        <section className="space-y-2">
-          <h2 className="text-section-heading">Login of {arrived.parentLogin.name}</h2>
-          <CredentialsCard teacher={arrived.parentLogin.name} username={arrived.parentLogin.username} password={arrived.parentLogin.password} />
-        </section>
-      )}
-      {arrived?.parentLoginError && (
-        <Card className="border-warning-line bg-warning-soft/50 px-5 py-4 text-sm text-foreground">
-          The parent&apos;s login was not made: {arrived.parentLoginError} Make it from the parent&apos;s card below.
-        </Card>
-      )}
-
-      <StudentDocumentsCard student={student} readOnlyYear={readOnly} />
-
-      <StudentOverview student={student} custom={custom} />
+      {/* The record at the left, how complete it is at the right, staying in view as the record is read (on top on a phone). */}
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="@container min-w-0 space-y-6">
+          <StudentDocumentsCard student={student} readOnlyYear={readOnly} />
+          <StudentOverview student={student} custom={custom} />
+        </div>
+        <aside className="row-start-1 lg:sticky lg:top-0 lg:row-start-auto lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
+          <StudentProfileCard student={student} readOnlyYear={readOnly} onEdit={onEdit} />
+        </aside>
+      </div>
 
       {asking && <DeactivateDialog students={[student]} onClose={() => setAsking(false)} />}
       {transferring && <TransferDialog student={student} onClose={() => setTransferring(false)} />}

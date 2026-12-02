@@ -5,7 +5,6 @@ import type {
   ClassOverviewPage,
   ClassOverviewQuery,
   ExportPreview,
-  GuardianLoginAnswer,
   GuardianMatch,
   ImportMatch,
   ImportMatchRow,
@@ -14,6 +13,7 @@ import type {
   ImportSheet,
   InactivePage,
   InactiveQuery,
+  LeaveFees,
   MoveStudentInput,
   Promotion,
   PromotionChange,
@@ -26,14 +26,27 @@ import type {
   StatusResult,
   StudentSettings,
   TransferOutInput,
+  StudentProfile,
+  DocumentKind,
   UpdateGuardianInput,
   UpdateStudentInput,
   UpdateStudentSettingsInput,
 } from "../../types";
 import { MAX_ROLL_NUMBER } from "../../constants/students";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
+import { feesApi } from "./feesApi";
 
 type Seat = (Pick<StudentPlace, "classId" | "sectionId"> & Partial<Pick<StudentPlace, "rollNumber">>) | null | undefined;
+
+/** A student left or came back: their fees (a final fee, the school's totals) are read again where they are on screen. */
+async function staleFees(done: Promise<unknown>, dispatch: (action: ReturnType<typeof feesApi.util.invalidateTags>) => unknown) {
+  try {
+    await done;
+    dispatch(feesApi.util.invalidateTags(["StudentFees", "FeeAccount", "Leaving"]));
+  } catch {
+    // A refused change changed nothing.
+  }
+}
 
 /** The name the server gave a downloaded file (Content-Disposition), or null. */
 function fileNameOf(disposition: string | null): string | null {
@@ -102,7 +115,7 @@ function seatsMoved(draft: StudentCapacity, from: Seat, to: Seat) {
 export const studentsApi = createApi({
   reducerPath: "studentsApi",
   baseQuery: baseQueryWithReauth,
-  tagTypes: ["StudentList", "Student", "Capacity", "StudentSettings", "StudentInactive", "StudentPromotion"],
+  tagTypes: ["StudentList", "Student", "Capacity", "StudentSettings", "StudentInactive", "StudentPromotion", "StudentProfile", "DocumentList"],
   // Like the classes screens: a copy younger than a minute is shown as it is when a screen comes back; our own changes already
   // refresh what they touch.
   refetchOnMountOrArgChange: 60,
@@ -115,6 +128,42 @@ export const studentsApi = createApi({
     getStudent: build.query<ApiResponse<StudentDetail>, string>({
       query: (id) => `/students/${id}`,
       providesTags: (_result, _error, id) => [{ type: "Student", id }],
+    }),
+    /** How complete a student's record is (the card at the right of their page). */
+    getStudentProfile: build.query<ApiResponse<StudentProfile>, string>({
+      query: (id) => `/students/${id}/profile`,
+      providesTags: (_result, _error, id) => [{ type: "StudentProfile", id }],
+    }),
+    // The answer to an upload or a removal is the new state of the record: the card takes it, nothing is asked again.
+    uploadStudentFile: build.mutation<ApiResponse<StudentProfile>, { id: string; key: string; body: FormData }>({
+      query: ({ id, key, body }) => ({ url: `/students/${id}/files/${key}`, method: "PUT", body }),
+      async onQueryStarted({ id }, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(studentsApi.util.upsertQueryData("getStudentProfile", id, data));
+        } catch {
+          // The card shows the reason.
+        }
+      },
+    }),
+    removeStudentFile: build.mutation<ApiResponse<StudentProfile>, { id: string; key: string }>({
+      query: ({ id, key }) => ({ url: `/students/${id}/files/${key}`, method: "DELETE" }),
+      async onQueryStarted({ id }, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(studentsApi.util.upsertQueryData("getStudentProfile", id, data));
+        } catch {
+          // The card shows the reason.
+        }
+      },
+    }),
+    getDocumentList: build.query<ApiResponse<{ items: DocumentKind[] }>, void>({
+      query: () => "/students/document-list",
+      providesTags: ["DocumentList"],
+    }),
+    saveDocumentList: build.mutation<ApiResponse<{ items: DocumentKind[] }>, { items: { key: string; label: string; on: boolean }[] }>({
+      query: (body) => ({ url: "/students/document-list", method: "PUT", body }),
+      invalidatesTags: (result) => (result ? ["DocumentList", "StudentProfile"] : []),
     }),
     getCapacity: build.query<ApiResponse<StudentCapacity>, void>({
       query: () => "/students/capacity",
@@ -187,7 +236,7 @@ export const studentsApi = createApi({
     updateStudent: build.mutation<ApiResponse<StudentDetail>, { id: string; refresh?: boolean } & UpdateStudentInput>({
       query: ({ id, refresh: _refresh, ...body }) => ({ url: `/students/${id}`, method: "PATCH", body }),
       invalidatesTags: (result, _error, { refresh }) =>
-        result && refresh !== false ? ["StudentList", ...result.data.siblings.map((s) => ({ type: "Student" as const, id: s.id }))] : [],
+        result && refresh !== false ? ["StudentList", "StudentProfile", ...result.data.siblings.map((s) => ({ type: "Student" as const, id: s.id }))] : [],
       async onQueryStarted({ id }, { dispatch, queryFulfilled }) {
         try {
           const { data } = await queryFulfilled;
@@ -202,7 +251,7 @@ export const studentsApi = createApi({
     moveStudent: build.mutation<ApiResponse<StudentDetail>, { id: string; refresh?: boolean } & MoveStudentInput>({
       query: ({ id, refresh: _refresh, ...body }) => ({ url: `/students/${id}/enrolment`, method: "PATCH", body }),
       invalidatesTags: (result, _error, { refresh }) =>
-        result && refresh !== false ? ["StudentList", ...result.data.siblings.map((s) => ({ type: "Student" as const, id: s.id }))] : [],
+        result && refresh !== false ? ["StudentList", "StudentProfile", ...result.data.siblings.map((s) => ({ type: "Student" as const, id: s.id }))] : [],
       async onQueryStarted({ id }, { dispatch, getState, queryFulfilled }) {
         // Where the student sat before (from the page on screen), to give that seat back.
         const before = studentsApi.endpoints.getStudent.select(id)(getState())?.data?.data.place;
@@ -223,7 +272,7 @@ export const studentsApi = createApi({
      * A spreadsheet the server makes (the sample template, the export): saved by the browser under the server's name. Nothing is
      * cached (only a null lands in the store; the file goes straight to the browser).
      */
-    downloadSheet: build.mutation<null, { url: "/students/import/template" | "/students/export" | "/staff/teachers/import/template" | "/staff/teachers/export"; params?: Record<string, string>; fallbackName: string }>({
+    downloadSheet: build.mutation<null, { url: "/students/import/template" | "/fees/collection/template" | "/students/export" | "/staff/teachers/import/template" | "/staff/teachers/export" | "/classroom/progress/export" | "/profile/resume/file" | `/staff/teachers/${string}/resume/file` | `/students/${string}/files/${string}`; params?: Record<string, string>; fallbackName: string }>({
       async queryFn({ url, params, fallbackName }, _api, _extra, baseQuery) {
         const result = await baseQuery({
           url,
@@ -247,7 +296,7 @@ export const studentsApi = createApi({
      * Which rows of a file are students the school already has: ONE request for the whole file (up to 1000 rows), before anything is
      * uploaded. Reads only (nothing is saved, nothing is marked stale).
      */
-    matchImportRows: build.mutation<ApiResponse<{ matches: ImportMatch[] }>, { rows: ImportMatchRow[] }>({
+    matchImportRows: build.mutation<ApiResponse<{ matches: ImportMatch[]; knownParents?: string[] }>, { rows: ImportMatchRow[]; parentMobiles?: string[] }>({
       query: (body) => ({ url: "/students/import/match", method: "POST", body }),
     }),
 
@@ -268,22 +317,25 @@ export const studentsApi = createApi({
       query: (params) => ({ url: "/students/inactive", params }),
       providesTags: ["StudentInactive"],
     }),
-    deactivateStudents: build.mutation<ApiResponse<StatusResult>, { ids: string[]; reason?: string }>({
+    deactivateStudents: build.mutation<ApiResponse<StatusResult>, { ids: string[]; reason?: string } & LeaveFees>({
       query: (body) => ({ url: "/students/deactivate", method: "POST", body }),
       invalidatesTags: ["StudentList", "Capacity", "Student", "StudentInactive"],
+      onQueryStarted: (_body, { dispatch, queryFulfilled }) => staleFees(queryFulfilled, dispatch),
     }),
     reactivateStudents: build.mutation<ApiResponse<StatusResult>, { ids: string[]; placement?: ReactivatePlacement }>({
       query: (body) => ({ url: "/students/reactivate", method: "POST", body }),
       invalidatesTags: ["StudentList", "Capacity", "Student", "StudentInactive"],
+      onQueryStarted: (_body, { dispatch, queryFulfilled }) => staleFees(queryFulfilled, dispatch),
     }),
 
     /**
      * A student leaves for another school: inactive, with the transfer certificate kept (nothing is deleted). The student's own page takes
      * the answer; the lists, the seats and the inactive list are read again where they are on screen.
      */
-    transferOutStudent: build.mutation<ApiResponse<StudentDetail>, { id: string } & TransferOutInput>({
+    transferOutStudent: build.mutation<ApiResponse<StudentDetail>, { id: string } & TransferOutInput & LeaveFees>({
       query: ({ id, ...body }) => ({ url: `/students/${id}/transfer-out`, method: "POST", body }),
       invalidatesTags: ["StudentList", "Capacity", "StudentInactive", "Student"],
+      onQueryStarted: (_body, { dispatch, queryFulfilled }) => staleFees(queryFulfilled, dispatch),
     }),
 
     /**
@@ -321,23 +373,10 @@ export const studentsApi = createApi({
     }),
 
     /** A guardian's own details: every child of theirs shows them, and the list shows the primary guardian's name and number. */
-    // A parent's login (the guardian's, one for all their children): make it, another username, a new password. Every page of a student
-    // shows the parents' usernames, so the students' pages are read again.
-    createGuardianLogin: build.mutation<ApiResponse<GuardianLoginAnswer>, { id: string; username: string; password: string }>({
-      query: ({ id, ...body }) => ({ url: `/students/guardians/${id}/login`, method: "POST", body }),
-      invalidatesTags: ["Student"],
-    }),
-    changeGuardianUsername: build.mutation<ApiResponse<GuardianLoginAnswer>, { id: string; username: string }>({
-      query: ({ id, ...body }) => ({ url: `/students/guardians/${id}/login`, method: "PATCH", body }),
-      invalidatesTags: ["Student"],
-    }),
-    resetGuardianPassword: build.mutation<ApiResponse<GuardianLoginAnswer>, { id: string; password: string }>({
-      query: ({ id, ...body }) => ({ url: `/students/guardians/${id}/reset-password`, method: "POST", body }),
-    }),
     updateGuardian: build.mutation<ApiResponse<GuardianMatch>, { id: string; refresh?: boolean } & UpdateGuardianInput>({
       query: ({ id, refresh: _refresh, ...body }) => ({ url: `/students/guardians/${id}`, method: "PATCH", body }),
       invalidatesTags: (result, _error, { refresh }) =>
-        result && refresh !== false ? ["StudentList", ...result.data.children.map((c) => ({ type: "Student" as const, id: c.id }))] : [],
+        result && refresh !== false ? ["StudentList", "StudentProfile", ...result.data.children.map((c) => ({ type: "Student" as const, id: c.id }))] : [],
     }),
   }),
 });
@@ -347,7 +386,7 @@ export const studentsApi = createApi({
  * screen is not among them (it already holds the server's answer), nor the seats (a move updates them from the answer).
  */
 export const refreshAfterSave = (touched: { studentIds: string[] }) =>
-  studentsApi.util.invalidateTags(["StudentList", ...touched.studentIds.map((id) => ({ type: "Student" as const, id }))]);
+  studentsApi.util.invalidateTags(["StudentList", "StudentProfile", ...touched.studentIds.map((id) => ({ type: "Student" as const, id }))]);
 
 /**
  * After a bulk import: the list and the seats changed, and parents already in the school may have gained children (their children's
@@ -372,9 +411,11 @@ export const {
   useUpdateStudentMutation,
   useMoveStudentMutation,
   useUpdateGuardianMutation,
-  useCreateGuardianLoginMutation,
-  useChangeGuardianUsernameMutation,
-  useResetGuardianPasswordMutation,
+  useGetStudentProfileQuery,
+  useUploadStudentFileMutation,
+  useRemoveStudentFileMutation,
+  useGetDocumentListQuery,
+  useSaveDocumentListMutation,
   useGetInactiveQuery,
   useDeactivateStudentsMutation,
   useReactivateStudentsMutation,

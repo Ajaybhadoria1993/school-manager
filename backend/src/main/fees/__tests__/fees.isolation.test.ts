@@ -12,37 +12,39 @@ beforeEach(async () => {
   await seedSuperAdmin();
 });
 
+const TUITION = { name: "Tuition fee", group: "yearly", amount: 1000 };
+const ONCE = { type: "once", instalments: [{ dueDate: "2026-04-10", amount: 1000 }] };
+
 itKeepsSchoolsApart("fees", {
   seed: async (a) => {
     await request(app).post(`${academics}/academic-years/initial`).set(auth(a.token)).send({ name: "2026-2027", startDate: "2026-04-01", endDate: "2027-03-31" });
-    const klass = (await request(app).post(`${academics}/classes`).set(auth(a.token)).send({ name: "Class 1", capacity: 100, sectionCount: 0 })).body.data.id as string;
-    const head = (await request(app).post(`${api}/heads`).set(auth(a.token)).send({ name: "Tuition fee", kind: "tuition" })).body.data.id as string;
-    await request(app).post(`${api}/structure/lines`).set(auth(a.token)).send({ classIds: [klass], headId: head, amount: 1000, frequency: "monthly" });
-    const lineId = (await request(app).get(`${api}/structure`).set(auth(a.token))).body.data.classes[0].lines[0].id as string;
-    const concession = (await request(app).post(`${api}/concessions`).set(auth(a.token)).send({ name: "Sibling", basis: "sibling", mode: "percent", value: 10 })).body.data.id as string;
-    await request(app).put(`${api}/rules`).set(auth(a.token)).send({ dueDay: 5, graceDays: 3, lateFine: { mode: "flat", amount: 100, maxAmount: null }, allowPartial: true, holdReportCard: false, holdCertificate: false });
-    return { head, lineId, concession };
+    const klass = async (name: string) => (await request(app).post(`${academics}/classes`).set(auth(a.token)).send({ name, capacity: 100, sectionCount: 0 })).body.data.id as string;
+    const one = await klass("Class 1");
+    const two = await klass("Class 2");
+    const made = await request(app).post(`${api}/structure/${one}/items`).set(auth(a.token)).send(TUITION);
+    const item = made.body.data.items[0].id as string;
+    await request(app).put(`${api}/structure/${one}/plan`).set(auth(a.token)).send(ONCE);
+    await request(app).put(`${api}/structure/${one}/full-pay`).set(auth(a.token)).send({ percent: 5, lastDay: "2026-04-30" });
+    await request(app).put(`${api}/reminder`).set(auth(a.token)).send({ beforeDays: 12, everyDays: 20 });
+    await request(app).put(`${api}/sections`).set(auth(a.token)).send({ sections: [{ id: "yearly", name: "Sunrise tuition", kind: "yearly" }] });
+    return { one, two, item };
   },
 
-  snapshot: async (a) => ({
-    heads: (await request(app).get(`${api}/heads?status=all`).set(auth(a.token))).body.data,
-    structure: (await request(app).get(`${api}/structure`).set(auth(a.token))).body.data,
-    concessions: (await request(app).get(`${api}/concessions?status=all`).set(auth(a.token))).body.data,
-    rules: (await request(app).get(`${api}/rules`).set(auth(a.token))).body.data,
-  }),
+  snapshot: async (a) => (await request(app).get(`${api}/structure`).set(auth(a.token))).body.data,
 
   lists: [
-    { name: "the fee heads", path: `${api}/heads?status=all`, showsRecords: (body) => body.data.items.length > 0 },
-    { name: "the fee chart", path: `${api}/structure`, showsRecords: (body) => body.data.classes.some((c: { lines: unknown[] }) => c.lines.length > 0) },
-    { name: "the concessions", path: `${api}/concessions?status=all`, showsRecords: (body) => body.data.items.length > 0 },
+    { name: "the fee structure", path: `${api}/structure`, showsRecords: (body) => body.data.classes.some((c: { items: unknown[] }) => c.items.length > 0) },
+    { name: "the fee reminder", path: `${api}/structure`, showsRecords: (body) => body.data.reminder.beforeDays === 12 },
+    { name: "the fee sections", path: `${api}/structure`, showsRecords: (body) => body.data.sections.some((s: { name: string }) => s.name === "Sunrise tuition") },
   ],
 
   probes: [
-    { name: "changing its fee head", method: "patch", path: (c) => `${api}/heads/${c.head}`, body: () => ({ name: "Hacked" }) },
-    { name: "removing its fee head", method: "delete", path: (c) => `${api}/heads/${c.head}` },
-    { name: "changing a line of its fee chart", method: "patch", path: (c) => `${api}/structure/lines/${c.lineId}`, body: () => ({ amount: 1 }) },
-    { name: "removing a line of its fee chart", method: "delete", path: (c) => `${api}/structure/lines/${c.lineId}` },
-    { name: "changing its concession", method: "patch", path: (c) => `${api}/concessions/${c.concession}`, body: () => ({ value: 99 }) },
-    { name: "removing its concession", method: "delete", path: (c) => `${api}/concessions/${c.concession}` },
+    { name: "adding a fee to its class", method: "post", path: (c) => `${api}/structure/${c.one}/items`, body: () => ({ name: "Hacked", group: "admission", amount: 1 }) },
+    { name: "changing its fee", method: "put", path: (c) => `${api}/structure/${c.one}/items/${c.item}`, body: () => ({ ...TUITION, amount: 1 }) },
+    { name: "removing its fee", method: "delete", path: (c) => `${api}/structure/${c.one}/items/${c.item}` },
+    { name: "changing its instalments", method: "put", path: (c) => `${api}/structure/${c.one}/plan`, body: () => ONCE },
+    { name: "setting a discount on its class", method: "put", path: (c) => `${api}/structure/${c.one}/full-pay`, body: () => ({ percent: 99, lastDay: "2026-04-30" }) },
+    { name: "removing its discount", method: "delete", path: (c) => `${api}/structure/${c.one}/full-pay` },
+    { name: "copying from its class", method: "post", path: (c) => `${api}/structure/${c.one}/copy`, body: (c) => ({ toClassIds: [c.two] }) },
   ],
 });

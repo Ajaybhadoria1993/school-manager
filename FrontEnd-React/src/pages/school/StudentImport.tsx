@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
-import { CalendarX2, ChevronLeft, ChevronRight, FolderTree, LogOut, UserPlus } from "lucide-react";
+import { CalendarX2, ChevronLeft, ChevronRight, FolderTree, GraduationCap, ListChecks, LogOut, UserPlus } from "lucide-react";
 import { isCustomKey, type CustomFieldDef } from "../../constants/studentFields";
 import { IMPORT_ROWS_PER_PAGE, MAX_IMPORT_ROWS_PER_REQUEST } from "../../constants/students";
 import { cameFromOf } from "../../components/layout/nav-config";
+import { useCan } from "../../hooks/useCan";
 import { useSampleDownload } from "../../hooks/useSampleDownload";
 import { useAppDispatch } from "../../redux/hooks";
 import { refreshClass, useGetStructureQuery } from "../../redux/api/academicsApi";
@@ -17,8 +18,8 @@ import {
 } from "../../redux/api/studentsApi";
 import { getApiError } from "../../utils/apiErrors";
 import {
+  FILL_TOGETHER,
   IMPORT_FIELDS,
-  SCHOOL_NEEDS,
   alreadyOf,
   assignColumn,
   autoMap,
@@ -29,7 +30,11 @@ import {
   crossCheck,
   fieldDef,
   fieldsByColumn,
+  forgiveKnownParents,
   lookAlikes,
+  missingStreams,
+  ownColumnsToAdd,
+  parentMobilesOf,
   mergeSeatsRaised,
   matchInputOf,
   matchNoteOf,
@@ -49,8 +54,14 @@ import {
   type OwnColumn,
   type PreparedRow,
   type RowProblem,
+  inSection,
+  overSeats,
+  rowsToMove,
 } from "../../utils/studentImport";
-import type { ImportMatch, ImportSheet, ImportTarget, SeatsRaised } from "../../types";
+import type { ImportMatch, ImportNeeds, ImportSheet, ImportTarget, SeatsRaised, StreamAnswer, StreamAsk } from "../../types";
+import { streamClassName } from "../../utils/streams";
+import { AddStreamsDialog } from "../../components/students/AddStreamsDialog";
+import { NeededPanel, type NeededDetail } from "../../components/students/import/NeededPanel";
 import { CustomFieldDialog } from "../../components/students/export/CustomFieldDialog";
 import { DoneCard, FileBar, ProgressCard, SeatWarning, StoppedNote } from "../../components/students/import/ImportPanels";
 import { ImportRowsTable, type ViewRow } from "../../components/students/import/ImportRowsTable";
@@ -62,6 +73,7 @@ import { UploadStep } from "../../components/students/import/UploadStep";
 import { AskDialog } from "../../components/students/form/AskDialog";
 import { FormActionBar } from "../../components/students/form/FormActionBar";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
+import { ManageFieldsLink } from "../../components/students/export/ManageFieldsLink";
 import { StudentsNotice } from "../../components/students/StudentsNotice";
 import { Button } from "../../components/ui/Button";
 import { Skeleton } from "../../components/ui/Skeleton";
@@ -133,11 +145,16 @@ export default function StudentImportPage() {
   const [importRows] = useImportStudentsMutation();
   const [updateSettings] = useUpdateStudentSettingsMutation();
   // The school's fields (a typed table gets a column for each it asks), its own fields and its export headings (a file it exported is read back).
-  const settings = useGetStudentSettingsQuery().data?.data;
+  const settingsRes = useGetStudentSettingsQuery();
+  const settings = settingsRes.data?.data;
   const structure = structureRes.data?.data;
   const capacity = capacityRes.data?.data;
   const rules = settings?.fields;
   const custom = settings?.customFields ?? NO_FIELDS;
+  // What the school made mandatory (Manage fields): a row is held to it like Add student.
+  const needs = useMemo<ImportNeeds | undefined>(() => (rules ? { rules, custom } : undefined), [rules, custom]);
+  const can = useCan();
+  const mayAddStreams = can("classes.manage");
 
   const here = useLocation();
   const [params] = useSearchParams();
@@ -181,7 +198,9 @@ export default function StudentImportPage() {
   const [stopped, setStopped] = useState<string | null>(null);
   // The table was typed here, not read from a file: it can grow by rows, and its empty rows are waiting for a student.
   const [typed, setTyped] = useState(false);
-  const [ask, setAsk] = useState<"upload" | "leave" | null>(null);
+  const [ask, setAsk] = useState<"upload" | "leave" | "fields" | null>(null);
+  // A box kept while it is being typed: what it held before, for the offer made to the other rows when it is left.
+  const typing = useRef<{ row: number; column: number; before: string; hadProblem: boolean } | null>(null);
   // The box to put the person in once the table shows it (a column just added, a detail to fix whose column was just added).
   const focusAt = useRef<{ row: number; column: number } | null>(null);
 
@@ -217,19 +236,31 @@ export default function StudentImportPage() {
   // The cache belongs to one mapping, one class layout and one set of own columns: a new column choice prepares every row again.
   // The target as the school still has it (a class made inactive since is no target any more).
   const target = useMemo(() => usableTarget(chosen, structure?.classes ?? []), [chosen, structure]);
-  const rowCache = useMemo(() => ({ mapping, structure, ownList, target, rows: new WeakMap<SheetRow, PreparedRow>() }), [mapping, structure, ownList, target]);
+  const rowCache = useMemo(() => ({ mapping, structure, ownList, target, needs, rows: new WeakMap<SheetRow, PreparedRow>() }), [mapping, structure, ownList, target, needs]);
+  // The parents' numbers the school already has (the check of the file says): they are linked, so their details are not asked again.
+  const [knownParents, setKnownParents] = useState<string[]>([]);
+  // The streams the window was already opened for (a stream left for later does not open it again by itself).
+  const streamsSeen = useRef(new Set<string>());
+  const [streamAsks, setStreamAsks] = useState<(StreamAsk & { rows: number[] })[] | null>(null);
+  // The rows sent to another section of their class from the seats warning (row number -> section).
+  const [moved, setMoved] = useState<ReadonlyMap<number, string>>(new Map());
   const prepared = useMemo(() => {
-    const { mapping: m, structure: s, ownList: own, target: t, rows: cache } = rowCache;
+    const { mapping: m, structure: s, ownList: own, target: t, needs: n, rows: cache } = rowCache;
     if (!sheet || !m || !s) return [];
     return sheet.rows.map((r) => {
       let p = cache.get(r);
       if (!p) {
-        p = prepareRow(r, m, s, own, t);
+        p = prepareRow(r, m, s, own, t, n);
         cache.set(r, p);
       }
+      // A row the person sent to another section (the seats warning).
+      p = inSection(p, moved.get(r.row), s.classes);
       return p;
     });
-  }, [sheet, rowCache]);
+  }, [sheet, rowCache, moved]);
+  // A parent the school has (also one admitted from this file a moment ago) is not asked for an occupation.
+  const known = useMemo(() => new Set([...knownParents, ...parentMobilesOf(admitted.map((a) => a.source))]), [knownParents, admitted]);
+  const forgiven = useMemo(() => forgiveKnownParents(prepared, known), [prepared, known]);
   // Each row's identity as it is now: an answer of the check is that of the row only while it is the same.
   const sigs = useMemo(() => new Map(matchInputOf(prepared).map((r) => [r.row, JSON.stringify(r)])), [prepared]);
   // A row of a class that is split into sections, with no section of its own (none given, or one the class does not have), is placed
@@ -238,8 +269,8 @@ export default function StudentImportPage() {
   const placed = useMemo(() => {
     const empty = new Set((sheet?.rows ?? []).filter((r) => r.cells.every((c) => !c.trim())).map((r) => r.row));
     const inSchool = (row: number) => met.get(row)?.sig === sigs.get(row) && met.get(row)?.match.kind === "same";
-    return placeInSections(prepared, structure?.classes ?? [], capacity?.sections ?? [], (row) => empty.has(row) || inSchool(row));
-  }, [prepared, sheet, structure, capacity, met, sigs]);
+    return placeInSections(forgiven, structure?.classes ?? [], capacity?.sections ?? [], (row) => empty.has(row) || inSchool(row));
+  }, [forgiven, sheet, structure, capacity, met, sigs]);
   // The rows already admitted from this file come first, so a row left that repeats one of them is still "the same student as row 4".
   const crossed = useMemo(() => crossCheck([...admitted.map((a) => a.source), ...placed]), [admitted, placed]);
   // Inside the file: the same name and birthday with another parent's mobile (a maybe), the admitted rows of this file counted too.
@@ -265,15 +296,78 @@ export default function StudentImportPage() {
     const already = blank ? undefined : meets?.kind === "same" ? alreadyOf(meets) : answer?.already ? { label: "Already in your school", detail: answer.problems[0]?.message ?? "" } : undefined;
     const own = blank || already ? [] : [...p.problems, ...(crossed.get(p.row) ?? []), ...(meetsProblem ? [meetsProblem] : [])];
     const server = !already && answer ? answer.problems : [];
-    // The school's own needs never stop a row (a student is admitted without them): the server's word about them is left out.
-    const serverWarnings = (answer?.warnings ?? []).filter((w) => !w.startsWith(SCHOOL_NEEDS));
-    const notes = [...p.warnings, ...(meetsNote ? [meetsNote] : []), ...(alike.has(p.row) ? [alike.get(p.row)!] : []), ...serverWarnings];
+    const notes = [...p.warnings, ...(meetsNote ? [meetsNote] : []), ...(alike.has(p.row) ? [alike.get(p.row)!] : []), ...(answer?.warnings ?? [])];
     return { p, cells, blank, already, own, problems: blank || already ? [] : [...own, ...server], warnings: already ? [] : notes, seatsOnly: !!answer?.seats };
   });
   const filled = rows.filter((r) => !r.blank);
   const skipped = filled.filter((r) => r.already);
   const ready = filled.filter((r) => !r.already && r.problems.length === 0);
   const toFix = filled.length - ready.length - skipped.length;
+
+  // The mandatory details left empty, each with the rows that lack it, in the order of the list (the school's own fields last).
+  const lacking = new Map<string, number[]>();
+  for (const r of rows) if (!r.blank && !r.already) for (const key of r.p.lacking ?? []) lacking.set(key, [...(lacking.get(key) ?? []), r.p.row]);
+  const neededOrder = [...IMPORT_FIELDS.map((f) => f.key as string), ...custom.map((f) => f.key)].filter((key) => lacking.has(key));
+  const neededDetails: NeededDetail[] =
+    structure && neededOrder.length > 0
+      ? neededOrder.map((key) => {
+          const own = custom.filter((f) => f.key === key);
+          const [choice] = columnChoices(own.length > 0 ? [] : [key as ImportField], own, structure);
+          return {
+            ...choice,
+            label: own[0]?.label ?? choice.label,
+            rows: lacking.get(key)!.length,
+            together: own.length > 0 || FILL_TOGETHER.has(key),
+          };
+        })
+      : [];
+
+  // The streams of Class 11 and 12 the file names and the school does not have.
+  const streamsMissing = missingStreams(rows.filter((r) => !r.blank && !r.already).map((r) => r.p));
+  const asksOf = () => streamsMissing.map((m) => ({ key: m.key, number: m.number, asked: m.asked, students: m.rows.length, rows: m.rows }));
+  const unseenStreams = streamsMissing.filter((m) => !streamsSeen.current.has(m.key)).map((m) => m.key).join("|");
+  // A stream the school lacks opens the window to add it, once (a file, or a box just typed).
+  useEffect(() => {
+    if (!unseenStreams || !mayAddStreams || step !== 1 || busy || streamAsks) return;
+    for (const m of streamsMissing) streamsSeen.current.add(m.key);
+    setStreamAsks(asksOf());
+    // asksOf and streamsMissing are of this render: the effect runs when a stream not seen yet appears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unseenStreams, mayAddStreams, step, busy, streamAsks]);
+
+  /** The streams were answered: rows whose stream got another name (or is one the school has) are given the class's name. */
+  function applyStreams(answers: StreamAnswer[]) {
+    const renamed = new Map<number, string>();
+    for (const answer of answers) {
+      if (answer.asked && answer.className.toLowerCase() === streamClassName(answer.number, answer.asked).toLowerCase()) continue;
+      for (const row of streamAsks?.find((a) => a.key === answer.key)?.rows ?? []) renamed.set(row, answer.className);
+    }
+    const classColumn = mapping?.className ?? null;
+    const streamColumn = mapping?.stream ?? null;
+    if (renamed.size > 0 && classColumn !== null) {
+      changeRows((r) => {
+        const name = renamed.get(r.row);
+        if (!name) return r;
+        const next = withCell(r, classColumn, name);
+        return streamColumn === null ? next : withCell(next, streamColumn, "");
+      });
+    }
+    setStreamAsks(null);
+  }
+
+  /** One value into every empty box of a mandatory detail (its column is added when the file lost it). */
+  function fillEmpty(key: string, value: string) {
+    if (!sheet || !mapping) return;
+    const take = new Set(lacking.get(key) ?? []);
+    const column = (isCustomKey(key) ? ownColumns[key] : mapping[key as ImportField]) ?? null;
+    if (column === null) {
+      const at = sheet.headers.length;
+      const title = custom.find((f) => f.key === key)?.label ?? headingOf(key as ImportField);
+      setSheet({ ...sheet, headers: [...sheet.headers, title], rows: sheet.rows.map((r) => ({ ...r, cells: [...padTo(r.cells, at), take.has(r.row) ? value : ""] })) });
+      placeColumn(at, key);
+    } else changeRows((r) => (take.has(r.row) ? withCell(r, column, value) : r));
+    setOffer(null);
+  }
 
   // What each column is: a detail of the list, one of the school's own fields, or nothing (not uploaded).
   const byColumn: (string | null)[] = sheet && mapping ? fieldsByColumn(mapping, sheet.headers.length) : [];
@@ -304,22 +398,16 @@ export default function StudentImportPage() {
       warnings: r.warnings,
       already: r.already,
       // Where a student with no section of their own goes (the file names none): said under Ready.
-      placed: r.p.autoSection && !r.p.autoSection.word && r.p.sectionId ? r.p.classLabel : undefined,
+      placed: (moved.has(r.p.row) || (r.p.autoSection && !r.p.autoSection.word)) && r.p.sectionId ? r.p.classLabel : undefined,
     }));
 
-  // The sections the rows to upload would fill past their seats this year: the ready ones, and the ones refused only for the seats.
-  const coming = new Map<string, number>();
-  for (const r of filled) {
-    const goes = !r.already && r.own.length === 0 && (!answers.has(r.p.row) || r.seatsOnly);
-    if (goes && r.p.sectionId) coming.set(r.p.sectionId, (coming.get(r.p.sectionId) ?? 0) + 1);
-  }
-  const over = [...coming].flatMap(([sectionId, count]) => {
-    const load = capacity?.sections.find((s) => s.sectionId === sectionId);
-    if (!load || load.seatsLeft === null || count <= load.seatsLeft) return [];
-    const klass = structure?.classes.find((c) => c.id === load.classId);
-    const section = klass?.sections.find((s) => s.id === sectionId);
-    return [{ label: `${klass?.name ?? "Class"} - ${section?.name ?? ""}`, className: klass?.name ?? "Class", coming: count, seatsLeft: load.seatsLeft }];
-  });
+  // The places the rows to upload would fill past their seats this year: the ready ones, and the ones refused only for the seats.
+  const over = overSeats(
+    filled.filter((r) => !r.already && r.own.length === 0 && (!answers.has(r.p.row) || r.seatsOnly)).map((r) => r.p),
+    structure?.classes ?? [],
+    capacity?.sections ?? [],
+    capacity?.classes ?? []
+  );
 
   // Which students of a new file the school already has: ONE request for the whole file, once its rows are prepared. A failed check
   // is no reason to stop: the server checks every row again at the upload.
@@ -330,12 +418,14 @@ export default function StudentImportPage() {
     const asked = matchInputOf(prepared);
     if (asked.length === 0) return;
     const identity = new Map(asked.map((r) => [r.row, JSON.stringify(r)]));
+    const parentMobiles = parentMobilesOf(prepared);
     setChecking(true);
     setCheckFailed(false);
-    dispatch(studentsApi.endpoints.matchImportRows.initiate({ rows: asked }, { track: false }))
+    dispatch(studentsApi.endpoints.matchImportRows.initiate({ rows: asked, ...(parentMobiles.length > 0 ? { parentMobiles } : {}) }, { track: false }))
       .unwrap()
       .then((res) => {
         if (checked.current !== token) return;
+        setKnownParents(res.data.knownParents ?? []);
         setMet(new Map(res.data.matches.flatMap((m) => (identity.has(m.row) ? [[m.row, { sig: identity.get(m.row)!, match: m }] as const] : []))));
       })
       .catch(() => {
@@ -358,10 +448,15 @@ export default function StudentImportPage() {
     setAnswers(new Map());
     // Whatever the last table was asked is forgotten, and an answer still on its way is not for this table.
     checked.current = 0;
+    typing.current = null;
     setMet(new Map());
     setChecking(false);
     setCheckFailed(false);
+    setKnownParents([]);
+    streamsSeen.current = new Set();
+    setStreamAsks(null);
     setAdmitted([]);
+    setMoved(new Map());
     setLastRun(null);
     setFilter("all");
     setFixing(new Set());
@@ -374,19 +469,25 @@ export default function StudentImportPage() {
 
   /**
    * A file as the table: its columns recognised (the school's export headings first, then the usual names; its own fields by their
-   * names), and an empty column added for each detail every student needs that the file has none of, so its boxes say what to type.
+   * names), and an empty column added for each detail students need (the school's mandatory ones too) that the file has none of, so
+   * its boxes say what to type.
    */
   function openFile(data: ImportSheet, source: { name: string; size: number }) {
     let next = autoMap(data.headers, settings?.exportColumns);
     const taken = new Set(Object.values(next).filter((c): c is number => c !== null));
     const own = ownColumnsOf(data.headers, custom.filter((f) => f.mode !== "hidden"), settings?.exportColumns ?? [], taken);
-    const add = structure ? columnsToAdd(next, data.rows, structure.classes, !!target) : [];
+    const targetName = target ? structure?.classes.find((c) => c.id === target.classId)?.name : undefined;
+    const add = structure ? columnsToAdd(next, data.rows, structure.classes, !!target, needs, targetName) : [];
     const width = data.headers.length;
     add.forEach((field, i) => (next = assignColumn(next, width + i, field)));
+    // The school's own mandatory fields get their columns after those.
+    const addOwn = structure && needs ? ownColumnsToAdd(needs, own, next, data.rows, structure.classes, targetName) : [];
+    addOwn.forEach((field, i) => (own[field.key] = width + add.length + i));
+    const titles = [...add.map(headingOf), ...addOwn.map((f) => f.label)];
     const table: ImportSheet =
-      add.length === 0
+      titles.length === 0
         ? data
-        : { ...data, headers: [...data.headers, ...add.map(headingOf)], rows: data.rows.map((r) => ({ ...r, cells: [...padTo(r.cells, width), ...add.map(() => "")] })) };
+        : { ...data, headers: [...data.headers, ...titles], rows: data.rows.map((r) => ({ ...r, cells: [...padTo(r.cells, width), ...titles.map(() => "")] })) };
     openTable(table, next, own, source, false);
     // The file is asked about once, when its rows are prepared (the effect below).
     setCheckFor((n) => n + 1);
@@ -456,7 +557,10 @@ export default function StudentImportPage() {
     setMet(new Map());
     setChecking(false);
     setCheckFailed(false);
+    setKnownParents([]);
+    setStreamAsks(null);
     setAdmitted([]);
+    setMoved(new Map());
     setLastRun(null);
     setOffer(null);
     setStopped(null);
@@ -487,12 +591,22 @@ export default function StudentImportPage() {
 
   /**
    * A box changed. When it needed a fix, the other rows with the same value in that column that need the same fix ("Class 8" in 4 more
-   * rows) are offered the same change.
+   * rows) are offered the same change. `live`: kept while it is being typed (its red is gone already); the offer waits until the box is
+   * left, and is made from what the box held before. A new admission or Aadhaar number is asked about once the box is left.
    */
-  function setCell(row: number, column: number, value: string, hadProblem: boolean) {
+  function setCell(row: number, column: number, value: string, needed: boolean, live = false) {
     const key = byColumn[column];
-    const before = tidy(sheet?.rows.find((r) => r.row === row)?.cells[column] ?? "");
+    const source = sheet?.rows.find((r) => r.row === row);
+    const started = typing.current?.row === row && typing.current.column === column ? typing.current : null;
+    const before = started ? started.before : tidy(source?.cells[column] ?? "");
+    const hadProblem = started ? started.hadProblem : needed;
     changeRows((r) => (r.row === row ? withCell(r, column, value) : r));
+    if (live) {
+      typing.current = { row, column, before, hadProblem };
+      return;
+    }
+    typing.current = null;
+    if (source && (key === "admissionNumber" || key === "aadhaarNumber") && tidy(value) && tidy(value) !== before) askAbout(withCell(source, column, value));
     const same =
       hadProblem && key
         ? rows
@@ -501,6 +615,41 @@ export default function StudentImportPage() {
             .map((r) => r.p.row)
         : [];
     setOffer(same.length > 0 && tidy(value) !== before ? { column, from: before, to: tidy(value), rows: same } : null);
+  }
+
+  /** Would `typed`, put in this box, take the box's problem away: by the row's own rules, and by the file as a whole? */
+  function fixesBox(row: number, column: number, typed: string): boolean {
+    const key = byColumn[column];
+    const source = sheet?.rows.find((r) => r.row === row);
+    if (!key || !source || !mapping || !structure) return false;
+    const changed = prepareRow(withCell(source, column, typed), mapping, structure, ownList, target, needs);
+    const [trial] = forgiveKnownParents([inSection(changed, moved.get(row), structure.classes)], known);
+    if (trial.problems.some((p) => p.fields.includes(key))) return false;
+    const together = crossCheck([...admitted.map((a) => a.source), ...placed.map((p) => (p.row === row ? trial : p))]).get(row) ?? [];
+    return !together.some((p) => p.fields.includes(key));
+  }
+
+  /** Whose number is this? Asked of the school for the one row whose admission or Aadhaar number was typed anew. */
+  function askAbout(source: SheetRow) {
+    if (!mapping || !structure) return;
+    const [asked] = matchInputOf([prepareRow(source, mapping, structure, ownList, target, needs)]);
+    if (!asked) return;
+    const token = checked.current;
+    dispatch(studentsApi.endpoints.matchImportRows.initiate({ rows: [asked] }, { track: false }))
+      .unwrap()
+      .then((res) => {
+        // Another file was opened meanwhile: the answer is not for it.
+        if (checked.current !== token) return;
+        const match = res.data.matches.find((m) => m.row === asked.row);
+        setMet((now) => {
+          const next = new Map(now);
+          if (match) next.set(asked.row, { sig: JSON.stringify(asked), match });
+          else next.delete(asked.row);
+          return next;
+        });
+      })
+      // The server checks the row again at the upload.
+      .catch(() => {});
   }
 
   function applyOffer() {
@@ -633,6 +782,7 @@ export default function StudentImportPage() {
     setSheet((s) => (s ? { ...s, rows: s.rows.filter((r) => !gone.has(r.row)) } : s));
     setAnswers((a) => new Map([...[...a].filter(([row]) => !gone.has(row)), ...refused]));
     setAdmitted((list) => [...list, ...made]);
+    setMoved((m) => new Map([...m].filter(([row]) => !gone.has(row))));
     if (made.length > 0) dispatch(refreshAfterImport());
     // The seats of a section (and of its class) changed: the class pages and the structure are read again.
     if (raised.length > 0) dispatch(refreshClass());
@@ -657,9 +807,12 @@ export default function StudentImportPage() {
   // ---- The page -----------------------------------------------------------------------------------------------------------------
 
   const backTo = from?.href ?? "/school/students";
-  const leave = () => (sheet && filled.length > 0 && step === 1 && !busy ? setAsk("leave") : navigate(backTo));
+  // A table with students in it that are not uploaded yet: leaving the page loses it, so it is asked first.
+  const unsaved = !!sheet && filled.length > 0 && step === 1 && !busy;
+  const leave = () => (unsaved ? setAsk("leave") : navigate(backTo));
 
-  if (!structure || !capacity) {
+  // The school's fields are waited for too: they say which columns a file gets and which boxes are needed.
+  if (!structure || !capacity || settingsRes.isLoading) {
     return (
       <div className="space-y-6" aria-busy="true">
         <Skeleton className="h-14 rounded-2xl" />
@@ -670,7 +823,29 @@ export default function StudentImportPage() {
   }
 
   const year = capacity.academicYear?.name ?? "";
-  const header = <StudentFormHeader title="Bulk upload students" subtitle={year ? `Academic year ${year}` : undefined} crumbs={[{ label: from?.label ?? "Students", onClick: leave }]} current="Bulk upload" onBack={leave} />;
+  const header = (
+    <StudentFormHeader
+      title="Bulk upload students"
+      subtitle={year ? `Academic year ${year}` : undefined}
+      crumbs={[{ label: from?.label ?? "Students", onClick: leave }]}
+      current="Bulk upload"
+      onBack={leave}
+      actions={
+        // Not while students are being admitted: leaving then would stop the rest of the file.
+        can("students.settings") &&
+        !busy && (
+          <ManageFieldsLink
+            from="import"
+            guard={() => {
+              if (!unsaved) return true;
+              setAsk("fields");
+              return false;
+            }}
+          />
+        )
+      }
+    />
+  );
 
   if (!capacity.academicYear || structure.classes.length === 0) {
     const noYear = !capacity.academicYear;
@@ -682,8 +857,8 @@ export default function StudentImportPage() {
           tone={noYear ? "warning" : "success"}
           title={noYear ? "Your school has no current academic year yet" : "Add your classes first"}
           actions={
-            <Link to={noYear ? "/dashboard" : "/school/classes"} className={plainLink}>
-              {noYear ? "Go to the dashboard" : "Open Classes & Sections"}
+            <Link to={noYear ? "/dashboard" : "/school-class"} className={plainLink}>
+              {noYear ? "Go to the dashboard" : "Open Classes"}
             </Link>
           }
         >
@@ -710,7 +885,7 @@ export default function StudentImportPage() {
   const linkedNow = lastRun?.admitted.filter((a) => a.warnings.some((w) => w.includes("linked as saved"))).length ?? 0;
   // After an upload every row still in the table was not admitted (refused by the server, or not sent because it needed a fix).
   const doneRows: ViewRow[] = [
-    ...(lastRun?.admitted ?? []).map(({ source: _source, ...a }) => ({ ...a, warnings: a.warnings.filter((w) => !w.startsWith(SCHOOL_NEEDS)), status: "admitted" as const, problems: [] })),
+    ...(lastRun?.admitted ?? []).map(({ source: _source, ...a }) => ({ ...a, status: "admitted" as const, problems: [] })),
     ...filled.map((r) => ({
       row: r.p.row,
       name: r.p.name,
@@ -750,7 +925,7 @@ export default function StudentImportPage() {
 
         {step === 1 && sheet && mapping && file && (
           <>
-            <FileBar file={file} sheetName={sheet.sheetName} rows={filled.length} ready={ready.length} toFix={toFix} already={skipped.length} onChangeFile={startOver} disabled={!!busy}>
+            <FileBar file={file} sheetName={sheet.sheetName} skippedSheets={sheet.skippedSheets} rows={filled.length} ready={ready.length} toFix={toFix} already={skipped.length} onChangeFile={startOver} disabled={!!busy}>
               <TargetPicker classes={structure.classes} target={target} onChange={changeTarget} disabled={!!busy} />
             </FileBar>
             {checking && (
@@ -775,9 +950,34 @@ export default function StudentImportPage() {
                 need a fix.
               </p>
             )}
-            {over.length > 0 && <SeatWarning over={over} />}
+            {(over.length > 0 || moved.size > 0) && (
+              <SeatWarning
+                over={over}
+                moved={moved.size}
+                onUndo={() => setMoved(new Map())}
+                onMove={(place, sectionId, free) => setMoved((now) => new Map([...now, ...rowsToMove(place, free).map((row) => [row, sectionId] as const)]))}
+              />
+            )}
             {busy && <ProgressCard label="Admitting the students..." done={busy.done} total={busy.total} note="Keep this page open until it finishes." />}
             {stopped && !busy && <StoppedNote message={stopped} />}
+            {streamsMissing.length > 0 && (
+              <div className="fade-in flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-warning-line bg-warning-soft px-4 py-3 text-sm text-foreground">
+                <GraduationCap className="size-4 shrink-0 text-warning" aria-hidden />
+                <p className="min-w-0 flex-1">
+                  Your school does not have:{" "}
+                  <span className="font-semibold">
+                    {streamsMissing.map((m) => `Class ${m.number}${m.asked ? ` ${m.asked}` : " streams"} (${m.rows.length} row${m.rows.length === 1 ? "" : "s"})`).join(", ")}
+                  </span>
+                  {!mayAddStreams && ". Ask your school admin to add it on the Classes page."}
+                </p>
+                {mayAddStreams && (
+                  <Button size="sm" onClick={() => setStreamAsks(asksOf())}>
+                    Add {streamsMissing.length === 1 ? "stream" : "streams"}
+                  </Button>
+                )}
+              </div>
+            )}
+            <NeededPanel details={neededDetails} onFill={fillEmpty} />
 
             <PreviewToolbar
               filter={filter}
@@ -827,6 +1027,7 @@ export default function StudentImportPage() {
                 custom={ownFields}
                 structure={structure}
                 onCell={setCell}
+                wouldFix={fixesBox}
                 onRemove={removeRow}
                 onColumn={placeColumn}
                 onMissing={addMissing}
@@ -903,6 +1104,7 @@ export default function StudentImportPage() {
         )}
       </div>
 
+      {streamAsks && structure && <AddStreamsDialog asks={streamAsks} structure={structure} onClose={() => setStreamAsks(null)} onDone={applyStreams} />}
       {creating && settings && (
         <CustomFieldDialog field={null} name={creating.name} others={settings.customFields} onSave={(f) => void createField(f, creating.column)} onClose={() => setCreating(null)} />
       )}
@@ -915,11 +1117,21 @@ export default function StudentImportPage() {
             , in {year}, with the parents of their row (a parent already in your school is linked).
           </p>
           {toFix > 0 && <p>The {toFix} row{toFix === 1 ? "" : "s"} that need a fix are not uploaded; they stay in the table.</p>}
+          {over.length > 0 && (
+            <p className="font-semibold text-warning">
+              Seats will be raised: {over.map((o) => `${o.label} ${o.seats} to ${o.raisedTo}`).join(", ")}.
+            </p>
+          )}
           {skipped.length > 0 && (
             <p>
               The {skipped.length} row{skipped.length === 1 ? " already in your school is" : "s already in your school are"} not uploaded again.
             </p>
           )}
+        </AskDialog>
+      )}
+      {ask === "fields" && (
+        <AskDialog title="Leave the bulk upload?" icon={ListChecks} confirmLabel="Go to Manage fields" onClose={() => setAsk(null)} onConfirm={() => navigate("/school/students/fields", { state: { from: "import" } })}>
+          <p>The table and your changes to it are not kept: upload the file again after you come back. Students already admitted stay admitted.</p>
         </AskDialog>
       )}
       {ask === "leave" && (

@@ -1,6 +1,7 @@
 import { useCallback, useEffect } from "react";
 import { useAppDispatch, useAppSelector } from "../redux/hooks";
 import { mediumChanged } from "../redux/slices/mediumSlice";
+import type { BranchInfo, SchoolSide } from "../types";
 
 /**
  * The mediums a person can move between and which one is open (backend: tenants/services/medium.service.ts): all of the school's for its
@@ -28,5 +29,11 @@ export function useMedium() {
   const firstId = first?.id;
   const choose = useCallback((id: string) => dispatch(mediumChanged(id === firstId ? null : id)), [dispatch, firstId]);
 
-  return { mediums, current, choose, isAdmin };
+  // A school with more than one branch: each side belongs to one. The branches in the order of their sides, and the open one's sides.
+  const branches: (BranchInfo & { firstSide: SchoolSide })[] = [];
+  for (const side of mediums) if (side.branch && !branches.some((b) => b.key === side.branch?.key)) branches.push({ ...side.branch, firstSide: side });
+  const branch = current?.branch ?? null;
+  const branchSides = branch ? mediums.filter((m) => m.branch?.key === branch.key) : mediums;
+
+  return { mediums, current, choose, isAdmin, branches: branches.length > 1 ? branches : [], branch, branchSides };
 }

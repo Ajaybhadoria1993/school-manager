@@ -70,7 +70,9 @@ describe("how a teacher's day looks", () => {
     expect(teacherLook("holiday")).toMatchObject({ label: "Holiday", letter: "H" });
     expect(teacherLook("pending")).toMatchObject({ label: "Not yet", letter: "·" });
     expect(teacherLook("upcoming")).toMatchObject({ label: "Coming", letter: "·" });
-    expect(teacherLook("before")).toMatchObject({ label: "Not joined", letter: "" });
+    // "Not joined" read as if the person never joined (2026-12-01): each case says what it is.
+    expect(teacherLook("before")).toMatchObject({ label: "Not counted", letter: "" });
+    expect(teacherLook("added_late")).toMatchObject({ label: "Added after school hours", letter: "" });
     expect(teacherLook("no_login")).toMatchObject({ label: "No login", letter: "?" });
   });
 });

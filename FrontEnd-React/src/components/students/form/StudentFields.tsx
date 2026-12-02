@@ -88,7 +88,7 @@ export function StudentFields({
 
         {asks(form.rules, "category") && (
           <Field id={fieldId("category")} label="Category" optional={mayLeave(form.rules, "category")} error={form.errorOf("category")}>
-            <ChoiceSelect form={form} path="category" options={CATEGORIES} placeholder="Select category" />
+            <ChoiceSelect form={form} path="category" options={CATEGORIES} placeholder="Select category" required={!mayLeave(form.rules, "category")} />
           </Field>
         )}
         {extras && <FieldBox form={form} rule="bloodGroup" />}

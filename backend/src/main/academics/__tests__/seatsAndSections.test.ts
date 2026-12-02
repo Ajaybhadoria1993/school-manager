@@ -167,13 +167,12 @@ describe("a section added with raiseClassSeats (the Add student window: a sectio
   }
   const seatsOf = async (s: { tenantId: unknown }, classId: string) => (await SchoolClass.findOne({ _id: classId, tenantId: s.tenantId }).lean())?.capacity;
 
-  it("without the flag a section that does not fit is still refused, and the class keeps its seats", async () => {
+  it("without the flag the class grows all the same: a new section is never refused for want of seats", async () => {
     const s = await school();
     const klass = await fullClass(s);
     const res = await post(s.token, `/classes/${klass.id}/sections`, { name: "B", capacity: 40 });
-    expect(res.status).toBe(400);
-    expect(res.body.code).toBe("SECTION_SEATS_OVER_CLASS");
-    expect(await seatsOf(s, klass.id)).toBe(40);
+    expect(res.status).toBe(201);
+    expect(await seatsOf(s, klass.id)).toBe(80);
   });
 
   it("with the flag the class's seats grow to hold the new section, and the section is made", async () => {
@@ -185,21 +184,21 @@ describe("a section added with raiseClassSeats (the Add student window: a sectio
     expect(await seatsOf(s, klass.id)).toBe(70);
   });
 
-  it("only as much as is needed: a section that fits leaves the class's seats alone", async () => {
+  it("the class's seats are its sections' together, whatever it had before", async () => {
     const s = await school();
     const klass = await makeClass(s.token, "Class 7", 100, 0);
     expect((await post(s.token, `/classes/${klass.id}/sections`, { name: "A", capacity: 40 })).status).toBe(201);
     const res = await post(s.token, `/classes/${klass.id}/sections`, { name: "B", capacity: 40, raiseClassSeats: true });
     expect(res.status).toBe(201);
-    expect(await seatsOf(s, klass.id)).toBe(100);
+    expect(await seatsOf(s, klass.id)).toBe(80);
   });
 
-  it("a class with no seats set is not given any, and a section with no seats needs none", async () => {
+  it("a class with no seats set gets its section's seats", async () => {
     const s = await school();
     const klass = await makeClass(s.token, "Class 8", 40, 0);
     await SchoolClass.updateOne({ _id: klass.id, tenantId: s.tenantId }, { $unset: { capacity: 1 } });
     expect((await post(s.token, `/classes/${klass.id}/sections`, { name: "A", capacity: 30, raiseClassSeats: true })).status).toBe(201);
-    expect((await SchoolClass.findOne({ _id: klass.id, tenantId: s.tenantId }).lean())?.capacity ?? null).toBeNull();
+    expect((await SchoolClass.findOne({ _id: klass.id, tenantId: s.tenantId }).lean())?.capacity ?? null).toBe(30);
   });
 
   it("is refused when the class would pass the most seats a class can have; nothing is changed", async () => {

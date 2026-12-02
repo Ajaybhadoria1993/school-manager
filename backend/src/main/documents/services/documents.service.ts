@@ -22,7 +22,7 @@ import { ReportRemark } from "../models/ReportRemark";
 import { DocumentSettingsService } from "./settings.service";
 import { minutesToClock } from "../../timetable/time";
 import { MAX_REMARK } from "../models/ReportRemark";
-import { personOf } from "../../fees/services/studentConcession.service";
+import { personOf } from "../../users/services/personOf";
 import { PhotoService } from "./photo.service";
 
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(id.toString());

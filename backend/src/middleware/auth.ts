@@ -4,6 +4,7 @@ import { ApiError } from "../utils/ApiError";
 import { verifyAccessToken } from "../utils/authUtils";
 import { asyncHandler } from "../utils/asyncHandler";
 import { User, type UserRole } from "../main/users/models/User";
+import { parentIsOpen } from "../main/parents/services/parentIsOpen";
 import { Teacher } from "../main/staff/models/Teacher";
 import { Tenant } from "../main/tenants/models/Tenant";
 
@@ -42,7 +43,7 @@ export async function userFromToken(token: string | null | undefined, requireApp
   }
   if (!payload.userId) throw ApiError.unauthorized("Invalid or expired session", "TOKEN_INVALID");
 
-  const user = await User.findById(payload.userId).select("role tenantId isActive passwordChangedAt").lean();
+  const user = await User.findById(payload.userId).select("role tenantId isActive passwordChangedAt invitePending").lean();
   if (!user) throw ApiError.unauthorized("Invalid or expired session", "TOKEN_INVALID");
 
   if (!user.isActive) {
@@ -53,6 +54,9 @@ export async function userFromToken(token: string | null | undefined, requireApp
   if (user.passwordChangedAt && (payload.iat ?? 0) < Math.floor(user.passwordChangedAt.getTime() / 1000)) {
     throw ApiError.unauthorized("Your password was changed. Please sign in again.", "TOKEN_INVALID");
   }
+
+  // A login whose password was taken back (Reset login) has no session until a new one is chosen, also one made in the same second.
+  if (user.invitePending) throw ApiError.unauthorized("Your password was changed. Please sign in again.", "TOKEN_INVALID");
 
   if (user.tenantId) {
     const tenant = await Tenant.findById(user.tenantId).select("isActive approvalStatus").lean();
@@ -67,6 +71,11 @@ export async function userFromToken(token: string | null | undefined, requireApp
         approvalStatus: tenant.approvalStatus,
       });
     }
+  }
+
+  // A parent's session lasts only while a child of theirs studies at that school (2026-12-01).
+  if (user.role === "parent" && !(await parentIsOpen(user.tenantId, user._id))) {
+    throw ApiError.forbidden("No child of yours is studying at this school now.", "NO_ACTIVE_CHILD");
   }
 
   return {
@@ -95,6 +104,8 @@ async function openMedium(req: Request): Promise<void> {
         ? await Teacher.exists({ tenantId: new Types.ObjectId(wanted), userId: new Types.ObjectId(user.userId), isActive: true })
         : null;
   if (!allowed) throw MEDIUM_NOT_FOUND();
+  // Their own records (a staff member's role) stay on the side the login belongs to.
+  user.homeTenantId = user.tenantId;
   user.tenantId = wanted;
 }
 

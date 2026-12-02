@@ -22,6 +22,7 @@ import type {
   DivideClassResult,
   NewClassInput,
   QuickSetupInput,
+  SectionStudent,
   QuickSetupResult,
   SectionInput,
   SectionItem,
@@ -228,15 +229,38 @@ export const academicsApi = createApi({
     }),
     /**
      * Sends only what is given: saving the seats must not put back an old room that was saved a moment ago.
-     * `refresh: false`: see `updateClass`.
+     * `refresh: false`: see `updateClass`. `move`: with fewer seats than students, the ones chosen go to another section in the same request.
      */
-    updateSection: build.mutation<ApiResponse<SectionItem>, { id: string; refresh?: boolean } & Partial<SectionInput>>({
+    updateSection: build.mutation<ApiResponse<SectionItem>, { id: string; refresh?: boolean; move?: { to: string; studentIds: string[] } } & Partial<SectionInput>>({
       query: ({ id, refresh: _refresh, ...body }) => ({ url: `/academics/sections/${id}`, method: "PATCH", body }),
       invalidatesTags: (_result, _error, { refresh }) => (refresh === false ? [] : ["Structure", "ClassList", "Class"]),
+      async onQueryStarted({ move }, { dispatch, queryFulfilled }) {
+        if (!move) return;
+        try {
+          await queryFulfilled;
+          dispatch(studentsApi.util.invalidateTags(["StudentList", "Capacity", "Student"]));
+        } catch {
+          // The window shows the reason.
+        }
+      },
     }),
-    deleteSection: build.mutation<ApiResponse<null>, string>({
-      query: (id) => ({ url: `/academics/sections/${id}`, method: "DELETE" }),
+    /** Who studies in a section, by roll number: for choosing who moves out of it. */
+    getSectionStudents: build.query<ApiResponse<SectionStudent[]>, string>({
+      query: (id) => `/academics/sections/${id}/students`,
+    }),
+    /** `moveTo`: the section of the same class that takes its students (needed when it has any). */
+    deleteSection: build.mutation<ApiResponse<{ moved: number }>, { id: string; moveTo?: string }>({
+      query: ({ id, moveTo }) => ({ url: `/academics/sections/${id}`, method: "DELETE", ...(moveTo ? { params: { moveTo } } : {}) }),
       invalidatesTags: ["Structure", "ClassList", "Class"],
+      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          // Students may have moved, and the seat counts name the sections.
+          dispatch(studentsApi.util.invalidateTags(["StudentList", "Capacity", "Student"]));
+        } catch {
+          // The window shows the reason.
+        }
+      },
     }),
   }),
 });
@@ -269,4 +293,5 @@ export const {
   useCreateSectionMutation,
   useUpdateSectionMutation,
   useDeleteSectionMutation,
+  useGetSectionStudentsQuery,
 } = academicsApi;

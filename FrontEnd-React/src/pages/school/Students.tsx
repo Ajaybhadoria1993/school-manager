@@ -20,7 +20,6 @@ import { useStudentFilters, type StudentTab } from "../../hooks/useStudentFilter
 import { useToast } from "../../components/ui/toast-context";
 import { useCan } from "../../hooks/useCan";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
-import { useGetDuesQuery } from "../../redux/api/feesApi";
 import { useDownloadSheetMutation, useGetCapacityQuery, useGetStudentsQuery } from "../../redux/api/studentsApi";
 import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
@@ -31,13 +30,13 @@ import { StudentTable, StudentTableSkeleton } from "../../components/students/St
 import { StudentToolbar } from "../../components/students/StudentToolbar";
 import { StudentsGuide } from "../../components/students/StudentsGuide";
 import { StudentsNotice } from "../../components/students/StudentsNotice";
-import { FeeOverdueList } from "../../components/students/FeeOverdueList";
 import { InactiveStudentsList } from "../../components/students/status/InactiveStudentsList";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { InfoTip, WithTip } from "../../components/ui/Hint";
 import { PageTabs, type PageTab } from "../../components/ui/PageTabs";
 import { Skeleton } from "../../components/ui/Skeleton";
+import { TabPanel } from "../../components/ui/TabPanel";
 import { admitLink, importLink } from "../../utils/students";
 import { DeactivateDialog } from "../../components/students/status/DeactivateDialog";
 
@@ -72,9 +71,9 @@ const outlineLink =
 /**
  * Students (`/school/students`): this academic year's students, as a table or as colourful cards (the List / Grid
  * switch), searched, filtered by class and section, sorted and paged by the server. A plain header (the title and the page's two
- * buttons), the tiles, the tabs (Active students, New admissions, Fee overdue, Inactive: under the tiles, above the filters), one row of
+ * buttons), the tiles, the tabs (Active students, New admissions, Inactive: under the tiles, above the filters), one row of
  * filters, the students, and the pages. Three reads, each once: the page of students, how full each
- * section is (the tiles and the counts in the dropdowns), and the class layout (the dropdowns' names, shared with Classes & Sections).
+ * section is (the tiles and the counts in the dropdowns), and the class layout (the dropdowns' names, shared with the Classes page).
  * The search, the class, the section, the sort, the page and the view are kept in the address.
  */
 export default function StudentsPage() {
@@ -82,18 +81,13 @@ export default function StudentsPage() {
   const can = useCan();
   // A year that is over is only looked at (the server refuses a change in it too).
   const readOnly = useReadOnlyYear();
-  // The Inactive tab is for the people the school allowed to make students inactive, the Fee overdue tab for those who may collect fees (and only in
-  // the running year: the dues are its); the address of a tab one may not see shows the active list.
+  // The Inactive tab is for the people the school allowed to make students inactive; the address of a tab one may not see shows the active list.
   const canSeeInactive = can("students.status");
-  const canSeeFees = can("fees.collect") && !readOnly;
-  const tab: StudentTab = (filters.tab === "inactive" && !canSeeInactive) || (filters.tab === "fees" && !canSeeFees) ? "active" : filters.tab;
+  const tab: StudentTab = filters.tab === "inactive" && !canSeeInactive ? "active" : filters.tab;
   const structureRes = useGetStructureQuery();
   const capacityRes = useGetCapacityQuery();
-  // The tab's number is the same read as the Dues page's (and as the tab's own list, until a search or a class is chosen there).
-  const duesRes = useGetDuesQuery({}, { skip: !canSeeFees });
-  const owing = duesRes.data?.data.totals.students;
-  // The Inactive and the Fee overdue tabs have lists of their own: this one is not read while either is open.
-  const listRes = useGetStudentsQuery(query, { skip: tab === "inactive" || tab === "fees" });
+  // The Inactive tab has a list of its own: this one is not read while it is open.
+  const listRes = useGetStudentsQuery(query, { skip: tab === "inactive" });
   // The page where the school chooses its fields and the Excel's columns is for the people allowed students.settings.
   const choosesFields = can("students.settings");
   // A person who may export but does not run the school gets the file at once (the Export page is where the school chooses its fields).
@@ -103,11 +97,12 @@ export default function StudentsPage() {
   // The students ticked to be made inactive (only those of the page on screen count, so a tick on another page is never sent).
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [asking, setAsking] = useState(false);
+  const mayStatus = !readOnly && can("students.status");
 
   const structure = structureRes.data?.data;
   const capacity = capacityRes.data?.data;
   const page = listRes.data?.data;
-  const firstLoad = !structure || !capacity || (tab !== "inactive" && tab !== "fees" && !page);
+  const firstLoad = !structure || !capacity || (tab !== "inactive" && !page);
   const failed = structureRes.error ?? capacityRes.error ?? listRes.error;
 
   const noYear = (capacity && !capacity.academicYear) || (page && !page.academicYear);
@@ -117,7 +112,6 @@ export default function StudentsPage() {
   const tabItems: PageTab<StudentTab>[] = [
     { id: "active", label: "Active students", count: total },
     { id: "new", label: "New admissions", count: capacity?.totals.newAdmissions ?? 0 },
-    ...(canSeeFees && (owing !== undefined || tab === "fees") ? [{ id: "fees" as const, label: "Fee overdue", count: owing }] : []),
     ...(canSeeInactive ? [{ id: "inactive" as const, label: "Inactive", count: capacity?.totals.inactive ?? 0 }] : []),
   ];
   const showTabs = total > 0 || (canSeeInactive && (capacity?.totals.inactive ?? 0) > 0) || tab !== "active";
@@ -220,7 +214,7 @@ export default function StudentsPage() {
             ? "Of " + selectedSeatCapacity + " seats in sections"
             : "Set seats on this class's sections"
       : (capacity?.totals.seats ?? 0) > 0
-        ? "Of " + capacity?.totals.seats + " seats in sections"
+        ? "Of " + capacity?.totals.seats + " seats"
         : "Set seats on your sections";
 
   return (
@@ -349,16 +343,15 @@ export default function StudentsPage() {
                 icon={Armchair}
                 tone="warning"
               />
-              <KpiCard index={3} label="Full sections" value={fullSections} hint={hasClassScope ? "In " + (studentScopeName ?? selectedClass?.name ?? "selected class") : "One more asks first"} icon={ShieldAlert} tone="danger" />
+              <KpiCard index={3} label="Full sections" value={fullSections} hint={hasClassScope ? "In " + (studentScopeName ?? selectedClass?.name ?? "selected class") : "With no seat left"} icon={ShieldAlert} tone="danger" />
             </section>
           )}
 
           {showTabs && <PageTabs label="Which students to show" tabs={tabItems} value={tab} onChange={(next) => change({ tab: next })} />}
 
+          <TabPanel tab={tab}>
           {tab === "inactive" ? (
             <InactiveStudentsList />
-          ) : tab === "fees" ? (
-            <FeeOverdueList structure={structure} />
           ) : (
             <>
           {structure.classes.length === 0 ? (
@@ -367,13 +360,13 @@ export default function StudentsPage() {
               tone="success"
               title="Add your classes first"
               actions={
-                <Link to="/school/classes" className={plainLink}>
-                  Open Classes & Sections
+                <Link to="/school-class" className={plainLink}>
+                  Open Classes
                 </Link>
               }
             >
               <p>A student is admitted into a class (and a section, if the class is split into sections).</p>
-              <p>Your school has no classes yet: create them in Classes & Sections, then Add your first student here.</p>
+              <p>Your school has no classes yet: create them on the Classes page, then add your first student here.</p>
             </StudentsNotice>
           ) : total === 0 ? (
             <StudentsNotice
@@ -389,7 +382,7 @@ export default function StudentsPage() {
                     </Link>
                   )}
                   {can("classes.manage") && (
-                    <Link to="/school/classes" className={outlineLink}>
+                    <Link to="/school-class" className={outlineLink}>
                       <FolderTree className="size-4" aria-hidden />
                       Check your classes and sections
                     </Link>
@@ -426,14 +419,16 @@ export default function StudentsPage() {
                           <X className="size-4" aria-hidden />
                           Clear
                         </Button>
-                        <Button onClick={() => setAsking(true)}>
-                          <UserX className="size-4" aria-hidden />
-                          Make inactive
-                        </Button>
+                        {mayStatus && (
+                          <Button onClick={() => setAsking(true)}>
+                            <UserX className="size-4" aria-hidden />
+                            Make inactive
+                          </Button>
+                        )}
                       </div>
                     </div>
                   )}
-                  <StudentTable students={page.items} loading={listRes.isFetching} selection={readOnly || !can("students.status") ? undefined : selection} />
+                  <StudentTable students={page.items} loading={listRes.isFetching} selection={mayStatus ? selection : undefined} />
                 </>
               ) : (
                 <ul
@@ -452,6 +447,7 @@ export default function StudentsPage() {
           )}
             </>
           )}
+          </TabPanel>
         </>
       )}
 

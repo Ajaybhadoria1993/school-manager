@@ -23,7 +23,6 @@ import type { CustomFieldDef } from "../../../constants/studentFields";
 import { TONES, type Tone } from "../../../constants/tones";
 import { formatDay } from "../../../utils/academicYear";
 import { cn } from "../../../utils/helpers";
-import { GuardianLogin } from "./GuardianLogin";
 import { MovesList } from "./MovesList";
 import { customFieldIsFor } from "../../../utils/fieldRules";
 import { ageText, avatarTone, formatAadhaar, formatMobile, placeLabel } from "../../../utils/students";
@@ -83,7 +82,7 @@ export function StudentOverview({ student, custom = [] }: { student: StudentDeta
   const current = student.enrolments.find((e) => e.current);
 
   return (
-    <div className="grid gap-5 lg:grid-cols-2">
+    <div className="grid gap-5 @2xl:grid-cols-2">
       <Block icon={FolderTree} tone="success" title="This year" index={0} tip="The class and section of the current academic year. Moving the student changes this year only; earlier years stay in the history below.">
         {place ? (
           <>
@@ -123,10 +122,10 @@ export function StudentOverview({ student, custom = [] }: { student: StudentDeta
         tone="warning"
         title="Parents and guardians"
         index={2}
-        className="lg:col-span-2"
-        tip="One parent is one record for all their children, and one login shows them all of their children."
+        className="@2xl:col-span-2"
+        tip="One parent is one record for all their children."
       >
-        <ul className="grid gap-3 md:grid-cols-2">
+        <ul className="grid gap-3 @2xl:grid-cols-2">
           {student.guardians.map((g) => (
             <li key={g.id} aria-label={g.name} className={cn("rounded-2xl border p-4", g.isPrimary ? "border-primary/30 bg-primary-soft/30" : "border-border bg-background/60")}>
               <div className="flex items-center gap-3">
@@ -179,7 +178,6 @@ export function StudentOverview({ student, custom = [] }: { student: StudentDeta
                   </div>
                 )}
               </dl>
-              <GuardianLogin guardian={g} />
             </li>
           ))}
         </ul>

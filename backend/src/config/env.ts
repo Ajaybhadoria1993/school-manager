@@ -66,6 +66,15 @@ export const env = {
   // Brevo's HTTP API, for hosts that block outgoing SMTP ports (Render's free instances do). When set, it is used
   // instead of SMTP; the sender is SMTP_FROM, which must be a sender verified in Brevo.
   brevoApiKey: process.env.BREVO_API_KEY ?? "",
+
+  // WhatsApp (Meta Cloud API): the codes the parent app signs in with go out on an approved AUTHENTICATION template with a "Copy code" button.
+  whatsapp: {
+    accessToken: process.env.WHATSAPP_ACCESS_TOKEN ?? "",
+    phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID ?? "",
+    apiVersion: process.env.WHATSAPP_API_VERSION || "v25.0",
+    otpTemplate: process.env.WHATSAPP_TEMPLATE_OTP || "otp_verification",
+    languageCode: process.env.WHATSAPP_LANGUAGE_CODE || "en",
+  },
 };
 
 export const isSmtpConfigured = Boolean(env.smtp.host && env.smtp.user && env.smtp.pass);

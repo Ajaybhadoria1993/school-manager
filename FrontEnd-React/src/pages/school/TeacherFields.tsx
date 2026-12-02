@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useBlocker } from "react-router";
+import { useBlocker, useLocation } from "react-router";
 import { CircleCheck, RotateCcw, Save } from "lucide-react";
 import { TEACHER_WORDS } from "../../constants/teachers";
 import { useTeacherBase } from "../../hooks/useTeacherBase";
@@ -20,21 +20,30 @@ import { Button } from "../../components/ui/Button";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/toast-context";
 
+/** Where "Manage fields" was opened from (the state the link carries): Add teacher or Bulk upload; nothing from the Export page. */
+export type TeacherFieldsFrom = "add" | "import";
+const CAME_FROM: Record<TeacherFieldsFrom, { label: string; path: string }> = { add: { label: "Add teacher", path: "new" }, import: { label: "Bulk upload", path: "import" } };
+
 /**
  * Teacher > Manage fields (`/teachers/fields`, `/school/teachers/fields`): the school's fields for its teachers on a page of their own, the way
  * Students > Manage fields works. Two cards, each the school's to arrange on its own: **Add teacher form** (every usual detail Asked and
  * Mandatory, the school's own fields) and **Excel columns** (the Export page's list: in the file or not, heading, place). Mandatory is one
- * setting for both, so a mandatory detail is on the form and in the file; Bulk upload and the sample file follow what is needed. One Save (a bar
+ * setting for both, so a mandatory detail is on the form and in the file; Bulk upload and the sample file follow what is needed. Both
+ * cards start closed and are opened to be changed. One Save (a bar
  * at the bottom) sends what changed; leaving with changes not saved asks first.
  */
 export default function TeacherFieldsPage() {
   const { base, label } = useTeacherBase();
   const { push } = useToast();
   const { draft, problems, dirty, isDefault, saving, error, change, saveDraft } = useTeacherFieldsEditor();
-  // The window: a field being changed, or a new one (`editing` null).
-  const [dialog, setDialog] = useState<{ editing: CustomFieldDef | null } | null>(null);
+  // The window: a field being changed, or a new one (`editing` null), and the card it was opened from.
+  const [dialog, setDialog] = useState<{ editing: CustomFieldDef | null; card?: "columns" } | null>(null);
   const [asking, setAsking] = useState<"default" | null>(null);
-  const [fieldsOpen, setFieldsOpen] = useState(true);
+  const [fieldsOpen, setFieldsOpen] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
+  const from = (useLocation().state as { from?: TeacherFieldsFrom } | null)?.from;
+  const before = from ? CAME_FROM[from] : undefined;
+  const crumbs = [{ label, to: base }, ...(before ? [{ label: before.label, to: `${base}/${before.path}` }] : [])];
 
   const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
   useEffect(() => {
@@ -45,20 +54,23 @@ export default function TeacherFieldsPage() {
   }, [dirty]);
 
   async function save() {
-    if ((await saveDraft()) === "saved") push("success", "Saved: Add teacher and the Excel follow it from now on");
+    const result = await saveDraft();
+    // A heading marked in red is in the columns' card: it opens, to show which one.
+    if (result === "headings") setFieldsOpen(true);
+    if (result === "saved") push("success", "Saved: Add teacher and the Excel follow it from now on");
   }
 
   return (
     <>
       <div className="space-y-5">
-        <StudentFormHeader title="Manage fields" subtitle="Which details Add teacher asks, and which are mandatory" crumbs={[{ label, to: base }]} current="Manage fields" />
+        <StudentFormHeader title="Manage fields" subtitle="Which details Add teacher asks, and which are mandatory" crumbs={crumbs} current="Manage fields" />
 
         <ModalError message={error} />
 
         {draft ? (
           <>
-            <TeacherFormCard draft={draft} onChange={change} onAdd={() => setDialog({ editing: null })} onEdit={(field) => setDialog({ editing: field })} />
-            <TeacherExcelCard draft={draft} problems={problems} onChange={change} open={fieldsOpen} onOpenChange={setFieldsOpen} />
+            <TeacherFormCard draft={draft} onChange={change} onAdd={() => setDialog({ editing: null })} onEdit={(field) => setDialog({ editing: field })} open={formOpen} onOpenChange={setFormOpen} />
+            <TeacherExcelCard draft={draft} problems={problems} onChange={change} open={fieldsOpen} onOpenChange={setFieldsOpen} onAdd={() => setDialog({ editing: null, card: "columns" })} />
           </>
         ) : (
           <div aria-busy="true" className="space-y-2">
@@ -106,6 +118,9 @@ export default function TeacherFieldsPage() {
           onSave={(field) => {
             change(dialog.editing ? editTeacherCustom(draft, field) : addTeacherCustom(draft, field));
             setDialog(null);
+            // What was added from a closed card is shown: the card it was added from opens.
+            if (dialog.card === "columns") setFieldsOpen(true);
+            else setFormOpen(true);
           }}
           onDelete={
             dialog.editing

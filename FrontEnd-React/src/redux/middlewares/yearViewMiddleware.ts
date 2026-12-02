@@ -3,6 +3,7 @@ import { academicsApi } from "../api/academicsApi";
 import { attendanceApi } from "../api/attendanceApi";
 import { classroomApi } from "../api/classroomApi";
 import { examsApi } from "../api/examsApi";
+import { feesApi } from "../api/feesApi";
 import { studentsApi } from "../api/studentsApi";
 import { timetableApi } from "../api/timetableApi";
 import { sessionEnded, signedOut } from "../slices/authSlice";
@@ -32,7 +33,9 @@ export const yearViewMiddleware: Middleware = (store) => (next) => (action) => {
     store.dispatch(examsApi.util.invalidateTags(["Exams", "Exam", "ClassExams", "MarksSheet"]));
     // The timetable, what a class studies and a teacher's classes are a year's; the subjects' list, the timings and the calendar are not.
     store.dispatch(timetableApi.util.invalidateTags(["Teacher", "Allotment", "Overview", "TeacherWeek", "Grid"]));
-    store.dispatch(classroomApi.util.invalidateTags(["Attendance", "Diary", "Tests"]));
+    store.dispatch(classroomApi.util.invalidateTags(["Attendance", "Diary", "Tests", "Progress"]));
+    // A session's fee structure.
+    store.dispatch(feesApi.util.invalidateTags(["Fees"]));
   } else if (signedOut.match(action) || sessionEnded.match(action)) {
     remember(null);
   }

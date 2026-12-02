@@ -1,58 +1,55 @@
+import type { StudentType } from "../../types";
 import { cn } from "../../utils/helpers";
-import { MONTH_NAMES } from "../../constants/fees";
-import { monthsFrom } from "../../utils/fees";
+import { ChipPicker } from "../ui/ChipPicker";
+import { Field } from "../ui/Field";
 
-/** A list of classes to tick (a fee for several classes at once, the classes a chart is copied to). */
-export function ClassChecks({
-  classes,
+/** Whether a change made on the New student or Old student tab is for both kinds of student, or only for the tab's. */
+export function WhichStudents({ id, who, both, onChange, hint }: { id: string; who: StudentType; both: boolean; onChange: (both: boolean) => void; hint?: string }) {
+  return (
+    <Field id={id} label="Which students" quiet hint={hint}>
+      <ChipPicker
+        label="Which students"
+        value={both ? "both" : "only"}
+        options={[
+          { value: "both", label: "New and old students" },
+          { value: "only", label: `Only ${who} students` },
+        ]}
+        onChange={(v) => onChange(v === "both")}
+      />
+    </Field>
+  );
+}
+
+/** A list to tick (the classes fees are copied to, the fees a discount takes off). `notes` puts a few words beside a name. */
+export function CheckList({
+  items,
   picked,
   onChange,
   label,
 }: {
-  classes: { id: string; name: string }[];
+  items: { id: string; name: string; note?: string }[];
   picked: string[];
   onChange: (ids: string[]) => void;
   label: string;
 }) {
   const toggle = (id: string) => onChange(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]);
-  const all = classes.length > 0 && classes.every((c) => picked.includes(c.id));
+  const all = items.length > 0 && items.every((i) => picked.includes(i.id));
   return (
     <div>
-      <div className="mb-2 flex items-center gap-3 text-xs font-semibold">
-        <button type="button" className="cursor-pointer text-primary hover:underline" onClick={() => onChange(all ? [] : classes.map((c) => c.id))}>
-          {all ? "Clear all" : "Select all"}
-        </button>
-        <span className="text-foreground-muted">{picked.length} chosen</span>
-      </div>
-      <ul aria-label={label} className="grid max-h-52 gap-1.5 overflow-y-auto rounded-xl border border-border p-2 sm:grid-cols-3">
-        {classes.map((c) => (
-          <li key={c.id}>
-            <label className={cn("flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium hover:bg-surface-muted", picked.includes(c.id) && "bg-primary-soft text-primary-deep")}>
-              <input type="checkbox" className="size-4 accent-[var(--color-primary)]" checked={picked.includes(c.id)} onChange={() => toggle(c.id)} />
-              {c.name}
+      <button type="button" className="mb-2 cursor-pointer text-xs font-semibold text-primary hover:underline" onClick={() => onChange(all ? [] : items.map((i) => i.id))}>
+        {all ? "Clear all" : "Select all"}
+      </button>
+      <ul aria-label={label} className="grid max-h-52 gap-1.5 overflow-y-auto rounded-xl border border-border p-2 sm:grid-cols-2">
+        {items.map((i) => (
+          <li key={i.id}>
+            <label className={cn("flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium hover:bg-surface-muted", picked.includes(i.id) && "bg-primary-soft text-primary-deep")}>
+              <input type="checkbox" className="size-4 accent-[var(--color-primary)]" aria-label={i.name} checked={picked.includes(i.id)} onChange={() => toggle(i.id)} />
+              <span className="min-w-0 truncate">{i.name}</span>
+              {i.note && <span className="ml-auto shrink-0 text-xs font-normal text-foreground-muted">{i.note}</span>}
             </label>
           </li>
         ))}
       </ul>
     </div>
-  );
-}
-
-/** The twelve months in the order of the session, to tick the ones a fee falls due in. */
-export function MonthChips({ startMonth, picked, onChange, label }: { startMonth: number; picked: number[]; onChange: (months: number[]) => void; label: string }) {
-  const toggle = (m: number) => onChange(picked.includes(m) ? picked.filter((x) => x !== m) : [...picked, m]);
-  return (
-    <ul aria-label={label} className="grid grid-cols-4 gap-1.5 sm:grid-cols-6">
-      {monthsFrom(startMonth).map((m) => (
-        <li key={m}>
-          <label className="block">
-            <input type="checkbox" className="peer sr-only" checked={picked.includes(m)} onChange={() => toggle(m)} />
-            <span className="flex h-9 cursor-pointer items-center justify-center rounded-lg border border-border bg-surface text-sm font-semibold text-foreground-muted transition-colors peer-checked:border-primary/40 peer-checked:bg-primary-soft peer-checked:text-primary-deep peer-focus-visible:ring-4 peer-focus-visible:ring-primary/20">
-              {MONTH_NAMES[m - 1]}
-            </span>
-          </label>
-        </li>
-      ))}
-    </ul>
   );
 }

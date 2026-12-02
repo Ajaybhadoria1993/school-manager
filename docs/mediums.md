@@ -21,11 +21,13 @@ when it submits.
 In step 2, under each board, every medium chosen opens its own card:
 
 - classes from and up to, and a class per stream in 11 and 12;
-- **streams**: Science, Commerce, Arts and Maths, and any the school names itself (up to 8, a name of 2 to 30 letters, each once whatever the
-  case). A stream is a class of its own: "Class 11 Maths", "Class 12 Agriculture". The next year's promotion keeps a student in the same
-  stream (`classAfter`);
-- the sections and seats of every class: up to 26 sections (one for each letter A to Z), up to 200 seats in a section and 2000 in a class in all;
-  a class can have no sections, and then its seats are the class's own. The card shows each class's seats in all and the whole plan's total;
+- **streams**: Class 11 and 12 are never plain classes. When the range first reaches Class 11 a window asks which streams the medium runs
+  (suggested: Science, Maths, Biology, Commerce, Arts, Agriculture, Home Science; or a **combination**, a stream with subjects such as
+  "Commerce + Computer" or "Science + Maths", put together in the window with an editable name, or any name typed; up to 12, a name of 2 to
+  30 letters, each once whatever the case). At least one is required (screen and server). A stream is a class of its own: "Class 11 Maths",
+  "Class 12 Agriculture". The next year's promotion keeps a student in the same stream (`classAfter`);
+- the sections and seats of every class: a card says "No section" (one section, whose name is not shown) or 2 to 4 sections, up to 200
+  seats in a section (3 digits at most on screen) and a room number of up to 6 digits;
 - school days and the usual day (start, period length, periods, assembly, lunch, short break), and Saturday's own timing;
 - "Copy from..." starts a medium from another one's answers. It only fills the boxes: the two stay separate.
 
@@ -73,8 +75,7 @@ sides that exist are left alone. A school approved from a form without plans get
 
 Staff, students, parents, the academic year, the calendar and the student and teacher field settings all belong to one side.
 
-- A parent with children in two mediums has one login per side, because a username is unique across the platform. **Not built:** one parent
-  login across sides.
+- A parent with children in two mediums is a guardian on each side. **Not built:** one parent-app sign-in that shows both sides.
 - Next year, promotion and closing a year are done side by side.
 - The bell shows the side that is open; a live notification from another side still pops up.
 
@@ -99,3 +100,59 @@ same login (`Teacher.userId`), which belongs to one side (`User.tenantId`). Code
 
 `classAfter` (`students/classNumber.ts`): Class 11 Science moves up to Class 12 Science even though Class 11 Commerce stands right after it.
 Class 12 has nowhere to go. Class 10 goes to the first stream of Class 11, and the school can change it on the promotion list.
+
+## Branches: one school at more than one address
+
+A school can have up to 3 branches (`MAX_OTHER_BRANCHES` = 2 more than the first). Each branch has its own name, address, contact, UDISE+ code,
+boards, mediums, classes and timing. The school's name, type, logo, size and the academic year are shared by all of them. One administrator runs
+every branch.
+
+Branch names are optional everywhere: one left empty is "Branch 1", "Branch 2" (`defaultBranchName`); a typed one has 2 letters or more, and no two
+branches share one.
+
+**Onboarding.** School Details has one line of Basics: the logo, the school's name, its type (Private to begin with) and "How many branches?" (1, 2 or
+3; 1 to begin with). With two or more, a tab per branch holds its name, Location, Contact and UDISE+ code. A new branch starts with the first
+branch's phone, website, state, division, district and city; its name, street, area and PIN code are left to fill in. The division is required, and
+every branch has the school's one email (the one it signed up with): shown disabled, and the server sets it whatever is sent.
+Academic Year (one year for all) and Class Sections have the same tabs for each branch's boards and each medium's classes. A tab with something to
+fix gets a red dot and opens on Save.
+
+- Stored: the first branch is the school's own fields (`address`, `contactPhone`, `profile.udiseCode`, `profile.boardEntries`) plus
+  `profile.branchName`. The others are `profile.otherBranches[]` (`key`, `name`, `address`, contact, `udiseCode`, `boardEntries`).
+- `PUT /onboarding/steps/1` takes `branchName` and `branches[]` (a branch the form has just added has no `key`; the server gives it one, and a
+  branch keeps its boards by its key when it is renamed). Adding a branch takes step 2 off the done list, because the new branch has no boards.
+- `PUT /onboarding/steps/2` takes `branchBoards: [{ key, boards }]`, one for every saved branch. Anything else is refused with 409
+  `BRANCHES_CHANGED`.
+- The read model: `steps[2].branchName`, `steps[2].branches[]` (named like step 1's boxes), `steps[1].branchBoards[]`.
+
+**Approval.** `MediumService.setUp` makes a side for every medium of every branch. A first-branch side keeps its old key (`cbse|english`); another
+branch's side starts with the branch key (`b1a2:cbse|english`). Every side carries `branch: { key, name }` (`"main"` for the first branch). A side of
+another branch takes that branch's address, contact and UDISE+ code. Two branches with one medium each are two sides as well.
+
+**Board names.** With several branches, every medium is named with its board ("ICSE · English Medium"), even a branch on one board: on Class
+Sections, the review, Add a branch, and the side labels after approval.
+
+**Top bar.** `tenant.mediums[]` carries `branch: { key, name, address }` on each side. `BranchSwitcher` shows the open branch: the address shows when
+the pointer rests on the box, and under each name in the list. Moving to a branch opens its first medium on the dashboard. `MediumSwitcher` lists
+only the open branch's mediums, and only when there are two. It is still `X-School-Medium`, nothing new on the server.
+
+**Other places.** `sidesOfSchool` labels a side "Palasia · English Medium", so messages and the teacher's "Teaches in" card name the branch. Settings
+> School details changes the name, type and size on every side, but the address and contact only on the first branch's sides.
+**After approval (Settings > School details).** With more than one branch, the tab has a tab per branch; it opens on the branch chosen in the top
+bar.
+- The first tab is the school's own details. Its "Branch name" box renames the first branch: `PUT /onboarding/profile` takes `branchName`
+  (`profileSchema`), which updates `profile.branchName` and `branch.name` on the first branch's sides.
+- Every other tab is that branch's name, address, contact and UDISE+ code, saved on its own: `PUT /onboarding/branches/:key`
+  (`branchPlaceSchema`). It changes the school's list and every side of that branch. 404 `BRANCH_NOT_FOUND` for a key that is not this
+  school's, 409 `BRANCH_NAME_TAKEN` (under `branchName`) for a name another branch has.
+- **Add a branch** (`/settings/branches/new`, `pages/settings/AddBranch.tsx`) asks the new branch's name, address, contact and UDISE+ code, its
+  boards and mediums, and each medium's classes and timing. Phone, website, state, division, district and city begin as the first branch's
+  (`SHARED_WITH_FIRST` in `utils/branches.ts`, the same in onboarding). The first time, it also asks the name of the branch the school has
+  (`mainBranchName`). `POST /onboarding/branches` (`addBranchSchema`) pushes it onto `profile.otherBranches` and calls
+  `MediumService.branchAdded`. That tags the first branch's records `branch: main`, gives the school's record its side name if it had one medium,
+  and makes the new sides. A side made after approval starts in the school's **running** year (`addMissingSides` takes the active year
+  before the sign-up one). The answer carries `sideId`, the new branch's first side. Three branches at most (409 `LIMIT_REACHED`, checked again
+  by the write itself).
+
+**Not built:** removing a branch, and a principal login for each branch (on hold, 2026-11-29). For now one administrator runs every branch. The
+plan for later: inside a branch, the administrator adds a Principal (and other staff) there, and gives them admin-like rights from Permissions.

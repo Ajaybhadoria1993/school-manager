@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import { RouterProvider, createMemoryRouter } from "react-router";
@@ -41,7 +41,7 @@ function fakeApi(initial: { fields?: Partial<TeacherFieldRules>; custom?: Custom
   });
 }
 
-function openPage(path = "/school/teachers/fields") {
+function openPage(path: string | { pathname: string; state?: unknown } = "/school/teachers/fields") {
   const router = createMemoryRouter(
     [
       { path: "/school/teachers/fields", element: <TeacherFieldsPage /> },
@@ -63,8 +63,15 @@ function openPage(path = "/school/teachers/fields") {
 
 const puts = (calls: Call[]) => calls.filter((c) => c.method === "PUT");
 const save = () => screen.getByRole("button", { name: "Save" });
-const formCard = async () => within(await screen.findByRole("region", { name: "Add teacher form" }));
-const excelCard = async () => within(await screen.findByRole("region", { name: "Excel columns" }));
+/** Both cards start closed: the one asked for is opened, as the school does before changing anything in it. */
+const card = async (name: string, show: string) => {
+  const found = within(await screen.findByRole("region", { name }));
+  const button = found.queryByRole("button", { name: show });
+  if (button) fireEvent.click(button);
+  return found;
+};
+const formCard = () => card("Add teacher form", "Show the form");
+const excelCard = () => card("Excel columns", "Show the columns");
 const columnTitles = async () => (await excelCard()).getAllByRole("button", { name: /^Rename / }).map((b) => b.textContent);
 
 afterEach(() => {
@@ -74,6 +81,60 @@ afterEach(() => {
 });
 
 describe("Teacher > Manage fields", () => {
+  it("starts with both cards closed (the owner's wish, 2026-11-30); each opens and closes", async () => {
+    fakeApi();
+    const { user } = openPage();
+    await screen.findByRole("region", { name: "Excel columns" });
+    for (const [show, hide] of [["Show the form", "Hide the form"], ["Show the columns", "Hide the columns"]]) {
+      expect(screen.getByRole("button", { name: show })).toHaveAttribute("aria-expanded", "false");
+      await user.click(screen.getByRole("button", { name: show }));
+      expect(screen.getByRole("button", { name: hide })).toHaveAttribute("aria-expanded", "true");
+      await user.click(screen.getByRole("button", { name: hide }));
+      expect(screen.getByRole("button", { name: show })).toBeInTheDocument();
+    }
+  });
+
+  it("a field added from the closed form card opens it, to show what was added", async () => {
+    fakeApi();
+    const { user } = openPage();
+    const form = within(await screen.findByRole("region", { name: "Add teacher form" }));
+    await user.click(form.getByRole("button", { name: "Add your own field" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add your own field" });
+    await user.type(within(dialog).getByLabelText(/^Name of the field/), "Hostel room");
+    await user.click(within(dialog).getByRole("button", { name: "Add the field" }));
+    expect(screen.getByRole("button", { name: "Hide the form" })).toHaveAttribute("aria-expanded", "true");
+    expect(form.getByText("Hostel room")).toBeInTheDocument();
+  });
+
+  it("Add your own field is a button of the Excel columns' card too: the field is a column (the card opens to show it) and is asked on the form", async () => {
+    const calls = fakeApi();
+    const { user } = openPage();
+    const excel = within(await screen.findByRole("region", { name: "Excel columns" }));
+    await user.click(excel.getByRole("button", { name: "Add your own field" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add your own field" });
+    await user.type(within(dialog).getByLabelText(/^Name of the field/), "Hostel room");
+    await user.click(within(dialog).getByRole("button", { name: "Add the field" }));
+    // The card it was added from opens; the form's card stays as it was.
+    expect(screen.getByRole("button", { name: "Hide the columns" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Show the form" })).toBeInTheDocument();
+    expect(excel.getByRole("switch", { name: "Hostel room in the Excel" })).toBeChecked();
+    expect((await formCard()).getByText("Hostel room")).toBeInTheDocument();
+
+    await user.click(save());
+    await waitFor(() => expect(puts(calls)).toHaveLength(1));
+    expect((puts(calls)[0].body as UpdateTeacherSettingsInput).customFields?.map((f) => f.label)).toEqual(["Hostel room"]);
+  });
+
+  it.each([
+    ["add", "Add teacher"],
+    ["import", "Bulk upload"],
+  ])("opened from %s, the crumbs say so", async (from, label) => {
+    fakeApi();
+    openPage({ pathname: "/teachers/fields", state: { from } });
+    await screen.findByRole("region", { name: "Excel columns" });
+    expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(`Teacher${label}Manage fields`);
+  });
+
   it("has two cards, the Add teacher form and the Excel columns, and nothing to save until something changes", async () => {
     fakeApi();
     openPage();

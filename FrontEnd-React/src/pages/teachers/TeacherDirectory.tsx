@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useCan } from "../../hooks/useCan";
-import { BookX, FileUp, FilterX, ListPlus, Pencil, Plus, Search, SearchX, UserRoundCheck, UserRoundMinus, UsersRound } from "lucide-react";
+import { BookX, FileUp, FilterX, Pencil, Plus, Search, SearchX, UserRoundCheck, UserRoundMinus, UsersRound } from "lucide-react";
 import { DESIGNATIONS } from "../../constants/teachers";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
@@ -12,6 +12,7 @@ import { formatMobile } from "../../utils/students";
 import type { Teacher, TeacherQuery } from "../../types";
 import { StatTile } from "../../components/dashboard/school/StatTile";
 import { ExportTeachersButton } from "../../components/teachers/ExportTeachersButton";
+import { LoginStatusBadge } from "../../components/logins/LoginStatusBadge";
 import { StudentAvatar } from "../../components/students/StudentAvatar";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { StudentsNotice } from "../../components/students/StudentsNotice";
@@ -22,6 +23,7 @@ import { Input } from "../../components/ui/Input";
 import { FilterBar, FilterSearch, FilterSelect } from "../../components/ui/FilterBar";
 import { PageTabs, type PageTab } from "../../components/ui/PageTabs";
 import { Skeleton } from "../../components/ui/Skeleton";
+import { TabPanel } from "../../components/ui/TabPanel";
 import { cameFrom } from "../../components/layout/nav-config";
 
 /** The words of the address for each filter, in the order of the dropdowns (the user kept these three on 2026-11-03). */
@@ -59,13 +61,13 @@ function CanTeach({ names }: { names: string[] }) {
   );
 }
 
-/** The classes they were given: the ones they are the class teacher of, then their subjects of classes this year. */
+/** The classes and actual subjects they were given, so the list answers "who teaches what where?" without opening every profile. */
 function Classes({ teacher: t }: { teacher: Teacher }) {
   const heads = t.classTeacherOf;
-  const given =
-    t.load.sections > 0 ? `${t.load.sections} class${t.load.sections === 1 ? "" : "es"} · ${t.load.periodsAllotted} periods a week` : heads.length > 0 ? "No subjects yet" : "Nothing yet";
+  const shown = t.assignments.slice(0, 2);
+  const remaining = t.assignments.length - shown.length;
   return (
-    <span className="block">
+    <div className="min-w-48 space-y-1">
       {heads.length > 0 && (
         <span className="mb-1 flex flex-wrap items-center gap-1">
           <span className="text-xs text-foreground-muted">Class teacher</span>
@@ -76,9 +78,17 @@ function Classes({ teacher: t }: { teacher: Teacher }) {
           ))}
         </span>
       )}
-      <span className={cn("block whitespace-nowrap", t.load.sections > 0 ? "text-foreground" : "text-foreground-muted")}>{given}</span>
-      {t.maxPeriodsPerWeek !== null && t.load.periodsAllotted > t.maxPeriodsPerWeek && <span className="block text-xs font-semibold text-warning">Over their {t.maxPeriodsPerWeek}</span>}
-    </span>
+      {shown.map((assignment) => (
+        <p key={`${assignment.academicYear.id}:${assignment.classId}:${assignment.sectionId ?? "-"}`} title={`${assignment.label} · ${assignment.subjectNames.join(", ")}`} className="truncate text-sm text-foreground">
+          <span className="font-semibold">{assignment.label}</span>
+          <span className="text-foreground-muted"> · {assignment.subjectNames.join(", ")}</span>
+        </p>
+      ))}
+      {remaining > 0 && <p className="text-xs font-semibold text-primary-deep">+{remaining} more class{remaining === 1 ? "" : "es"}</p>}
+      {t.assignments.length === 0 && <p className="text-sm text-foreground-muted">{heads.length > 0 ? "No subject assigned yet" : "Nothing assigned yet"}</p>}
+      {t.load.periodsAllotted > 0 && <p className="text-xs text-foreground-muted">{t.load.periodsAllotted} periods a week</p>}
+      {t.maxPeriodsPerWeek !== null && t.load.periodsAllotted > t.maxPeriodsPerWeek && <p className="text-xs font-semibold text-warning">Over their {t.maxPeriodsPerWeek}</p>}
+    </div>
   );
 }
 
@@ -135,6 +145,12 @@ function TeacherRow({ teacher: t, subjectName }: { teacher: Teacher; subjectName
                 <StatusPill active={false} />
               </span>
             )}
+            {/* Given login access and not signed up yet (2026-11-26): the invitation is still to be opened. */}
+            {t.isActive && t.login?.pending && (
+              <span className="mt-1 block">
+                <LoginStatusBadge login={t.login} long />
+              </span>
+            )}
           </div>
         </div>
       </td>
@@ -165,7 +181,7 @@ function TeacherRow({ teacher: t, subjectName }: { teacher: Teacher; subjectName
  * Teacher (the menu entry on top, `/teachers`), laid out like Infinity Medisetu's patient list: the title with Add teacher, four numbers
  * of the school (one request, not repeated by the filters), one line with the search and three dropdowns (Subject, Class,
  * Designation; no labels: each shows its name until something is picked), and the table (a row opens the teacher, the actions manage
- * them; Clear filters sits under it, by the count). The search (name, mobile, code, email, username) and every filter are a question to
+ * them; Clear filters sits under it, by the count). The search (name, mobile, code, email, an older login's username) and every filter are a question to
  * the server, kept in the address. (Employment, gender, login and class-teacher filters were taken off at the user's request; the API
  * still takes them.)
  */
@@ -239,12 +255,6 @@ export default function TeacherDirectoryPage() {
         actions={
           <>
             {/* Like the students' header: Export (the list as Excel), Bulk upload (the teachers a school already has, from Excel), Add teacher. */}
-            {!readOnly && can("teachers.settings") && (
-              <Link to="/teachers/fields" className={outlineLink}>
-                <ListPlus className="size-4" aria-hidden />
-                Fields
-              </Link>
-            )}
             {can("teachers.export") && <ExportTeachersButton query={query} base="/teachers" />}
             {!readOnly && can("teachers.add") && (
               <Link to="/teachers/import" className={outlineLink}>
@@ -272,6 +282,7 @@ export default function TeacherDirectoryPage() {
       {/* Under the counts, above the filters (2026-11-22): the teachers who are here, and the ones who left. */}
       {showTabs && <PageTabs label="Which teachers to show" tabs={tabItems} value={status === "inactive" ? "inactive" : "active"} onChange={(next) => change({ status: next })} />}
 
+      <TabPanel tab={status === "inactive" ? "inactive" : "active"} className="space-y-6">
       {/* The search and three filters stay together on a wide screen and wrap cleanly on narrower screens. */}
       <FilterBar label="Find teachers">
         <FilterSearch>
@@ -338,7 +349,7 @@ export default function TeacherDirectoryPage() {
                     Can teach
                   </th>
                   <th scope="col" className={cn(TH, "hidden lg:table-cell")}>
-                    Classes
+                    Classes & subjects
                   </th>
                   <th scope="col" className={cn(TH, "hidden w-14 pr-4 text-right sm:table-cell")}>
                     <span className="sr-only">Change</span>
@@ -365,6 +376,7 @@ export default function TeacherDirectoryPage() {
           </div>
         </div>
       )}
+      </TabPanel>
     </div>
   );
 }

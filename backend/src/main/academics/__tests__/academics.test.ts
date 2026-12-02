@@ -422,9 +422,9 @@ describe("listing classes: filter, sort and pages, all in the database", () => {
     const { token } = await school("Sunrise Public School");
     await withSeats(token, "Class 1", 60);
     await withSeats(token, "Class 2", 40);
-    await makeClass(token, "Class 3", [30]); // 2000 seats, made by this file's helper
+    await makeClass(token, "Class 3", [30]); // split into one section of 30: the class has its sections' seats
 
-    expect(namesOf(await list(token, { seatsMax: 50 }))).toEqual(["Class 2"]);
+    expect(namesOf(await list(token, { seatsMax: 50 }))).toEqual(["Class 2", "Class 3"]);
     expect(namesOf(await list(token, { seatsMin: 50, seatsMax: 100 }))).toEqual(["Class 1"]);
     expect(namesOf(await list(token, { seatsMin: 40, seatsMax: 60 }))).toEqual(["Class 1", "Class 2"]);
     expect(namesOf(await list(token, { seatsMin: "", seatsMax: "" }))).toHaveLength(3);
@@ -665,13 +665,14 @@ describe("sections", () => {
     expect(await Section.countDocuments({ tenantId })).toBe(1);
   });
 
-  it("are counted in the totals, while the seats of the totals are the classes' own", async () => {
+  it("are counted in the totals; a class's seats follow its sections that have them", async () => {
     const { token, klass } = await oneClass();
     await patch(token, `/classes/${klass.id}`, { capacity: 100 });
     await post(token, `/classes/${klass.id}/sections`, { name: "A", capacity: 40 });
     await post(token, `/classes/${klass.id}/sections`, { name: "B", capacity: 35 });
     await post(token, `/classes/${klass.id}/sections`, { name: "C" });
-    expect((await structure(token)).totals).toEqual({ departments: 0, classes: 1, sections: 3, seats: 100 });
+    // A and B made the class 75; C has no seats of its own, so the class keeps those.
+    expect((await structure(token)).totals).toEqual({ departments: 0, classes: 1, sections: 3, seats: 75 });
   });
 
   it("report a missing class or section as 404", async () => {

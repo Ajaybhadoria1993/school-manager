@@ -36,8 +36,8 @@ export interface ChildBusDto {
 
 /**
  * Active students of a school matching what is typed: each word must be in the first name, last name or admission number (typed letters are
- * letters, not a pattern). At most a few at once, with their class this year. Used wherever a person picks a student to work on (a route's
- * riders, a fee account).
+ * letters, not a pattern). At most a few at once, with their class this year. Used where a person picks a student to work on (a route's
+ * riders).
  */
 export async function findStudents(school: Types.ObjectId, q: string): Promise<{ id: string; name: string; admissionNumber: string; classLabel: string | null }[]> {
   const words = q.trim().split(/\s+/).filter(Boolean).slice(0, 4);
@@ -53,7 +53,7 @@ export async function findStudents(school: Types.ObjectId, q: string): Promise<{
 }
 
 /**
- * Which students ride which route, and the parent's view of their own child's bus (docs/transport.md). The school's transport in-charge
+ * Which students ride which route, and the parent's view of their own child's bus (docs/transport.md). The school's transport manager
  * adds a student to a route with the stop they board at; a student has one bus, so adding them again moves them.
  */
 export class RiderService {

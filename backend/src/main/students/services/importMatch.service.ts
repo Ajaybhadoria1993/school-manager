@@ -55,8 +55,12 @@ export class ImportMatchService {
    * 1000 rows), nothing written. The same checks decide at the upload itself (a refused row stays in the table with the reason); this
    * only says so before the person presses Upload. Rows that meet nobody are not in the answer.
    */
-  static async run(tenantId: string, input: MatchImportInput): Promise<{ matches: ImportMatch[] }> {
+  static async run(tenantId: string, input: MatchImportInput): Promise<{ matches: ImportMatch[]; knownParents?: string[] }> {
     const school = new Types.ObjectId(tenantId);
+    // Which of the file's parents' numbers are parents of this school already: they are linked, so nothing more is asked of them.
+    const asked = [...new Set((input.parentMobiles ?? []).flatMap((m) => mobileOf(m) ?? []))];
+    const parents = asked.length > 0 ? await Guardian.find({ tenantId: school, mobile: { $in: asked } }).select("mobile").lean() : [];
+    const known = input.parentMobiles ? { knownParents: parents.flatMap((g) => g.mobile ?? []).sort() } : {};
     const rows = input.rows.map((r) => ({
       row: r.row,
       nameKey: nameKeyOf(tidy(r.firstName), tidy(r.lastName)),
@@ -80,7 +84,7 @@ export class ImportMatchService {
     const students = await Student.find({ tenantId: school, $or: either })
       .select("firstName lastName nameKey dateOfBirth admissionNumber aadhaarNumber guardians status")
       .lean();
-    if (students.length === 0) return { matches: [] };
+    if (students.length === 0) return { matches: [], ...known };
 
     const pairOf = (nameKey: string, birthday: string) => `${nameKey}|${birthday}`;
     const byPair = new Map<string, typeof students>();
@@ -120,12 +124,13 @@ export class ImportMatchService {
         found.push({ row: r.row, kind: "maybe", student: sharesNameAndBirthday.find((s) => s.status === "active") ?? sharesNameAndBirthday[0] });
       }
     }
-    if (found.length === 0) return { matches: [] };
+    if (found.length === 0) return { matches: [], ...known };
 
     // Where each student is this year (a student with no class this year has none).
     const year = await AcademicYear.findOne({ tenantId: school, status: "active" }).select("_id").lean();
     const places = await placesOf(school, year?._id ?? null, [...new Set(found.map((f) => f.student._id.toString()))].map((id) => new Types.ObjectId(id)));
     return {
+      ...known,
       matches: found.map(({ row, kind, student }) => {
         const place = places.get(student._id.toString());
         return {

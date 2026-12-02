@@ -1,0 +1,189 @@
+import { createHmac, randomInt, timingSafeEqual } from "crypto";
+import { env } from "../../../config/env";
+import { ApiError } from "../../../utils/ApiError";
+import { generateToken, hashPassword, hashToken } from "../../../utils/authUtils";
+import { logger } from "../../../utils/logger";
+import { isWhatsAppConfigured, sendWhatsAppCode } from "../../../utils/whatsapp";
+import { isDuplicateKey } from "../../academics/services/shared";
+import { buildSession, type SessionPayload } from "../../auth/services/auth.service";
+import type { SessionMeta } from "../../auth/services/token.service";
+import { Guardian, type IGuardian } from "../../students/models/Guardian";
+import { User } from "../../users/models/User";
+import { OTP } from "../constants";
+import { ParentOtp, type IParentOtp } from "../models/ParentOtp";
+import { ParentAccess, type ParentPlace, type ParentSchoolDto } from "./parentAccess.service";
+
+export interface OtpSentDto {
+  expiresInSeconds: number;
+  resendAfterSeconds: number;
+  /** The code itself, only on a development or test server with no WhatsApp set up (nothing was sent). */
+  devOtp?: string;
+}
+
+/** Signed in, or (the number has several schools) the schools to choose from. */
+export type ParentSignInDto = ({ chooseSchool: false } & SessionPayload) | { chooseSchool: true; selectionToken: string; schools: ParentSchoolDto[] };
+
+const NOT_REGISTERED = () =>
+  ApiError.notFound("This mobile number is not registered for a child studying at any school. Please ask the school to add it.", "PARENT_NOT_REGISTERED");
+const NOT_ASKED = () => ApiError.badRequest("Ask for a code first.", "OTP_NOT_ASKED");
+const EXPIRED = () => ApiError.badRequest("This code has expired. Please ask for a new one.", "OTP_EXPIRED");
+const INVALID = () => ApiError.badRequest("That code is not right. Please check and try again.", "OTP_INVALID");
+const LOCKED = () => new ApiError(429, "Too many wrong codes. Please ask for a new one.", undefined, "OTP_LOCKED");
+const TOO_SOON = (seconds: number) =>
+  new ApiError(429, `Please wait ${seconds} seconds before asking for another code.`, { retryAfterSeconds: seconds }, "OTP_TOO_SOON");
+const LIMIT = () => new ApiError(429, "Too many codes asked for this number. Please try again after 10 minutes.", undefined, "OTP_LIMIT");
+const SELECTION_EXPIRED = () => ApiError.badRequest("Please sign in again.", "SELECTION_EXPIRED");
+const SCHOOL_NOT_AVAILABLE = () => ApiError.forbidden("That school is not open to this mobile number.", "SCHOOL_NOT_AVAILABLE");
+
+const inSeconds = (from: Date, seconds: number) => new Date(from.getTime() + seconds * 1000);
+
+/** With a key the database does not hold: six digits alone could be found from their plain hash. */
+const hashCode = (mobile: string, code: string) => createHmac("sha256", env.jwtSecret).update(`parent-otp:${mobile}:${code}`).digest("hex");
+const sameHash = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
+/**
+ * The parent app's sign-in (2026-12-01, the owner: "jaisi Medi Arogya mein hai"): the mobile number a school registered, a 6 digit code on
+ * WhatsApp, and a session of the school where a child of theirs studies now. A number with several such schools chooses one. There is no
+ * password anywhere, and no website: see AuthService.login and TokenService.rotate.
+ */
+export class ParentAuthService {
+  /** Sends a code to a registered number. `again`: the app's Resend, which needs a code asked for before. */
+  static async sendCode(mobile: string, { again = false }: { again?: boolean } = {}): Promise<OtpSentDto> {
+    if (!isWhatsAppConfigured() && env.isProduction) {
+      throw new ApiError(503, "Sign-in codes cannot be sent right now. Please try again later.", undefined, "OTP_UNAVAILABLE");
+    }
+    const before = await ParentOtp.findOne({ mobile }).lean();
+    if (again && !before) throw NOT_ASKED();
+    if ((await ParentAccess.placesOf(mobile)).length === 0) throw NOT_REGISTERED();
+
+    const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+    const id = await ParentAuthService.keep(mobile, code, before);
+
+    if (!isWhatsAppConfigured()) {
+      logger.info(`Parent app sign-in code for ${mobile}: ${code} (WhatsApp is not set up, nothing was sent)`);
+      return { expiresInSeconds: OTP.ttlSeconds, resendAfterSeconds: OTP.resendAfterSeconds, devOtp: code };
+    }
+    try {
+      await sendWhatsAppCode(mobile, code);
+    } catch (err) {
+      logger.error(`Could not send a parent's sign-in code to ...${mobile.slice(-4)}`, err);
+      // A code nobody received is no use: it goes, it is not counted, and another can be asked for at once.
+      await ParentOtp.updateOne({ _id: id }, { $set: { codeHash: null, sentAt: new Date(0) }, $inc: { sends: -1 } });
+      throw new ApiError(502, "We could not send the code on WhatsApp. Please try again.", undefined, "OTP_NOT_SENT");
+    }
+    return { expiresInSeconds: OTP.ttlSeconds, resendAfterSeconds: OTP.resendAfterSeconds };
+  }
+
+  /** Records the new code (the one before stops working), within the limits on asking. Two requests at once make one code. */
+  private static async keep(mobile: string, code: string, before: IParentOtp | null): Promise<IParentOtp["_id"]> {
+    const now = new Date();
+    const newWindow = !before || now.getTime() - before.windowStartedAt.getTime() >= OTP.windowSeconds * 1000;
+    if (before) {
+      if (!newWindow && before.sends >= OTP.sendsPerWindow) throw LIMIT();
+      const wait = Math.ceil((inSeconds(before.sentAt, OTP.resendAfterSeconds).getTime() - now.getTime()) / 1000);
+      if (wait > 0) throw TOO_SOON(wait);
+    }
+    const windowStartedAt = newWindow ? now : before.windowStartedAt;
+    const expiresAt = inSeconds(now, OTP.ttlSeconds);
+    const record = {
+      codeHash: hashCode(mobile, code),
+      selectionHash: null,
+      expiresAt,
+      attempts: 0,
+      sends: newWindow ? 1 : before.sends + 1,
+      windowStartedAt,
+      sentAt: now,
+      purgeAt: new Date(Math.max(expiresAt.getTime(), inSeconds(windowStartedAt, OTP.windowSeconds).getTime())),
+    };
+    if (!before) {
+      try {
+        return (await ParentOtp.create({ mobile, ...record }))._id;
+      } catch (err) {
+        if (isDuplicateKey(err)) throw TOO_SOON(OTP.resendAfterSeconds);
+        throw err;
+      }
+    }
+    // Only if nothing was sent since it was read.
+    const kept = await ParentOtp.updateOne({ _id: before._id, sentAt: before.sentAt }, { $set: record });
+    if (kept.modifiedCount === 0) throw TOO_SOON(OTP.resendAfterSeconds);
+    return before._id;
+  }
+
+  /** The code typed: a session, or the schools to choose from. */
+  static async verify(mobile: string, otp: string, meta: SessionMeta): Promise<ParentSignInDto> {
+    // The try is counted first, in one step, so many tries at once cannot pass the limit.
+    const record = await ParentOtp.findOneAndUpdate(
+      { mobile, codeHash: { $ne: null }, expiresAt: { $gt: new Date() }, attempts: { $lt: OTP.maxAttempts } },
+      { $inc: { attempts: 1 } },
+      { new: true }
+    ).lean();
+    if (!record) {
+      const live = await ParentOtp.exists({ mobile, codeHash: { $ne: null }, expiresAt: { $gt: new Date() } });
+      throw live ? LOCKED() : EXPIRED();
+    }
+    if (!sameHash(record.codeHash as string, hashCode(mobile, otp))) throw INVALID();
+    // Used now, once.
+    const used = await ParentOtp.updateOne({ _id: record._id, codeHash: record.codeHash }, { $set: { codeHash: null } });
+    if (used.modifiedCount === 0) throw EXPIRED();
+
+    const places = await ParentAccess.placesOf(mobile);
+    if (places.length === 0) throw NOT_REGISTERED();
+    if (places.length === 1) {
+      await ParentOtp.deleteOne({ _id: record._id });
+      return ParentAuthService.signIn(places[0], meta);
+    }
+    const selectionToken = generateToken();
+    const expiresAt = inSeconds(new Date(), OTP.ttlSeconds);
+    await ParentOtp.updateOne({ _id: record._id }, { $set: { selectionHash: hashToken(selectionToken), expiresAt, purgeAt: expiresAt } });
+    return { chooseSchool: true, selectionToken, schools: places.map((p) => p.school) };
+  }
+
+  /** The school chosen after the code, from the ones the number still opens. */
+  static async selectSchool(selectionToken: string, tenantId: string, meta: SessionMeta): Promise<ParentSignInDto> {
+    const record = await ParentOtp.findOne({ selectionHash: hashToken(selectionToken), expiresAt: { $gt: new Date() } }).lean();
+    if (!record) throw SELECTION_EXPIRED();
+    const place = (await ParentAccess.placesOf(record.mobile)).find((p) => p.school.tenantId === tenantId);
+    if (!place) throw SCHOOL_NOT_AVAILABLE();
+    // The choice works once.
+    const claimed = await ParentOtp.findOneAndDelete({ _id: record._id, selectionHash: record.selectionHash });
+    if (!claimed) throw SELECTION_EXPIRED();
+    return ParentAuthService.signIn(place, meta);
+  }
+
+  private static async signIn({ guardian }: ParentPlace, meta: SessionMeta): Promise<ParentSignInDto> {
+    const user = await ParentAuthService.accountOf(guardian);
+    const now = new Date();
+    await Promise.all([
+      User.updateOne({ _id: user._id }, { $set: { lastLoginAt: now } }),
+      Guardian.updateOne({ _id: guardian._id, tenantId: guardian.tenantId }, { $set: { mobileVerifiedAt: now } }),
+    ]);
+    return { chooseSchool: false, ...(await buildSession(user, meta)) };
+  }
+
+  /**
+   * The guardian's account (Guardian.userId), which the parent API and the notifications go by: made at their first sign-in; one made before
+   * (a username the school once gave) is used again. It is named and numbered like the guardian, and has no password of anybody's.
+   */
+  private static async accountOf(guardian: IGuardian) {
+    const school = guardian.tenantId;
+    const current = guardian.userId
+      ? await User.findOneAndUpdate(
+          { _id: guardian.userId, role: "parent", tenantId: school },
+          { $set: { name: guardian.name, phone: guardian.mobile, isActive: true } },
+          { new: true }
+        )
+      : null;
+    if (current) return current;
+
+    // A random password nobody knows (the field is required, and a parent cannot sign in with one).
+    const made = await User.create({ name: guardian.name, phone: guardian.mobile, passwordHash: await hashPassword(generateToken()), role: "parent", tenantId: school });
+    // Only if the guardian still has the account (or none) read above: two sign-ins at once keep one.
+    const linked = await Guardian.updateOne({ _id: guardian._id, tenantId: school, userId: guardian.userId }, { $set: { userId: made._id } });
+    if (linked.modifiedCount === 1) return made;
+    await User.deleteOne({ _id: made._id });
+    const kept = await Guardian.findOne({ _id: guardian._id, tenantId: school }).select("userId").lean();
+    const user = kept?.userId ? await User.findById(kept.userId) : null;
+    if (!user) throw SELECTION_EXPIRED();
+    return user;
+  }
+}

@@ -1,7 +1,7 @@
 import { DoorOpen, Trash2 } from "lucide-react";
 import { TONES, type Tone } from "../../../constants/tones";
 import type { SectionField, SectionProblems, SectionValues } from "../../../hooks/useClassDraft";
-import { classMark } from "../../../utils/academics";
+import { capitalizeFirst, classMark } from "../../../utils/academics";
 import { cn } from "../../../utils/helpers";
 import type { SectionItem } from "../../../types";
 import { InfoTip, TipButton } from "../../ui/Hint";
@@ -9,7 +9,8 @@ import { Input } from "../../ui/Input";
 import { FIELD_TITLE } from "./fieldStyles";
 
 /**
- * One section as a card: its name, seats and room, and a bin at its top right. It only shows and edits what the class screen's
+ * One section as a card: its name, seats and room, and a bin at its top right. A class's only section (`alone`) is the class itself, so
+ * it shows just the seats and the room: no section name, and nothing to delete. It only shows and edits what the class screen's
  * draft holds (`values`); it has no Save of its own: the one Save in the screen's header saves every card at once. A card with
  * something typed in it is outlined in amber and says "Not saved yet". When the school requires seats and room (`required`) their
  * titles carry a red star, and a section that still has neither is marked so it is not missed. A wrong value is shown under its box,
@@ -23,6 +24,7 @@ export function SectionCard({
   problems,
   dirty,
   required,
+  alone = false,
   onChange,
   onRevert,
   onDelete,
@@ -37,6 +39,8 @@ export function SectionCard({
   dirty: boolean;
   /** The school requires seats and room for a section. */
   required: boolean;
+  /** The class's only section: shown as the class's seats and room. */
+  alone?: boolean;
   onChange: (field: SectionField, value: string) => void;
   onRevert: () => void;
   onDelete: () => void;
@@ -63,6 +67,7 @@ export function SectionCard({
         dirty ? "border-warning/60 ring-1 ring-warning/25" : "border-border"
       )}
     >
+      {!alone && (
       <div className="flex items-end gap-3">
         <span aria-hidden className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold", TONES[tone].gradient)}>
           {classMark(section.name)}
@@ -74,11 +79,12 @@ export function SectionCard({
             aria-invalid={problems.name ? true : undefined}
             value={values.name}
             maxLength={20}
-            onChange={(e) => onChange("name", e.target.value)}
+            onChange={(e) => onChange("name", capitalizeFirst(e.target.value))}
           />
         </label>
         <TipButton label={`Delete ${label}`} icon={Trash2} danger onPress={onDelete} />
       </div>
+      )}
       {problems.name && (
         <p role="alert" className="mt-1.5 text-xs font-medium text-danger">
           {problems.name}
@@ -86,7 +92,7 @@ export function SectionCard({
       )}
 
       {/* Seats are at most three digits, so the room gets the rest of the width. */}
-      <div className="mt-3 grid grid-cols-[6.5rem_minmax(0,1fr)] gap-3">
+      <div className={cn("grid grid-cols-[6.5rem_minmax(0,1fr)] gap-3", !alone && "mt-3")}>
         <div className="min-w-0">
           <span className={cn(FIELD_TITLE, "flex items-center gap-1")}>
             Seats

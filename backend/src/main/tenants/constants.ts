@@ -6,6 +6,17 @@ export const BOARDS = ["CBSE", "ICSE", "State Board", "IB", "Other"] as const;
 export const STATE_BOARD_CHOICE = "State Board";
 /** The most boards one school can list. */
 export const MAX_BOARDS = 6;
+/**
+ * A school can have more than one branch, each at its own address with its own boards, classes and timing. The first branch is the
+ * school's own record; this is how many MORE it can name at sign-up (so a school has at most 1 + MAX_OTHER_BRANCHES).
+ */
+export const MAX_OTHER_BRANCHES = 2;
+/** What a branch's key looks like: "b" and a few letters or digits, made by the form (or the server) once and never changed. */
+export const BRANCH_KEY = /^b[a-z0-9]{1,16}$/;
+/** The key of the first branch (the school's own record and its other mediums), when the school has more than one. */
+export const MAIN_BRANCH = "main";
+/** What a branch is called when the school leaves its name empty: by its place, the first one (position 0) "Branch 1". */
+export const defaultBranchName = (position: number): string => `Branch ${position + 1}`;
 export const STATE_BOARDS = [
   "Andhra Pradesh Board",
   "Assam Board",
@@ -80,9 +91,9 @@ export const MEDIUMS = ["English", "Hindi", "Regional"] as const;
  * The streams the form offers for Class 11 and 12. A medium that runs streams gets one class per stream ("Class 11 Science"). A school may
  * name its own as well (any name up to MAX_STREAM_NAME), so this is only the list of usual ones.
  */
-export const SENIOR_STREAMS = ["Science", "Commerce", "Arts", "Maths"] as const;
+export const SENIOR_STREAMS = ["Science", "Maths", "Biology", "Commerce", "Arts", "Agriculture", "Home Science"] as const;
 /** The most streams one medium can run, and the longest a stream's name can be ("Class 12 " and the name must fit a class's 40 letters). */
-export const MAX_SENIOR_STREAMS = 8;
+export const MAX_SENIOR_STREAMS = 12;
 export const MAX_STREAM_NAME = 30;
 
 /** In teaching order: the form asks for the lowest and highest class a school runs. */

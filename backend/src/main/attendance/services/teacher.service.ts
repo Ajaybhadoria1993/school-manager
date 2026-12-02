@@ -9,12 +9,14 @@ import { Notify } from "../../notifications/services/events";
 import { ClassTeacher } from "../../staff/models/ClassTeacher";
 import { Teacher } from "../../staff/models/Teacher";
 import { Allotment } from "../../subjects/models/Allotment";
+import { ArrangementService } from "../../timetable/services/arrangement.service";
 import { clockToMinutes, minutesToClock } from "../../timetable/time";
 import { User } from "../../users/models/User";
 import type { TeacherDayStatus } from "../constants";
 import { TeacherAttendance, type ITeacherAttendance } from "../models/TeacherAttendance";
 import type { MonthQuery, MyDayQuery, RangeQuery, SetTeacherDayInput, TeacherSheetQuery } from "../schemas/attendance.schemas";
 import { schoolDays, type SchoolDay } from "./schoolDays";
+import { StaffLeaveService } from "./staffLeave.service";
 
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(String(id));
 const dayOf = (d: Date) => d.toISOString().slice(0, 10);
@@ -82,8 +84,8 @@ export type TeacherLike = { _id: Types.ObjectId; offDays?: number[]; joiningDate
 /**
  * The first day that counts for a teacher: the LATER of the day they joined and the day they were added to the app (the day of adding alone
  * when the school gave no joining date). A teacher who joined years ago but was added to the app last week has no attendance before last
- * week: nobody could take it, so those days are "Not joined", not absences (2026-11-22). A joining date still to come holds the start back
- * until then.
+ * week: nobody could take it, so those days are `before` ("Not counted"), not absences (2026-11-22). A joining date still to come holds the
+ * start back until then.
  */
 const startOf = (t: TeacherLike) => {
   const added = indianDay(t.createdAt);
@@ -99,17 +101,20 @@ const logOf = (record: DayRecord): LogLineDto[] =>
 
 /**
  * What a teacher's day is: a mark wins (Present, Late when it was after school started, Absent or Leave as the school put it); otherwise a
- * day before they joined (or were added to the app, or the day they were added once school was over) does not count, a holiday and a day off are not absences, nor is a working day of a teacher with no login (they
- * cannot mark), a day that has passed is Absent, and today is Absent once school has ended (Not yet until then).
+ * day before they joined or were added to the app (`before`), and the day they were added once school was over (`added_late`), do not count,
+ * a holiday and a day off are not absences, nor is a working day of a teacher with no login (they
+ * cannot mark), a day that has passed is Absent, and today is Absent once school has ended (Not yet until then). A working day inside an approved
+ * leave (`onLeave`, 2026-11-24) is Leave, not Absent, with no mark needed: the person asked and the school said yes.
  */
-export function dayStatus(args: { date: string; today: string; nowMinutes: number; school: SchoolDay; teacher: TeacherLike; record?: Pick<ITeacherAttendance, "lateByMinutes" | "mark"> | null }): TeacherDayStatus {
-  const { date, today, nowMinutes, school, teacher, record } = args;
+export function dayStatus(args: { date: string; today: string; nowMinutes: number; school: SchoolDay; teacher: TeacherLike; record?: Pick<ITeacherAttendance, "lateByMinutes" | "mark"> | null; onLeave?: boolean }): TeacherDayStatus {
+  const { date, today, nowMinutes, school, teacher, record, onLeave } = args;
   if (record) return record.mark === "absent" ? "absent" : record.mark === "leave" ? "leave" : (record.lateByMinutes ?? 0) > 0 ? "late" : "present";
   if (date < startOf(teacher)) return "before";
-  // The day they were added to the app, but after school was over: nobody could take it either.
-  if (date === indianDay(teacher.createdAt) && date === startOf(teacher) && school.end !== null && indiaMinutes(teacher.createdAt) >= school.end) return "before";
+  // The day they were added to the app, but after school was over: nobody could take it either. Said as its own thing (2026-12-01).
+  if (date === indianDay(teacher.createdAt) && date === startOf(teacher) && school.end !== null && indiaMinutes(teacher.createdAt) >= school.end) return "added_late";
   if (school.holiday) return "holiday";
   if (!school.working || (teacher.offDays ?? []).includes(school.weekday)) return "off";
+  if (onLeave) return "leave";
   if (!teacher.userId) return "no_login";
   if (date < today) return "absent";
   if (date === today) return school.end !== null && nowMinutes >= school.end ? "absent" : "pending";
@@ -138,10 +143,18 @@ export function dayDto(date: string, status: TeacherDayStatus, record: DayRecord
 }
 
 /** One teacher's (or staff member's) row of a sheet: every day of the range, and the counts. `byKey` is keyed "<person id>:<day>". */
-export function rowFor(teacher: TeacherLike & { _id: Types.ObjectId; name: string; employeeCode?: string | null; designation?: string | null }, days: SchoolDay[], byKey: Map<string, DayRecord>, now: { date: string; minutes: number }) {
+export function rowFor(
+  teacher: TeacherLike & { _id: Types.ObjectId; name: string; employeeCode?: string | null; designation?: string | null },
+  days: SchoolDay[],
+  byKey: Map<string, DayRecord>,
+  now: { date: string; minutes: number },
+  /** The days each person is on an approved leave (`StaffLeaveService.leaveDays`): person id -> days. */
+  leaves?: Map<string, Set<string>>
+) {
   const records = days.map((school) => {
     const record = byKey.get(`${teacher._id.toString()}:${school.date}`) ?? null;
-    return dayDto(school.date, dayStatus({ date: school.date, today: now.date, nowMinutes: now.minutes, school, teacher, record }), record);
+    const onLeave = leaves?.get(teacher._id.toString())?.has(school.date) ?? false;
+    return dayDto(school.date, dayStatus({ date: school.date, today: now.date, nowMinutes: now.minutes, school, teacher, record, onLeave }), record);
   });
   return { id: teacher._id.toString(), name: teacher.name, employeeCode: teacher.employeeCode ?? null, designation: teacher.designation ?? null, records, tally: tallyOf(records.map((r) => r.status)) };
 }
@@ -170,7 +183,8 @@ export class TeacherAttendanceService {
     const date = query.date ?? now.date;
     const [school] = await schoolDays(tenantId, date, date);
     const record = await TeacherAttendanceService.recordOf(tenantId, teacher._id, date);
-    const status = dayStatus({ date, today: now.date, nowMinutes: now.minutes, school, teacher, record });
+    const onLeave = (await StaffLeaveService.leaveDays(tenantId, "teacher", [teacher._id], date, date)).get(teacher._id.toString())?.has(date) ?? false;
+    const status = dayStatus({ date, today: now.date, nowMinutes: now.minutes, school, teacher, record, onLeave });
     const isToday = date === now.date;
     const marked = record ? (record.note ? `: ${record.note}` : "") : "";
     const why =
@@ -180,7 +194,9 @@ export class TeacherAttendanceService {
           ? `Marked absent by the school${marked}`
           : !isToday || record
             ? null
-            : status === "holiday"
+            : status === "leave"
+              ? "On approved leave"
+              : status === "holiday"
               ? `Holiday: ${school.holiday}`
               : status === "off"
                 ? "Not a working day"
@@ -214,7 +230,10 @@ export class TeacherAttendanceService {
     );
     // Two taps at the same moment: the one that did not make the mark is told it was already there.
     const alreadyMarked = made.lastErrorObject?.updatedExisting === true;
-    if (!alreadyMarked) void TeacherAttendanceService.tellTheSchool(tenantId, now.date, teacher._id.toString(), userId);
+    if (!alreadyMarked) {
+      void TeacherAttendanceService.tellTheSchool(tenantId, now.date, teacher._id.toString(), userId);
+      await TeacherAttendanceService.cancelWhatWasArranged(tenantId, userId, teacher._id.toString(), now.date, now.minutes);
+    }
     return { ...(await TeacherAttendanceService.myDay(tenantId, userId, {})), alreadyMarked };
   }
 
@@ -254,7 +273,22 @@ export class TeacherAttendanceService {
     const dto = dayDto(input.date, dayStatus({ date: input.date, today: now.date, nowMinutes: now.minutes, school, teacher, record: saved }), saved as ITeacherAttendance);
     Notify.teacherAttendanceChanged(tenantId, actor.userId, { teacherId: teacher._id.toString(), date: input.date, status: input.status, note, by: by.name });
     void TeacherAttendanceService.tellTheSchool(tenantId, input.date, teacher._id.toString(), actor.userId);
+    if (input.status === "present") {
+      await TeacherAttendanceService.cancelWhatWasArranged(tenantId, actor.userId, teacher._id.toString(), input.date, checkedInAt ? indiaMinutes(checkedInAt) : now.minutes);
+    }
     return dto;
+  }
+
+  /**
+   * A teacher is present: what the school arranged for her today (a substitute for a period that has not begun, her class's attendance given to someone else) is
+   * taken off and the people told (2026-11-24). The mark is made either way: a failure here is only a page the school corrects by hand.
+   */
+  private static async cancelWhatWasArranged(tenantId: string, actorId: string, teacherId: string, date: string, minutes: number): Promise<void> {
+    try {
+      await ArrangementService.teacherArrived(tenantId, actorId, teacherId, date, minutes);
+    } catch {
+      // See above.
+    }
   }
 
   /** The people who run the school have the sheet open: it reads again (a quiet push, not a bell line: fifty teachers a day would flood it). */
@@ -299,7 +333,8 @@ export class TeacherAttendanceService {
     const days = query.from > to ? [] : await schoolDays(tenantId, query.from, to);
     const teachers = (await Teacher.find({ tenantId: asId(tenantId), isActive: true }).lean()).filter((t) => !ofClass || ofClass.has(t._id.toString()));
     const byKey = days.length === 0 ? new Map<string, ITeacherAttendance>() : await TeacherAttendanceService.recordsBetween(tenantId, query.from, to);
-    const rows = teachers.sort((a, b) => a.name.localeCompare(b.name)).map((t) => rowFor(t, days, byKey, now));
+    const leaves = await StaffLeaveService.leaveDays(tenantId, "teacher", teachers.map((t) => t._id), query.from, to);
+    const rows = teachers.sort((a, b) => a.name.localeCompare(b.name)).map((t) => rowFor(t, days, byKey, now, leaves));
     const word = searchWords(query.search);
     return {
       from: query.from,
@@ -325,6 +360,7 @@ export class TeacherAttendanceService {
     const to = last > now.date ? now.date : last;
     const days = from > to ? [] : await schoolDays(tenantId, from, to);
     const byKey = days.length === 0 ? new Map<string, ITeacherAttendance>() : await TeacherAttendanceService.recordsBetween(tenantId, from, to, [teacher._id]);
-    return { month, from, to, row: rowFor(teacher, days, byKey, now) };
+    const leaves = await StaffLeaveService.leaveDays(tenantId, "teacher", [teacher._id], from, to);
+    return { month, from, to, row: rowFor(teacher, days, byKey, now, leaves) };
   }
 }

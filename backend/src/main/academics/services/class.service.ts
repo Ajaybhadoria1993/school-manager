@@ -44,7 +44,7 @@ export interface ClassPage {
   limit: number;
   total: number;
   totalPages: number;
-}
+}                               
 
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 

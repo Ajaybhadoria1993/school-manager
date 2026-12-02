@@ -1,10 +1,9 @@
 import { Building2, Clock3, MapPin, Send, Sparkles, UserPlus } from "lucide-react";
 import { Avatar, Chip, ProgressCircle } from "@heroui/react";
 import { useCountUp } from "../../hooks/useMotion";
-import { boardLabel } from "../../constants/schoolOptions";
 import { STATUS_META, formatDateTime, timeAgo } from "../../utils/status";
 import { initials } from "../../utils/helpers";
-import type { Signal } from "../../utils/review";
+import { boardNames, type Signal } from "../../utils/review";
 import type { ApprovalStatus, SchoolReview } from "../../types";
 
 type ChipColor = "default" | "accent" | "success" | "warning" | "danger";
@@ -46,6 +45,7 @@ export function ReviewHero({ data, signals, now }: { data: SchoolReview; signals
   const { tenant, steps, onboarding } = data;
   const s1 = steps[1];
   const s2 = steps[2];
+  const boards = boardNames(steps);
   const status = tenant.approvalStatus;
   const meta = STATUS_META[status];
 
@@ -102,11 +102,11 @@ export function ReviewHero({ data, signals, now }: { data: SchoolReview; signals
               </span>
             </p>
 
-            {s1.boards.length > 0 && (
+            {boards.length > 0 && (
               <div className="mt-3 flex flex-wrap gap-2">
-                {s1.boards.map((entry) => (
-                  <Chip key={`${entry.board}-${entry.stateBoard}-${entry.otherBoard}`} color="accent" variant="soft" size="sm">
-                    <Chip.Label>{boardLabel(entry)}</Chip.Label>
+                {boards.map((board) => (
+                  <Chip key={board} color="accent" variant="soft" size="sm">
+                    <Chip.Label>{board}</Chip.Label>
                   </Chip>
                 ))}
               </div>

@@ -78,6 +78,13 @@ function showSchool(values: SchoolSteps[1], address: SchoolSteps[2] = ADDRESS, o
 }
 
 const card = (title: string) => screen.getByRole("region", { name: title });
+/** A chip of one group of the streams window ("Streams", "Combination stream", "Combination subjects"). */
+const chipOf = (dialog: HTMLElement, name: string, group = "Streams") => within(within(dialog).getByRole("group", { name: group })).getByRole("button", { name });
+/** The window that asks the streams of Class 11 and 12. */
+async function openStreams(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: /Choose streams|Add or change streams/ }));
+  return screen.findByRole("dialog", { name: "Streams of Class 11 and 12" });
+}
 const save = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole("button", { name: /save & continue/i }));
 
 beforeEach(() => {
@@ -97,7 +104,7 @@ describe("each medium's block", () => {
 
   it("gives every medium of a board its own card, with what was saved", () => {
     show(initial({ boards: [board([savedPlan("English"), savedPlan("Hindi", "Nursery", "UKG")])] }));
-    expect(within(card("English Medium")).getByLabelText("Class 1: sections")).toHaveValue(2);
+    expect(within(card("English Medium")).getByLabelText("Class 1: sections")).toHaveTextContent("2");
     expect(within(card("Hindi Medium")).getByLabelText("Nursery: seats")).toHaveValue(30);
     expect(within(card("Hindi Medium")).queryByLabelText("Class 1: sections")).not.toBeInTheDocument();
   });
@@ -111,14 +118,16 @@ describe("each medium's block", () => {
 
   it("asks about streams only for a medium that reaches Class 11", () => {
     show(initial({ boards: [board([savedPlan("English", "9", "10"), savedPlan("Hindi", "10", "12")])] }));
-    expect(within(card("English Medium")).queryByRole("button", { name: "Science" })).not.toBeInTheDocument();
-    expect(within(card("Hindi Medium")).getByRole("button", { name: "Science" })).toHaveAttribute("aria-pressed", "false");
+    expect(within(card("English Medium")).queryByRole("button", { name: "Choose streams" })).not.toBeInTheDocument();
+    expect(within(card("Hindi Medium")).getByRole("button", { name: "Choose streams" })).toBeInTheDocument();
   });
 
   it("makes a class per stream when one is picked", async () => {
     const { user } = show(initial({ boards: [board([savedPlan("English", "11", "12")])] }));
-    await user.click(screen.getByRole("button", { name: "Science" }));
-    await user.click(screen.getByRole("button", { name: "Arts" }));
+    const dialog = await openStreams(user);
+    await user.click(chipOf(dialog, "Science"));
+    await user.click(chipOf(dialog, "Arts"));
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
     expect(screen.getByLabelText("Class 11 Science: sections")).toBeInTheDocument();
     expect(screen.getByLabelText("Class 12 Arts: seats")).toBeInTheDocument();
     expect(screen.queryByLabelText("Class 11: sections")).not.toBeInTheDocument();
@@ -190,12 +199,20 @@ describe("the logo", () => {
     await waitFor(() => expect(calls.some((c) => c.method === "PUT" && c.path === "/onboarding/logo")).toBe(true));
   });
 
-  it("refuses a picture that is too big, without sending it", async () => {
+  it("a big picture the browser cannot make smaller is not sent, and says why", async () => {
+    // The test browser cannot draw pictures, so a 600 KB one stays 600 KB (a real browser makes it a few dozen KB: utils/image.test.ts).
     const calls = fakeApi({});
     const { user } = showSchool(initial());
     await user.upload(screen.getByLabelText("Choose a logo"), new File([new Uint8Array(600 * 1024)], "big.png", { type: "image/png" }));
-    expect(await screen.findByText("The logo is bigger than 500 KB. Choose a smaller picture.")).toBeInTheDocument();
+    expect(await screen.findByText("This picture could not be read. Choose a PNG, JPG or WebP picture.")).toBeInTheDocument();
     expect(calls).toEqual([]);
+  });
+
+  it("the logo is one small square: an icon to upload, no wide button", () => {
+    showSchool(initial());
+    const upload = screen.getByRole("button", { name: "Upload logo" });
+    expect(upload).toHaveAttribute("title", "Upload logo");
+    expect(upload).not.toHaveTextContent(/\w/);
   });
 
   it("shows the saved logo, with a way to take it away", () => {
@@ -261,7 +278,7 @@ describe("step 1: the school and where it is", () => {
   });
 
   it("sends the school and its address together", async () => {
-    const full: SchoolSteps[2] = { addressLine1: "12 MG Road", addressLine2: "", city: "Bhopal", state: "Madhya Pradesh", pincode: "462001", division: "", district: "Bhopal", schoolPhone: "7554012345", schoolEmail: "office@ganesha.example", website: "" };
+    const full: SchoolSteps[2] = { addressLine1: "12 MG Road", addressLine2: "", city: "Bhopal", state: "Madhya Pradesh", pincode: "462001", division: "Bhopal", district: "Bhopal", schoolPhone: "7554012345", schoolEmail: "office@ganesha.example", website: "" };
     const { user, onSubmit } = showSchool(initial({ schoolType: "Private" }), full);
     await user.click(screen.getByRole("button", { name: /save & continue/i }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
@@ -320,63 +337,136 @@ describe("screen 2: the academic year and the boards", () => {
 describe("the streams of Class 11 and 12", () => {
   const senior = () => show(initial({ boards: [board([savedPlan("English", "11", "12")])] }));
 
-  it("offers Maths along with Science, Commerce and Arts", () => {
+  it("shows no plain Class 11 or 12: until the streams are chosen there is only a button asking for them", () => {
     senior();
-    for (const stream of ["Science", "Commerce", "Arts", "Maths"]) expect(within(card("English Medium")).getByRole("button", { name: stream })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByLabelText("Class 11: sections")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Class 12: sections")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Choose streams" })).toBeInTheDocument();
+    expect(screen.queryByText("All Set!")).not.toBeInTheDocument();
   });
 
-  it("a stream is a class of its own in 11 and 12", async () => {
+  it("suggests Science, Maths, Biology, Commerce, Arts and more, none chosen to begin with", async () => {
     const { user } = senior();
-    await user.click(within(card("English Medium")).getByRole("button", { name: "Maths" }));
+    const dialog = await openStreams(user);
+    for (const stream of ["Science", "Maths", "Biology", "Commerce", "Arts", "Agriculture", "Home Science"]) {
+      expect(chipOf(dialog, stream)).toHaveAttribute("aria-pressed", "false");
+    }
+  });
+
+  it("asks at once when the range first reaches Class 11", async () => {
+    const { user } = show(initial({ boards: [board([savedPlan("English", "9", "10")])] }));
+    await user.click(screen.getByRole("button", { name: "Class range" }));
+    await user.click(within(screen.getByRole("radiogroup", { name: "Classes up to" })).getByRole("radio", { name: "Class 12" }));
+    const dialog = await screen.findByRole("dialog", { name: "Streams of Class 11 and 12" });
+    await user.click(chipOf(dialog, "Maths"));
+    await user.click(chipOf(dialog, "Biology"));
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
     expect(screen.getByLabelText("Class 11 Maths: sections")).toBeInTheDocument();
-    expect(screen.getByLabelText("Class 12 Maths: seats")).toBeInTheDocument();
+    expect(screen.getByLabelText("Class 12 Biology: seats")).toBeInTheDocument();
   });
 
-  it("the school can add a stream of its own, with the Add button or with Enter", async () => {
+  it("the school can add a stream of its own, with the Add button or with Enter; one only typed counts at Done", async () => {
     const { user } = senior();
-    const box = within(card("English Medium")).getByLabelText("Add a stream");
-    await user.type(box, "Agriculture");
-    await user.click(within(card("English Medium")).getByRole("button", { name: "Add stream" }));
-    expect(screen.getByLabelText("Class 11 Agriculture: sections")).toBeInTheDocument();
+    const dialog = await openStreams(user);
+    const box = within(dialog).getByLabelText(/Name \(change it/);
+    await user.type(box, "Computer Science");
+    await user.click(within(dialog).getByRole("button", { name: "Add stream" }));
     expect(box).toHaveValue("");
-    await user.type(box, "Computer Science{Enter}");
-    expect(screen.getByLabelText("Class 12 Computer Science: seats")).toBeInTheDocument();
+    await user.type(box, "Music{Enter}");
+    await user.type(box, "Sports");
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+    for (const name of ["Computer Science", "Music", "Sports"]) expect(screen.getByLabelText(`Class 11 ${name}: seats`)).toBeInTheDocument();
   });
 
-  it("shows its own streams as chips that can be taken away", async () => {
+  it("makes combinations: a stream with subjects, put together in the box, each its own class", async () => {
     const { user } = senior();
-    await user.type(within(card("English Medium")).getByLabelText("Add a stream"), "Agriculture{Enter}");
-    const chip = within(card("English Medium")).getByRole("button", { name: "Agriculture" });
-    expect(chip).toHaveAttribute("aria-pressed", "true");
-    await user.click(within(card("English Medium")).getByRole("button", { name: "Remove Agriculture" }));
-    expect(screen.queryByLabelText("Class 11 Agriculture: sections")).not.toBeInTheDocument();
+    const dialog = await openStreams(user);
+    const box = within(dialog).getByLabelText(/Name \(change it/);
+    await user.click(chipOf(dialog, "Commerce", "Combination stream"));
+    await user.click(chipOf(dialog, "Computer", "Combination subjects"));
+    expect(box).toHaveValue("Commerce + Computer");
+    await user.click(within(dialog).getByRole("button", { name: "Add stream" }));
+    expect(box).toHaveValue("");
+    await user.click(chipOf(dialog, "Maths", "Combination stream"));
+    // The stream itself is not offered again as its own subject.
+    expect(chipOf(dialog, "Maths", "Combination subjects")).toBeDisabled();
+    await user.click(chipOf(dialog, "Biology", "Combination subjects"));
+    // Not added with the button: Done takes what is in the box.
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+    expect(screen.getByLabelText("Class 11 Commerce + Computer: seats")).toBeInTheDocument();
+    expect(screen.getByLabelText("Class 12 Maths + Biology: sections")).toBeInTheDocument();
   });
 
-  it("says why a name is refused, and keeps what was typed", async () => {
+  it("the combination's name can be changed before it is added, and a long one is refused", async () => {
     const { user } = senior();
-    const box = within(card("English Medium")).getByLabelText("Add a stream");
+    const dialog = await openStreams(user);
+    const box = within(dialog).getByLabelText(/Name \(change it/);
+    await user.click(chipOf(dialog, "Commerce", "Combination stream"));
+    await user.click(chipOf(dialog, "Economics", "Combination subjects"));
+    await user.clear(box);
+    await user.type(box, "Commerce + Eco{Enter}");
+    expect(within(dialog).getByRole("button", { name: "Remove Commerce + Eco" })).toBeInTheDocument();
+    await user.type(box, "Commerce + Economics + Computer{Enter}");
+    expect(within(dialog).getByText("A stream's name is up to 30 letters.")).toBeInTheDocument();
+  });
+
+  it("a chosen stream can be taken away again", async () => {
+    const { user } = senior();
+    const dialog = await openStreams(user);
+    await user.type(within(dialog).getByLabelText(/Name \(change it/), "Music{Enter}");
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+    await user.click(screen.getByRole("button", { name: "Remove Music" }));
+    expect(screen.queryByLabelText("Class 11 Music: sections")).not.toBeInTheDocument();
+  });
+
+  it("says why a name is refused, and wants at least one stream", async () => {
+    const { user } = senior();
+    const dialog = await openStreams(user);
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+    expect(within(dialog).getByText("Choose at least one stream.")).toBeInTheDocument();
+    const box = within(dialog).getByLabelText(/Name \(change it/);
     await user.type(box, "A{Enter}");
-    expect(await within(card("English Medium")).findByText("Name the stream.")).toBeInTheDocument();
+    expect(within(dialog).getByText("Name the stream.")).toBeInTheDocument();
     expect(box).toHaveValue("A");
     await user.clear(box);
-    await user.click(within(card("English Medium")).getByRole("button", { name: "Science" }));
+    await user.click(chipOf(dialog, "Science"));
     await user.type(box, "science{Enter}");
-    expect(await within(card("English Medium")).findByText("Science is already there.")).toBeInTheDocument();
+    expect(within(dialog).getByText("Science is already there.")).toBeInTheDocument();
+  });
+
+  it("Cancel changes nothing", async () => {
+    const { user } = senior();
+    const dialog = await openStreams(user);
+    await user.click(chipOf(dialog, "Science"));
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByLabelText("Class 11 Science: sections")).not.toBeInTheDocument();
+  });
+
+  it("will not save Class 11 and 12 without a stream", async () => {
+    const { user, onSubmit } = senior();
+    await user.click(screen.getByRole("button", { name: /save & continue/i }));
+    expect(await screen.findByText("Choose the streams of Class 11 and 12.")).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 
   it("sends the streams, its own included, to the server", async () => {
     const { user, onSubmit } = senior();
-    await user.type(within(card("English Medium")).getByLabelText("Add a stream"), "Agriculture{Enter}");
-    await user.click(within(card("English Medium")).getByRole("button", { name: "Maths" }));
+    const dialog = await openStreams(user);
+    await user.type(within(dialog).getByLabelText(/Name \(change it/), "Music{Enter}");
+    await user.click(chipOf(dialog, "Maths"));
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
     await user.click(screen.getByRole("button", { name: /save & continue/i }));
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     const sent = (onSubmit.mock.calls[0] as unknown[])[0] as { boards: { plans: MediumPlan[] }[] };
     // In the order they were added.
-    expect(sent.boards[0].plans[0].seniorStreams).toEqual(["Agriculture", "Maths"]);
+    expect(sent.boards[0].plans[0].seniorStreams).toEqual(["Music", "Maths"]);
   });
 });
 
 describe("the sections and the seats of each class", () => {
+  const more = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole("button", { name: "More sections in Class 1" }));
+  const fewer = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole("button", { name: "Fewer sections in Class 1" }));
+
   it("shows how many seats a class has in all, and the whole plan", () => {
     show(initial({ boards: [board([savedPlan("English")])] }));
     // 2 sections of 30 seats in each of Class 1 and Class 2.
@@ -384,45 +474,59 @@ describe("the sections and the seats of each class", () => {
     expect(within(card("English Medium")).getByText("2 classes · 4 sections · 120 seats in all")).toBeInTheDocument();
   });
 
-  it("the total follows what is typed", () => {
-    show(initial({ boards: [board([savedPlan("English")])] }));
-    fireEvent.change(screen.getByLabelText("Class 1: sections"), { target: { value: "3" } });
-    expect(within(card("English Medium")).getByText("90 seats")).toBeInTheDocument();
-    expect(within(card("English Medium")).getByText("2 classes · 5 sections · 150 seats in all")).toBeInTheDocument();
-  });
-
-  it("a class with no sections shows its own seats", () => {
-    show(initial({ boards: [board([savedPlan("English")])] }));
-    fireEvent.change(screen.getByLabelText("Class 1: sections"), { target: { value: "0" } });
-    expect(within(card("English Medium")).getByText("30 seats")).toBeInTheDocument();
-  });
-
-  it("sections go up and down with a button, and stop at none and at 26", async () => {
+  it("one section is 'No section'; + goes 2, 3, 4 and stops; - comes back to 'No section' and stops", async () => {
     const { user } = show(initial({ boards: [board([savedPlan("English")])] }));
     const box = screen.getByLabelText("Class 1: sections");
-    await user.click(screen.getByRole("button", { name: "More sections in Class 1" }));
-    expect(box).toHaveValue(3);
-    for (let i = 0; i < 3; i++) await user.click(screen.getByRole("button", { name: "Fewer sections in Class 1" }));
-    expect(box).toHaveValue(0);
+    await fewer(user);
+    expect(box).toHaveTextContent("No section");
     expect(screen.getByRole("button", { name: "Fewer sections in Class 1" })).toBeDisabled();
-    fireEvent.change(box, { target: { value: "26" } });
+    for (const count of ["2", "3", "4"]) {
+      await more(user);
+      expect(box).toHaveTextContent(count);
+    }
     expect(screen.getByRole("button", { name: "More sections in Class 1" })).toBeDisabled();
   });
 
-  it("takes up to 26 sections: typing more stops at 26", () => {
-    show(initial({ boards: [board([savedPlan("English")])] }));
-    fireEvent.change(screen.getByLabelText("Class 2: sections"), { target: { value: "26" } });
-    expect(screen.getByLabelText("Class 2: sections")).toHaveValue(26);
-    fireEvent.change(screen.getByLabelText("Class 2: sections"), { target: { value: "27" } });
-    expect(screen.getByLabelText("Class 2: sections")).toHaveValue(26);
+  it("the total follows, and counts no section for a class that is not split", async () => {
+    const { user } = show(initial({ boards: [board([savedPlan("English")])] }));
+    await fewer(user);
+    expect(within(card("English Medium")).getByText("30 seats")).toBeInTheDocument();
+    expect(within(card("English Medium")).getByText("2 classes · 2 sections · 90 seats in all")).toBeInTheDocument();
   });
 
-  it("says when a class would hold more than 2000 seats", async () => {
+  it("seats take 3 digits, a room 6 digits only", () => {
+    show(initial({ boards: [board([savedPlan("English")])] }));
+    fireEvent.change(screen.getByLabelText("Class 1: seats"), { target: { value: "12345" } });
+    expect(screen.getByLabelText("Class 1: seats")).toHaveValue(123);
+    fireEvent.change(screen.getByLabelText("Class 1: room"), { target: { value: "A-12345678" } });
+    expect(screen.getByLabelText("Class 1: room")).toHaveValue("123456");
+  });
+
+  it("says when a section would hold more than 200 seats", async () => {
     const { user, onSubmit } = show(initial({ boards: [board([savedPlan("English")])] }));
-    fireEvent.change(screen.getByLabelText("Class 1: sections"), { target: { value: "11" } });
-    fireEvent.change(screen.getByLabelText("Class 1: seats"), { target: { value: "200" } });
+    fireEvent.change(screen.getByLabelText("Class 1: seats"), { target: { value: "201" } });
     await user.click(screen.getByRole("button", { name: /save & continue/i }));
-    expect(await screen.findByText("A class holds up to 2000 seats in all")).toBeInTheDocument();
+    expect(await screen.findByText("Up to 200 seats in a section")).toBeInTheDocument();
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+});
+
+describe("the school email and the number of students", () => {
+  const saved: SchoolSteps[2] = { ...ADDRESS, schoolEmail: "office@ganesha.example" };
+
+  it("the school email is the sign-up one: shown, and it cannot be changed", () => {
+    showSchool(initial(), saved);
+    const email = screen.getByLabelText(/School email/);
+    expect(email).toHaveValue("office@ganesha.example");
+    expect(email).toBeDisabled();
+    expect(screen.getByText("The email you signed up with. It cannot be changed.")).toBeInTheDocument();
+  });
+
+  it("the number of students takes digits only, 5 at most", () => {
+    showSchool(initial(), saved);
+    const students = screen.getByLabelText(/Students \(approximately\)/);
+    fireEvent.change(students, { target: { value: "12a345678" } });
+    expect(students).toHaveValue("12345");
+    expect(students).toHaveAttribute("maxlength", "5");
   });
 });

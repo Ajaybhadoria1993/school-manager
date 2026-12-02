@@ -3,7 +3,6 @@ import { Archive, CircleCheck, Plus, Rows3, Save } from "lucide-react";
 import { TONES } from "../../../constants/tones";
 import {
   useDeactivateClassMutation,
-  useDeleteSectionMutation,
   useGetClassQuery,
   useUpdateAcademicSettingsMutation,
   useUpdateClassMutation,
@@ -15,7 +14,7 @@ import { useAppDispatch } from "../../../redux/hooks";
 import { getApiError } from "../../../utils/apiErrors";
 import { classMark, departmentIcon, nextSectionName, plural, sectionSeats, toneOf } from "../../../utils/academics";
 import { cn } from "../../../utils/helpers";
-import type { AcademicStructure, SectionInput, SectionItem } from "../../../types";
+import type { AcademicStructure, ClassItem, SectionInput, SectionItem } from "../../../types";
 import { Button } from "../../ui/Button";
 import { ChipPicker, type Chip } from "../../ui/ChipPicker";
 import { InfoTip } from "../../ui/Hint";
@@ -29,21 +28,19 @@ import { ClassNameField } from "./ClassNameField";
 import { ClassSeatsField } from "./ClassSeatsField";
 import { FIELD_TITLE } from "./fieldStyles";
 import { InactiveClassView } from "./InactiveClassView";
+import { MoveStudentsDialog } from "./MoveStudentsDialog";
+import { RemoveSectionDialog } from "./RemoveSectionDialog";
 import { SectionCard } from "./SectionCard";
 
 /**
- * The one line under the class's name, only when it has something to say: that the seats are not set (a warning), or how much of the
- * class's seats its sections hold. A class without sections has nothing to add to the box above. It reads what is saved, not what is
- * being typed.
+ * The line under the class's boxes about its seats: a class with no sections says only when they are not set; a class split into sections
+ * says how many seats they have together (and how many of them have no limit). It reads what is saved, not what is being typed.
  */
-function seatsSummary(c: { capacity: number | null; sections: unknown[] }, inSections: number): { text: string; warn: boolean } | null {
-  if (c.capacity === null) return { text: "Seats not set. Enter them and press Save.", warn: true };
-  if (c.sections.length === 0) return null;
-  const left = c.capacity - inSections;
-  return {
-    text: left > 0 ? `${inSections} of ${plural(c.capacity, "seat")} are in sections, ${left} free.` : `All ${plural(c.capacity, "seat")} are in sections.`,
-    warn: false,
-  };
+function seatsSummary(c: Pick<ClassItem, "capacity" | "sections">): { text: string; warn: boolean } | null {
+  if (c.sections.length === 0) return c.capacity === null ? { text: "Seats not set. Enter them and press Save.", warn: true } : null;
+  if (c.sections.length === 1) return null;
+  const open = c.sections.filter((s) => s.capacity == null).length;
+  return { text: `${plural(sectionSeats(c), "seat")} in all${open > 0 ? `, ${plural(open, "section")} without a limit` : ""}.`, warn: false };
 }
 
 /**
@@ -72,7 +69,6 @@ export function ClassDetail({
   const [updateSettings, { isLoading: savingSettings }] = useUpdateAcademicSettingsMutation();
   const [updateSection] = useUpdateSectionMutation();
   const [deactivateClass] = useDeactivateClassMutation();
-  const [deleteSection] = useDeleteSectionMutation();
   // The "Add section" dialog (it asks for the seats and the room when the school requires them).
   const [addingSection, setAddingSection] = useState(false);
   // The divide window: the class has students sitting in it, so its first sections are made by dividing it (how many students it holds).
@@ -92,24 +88,38 @@ export function ClassDetail({
   // What is being asked about is kept as it was when asked, so the question (and an answer such as "this class has students")
   // stays on screen even while the class itself is being read again or has just gone.
   const [asking, setAsking] = useState<
-    { kind: "class"; name: string; sectionCount: number } | { kind: "section"; className: string; section: SectionItem } | null
+    | { kind: "class"; name: string; sectionCount: number }
+    | { kind: "section"; className: string; section: SectionItem }
+    // A section being given fewer seats than its students: who moves where is asked before it is saved.
+    | { kind: "move"; className: string; section: SectionItem; changes: Partial<SectionInput> & { capacity: number } }
+    | null
   >(null);
 
   const questions = asking && (
     <>
       {asking.kind === "section" && (
-        <ConfirmModal
-          title={`Delete ${asking.className} - ${asking.section.name}?`}
-          confirmLabel="Delete section"
+        // A section with students is not just deleted: they are moved to another section first.
+        <RemoveSectionDialog
+          className={asking.className}
+          section={asking.section}
+          others={(data?.data?.sections ?? []).filter((other) => other.id !== asking.section.id)}
           onClose={() => setAsking(null)}
-          onConfirm={async () => {
-            await deleteSection(asking.section.id).unwrap();
-            push("success", `${asking.className} - ${asking.section.name} deleted`);
+        />
+      )}
+
+      {asking.kind === "move" && (
+        <MoveStudentsDialog
+          className={asking.className}
+          section={asking.section}
+          others={(data?.data?.sections ?? []).filter((other) => other.id !== asking.section.id)}
+          changes={asking.changes}
+          onClose={() => setAsking(null)}
+          onSaved={() => {
+            // Saved by the window: what was typed in that card is now what is there.
+            draft.revertSection(asking.section);
+            setAsking(null);
           }}
-        >
-          <p>This cannot be undone.</p>
-          <p>A section that has students cannot be deleted: move the students to another section first.</p>
-        </ConfirmModal>
+        />
       )}
 
       {asking.kind === "class" && (
@@ -128,7 +138,7 @@ export function ClassDetail({
           <p>
             It will no longer be offered when you admit a student, plan the timetable or promote students. Nothing is deleted
             {asking.sectionCount > 0 ? `: its ${asking.sectionCount === 1 ? "section" : `${asking.sectionCount} sections`}, its history and its timetable are kept` : ""}.
-            You can make it active again from the Inactive list on the Classes &amp; Sections page.
+            You can make it active again from the Inactive list on the Classes page.
           </p>
           <p>A class that still has students cannot be made inactive: move them to another class, or make them inactive, first.</p>
         </ConfirmModal>
@@ -163,12 +173,16 @@ export function ClassDetail({
   const t = TONES[toneOf(structure, classItem.departmentId)];
   const { sections } = classItem;
   const inSections = sectionSeats(classItem);
-  const summary = seatsSummary(classItem, inSections);
+  const summary = seatsSummary(classItem);
+  // What is wrong with the class's own boxes; failing that, what the last Save could not do.
+  const headerProblem = [draft.classNameProblem, draft.classSeatsProblem].filter(Boolean).join(" ") || draft.summaryProblem;
   const next = nextSectionName(sections.map((s) => s.name));
+  // One section is simply the class: it is not called a section, and the button offers to split the class.
+  const alone = sections.length === 1;
   const addSectionButton = (
-    <Button type="button" variant="outline" onClick={() => setAddingSection(true)} aria-label={`Add section ${next} to ${classItem.name}`}>
+    <Button type="button" variant="outline" onClick={() => setAddingSection(true)} aria-label={alone ? `Make sections of ${classItem.name}` : `Add section ${next} to ${classItem.name}`}>
       <Plus className="size-4" aria-hidden />
-      Section {next}
+      {alone ? "Make sections" : `Section ${next}`}
     </Button>
   );
   // Inside a department the class is already where it belongs, so there is nothing to choose. Only a class that is in no department
@@ -224,7 +238,13 @@ export function ClassDetail({
     try {
       await updateSection({ id: section.id, ...changes, refresh: false }).unwrap();
     } catch (err) {
-      return getApiError(err)?.message ?? "Could not save this section.";
+      const refused = getApiError(err);
+      // Fewer seats than students: with another section to go to, the school chooses who moves; with none, it is only told.
+      const { capacity } = changes;
+      if (refused?.code === "SECTION_SEATS_BELOW_STUDENTS" && classItem && classItem.sections.length > 1 && typeof capacity === "number") {
+        setAsking({ kind: "move", className: classItem.name, section, changes: { ...changes, capacity } });
+      }
+      return refused?.message ?? "Could not save this section.";
     }
   }
 
@@ -253,15 +273,18 @@ export function ClassDetail({
             onChange={draft.changeClassName}
             onRevert={draft.revertClassName}
           />
-          <ClassSeatsField
-            name={classItem.name}
-            value={draft.classSeats}
-            problem={draft.classSeatsProblem}
-            dirty={draft.classSeatsDirty}
-            unset={classItem.capacity === null}
-            onChange={draft.changeClassSeats}
-            onRevert={draft.revertClassSeats}
-          />
+          {/* A class with sections has their seats added up: there is nothing to type for the class itself. */}
+          {sections.length === 0 && (
+            <ClassSeatsField
+              name={classItem.name}
+              value={draft.classSeats}
+              problem={draft.classSeatsProblem}
+              dirty={draft.classSeatsDirty}
+              unset={classItem.capacity === null}
+              onChange={draft.changeClassSeats}
+              onRevert={draft.revertClassSeats}
+            />
+          )}
           {/* The class's actions, together and at the right: Save (dimmed until something changes) and, set apart, Make inactive. */}
           <div className="ml-auto flex items-center gap-2">
             <Button type="submit" loading={draft.saving} disabled={!draft.dirty} aria-label="Save changes">
@@ -281,21 +304,25 @@ export function ClassDetail({
           </div>
         </div>
 
-        {summary && <p className={cn("mt-3 text-xs", summary.warn ? "font-semibold text-warning" : "text-foreground-muted")}>{summary.text}</p>}
-
-        {/* Always there for a screen reader, and no height at all until it has something to say (Saved, or what went wrong). */}
-        <p aria-live="polite" className={cn("text-xs font-semibold", (draft.summaryProblem || draft.justSaved) && "mt-3")}>
-          {draft.summaryProblem ? (
-            <span role="alert" className="font-medium text-danger">
-              {draft.summaryProblem}
-            </span>
-          ) : draft.justSaved ? (
-            <span className="inline-flex items-center gap-1 text-success">
-              <CircleCheck className="size-3.5" aria-hidden />
-              Saved
-            </span>
-          ) : null}
-        </p>
+        {/* ONE line under the boxes for all the header has to say: what is wrong, or how the seats stand and that it is saved. Nothing in
+            the row above grows, so the boxes and buttons stay in line. Always there for a screen reader; no height until it says something. */}
+        <div aria-live="polite" className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 text-xs", (headerProblem || summary || draft.justSaved) && "mt-3")}>
+          {headerProblem ? (
+            <p role="alert" className="font-medium text-danger">
+              {headerProblem}
+            </p>
+          ) : (
+            <>
+              {summary && <p className={summary.warn ? "font-semibold text-warning" : "text-foreground-muted"}>{summary.text}</p>}
+              {draft.justSaved && (
+                <span className="inline-flex items-center gap-1 font-semibold text-success">
+                  <CircleCheck className="size-3.5" aria-hidden />
+                  Saved
+                </span>
+              )}
+            </>
+          )}
+        </div>
 
         {unplaced && (
           <div className="mt-3">
@@ -308,11 +335,11 @@ export function ClassDetail({
       <div className="space-y-4 px-5 py-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-section-heading">Sections</h2>
+            <h2 className="text-section-heading">{alone ? "Room and seats" : "Sections"}</h2>
             {/* Sections belong to one session; next year's may differ. */}
             <p className="text-xs text-foreground-muted">
-              {sections.length > 0 && plural(sections.length, "section")}
-              {sections.length > 0 && structure.academicYear && " · "}
+              {sections.length > 1 && plural(sections.length, "section")}
+              {sections.length > 1 && structure.academicYear && " · "}
               {structure.academicYear && `for ${structure.academicYear.name}`}
             </p>
           </div>
@@ -350,6 +377,7 @@ export function ClassDetail({
                   key={s.id}
                   className={classItem.name}
                   section={s}
+                  alone={alone}
                   tone={toneOf(structure, classItem.departmentId)}
                   values={draft.sectionValues(s)}
                   problems={draft.sectionProblems(s)}
@@ -374,7 +402,6 @@ export function ClassDetail({
         className={classItem.name}
         suggestedName={next}
         required={required}
-        classSeats={classItem.capacity}
         heldBySections={inSections}
         onDivide={(enrolled) => {
           setAddingSection(false);

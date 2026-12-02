@@ -187,7 +187,7 @@ describe("changing a teacher", () => {
     expect((await patch(token, dev.id, { mobile: "9876543211", name: "Dev P" })).status).toBe(200);
   });
 
-  it("will not make a teacher inactive while a class is given to them, and says how many; free, they can leave and return", async () => {
+  it("a teacher with a class can leave (the class has no teacher then) and return", async () => {
     const { tenantId, token } = await createSchool("Sunrise Public School");
     const year = (
       await request(app).post("/api/v1/academics/academic-years/initial").set(auth(token)).send({ name: "2026-2027", startDate: "2026-04-01", endDate: "2027-03-31" })
@@ -203,12 +203,9 @@ describe("changing a teacher", () => {
       periodsPerWeek: 6,
       teacherId: new Types.ObjectId(teacher.id),
     });
-    const refused = await patch(token, teacher.id, { isActive: false });
-    expect(refused.status).toBe(409);
-    expect(refused.body.code).toBe("TEACHER_HAS_CLASSES");
-    expect(refused.body.message).toBe("Meena Singh teaches 1 section this year (6 periods a week). Give those classes to another teacher first.");
-    await Allotment.deleteMany({ tenantId });
-    expect((await patch(token, teacher.id, { isActive: false })).body.data.isActive).toBe(false);
+    const left = await patch(token, teacher.id, { isActive: false });
+    expect(left.body.data).toMatchObject({ isActive: false, load: { sections: 0, periodsAllotted: 0 } });
+    expect((await Allotment.findOne({ tenantId }).lean())!.teacherId).toBeNull();
     expect((await patch(token, teacher.id, { isActive: true })).body.data.isActive).toBe(true);
   });
 

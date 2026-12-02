@@ -1,9 +1,10 @@
 import { STATES } from "../constants/schoolOptions";
 import { BLOOD_GROUPS, CATEGORIES, GENDERS } from "../constants/students";
-import { DISABILITIES, LENIENT_FIELD_RULES, RELIGIONS, isCustomKey, listFieldNamed, type CustomFieldDef, type ExportColumnKey, type FieldRules, type FormFieldKey } from "../constants/studentFields";
-import type { AcademicStructure, ClassItem, ExportColumn, Gender, ImportMatch, ImportMatchRow, ImportRowInput, ImportTarget, Relation, SectionItem, SeatsRaised } from "../types";
+import { DISABILITIES, LENIENT_FIELD_RULES, RELIGIONS, STUDENT_FORM_FIELDS, isCustomKey, listFieldNamed, type CustomFieldDef, type ExportColumnKey, type FieldRules, type FormFieldKey } from "../constants/studentFields";
+import type { AcademicStructure, ClassItem, ExportColumn, Gender, ImportMatch, ImportMatchRow, ImportNeeds, ImportRowInput, ImportTarget, Relation, SectionItem, SeatsRaised } from "../types";
 import { classNumber, needsStream, streamOf } from "./classNumber";
-import { checkStudentForm, emptyGuardian, emptyStudentForm, placeLabel, todayInIndia, toAdmission, type GuardianDraft, type StudentFormValues } from "./students";
+import { customForClass, effectiveRules } from "./fieldRules";
+import { checkStudentForm, emptyGuardian, emptyStudentForm, pathOfRule, placeLabel, todayInIndia, toAdmission, type GuardianDraft, type StudentFormValues } from "./students";
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // What a file's columns can be. The same columns as the server's template (backend/src/main/students/constants.ts
@@ -76,45 +77,45 @@ export interface FieldDef {
 }
 
 export const IMPORT_FIELDS: readonly FieldDef[] = [
-  { key: "admissionNumber", label: "Admission no.", kind: "optional", input: "text", hint: "Your school's own number; empty gets the next one", synonyms: ["admissionno", "admissionnumber", "admno", "admnno", "admissionnum", "srno", "scholarno", "scholarnumber", "regno", "registrationno", "registrationnumber", "enrollmentno", "enrolmentno", "grno"] },
-  { key: "fullName", label: "Student name (whole)", kind: "optional", input: "text", hint: "The last word becomes the last name", synonyms: ["studentname", "name", "nameofstudent", "fullname", "studentsname", "nameofthestudent", "studentfullname"] },
-  { key: "firstName", label: "First name", kind: "required", input: "text", hint: "2 to 50 letters", synonyms: ["firstname", "fname", "givenname", "studentfirstname"] },
-  { key: "lastName", label: "Last name", kind: "required", input: "text", hint: "2 to 50 letters", synonyms: ["lastname", "lname", "surname", "familyname", "studentlastname"] },
-  { key: "gender", label: "Gender", kind: "required", input: "gender", hint: "Male, Female, Other (M, F, Boy, Girl work)", synonyms: ["gender", "sex"] },
-  { key: "dateOfBirth", label: "Date of birth", kind: "required", input: "date", hint: "DD-MM-YYYY", synonyms: ["dateofbirth", "dob", "birthdate", "dateofbirthddmmyyyy", "dobddmmyyyy", "birthday"] },
-  { key: "className", label: "Class", kind: "required", input: "class", hint: "V, 5th, Class 5 or 5-A", synonyms: ["class", "classname", "std", "standard", "grade", "classsection", "classandsection", "currentclass", "admittedclass"] },
+  { key: "admissionNumber", label: "Admission no.", kind: "optional", input: "text", hint: "Your school's own number; empty gets the next one", synonyms: ["admissionno", "admissionnumber", "admno", "admnno", "admissionnum", "srno", "scholarno", "scholarnumber", "regno", "registrationno", "registrationnumber", "enrollmentno", "enrolmentno", "grno", "enrollmentnumber", "enrolmentnumber", "प्रवेशक्रमांक", "प्रवेशसंख्या"] },
+  { key: "fullName", label: "Student name (whole)", kind: "optional", input: "text", hint: "The last word becomes the last name", synonyms: ["studentname", "name", "nameofstudent", "fullname", "studentsname", "nameofthestudent", "studentfullname", "pupilname", "candidatename", "childname", "nameofchild", "nameofpupil", "studentsfullname", "छात्रकानाम", "विद्यार्थीकानाम", "नाम"] },
+  { key: "firstName", label: "First name", kind: "required", input: "text", hint: "An initial is fine", synonyms: ["firstname", "fname", "givenname", "studentfirstname", "first"] },
+  { key: "lastName", label: "Last name", kind: "required", input: "text", hint: "An initial is fine", synonyms: ["lastname", "lname", "surname", "familyname", "studentlastname", "last"] },
+  { key: "gender", label: "Gender", kind: "required", input: "gender", hint: "Male, Female, Other (M, F, Boy, Girl work)", synonyms: ["gender", "sex", "mf", "boygirl", "gendermf", "लिंग"] },
+  { key: "dateOfBirth", label: "Date of birth", kind: "required", input: "date", hint: "DD-MM-YYYY", synonyms: ["dateofbirth", "dob", "birthdate", "dateofbirthddmmyyyy", "dobddmmyyyy", "birthday", "birthdt", "dateofbirthddmmyy", "जन्मतिथि", "जन्मदिनांक", "जन्मतारीख"] },
+  { key: "className", label: "Class", kind: "required", input: "class", hint: "V, 5th, Class 5 or 5-A", synonyms: ["class", "classname", "std", "standard", "grade", "classsection", "classandsection", "currentclass", "admittedclass", "classsec", "classdivision", "classdiv", "classwithsection", "classstd", "कक्षा"] },
   { key: "stream", label: "Stream", kind: "optional", input: "stream", hint: "Class 11 and 12: Science, Commerce...", synonyms: ["stream", "streamname", "group", "subjectgroup", "faculty"] },
-  { key: "sectionName", label: "Section", kind: "optional", input: "section", hint: "Chosen for you when empty", synonyms: ["section", "sec", "div", "division", "sectionname"] },
-  { key: "rollNumber", label: "Roll no.", kind: "optional", input: "text", hint: "1 to 999, once in a section", synonyms: ["rollno", "rollnumber", "roll", "rollnum"] },
+  { key: "sectionName", label: "Section", kind: "optional", input: "section", hint: "Chosen for you when empty", synonyms: ["section", "sec", "div", "division", "sectionname", "सेक्शन", "अनुभाग"] },
+  { key: "rollNumber", label: "Roll no.", kind: "optional", input: "text", hint: "1 to 999, once in a section", synonyms: ["rollno", "rollnumber", "roll", "rollnum", "रोलनंबर", "अनुक्रमांक"] },
   { key: "admissionDate", label: "Admission date", kind: "optional", input: "date", hint: "DD-MM-YYYY; empty is today", synonyms: ["admissiondate", "dateofadmission", "doa", "joiningdate", "dateofjoining", "admissiondateddmmyyyy"] },
-  { key: "fatherName", label: "Father's name", kind: "parent", input: "text", hint: "", synonyms: ["fathersname", "fathername", "father", "nameoffather", "fatherfullname"] },
-  { key: "fatherMobile", label: "Father's mobile", kind: "parent", input: "text", hint: "10 digits; +91 or a leading 0 is fine", synonyms: ["fathersmobile", "fathermobile", "fatherphone", "fathersphone", "fathercontact", "fathermobileno", "fathersmobileno", "fathercontactno", "mobile", "mobileno", "phone", "phoneno", "contact", "contactno", "parentmobile", "parentsmobile", "parentphone", "whatsapp", "whatsappno"] },
+  { key: "fatherName", label: "Father's name", kind: "parent", input: "text", hint: "", synonyms: ["fathersname", "fathername", "father", "nameoffather", "fatherfullname", "parentname", "parentsname", "parentguardianname", "पिताकानाम", "पिता"] },
+  { key: "fatherMobile", label: "Father's mobile", kind: "parent", input: "text", hint: "10 digits; +91 or a leading 0 is fine", synonyms: ["fathersmobile", "fathermobile", "fatherphone", "fathersphone", "fathercontact", "fathermobileno", "fathersmobileno", "fathercontactno", "mobile", "mobileno", "phone", "phoneno", "contact", "contactno", "parentmobile", "parentsmobile", "parentphone", "whatsapp", "whatsappno", "contactnumber", "phonenumber", "mobilenumber", "mobno", "mobnumber", "contactno1", "mobile1", "mobileno1", "phone1", "cellno", "cellphone", "parentmobileno", "parentsmobileno", "parentcontact", "parentscontact", "parentcontactno", "parentphoneno", "fathermobilenumber", "fathersmobilenumber", "fathercontactnumber", "fatherscontact", "fatherscontactno", "मोबाइल", "मोबाइलनंबर", "मोबाइलनं", "मोबाइलक्रमांक", "संपर्कनंबर"] },
   { key: "fatherOccupation", label: "Father's occupation", kind: "optional", input: "text", hint: "Farmer, teacher, business...", synonyms: ["fathersoccupation", "fatheroccupation", "fatherprofession", "fathersprofession", "fatherjob", "occupationoffather", "occupation", "parentsoccupation", "parentoccupation", "profession"] },
-  { key: "motherName", label: "Mother's name", kind: "parent", input: "text", hint: "", synonyms: ["mothersname", "mothername", "mother", "nameofmother", "motherfullname"] },
-  { key: "motherMobile", label: "Mother's mobile", kind: "parent", input: "text", hint: "10 digits", synonyms: ["mothersmobile", "mothermobile", "motherphone", "mothersphone", "mothercontact", "mothermobileno", "mothersmobileno"] },
+  { key: "motherName", label: "Mother's name", kind: "parent", input: "text", hint: "", synonyms: ["mothersname", "mothername", "mother", "nameofmother", "motherfullname", "माताकानाम", "माता"] },
+  { key: "motherMobile", label: "Mother's mobile", kind: "parent", input: "text", hint: "10 digits", synonyms: ["mothersmobile", "mothermobile", "motherphone", "mothersphone", "mothercontact", "mothermobileno", "mothersmobileno", "mothermobilenumber", "motherscontact", "motherscontactno", "mothercontactno"] },
   { key: "motherOccupation", label: "Mother's occupation", kind: "optional", input: "text", hint: "Homemaker, teacher...", synonyms: ["mothersoccupation", "motheroccupation", "motherprofession", "mothersprofession", "motherjob", "occupationofmother"] },
-  { key: "guardianName", label: "Guardian's name", kind: "parent", input: "text", hint: "", synonyms: ["guardiansname", "guardianname", "guardian", "nameofguardian", "localguardian"] },
-  { key: "guardianMobile", label: "Guardian's mobile", kind: "parent", input: "text", hint: "10 digits", synonyms: ["guardiansmobile", "guardianmobile", "guardianphone", "guardiancontact", "guardianmobileno"] },
+  { key: "guardianName", label: "Guardian's name", kind: "parent", input: "text", hint: "", synonyms: ["guardiansname", "guardianname", "guardian", "nameofguardian", "localguardian", "अभिभावककानाम", "अभिभावक"] },
+  { key: "guardianMobile", label: "Guardian's mobile", kind: "parent", input: "text", hint: "10 digits", synonyms: ["guardiansmobile", "guardianmobile", "guardianphone", "guardiancontact", "guardianmobileno", "guardiancontactno", "guardianphoneno"] },
   { key: "guardianRelation", label: "Guardian's relation", kind: "optional", input: "relation", hint: "Guardian or Other", synonyms: ["guardiansrelation", "guardianrelation", "relation", "relationwithstudent"] },
   { key: "guardianOccupation", label: "Guardian's occupation", kind: "optional", input: "text", hint: "", synonyms: ["guardiansoccupation", "guardianoccupation"] },
   { key: "parentEmail", label: "Parent's email", kind: "optional", input: "text", hint: "Saved for the primary contact", synonyms: ["parentsemail", "parentemail", "email", "emailid", "emailaddress", "fatheremail", "motheremail"] },
-  { key: "address", label: "Address", kind: "optional", input: "text", hint: "House and street", synonyms: ["address", "addressline1", "residentialaddress", "permanentaddress", "fulladdress", "homeaddress", "correspondenceaddress", "houseandstreet"] },
+  { key: "address", label: "Address", kind: "optional", input: "text", hint: "House and street", synonyms: ["address", "addressline1", "residentialaddress", "permanentaddress", "fulladdress", "homeaddress", "correspondenceaddress", "houseandstreet", "presentaddress", "localaddress", "currentaddress", "पता"] },
   { key: "area", label: "Area or landmark", kind: "optional", input: "text", hint: "Colony, area or a landmark", synonyms: ["areaorlandmark", "arealandmark", "area", "landmark", "locality", "colony", "addressline2", "mohalla", "ward"] },
-  { key: "city", label: "City", kind: "optional", input: "text", hint: "", synonyms: ["city", "cityorvillage", "town", "village", "cityvillage", "cityortown", "district"] },
+  { key: "city", label: "City", kind: "optional", input: "text", hint: "", synonyms: ["city", "cityorvillage", "town", "village", "cityvillage", "cityortown", "district", "dist", "शहर", "ग्राम", "गांव"] },
   { key: "state", label: "State", kind: "optional", input: "state", hint: "MP, UP, Delhi... work", synonyms: ["state", "statename"] },
   { key: "pincode", label: "PIN code", kind: "optional", input: "text", hint: "6 digits", synonyms: ["pincode", "pin", "pinno", "postalcode", "zip", "zipcode", "postcode"] },
   { key: "bloodGroup", label: "Blood group", kind: "optional", input: "bloodGroup", hint: "B+, B +ve...", synonyms: ["bloodgroup", "blood", "bloodtype"] },
-  { key: "category", label: "Category", kind: "optional", input: "category", hint: "General, OBC, SC, ST, EWS", synonyms: ["category", "caste", "castecategory", "socialcategory"] },
+  { key: "category", label: "Category", kind: "optional", input: "category", hint: "General, OBC, SC, ST, EWS", synonyms: ["category", "caste", "castecategory", "socialcategory", "जाति", "श्रेणी", "वर्ग"] },
   { key: "previousSchool", label: "Previous school", kind: "optional", input: "text", hint: "", synonyms: ["previousschool", "lastschool", "previousschoolname", "schoollastattended", "lastschoolattended"] },
   { key: "lastClass", label: "Last class", kind: "optional", input: "text", hint: "The class finished there", synonyms: ["lastclass", "lastclassattended", "previousclass", "classpassed", "lastclasspassed", "lastclassthere"] },
   { key: "tcNumber", label: "TC no.", kind: "optional", input: "text", hint: "", synonyms: ["tcno", "tcnumber", "tc", "transfercertificateno", "transfercertificatenumber", "slcno"] },
   { key: "tcDate", label: "TC date", kind: "optional", input: "date", hint: "DD-MM-YYYY", synonyms: ["tcdate", "dateoftc", "tcissuedate", "transfercertificatedate", "slcdate"] },
-  { key: "aadhaarNumber", label: "Aadhaar no.", kind: "optional", input: "text", hint: "12 digits", synonyms: ["aadhaarno", "aadhaarnumber", "aadhaar", "aadharno", "aadharnumber", "aadhar", "adharno", "adhar", "adharnumber", "uid", "uidno", "studentaadhaar", "studentaadhar"] },
+  { key: "aadhaarNumber", label: "Aadhaar no.", kind: "optional", input: "text", hint: "12 digits", synonyms: ["aadhaarno", "aadhaarnumber", "aadhaar", "aadharno", "aadharnumber", "aadhar", "adharno", "adhar", "adharnumber", "uid", "uidno", "studentaadhaar", "studentaadhar", "aadharcardno", "aadhaarcardno", "aadharcardnumber", "aadhaarcardnumber", "आधार", "आधारनंबर", "आधारक्रमांक"] },
   { key: "samagraId", label: "Samagra ID", kind: "optional", input: "text", hint: "8 or 9 digits", synonyms: ["samagraid", "samagra", "samagrano", "samagraidno", "samagramemberid", "memberid"] },
   { key: "apaarId", label: "APAAR ID", kind: "optional", input: "text", hint: "12 digits", synonyms: ["apaarid", "apaar", "apaarno", "aparid", "apar", "abcid"] },
   { key: "pen", label: "PEN", kind: "optional", input: "text", hint: "11 digits (UDISE+)", synonyms: ["pen", "penno", "pennumber", "permanenteducationnumber", "udisepen", "studentpen"] },
   { key: "srNumber", label: "SR / Scholar no.", kind: "optional", input: "text", hint: "The old register's number", synonyms: ["srscholarno", "srno", "srnumber", "scholarno", "scholarnumber", "scholarregisterno"] },
-  { key: "religion", label: "Religion", kind: "optional", input: "religion", hint: "Hindu, Muslim, Sikh...", synonyms: ["religion", "dharm", "dharma"] },
+  { key: "religion", label: "Religion", kind: "optional", input: "religion", hint: "Hindu, Muslim, Sikh...", synonyms: ["religion", "dharm", "dharma", "धर्म"] },
   { key: "nationality", label: "Nationality", kind: "optional", input: "text", hint: "Indian", synonyms: ["nationality", "citizenship"] },
   { key: "emergencyMobile", label: "Emergency / WhatsApp no.", kind: "optional", input: "text", hint: "10 digits", synonyms: ["emergencywhatsappno", "emergencyno", "emergencynumber", "emergencymobile", "emergencycontact", "emergencycontactno", "whatsappnumber"] },
   { key: "disability", label: "Disability (CWSN)", kind: "optional", input: "disability", hint: "None, or the kind", synonyms: ["disabilitycwsn", "disability", "cwsn", "divyang", "specialneeds", "handicap"] },
@@ -178,8 +179,14 @@ export const fieldDef = (key: ImportField) => IMPORT_FIELDS.find((f) => f.key ==
 /** Which column of the file each detail comes from (null: the file has none). */
 export type ColumnMapping = Record<ImportField, number | null>;
 
-/** "Father's Mobile *" -> "fathersmobile": how a column title is compared with the names a field is known by. */
-export const headerKey = (title: string) => title.toLowerCase().replace(/\*/g, "").replace(/[^a-z0-9]/g, "");
+/**
+ * "Father's Mobile *" -> "fathersmobile": how a column title is compared with the names a field is known by. A title with English and
+ * Hindi in it is read by its English; one written only in Hindi, by its Hindi letters.
+ */
+export const headerKey = (title: string) => {
+  const text = title.normalize("NFC").toLowerCase();
+  return text.replace(/[^a-z0-9]/g, "") || text.replace(/[^\u0900-\u0963]/g, "");
+};
 
 export const emptyMapping = () => Object.fromEntries(IMPORT_FIELDS.map((f) => [f.key, null])) as ColumnMapping;
 
@@ -211,15 +218,19 @@ export function autoMap(headers: readonly string[], own: readonly ExportColumn[]
     mapping[field] = index;
     used.add(index);
   }
-  // Specific names first ("father's mobile" before the generic "mobile"), then the synonyms in their order.
-  for (const field of IMPORT_FIELDS) {
-    if (mapping[field.key] !== null) continue;
-    for (const synonym of field.synonyms) {
-      const index = keys.findIndex((key, i) => key === synonym && !used.has(i));
-      if (index >= 0) {
-        mapping[field.key] = index;
-        used.add(index);
-        break;
+  // Specific names first ("father's mobile" before the generic "mobile"), then the synonyms in their order. A title not known as it is
+  // written is tried again without what it says in brackets ("Name (in capitals)").
+  const bare = headers.map((h) => headerKey(h.replace(/\([^)]*\)/g, "")));
+  for (const titles of [keys, bare]) {
+    for (const field of IMPORT_FIELDS) {
+      if (mapping[field.key] !== null) continue;
+      for (const synonym of field.synonyms) {
+        const index = titles.findIndex((key, i) => key === synonym.normalize("NFC") && !used.has(i));
+        if (index >= 0) {
+          mapping[field.key] = index;
+          used.add(index);
+          break;
+        }
       }
     }
   }
@@ -264,21 +275,40 @@ const streamKey = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, "")
 function findStream(streams: readonly ClassItem[], typed: string): ClassItem | undefined {
   const key = streamKey(typed);
   if (!key) return undefined;
-  const exact = streams.find((c) => streamKey(streamOf(c.name) ?? "") === key);
-  if (exact) return exact;
-  const starts = key.length >= 3 ? streams.filter((c) => streamKey(streamOf(c.name) ?? "").startsWith(key)) : [];
-  return starts.length === 1 ? starts[0] : undefined;
+  const keyOf = (c: ClassItem) => streamKey(streamOf(c.name) ?? "");
+  for (const word of [key, ...(STREAM_ALIASES[key] ?? [])]) {
+    const exact = streams.find((c) => keyOf(c) === word);
+    if (exact) return exact;
+  }
+  const starts = key.length >= 3 ? streams.filter((c) => keyOf(c).startsWith(key)) : [];
+  // "Sci" with Science and Science + Maths is Science: the one the others only add to.
+  return starts.find((c) => starts.every((other) => keyOf(other).startsWith(keyOf(c))));
 }
+const STREAM_ALIASES: Record<string, string[]> = {
+  pcm: ["sciencemaths", "maths", "science"],
+  pcb: ["sciencebiology", "biology", "science"],
+  bio: ["biology", "sciencebiology"],
+  math: ["maths", "sciencemaths"],
+  humanities: ["arts"],
+  arts: ["humanities"],
+};
 
 /**
- * The columns the table gets, empty, when the file opens, because every student needs them and the file has none: the name (one
- * column for the whole name), gender, date of birth, class and a parent's name and mobile, and the stream when a row names Class 11 or
- * 12 without one. Their empty boxes are red and say what to type, so everything is fixed in the table itself. Nothing else is added:
- * the address, the previous school, the IDs... are optional in a bulk upload, and so is the section (a class split into sections gets
- * its students placed in them: `placeInSections`). A file made for one class (`forOneClass`) is not given a Class or a Stream column: the
- * class is chosen already, and a row that names no class is of it.
+ * The columns the table gets, empty, when the file opens, because students need them and the file has none: the name (one column
+ * for the whole name), gender, date of birth, class, a parent's name and mobile, the stream when a row names Class 11 or 12 without
+ * one, and every detail the school made mandatory (`needs`: Manage fields; the previous school only when a row is of Class 1 to 12).
+ * Their empty boxes are red and say what to type, so everything is fixed in the table itself. A section is never needed (a class split
+ * into sections gets its students placed in them: `placeInSections`). A file made for one class (`forOneClass`, named
+ * `targetName`) is not given a Class or a Stream column: the class is chosen already, and a row that names no class is of it.
  */
-export function columnsToAdd(mapping: ColumnMapping, rows: readonly { cells: string[] }[] = [], classes: readonly ClassItem[] = [], forOneClass = false): ImportField[] {
+export function columnsToAdd(
+  mapping: ColumnMapping,
+  rows: readonly { cells: string[] }[] = [],
+  classes: readonly ClassItem[] = [],
+  forOneClass = false,
+  needs?: ImportNeeds,
+  targetName?: string
+): ImportField[] {
   const add: ImportField[] = [];
   if (mapping.fullName === null) {
     if (mapping.firstName === null && mapping.lastName === null) add.push("fullName");
@@ -293,8 +323,58 @@ export function columnsToAdd(mapping: ColumnMapping, rows: readonly { cells: str
   // Class 11 and 12 are taught in streams: a file that names them without a stream gets a Stream column, empty, for its red boxes to fill.
   const classColumn = mapping.className;
   if (!forOneClass && mapping.stream === null && classColumn !== null && rows.some((r) => needsStreamCell(tidy(r.cells[classColumn] ?? ""), classes))) add.push("stream");
-  // Nothing else is asked of a file: the address, the previous school, the section and the rest are optional, an old register seldom holds them.
-  return add;
+  if (!needs) return add;
+  // What the school made mandatory for the classes of the file.
+  const required = new Set<FormFieldKey>();
+  for (const name of classNamesIn(mapping, rows, classes, forOneClass ? targetName : undefined)) {
+    const rules = effectiveRules(needs.rules, name);
+    for (const field of STUDENT_FORM_FIELDS) if (rules[field.key] === "required") required.add(field.key);
+  }
+  const lacks = (key: ImportField) => mapping[key] === null && !add.includes(key);
+  const more = new Set<ImportField>();
+  for (const field of IMPORT_FIELDS) {
+    const rule = RULE_OF_FIELD[field.key];
+    if (rule && rule !== "guardianOccupation" && required.has(rule) && lacks(field.key)) more.add(field.key);
+  }
+  if (required.has("secondParent")) for (const key of ["fatherName", "motherName"] as const) if (lacks(key)) more.add(key);
+  if (required.has("guardianOccupation")) {
+    // The occupation of each parent the file (or the table) has a name or a number for.
+    for (const { name, mobile, occupation } of PARENT_COLUMNS) {
+      const there = [name, mobile].some((key) => mapping[key] !== null || add.includes(key) || more.has(key));
+      if (there && lacks(occupation)) more.add(occupation);
+    }
+  }
+  return [...add, ...IMPORT_FIELDS.map((f) => f.key).filter((key) => more.has(key))];
+}
+
+const PARENT_COLUMNS = [
+  { name: "fatherName", mobile: "fatherMobile", occupation: "fatherOccupation" },
+  { name: "motherName", mobile: "motherMobile", occupation: "motherOccupation" },
+  { name: "guardianName", mobile: "guardianMobile", occupation: "guardianOccupation" },
+] as const;
+
+/** The classes a file's rows are of, by name (as written when the school has no such class); "" when a row names none. */
+function classNamesIn(mapping: ColumnMapping, rows: readonly { cells: string[] }[], classes: readonly ClassItem[], targetName?: string): string[] {
+  if (targetName) return [targetName];
+  const column = mapping.className;
+  const cells = column === null ? [""] : [...new Set(rows.map((r) => tidy(r.cells[column] ?? "")))];
+  return (cells.length > 0 ? cells : [""]).map((cell) => {
+    const matched = cell ? matchClass(cell, classes) : null;
+    return classes.find((c) => c.id === matched?.classId)?.name ?? cell;
+  });
+}
+
+/** The school's own mandatory fields (for the classes of the file) that the file has no column for. */
+export function ownColumnsToAdd(
+  needs: ImportNeeds,
+  have: Record<string, number>,
+  mapping: ColumnMapping,
+  rows: readonly { cells: string[] }[],
+  classes: readonly ClassItem[],
+  targetName?: string
+): CustomFieldDef[] {
+  const names = classNamesIn(mapping, rows, classes, targetName);
+  return needs.custom.filter((f) => f.mode === "required" && f.type !== "yesNo" && have[f.key] === undefined && names.some((name) => customForClass([f], name).length > 0));
 }
 
 /** A column the table can get: a detail of the list or one of the school's own fields, and the box its value for every row needs. */
@@ -399,50 +479,76 @@ export function maskDayInput(raw: string): string {
 
 /**
  * A day as a school writes it, as "YYYY-MM-DD": 14-05-2016, 14/5/16, 14.05.2016 (day first, as in India), 2016-05-14, 14 May 2016,
- * or an Excel day number. Something that is not a day is passed on as it is, so the check says "Choose a valid date of birth".
+ * 14-May-16, 14th May 2016, May 14, 2016, 14052016, a day with a time after it, or an Excel day number. Something that is not a day is
+ * passed on as it is, so the check says "Choose a valid date of birth".
  */
 export function normaliseDay(raw: string): string {
-  const value = tidy(raw);
-  if (!value) return "";
+  const typed = tidy(raw);
+  if (!typed) return "";
+  const value = typed
+    .replace(/(\d)(?:T| )\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)? ?(?:am|pm|z)?$/i, "$1")
+    .replace(/(\d) ?([-/.]) ?(?=\d|[a-z])/gi, "$1$2")
+    .replace(/(\d)(?:st|nd|rd|th)\b/gi, "$1");
+  const fullYear = (text: string) => +text + (text.length === 2 ? (+text <= new Date().getFullYear() % 100 ? 2000 : 1900) : 0);
+  const monthOf = (word: string) => MONTHS.indexOf(word.slice(0, 3).toLowerCase()) + 1;
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(value);
-  if (m) return isoDay(+m[1], +m[2], +m[3]) ?? value;
+  if (m) return isoDay(+m[1], +m[2], +m[3]) ?? typed;
   m = /^(\d{1,2})[-/. ](\d{1,2})[-/. ](\d{2}|\d{4})$/.exec(value);
   if (m) {
-    let year = +m[3];
-    if (m[3].length === 2) year += year <= new Date().getFullYear() % 100 ? 2000 : 1900;
     // Day first, unless the second number cannot be a month (5/14/2016, as a sheet set to US dates writes it).
     const [day, month] = +m[2] > 12 && +m[1] <= 12 ? [+m[2], +m[1]] : [+m[1], +m[2]];
-    return isoDay(year, month, day) ?? value;
+    return isoDay(fullYear(m[3]), month, day) ?? typed;
   }
-  m = /^(\d{1,2})[-/ ]([a-z]{3,9})[-/ ,]+(\d{4})$/i.exec(value);
-  if (m) {
-    const month = MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()) + 1;
-    return month > 0 ? (isoDay(+m[3], month, +m[1]) ?? value) : value;
+  // A month by its name, the day before it (14 May 2016, 14-May-16) or after it (May 14, 2016).
+  m = /^(\d{1,2})[-/. ]?([a-z]{3,9})[-/., ]*(\d{4}|\d{2})$/i.exec(value);
+  if (m && monthOf(m[2])) return isoDay(fullYear(m[3]), monthOf(m[2]), +m[1]) ?? typed;
+  m = /^([a-z]{3,9})[-/. ]*(\d{1,2})[-/., ]+(\d{4}|\d{2})$/i.exec(value);
+  if (m && monthOf(m[1])) return isoDay(fullYear(m[3]), monthOf(m[1]), +m[2]) ?? typed;
+  // Eight digits with nothing between them: day, month, year (or year, month, day). Seven: a leading zero was lost.
+  if (/^\d{7,8}$/.test(value)) {
+    const d = value.padStart(8, "0");
+    const found = isoDay(+d.slice(4), +d.slice(2, 4), +d.slice(0, 2)) ?? isoDay(+d.slice(0, 4), +d.slice(4, 6), +d.slice(6));
+    if (found && found >= "1900-01-01" && found <= "2100-12-31") return found;
   }
   // An Excel day number (days since 30 December 1899), as a CSV saved from Excel can carry.
   if (/^\d{5}$/.test(value) && +value > 1000 && +value < 80000) {
     return new Date(Date.UTC(1899, 11, 30) + +value * 86_400_000).toISOString().slice(0, 10);
   }
-  return value;
+  return typed;
 }
 
-/** "M", "boy", "female" -> "Male" / "Female" / "Other"; anything else is passed on for the check to refuse. */
+const genderWords = (list: string[]) => new Set(list.map((w) => w.normalize("NFC")));
+const MALE = genderWords(["m", "male", "boy", "b", "man", "ladka", "ladaka", "balak", "पुरुष", "लड़का", "बालक", "छात्र"]);
+const FEMALE = genderWords(["f", "female", "girl", "g", "woman", "ladki", "ladaki", "balika", "kanya", "महिला", "लड़की", "बालिका", "स्त्री", "छात्रा", "कन्या"]);
+/** "M", "boy", "F.", "ladki", "महिला" -> "Male" / "Female" / "Other"; anything else is passed on for the check to refuse. */
 export function normaliseGender(raw: string): string {
-  const value = tidy(raw).toLowerCase();
+  const value = tidy(raw).toLowerCase().normalize("NFC").replace(/\.+$/, "");
   if (!value) return "";
-  if (["m", "male", "boy", "b", "man"].includes(value)) return "Male";
-  if (["f", "female", "girl", "g", "woman"].includes(value)) return "Female";
+  if (MALE.has(value)) return "Male";
+  if (FEMALE.has(value)) return "Female";
   if (["o", "other", "others", "transgender", "t"].includes(value)) return "Other";
   return raw.trim();
 }
 
-/** The 10 digits of a mobile number: +91, 91 and a leading 0 are dropped; anything else is kept for the check to refuse. */
+/** The digits of one number without what stands for India before it: +91, 0091, 091, 91 and a leading 0. */
+function nationalDigits(raw: string): string {
+  const digits = raw.replace(/\.0+$/, "").replace(/\D/g, "");
+  const prefix = ({ 14: "0091", 13: "091", 12: "91", 11: "0" } as Record<number, string>)[digits.length];
+  return prefix && digits.startsWith(prefix) ? digits.slice(prefix.length) : digits;
+}
+const MOBILE_NUMBER = /^[6-9]\d{9}$/;
+/** The mobile numbers a box holds: one, or several written together ("98765 43210 / 98123 45678"). Each once. */
+export function mobilesIn(raw: string): string[] {
+  const parts = raw.split(/[/,;&|\n]| or /i).flatMap((part) => {
+    const digits = part.replace(/\D/g, "");
+    return digits.length === 20 ? [digits.slice(0, 10), digits.slice(10)] : [part];
+  });
+  return [...new Set(parts.map(nationalDigits).filter((n) => MOBILE_NUMBER.test(n)))];
+}
+/** The 10 digits of a box's (first) mobile number; anything that holds none is kept as its digits for the check to refuse. */
 export function normaliseMobile(raw: string): string {
-  let digits = raw.replace(/\.0+$/, "").replace(/\D/g, "");
-  if (digits.length === 12 && digits.startsWith("91")) digits = digits.slice(2);
-  else if (digits.length === 11 && digits.startsWith("0")) digits = digits.slice(1);
-  return digits;
+  return mobilesIn(raw)[0] ?? nationalDigits(raw);
 }
 
 const STATE_ALIASES: Record<string, string> = {
@@ -522,9 +628,16 @@ const ROMAN: Record<string, string> = { i: "1", ii: "2", iii: "3", iv: "4", v: "
 const PRE_PRIMARY: Record<string, string> = {
   "pre nursery": "pre nursery", prenursery: "pre nursery", pn: "pre nursery", playgroup: "pre nursery", "play group": "pre nursery", pg: "pre nursery",
   nursery: "nursery", nur: "nursery",
+  "k g 1": "lkg", "kg i": "lkg", "k g i": "lkg", "k g 2": "ukg", "kg ii": "ukg", "k g ii": "ukg",
   lkg: "lkg", "l k g": "lkg", "lower kg": "lkg", "kg 1": "lkg", kg1: "lkg", "jr kg": "lkg", "junior kg": "lkg",
   ukg: "ukg", "u k g": "ukg", "upper kg": "ukg", "kg 2": "ukg", kg2: "ukg", "sr kg": "ukg", "senior kg": "ukg",
 };
+
+const NUMBER_WORDS: Record<string, string> = Object.fromEntries(
+  ["one first", "two second", "three third", "four fourth", "five fifth", "six sixth", "seven seventh", "eight eighth", "nine ninth", "ten tenth", "eleven eleventh", "twelve twelfth"].flatMap(
+    (pair, i) => pair.split(" ").map((word) => [word, String(i + 1)])
+  )
+);
 
 /** Words around a class's number that are not part of it, wherever they stand ("Class 5", "5th Std"). */
 const CLASS_WORDS = new Set(["class", "std", "standard", "grade", "cls"]);
@@ -532,7 +645,15 @@ const CLASS_WORDS = new Set(["class", "std", "standard", "grade", "cls"]);
 /** The words of a class name, compared without "Class", "Std", ordinals (also written apart, "5 th"), roman numbers and spelling differences. */
 function classTokens(text: string): string[] {
   const words = text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
-  const rest = words.filter((word, i) => !CLASS_WORDS.has(word) && !(/^(st|nd|rd|th)$/.test(word) && /^\d{1,2}$/.test(words[i - 1] ?? "")));
+  const kept = words.filter((word, i) => !CLASS_WORDS.has(word) && !(/^(st|nd|rd|th)$/.test(word) && /^\d{1,2}$/.test(words[i - 1] ?? "")));
+  // The first word as a number ("05", "Five", "Fifth"), and a section written onto it ("5A", "VB", "LKGA") as a word of its own.
+  const rest = kept.flatMap((word, i) => {
+    if (i > 0) return [word];
+    if (NUMBER_WORDS[word]) return [NUMBER_WORDS[word]];
+    const joined =
+      /^(\d{1,2})([a-z])$/.exec(word) ?? (ROMAN[word] ? null : /^(xii|xi|x|ix|viii|vii|vi|iv|v|iii|ii|i)([a-h])$/.exec(word)) ?? /^(lkg|ukg)([a-h])$/.exec(word);
+    return (joined ? [joined[1], joined[2]] : [word]).map((w) => w.replace(/^0+(?=\d)/, ""));
+  });
   return rest.map((word, i) => {
     const ordinal = /^(\d{1,2})(st|nd|rd|th)$/.exec(word);
     if (ordinal) return ordinal[1];
@@ -603,6 +724,12 @@ export interface PreparedRow {
   warnings: string[];
   /** Where each guardian of the body came from, to name a problem by its column ("Father's mobile"). */
   guardianSources: GuardianSource[];
+  /** The columns whose boxes are empty although the school made them mandatory: the page offers to fill them together. */
+  lacking?: string[];
+  /** The parent's mobile behind each empty occupation: a parent the school has is not asked (`forgiveKnownParents`). */
+  occupationOf?: Partial<Record<ImportField, string>>;
+  /** The row names a stream of Class 11 or 12 the school does not have ("" when the school has none and the row names none). */
+  streamAsk?: { number: 11 | 12; asked: string };
 }
 
 const ADMISSION_NUMBER = /^[A-Z0-9][A-Z0-9 /._-]{0,29}$/;
@@ -678,9 +805,6 @@ export const problemOf = (path: string, message: string, sources: readonly Guard
   fields: fieldsOf(path, sources, wholeName),
 });
 
-/** How a row's warning about the school's own needs begins (the server's words): the screen leaves it out (the table says enough). */
-export const SCHOOL_NEEDS = "Not in the file, but your school needs it";
-
 /** A column of the school's own field in the table: which field, in which column. */
 export interface OwnColumn {
   field: CustomFieldDef;
@@ -692,8 +816,9 @@ export interface OwnColumn {
  * the class and section are matched to the school's ("V", "5-A"), the parents become guardians (the first with a mobile number is the
  * primary contact), and the row is checked with the admission form's own rules and words (`checkStudentForm`), so the screen can say
  * what is wrong, and in which cell, before anything is sent. The server checks every row again.
- * The school's own needs (Aadhaar, the address...) do not stop a row, as on the server. The school's own fields that have a column
- * (`own`) are read by their kind (a day, a number, Yes / No, one of the list) and sent with the row.
+ * What the school made mandatory (`needs`: Manage fields, by the row's class) is needed of a row as on Add student, as on the server;
+ * without `needs` nothing of it is asked. The school's own fields that have a column (`own`) are read by their kind (a day, a
+ * number, Yes / No, one of the list) and sent with the row.
  * A file made for one class (`target`): a row that names no class is of it, and when the target has a section, so is its section. A row
  * that names another class (or section) is a problem in its own box, which says what the file is for: a Class 5 file is never
  * admitted into Class 6 by a slip. A target the school no longer has is ignored.
@@ -703,7 +828,8 @@ export function prepareRow(
   mapping: ColumnMapping,
   structure: AcademicStructure,
   own: readonly OwnColumn[] = [],
-  target: ImportTarget | null = null
+  target: ImportTarget | null = null,
+  needs?: ImportNeeds
 ): PreparedRow {
   const get = (field: ImportField) => {
     const column = mapping[field];
@@ -717,7 +843,11 @@ export function prepareRow(
   let lastName = get("lastName");
   const wholeName = mapping.firstName === null && mapping.lastName === null && mapping.fullName !== null;
   if (wholeName) {
-    const words = get("fullName").split(" ").filter(Boolean);
+    // "Master Rohan Das" is Rohan Das; "Verma, Asha" is Asha Verma.
+    const whole = get("fullName")
+      .replace(/^(master|mast\.|mst\.)\s*/i, "")
+      .replace(/^([^,]+),\s*([^,]+)$/, "$2 $1");
+    const words = whole.split(" ").filter(Boolean);
     firstName = words.length > 1 ? words.slice(0, -1).join(" ") : (words[0] ?? "");
     lastName = words.length > 1 ? words[words.length - 1] : "";
   }
@@ -731,6 +861,7 @@ export function prepareRow(
   // the school has (11, XII, or the school's own Class 11 as a whole) takes its stream from the Stream column, or from the words after the
   // number. A student is never put in Class 11 as a whole: no stream, or one the school has not, is a problem in the Stream box.
   let streamProblem = false;
+  let streamAsk: PreparedRow["streamAsk"];
   const senior = classValue ? seniorOfCell(classValue) : null;
   const targetClass = target ? structure.classes.find((c) => c.id === target.classId) : undefined;
   const targetSection = targetClass && target?.sectionId ? targetClass.sections.find((s) => s.id === target.sectionId) : undefined;
@@ -754,9 +885,10 @@ export function prepareRow(
       klass = undefined;
       matched = null;
       streamProblem = true;
+      if (asked || streams.length === 0) streamAsk = { number: senior, asked };
       problems.push(
         streams.length === 0
-          ? { label: "Stream", message: `Class ${senior} is taught in streams, and your school has none yet: add them in Classes & Sections`, fields: [] }
+          ? { label: "Stream", message: `Class ${senior} is taught in streams, and your school has none yet: add them on the Classes page`, fields: [] }
           : asked
             ? { label: "Stream", message: `Class ${senior} has no stream "${asked}": ${names}`, fields: [typed ? "stream" : "className"] }
             : { label: "Stream", message: `Class ${senior} is taught in streams: type one of ${names}`, fields: ["stream"] }
@@ -803,7 +935,10 @@ export function prepareRow(
   const parent = (source: GuardianSource, name: string, mobile: string, relation: Relation, occupation: string) => {
     if (!name && !mobile) return;
     sources.push(source);
-    guardians.push({ ...emptyGuardian(false, relation), name, mobile: normaliseMobile(mobile), occupation });
+    const number = normaliseMobile(mobile);
+    const second = mobilesIn(mobile)[1];
+    if (second) warnings.push(`Two numbers for the ${relation.toLowerCase()}: ${number} is used, ${second} is saved as the other number.`);
+    guardians.push({ ...emptyGuardian(false, relation), name, mobile: number, ...(second ? { alternateMobile: second } : {}), occupation });
   };
   parent("father", get("fatherName"), get("fatherMobile"), "Father", get("fatherOccupation"));
   parent("mother", get("motherName"), get("motherMobile"), "Mother", get("motherOccupation"));
@@ -859,6 +994,10 @@ export function prepareRow(
     if (normaliseYesNo(get(key)) === null) problems.push({ label: fieldDef(key).label, message: "Write Yes or No", fields: [key] });
   }
 
+  // What the school made mandatory is needed of this row, by its class.
+  const rules = needs ? effectiveRules(needs.rules, klass?.name) : LENIENT_FIELD_RULES;
+  const neededOwn = new Set(needs ? customForClass(needs.custom, klass?.name).filter((f) => f.mode === "required" && f.type !== "yesNo").map((f) => f.key) : []);
+
   // The school's own fields that have a column, read by their kind.
   for (const { field, column } of own) {
     const raw = tidy(sheetRow.cells[column] ?? "");
@@ -872,20 +1011,40 @@ export function prepareRow(
     else if (field.type === "number") values.custom[field.key] = raw.replace(/,/g, "").replace(/\.0+$/, "");
     else values.custom[field.key] = raw;
   }
-  // Never needed here (an old register seldom has them): only checked for what is typed.
-  const ownFields = own.map((o) => ({ ...o.field, mode: "optional" as const }));
+  // A field with a column, and a mandatory one the file has none for (its column was set to "Not uploaded").
+  const ownFields = [
+    ...own.map((o) => ({ ...o.field, mode: neededOwn.has(o.field.key) ? ("required" as const) : ("optional" as const) })),
+    ...(needs?.custom ?? []).filter((f) => neededOwn.has(f.key) && !own.some((o) => o.field.key === f.key)),
+  ];
 
-  // The admission form's own rules, with its words. Every detail the school decides about is optional here (the bulk upload is never
-  // refused for them: a school brings in the students it already has, and an old register seldom holds the address, the previous school
-  // or the IDs); a detail that is given is still checked. The class and section problems above already say what is wrong with them.
+  // The admission form's own rules, with its words: what the school made mandatory included, and a detail that is given is checked.
+  // The class and section problems above already say what is wrong with them.
   const check = { classHasSections: !!klass?.sections.length && !autoSection, admissionDateRequired: false, today: todayInIndia() };
-  const errors = checkStudentForm(values, { ...check, rules: LENIENT_FIELD_RULES, custom: ownFields });
+  const errors = checkStudentForm(values, { ...check, rules, custom: ownFields });
   if (guardians.length === 0) errors.guardians = "Add at least one parent with a mobile number";
+  const lacking: string[] = [];
+  const occupationOf: Partial<Record<ImportField, string>> = {};
   for (const [path, message] of Object.entries(errors)) {
     if (path === "classId" && classValue) continue;
     if (path === "sectionId" && problems.some((p) => p.label === "Section")) continue;
     const ownField = path.startsWith("custom.") ? ownFields.find((f) => `custom.${f.key}` === path) : undefined;
-    problems.push(ownField ? { label: ownField.label, message, fields: [ownField.key] } : problemOf(path, message, sources, wholeName));
+    let problem = ownField ? { label: ownField.label, message, fields: [ownField.key] } : problemOf(path, message, sources, wholeName);
+    // Both parents are needed: the red box is the name of the one that is missing.
+    const bothParents = path === "guardians" && guardians.length > 0;
+    if (bothParents) {
+      const missing = (["Father", "Mother"] as const).filter((relation) => !guardians.some((g) => g.relation === relation));
+      problem = { ...problem, fields: missing.map((relation) => (relation === "Father" ? "fatherName" : "motherName")) };
+    }
+    problems.push(problem);
+    // A mandatory box left empty.
+    const occupation = /^guardians\.(\d+)\.occupation$/.exec(path);
+    if (!ownField && !occupation && !bothParents && !SCHOOL_PATHS.has(path)) continue;
+    for (const field of problem.fields) {
+      const column = ownField ? own.find((o) => o.field.key === field)?.column : mapping[field as ImportField];
+      if (column !== undefined && column !== null && tidy(sheetRow.cells[column] ?? "")) continue;
+      lacking.push(field);
+      if (occupation) occupationOf[field as ImportField] = guardians[Number(occupation[1])].mobile;
+    }
   }
 
   const primaryGuardian = guardians[primary];
@@ -905,7 +1064,61 @@ export function prepareRow(
     problems,
     warnings,
     guardianSources: sources,
+    ...(lacking.length > 0 ? { lacking } : {}),
+    ...(Object.keys(occupationOf).length > 0 ? { occupationOf } : {}),
+    ...(streamAsk ? { streamAsk } : {}),
   };
+}
+
+/** The boxes of an admission a school decides about, by their path. */
+const SCHOOL_PATHS = new Set<string>(STUDENT_FORM_FIELDS.map((f) => pathOfRule(f.key)));
+
+/** The details that are often the same for many students, so one value can fill every empty box (never a name or an ID number). */
+export const FILL_TOGETHER: ReadonlySet<string> = new Set<ImportField>([
+  "admissionDate", "category", "address", "area", "city", "state", "pincode", "previousSchool", "lastClass", "tcDate", "bloodGroup",
+  "fatherOccupation", "motherOccupation", "guardianOccupation", "religion", "nationality", "disability", "medicalNotes",
+  "feeConcession", "transportRoute", "transportStop",
+]);
+
+/**
+ * A parent the school already has is linked as saved, so their occupation is not asked again: neither of a parent the school has
+ * (`known`, by mobile number) nor of one an earlier row of the file brings with it (a brother or sister). Pure.
+ */
+export function forgiveKnownParents(rows: readonly PreparedRow[], known: ReadonlySet<string>): PreparedRow[] {
+  const have = new Set(known);
+  return rows.map((row) => {
+    const forgiven = Object.entries(row.occupationOf ?? {}).flatMap(([field, mobile]) => (mobile && have.has(mobile) ? [field] : []));
+    const problems = forgiven.length === 0 ? row.problems : row.problems.filter((p) => !(p.fields.length === 1 && forgiven.includes(p.fields[0])));
+    // Only a row that can be uploaded brings its parents for the rows after it.
+    if (problems.length === 0) for (const g of row.input.student.guardians) if (g.mobile) have.add(g.mobile);
+    return forgiven.length === 0 ? row : { ...row, problems, lacking: (row.lacking ?? []).filter((f) => !forgiven.includes(f)) };
+  });
+}
+
+/** Every parent's mobile number of the rows, once each, to ask the school which of them it has. */
+export const parentMobilesOf = (rows: readonly PreparedRow[]): string[] => [
+  ...new Set(rows.flatMap((r) => r.input.student.guardians.flatMap((g) => (g.mobile && /^\d{10}$/.test(g.mobile) ? [g.mobile] : [])))),
+];
+
+/** A stream of Class 11 or 12 that rows of the file name and the school does not have, with those rows. */
+export interface MissingStream {
+  key: string;
+  number: 11 | 12;
+  /** As the file writes it; "" when the school has no stream of the class and the rows name none. */
+  asked: string;
+  rows: number[];
+}
+
+export function missingStreams(rows: readonly PreparedRow[]): MissingStream[] {
+  const found = new Map<string, MissingStream>();
+  for (const row of rows) {
+    if (!row.streamAsk) continue;
+    const key = `${row.streamAsk.number}:${streamKey(row.streamAsk.asked)}`;
+    const have = found.get(key);
+    if (have) have.rows.push(row.row);
+    else found.set(key, { key, ...row.streamAsk, rows: [row.row] });
+  }
+  return [...found.values()].sort((a, b) => a.number - b.number || a.asked.localeCompare(b.asked));
 }
 
 /**
@@ -1163,4 +1376,94 @@ export function saveBlob(blob: Blob, fileName: string) {
   link.click();
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** A place the rows to upload would fill past its seats: a section, or a class that has no sections. */
+export interface OverSeats {
+  /** The section's id, or the class's. */
+  key: string;
+  label: string;
+  className: string;
+  /** Its seats now, the rows going to it, the seats still free, and the seats it will have once everyone is in. */
+  seats: number;
+  coming: number;
+  seatsLeft: number;
+  raisedTo: number;
+  /** The class's other sections that have room for some of the extra students (null: no seat limit). */
+  elsewhere: { sectionId: string; name: string; free: number | null }[];
+  /** The rows going to it, in the file's order. */
+  rows: number[];
+}
+
+/**
+ * Where the rows to upload need more seats than there are this year. Nobody is turned away (the seats are raised to fit them): this says
+ * so, and where there is still room in another section of the class, so the extra students may go there instead.
+ */
+export function overSeats(
+  going: readonly PreparedRow[],
+  classes: readonly ClassItem[],
+  sections: readonly { sectionId: string; capacity: number | null; enrolled: number; seatsLeft: number | null }[],
+  enrolledInClass: readonly { classId: string; enrolled: number }[]
+): OverSeats[] {
+  const rows = new Map<string, number[]>();
+  for (const r of going) {
+    const klass = classes.find((c) => c.id === r.classId);
+    const key = r.sectionId ?? (klass && klass.sections.length === 0 ? klass.id : null);
+    if (key) rows.set(key, [...(rows.get(key) ?? []), r.row]);
+  }
+  const found: OverSeats[] = [];
+  for (const klass of classes) {
+    if (klass.sections.length === 0) {
+      const coming = rows.get(klass.id) ?? [];
+      const enrolled = enrolledInClass.find((c) => c.classId === klass.id)?.enrolled ?? 0;
+      if (klass.capacity === null || coming.length === 0 || enrolled + coming.length <= klass.capacity) continue;
+      const seatsLeft = Math.max(0, klass.capacity - enrolled);
+      found.push({ key: klass.id, label: klass.name, className: klass.name, seats: klass.capacity, coming: coming.length, seatsLeft, raisedTo: enrolled + coming.length, elsewhere: [], rows: coming });
+      continue;
+    }
+    for (const section of klass.sections) {
+      const coming = rows.get(section.id) ?? [];
+      const load = sections.find((s) => s.sectionId === section.id);
+      if (!load || load.capacity === null || load.seatsLeft === null || coming.length <= load.seatsLeft) continue;
+      const elsewhere = klass.sections.flatMap((other) => {
+        const there = sections.find((s) => s.sectionId === other.id);
+        if (other.id === section.id || !there) return [];
+        const free = there.capacity === null ? null : there.capacity - there.enrolled - (rows.get(other.id)?.length ?? 0);
+        return free === null || free > 0 ? [{ sectionId: other.id, name: other.name, free }] : [];
+      });
+      found.push({
+        key: section.id,
+        // A class with one section is just the class.
+        label: klass.sections.length > 1 ? `${klass.name} - ${section.name}` : klass.name,
+        className: klass.name,
+        seats: load.capacity,
+        coming: coming.length,
+        seatsLeft: load.seatsLeft,
+        raisedTo: load.enrolled + coming.length,
+        elsewhere,
+        rows: coming,
+      });
+    }
+  }
+  return found;
+}
+
+/** The rows that go to another section when its room is used: the last of the rows that do not fit, as many as it has room for. */
+export function rowsToMove(over: OverSeats, free: number | null): number[] {
+  const extra = over.coming - over.seatsLeft;
+  return over.rows.slice(-Math.min(extra, free ?? extra));
+}
+
+/** A row sent to another section of its class (the person's choice on the seats warning); unchanged when the section is not of its class. */
+export function inSection(row: PreparedRow, sectionId: string | undefined, classes: readonly ClassItem[]): PreparedRow {
+  const klass = sectionId ? classes.find((c) => c.id === row.classId) : undefined;
+  const section = klass?.sections.find((s) => s.id === sectionId);
+  if (!klass || !section) return row;
+  return {
+    ...row,
+    sectionId: section.id,
+    autoSection: null,
+    classLabel: `${klass.name} - ${section.name}`,
+    input: { ...row.input, student: { ...row.input.student, sectionId: section.id } },
+  };
 }

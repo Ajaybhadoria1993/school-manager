@@ -73,7 +73,7 @@ export class DivideClassService {
     const named = new Map(
       (await Student.find({ tenantId: school, _id: { $in: enrolments.map((e) => e.studentId) } }).select("firstName lastName").lean()).map((s) => [
         s._id.toString(),
-        `${s.firstName} ${s.lastName}`,
+        `${s.firstName} ${s.lastName}`.trim(),
       ])
     );
     const ordered = [...enrolments].sort((a, b) =>
@@ -89,7 +89,8 @@ export class DivideClassService {
     }
 
     const classFrom = klass.capacity ?? null;
-    const classTo = Math.max(classFrom ?? 0, input.count * input.capacity);
+    // The class has as many seats as its new sections do together (see seats.ts).
+    const classTo = input.count * input.capacity;
     const names = sectionLetters(input.count);
 
     // Everything is checked: now it is written, and put back if a step fails.

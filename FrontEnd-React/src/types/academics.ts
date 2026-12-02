@@ -120,6 +120,14 @@ export interface NewClassInput extends ClassInput {
   sectionCount: number;
 }
 
+/** A student of a section, as the "choose who moves" window lists them. */
+export interface SectionStudent {
+  id: string;
+  name: string;
+  rollNumber: number | null;
+  admissionNumber: string;
+}
+
 export interface SectionInput {
   name: string;
   capacity: number | null;

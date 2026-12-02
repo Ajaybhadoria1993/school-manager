@@ -1,10 +1,13 @@
 import { ApiError } from "../../../utils/ApiError";
+import { MAX_CLASS_CAPACITY } from "../constants";
+import { SchoolClass } from "../models/SchoolClass";
 import { Section } from "../models/Section";
 
 /**
- * How the seats of a class and of its sections fit together. A class has its own seats (SchoolClass.capacity); its sections split
- * them, so the sections of a class, together, never hold more than the class has. A class with no seats set (made in bulk, or before
- * seats existed) and a section with no seats are not held to it. Both services that change seats check it here, so the rule is one.
+ * How the seats of a class and of its sections fit together (2026-11-30, the owner's rules). A class with no sections has its own seats
+ * (SchoolClass.capacity). A class with sections has as many seats as they do together: its seats follow them when one is added, changed
+ * or deleted, so a new section is never refused for want of seats. With a section that has no seats of its own (when the school made them
+ * optional) the class only grows, to hold the others. The class cannot be lowered below what its sections hold. The rules are kept here.
  */
 
 /** The seats the sections of one class hold in one academic year, leaving out the section being changed. */
@@ -18,17 +21,29 @@ export async function seatsHeldBySections(
   return sections.filter((s) => s._id.toString() !== exceptSectionId).reduce((sum, s) => sum + (s.capacity ?? 0), 0);
 }
 
-/** A section's seats must fit in what the class has left after its other sections. */
-export function assertSectionFits(className: string, classSeats: number | null | undefined, heldByOthers: number, sectionSeats: number | null | undefined): void {
-  if (classSeats == null || sectionSeats == null || heldByOthers + sectionSeats <= classSeats) return;
-  const left = Math.max(0, classSeats - heldByOthers);
-  const message =
-    left === 0
-      ? `${className} has ${classSeats} seats and its other sections already hold all of them. Raise the seats of ${className} first.`
-      : `${className} has ${classSeats} seats and its other sections hold ${heldByOthers}, so this section can have at most ${left}.`;
-  throw ApiError.badRequest(message, "SECTION_SEATS_OVER_CLASS", [
-    { path: "capacity", message: left === 0 ? "No seats are left in the class" : `At most ${left} seats are left in the class` },
-  ]);
+/**
+ * The seats the class must grow to so that a section of `sectionSeats` fits beside the others; null when it already fits (or either has no
+ * seats). Refused only past the most a class can have at all.
+ */
+export function classGrowsTo(className: string, classSeats: number | null | undefined, heldByOthers: number, sectionSeats: number | null | undefined): number | null {
+  if (classSeats == null || sectionSeats == null || heldByOthers + sectionSeats <= classSeats) return null;
+  const wanted = heldByOthers + sectionSeats;
+  if (wanted > MAX_CLASS_CAPACITY) {
+    throw ApiError.badRequest(`${className} would need ${wanted} seats: a class can have at most ${MAX_CLASS_CAPACITY}.`, "CLASS_SEATS_TOO_MANY", [
+      { path: "capacity", message: `At most ${MAX_CLASS_CAPACITY - heldByOthers} seats for this section` },
+    ]);
+  }
+  return wanted;
+}
+
+/**
+ * Called after a section is added, changed or deleted: the class's seats become its sections' seats added up, when every one of them has
+ * its seats. A class left with no section keeps what it had (its own box changes it again).
+ */
+export async function seatsFollowSections(tenantId: string, classId: string, academicYearId: unknown): Promise<void> {
+  const sections = await Section.find({ tenantId, classId, academicYearId }).select("capacity").lean();
+  if (sections.length === 0 || sections.some((s) => s.capacity == null)) return;
+  await SchoolClass.updateOne({ _id: classId, tenantId }, { $set: { capacity: sections.reduce((sum, s) => sum + (s.capacity ?? 0), 0) } });
 }
 
 /** A class cannot be given fewer seats than its sections already hold. */
@@ -48,7 +63,7 @@ export function assertClassHolds(className: string, classSeats: number, heldBySe
 export function assertSeatsHold(name: string, seats: number, students: number, code: "CLASS_SEATS_BELOW_STUDENTS" | "SECTION_SEATS_BELOW_STUDENTS"): void {
   if (seats >= students) return;
   const are = `${students} ${students === 1 ? "student is" : "students are"} in it`;
-  throw ApiError.badRequest(`${name} has ${students} student${students === 1 ? "" : "s"} in it, so it needs at least ${students} seats.`, code, [
+  throw ApiError.badRequest(`${name} has ${students} student${students === 1 ? "" : "s"}, so its seats cannot be ${seats}. It needs at least ${students}.`, code, [
     { path: "capacity", message: `At least ${students} seats, as ${are}` },
   ]);
 }

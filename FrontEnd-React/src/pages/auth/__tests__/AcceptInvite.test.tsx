@@ -74,7 +74,9 @@ describe("Accept the school administrator's invitation (the email link stays for
     expect(screen.queryByText(/You are invited as/)).not.toBeInTheDocument();
     expect(screen.getByLabelText(/^Your full name/)).toHaveValue("");
     expect(screen.getByLabelText(/^Email/)).toHaveValue("admin@school.example");
-    expect(screen.getByLabelText(/^Email/)).toBeDisabled();
+    expect(screen.getByLabelText(/^Email/)).toHaveAttribute("readonly");
+    expect(screen.getByText("admin@school.example")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Your full name")).toBeInTheDocument();
     expect(screen.queryByText("What happens next")).not.toBeInTheDocument();
     // The token travels in the body of one check, never in the address.
     expect(calls).toHaveLength(1);

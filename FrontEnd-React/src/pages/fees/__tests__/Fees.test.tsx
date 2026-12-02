@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
@@ -8,82 +8,69 @@ import { allApiSlices } from "../../../redux/api/apiRoot";
 import store from "../../../redux/store";
 import { fakeApi, type Call, type Handler } from "../../../test/fakeApi";
 import { signInAs, signOut } from "../../../test/session";
-import type { ClassFees, Concession, FeeHead, FeeLine, FeeStructure, SavedFeeRules, UserRole } from "../../../types";
-import ConcessionsPage from "../Concessions";
-import FeeHeadsPage from "../FeeHeads";
-import FeeRulesPage from "../FeeRules";
+import type { ClassFees, FeeGroup, FeeItem, FeeSection, FeeStructure, UserRole } from "../../../types";
 import FeeStructurePage from "../FeeStructure";
 
-const head = (id: string, name: string, kind: FeeHead["kind"], over: Partial<FeeHead> = {}): FeeHead => ({
-  id,
-  name,
-  kind,
-  kindLabel: kind,
-  refundable: false,
-  defaultFrequency: "yearly",
-  defaultAppliesTo: "all",
-  defaultOptional: false,
-  notes: null,
-  isActive: true,
-  inUse: false,
-  ...over,
-});
-const TUITION = head("h1", "Tuition fee", "tuition", { defaultFrequency: "monthly", inUse: true });
-const ADMISSION = head("h2", "Admission fee", "admission", { defaultFrequency: "one_time", defaultAppliesTo: "new" });
-const UNIFORM = head("h3", "Uniform", "supplies", { defaultOptional: true });
-const BUS = head("h4", "Bus fee", "transport", { defaultFrequency: "monthly", defaultOptional: true });
-const HEADS = [ADMISSION, TUITION, UNIFORM, BUS];
+const item = (id: string, name: string, group: FeeGroup, amount: number, over: Partial<FeeItem> = {}): FeeItem => ({ id, name, group, amount, oldAmount: group === "admission" ? 0 : amount, dueDate: null, optional: false, refundable: false, sectionId: group, ...over });
+const SECTIONS: FeeSection[] = [
+  { id: "yearly", name: "Yearly fee", kind: "yearly" },
+  { id: "plan", name: "How the yearly fee is paid", kind: "plan" },
+  { id: "separate", name: "Separate fees", kind: "separate" },
+  { id: "admission", name: "At admission", kind: "admission" },
+];
+const quarters = (each: number) => ["2026-04-10", "2026-07-10", "2026-10-10", "2027-01-10"].map((dueDate) => ({ dueDate, amount: each }));
+/** The instalments as the server sends them: what an old student pays beside the new one's. */
+const kept = (each: number, old = each) => quarters(each).map((row) => ({ ...row, oldAmount: old }));
 
-const line = (id: string, h: FeeHead, over: Partial<FeeLine>): FeeLine => ({
-  id,
-  headId: h.id,
-  headName: h.name,
-  kind: h.kind,
-  refundable: false,
-  amount: 1000,
-  frequency: "monthly",
-  dueMonths: [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3],
-  appliesTo: "all",
-  optional: false,
-  notes: null,
-  yearly: 12000,
-  ...over,
-});
-const CLASS_1: ClassFees = {
-  id: "c1",
-  name: "Class 1",
+const CLASS_5: ClassFees = {
+  id: "c5",
+  name: "Class 5",
   department: "Primary",
-  lines: [
-    line("l1", ADMISSION, { amount: 5000, frequency: "one_time", dueMonths: [], appliesTo: "new", yearly: 5000 }),
-    line("l2", TUITION, {}),
-    line("l3", UNIFORM, { amount: 3000, frequency: "yearly", dueMonths: [4], optional: true, yearly: 3000 }),
+  items: [
+    item("i1", "Tuition fee", "yearly", 17000),
+    item("i2", "Activity fee", "yearly", 3000),
+    item("i3", "Uniform", "separate", 1500, { dueDate: "2026-04-10", optional: true }),
+    item("i4", "Exam fee half yearly", "separate", 600, { dueDate: "2026-09-15" }),
+    item("i5", "Exam fee annual", "separate", 600, { dueDate: "2027-02-15" }),
+    item("i6", "Admission fee", "admission", 5000),
+    item("i7", "Caution money", "admission", 2000, { refundable: true }),
   ],
-  totals: { newStudent: 17000, atJoining: 5000, existingStudent: 12000, refundable: 0, optional: 3000 },
-  warnings: [],
+  totals: { yearly: 20000, oldYearly: 20000, newStudent: 28200, existingStudent: 21200, optional: 1500, refundable: 2000 },
+  plan: { type: "quarterly", instalments: kept(5000), total: 20000, matches: true },
+  fullPay: { percent: 5, lastDay: "2026-04-30", itemIds: [], itemNames: [], off: 1000, oldOff: 1000, yearly: 19000, oldYearly: 19000, newStudent: 27200, existingStudent: 20200 },
+  updatedAt: "2026-11-28T08:30:00.000Z",
+  updatedBy: "KKR Admin",
 };
-const CLASS_2: ClassFees = { id: "c2", name: "Class 2", department: "Primary", lines: [], totals: { newStudent: 0, atJoining: 0, existingStudent: 0, refundable: 0, optional: 0 }, warnings: [] };
+const EMPTY = { totals: { yearly: 0, oldYearly: 0, newStudent: 0, existingStudent: 0, optional: 0, refundable: 0 }, plan: null, fullPay: null, updatedAt: null, updatedBy: null };
+const CLASS_6: ClassFees = { id: "c6", name: "Class 6", department: "Primary", items: [], ...EMPTY };
+const CLASS_7: ClassFees = {
+  id: "c7",
+  name: "Class 7",
+  department: null,
+  items: [item("j1", "School fee", "yearly", 1000)],
+  totals: { yearly: 1000, oldYearly: 1000, newStudent: 1000, existingStudent: 1000, optional: 0, refundable: 0 },
+  plan: null,
+  fullPay: null,
+  updatedAt: "2026-10-01T08:30:00.000Z",
+  updatedBy: "Ravi",
+};
 const STRUCTURE: FeeStructure = {
-  year: { id: "y1", name: "2026-2027", status: "active", startMonth: 4 },
-  years: [{ id: "y1", name: "2026-2027", status: "active" }],
-  classes: [CLASS_1, CLASS_2],
-  heads: HEADS,
+  year: { id: "y1", name: "2026-2027", status: "active", startDate: "2026-04-01", endDate: "2027-03-31" },
+  sections: SECTIONS,
+  classes: [CLASS_5, CLASS_6, CLASS_7],
+  reminder: { beforeDays: 5, everyDays: 7 },
 };
+const YEARS = [{ id: "y1", name: "2026-2027", startDate: "2026-04-01", endDate: "2027-03-31", status: "active", activatedAt: null }];
 
 const calls = { current: [] as Call[] };
-const refuse = (status: number, message: string, details: object[] = []) => () => new Response(JSON.stringify({ success: false, message, details }), { status, headers: { "Content-Type": "application/json" } });
 const sent = (method: string, path: string) => calls.current.filter((c) => c.method === method && c.path === path);
+const changes = () => calls.current.filter((c) => c.method !== "GET");
+const refuse = (status: number, message: string, details: object[] = []) => () => new Response(JSON.stringify({ success: false, message, details }), { status, headers: { "Content-Type": "application/json" } });
 
-function open(page: "structure" | "heads" | "concessions" | "rules", extra: Record<string, Handler> = {}, who: { role?: UserRole; permissions?: string[] } = {}) {
+function open(at = "/fees/structure?class=c5", extra: Record<string, Handler> = {}, who: { role?: UserRole; permissions?: string[] } = {}) {
   signInAs(who.role ?? "school_admin", who.permissions);
-  calls.current = fakeApi({
-    "GET /fees/structure": () => STRUCTURE,
-    "GET /fees/heads": () => ({ items: HEADS }),
-    "GET /fees/concessions": () => ({ items: [] }),
-    "GET /fees/rules": () => RULES,
-    ...extra,
-  });
-  const element = page === "structure" ? <FeeStructurePage /> : page === "heads" ? <FeeHeadsPage /> : page === "concessions" ? <ConcessionsPage /> : <FeeRulesPage />;
-  const router = createMemoryRouter([{ path: "/fees/:page", element }], { initialEntries: [`/fees/${page}`] });
+  calls.current = fakeApi({ "GET /fees/structure": () => STRUCTURE, "GET /academics/academic-years": () => YEARS, ...extra });
+  const router = createMemoryRouter([{ path: "/fees/structure", element: <FeeStructurePage /> }], { initialEntries: [at] });
   render(
     <Provider store={store}>
       <ToastProvider>
@@ -94,7 +81,24 @@ function open(page: "structure" | "heads" | "concessions" | "rules", extra: Reco
   return { user: userEvent.setup() };
 }
 
-const RULES: SavedFeeRules = { dueDay: 10, graceDays: 0, lateFine: { mode: "none", amount: 0, maxAmount: null }, allowPartial: true, holdReportCard: false, holdCertificate: false, isDefault: true };
+type User = ReturnType<typeof userEvent.setup>;
+const summary = () => screen.findByRole("region", { name: "Summary" });
+/** A summary card: its label and what is written under it. */
+const card = (label: string) => within(screen.getByRole("region", { name: "Summary" })).getByText(label).closest("div")!.parentElement!;
+const part = (name: string) => within(screen.getByRole("region", { name }));
+const toggle = (name: string) => screen.getByRole("button", { name, expanded: false });
+const expand = (user: User, name: string) => user.click(toggle(name));
+const dialogNamed = async (name: string) => within(await screen.findByRole("dialog", { name }));
+const pick = async (user: User, box: string, option: string) => {
+  await user.click(screen.getByLabelText(box));
+  await user.click(await screen.findByRole("option", { name: option }));
+};
+
+let print: ReturnType<typeof vi.fn>;
+beforeEach(() => {
+  print = vi.fn();
+  window.print = print as unknown as typeof window.print;
+});
 
 afterEach(() => {
   cleanup();
@@ -103,353 +107,579 @@ afterEach(() => {
   for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
 });
 
-describe("Fees > Fee structure", () => {
-  it("lists the classes with what a new student pays, and the chosen class's fees with how often, who pays and what a year comes to", async () => {
-    open("structure");
-    expect(await screen.findByRole("heading", { name: "Fee structure", level: 1 })).toBeInTheDocument();
-    const classes = within(await screen.findByRole("region", { name: "Classes" }).catch(() => screen.getByLabelText("Classes")));
-    expect(classes.getByText("₹17,000")).toBeInTheDocument();
-    expect(classes.getByText("Not set")).toBeInTheDocument();
+describe("Fees > Fee structure: every class", () => {
+  it("opens on every class: the filters, the summary and one row for each class", async () => {
+    open("/fees/structure");
+    await summary();
+    const filters = within(screen.getByRole("region", { name: "Filters" }));
+    expect(filters.getByLabelText("Class")).toHaveTextContent("All classes");
+    expect(filters.getByLabelText("Fee type")).toHaveTextContent("All fee types");
+    expect(card("Total classes")).toHaveTextContent(/3.*2 with fees set/);
+    expect(card("Fee components")).toHaveTextContent("8");
+    expect(card("Total annual fees")).toHaveTextContent("₹1,000 – ₹28,200");
+    expect(card("Last updated")).toHaveTextContent(/28 Nov 2026.*by KKR Admin/);
 
-    const table = await screen.findByRole("table", { name: "Fees of Class 1" });
-    expect(within(table).getByText("Tuition fee")).toBeInTheDocument();
-    expect(within(table).getByText("Every month")).toBeInTheDocument();
-    expect(within(table).getByText("Once, when joining")).toBeInTheDocument();
-    // The amount, and again what it comes to in a year.
-    expect(within(table).getAllByText("₹5,000")).toHaveLength(2);
-    expect(within(table).getByText("Optional")).toBeInTheDocument();
-    expect(within(table).getByText("New students only")).toBeInTheDocument();
-    // What the chart comes to for each kind of student.
-    expect(screen.getByText("A new student pays")).toBeInTheDocument();
-    expect(screen.getByText("₹5,000 of it when joining")).toBeInTheDocument();
-    expect(screen.getByText("An existing student pays")).toBeInTheDocument();
-    expect(screen.getByText("Optional extras")).toBeInTheDocument();
-    // The transport fee comes from the route's stop, not from the class.
-    expect(screen.getByText(/The transport fee is not here/)).toBeInTheDocument();
+    const table = within(screen.getByRole("table", { name: "Fees of every class" }));
+    expect(table.getByRole("row", { name: /Class 5/ })).toHaveTextContent(/₹20,000.*Every 3 months.*₹28,200/);
+    expect(table.getByRole("row", { name: /Class 5/ })).not.toHaveTextContent("₹21,200");
+    expect(table.getByRole("row", { name: /Class 6/ })).toHaveTextContent("Not set");
+    expect(calls.current.filter((c) => c.path === "/fees/structure")).toHaveLength(1);
   });
 
-  it("asks the server once, and shows another class by choosing it (no new request)", async () => {
-    const { user } = open("structure");
-    await screen.findByRole("table", { name: "Fees of Class 1" });
-    expect(calls.current.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /fees/structure"]);
-    await user.click(screen.getByRole("button", { name: /Class 2/ }));
-    expect(await screen.findByText("No fees for Class 2 yet")).toBeInTheDocument();
-    expect(calls.current).toHaveLength(1);
+  it("has the summary cards first and the filters under them, as the Students page does", async () => {
+    open("/fees/structure");
+    const cards = await summary();
+    const filters = screen.getByRole("region", { name: "Filters" });
+    expect(cards.compareDocumentPosition(filters) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("says what to do first when the school has no fees in its list, and adds the usual fees (the common ones ticked) in one request", async () => {
-    const { user } = open("structure", {
-      "GET /fees/structure": () => ({ ...STRUCTURE, heads: [] }),
-      "POST /fees/heads/many": (body) => ({ created: (body as { heads: unknown[] }).heads.length, skipped: 0, items: [] }),
-    });
-    expect(await screen.findByText("Start with the list of your fees")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Add the usual fees" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add the usual fees" });
-    expect(within(dialog).getByRole("checkbox", { name: /Registration fee/ })).toBeChecked();
-    expect(within(dialog).getByRole("checkbox", { name: /Tuition fee/ })).toBeChecked();
-    expect(within(dialog).getByRole("checkbox", { name: /Caution money/ })).toBeChecked();
-    expect(within(dialog).getByRole("checkbox", { name: /Uniform \(dress\)/ })).toBeChecked();
-    expect(within(dialog).getByRole("checkbox", { name: /Re-admission fee/ })).not.toBeChecked();
-    await user.click(within(dialog).getByRole("checkbox", { name: /Re-admission fee/ }));
-    await user.click(within(dialog).getByRole("button", { name: /^Add \d+ fees$/ }));
-    await vi.waitFor(() => expect(sent("POST", "/fees/heads/many")).toHaveLength(1));
-    const heads = (sent("POST", "/fees/heads/many")[0].body as { heads: { name: string; kind: string; defaultFrequency: string; defaultAppliesTo: string; refundable: boolean }[] }).heads;
-    expect(heads.find((h) => h.name === "Caution money")).toMatchObject({ kind: "deposit", defaultFrequency: "one_time", defaultAppliesTo: "new", refundable: true });
-    expect(heads.find((h) => h.name === "Tuition fee")).toMatchObject({ kind: "tuition", defaultFrequency: "monthly" });
-    expect(heads.some((h) => h.name === "Re-admission fee")).toBe(true);
-  });
-
-  it("Add fee: fills in how often and who pays from the fee, adds up the year as it is typed, and sends one request for every class ticked", async () => {
-    const { user } = open("structure", { "POST /fees/structure/lines": () => ({ created: 2 }) });
-    await screen.findByRole("table", { name: "Fees of Class 1" });
-    // The page's own Add fee (the class's is the second).
-    await user.click(screen.getAllByRole("button", { name: "Add fee" })[0]);
-    const dialog = await screen.findByRole("dialog", { name: "Add fee" });
-    // The transport fee is not offered: it comes from the stop.
-    await user.click(within(dialog).getByRole("button", { name: /Choose the fee/ }));
-    expect(screen.queryByRole("option", { name: "Bus fee" })).not.toBeInTheDocument();
-    await user.click(await screen.findByRole("option", { name: "Tuition fee" }));
-    expect(within(dialog).getByRole("radio", { name: "Monthly" })).toBeChecked();
-    await user.type(within(dialog).getByLabelText(/^Amount/), "1200");
-    expect(within(dialog).getByText("₹1,200 × 12 times = ₹14,400 a year")).toBeInTheDocument();
-    // The class the page was on is ticked; another can be added.
-    expect(within(dialog).getByRole("checkbox", { name: "Class 1" })).toBeChecked();
-    await user.click(within(dialog).getByRole("checkbox", { name: "Class 2" }));
-    await user.click(within(dialog).getByRole("button", { name: "Add fee" }));
-    await vi.waitFor(() => expect(sent("POST", "/fees/structure/lines")).toHaveLength(1));
-    expect(sent("POST", "/fees/structure/lines")[0].body).toMatchObject({
-      classIds: ["c1", "c2"],
-      headId: "h1",
-      amount: 1200,
-      frequency: "monthly",
-      dueMonths: [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3],
-      appliesTo: "all",
-      optional: false,
-    });
-  });
-
-  it("Add fee: a fee with no amount, no class or the wrong number of months says so and sends nothing", async () => {
-    const { user } = open("structure");
-    await screen.findByRole("table", { name: "Fees of Class 1" });
-    // The page's own Add fee (the class's is the second).
-    await user.click(screen.getAllByRole("button", { name: "Add fee" })[0]);
-    const dialog = await screen.findByRole("dialog", { name: "Add fee" });
-    await user.click(within(dialog).getByRole("checkbox", { name: "Class 1" }));
-    await user.click(within(dialog).getByRole("button", { name: "Add fee" }));
-    // "Choose the fee" is the box's own placeholder and now also the message under it.
-    expect(await within(dialog).findAllByText("Choose the fee")).toHaveLength(2);
-    expect(within(dialog).getByText("Choose at least one class")).toBeInTheDocument();
-    expect(within(dialog).getByText("Enter an amount above 0")).toBeInTheDocument();
-    // Quarterly needs four months.
-    await user.click(within(dialog).getByRole("radio", { name: "Quarterly" }));
-    await user.click(within(dialog).getByRole("checkbox", { name: "Jul" }));
-    await user.click(within(dialog).getByRole("button", { name: "Add fee" }));
-    expect(await within(dialog).findByText("Choose 4 months: the fee is charged four times a year")).toBeInTheDocument();
-    expect(sent("POST", "/fees/structure/lines")).toHaveLength(0);
-  });
-
-  it("a one-time fee is for new students and has no months", async () => {
-    const { user } = open("structure");
-    await screen.findByRole("table", { name: "Fees of Class 1" });
-    // The page's own Add fee (the class's is the second).
-    await user.click(screen.getAllByRole("button", { name: "Add fee" })[0]);
-    const dialog = await screen.findByRole("dialog", { name: "Add fee" });
-    await user.click(within(dialog).getByRole("radio", { name: "Once, when joining" }));
-    expect(within(dialog).queryByRole("list", { name: "Months it is charged in" })).not.toBeInTheDocument();
-    expect(within(dialog).getByText(/New students only: a one-time fee is paid when the child joins/)).toBeInTheDocument();
-    await user.type(within(dialog).getByLabelText(/^Amount/), "5000");
-    expect(within(dialog).getByText("₹5,000, paid once")).toBeInTheDocument();
-  });
-
-  it("changes a line (one request), and takes one off after asking", async () => {
-    const { user } = open("structure", {
-      "PATCH /fees/structure/lines/l2": () => ({ ...CLASS_1.lines[1], amount: 1300 }),
-      "DELETE /fees/structure/lines/l3": () => null,
-    });
-    await screen.findByRole("table", { name: "Fees of Class 1" });
-    await user.click(screen.getByRole("button", { name: "Change Tuition fee" }));
-    const dialog = await screen.findByRole("dialog", { name: "Change Tuition fee (Class 1)" });
-    const amount = within(dialog).getByLabelText(/^Amount/);
-    await user.clear(amount);
-    await user.type(amount, "1300");
-    await user.click(within(dialog).getByRole("button", { name: "Save" }));
-    await vi.waitFor(() => expect(sent("PATCH", "/fees/structure/lines/l2")).toHaveLength(1));
-    expect(sent("PATCH", "/fees/structure/lines/l2")[0].body).toMatchObject({ amount: 1300, frequency: "monthly", appliesTo: "all", optional: false });
-
-    await user.click(screen.getByRole("button", { name: "Take Uniform off" }));
-    const confirm = await screen.findByRole("dialog", { name: "Take Uniform off Class 1?" });
-    expect(sent("DELETE", "/fees/structure/lines/l3")).toHaveLength(0);
-    await user.click(within(confirm).getByRole("button", { name: "Take it off" }));
-    await vi.waitFor(() => expect(sent("DELETE", "/fees/structure/lines/l3")).toHaveLength(1));
-  });
-
-  it("shows the warning the server gives about a class's fee chart", async () => {
-    open("structure", { "GET /fees/structure": () => ({ ...STRUCTURE, classes: [{ ...CLASS_1, warnings: ["The development fee is 17% of the tuition fee. The Supreme Court allows up to 15% (some states set a lower limit)."] }, CLASS_2] }) });
-    expect(await screen.findByText(/The development fee is 17% of the tuition fee/)).toBeInTheDocument();
-  });
-
-  it("Copy fees from last session says a raise above 10% may need the fee committee's approval, and sends the percentage", async () => {
-    const { user } = open("structure", { "POST /fees/structure/copy-year": () => ({ added: 3, skipped: 0, from: "2025-2026", raisePercent: 12 }) });
-    await screen.findByRole("table", { name: "Fees of Class 1" });
-    await user.click(screen.getByRole("button", { name: "Copy fees" }));
-    const dialog = await screen.findByRole("dialog", { name: "Copy fees" });
-    await user.click(within(dialog).getByRole("radio", { name: "Last session's fees" }));
-    const raise = within(dialog).getByLabelText(/^Raise every amount/);
-    await user.clear(raise);
-    await user.type(raise, "8");
-    expect(within(dialog).queryByText(/needs the fee committee's approval/)).not.toBeInTheDocument();
-    await user.clear(raise);
-    await user.type(raise, "12");
-    expect(within(dialog).getByText(/More than 10% over last year needs the fee committee's approval/)).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: "Copy" }));
-    await vi.waitFor(() => expect(sent("POST", "/fees/structure/copy-year")).toHaveLength(1));
-    expect(sent("POST", "/fees/structure/copy-year")[0].body).toMatchObject({ raisePercent: 12 });
-  });
-
-  it("copies one class's fees to other classes", async () => {
-    const { user } = open("structure", { "POST /fees/structure/copy-class": () => ({ added: 3, replaced: 0, skipped: 0 }) });
-    await screen.findByRole("table", { name: "Fees of Class 1" });
-    await user.click(screen.getByRole("button", { name: "Copy to other classes" }));
-    const dialog = await screen.findByRole("dialog", { name: "Copy fees" });
-    await user.click(within(dialog).getByRole("checkbox", { name: "Class 2" }));
-    await user.click(within(dialog).getByRole("button", { name: "Copy" }));
-    await vi.waitFor(() => expect(sent("POST", "/fees/structure/copy-class")).toHaveLength(1));
-    expect(sent("POST", "/fees/structure/copy-class")[0].body).toMatchObject({ fromClassId: "c1", toClassIds: ["c2"], replace: false });
-  });
-
-  it("a person who may only look sees the fees and no button that changes them", async () => {
-    open("structure", {}, { role: "accountant", permissions: ["fees.view"] });
-    await screen.findByRole("table", { name: "Fees of Class 1" });
+  it("a class's filters and buttons are on one line, with no separate Add fee button", async () => {
+    open();
+    await summary();
+    const line = within(screen.getByRole("region", { name: "Filters" }));
+    for (const name of ["Previous class", "Next class", "Reset", "Copy to classes", "Edit sections"]) expect(line.getByRole("button", { name })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add fee" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Copy fees" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Change Tuition fee" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Take Tuition fee off" })).not.toBeInTheDocument();
+    // The class is named in its box; its heading is only for a screen reader.
+    expect(screen.getByRole("heading", { name: "Class 5", level: 2 })).toHaveClass("sr-only");
   });
 
-  it("the upcoming session can be chosen and set up before it starts", async () => {
-    const { user } = open("structure", {
-      "GET /fees/structure": (_, query) =>
-        query.get("yearId") === "y2"
-          ? { ...STRUCTURE, year: { id: "y2", name: "2027-2028", status: "pending", startMonth: 4 }, years: [{ id: "y1", name: "2026-2027", status: "active" }, { id: "y2", name: "2027-2028", status: "pending" }], classes: [CLASS_2, { ...CLASS_2, id: "c3", name: "Class 3" }] }
-          : { ...STRUCTURE, years: [{ id: "y1", name: "2026-2027", status: "active" }, { id: "y2", name: "2027-2028", status: "pending" }] },
+  it("the arrows beside Class step to the class before and after", async () => {
+    const { user } = open("/fees/structure");
+    await summary();
+    expect(screen.getByRole("button", { name: "Previous class" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Next class" }));
+    expect(await screen.findByRole("heading", { name: "Class 5", level: 2 })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Next class" }));
+    expect(await screen.findByRole("heading", { name: "Class 6", level: 2 })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Previous class" }));
+    await user.click(screen.getByRole("button", { name: "Previous class" }));
+    expect(await screen.findByRole("table", { name: "Fees of every class" })).toBeInTheDocument();
+  });
+
+  it("a class is opened from its row or from the Class filter, and Reset goes back", async () => {
+    const { user } = open("/fees/structure");
+    await summary();
+    await user.click(within(screen.getByRole("table", { name: "Fees of every class" })).getByRole("button", { name: "View Class 5" }));
+    expect(await screen.findByRole("heading", { name: "Class 5", level: 2 })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Reset" }));
+    expect(await screen.findByRole("table", { name: "Fees of every class" })).toBeInTheDocument();
+    await pick(user, "Class", "Class 7");
+    expect(await screen.findByRole("heading", { name: "Class 7", level: 2 })).toBeInTheDocument();
+    expect(calls.current.filter((c) => c.path === "/fees/structure")).toHaveLength(1);
+  });
+
+  it("says so when the school has no classes", async () => {
+    open("/fees/structure", { "GET /fees/structure": () => ({ ...STRUCTURE, classes: [] }) });
+    expect(await screen.findByText("Add your classes first")).toBeInTheDocument();
+  });
+});
+
+describe("Fees > Fee structure: one class", () => {
+  it("sums the class up: its annual fee, its fees, how it is paid, when it changed", async () => {
+    open();
+    await summary();
+    expect(card("Total annual fee")).toHaveTextContent(/₹28,200.*A new student/);
+    expect(card("Fee components")).toHaveTextContent("7");
+    expect(card("How it is paid")).toHaveTextContent(/Every 3 months.*4 instalments/);
+    expect(card("Last updated")).toHaveTextContent(/28 Nov 2026.*by KKR Admin/);
+  });
+
+  it("shows the yearly fee open, and each other part with what it holds beside it", async () => {
+    const { user } = open();
+    await summary();
+    const yearly = part("Yearly fee");
+    expect(yearly.getByRole("row", { name: /Tuition fee/ })).toHaveTextContent("₹17,000");
+    expect(yearly.getByRole("row", { name: /Total/ })).toHaveTextContent("₹20,000");
+    expect(toggle("How the yearly fee is paid")).toHaveTextContent("4 instalments");
+    expect(toggle("Separate fees")).toHaveTextContent("3 fees");
+    expect(toggle("At admission")).toHaveTextContent("₹7,000");
+
+    await expand(user, "How the yearly fee is paid");
+    const paid = part("How the yearly fee is paid");
+    expect(paid.getByRole("button", { name: "Every 3 months" })).toHaveAttribute("aria-pressed", "true");
+    expect(paid.getByRole("row", { name: /4th/ })).toHaveTextContent(/10 Jan 2027.*₹5,000/);
+    expect(paid.getByText("Pay all at once by 30 Apr 2026: 5% off = ₹19,000")).toBeInTheDocument();
+
+    await expand(user, "Separate fees");
+    expect(part("Separate fees").getByRole("row", { name: /Uniform/ })).toHaveTextContent("Only if wanted");
+    await expand(user, "At admission");
+    expect(part("At admission").getByRole("row", { name: /Caution money/ })).toHaveTextContent("Returned");
+
+    // The New student / Old student cards under the sections are gone (the summary card says it).
+    expect(screen.queryByRole("region", { name: "Totals" })).not.toBeInTheDocument();
+  });
+
+  it("the Fee type filter shows only that part, open", async () => {
+    const { user } = open();
+    await summary();
+    await pick(user, "Fee type", "Separate fees");
+    expect(part("Separate fees").getByRole("row", { name: /Exam fee annual/ })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Yearly fee" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "At admission" })).not.toBeInTheDocument();
+  });
+
+  it("an empty class offers to add a fee or copy another class's", async () => {
+    open("/fees/structure?class=c6");
+    await summary();
+    expect(part("Yearly fee").getByText("No yearly fee yet")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy from another class" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add to Yearly fee" })).toBeInTheDocument();
+  });
+
+  it("warns when the school's own instalments no longer add up, with the part open", async () => {
+    const { user } = open("/fees/structure?class=c5", { "GET /fees/structure": () => ({ ...STRUCTURE, classes: [{ ...CLASS_5, plan: { type: "custom", instalments: kept(4000, 5000), total: 16000, matches: false } }] }) });
+    await summary();
+    expect(screen.getByText("The instalments add up to ₹16,000, but the yearly fee is ₹20,000.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Fix instalments" }));
+    const dialog = await dialogNamed("How the yearly fee is paid (Class 5)");
+    expect(dialog.getByText("₹4,000 still to place")).toBeInTheDocument();
+  });
+
+  it("Download PDF prints the class's fee structure", async () => {
+    const { user } = open();
+    await summary();
+    await user.click(screen.getByRole("button", { name: "Download PDF" }));
+    await vi.waitFor(() => expect(print).toHaveBeenCalled());
+    const sheet = document.querySelector(".print-root") as HTMLElement;
+    expect(sheet).toHaveTextContent(/Fee structure.*2026-2027.*Class 5/);
+    expect(sheet).toHaveTextContent(/Tuition fee.*₹17,000/);
+    expect(sheet).toHaveTextContent(/Exam fee annual.*15 Feb 2027/);
+  });
+
+  it("offers no change to a person who may only look", async () => {
+    open("/fees/structure?class=c5", {}, { role: "accountant", permissions: ["fees.view"] });
+    await summary();
+    for (const name of [/^Add/, /Copy/, /^Change/, /^Remove/, "Fee reminder", "Edit sections"]) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download PDF" })).toBeInTheDocument();
+  });
+});
+
+describe("Fees > Fee structure: the New student and Old student tabs", () => {
+  /** An old student pays 14,000 tuition (a new one 17,000) and nothing at admission. */
+  const OWN: ClassFees = {
+    ...CLASS_5,
+    items: CLASS_5.items.map((i) => (i.id === "i1" ? { ...i, oldAmount: 14000 } : i)),
+    totals: { ...CLASS_5.totals, oldYearly: 17000, existingStudent: 18200 },
+    plan: { ...CLASS_5.plan!, instalments: kept(5000, 4250) },
+    fullPay: { ...CLASS_5.fullPay!, oldOff: 850, oldYearly: 16150, existingStudent: 17350 },
+  };
+  const openOwn = (at = "/fees/structure?class=c5", extra: Record<string, Handler> = {}) => open(at, { "GET /fees/structure": () => ({ ...STRUCTURE, classes: [OWN, CLASS_6, CLASS_7] }), ...extra });
+  const tab = (name: string) => screen.getByRole("tab", { name });
+  const chip = (dialog: Awaited<ReturnType<typeof dialogNamed>>, name: string) => dialog.getByRole("radio", { name });
+
+  it("opens on New student, with the tabs between the cards and the filters", async () => {
+    openOwn();
+    const cards = await summary();
+    expect(tab("New student")).toHaveAttribute("aria-selected", "true");
+    expect(tab("Old student")).toHaveAttribute("aria-selected", "false");
+    const tabs = screen.getByRole("tablist", { name: "Whose fees to show" });
+    expect(cards.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(tabs.compareDocumentPosition(screen.getByRole("region", { name: "Filters" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const yearly = part("Yearly fee");
+    expect(yearly.getByRole("columnheader", { name: "Amount" })).toBeInTheDocument();
+    expect(yearly.queryByRole("columnheader", { name: "Old student" })).not.toBeInTheDocument();
+    // The one fee that differs says what the other kind pays.
+    expect(yearly.getByRole("row", { name: /Tuition fee/ })).toHaveTextContent(/₹17,000.*Old ₹14,000/);
+    expect(yearly.getByRole("row", { name: /Activity fee/ })).not.toHaveTextContent("Old ₹");
+    expect(yearly.getByRole("row", { name: /Total/ })).toHaveTextContent("₹20,000");
+  });
+
+  it("shows an old student's amounts everywhere on the Old student tab, asking nothing again", async () => {
+    const { user } = openOwn();
+    await summary();
+    await user.click(tab("Old student"));
+    expect(card("Total annual fee")).toHaveTextContent(/₹18,200.*An old student/);
+    const yearly = part("Yearly fee");
+    expect(yearly.getByRole("row", { name: /Tuition fee/ })).toHaveTextContent(/₹14,000.*New ₹17,000/);
+    expect(yearly.getByRole("row", { name: /Total/ })).toHaveTextContent("₹17,000");
+    expect(screen.getByRole("button", { name: "Yearly fee", expanded: true })).toHaveTextContent("₹17,000");
+    await expand(user, "How the yearly fee is paid");
+    const paid = part("How the yearly fee is paid");
+    expect(paid.getByRole("row", { name: /1st/ })).toHaveTextContent("₹4,250");
+    expect(paid.getByRole("row", { name: /1st/ })).not.toHaveTextContent("₹5,000");
+    expect(paid.getByText("Pay all at once by 30 Apr 2026: 5% off = ₹16,150")).toBeInTheDocument();
+    await expand(user, "At admission");
+    const admission = part("At admission");
+    expect(admission.getByRole("row", { name: /Admission fee/ })).toHaveTextContent(/-.*New ₹5,000/);
+    // Nothing of it is theirs to remove here: it can be given an amount.
+    expect(admission.getByRole("button", { name: "Change Admission fee" })).toBeInTheDocument();
+    expect(admission.queryByRole("button", { name: "Remove Admission fee" })).not.toBeInTheDocument();
+    expect(calls.current.filter((c) => c.path === "/fees/structure")).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Reset" }));
+    expect(tab("New student")).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("shows the table of every class for the tab chosen", async () => {
+    const { user } = openOwn("/fees/structure");
+    await summary();
+    const row = () => within(screen.getByRole("table", { name: "Fees of every class" })).getByRole("row", { name: /Class 5/ });
+    expect(row()).toHaveTextContent(/₹20,000.*₹28,200/);
+    expect(row()).not.toHaveTextContent("₹18,200");
+    expect(card("Total annual fees")).toHaveTextContent(/₹28,200.*A new student/);
+    await user.click(tab("Old student"));
+    expect(row()).toHaveTextContent(/₹17,000.*₹18,200/);
+    expect(row()).not.toHaveTextContent("₹28,200");
+    expect(card("Total annual fees")).toHaveTextContent(/₹18,200.*An old student/);
+  });
+
+  it("adds a fee for both unless the school says only this tab's students", async () => {
+    const { user } = openOwn("/fees/structure?class=c5", { "POST /fees/structure/c5/items": () => OWN });
+    await summary();
+    await user.click(screen.getByRole("button", { name: "Add to Yearly fee" }));
+    const dialog = await dialogNamed("Add to Yearly fee (Class 5)");
+    expect(chip(dialog, "New and old students")).toBeChecked();
+    await user.type(dialog.getByLabelText(/^Fee name/), "Abacus");
+    await user.type(dialog.getByLabelText(/^Amount for the whole year/), "3000");
+    await user.click(chip(dialog, "Only new students"));
+    await user.click(dialog.getByRole("button", { name: "Add fee" }));
+    await vi.waitFor(() => expect(sent("POST", "/fees/structure/c5/items")).toHaveLength(1));
+    expect(sent("POST", "/fees/structure/c5/items")[0].body).toMatchObject({ amount: 3000, oldAmount: 0 });
+  });
+
+  it("adds an admission fee for the tab's students only to start with", async () => {
+    const { user } = openOwn("/fees/structure?class=c5&for=old", { "POST /fees/structure/c5/items": () => OWN });
+    await summary();
+    await expand(user, "At admission");
+    await user.click(part("At admission").getByRole("button", { name: "Add to At admission" }));
+    const dialog = await dialogNamed("Add to At admission (Class 5)");
+    expect(chip(dialog, "Only old students")).toBeChecked();
+    await user.type(dialog.getByLabelText(/^Fee name/), "Re-registration");
+    await user.type(dialog.getByLabelText(/^Amount/), "400");
+    await user.click(dialog.getByRole("button", { name: "Add fee" }));
+    await vi.waitFor(() => expect(sent("POST", "/fees/structure/c5/items")).toHaveLength(1));
+    expect(sent("POST", "/fees/structure/c5/items")[0].body).toMatchObject({ amount: 0, oldAmount: 400 });
+  });
+
+  it("changes only the tab's students of a fee that already differs, or both when asked", async () => {
+    const { user } = openOwn("/fees/structure?class=c5&for=old", { "PUT /fees/structure/c5/items/i1": () => OWN });
+    await summary();
+    await user.click(screen.getByRole("button", { name: "Change Tuition fee" }));
+    let dialog = await dialogNamed("Change Tuition fee (Class 5)");
+    expect(dialog.getByLabelText(/^Amount/)).toHaveValue(14000);
+    expect(chip(dialog, "Only old students")).toBeChecked();
+    await user.clear(dialog.getByLabelText(/^Amount/));
+    await user.type(dialog.getByLabelText(/^Amount/), "15000");
+    await user.click(dialog.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(sent("PUT", "/fees/structure/c5/items/i1")).toHaveLength(1));
+    expect(sent("PUT", "/fees/structure/c5/items/i1")[0].body).toMatchObject({ amount: 17000, oldAmount: 15000 });
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Change Tuition fee" }));
+    dialog = await dialogNamed("Change Tuition fee (Class 5)");
+    await user.click(chip(dialog, "New and old students"));
+    await user.click(dialog.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(sent("PUT", "/fees/structure/c5/items/i1")).toHaveLength(2));
+    expect(sent("PUT", "/fees/structure/c5/items/i1")[1].body).toMatchObject({ amount: 14000, oldAmount: 14000 });
+  });
+
+  it("changes one kind of a fee that is the same for both, keeping the other's", async () => {
+    const { user } = openOwn("/fees/structure?class=c5", { "PUT /fees/structure/c5/items/i2": () => OWN });
+    await summary();
+    await user.click(screen.getByRole("button", { name: "Change Activity fee" }));
+    const dialog = await dialogNamed("Change Activity fee (Class 5)");
+    expect(chip(dialog, "New and old students")).toBeChecked();
+    await user.click(chip(dialog, "Only new students"));
+    await user.clear(dialog.getByLabelText(/^Amount/));
+    await user.type(dialog.getByLabelText(/^Amount/), "3500");
+    await user.click(dialog.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(sent("PUT", "/fees/structure/c5/items/i2")[0]?.body).toMatchObject({ amount: 3500, oldAmount: 3000 }));
+  });
+
+  it("will not save a fee nobody pays", async () => {
+    const { user } = openOwn();
+    await summary();
+    await user.click(screen.getByRole("button", { name: "Add to Yearly fee" }));
+    const dialog = await dialogNamed("Add to Yearly fee (Class 5)");
+    await user.type(dialog.getByLabelText(/^Fee name/), "Nothing");
+    await user.click(chip(dialog, "Only new students"));
+    await user.click(dialog.getByRole("button", { name: "Add fee" }));
+    expect(await dialog.findByText("Enter an amount above 0")).toBeInTheDocument();
+    expect(changes()).toHaveLength(0);
+  });
+
+  it("removes a fee that differs for the tab's students only, unless both are chosen", async () => {
+    const { user } = openOwn("/fees/structure?class=c5&for=old", { "PUT /fees/structure/c5/items/i1": () => OWN });
+    await summary();
+    await user.click(screen.getByRole("button", { name: "Remove Tuition fee" }));
+    const dialog = await dialogNamed("Remove Tuition fee from Class 5?");
+    expect(chip(dialog, "Only old students")).toBeChecked();
+    await user.click(dialog.getByRole("button", { name: "Remove" }));
+    await vi.waitFor(() => expect(sent("PUT", "/fees/structure/c5/items/i1")).toHaveLength(1));
+    expect(sent("PUT", "/fees/structure/c5/items/i1")[0].body).toEqual({ name: "Tuition fee", group: "yearly", amount: 17000, oldAmount: 0, dueDate: null, optional: false, refundable: false, sectionId: "yearly" });
+    expect(sent("DELETE", "/fees/structure/c5/items/i1")).toHaveLength(0);
+  });
+
+  it("removes for good a fee that only the tab's students pay", async () => {
+    const { user } = openOwn("/fees/structure?class=c5", { "DELETE /fees/structure/c5/items/i6": () => OWN });
+    await summary();
+    await expand(user, "At admission");
+    await user.click(screen.getByRole("button", { name: "Remove Admission fee" }));
+    const dialog = await dialogNamed("Remove Admission fee from Class 5?");
+    expect(dialog.queryByRole("radio")).not.toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Remove" }));
+    await vi.waitFor(() => expect(sent("DELETE", "/fees/structure/c5/items/i6")).toHaveLength(1));
+  });
+
+  it("Download PDF prints the tab that is open", async () => {
+    const { user } = openOwn("/fees/structure?class=c5&for=old");
+    await summary();
+    await user.click(screen.getByRole("button", { name: "Download PDF" }));
+    await vi.waitFor(() => expect(print).toHaveBeenCalled());
+    const sheet = document.querySelector(".print-root") as HTMLElement;
+    expect(sheet).toHaveTextContent(/Fee structure.*2026-2027.*Old students.*Class 5/);
+    expect(sheet).toHaveTextContent(/Tuition fee.*₹14,000/);
+    expect(sheet).not.toHaveTextContent("Admission fee");
+    expect(sheet).toHaveTextContent("Old student: ₹18,200");
+  });
+
+  it("the instalments and the discount windows say what old students get", async () => {
+    const { user } = openOwn();
+    await summary();
+    await expand(user, "How the yearly fee is paid");
+    await user.click(part("How the yearly fee is paid").getByRole("button", { name: "Every 3 months" }));
+    const plan = await dialogNamed("How the yearly fee is paid (Class 5)");
+    expect(plan.getByText("Old students pay ₹17,000 on the same dates")).toBeInTheDocument();
+    await user.click(plan.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Change discount" }));
+    const discount = await dialogNamed("Discount for paying at once (Class 5)");
+    expect(discount.getByText("New student: ₹20,000 becomes ₹19,000")).toBeInTheDocument();
+    expect(discount.getByText("Old student: ₹17,000 becomes ₹16,150")).toBeInTheDocument();
+  });
+});
+
+describe("Fees > Fee structure: adding and changing a fee", () => {
+  it("a fee of the school's own (Abacus) is added with the yearly fee's Add", async () => {
+    const { user } = open("/fees/structure?class=c5", { "POST /fees/structure/c5/items": () => CLASS_5 });
+    await summary();
+    await user.click(screen.getByRole("button", { name: "Add to Yearly fee" }));
+    const dialog = await dialogNamed("Add to Yearly fee (Class 5)");
+    await user.type(dialog.getByLabelText(/^Fee name/), "Abacus");
+    await user.type(dialog.getByLabelText(/^Amount for the whole year/), "3000");
+    await user.click(dialog.getByRole("button", { name: "Add fee" }));
+    await vi.waitFor(() => expect(sent("POST", "/fees/structure/c5/items")).toHaveLength(1));
+    expect(sent("POST", "/fees/structure/c5/items")[0].body).toEqual({ name: "Abacus", group: "yearly", amount: 3000, oldAmount: 3000, dueDate: null, optional: false, refundable: false, sectionId: "yearly" });
+    await vi.waitFor(() => expect(sent("GET", "/fees/structure")).toHaveLength(2));
+  });
+
+  it("a separate fee asks for its due date; nothing is sent while something is missing", async () => {
+    const { user } = open();
+    await summary();
+    await user.click(screen.getByRole("button", { name: "Add to Separate fees" }));
+    const dialog = await dialogNamed("Add to Separate fees (Class 5)");
+    await user.click(dialog.getByRole("button", { name: "Add fee" }));
+    expect(await dialog.findByText("Enter the name of the fee")).toBeInTheDocument();
+    expect(dialog.getByText("Enter an amount above 0")).toBeInTheDocument();
+    expect(dialog.getByText("Choose the due date")).toBeInTheDocument();
+    expect(changes()).toHaveLength(0);
+  });
+
+  it("an admission fee may be marked as returned", async () => {
+    const { user } = open("/fees/structure?class=c5", { "POST /fees/structure/c5/items": () => CLASS_5 });
+    await summary();
+    await expand(user, "At admission");
+    await user.click(part("At admission").getByRole("button", { name: "Add to At admission" }));
+    const dialog = await dialogNamed("Add to At admission (Class 5)");
+    expect(dialog.getByRole("radio", { name: "Only new students" })).toBeChecked();
+    await user.type(dialog.getByLabelText(/^Fee name/), "Library deposit");
+    await user.type(dialog.getByLabelText(/^Amount/), "1000");
+    await user.click(dialog.getByRole("switch", { name: "Returned when the child leaves" }));
+    await user.click(dialog.getByRole("button", { name: "Add fee" }));
+    await vi.waitFor(() => expect(sent("POST", "/fees/structure/c5/items")).toHaveLength(1));
+    expect(sent("POST", "/fees/structure/c5/items")[0].body).toMatchObject({ group: "admission", amount: 1000, oldAmount: 0, refundable: true, dueDate: null });
+  });
+
+  it("changes a separate fee, filled in as it is", async () => {
+    const { user } = open("/fees/structure?class=c5", { "PUT /fees/structure/c5/items/i5": () => CLASS_5 });
+    await summary();
+    await expand(user, "Separate fees");
+    await user.click(screen.getByRole("button", { name: "Change Exam fee annual" }));
+    const dialog = await dialogNamed("Change Exam fee annual (Class 5)");
+    expect(dialog.getByLabelText(/^Fee name/)).toHaveValue("Exam fee annual");
+    await user.clear(dialog.getByLabelText(/^Amount/));
+    await user.type(dialog.getByLabelText(/^Amount/), "700");
+    await user.click(dialog.getByRole("switch", { name: "Only for students who want it" }));
+    await user.click(dialog.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(sent("PUT", "/fees/structure/c5/items/i5")).toHaveLength(1));
+    expect(sent("PUT", "/fees/structure/c5/items/i5")[0].body).toEqual({ name: "Exam fee annual", group: "separate", amount: 700, oldAmount: 700, dueDate: "2027-02-15", optional: true, refundable: false, sectionId: "separate" });
+  });
+
+  it("shows the server's word under the box it is about", async () => {
+    const { user } = open("/fees/structure?class=c5", { "POST /fees/structure/c5/items": refuse(409, "This class already has Tuition fee.", [{ path: "name", message: "This class already has a fee with this name" }]) });
+    await summary();
+    await user.click(screen.getByRole("button", { name: "Add to Yearly fee" }));
+    const dialog = await dialogNamed("Add to Yearly fee (Class 5)");
+    await user.type(dialog.getByLabelText(/^Fee name/), "Tuition fee");
+    await user.type(dialog.getByLabelText(/^Amount/), "1");
+    await user.click(dialog.getByRole("button", { name: "Add fee" }));
+    expect(await dialog.findByText("This class already has a fee with this name")).toBeInTheDocument();
+  });
+
+  it("removes a fee only after it is confirmed", async () => {
+    const { user } = open("/fees/structure?class=c5", { "DELETE /fees/structure/c5/items/i1": () => CLASS_5 });
+    await summary();
+    await user.click(screen.getByRole("button", { name: "Remove Tuition fee" }));
+    const dialog = await dialogNamed("Remove Tuition fee from Class 5?");
+    expect(changes()).toHaveLength(0);
+    await user.click(dialog.getByRole("button", { name: "Remove" }));
+    await vi.waitFor(() => expect(sent("DELETE", "/fees/structure/c5/items/i1")).toHaveLength(1));
+  });
+});
+
+describe("Fees > Fee structure: instalments", () => {
+  const forClass7 = async (way: string) => {
+    const opened = open("/fees/structure?class=c7", { "PUT /fees/structure/c7/plan": () => CLASS_7 });
+    await summary();
+    expect(toggle("How the yearly fee is paid")).toHaveTextContent("Not chosen");
+    await expand(opened.user, "How the yearly fee is paid");
+    await opened.user.click(part("How the yearly fee is paid").getByRole("button", { name: way }));
+    return { ...opened, dialog: await dialogNamed("How the yearly fee is paid (Class 7)") };
+  };
+  const saved = async () => {
+    await vi.waitFor(() => expect(sent("PUT", "/fees/structure/c7/plan")).toHaveLength(1));
+    return sent("PUT", "/fees/structure/c7/plan")[0].body as { type: string; instalments: { dueDate: string; amount: number }[] };
+  };
+
+  it("choosing a way fills in the due dates and equal amounts, saved with one button", async () => {
+    const { user, dialog } = await forClass7("Every 3 months");
+    expect(dialog.getByLabelText("Amount of instalment 4")).toHaveValue(250);
+    expect(dialog.getByText("₹1,000 of ₹1,000")).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Save instalments" }));
+    expect(await saved()).toEqual({ type: "quarterly", instalments: quarters(250) });
+  });
+
+  it("an amount the school changes must still add up; Split equally puts it right", async () => {
+    const { user, dialog } = await forClass7("Every 6 months");
+    await user.clear(dialog.getByLabelText("Amount of instalment 1"));
+    await user.type(dialog.getByLabelText("Amount of instalment 1"), "200");
+    expect(dialog.getByText("₹300 still to place")).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Save instalments" }));
+    expect(await dialog.findByText("The instalments add up to ₹700, but the yearly fee is ₹1,000")).toBeInTheDocument();
+    expect(changes()).toHaveLength(0);
+    await user.click(dialog.getByRole("button", { name: "Split equally" }));
+    expect(dialog.getByLabelText("Amount of instalment 1")).toHaveValue(500);
+  });
+
+  it("taking an instalment off makes it Custom", async () => {
+    const { user, dialog } = await forClass7("Every 3 months");
+    await user.click(dialog.getByRole("button", { name: "Remove instalment 4" }));
+    expect(dialog.getByRole("radio", { name: "Custom" })).toBeChecked();
+    await user.click(dialog.getByRole("button", { name: "Split equally" }));
+    await user.click(dialog.getByRole("button", { name: "Save instalments" }));
+    expect((await saved()).instalments.map((i) => i.amount)).toEqual([333, 333, 334]);
+  });
+});
+
+describe("Fees > Fee structure: discount, reminder, copy", () => {
+  it("the discount is on every yearly fee to start with and shows what the yearly fee becomes", async () => {
+    const { user } = open("/fees/structure?class=c5", { "GET /fees/structure": () => ({ ...STRUCTURE, classes: [{ ...CLASS_5, fullPay: null }] }), "PUT /fees/structure/c5/full-pay": () => CLASS_5 });
+    await summary();
+    await expand(user, "How the yearly fee is paid");
+    await user.click(screen.getByRole("button", { name: "Add discount for paying at once" }));
+    const dialog = await dialogNamed("Discount for paying at once (Class 5)");
+    expect(dialog.getByRole("checkbox", { name: "Tuition fee" })).toBeChecked();
+    await user.type(dialog.getByLabelText(/^Percentage off/), "5");
+    expect(dialog.getByText("A yearly fee of ₹20,000 becomes ₹19,000")).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Save discount" }));
+    await vi.waitFor(() => expect(sent("PUT", "/fees/structure/c5/full-pay")).toHaveLength(1));
+    expect(sent("PUT", "/fees/structure/c5/full-pay")[0].body).toEqual({ percent: 5, lastDay: "2026-04-30", itemIds: [] });
+  });
+
+  it("the fee reminder is saved with a part switched off", async () => {
+    const { user } = open("/fees/structure?class=c5", { "PUT /fees/reminder": (body) => body as object });
+    await summary();
+    await user.click(screen.getByRole("button", { name: "Fee reminder" }));
+    const dialog = await dialogNamed("Fee reminder");
+    expect(dialog.getByLabelText("Days before the due date")).toHaveValue(5);
+    await user.click(dialog.getByRole("switch", { name: "Remind after the due date until paid" }));
+    await user.click(dialog.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(sent("PUT", "/fees/reminder")).toHaveLength(1));
+    expect(sent("PUT", "/fees/reminder")[0].body).toEqual({ beforeDays: 5, everyDays: null });
+  });
+
+  it("copies the class's fees to the classes ticked, warning about one that has fees", async () => {
+    const { user } = open("/fees/structure?class=c5", { "POST /fees/structure/c5/copy": () => ({ copied: 2 }) });
+    await summary();
+    await user.click(screen.getByRole("button", { name: "Copy to classes" }));
+    const dialog = await dialogNamed("Copy fees");
+    await user.click(dialog.getByRole("checkbox", { name: "Class 6" }));
+    await user.click(dialog.getByRole("checkbox", { name: "Class 7" }));
+    expect(dialog.getByText("Class 7 already has fees. They will be replaced.")).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Copy" }));
+    await vi.waitFor(() => expect(sent("POST", "/fees/structure/c5/copy")).toHaveLength(1));
+    expect(sent("POST", "/fees/structure/c5/copy")[0].body).toEqual({ toClassIds: ["c6", "c7"] });
+  });
+});
+
+describe("Fees > Fee structure: the way back and the school's own sections", () => {
+  it("has the app's Back arrow and trail under the title", async () => {
+    open();
+    await summary();
+    expect(screen.getByRole("button", { name: "Back to Dashboard" })).toBeInTheDocument();
+    expect(within(screen.getByRole("navigation", { name: "Breadcrumb" })).getByRole("link", { name: "Dashboard" })).toHaveAttribute("href", "/dashboard");
+  });
+
+  it("draws the sections the school made, in its order and with its names; a fee of its own section is in it", async () => {
+    const own: FeeSection[] = [{ id: "yearly", name: "School fee", kind: "yearly" }, { id: "s-act", name: "Activities", kind: "yearly" }, SECTIONS[1], SECTIONS[3]];
+    const abacus = item("i9", "Abacus", "yearly", 3000, { sectionId: "s-act" });
+    const { user } = open("/fees/structure?class=c5", { "GET /fees/structure": () => ({ ...STRUCTURE, sections: own, classes: [{ ...CLASS_5, items: [...CLASS_5.items, abacus] }] }), "POST /fees/structure/c5/items": () => CLASS_5 });
+    await summary();
+    const names = screen.getAllByRole("region").map((r) => r.getAttribute("aria-label")).filter((n) => n !== "Summary" && n !== "Filters");
+    expect(names).toEqual(["School fee", "Activities", "How the yearly fee is paid", "At admission"]);
+    expect(screen.queryByRole("region", { name: "Separate fees" })).not.toBeInTheDocument();
+    await expand(user, "Activities");
+    expect(part("Activities").getByRole("row", { name: /Abacus/ })).toHaveTextContent("₹3,000");
+    expect(toggle("At admission")).toHaveTextContent("4");
+
+    await user.click(part("Activities").getByRole("button", { name: "Add to Activities" }));
+    const dialog = await dialogNamed("Add to Activities (Class 5)");
+    await user.type(dialog.getByLabelText(/^Fee name/), "Chess");
+    await user.type(dialog.getByLabelText(/^Amount for the whole year/), "1200");
+    await user.click(dialog.getByRole("button", { name: "Add fee" }));
+    await vi.waitFor(() => expect(sent("POST", "/fees/structure/c5/items")).toHaveLength(1));
+    expect(sent("POST", "/fees/structure/c5/items")[0].body).toMatchObject({ name: "Chess", group: "yearly", sectionId: "s-act" });
+  });
+
+  it("Edit sections: rename, add, move and remove, saved with one button", async () => {
+    const { user } = open("/fees/structure?class=c5", { "PUT /fees/sections": (body) => body as object });
+    await summary();
+    await user.click(screen.getByRole("button", { name: "Edit sections" }));
+    const dialog = await dialogNamed("Edit sections");
+    expect(dialog.getByLabelText("Name of section 1")).toHaveValue("Yearly fee");
+    await user.clear(dialog.getByLabelText("Name of section 1"));
+    await user.type(dialog.getByLabelText("Name of section 1"), "School fee");
+    await user.click(dialog.getByRole("button", { name: "Remove Separate fees" }));
+    await user.click(dialog.getByRole("button", { name: "Add section" }));
+    await user.clear(dialog.getByLabelText("Name of section 4"));
+    await user.type(dialog.getByLabelText("Name of section 4"), "Activities");
+    await user.click(dialog.getByRole("button", { name: "Move Activities up" }));
+    await user.click(dialog.getByRole("button", { name: "Save sections" }));
+    await vi.waitFor(() => expect(sent("PUT", "/fees/sections")).toHaveLength(1));
+    expect(sent("PUT", "/fees/sections")[0].body).toEqual({
+      sections: [
+        { id: "yearly", name: "School fee", kind: "yearly" },
+        { id: "plan", name: "How the yearly fee is paid", kind: "plan" },
+        { name: "Activities", kind: "yearly" },
+        { id: "admission", name: "At admission", kind: "admission" },
+      ],
     });
-    await screen.findByRole("table", { name: "Fees of Class 1" });
-    await user.click(screen.getByRole("button", { name: /2026-2027/ }));
-    await user.click(await screen.findByRole("option", { name: "2027-2028 (upcoming)" }));
-    expect(await screen.findByText("Setting up 2027-2028, the upcoming session")).toBeInTheDocument();
-    expect(calls.current.some((c) => c.path === "/fees/structure" && c.query.includes("yearId=y2"))).toBe(true);
-  });
-});
-
-describe("Fees > Fee heads", () => {
-  it("lists the school's fees with what each is about, how it is usually charged and who usually pays; only a fee not in use can be deleted", async () => {
-    open("heads");
-    const table = await screen.findByRole("table", { name: "Fees" });
-    expect(within(table).getByText("Tuition fee")).toBeInTheDocument();
-    expect(within(table).getAllByText("Optional").length).toBeGreaterThan(0);
-    expect(within(table).getAllByText("New students only").length).toBeGreaterThan(0);
-    expect(screen.queryByRole("button", { name: "Delete Tuition fee" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Delete Admission fee" })).toBeInTheDocument();
   });
 
-  it("Add a fee: needs a name and what it is about, and sends nothing until it has them", async () => {
-    const { user } = open("heads", { "POST /fees/heads": () => ({ ...UNIFORM, id: "h9" }) });
-    await screen.findByRole("table", { name: "Fees" });
-    await user.click(screen.getByRole("button", { name: "Add a fee" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add a fee" });
-    await user.click(within(dialog).getByRole("button", { name: "Add fee" }));
-    expect(await within(dialog).findByText("Enter the name of the fee")).toBeInTheDocument();
-    expect(within(dialog).getByText("Choose what the fee is about")).toBeInTheDocument();
-    expect(sent("POST", "/fees/heads")).toHaveLength(0);
-    await user.type(within(dialog).getByLabelText(/^Name of the fee/), "Lab fee");
-    await user.click(within(dialog).getByRole("button", { name: /^Choose What it is about/ }));
-    await user.click(await screen.findByRole("option", { name: "Facilities and activities" }));
-    await user.click(within(dialog).getByRole("button", { name: "Add fee" }));
-    await vi.waitFor(() => expect(sent("POST", "/fees/heads")).toHaveLength(1));
-    expect(sent("POST", "/fees/heads")[0].body).toMatchObject({ name: "Lab fee", kind: "facility", defaultFrequency: "yearly", defaultAppliesTo: "all" });
-  });
-
-  it("deletes a fee after asking", async () => {
-    const { user } = open("heads", { "DELETE /fees/heads/h2": () => null });
-    await screen.findByRole("table", { name: "Fees" });
-    await user.click(screen.getByRole("button", { name: "Delete Admission fee" }));
-    const confirm = await screen.findByRole("dialog", { name: "Delete Admission fee?" });
-    await user.click(within(confirm).getByRole("button", { name: "Delete" }));
-    await vi.waitFor(() => expect(sent("DELETE", "/fees/heads/h2")).toHaveLength(1));
-  });
-
-  it("says why a fee cannot be added twice, in the server's words", async () => {
-    const { user } = open("heads", { "POST /fees/heads": refuse(409, "Tuition fee is already in your list of fees.", [{ path: "name", message: "Another fee has this name" }]) });
-    await screen.findByRole("table", { name: "Fees" });
-    await user.click(screen.getByRole("button", { name: "Add a fee" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add a fee" });
-    await user.type(within(dialog).getByLabelText(/^Name of the fee/), "Tuition fee");
-    await user.click(within(dialog).getByRole("button", { name: /^Choose What it is about/ }));
-    await user.click(await screen.findByRole("option", { name: "Tuition" }));
-    await user.click(within(dialog).getByRole("button", { name: "Add fee" }));
-    expect(await within(dialog).findByText("Another fee has this name")).toBeInTheDocument();
-  });
-});
-
-describe("Fees > Concessions", () => {
-  const SIBLING: Concession = { id: "k1", name: "Sibling concession", basis: "sibling", mode: "percent", value: 10, appliesTo: "selected", headIds: ["h1"], headNames: ["Tuition fee"], needsApproval: false, notes: "From the second child", isActive: true };
-  const RTE: Concession = { id: "k2", name: "RTE free seat", basis: "rte", mode: "percent", value: 100, appliesTo: "all", headIds: [], headNames: [], needsApproval: true, notes: null, isActive: true };
-
-  it("lists each concession with what it takes off, why it is given and whether it needs approval", async () => {
-    open("concessions", { "GET /fees/concessions": () => ({ items: [SIBLING, RTE] }) });
-    const list = await screen.findByRole("list", { name: "Concessions" });
-    expect(within(list).getByText("10% off Tuition fee")).toBeInTheDocument();
-    expect(within(list).getByText("100% off every fee")).toBeInTheDocument();
-    expect(within(list).getByText("Brother or sister")).toBeInTheDocument();
-    expect(within(list).getByText("RTE free seat", { selector: "span" })).toBeInTheDocument();
-    expect(within(list).getByText("No approval needed")).toBeInTheDocument();
-    expect(within(list).getByText("Needs approval")).toBeInTheDocument();
-  });
-
-  it("Add a concession: says what is missing, and a percentage above 100 is refused on screen", async () => {
-    const { user } = open("concessions", { "POST /fees/concessions": () => SIBLING });
-    await screen.findByText("No concessions yet");
-    await user.click(screen.getAllByRole("button", { name: "Add a concession" })[0]);
-    const dialog = await screen.findByRole("dialog", { name: "Add a concession" });
-    await user.click(within(dialog).getByRole("button", { name: "Add concession" }));
-    expect(await within(dialog).findByText("Enter the name of the concession")).toBeInTheDocument();
-    expect(within(dialog).getByText("Choose why it is given")).toBeInTheDocument();
-    expect(within(dialog).getByText("Enter a value above 0")).toBeInTheDocument();
-    await user.type(within(dialog).getByLabelText(/^Percentage/), "150");
-    await user.click(within(dialog).getByRole("button", { name: "Add concession" }));
-    expect(await within(dialog).findByText("A percentage cannot be more than 100")).toBeInTheDocument();
-    expect(sent("POST", "/fees/concessions")).toHaveLength(0);
-  });
-
-  it("deletes a concession after asking", async () => {
-    const { user } = open("concessions", { "GET /fees/concessions": () => ({ items: [RTE] }), "DELETE /fees/concessions/k2": () => null });
-    await screen.findByRole("list", { name: "Concessions" });
-    await user.click(screen.getByRole("button", { name: "Delete RTE free seat" }));
-    await user.click(within(await screen.findByRole("dialog", { name: "Delete RTE free seat?" })).getByRole("button", { name: "Delete" }));
-    await vi.waitFor(() => expect(sent("DELETE", "/fees/concessions/k2")).toHaveLength(1));
-  });
-});
-
-describe("Fees > Fee rules", () => {
-  it("starts with the usual rules, and Save is only for a change", async () => {
-    const { user } = open("rules", { "PUT /fees/rules": (body) => ({ ...(body as object), isDefault: false }) });
-    expect(await screen.findByLabelText(/^Fees are due on day/)).toHaveValue(10);
-    expect(screen.getByRole("radio", { name: "No late fine" })).toBeChecked();
-    expect(screen.queryByLabelText(/^Fine/)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
-
-    await user.click(screen.getByRole("radio", { name: "An amount for each day late" }));
-    await user.type(screen.getByLabelText(/^Fine for each day/), "10");
-    await user.type(screen.getByLabelText(/^Most a family pays/), "500");
-    const day = screen.getByLabelText(/^Fees are due on day/);
-    await user.clear(day);
-    await user.type(day, "5");
-    await user.click(screen.getByRole("switch", { name: /Hold the report card/ }));
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    await vi.waitFor(() => expect(sent("PUT", "/fees/rules")).toHaveLength(1));
-    expect(sent("PUT", "/fees/rules")[0].body).toEqual({
-      dueDay: 5,
-      graceDays: 0,
-      lateFine: { mode: "per_day", amount: 10, maxAmount: 500 },
-      allowPartial: true,
-      holdReportCard: true,
-      holdCertificate: false,
-    });
-  });
-
-  it("a late fine with no amount, and a due day past 28, say so and send nothing", async () => {
-    const { user } = open("rules");
-    await screen.findByLabelText(/^Fees are due on day/);
-    await user.click(screen.getByRole("radio", { name: "One flat amount" }));
-    const day = screen.getByLabelText(/^Fees are due on day/);
-    await user.clear(day);
-    await user.type(day, "31");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByText("The due day is 1 to 28")).toBeInTheDocument();
-    expect(screen.getByText("Enter the fine")).toBeInTheDocument();
-    expect(sent("PUT", "/fees/rules")).toHaveLength(0);
-  });
-
-  it("a person who may only look cannot change the rules", async () => {
-    open("rules", {}, { role: "accountant", permissions: ["fees.view"] });
-    expect(await screen.findByLabelText(/^Fees are due on day/)).toBeDisabled();
-    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
-  });
-});
-
-describe("Fees: the main button of a page is orange (2026-11-22, the reference pictures)", () => {
-  it("Add fee, Add a fee and Add a concession are the orange buttons; the others stay plain", async () => {
-    open("structure");
-    // The one in the page's header (each class's own list has a small one too).
-    const [addFee] = await screen.findAllByRole("button", { name: "Add fee" });
-    expect(addFee.className).toContain("bg-orange");
-    expect(screen.getByRole("button", { name: "Copy fees" }).className).not.toContain("bg-orange");
-    cleanup();
-    open("heads");
-    expect((await screen.findByRole("button", { name: "Add a fee" })).className).toContain("bg-orange");
-    expect(screen.getByRole("button", { name: "Add the usual fees" }).className).not.toContain("bg-orange");
-    cleanup();
-    open("concessions");
-    expect((await screen.findByRole("button", { name: "Add a concession" })).className).toContain("bg-orange");
+  it("Edit sections: an empty or repeated name is said and nothing is sent; the server's refusal is shown", async () => {
+    const { user } = open("/fees/structure?class=c5", { "PUT /fees/sections": refuse(409, "Remove the fees in Yearly fee first (Class 5).", [{ path: "sections", message: "Remove the fees in Yearly fee first (Class 5)." }]) });
+    await summary();
+    await user.click(screen.getByRole("button", { name: "Edit sections" }));
+    const dialog = await dialogNamed("Edit sections");
+    await user.clear(dialog.getByLabelText("Name of section 2"));
+    await user.type(dialog.getByLabelText("Name of section 2"), "yearly FEE");
+    await user.clear(dialog.getByLabelText("Name of section 3"));
+    await user.click(dialog.getByRole("button", { name: "Save sections" }));
+    expect(await dialog.findByText("Two sections have this name")).toBeInTheDocument();
+    expect(dialog.getByText("Enter the name of the section")).toBeInTheDocument();
+    expect(changes()).toHaveLength(0);
+    await user.clear(dialog.getByLabelText("Name of section 2"));
+    await user.type(dialog.getByLabelText("Name of section 2"), "Instalments");
+    await user.type(dialog.getByLabelText("Name of section 3"), "Exams");
+    await user.click(dialog.getByRole("button", { name: "Remove Yearly fee" }));
+    await user.click(dialog.getByRole("button", { name: "Save sections" }));
+    expect(await dialog.findByText("Remove the fees in Yearly fee first (Class 5).")).toBeInTheDocument();
   });
 });

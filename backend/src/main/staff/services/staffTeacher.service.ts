@@ -20,9 +20,9 @@ function explain(err: unknown): unknown {
 
 /**
  * A staff member who also teaches (a vice principal who takes Maths): the Teacher record that goes with their staff record, made with
- * their login (or when the school switches it on for someone who has one). `userId` is the login when it is a teacher's (the staff
- * role has no pages of its own); it is null for a Principal or an Accountant, who keep their own login and are a teacher of the school
- * (classes, periods) without a teacher login. The staff record is the one the school changes: a change there reaches the Teacher record.
+ * their login (or when the school switches it on for someone who has one). `userId` is the login when it is a teacher's (every role but
+ * the Principal); it is null for a Principal, who keeps their own login and is a teacher of the school (classes, periods) without a
+ * teacher login. The staff record is the one the school changes: a change there reaches the Teacher record.
  */
 export class StaffTeacher {
   /** Everything that could refuse them as a teacher, checked before anything is made or changed: room, subjects, mobile, code. */

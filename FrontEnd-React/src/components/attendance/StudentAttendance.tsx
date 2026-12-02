@@ -1,9 +1,8 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { Backpack, CalendarCheck2, CalendarX2, Percent } from "lucide-react";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
 import { useGetStudentsAttendanceQuery, useGetStudentsTodayQuery } from "../../redux/api/attendanceApi";
-import { useGetRegisterQuery, useMarkStudentDayMutation } from "../../redux/api/classroomApi";
 import { getApiError } from "../../utils/apiErrors";
 import { attendanceUnits, cameToSchool, dayCount, isLowPercent, pickedUnit, isWeekRange, percentText, showsEveryDay, studentStartRange, weekColumns, weekdayLetter } from "../../utils/attendance";
 import { useYearView } from "../../hooks/useYearView";
@@ -18,9 +17,7 @@ import { StudentPager } from "../students/StudentPager";
 import { Card } from "../ui/Card";
 import { DateRangeControl } from "../ui/DateRangeControl";
 import { Skeleton } from "../ui/Skeleton";
-import { useToast } from "../ui/toast-context";
 import { DaySplitDialog } from "./DaySplitDialog";
-import { MarkMenu, type Answer } from "./MarkMenu";
 import { NotTakenStrip } from "./NotTakenStrip";
 import { StudentDaysDialog } from "./StudentDaysDialog";
 
@@ -74,12 +71,6 @@ function FilterRow({ label, tall = false, children }: { label: string; tall?: bo
   );
 }
 
-/** One class, or one section of it: what a class teacher's register is about (their class page). */
-export interface RegisterUnit {
-  classId: string;
-  sectionId: string | null;
-}
-
 /**
  * Student attendance for the school (Attendance > Student, 2026-11-06): ONE row of classes (2026-11-17): a class with one section (or none) is
  * "Class 1"; a class with two or more is one chip a section, "Class 5A", "Class 5B". No Section row, no "All sections". The children of what is picked come with their marks for the days asked (this week, Monday to Saturday, to start
@@ -88,44 +79,34 @@ export interface RegisterUnit {
  * A day's heading opens that day in two sides, Present and Absent. A child's name opens their days with the reason of each absence.
  * What is picked is kept in the address.
  *
- * Since 2026-11-17 the school ONLY LOOKS: nothing in this register can be clicked to mark. The class teacher has it in their class page
- * (`unit`: the one class, so no class or section to pick and no list of classes), with `canMark`: a cell with no mark says "Not taken" and a
- * click on it (or on a P / A) opens Present / Absent for that child and day. Only the class teacher of the class marks (the server checks).
+ * The school ONLY LOOKS (2026-11-17): nothing here marks; a cell with no mark says "Not taken". The class teacher takes the day on the sheet
+ * of their class page (AttendancePanel).
  */
-export function StudentAttendance({ unit, canMark = false }: { unit?: RegisterUnit; canMark?: boolean } = {}) {
+export function StudentAttendance() {
   const [params, setParams] = useSearchParams();
-  const structure = useGetStructureQuery(undefined, { skip: !!unit });
+  const structure = useGetStructureQuery();
   const classes = structure.data?.data.classes ?? [];
   const today = todayInIndia();
   const { viewing } = useYearView();
-  // Only the class teacher marks (a cell of their own class's register); nobody marks in a year that is over.
-  const canTake = canMark && !viewing;
   const start = studentStartRange(today, viewing);
 
   // The chips: a class with one section (or none) is one, a class with more is one chip a section (Class 5A, Class 5B).
-  const units = unit ? [] : attendanceUnits(classes);
-  const picked = unit ? undefined : pickedUnit(units, params.get("class"), params.get("section"));
+  const units = attendanceUnits(classes);
+  const picked = pickedUnit(units, params.get("class"), params.get("section"));
   const range = { from: params.get("from") ?? start.from, to: params.get("to") ?? start.to };
 
-  const schoolRes = useGetStudentsAttendanceQuery({ classId: picked?.classId ?? "", sectionId: picked?.sectionId ?? "all", ...range }, { skip: !picked || !!unit });
-  const classRes = useGetRegisterQuery({ classId: unit?.classId ?? "", sectionId: unit?.sectionId ?? null, ...range }, { skip: !unit });
-  const res = unit ? classRes : schoolRes;
+  const res = useGetStudentsAttendanceQuery({ classId: picked?.classId ?? "", sectionId: picked?.sectionId ?? "all", ...range }, { skip: !picked });
   const data = res.data?.data;
   const [open, setOpen] = useState<StudentRangeRow | null>(null);
   // The day whose Present / Absent sides are open.
   const [splitDay, setSplitDay] = useState<StudentRangeDay | null>(null);
-  // The cell whose Present / Absent menu is open (2026-11-17): the child, the day and what the cell says now.
-  const [menu, setMenu] = useState<{ student: StudentRangeRow; day: RegisterDay; current: Answer | null } | null>(null);
-  const anchor = useRef<HTMLElement | null>(null);
-  const [markDay] = useMarkStudentDayMutation();
-  const { push } = useToast();
   // The register is cut into pages here (the sheet is read once for the whole class, so a page asks the server nothing).
   const [pageNo, setPageNo] = useState(1);
   const limit = STUDENT_PAGE_SIZES[0];
   // The classes that have not taken today's attendance (a warning above the list; a failed read leaves it out). Not asked while a year
   // that is over is open: today is not in it.
   const looking = useAppSelector((state) => state.yearView.yearId !== null);
-  const pending = useGetStudentsTodayQuery(undefined, { skip: looking || !!unit }).data?.data.pending ?? [];
+  const pending = useGetStudentsTodayQuery(undefined, { skip: looking }).data?.data.pending ?? [];
 
   function change(patch: Record<string, string>) {
     // Another class, section or range is another list: start on its first page.
@@ -143,25 +124,8 @@ export function StudentAttendance({ unit, canMark = false }: { unit?: RegisterUn
     );
   }
 
-  // A click on a cell opens the two answers for that child and day.
-  function openMenu(cell: HTMLElement, student: StudentRangeRow, day: RegisterDay, current: Answer | null) {
-    anchor.current = cell;
-    setMenu({ student, day, current });
-  }
-  async function pick(answer: Answer) {
-    const chosen = menu;
-    setMenu(null);
-    // Already that answer (a late child is there): nothing to save.
-    if (!chosen || chosen.current === answer) return;
-    try {
-      await markDay({ studentId: chosen.student.id, date: chosen.day.date, status: answer }).unwrap();
-    } catch (err) {
-      push("error", getApiError(err)?.message ?? "Could not save the attendance");
-    }
-  }
-
   if (structure.isLoading) return <Skeleton className="h-64 rounded-2xl" />;
-  if (!unit && !picked) return <Card className="px-5 py-10 text-center text-sm text-foreground-muted">No class yet</Card>;
+  if (!picked) return <Card className="px-5 py-10 text-center text-sm text-foreground-muted">No class yet</Card>;
 
   const days = data ? dayCount(data.from, data.to) : 0;
   const grid = showsEveryDay(days);
@@ -181,24 +145,22 @@ export function StudentAttendance({ unit, canMark = false }: { unit?: RegisterUn
 
   return (
     <div className="space-y-5">
-      {!unit && pending.length > 0 && <NotTakenStrip pending={pending} onPick={(p) => change({ class: p.classId, section: p.sectionId ?? "", from: today, to: today })} />}
+      {pending.length > 0 && <NotTakenStrip pending={pending} onPick={(p) => change({ class: p.classId, section: p.sectionId ?? "", from: today, to: today })} />}
       {/* The class, the section and the days: one card, with the way to take attendance at the end of the last row. */}
       <section aria-label="Filters" className="space-y-3 rounded-[var(--radius-card)] border border-border bg-surface px-4 py-3.5 shadow-card">
         <h2 className="text-[15px] font-bold text-foreground">Filters</h2>
         {/* ONE row of choices: a class with one section is "Class 1"; a class with two or more is "Class 5A", "Class 5B". No Section row. */}
-        {picked && (
-          <FilterRow label="Class">
-            <Chips
-              label="Class"
-              value={picked.key}
-              options={units.map((u) => ({ value: u.key, label: u.label }))}
-              onChange={(key) => {
-                const chosen = units.find((u) => u.key === key);
-                if (chosen) change({ class: chosen.classId, section: chosen.sectionId ?? "" });
-              }}
-            />
-          </FilterRow>
-        )}
+        <FilterRow label="Class">
+          <Chips
+            label="Class"
+            value={picked.key}
+            options={units.map((u) => ({ value: u.key, label: u.label }))}
+            onChange={(key) => {
+              const chosen = units.find((u) => u.key === key);
+              if (chosen) change({ class: chosen.classId, section: chosen.sectionId ?? "" });
+            }}
+          />
+        </FilterRow>
         {/* The days: one box with arrows and the window "Select date range" (the whole app's date filter), not two date boxes and a row of buttons. */}
         <FilterRow label="Date Range" tall>
           <DateRangeControl range={range} noFuture onChange={(r) => change({ from: r.from, to: r.to })} />
@@ -318,26 +280,13 @@ export function StudentAttendance({ unit, canMark = false }: { unit?: RegisterUn
                               const r = byDay.get(d.date);
                               const line = cn(rule, at > 0 && "border-l border-l-surface-muted!");
                               const todayTint = d.date === today && cn("border-x-2 border-x-primary/60! bg-primary-soft/40", last && "rounded-b-xl border-b-2 border-b-primary/60!");
-                              // A day this child can be marked on: in a week's register, up to today, not a holiday, not a Sunday.
-                              const markable = register && !d.coming && d.date <= today && !d.holiday && d.weekday !== 7;
+                              // A school day that has come, in a week's register (not a holiday, not a Sunday): one with no mark says so.
+                              const schoolDay = register && !d.coming && d.date <= today && !d.holiday && d.weekday !== 7;
                               if (!r) {
-                                if (!markable) return <td key={d.date} className={cn("px-1 py-1.5 text-center text-foreground-muted/40", line, todayTint, d.holiday && "bg-info-soft/40")} />;
-                                // Nobody has said yet: it says so, and (for the people who may mark) a click says Present or Absent.
+                                if (!schoolDay) return <td key={d.date} className={cn("px-1 py-1.5 text-center text-foreground-muted/40", line, todayTint, d.holiday && "bg-info-soft/40")} />;
                                 return (
                                   <td key={d.date} className={cn("px-1 py-1.5 text-center", line, todayTint)}>
-                                    {canTake ? (
-                                      <button
-                                        type="button"
-                                        aria-label={`${s.name}, ${shortDay(d.date)}: not taken`}
-                                        title="Mark present or absent"
-                                        onClick={(e) => openMenu(e.currentTarget, s, d, null)}
-                                        className="cursor-pointer whitespace-nowrap rounded-md px-1.5 py-1 text-[11px] font-medium text-foreground-muted transition-colors hover:bg-primary-soft hover:text-primary-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
-                                      >
-                                        Not taken
-                                      </button>
-                                    ) : (
-                                      <span className="whitespace-nowrap text-[11px] font-medium text-foreground-muted">Not taken</span>
-                                    )}
+                                    <span className="whitespace-nowrap text-[11px] font-medium text-foreground-muted">Not taken</span>
                                   </td>
                                 );
                               }
@@ -347,26 +296,13 @@ export function StudentAttendance({ unit, canMark = false }: { unit?: RegisterUn
                               const shownMark = cameToSchool(r.status) ? MARK.present : MARK.absent;
                               return (
                                 <td key={d.date} className={cn("px-1 py-1.5 text-center", line, todayTint)}>
-                                  {canTake && markable ? (
-                                    // The mark can be changed: a click opens Present and Absent.
-                                    <button
-                                      type="button"
-                                      aria-label={said}
-                                      title={said}
-                                      onClick={(e) => openMenu(e.currentTarget, s, d, cameToSchool(r.status) ? "present" : "absent")}
-                                      className={cn("inline-flex size-7 cursor-pointer items-center justify-center rounded-full text-xs font-semibold transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30", shownMark.strong)}
-                                    >
-                                      {shownMark.letter}
-                                    </button>
-                                  ) : (
-                                    <span
-                                      aria-label={said}
-                                      title={said}
-                                      className={cn("inline-flex items-center justify-center font-semibold", register ? "size-7 rounded-full text-xs" : "h-6 min-w-6 rounded-md px-0.5 text-[11px]", register ? shownMark.strong : shownMark.tone)}
-                                    >
-                                      {shownMark.letter}
-                                    </span>
-                                  )}
+                                  <span
+                                    aria-label={said}
+                                    title={said}
+                                    className={cn("inline-flex items-center justify-center font-semibold", register ? "size-7 rounded-full text-xs" : "h-6 min-w-6 rounded-md px-0.5 text-[11px]", register ? shownMark.strong : shownMark.tone)}
+                                  >
+                                    {shownMark.letter}
+                                  </span>
                                 </td>
                               );
                             })}
@@ -402,7 +338,6 @@ export function StudentAttendance({ unit, canMark = false }: { unit?: RegisterUn
         </>
       )}
       {open && data && <StudentDaysDialog student={open} range={{ from: data.from, to: data.to }} onClose={() => setOpen(null)} />}
-      {menu && <MarkMenu anchor={anchor} title={`${menu.student.name}, ${WEEKDAY_NAME[menu.day.weekday]} ${shortDay(menu.day.date)}`} current={menu.current} onPick={pick} onClose={() => setMenu(null)} />}
       {splitDay && data && <DaySplitDialog date={splitDay.date} weekday={splitDay.weekday} label={data.label} students={data.students} onClose={() => setSplitDay(null)} />}
     </div>
   );

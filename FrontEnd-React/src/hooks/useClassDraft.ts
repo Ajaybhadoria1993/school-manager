@@ -189,11 +189,13 @@ export function useClassDraft(classItem: ClassItem | undefined, requireDetails: 
       }
       held += seats !== null && Number.isInteger(seats) && seats > 0 ? seats : 0;
     }
-    // The sections split the class's seats, so they cannot hold more than the class will have once everything is saved.
-    const seatsAfter = classSeatsDirty ? Number(classSeats.trim()) : (classItem.capacity ?? null);
-    const touchesSeats = classSeatsDirty || sections.some((s) => changedFields(s).includes("seats"));
-    if (touchesSeats && !wrong[CLASS_SEATS] && !Object.keys(wrong).some((key) => key.endsWith(":seats")) && sectionsOverClass(seatsAfter, held)) {
-      wrong[CLASS_SEATS] = `The sections would hold ${held} seats, more than the class's ${seatsAfter}. Raise the class's seats or lower the sections'.`;
+    // The class's seats cannot be typed below what the sections will hold. (Seats typed into a section only make the class grow: the
+    // server does that, so nothing is said about it.)
+    if (classSeatsDirty && !wrong[CLASS_SEATS] && !Object.keys(wrong).some((key) => key.endsWith(":seats")) && sectionsOverClass(Number(classSeats.trim()), held)) {
+      wrong[CLASS_SEATS] =
+        sections.length === 1
+          ? `Change the seats below too: they are ${held}, more than ${classSeats.trim()}.`
+          : `The sections hold ${held} seats, so the class needs at least ${held}.`;
     }
     if (Object.keys(wrong).length > 0) {
       setProblems(wrong);

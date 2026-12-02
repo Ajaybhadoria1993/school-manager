@@ -123,15 +123,13 @@ describe("what a class studies, once its timetable is made", () => {
 });
 
 describe("teachers named on lessons", () => {
-  it("cannot be made inactive while a lesson names them", async () => {
+  it("can be made inactive while a lesson names them: the lesson goes back to the usual teacher (staff/teacherLeaving.test.ts)", async () => {
     const r = await ready();
     const anil = await addTeacher(r.token, "Anil Rao");
     await put(r.token, r.a, [cell(1, 1, lesson(r.maths, { teacherId: anil }))]);
     const res = await request(app).patch(`/api/v1/staff/teachers/${anil}`).set(auth(r.token)).send({ isActive: false });
-    expect(res.status).toBe(409);
-    expect(res.body.code).toBe("TEACHER_HAS_LESSONS");
-    await put(r.token, r.a, []);
-    expect((await request(app).patch(`/api/v1/staff/teachers/${anil}`).set(auth(r.token)).send({ isActive: false })).status).toBe(200);
+    expect(res.status).toBe(200);
+    expect((await Timetable.findOne({ tenantId: r.tenantId }).lean())!.cells[0].lessons[0].teacherId).toBeNull();
   });
 });
 

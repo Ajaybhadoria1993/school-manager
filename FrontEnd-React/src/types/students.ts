@@ -1,5 +1,7 @@
 /** The Students module (backend/src/main/students): shapes as the API sends them. Days are calendar days, "2026-04-01". */
 
+import type { StudentType } from "./fees";
+
 export type Gender = "Male" | "Female" | "Other";
 export type Relation = "Father" | "Mother" | "Guardian" | "Other";
 
@@ -72,24 +74,11 @@ export interface StudentGuardian {
   relation: Relation;
   isPrimary: boolean;
   mobile: string | null;
-  /** Proved by an OTP (the parent login, not built yet). */
+  /** Proved by an OTP (the parent app's sign-in, not built yet). */
   mobileVerified: boolean;
   alternateMobile: string | null;
   email: string | null;
   occupation: string | null;
-  /** The parent's login (its username; the password is never sent), or null: one login for all their children. */
-  login?: ParentLogin | null;
-}
-
-export interface ParentLogin {
-  username: string;
-  isActive: boolean;
-}
-
-/** The answer to making, renaming or giving a new password to a parent's login. */
-export interface GuardianLoginAnswer {
-  guardianId: string;
-  login: ParentLogin;
 }
 
 /** Another child of one of the student's guardians. */
@@ -142,8 +131,6 @@ export interface GuardianMatch {
   alternateMobile: string | null;
   email: string | null;
   occupation: string | null;
-  /** The parent's login: a brother's or sister's admission joins it by itself. */
-  login?: ParentLogin | null;
   children: (Sibling & { relation: Relation })[];
 }
 
@@ -237,6 +224,8 @@ export interface AdmitStudentInput extends RecordsInput {
   classId: string;
   sectionId: string | null;
   rollNumber?: number | null;
+  /** A new student, or one who was already in the school (their fees differ). */
+  studentType?: StudentType;
   guardians: GuardianInput[];
   /** The school's own fields that are answered. */
   custom?: CustomAnswers;
@@ -317,6 +306,8 @@ export interface ImportSheet {
   headerRow: number;
   headers: string[];
   rows: { row: number; cells: string[] }[];
+  /** Sheets of the workbook that hold a table but were not read. */
+  skippedSheets?: string[];
 }
 
 /**
@@ -375,6 +366,31 @@ export interface ImportResult {
 export type ImportMatchKind = "same" | "maybe" | "number" | "aadhaar";
 
 /** One row of a file asked about before anything is uploaded: only what tells one child from another. */
+/** What the school's admission needs of a bulk upload row: its settings of Manage fields. */
+export interface ImportNeeds {
+  rules: import("../constants/studentFields").FieldRules;
+  custom: import("../constants/studentFields").CustomFieldDef[];
+}
+
+/** A stream of Class 11 or 12 the school does not have yet, to be added. */
+export interface StreamAsk {
+  key: string;
+  number: 11 | 12;
+  /** As a file writes it; "" when it is not named yet (Add student). */
+  asked: string;
+  /** How many students of the file are waiting for it. */
+  students?: number;
+}
+
+/** What was done about a stream asked for: the class its students go to. */
+export interface StreamAnswer {
+  key: string;
+  number: 11 | 12;
+  asked: string;
+  className: string;
+  classId: string;
+}
+
 export interface ImportMatchRow {
   row: number;
   firstName: string;
@@ -469,6 +485,8 @@ export interface InactiveStudent {
   parentMobile: string | null;
   reason: string | null;
   transfer: TransferSchool | null;
+  /** What they owed when the school admin let them leave with fees due, and why. */
+  dues?: { amount: number; reason: string } | null;
   inactiveAt: string;
   inactiveBy: { name: string; role: string };
 }
@@ -602,4 +620,29 @@ export interface ClassOverviewQuery {
   classId?: string;
   /** Part of a class name. */
   q?: string;
+}
+
+/** One kind of admission document of the school's list. */
+export interface DocumentKind {
+  key: string;
+  label: string;
+  /** The school asks for it. */
+  on: boolean;
+  /** The school's own: it can be taken off the list. */
+  custom: boolean;
+  applies: "all" | "classOne" | "reserved";
+}
+
+export interface StudentFileInfo {
+  name: string;
+  size: number;
+  contentType: string;
+  uploadedAt: string;
+}
+
+/** How complete a student's record is: the documents asked of them and the details of their record. */
+export interface StudentProfile {
+  photo: boolean;
+  documents: { key: string; label: string; file: StudentFileInfo | null }[];
+  details: { key: string; label: string; done: boolean }[];
 }

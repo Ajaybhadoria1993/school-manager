@@ -3,6 +3,8 @@ import type { TeacherMedium,
   ApiResponse,
   ArrangementDay,
   ArrangementInput,
+  AttendanceCoverInput,
+  HandBackInput,
   AllotmentView,
   AssignTeacherInput,
   AutofillAnswer,
@@ -15,7 +17,6 @@ import type { TeacherMedium,
   GridCell,
   GridView,
   ImportSheet,
-  LoginAccount,
   OverviewQuery,
   PublishedUnits,
   QuickAddSubjectsResult,
@@ -42,7 +43,6 @@ import type { TeacherMedium,
   TimetableOverview,
   UnitRef,
   UpdateTeacherSettingsInput,
-  UsernameCheck,
 } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 import { studentsApi } from "./studentsApi";
@@ -112,22 +112,22 @@ export const timetableApi = createApi({
       query: (body) => ({ url: "/staff/teachers", method: "POST", body }),
       invalidatesTags: ["Teacher", "Overview"],
     }),
-    updateTeacher: build.mutation<ApiResponse<Teacher>, { id: string } & TeacherInput>({
+    // `emptiedPeriods`: set when a teacher who left had stood in at periods nobody else could take.
+    updateTeacher: build.mutation<ApiResponse<Teacher & { emptiedPeriods?: number }>, { id: string } & TeacherInput>({
       query: ({ id, ...body }) => ({ url: `/staff/teachers/${id}`, method: "PATCH", body }),
-      invalidatesTags: ["Teacher", "Overview", "Allotment", "TeacherWeek"],
+      // The timetables too: a teacher who leaves is taken off them.
+      invalidatesTags: ["Teacher", "Overview", "Allotment", "TeacherWeek", "Grid"],
     }),
 
-    // A login for a teacher who has none, and a new password for one who has (the school hands it over; nothing on a screen changes).
-    createTeacherLogin: build.mutation<ApiResponse<Teacher>, { id: string } & LoginAccount>({
+    // Give login access (2026-11-26): a login (the teacher's email, or `email` typed now) with an emailed invitation; for a Pending login the
+    // invitation again; for a login that works a link to choose a new password.
+    giveTeacherLogin: build.mutation<ApiResponse<Teacher>, { id: string; email?: string }>({
       query: ({ id, ...body }) => ({ url: `/staff/teachers/${id}/login`, method: "POST", body }),
       invalidatesTags: ["Teacher"],
     }),
-    resetTeacherPassword: build.mutation<ApiResponse<Record<string, never>>, { id: string; password: string }>({
-      query: ({ id, ...body }) => ({ url: `/staff/teachers/${id}/reset-password`, method: "POST", body }),
-    }),
-    // Another username for a teacher's login (the password stays).
-    changeTeacherUsername: build.mutation<ApiResponse<Teacher>, { id: string; username: string }>({
-      query: ({ id, ...body }) => ({ url: `/staff/teachers/${id}/login`, method: "PATCH", body }),
+    /** Reset login (the school admin): the password is taken back and the login starts again on this email. */
+    resetTeacherLogin: build.mutation<ApiResponse<Teacher>, { id: string; email: string }>({
+      query: ({ id, ...body }) => ({ url: `/staff/teachers/${id}/login/reset`, method: "POST", body }),
       invalidatesTags: ["Teacher"],
     }),
     // Where a teacher teaches, in a school with more than one medium, and adding them to another with the login they have.
@@ -212,12 +212,6 @@ export const timetableApi = createApi({
         }
       },
     }),
-    // Is this username free on the whole platform (Add teacher, while it is typed)? Never kept: someone may take it any moment.
-    checkUsername: build.query<ApiResponse<UsernameCheck>, string>({
-      query: (username) => ({ url: "/staff/usernames/check", params: { username } }),
-      keepUnusedDataFor: 0,
-    }),
-
     // ---- The school's timings -------------------------------------------------------------------------------------------------------
     getSchedules: build.query<ApiResponse<{ items: Schedule[] }>, void>({
       query: () => "/timetable/schedules",
@@ -388,6 +382,30 @@ export const timetableApi = createApi({
         }
       },
     }),
+    /** The teacher who was away has come and takes the rest of a period the substitute is taking; the answer is the day as it is now. */
+    handBackPeriod: build.mutation<ApiResponse<ArrangementDay>, HandBackInput>({
+      query: (body) => ({ url: "/timetable/arrangements/hand-back", method: "POST", body }),
+      async onQueryStarted(input, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(timetableApi.util.updateQueryData("getArrangement", input.date, () => data));
+        } catch {
+          // The page shows the reason.
+        }
+      },
+    }),
+    /** The teacher who takes a class's student attendance on a day its class teacher is away (or none); the answer is the day as it is now. */
+    saveAttendanceCover: build.mutation<ApiResponse<ArrangementDay>, AttendanceCoverInput>({
+      query: (body) => ({ url: "/timetable/arrangements/attendance", method: "PUT", body }),
+      async onQueryStarted(input, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(timetableApi.util.updateQueryData("getArrangement", input.date, () => data));
+        } catch {
+          // The page shows the reason.
+        }
+      },
+    }),
     /** The set-up at a glance; the class list is filtered by the server (by name, by where the timetable stands). */
     getOverview: build.query<ApiResponse<TimetableOverview>, OverviewQuery>({
       query: (params) => ({ url: "/timetable/overview", params }),
@@ -409,12 +427,10 @@ export const {
   useGetTeacherSummaryQuery,
   useGetTeacherQuery,
   useGetMyTeacherQuery,
-  useCreateTeacherLoginMutation,
+  useGiveTeacherLoginMutation,
+  useResetTeacherLoginMutation,
   useGetTeacherMediumsQuery,
   useAddTeacherToMediumMutation,
-  useResetTeacherPasswordMutation,
-  useCheckUsernameQuery,
-  useChangeTeacherUsernameMutation,
   useGetTeacherClassesQuery,
   useSetClassTeacherMutation,
   useAssignTeacherMutation,
@@ -451,6 +467,8 @@ export const {
   useRemoveSpecialDayMutation,
   useGetArrangementQuery,
   useSaveArrangementMutation,
+  useSaveAttendanceCoverMutation,
+  useHandBackPeriodMutation,
 } = timetableApi;
 
 /** After a bulk upload of teachers: the teacher lists and numbers, and the subjects a file may have added, are read again (the ones on screen only). */

@@ -6,6 +6,68 @@ Built 2026-11-03. Backend: `backend/src/main/staff` (the Teacher record and its 
 `components/teachers/`; it was called *Teachers* until the evening of 2026-11-03). Before this the teacher was only a name for the timetable and there was no
 screen to add one (the handoff of the same day, open point 1).
 
+## Logins since 2026-11-26: the teacher's email and an invitation (replaces the username and password below)
+
+The user (Hinglish, 2026-11-26): *"teacher aur staff ko static username aur password nahi dena; add ho to uska email mange, invitation link uske
+mail par jaye, jab tak pending status rahe; teacher link click karke password set karega, phir pending se complete; mail aur password se login, forget
+bhi kar sake jaisa admin mein hota hai; add karte waqt ek checkbox ho ki login ki permission deni hai, tick ho to mail mange; bulk upload waale
+teachers ko baad mein login ki permission de saken"*. The same holds for **Staff** (`docs/staff.md`). Parents have no website login since 2026-12-01 (`docs/students.md` > Guardians).
+
+* **Add teacher** has three steps (Personal info, Job details, Teaching; the Login step is gone). Personal info has a **Give login access** box
+  (**ticked to start with** since 2026-11-29). Ticked, the **email is needed** (shown even when the school does not ask the email) and is sent with `giveLogin: true`.
+  The server makes the teacher and a login that is **their email** (`User.invitePending: true`, a random password nobody knows) and emails an
+  **invitation** (`templates/loginInvite.ts`, a one-time link `/set-password?token=`, valid `INVITE_TOKEN_TTL_HOURS`, 72 by default). The page then
+  shows *Invitation sent to …* and *Login is Pending until they open the link and set their password* (or that the email could not be sent;
+  on a development server with no email service, the link itself with **Copy link**). Unticked: no login, nothing emailed.
+* **The teacher opens the link** (`pages/auth/SetPassword.tsx`): the school and their email are shown, they choose a password (the platform's rule),
+  and are signed in. The login is then **Active**; they sign in with **the email and that password**, and **Forgot password** works for them like
+  for the school admin (a reset link to the email; a teacher who lost the invitation can use it too: the reset is their first password).
+  The link works once; an expired / used / replaced link says so (`INVITE_EXPIRED`, `ALREADY_REGISTERED`, `INVITE_INVALID`). A Pending login cannot
+  sign in at all.
+* **Give login access later** (a teacher from a **bulk upload**, which makes no login): the teacher's page, Login card, **Give login access** opens a
+  window with the email (theirs, or empty to type one: it becomes their email too) and **Send invitation**. The same button is **Resend invitation** for
+  a Pending login (a fresh link; the old one stops working) and **Send password link** for a login that works (an older login with only a username
+  gets an email this way). A teacher who has left gets nothing (brought back first); a staff member's teacher record gets its login from Staff.
+* **Status** of a login, everywhere the same words: **No login**, **Pending**, **Active**, **Closed** (left). Manage Teacher's Login column shows it with the
+  email; the Teacher list shows *Login pending* under the name; the teacher's page shows it in the Login card; the Excel export's **Login** column has
+  the email (and "(invitation pending)").
+* **The email changes only until the password is set** (the owner's rule, 2026-11-30). While **Pending**, a wrong address is corrected on Change teacher
+  or in the Resend invitation window: the same login moves to it, the invitation goes to the new email and the old link stops. Once a password is set
+  (**Active**, or Closed after that) the email **cannot be changed**, by either way: 409 `LOGIN_EMAIL_LOCKED` under `email`, nothing of that request
+  is kept; the box is off on Change teacher / Change staff and in the Send password link window, with "Their password is set: the login email cannot be
+  changed". An older login with only a username may still be given its first email, which then stays. A login that is its email cannot be emptied
+  (400 `email`). Checked in `TeacherLogin.assertEmailCanChange` (teacher and staff, change and Give login access). Two teachers of a school cannot
+  have the same email (409 `TEACHER_EMAIL_EXISTS`), with or without a login.
+* **Reset login** (2026-12-01): the way out when the password is set and the email is wrong (somebody else opened the invitation) or can no longer be
+  opened. **School admin only** (not the principal, not anyone allowed by Permissions: it moves a working login to another address). On the teacher's
+  Login card and the Staff list, for an open login whose password is set. The window says what happens and asks the **new email** (the box starts
+  empty; the same email is allowed, to force a new password). Then, on the **same login account**: the old password stops working, every session
+  ends at once (access tokens too: a Pending login's token is refused), links sent before stop working, an older username is removed, the email
+  moves on the teacher record (every medium) and the staff record, and an invitation goes to it; the login is **Pending** (its email can be
+  corrected again) until the password is chosen. Because the account and the records are the same ones, classes, timetable, attendance, leave,
+  diary, marks, photo and notifications stay; whatever a wrong person did meanwhile also stays, under the teacher's name. A teacher who has left is
+  brought back first. An open tab of theirs goes to the sign-in page, which says *Your school reset this login. Set a new password from the
+  invitation email.* (`session:ended` with `reason: "reset"`). `LoginResetService` + `TeacherLogin.reset`; `POST /staff/teachers/:id/login/reset` `{ email }` and
+  `POST /staff/members/:id/login/reset` (400 `email`; 409 `LOGIN_EMAIL_TAKEN`, `TEACHER_EMAIL_EXISTS`, `EMAIL_IN_USE`, `TEACHER_HAS_LEFT`,
+  `TEACHER_HAS_NO_LOGIN`, `INVALID_STATE` for staff; 403 for anyone but the school admin).
+* **Gone:** the school's username and password for a teacher (Login step, Make a login, New password, Change username, the bulk upload's Username and
+  Password columns and its logins file). `POST /staff/teachers/:id/reset-password` and `PATCH /staff/teachers/:id/login` no longer exist (404).
+  **Older logins keep working** (username and password as before); Send password link gives them an email and a password of their own.
+* **API:** `POST /staff/teachers` `{ …, giveLogin?: true }` (then `email` needed) answers the teacher with `invite: { email, inviteExpiresAt, emailSent,
+  devInviteLink? }`; `POST /staff/teachers/:id/login` `{ email? }` = Give login access / Resend / password link (answer: the teacher + `invite`;
+  409 `TEACHER_HAS_LEFT`, `LOGIN_FROM_STAFF`, `LOGIN_EMAIL_TAKEN`, `LOGIN_EMAIL_LOCKED`, `TEACHER_EMAIL_EXISTS`; 400 `email` when there is none); `login` in a teacher is
+  `{ username: string | null, email: string | null, isActive, pending }`; the list's `login` filter takes `pending` too. Public:
+  `POST /auth/login-invite/check { token }` → `{ name, email, schoolName, expiresAt }`, `POST /auth/login-invite/accept { token, password }` → a session.
+  Code: `auth/services/loginInvite.service.ts`, `TeacherLogin.createInvited` / `sync` (staff/services/teacherLogin.service.ts),
+  `TeacherService.giveLogin`, `StaffMemberService.giveLogin`; FE `components/logins/{LoginAccessBox,GiveLoginDialog,InviteSentCard,LoginStatusBadge}.tsx`,
+  `utils/loginAccess.ts`.
+* **Tests:** backend `staff/__tests__/teacherLogin.test.ts` (the whole flow), `staffMembers.test.ts`; `src/test/logins.ts` turns the old test
+  shorthand `login: { username, password }` into the invitation, accepted (email `<username>@mail.test`). FE `SetPassword.test.tsx`, TeacherAdd,
+  TeacherDetail, StaffAdd, StaffDirectory, TeacherImport, `loginAccess.test.ts`.
+
+The sections below describe the first version (2026-11-03 to 2026-11-25); where they speak of a username and password the school makes for a
+teacher, the section above is what holds now.
+
 ## What the school does
 
 0. **Teacher** (the menu's Overview group, under Classes and Students; `/teachers`, title *All Teachers*) is for finding and opening teachers, laid
@@ -67,6 +129,12 @@ screen to add one (the handoff of the same day, open point 1).
    their username), from `GET /staff/teachers/me` and the subject names; none of the school's setup, numbers or shortcuts (before this, a teacher saw the school
    admin's dashboard, with "Administrators: You, as the school admin"). Through the API they also see their colleagues (names and what they take) and
    published timetables. Their timetable and classes on that page are not built yet.
+* On the page of a teacher who left, **Add photo** and **Upload resume** are switched off (a saved resume can still be downloaded), and **Bring
+  back** asks first, with a box to tick (2026-11-29).
+* A login switched off (the teacher or staff member left) is **signed out at once**: refused at every request (403 `ACCOUNT_DISABLED`), no
+  sign-in, invitation or password link works, and open tabs hear `session:ended` on the socket and go to the sign-in page. A principal who also
+  teaches and is marked as left on the Teacher page loses their own login too (it opens again with Bring back).
+
 5. **A teacher who has left** (Has left, or Give classes with "make them inactive") has their login **closed** at once (cannot sign in; refresh
    tokens deleted; the next request with an old access token is refused as the account is disabled). **Bring back** opens it again.
 
@@ -123,8 +191,14 @@ Fields added to the Teacher: `gender` (Male / Female / Other), `dateOfBirth`, `a
 * **A class teacher** is a `ClassTeacher` row (`staff/models/ClassTeacher.ts`): one per unit (a section, or a class without sections) per
   academic year, unique index `one_class_teacher_per_unit`. A teacher may be the class teacher of more than one unit (small schools); the list
   shows all. Class pages read it in `GET /students/class-overview` (`classTeacher` on each section, and on a class without sections).
-* **A teacher who leaves** (Has left) stops being anybody's class teacher (the rows go); **Give classes** hands the posts to the new teacher
-  with the subjects and lessons.
+* **A teacher who leaves** (Has left) is **never stopped by their classes** (2026-11-29, the owner; before, 409 `TEACHER_HAS_CLASSES` /
+  `TEACHER_HAS_LESSONS`). The question offers **Give their classes to** (optional; Nobody for now to start with; shown to those with
+  `timetable.edit`): a teacher chosen takes the subjects, lessons and class teacher posts in the same step (`POST /timetable/teachers/:id/replace`
+  with `deactivate`; refused while that teacher would be in two places). With nobody: their subjects have no teacher and no backups, they are
+  nobody's backup or class teacher, and a lesson where they stood in for another goes back to the subject's teacher, or is **emptied** if that
+  teacher is busy or off then (the answer's `emptiedPeriods`, said on screen). This year's and the next; a year that is over is not touched
+  (`staff/services/teacherLeaving.service.ts`). **Give classes** (without leaving) works as before. After leaving, those with `letters.manage`
+  are offered **Make experience letter**; a teacher who left has an **Experience letter** button on their page (docs/letters.md).
 * **The subjects a teacher teaches are the timetable's own list** (`Allotment.teacherId`): giving Maths of 5-A to a teacher on their page or
   on the class's page is the same as choosing them in the timetable, so the timetable shows them at once (the period box says "Mathematics ·
   Asha Rao"). Per lesson, the timetable's *Teacher & room* can still name another teacher.
@@ -187,7 +261,7 @@ Rules and decisions:
 User: "ab jaise mujhe is bulk upload ki fields ko manage karna ho... jo Excel me aaye aisa hi upload ho jaye, ye flexibility rehni chahiye". The students have had **own fields** for a long time (a house, a bus pass...); the teachers have them now, with the same definition (`CustomFieldDef`: key `c_` + letters/digits, name, kind text / number / date / yes-no / list, choices, **Needed / Optional / Not asked**).
 
 * **Kept:** `TeacherSettings` (one per school, `customFields`), a teacher's answers in `Teacher.custom` by key (an answer to a field the school no longer has stays on the record, unseen). `GET` / `PUT /staff/teachers/settings` (writers only; `customFieldListSchema` in `students.schemas.ts` is shared with the students' own fields; a name may not be a usual column's: `TEACHER_FIELD_NAMES`).
-* **Manage them:** Teacher > **Fields** (`/teachers/fields`, `/school/teachers/fields`; a **Fields** button first in the header of Teacher and Manage Teacher, and "Manage fields" in step 1 of Bulk upload). (2026-11-13: this page is now the full Manage fields page below; the own fields are its last section.) A field keeps its kind.
+* **Manage them:** Teacher > **Manage fields** (`/teachers/fields`, `/school/teachers/fields`; a **Manage fields** button at the top of Add teacher, Bulk upload and Export, for `teachers.settings`; since 2026-11-30 the Teacher list has no Fields button). (2026-11-13: this page is now the full Manage fields page below; the own fields are its last section.) A field keeps its kind.
 * **Where they show:** Add teacher (in the **Job** step, a card "Your own fields"; a Needed field must be answered, Next waits), Change teacher (same card, filled; Save sends every box, an emptied one as null), the teacher's page (a card), the Export (a column each, after the usual ones an upload reads) and the sample file (a yellow column each, a dropdown for a list and a yes / no). A field set to **Not asked** is shown nowhere.
 * **Rules:** Add teacher refuses a Needed field left empty (`custom.<key>`), Change cannot clear one; a bulk upload row is only checked for what it gives (a Needed field it lacks never stops it, like the students' upload). Answers are checked by kind in the form's words ("Choose the Blood Group from the list", "Enter a number for Children"...). A teacher reading the list (a colleague view) never gets the answers.
 * **In Bulk upload (the flexibility):** a column that is the name of one of the school's fields is read as it (a file made from the sample or the export); every heading's list ends in the school's fields ("PAN Number (your own)") and **Add a new field…** (a dialog with the file's title, in the teachers' words); and a notice above the table, "2 columns of your file are not uploaded: Hobby, Remarks", has **Add them as your own fields**: one save makes a text field for each (named as the file names it, optional, up to the school's 20), and the file comes in as it is. A column left as Not uploaded stays out; a column named like an existing field is not offered again.
@@ -203,10 +277,13 @@ User (Hinglish, with the Students and the empty Teachers page side by side): the
 * **Manage fields** (`/teachers/fields`, `/school/teachers/fields`; `pages/school/TeacherFields.tsx`, replaces the own-fields-only page): two cards, each the school's to arrange on its own, with **one Mandatory** (a mandatory detail is on the form and a column of the file; its column cannot be taken out until it is made optional):
   * **Add teacher form** (`TeacherFormCard`): every usual detail (date of birth, email, address, city, state, PIN code, employee code, designation, qualification, experience, joining date, employment type, subjects) is **Asked** and **Mandatory**; the name, mobile number, gender and username/password are always asked; the school's own fields are the last section (Add your own field, pencil to change or delete).
   * **Excel columns** (`TeacherExcelCard`).
+  * Both cards **start closed** (2026-11-30), each with **Add your own field**; a field added from a closed card opens it, a heading
+    that needs a fix opens the columns on Save. Opened from Add teacher (it asks first when something is typed) or Bulk upload (it asks first when the table has
+    rows), the crumbs say so.
   * One **Save** (bottom bar) sends only what changed; **Back to the default**; leaving with changes not saved asks first.
 * **Kept:** `TeacherSettings.fields` (`[{key, mode}]`, the details not listed are optional) and `exportColumns` (`[{key, heading}]`, null = the usual layout: the sample file's columns, the school's own fields it asks, then Status / Class teacher of / Classes given). `GET /staff/teachers/settings` answers `{fields, customFields, exportColumns, exportIsDefault}` (the needed details' columns are put back when a saved layout lacks them: `withNeededColumns`); `PUT` takes any of `fields` / `customFields` / `exportColumns` (`updateTeacherSettingsSchema`: Name and Mobile are in every export, one heading per column, no `<` `>`; a needed detail's column cannot be left out: "Date of Birth is mandatory, so it is in every export: make it optional first"). A deleted own field leaves the saved layout. `GET /staff/teachers/export/preview` (permission `teachers.export`) gives `{total, rows, sample?}` for the first 10 teachers with every column's value.
 * **Needed is held** by Add teacher (`TeacherSettingsService.checkDetails(..., "admit")`: every needed detail must be there, each missing one named by its box: `dateOfBirth`, `address.line1`, `subjectIds`...; the form says the same words before sending: `teacherProblems(..., {rules})`) and by Change teacher only for the boxes it sends (an older teacher who lacks a needed detail can still be changed in another box, but the box cannot be emptied). **Bulk upload is never held to it** (a school's old register seldom has everything; the sample file marks a needed column green with a star, and a detail the school does not ask has no column in the sample). A detail that is **not asked** has no box on Add / Change teacher (the Address card and the Job step are left out when none of their boxes is asked), and its old value is not checked. Defaults change nothing: every detail optional, the Excel as it was.
-* **Decisions I made (the user did not choose):** the gender stays always asked on Add teacher (as before; the server never needed it), no step placement or Preview modal for teachers (the form keeps its four steps; the Job step is hidden when it would be empty), no drag handle on the column list (the arrows), the Fields button stays in the list header (the students' list has none: their Manage fields is reached from Export / Add student).
+* **Decisions I made (the user did not choose):** the gender stays always asked on Add teacher (as before; the server never needed it), no step placement or Preview modal for teachers (the form keeps its four steps; the Job step is hidden when it would be empty), no drag handle on the column list (the arrows). (The Fields button in the list header was taken off on 2026-11-30.)
 * **The Teacher list (same day, user: the table was wider than the screen):** the row's buttons (Week, Change, Give classes / Has left, Bring back) are gone, they are on the teacher's own page; the row keeps **one pencil** (icon only, Change teacher; none for a teacher who has left), and the **Login, Status and Days off columns** were taken off, so the table is Teacher, Contact, Can teach, Classes and the pencil. A teacher who has left says "Left" under the name. The search still finds a username.
 * **Assign class, class by class (same day, user: the Subject list showed every subject, "pre school me chemistry physics kaise aayenge"):** the Subject box of `AssignClassDialog` is a searchable box (`SearchSelect`) that offers **only the subjects the chosen class studies** (its allotments), after "No subject (class teacher only)". Its last row **Other subject…** opens the school's other subjects, also searchable, with a way back ("Only subjects of Class 5 - A"); a name typed that is not a subject of the school is added in one click ("Add “Rhymes” as a new subject": `POST /subjects`, chosen at once; the class then asks its periods a week), and a name the school already has (any capitals) is used, not made again ("Use “Physics”"). A class that studies nothing yet starts on the Other list. **A pre-school class is not offered Physics, Chemistry, Accountancy...** (`utils/subjectLevels.ts`: the class number is read from its name, Nursery / LKG / UKG are 0; a subject's usual first class from its name: Science and Social Science 1, Sanskrit 3, History / Geography 6, Physics / Chemistry / Biology 9, Accountancy / Economics / Business Studies 11); "Show all subjects (N more)" lists the rest. It is a reading of names, not a rule: nothing is saved or refused by it, and the server checks as before. Tests: `AssignClassSubjects.test.tsx` (8), `subjectLevels.test.ts`, and the changed assign tests of `TeacherClasses.test.tsx`.
 * **The teacher's Classes card, class by class, and nothing is taken away unasked (same day):** `TeacherClassesBlock` is a card for each class or section with its subjects (periods a week, and a badge "N of M placed" / "Not placed yet" / "M placed": `GET /staff/teachers/:id/classes` now carries `placedPeriods`, the lessons of the class's timetable that name the subject), a "Class teacher" badge and a "Timetable" link to the class's timetable. **A cross never acts at once:** taking a subject away opens a window ("Take English of Class 5 - B away from Meena Singh?": it stays with the class without a teacher; the periods already placed stay, with no teacher) and removing the class teacher post opens another; Cancel changes nothing, a refusal is said in the window. The same rule now holds for the other removals that act on saved data: **Same as school** in a department's timing window (a step of the same window, "Use the school's timing") and **Remove** on the school logo ("Remove the school logo?"). Removals inside a draft that has its own Save (own fields of Manage fields, the class's subjects editor, a stop of a route, rows of a bulk-upload table, a parent in Add student) are not asked: nothing is kept until Save; the removals that already asked (departments, classes, sections, exams, fees, staff, calendar, tests, promotion, a teacher leaving) are unchanged.

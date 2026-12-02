@@ -15,7 +15,9 @@ const FORM_ID = "add-department-form";
 
 /**
  * Add a department and say which classes go in it, in one step. The name is picked from the usual wings (one click on a chip)
- * or, with **Other...**, typed, so a school with its own name is not stuck; a name the school already has is reused. Below it, every class that is
+ * or, with **Other...**, typed, so a school with its own name is not stuck. A department the school already has is never created again
+ * (2026-11-30): its choice is off, unless some class is in no department, when it can be picked to put that class in it; an inactive
+ * one is always off (it is made active again from the list at the bottom of Classes). Below the name, every class that is
  * in no department yet can be ticked: picking "Pre-Primary" ticks Nursery, LKG and UKG by itself, and a name we have no usual
  * classes for ticks all of them (the person came here to put these classes somewhere). The ticks can always be changed;
  * nothing is saved until the button is pressed.
@@ -23,11 +25,17 @@ const FORM_ID = "add-department-form";
 export function AddDepartmentModal({
   classes,
   departments,
+  inactive = [],
+  onSaved,
   onClose,
 }: {
   /** The classes that are in no department yet. */
   classes: ClassItem[];
   departments: DepartmentItem[];
+  /** The school's inactive departments: their names are taken. */
+  inactive?: DepartmentItem[];
+  /** The department that was created, or given classes. */
+  onSaved?: (departmentId: string) => void;
   onClose: () => void;
 }) {
   const { push } = useToast();
@@ -42,20 +50,27 @@ export function AddDepartmentModal({
 
   const clean = name.trim().replace(/\s+/g, " ");
   const existing = departments.find((d) => keyOf(d.name) === keyOf(clean));
+  const inactiveNamed = (value: string) => inactive.find((d) => keyOf(d.name) === keyOf(value));
+  const asleep = inactiveNamed(clean);
   const picked = manual ?? new Set(clean ? (usualClassIds(clean, classes) ?? classes.map((c) => c.id)) : []);
   const count = picked.size;
-  const nothingToDo = !!existing && count === 0;
+  const nothingToDo = !!asleep || (!!existing && count === 0);
 
   const choices = departmentChoices(departments);
   const chips: Chip[] = [
-    ...choices.map((c) => ({
-      value: c.name,
-      label: c.name,
-      icon: departmentIcon(c.name),
-      // A department the school has keeps its colour from the list page; a new one is the page's blue.
-      tone: c.exists ? departmentTone(departments.findIndex((d) => keyOf(d.name) === keyOf(c.name))) : ("primary" as const),
-      note: c.exists ? "In school" : undefined,
-    })),
+    ...choices.map((c) => {
+      const off = !!inactiveNamed(c.name);
+      return {
+        value: c.name,
+        label: c.name,
+        icon: departmentIcon(c.name),
+        // A department the school has keeps its colour from the list page; a new one is the page's blue.
+        tone: c.exists ? departmentTone(departments.findIndex((d) => keyOf(d.name) === keyOf(c.name))) : ("primary" as const),
+        note: off ? "Inactive" : c.exists ? "In school" : undefined,
+        // The school has it: there is something to do with it only when a class is waiting for a department.
+        disabled: off || (c.exists && classes.length === 0),
+      };
+    }),
     { value: OTHER, label: "Other...", icon: PencilLine },
   ];
   const pickedChip = other ? OTHER : (choices.find((c) => keyOf(c.name) === keyOf(clean))?.name ?? "");
@@ -79,6 +94,7 @@ export function AddDepartmentModal({
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!clean) return setTooShort(true);
+    // Also for Enter in the name box.
     if (nothingToDo) return;
     run(async () => {
       const { data } = await assign({ name: clean, classIds: classes.filter((c) => picked.has(c.id)).map((c) => c.id) }).unwrap();
@@ -91,22 +107,32 @@ export function AddDepartmentModal({
             : `${into} created`
           : `${plural(data.assigned, "class")} moved into ${into}`
       );
+      onSaved?.(data.department.id);
     });
   }
 
+  // With no class waiting for a department, there is nothing to say about ticking.
+  const tick = classes.length > 0;
   const hint = !clean
     ? "Pick one of the usual names, or choose Other... and type a name of your own, such as Junior Wing."
-    : existing
-      ? `You already have "${existing.name}". The classes you tick are put into it.`
-      : `"${clean}" is new. It is created, and the classes you tick are put into it.`;
+    : asleep
+      ? `"${asleep.name}" is already in your school, and it is inactive.`
+      : existing
+        ? tick
+          ? `You already have "${existing.name}". The classes you tick are put into it.`
+          : `"${existing.name}" is already in your school.`
+        : tick
+          ? `"${clean}" is new. It is created, and the classes you tick are put into it.`
+          : `"${clean}" is new.`;
 
-  const label = existing
-    ? count > 0
-      ? `Put ${plural(count, "class")} in ${existing.name}`
-      : "Tick a class first"
-    : count > 0
-      ? `Create and add ${plural(count, "class")}`
-      : "Create department";
+  const label =
+    existing && tick
+      ? count > 0
+        ? `Put ${plural(count, "class")} in ${existing.name}`
+        : "Tick a class first"
+      : !existing && !asleep && count > 0
+        ? `Create and add ${plural(count, "class")}`
+        : "Create department";
 
   return (
     <AppModal

@@ -5,15 +5,14 @@ import { cn } from "../../utils/helpers";
 import { useAuth } from "../../hooks/useAuth";
 import { useSidebarCollapsed } from "../../hooks/useSidebarCollapsed";
 import { BrandMark } from "../brand/BrandMark";
-import { FOLDING_GROUPS, NAV_ITEMS, SUBMENUS, activeNavItem, groupLabel, navVisible, pathForMenu, sectionOf, type NavItem } from "./nav-config";
+import { NAV_ITEMS, SUBMENUS, activeNavItem, groupLabel, navVisible, pathForMenu, type NavItem } from "./nav-config";
 import { usePending } from "../../hooks/usePending";
 import { useThemeScope } from "../../theme/themeScopeContext";
 
 /**
  * The light menu. On a laptop it can fold down to icons (remembered on this device); on a phone it slides in as a drawer.
- * Items are grouped under small headings, and planned modules carry a "Soon" tag. A group listed in FOLDING_GROUPS
- * ("Manage school") is one row that opens its pages when clicked, and is already open on one of its pages. Pages with a `submenu` are
- * nested under a row of their own that opens the same way: Timetable inside Manage school, Attendance at the first level.
+ * Items are grouped under small headings (`NavItem.group`), and planned modules carry a "Soon" tag. Pages with a `submenu` are nested
+ * under a row of their own (Timetable, Attendance...) that opens them when clicked, and is already open on one of its pages.
  */
 export function Sidebar({
   mobileOpen,
@@ -32,13 +31,14 @@ export function Sidebar({
   const items = user ? NAV_ITEMS.filter((item) => navVisible(item, user)) : [];
   const current = activeNavItem(pathForMenu(location), items);
 
-  // What the person opened or closed by hand; until then a folding group is open exactly when one of its pages is showing.
+  // What the person opened or closed by hand; until then a submenu row is open exactly when one of its pages is showing.
   const [chosen, setChosen] = useState<Record<string, boolean>>({});
-  // Arriving on a page of a closed group (a link on the dashboard, the back button) opens the group so the page is visible.
+  // Arriving on a page of a closed row (a link on the dashboard, the back button) opens the row so the page is visible.
   const [seenHref, setSeenHref] = useState(current?.href);
   if (seenHref !== current?.href) {
     setSeenHref(current?.href);
-    if (current) setChosen((c) => ({ ...c, ...(FOLDING_GROUPS[current.group] ? { [current.group]: true } : {}), ...(current.submenu ? { [`sub:${current.submenu}`]: true } : {}) }));
+    const row = current?.submenu;
+    if (row) setChosen((c) => ({ ...c, [row]: true }));
   }
 
   if (!user) return null;
@@ -47,7 +47,7 @@ export function Sidebar({
   // Group in the order the items appear.
   const groups: { name: string; items: typeof items }[] = [];
   for (const item of items) {
-    const name = groupLabel(sectionOf(item), user.role);
+    const name = groupLabel(item.group, user.role);
     const last = groups[groups.length - 1];
     if (last && last.name === name) last.items.push(item);
     else groups.push({ name, items: [item] });
@@ -65,7 +65,7 @@ export function Sidebar({
     return entries;
   };
 
-  /** One page of the menu. `nested` is a page inside a folding group (smaller, indented). */
+  /** One page of the menu. `nested` is a page under a submenu row (smaller, indented). */
   const renderLink = (item: NavItem, compact: boolean, nested = false) => {
     const active = item === current;
     const Icon = item.icon;
@@ -136,83 +136,25 @@ export function Sidebar({
   };
 
   /**
-   * A row that opens its own pages, one step further in: Attendance (Student, Teacher, Staff) at the first level of the menu (`topLevel`, as
-   * big as the entries around it), Timetable (School timings, Class timetables) inside Manage school. In the folded (icons only) menu there
-   * is no room for a row of its own: its pages are shown as plain icons.
+   * A row that opens its own pages, one step further in: Attendance (Student, Teacher, Staff), Timetable (School timings, Class timetables)...
+   * In the folded (icons only) menu there is no room for a row of its own: its pages are shown as plain icons.
    */
-  const renderSub = (name: string, subItems: NavItem[], compact: boolean, topLevel = false) => {
-    if (compact) return subItems.map((item) => renderLink(item, true, !topLevel));
+  const renderSub = (name: string, subItems: NavItem[], compact: boolean) => {
+    if (compact) return subItems.map((item) => renderLink(item, true));
     const Icon = SUBMENUS[name].icon;
     const hasCurrent = subItems.includes(current as NavItem);
-    const key = `sub:${name}`;
-    const open = chosen[key] ?? hasCurrent;
+    const open = chosen[name] ?? hasCurrent;
     const panelId = `fold-sub-${name.toLowerCase().replace(/\W+/g, "-")}`;
     return (
-      <li key={key}>
+      <li key={name}>
         <button
           type="button"
           aria-expanded={open}
           aria-controls={panelId}
-          onClick={() => setChosen((c) => ({ ...c, [key]: !open }))}
-          className={cn(
-            "group flex w-full items-center gap-3 rounded-xl py-1.5 text-[15px] font-medium transition-all duration-200",
-            topLevel ? "px-2" : "pl-2.5 pr-2",
-            hasCurrent || open ? "bg-surface-muted text-foreground" : "text-foreground-muted hover:bg-surface-muted hover:text-foreground",
-          )}
-        >
-          <span
-            className={cn(
-              "flex shrink-0 items-center justify-center rounded-lg transition-all duration-200",
-              topLevel ? "size-8" : "size-7",
-              deepMenu
-                ? hasCurrent
-                  ? "text-white"
-                  : "text-foreground-muted group-hover:text-foreground"
-                : hasCurrent
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "bg-surface-muted text-foreground-muted group-hover:scale-110 group-hover:bg-border group-hover:text-foreground",
-            )}
-          >
-            <Icon className={topLevel ? "size-[17px]" : "size-[15px]"} aria-hidden />
-          </span>
-          <span className="min-w-0 flex-1 truncate text-left">{name}</span>
-          <ChevronDown className={cn(topLevel ? "size-4" : "size-3.5", "text-foreground-muted transition-transform duration-300", open && "rotate-180")} aria-hidden />
-        </button>
-        <div
-          id={panelId}
-          className={cn(
-            "grid transition-[grid-template-rows,opacity,visibility] duration-300 ease-out",
-            open ? "visible grid-rows-[1fr] opacity-100" : "invisible grid-rows-[0fr] opacity-0",
-          )}
-        >
-          <ul inert={!open} className="ml-[1.1rem] mt-0.5 min-h-0 space-y-0.5 overflow-hidden border-l border-border pl-3">
-            {subItems.map((item) => renderLink(item, false, true))}
-          </ul>
-        </div>
-      </li>
-    );
-  };
-
-  /** A folding group: one row ("Manage school") that opens its pages underneath when it is clicked. */
-  const renderFold = (name: string, groupItems: NavItem[], compact: boolean) => {
-    const Icon = FOLDING_GROUPS[name].icon;
-    const hasCurrent = groupItems.includes(current as NavItem);
-    const open = chosen[name] ?? hasCurrent;
-    const panelId = `fold-${name.toLowerCase().replace(/\W+/g, "-")}`;
-    return (
-      <>
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={panelId}
-          title={compact ? name : undefined}
           onClick={() => setChosen((c) => ({ ...c, [name]: !open }))}
           className={cn(
-            "group flex w-full items-center gap-3 rounded-xl py-1.5 text-[15px] font-medium transition-all duration-200",
-            compact ? "justify-center px-1.5" : "px-2",
-            hasCurrent || open
-              ? "bg-surface-muted text-foreground"
-              : "text-foreground-muted hover:bg-surface-muted hover:text-foreground",
+            "group flex w-full items-center gap-3 rounded-xl px-2 py-1.5 text-[15px] font-medium transition-all duration-200",
+            hasCurrent || open ? "bg-surface-muted text-foreground" : "text-foreground-muted hover:bg-surface-muted hover:text-foreground",
           )}
         >
           <span
@@ -229,17 +171,9 @@ export function Sidebar({
           >
             <Icon className="size-[17px]" aria-hidden />
           </span>
-          {!compact && (
-            <>
-              <span className="min-w-0 flex-1 truncate text-left">{name}</span>
-              <ChevronDown
-                className={cn("size-4 text-foreground-muted transition-transform duration-300", open && "rotate-180")}
-                aria-hidden
-              />
-            </>
-          )}
+          <span className="min-w-0 flex-1 truncate text-left">{name}</span>
+          <ChevronDown className={cn("size-4 text-foreground-muted transition-transform duration-300", open && "rotate-180")} aria-hidden />
         </button>
-
         {/* The grid-rows trick lets the list grow from zero height to its own height, which a plain height cannot animate. */}
         <div
           id={panelId}
@@ -249,17 +183,11 @@ export function Sidebar({
             open ? "visible grid-rows-[1fr] opacity-100" : "invisible grid-rows-[0fr] opacity-0",
           )}
         >
-          <ul
-            inert={!open}
-            className={cn(
-              "min-h-0 space-y-0.5 overflow-hidden",
-              compact ? "mt-0.5" : "ml-[1.15rem] mt-0.5 border-l border-border pl-3",
-            )}
-          >
-            {entriesOf(groupItems).map((entry) => ("link" in entry ? renderLink(entry.link, compact, true) : renderSub(entry.sub, entry.items, compact)))}
+          <ul inert={!open} className="ml-[1.1rem] mt-0.5 min-h-0 space-y-0.5 overflow-hidden border-l border-border pl-3">
+            {subItems.map((item) => renderLink(item, false, true))}
           </ul>
         </div>
-      </>
+      </li>
     );
   };
 
@@ -304,27 +232,16 @@ export function Sidebar({
         aria-label="Main"
         className="sidebar-scroll flex-1 overflow-y-auto px-3 pb-4"
       >
-        {groups.map((group, gi) => {
-          const folding = !!FOLDING_GROUPS[group.name];
-          return (
-            <div key={group.name} className={cn(gi > 0 && "mt-4")}>
-              {folding ? (
-                renderFold(group.name, group.items, compact)
-              ) : (
-                <>
-                  {compact ? (
-                    gi > 0 && <div aria-hidden className="mx-3 mb-2 h-px bg-border" />
-                  ) : (
-                    <p className="px-3 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-foreground-muted">
-                      {group.name}
-                    </p>
-                  )}
-                  <ul className="space-y-0.5">{entriesOf(group.items).map((entry) => ("link" in entry ? renderLink(entry.link, compact) : renderSub(entry.sub, entry.items, compact, true)))}</ul>
-                </>
-              )}
-            </div>
-          );
-        })}
+        {groups.map((group, gi) => (
+          <div key={group.name} className={cn(gi > 0 && "mt-4")}>
+            {compact ? (
+              gi > 0 && <div aria-hidden className="mx-3 mb-2 h-px bg-border" />
+            ) : (
+              <p className="px-3 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-foreground-muted">{group.name}</p>
+            )}
+            <ul className="space-y-0.5">{entriesOf(group.items).map((entry) => ("link" in entry ? renderLink(entry.link, compact) : renderSub(entry.sub, entry.items, compact)))}</ul>
+          </div>
+        ))}
       </nav>
 
     </div>

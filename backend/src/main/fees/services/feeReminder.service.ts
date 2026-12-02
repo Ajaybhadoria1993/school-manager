@@ -1,0 +1,22 @@
+import { Types } from "mongoose";
+import { DEFAULT_REMINDER } from "../constants";
+import { FeeReminder } from "../models/FeeReminder";
+import type { ReminderInput } from "../schemas/fees.schemas";
+
+/**
+ * The school's fee reminder (docs/fees.md): some days before a due date, then every so many days until the fee is paid. This keeps the
+ * school's choice; feeReminders.job.ts sends them.
+ */
+export class FeeReminderService {
+  static async get(tenantId: string): Promise<ReminderInput> {
+    const saved = await FeeReminder.findOne({ tenantId: new Types.ObjectId(tenantId) }).lean();
+    if (!saved) return { ...DEFAULT_REMINDER };
+    return { beforeDays: saved.beforeDays ?? null, everyDays: saved.everyDays ?? null };
+  }
+
+  static async save(tenantId: string, input: ReminderInput): Promise<ReminderInput> {
+    const school = new Types.ObjectId(tenantId);
+    await FeeReminder.updateOne({ tenantId: school }, { $set: input, $setOnInsert: { tenantId: school } }, { upsert: true, runValidators: true });
+    return FeeReminderService.get(tenantId);
+  }
+}

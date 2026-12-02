@@ -123,8 +123,8 @@ Multi-tenant School ERP, built step by step from the specs in [`docs/`](docs/) (
   choose. Everything is the school's own: no other school sees it.
 - Three records, never one: the student (year-free), the guardian (year-free, one per mobile number in a school, linked to every child of
   theirs) and the enrolment (one per student per academic year). One admission is one request, made safe without database transactions.
-  A school with no current academic year is sent to the dashboard to set it up first. Parent login (by mobile number and OTP) is planned on
-  top of the guardian records; nothing makes logins yet.
+  A school with no current academic year is sent to the dashboard to set it up first. Parents have no website login: their own mobile app
+  signs in by mobile number and WhatsApp code (docs/parent-app-login.md).
 - Design, API, rules and tests: [docs/students.md](docs/students.md); the screens: [`FrontEnd-React/README.md`](FrontEnd-React/README.md#manage-school-students).
 
 ## Manage school: Timetable (subjects, teachers, timings, each class's week)
@@ -149,13 +149,23 @@ Multi-tenant School ERP, built step by step from the specs in [`docs/`](docs/) (
 - Design, API, the researched list of what Indian schools charge, the legal limits (development fee 15%, Madhya Pradesh's 10% rule) and what is not built (a student's fee account,
   collecting, receipts, dues, refunds): [docs/fees.md](docs/fees.md).
 
+## Letters (joining and experience letters)
+
+- Menu **Letters**: every teacher and staff member, who has been given a joining letter and who has not; make one from the school's template (Settings > Letter
+  templates), download it as a PDF; an experience letter for a person who has left. A teacher or staff member reads theirs under **My letters**. Backend module
+  `letters`; permissions `letters.view` / `letters.manage`. Design, rules and API: [docs/letters.md](docs/letters.md).
+
+## Testing
+
+- What is waiting to be tested, the commands, and the line that starts a full run: [TESTING.md](TESTING.md).
+
 ## Next steps (planned, in order)
 
 5. Staff: principal / teacher / staff invited by email, with a front-desk **reception** role that can admit students (one line in
    `backend/src/main/students/constants.ts`).
 6. Teacher allocation (class teacher and subject teachers per section, per academic year); teachers then read their own sections' students.
 7. Attendance (per enrolment), then fees.
-8. Parent login by mobile number + OTP, on top of the guardian records (one parent, every child).
+8. The parent mobile app (React Native). Its sign-in and APIs are built (docs/parent-app-login.md); the app itself is next.
 
 ## Tech stack
 

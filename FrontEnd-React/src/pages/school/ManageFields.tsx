@@ -16,14 +16,15 @@ import { Skeleton } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/toast-context";
 
 /** Where "Manage fields" was opened from (the state the link carries): the page before it is where Back goes. */
-export type FieldsFrom = "admit" | "students";
+export type FieldsFrom = "admit" | "students" | "import";
 
 /**
  * Students > Manage fields (`/school/students/fields`): the school's fields on a page of their own, for a school that
  * has no student yet (so no Export button) and for anyone in the middle of Add student. Two cards, each the school's to arrange on its
  * own: **Add student form** (the four steps with the boxes the form has; Asked, Mandatory, the step of each detail, the school's own
  * fields, a preview) and **Excel columns** (the Export page's list: in the file or not, heading, place). Mandatory is one setting
- * for both, so a mandatory detail is on the form and in the file. Only the settings are read (no Excel preview). The explanation is
+ * for both, so a mandatory detail is on the form and in the file. Both cards start closed and are opened to be changed. Only the
+ * settings are read (no Excel preview). The explanation is
  * behind the (i) beside the title. One Save (a bar pinned to the bottom) sends what changed; Back asks first when something is not
  * saved. Add student and the Excel follow the saved settings from the next student.
  */
@@ -34,7 +35,7 @@ export default function ManageFieldsPage() {
   const { draft, problems, dirty, isDefault, saving, error, change, saveDraft } = useFieldsEditor();
   // Leaving with changes not saved asks first; `to` is where to go after (nothing: back to where the person came from).
   const [asking, setAsking] = useState<{ to?: string } | "default" | null>(null);
-  const [fieldsOpen, setFieldsOpen] = useState(true);
+  const [fieldsOpen, setFieldsOpen] = useState(false);
 
   const from = (location.state as { from?: FieldsFrom } | null)?.from;
   const cameFromHistory = location.key !== "default";
@@ -42,10 +43,15 @@ export default function ManageFieldsPage() {
   const leave = (to?: string) => (dirty ? setAsking({ to }) : go(to));
 
   async function save() {
-    if ((await saveDraft()) === "saved") push("success", "Saved: Add student and the Excel follow it from now on");
+    const result = await saveDraft();
+    // A heading marked in red is in the columns' card: it opens, to show which one.
+    if (result === "headings") setFieldsOpen(true);
+    if (result === "saved") push("success", "Saved: Add student and the Excel follow it from now on");
   }
 
-  const crumbs = [{ label: "Students", onClick: () => leave("/school/students") }, ...(from === "admit" ? [{ label: "Add student", onClick: () => leave() }] : [])];
+  // The page it was opened from, between Students and this one.
+  const before = from === "admit" ? "Add student" : from === "import" ? "Bulk upload" : null;
+  const crumbs = [{ label: "Students", onClick: () => leave("/school/students") }, ...(before ? [{ label: before, onClick: () => leave() }] : [])];
 
   return (
     <>
@@ -63,8 +69,8 @@ export default function ManageFieldsPage() {
 
         {draft ? (
           <>
-            <FormFieldsCard draft={draft} onChange={change} />
-            <ExportFieldsCard draft={draft} problems={problems} onChange={change} open={fieldsOpen} onOpenChange={setFieldsOpen} />
+            <FormFieldsCard draft={draft} onChange={change} defaultOpen={false} />
+            <ExportFieldsCard draft={draft} problems={problems} onChange={change} open={fieldsOpen} onOpenChange={setFieldsOpen} canAddField />
           </>
         ) : (
           <div aria-busy="true" className="space-y-2">

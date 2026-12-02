@@ -9,7 +9,6 @@ import { seatedIn } from "../../academics/services/viewedYear";
 import type { Relation } from "../constants";
 import { Enrolment, type IEnrolment } from "../models/Enrolment";
 import { EnrolmentChange, type IPlaceSnapshot } from "../models/EnrolmentChange";
-import { TeacherLogin } from "../../staff/services/teacherLogin.service";
 import { Guardian } from "../models/Guardian";
 import { Student, type IStudent } from "../models/Student";
 import { actorRecord, type Actor } from "./actor";
@@ -114,13 +113,11 @@ export class StudentService {
         .lean(),
       EnrolmentChange.find({ tenantId: school, studentId: student._id }).sort({ createdAt: -1, _id: -1 }).limit(100).lean(),
     ]);
-    const [years, classes, sections, siblingPlaces, logins] = await Promise.all([
+    const [years, classes, sections, siblingPlaces] = await Promise.all([
       AcademicYear.find({ tenantId: school, _id: { $in: enrolments.map((e) => e.academicYearId) } }).select("name status startDate").lean(),
       SchoolClass.find({ tenantId: school, _id: { $in: enrolments.map((e) => e.classId) } }).select("name").lean(),
       Section.find({ tenantId: school, _id: { $in: enrolments.flatMap((e) => (e.sectionId ? [e.sectionId] : [])) } }).select("name").lean(),
       placesOf(school, year?._id ?? null, siblings.map((s) => s._id)),
-      // The parents' logins (their usernames), for the Parents card.
-      TeacherLogin.byIds(guardians.flatMap((g) => (g.userId ? [g.userId] : []))),
     ]);
 
     const yearById = new Map(years.map((y) => [y._id.toString(), y]));
@@ -176,7 +173,7 @@ export class StudentService {
         .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary))
         .flatMap((link) => {
           const g = guardianById.get(link.guardianId.toString());
-          return g ? [toGuardianDto(g, link, g.userId ? (logins.get(g.userId.toString()) ?? null) : null)] : [];
+          return g ? [toGuardianDto(g, link)] : [];
         }),
       enrolments: history.map(({ startsOn: _startsOn, ...e }) => e),
       siblings: siblings.map((s) => {
@@ -218,9 +215,9 @@ export class StudentService {
    * database: one aggregation over the year's enrolments, so a screen never downloads every student to filter them. Each row carries
    * the class and section names and the primary guardian.
    */
-  static async list(tenantId: string, query: ListStudentsQuery): Promise<StudentPage> {
+  static async list(tenantId: string, query: ListStudentsQuery, currentYearOnly = false): Promise<StudentPage> {
     const school = new Types.ObjectId(tenantId);
-    const year = await shownYear(school);
+    const year = currentYearOnly ? await activeYear(school) : await shownYear(school);
     if (!year) return { academicYear: null, items: [], page: query.page, limit: query.limit, total: 0, totalPages: 1 };
 
     const match: Record<string, unknown> = { tenantId: school, academicYearId: year._id, ...seatedIn(year._id) };
@@ -284,6 +281,7 @@ export class StudentService {
         guardians: 1,
       }),
       { $match: { student: { $exists: true } } },
+      ...(currentYearOnly ? [{ $match: { "student.status": "active" } } as PipelineStage] : []),
       ...(query.gender ? [{ $match: { "student.gender": query.gender } } as PipelineStage] : []),
       // New admissions: admitted on a day of this year (a student brought in from another school's sheet keeps the admission date it had).
       ...(query.admitted === "year" ? [{ $match: { "student.admissionDate": { $gte: year.startDate, $lte: year.endDate } } } as PipelineStage] : []),

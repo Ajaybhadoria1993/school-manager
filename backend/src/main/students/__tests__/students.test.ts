@@ -191,14 +191,34 @@ describe("admitting a student", () => {
     expect(empty.body.data.previousSchool).toBeNull();
   });
 
+  it("takes an initial as a first or a last name; both are needed", async () => {
+    const s = await ready();
+    const initial = await post(
+      s.token,
+      "",
+      admission(s.class5.id, s.a, { firstName: "R", lastName: "K", guardians: [{ name: "Anil Rao", relation: "Father", isPrimary: true, mobile: "9111111111" }] })
+    );
+    expect(initial.status, JSON.stringify(initial.body)).toBe(201);
+    expect(initial.body.data.name).toBe("R K");
+    expect(details(await post(s.token, "", admission(s.class5.id, s.a, { lastName: "" })))).toEqual([{ path: "lastName", message: "Enter the last name" }]);
+    // A change that does not send the last name keeps it.
+    const asha = await post(
+      s.token,
+      "",
+      admission(s.class5.id, s.a, { guardians: [{ name: "Mohan Lal", relation: "Father", isPrimary: true, mobile: "9222222222" }] })
+    );
+    const renamed = await patch(s.token, `/${asha.body.data.id}`, { firstName: "Aasha" });
+    expect(renamed.body.data.name).toBe("Aasha Verma");
+  });
+
   it("checks every box and says what is wrong with each, without making anything", async () => {
     const s = await ready();
     const tomorrow = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
     const cases: [Body, string, string][] = [
       [{ firstName: "" }, "firstName", "Enter the first name"],
-      [{ firstName: "A" }, "firstName", "The first name must be 2 to 50 characters"],
-      [{ firstName: "x".repeat(51) }, "firstName", "The first name must be 2 to 50 characters"],
+      [{ firstName: "x".repeat(51) }, "firstName", "Keep the first name under 50 characters"],
       [{ firstName: "<b>Asha" }, "firstName", "The first name cannot contain < or >"],
+      [{ lastName: "x".repeat(51) }, "lastName", "Keep the last name under 50 characters"],
       [{ lastName: undefined }, "lastName", "Enter the last name"],
       [{ gender: "Boy" }, "gender", "Choose the gender"],
       [{ dateOfBirth: "" }, "dateOfBirth", "Choose the date of birth"],

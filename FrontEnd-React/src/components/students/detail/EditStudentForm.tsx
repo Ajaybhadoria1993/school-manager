@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Armchair, DoorOpen, RotateCcw, Save } from "lucide-react";
 import { useStudentForm } from "../../../hooks/useStudentForm";
+import { useCan } from "../../../hooks/useCan";
 import { useAppDispatch } from "../../../redux/hooks";
 import {
   refreshAfterSave,
@@ -66,6 +67,7 @@ export function EditStudentForm({
 }) {
   const { push } = useToast();
   const dispatch = useAppDispatch();
+  const can = useCan();
   const [updateStudent] = useUpdateStudentMutation();
   const [moveStudent] = useMoveStudentMutation();
   const [updateGuardian] = useUpdateGuardianMutation();
@@ -213,6 +215,7 @@ export function EditStudentForm({
               structure={structure}
               capacity={capacity}
               ownSectionId={student.place?.sectionId ?? null}
+              canAddStream={can("classes.manage")}
               index={1}
               onPickFull={(section, load) => setAsk({ kind: "full-pick", section, load })}
             />

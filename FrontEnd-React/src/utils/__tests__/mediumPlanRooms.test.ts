@@ -73,10 +73,12 @@ describe("the room in a plan", () => {
     expect(sent[1]).toEqual({ name: "Class 2", sections: 1, seats: 40 });
   });
 
-  it("is refused when it is longer than 30 letters, naming the box", () => {
+  it("is a number of up to 6 digits, naming the box when it is not", () => {
     const base = plan("1", "1");
-    const long = { ...base, classes: [{ ...base.classes[0], room: "R".repeat(31) }] };
-    expect(planErrors(long, "boards.0.plans.0")["boards.0.plans.0.classes.0.room"]).toBe("Keep the room under 30 characters");
+    for (const room of ["1234567", "A-12"]) {
+      const bad = { ...base, classes: [{ ...base.classes[0], room }] };
+      expect(planErrors(bad, "boards.0.plans.0")["boards.0.plans.0.classes.0.room"]).toBe("The room number is up to 6 digits");
+    }
   });
 });
 
@@ -97,7 +99,8 @@ describe("what the review says about a medium", () => {
 
   it("adds up the classes, sections and seats (a class with no sections counts its own seats)", () => {
     const facts = planFacts(saved() as never);
-    expect(facts).toMatchObject({ range: "Nursery to 2nd", classes: 3, sections: 3, seats: 60 + 35 + 40 });
+    // Only a class split into two or more counts its sections.
+    expect(facts).toMatchObject({ range: "Nursery to 2nd", classes: 3, sections: 2, seats: 60 + 35 + 40 });
   });
 
   it("counts a room only for a class that has sections", () => {

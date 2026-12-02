@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Search, UserCheck, UserX, X } from "lucide-r
 import { useReadOnlyYear } from "../../../hooks/useReadOnlyYear";
 import { useGetInactiveQuery, useReactivateStudentsMutation } from "../../../redux/api/studentsApi";
 import { getApiError } from "../../../utils/apiErrors";
+import { rupees } from "../../../utils/fees";
 import { cn } from "../../../utils/helpers";
 import { formatMobile, formatMoment, placeLabel } from "../../../utils/students";
 import type { InactiveStudent } from "../../../types";
@@ -211,6 +212,11 @@ export function InactiveStudentsList() {
                           by {s.inactiveBy.name}
                           {s.reason ? ` · ${s.reason}` : ""}
                         </span>
+                        {s.dues && (
+                          <span className="block text-xs font-semibold text-danger" title={s.dues.reason}>
+                            {`Left with ${rupees(s.dues.amount)} due: ${s.dues.reason}`}
+                          </span>
+                        )}
                       </td>
                       {!readOnly && (
                         <td className="px-4 py-3 text-right align-middle">
