@@ -34,8 +34,8 @@ type Day = Awaited<ReturnType<typeof readDay>>;
 
 /**
  * Whether a teacher is not here today: marked Absent or Leave, or on an approved leave; or, only on a day the school is marking its teachers,
- * not marked at all although a period of theirs in this class has begun. A teacher with no login cannot check in, so an unmarked day says
- * nothing about them.
+ * not marked at all although a period of theirs in this class has begun (a helper or class teacher with no period of their own has the class all
+ * day: its first period counts). A teacher with no login cannot check in, so an unmarked day says nothing about them.
  */
 function statusToday(day: Day, teacherId: string, begun: boolean, canCheckIn: boolean): AwayToday | null {
   const mark = day.mark.get(teacherId);
@@ -76,11 +76,15 @@ export class TeachersAwayService {
       for (const id of [row?.teacherId, row?.helperTeacherId]) if (id && !teaching.has(id.toString())) teaching.set(id.toString(), new Set());
       teaching.delete(me._id.toString());
 
+      const ofClass = day.lessons.filter((l) => l.classId === classId && l.sectionId === sectionId);
+      const holders = [row?.teacherId, row?.helperTeacherId].map((id) => id?.toString());
+
       const teachers = [...teaching].flatMap(([teacherId, subjects]): AwayTeacher[] => {
         const teacher = day.world.teachers.get(teacherId);
         if (!teacher?.isActive) return [];
-        const lessons = day.lessons.filter((l) => l.classId === classId && l.sectionId === sectionId && l.teacherId === teacherId);
-        const status = statusToday(day, teacherId, lessons.some((l) => l.start <= now.minutes), signsIn.has(teacherId));
+        const lessons = ofClass.filter((l) => l.teacherId === teacherId);
+        const expected = lessons.length > 0 ? lessons : holders.includes(teacherId) ? ofClass : [];
+        const status = statusToday(day, teacherId, expected.some((l) => l.start <= now.minutes), signsIn.has(teacherId));
         const theirs = leaves.filter((l) => l.teacherId?.toString() === teacherId).map((l) => ({ fromDate: l.fromDate, toDate: l.toDate, status: l.status as "pending" | "approved" }));
         if (!status && theirs.length === 0) return [];
         const periods = lessons.map((l) => {

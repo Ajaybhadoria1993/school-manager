@@ -39,6 +39,13 @@ export function sectionedName(className: string, sectionName: string | null, sec
   return /\d$/.test(className) && /^[A-Za-z]{1,2}$/.test(sectionName) ? `${className}${sectionName}` : `${className} - ${sectionName}`;
 }
 
+/** A unit's name where teachers see it (`sectionedName`, 2026-12-03): the class's sections of the unit's year are counted. */
+export async function shownName(tenantId: string, unit: Pick<Unit, "classId" | "className" | "sectionName" | "yearId">): Promise<string> {
+  if (!unit.sectionName) return unit.className;
+  const sections = await Section.countDocuments({ tenantId: new Types.ObjectId(tenantId), classId: new Types.ObjectId(unit.classId), academicYearId: unit.yearId });
+  return sectionedName(unit.className, unit.sectionName, sections);
+}
+
 /**
  * The unit a request is about, checked against the school: the class exists; the section (if any) is the class's and belongs to the
  * running year or the next one that waits (a year that is over is history, not edited); a class without a section must really have none.

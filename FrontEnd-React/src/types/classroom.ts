@@ -190,7 +190,8 @@ export interface AttendanceSheet {
   /** How many children the class or section has (a search narrows `students`, never this); missing from an older server. */
   total?: number;
   /** `position`: the child's place in the whole class (1 is the first); missing from an older server. */
-  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; position?: number; status: AttendanceStatus; reason: string | null; leave?: SheetLeave }[];
+  /** `unmarked`: the day was saved with no mark for this child (they joined after it); `status` is then only where the sheet starts them. */
+  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; position?: number; status: AttendanceStatus; reason: string | null; unmarked?: true; leave?: SheetLeave }[];
   /** Leave of this class's children that starts after today (only for a person who may see leave). */
   upcomingLeaves?: (SheetLeave & { studentId: string; name: string })[];
   /** This person may enter a leave for a child of the class. */

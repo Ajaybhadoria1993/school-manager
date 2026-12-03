@@ -6,7 +6,7 @@ import type { Caller } from "../../classroom/services/leave.service";
 import { Notify } from "../../notifications/services/events";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { Subject } from "../../subjects/models/Subject";
-import { resolveUnit } from "../../timetable/services/unit";
+import { resolveUnit, shownName } from "../../timetable/services/unit";
 import { minutesToClock } from "../../timetable/time";
 import { User } from "../../users/models/User";
 import { Exam } from "../models/Exam";
@@ -65,7 +65,7 @@ export class MarksService {
     const max = paper.maxMarks ?? null;
     return {
       paperId: paper._id.toString(),
-      label: unit.label,
+      label: await shownName(tenantId, unit),
       exam: { id: paper.examId.toString(), name: exam?.name ?? "An exam" },
       subject: { id: paper.subjectId.toString(), name: subject?.name ?? "A subject" },
       date: toDay(paper.date),

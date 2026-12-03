@@ -1,6 +1,6 @@
 /** The school's home page in one answer (GET /dashboard/school?from=&to=, 2026-11-09; the days asked and today's hours since 2026-11-10). */
 
-export type AttentionKind = "teachers_absent" | "attendance_pending" | "leave_pending" | "no_class_teacher" | "full_sections";
+export type AttentionKind = "teachers_absent" | "attendance_pending" | "staff_leave_pending" | "leave_pending" | "no_class_teacher" | "full_sections";
 
 export interface SchoolDashboard {
   /** Today in India, "2026-11-05". */

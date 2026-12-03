@@ -9,7 +9,7 @@ import { Notify } from "../../notifications/services/events";
 import { Teacher } from "../../staff/models/Teacher";
 import { Enrolment } from "../../students/models/Enrolment";
 import { todayInIndia } from "../../students/schemas/students.schemas";
-import { placeTitle } from "../../students/services/shared";
+import { sectionedName } from "../../timetable/services/unit";
 import { Subject } from "../../subjects/models/Subject";
 import { minutesToClock } from "../../timetable/time";
 import { Exam, type IExam } from "../models/Exam";
@@ -160,7 +160,7 @@ export class DutyService {
     const classIds = [...new Set(runs.map((r) => r.classId.toString()))].map(asId);
     const [classes, sections, enrolments, subjects, names] = await Promise.all([
       SchoolClass.find({ tenantId: school, _id: { $in: classIds } }).select("name order").lean(),
-      Section.find({ tenantId: school, _id: { $in: runs.flatMap((r) => (r.sectionId ? [r.sectionId] : [])) } }).select("name").lean(),
+      Section.find({ tenantId: school, academicYearId: yearId, classId: { $in: classIds } }).select("name classId").lean(),
       Enrolment.find({ tenantId: school, academicYearId: yearId, classId: { $in: classIds }, status: "active", rollNumber: { $ne: null } }).select("classId sectionId rollNumber").lean(),
       Subject.find({ tenantId: school, _id: { $in: papers.map((p) => p.subjectId) } }).select("name").lean(),
       teacherNames(school, duties.flatMap((d) => d.teacherIds)),
@@ -178,7 +178,7 @@ export class DutyService {
           .sort((a, b) => (classOf.get(a.classId.toString())?.order ?? 0) - (classOf.get(b.classId.toString())?.order ?? 0) || a.fromRoll - b.fromRoll);
         if (mine.length === 0) continue;
         const seats = mine.map((r) => ({
-          place: placeTitle(classOf.get(r.classId.toString())?.name ?? "A class", r.sectionId ? (sectionName.get(r.sectionId.toString()) ?? null) : null),
+          place: sectionedName(classOf.get(r.classId.toString())?.name ?? "A class", r.sectionId ? (sectionName.get(r.sectionId.toString()) ?? null) : null, sections.filter((s) => s.classId.equals(r.classId)).length),
           fromRoll: r.fromRoll,
           toRoll: r.toRoll,
           students: enrolments.filter((e) => same(e.classId, r.classId) && same(e.sectionId, r.sectionId) && e.rollNumber! >= r.fromRoll && e.rollNumber! <= r.toRoll).length,

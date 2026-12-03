@@ -6,7 +6,7 @@ import { SchoolClass } from "../../academics/models/SchoolClass";
 import { Section } from "../../academics/models/Section";
 import { isDuplicateKey } from "../../academics/services/shared";
 import { openYearIds } from "../../subjects/services/subject.service";
-import { resolveUnit, unitLabel } from "../../timetable/services/unit";
+import { resolveUnit, sectionedName } from "../../timetable/services/unit";
 import { analyse } from "../../timetable/services/checker";
 import { assertPrePrimary } from "../../timetable/services/prePrimary";
 import { busyFrom, loadWorld, unitDays, unitKey } from "../../timetable/services/world";
@@ -38,8 +38,8 @@ export const unitKeyOf = (classId: Types.ObjectId | string, sectionId: Types.Obj
 const byText = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
 
 /**
- * Names units for a screen: "Class 5 - A" with the year, in teaching order (the class's place, then the section's name). One read each of
- * the classes, sections and years named.
+ * Names units for a screen: "Class 5" (one section, or none), "Class 5A" (two or more), with the year, in teaching order (the class's place,
+ * then the section's name). One read each of the classes, their sections and the years named.
  */
 export async function describeUnits<T extends { classId: Types.ObjectId; sectionId: Types.ObjectId | null; academicYearId: Types.ObjectId }>(
   tenantId: string,
@@ -49,11 +49,14 @@ export async function describeUnits<T extends { classId: Types.ObjectId; section
   const school = new Types.ObjectId(tenantId);
   const [classes, sections, years] = await Promise.all([
     SchoolClass.find({ tenantId: school, _id: { $in: rows.map((r) => r.classId) } }).select("name order").lean(),
-    Section.find({ tenantId: school, _id: { $in: rows.flatMap((r) => (r.sectionId ? [r.sectionId] : [])) } }).select("name").lean(),
+    Section.find({ tenantId: school, classId: { $in: rows.map((r) => r.classId) } }).select("name classId academicYearId").lean(),
     AcademicYear.find({ tenantId: school, _id: { $in: rows.map((r) => r.academicYearId) } }).select("name").lean(),
   ]);
   const classById = new Map(classes.map((c) => [c._id.toString(), c]));
   const sectionName = new Map(sections.map((s) => [s._id.toString(), s.name]));
+  // How many sections the class has in the year of the section being named.
+  const yearOf = new Map(sections.map((s) => [s._id.toString(), String(s.academicYearId)]));
+  const countOf = (classId: string, sectionId: string) => sections.filter((s) => s.classId.toString() === classId && String(s.academicYearId) === yearOf.get(sectionId)).length;
   const yearName = new Map(years.map((y) => [y._id.toString(), y.name]));
   return rows
     .flatMap((row) => {
@@ -69,7 +72,7 @@ export async function describeUnits<T extends { classId: Types.ObjectId; section
           ref: {
             classId: row.classId.toString(),
             sectionId: row.sectionId ? row.sectionId.toString() : null,
-            label: unitLabel(klass.name, section),
+            label: sectionedName(klass.name, section, row.sectionId ? countOf(row.classId.toString(), row.sectionId.toString()) : 0),
             academicYear: { id: row.academicYearId.toString(), name: yearName.get(row.academicYearId.toString()) ?? "" },
           },
         },

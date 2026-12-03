@@ -4,7 +4,7 @@ import { useGetMyClassStudentQuery } from "../../redux/api/classroomApi";
 import type { StudentRow } from "../../types";
 import { formatDay } from "../../utils/academicYear";
 import { getApiError } from "../../utils/apiErrors";
-import { ageText, formatMobile, placeLabel } from "../../utils/students";
+import { ageText, formatMobile } from "../../utils/students";
 import { StudentAvatar } from "../students/StudentAvatar";
 import { AppModal } from "../ui/AppModal";
 import { Badge } from "../ui/Badge";
@@ -23,7 +23,7 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
  * One student of a class of the teacher's, to read. For a class they hold a post in: the details, the health notes and the parents with their
  * phones. For a class they only teach in the server sends the names alone, and no empty line stands for what is not sent.
  */
-export function MyStudentWindow({ student, onClose }: { student: StudentRow; onClose: () => void }) {
+export function MyStudentWindow({ student, classLabel, onClose }: { student: StudentRow; classLabel: string; onClose: () => void }) {
   const res = useGetMyClassStudentQuery(student.id, { refetchOnMountOrArgChange: true });
   const detail = res.currentData?.data;
   const home = detail?.address;
@@ -36,8 +36,7 @@ export function MyStudentWindow({ student, onClose }: { student: StudentRow; onC
         <div className="min-w-0">
           <p className="font-mono text-sm font-semibold text-foreground">{student.admissionNumber}</p>
           <p className="text-xs text-foreground-muted">
-            {placeLabel(student.place)}
-            {student.place?.rollNumber != null && ` · Roll ${student.place.rollNumber}`}
+            {student.place?.rollNumber != null ? `${classLabel} · Roll ${student.place.rollNumber}` : classLabel}
           </p>
         </div>
       </div>

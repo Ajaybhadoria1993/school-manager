@@ -9,7 +9,7 @@ import { readDay } from "./arrangement.service";
 import { slotViews } from "./grid.service";
 import { FUTURE_CLASS, periodsOf, resolveSchedule, type Slot } from "./scheduleRules";
 import { SpecialDayService } from "./specialDay.service";
-import { labelOf, unitDays, unitKey, type World } from "./world";
+import { shownLabelOf, unitDays, unitKey, type World } from "./world";
 
 /** A lesson of the teacher's in a period. `helper`: they are the class's helper then. */
 export interface MyLesson {
@@ -89,7 +89,7 @@ function lessonsOn(world: World, weekday: number, me: string): Timed[] {
         found.push({
           classId: timetable.classId,
           sectionId: timetable.sectionId,
-          label: labelOf(world, timetable.classId, timetable.sectionId),
+          label: shownLabelOf(world, timetable.classId, timetable.sectionId),
           subjectName: world.subjects.get(lesson.subjectId)?.name ?? "A subject",
           period: cell.period,
           start: span.start,
@@ -116,7 +116,7 @@ function lessonsToday(day: Awaited<ReturnType<typeof readDay>>, me: string): Tim
     found.push({
       classId: l.classId,
       sectionId: l.sectionId,
-      label: l.label,
+      label: shownLabelOf(day.world, l.classId, l.sectionId),
       subjectName: l.subjectName,
       period: l.period,
       start: l.start,

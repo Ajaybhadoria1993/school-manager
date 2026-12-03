@@ -108,6 +108,8 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
   const taken = canMark || !!sheet?.saved;
   const statusOf = (studentId: string, saved: AttendanceStatus) => marks[studentId] ?? saved;
   const reasonOf = (s: { id: string; reason: string | null }) => reasons[s.id] ?? s.reason ?? "";
+  // A child with no mark on a saved day (they joined after it): to whoever only looks there is nothing to show; whoever marks starts them as the sheet does.
+  const blank = (s: { unmarked?: true }) => !canMark && !!s.unmarked;
 
   /** A child's line of the save: a reason goes only with an absence or a late coming, and only when one was given. */
   const markOf = (s: { id: string; status: AttendanceStatus; reason: string | null }) => {
@@ -154,11 +156,12 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
 
   const everyone = sheet?.students ?? [];
   const counts: Record<AttendanceStatus, number> = { present: 0, absent: 0, late: 0, leave: 0 };
-  if (taken) for (const s of everyone) counts[statusOf(s.id, s.status)] += 1;
+  if (taken) for (const s of everyone) if (!blank(s)) counts[statusOf(s.id, s.status)] += 1;
+  const unmarked = everyone.filter((s) => s.unmarked).length;
   const word = find.trim().toLowerCase();
   const shown = everyone.filter(
     (s) =>
-      (show === "all" || statusOf(s.id, s.status) === show) &&
+      (show === "all" || (!blank(s) && statusOf(s.id, s.status) === show)) &&
       (!word || s.name.toLowerCase().includes(word) || s.admissionNumber.toLowerCase().includes(word) || String(s.rollNumber ?? "").includes(word))
   );
   // How many children the class has: not what a search left.
@@ -167,7 +170,7 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
 
   const notHere: NotHere[] = everyone.flatMap((s) => {
     const status = statusOf(s.id, s.status);
-    if (status === "present") return [];
+    if (blank(s) || status === "present") return [];
     const why = status === "leave" ? (s.leave?.reason ?? s.reason ?? "") : reasonOf(s).trim() || NOT_INFORMED;
     return [{ id: s.id, name: s.name, admissionNumber: s.admissionNumber, status, note: why ? `${NOT_HERE_WORDS[status]} · ${why}` : NOT_HERE_WORDS[status] }];
   });
@@ -260,7 +263,7 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
               <ul aria-label="Attendance" className="divide-y divide-border">
                 {shown.map((s) => {
                   // What is lit: the class teacher's marks; for the school only a day that was taken (null: nothing).
-                  const status = taken ? statusOf(s.id, s.status) : null;
+                  const status = taken && !blank(s) ? statusOf(s.id, s.status) : null;
                   // A child with no roll number is shown under the place in the CLASS (the server says it): a search's short list never renumbers them.
                   const roll = s.rollNumber ?? s.position ?? everyone.indexOf(s) + 1;
                   // The note, in a column of its own: the class teacher picks or writes it for an absence or a late coming; the school reads it.
@@ -273,6 +276,8 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
                         Add leave dates
                       </Button>
                     ) : null
+                  ) : blank(s) ? (
+                    <span className="text-sm font-semibold text-foreground-muted">Not marked</span>
                   ) : status === "leave" && !s.leave ? (
                     <span className="inline-flex items-center gap-2 text-sm text-foreground">
                       <span className="rounded-full bg-info-soft px-2.5 py-1 text-xs font-bold text-info">On leave</span>
@@ -342,6 +347,7 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
               {sheet.saved && sheet.markedBy && <p className="mt-4 text-xs text-foreground-muted">Saved by {sheet.markedBy.name}</p>}
               {/* The class teacher's day starts as everyone Present: this says it is not kept until Save is pressed. */}
               {!sheet.saved && canMark && <p className="mt-4 text-xs font-semibold text-warning">Not saved yet</p>}
+              {sheet.saved && canMark && unmarked > 0 && <p className="mt-1 text-xs font-semibold text-warning">{`${unmarked} ${unmarked === 1 ? "student is" : "students are"} not marked yet`}</p>}
               {canMark && (
                 <Button variant="accent" size="lg" className="mt-5 w-full" loading={saving} onClick={() => void send()}>
                   {!saving && <Save className="size-4" aria-hidden />}

@@ -7,7 +7,7 @@ import { Allotment } from "../../subjects/models/Allotment";
 import { Subject } from "../../subjects/models/Subject";
 import { sidesOfSchool } from "../../tenants/services/schoolSides";
 import { Timetable, type ICell } from "../models/Timetable";
-import { unitLabel } from "./unit";
+import { sectionedName, unitLabel } from "./unit";
 import type { AllotmentInfo, Busy, TeacherInfo } from "./checker";
 import { loadRules } from "./schedule.service";
 import { ClassTeacher } from "../../staff/models/ClassTeacher";
@@ -37,6 +37,8 @@ export interface World {
   rules: ScheduleRule[];
   classNames: Map<string, string>;
   sectionNames: Map<string, string>;
+  /** How many sections each class has this year. */
+  sectionsOf: Map<string, number>;
   subjects: Map<string, { name: string; code: string | null; category: "academic" | "activity"; isActive: boolean }>;
   teachers: Map<string, WorldTeacher>;
   allotments: Map<string, Map<string, AllotmentInfo>>;
@@ -73,7 +75,7 @@ export async function loadWorld(tenantId: string, yearId: Types.ObjectId, option
   const [rules, classes, sections, subjects, teachers, allotments, timetables, helped] = await Promise.all([
     loadRules(tenantId),
     SchoolClass.find({ tenantId: school }).select("name").lean(),
-    Section.find({ tenantId: school, academicYearId: yearId }).select("name").lean(),
+    Section.find({ tenantId: school, academicYearId: yearId }).select("name classId").lean(),
     Subject.find({ tenantId: school }).select("name code category isActive").lean(),
     Teacher.find({ tenantId: school }).lean(),
     Allotment.find({ tenantId: school, academicYearId: yearId }).sort({ position: 1, _id: 1 }).lean(),
@@ -103,6 +105,7 @@ export async function loadWorld(tenantId: string, yearId: Types.ObjectId, option
     rules,
     classNames: new Map(classes.map((c) => [c._id.toString(), c.name])),
     sectionNames: new Map(sections.map((s) => [s._id.toString(), s.name])),
+    sectionsOf: sections.reduce((of, s) => of.set(s.classId.toString(), (of.get(s.classId.toString()) ?? 0) + 1), new Map<string, number>()),
     subjects: subjectMap,
     teachers: new Map(
       teachers.map((t) => [
@@ -184,6 +187,11 @@ export function unitDays(world: World, classId: string): { day: number; periods:
 /** The name of a unit as the school writes it ("Class 5 - A"). */
 export function labelOf(world: World, classId: string, sectionId: string | null): string {
   return unitLabel(world.classNames.get(classId) ?? "A class", sectionId ? (world.sectionNames.get(sectionId) ?? "?") : null);
+}
+
+/** The name of a unit where teachers see it: "Class 5" for a class with one section (`sectionedName`). */
+export function shownLabelOf(world: World, classId: string, sectionId: string | null): string {
+  return sectionedName(world.classNames.get(classId) ?? "A class", sectionId ? (world.sectionNames.get(sectionId) ?? "?") : null, world.sectionsOf.get(classId) ?? 0);
 }
 
 /**

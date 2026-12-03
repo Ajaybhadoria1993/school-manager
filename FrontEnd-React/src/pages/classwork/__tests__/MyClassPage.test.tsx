@@ -136,6 +136,17 @@ describe("My class", () => {
     expect(paths(calls)).toEqual(["GET /classroom/my-class"]);
   });
 
+  it("writes the class's name in the list and in a student's window: no section letter when the class has one section", async () => {
+    const one: MyClassRef = { ...NURSERY_REF, label: "Nursery" };
+    const { user } = openPage([one], { extra: { "GET /classroom/my-class": () => ({ classes: [one], open: { ...NURSERY, label: "Nursery" } }) } });
+    const first = within(await screen.findByRole("table", { name: "Students" })).getByRole("row", { name: /Aarav Mishra/ });
+    expect(first).toHaveTextContent("Nursery");
+    expect(first).not.toHaveTextContent("Nursery - A");
+    await user.click(within(first).getByRole("button", { name: "Aarav Mishra, ADM-p1, Nursery" }));
+    const window = await screen.findByRole("dialog", { name: "Aarav Mishra" });
+    expect(within(window).getByText("Nursery · Roll 4")).toBeInTheDocument();
+  });
+
   it("filters between every class the teacher holds or teaches, their own first, and says what they are there", async () => {
     const { user, calls } = openPage([NURSERY_REF, FIVE_REF]);
     await screen.findByRole("heading", { name: "Nursery - A" });

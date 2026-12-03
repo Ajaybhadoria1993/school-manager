@@ -3,6 +3,7 @@ import { ApiError } from "../../../utils/ApiError";
 import { asyncHandler } from "../../../utils/asyncHandler";
 import { sendCreated, sendOk } from "../../../utils/response";
 import { Types } from "mongoose";
+import { FULL_ACCESS_ROLES } from "../../permissions/constants";
 import { Teacher } from "../../staff/models/Teacher";
 import type { ApplyStaffLeaveInput, DayQuery, DecideStaffLeaveInput, MonthQuery, MyDayQuery, SetTeacherDayInput, StaffLeaveQuery, StaffSheetQuery, StudentsQuery, TeacherSheetQuery } from "../schemas/attendance.schemas";
 import { StaffLeaveService } from "../services/staffLeave.service";
@@ -30,7 +31,12 @@ export const markMePresent = asyncHandler(async (req: Request, res: Response) =>
 });
 
 /** The day of every class (or of the class picked), with the search. */
-export const getStudentsDay = asyncHandler(async (req: Request, res: Response) => sendOk(res, await StudentDayService.day(who(req).tenantId, req.validatedQuery as DayQuery)));
+export const getStudentsDay = asyncHandler(async (req: Request, res: Response) => {
+  const { tenantId } = who(req);
+  // The route's permission check has read a staff member's list; the school admin and the principal may do everything.
+  const seesLeave = FULL_ACCESS_ROLES.includes(req.user!.role) || !!req.user!.schoolPermissions?.includes("leaves.view");
+  return sendOk(res, await StudentDayService.day(tenantId, req.validatedQuery as DayQuery, { seesLeave }));
+});
 export const getStudentsToday = asyncHandler(async (req: Request, res: Response) => sendOk(res, await StudentAttendanceService.today(who(req).tenantId)));
 export const getMyMonth = asyncHandler(async (req: Request, res: Response) => {
   const { tenantId, userId } = who(req);

@@ -11,6 +11,7 @@ import { signInAs, signOut } from "../../../test/session";
 import type { AttendanceSheet, MyClass, MyClassTeachersAttendance, SheetLeave } from "../../../types";
 import { addDays, dayRange } from "../../../utils/calendar";
 import { todayInIndia } from "../../../utils/students";
+import { AttendancePanel } from "../../../components/classwork/AttendancePanel";
 import ClassAttendancePage from "../ClassAttendancePage";
 
 /** The Attendance tab of a class teacher, a Mother teacher and a helper (2026-12-03): filters, reasons, leave, and who is not here. */
@@ -253,5 +254,42 @@ describe("the Attendance page: the class's teachers", () => {
   it("says so when the class has no other teacher", async () => {
     openPage({ "GET /classroom/my-class/teachers-attendance": () => ({ ...TEACHERS, teachers: [] }) }, [NURSERY], "/class-attendance?view=teachers");
     expect(await screen.findByText("No other teacher is given to this class yet")).toBeInTheDocument();
+  });
+});
+
+/** A day saved before a child joined the class (found in the real app, 2026-12-03): that child has no mark and must not read as saved Present. */
+describe("a child with no mark on a saved day", () => {
+  const SAVED: AttendanceSheet = {
+    ...SHEET,
+    saved: true,
+    markedBy: { name: "Vivek Jain", role: "teacher" },
+    counts: { present: 1, absent: 0, late: 0, leave: 0 },
+    students: [child("p1", "Aarav Mishra", 1), child("p4", "Zoya Khan", 2, { unmarked: true })],
+    upcomingLeaves: [],
+  };
+
+  it("is pointed out to the class teacher, who saves to mark them", async () => {
+    openPage({ "GET /classroom/attendance": () => SAVED });
+    await sheetList();
+    expect(screen.getByText("1 student is not marked yet")).toBeInTheDocument();
+    expect(line("Zoya Khan").getByRole("radio", { name: "Present" })).toBeChecked();
+  });
+
+  it("reads Not marked to whoever only looks, and is not counted", async () => {
+    signInAs("school_admin");
+    fakeApi({ "GET /classroom/attendance": () => SAVED });
+    render(
+      <Provider store={store}>
+        <ToastProvider>
+          <AttendancePanel classId="c1" sectionId="s1" />
+        </ToastProvider>
+      </Provider>
+    );
+    await sheetList();
+    expect(line("Zoya Khan").getByText("Not marked")).toBeInTheDocument();
+    for (const radio of line("Zoya Khan").getAllByRole("radio")) expect(radio).not.toBeChecked();
+    expect(line("Aarav Mishra").getByRole("radio", { name: "Present" })).toBeChecked();
+    expect(chip("Present (1)")).toBeInTheDocument();
+    expect(chip("All (2)")).toBeInTheDocument();
   });
 });

@@ -8,7 +8,7 @@ import { ParentService } from "../../parents/services/parent.service";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { placesOf } from "../../students/services/shared";
 import { Subject } from "../../subjects/models/Subject";
-import { resolveUnit } from "../../timetable/services/unit";
+import { resolveUnit, shownName } from "../../timetable/services/unit";
 import { minutesToClock } from "../../timetable/time";
 import { Exam, type IExam } from "../models/Exam";
 import { ExamMark } from "../models/ExamMark";
@@ -131,7 +131,7 @@ export class ClassExamsService {
       })),
       today
     );
-    return { label: unit.label, items, week: await examWeekOf(tenantId, unit.yearId, unit.classId, query.date ?? today) };
+    return { label: await shownName(tenantId, unit), items, week: await examWeekOf(tenantId, unit.yearId, unit.classId, query.date ?? today) };
   }
 }
 

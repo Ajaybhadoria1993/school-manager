@@ -18,7 +18,7 @@ import { useCan } from "../../hooks/useCan";
 import { useGetDayDiaryQuery } from "../../redux/api/classroomApi";
 import type { DayDiaryItem } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
-import { classKey, subjectKey } from "../../utils/teachingProgress";
+import { classKey, joinedTimes, subjectKey } from "../../utils/teachingProgress";
 import { todayInIndia } from "../../utils/students";
 
 const label = "text-xs font-semibold uppercase tracking-wide text-foreground-muted";
@@ -34,7 +34,7 @@ function MineCard({ item, onWrite }: { item: DayDiaryItem; onWrite?: () => void 
             <BookOpenText className="size-4 shrink-0 text-primary" aria-hidden />
             {name}
           </h3>
-          {item.times.length > 0 && <p className="mt-0.5 text-xs text-foreground-muted">{item.times.map((t) => `${t.start} to ${t.end}`).join(", ")}</p>}
+          {item.times.length > 0 && <p className="mt-0.5 text-xs text-foreground-muted">{joinedTimes(item.times).map((t) => `${t.start} to ${t.end}`).join(", ")}</p>}
         </div>
         {onWrite && (
           <Button variant={item.entry ? "outline" : "primary"} size="sm" aria-label={`${item.entry ? "Change" : "Write"} ${item.classLabel} ${item.subjectName}`} onClick={onWrite}>
@@ -70,7 +70,8 @@ function MineCard({ item, onWrite }: { item: DayDiaryItem; onWrite?: () => void 
 /**
  * CW & Homework (`/class-diary`, docs/teaching-progress.md): a teacher's day in one place. **My subjects**: every class and subject they
  * teach, the day's periods first, with **Write** (class work and homework: the class's diary). A class teacher or helper also has **My
- * class**: every subject of their class, who takes it and what was written. The day and the tab are kept in the address.
+ * class**: every subject of their class, who takes it and what was written. The day and the tab are kept in the address. One who holds a class
+ * and teaches no subject of their own (a helper teacher) opens on My class.
  */
 export default function ClassDiaryPage() {
   const holds = !!useAuth().user?.holdsClass;
@@ -79,17 +80,21 @@ export default function ClassDiaryPage() {
   const today = todayInIndia();
   const asked = params.get("date");
   const date = asked && asked <= today ? asked : today;
-  const view = holds && params.get("view") === "class" ? ("class" as const) : ("mine" as const);
-  const res = useGetDayDiaryQuery({ view, date }, { refetchOnMountOrArgChange: true });
+  const chosen = params.get("view");
+  const mine = useGetDayDiaryQuery({ view: "mine", date }, { skip: holds && chosen === "class", refetchOnMountOrArgChange: true });
+  const noSubjects = mine.currentData?.data.items.length === 0;
+  const view = holds && (chosen === "class" || (chosen !== "mine" && noSubjects)) ? ("class" as const) : ("mine" as const);
+  const ofMyClass = useGetDayDiaryQuery({ view: "class", date }, { skip: view !== "class", refetchOnMountOrArgChange: true });
+  const res = view === "class" ? ofMyClass : mine;
   const data = res.currentData?.data;
   const [writing, setWriting] = useState<DayDiaryItem | null>(null);
   const result = useResultModal();
 
-  /** The address with one thing changed; today and the first tab are left out of it. */
+  /** The address with one thing changed; today and the first tab are left out of it (the first tab stays in it when it would not open by itself). */
   function change(next: { date?: string; view?: string }) {
     const day = next.date ?? date;
     const tab = next.view ?? view;
-    setParams({ ...(tab === "class" ? { view: tab } : {}), ...(day === today ? {} : { date: day }) }, { replace: true });
+    setParams({ ...(tab === "class" || (holds && noSubjects) ? { view: tab } : {}), ...(day === today ? {} : { date: day }) }, { replace: true });
   }
 
   const write = (item: DayDiaryItem) => (may && item.canWrite ? () => setWriting(item) : undefined);

@@ -2,8 +2,9 @@ import { describe, it, expect, beforeEach } from "vitest";
 import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
-import { classroomSchool } from "../../../test/classroom";
-import { auth } from "../../../test/timetable";
+import { admit, classroomSchool } from "../../../test/classroom";
+import { addTiming, auth } from "../../../test/timetable";
+import { addColleague } from "../../../test/schools";
 import { schoolDayOnOrBefore } from "../../../test/schoolDay";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 
@@ -18,7 +19,7 @@ const today = schoolDayOnOrBefore(todayInIndia());
 const day = (token: string, query: Record<string, string> = {}) => request(app).get("/api/v1/attendance/students/day").query({ date: today, ...query }).set(auth(token));
 const save = (token: string, unit: { classId: string; sectionId: string | null }, marks: object[]) =>
   request(app).put("/api/v1/classroom/attendance").set(auth(token)).send({ ...unit, date: today, marks });
-type Group = { classId: string; sectionId: string | null; label: string; total: number; saved: boolean; classTeacher: { name: string } | null; counts: Record<string, number>; students: { name: string; status: string; position: number; reason: string | null }[] };
+type Group = { classId: string; sectionId: string | null; label: string; total: number; saved: boolean; classTeacher: { name: string } | null; counts: Record<string, number>; students: { name: string; status: string; position: number; reason: string | null; unmarked?: true }[] };
 const labels = (groups: Group[]) => groups.map((g) => [g.label, g.students.map((s) => s.name)]);
 
 beforeEach(async () => {
@@ -65,6 +66,72 @@ describe("the day of every class", () => {
     await request(app).post(`/api/v1/classroom/leaves/${leave.id}/decide`).set(auth(s.tokens.meena)).send({ status: "approved" });
     const groups: Group[] = (await day(s.token)).body.data.groups;
     expect(groups[1].students.find((c) => c.name === "Kabir Rao")?.status).toBe("leave");
+  });
+
+  it("says why a child is on leave to whoever may see the children's leave, and to nobody else", async () => {
+    const s = await classroomSchool();
+    const leave = (await request(app).post(`/api/v1/parent/children/${s.kabir.id}/leaves`).set(auth(s.tokens.sita)).send({ fromDate: today, reason: "Fever" })).body.data;
+    await request(app).post(`/api/v1/classroom/leaves/${leave.id}/decide`).set(auth(s.tokens.meena)).send({ status: "approved" });
+    const kabir = async (token: string) => {
+      const res = await day(token);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return (res.body.data.groups as Group[])[1].students.find((c) => c.name === "Kabir Rao");
+    };
+    // A day nobody took, and one the class teacher saved with "Leave" and no words of their own.
+    expect(await kabir(s.token)).toMatchObject({ status: "leave", reason: "Fever" });
+    await save(s.tokens.meena, s.a, [
+      { studentId: s.asha.id, status: "present" },
+      { studentId: s.kabir.id, status: "leave" },
+    ]);
+    expect(await kabir(s.token)).toMatchObject({ status: "leave", reason: "Fever" });
+
+    const reception = await addColleague(s.tenantId, "receptionist");
+    const allow = (permissions: string[]) => request(app).put("/api/v1/permissions/receptionist").set(auth(s.token)).send({ permissions });
+    expect((await allow(["attendance.view"])).status).toBe(200);
+    expect(await kabir(reception)).toMatchObject({ status: "leave", reason: null });
+    expect((await allow(["attendance.view", "leaves.view"])).status).toBe(200);
+    expect(await kabir(reception)).toMatchObject({ status: "leave", reason: "Fever" });
+
+    // What the class teacher wrote on the day stands; a child marked Present though leave was approved has no leave reason.
+    await save(s.tokens.meena, s.a, [
+      { studentId: s.asha.id, status: "present" },
+      { studentId: s.kabir.id, status: "leave", reason: "Gone to the village" },
+    ]);
+    expect(await kabir(s.token)).toMatchObject({ reason: "Gone to the village" });
+    await save(s.tokens.meena, s.a, [
+      { studentId: s.asha.id, status: "present" },
+      { studentId: s.kabir.id, status: "present" },
+    ]);
+    expect(await kabir(s.token)).toMatchObject({ status: "present", reason: null });
+  });
+
+  it("a child who joined after the day was saved has no mark: not Present, and in no count", async () => {
+    const s = await classroomSchool();
+    await save(s.tokens.meena, s.a, [
+      { studentId: s.asha.id, status: "present" },
+      { studentId: s.kabir.id, status: "absent" },
+    ]);
+    await admit(s.token, s.a.classId, s.a.sectionId, "Zoya", "Khan", { name: "Imran Khan", relation: "Father", isPrimary: true, mobile: "9000000099" });
+    const { groups, summary } = (await day(s.token)).body.data as { groups: Group[]; summary: object };
+    expect(groups[1].students.map((c) => [c.name, !!c.unmarked])).toEqual([
+      ["Asha Verma", false],
+      ["Kabir Rao", false],
+      ["Zoya Khan", true],
+    ]);
+    expect(groups[1]).toMatchObject({ saved: true, total: 3, counts: { present: 1, absent: 1, late: 0, leave: 0 } });
+    expect(summary).toMatchObject({ students: 4, taken: 1, counts: { present: 1, absent: 1, late: 0, leave: 0 } });
+  });
+
+  it("a class kept the Mother teacher way says so, so its teacher is not called the Class teacher", async () => {
+    const s = await classroomSchool();
+    await addTiming(s.token);
+    const department = (await request(app).post("/api/v1/academics/departments").set(auth(s.token)).send({ name: "Pre-Primary" })).body.data;
+    await request(app).patch(`/api/v1/academics/classes/${s.class5.id}`).set(auth(s.token)).send({ departmentId: department.id });
+    const week = await request(app).put("/api/v1/timetable/grid").set(auth(s.token)).send({ ...s.a, cells: [], style: "mother" });
+    expect(week.status, JSON.stringify(week.body)).toBe(200);
+    const groups: (Group & { motherWay?: true })[] = (await day(s.token)).body.data.groups;
+    expect(groups[1].motherWay).toBe(true);
+    expect(groups[0].motherWay).toBeUndefined();
   });
 
   it("a holiday says so", async () => {

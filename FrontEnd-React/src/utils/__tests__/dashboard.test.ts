@@ -9,8 +9,10 @@ describe("what needs attention, in words", () => {
     expect(attentionItem("teachers_absent", 3, true).text).toBe("3 teachers are absent today");
     expect(attentionItem("attendance_pending", 1, true).text).toBe("1 class has not taken today's attendance");
     expect(attentionItem("attendance_pending", 2, true).text).toBe("2 classes have not taken today's attendance");
-    expect(attentionItem("leave_pending", 1, true).text).toBe("1 leave request is waiting for an answer");
-    expect(attentionItem("leave_pending", 4, true).text).toBe("4 leave requests are waiting for an answer");
+    expect(attentionItem("leave_pending", 1, true).text).toBe("1 student leave request is waiting for an answer");
+    expect(attentionItem("leave_pending", 4, true).text).toBe("4 student leave requests are waiting for an answer");
+    expect(attentionItem("staff_leave_pending", 1, true).text).toBe("1 teacher or staff leave request is waiting for an answer");
+    expect(attentionItem("staff_leave_pending", 2, true).text).toBe("2 teacher or staff leave requests are waiting for an answer");
     expect(attentionItem("no_class_teacher", 1, true).text).toBe("1 class has no class teacher");
     expect(attentionItem("no_class_teacher", 5, true).text).toBe("5 classes have no class teacher");
     expect(attentionItem("full_sections", 1, true).text).toBe("1 section is full");
@@ -21,6 +23,7 @@ describe("what needs attention, in words", () => {
     expect(attentionItem("teachers_absent", 1, true).to).toBe("/attendance/teachers");
     expect(attentionItem("attendance_pending", 1, true).to).toBe("/attendance/students");
     expect(attentionItem("leave_pending", 1, true).to).toBe("/leaves");
+    expect(attentionItem("staff_leave_pending", 1, true).to).toBe("/school/arrangements?view=leave");
     expect(attentionItem("no_class_teacher", 1, true).to).toBe("/school-class");
     expect(attentionItem("full_sections", 1, true).to).toBe("/school-class");
   });
@@ -29,12 +32,15 @@ describe("what needs attention, in words", () => {
     expect(attentionItem("attendance_pending", 1, false).to).toBeNull();
     expect(attentionItem("no_class_teacher", 1, false).to).toBeNull();
     expect(attentionItem("leave_pending", 1, false).to).toBe("/leaves");
+    // The server says this count only to whoever may see that tab.
+    expect(attentionItem("staff_leave_pending", 1, false).to).toBe("/school/arrangements?view=leave");
   });
 
   it("a tone for each, with the absent teachers the loudest", () => {
     expect(attentionItem("teachers_absent", 1, true).tone).toBe("danger");
     expect(attentionItem("attendance_pending", 1, true).tone).toBe("warning");
     expect(attentionItem("leave_pending", 1, true).tone).toBe("info");
+    expect(attentionItem("staff_leave_pending", 1, true).tone).toBe("warning");
   });
 });
 

@@ -184,6 +184,30 @@ describe("what needs the head's attention", () => {
     expect((await home(s.token)).body.data.attention.map((a: { kind: string }) => a.kind)).not.toContain("leave_pending");
   });
 
+  it("counts the teachers' and the staff's own leave requests that wait, apart from the children's, until they are answered", async () => {
+    const s = await setUp();
+    const waiting = async (token: string) => (await home(token)).body.data.attention.filter((a: { kind: string }) => a.kind.endsWith("leave_pending"));
+    const asked = await request(app).post("/api/v1/attendance/leaves/mine").set(auth(s.tokens.meena)).send({ fromDate: "2026-11-06", reason: "Doctor visit" });
+    expect(asked.status, JSON.stringify(asked.body)).toBe(201);
+    await request(app).post(`/api/v1/parent/children/${s.asha.id}/leaves`).set(auth(s.tokens.ravi)).send({ fromDate: "2026-11-06", reason: "Fever" });
+    expect(await waiting(s.token)).toEqual([
+      { kind: "staff_leave_pending", count: 1 },
+      { kind: "leave_pending", count: 1 },
+    ]);
+
+    // Staff who may see the home page but not the teachers' leave are not told of it (as on Leave & arrangements).
+    const reception = await addColleague(s.tenantId, "receptionist");
+    const allow = (permissions: string[]) => request(app).put("/api/v1/permissions/receptionist").set(auth(s.token)).send({ permissions });
+    expect((await allow(["dashboard.view"])).status).toBe(200);
+    expect(await waiting(reception)).toEqual([{ kind: "leave_pending", count: 1 }]);
+    expect((await allow(["dashboard.view", "staffleaves.view"])).status).toBe(200);
+    expect((await waiting(reception))[0]).toEqual({ kind: "staff_leave_pending", count: 1 });
+
+    const answered = await request(app).post(`/api/v1/attendance/leaves/${asked.body.data.id}/decide`).set(auth(s.token)).send({ status: "approved" });
+    expect(answered.status, JSON.stringify(answered.body)).toBe(200);
+    expect(await waiting(s.token)).toEqual([{ kind: "leave_pending", count: 1 }]);
+  });
+
   it("a class that has no children is not asked for a class teacher", async () => {
     const s = await setUp();
     await addClass(s.token, "Class 9");

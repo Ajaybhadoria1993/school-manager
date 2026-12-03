@@ -567,7 +567,7 @@ describe("what needs attention", () => {
     expect(await within(list).findByText("3")).toBeInTheDocument();
     expect(within(list).getByRole("link", { name: /1 teacher is absent today/ })).toHaveAttribute("href", "/attendance/teachers");
     expect(within(list).getByRole("link", { name: /1 class has not taken today's attendance/ })).toHaveAttribute("href", "/attendance/students");
-    expect(within(list).getByRole("link", { name: /2 leave requests are waiting for an answer/ })).toHaveAttribute("href", "/leaves");
+    expect(within(list).getByRole("link", { name: /2 student leave requests are waiting for an answer/ })).toHaveAttribute("href", "/leaves");
   });
 
   it("lists the most urgent first, as the server sent them", async () => {
@@ -576,7 +576,16 @@ describe("what needs attention", () => {
     await within(list).findByText(/absent today/);
     const rows = within(list).getAllByRole("listitem").map((li) => li.textContent ?? "");
     expect(rows[0]).toMatch(/absent today/);
-    expect(rows[2]).toMatch(/leave requests/);
+    expect(rows[2]).toMatch(/student leave requests/);
+  });
+
+  it("teacher and staff leave waiting has its own line to Leave & arrangements, and counts with the children's in the line under the figures", async () => {
+    openDashboard(dashboard({ attention: [{ kind: "staff_leave_pending", count: 3 }, { kind: "leave_pending", count: 2 }] }));
+    const list = await card("Needs your attention");
+    expect(await within(list).findByRole("link", { name: /3 teacher or staff leave requests are waiting for an answer/ })).toHaveAttribute("href", "/school/arrangements?view=leave");
+    expect(within(list).getByRole("link", { name: /2 student leave requests/ })).toHaveAttribute("href", "/leaves");
+    const now = screen.getByRole("region", { name: "School right now" });
+    expect(within(now).getByText("Leaves waiting").nextElementSibling).toHaveTextContent("5");
   });
 
   it("says all is clear when nothing is waiting", async () => {
@@ -595,7 +604,7 @@ describe("what needs attention", () => {
   it("an accountant sees what is waiting, but only the leaves lead anywhere", async () => {
     openDashboard(dashboard(), "accountant");
     const list = (await card("Needs your attention"));
-    expect(await within(list).findByRole("link", { name: /2 leave requests/ })).toHaveAttribute("href", "/leaves");
+    expect(await within(list).findByRole("link", { name: /2 student leave requests/ })).toHaveAttribute("href", "/leaves");
     expect(within(list).queryByRole("link", { name: /absent today/ })).not.toBeInTheDocument();
     expect(within(list).getByText("1 teacher is absent today")).toBeInTheDocument();
   });

@@ -114,6 +114,21 @@ describe("the teachers of my class who are away", () => {
     expect((await teachersOf(s.tokens.meena))[0]).toMatchObject({ name: "Dev Patel", today: { status: "absent" } });
   });
 
+  it("says Not checked in of the class's helper once the class's day has begun, though a helper has no period (found in the real app, 2026-12-03)", async () => {
+    const s = await ready();
+    const department = (await request(app).post(`${API}/academics/departments`).set(auth(s.token)).send({ name: "Pre-Primary" })).body.data;
+    await request(app).patch(`${API}/academics/classes/${s.class5.id}`).set(auth(s.token)).send({ departmentId: department.id });
+    const helper = await request(app).put(`${API}/staff/class-teachers/helper`).set(auth(s.token)).send({ ...s.a, teacherId: s.kiran });
+    expect(helper.status, JSON.stringify(helper.body)).toBe(200);
+    expect((await mark(s.token, s.meena, "present")).status).toBe(200);
+    // Before the class's first period nothing is said of anyone.
+    expect(await teachersOf(s.tokens.meena)).toEqual([]);
+    at("08:45");
+    expect(await teachersOf(s.tokens.meena)).toEqual([{ teacherId: s.kiran, name: "Kiran Rao", subjects: [], today: { status: "not_in", periods: [] }, leaves: [] }]);
+    expect((await mark(s.token, s.kiran, "present")).status).toBe(200);
+    expect(await teachersOf(s.tokens.meena)).toEqual([]);
+  });
+
   it("is only for the class's own teacher: never a subject teacher, never themselves, nobody who is not a teacher", async () => {
     const s = await ready();
     await mark(s.token, s.meena, "absent");

@@ -1,6 +1,6 @@
 import { NotebookPen } from "lucide-react";
 import type { DayDiaryItem } from "../../types";
-import { subjectKey } from "../../utils/teachingProgress";
+import { joinedTimes, subjectKey } from "../../utils/teachingProgress";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { DiaryText } from "./DiaryText";
@@ -40,7 +40,7 @@ export function DayDiaryTable({ label, items, by, onWrite }: { label: string; it
               Homework
             </th>
             {writes && (
-              <th scope="col" className={`${head} w-28`}>
+              <th scope="col" className={`${head} w-36`}>
                 <span className="sr-only">Write</span>
               </th>
             )}
@@ -50,7 +50,7 @@ export function DayDiaryTable({ label, items, by, onWrite }: { label: string; it
           {items.map((i) => (
             <tr key={subjectKey(i)}>
               <td className={`${cell} whitespace-nowrap text-xs text-foreground-muted`}>
-                {i.times.length === 0 ? "–" : i.times.map((t) => <span key={t.start} className="block">{`${t.start} to ${t.end}`}</span>)}
+                {i.times.length === 0 ? "–" : joinedTimes(i.times).map((t) => <span key={t.start} className="block">{`${t.start} to ${t.end}`}</span>)}
               </td>
               <td className={`${cell} font-semibold text-foreground`}>{by === "teacher" ? i.subjectName : i.classLabel}</td>
               <td className={cell}>

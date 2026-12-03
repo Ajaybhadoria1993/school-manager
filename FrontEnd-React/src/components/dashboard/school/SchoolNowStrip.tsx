@@ -17,7 +17,8 @@ export function SchoolNowStrip({ data }: { data: SchoolDashboard }) {
 
   const state = dayState(data.day, indiaMinutes(now));
   const { students, teachers } = data.attendance;
-  const leaves = data.attention.find((a) => a.kind === "leave_pending")?.count ?? 0;
+  // Every leave that waits for an answer: the children's, and the teachers' and staff's.
+  const leaves = data.attention.reduce((n, a) => (a.kind === "leave_pending" || a.kind === "staff_leave_pending" ? n + a.count : n), 0);
   const items = [
     { label: "Attendance taken", value: `${students.classesTaken} of ${students.classesTotal} classes` },
     { label: "Teachers in school", value: `${teachers.present + teachers.late} of ${teachers.total}` },

@@ -202,6 +202,8 @@ export interface StudentsDayLine {
   /** The child's place in the whole class (1 is the first): the number shown for a child with no roll number. */
   position: number;
   status: AttendanceStatus;
+  /** The day was saved with no mark for this child (they joined after it). */
+  unmarked?: true;
   reason: string | null;
 }
 
@@ -212,6 +214,8 @@ export interface StudentsDayGroup {
   /** "Class 5", "Class 5A" (two or more sections). */
   label: string;
   classTeacher: { id: string; name: string } | null;
+  /** Left out unless the week is kept the Mother teacher way: `classTeacher` is then the class's Mother teacher. */
+  motherWay?: true;
   /** The class teacher saved the day: otherwise nothing is a mark yet (the page says Not taken). */
   saved: boolean;
   total: number;

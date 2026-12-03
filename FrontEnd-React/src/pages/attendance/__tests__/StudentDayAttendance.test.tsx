@@ -459,3 +459,21 @@ describe("the classes that have not taken today's attendance", () => {
     await waitFor(() => expect(Object.fromEntries(lastQuery(calls))).toMatchObject({ classId: "c5", sectionId: "c5-B", date: today }));
   });
 });
+
+describe("what the school must not be told wrongly (found in the real app, 2026-12-03)", () => {
+  it("a child with no mark on a saved day is Not marked, with nothing lit", async () => {
+    const groups = [group({ classId: "c1", label: "Class 1", saved: true, counts: counted(["present"]), students: [line("s1", "Asha Verma", 1, "present"), { ...line("s2", "Zoya Khan", 2, "present"), unmarked: true as const }] })];
+    open("/attendance/students", { "GET /attendance/students/day": (_body, q) => dayOf(q, groups) });
+    const zoya = within(await screen.findByRole("listitem", { name: "Zoya Khan" }));
+    expect(zoya.getByText("Not marked")).toBeInTheDocument();
+    for (const radio of zoya.getAllByRole("radio")) expect(radio).not.toBeChecked();
+    expect(within(screen.getByRole("listitem", { name: "Asha Verma" })).getByRole("radio", { name: "Present" })).toBeChecked();
+  });
+
+  it("the teacher of a Mother teacher class is called Mother teacher", async () => {
+    const groups = [group({ classId: "c1", label: "Nursery", classTeacher: { id: "t1", name: "Vivek Jain" }, motherWay: true, students: [line("s1", "Asha Verma", 1, "present")] })];
+    open("/attendance/students", { "GET /attendance/students/day": (_body, q) => dayOf(q, groups) });
+    expect(await screen.findByText("Mother teacher: Vivek Jain")).toBeInTheDocument();
+    expect(screen.queryByText(/^Class teacher:/)).not.toBeInTheDocument();
+  });
+});

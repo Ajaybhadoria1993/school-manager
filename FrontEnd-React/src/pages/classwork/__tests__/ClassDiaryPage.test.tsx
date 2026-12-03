@@ -132,6 +132,8 @@ describe("CW & Homework", () => {
     expect(screen.getByRole("tab", { name: "My subjects" })).toHaveAttribute("aria-selected", "true");
     await user.click(screen.getByRole("tab", { name: "My class" }));
     const table = await screen.findByRole("table", { name: "Class 1 - A" });
+    // The Write column is wide enough for its "Change" button: narrower, the table scrolled sideways and cut it (found in the real app).
+    expect(within(table).getByRole("columnheader", { name: "Write" })).toHaveClass("w-36");
     const rows = within(table).getAllByRole("row").slice(1);
     // Art is not on the day's timetable and nothing is written for it: it is left out.
     expect(rows).toHaveLength(2);
@@ -143,6 +145,35 @@ describe("CW & Homework", () => {
     // The class teacher may write any subject of the class.
     expect(within(rows[0]).getByRole("button", { name: "Write Class 1 - A Mathematics" })).toBeInTheDocument();
     expect(asked(calls)).toContain(`/classroom/day-diary?view=class&date=${today}`);
+  });
+
+  it("joins periods that follow each other into one time: a Mother teacher's whole day on one subject", async () => {
+    const day = [
+      { start: "08:30", end: "09:10" },
+      { start: "09:10", end: "09:50" },
+      { start: "09:50", end: "10:30" },
+      { start: "11:00", end: "11:40" },
+      { start: "11:40", end: "12:20" },
+    ];
+    const evs = { ...ITEM, classId: "n", classLabel: "Nursery", subjectId: "evs", subjectName: "EVS", times: day };
+    const { user } = openPage({ holdsClass: true, extra: { "GET /classroom/day-diary": () => ({ date: today, holiday: null, items: [evs] }) } });
+    const card = await screen.findByRole("article", { name: "Nursery, EVS" });
+    expect(within(card).getByText("08:30 to 10:30, 11:00 to 12:20")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "My class" }));
+    const table = await screen.findByRole("table", { name: "Nursery" });
+    expect(within(table).getByText("08:30 to 10:30")).toBeInTheDocument();
+    expect(within(table).getByText("11:00 to 12:20")).toBeInTheDocument();
+    expect(within(table).queryByText("09:10 to 09:50")).not.toBeInTheDocument();
+  });
+
+  it("opens on My class for a helper or class teacher who teaches no subject of their own; My subjects stays when it is chosen", async () => {
+    const { calls, user } = openPage({ holdsClass: true, extra: { "GET /classroom/day-diary": (_body, query) => (query.get("view") === "class" ? CLASS : { date: today, holiday: null, items: [] }) } });
+    expect(await screen.findByRole("table", { name: "Class 1 - A" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "My class" })).toHaveAttribute("aria-selected", "true");
+    expect(asked(calls)).toEqual([`/classroom/day-diary?view=mine&date=${today}`, `/classroom/day-diary?view=class&date=${today}`]);
+    await user.click(screen.getByRole("tab", { name: "My subjects" }));
+    expect(await screen.findByText("No subject is given to you yet")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "My subjects" })).toHaveAttribute("aria-selected", "true");
   });
 
   it("only looks, for a person who may not write", async () => {

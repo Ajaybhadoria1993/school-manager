@@ -7,6 +7,17 @@ export const classKey = (c: { classId: string; sectionId: string | null }) => `$
 /** The key of one subject of one class (a row of a day's class work). */
 export const subjectKey = (c: { classId: string; sectionId: string | null; subjectId: string }) => `${classKey(c)}:${c.subjectId}`;
 
+/** A subject's periods of a day as stretches of the clock: periods that follow each other are one (a Mother teacher's day is one subject). */
+export function joinedTimes(times: { start: string; end: string }[]) {
+  const out: { start: string; end: string }[] = [];
+  for (const t of [...times].sort((a, b) => a.start.localeCompare(b.start))) {
+    const last = out.at(-1);
+    if (last && last.end === t.start) last.end = t.end;
+    else out.push({ ...t });
+  }
+  return out;
+}
+
 /**
  * The chapters of another list added after the ones in the window: a name already there (whatever its capitals) is not added again, rows
  * still wholly empty make way, and the list stops at the most a subject has.

@@ -13,7 +13,7 @@ import { fullName } from "../../students/services/shared";
 import { FULL_ACCESS_ROLES } from "../../permissions/constants";
 import { AttendanceCover } from "../../timetable/models/AttendanceCover";
 import { Timetable } from "../../timetable/models/Timetable";
-import { resolveUnit } from "../../timetable/services/unit";
+import { resolveUnit, shownName } from "../../timetable/services/unit";
 import { Notify } from "../../notifications/services/events";
 import { User } from "../../users/models/User";
 import { AttendanceDay, type AttendanceStatus } from "../models/AttendanceDay";
@@ -44,7 +44,8 @@ export interface AttendanceSheetDto {
   /** How many children the class or section has (a search narrows `students`, never this). */
   total: number;
   /** `position` is the child's place in the whole class (1 is the first), the number a child with no roll number is shown under. */
-  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; position: number; status: AttendanceStatus; reason: string | null; leave?: SheetLeaveDto }[];
+  /** `unmarked`: the day was saved and has no mark for this child (they joined after it); `status` is then only where the sheet starts them. */
+  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; position: number; status: AttendanceStatus; reason: string | null; unmarked?: true; leave?: SheetLeaveDto }[];
   /** Leave that starts after today, for whoever may see leave; left out when there is none. */
   upcomingLeaves?: (SheetLeaveDto & { studentId: string; name: string })[];
   /** Left out unless this caller may write down a leave for a child of the class. */
@@ -170,11 +171,13 @@ export class AttendanceService {
     const rights = await leaveRights(tenantId, caller, unit);
     const leave = await sheetLeaves(tenantId, children, query.date, rights.records);
     const marks = new Map((saved?.marks ?? []).map((m) => [m.studentId.toString(), m]));
+    const taken = !!saved && !saved.partial;
     const students = children.map((c, index) => ({
       ...c,
       position: index + 1,
       status: marks.get(c.id)?.status ?? (leave.onLeave.has(c.id) ? ("leave" as const) : ("present" as const)),
       reason: marks.get(c.id)?.reason ?? null,
+      ...(taken && !marks.has(c.id) && !leave.onLeave.has(c.id) ? { unmarked: true as const } : {}),
       ...(rights.sees && leave.of.has(c.id) ? { leave: leave.of.get(c.id)! } : {}),
     }));
     // The school's search box (2026-11-22): the words are plain text (no pattern), found in the name, the admission number or the roll number.
@@ -185,16 +188,17 @@ export class AttendanceService {
     return {
       classId: unit.classId,
       sectionId: unit.sectionId,
-      label: unit.label,
+      label: await shownName(tenantId, unit),
       date: query.date,
       holiday: holidays[0] ? { title: holidays[0].title } : null,
       // A day the school only partly marked (one child at a time) is not a day that was saved: the sheet opens unsaved, with those marks in it.
-      saved: !!saved && !saved.partial,
+      saved: taken,
       markedBy: saved ? { name: saved.markedBy.name, role: saved.markedBy.role } : null,
       classTeacher: head ? { id: head._id.toString(), name: head.name } : null,
       ...(head && motherWeek ? { motherWay: true as const } : {}),
       // The class's numbers, not the search's: the ring and the counts of the page do not shrink to the children shown.
-      counts: countOf(students.map((s) => s.status)),
+      // A child with no mark on a saved day is in no count.
+      counts: countOf(students.flatMap((s) => (s.unmarked ? [] : [s.status]))),
       total: students.length,
       students: shown,
       ...(rights.sees && leave.upcoming.length > 0 ? { upcomingLeaves: leave.upcoming } : {}),

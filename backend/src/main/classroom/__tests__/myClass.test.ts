@@ -5,6 +5,8 @@ import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { clock } from "../../../utils/clock";
 import { classroomSchool } from "../../../test/classroom";
 import { addTiming, auth, saveAllotments } from "../../../test/timetable";
+import { schoolDayOnOrBefore } from "../../../test/schoolDay";
+import { todayInIndia } from "../../students/schemas/students.schemas";
 import { Teacher } from "../../staff/models/Teacher";
 
 /**
@@ -40,6 +42,33 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe("the section's letter (asked 2026-12-03: a lone \"A\" says nothing)", () => {
+  it("a class with one section is named by the class alone on the teacher's pages; with two, each section is named", async () => {
+    const s = await classroomSchool();
+    const date = schoolDayOnOrBefore(todayInIndia());
+    const asked = await request(app).post(`${API}/parent/children/${s.asha.id}/leaves`).set(auth(s.tokens.ravi)).send({ fromDate: todayInIndia(), reason: "Fever" });
+    expect(asked.status, JSON.stringify(asked.body)).toBe(201);
+    const read = async (path: string) => {
+      const res = await request(app).get(`${API}${path}`).set(auth(s.tokens.meena));
+      expect(res.status, `${path} ${JSON.stringify(res.body)}`).toBe(200);
+      return res.body.data;
+    };
+    const names = async () => ({
+      myClasses: (await read("/classroom/my-classes")).items[0].label,
+      myClass: (await read("/classroom/my-class")).open.label,
+      attendance: (await read(`/classroom/attendance?${unitQuery(s.a)}&date=${date}`)).label,
+      diary: (await read(`/classroom/diary?${unitQuery(s.a)}&date=${date}`)).label,
+      tests: (await read(`/classroom/tests?${unitQuery(s.a)}`)).label,
+      leave: (await read("/classroom/leaves")).items[0].label,
+      away: (await read("/classroom/my-class/teachers-away")).items[0].label,
+    });
+    const all = (label: string) => ({ myClasses: label, myClass: label, attendance: label, diary: label, tests: label, leave: label, away: label });
+    expect(await names()).toEqual(all("Class 5"));
+    expect((await request(app).post(`${API}/academics/classes/${s.class5.id}/sections`).set(auth(s.token)).send({ name: "B" })).status).toBe(201);
+    expect(await names()).toEqual(all("Class 5A"));
+  });
 });
 
 describe("My class", () => {

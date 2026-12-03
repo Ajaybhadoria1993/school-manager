@@ -9,6 +9,7 @@ import { CalendarService } from "../../classroom/services/calendar.service";
 import { eachDay, schoolDays } from "../../attendance/services/schoolDays";
 import { StudentAttendanceService } from "../../attendance/services/student.service";
 import { TeacherAttendanceService } from "../../attendance/services/teacher.service";
+import { StaffLeave } from "../../attendance/models/StaffLeave";
 import { Exam } from "../../exams/models/Exam";
 import { ClassTeacher } from "../../staff/models/ClassTeacher";
 import { StaffMember } from "../../staff/models/StaffMember";
@@ -23,7 +24,7 @@ const asId = (id: string | Types.ObjectId) => new Types.ObjectId(String(id));
 const fromDay = (day: string) => new Date(`${day}T00:00:00.000Z`);
 const dayOf = (d: Date) => d.toISOString().slice(0, 10);
 
-export type AttentionKind = "teachers_absent" | "attendance_pending" | "leave_pending" | "no_class_teacher" | "full_sections";
+export type AttentionKind = "teachers_absent" | "attendance_pending" | "staff_leave_pending" | "leave_pending" | "no_class_teacher" | "full_sections";
 
 export interface SchoolDashboardDto {
   /** Today, in India. */
@@ -116,7 +117,8 @@ const plusDays = (day: string, days: number) => dayOf(new Date(fromDay(day).getT
  * invented; a thing that has not happened yet (attendance not taken, no students) is zero or null, never a made-up number.
  */
 export class SchoolDashboardService {
-  static async summary(tenantId: string, asked?: { from: string; to: string }): Promise<SchoolDashboardDto> {
+  /** `seesStaffLeave`: the caller may see the teachers' and the staff's leave requests, so how many of them wait is said. */
+  static async summary(tenantId: string, may: { seesStaffLeave: boolean }, asked?: { from: string; to: string }): Promise<SchoolDashboardDto> {
     const school = asId(tenantId);
     const now = indiaNow();
     const months = lastMonths(now.date, ADMISSION_MONTHS);
@@ -125,7 +127,7 @@ export class SchoolDashboardService {
     const span = spanOf(from, to);
     const previous = { from: plusDays(from, -span), to: plusDays(from, -1) };
 
-    const [capacity, classes, today, marksToday, teachers, staff, sheet, leavesWaiting, withoutClassTeacher, admitted, upcoming] = await Promise.all([
+    const [capacity, classes, today, marksToday, teachers, staff, sheet, leavesWaiting, staffLeavesWaiting, withoutClassTeacher, admitted, upcoming] = await Promise.all([
       CapacityService.summary(tenantId),
       SchoolClass.find({ tenantId: school, ...NOT_INACTIVE }).sort({ order: 1, _id: 1 }).select("name").lean(),
       StudentAttendanceService.today(tenantId),
@@ -135,6 +137,8 @@ export class SchoolDashboardService {
       StaffMember.countDocuments({ tenantId: school, status: { $ne: "inactive" }, teacherId: null }),
       TeacherAttendanceService.sheet(tenantId, { from: now.date, to: now.date }),
       LeaveRequest.countDocuments({ tenantId: school, status: "pending" }),
+      // Every waiting one, as the count on the Leave requests tab.
+      may.seesStaffLeave ? StaffLeave.countDocuments({ tenantId: school, status: "pending" }) : Promise.resolve(0),
       SchoolDashboardService.classesWithoutClassTeacher(tenantId),
       Student.aggregate<{ _id: string; n: number }>([
         { $match: { tenantId: school, admissionDate: { $gte: fromDay(`${months[0]}-01`), $lt: fromDay(`${plusMonth(months[months.length - 1])}-01`) } } },
@@ -170,6 +174,7 @@ export class SchoolDashboardService {
       [
         ["teachers_absent", sheet.summary.absent],
         ["attendance_pending", today.pending.length],
+        ["staff_leave_pending", staffLeavesWaiting],
         ["leave_pending", leavesWaiting],
         ["no_class_teacher", withoutClassTeacher],
         ["full_sections", capacity.totals.fullSections],

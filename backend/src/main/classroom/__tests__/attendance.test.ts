@@ -2,9 +2,10 @@ import { describe, it, expect, beforeEach } from "vitest";
 import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
-import { classroomSchool } from "../../../test/classroom";
+import { LOGIN_PASSWORD, admit, classroomSchool, signInAs } from "../../../test/classroom";
+import { emailOf } from "../../../test/logins";
 import { schoolDayOnOrBefore } from "../../../test/schoolDay";
-import { auth } from "../../../test/timetable";
+import { addClass, addTeacher, auth } from "../../../test/timetable";
 import { Notification } from "../../notifications/models/Notification";
 import { NotificationService } from "../../notifications/services/notification.service";
 import { todayInIndia } from "../../students/schemas/students.schemas";
@@ -35,6 +36,70 @@ beforeEach(async () => {
 
 const markOne = (token: string, studentId: string, date: string) =>
   request(app).put("/api/v1/classroom/attendance/student").set(auth(token)).send({ studentId, date, status: "absent" });
+
+describe("a class with three sections (A, B, C): each its own class teacher (asked 2026-12-03)", () => {
+  it("gives every class teacher their own section only: its children, its attendance, and nothing of the other two", async () => {
+    const s = await classroomSchool();
+    const class8 = await addClass(s.token, "Class 8", ["A", "B", "C"]);
+    const sections = await Promise.all(
+      class8.sections.map(async (section, i) => {
+        const unit = { classId: class8.id, sectionId: section.id };
+        const username = `eight.${section.name.toLowerCase()}`;
+        const teacherId = await addTeacher(s.token, `Teacher ${section.name}`, { mobile: `930000000${i}`, login: { username, password: LOGIN_PASSWORD } });
+        const posted = await request(app).put("/api/v1/staff/class-teachers").set(auth(s.token)).send({ ...unit, teacherId });
+        expect(posted.status, JSON.stringify(posted.body)).toBe(200);
+        const admitted = await admit(s.token, unit.classId, unit.sectionId, `Child ${section.name}`, "Sharma", { name: "Parent Sharma", relation: "Father", isPrimary: true, mobile: `931000000${i}` });
+        expect(admitted.status, JSON.stringify(admitted.body)).toBe(201);
+        return { unit, name: section.name, child: { id: admitted.body.data.id as string, name: `Child ${section.name} Sharma` }, token: await signInAs(emailOf(username)) };
+      })
+    );
+
+    for (const mine of sections) {
+      const classes = (await request(app).get("/api/v1/classroom/my-classes").set(auth(mine.token))).body.data.items;
+      expect(classes.map((c: { label: string; isClassTeacher: boolean }) => [c.label, c.isClassTeacher]), mine.name).toEqual([[`Class 8 - ${mine.name}`, true]]);
+      const myClass = (await request(app).get("/api/v1/classroom/my-class").set(auth(mine.token))).body.data;
+      expect(myClass.open.students.map((c: { name: string }) => c.name), mine.name).toEqual([mine.child.name]);
+      expect(myClass.open.classTeacher.name).toBe(`Teacher ${mine.name}`);
+      const saved = await save(mine.token, mine.unit, today, [{ studentId: mine.child.id, status: "present" }]);
+      expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+      for (const other of sections.filter((o) => o.name !== mine.name)) {
+        expect((await sheet(mine.token, other.unit, today)).status, `${mine.name} reads ${other.name}`).toBe(403);
+        expect((await save(mine.token, other.unit, today, [{ studentId: other.child.id, status: "absent" }])).status, `${mine.name} marks ${other.name}`).toBe(403);
+      }
+    }
+
+    // The school sees the three sections apart, each with its own class teacher.
+    const day = await request(app).get("/api/v1/attendance/students/day").query({ date: today, classId: class8.id }).set(auth(s.token));
+    expect(day.body.data.groups.map((g: { label: string; saved: boolean; classTeacher: { name: string } }) => [g.label, g.classTeacher.name, g.saved])).toEqual([
+      ["Class 8A", "Teacher A", true],
+      ["Class 8B", "Teacher B", true],
+      ["Class 8C", "Teacher C", true],
+    ]);
+  });
+});
+
+describe("a child who joined after the day was saved (found in the real app, 2026-12-03)", () => {
+  it("is flagged as not marked and is in no count, until the sheet is saved again", async () => {
+    const s = await classroomSchool();
+    await save(s.tokens.meena, s.a, today, [
+      { studentId: s.asha.id, status: "present" },
+      { studentId: s.kabir.id, status: "absent" },
+    ]);
+    const zoya = (await admit(s.token, s.a.classId, s.a.sectionId, "Zoya", "Khan", { name: "Imran Khan", relation: "Father", isPrimary: true, mobile: "9000000099" })).body.data;
+    const read = (await sheet(s.tokens.meena, s.a, today)).body.data as { students: { name: string; unmarked?: true }[] };
+    expect(read.students.map((c) => [c.name, !!c.unmarked])).toEqual([
+      ["Asha Verma", false],
+      ["Kabir Rao", false],
+      ["Zoya Khan", true],
+    ]);
+    expect(read).toMatchObject({ saved: true, total: 3, counts: { present: 1, absent: 1, late: 0, leave: 0 } });
+    const again = await save(s.tokens.meena, s.a, today, [s.asha, s.kabir, zoya].map((c) => ({ studentId: c.id, status: "present" })));
+    expect(again.body.data.counts).toEqual({ present: 3, absent: 0, late: 0, leave: 0 });
+    expect(again.body.data.students.some((c: { unmarked?: true }) => c.unmarked)).toBe(false);
+    // A day nobody saved flags nobody: it starts as everyone Present.
+    expect((await sheet(s.tokens.meena, s.a, yesterday)).body.data.students.some((c: { unmarked?: true }) => c.unmarked)).toBe(false);
+  });
+});
 
 describe("a day that cannot be a school day of this year", () => {
   const YEAR = "(1 Apr 2026 to 31 Mar 2027)";

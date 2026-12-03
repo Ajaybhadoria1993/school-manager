@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { copyChapters, reminderTimes } from "../teachingProgress";
+import { copyChapters, joinedTimes, reminderTimes } from "../teachingProgress";
 
 describe("copyChapters", () => {
   const empty = { key: 0, name: "", done: false, plannedOn: "" };
@@ -43,5 +43,21 @@ describe("reminderTimes", () => {
     const times = reminderTimes("13:15");
     expect(times).toHaveLength(20);
     expect(times[3]).toEqual({ value: "13:15", label: "1:15 PM" });
+  });
+});
+
+describe("joinedTimes", () => {
+  const at = (start: string, end: string) => ({ start, end });
+
+  it("makes one stretch of periods that follow each other; a break between them keeps them apart", () => {
+    const day = [at("08:30", "09:10"), at("09:10", "09:50"), at("09:50", "10:30"), at("11:00", "11:40"), at("11:40", "12:20")];
+    expect(joinedTimes(day)).toEqual([at("08:30", "10:30"), at("11:00", "12:20")]);
+  });
+
+  it("takes them in the order of the clock, and leaves what was given as it was", () => {
+    const day = [at("09:10", "09:50"), at("08:30", "09:10"), at("13:00", "13:40")];
+    expect(joinedTimes(day)).toEqual([at("08:30", "09:50"), at("13:00", "13:40")]);
+    expect(day[0]).toEqual(at("09:10", "09:50"));
+    expect(joinedTimes([])).toEqual([]);
   });
 });

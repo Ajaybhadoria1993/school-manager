@@ -11,11 +11,11 @@ import { StudentAvatar } from "./StudentAvatar";
 const TH = "px-4 py-3 text-left text-[13.5px] font-semibold text-foreground";
 
 /** The class and section as a coloured chip (the colour is the student's, as on their card), with the roll number under it. */
-function ClassChip({ student }: { student: StudentRow }) {
+function ClassChip({ student, where }: { student: StudentRow; where: string }) {
   const t = TONES[avatarTone(student.admissionNumber)];
   return (
     <span className="inline-flex flex-col items-start gap-1">
-      <span className={cn("rounded-lg px-2.5 py-1 text-xs font-bold ring-1 ring-inset", t.chip)}>{placeLabel(student.place)}</span>
+      <span className={cn("rounded-lg px-2.5 py-1 text-xs font-bold ring-1 ring-inset", t.chip)}>{where}</span>
       {student.place?.rollNumber != null && <span className="text-xs text-foreground-muted">Roll {student.place.rollNumber}</span>}
     </span>
   );
@@ -54,11 +54,13 @@ const NAME = "block max-w-full truncate text-left font-bold text-foreground hove
  * one column, the student, and shows the class and the parent under the name, so the page never scrolls sideways.
  *
  * With `onOpen` (a teacher's My class, 2026-12-03) a row does that instead of going to the school's student page, and the name is a button.
+ * `classLabel`: what to call the class when every student shown is of one (a teacher's My class: no letter for a class with one section).
  */
-export function StudentTable({ students, loading, selection, onOpen }: { students: StudentRow[]; loading?: boolean; selection?: TableSelection; onOpen?: (student: StudentRow) => void }) {
+export function StudentTable({ students, loading, selection, onOpen, classLabel }: { students: StudentRow[]; loading?: boolean; selection?: TableSelection; onOpen?: (student: StudentRow) => void; classLabel?: string }) {
   const navigate = useNavigate();
   const chosen = selection ? students.filter((s) => selection.selected.has(s.id)).length : 0;
   const open = (student: StudentRow) => (onOpen ? onOpen(student) : navigate(`/school/students/${student.id}`));
+  const where = (student: StudentRow) => classLabel ?? placeLabel(student.place);
 
   return (
     <div className={cn("overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface shadow-card transition-opacity", loading && "opacity-70")}>
@@ -122,11 +124,11 @@ export function StudentTable({ students, loading, selection, onOpen }: { student
                   <StudentAvatar name={student.name} seed={student.admissionNumber} size="sm" className="transition-transform duration-200 group-hover:scale-105" />
                   <div className="min-w-0">
                     {onOpen ? (
-                      <button type="button" onClick={() => onOpen(student)} aria-label={`${student.name}, ${student.admissionNumber}, ${placeLabel(student.place)}`} className={NAME}>
+                      <button type="button" onClick={() => onOpen(student)} aria-label={`${student.name}, ${student.admissionNumber}, ${where(student)}`} className={NAME}>
                         {student.name}
                       </button>
                     ) : (
-                      <Link to={`/school/students/${student.id}`} aria-label={`${student.name}, ${student.admissionNumber}, ${placeLabel(student.place)}`} className={NAME}>
+                      <Link to={`/school/students/${student.id}`} aria-label={`${student.name}, ${student.admissionNumber}, ${where(student)}`} className={NAME}>
                         {student.name}
                       </Link>
                     )}
@@ -134,7 +136,7 @@ export function StudentTable({ students, loading, selection, onOpen }: { student
                     {/* The columns that are hidden on a phone, under the name. */}
                     <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 md:hidden">
                       <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-bold ring-1 ring-inset", TONES[avatarTone(student.admissionNumber)].chip)}>
-                        {placeLabel(student.place)}
+                        {where(student)}
                       </span>
                       {student.primaryGuardian && (
                         <span className="truncate text-xs text-foreground-muted">
@@ -147,7 +149,7 @@ export function StudentTable({ students, loading, selection, onOpen }: { student
                 </div>
               </td>
               <td className="hidden px-4 py-3 align-middle md:table-cell">
-                <ClassChip student={student} />
+                <ClassChip student={student} where={where(student)} />
               </td>
               <td className="hidden max-w-[18rem] px-4 py-3 align-middle md:table-cell">
                 <Parent student={student} />

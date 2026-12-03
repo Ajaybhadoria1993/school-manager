@@ -5,7 +5,7 @@ import { ParentService } from "../../parents/services/parent.service";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { placesOf } from "../../students/services/shared";
 import { Subject } from "../../subjects/models/Subject";
-import { resolveUnit } from "../../timetable/services/unit";
+import { resolveUnit, shownName } from "../../timetable/services/unit";
 import { Notify } from "../../notifications/services/events";
 import { User } from "../../users/models/User";
 import { ClassTest, DiaryEntry, Syllabus, type IClassTest } from "../models/ClassWork";
@@ -70,7 +70,7 @@ export class WorkService {
         };
       })
       .sort((x, y) => x.subjectName.localeCompare(y.subjectName));
-    return { classId: unit.classId, sectionId: unit.sectionId, label: unit.label, date: query.date, subjects };
+    return { classId: unit.classId, sectionId: unit.sectionId, label: await shownName(tenantId, unit), date: query.date, subjects };
   }
 
   static async saveDiary(tenantId: string, caller: Caller, input: SaveDiaryInput) {
@@ -132,7 +132,7 @@ export class WorkService {
     const items = tests.map((t) => testDto(t, names, access.subjects.has(t.subjectId.toString())));
     const coming = items.filter((t) => t.date >= today && t.marked === 0).sort((a, b) => a.date.localeCompare(b.date));
     const held = items.filter((t) => !coming.includes(t)).sort((a, b) => b.date.localeCompare(a.date));
-    return { label: unit.label, items: [...coming, ...held] };
+    return { label: await shownName(tenantId, unit), items: [...coming, ...held] };
   }
 
   static async addTest(tenantId: string, caller: Caller, input: AddTestInput) {
@@ -170,7 +170,7 @@ export class WorkService {
     const marks = new Map(test.marks.map((m) => [m.studentId.toString(), m]));
     return {
       ...testDto(test, names, canWrite),
-      label: unit.label,
+      label: await shownName(tenantId, unit),
       students: children.map((c) => ({ ...c, marks: marks.get(c.id)?.marks ?? null, absent: marks.get(c.id)?.absent ?? false })),
     };
   }

@@ -107,7 +107,7 @@ export default function MyClassPage() {
                       <div className="w-full sm:w-80">
                         <Input aria-label="Search my class" icon={Search} placeholder="Search by name or admission number" maxLength={60} value={find} onChange={(e) => setFind(e.target.value)} />
                       </div>
-                      {shown.length === 0 ? <Card className="px-5 py-8 text-center text-sm text-foreground-muted">Nobody matches</Card> : <StudentTable students={shown} onOpen={setViewing} />}
+                      {shown.length === 0 ? <Card className="px-5 py-8 text-center text-sm text-foreground-muted">Nobody matches</Card> : <StudentTable students={shown} onOpen={setViewing} classLabel={open.label} />}
                     </>
                   )}
                 </>
@@ -116,7 +116,7 @@ export default function MyClassPage() {
           )}
         </>
       )}
-      {viewing && <MyStudentWindow student={viewing} onClose={() => setViewing(null)} />}
+      {viewing && open && <MyStudentWindow student={viewing} classLabel={open.label} onClose={() => setViewing(null)} />}
     </div>
   );
 }

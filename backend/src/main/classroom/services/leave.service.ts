@@ -6,6 +6,7 @@ import { ParentService } from "../../parents/services/parent.service";
 import { Student } from "../../students/models/Student";
 import { Enrolment } from "../../students/models/Enrolment";
 import { placesOf, placeTitle, fullName } from "../../students/services/shared";
+import { describeUnits } from "../../staff/services/classTeacher.service";
 import { Notify } from "../../notifications/services/events";
 import { User } from "../../users/models/User";
 import { LeaveRequest, type ILeaveRequest, type LeaveStatus } from "../models/LeaveRequest";
@@ -44,12 +45,18 @@ async function toDtos(tenantId: string, leaves: ILeaveRequest[]): Promise<LeaveD
     .select("firstName lastName admissionNumber")
     .lean();
   const byId = new Map(students.map((s) => [s._id.toString(), s]));
+  // The class or section it was sent for, named as it is shown now; the words kept with the leave stand when that is gone.
+  const named = await describeUnits(
+    tenantId,
+    leaves.flatMap((l) => (l.classId && l.academicYearId ? [{ classId: l.classId, sectionId: l.sectionId ?? null, academicYearId: l.academicYearId }] : []))
+  );
+  const nameOf = new Map(named.map((u) => [`${u.ref.classId}:${u.ref.sectionId ?? ""}`, u.ref.label]));
   return leaves.map((l) => {
     const s = byId.get(l.studentId.toString());
     return {
       id: l._id.toString(),
       student: { id: l.studentId.toString(), name: s ? fullName(s) : "A student", admissionNumber: s?.admissionNumber ?? "" },
-      label: l.label,
+      label: (l.classId && nameOf.get(`${l.classId.toString()}:${l.sectionId?.toString() ?? ""}`)) || l.label,
       fromDate: toDay(l.fromDate),
       toDate: toDay(l.toDate),
       days: daysOf(l),
@@ -120,7 +127,8 @@ export class LeaveService {
       appliedBy: `${guardian.name} (${relation})`,
     });
     const dto = (await toDtos(tenantId, [made.toObject()]))[0];
-    Notify.leaveApplied(tenantId, userId, dto, unitOf(made));
+    // The bell says the class as the leave kept it (bell messages keep their naming).
+    Notify.leaveApplied(tenantId, userId, { ...dto, label: made.label }, unitOf(made));
     return dto;
   }
 
@@ -189,7 +197,7 @@ export class LeaveService {
     const updated = await LeaveRequest.findOneAndUpdate({ _id: current._id, tenantId: school, status: "pending" }, { $set: { status: "cancelled" } }, { new: true }).lean();
     if (!updated) throw ApiError.conflict("This leave is already answered: it cannot be taken back.", "LEAVE_DECIDED");
     const dto = (await toDtos(tenantId, [updated]))[0];
-    Notify.leaveCancelled(tenantId, userId, dto, unitOf(updated));
+    Notify.leaveCancelled(tenantId, userId, { ...dto, label: updated.label }, unitOf(updated));
     return dto;
   }
 
@@ -229,7 +237,7 @@ export class LeaveService {
     ).lean();
     if (!updated) throw ApiError.conflict("This leave is already answered.", "LEAVE_DECIDED");
     const dto = (await toDtos(tenantId, [updated]))[0];
-    Notify.leaveDecided(tenantId, caller.userId, dto, unitOf(updated), input.status, user?.name ?? "The school");
+    Notify.leaveDecided(tenantId, caller.userId, { ...dto, label: updated.label }, unitOf(updated), input.status, user?.name ?? "The school");
     return dto;
   }
 }

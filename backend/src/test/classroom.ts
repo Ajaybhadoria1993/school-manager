@@ -10,7 +10,8 @@ export const LOGIN_PASSWORD = "Sch00l@Login1";
 export const signInAs = async (identifier: string): Promise<string> =>
   (await request(app).post("/api/v1/auth/login").send({ identifier, password: LOGIN_PASSWORD })).body.data.accessToken as string;
 
-function admit(token: string, classId: string, sectionId: string | null, firstName: string, lastName: string, guardian: object) {
+/** Admits one child (also for a child who joins after something was done). */
+export function admit(token: string, classId: string, sectionId: string | null, firstName: string, lastName: string, guardian: object) {
   return request(app)
     .post("/api/v1/students")
     .set(auth(token))

@@ -32,6 +32,8 @@ what today; the class teacher sees which teacher taught what in their class." Bo
 | **Teacher Daily Report** (`/teacher-activity`) | school, Academics (`progress.view` for staff) | school admin, principal, allowed staff | one day, teacher by teacher (who has written first; 10 a page): figures (teachers who wrote, written, not written), filters teacher, class, written or not. Looks only. The admin and the principal also have **Reminder**. With no subject given to any class it says so (**Assign subjects**) |
 
 * Any day up to today (arrows). The address keeps the day, tab and filters.
+* A class teacher or helper who teaches no subject of their own opens on **My class** (My subjects is still there to choose).
+* Times of periods that follow each other are written as one stretch (a Mother teacher's day: "08:30 to 10:30").
 * A subject is **due** on a day when the class's published timetable has it; a class with no published timetable has every subject with a
   teacher on a weekday; nothing on a holiday or a Sunday without a timetable. A class's and the school's look show what is due or written.
 * A teacher who only took a period as a substitute cannot write that subject's diary (unchanged rule).
