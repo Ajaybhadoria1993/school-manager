@@ -448,7 +448,7 @@ How a few details work:
   the start of another only one item lights up. Classes overview and class setup share the **Classes** entry; Students remains separate.
   The planned modules in `constants/modules.ts` keep their preview pages but are not in the menu.
 - **The menu's headings (2026-11-29).** In this order: Main (Dashboard, Calendar), People (Students, Teachers, Staff), Academics
-  (Classes, Timetable, Teaching progress, Exam), Attendance & leave (Attendance, Leave & arrangements, Student leave), Finance &
+  (Classes, Timetable, Teacher Daily Report, Exam), Attendance & leave (Attendance, Leave & arrangements, Student leave), Finance &
   transport (Fees, Transport), Office (Letters, Documents), School setup (Academic years, Promotion, Permissions), My work (My leave,
   My letters) and Account (Settings). Each entry names its own heading (`group`, a `MenuHeading` in `nav-config.ts`), and the top
   bar's small label is that heading (the school's name for Main and Account). A person sees only the headings that have a page of theirs.

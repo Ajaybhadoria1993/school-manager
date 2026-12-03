@@ -98,7 +98,7 @@ export default function LeavesPage() {
               <p className="text-sm font-semibold text-foreground">{leaveDays(l)}</p>
               <p className="rounded-lg bg-background px-3 py-2 text-sm text-foreground">{l.reason}</p>
               {answerLine(l) && <p className="text-xs font-semibold text-foreground-muted">{answerLine(l)}</p>}
-              {l.status === "pending" && !readOnly && can("leaves.decide") && (
+              {l.status === "pending" && !readOnly && can("leaves.decide") && l.canDecide !== false && (
                 <div className="flex gap-2">
                   <Button size="sm" disabled={deciding} onClick={() => void answer(l, "approved")}>
                     <Check className="size-4" aria-hidden />

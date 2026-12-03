@@ -47,7 +47,7 @@ export async function copyTimetableToYear(
   const newTimetables = timetables.flatMap((t) => {
     const sectionId = target(t.sectionId);
     if (sectionId === undefined || t.cells.length === 0) return [];
-    return [{ tenantId: school, academicYearId: toYearId, classId: t.classId, sectionId, cells: t.cells, status: "draft" as const }];
+    return [{ tenantId: school, academicYearId: toYearId, classId: t.classId, sectionId, cells: t.cells, style: t.style ?? "subjects", status: "draft" as const }];
   });
   if (newTimetables.length > 0) await Timetable.insertMany(newTimetables);
 

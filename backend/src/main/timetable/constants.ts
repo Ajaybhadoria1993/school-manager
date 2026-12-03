@@ -36,6 +36,13 @@ export const MAX_LESSONS_PER_CELL = 6;
 export const MAX_ROOM = 30;
 /** A subject more often than this in one day is a warning (a double period counts once). */
 export const MAX_SAME_SUBJECT_PER_DAY = 2;
+
+/**
+ * How a class's week is kept (2026-12-03): by subject teachers period by period, or (Pre-Primary only) the Mother teacher way: one teacher
+ * and a helper all day, a day being one subject or two.
+ */
+export const TIMETABLE_STYLES = ["subjects", "mother"] as const;
+export type TimetableStyle = (typeof TIMETABLE_STYLES)[number];
 /** How long the name of a special day can be ("PTM", "Annual day", 2026-11-22). */
 export const MAX_SPECIAL_TITLE = 40;
 /** How many days in a row one special day can cover (2026-11-23). */

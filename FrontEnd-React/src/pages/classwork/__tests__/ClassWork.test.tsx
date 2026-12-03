@@ -377,3 +377,43 @@ describe("the teacher given today's attendance of a class (2026-11-24)", () => {
     expect(screen.queryByRole("tab", { name: "Attendance" })).not.toBeInTheDocument();
   });
 });
+
+describe("the helper teacher of a Pre-Primary class (2026-12-03)", () => {
+  const HELPER: MyClass = { classId: "c5", sectionId: "c5-A", label: "Class 5 - A", isClassTeacher: false, isHelper: true, subjects: [] };
+  const asHelper = { "GET /classroom/my-classes": () => ({ items: [HELPER] }) };
+
+  it("sees the class on their home, marked Helper teacher", async () => {
+    openPage("/dashboard", "teacher", asHelper);
+    const item = within(await screen.findByRole("list", { name: "My classes" })).getByRole("link", { name: /Class 5 - A/ });
+    expect(item).toHaveTextContent("Helper teacher");
+    expect(item).not.toHaveTextContent("Class teacher");
+  });
+
+  it("opens the class's children and saves the day like the class teacher, and has no other tab", async () => {
+    const { calls, user } = openPage("/class-work/c5?section=c5-A", "teacher", asHelper);
+    const list = await screen.findByRole("list", { name: "Attendance" });
+    expect(list).toHaveTextContent("Asha Verma");
+    expect(list).toHaveTextContent("Kabir Rao");
+    expect(screen.queryByRole("tab", { name: "Diary" })).not.toBeInTheDocument();
+    // Any day, not only today (a teacher covering for one day gets today alone).
+    expect(screen.getByRole("button", { name: "Previous day" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: /^Save/ }));
+    await waitFor(() => expect(puts(calls).map((c) => c.path)).toEqual(["/classroom/attendance"]));
+  });
+});
+
+describe("a class post the school took Take attendance from (Permissions, 2026-12-03)", () => {
+  const post = (attendance: "see" | "none"): MyClass => ({ classId: "c5", sectionId: "c5-A", label: "Class 5 - A", isClassTeacher: false, isHelper: true, subjects: [], attendance });
+
+  it("only looks: the sheet is there with nothing to save", async () => {
+    openPage("/class-work/c5?section=c5-A", "teacher", { "GET /classroom/my-classes": () => ({ items: [post("see")] }) });
+    expect(await screen.findByRole("tab", { name: "Attendance" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Save/ })).not.toBeInTheDocument();
+  });
+
+  it("has no Attendance tab when it may not even look", async () => {
+    openPage("/class-work/c5?section=c5-A", "teacher", { "GET /classroom/my-classes": () => ({ items: [post("none")] }) });
+    expect(await screen.findByText("You are not allowed to open the work of a class. Ask the school.")).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Attendance" })).not.toBeInTheDocument();
+  });
+});

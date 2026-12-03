@@ -1,4 +1,5 @@
-import type { DateRange } from "./attendance";
+import type { TeacherDayStatus } from "./attendance";
+import type { StudentAddress, StudentGuardian, StudentRow } from "./students";
 /** The daily flow of parents and teachers (docs/parent-teacher-flow.md). */
 
 export type CalendarKind = "holiday" | "event";
@@ -54,6 +55,8 @@ export interface Leave {
   decidedBy: { name: string; role: string } | null;
   decidedAt: string | null;
   createdAt: string;
+  /** In the inbox: false when this person may only look (a helper teacher of that class). */
+  canDecide?: boolean;
 }
 
 export interface LeaveInput {
@@ -64,12 +67,106 @@ export interface LeaveInput {
 
 export type AttendanceStatus = "present" | "absent" | "late" | "leave";
 
+/** A post a teacher holds in a class. */
+export type ClassPost = "class_teacher" | "mother_teacher" | "helper_teacher";
+
+/** One of my classes: the post I hold there (null: I only teach there) and the subjects I teach there. */
+export interface MyClassRef {
+  classId: string;
+  sectionId: string | null;
+  label: string;
+  post: ClassPost | null;
+  subjects: string[];
+}
+
+/** My class: the one opened, with its teachers and its students (rows as on the school's Students page). */
+export interface MyClassRoster extends MyClassRef {
+  /** My post there takes its attendance. */
+  takesAttendance?: boolean;
+  /** The class teacher of the class (the Mother teacher where `post` says the week is kept that way). */
+  classTeacher: { id: string; name: string } | null;
+  helper: { id: string; name: string } | null;
+  /** The week is kept the Mother teacher way (a helper is then told their class's Mother teacher, not "Class teacher"). */
+  motherWay?: boolean;
+  students: StudentRow[];
+}
+
+/** `GET /classroom/my-class`: every class I hold or teach, and the one asked for. */
+export interface MyClassData {
+  classes: MyClassRef[];
+  open: MyClassRoster | null;
+}
+
+/**
+ * One student of one of my classes, as their window in My class shows them: no Aadhaar, category, fees or documents. The address, the health
+ * notes and the parents' phones come only for a class I hold a post in.
+ */
+export interface MyClassStudent extends StudentRow {
+  bloodGroup?: string | null;
+  address?: StudentAddress;
+  emergencyMobile?: string | null;
+  medicalNotes?: string | null;
+  /** The primary parent first. */
+  guardians: (Pick<StudentGuardian, "name" | "relation" | "isPrimary"> & Partial<Pick<StudentGuardian, "mobile" | "alternateMobile" | "occupation">>)[];
+}
+
+/** `GET /classroom/my-class/attendance`: who came in one of my classes on a day, to look at. */
+export interface MyClassAttendance {
+  classId: string;
+  sectionId: string | null;
+  label: string;
+  date: string;
+  holiday: { title: string } | null;
+  /** A day the school does not run. */
+  closed?: boolean;
+  saved: boolean;
+  counts: Record<AttendanceStatus, number>;
+  total: number;
+  /** `status` null: no mark was made. */
+  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; status: AttendanceStatus | null }[];
+}
+
+/** `GET /classroom/my-class/teachers-attendance`: when the teachers of a class I hold a post in came on a day. */
+export interface MyClassTeachersAttendance {
+  classId: string;
+  sectionId: string | null;
+  label: string;
+  date: string;
+  holiday: { title: string } | null;
+  teachers: { teacherId: string; name: string; subjects: string[]; post: ClassPost | null; status: TeacherDayStatus; checkedInTime: string | null; lateByMinutes: number | null }[];
+}
+
+/** A child's leave as the attendance sheet says it: from which day to which, why, and who asked or entered it. */
+export interface SheetLeave {
+  id: string;
+  fromDate: string;
+  toDate: string;
+  days: number;
+  reason: string;
+  appliedBy: string;
+  /** "pending": a parent asked and nobody has answered yet. */
+  status: "approved" | "pending";
+  /** The school entered it and this person may take it away. */
+  removable: boolean;
+}
+
+/** A leave a teacher or the school enters for a child. */
+export interface RecordLeaveInput extends LeaveInput {
+  studentId: string;
+}
+
 /** One of a teacher's own classes (their home): class teacher of it, and/or the subjects they teach in it. */
 export interface MyClass {
   classId: string;
   sectionId: string | null;
   label: string;
   isClassTeacher: boolean;
+  /** Its class teacher here is the Mother teacher: the class's week is kept that way. */
+  isMotherTeacher?: boolean;
+  /** The helper teacher of this Pre-Primary class (2026-12-03): takes its attendance like the class teacher. */
+  isHelper?: boolean;
+  /** Only when the school took Take attendance from their post here (Permissions): they may only look, or not even that. */
+  attendance?: "see" | "none";
   /** Its class teacher is away today and the school gave this teacher the class's attendance for today (2026-11-24); missing from an older server. */
   coversToday?: boolean;
   subjects: { id: string; name: string }[];
@@ -86,12 +183,18 @@ export interface AttendanceSheet {
   markedBy: { name: string; role: string } | null;
   /** The class teacher of the class or section this year (2026-11-23); null when nobody is, missing from an older server. */
   classTeacher?: { id: string; name: string } | null;
+  /** The week is kept the Mother teacher way, so `classTeacher` is the class's Mother teacher. */
+  motherWay?: boolean;
   /** The class's own counts: of every child, whatever a search left in `students`. */
   counts: Record<AttendanceStatus, number>;
   /** How many children the class or section has (a search narrows `students`, never this); missing from an older server. */
   total?: number;
   /** `position`: the child's place in the whole class (1 is the first); missing from an older server. */
-  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; position?: number; status: AttendanceStatus; reason: string | null }[];
+  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; position?: number; status: AttendanceStatus; reason: string | null; leave?: SheetLeave }[];
+  /** Leave of this class's children that starts after today (only for a person who may see leave). */
+  upcomingLeaves?: (SheetLeave & { studentId: string; name: string })[];
+  /** This person may enter a leave for a child of the class. */
+  canRecordLeave?: boolean;
 }
 
 export type AttendanceTally = Record<AttendanceStatus, number> & { days: number; percent: number | null };
@@ -152,6 +255,34 @@ export interface DiaryDay {
   }[];
 }
 
+/** Whose day of class work is asked for: what the teacher teaches, their own class, or the whole school. */
+export type DayDiaryView = "mine" | "class" | "school";
+
+/** One subject of one class on one day: who takes it, when, and what was written (docs/teaching-progress.md). */
+export interface DayDiaryItem {
+  classId: string;
+  sectionId: string | null;
+  classLabel: string;
+  subjectId: string;
+  subjectName: string;
+  teacherId: string | null;
+  teacherName: string | null;
+  /** The teacher was marked absent, or is on leave, that day. */
+  teacherAway: "absent" | "leave" | null;
+  times: { start: string; end: string }[];
+  /** The class has this subject that day, so its class work is expected. */
+  due: boolean;
+  canWrite: boolean;
+  chapters: Chapter[];
+  entry: DiaryDay["subjects"][number]["entry"];
+}
+
+export interface DayDiary {
+  date: string;
+  holiday: string | null;
+  items: DayDiaryItem[];
+}
+
 /** A test of a class: its subject, day, topic and marks out of; how many marks are entered and their average percentage. */
 export interface ClassTestItem {
   id: string;
@@ -177,74 +308,29 @@ export interface ChildDiary {
   progress: { subjectName: string; total: number; done: number; current: { number: number; name: string } | null }[];
 }
 
-// ---- Teaching progress (docs/teaching-progress.md) ----------------------------------------------------------------------------------
-
-export interface ProgressChapter extends Chapter {
-  number: number;
-  completedOn: string | null;
-  /** On how many days it was taught, and the first of them. */
-  days: number;
-  startedOn: string | null;
-}
-
-/** One subject of one class (or section). `updates`, `homework` and `last` are of the days asked; the chapters are the year's. */
-export interface ProgressRow {
-  classId: string;
-  sectionId: string | null;
-  classLabel: string;
-  subjectId: string;
-  subjectName: string;
-  teacherId: string | null;
-  teacherName: string | null;
-  chapters: ProgressChapter[];
-  /** How many of its chapters are past their planned day. */
-  late: number;
-  current: { number: number; name: string } | null;
-  updates: number;
-  homework: number;
-  last: { date: string; taught: string; homework: string; chapter: { number: number; name: string } | null } | null;
-}
-
-export interface TeachingProgress {
-  options: {
-    classes: { classId: string; sectionId: string | null; label: string }[];
-    subjects: { id: string; name: string }[];
-    teachers: { id: string; name: string }[];
-  };
-  /** `behind`: class subjects with a chapter past its planned day. */
-  summary: { updates: number; homework: number; chaptersDone: number; chaptersTotal: number; withoutUpdate: number; behind: number };
-  rows: ProgressRow[];
-}
-
-export interface TeachingLog {
-  total: number;
-  page: number;
-  limit: number;
-  items: {
-    id: string;
-    date: string;
-    classId: string;
-    sectionId: string | null;
-    classLabel: string;
-    subjectName: string;
-    teacherName: string | null;
-    writtenBy: string;
-    chapter: { number: number; name: string } | null;
-    taught: string;
-    homework: string;
-  }[];
-}
-
-/** The filters of teaching progress, as the server takes them. */
-export interface ProgressFilter extends DateRange {
-  classId?: string;
-  sectionId?: string;
-  subjectId?: string;
-  teacherId?: string;
-}
-
 export interface ChildTests {
   upcoming: { id: string; subjectName: string; date: string; topic: string; maxMarks: number }[];
   results: { id: string; subjectName: string; date: string; topic: string; maxMarks: number; marks: number | null; absent: boolean; percent: number | null }[];
   average: number | null;
+}
+
+// ---- Teachers of my class who are away (2026-12-03) -------------------------------------------------------------------------------
+
+export type AwayToday = "absent" | "leave" | "not_in";
+
+/** A teacher of the class who is not here today, or has leave asked or approved ahead. Never the reason. */
+export interface AwayTeacher {
+  teacherId: string;
+  name: string;
+  subjects: string[];
+  today: { status: AwayToday; periods: { period: number; start: string; end: string; subjectName: string; substitute: string | null }[] } | null;
+  leaves: { fromDate: string; toDate: string; status: "pending" | "approved" }[];
+}
+
+/** `GET /classroom/my-class/teachers-away`: one entry for each class the teacher holds a post in. */
+export interface AwayClass {
+  classId: string;
+  sectionId: string | null;
+  label: string;
+  teachers: AwayTeacher[];
 }

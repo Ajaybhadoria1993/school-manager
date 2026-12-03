@@ -258,6 +258,9 @@ export const setClassTeacherSchema = z.object({
 });
 export type SetClassTeacherInput = z.infer<typeof setClassTeacherSchema>;
 
+export const setHelperTeacherSchema = z.object({ classId: objectId, sectionId: objectId.nullable(), teacherId: objectId.nullable() });
+export type SetHelperTeacherInput = z.infer<typeof setHelperTeacherSchema>;
+
 // ---- Bringing many teachers in from a file -----------------------------------------------------------------------------------------------
 
 /**

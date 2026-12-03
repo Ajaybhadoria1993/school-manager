@@ -59,18 +59,24 @@ export type SetStandardShownInput = z.infer<typeof setStandardShownSchema>;
 const MAX_LEAVE_DAYS = 31;
 /** The most letters a search box on a sheet takes (the frontend's boxes stop at 60 too). */
 const MAX_SEARCH = 60;
-export const applyLeaveSchema = z
-  .object({
-    fromDate: dayText("first day"),
-    toDate: dayText("last day").nullable().optional(),
-    reason: z.string({ required_error: "Write why the child will not come" }).trim().min(1, "Write why the child will not come").max(300, "The reason is up to 300 letters"),
-  })
-  .superRefine((v, ctx) => {
-    if (!v.toDate) return;
-    if (v.toDate < v.fromDate) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["toDate"], message: "The last day cannot be before the first day" });
-    else if ((Date.parse(v.toDate) - Date.parse(v.fromDate)) / 86_400_000 + 1 > MAX_LEAVE_DAYS) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["toDate"], message: `A leave is up to ${MAX_LEAVE_DAYS} days` });
-  });
+const leaveFields = z.object({
+  fromDate: dayText("first day"),
+  toDate: dayText("last day").nullable().optional(),
+  reason: z.string({ required_error: "Write why the child will not come" }).trim().min(1, "Write why the child will not come").max(300, "The reason is up to 300 letters"),
+});
+function checkLeaveDays(v: { fromDate: string; toDate?: string | null }, ctx: z.RefinementCtx) {
+  if (!v.toDate) return;
+  if (v.toDate < v.fromDate) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["toDate"], message: "The last day cannot be before the first day" });
+  else if ((Date.parse(v.toDate) - Date.parse(v.fromDate)) / 86_400_000 + 1 > MAX_LEAVE_DAYS) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["toDate"], message: `A leave is up to ${MAX_LEAVE_DAYS} days` });
+}
+export const applyLeaveSchema = leaveFields.superRefine(checkLeaveDays);
 export type ApplyLeaveInput = z.infer<typeof applyLeaveSchema>;
+
+/** A leave the class teacher or the school writes down for a child. */
+export const recordLeaveSchema = leaveFields.extend({ studentId: objectId }).superRefine(checkLeaveDays);
+export type RecordLeaveInput = z.infer<typeof recordLeaveSchema>;
+
+export const studentIdParamSchema = z.object({ studentId: objectId });
 
 export const decideLeaveSchema = z.object({
   status: z.enum(["approved", "declined"], { errorMap: () => ({ message: "Approve or decline" }) }),
@@ -85,6 +91,10 @@ export const childLeaveParamsSchema = z.object({ id: objectId, leaveId: objectId
 
 // ---- Attendance ----------------------------------------------------------------------------------------------------------------------
 const sectionOrNone = z.union([objectId, z.literal("none")]);
+/** My class: one of my classes (my own first when none is named). */
+export const myClassQuerySchema = z.object({ classId: objectId.optional(), sectionId: sectionOrNone.optional().default("none") });
+export type MyClassQuery = z.infer<typeof myClassQuerySchema>;
+
 export const attendanceQuerySchema = z.object({
   classId: objectId,
   sectionId: sectionOrNone.optional().default("none"),
@@ -134,6 +144,10 @@ export const unitQuerySchema = z.object({ classId: objectId, sectionId: sectionO
 export type UnitQuery = z.infer<typeof unitQuerySchema>;
 export const unitDayQuerySchema = unitQuerySchema.extend({ date: dayText("day") });
 export type UnitDayQuery = z.infer<typeof unitDayQuerySchema>;
+
+/** One day's class work: what a teacher teaches (`mine`), their own class (`class`) or the whole school (`school`). */
+export const dayDiaryQuerySchema = z.object({ view: z.enum(["mine", "class", "school"]), date: dayText("day") });
+export type DayDiaryQuery = z.infer<typeof dayDiaryQuerySchema>;
 
 const text500 = (what: string) => z.string().trim().max(500, `${what} is up to 500 letters`).optional().default("");
 export const saveDiarySchema = z

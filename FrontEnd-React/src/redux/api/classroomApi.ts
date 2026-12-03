@@ -1,5 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { ApiResponse, AttendanceSheet, AttendanceStatus, CalendarDays, CalendarEvent, CalendarEventInput, Chapter, ChapterSource, ClassTestDetail, ClassworkReminder, ClassTestItem, DiaryDay, Leave, MyClass, ProgressFilter, TeachingLog, TeachingProgress } from "../../types";
+import type { ApiResponse, AttendanceSheet, AwayClass, AttendanceStatus, CalendarDays, CalendarEvent, CalendarEventInput, Chapter, ChapterSource, ClassTestDetail, ClassworkReminder, ClassTestItem, DayDiary, DayDiaryView, DiaryDay, Leave, MyClass, MyClassAttendance, MyClassData, MyClassStudent, MyClassTeachersAttendance, RecordLeaveInput } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
 /**
@@ -9,7 +9,7 @@ import { baseQueryWithReauth } from "./baseQueryWithReauth";
 export const classroomApi = createApi({
   reducerPath: "classroomApi",
   baseQuery: baseQueryWithReauth,
-  tagTypes: ["Calendar", "Leaves", "MyClasses", "Attendance", "Diary", "Tests", "Progress", "Reminder"],
+  tagTypes: ["Calendar", "Leaves", "MyClasses", "Attendance", "Diary", "Tests", "Progress", "Reminder", "ClassAway"],
   refetchOnMountOrArgChange: 60,
   refetchOnReconnect: true,
   endpoints: (build) => ({
@@ -46,6 +46,38 @@ export const classroomApi = createApi({
     }),
 
     // ---- A teacher's own classes, and a class's attendance -----------------------------------------------------------------------------
+    // My class: every class I hold or teach, and the students of the one named (my own when none is).
+    getMyClassRoster: build.query<ApiResponse<MyClassData>, { classId: string; sectionId: string | null } | void>({
+      query: (unit) => ({ url: "/classroom/my-class", params: unit ? { classId: unit.classId, sectionId: unit.sectionId ?? "none" } : {} }),
+      providesTags: ["MyClasses"],
+    }),
+    // Who came on a day, to look at: the students of one of my classes, and (a class I hold) its teachers.
+    getMyClassAttendance: build.query<ApiResponse<MyClassAttendance>, { classId: string; sectionId: string | null; date: string }>({
+      query: ({ classId, sectionId, date }) => ({ url: "/classroom/my-class/attendance", params: { classId, sectionId: sectionId ?? "none", date } }),
+      providesTags: ["Attendance"],
+    }),
+    getMyClassTeachersAttendance: build.query<ApiResponse<MyClassTeachersAttendance>, { classId: string; sectionId: string | null; date: string }>({
+      query: ({ classId, sectionId, date }) => ({ url: "/classroom/my-class/teachers-attendance", params: { classId, sectionId: sectionId ?? "none", date } }),
+      providesTags: ["ClassAway"],
+    }),
+    // The teachers of my class who are away today or have leave ahead.
+    getTeachersAway: build.query<ApiResponse<{ items: AwayClass[] }>, void>({
+      query: () => "/classroom/my-class/teachers-away",
+      providesTags: ["ClassAway"],
+    }),
+    getMyClassStudent: build.query<ApiResponse<MyClassStudent>, string>({
+      query: (studentId) => `/classroom/my-class/students/${studentId}`,
+      providesTags: ["MyClasses"],
+    }),
+    // A leave the class teacher or the school enters for a child, and taking such a one away again.
+    recordLeave: build.mutation<ApiResponse<Leave>, RecordLeaveInput>({
+      query: (body) => ({ url: "/classroom/leaves/record", method: "POST", body }),
+      invalidatesTags: ["Leaves", "Attendance"],
+    }),
+    removeLeave: build.mutation<ApiResponse<Leave>, string>({
+      query: (id) => ({ url: `/classroom/leaves/${id}/remove`, method: "POST" }),
+      invalidatesTags: ["Leaves", "Attendance"],
+    }),
     getMyClasses: build.query<ApiResponse<{ items: MyClass[] }>, void>({
       query: () => "/classroom/my-classes",
       providesTags: ["MyClasses"],
@@ -64,6 +96,11 @@ export const classroomApi = createApi({
     // ---- The diary, and tests with their marks -----------------------------------------------------------------------------------------
     getDiary: build.query<ApiResponse<DiaryDay>, { classId: string; sectionId: string | null; date: string }>({
       query: ({ classId, sectionId, date }) => ({ url: "/classroom/diary", params: { classId, sectionId: sectionId ?? "none", date } }),
+      providesTags: ["Diary"],
+    }),
+    // One day's class work: the teacher's own, their class's, or the school's (CW & Homework, Teacher activity).
+    getDayDiary: build.query<ApiResponse<DayDiary>, { view: DayDiaryView; date: string }>({
+      query: (params) => ({ url: "/classroom/day-diary", params }),
       providesTags: ["Diary"],
     }),
     saveDiary: build.mutation<
@@ -94,15 +131,6 @@ export const classroomApi = createApi({
     saveReminder: build.mutation<ApiResponse<ClassworkReminder>, ClassworkReminder>({
       query: (body) => ({ url: "/classroom/reminder", method: "PUT", body }),
       invalidatesTags: ["Reminder"],
-    }),
-    // Teaching progress: each class's subjects, and the day by day list in pages.
-    getTeachingProgress: build.query<ApiResponse<TeachingProgress>, ProgressFilter>({
-      query: (params) => ({ url: "/classroom/progress", params }),
-      providesTags: ["Progress"],
-    }),
-    getTeachingLog: build.query<ApiResponse<TeachingLog>, ProgressFilter & { page: number }>({
-      query: (params) => ({ url: "/classroom/progress/log", params }),
-      providesTags: ["Progress"],
     }),
     getTests: build.query<ApiResponse<{ label: string; items: ClassTestItem[] }>, { classId: string; sectionId: string | null }>({
       query: ({ classId, sectionId }) => ({ url: "/classroom/tests", params: { classId, sectionId: sectionId ?? "none" } }),
@@ -136,17 +164,23 @@ export const {
   useSetStandardHolidayMutation,
   useGetLeavesQuery,
   useDecideLeaveMutation,
+  useGetMyClassRosterQuery,
+  useGetMyClassAttendanceQuery,
+  useGetMyClassTeachersAttendanceQuery,
   useGetMyClassesQuery,
+  useGetMyClassStudentQuery,
+  useGetTeachersAwayQuery,
+  useRecordLeaveMutation,
+  useRemoveLeaveMutation,
   useGetAttendanceQuery,
   useSaveAttendanceMutation,
   useGetDiaryQuery,
+  useGetDayDiaryQuery,
   useSaveDiaryMutation,
   useSaveSyllabusMutation,
   useLazyGetChapterSourcesQuery,
   useGetReminderQuery,
   useSaveReminderMutation,
-  useGetTeachingProgressQuery,
-  useGetTeachingLogQuery,
   useGetTestsQuery,
   useAddTestMutation,
   useGetTestQuery,

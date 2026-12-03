@@ -31,6 +31,7 @@ import {
   resetTeacherLogin,
   staffMemberExists,
   setClassTeacher,
+  setHelperTeacher,
   teacherExists,
   teachersTemplate,
   updateStaffMember,
@@ -49,6 +50,7 @@ import {
   listTeachersQuerySchema,
   resetLoginSchema,
   setClassTeacherSchema,
+  setHelperTeacherSchema,
   updateStaffMemberSchema,
   updateTeacherSchema,
   updateTeacherSettingsSchema,
@@ -123,5 +125,7 @@ router.put("/teachers/:id/resume", requireSchoolPermission("teachers.add", "teac
 router.delete("/teachers/:id/resume", requireSchoolPermission("teachers.edit"), validate(idParamSchema, "params"), teacherPhotoOwner, removeResume);
 // The class teacher of a section (or of a class without sections), from the class's page or the teacher's.
 router.put("/class-teachers", requirePermission("teachers.edit", "classes.manage"), validate(setClassTeacherSchema), setClassTeacher);
+// The helper teacher of a Pre-Primary class (2026-12-03).
+router.put("/class-teachers/helper", requirePermission("teachers.edit", "classes.manage"), validate(setHelperTeacherSchema), setHelperTeacher);
 
 export default router;

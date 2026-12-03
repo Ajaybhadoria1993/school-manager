@@ -4,12 +4,13 @@ import { AcademicYearService, calendarDayOf } from "../../academics/services/aca
 import { AcademicYear } from "../../academics/models/AcademicYear";
 import { ParentService } from "../../parents/services/parent.service";
 import { Student } from "../../students/models/Student";
+import { Enrolment } from "../../students/models/Enrolment";
 import { placesOf, placeTitle, fullName } from "../../students/services/shared";
 import { Notify } from "../../notifications/services/events";
 import { User } from "../../users/models/User";
 import { LeaveRequest, type ILeaveRequest, type LeaveStatus } from "../models/LeaveRequest";
-import type { ApplyLeaveInput, DecideLeaveInput, LeaveQuery } from "../schemas/classroom.schemas";
-import { classTeacherUnits, sameUnit, teacherOfUser, worksOnAllClasses, type Caller } from "./access";
+import type { ApplyLeaveInput, DecideLeaveInput, LeaveQuery, RecordLeaveInput } from "../schemas/classroom.schemas";
+import { sameUnit, teacherOfUser, unitsAllowing, worksOnAllClasses, type Caller } from "./access";
 import { fromDay, toDay } from "./calendar.service";
 
 export interface LeaveDto {
@@ -26,6 +27,8 @@ export interface LeaveDto {
   decidedBy: { name: string; role: string } | null;
   decidedAt: string | null;
   createdAt: string;
+  /** In the school's and a teacher's inbox: whether this person may approve or reject it (a helper teacher may only look). */
+  canDecide?: boolean;
 }
 
 export type { Caller };
@@ -61,9 +64,37 @@ async function toDtos(tenantId: string, leaves: ILeaveRequest[]): Promise<LeaveD
   });
 }
 
+type YearDays = { startDate: Date; endDate: Date };
+
+/** A leave is for days of the running year: not 2020, not 2099. */
+function assertInYear(year: YearDays | null, from: string, to: string) {
+  if (!year) return;
+  if (from >= calendarDayOf(year.startDate) && to <= calendarDayOf(year.endDate)) return;
+  const say = (d: Date) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(d);
+  throw ApiError.badRequest("Invalid request data", "LEAVE_OUTSIDE_YEAR", [
+    { path: "fromDate", message: `A leave must be on days of the running academic year (${say(year.startDate)} to ${say(year.endDate)})` },
+  ]);
+}
+
+/** The child's class or section this year, or null (left, never seated, or not of this school). */
+async function seatOf(tenantId: string, studentId: Types.ObjectId | string) {
+  const yearId = await AcademicYearService.activeYearId(tenantId);
+  if (!yearId) return null;
+  return Enrolment.findOne({ tenantId: new Types.ObjectId(tenantId), studentId, academicYearId: yearId, status: "active" }).select("classId sectionId academicYearId").lean();
+}
+
+/** Whoever answers the leave of a class may also write one down there, or take such a one away. */
+async function assertAnswers(tenantId: string, caller: Caller, unit: { classId: Types.ObjectId | null; sectionId: Types.ObjectId | null }) {
+  if (worksOnAllClasses(caller, "leaves.decide")) return;
+  const teacher = await teacherOfUser(tenantId, caller.userId);
+  const units = teacher ? await unitsAllowing(tenantId, teacher._id, "leaves.decide") : [];
+  if (!units.some((u) => sameUnit(u, unit))) throw ApiError.forbidden("Only the class teacher of this class or the school writes its leave.", "NOT_CLASS_TEACHER");
+}
+
 /**
  * Leave (docs/parent-teacher-flow.md, phase 2): a parent applies for their child; the child's class teacher (of the class or section the
  * child was in when it was sent) and the people who run the school see it and answer it once; the parent can take back one still waiting.
+ * Whoever answers may also write down a leave a family told them about (2026-12-03): approved at once, and theirs to take away again.
  */
 export class LeaveService {
   static async apply(tenantId: string, userId: string, studentId: string, input: ApplyLeaveInput): Promise<LeaveDto> {
@@ -71,16 +102,8 @@ export class LeaveService {
     const school = new Types.ObjectId(tenantId);
     const year = await AcademicYear.findOne({ tenantId: school, status: "active" }).select("_id startDate endDate").lean();
     const yearId = year?._id ?? null;
-    // A leave is for days of the running year: not 2020, not 2099 (the app's own window only offers today and the days after).
-    if (year) {
-      const [from, to] = [calendarDayOf(year.startDate), calendarDayOf(year.endDate)];
-      if (input.fromDate < from || (input.toDate ?? input.fromDate) > to) {
-        const say = (d: Date) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(d);
-        throw ApiError.badRequest("Invalid request data", "LEAVE_OUTSIDE_YEAR", [
-          { path: "fromDate", message: `A leave must be on days of the running academic year (${say(year.startDate)} to ${say(year.endDate)})` },
-        ]);
-      }
-    }
+    // The app's own window only offers today and the days after.
+    assertInYear(year, input.fromDate, input.toDate ?? input.fromDate);
     const place = (await placesOf(school, yearId, [student._id])).get(student._id.toString());
     const relation = student.guardians.find((g) => g.guardianId.equals(guardian._id))?.relation ?? "Guardian";
     const made = await LeaveRequest.create({
@@ -99,6 +122,54 @@ export class LeaveService {
     const dto = (await toDtos(tenantId, [made.toObject()]))[0];
     Notify.leaveApplied(tenantId, userId, dto, unitOf(made));
     return dto;
+  }
+
+  /** A leave the class teacher or the school writes down for a child: approved at once. */
+  static async record(tenantId: string, caller: Caller, input: RecordLeaveInput): Promise<LeaveDto> {
+    const school = new Types.ObjectId(tenantId);
+    const studentId = new Types.ObjectId(input.studentId);
+    const seat = await seatOf(tenantId, studentId);
+    if (!seat) throw ApiError.notFound("That child is not in one of your classes.", "STUDENT_NOT_FOUND");
+    await assertAnswers(tenantId, caller, { classId: seat.classId, sectionId: seat.sectionId ?? null });
+    const to = input.toDate ?? input.fromDate;
+    assertInYear(await AcademicYear.findOne({ _id: seat.academicYearId, tenantId: school }).select("startDate endDate").lean(), input.fromDate, to);
+    const taken = await LeaveRequest.exists({ tenantId: school, studentId, status: { $in: ["pending", "approved"] }, fromDate: { $lte: fromDay(to) }, toDate: { $gte: fromDay(input.fromDate) } });
+    if (taken) throw ApiError.conflict("A leave is already there for some of these days.", "LEAVE_OVERLAP");
+    const [place, user] = await Promise.all([placesOf(school, seat.academicYearId, [studentId]), User.findById(caller.userId).select("name").lean()]);
+    const where = place.get(input.studentId);
+    const by = { name: user?.name ?? "The school", role: caller.role };
+    const made = await LeaveRequest.create({
+      tenantId: school,
+      studentId,
+      guardianId: null,
+      bySchool: true,
+      academicYearId: seat.academicYearId,
+      classId: seat.classId,
+      sectionId: seat.sectionId ?? null,
+      label: where ? placeTitle(where.className, where.sectionName) : "",
+      fromDate: fromDay(input.fromDate),
+      toDate: fromDay(to),
+      reason: input.reason,
+      appliedBy: `Entered by ${by.name}`,
+      status: "approved",
+      decidedBy: by,
+      decidedAt: new Date(),
+    });
+    return (await toDtos(tenantId, [made.toObject()]))[0];
+  }
+
+  /** Takes away a leave the school wrote down (it stays in the lists as cancelled). A parent's own is answered, never removed. */
+  static async remove(tenantId: string, caller: Caller, id: string): Promise<LeaveDto> {
+    const school = new Types.ObjectId(tenantId);
+    const current = await LeaveRequest.findOne({ _id: id, tenantId: school }).lean();
+    if (!current) throw NOT_FOUND();
+    // The class the child sits in now (the sheet it is shown on); the leave's own for a child who has no seat any more.
+    const seat = await seatOf(tenantId, current.studentId);
+    await assertAnswers(tenantId, caller, seat ? { classId: seat.classId, sectionId: seat.sectionId ?? null } : current);
+    if (!current.bySchool) throw ApiError.conflict("Only a leave the school entered can be taken away.", "LEAVE_NOT_REMOVABLE");
+    const updated = await LeaveRequest.findOneAndUpdate({ _id: current._id, tenantId: school, status: "approved" }, { $set: { status: "cancelled" } }, { new: true }).lean();
+    if (!updated) throw ApiError.conflict("This leave is already taken away.", "LEAVE_DECIDED");
+    return (await toDtos(tenantId, [updated]))[0];
   }
 
   /** The child's leaves, newest first (for their parent). */
@@ -127,14 +198,17 @@ export class LeaveService {
     const school = new Types.ObjectId(tenantId);
     const filter: Record<string, unknown> = { tenantId: school };
     if (query.status === "pending") filter.status = "pending";
+    const teacher = caller.role === "teacher" ? await teacherOfUser(tenantId, caller.userId) : null;
+    const answers = teacher ? await unitsAllowing(tenantId, teacher._id, "leaves.decide") : [];
     if (!worksOnAllClasses(caller, "leaves.view")) {
-      const teacher = await teacherOfUser(tenantId, caller.userId);
-      const units = teacher ? await classTeacherUnits(tenantId, teacher._id) : [];
+      const units = teacher ? await unitsAllowing(tenantId, teacher._id, "leaves.view") : [];
       if (units.length === 0) return { items: [] };
       filter.$or = units.map((u) => ({ classId: u.classId, sectionId: u.sectionId }));
     }
     const leaves = await LeaveRequest.find(filter).sort({ createdAt: -1 }).limit(200).lean();
-    return { items: await toDtos(tenantId, leaves) };
+    const everywhere = worksOnAllClasses(caller, "leaves.decide");
+    const dtos = await toDtos(tenantId, leaves);
+    return { items: dtos.map((dto, i) => ({ ...dto, canDecide: everywhere || answers.some((u) => sameUnit(u, leaves[i])) })) };
   }
 
   static async decide(tenantId: string, caller: Caller, id: string, input: DecideLeaveInput): Promise<LeaveDto> {
@@ -144,7 +218,7 @@ export class LeaveService {
     const user = await User.findById(caller.userId).select("name role").lean();
     if (!worksOnAllClasses(caller, "leaves.decide")) {
       const teacher = await teacherOfUser(tenantId, caller.userId);
-      const units = teacher ? await classTeacherUnits(tenantId, teacher._id) : [];
+      const units = teacher ? await unitsAllowing(tenantId, teacher._id, "leaves.decide") : [];
       if (!units.some((u) => sameUnit(u, current))) throw ApiError.forbidden("Only the class teacher of this class or the school can answer this leave.", "NOT_CLASS_TEACHER");
     }
     if (current.status !== "pending") throw ApiError.conflict("This leave is already answered.", "LEAVE_DECIDED");

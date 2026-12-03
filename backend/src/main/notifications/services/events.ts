@@ -198,14 +198,15 @@ export const Notify = {
   },
 
   /** Chapters past their planned day: each teacher hears of theirs (as the subject's teacher or the class teacher), the school of all. */
-  syllabusBehind(tenantId: string, chapters: { line: string; teacherIds: string[] }[]) {
+  syllabusBehind(tenantId: string, chapters: { line: string; teacherIds: string[]; unit: UnitRef }[]) {
     if (chapters.length === 0) return;
     NotificationService.later(tenantId, null, async () => {
-      const words = (mine: { line: string }[]) => ({
+      const words = (mine: { line: string; unit: UnitRef }[]) => ({
         kind: "syllabus.behind" as const,
         title: mine.length === 1 ? "A chapter is behind schedule" : `${mine.length} chapters are behind schedule`,
         body: mine.map((c) => c.line).join("; "),
-        link: "/teaching-progress?tab=chapters&behind=1",
+        // The Diary of the first of them: its subject cards say which chapters are late.
+        link: classWorkLink(mine[0].unit, "diary"),
       });
       const teacherIds = [...new Set(chapters.flatMap((c) => c.teacherIds))];
       const forTeachers = await Promise.all(
@@ -524,6 +525,22 @@ export const Notify = {
         },
       ];
     });
+  },
+
+  /**
+   * A teacher of a class will not be there, or will after all (leave asked, answered or taken back; marked absent): the class teacher and
+   * the helper of each class they take hear it (2026-12-03). The days and the classes, never the reason.
+   */
+  teacherAway(tenantId: string, actorId: string, facts: { teacherId: string; title: string; when: string }) {
+    NotificationService.later(tenantId, actorId, async () =>
+      (await Audience.headsOfClassesOf(tenantId, facts.teacherId)).map((head) => ({
+        kind: "class.teacher_away" as const,
+        title: facts.title,
+        body: joined(facts.when, head.labels.join(", ")),
+        link: "/class-timetable?view=class",
+        to: [head.login],
+      }))
+    );
   },
 
   // ---- The leave of the teachers and the staff (2026-11-24) -----------------------------------------------------------------------------

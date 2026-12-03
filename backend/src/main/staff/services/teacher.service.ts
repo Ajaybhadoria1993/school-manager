@@ -167,9 +167,11 @@ const LIMIT = () => ApiError.conflict(`A school can have up to ${MAX_TEACHERS} t
 export async function teacherLoads(tenantId: string): Promise<Map<string, TeacherLoad>> {
   const years = await openYearIds(tenantId);
   if (years.length === 0) return new Map();
+  // An allotment is one subject of one section: first brought together by section, so three subjects in a class count it once.
   const rows = await Allotment.aggregate<{ _id: Types.ObjectId; sections: number; periods: number }>([
     { $match: { tenantId: new Types.ObjectId(tenantId), academicYearId: { $in: years }, teacherId: { $ne: null } } },
-    { $group: { _id: "$teacherId", sections: { $sum: 1 }, periods: { $sum: "$periodsPerWeek" } } },
+    { $group: { _id: { teacherId: "$teacherId", classId: "$classId", sectionId: "$sectionId" }, periods: { $sum: "$periodsPerWeek" } } },
+    { $group: { _id: "$_id.teacherId", sections: { $sum: 1 }, periods: { $sum: "$periods" } } },
   ]);
   return new Map(rows.map((r) => [r._id.toString(), { sections: r.sections, periodsAllotted: r.periods }]));
 }

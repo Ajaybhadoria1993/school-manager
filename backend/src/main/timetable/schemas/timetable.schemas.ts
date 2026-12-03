@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isRealDay } from "../../../utils/calendarDay";
-import { DAY_NAMES, MAX_LABEL, MAX_LESSONS_PER_CELL, MAX_PERIODS, MAX_ROOM, MAX_SCHEDULE_NAME, MAX_SPECIAL_DAYS, MAX_SPECIAL_TITLE, SCHEDULE_SCOPES, SLOT_KINDS } from "../constants";
+import { DAY_NAMES, MAX_LABEL, MAX_LESSONS_PER_CELL, MAX_PERIODS, MAX_ROOM, MAX_SCHEDULE_NAME, MAX_SPECIAL_DAYS, MAX_SPECIAL_TITLE, SCHEDULE_SCOPES, SLOT_KINDS, TIMETABLE_STYLES } from "../constants";
 import { MAX_PERIODS_PER_WEEK } from "../../subjects/constants";
 import { clockToMinutes } from "../time";
 import { idParamSchema, label, objectId } from "../../subjects/schemas/subjects.schemas";
@@ -159,7 +159,12 @@ export type CellInput = z.infer<typeof cellSchema>;
 /** The unit a request is about: a section, or a class that has none (`sectionId` null). */
 const unit = { classId: objectId, sectionId: objectId.nullable().default(null) };
 
-export const saveGridSchema = z.object({ ...unit, cells: z.array(cellSchema).max(7 * MAX_PERIODS, "Too many periods") });
+export const saveGridSchema = z.object({
+  ...unit,
+  cells: z.array(cellSchema).max(7 * MAX_PERIODS, "Too many periods"),
+  /** Left out: the week stays the way it was kept. */
+  style: z.enum(TIMETABLE_STYLES, { errorMap: () => ({ message: "Choose how the week is kept" }) }).optional(),
+});
 export type SaveGridInput = z.infer<typeof saveGridSchema>;
 
 /**

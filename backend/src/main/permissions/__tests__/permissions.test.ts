@@ -6,7 +6,7 @@ import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { addColleague, createSchool, PASSWORD } from "../../../test/schools";
 import { StaffMember } from "../../staff/models/StaffMember";
 import { User } from "../../users/models/User";
-import { DEFAULT_PERMISSIONS, IMPLIES, PERMISSION_GROUPS, PERMISSION_KEYS, PROFILES, permissionsFor } from "../constants";
+import { DEFAULT_PERMISSIONS, FOLLOWS, IMPLIES, PERMISSION_GROUPS, PERMISSION_KEYS, PROFILES, permissionsFor } from "../constants";
 import { RolePermission } from "../models/RolePermission";
 import { PermissionService } from "../services/permission.service";
 
@@ -33,7 +33,7 @@ describe("the catalogue of what a person may be allowed", () => {
   it("each kind of person starts with what they could do before there were permissions, and only what can be given to them", () => {
     for (const profile of PROFILES) {
       const offered = permissionsFor(profile.kind);
-      for (const key of DEFAULT_PERMISSIONS[profile.key]) expect(offered, `${profile.key} ${key}`).toContain(key);
+      for (const key of DEFAULT_PERMISSIONS[FOLLOWS[profile.key] ?? profile.key]) expect(offered, `${profile.key} ${key}`).toContain(key);
     }
     expect(DEFAULT_PERMISSIONS.receptionist).toEqual(["calendar.view"]);
     // The accountant starts with the fees (the fee structure is their work).
@@ -60,7 +60,7 @@ describe("the catalogue of what a person may be allowed", () => {
 
   it("the kinds are a teacher, a class teacher, a parent and every kind of staff except the principal, who runs the school", () => {
     const keys = PROFILES.map((p) => p.key);
-    expect(keys.slice(0, 3)).toEqual(["teacher", "class_teacher", "parent"]);
+    expect(keys.slice(0, 5)).toEqual(["teacher", "class_teacher", "mother_teacher", "helper_teacher", "parent"]);
     expect(keys).toEqual(expect.arrayContaining(["receptionist", "accountant", "management", "librarian", "driver", "other"]));
     expect(keys).not.toContain("principal");
   });

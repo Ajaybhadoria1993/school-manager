@@ -1,0 +1,152 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { Provider } from "react-redux";
+import { RouterProvider, createMemoryRouter } from "react-router";
+import { ToastProvider } from "../../../components/ui/toast-context";
+import { allApiSlices } from "../../../redux/api/apiRoot";
+import store from "../../../redux/store";
+import { fakeApi, type Call, type Handler } from "../../../test/fakeApi";
+import { signInAs, signOut } from "../../../test/session";
+import type { DayDiary, DayDiaryItem } from "../../../types";
+import { addDays } from "../../../utils/calendar";
+import { todayInIndia } from "../../../utils/students";
+import ClassDiaryPage from "../ClassDiaryPage";
+
+/** CW & Homework (2026-12-03): the teacher's day in one place to write; the class teacher's class beside it, every teacher's entry. */
+
+const today = todayInIndia();
+const ITEM: DayDiaryItem = {
+  classId: "c8",
+  sectionId: null,
+  classLabel: "Class 8",
+  subjectId: "hindi",
+  subjectName: "Hindi",
+  teacherId: "t1",
+  teacherName: "Amit Pandey",
+  teacherAway: null,
+  times: [{ start: "09:10", end: "09:50" }],
+  due: true,
+  canWrite: true,
+  chapters: [],
+  entry: null,
+};
+const WRITTEN: DayDiaryItem = {
+  ...ITEM,
+  classId: "c11",
+  classLabel: "Class 11 Arts",
+  times: [{ start: "10:00", end: "10:40" }],
+  entry: { taught: "Kabir ke dohe", homework: "Learn two dohe", chapterId: null, writtenBy: { name: "Amit Pandey", role: "teacher" } },
+};
+const NOT_TODAY: DayDiaryItem = { ...ITEM, classId: "c9", classLabel: "Class 9", times: [], due: false };
+const MINE: DayDiary = { date: today, holiday: null, items: [ITEM, WRITTEN, NOT_TODAY] };
+const CLASS: DayDiary = {
+  date: today,
+  holiday: null,
+  items: [
+    { ...ITEM, classId: "c1", sectionId: "a", classLabel: "Class 1 - A", subjectId: "maths", subjectName: "Mathematics", teacherName: "Poonam Verma" },
+    { ...WRITTEN, classId: "c1", sectionId: "a", classLabel: "Class 1 - A", subjectId: "english", subjectName: "English", teacherName: "Dev Patel", teacherAway: null, entry: { taught: "Poem", homework: "", chapterId: null, writtenBy: { name: "Dev Patel", role: "teacher" } } },
+    { ...NOT_TODAY, classId: "c1", sectionId: "a", classLabel: "Class 1 - A", subjectId: "art", subjectName: "Art", teacherName: "Ravi" },
+  ],
+};
+
+function openPage({ at = "/class-diary", holdsClass = false, extra = {} as Record<string, Handler> } = {}) {
+  signInAs("teacher", ["classwork.view", "classwork.manage"], { holdsClass });
+  const calls = fakeApi({
+    "GET /classroom/day-diary": (_body, query) => (query.get("view") === "class" ? CLASS : MINE),
+    "PUT /classroom/diary": () => ({}),
+    ...extra,
+  });
+  const router = createMemoryRouter([{ path: "/class-diary", element: <ClassDiaryPage /> }], { initialEntries: [at] });
+  render(
+    <Provider store={store}>
+      <ToastProvider>
+        <RouterProvider router={router} />
+      </ToastProvider>
+    </Provider>
+  );
+  return { calls, router, user: userEvent.setup() };
+}
+
+afterEach(() => {
+  cleanup();
+  for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
+  signOut();
+  vi.unstubAllGlobals();
+});
+
+const asked = (calls: Call[]) => calls.filter((c) => c.method === "GET").map((c) => `${c.path}${c.query}`);
+
+describe("CW & Homework", () => {
+  it("lists today's classes of the teacher with the time, what is written and what is not, in one request", async () => {
+    const { calls } = openPage();
+    const hindi = await screen.findByRole("article", { name: "Class 8, Hindi" });
+    expect(hindi).toHaveTextContent("09:10 to 09:50");
+    expect(hindi).toHaveTextContent("Not written yet");
+    const arts = screen.getByRole("article", { name: "Class 11 Arts, Hindi" });
+    expect(arts).toHaveTextContent("Kabir ke dohe");
+    expect(arts).toHaveTextContent("Learn two dohe");
+    expect(within(arts).getByRole("button", { name: "Change Class 11 Arts Hindi" })).toBeInTheDocument();
+    expect(screen.getByText("1 of 2 written")).toBeInTheDocument();
+    // A subject that is not on the day's timetable stands apart.
+    expect(within(screen.getByRole("region", { name: "Not on this day's timetable" })).getByRole("article", { name: "Class 9, Hindi" })).toBeInTheDocument();
+    // No class of their own: no tabs, nothing else read.
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    expect(asked(calls)).toEqual([`/classroom/day-diary?view=mine&date=${today}`]);
+  });
+
+  it("Write: class work and homework in a window, saved into the class's diary", async () => {
+    const { calls, user } = openPage();
+    await user.click(within(await screen.findByRole("article", { name: "Class 8, Hindi" })).getByRole("button", { name: "Write Class 8 Hindi" }));
+    const dialog = await screen.findByRole("dialog", { name: "Hindi, Class 8" });
+    await user.type(within(dialog).getByLabelText(/^Class work/), "Surdas ke pad");
+    await user.type(within(dialog).getByLabelText(/^Homework/), "Page 12");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1));
+    expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ classId: "c8", sectionId: null, date: today, subjectId: "hindi", taught: "Surdas ke pad", homework: "Page 12" });
+    expect(await screen.findByRole("dialog", { name: "Diary saved" })).toBeInTheDocument();
+    // Read again after the save.
+    await waitFor(() => expect(asked(calls)).toHaveLength(2));
+  });
+
+  it("opens an earlier day from the arrow, never a day to come", async () => {
+    const { calls, user } = openPage();
+    await screen.findByRole("article", { name: "Class 8, Hindi" });
+    expect(screen.getByRole("button", { name: "Next day" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Previous day" }));
+    await waitFor(() => expect(asked(calls)).toContain(`/classroom/day-diary?view=mine&date=${addDays(today, -1)}`));
+  });
+
+  it("says so when no subject is given to the teacher, and when the day is a holiday", async () => {
+    openPage({ extra: { "GET /classroom/day-diary": () => ({ date: today, holiday: null, items: [] }) } });
+    expect(await screen.findByText("No subject is given to you yet")).toBeInTheDocument();
+    cleanup();
+    for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
+    openPage({ extra: { "GET /classroom/day-diary": () => ({ date: today, holiday: "Diwali", items: [NOT_TODAY] }) } });
+    expect(await screen.findByText("Holiday: Diwali")).toBeInTheDocument();
+  });
+
+  it("gives a class teacher a second tab: every subject of their class with who teaches it and what was written", async () => {
+    const { calls, user } = openPage({ holdsClass: true });
+    await screen.findByRole("article", { name: "Class 8, Hindi" });
+    expect(screen.getByRole("tab", { name: "My subjects" })).toHaveAttribute("aria-selected", "true");
+    await user.click(screen.getByRole("tab", { name: "My class" }));
+    const table = await screen.findByRole("table", { name: "Class 1 - A" });
+    const rows = within(table).getAllByRole("row").slice(1);
+    // Art is not on the day's timetable and nothing is written for it: it is left out.
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("Mathematics");
+    expect(rows[0]).toHaveTextContent("Poonam Verma");
+    expect(rows[0]).toHaveTextContent("Not written yet");
+    expect(rows[1]).toHaveTextContent("Dev Patel");
+    expect(rows[1]).toHaveTextContent("Poem");
+    // The class teacher may write any subject of the class.
+    expect(within(rows[0]).getByRole("button", { name: "Write Class 1 - A Mathematics" })).toBeInTheDocument();
+    expect(asked(calls)).toContain(`/classroom/day-diary?view=class&date=${today}`);
+  });
+
+  it("only looks, for a person who may not write", async () => {
+    openPage({ extra: { "GET /classroom/day-diary": () => ({ ...MINE, items: [{ ...ITEM, canWrite: false }] }) } });
+    expect(within(await screen.findByRole("article", { name: "Class 8, Hindi" })).queryByRole("button")).not.toBeInTheDocument();
+  });
+});

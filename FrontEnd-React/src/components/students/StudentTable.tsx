@@ -46,14 +46,19 @@ export interface TableSelection {
   onToggleAll: (on: boolean) => void;
 }
 
+const NAME = "block max-w-full truncate text-left font-bold text-foreground hover:text-primary-deep focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
+
 /**
  * The students of this page as a table (the page the server sent; nothing is sorted or filtered here). A row opens the student: the
  * name is the real link (for the keyboard and a new tab), and a click anywhere else on the row follows it. On a phone the table keeps
  * one column, the student, and shows the class and the parent under the name, so the page never scrolls sideways.
+ *
+ * With `onOpen` (a teacher's My class, 2026-12-03) a row does that instead of going to the school's student page, and the name is a button.
  */
-export function StudentTable({ students, loading, selection }: { students: StudentRow[]; loading?: boolean; selection?: TableSelection }) {
+export function StudentTable({ students, loading, selection, onOpen }: { students: StudentRow[]; loading?: boolean; selection?: TableSelection; onOpen?: (student: StudentRow) => void }) {
   const navigate = useNavigate();
   const chosen = selection ? students.filter((s) => selection.selected.has(s.id)).length : 0;
+  const open = (student: StudentRow) => (onOpen ? onOpen(student) : navigate(`/school/students/${student.id}`));
 
   return (
     <div className={cn("overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface shadow-card transition-opacity", loading && "opacity-70")}>
@@ -96,8 +101,8 @@ export function StudentTable({ students, loading, selection }: { students: Stude
             <tr
               key={student.id}
               onClick={(e) => {
-                // The name is a link: let it do its own work instead of going twice.
-                if (!(e.target as HTMLElement).closest("a, input")) navigate(`/school/students/${student.id}`);
+                // The name is a link (or a button): let it do its own work instead of going twice.
+                if (!(e.target as HTMLElement).closest("a, input, button")) open(student);
               }}
               className={cn("group cursor-pointer border-t border-surface-muted transition-colors first:border-t-0 hover:bg-background", selection?.selected.has(student.id) && "bg-primary-soft/40")}
             >
@@ -116,13 +121,15 @@ export function StudentTable({ students, loading, selection }: { students: Stude
                 <div className="flex items-center gap-3">
                   <StudentAvatar name={student.name} seed={student.admissionNumber} size="sm" className="transition-transform duration-200 group-hover:scale-105" />
                   <div className="min-w-0">
-                    <Link
-                      to={`/school/students/${student.id}`}
-                      aria-label={`${student.name}, ${student.admissionNumber}, ${placeLabel(student.place)}`}
-                      className="block truncate font-bold text-foreground hover:text-primary-deep focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
-                    >
-                      {student.name}
-                    </Link>
+                    {onOpen ? (
+                      <button type="button" onClick={() => onOpen(student)} aria-label={`${student.name}, ${student.admissionNumber}, ${placeLabel(student.place)}`} className={NAME}>
+                        {student.name}
+                      </button>
+                    ) : (
+                      <Link to={`/school/students/${student.id}`} aria-label={`${student.name}, ${student.admissionNumber}, ${placeLabel(student.place)}`} className={NAME}>
+                        {student.name}
+                      </Link>
+                    )}
                     <span className="block truncate font-mono text-xs font-semibold text-foreground-muted">{student.admissionNumber}</span>
                     {/* The columns that are hidden on a phone, under the name. */}
                     <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 md:hidden">

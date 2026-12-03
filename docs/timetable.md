@@ -225,6 +225,8 @@ All under `/api/v1`. Writers: school admin, principal. Readers add teachers (pub
 | `POST /timetable/teachers/:id/replace` | give all of a teacher's classes and lessons to another (a teacher who left) |
 | `GET /timetable/overview?search&status` | the steps and every unit with where it stands (filtered by the server) |
 | `GET /timetable/published` | the units whose timetable is published |
+| `GET /timetable/my-class` | (2026-12-03, teacher, `timetable.view`) the classes the teacher holds a post in (class teacher, Mother teacher, helper): each with its **published** week (`week` null until published), `subjects` (teacher, periods a week, days), `today` (a holiday or a special day's timing, each period's subject and teacher, the substitute put in) and the week's `examDays`. The *Class time table* tab of the teacher's page *Time table* (`/class-timetable`). `services/myClassTimetable.service.ts` |
+| `GET /timetable/my-week` | (2026-12-03, teacher, `timetable.view`) their own periods: each day's rows with the class, subject and time (a row with none is **Free**), today with the substitutions (`inPlaceOf`, `takenBy`) and holidays, and each class they teach with its subjects (`published` false: its periods are not known yet). *Time table > My periods*. `services/myWeek.service.ts` |
 | `GET /timetable/special-days`, `POST`, `PATCH/DELETE /timetable/special-days/:id` | (2026-11-22) days with a timing of their own: `{ date, endDate? (days in a row, up to 31), title, classIds (none: whole school), slots (none: no classes) }`. Today or a day to come only (400 `date`; 409 `SPECIAL_DAY_OVER` to change or take off a day that is over); 409 `SPECIAL_DAY_CLASH` when two of one date share a class (or one is for the whole school). The classes' parents and teachers (everyone for the whole school) get a `timetable.special_day` bell. `services/specialDay.service.ts` |
 | `GET /timetable/arrangements?date` | (2026-11-22) the day's arrangement: `away` = teachers marked Absent / Leave (today also `not_in`: with periods, not checked in), each with that day's lessons from the published timetables (a special day's periods for its classes) and the `free` teachers for each (not away, come that weekday, nothing else then in any class, medium or arrangement; fewest periods first, `in`/`full` flags); `holiday` for a holiday or a whole-school day without classes |
 | `PUT /timetable/arrangements` | `{ date (today only), classId, sectionId, period, absentTeacherId, substituteTeacherId \| null }`: puts a free teacher in for that lesson that day only (`Substitution`), or takes them off. 409 `NOT_AWAY`, 409 `TEACHER_NOT_FREE`. The teacher put in (and the one taken off) gets a `timetable.substitute` bell. Answers the day. `services/arrangement.service.ts` |
@@ -306,6 +308,22 @@ limits; rooms (labs, ground) used by one class at a time; a section with its own
 no sections; a teacher who leaves (give everything to another, checked first); changing a timing in use (refused with the place named);
 archiving a subject or teacher in use (refused); deleting a section or class (its lists and timetables go); next year (the sections, what
 they study and their timetables can be copied as drafts); print; draft and published.
+
+## Mother teacher way (Pre-Primary, 2026-12-03)
+
+A Pre-Primary class has a switch over its week: **Mother teacher** or **Subject teachers** (the grid, as for every class). Kept on the timetable
+(`Timetable.style`, sent with `PUT /timetable/grid`; left out it stays). Only a class of the Pre-Primary department takes it (409 `NOT_PRE_PRIMARY`).
+
+* **A day at a time:** one subject a day, and another after the lunch if wanted. The week is the same cells as any other; on Save every lesson is
+  the class teacher's (the mother teacher). No warnings about how often or how much a subject comes. A day made period by period shows
+  "Several subjects" until one is picked.
+* **Helper teacher:** `PUT /staff/class-teachers/helper {classId, sectionId, teacherId|null}` (`ClassTeacher.helperTeacherId`). Needs a class
+  teacher (409 `NO_CLASS_TEACHER`), is not that teacher. In a mother way week the helper is busy in every period that has a lesson, so is never in two
+  places (409 `TEACHER_BUSY`). The helper takes and sees the class's student attendance and sees its students' leave without answering it: the school changes this on the
+  Permissions page (**Helper teacher**; docs/permissions.md). Nothing else of the class.
+  Made the class teacher, or leaving the school, takes them off.
+* **Not built:** the helper in the teacher's own week, in Leave & arrangements (a helper may be offered as a substitute; an absent helper asks for
+  none) and in the parent app; the helper's days off are not checked.
 
 ## Special days, arrangements and a year that is over (2026-11-22)
 

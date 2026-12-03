@@ -2,10 +2,12 @@ import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import { STAFF_MEMBER_ROLES } from "../../staff/constants";
 import { StaffMember } from "../../staff/models/StaffMember";
+import { Teacher } from "../../staff/models/Teacher";
 import { Tenant } from "../../tenants/models/Tenant";
 import { recordsOfSchool } from "../../tenants/services/schoolSides";
 import {
   DEFAULT_PERMISSIONS,
+  FOLLOWS,
   FULL_ACCESS_ROLES,
   IMPLIES,
   PERMISSION_GROUPS,
@@ -21,6 +23,7 @@ import {
 } from "../constants";
 import { CustomRole } from "../models/CustomRole";
 import { RolePermission } from "../models/RolePermission";
+import { classPostsOf, type ClassPost } from "./classPosts";
 
 export interface ProfileAnswer {
   key: string;
@@ -42,6 +45,8 @@ export interface ProfileAnswer {
 export interface Access {
   permissions: string[];
   schoolPermissions: string[];
+  /** A teacher who holds a post in some class (class teacher, Mother teacher, helper): their menu has My class. */
+  holdsClass?: boolean;
 }
 
 /** A role the school named (made on the Permissions page, or typed in Add staff > Other) with whether it was made and how many have it. */
@@ -192,6 +197,7 @@ export class PermissionService {
     const saved = await RolePermission.findOne({ tenantId: school, profile }).select("permissions").lean();
     if (saved) return { keys: saved.permissions, isDefault: false };
     if (isNamedRoleKey(profile)) return { keys: (await PermissionService.keysFor(tenantId, "other")).keys, isDefault: true };
+    if (FOLLOWS[profile]) return { keys: (await PermissionService.keysFor(tenantId, FOLLOWS[profile])).keys, isDefault: true };
     return { keys: [...(DEFAULT_PERMISSIONS[profile] ?? [])], isDefault: true };
   }
 
@@ -201,6 +207,27 @@ export class PermissionService {
     if (!kind) return [];
     const offered = new Set(permissionsFor(kind));
     return (await PermissionService.keysFor(tenantId, profileKey)).keys.filter((k) => offered.has(k));
+  }
+
+  /** What each post in a class may do in that class (the services check it class by class: classroom/services/access.ts). */
+  static async postKeys(tenantId: string): Promise<Record<ClassPost, string[]>> {
+    const [classTeacher, mother, helper] = await Promise.all(
+      (["class_teacher", "mother_teacher", "helper_teacher"] as const).map((post) => PermissionService.offeredKeysFor(tenantId, post))
+    );
+    return { class_teacher: classTeacher, mother_teacher: mother, helper_teacher: helper };
+  }
+
+  /**
+   * Whether this login holds a post in some class, and the lists of the Mother teacher and Helper teacher posts among them (the Class
+   * teacher list is every teacher's).
+   */
+  private static async heldPosts(tenantId: string, userId: string): Promise<{ any: boolean; keys: string[] }> {
+    if (!Types.ObjectId.isValid(userId)) return { any: false, keys: [] };
+    const teacher = await Teacher.findOne({ tenantId: new Types.ObjectId(tenantId), userId: new Types.ObjectId(userId), isActive: true }).select("_id").lean();
+    if (!teacher) return { any: false, keys: [] };
+    const posts = await classPostsOf(tenantId, teacher._id);
+    const held = new Set(posts.map((p) => p.post).filter((post) => post !== "class_teacher"));
+    return { any: posts.length > 0, keys: (await Promise.all([...held].map((post) => PermissionService.offeredKeysFor(tenantId, post)))).flat() };
   }
 
   /**
@@ -216,13 +243,14 @@ export class PermissionService {
     const tenantId = user.tenantId;
     if (user.role === "teacher") {
       const staffRole = await PermissionService.staffRoleOfTeacher(user);
-      const [teacher, classTeacher, staff] = await Promise.all([
+      const [teacher, classTeacher, posts, staff] = await Promise.all([
         PermissionService.offeredKeysFor(tenantId, "teacher"),
         PermissionService.offeredKeysFor(tenantId, "class_teacher"),
+        PermissionService.heldPosts(tenantId, user.userId),
         staffRole ? PermissionService.offeredKeysFor(tenantId, staffRole) : Promise.resolve([]),
       ]);
-      const granted = new Set([...teacher, ...classTeacher, ...staff]);
-      return { permissions: PERMISSION_KEYS.filter((k) => granted.has(k)), schoolPermissions: staff };
+      const granted = new Set([...teacher, ...classTeacher, ...posts.keys, ...staff]);
+      return { permissions: PERMISSION_KEYS.filter((k) => granted.has(k)), schoolPermissions: staff, ...(posts.any ? { holdsClass: true } : {}) };
     }
     const profile = await PermissionService.profileOf(user);
     if (!profile) return { permissions: [], schoolPermissions: [] };
@@ -241,12 +269,18 @@ export class PermissionService {
     const [savedRows, named] = await Promise.all([RolePermission.find({ tenantId: school }).select("profile permissions").lean(), PermissionService.namedRoles(tenantId)]);
     const saved = new Map(savedRows.map((r) => [r.profile, r.permissions]));
     const otherRoles = saved.get("other") ?? [...(DEFAULT_PERMISSIONS.other ?? [])];
+    /** The list a kind has before the school saves one: the one it follows, else the usual list. */
+    const usual = (key: string): string[] => {
+      if (isNamedRoleKey(key)) return [...otherRoles];
+      const followed = FOLLOWS[key];
+      return [...((followed ? saved.get(followed) : undefined) ?? DEFAULT_PERMISSIONS[followed ?? key] ?? [])];
+    };
     const kinds: (ProfileDef & Partial<Pick<NamedRole, "custom" | "people">>)[] = [...PROFILES, ...named];
     const profiles: ProfileAnswer[] = kinds.map((p) => ({
       key: p.key,
       label: p.label,
       kind: p.kind,
-      permissions: saved.get(p.key) ?? (isNamedRoleKey(p.key) ? [...otherRoles] : [...(DEFAULT_PERMISSIONS[p.key] ?? [])]),
+      permissions: saved.get(p.key) ?? usual(p.key),
       offered: [...permissionsFor(p.kind)],
       isDefault: !saved.has(p.key),
       ...(p.custom !== undefined ? { custom: p.custom, people: p.people ?? 0 } : {}),

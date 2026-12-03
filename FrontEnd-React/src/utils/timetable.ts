@@ -1,4 +1,6 @@
 import { DAY_NAMES, SUBJECT_ACCENTS, SUBJECT_COLORS } from "../constants/timetable";
+import { todayInIndia } from "./students";
+import { clockToMinutes } from "./timings";
 import type { GridAllotment, GridCell, GridDay, GridTeacher, GridView, Lesson } from "../types";
 
 /**
@@ -36,7 +38,7 @@ export function buildModel(view: GridView): GridModel {
 }
 
 /** The teacher of a lesson: the one it names, or the one the class's subject list names. */
-export function teacherOf(model: GridModel, lesson: Lesson): string | null {
+export function teacherOf(model: { allotments: ReadonlyMap<string, { teacherId: string | null }> }, lesson: Lesson): string | null {
   return lesson.teacherId ?? model.allotments.get(lesson.subjectId)?.teacherId ?? null;
 }
 
@@ -442,7 +444,7 @@ export function matchChoices(choices: readonly SubjectChoice[], typed: string): 
 }
 
 /** A soft colour for each subject of the class, in the order the class lists them, so a subject keeps its colour on the whole page. */
-export function subjectColors(view: GridView): Map<string, string> {
+export function subjectColors(view: { allotments: readonly { subjectId: string }[] }): Map<string, string> {
   return new Map(view.allotments.map((a, i) => [a.subjectId, SUBJECT_COLORS[i % SUBJECT_COLORS.length]]));
 }
 
@@ -492,3 +494,9 @@ export function timingGroups(days: readonly GridDay[]): TimingGroup[] {
 
 /** Where a class's (or section's) timetable is, and where what it studies is set. `sectionId` null is a class that has no sections. */
 export const unitPath = (unit: { classId: string; sectionId: string | null }) => `/school/timetable?class=${unit.classId}&section=${unit.sectionId ?? "none"}`;
+
+/** The period of today going on at this minute; null in a break, before or after school, or when `today` is a day gone by. */
+export function periodNow(today: { date: string; slots: readonly { start: string; end: string; period: number | null }[] }, minutes: number): number | null {
+  if (today.date !== todayInIndia()) return null;
+  return today.slots.find((s) => s.period !== null && minutes >= (clockToMinutes(s.start) ?? 0) && minutes < (clockToMinutes(s.end) ?? 0))?.period ?? null;
+}

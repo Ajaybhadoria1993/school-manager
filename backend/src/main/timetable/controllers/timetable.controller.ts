@@ -7,6 +7,8 @@ import type { UnitQuery } from "../../subjects/schemas/subjects.schemas";
 import type { ArrangementInput, ArrangementQuery, AttendanceCoverInput, HandBackInput, AutofillBody, ClassDayInput, CopyBody, CreateScheduleInput, OverviewQuery, ReplaceTeacherBody, SaveGridInput, SchoolDayInput, SpecialDayInput, TeacherPeriodsInput, UnitBody, UpdateScheduleInput } from "../schemas/timetable.schemas";
 import { ArrangementService } from "../services/arrangement.service";
 import { GridService } from "../services/grid.service";
+import { MyClassTimetableService } from "../services/myClassTimetable.service";
+import { MyWeekService } from "../services/myWeek.service";
 import { OverviewService } from "../services/overview.service";
 import { ScheduleService } from "../services/schedule.service";
 import { SpecialDayService } from "../services/specialDay.service";
@@ -82,6 +84,14 @@ export const getOverview = asyncHandler(async (req: Request, res: Response) => {
 
 export const listPublished = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(res, await OverviewService.published(tenantOf(req)));
+});
+
+export const getMyClassTimetable = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, { items: await MyClassTimetableService.get(tenantOf(req), req.user!.userId) });
+});
+
+export const getMyWeek = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await MyWeekService.get(tenantOf(req), req.user!.userId));
 });
 
 export const getTeacherWeek = asyncHandler(async (req: Request, res: Response) => {

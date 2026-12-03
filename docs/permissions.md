@@ -29,6 +29,36 @@ a Parent, a Librarian... When that person signs in, the menu shows what the scho
   class teacher's list is what only a class teacher does (students' attendance, the leave parents send); the services keep it to the class the
   teacher is the class teacher of (or a class given to them for a day its class teacher is away), so a subject teacher gets nothing from it.
   (Until 2026-11-26 these keys were on the Teacher list, where ticking "Take attendance" looked like it was for every teacher.)
+- **Mother teacher** and **Helper teacher** (2026-12-03) have the same four boxes as Class teacher. Mother teacher is the class teacher of a class
+  whose week is kept the Mother teacher way (`classPostsOf`); until the school saves its list it follows Class teacher (`FOLLOWS`). Helper teacher
+  starts with `attendance.view`, `attendance.mark` and `leaves.view` (looks at the leave, does not answer it). The services check **the list of the
+  post held in that class** (`unitsAllowing`), so a box ticked for one post never works in a class where the person holds another. The leave inbox
+  says `canDecide` per leave; "My classes" says `attendance: "see" | "none"` when the post may not take it. A teacher's session has these two lists
+  only if they hold the post somewhere.
+- **My class** (`/my-class`, 2026-12-03) is in every teacher's menu: **every class they hold a post in or teach a subject in**, chosen from one
+  filter (their own class first), with a Students and an Attendance view. `GET /classroom/my-class?classId&sectionId` answers the list and the
+  students of the one asked for; a class that is neither is `403 NOT_YOUR_CLASS`. No box gives or takes it: the post or the subject does.
+
+  | | A post in the class (class / Mother / helper teacher) | Only teaches a subject there |
+  |---|---|---|
+  | Students | name, admission and roll number, gender, date of birth, parents **with phones** | the same **without any phone** |
+  | One student (`GET .../my-class/students/:id`) | also address, blood group, emergency mobile, medical notes, parents' phones and work | names only: no phone, address or health note |
+  | Who came (`GET .../my-class/attendance`) | any day of the running year, while the post's list has `attendance.view` | any day of the running year, to look at |
+  | Take attendance | by the post's `attendance.mark` (the *Attendance* page) | never |
+
+  Neither sees Aadhaar, category, religion, fees or documents. The look at who came never says a reason or a leave, and shows **Not marked**
+  (never Present) where no mark was made.
+- **Teachers' attendance** (`GET /classroom/my-class/teachers-attendance`, *Attendance > Teachers*): a post holder sees the class's other
+  teachers on a day: status (present, late, absent, leave...), check-in time and minutes late. Never a note or a leave's reason.
+- **Teachers away** (`GET /classroom/my-class/teachers-away`, on the home and the *Class time table* tab): a post holder sees which teacher of
+  their class is absent, on leave or not checked in today (the last only for a teacher who can sign in), the periods and who takes them, and
+  leave asked or approved ahead; never the leave's reason. The post gives it.
+- **Attendance** page (`/class-attendance`, 2026-12-03, only for `holdsClass`): the day's sheet of that class (not for a post that may not see
+  attendance). The sheet's leave (days, reason, who entered it) is shown only to whoever may see leave (`leaves.view`); **Add leave** and
+  **Remove** need `leaves.decide` for that class (a helper only looks).
+- **Time table** (`/class-timetable`, 2026-12-03): every teacher with **See timetables** (`timetable.view`) has it, with **My periods**
+  (`GET /timetable/my-week`: classes, subjects, times, free periods). A post holder has a second tab, **Class time table**
+  (`GET /timetable/my-class`: that class's published week, who takes each period today and its subjects with their teachers).
 - Until the school chooses, a kind has **the list it had before permissions existed** (`DEFAULT_PERMISSIONS`), so nothing changes by itself:
   Receptionist and the other staff: the calendar; Accountant: dashboard, students, export, calendar, the fees (see, collect, change); Teacher: their classes' attendance,
   leave, diary/tests, exams, timetable, calendar; Parent: their child's parts and the calendar.

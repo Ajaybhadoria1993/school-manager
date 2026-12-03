@@ -32,8 +32,8 @@ function chapterLine(subject: Subject, id: string | null | undefined): string | 
   return at < 0 ? null : `${at + 1}. ${subject.chapters[at].name}`;
 }
 
-/** Write one subject's day: the chapter, what was taught, and the homework. */
-function WriteDialog({ day, subject, classId, sectionId, onClose, onSaved }: { day: DiaryDay; subject: Subject; classId: string; sectionId: string | null; onClose: () => void; onSaved: () => void }) {
+/** Write one subject's day: the chapter, the class work and the homework (the class's Diary tab, and CW & Homework). */
+export function DiaryWriteDialog({ day, subject, classId, sectionId, onClose, onSaved }: { day: Pick<DiaryDay, "label" | "date">; subject: Omit<Subject, "canWrite">; classId: string; sectionId: string | null; onClose: () => void; onSaved: () => void }) {
   const [save] = useSaveDiaryMutation();
   const [taught, setTaught] = useState(subject.entry?.taught ?? "");
   const [homework, setHomework] = useState(subject.entry?.homework ?? "");
@@ -96,10 +96,10 @@ function WriteDialog({ day, subject, classId, sectionId, onClose, onSaved }: { d
           )}
         </div>
       )}
-      <Field id="diary-taught" label="Taught today" error={tried && empty ? "Write what was taught or the homework" : undefined}>
+      <Field id="diary-taught" label="Class work (CW)" error={tried && empty ? "Write what was taught or the homework" : undefined}>
         <textarea id="diary-taught" className={areaClass} rows={3} maxLength={500} placeholder="Fractions: adding and subtracting" value={taught} onChange={(e) => setTaught(e.target.value)} />
       </Field>
-      <Field id="diary-homework" label="Homework" optional>
+      <Field id="diary-homework" label="Homework (HW)" optional>
         <textarea id="diary-homework" className={areaClass} rows={3} maxLength={500} placeholder="Page 42, sums 1 to 10" value={homework} onChange={(e) => setHomework(e.target.value)} />
       </Field>
       <ModalError message={error?.message ?? null} />
@@ -181,7 +181,7 @@ export function DiaryPanel({ classId, sectionId }: { classId: string; sectionId:
                   )}
                   {s.entry.taught && (
                     <div>
-                      <dt className="text-xs font-semibold uppercase tracking-wide text-foreground-muted">Taught today</dt>
+                      <dt className="text-xs font-semibold uppercase tracking-wide text-foreground-muted">Class work</dt>
                       <dd className="text-foreground">{s.entry.taught}</dd>
                     </div>
                   )}
@@ -201,7 +201,7 @@ export function DiaryPanel({ classId, sectionId }: { classId: string; sectionId:
         </div>
       )}
       {writing && day && (
-        <WriteDialog
+        <DiaryWriteDialog
           day={day}
           subject={writing}
           classId={classId}

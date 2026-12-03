@@ -122,6 +122,7 @@ export class StaffLeaveService {
       reason: input.reason,
     });
     Notify.staffLeaveApplied(tenantId, caller.userId, { personName: person.name, roleLabel: person.roleLabel, when: whenWords(made), reason: input.reason });
+    if (person.teacherId) Notify.teacherAway(tenantId, caller.userId, { teacherId: person.teacherId.toString(), title: `${person.name} asked for leave`, when: whenWords(made) });
     return toDto(made.toObject() as IStaffLeave, today);
   }
 
@@ -138,6 +139,7 @@ export class StaffLeaveService {
     if (leave.status === "approved" && leave.fromDate <= today) throw ApiError.conflict("This leave has begun: ask the school to change it.", "LEAVE_BEGUN");
     const after = await StaffLeave.findOneAndUpdate({ _id: leave._id, tenantId: asId(tenantId), status: leave.status }, { $set: { status: "cancelled" } }, { new: true }).lean();
     if (!after) throw ApiError.conflict("This leave was just answered: look at it again.", "LEAVE_ANSWERED");
+    if (leave.teacherId) Notify.teacherAway(tenantId, caller.userId, { teacherId: leave.teacherId.toString(), title: `${leave.personName} took back a leave`, when: whenWords(leave) });
     if (leave.status === "approved") {
       Notify.staffLeaveCancelled(tenantId, caller.userId, { personName: leave.personName, roleLabel: leave.roleLabel, when: whenWords(leave) });
       await StaffLeaveService.letGoOfSubstitutes(tenantId, caller.userId, leave as IStaffLeave);
@@ -200,6 +202,10 @@ export class StaffLeaveService {
     // Answered by someone else a moment ago.
     if (!after) throw ApiError.conflict("This leave was just answered: look at it again.", "LEAVE_ANSWERED");
     Notify.staffLeaveDecided(tenantId, actor.userId, { userId: leave.userId.toString(), status: input.status, when: whenWords(leave), decider: decidedBy.name, note: input.note });
+    if (leave.teacherId) {
+      const title = input.status === "approved" ? `${leave.personName} will be on leave` : `Leave not approved: ${leave.personName}`;
+      Notify.teacherAway(tenantId, actor.userId, { teacherId: leave.teacherId.toString(), title, when: whenWords(leave) });
+    }
     return toDto(after as IStaffLeave, today);
   }
 

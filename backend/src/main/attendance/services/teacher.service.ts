@@ -5,7 +5,7 @@ import { indiaNow, instantAt } from "../../../utils/clock";
 import { SchoolClass } from "../../academics/models/SchoolClass";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { RUNNER_ROLES } from "../../classroom/services/access";
-import { Notify } from "../../notifications/services/events";
+import { Notify, shortDay } from "../../notifications/services/events";
 import { ClassTeacher } from "../../staff/models/ClassTeacher";
 import { Teacher } from "../../staff/models/Teacher";
 import { Allotment } from "../../subjects/models/Allotment";
@@ -259,6 +259,7 @@ export class TeacherAttendanceService {
       checkedInAt = input.time || input.date !== now.date ? instantAt(input.date, minutes) : now.at;
       late = school.start === null ? null : Math.max(0, minutes - school.start);
     }
+    const before = await TeacherAttendance.findOne({ tenantId: asId(tenantId), teacherId: teacher._id, date: fromDay(input.date) }).select("mark").lean();
     const user = await User.findById(actor.userId).select("name").lean();
     const by = { name: user?.name ?? "The school", role: actor.role };
     const note = input.note ?? null;
@@ -272,6 +273,11 @@ export class TeacherAttendanceService {
     ).lean();
     const dto = dayDto(input.date, dayStatus({ date: input.date, today: now.date, nowMinutes: now.minutes, school, teacher, record: saved }), saved as ITeacherAttendance);
     Notify.teacherAttendanceChanged(tenantId, actor.userId, { teacherId: teacher._id.toString(), date: input.date, status: input.status, note, by: by.name });
+    // The class teachers of the classes they take hear that they are not here today (once for each change of the mark).
+    if (input.date === now.date && input.status !== "present" && before?.mark !== input.status) {
+      const title = `${teacher.name} is ${input.status === "absent" ? "absent" : "on leave"} today`;
+      Notify.teacherAway(tenantId, actor.userId, { teacherId: teacher._id.toString(), title, when: shortDay(input.date) });
+    }
     void TeacherAttendanceService.tellTheSchool(tenantId, input.date, teacher._id.toString(), actor.userId);
     if (input.status === "present") {
       await TeacherAttendanceService.cancelWhatWasArranged(tenantId, actor.userId, teacher._id.toString(), input.date, checkedInAt ? indiaMinutes(checkedInAt) : now.minutes);

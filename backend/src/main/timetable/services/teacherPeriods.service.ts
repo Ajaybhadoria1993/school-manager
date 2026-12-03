@@ -5,7 +5,7 @@ import type { TeacherPeriodsInput } from "../schemas/timetable.schemas";
 import { analyse, type AllotmentInfo, type CellIn, type Issue } from "./checker";
 import { clashError, GridService, type GridView } from "./grid.service";
 import { resolveUnit } from "./unit";
-import { busyFrom, loadWorld, unitDays, unitKey } from "./world";
+import { busyFrom, loadWorld, unitDays, unitKey, checksOf } from "./world";
 
 const invalid = (path: string, message: string) => ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path, message }]);
 
@@ -63,7 +63,7 @@ export class TeacherPeriodsService {
     const after = new Map(allotments);
     after.set(input.subjectId, { subjectId: input.subjectId, subjectName: subject.name, periodsPerWeek: periodsAfter, blockSize: studied?.blockSize ?? 1, teacherId: input.teacherId, group: studied?.group ?? null });
     const busy = busyFrom(world, key);
-    const errorsOf = (list: CellIn[], rows: Map<string, AllotmentInfo>): Issue[] => analyse({ days, cells: list, allotments: rows, teachers: world.teachers, busy }).issues.filter((i) => i.level === "error");
+    const errorsOf = (list: CellIn[], rows: Map<string, AllotmentInfo>): Issue[] => analyse({ days, cells: list, allotments: rows, teachers: world.teachers, busy, ...checksOf(world, key) }).issues.filter((i) => i.level === "error");
     const known = new Set(errorsOf(stored, allotments).map((e) => `${e.code}:${e.day}:${e.period}`));
     const fresh = errorsOf(cells, after).filter((e) => !known.has(`${e.code}:${e.day}:${e.period}`));
     if (fresh.length > 0) throw clashError(fresh);

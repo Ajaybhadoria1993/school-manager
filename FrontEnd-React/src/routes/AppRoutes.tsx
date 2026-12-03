@@ -55,7 +55,13 @@ const routes: RouteObject[] = [
           // The letters the school made for the signed-in teacher or staff member (docs/letters.md).
           { path: "my-letters", ...lazyRoute(() => import("../pages/letters/MyLetters")) },
           // A class's work: attendance (class teacher, the school), diary and tests (docs/parent-teacher-flow.md); the API checks who.
+          // A teacher's own class and its students (a class teacher, a Mother teacher or a helper teacher).
+          { path: "my-class", ...lazyRoute(() => import("../pages/classwork/MyClassPage")) },
+          { path: "class-attendance", ...lazyRoute(() => import("../pages/classwork/ClassAttendancePage")) },
+          { path: "class-timetable", ...lazyRoute(() => import("../pages/classwork/ClassTimetablePage")) },
           { path: "class-work/:classId", ...lazyRoute(() => import("../pages/classwork/ClassWorkPage")) },
+          // CW & Homework: a teacher's day of class work to write, and a class teacher's class (the API checks who).
+          { path: "class-diary", ...lazyRoute(() => import("../pages/classwork/ClassDiaryPage")) },
           { path: "modules/:slug", ...lazyRoute(() => import("../pages/modules/ModulePreview")) },
           { path: "school", ...lazyRoute(() => import("../pages/school/School")) },
           // The pages of the school's work. The school admin and the principal open them all; anyone else opens the ones the school
@@ -135,11 +141,13 @@ const routes: RouteObject[] = [
             element: <PermissionRoute keys={["timetable.edit", "staffleaves.view"]} />,
             children: [{ ...lazyRoute(() => import("./RunningYearRoute")), children: [{ path: "school/arrangements", ...lazyRoute(() => import("../pages/school/Arrangements")) }] }],
           },
-          // Teaching progress: a teacher's own classes (classwork.view) or every class (the school, staff with progress.view).
+          // Teacher Daily Report: the school's day, teacher by teacher (the school, and staff with progress.view).
           {
-            element: <PermissionRoute keys={["progress.view", "classwork.view"]} />,
-            children: [{ path: "teaching-progress", ...lazyRoute(() => import("../pages/progress/TeachingProgressPage")) }],
+            element: <PermissionRoute keys={["progress.view"]} />,
+            children: [{ path: "teacher-activity", ...lazyRoute(() => import("../pages/progress/TeacherActivityPage")) }],
           },
+          // Teaching progress was taken off (2026-12-03): an old bell line or bookmark lands on the home.
+          { path: "teaching-progress", element: <Navigate to="/dashboard" replace /> },
           // Exam (its tabs Exams and Exam Time Table): the year's exams and tests, and one exam's timetable.
           {
             element: <PermissionRoute keys={["exams.manage"]} />,

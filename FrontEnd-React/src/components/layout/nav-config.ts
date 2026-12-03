@@ -1,12 +1,12 @@
-import {
+import { Users,
   ArrowLeftRight,
   Backpack,
   FileText,
-  ChartColumn,
   Building2,
   CalendarCheck2,
   CalendarClock,
   CalendarMinus,
+  ClipboardCheck,
   Clock3,
   CalendarDays,
   Bus,
@@ -16,6 +16,7 @@ import {
   Mail,
   MailCheck,
   MailOpen,
+  NotebookPen,
   Rocket,
   School,
   Settings2,
@@ -65,6 +66,8 @@ export interface NavItem {
    * the staff (a Coordinator who takes a class) is given it by what their staff role's list has (`schoolPermissions`, 2026-11-26).
    */
   schoolWide?: boolean;
+  /** Only for a person who holds a post in a class (`holdsClass`): their class's Attendance. */
+  ofClass?: boolean;
   /** The menu heading this item sits under (also the small words above the page's name in the top bar). Items of one group are kept next to each other. */
   group: MenuHeading;
   /** What the top bar calls the page, when the menu's short word would not say it ("Teacher attendance", where the menu says "Teacher"). */
@@ -100,6 +103,41 @@ export const NAV_ITEMS: NavItem[] = [
       "parent",
       "student",
     ],
+    group: "Main",
+  },
+  {
+    // Every teacher's (2026-12-03): the classes they hold or teach, with their students and who came.
+    label: "My class",
+    href: "/my-class",
+    icon: Users,
+    roles: ["teacher"],
+    group: "Main",
+  },
+  {
+    // The day's attendance of that class (2026-12-03).
+    label: "Attendance",
+    href: "/class-attendance",
+    icon: ClipboardCheck,
+    roles: ["teacher"],
+    ofClass: true,
+    group: "Main",
+  },
+  {
+    // Their own periods, and for a post holder their class's week (2026-12-03). Follows "See timetables" (Permissions).
+    label: "Time table",
+    href: "/class-timetable",
+    icon: CalendarClock,
+    roles: [],
+    permission: ["timetable.view"],
+    group: "Main",
+  },
+  {
+    // A teacher's day of class work and homework (2026-12-03): theirs to write, and for a class teacher their class's.
+    label: "CW & Homework",
+    href: "/class-diary",
+    icon: NotebookPen,
+    roles: [],
+    permission: ["classwork.view"],
     group: "Main",
   },
   {
@@ -185,13 +223,12 @@ export const NAV_ITEMS: NavItem[] = [
     submenu: "Timetable",
   },
   {
-    // Teaching progress (docs/teaching-progress.md): who taught what, the chapters and the homework. The school sees every class, a teacher
-    // their own (as class teacher every subject of the class), staff every class when the school allowed it. Not `schoolWide`: it is a teacher's page too.
-    label: "Teaching progress",
-    href: "/teaching-progress",
-    icon: ChartColumn,
+    // The day, teacher by teacher (2026-12-03): what each taught, the homework, and who has not written.
+    label: "Teacher Daily Report",
+    href: "/teacher-activity",
+    icon: NotebookPen,
     roles: ["school_admin", "principal"],
-    permission: ["progress.view", "classwork.view"],
+    permission: ["progress.view"],
     group: "Academics",
   },
   {
@@ -417,6 +454,7 @@ export const NAV_ITEMS: NavItem[] = [
 
 /** Whether this person's menu has the entry: by their role, or (for anyone but the people who run the school and the platform team) by a permission. */
 export function navVisible(item: NavItem, user: AuthUser): boolean {
+  if (item.ofClass && !user.holdsClass) return false;
   if (item.roles.includes(user.role)) return true;
   if (!item.permission || user.role === "super_admin" || FULL_ACCESS_ROLES.includes(user.role)) return false;
   return item.schoolWide ? canOnSchool(user, ...item.permission) : can(user, ...item.permission);

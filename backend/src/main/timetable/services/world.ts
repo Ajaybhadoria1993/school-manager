@@ -10,6 +10,8 @@ import { Timetable, type ICell } from "../models/Timetable";
 import { unitLabel } from "./unit";
 import type { AllotmentInfo, Busy, TeacherInfo } from "./checker";
 import { loadRules } from "./schedule.service";
+import { ClassTeacher } from "../../staff/models/ClassTeacher";
+import type { TimetableStyle } from "../constants";
 import { periodsOf, resolveSchedule, type PeriodSpan, type ScheduleRule } from "./scheduleRules";
 
 /** "classId:sectionId", or "classId:-" for a class that has no sections: one key per unit. */
@@ -21,6 +23,8 @@ export interface StoredTimetable {
   sectionId: string | null;
   cells: { day: number; period: number; lessons: { subjectId: string; teacherId: string | null; room: string | null }[] }[];
   status: "draft" | "published";
+  /** Left out is "subjects". */
+  style?: TimetableStyle;
 }
 
 /**
@@ -37,6 +41,8 @@ export interface World {
   teachers: Map<string, WorldTeacher>;
   allotments: Map<string, Map<string, AllotmentInfo>>;
   timetables: Map<string, StoredTimetable>;
+  /** The helper teacher of each unit that has one (a Pre-Primary class). */
+  helpers: Map<string, string>;
   /**
    * What the same people already teach on the school's OTHER mediums at the same time (2026-11-18): a teacher of both English and Hindi medium is one
    * person with one login and a record on each side, and a medium is run on its own, so each side only saw its own timetables and could put the
@@ -64,7 +70,7 @@ const toCells = (cells: ICell[]): StoredTimetable["cells"] =>
  */
 export async function loadWorld(tenantId: string, yearId: Types.ObjectId, options: { outside?: boolean } = {}): Promise<World> {
   const school = new Types.ObjectId(tenantId);
-  const [rules, classes, sections, subjects, teachers, allotments, timetables] = await Promise.all([
+  const [rules, classes, sections, subjects, teachers, allotments, timetables, helped] = await Promise.all([
     loadRules(tenantId),
     SchoolClass.find({ tenantId: school }).select("name").lean(),
     Section.find({ tenantId: school, academicYearId: yearId }).select("name").lean(),
@@ -72,6 +78,7 @@ export async function loadWorld(tenantId: string, yearId: Types.ObjectId, option
     Teacher.find({ tenantId: school }).lean(),
     Allotment.find({ tenantId: school, academicYearId: yearId }).sort({ position: 1, _id: 1 }).lean(),
     Timetable.find({ tenantId: school, academicYearId: yearId }).lean(),
+    ClassTeacher.find({ tenantId: school, academicYearId: yearId, helperTeacherId: { $ne: null } }).select("classId sectionId helperTeacherId").lean(),
   ]);
 
   const subjectMap = new Map(subjects.map((s) => [s._id.toString(), { name: s.name, code: s.code ?? null, category: s.category, isActive: s.isActive !== false }]));
@@ -116,9 +123,10 @@ export async function loadWorld(tenantId: string, yearId: Types.ObjectId, option
       timetables.map((t) => {
         const classId = t.classId.toString();
         const sectionId = t.sectionId ? t.sectionId.toString() : null;
-        return [unitKey(classId, sectionId), { id: t._id.toString(), classId, sectionId, cells: toCells(t.cells), status: t.status }];
+        return [unitKey(classId, sectionId), { id: t._id.toString(), classId, sectionId, cells: toCells(t.cells), status: t.status, style: t.style ?? "subjects" }];
       })
     ),
+    helpers: new Map(helped.flatMap((h) => (h.helperTeacherId ? [[unitKey(h.classId.toString(), h.sectionId ? h.sectionId.toString() : null), h.helperTeacherId.toString()] as [string, string]] : []))),
     outsideBusy: [],
   };
   if (options.outside !== false) world.outsideBusy = await otherSidesBusy(tenantId, yearId, teachers);
@@ -153,6 +161,16 @@ async function otherSidesBusy(tenantId: string, yearId: Types.ObjectId, teachers
   return found;
 }
 
+/**
+ * What the checker must know of how a unit's week is kept: the Mother teacher way, and the helper who must then be free whenever the class
+ * has a lesson. `style` is the one being saved, when it is not the stored one yet.
+ */
+export function checksOf(world: World, key: string, style?: TimetableStyle): { wholeDays: boolean; helper: TeacherInfo | null } {
+  const wholeDays = (style ?? world.timetables.get(key)?.style) === "mother";
+  const helper = wholeDays ? world.teachers.get(world.helpers.get(key) ?? "") : undefined;
+  return { wholeDays, helper: helper ?? null };
+}
+
 /** The periods a class has on each day it has school, from the timing it follows that day. */
 export function unitDays(world: World, classId: string): { day: number; periods: PeriodSpan[] }[] {
   const days: { day: number; periods: PeriodSpan[] }[] = [];
@@ -180,6 +198,8 @@ export function busyFrom(world: World, exceptKey: string | null, only?: (t: Stor
     const days = new Map(unitDays(world, timetable.classId).map((d) => [d.day, new Map(d.periods.map((p) => [p.period, p]))]));
     const allotments = world.allotments.get(key);
     const where = labelOf(world, timetable.classId, timetable.sectionId);
+    // In a Mother teacher week the helper is with the class whenever it has a lesson.
+    const helper = timetable.style === "mother" ? world.helpers.get(key) : undefined;
     for (const cell of timetable.cells) {
       const span = days.get(cell.day)?.get(cell.period);
       if (!span) continue; // a lesson in a period that no longer exists (the timing changed): it takes no time
@@ -194,6 +214,7 @@ export function busyFrom(world: World, exceptKey: string | null, only?: (t: Stor
           subjectName: world.subjects.get(lesson.subjectId)?.name ?? "A subject",
         });
       }
+      if (helper) busy.push({ teacherId: helper, room: null, day: cell.day, start: span.start, end: span.end, where, subjectName: "Helper" });
     }
   }
   // The other mediums' lessons of the same people, unless a caller narrowed to some timetables (a teacher sees the published ones of this side).

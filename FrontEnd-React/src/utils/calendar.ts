@@ -28,6 +28,9 @@ export function dayRange(start: string, end: string): string {
   return `${shortDay(start)} ${start.slice(0, 4)} to ${shortDay(end)} ${end.slice(0, 4)}`;
 }
 
+/** "1 day", "4 days". */
+export const daysWord = (days: number) => (days === 1 ? "1 day" : `${days} days`);
+
 /** "November 2026" for "2026-11". */
 export function monthTitle(month: string): string {
   const [y, m] = month.split("-").map(Number);

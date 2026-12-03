@@ -2,13 +2,16 @@ import { UserRound } from "lucide-react";
 import { employmentLabel } from "../../constants/teachers";
 import { DAY_SHORT } from "../../constants/timetable";
 import { useAuth } from "../../hooks/useAuth";
+import { useGetMyClassesQuery } from "../../redux/api/classroomApi";
 import { useGetMyTeacherQuery, useGetSubjectsQuery } from "../../redux/api/timetableApi";
 import { getApiError } from "../../utils/apiErrors";
 import { formatMobile } from "../../utils/students";
+import { givenThisYear } from "../../utils/teacherLoad";
 import { Block, None, Row } from "../teachers/DetailBlocks";
 import { Badge } from "../ui/Badge";
 import { Card } from "../ui/Card";
 import { Skeleton } from "../ui/Skeleton";
+import { ClassTeachersAway } from "./ClassTeachersAway";
 import { MyAttendanceCard } from "./MyAttendanceCard";
 import { MyClasses } from "./MyClasses";
 import { MyExamDuties } from "./MyExamDuties";
@@ -24,6 +27,8 @@ export function TeacherDashboard() {
   const { user, tenant } = useAuth();
   const res = useGetMyTeacherQuery();
   const subjectNames = new Map((useGetSubjectsQuery("all").data?.data.items ?? []).map((s) => [s.id, s.name]));
+  // The same read as "My classes" below (one request): a helper teacher has no subjects there, so the load alone would say nothing.
+  const helperOf = (useGetMyClassesQuery().data?.data.items ?? []).filter((c) => c.isHelper).map((c) => c.label);
   const t = res.data?.data;
   if (!user) return null;
 
@@ -33,6 +38,9 @@ export function TeacherDashboard() {
 
       {/* The teacher's own attendance first: they mark themselves present here (2026-11-06). */}
       <MyAttendanceCard />
+
+      {/* A class teacher, Mother teacher or helper: who of their class's teachers is away (2026-12-03). */}
+      {user.holdsClass && <ClassTeachersAway />}
 
       {/* The rooms they watch in an exam (2026-11-27): nothing when they have none. */}
       <MyExamDuties />
@@ -50,7 +58,7 @@ export function TeacherDashboard() {
           <Row label="Mobile">{t.mobile ? formatMobile(t.mobile) : <None />}</Row>
           <Row label="Employment">{employmentLabel(t.employmentType) ?? <None />}</Row>
           <Row label="Can teach">{t.subjectIds.length === 0 ? <None /> : t.subjectIds.map((id) => subjectNames.get(id) ?? "A subject").join(", ")}</Row>
-          <Row label="Given this year">{t.load.sections === 0 ? "Nothing yet" : `${t.load.sections} class${t.load.sections === 1 ? "" : "es"} · ${t.load.periodsAllotted} periods a week`}</Row>
+          <Row label="Given this year">{givenThisYear(t.load, helperOf)}</Row>
           <Row label="Does not come">
             {t.offDays.length === 0 ? (
               <span className="font-normal text-foreground-muted">Comes every day</span>

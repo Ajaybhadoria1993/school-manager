@@ -14,6 +14,8 @@ import {
   deleteSpecialDay,
   getArrangement,
   getGrid,
+  getMyClassTimetable,
+  getMyWeek,
   getOverview,
   getTeacherWeek,
   listPublished,
@@ -64,6 +66,10 @@ router.use(requireAuth, yearView);
 router.get("/schedules", requirePermission("timetable.view", "timetable.edit"), listSchedules);
 // One class's (or section's) weekly timetable; a teacher sees only published ones.
 router.get("/grid", requirePermission("timetable.view", "timetable.edit"), validate(unitQuerySchema, "query"), getGrid);
+// A class teacher's, Mother teacher's or helper teacher's own class: its published week and who takes each period today.
+router.get("/my-class", requireRole("teacher"), requirePermission("timetable.view", "timetable.edit"), getMyClassTimetable);
+// A teacher's own periods: what they teach when, and when they are free.
+router.get("/my-week", requireRole("teacher"), requirePermission("timetable.view", "timetable.edit"), getMyWeek);
 // The classes whose timetable is published (what a teacher may open), and one teacher's week across the school.
 router.get("/published", requirePermission("timetable.view", "timetable.edit"), listPublished);
 router.get("/teachers/:id", requirePermission("timetable.view", "timetable.edit"), validate(idParamSchema, "params"), teacherExists, getTeacherWeek);

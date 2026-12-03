@@ -4,14 +4,15 @@ import { isDuplicateKey } from "../../academics/services/shared";
 import { ClassTeacher } from "../../staff/models/ClassTeacher";
 import { Allotment } from "../../subjects/models/Allotment";
 import { MAX_PERIODS_PER_WEEK } from "../../subjects/constants";
-import { DAY_NAMES, type SlotKind } from "../constants";
+import { DAY_NAMES, type SlotKind, type TimetableStyle } from "../constants";
 import { Timetable } from "../models/Timetable";
 import type { SaveGridInput } from "../schemas/timetable.schemas";
 import { minutesToClock, overlaps } from "../time";
 import { analyse, type AllotmentInfo, type CellIn, type Issue } from "./checker";
-import { resolveSchedule } from "./scheduleRules";
+import { resolveSchedule, type Slot } from "./scheduleRules";
 import { resolveUnit, type Unit } from "./unit";
-import { busyFrom, loadWorld, unitDays, unitKey, type World } from "./world";
+import { busyFrom, checksOf, loadWorld, unitDays, unitKey, type World } from "./world";
+import { assertPrePrimary } from "./prePrimary";
 
 export interface GridDay {
   day: number;
@@ -41,6 +42,24 @@ export interface GridView {
   stats: { total: number; filled: number; free: number; placed: Record<string, number> };
   /** The unit's class teacher this year (in a Pre-Primary class, the mother teacher the screen puts on its periods), or nobody. */
   classTeacher: { id: string; name: string } | null;
+  /** How the week is kept, and the helper teacher of a Pre-Primary class. */
+  style: TimetableStyle;
+  helper: { id: string; name: string } | null;
+}
+
+/** The rows of a day as a class lives them: its periods numbered from 1, the lunch and the other breaks. */
+export function slotViews(slots: readonly Slot[]): GridDay["slots"] {
+  let n = 0;
+  return slots.map((slot) => {
+    const period = slot.kind === "period" ? (n += 1) : null;
+    return {
+      kind: slot.kind,
+      label: slot.kind === "period" ? slot.label || `Period ${period}` : slot.label,
+      start: minutesToClock(slot.start),
+      end: minutesToClock(slot.end),
+      period,
+    };
+  });
 }
 
 const NO_TIMING = (label: string) => ApiError.conflict(`${label} has no timing yet. Set the school's timings first.`, "NO_TIMING");
@@ -56,25 +75,12 @@ export function buildView(world: World, unit: Unit, cells?: CellIn[]): GridView 
   const grid = cells ?? cellsOf(world, key);
   const allotments = world.allotments.get(key) ?? new Map();
   const busy = busyFrom(world, key);
-  const result = analyse({ days, cells: grid, allotments, teachers: world.teachers, busy });
+  const result = analyse({ days, cells: grid, allotments, teachers: world.teachers, busy, ...checksOf(world, key) });
+  const helper = world.teachers.get(world.helpers.get(key) ?? "");
 
   const dayViews: GridDay[] = days.map(({ day }) => {
     const schedule = resolveSchedule(world.rules, unit.classId, day)!;
-    let n = 0;
-    return {
-      day,
-      name: DAY_NAMES[day],
-      slots: schedule.slots.map((slot) => {
-        const period = slot.kind === "period" ? (n += 1) : null;
-        return {
-          kind: slot.kind,
-          label: slot.kind === "period" ? slot.label || `Period ${period}` : slot.label,
-          start: minutesToClock(slot.start),
-          end: minutesToClock(slot.end),
-          period,
-        };
-      }),
-    };
+    return { day, name: DAY_NAMES[day], slots: slotViews(schedule.slots) };
   });
 
   const named = new Set<string>([...allotments.values()].flatMap((a) => (a.teacherId ? [a.teacherId] : [])));
@@ -127,6 +133,8 @@ export function buildView(world: World, unit: Unit, cells?: CellIn[]): GridView 
     issues: result.issues,
     stats: { total: result.total, filled: result.total - result.free, free: result.free, placed: Object.fromEntries(result.placed) },
     classTeacher: null,
+    style: stored?.style ?? "subjects",
+    helper: helper ? { id: helper.id, name: helper.name } : null,
   };
 }
 
@@ -173,6 +181,8 @@ export class GridService {
     const key = unitKey(unit.classId, unit.sectionId);
     const days = unitDays(world, unit.classId);
     if (days.length === 0) throw NO_TIMING(unit.label);
+    const style = input.style ?? world.timetables.get(key)?.style ?? "subjects";
+    if (input.style === "mother") await assertPrePrimary(tenantId, unit.classId);
     const allotments = new Map(world.allotments.get(key) ?? new Map<string, AllotmentInfo>());
 
     // The subjects put in that the class does not study yet, with how many periods each was given.
@@ -194,7 +204,7 @@ export class GridService {
         lessons: c.lessons.map((l) => ({ subjectId: l.subjectId, teacherId: l.teacherId && l.teacherId === allotments.get(l.subjectId)?.teacherId ? null : l.teacherId, room: l.room })),
       }));
 
-    const result = analyse({ days, cells, allotments, teachers: world.teachers, busy: busyFrom(world, key) });
+    const result = analyse({ days, cells, allotments, teachers: world.teachers, busy: busyFrom(world, key), ...checksOf(world, key, style) });
     const errors = result.issues.filter((i) => i.level === "error");
     if (errors.length > 0) throw clashError(errors);
 
@@ -224,11 +234,11 @@ export class GridService {
       lessons: c.lessons.map((l) => ({ subjectId: new Types.ObjectId(l.subjectId), teacherId: l.teacherId ? new Types.ObjectId(l.teacherId) : null, room: l.room })),
     }));
     const previous = world.timetables.get(key)?.cells ?? null;
-    await GridService.upsert(filter, { $set: { cells: document, updatedBy: new Types.ObjectId(userId) } });
+    await GridService.upsert(filter, { $set: { cells: document, style, updatedBy: new Types.ObjectId(userId) } });
     // Another class saved at the same moment may have taken the same teacher: checked once more against what is stored now (see `settleRace`).
-    const raced = await GridService.settleRace(tenantId, unit, key, cells, allotments);
+    const raced = await GridService.settleRace(tenantId, unit, key, cells, allotments, style);
     if (raced.length > 0) {
-      await Timetable.updateOne(filter, { $set: { cells: previous ? GridService.toDocument(previous) : [] } });
+      await Timetable.updateOne(filter, { $set: { cells: previous ? GridService.toDocument(previous) : [], style: world.timetables.get(key)?.style ?? "subjects" } });
       throw clashError(raced);
     }
     return GridService.reload(tenantId, unit);
@@ -240,9 +250,9 @@ export class GridService {
    * just written is checked once more against what is stored NOW; if the other class got there first (or at the same time), the one just written
    * is put back as it was and refused. When both land at once both may be refused: nobody is ever left in two places, and the person saves again.
    */
-  static async settleRace(tenantId: string, unit: Unit, key: string, cells: CellIn[], allotments: Map<string, AllotmentInfo>): Promise<Issue[]> {
+  static async settleRace(tenantId: string, unit: Unit, key: string, cells: CellIn[], allotments: Map<string, AllotmentInfo>, style?: TimetableStyle): Promise<Issue[]> {
     const fresh = await loadWorld(tenantId, unit.yearId);
-    return analyse({ days: unitDays(fresh, unit.classId), cells, allotments, teachers: fresh.teachers, busy: busyFrom(fresh, key) }).issues.filter((i) => i.level === "error");
+    return analyse({ days: unitDays(fresh, unit.classId), cells, allotments, teachers: fresh.teachers, busy: busyFrom(fresh, key), ...checksOf(fresh, key, style) }).issues.filter((i) => i.level === "error");
   }
 
   /** Stored cells as the document keeps them (ids as ObjectIds). */
@@ -266,7 +276,7 @@ export class GridService {
     if (!stored || stored.cells.length === 0) {
       throw ApiError.conflict(`${unit.label} has no lessons yet. Put some lessons in before publishing.`, "TIMETABLE_EMPTY");
     }
-    const result = analyse({ days: unitDays(world, unit.classId), cells: cellsOf(world, key), allotments: world.allotments.get(key) ?? new Map(), teachers: world.teachers, busy: busyFrom(world, key) });
+    const result = analyse({ days: unitDays(world, unit.classId), cells: cellsOf(world, key), allotments: world.allotments.get(key) ?? new Map(), teachers: world.teachers, busy: busyFrom(world, key), ...checksOf(world, key) });
     const errors = result.issues.filter((i) => i.level === "error");
     if (errors.length > 0) throw clashError(errors);
 

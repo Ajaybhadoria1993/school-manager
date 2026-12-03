@@ -10,6 +10,7 @@ import type {
   DecideLeaveInput,
   LeaveQuery,
   MarkStudentInput,
+  MyClassQuery,
   SaveAttendanceInput,
   SaveDiaryInput,
   SaveMarksInput,
@@ -18,18 +19,24 @@ import type {
   ReminderInput,
   ProgressLogQuery,
   ProgressQuery,
+  RecordLeaveInput,
   SetStandardShownInput,
   UnitDayQuery,
+  DayDiaryQuery,
   UnitQuery,
   UpdateEventInput,
 } from "../schemas/classroom.schemas";
 import type { StudentsQuery } from "../../attendance/schemas/attendance.schemas";
 import { WorkService } from "../services/work.service";
+import { DayDiaryService } from "../services/dayDiary.service";
 import { SyllabusService } from "../services/syllabus.service";
 import { ProgressService } from "../services/progress.service";
 import { ProgressExportService } from "../services/progressExport.service";
 import { ReminderService } from "../services/reminders.service";
 import { myClasses, teacherOfUser } from "../services/access";
+import { MyClassService } from "../services/myClass.service";
+import { MyClassAttendanceService } from "../services/myClassAttendance.service";
+import { TeachersAwayService } from "../services/teachersAway.service";
 import { AttendanceService } from "../services/attendance.service";
 import { CalendarService } from "../services/calendar.service";
 import { LeaveService, type Caller } from "../services/leave.service";
@@ -66,6 +73,12 @@ export const listMyClasses = asyncHandler(async (req: Request, res: Response) =>
   return sendOk(res, { items: teacher ? await myClasses(tenantOf(req), teacher._id) : [] });
 });
 
+export const getMyClass = asyncHandler(async (req: Request, res: Response) => sendOk(res, await MyClassService.get(tenantOf(req), req.user!.userId, req.validatedQuery as MyClassQuery)));
+export const myClassAttendance = asyncHandler(async (req: Request, res: Response) => sendOk(res, await MyClassAttendanceService.students(tenantOf(req), req.user!.userId, req.validatedQuery as UnitDayQuery)));
+export const myClassTeachersAttendance = asyncHandler(async (req: Request, res: Response) => sendOk(res, await MyClassAttendanceService.teachers(tenantOf(req), req.user!.userId, req.validatedQuery as UnitDayQuery)));
+export const listTeachersAway = asyncHandler(async (req: Request, res: Response) => sendOk(res, { items: await TeachersAwayService.get(tenantOf(req), req.user!.userId) }));
+export const getMyClassStudent = asyncHandler(async (req: Request, res: Response) => sendOk(res, await MyClassService.student(tenantOf(req), req.user!.userId, (req.validatedParams as { studentId: string }).studentId)));
+
 // ---- Attendance ----------------------------------------------------------------------------------------------------------------------
 export const attendanceSheet = asyncHandler(async (req: Request, res: Response) => sendOk(res, await AttendanceService.sheet(tenantOf(req), callerOf(req), req.validatedQuery as AttendanceQuery)));
 export const saveAttendance = asyncHandler(async (req: Request, res: Response) => {
@@ -79,6 +92,8 @@ export const markStudentAttendance = asyncHandler(async (req: Request, res: Resp
   return sendOk(res, mark, "Attendance marked");
 });
 
+export const recordLeave = asyncHandler(async (req: Request, res: Response) => sendCreated(res, await LeaveService.record(tenantOf(req), callerOf(req), body<RecordLeaveInput>(req)), "Leave added"));
+export const removeLeave = asyncHandler(async (req: Request, res: Response) => sendOk(res, await LeaveService.remove(tenantOf(req), callerOf(req), idOf(req)), "Leave removed"));
 export const decideLeave = asyncHandler(async (req: Request, res: Response) => {
   const answered = await LeaveService.decide(tenantOf(req), callerOf(req), idOf(req), body<DecideLeaveInput>(req));
   return sendOk(res, answered, answered.status === "approved" ? "Leave approved" : "Leave declined");
@@ -87,6 +102,9 @@ export const decideLeave = asyncHandler(async (req: Request, res: Response) => {
 // ---- Diary ---------------------------------------------------------------------------------------------------------------------------
 export const diaryDay = asyncHandler(async (req: Request, res: Response) => sendOk(res, await WorkService.diaryDay(tenantOf(req), callerOf(req), req.validatedQuery as UnitDayQuery)));
 export const saveDiary = asyncHandler(async (req: Request, res: Response) => sendOk(res, await WorkService.saveDiary(tenantOf(req), callerOf(req), body<SaveDiaryInput>(req)), "Diary saved"));
+
+// One day's class work and homework: the teacher's own, their class's, or the school's.
+export const dayDiary = asyncHandler(async (req: Request, res: Response) => sendOk(res, await DayDiaryService.get(tenantOf(req), callerOf(req), req.validatedQuery as DayDiaryQuery)));
 
 // ---- Chapters and teaching progress --------------------------------------------------------------------------------------------------
 export const saveSyllabus = asyncHandler(async (req: Request, res: Response) => sendOk(res, await SyllabusService.save(tenantOf(req), callerOf(req), body<SaveSyllabusInput>(req)), "Chapters saved"));

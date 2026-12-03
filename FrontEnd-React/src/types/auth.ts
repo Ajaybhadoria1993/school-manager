@@ -34,6 +34,8 @@ export interface AuthUser {
    * parent; for a teacher, what their staff role gives when they are also on the staff (a Coordinator who takes a class, 2026-11-26).
    */
   schoolPermissions?: string[];
+  /** A teacher who is the class teacher, Mother teacher or helper teacher of some class: their menu has My class. */
+  holdsClass?: boolean;
 }
 
 /** Returned by login, reset-password and accept-invite. */

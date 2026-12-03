@@ -81,7 +81,9 @@ export default function MainLayout() {
         {/* Full width, like Infinity Medisetu: no empty bands at the left and right of a wide screen. */}
         <FormBarSlotContext.Provider value={barSlot}>
           <FooterSlotContext.Provider value={footerSlot}>
-          <main ref={mainRef} className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto p-4 [scrollbar-gutter:stable] lg:px-8 lg:py-5 print:block print:overflow-visible print:p-0">
+          {/* `relative`: what is placed absolutely inside a page (a hidden radio button far down a long list) stays in this pane. Without it
+              such things reach down the whole document, and the page scrolls past the app into blank space. */}
+          <main ref={mainRef} className="relative flex min-h-0 w-full flex-1 flex-col overflow-y-auto p-4 [scrollbar-gutter:stable] lg:px-8 lg:py-5 print:block print:overflow-visible print:p-0">
             {/* A new key on every page, so each page eases in instead of snapping. */}
             <div key={pathname} className="rise-in shrink-0">
               <Outlet />

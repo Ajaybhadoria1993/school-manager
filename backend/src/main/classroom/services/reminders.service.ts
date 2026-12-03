@@ -152,7 +152,8 @@ export class ReminderService {
       const head = heads.find((h) => keyOf(h) === key)?.teacherId ?? null;
       const subject = subjectName.get(plan.subjectId.toString()) ?? "A subject";
       const teacherIds = [allotment.teacherId, head].flatMap((id) => (id ? [id.toString()] : []));
-      return [{ plan, order: at.order, subject, chapters: late, label: `${at.label} ${subject}`, teacherIds }];
+      const unit = { classId: plan.classId.toString(), sectionId: plan.sectionId?.toString() ?? null };
+      return [{ plan, order: at.order, subject, chapters: late, label: `${at.label} ${subject}`, teacherIds, unit }];
     });
     if (found.length === 0) return;
     found.sort((a, b) => a.order - b.order || a.subject.localeCompare(b.subject));
@@ -166,7 +167,7 @@ export class ReminderService {
     }
     Notify.syllabusBehind(
       tenantId,
-      found.flatMap((item) => item.chapters.map((c) => ({ line: `${item.label}: ${c.name}`, teacherIds: item.teacherIds })))
+      found.flatMap((item) => item.chapters.map((c) => ({ line: `${item.label}: ${c.name}`, teacherIds: item.teacherIds, unit: item.unit })))
     );
   }
 }

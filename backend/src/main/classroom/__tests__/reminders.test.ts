@@ -200,7 +200,7 @@ describe("chapters behind schedule", () => {
     at(MONDAY, 16, 0);
     await run();
     expect(await bell(s.tokens.meena, "syllabus.behind")).toEqual([
-      expect.objectContaining({ title: "A chapter is behind schedule", body: "Class 5 - A Mathematics: Numbers", link: "/teaching-progress?tab=chapters&behind=1" }),
+      expect.objectContaining({ title: "A chapter is behind schedule", body: "Class 5 - A Mathematics: Numbers", link: `/class-work/${s.a.classId}?section=${s.a.sectionId}&tab=diary` }),
     ]);
     expect(await bell(s.token, "syllabus.behind")).toHaveLength(1);
     // The one planned for today is not late yet; a parent is never told.

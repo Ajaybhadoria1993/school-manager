@@ -16,6 +16,8 @@ import type { TeacherMedium,
   ExportPreview,
   GridCell,
   GridView,
+  MyClassTimetable,
+  MyWeek,
   ImportSheet,
   OverviewQuery,
   PublishedUnits,
@@ -145,6 +147,10 @@ export const timetableApi = createApi({
       providesTags: ["Teacher", "Allotment"],
     }),
     // The class teacher of a section (a class's page or a teacher's page); the class pages (School Class) read it too.
+    setHelperTeacher: build.mutation<ApiResponse<{ helper: { id: string; name: string } | null }>, UnitRef & { teacherId: string | null }>({
+      query: (body) => ({ url: "/staff/class-teachers/helper", method: "PUT", body }),
+      invalidatesTags: ["Teacher"],
+    }),
     setClassTeacher: build.mutation<ApiResponse<ClassTeacherAnswer>, ClassTeacherInput>({
       query: (body) => ({ url: "/staff/class-teachers", method: "PUT", body }),
       invalidatesTags: ["Teacher"],
@@ -291,13 +297,23 @@ export const timetableApi = createApi({
     }),
 
     // ---- A class's weekly timetable -------------------------------------------------------------------------------------------------
+    // My class's Time table: the published week of the classes the teacher holds a post in, with today's lessons.
+    getMyClassTimetable: build.query<ApiResponse<{ items: MyClassTimetable[] }>, void>({
+      query: () => ({ url: "/timetable/my-class" }),
+      providesTags: ["Grid"],
+    }),
+    // A teacher's own periods: what they teach when, and where they are free.
+    getMyWeek: build.query<ApiResponse<MyWeek>, void>({
+      query: () => ({ url: "/timetable/my-week" }),
+      providesTags: ["TeacherWeek"],
+    }),
     getGrid: build.query<ApiResponse<GridView>, UnitRef>({
       query: (unit) => ({ url: "/timetable/grid", params: { classId: unit.classId, sectionId: sectionOf(unit) } }),
       // Only a change of who teaches (a class's Save, one subject's teacher, a teacher replaced) asks for the week again.
       providesTags: ["Grid"],
       keepUnusedDataFor: 0,
     }),
-    saveGrid: build.mutation<ApiResponse<GridView>, UnitRef & { cells: GridCell[] }>({
+    saveGrid: build.mutation<ApiResponse<GridView>, UnitRef & { cells: GridCell[]; style?: GridView["style"] }>({
       query: (body) => ({ url: "/timetable/grid", method: "PUT", body }),
       invalidatesTags: ["Overview", "TeacherWeek", "Teacher"],
       async onQueryStarted(unit, { dispatch, queryFulfilled }) {
@@ -432,6 +448,7 @@ export const {
   useGetTeacherMediumsQuery,
   useAddTeacherToMediumMutation,
   useGetTeacherClassesQuery,
+  useSetHelperTeacherMutation,
   useSetClassTeacherMutation,
   useAssignTeacherMutation,
   usePlaceTeacherPeriodsMutation,
@@ -453,6 +470,8 @@ export const {
   useGetAllotmentsQuery,
   useSaveAllotmentsMutation,
   useGetGridQuery,
+  useGetMyClassTimetableQuery,
+  useGetMyWeekQuery,
   useSaveGridMutation,
   usePublishGridMutation,
   useUnpublishGridMutation,

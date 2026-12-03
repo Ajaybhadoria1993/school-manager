@@ -26,6 +26,9 @@ import { ClassSubjectsEditor } from "./ClassSubjectsEditor";
 import { CopyDialog, LessonDialog } from "./GridDialogs";
 import { GridTable } from "./GridTable";
 import { PeriodPicker } from "./PeriodPicker";
+import { MotherWeek } from "./MotherWeek";
+import { allToMother } from "../../utils/dayPlan";
+import { cn } from "../../utils/helpers";
 
 /** An address's search part without the open tab: another tab of the class is not leaving it. */
 const withoutTab = (search: string) => {
@@ -114,6 +117,10 @@ function Workspace({
   // reads the week again (the server then says the same). The week is not read again for it: lessons not saved yet would be thrown away.
   const [headChosen, setHeadChosen] = useState<{ id: string; name: string } | null | undefined>(undefined);
 
+  // A Pre-Primary class's way (2026-12-03) and its helper teacher, as chosen here.
+  const [style, setStyle] = useState(saved.style ?? "subjects");
+  const [helperChosen, setHelperChosen] = useState<{ id: string; name: string } | null | undefined>(undefined);
+
   // What was saved changed (the answer to Save, Publish, a new list of subjects): the grid is that again, and a subject picked here is in
   // the class's list now (or was not kept).
   if (saved !== seen) {
@@ -125,6 +132,8 @@ function Workspace({
     setPicking(null);
     // The week as the server has it says who the class teacher is again.
     setHeadChosen(undefined);
+    setStyle(saved.style ?? "subjects");
+    setHelperChosen(undefined);
   }
 
   const model = useMemo(() => buildModel(view), [view]);
@@ -137,10 +146,12 @@ function Workspace({
   const motherName = mother ? (model.teachers.get(mother)?.name ?? head?.name ?? null) : null;
   // A small class has one thing a day (or two): the whole day is what a picked subject fills, until the toolbar says otherwise.
   const [spread, setSpread] = useState<Spread>("day");
+  const motherWay = prePrimary && style === "mother";
+  const helper = helperChosen !== undefined ? helperChosen : (saved.helper ?? null);
   const activeTeachers = view.teachers.filter((t) => t.isActive);
   const colors = useMemo(() => subjectColors(view), [view]);
   const accents = useMemo(() => subjectAccents(view), [view]);
-  const dirty = !sameGrid(cells, view.cells);
+  const dirty = !sameGrid(cells, view.cells) || (prePrimary && style !== (saved.style ?? "subjects"));
   const counts = useMemo(() => placedCounts(cells), [cells]);
   const total = view.stats.total;
   const filled = cells.length;
@@ -238,7 +249,7 @@ function Workspace({
     setFailure(null);
     if (dirty) {
       try {
-        await save({ ...unit, cells }).unwrap();
+        await save({ ...unit, cells: motherWay && mother ? allToMother(cells, mother) : cells, ...(prePrimary ? { style } : {}) }).unwrap();
       } catch (err) {
         const e = getApiError(err);
         const found = new Map<string, string[]>();
@@ -269,8 +280,10 @@ function Workspace({
     const before = mother;
     const beforeName = motherName;
     setHeadChosen(teacher);
+    // Nobody helps the class they are the class teacher of (the server takes them off).
+    if (teacher && teacher.id === helper?.id) setHelperChosen(null);
     if (!prePrimary) return;
-    const changed = applyMotherTeacher(model, cells, teacher?.id ?? null, before);
+    const changed = motherWay && teacher ? allToMother(cells, teacher.id) : applyMotherTeacher(model, cells, teacher?.id ?? null, before);
     if (!sameGrid(changed, cells)) {
       edit(changed);
       // The week changed: it is shown (the button is on the Class Settings tab).
@@ -345,6 +358,11 @@ function Workspace({
   // What the box of a period offers: the class's subjects first, then the school's other subjects, then the usual ones the school does not
   // have yet (added when picked).
   const choices = useMemo(() => subjectChoices({ allotments: view.allotments, school: allSubjects ?? [], presets: SUBJECT_PRESETS, placed: counts }), [view.allotments, allSubjects, counts]);
+  // What a day of a Mother teacher week can be given: the class's subjects, then the school's other subjects in use.
+  const daySubjects = [
+    ...view.allotments.map((a) => ({ value: a.subjectId, label: a.subjectName })),
+    ...(allSubjects ?? []).filter((x) => x.isActive && !view.allotments.some((a) => a.subjectId === x.id)).map((x) => ({ value: x.id, label: x.name })),
+  ];
   const pickingSlot = picking ? view.days.find((d) => d.day === picking.day)?.slots.find((x) => x.period === picking.period) : undefined;
   const pickingCell = picking ? cellAt(cells, picking.day, picking.period) : undefined;
   // The lessons nobody teaches yet (no teacher of their own, none usual for the subject).
@@ -431,6 +449,28 @@ function Workspace({
         </Card>
       ) : (
         <div className="min-w-0 space-y-4">
+          {prePrimary && (
+            <div role="radiogroup" aria-label="How this class is taught" className="inline-flex rounded-xl border border-border bg-surface p-1 print:hidden">
+              {([["mother", "Mother teacher"], ["subjects", "Subject teachers"]] as const).map(([value, text]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={style === value}
+                  onClick={() => {
+                    setStyle(value);
+                    setPicking(null);
+                    setFill(null);
+                    setNote(null);
+                    setFailure(null);
+                  }}
+                  className={cn("cursor-pointer rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20", style === value ? "bg-primary text-white" : "text-foreground-muted hover:text-foreground")}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+          )}
           {fill && (
             <div role="status" aria-label="The fill" className="rounded-xl border border-primary/25 bg-primary-soft/60 px-4 py-3 text-sm text-foreground print:hidden">
               <p className="font-semibold">The empty periods are filled. Look at it, change what you like, then press Save.</p>
@@ -457,7 +497,31 @@ function Workspace({
             </p>
           )}
 
-          <GridTable view={view} model={model} cells={cells} colors={colors} accents={accents} problems={problems} looks={looks} openKey={picking ? cellKey(picking.day, picking.period) : null} onCell={openPeriod} />
+          {motherWay ? (
+            <MotherWeek
+              unit={unit}
+              view={view}
+              model={model}
+              cells={cells}
+              subjects={daySubjects}
+              mother={mother ? { id: mother, name: motherName ?? "" } : null}
+              helper={helper}
+              onMother={headAssigned}
+              onHelper={setHelperChosen}
+              onCells={(next, subjectIds) => {
+                const added = subjectIds.flatMap((id) => {
+                  if (view.allotments.some((a) => a.subjectId === id)) return [];
+                  const school = allSubjects?.find((x) => x.id === id);
+                  return school ? [asAllotment(school)] : [];
+                });
+                if (added.length > 0) setExtras((all) => [...all, ...added]);
+                setNote(null);
+                edit(next);
+              }}
+            />
+          ) : (
+            <GridTable view={view} model={model} cells={cells} colors={colors} accents={accents} problems={problems} looks={looks} openKey={picking ? cellKey(picking.day, picking.period) : null} onCell={openPeriod} />
+          )}
 
           {/* Under the week: who sees it, the fill, Empty the whole week, Not saved and the one Save (it publishes a draft too: user, 2026-11-13). The
               line over the week was taken away (2026-11-23): its fill is here, its count is the first card on top. */}
@@ -470,7 +534,7 @@ function Workspace({
               {noTeacher && <p className="text-xs font-medium text-warning">No teacher available in your school</p>}
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2">
-              {prePrimary && mother && motherName && untaught > 0 && (
+              {!motherWay && prePrimary && mother && motherName && untaught > 0 && (
                 <Button variant="ghost" onClick={() => edit(applyMotherTeacher(model, cells, mother, null))}>
                   Put {motherName} on {untaught} period{untaught === 1 ? "" : "s"} with no teacher
                 </Button>
@@ -481,10 +545,12 @@ function Workspace({
                   Undo the fill
                 </Button>
               )}
-              <Button onClick={fillOrAsk} loading={filling} variant="outline">
-                <Sparkles className="size-4" aria-hidden />
-                {fill ? "Try another arrangement" : "Fill the empty periods"}
-              </Button>
+              {!motherWay && (
+                <Button onClick={fillOrAsk} loading={filling} variant="outline">
+                  <Sparkles className="size-4" aria-hidden />
+                  {fill ? "Try another arrangement" : "Fill the empty periods"}
+                </Button>
+              )}
               {cells.length > 0 && (
                 <Button variant="outline" onClick={() => setClearing(true)}>
                   <RotateCcw className="size-4" aria-hidden />

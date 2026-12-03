@@ -68,6 +68,8 @@ function whoFor(p: PermissionProfile): string {
   // A staff member marked Also a teacher signs in as a teacher and has their role's list too (2026-11-26).
   if (p.key === "teacher") return "Every teacher, in the classes and subjects they teach. Staff who also teach get it too, with their role's list.";
   if (p.key === "class_teacher") return "A class teacher, in their own class only, on top of what every teacher may do.";
+  if (p.key === "mother_teacher") return "The class teacher of a Pre-Primary class kept the Mother teacher way, in that class only. Until saved, the same as Class teacher.";
+  if (p.key === "helper_teacher") return "The helper teacher of a Pre-Primary class, in that class only.";
   if (p.kind === "parent") return "Every parent, for their own children only.";
   if (p.key === "other") return "Every role you named that has no list of its own.";
   if (p.people === 0) return "Nobody has this role yet: choose it in Add staff.";

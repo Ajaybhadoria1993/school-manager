@@ -11,7 +11,8 @@ const EVERY_MS = 15_000;
  * What the person may do, to tell a change: what works on the whole school too, since a staff member who also teaches can be given a key their
  * teacher's list already has (2026-11-26).
  */
-const signature = (u: Pick<AuthUser, "role" | "permissions" | "schoolPermissions"> | null | undefined) => JSON.stringify([u?.role, u?.permissions ?? null, u?.schoolPermissions ?? null]);
+const signature = (u: Pick<AuthUser, "role" | "permissions" | "schoolPermissions" | "holdsClass"> | null | undefined) =>
+  JSON.stringify([u?.role, u?.permissions ?? null, u?.schoolPermissions ?? null, u?.holdsClass ?? false]);
 
 /**
  * Keeps what the signed-in person may do up to date (the school's Permissions page): when the window is opened again (a tab brought back, the

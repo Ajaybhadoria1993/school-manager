@@ -7,12 +7,15 @@ export type LeaveStatus = (typeof LEAVE_STATUSES)[number];
 /**
  * A parent's leave application for their child (docs/parent-teacher-flow.md, phase 2). The child's class and section when it was sent are
  * kept (with the session it was sent in), so it reaches that class's class teacher; who sent it ("Ravi Verma (Father)") and who answered it are kept as words, as they were.
+ * The class teacher or the school may also write one down for a family that told them (2026-12-03, `bySchool`): approved at once, with no guardian.
  */
 export interface ILeaveRequest {
   _id: Types.ObjectId;
   tenantId: Types.ObjectId;
   studentId: Types.ObjectId;
-  guardianId: Types.ObjectId;
+  /** The parent who asked; null for one the school wrote down. */
+  guardianId: Types.ObjectId | null;
+  bySchool: boolean;
   /** The session running when it was sent (null only if none was: then it has no class either). */
   academicYearId: Types.ObjectId | null;
   classId: Types.ObjectId | null;
@@ -33,7 +36,15 @@ export interface ILeaveRequest {
 const leaveRequestSchema = new Schema<ILeaveRequest>(
   {
     studentId: { type: Schema.Types.ObjectId, ref: "Student", required: true },
-    guardianId: { type: Schema.Types.ObjectId, ref: "Guardian", required: true },
+    guardianId: {
+      type: Schema.Types.ObjectId,
+      ref: "Guardian",
+      default: null,
+      required: function (this: { bySchool?: boolean }) {
+        return !this.bySchool;
+      },
+    },
+    bySchool: { type: Boolean, default: false },
     academicYearId: { type: Schema.Types.ObjectId, ref: "AcademicYear", default: null },
     classId: { type: Schema.Types.ObjectId, default: null },
     sectionId: { type: Schema.Types.ObjectId, default: null },

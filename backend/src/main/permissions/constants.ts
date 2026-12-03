@@ -101,8 +101,8 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
     items: [
       { key: "classwork.view", label: "See the diary, homework, tests and marks", for: ["teacher"] },
       { key: "classwork.manage", label: "Write the diary and homework, make tests and enter their marks", for: ["teacher"] },
-      // Teaching progress (docs/teaching-progress.md): a teacher sees their own classes with classwork.view; this is every class's.
-      { key: "progress.view", label: "See every class's teaching progress: chapters, what was taught and the homework", for: ["staff"] },
+      // Teacher Daily Report (docs/teaching-progress.md): a teacher has their own day with classwork.view; this is every teacher's.
+      { key: "progress.view", label: "See the Teacher Daily Report: what every teacher taught and the homework", for: ["staff"] },
     ],
   },
   {
@@ -241,6 +241,9 @@ export interface ProfileDef {
 export const PROFILES: readonly ProfileDef[] = [
   { key: "teacher", label: "Teacher", kind: "teacher" },
   { key: "class_teacher", label: "Class teacher", kind: "class_teacher" },
+  // The same boxes for the two posts of a Pre-Primary class (2026-12-03), each working only in that class (permissions/services/classPosts.ts).
+  { key: "mother_teacher", label: "Mother teacher", kind: "class_teacher" },
+  { key: "helper_teacher", label: "Helper teacher", kind: "class_teacher" },
   { key: "parent", label: "Parent", kind: "parent" },
   ...STAFF_MEMBER_ROLES.filter((r) => r.key !== "principal").map((r) => ({ key: r.key, label: r.key === "other" ? "Other roles" : r.label, kind: "staff" as const })),
 ];
@@ -269,6 +272,8 @@ export const DEFAULT_PERMISSIONS: Readonly<Record<string, readonly string[]>> = 
   teacher: ["calendar.view", "classwork.view", "classwork.manage", "exams.view", "exams.marks", "timetable.view"],
   // What was on every teacher's list and only a class teacher could use (2026-11-26: a list of its own).
   class_teacher: ["attendance.view", "attendance.mark", "leaves.view", "leaves.decide"],
+  // A helper takes the class's attendance and only looks at its students' leave. (A Mother teacher has no list here: FOLLOWS.)
+  helper_teacher: ["attendance.view", "attendance.mark", "leaves.view"],
   // The bus is new and is only the parent's own child's: it starts on, and the school unticks it in Permissions.
   parent: ["calendar.view", "child.attendance", "child.timetable", "child.exams", "child.diary", "child.leave", "child.transport", "child.documents", "child.fees"],
   // The accountant starts with the fees (the fee structure is their work).
@@ -279,6 +284,9 @@ export const DEFAULT_PERMISSIONS: Readonly<Record<string, readonly string[]>> = 
   // The attendant's daily work: search the student list and record each collection.
   peon: ["calendar.view", "pickup.view", "pickup.release"],
 };
+
+/** A kind that has the same list as another until the school saves one of its own. */
+export const FOLLOWS: Readonly<Record<string, string>> = { mother_teacher: "class_teacher" };
 
 /** The logins that have a profile of their own (a staff login of any other kind is looked up by the person's role). */
 export const PROFILE_OF_ROLE: Readonly<Record<string, string>> = { teacher: "teacher", parent: "parent", receptionist: "receptionist", accountant: "accountant", management: "management" };

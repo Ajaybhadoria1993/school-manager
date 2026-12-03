@@ -14,6 +14,8 @@ export interface IClassTeacher {
   /** null for a class that has no sections: the class is the unit. */
   sectionId: Types.ObjectId | null;
   teacherId: Types.ObjectId;
+  /** The helper teacher of a Pre-Primary class (2026-12-03): with the class (mother) teacher all day; null for nobody. */
+  helperTeacherId: Types.ObjectId | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -24,6 +26,7 @@ const classTeacherSchema = new Schema<IClassTeacher>(
     classId: { type: Schema.Types.ObjectId, ref: "SchoolClass", required: true },
     sectionId: { type: Schema.Types.ObjectId, ref: "Section", default: null },
     teacherId: { type: Schema.Types.ObjectId, ref: "Teacher", required: true },
+    helperTeacherId: { type: Schema.Types.ObjectId, ref: "Teacher", default: null },
   },
   { timestamps: true }
 );

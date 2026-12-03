@@ -131,6 +131,12 @@ export function todayInIndia(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
 
+/** Minutes after midnight in India now (09:00 is 540): the school's clock, for what is going on in it. */
+export function minutesNowInIndia(): number {
+  const [hours, minutes] = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date()).split(":").map(Number);
+  return hours * 60 + minutes;
+}
+
 const emptyRecords = () => Object.fromEntries(RECORD_TEXT_KEYS.map((k) => [k, ""])) as Record<RecordTextKey, string>;
 
 /**

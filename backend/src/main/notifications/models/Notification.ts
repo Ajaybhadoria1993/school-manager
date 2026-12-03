@@ -31,6 +31,7 @@ export const NOTIFICATION_KINDS = [
   "staff_leave.applied",
   "staff_leave.decided",
   "staff_leave.cancelled",
+  "class.teacher_away",
   "fees.due",
   "fees.pending",
   "letter.sent",

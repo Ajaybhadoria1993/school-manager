@@ -40,10 +40,14 @@ export default function ClassWorkPage() {
   // Only the class teacher TAKES attendance (2026-11-17); the school sees it. A teacher who is not the class teacher has no Attendance tab.
   const isClassTeacher = !!myClass?.isClassTeacher;
   // A teacher who was given today's attendance of a class whose class teacher is away (2026-11-24) takes that day's sheet, no other day.
-  const coversToday = !isClassTeacher && !!myClass?.coversToday;
-  const takesAttendance = runsSchool || isClassTeacher || coversToday;
+  // The helper teacher of a Pre-Primary class (2026-12-03) takes its attendance like the class teacher, any day.
+  const isHelper = !isClassTeacher && !!myClass?.isHelper;
+  const coversToday = !isClassTeacher && !isHelper && !!myClass?.coversToday;
+  // What the school took from their post here (Permissions): "see" looks only, "none" has no tab. A day given to them is theirs regardless.
+  const withheld = isClassTeacher || isHelper ? myClass?.attendance : undefined;
+  const takesAttendance = runsSchool || ((isClassTeacher || isHelper) && withheld !== "none") || coversToday;
   // Given only today's attendance (they teach nothing in the class): the diary, the tests and the exams of the class are not theirs, so they have no tab.
-  const attendanceOnly = coversToday && (myClass?.subjects.length ?? 0) === 0;
+  const attendanceOnly = (coversToday || isHelper) && (myClass?.subjects.length ?? 0) === 0;
   // The subjects a test may be added for: the teacher's own (every one for the class teacher and the school: the server says which).
   const testSubjects = myClass?.subjects ?? [];
   // Each tab is what the school allowed this person (Permissions): the people who run the school have them all.
@@ -85,7 +89,7 @@ export default function ClassWorkPage() {
       />
       <TabPanel tab={tab ?? tabs[0].id} role="tabpanel" aria-label={tabs.find((t) => t.id === tab)?.label}>
         {/* One thing (2026-12-01, the owner): the day's sheet. The whole day in one Save (the class teacher, or the teacher given today), or only to look at (the school). */}
-        {tab === "attendance" && <AttendancePanel classId={classId} sectionId={sectionId} canMark={isClassTeacher || coversToday} {...(coversToday ? { date: todayInIndia() } : {})} />}
+        {tab === "attendance" && <AttendancePanel classId={classId} sectionId={sectionId} canMark={((isClassTeacher || isHelper) && !withheld) || coversToday} {...(coversToday ? { date: todayInIndia() } : {})} />}
         {tab === "diary" && <DiaryPanel classId={classId} sectionId={sectionId} />}
         {tab === "tests" && <TestsPanel classId={classId} sectionId={sectionId} subjects={testSubjects} />}
         {tab === "exams" && <ExamsPanel classId={classId} sectionId={sectionId} />}

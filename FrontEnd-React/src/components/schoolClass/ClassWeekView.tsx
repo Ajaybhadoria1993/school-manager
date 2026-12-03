@@ -1,10 +1,10 @@
 import { useMemo } from "react";
 import { SUBJECT_COLORS } from "../../constants/timetable";
-import { buildModel, cellAt, subjectColors, teacherOf } from "../../utils/timetable";
+import { cellAt, subjectColors, teacherOf } from "../../utils/timetable";
 import { clock12, weekdayDay } from "../../utils/exams";
 import { cn } from "../../utils/helpers";
 import { withoutArrival } from "../../utils/timings";
-import type { ExamDay, GridView } from "../../types";
+import type { ExamDay, WeekToShow } from "../../types";
 
 /**
  * A class's week to look at (its School Class page): a column for each day it has school, a row for each period with its time (the lunch
@@ -15,9 +15,11 @@ import type { ExamDay, GridView } from "../../types";
  * **full exam** shows the exam (its papers and the school's hours) in place of that day's lessons; a **test** keeps the lessons and shows
  * itself in the day's heading. An exam day the timetable has no column for (a Saturday paper of a Monday to Friday school) is listed under
  * the week.
+ *
+ * `now` marks today's column and the period going on (the class teacher's own page).
  */
-export function ClassWeekView({ view, label, examDays = [] }: { view: GridView; label: string; examDays?: ExamDay[] }) {
-  const model = useMemo(() => buildModel(view), [view]);
+export function ClassWeekView({ view, label, examDays = [], now }: { view: WeekToShow; label: string; examDays?: ExamDay[]; now?: { day: number; period: number | null } }) {
+  const model = useMemo(() => ({ allotments: new Map(view.allotments.map((a) => [a.subjectId, a])), teachers: new Map(view.teachers.map((t) => [t.id, t])) }), [view]);
   const colors = useMemo(() => subjectColors(view), [view]);
   const reference = view.days.reduce((best, d) => (d.slots.length > best.slots.length ? d : best), view.days[0]);
   if (!reference) return null;
@@ -42,7 +44,7 @@ export function ClassWeekView({ view, label, examDays = [] }: { view: GridView; 
             {view.days.map((d) => {
               const exam = examOn.get(d.day);
               return (
-                <th key={d.day} scope="col" className="px-2 py-2.5">
+                <th key={d.day} scope="col" aria-current={d.day === now?.day ? "date" : undefined} className={cn("px-2 py-2.5", d.day === now?.day && "bg-primary-soft text-primary-deep")}>
                   {d.name}
                   {exam && (
                     <span className="mt-1 block text-[11px] font-semibold normal-case tracking-normal text-primary">
@@ -100,9 +102,10 @@ export function ClassWeekView({ view, label, examDays = [] }: { view: GridView; 
                       </td>
                     );
                   }
+                  const going = d.day === now?.day && slot.period === now.period;
                   return (
                     <td key={d.day} className="px-1.5 py-1.5">
-                      <div className={cn("flex min-h-14 flex-col justify-center gap-0.5 rounded-lg border px-2 py-1.5", colors.get(cell.lessons[0].subjectId) ?? SUBJECT_COLORS[0])}>
+                      <div className={cn("flex min-h-14 flex-col justify-center gap-0.5 rounded-lg border px-2 py-1.5", colors.get(cell.lessons[0].subjectId) ?? SUBJECT_COLORS[0], going && "ring-2 ring-primary ring-offset-1")}>
                         {cell.lessons.map((lesson) => {
                           const teacher = teacherOf(model, lesson);
                           return (

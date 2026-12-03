@@ -12,10 +12,18 @@ import {
   decideLeave,
   deleteEvent,
   diaryDay,
+  dayDiary,
   getTest,
   listCalendar,
   listLeaves,
   listMyClasses,
+  getMyClass,
+  myClassAttendance,
+  myClassTeachersAttendance,
+  listTeachersAway,
+  getMyClassStudent,
+  recordLeave,
+  removeLeave,
   listTests,
   markStudentAttendance,
   removeTest,
@@ -42,6 +50,7 @@ import {
   syllabusSourcesQuerySchema,
   reminderSchema,
   unitDayQuerySchema,
+  dayDiaryQuerySchema,
   unitQuerySchema,
   attendanceQuerySchema,
   calendarQuerySchema,
@@ -53,6 +62,9 @@ import {
   saveAttendanceSchema,
   setStandardShownSchema,
   standardKeyParamSchema,
+  recordLeaveSchema,
+  studentIdParamSchema,
+  myClassQuerySchema,
   updateEventSchema,
 } from "../../schemas/classroom.schemas";
 
@@ -81,9 +93,20 @@ router.put("/calendar/standard/:key", CHANGE_CALENDAR, validate(standardKeyParam
 // ---- Leave: what parents sent; a class teacher sees their classes', the people who run the school every one --------------------------
 router.get("/leaves", requirePermission("leaves.view"), validate(leaveQuerySchema, "query"), listLeaves);
 router.post("/leaves/:id/decide", requirePermission("leaves.decide"), validate(idParamSchema, "params"), validate(decideLeaveSchema), decideLeave);
+// A leave a family told the class teacher (or the school) about, written down by them, and taken away again.
+router.post("/leaves/record", requirePermission("leaves.decide"), validate(recordLeaveSchema), recordLeave);
+router.post("/leaves/:id/remove", requirePermission("leaves.decide"), validate(idParamSchema, "params"), removeLeave);
 
 // ---- A teacher's own classes (their home): class teacher of, and the classes they teach a subject in ------------------------------------
 router.get("/my-classes", requireRole("teacher"), listMyClasses);
+// My class: every class they hold a post in or teach, one at a time, with its students and who came (to look at).
+router.get("/my-class", requireRole("teacher"), validate(myClassQuerySchema, "query"), getMyClass);
+router.get("/my-class/attendance", requireRole("teacher"), validate(unitDayQuerySchema, "query"), myClassAttendance);
+// When the class's own teachers came (a post holder of the class only).
+router.get("/my-class/teachers-attendance", requireRole("teacher"), validate(unitDayQuerySchema, "query"), myClassTeachersAttendance);
+// The teachers of their class who are away today or have leave ahead (the service gives it to a post holder only).
+router.get("/my-class/teachers-away", requireRole("teacher"), listTeachersAway);
+router.get("/my-class/students/:studentId", requireRole("teacher"), validate(studentIdParamSchema, "params"), getMyClassStudent);
 
 // ---- Attendance: a class's (or section's) day, by its class teacher or the people who run the school ----------------------------------
 router.get("/attendance", requirePermission("attendance.view"), validate(attendanceQuerySchema, "query"), attendanceSheet);
@@ -109,6 +132,8 @@ router.get("/progress/log", SEE_PROGRESS, validate(progressLogQuerySchema, "quer
 router.get("/progress/export", SEE_PROGRESS, validate(progressQuerySchema, "query"), teachingFile);
 // Whether and when teachers who have not written the diary are reminded: the people who run the school choose.
 const RUNS_SCHOOL = requireRole("school_admin", "principal");
+// One day's class work and homework: what a teacher teaches, their class, or every class (the service says who may see which).
+router.get("/day-diary", SEE_PROGRESS, validate(dayDiaryQuerySchema, "query"), dayDiary);
 router.get("/reminder", RUNS_SCHOOL, getReminder);
 router.put("/reminder", RUNS_SCHOOL, validate(reminderSchema), saveReminder);
 

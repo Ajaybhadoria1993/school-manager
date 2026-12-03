@@ -60,6 +60,9 @@ function staleBy(n: NotificationItem) {
     case "staff_leave.decided":
       // The school answered: the person's own list and day read again.
       return [attendanceApi.util.invalidateTags(["MyLeaves", "MyAttendance", "MyStaffAttendance"])];
+    case "class.teacher_away":
+      // A teacher of their class will not be there (or will after all): the class teacher's boxes read again.
+      return [classroomApi.util.invalidateTags(["ClassAway"])];
     case "timetable.substitute":
       // A teacher was put in (or taken off) for a lesson, or given a class's attendance for the day: the arrangement page and the teacher's classes read again when open.
       return [timetableApi.util.invalidateTags(["Arrangement"]), classroomApi.util.invalidateTags(["MyClasses"])];

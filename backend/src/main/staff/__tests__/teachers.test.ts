@@ -166,6 +166,12 @@ describe("the list", () => {
     });
     await Allotment.create([row(6), row(5)]);
     expect((await get(token)).body.data.items[0].load).toEqual({ sections: 2, periodsAllotted: 11 });
+
+    // A second subject in a section they already teach is more periods, not another class.
+    const first = await Allotment.findOne({ tenantId: new Types.ObjectId(tenantId), periodsPerWeek: 6 }).lean();
+    const english = await subject(token, "English");
+    await Allotment.create({ ...row(3), classId: first!.classId, sectionId: first!.sectionId, subjectId: new Types.ObjectId(english) });
+    expect((await get(token)).body.data.items[0].load).toEqual({ sections: 2, periodsAllotted: 14 });
   });
 });
 

@@ -36,10 +36,16 @@ export function MyClasses() {
                     {c.isClassTeacher && (
                       <Badge tone="primary" className="gap-1">
                         <UserRoundCheck className="size-3" aria-hidden />
-                        Class teacher
+                        {c.isMotherTeacher ? "Mother teacher" : "Class teacher"}
                       </Badge>
                     )}
-                    {c.coversToday && !c.isClassTeacher && (
+                    {c.isHelper && !c.isClassTeacher && (
+                      <Badge tone="primary" className="gap-1">
+                        <UserRoundCheck className="size-3" aria-hidden />
+                        Helper teacher
+                      </Badge>
+                    )}
+                    {c.coversToday && !c.isClassTeacher && !c.isHelper && (
                       <Badge tone="warning" className="gap-1">
                         <UserRoundCheck className="size-3" aria-hidden />
                         Takes attendance today

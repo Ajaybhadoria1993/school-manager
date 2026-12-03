@@ -20,11 +20,13 @@ the teacher's side everything in 1 or 2 clicks; show a proper modal with every a
 * **Attendance**: taken once a day for a section (or a class without sections) by its **class teacher** or the admin: everyone is
   Present to start with, a click makes a child Absent / Late (approved leave is already Leave); one Save. Not on a holiday, not in the
   future. The parent sees the month and the whole year's percentage.
-* **Diary**: for each subject a teacher teaches in a class (or any subject, for the class teacher), per day: **Taught today** (the topic)
+* **Diary**: for each subject a teacher teaches in a class (or any subject, for the class teacher), per day: **Class work (CW)** (what was taught)
   and **Homework**. The parent sees their child's class's diary, the admin any class's.
 * **Tests and marks (performance)**: the subject's teacher (or the class teacher) puts a test on a date (subject, topic, out of how many
   marks): parents see it as an upcoming test. After it, the teacher enters each child's marks (or absent); the parent sees the marks,
   the percentage and the average.
+* **Teacher's menu** (2026-12-03): *My class* (every class they hold or teach: students and who came), *Time table* (own periods; a post holder also
+  the class's week), *CW & Homework* (write the day's class work and homework; a post holder also sees the whole class's: docs/teaching-progress.md) and, for a post holder, *Attendance* (take it; see when the class's teachers came). Who sees what: docs/permissions.md.
 * **Teacher's home**: *My classes* (class teacher of, and the classes they teach a subject in); a class opens its workspace with
   Attendance (class teacher only), Diary, Tests and Leaves (class teacher only).
 * **Modals**: every action ends in a modal that says what happened (saved, sent, approved) or why not, with one OK. Toasts are not
@@ -89,10 +91,19 @@ Progress is written at the end of this file.
   as there). Frontend: teacher home *My classes* (`components/dashboard/MyClasses.tsx`) -> `/class-work/:classId?section=`
   (`pages/classwork/ClassWorkPage.tsx`, `components/classwork/AttendancePanel.tsx`: Today / Yesterday, Present / Absent / Late / Leave
   per child, Save attendance -> window with the counts); parent `components/parent/ChildAttendance.tsx` (year %, month days, arrows).
+* **Leave on the sheet, and leave written down by the school (2026-12-03)**: the sheet gives each child `leave` for that day (`fromDate`,
+  `toDate`, `days`, `reason`, `appliedBy`, `approved` or `pending`, `removable`), `upcomingLeaves` (starting after today) and `canRecordLeave`,
+  each only to whoever may see (or answer) leave. A class teacher or the school writes down a leave a family told them about:
+  `POST /classroom/leaves/record { studentId, fromDate, toDate?, reason }` (approved at once, `bySchool`, "Entered by <name>"; `LEAVE_OVERLAP`,
+  `LEAVE_OUTSIDE_YEAR`; no notification is sent) and takes such a one away: `POST /classroom/leaves/:id/remove` (it stays in the lists as
+  Taken back; a parent's own is never removed: `LEAVE_NOT_REMOVABLE`). The sheet has chips All / Present / Absent / Late / Leave, a reason
+  dropdown with a box to write any other ("Not informed" saves none), and at the side who is absent, late or on leave and the leave coming.
+  Where the class's week is kept the Mother teacher way the sheet says `motherWay` and "My classes" `isMotherTeacher`, so the teacher is
+  called the Mother teacher there.
 * **Phase 4 done**: `DiaryEntry` (one per class/section/day/subject: `taught`, `homework`, `writtenBy`). `GET|PUT /classroom/diary`
   (a subject's teacher writes their subject, the class teacher and the school every subject: `NOT_THEIR_SUBJECT`; not ahead), parent
   `GET /parent/children/:id/diary?date`. Frontend: Diary tab (`components/classwork/DiaryPanel.tsx`: a card per subject, Write ->
-  window "Taught today" / "Homework" -> "Diary saved"); parent `ChildDiary` (day arrows).
+  window "Class work (CW)" / "Homework (HW)" -> "Diary saved"); parent `ChildDiary` (day arrows).
 * **Phase 5 done**: `ClassTest` (subject, day, topic, out of, marks per child or absent). `GET|POST /classroom/tests`,
   `GET|DELETE /classroom/tests/:id`, `PUT /classroom/tests/:id/marks` (not before the test day: `TEST_NOT_HELD`; average leaves out
   the absent), parent `GET /parent/children/:id/tests` (coming tests, results with %, average). Frontend: Tests tab

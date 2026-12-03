@@ -29,6 +29,7 @@ Rule: the people who run the school (school admin, principal) hear of **everythi
 | Fee due in a few days, or still unpaid (the school's fee reminder, once a day, `fees.due` / `fees.pending`; docs/fees.md) | The child's parents, one line per child: "Fee pending for Asha Verma: ₹17,000"; opens the child's page | | |
 | Class teacher changed | | The new one ("You are the class teacher of Class 5 - A") and the one before | Yes |
 | Subject teacher changed | | The new one ("You teach English in Class 5 - A") and the one before | Yes |
+| A teacher of the class asks for leave, takes it back, is answered, or is marked Absent / Leave today (`class.teacher_away`) | | The class teacher and helper of each class that teacher takes: "Neha Patel asked for leave", the days and the classes (never the reason); opens *Time table > Class time table* | |
 
 A child marked absent or late with a **reason** (2026-11-06) tells the parent the reason too. Saving the same thing again (attendance, diary, marks, an exam, a paper) tells nobody twice. Exams (2026-11-06): `Notify.exam*` in `events.ts`, the audiences `Audience.childrenOfClasses` and `Audience.teachersOfClasses`; a teacher's message names their classes and opens that class's Exams tab (`/class-work/:classId?section=&tab=exams`). Only open logins are told: a parent whose children have all left, or a teacher who left, hears nothing.
 

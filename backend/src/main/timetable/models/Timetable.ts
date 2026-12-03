@@ -1,6 +1,6 @@
 import { Schema, model, Types } from "mongoose";
 import { tenantScope } from "../../tenants/plugins/tenantScope";
-import { MAX_LESSONS_PER_CELL, MAX_ROOM } from "../constants";
+import { MAX_LESSONS_PER_CELL, MAX_ROOM, TIMETABLE_STYLES, type TimetableStyle } from "../constants";
 
 /**
  * What is taught in one period: a subject, its teacher (only when it is not the teacher the class's subject list names) and a room (a
@@ -33,6 +33,7 @@ export interface ITimetable {
   classId: Types.ObjectId;
   sectionId: Types.ObjectId | null;
   cells: ICell[];
+  style: TimetableStyle;
   status: "draft" | "published";
   publishedAt: Date | null;
   publishedBy: Types.ObjectId | null;
@@ -65,6 +66,7 @@ const timetableSchema = new Schema<ITimetable>(
     classId: { type: Schema.Types.ObjectId, ref: "SchoolClass", required: true },
     sectionId: { type: Schema.Types.ObjectId, ref: "Section", default: null },
     cells: { type: [cellSchema], default: [] },
+    style: { type: String, enum: TIMETABLE_STYLES, default: "subjects" },
     status: { type: String, enum: ["draft", "published"], default: "draft" },
     publishedAt: { type: Date, default: null },
     publishedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },

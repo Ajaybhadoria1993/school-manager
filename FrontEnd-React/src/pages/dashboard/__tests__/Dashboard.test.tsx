@@ -71,6 +71,53 @@ describe("A teacher's home", () => {
     expect(about).toHaveTextContent("meena.singh");
   });
 
+  it("names the class a helper teacher was given, never \"Nothing yet\" for them", async () => {
+    const helperOf = { classId: "c1", sectionId: "s1", label: "Nursery - A", isClassTeacher: false, isHelper: true, coversToday: false, subjects: [] };
+    const handlers = (load: { sections: number; periodsAllotted: number }) => ({
+      "GET /staff/teachers/me": () => ({ ...OWN, load }),
+      "GET /subjects": () => ({ items: [MATHS] }),
+      "GET /classroom/my-classes": () => ({ items: [helperOf] }),
+    });
+    const calls = openPage("teacher", handlers({ sections: 0, periodsAllotted: 0 }));
+    const about = await screen.findByRole("region", { name: "About you" });
+    expect(await within(about).findByText("Helper teacher of Nursery - A")).toBeInTheDocument();
+    expect(about).not.toHaveTextContent("Nothing yet");
+    // The classes the page already asks for: one request, not two.
+    expect(paths(calls).filter((p) => p === "GET /classroom/my-classes")).toHaveLength(1);
+
+    cleanup();
+    for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
+    openPage("teacher", handlers({ sections: 1, periodsAllotted: 6 }));
+    expect(await screen.findByText("1 class · 6 periods a week · Helper teacher of Nursery - A")).toBeInTheDocument();
+  });
+
+  it("tells a class teacher on their home who of their class's teachers is away; others are not asked about it", async () => {
+    const away = { classId: "c1", sectionId: "s1", label: "Class 5 - A", teachers: [{ teacherId: "t2", name: "Dev Patel", subjects: ["English"], today: { status: "leave", periods: [] }, leaves: [] }] };
+    const handlers = {
+      "GET /staff/teachers/me": () => OWN,
+      "GET /subjects": () => ({ items: [MATHS] }),
+      "GET /classroom/my-class/teachers-away": () => ({ items: [away] }),
+    };
+    openPage("teacher", handlers, { holdsClass: true });
+    const box = await screen.findByRole("region", { name: "Teachers away" });
+    expect(within(box).getByText("Dev Patel")).toBeInTheDocument();
+    expect(within(box).getByText("On leave")).toBeInTheDocument();
+    cleanup();
+    for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
+    const calls = openPage("teacher", handlers);
+    await screen.findByRole("region", { name: "About you" });
+    expect(screen.queryByRole("region", { name: "Teachers away" })).not.toBeInTheDocument();
+    expect(paths(calls)).not.toContain("GET /classroom/my-class/teachers-away");
+  });
+
+  it("says Mother teacher on the card of a class whose week is kept that way", async () => {
+    const mine = { classId: "c1", sectionId: "s1", label: "Nursery - A", isClassTeacher: true, isMotherTeacher: true, coversToday: false, subjects: [] };
+    openPage("teacher", { "GET /staff/teachers/me": () => OWN, "GET /subjects": () => ({ items: [MATHS] }), "GET /classroom/my-classes": () => ({ items: [mine] }) });
+    const card = await screen.findByRole("list", { name: "My classes" });
+    expect(card).toHaveTextContent("Mother teacher");
+    expect(card).not.toHaveTextContent("Class teacher");
+  });
+
   it("is not the school's dashboard: no admin tiles, no shortcuts, no sample charts", async () => {
     openPage("teacher", { "GET /staff/teachers/me": () => OWN, "GET /subjects": () => ({ items: [MATHS] }) });
     await screen.findByRole("region", { name: "About you" });

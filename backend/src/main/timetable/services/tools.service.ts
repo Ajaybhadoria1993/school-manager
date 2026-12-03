@@ -7,7 +7,7 @@ import { autofill } from "./autofill";
 import { analyse, type CellIn, type Issue } from "./checker";
 import { buildView, GridService, type GridView } from "./grid.service";
 import { resolveUnit, type Unit } from "./unit";
-import { busyFrom, loadWorld, unitDays, unitKey } from "./world";
+import { busyFrom, checksOf, loadWorld, unitDays, unitKey } from "./world";
 
 export interface AutofillAnswer {
   /** The grid as it would be: the lessons kept and the ones added. Not saved. */
@@ -104,7 +104,9 @@ export class ToolsService {
         for (const lesson of missing) left.push({ day: cell.day, period: cell.period, reason: `${target.label} does not study ${world.subjects.get(lesson.subjectId)?.name ?? "this subject"}` });
       }
       const candidate = studied.filter((c) => c.lessons.length > 0);
-      const analysis = analyse({ days, cells: candidate, allotments, teachers: world.teachers, busy: busyFrom(world, key) });
+      // The copy keeps the way the source is kept (every section of a class is of the same department).
+      const style = from.style ?? "subjects";
+      const analysis = analyse({ days, cells: candidate, allotments, teachers: world.teachers, busy: busyFrom(world, key), ...checksOf(world, key, style) });
       const bad = new Map<string, string>();
       for (const issue of analysis.issues) if (issue.level === "error" && issue.day && issue.period) bad.set(`${issue.day}:${issue.period}`, issue.message);
       const cells = candidate.filter((c) => !bad.has(`${c.day}:${c.period}`));
@@ -114,17 +116,18 @@ export class ToolsService {
       await GridService.upsert(filter, {
         $set: {
           cells: cells.map((c) => ({ day: c.day, period: c.period, lessons: c.lessons.map((l) => ({ subjectId: new Types.ObjectId(l.subjectId), teacherId: null, room: null })) })),
+          style,
           updatedBy: new Types.ObjectId(userId),
         },
       });
       // Checked again against what is stored now (another class saved at the same moment with the same teacher): put back and said.
-      if ((await GridService.settleRace(tenantId, target, key, cells, allotments)).length > 0) {
+      if ((await GridService.settleRace(tenantId, target, key, cells, allotments, style)).length > 0) {
         await Timetable.updateOne(filter, { $set: { cells: existing ? GridService.toDocument(existing.cells) : [] } });
         results.push({ sectionId: target.sectionId!, label: target.label, status: "skipped", copied: 0, reason: "A teacher was given to another class at the same moment. Copy again.", left: [] });
         continue;
       }
       // The next section is checked against this one as it now is.
-      world.timetables.set(key, { id: existing?.id ?? "new", classId: target.classId, sectionId: target.sectionId, cells, status: existing?.status ?? "draft" });
+      world.timetables.set(key, { id: existing?.id ?? "new", classId: target.classId, sectionId: target.sectionId, cells, status: existing?.status ?? "draft", style });
       results.push({ sectionId: target.sectionId!, label: target.label, status: "copied", copied: cells.length, left });
     }
     return { results };

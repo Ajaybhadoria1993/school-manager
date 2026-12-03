@@ -106,7 +106,7 @@ describe("the diary of a class", () => {
     const { calls, user } = openPage("/class-work/c5?section=c5-A");
     await user.click(within(await screen.findByRole("article", { name: "Mathematics" })).getByRole("button", { name: "Write Mathematics" }));
     const dialog = await screen.findByRole("dialog", { name: "Mathematics, Class 5 - A" });
-    await user.type(within(dialog).getByLabelText(/^Taught today/), "Fractions: adding");
+    await user.type(within(dialog).getByLabelText(/^Class work/), "Fractions: adding");
     await user.type(within(dialog).getByLabelText(/^Homework/), "Page 42");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));

@@ -6,7 +6,7 @@ import { sendCreated, sendFile, sendOk } from "../../../utils/response";
 import { readSheet } from "../../students/services/sheetReader";
 import { MAX_TEACHER_EXPORT_PREVIEW_ROWS, MAX_TEACHER_IMPORT_ROWS, STAFF_WRITERS } from "../constants";
 import { LoginResetService } from "../services/loginReset.service";
-import type { CreateStaffMemberInput, CreateTeacherInput, GiveLoginInput, ImportTeachersInput, ListStaffMembersQuery, UpdateStaffMemberInput, UpdateTeacherSettingsInput, ListTeachersQuery, ResetLoginInput, SetClassTeacherInput, UpdateTeacherInput } from "../schemas/staff.schemas";
+import type { CreateStaffMemberInput, CreateTeacherInput, GiveLoginInput, ImportTeachersInput, ListStaffMembersQuery, UpdateStaffMemberInput, UpdateTeacherSettingsInput, ListTeachersQuery, ResetLoginInput, SetClassTeacherInput, SetHelperTeacherInput, UpdateTeacherInput } from "../schemas/staff.schemas";
 import { ClassTeacherService } from "../services/classTeacher.service";
 import { StaffMemberService } from "../services/staffMember.service";
 import { TeacherExportService } from "../services/teacherExport.service";
@@ -59,6 +59,10 @@ export const updateTeacher = asyncHandler(async (req: Request, res: Response) =>
 
 export const getTeacherClasses = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(res, await TeacherService.classes(tenantOf(req), idOf(req)));
+});
+
+export const setHelperTeacher = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await ClassTeacherService.setHelper(tenantOf(req), body<SetHelperTeacherInput>(req)), "Helper teacher saved");
 });
 
 export const setClassTeacher = asyncHandler(async (req: Request, res: Response) => {

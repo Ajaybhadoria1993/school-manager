@@ -1,14 +1,17 @@
 import { useEffect, useState } from "react";
-import { CalendarOff, CheckCheck, RotateCcw, Save, Search } from "lucide-react";
-import { useGetAttendanceQuery, useSaveAttendanceMutation } from "../../redux/api/classroomApi";
-import { shortDay } from "../../utils/calendar";
+import { Link } from "react-router";
+import { CalendarOff, CalendarPlus, CheckCheck, RotateCcw, Save, Search, Trash2 } from "lucide-react";
+import { Button as HeroButton } from "@heroui/react";
+import { useGetAttendanceQuery, useRemoveLeaveMutation, useSaveAttendanceMutation } from "../../redux/api/classroomApi";
+import { dayRange, daysWord, shortDay } from "../../utils/calendar";
 import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
 import { todayInIndia } from "../../utils/students";
-import type { AttendanceStatus } from "../../types";
+import type { AttendanceStatus, SheetLeave } from "../../types";
 import { AttendanceDonut } from "../attendance/AttendanceDonut";
 import { MARKS, SUMMARY_LINES as SUMMARY, isSunday } from "../attendance/marks";
 import { StudentAvatar } from "../students/StudentAvatar";
+import { AppModal } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { DayStepper } from "../ui/DayStepper";
@@ -16,6 +19,42 @@ import { Field } from "../ui/Field";
 import { Input } from "../ui/Input";
 import { useResultModal } from "../ui/ResultModal";
 import { Skeleton } from "../ui/Skeleton";
+import { AddLeaveDialog } from "./AddLeaveDialog";
+import { AttendanceSideLists, type NotHere } from "./AttendanceSideLists";
+import { ABSENT_REASONS, LATE_REASONS, NOT_INFORMED, ReasonPicker } from "./ReasonPicker";
+
+type Show = "all" | AttendanceStatus;
+const FILTERS: { value: Show; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "present", label: "Present" },
+  { value: "absent", label: "Absent" },
+  { value: "late", label: "Late" },
+  { value: "leave", label: "Leave" },
+];
+const NOT_HERE_WORDS: Record<AttendanceStatus, string> = { present: "Present", absent: "Absent", late: "Late", leave: "Leave" };
+
+/** From which day to which a child is on leave (or asked to be), why, and who asked or entered it. */
+function LeaveLine({ name, leave, answer, onRemove }: { name: string; leave: SheetLeave; answer: boolean; onRemove: () => void }) {
+  const asked = leave.status === "pending";
+  return (
+    <span className={cn("flex basis-full flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-2.5 py-1.5 text-xs sm:ml-10", asked ? "bg-warning-soft/60" : "bg-info-soft/60")}>
+      <span className={cn("font-bold", asked ? "text-warning" : "text-info")}>{`${asked ? "Leave asked" : "On leave"} ${dayRange(leave.fromDate, leave.toDate)} (${daysWord(leave.days)})`}</span>
+      <span className="min-w-0 text-foreground">{leave.reason}</span>
+      <span className="text-foreground-muted">{leave.appliedBy}</span>
+      {asked && answer && (
+        <Link to="/leaves" className="ml-auto font-bold text-primary-deep hover:underline">
+          Answer it
+        </Link>
+      )}
+      {leave.removable && (
+        <button type="button" aria-label={`Remove leave of ${name}`} onClick={onRemove} className="ml-auto inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-bold text-danger hover:bg-danger-soft focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-danger/20">
+          <Trash2 className="size-3.5" aria-hidden />
+          Remove
+        </button>
+      )}
+    </span>
+  );
+}
 
 /**
  * A class's (or section's) attendance for a day (docs/parent-teacher-flow.md phase 3), in the look of the reference pictures (2026-11-22,
@@ -24,7 +63,13 @@ import { Skeleton } from "../ui/Skeleton";
  * number, a photo, name and admission number, four short buttons P / A / L / Lv (Present to start with, an approved leave already Leave) and
  * a note; at the side **Today's summary**: a ring, the four counts and (the class teacher) the one orange **Save attendance**, after which a
  * window says how many were present, absent, late and on leave. The note (optional, 2026-11-06: "Fever") is seen by the school and the parent.
- * A holiday says so and has nothing to save. Everything here is of the whole class: the search only decides which children are on screen.
+ * A holiday says so and has nothing to save. Everything here is of the whole class: the search and the filters only decide which children are
+ * on screen.
+ *
+ * Since 2026-12-03: chips All / Present / Absent / Late / Leave show only those; the reason of an absence or a late coming is picked from a
+ * dropdown or written; a child's leave says from which day to which and why; with `canRecordLeave` a leave can be entered (**Add leave**)
+ * or one the school entered taken away; under the ring are the absent, late and leave children and the leave still to come. What was marked
+ * and not saved yet is kept when the sheet is read again.
  *
  * The school only LOOKS (`canMark` false): the marks are fixed, and a day nobody took is NOT shown as everyone Present (the server's
  * Present is only where a day starts): no mark is lit, the ring and the counts say "Not taken" (a Sunday says there is no school). A child
@@ -32,7 +77,8 @@ import { Skeleton } from "../ui/Skeleton";
  *
  * `date` makes the page the one that picks the day (the teacher given today's attendance), so the panel has no day filter;
  * `title` is what the class is called there ("Class 5A": a class with one section is just "Class 6"). (Attendance > Student, the school's page,
- * shows every class through `StudentDayList` since 2026-11-22; this panel is the class teacher's, in their class page.)
+ * shows every class through `StudentDayList` since 2026-11-22; this panel is the class teacher's, in their class page and on their Attendance
+ * tab.)
  */
 export function AttendancePanel({ classId, sectionId, canMark = false, date: given, title }: { classId: string; sectionId: string | null; canMark?: boolean; date?: string; title?: string }) {
   const today = todayInIndia();
@@ -41,32 +87,39 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
   const date = given ?? own;
   const res = useGetAttendanceQuery({ classId, sectionId, date: date || today });
   const [save, { isLoading: saving }] = useSaveAttendanceMutation();
+  const [removeLeave, { isLoading: removing }] = useRemoveLeaveMutation();
   const sheet = res.currentData?.data;
+  // Only what was changed here: every other child shows what the sheet says, so reading it again loses nothing.
   const [marks, setMarks] = useState<Record<string, AttendanceStatus>>({});
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [find, setFind] = useState("");
+  const [show, setShow] = useState<Show>("all");
+  /** The child the Add leave window is open for ("" for none chosen yet); null when it is shut. */
+  const [adding, setAdding] = useState<string | null>(null);
+  const [taking, setTaking] = useState<{ studentId: string; name: string; leave: SheetLeave } | null>(null);
   const result = useResultModal();
   useEffect(() => {
-    if (sheet) {
-      setMarks(Object.fromEntries(sheet.students.map((s) => [s.id, s.status])));
-      setReasons(Object.fromEntries(sheet.students.map((s) => [s.id, s.reason ?? ""])));
-    }
-  }, [sheet]);
+    setMarks({});
+    setReasons({});
+    setShow("all");
+  }, [classId, sectionId, date]);
 
   // The class teacher has the marks to change (a day not saved starts as Present); the school sees only a day that was taken.
   const taken = canMark || !!sheet?.saved;
   const statusOf = (studentId: string, saved: AttendanceStatus) => marks[studentId] ?? saved;
+  const reasonOf = (s: { id: string; reason: string | null }) => reasons[s.id] ?? s.reason ?? "";
 
   /** A child's line of the save: a reason goes only with an absence or a late coming, and only when one was given. */
-  const markOf = (studentId: string, status: AttendanceStatus) => {
-    const reason = (reasons[studentId] ?? "").trim();
-    return { studentId, status, ...((status === "absent" || status === "late") && reason ? { reason } : {}) };
+  const markOf = (s: { id: string; status: AttendanceStatus; reason: string | null }) => {
+    const status = statusOf(s.id, s.status);
+    const reason = reasonOf(s).trim();
+    return { studentId: s.id, status, ...((status === "absent" || status === "late") && reason ? { reason } : {}) };
   };
 
   async function send() {
     if (!sheet) return;
     try {
-      const saved = (await save({ classId, sectionId, date: sheet.date, marks: sheet.students.map((s) => markOf(s.id, statusOf(s.id, s.status))) }).unwrap()).data;
+      const saved = (await save({ classId, sectionId, date: sheet.date, marks: sheet.students.map(markOf) }).unwrap()).data;
       const c = saved.counts;
       result.done("Attendance saved", `${saved.label}, ${shortDay(saved.date)}: ${c.present} present, ${c.absent} absent, ${c.late} late, ${c.leave} on leave.`);
     } catch (err) {
@@ -83,18 +136,41 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
 
   /** Back to what the day was when it was opened: the saved marks and notes, or Present with an approved leave as Leave. */
   function reset() {
-    if (!sheet) return;
-    setMarks(Object.fromEntries(sheet.students.map((s) => [s.id, s.status])));
-    setReasons(Object.fromEntries(sheet.students.map((s) => [s.id, s.reason ?? ""])));
+    setMarks({});
+    setReasons({});
   }
 
-  const counts: Record<AttendanceStatus, number> = { present: 0, absent: 0, late: 0, leave: 0 };
-  if (taken) for (const s of sheet?.students ?? []) counts[statusOf(s.id, s.status)] += 1;
-  const word = find.trim().toLowerCase();
+  /** The leave is gone: the child's line goes back to what the sheet says. */
+  async function takeLeaveAway() {
+    if (!taking) return;
+    try {
+      await removeLeave(taking.leave.id).unwrap();
+      setMarks(({ [taking.studentId]: _gone, ...rest }) => rest);
+    } catch (err) {
+      result.failed("Leave not removed", getApiError(err)?.message ?? "Please try again.");
+    }
+    setTaking(null);
+  }
+
   const everyone = sheet?.students ?? [];
-  const shown = everyone.filter((s) => !word || s.name.toLowerCase().includes(word) || s.admissionNumber.toLowerCase().includes(word) || String(s.rollNumber ?? "").includes(word));
+  const counts: Record<AttendanceStatus, number> = { present: 0, absent: 0, late: 0, leave: 0 };
+  if (taken) for (const s of everyone) counts[statusOf(s.id, s.status)] += 1;
+  const word = find.trim().toLowerCase();
+  const shown = everyone.filter(
+    (s) =>
+      (show === "all" || statusOf(s.id, s.status) === show) &&
+      (!word || s.name.toLowerCase().includes(word) || s.admissionNumber.toLowerCase().includes(word) || String(s.rollNumber ?? "").includes(word))
+  );
   // How many children the class has: not what a search left.
   const total = sheet?.total ?? everyone.length;
+  const mayRecord = canMark && !!sheet?.canRecordLeave;
+
+  const notHere: NotHere[] = everyone.flatMap((s) => {
+    const status = statusOf(s.id, s.status);
+    if (status === "present") return [];
+    const why = status === "leave" ? (s.leave?.reason ?? s.reason ?? "") : reasonOf(s).trim() || NOT_INFORMED;
+    return [{ id: s.id, name: s.name, admissionNumber: s.admissionNumber, status, note: why ? `${NOT_HERE_WORDS[status]} · ${why}` : NOT_HERE_WORDS[status] }];
+  });
 
   return (
     <section aria-label="Attendance of the day" className="space-y-4">
@@ -131,7 +207,7 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
                 <h2 className="truncate text-base font-bold text-foreground">
                   {title ?? sheet.label} · {total} {total === 1 ? "student" : "students"}
                 </h2>
-                {sheet.classTeacher && <p className="mt-0.5 text-xs text-foreground-muted">Class teacher: {sheet.classTeacher.name}</p>}
+                {sheet.classTeacher && <p className="mt-0.5 text-xs text-foreground-muted">{`${sheet.motherWay ? "Mother teacher" : "Class teacher"}: ${sheet.classTeacher.name}`}</p>}
               </div>
               <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                 <div className="w-full min-w-[12rem] sm:w-56">
@@ -149,8 +225,34 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
                     </Button>
                   </>
                 )}
+                {mayRecord && (
+                  <Button variant="outline" onClick={() => setAdding("")}>
+                    <CalendarPlus className="size-4" aria-hidden />
+                    Add leave
+                  </Button>
+                )}
               </div>
             </div>
+
+            {taken && (
+              <div role="group" aria-label="Show" className="flex flex-wrap gap-2 border-b border-border bg-surface-muted/40 px-4 py-2.5">
+                {FILTERS.map((f) => (
+                  <button
+                    key={f.value}
+                    type="button"
+                    aria-pressed={show === f.value}
+                    onClick={() => setShow(f.value)}
+                    className={cn(
+                      "inline-flex h-8 items-center gap-2 rounded-full border px-3 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20",
+                      show === f.value ? "border-primary bg-primary-soft text-primary-deep" : "border-border bg-surface text-foreground-muted hover:text-foreground"
+                    )}
+                  >
+                    {f.value !== "all" && <span aria-hidden className={cn("size-2 rounded-full", MARKS.find((m) => m.value === f.value)?.dot)} />}
+                    {`${f.label} (${f.value === "all" ? everyone.length : counts[f.value]})`}
+                  </button>
+                ))}
+              </div>
+            )}
 
             {shown.length === 0 ? (
               <p className="px-5 py-8 text-center text-sm text-foreground-muted">Nobody matches</p>
@@ -161,25 +263,23 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
                   const status = taken ? statusOf(s.id, s.status) : null;
                   // A child with no roll number is shown under the place in the CLASS (the server says it): a search's short list never renumbers them.
                   const roll = s.rollNumber ?? s.position ?? everyone.indexOf(s) + 1;
-                  // The note, in a column of its own: the class teacher writes it for an absence or a late coming; the school reads it.
+                  // The note, in a column of its own: the class teacher picks or writes it for an absence or a late coming; the school reads it.
                   const note = canMark ? (
                     status === "absent" || status === "late" ? (
-                      <input
-                        aria-label={`Reason for ${s.name}`}
-                        placeholder="Reason (optional)"
-                        maxLength={200}
-                        value={reasons[s.id] ?? ""}
-                        onChange={(e) => setReasons((all) => ({ ...all, [s.id]: e.target.value }))}
-                        className="h-9 w-full min-w-0 rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground placeholder:text-foreground-muted/70 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15"
-                      />
+                      <ReasonPicker of={s.name} blank options={status === "late" ? LATE_REASONS : ABSENT_REASONS} maxLength={200} value={reasons[s.id] ?? s.reason ?? ""} onChange={(reason) => setReasons((all) => ({ ...all, [s.id]: reason }))} />
+                    ) : status === "leave" && !s.leave && mayRecord ? (
+                      <Button variant="outline" size="sm" onClick={() => setAdding(s.id)}>
+                        <CalendarPlus className="size-4" aria-hidden />
+                        Add leave dates
+                      </Button>
                     ) : null
-                  ) : status === "leave" ? (
+                  ) : status === "leave" && !s.leave ? (
                     <span className="inline-flex items-center gap-2 text-sm text-foreground">
                       <span className="rounded-full bg-info-soft px-2.5 py-1 text-xs font-bold text-info">On leave</span>
                       {s.reason && <span className="min-w-0 truncate">{s.reason}</span>}
                     </span>
                   ) : status === "absent" || status === "late" ? (
-                    <span className={cn("min-w-0 truncate text-sm", s.reason ? "text-foreground" : "text-foreground-muted")}>{s.reason || "Not informed"}</span>
+                    <span className={cn("min-w-0 truncate text-sm", s.reason ? "text-foreground" : "text-foreground-muted")}>{s.reason || NOT_INFORMED}</span>
                   ) : null;
                   return (
                     <li key={s.id} aria-label={s.name} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2">
@@ -207,46 +307,88 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
                         ))}
                       </span>
                       {/* On a phone a line with no note has no empty space for one; on a wide screen the column stays, so the notes line up. */}
-                      <span className={cn("min-w-0 basis-full items-center sm:flex sm:min-h-9 sm:flex-1 sm:basis-40", note ? "flex" : "hidden")}>{note}</span>
+                      <span className={cn("min-w-0 basis-full items-center sm:flex sm:min-h-9 sm:flex-1 sm:basis-64", note ? "flex" : "hidden")}>{note}</span>
+                      {s.leave && <LeaveLine name={s.name} leave={s.leave} answer={mayRecord} onRemove={() => setTaking({ studentId: s.id, name: s.name, leave: s.leave! })} />}
                     </li>
                   );
                 })}
               </ul>
             )}
-            {word && shown.length > 0 && (
+            {(word || show !== "all") && shown.length > 0 && (
               <p className="border-t border-border bg-surface-muted/50 px-4 py-2.5 text-xs text-foreground-muted">
                 Showing {shown.length} of {total}
               </p>
             )}
           </div>
 
-          <section aria-label="Summary of the day" className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-card lg:sticky lg:top-20">
-            <h3 className="text-base font-semibold text-foreground">{sheet.date === today ? "Today's summary" : `Summary of ${shortDay(sheet.date)}`}</h3>
-            <div className="mt-4">
-              <AttendanceDonut counts={counts} taken={taken} />
-            </div>
-            <dl className="mt-5 space-y-2.5">
-              {SUMMARY.map((line) => (
-                <div key={line.value} className="flex items-center justify-between gap-3 text-sm">
-                  <dt className="flex items-center gap-2 text-foreground-muted">
-                    <span aria-hidden className={cn("size-2.5 rounded-full", MARKS.find((m) => m.value === line.value)?.dot)} />
-                    {line.label}
-                  </dt>
-                  <dd className="font-bold text-foreground">{taken ? counts[line.value] : "–"}</dd>
-                </div>
-              ))}
-            </dl>
-            {sheet.saved && sheet.markedBy && <p className="mt-4 text-xs text-foreground-muted">Saved by {sheet.markedBy.name}</p>}
-            {/* The class teacher's day starts as everyone Present: this says it is not kept until Save is pressed. */}
-            {!sheet.saved && canMark && <p className="mt-4 text-xs font-semibold text-warning">Not saved yet</p>}
-            {canMark && (
-              <Button variant="accent" size="lg" className="mt-5 w-full" loading={saving} onClick={() => void send()}>
-                {!saving && <Save className="size-4" aria-hidden />}
-                Save attendance
-              </Button>
-            )}
-          </section>
+          {/* The side stays in view down a long class (Save is at its top), and scrolls by itself when it is taller than the window. */}
+          <div className="space-y-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
+            <section aria-label="Summary of the day" className="rounded-[var(--radius-card)] border border-border bg-surface p-5 shadow-card">
+              <h3 className="text-base font-semibold text-foreground">{sheet.date === today ? "Today's summary" : `Summary of ${shortDay(sheet.date)}`}</h3>
+              <div className="mt-4">
+                <AttendanceDonut counts={counts} taken={taken} />
+              </div>
+              <dl className="mt-5 space-y-2.5">
+                {SUMMARY.map((line) => (
+                  <div key={line.value} className="flex items-center justify-between gap-3 text-sm">
+                    <dt className="flex items-center gap-2 text-foreground-muted">
+                      <span aria-hidden className={cn("size-2.5 rounded-full", MARKS.find((m) => m.value === line.value)?.dot)} />
+                      {line.label}
+                    </dt>
+                    <dd className="font-bold text-foreground">{taken ? counts[line.value] : "–"}</dd>
+                  </div>
+                ))}
+              </dl>
+              {sheet.saved && sheet.markedBy && <p className="mt-4 text-xs text-foreground-muted">Saved by {sheet.markedBy.name}</p>}
+              {/* The class teacher's day starts as everyone Present: this says it is not kept until Save is pressed. */}
+              {!sheet.saved && canMark && <p className="mt-4 text-xs font-semibold text-warning">Not saved yet</p>}
+              {canMark && (
+                <Button variant="accent" size="lg" className="mt-5 w-full" loading={saving} onClick={() => void send()}>
+                  {!saving && <Save className="size-4" aria-hidden />}
+                  Save attendance
+                </Button>
+              )}
+            </section>
+            {taken && <AttendanceSideLists notHere={notHere} upcoming={sheet.upcomingLeaves ?? []} />}
+          </div>
         </div>
+      )}
+
+      {adding !== null && sheet && (
+        <AddLeaveDialog
+          students={everyone}
+          studentId={adding}
+          date={sheet.date}
+          onClose={() => setAdding(null)}
+          onSaved={(leave) => {
+            setAdding(null);
+            // The day on screen is one of the leave's: the child is on Leave here (kept with Save attendance).
+            if (leave.fromDate <= sheet.date && sheet.date <= leave.toDate) setMarks((all) => ({ ...all, [leave.studentId]: "leave" }));
+          }}
+        />
+      )}
+      {taking && (
+        <AppModal
+          title="Remove this leave?"
+          icon={Trash2}
+          size="sm"
+          busy={removing}
+          onClose={() => setTaking(null)}
+          footer={
+            <>
+              <HeroButton variant="secondary" onPress={() => setTaking(null)} isDisabled={removing}>
+                Cancel
+              </HeroButton>
+              <HeroButton variant="primary" isPending={removing} onPress={() => void takeLeaveAway()}>
+                Remove leave
+              </HeroButton>
+            </>
+          }
+        >
+          <p className="text-sm text-foreground">
+            {taking.name}, {dayRange(taking.leave.fromDate, taking.leave.toDate)}: {taking.leave.reason}
+          </p>
+        </AppModal>
       )}
       {result.modal}
     </section>
