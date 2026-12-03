@@ -41,6 +41,7 @@ export const MESSAGES = {
   enter: (what: string) => `Enter the ${what}`,
   length: (what: string, max: number) => `The ${what} must be 2 to ${max} characters`,
   brackets: (what: string) => `The ${what} cannot contain < or >`,
+  noLetter: (what: string) => `The ${what} must have at least one letter`,
   tooLong: (what: string, max: number) => `Keep the ${what} under ${max} characters`,
   chooseDay: (what: string) => `Choose the ${what}`,
   validDay: (what: string) => `Choose a valid ${what}`,

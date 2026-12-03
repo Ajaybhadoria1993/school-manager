@@ -4,6 +4,7 @@ import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
 import { auth } from "../../../test/timetable";
+import { schoolDayOnOrBefore } from "../../../test/schoolDay";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 
 /**
@@ -13,7 +14,7 @@ import { todayInIndia } from "../../students/schemas/students.schemas";
  * every class, each under their class, and leaves out a class with nobody found. A class's own numbers (and the summary's) never shrink to a search.
  */
 
-const today = todayInIndia();
+const today = schoolDayOnOrBefore(todayInIndia());
 const day = (token: string, query: Record<string, string> = {}) => request(app).get("/api/v1/attendance/students/day").query({ date: today, ...query }).set(auth(token));
 const save = (token: string, unit: { classId: string; sectionId: string | null }, marks: object[]) =>
   request(app).put("/api/v1/classroom/attendance").set(auth(token)).send({ ...unit, date: today, marks });

@@ -30,7 +30,7 @@ const FULL: Teacher = {
   login: { username: "meena.singh", email: null, isActive: true, pending: false },
 };
 
-function openPage(teacher: Teacher, extra: Record<string, Handler> = {}, who?: { role: UserRole; permissions: string[] }) {
+function openPage(teacher: Teacher, extra: Record<string, Handler> = {}, who?: { role: UserRole; permissions: string[] }, tab = "") {
   // The school admin unless a test signed somebody in first: the page asks who is looking (what the school allowed them).
   if (who) signInAs(who.role, who.permissions);
   else if (!store.getState().auth.user) signInAs("school_admin");
@@ -48,7 +48,7 @@ function openPage(teacher: Teacher, extra: Record<string, Handler> = {}, who?: {
       { path: "/school/teachers", element: <p>The teachers</p> },
       { path: "/school/timetable/teacher/:teacherId", element: <p>The week</p> },
     ],
-    { initialEntries: [`/school/teachers/${teacher.id}`] }
+    { initialEntries: [`/school/teachers/${teacher.id}${tab}`] }
   );
   render(
     <Provider store={store}>
@@ -102,17 +102,24 @@ describe("A teacher's page", () => {
     expect(within(personal).getAllByText("Not given").length).toBeGreaterThan(3);
   });
 
-  it("asks for the teacher once, the subjects once and their classes once", async () => {
+  it("asks for the teacher once and the subjects once; their classes only when the Classes & subjects tab is opened", async () => {
     const { calls } = openPage(FULL);
     await screen.findByRole("heading", { name: "Meena Singh" });
     await screen.findByText("Mathematics");
-    expect(calls.filter((c) => c.method === "GET").map((c) => c.path).sort()).toEqual(["/staff/teachers/meena", "/staff/teachers/meena/classes", "/staff/teachers/meena/photo", "/staff/teachers/meena/resume", "/staff/teachers/settings", "/subjects"]);
+    expect(calls.filter((c) => c.method === "GET").map((c) => c.path).sort()).toEqual(["/staff/teachers/meena", "/staff/teachers/meena/photo", "/staff/teachers/meena/resume", "/staff/teachers/settings", "/subjects"]);
   });
 
-  it("goes to the week and to the change form", async () => {
+  it("asks for the classes once when the Classes & subjects tab is opened", async () => {
+    const { calls } = openPage(FULL, {}, undefined, "?tab=classes");
+    await screen.findByRole("heading", { name: "Meena Singh" });
+    await screen.findByRole("button", { name: "Assign class" });
+    expect(calls.filter((c) => c.path === "/staff/teachers/meena/classes")).toHaveLength(1);
+  });
+
+  it("has the week in its Timetable tab and the change form on its Change link", async () => {
     openPage(FULL);
     await screen.findByRole("heading", { name: "Meena Singh" });
-    expect(screen.getByRole("link", { name: "Week" })).toHaveAttribute("href", "/school/timetable/teacher/meena");
+    expect(screen.getByRole("tab", { name: /Timetable/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Change" })).toHaveAttribute("href", "/school/teachers/meena/edit");
   });
 
@@ -421,14 +428,16 @@ describe("a teacher's page for a person the school allowed (Permissions)", () =>
   it("allowed to change them, they get Change, Give classes or Has left, Assign class, and the login's buttons", async () => {
     openPage(FULL, {}, reception(["teachers.view", "teachers.edit"]));
     expect(await screen.findByRole("link", { name: "Change" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Assign class" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Send password link" })).toBeInTheDocument();
-    // The week is the timetable's page: its own permission.
-    expect(screen.queryByRole("link", { name: "Week" })).not.toBeInTheDocument();
+    // The week is the timetable's: its own permission, so there is no Timetable tab. Assign class is in the Classes & subjects tab.
+    expect(screen.queryByRole("tab", { name: /Timetable/ })).not.toBeInTheDocument();
+    cleanup();
+    openPage(FULL, {}, reception(["teachers.view", "teachers.edit"]), "?tab=classes");
+    expect(await screen.findByRole("button", { name: "Assign class" })).toBeInTheDocument();
   });
 
   it("the week of the teacher is for the people who make timetables", async () => {
     openPage(FULL, {}, reception(["teachers.view", "timetable.edit"]));
-    expect(await screen.findByRole("link", { name: "Week" })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: /Timetable/ })).toBeInTheDocument();
   });
 });

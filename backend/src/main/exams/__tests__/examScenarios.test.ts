@@ -127,17 +127,19 @@ describe("the principal runs the exams like the school admin", () => {
 });
 
 describe("marks typed carelessly", () => {
-  it("a mark that is not whole or half is refused, a child named twice counts once (the last line)", async () => {
+  it("a mark that is not whole or half is refused, and so is a child named twice (2026-12-02: it used to keep the last line without a word)", async () => {
     const { s, addPaper, marks, sheet } = await setUp();
     const paper = await addPaper([s.class5.id], s.maths, PAST);
     const third = await marks(paper.id, [{ studentId: s.asha.id, marks: 33.3, absent: false }]);
     expect(third.status).toBe(400);
     expect((third.body.details as { message: string }[]).map((d) => d.message)).toContain("Marks are whole or half marks");
     const twice = await marks(paper.id, [{ studentId: s.asha.id, marks: 10, absent: false }, { studentId: s.asha.id, marks: 20, absent: false }]);
-    expect(twice.status).toBe(200);
+    expect(twice.status).toBe(400);
+    expect(twice.body.details).toContainEqual({ path: "marks.1.studentId", message: "A child is listed twice" });
+    // Nothing of it was kept: neither the 10 nor the 20.
     const now = (await sheet(paper.id, s.token)).body.data;
-    expect(now.marked).toBe(1);
-    expect(now.students.find((c: { name: string }) => c.name === "Asha Verma").marks).toBe(20);
+    expect(now.marked).toBe(0);
+    expect(now.students.find((c: { name: string }) => c.name === "Asha Verma").marks).toBeNull();
   });
 
   it("text, a missing list, or too many lines are refused", async () => {

@@ -3,6 +3,7 @@ import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
+import { schoolDayOnOrBefore } from "../../../test/schoolDay";
 import { auth } from "../../../test/timetable";
 import { Notification } from "../../notifications/models/Notification";
 import { NotificationService } from "../../notifications/services/notification.service";
@@ -19,8 +20,10 @@ const shift = (day: string, n: number) => {
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 };
-const today = todayInIndia();
-const yesterday = shift(today, -1);
+/** The real today (for what is "in the future"), and the day the tests take attendance on: today, or the Saturday before when today is a Sunday. */
+const realToday = todayInIndia();
+const today = schoolDayOnOrBefore(realToday);
+const yesterday = schoolDayOnOrBefore(shift(today, -1));
 const sheet = (token: string, unit: { classId: string; sectionId: string | null }, date: string) =>
   request(app).get(`/api/v1/classroom/attendance?classId=${unit.classId}&sectionId=${unit.sectionId ?? "none"}&date=${date}`).set(auth(token));
 const save = (token: string, unit: { classId: string; sectionId: string | null }, date: string, marks: object[]) =>
@@ -28,6 +31,48 @@ const save = (token: string, unit: { classId: string; sectionId: string | null }
 
 beforeEach(async () => {
   await seedSuperAdmin();
+});
+
+const markOne = (token: string, studentId: string, date: string) =>
+  request(app).put("/api/v1/classroom/attendance/student").set(auth(token)).send({ studentId, date, status: "absent" });
+
+describe("a day that cannot be a school day of this year", () => {
+  const YEAR = "(1 Apr 2026 to 31 Mar 2027)";
+
+  it("is refused outside the running academic year, for a whole sheet and for one child: it would count in this year's tally", async () => {
+    const s = await classroomSchool();
+    for (const date of ["2020-01-06", "2026-03-31", "2027-04-01"]) {
+      const whole = await save(s.tokens.meena, s.a, date, [{ studentId: s.asha.id, status: "absent" }]);
+      expect(whole.status, date).toBe(400);
+      expect(whole.body.details).toContainEqual({ path: "date", message: `Attendance is taken only on days of the running academic year ${YEAR}` });
+      const one = await markOne(s.tokens.meena, s.asha.id, date);
+      expect(one.status, date).toBe(400);
+      expect(one.body.details).toContainEqual({ path: "date", message: `Attendance is taken only on days of the running academic year ${YEAR}` });
+    }
+    // Nothing of it reached the parent's tally.
+    const month = await request(app).get(`/api/v1/parent/children/${s.asha.id}/attendance?month=2020-01`).set(auth(s.tokens.ravi));
+    expect(month.body.data.year.days).toBe(0);
+  });
+
+  it("does not take the same child twice in one sheet (which mark would count?)", async () => {
+    const s = await classroomSchool();
+    const res = await save(s.tokens.meena, s.a, yesterday, [{ studentId: s.asha.id, status: "present" }, { studentId: s.asha.id, status: "absent" }]);
+    expect(res.status).toBe(400);
+    expect(res.body.details).toContainEqual({ path: "marks.1.studentId", message: "A child is listed twice" });
+  });
+
+  it("is refused on a day the school does not run (a Sunday), for a whole sheet and for one child: it would count as a day in the year's percentage", async () => {
+    const s = await classroomSchool();
+    const SUNDAY = "2026-11-29";
+    const whole = await save(s.tokens.meena, s.a, SUNDAY, [{ studentId: s.asha.id, status: "absent" }]);
+    expect(whole.status).toBe(409);
+    expect(whole.body.code).toBe("NOT_A_SCHOOL_DAY");
+    const one = await markOne(s.tokens.meena, s.asha.id, SUNDAY);
+    expect(one.status).toBe(409);
+    expect(one.body.code).toBe("NOT_A_SCHOOL_DAY");
+    // The day before is a school day.
+    expect((await save(s.tokens.meena, s.a, "2026-11-28", [{ studentId: s.asha.id, status: "absent" }])).status).toBe(200);
+  });
 });
 
 describe("taking attendance", () => {
@@ -137,7 +182,7 @@ describe("taking attendance", () => {
     const onHoliday = await save(s.tokens.meena, s.a, yesterday, [{ studentId: s.asha.id, status: "present" }]);
     expect(onHoliday.status).toBe(409);
     expect(onHoliday.body.code).toBe("HOLIDAY");
-    const future = await save(s.tokens.meena, s.a, shift(today, 1), [{ studentId: s.asha.id, status: "present" }]);
+    const future = await save(s.tokens.meena, s.a, shift(realToday, 1), [{ studentId: s.asha.id, status: "present" }]);
     expect(future.status).toBe(400);
     const stranger = await save(s.tokens.meena, s.a, today, [{ studentId: s.mira.id, status: "present" }]);
     expect(stranger.status).toBe(400);

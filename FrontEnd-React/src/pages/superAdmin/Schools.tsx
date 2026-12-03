@@ -238,7 +238,7 @@ export default function Schools() {
                         </div>
                         <div className="min-w-0 max-w-[14rem]">
                           <p className="truncate font-semibold">{s.name}</p>
-                          <p className="truncate text-xs text-foreground-muted">{s.source === "signup" ? "Self registered" : "Invited"}</p>
+                          <p className="truncate text-xs text-foreground-muted">{s.source === "signup" ? "Self registered" : "Joined by invitation"}</p>
                         </div>
                       </div>
                     </Td>

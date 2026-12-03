@@ -15,6 +15,17 @@ const sha256 = (text: string) => createHash("sha256").update(text).digest("hex")
 const OBJECT_ID = /^[a-f\d]{24}$/i;
 const KEY_INVALID = () => ApiError.unauthorized("This tracking link is not valid any more. Ask the school for a new one.", "TRACKING_KEY_INVALID");
 
+/** The most a road vehicle can average between two readings, and the distance below which no reading is doubted (GPS noise). */
+const MAX_SPEED_KMPH = 300;
+const MIN_JUMP_KM = 5;
+
+/** Great-circle distance in km (haversine). */
+function kmBetween(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const a = Math.sin(rad(lat2 - lat1) / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lng2 - lng1) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(a));
+}
+
 export type PositionStatus = "live" | "offline";
 
 /** A vehicle's last position as the map needs it. "live" while it reported within LIVE_WITHIN_SECONDS of a trip that has not ended. */
@@ -75,11 +86,26 @@ export class TrackingService {
   static async ping(token: string | null | undefined, input: PingInput) {
     const vehicle = await TrackingService.vehicleFromKey(token);
     const filter = { tenantId: vehicle.tenantId, vehicleId: vehicle._id };
+    await TrackingService.refuseAJump(filter, input);
     const set = { lat: input.lat, lng: input.lng, speedKmph: input.speedKmph, heading: input.heading, accuracy: input.accuracy, recordedAt: new Date(), isLive: true };
     const save = () => VehiclePosition.findOneAndUpdate(filter, { $set: set }, { upsert: true, new: true }).lean();
     // Two first pings at once can both try to add the vehicle's row: the unique index lets one win, the other just updates it.
     const saved = await save().catch((err) => ((err as { code?: number }).code === 11000 ? save() : Promise.reject(err)));
     pushToTracking(vehicle.tenantId.toString(), "vehicle:position", { vehicleId: vehicle._id.toString(), position: positionDto(saved!) });
+  }
+
+  /**
+   * A bus cannot be 1000 km from where it was a minute ago. Such a reading (a stolen or guessed link, or a phone's wrong fix) would put the vehicle
+   * on every parent's map in the wrong place, so it is refused and the last good position stays.
+   */
+  private static async refuseAJump(filter: { tenantId: Types.ObjectId; vehicleId: Types.ObjectId }, input: PingInput) {
+    const last = await VehiclePosition.findOne(filter).select("lat lng recordedAt").lean();
+    if (!last) return;
+    const hours = (Date.now() - last.recordedAt.getTime()) / 3_600_000;
+    const km = kmBetween(last.lat, last.lng, input.lat, input.lng);
+    if (km > MIN_JUMP_KM && km / Math.max(hours, 1 / 3600) > MAX_SPEED_KMPH) {
+      throw ApiError.badRequest("That position is too far from the last one to be right. It was not used.", "TRACKING_POSITION_JUMP");
+    }
   }
 
   /** The driver ends the trip: the vehicle shows as offline at once, not after two quiet minutes. */

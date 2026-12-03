@@ -38,7 +38,7 @@ function openPage(extra: Record<string, Handler> = {}, permissions?: string[]) {
     "PUT /timetable/teacher-periods": () => GRID,
     ...extra,
   });
-  const router = createMemoryRouter([{ path: "/teachers/:id", element: <TeacherDetailPage /> }, { path: "/teachers/:id/assign-class", element: <TeacherAssignClassPage /> }, { path: "/teachers", element: <p>The teachers</p> }], { initialEntries: [`/teachers/${FULL.id}`] });
+  const router = createMemoryRouter([{ path: "/teachers/:id", element: <TeacherDetailPage /> }, { path: "/teachers/:id/assign-class", element: <TeacherAssignClassPage /> }, { path: "/teachers", element: <p>The teachers</p> }], { initialEntries: [`/teachers/${FULL.id}?tab=classes`] });
   render(
     <Provider store={store}>
       <ToastProvider>

@@ -135,13 +135,13 @@ describe("Teacher (the menu entry on top)", () => {
     expect(rows[0]).toHaveTextContent("asha@school.example");
     expect(rows[0]).toHaveTextContent("Class 5 - A");
     // The table is who, contact, what they teach and their classes, and the pencil: nothing wider than the screen.
-    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Teacher", "Contact", "Can teach", "Classes", "Change"]);
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Teacher", "Contact", "Can teach", "Classes & subjects", "Change"]);
     expect(rows[0]).not.toHaveTextContent("asha.rao_12");
     expect(rows[0]).not.toHaveTextContent("Teaching");
     expect(rows[0]).not.toHaveTextContent("Comes every day");
     expect(rows[2]).toHaveTextContent("Mathematics");
-    expect(rows[2]).toHaveTextContent("2 classes · 12 periods a week");
-    expect(rows[1]).toHaveTextContent("Nothing yet");
+    expect(rows[2]).toHaveTextContent("12 periods a week");
+    expect(rows[1]).toHaveTextContent("Nothing assigned yet");
     expect(screen.getByText("3 teachers")).toBeInTheDocument();
   });
 

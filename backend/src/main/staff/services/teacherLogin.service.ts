@@ -1,7 +1,7 @@
 import { signOutNow } from "../../../realtime/socket";
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
-import { generateToken, hashPassword } from "../../../utils/authUtils";
+import { hashUnusablePassword } from "../../../utils/authUtils";
 import { logger } from "../../../utils/logger";
 import { isDuplicateKey } from "../../academics/services/shared";
 import { LoginInviteService } from "../../auth/services/loginInvite.service";
@@ -67,7 +67,7 @@ export class TeacherLogin {
     { role = "teacher", roleLabel }: LoginOptions = {}
   ): Promise<Types.ObjectId> {
     // A random password nobody knows stands in until they choose theirs (the field is required, and the login refuses a pending invite anyway).
-    const passwordHash = await hashPassword(generateToken());
+    const passwordHash = await hashUnusablePassword();
     try {
       const user = await User.create({
         name: person.name,
@@ -104,7 +104,7 @@ export class TeacherLogin {
    * more. The account stays, so everything kept against it stays the person's.
    */
   static async reset(userId: Types.ObjectId, email: string): Promise<void> {
-    const passwordHash = await hashPassword(generateToken());
+    const passwordHash = await hashUnusablePassword();
     try {
       await User.updateOne({ _id: userId }, { $set: { email, passwordHash, passwordChangedAt: new Date(), invitePending: true }, $unset: { username: "", emailVerifiedAt: "" } });
     } catch (err) {

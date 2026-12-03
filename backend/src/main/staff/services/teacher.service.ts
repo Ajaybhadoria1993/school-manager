@@ -195,7 +195,9 @@ export async function teacherAssignments(tenantId: string, teacherIds?: Types.Ob
   ]);
   const subjectName = new Map(subjects.map((subject) => [subject._id.toString(), subject.name]));
   const byTeacher = new Map<string, Map<string, TeacherAssignmentSummary>>();
-  for (const { row, ref } of named) {
+  // `describeUnits` gives each row itself with its `ref` added (it does not wrap it as `{ row, ref }`).
+  for (const row of named) {
+    const ref = row.ref;
     if (!row.teacherId) continue;
     const teacherId = row.teacherId.toString();
     const key = `${ref.academicYear.id}:${ref.classId}:${ref.sectionId ?? "-"}`;

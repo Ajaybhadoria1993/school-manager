@@ -1,3 +1,4 @@
+import { listedOnce } from "../../../utils/listedOnce";
 import { z } from "zod";
 import { clockToMinutes } from "../../timetable/time";
 import { MAX_ROLL_NUMBER } from "../../students/constants";
@@ -32,7 +33,7 @@ const optionalText = (max: number, message: string) =>
     .optional()
     .transform((v) => (v === undefined ? undefined : v ? v : null));
 
-const name = z.string({ required_error: "Enter the exam name", invalid_type_error: "Enter the exam name" }).trim().min(1, "Enter the exam name").max(MAX_EXAM_NAME, `The name is up to ${MAX_EXAM_NAME} letters`);
+const name = z.string({ required_error: "Enter the exam name", invalid_type_error: "Enter the exam name" }).trim().min(1, "Enter the exam name").max(MAX_EXAM_NAME, `The name is up to ${MAX_EXAM_NAME} letters`).regex(/^[^<>]*$/, "The name cannot contain < or >");
 const type = z.enum(EXAM_TYPES, { errorMap: () => ({ message: "Choose what it is" }) });
 
 const lastDayAfterFirst = (v: { startDate?: string; endDate?: string | null }, ctx: z.RefinementCtx) => {
@@ -198,6 +199,7 @@ export const saveExamMarksSchema = z.object({
         absent: z.boolean().optional().default(false),
       })
     )
-    .max(500, "Too many children"),
+    .max(500, "Too many children")
+    .superRefine(listedOnce),
 });
 export type SaveExamMarksInput = z.infer<typeof saveExamMarksSchema>;

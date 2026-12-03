@@ -119,6 +119,14 @@ describe("entering marks", () => {
     expect(now.marked).toBe(1);
   });
 
+  it("does not take the same child twice in one save: which of the two marks would be the child's?", async () => {
+    const { s, addPaper, save } = await setUp();
+    const paper = await addPaper([s.class5.id], s.maths, PAST);
+    const res = await save(paper.id, s.tokens.meena, [{ studentId: s.asha.id, marks: 45 }, { studentId: s.asha.id, marks: 40 }]);
+    expect(res.status).toBe(400);
+    expect(details(res)).toContainEqual({ path: "marks.1.studentId", message: "A child is listed twice" });
+  });
+
   it("accepts 0 and the full marks; marks with a decimal half are kept", async () => {
     const { s, addPaper, sheet, save } = await setUp();
     const paper = await addPaper([s.class5.id], s.maths, PAST);

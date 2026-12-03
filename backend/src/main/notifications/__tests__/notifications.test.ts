@@ -4,6 +4,7 @@ import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool as makeSchool } from "../../../test/classroom";
 import { auth } from "../../../test/timetable";
+import { schoolDayOnOrBefore } from "../../../test/schoolDay";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { User } from "../../users/models/User";
 import { Notification } from "../models/Notification";
@@ -105,7 +106,7 @@ describe("a parent's leave", () => {
 describe("attendance", () => {
   it("the school hears the day's counts; a parent hears when their child is absent or late, once per change", async () => {
     const s = await classroomSchool();
-    const today = todayInIndia();
+    const today = schoolDayOnOrBefore(todayInIndia());
     const save = (asha: string) =>
       request(app)
         .put(`${api}/classroom/attendance`)

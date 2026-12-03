@@ -67,6 +67,7 @@ describe("scheduling an exam", () => {
     const s = await classroomSchool();
     const bad = async (over: object) => details(await create(s.token, { ...HALF_YEARLY, ...over }));
     expect(await bad({ name: " " })).toContainEqual({ path: "name", message: "Enter the exam name" });
+    expect(await bad({ name: "<img src=x>" })).toContainEqual({ path: "name", message: "The name cannot contain < or >" });
     expect(await bad({ type: "party" })).toContainEqual({ path: "type", message: "Choose what it is" });
     expect(await bad({ startDate: undefined })).toContainEqual({ path: "startDate", message: "Choose the first day" });
     expect(await bad({ endDate: "2026-09-10" })).toContainEqual({ path: "endDate", message: "The last day cannot be before the first day" });

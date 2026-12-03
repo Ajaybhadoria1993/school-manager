@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isRealDay } from "../../../utils/calendarDay";
 import { CREW_ROLES, MAX_NAME, MAX_NOTES, MAX_SEATS, MAX_STOPS, VEHICLE_TYPES } from "../constants";
 
 const OBJECT_ID = /^[a-f\d]{24}$/i;
@@ -31,7 +32,7 @@ export const day = (what: string) =>
     .string({ invalid_type_error: `Write the ${what} as a day` })
     .trim()
     .nullish()
-    .refine((v) => !v || (/^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(`${v}T00:00:00.000Z`).toISOString().slice(0, 10) === v), `Write the ${what} as a real day, YYYY-MM-DD`)
+    .refine((v) => !v || isRealDay(v), `Write the ${what} as a real day, YYYY-MM-DD`)
     .transform((v) => v || null);
 
 /** A time of day, "07:30", 24 hours; empty means not given. */
@@ -154,5 +155,5 @@ export const pingSchema = z.object({
   speedKmph: optionalNumber("speed", 0, 300),
   heading: optionalNumber("heading", 0, 360),
   accuracy: optionalNumber("accuracy", 0, 100_000),
-});
+}).refine((p) => !(p.lat === 0 && p.lng === 0), { message: "That is not a real position (0, 0 is what a phone sends when it has no GPS yet)", path: ["lat"] });
 export type PingInput = z.output<typeof pingSchema>;

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { MAX_AMOUNT, MAX_REFERENCE, PAYMENT_MODES, STUDENT_TYPES } from "../../fees/constants";
 import { INDIAN_STATES } from "../../tenants/constants";
 import { INDIAN_MOBILE, optional, phoneNumber } from "../../../utils/formFields";
+import { schoolNameSchema } from "../../../utils/schoolName";
 import {
   ALWAYS_ASKED_RULES,
   BLOOD_GROUPS,
@@ -95,6 +96,8 @@ export function ageProblem(dateOfBirth: Date, admissionDate: Date): string | nul
 }
 
 const NO_ANGLE_BRACKETS = /^[^<>]*$/;
+/** A name has a letter in it (any script): "12345" or "- -" is a slip of the keyboard, not a name. */
+const HAS_A_LETTER = /\p{L}/u;
 
 /**
  * A name typed by a person: trimmed, inner spaces collapsed, 2 to `max` characters, no angle brackets. One message per box,
@@ -111,7 +114,9 @@ const personName = (what: string, max: number) =>
           ? `The ${what} must be 2 to ${max} characters`
           : !NO_ANGLE_BRACKETS.test(tidy)
             ? `The ${what} cannot contain < or >`
-            : null;
+            : !HAS_A_LETTER.test(tidy)
+              ? `The ${what} must have at least one letter`
+              : null;
       if (!problem) return tidy;
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem });
       return z.NEVER;
@@ -133,7 +138,9 @@ const studentName = (what: string, max: number) =>
             ? `Keep the ${what} under ${max} characters`
             : !NO_ANGLE_BRACKETS.test(tidy)
               ? `The ${what} cannot contain < or >`
-              : null;
+              : !HAS_A_LETTER.test(tidy)
+                ? `The ${what} must have at least one letter`
+                : null;
       if (!problem) return tidy;
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem });
       return z.NEVER;
@@ -602,7 +609,7 @@ export const deactivateStudentsSchema = z
  * and day (not in the future) and a remark. The student becomes inactive with these kept; nothing is deleted.
  */
 export const transferOutSchema = z.object({
-  schoolName: z.string({ required_error: "Enter the name of the new school" }).trim().min(2, "Enter the name of the new school").max(150, "The school's name is up to 150 letters"),
+  schoolName: schoolNameSchema("Enter the name of the new school"),
   tcNumber: z
     .string()
     .trim()

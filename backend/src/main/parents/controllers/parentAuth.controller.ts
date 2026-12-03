@@ -10,12 +10,12 @@ const sessionMeta = (req: Request, platform: Platform): SessionMeta => ({ platfo
 
 export const sendOtp = asyncHandler(async (req: Request, res: Response) => {
   const { mobile } = req.validatedBody as SendOtpInput;
-  return sendOk(res, await ParentAuthService.sendCode(mobile), "A code is sent on WhatsApp");
+  return sendOk(res, await ParentAuthService.sendCode(mobile), "If this number is registered with a school, a code is sent on WhatsApp");
 });
 
 export const resendOtp = asyncHandler(async (req: Request, res: Response) => {
   const { mobile } = req.validatedBody as SendOtpInput;
-  return sendOk(res, await ParentAuthService.sendCode(mobile, { again: true }), "A new code is sent on WhatsApp");
+  return sendOk(res, await ParentAuthService.sendCode(mobile, { again: true }), "If this number is registered with a school, a new code is sent on WhatsApp");
 });
 
 export const verifyOtp = asyncHandler(async (req: Request, res: Response) => {

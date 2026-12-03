@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
-import { AcademicYearService } from "../../academics/services/academicYear.service";
+import { AcademicYearService, calendarDayOf } from "../../academics/services/academicYear.service";
+import { AcademicYear } from "../../academics/models/AcademicYear";
 import { ParentService } from "../../parents/services/parent.service";
 import { Student } from "../../students/models/Student";
 import { placesOf, placeTitle, fullName } from "../../students/services/shared";
@@ -68,7 +69,18 @@ export class LeaveService {
   static async apply(tenantId: string, userId: string, studentId: string, input: ApplyLeaveInput): Promise<LeaveDto> {
     const { guardian, student } = await ParentService.childOf(tenantId, userId, studentId);
     const school = new Types.ObjectId(tenantId);
-    const yearId = await AcademicYearService.activeYearId(school);
+    const year = await AcademicYear.findOne({ tenantId: school, status: "active" }).select("_id startDate endDate").lean();
+    const yearId = year?._id ?? null;
+    // A leave is for days of the running year: not 2020, not 2099 (the app's own window only offers today and the days after).
+    if (year) {
+      const [from, to] = [calendarDayOf(year.startDate), calendarDayOf(year.endDate)];
+      if (input.fromDate < from || (input.toDate ?? input.fromDate) > to) {
+        const say = (d: Date) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(d);
+        throw ApiError.badRequest("Invalid request data", "LEAVE_OUTSIDE_YEAR", [
+          { path: "fromDate", message: `A leave must be on days of the running academic year (${say(year.startDate)} to ${say(year.endDate)})` },
+        ]);
+      }
+    }
     const place = (await placesOf(school, yearId, [student._id])).get(student._id.toString());
     const relation = student.guardians.find((g) => g.guardianId.equals(guardian._id))?.relation ?? "Guardian";
     const made = await LeaveRequest.create({

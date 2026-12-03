@@ -34,7 +34,7 @@ export function EventDialog({ event, initialDay, onClose, onDone }: { event: Cal
   const { busy, error, run } = useSave(() => undefined);
   const today = todayInIndia();
   const problems = {
-    title: title.trim() === "" ? "Enter the name" : undefined,
+    title: title.trim() === "" ? "Enter the name" : /[<>]/.test(title) ? "The name cannot contain < or >" : undefined,
     startDate: startDate === "" ? "Choose the first day" : undefined,
     endDate: endDate !== "" && startDate !== "" && endDate < startDate ? "The last day cannot be before the first day" : undefined,
   };

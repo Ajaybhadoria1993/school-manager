@@ -81,6 +81,18 @@ describe("a parent applies for leave", () => {
     expect((await apply(s.tokens.ravi, s.kabir.id, FEVER)).status).toBe(404);
   });
 
+  it("takes only days inside the school's running academic year (not 2020, not 2099)", async () => {
+    const s = await classroomSchool();
+    for (const [fromDate, toDate] of [["2020-01-01", "2020-01-02"], ["2026-03-30", "2026-04-02"], ["2027-03-30", "2027-04-02"], ["2099-01-01", "2099-01-02"]]) {
+      const res = await apply(s.tokens.ravi, s.asha.id, { fromDate, toDate, reason: "Trip" });
+      expect(res.status, `${fromDate}..${toDate}`).toBe(400);
+      expect(res.body.code).toBe("LEAVE_OUTSIDE_YEAR");
+      expect(details(res)).toContainEqual({ path: "fromDate", message: "A leave must be on days of the running academic year (1 Apr 2026 to 31 Mar 2027)" });
+    }
+    // The first and the last day of the year are inside it.
+    expect((await apply(s.tokens.ravi, s.asha.id, { fromDate: "2027-03-30", toDate: "2027-03-31", reason: "Trip" })).status).toBe(201);
+  });
+
   it("is answered only by the child's class teacher or the people who run the school", async () => {
     const s = await classroomSchool();
     const id = (await apply(s.tokens.ravi, s.asha.id, FEVER)).body.data.id;

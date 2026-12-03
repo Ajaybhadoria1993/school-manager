@@ -4,6 +4,7 @@ import { ApiError } from "../utils/ApiError";
 import { verifyAccessToken } from "../utils/authUtils";
 import { asyncHandler } from "../utils/asyncHandler";
 import { User, type UserRole } from "../main/users/models/User";
+import { RefreshToken } from "../main/auth/models/RefreshToken";
 import { parentIsOpen } from "../main/parents/services/parentIsOpen";
 import { Teacher } from "../main/staff/models/Teacher";
 import { Tenant } from "../main/tenants/models/Tenant";
@@ -76,6 +77,13 @@ export async function userFromToken(token: string | null | undefined, requireApp
   // A parent's session lasts only while a child of theirs studies at that school (2026-12-01).
   if (user.role === "parent" && !(await parentIsOpen(user.tenantId, user._id))) {
     throw ApiError.forbidden("No child of yours is studying at this school now.", "NO_ACTIVE_CHILD");
+  }
+
+  // Last, so a closed account, a suspended school or a parent with no child still hear their own reason, not just "session invalid".
+  // Signing out (or a replayed refresh token, a password reset, a newer sign-in on the same device) deletes the session: its access token
+  // dies with it instead of living on for its 15 minutes. A token without `sid` was made before this check existed and expires on its own.
+  if (payload.sid && !(await RefreshToken.exists({ userId: user._id, family: payload.sid }))) {
+    throw ApiError.unauthorized("Invalid or expired session", "TOKEN_INVALID");
   }
 
   return {

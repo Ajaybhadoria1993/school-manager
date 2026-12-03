@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { APPROVAL_STATUSES, SUBSCRIPTION_TIERS } from "../models/Tenant";
+import { schoolNameSchema } from "../../../utils/schoolName";
 
 export const inviteSchoolSchema = z.object({
-  schoolName: z.string().trim().min(2, "School name must be at least 2 characters").max(150),
+  schoolName: schoolNameSchema("School name must be at least 2 characters"),
   // The email the school admin will sign in with.
   contactEmail: z.string().trim().toLowerCase().email("Enter a valid email address").max(254),
   subscriptionTier: z.enum(SUBSCRIPTION_TIERS).optional().default("basic"),

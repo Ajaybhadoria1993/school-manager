@@ -30,7 +30,7 @@ function UserMenu() {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-label="Account menu"
-        className="flex items-center gap-2.5 rounded-full border border-border bg-surface py-1 pl-1 pr-3 transition-all hover:border-[#cbd5e1] hover:shadow-card"
+        className="flex items-center gap-2.5 rounded-full border border-border bg-surface py-1 pl-1 pr-3 max-sm:gap-0 max-sm:pr-1 transition-all hover:border-[#cbd5e1] hover:shadow-card"
       >
         <span className="relative flex size-8 items-center justify-center rounded-full bg-primary text-xs font-bold text-white">
           {photo ? <img src={photo} alt="" className="size-full rounded-full object-cover" /> : initials(user.name)}
@@ -49,7 +49,7 @@ function UserMenu() {
         </span>
         <ChevronDown
           className={cn(
-            "size-4 text-foreground-muted transition-transform duration-200",
+            "size-4 text-foreground-muted transition-transform duration-200 max-sm:hidden",
             open && "rotate-180",
           )}
           aria-hidden

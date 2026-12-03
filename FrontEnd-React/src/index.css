@@ -196,11 +196,13 @@ body {
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    /* none, not a zero shift: a kept transform would make the page the containing block of every fixed modal inside it. */
+    transform: none;
   }
 }
 .rise-in {
-  animation: rise-in 0.35s ease-out both;
+  /* backwards, not both: once it has played, no animation is left holding the page in a transform. */
+  animation: rise-in 0.35s ease-out backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

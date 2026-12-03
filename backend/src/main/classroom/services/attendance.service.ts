@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
-import { AcademicYearService } from "../../academics/services/academicYear.service";
+import { AcademicYear } from "../../academics/models/AcademicYear";
+import { AcademicYearService, calendarDayOf } from "../../academics/services/academicYear.service";
 import { isDuplicateKey } from "../../academics/services/shared";
 import { ParentService } from "../../parents/services/parent.service";
 import { ClassTeacher } from "../../staff/models/ClassTeacher";
@@ -16,6 +17,7 @@ import { User } from "../../users/models/User";
 import { AttendanceDay, type AttendanceStatus } from "../models/AttendanceDay";
 import { LeaveRequest } from "../models/LeaveRequest";
 import { StudentAttendanceService } from "../../attendance/services/student.service";
+import { schoolDays } from "../../attendance/services/schoolDays";
 import type { StudentsQuery } from "../../attendance/schemas/attendance.schemas";
 import type { AttendanceQuery, ChildAttendanceQuery, MarkStudentInput, SaveAttendanceInput } from "../schemas/classroom.schemas";
 import { classTeacherUnits, sameUnit, teacherOfUser, worksOnAllClasses } from "./access";
@@ -102,6 +104,30 @@ async function assertMarks(tenantId: string, caller: Caller, unit: { classId: st
   throw ApiError.forbidden("Only the class teacher of this class takes its attendance.", "NOT_CLASS_TEACHER");
 }
 
+
+/**
+ * A day of the school's running year (and not ahead): attendance for 2020, or for the day before the year began, would be written into this year
+ * and counted in every child's tally and percentage.
+ */
+async function assertInYear(tenantId: string, yearId: Types.ObjectId | string | null, date: string) {
+  const year = yearId ? await AcademicYear.findOne({ _id: yearId, tenantId: new Types.ObjectId(tenantId) }).select("startDate endDate").lean() : null;
+  if (!year) return;
+  if (date < calendarDayOf(year.startDate) || date > calendarDayOf(year.endDate)) {
+    const say = (d: Date) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(d);
+    throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [
+      { path: "date", message: `Attendance is taken only on days of the running academic year (${say(year.startDate)} to ${say(year.endDate)})` },
+    ]);
+  }
+}
+
+/** A day the school runs (its timings have the weekday, or a special day is held), not a holiday: a Sunday taken as a day would count in every child's percentage. */
+async function assertSchoolDay(tenantId: string, date: string) {
+  const [day] = await schoolDays(tenantId, date, date);
+  if (day && !day.working) {
+    throw ApiError.conflict(`${date} is a day the school does not run: attendance is not taken.`, "NOT_A_SCHOOL_DAY");
+  }
+}
+
 /**
  * Attendance (docs/parent-teacher-flow.md, phase 3): a section's (or a class's without sections) day, taken by its class teacher ONLY (the
  * school looks). A day not saved yet shows every child Present, and a child on approved leave that day Leave. Not on a holiday, not ahead.
@@ -167,12 +193,14 @@ export class AttendanceService {
   static async save(tenantId: string, caller: Caller, input: SaveAttendanceInput): Promise<AttendanceSheetDto> {
     const unit = await resolveUnit(tenantId, input.classId, input.sectionId ?? null);
     await assertMarks(tenantId, caller, unit, input.date);
+    await assertInYear(tenantId, unit.yearId, input.date);
     if (input.date > todayInIndia()) {
       throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "date", message: "Attendance cannot be taken for a day still to come" }]);
     }
     const school = new Types.ObjectId(tenantId);
     const holiday = (await CalendarService.holidaysBetween(school, input.date, input.date))[0];
     if (holiday) throw ApiError.conflict(`${input.date} is a holiday (${holiday.title}): attendance is not taken.`, "HOLIDAY");
+    await assertSchoolDay(tenantId, input.date);
     const children = await childrenOf(tenantId, unit);
     const known = new Set(children.map((c) => c.id));
     if (input.marks.some((m) => !known.has(m.studentId))) throw ApiError.badRequest("A child in this list is not in this class.", "NOT_IN_CLASS");
@@ -220,11 +248,13 @@ export class AttendanceService {
     if (!seat) throw ApiError.notFound("That child is not in one of your classes.", "STUDENT_NOT_FOUND");
     const unit = await resolveUnit(tenantId, seat.classId.toString(), seat.sectionId ? seat.sectionId.toString() : null);
     await assertMarks(tenantId, caller, unit, input.date);
+    await assertInYear(tenantId, unit.yearId, input.date);
     if (input.date > todayInIndia()) {
       throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "date", message: "Attendance cannot be taken for a day still to come" }]);
     }
     const holiday = (await CalendarService.holidaysBetween(school, input.date, input.date))[0];
     if (holiday) throw ApiError.conflict(`${input.date} is a holiday (${holiday.title}): attendance is not taken.`, "HOLIDAY");
+    await assertSchoolDay(tenantId, input.date);
 
     const user = await User.findById(caller.userId).select("name").lean();
     const markedBy = { name: user?.name ?? "The school", role: caller.role };

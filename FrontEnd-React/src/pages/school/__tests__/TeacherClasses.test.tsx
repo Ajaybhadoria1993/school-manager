@@ -50,7 +50,7 @@ function openPage(teacher: Teacher, extra: Record<string, Handler> = {}) {
       { path: "/teachers", element: <p>The teachers</p> },
       { path: "/school/timetable/teacher/:teacherId", element: <p>The week</p> },
     ],
-    { initialEntries: [`/teachers/${teacher.id}`] }
+    { initialEntries: [`/teachers/${teacher.id}?tab=classes`] }
   );
   render(
     <Provider store={store}>

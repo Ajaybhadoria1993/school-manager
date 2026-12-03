@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PASSWORD_POLICY_MESSAGE, PASSWORD_POLICY_REGEX } from "../../../utils/authUtils";
+import { schoolNameSchema } from "../../../utils/schoolName";
 
 const emailSchema = z.string().trim().toLowerCase().email("Enter a valid email address").max(254);
 
@@ -50,7 +51,7 @@ export const resetPasswordSchema = z.object({
 });
 
 export const signupSchema = z.object({
-  schoolName: z.string().trim().min(2, "Enter the school name").max(150),
+  schoolName: schoolNameSchema(),
   email: emailSchema,
 });
 
@@ -60,7 +61,7 @@ export const inviteTokenSchema = z.object({
 
 export const acceptInviteSchema = z.object({
   token: z.string().min(1, "Invitation token is required").max(200),
-  name: z.string().trim().min(2, "Enter your full name").max(100),
+  name: z.string().trim().min(2, "Enter your full name").max(100).regex(/^[^<>]*$/, "This cannot contain < or >"),
   password: passwordSchema,
   device: platformSchema.optional().default("web"),
 });

@@ -30,6 +30,8 @@ log too).
 
 **Resend**: `POST /parent-auth/resend-otp` with the same body.
 
+The answer is the same whether or not the number is a parent's (`If this number is registered with a school, a code is sent on WhatsApp`), so nobody can find out which numbers are registered: a number no school has gets no message, but meets the same limits, and any code typed for it answers `OTP_INVALID`. The app should show the message as it is and let the parent type the code.
+
 ### 2. Check the code
 
 `POST /parent-auth/verify-otp` `{ "mobile": "9000000001", "otp": "123456", "device": "android" }` (`device`: `android` or `ios`)
@@ -96,7 +98,6 @@ Each part follows the school's Permissions (kind Parent): `user.permissions` lis
 
 | Code | Status | When |
 |---|---|---|
-| `PARENT_NOT_REGISTERED` | 404 | the number is no parent's, or no child of theirs studies anywhere now |
 | `OTP_TOO_SOON` | 429 | asked again within a minute (`details.retryAfterSeconds`) |
 | `OTP_LIMIT` | 429 | five codes in ten minutes |
 | `OTP_NOT_ASKED` | 400 | resend before any code was asked for |

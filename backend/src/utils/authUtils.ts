@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import bcrypt from "bcryptjs";
+import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { env } from "../config/env";
 import type { UserRole } from "../main/users/models/User";
@@ -15,6 +15,8 @@ export interface AccessTokenPayload {
   userId: string;
   role: UserRole;
   tenantId: string | null;
+  /** The login session (the refresh token's family) this token belongs to: signing out ends the session, and with it this token. Absent only on a token made before it existed. */
+  sid?: string;
   /** Filled once per request by requirePermission (it is not in the token): what this login may do, by the school's Permissions. */
   permissions?: string[];
   /** Filled with `permissions`: which of them work on the whole school's pages (a teacher: only what their staff role gives, if they have one). */
@@ -41,6 +43,15 @@ export function hashToken(token: string): string {
 
 export function hashPassword(plain: string): Promise<string> {
   return bcrypt.hash(plain, BCRYPT_ROUNDS);
+}
+
+/**
+ * The `passwordHash` of a login nobody signs in to with a password (a parent's account, a teacher's before the invitation is opened): the
+ * hash of a random 256-bit value that is thrown away. No cost makes that safer, so it takes bcrypt's cheapest setting instead of the
+ * real passwords' 12 rounds (about 1.5 s of CPU each, during which the server answers nobody else).
+ */
+export async function hashUnusablePassword(): Promise<string> {
+  return bcrypt.hash(generateToken(), 4);
 }
 
 export function comparePassword(plain: string, hash: string): Promise<boolean> {

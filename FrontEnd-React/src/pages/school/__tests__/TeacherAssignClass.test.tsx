@@ -66,7 +66,7 @@ async function pickClass(user: U, d: HTMLElement) {
 
 describe("Assign class: a page, not a window", () => {
   it("the button on the teacher's page opens a page of its own (its address changes, no window opens)", async () => {
-    const { router, user } = openPage("/teachers/meena");
+    const { router, user } = openPage("/teachers/meena?tab=classes");
     await user.click(await screen.findByRole("button", { name: "Assign class" }));
     const d = await form();
     expect(router.state.location.pathname).toBe("/teachers/meena/assign-class");
@@ -87,7 +87,7 @@ describe("Assign class: a page, not a window", () => {
   });
 
   it("opened from Manage Teacher it stays under Manage Teacher", async () => {
-    const { router, user } = openPage("/school/teachers/meena");
+    const { router, user } = openPage("/school/teachers/meena?tab=classes");
     await user.click(await screen.findByRole("button", { name: "Assign class" }));
     await form();
     expect(router.state.location.pathname).toBe("/school/teachers/meena/assign-class");

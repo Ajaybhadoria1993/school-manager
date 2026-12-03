@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isRealDay } from "../../../utils/calendarDay";
 import { DAY_NAMES, MAX_LABEL, MAX_LESSONS_PER_CELL, MAX_PERIODS, MAX_ROOM, MAX_SCHEDULE_NAME, MAX_SPECIAL_DAYS, MAX_SPECIAL_TITLE, SCHEDULE_SCOPES, SLOT_KINDS } from "../constants";
 import { MAX_PERIODS_PER_WEEK } from "../../subjects/constants";
 import { clockToMinutes } from "../time";
@@ -234,7 +235,7 @@ export type OverviewQuery = z.infer<typeof overviewQuerySchema>;
 const DATE_MESSAGE = "Enter the date";
 const dateText = z
   .string({ required_error: DATE_MESSAGE, invalid_type_error: DATE_MESSAGE })
-  .refine((v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(`${v}T00:00:00.000Z`).toISOString().slice(0, 10) === v, DATE_MESSAGE);
+  .refine(isRealDay, DATE_MESSAGE);
 
 /**
  * One day with a timing of its own (a PTM, a half day): the date, what it is, the classes (none: the whole school) and the rows of that day (none:

@@ -64,6 +64,14 @@ describe("the school's calendar", () => {
     expect(details(backwards)).toContainEqual({ path: "endDate", message: "The last day cannot be before the first day" });
     expect((await request(app).post(api).set(auth(s.token)).send({ title: "", kind: "holiday", startDate: "2026-11-10" })).status).toBe(400);
     expect((await request(app).post(api).set(auth(s.token)).send({ title: "Diwali", kind: "party", startDate: "2026-11-10" })).status).toBe(400);
+    // A name is words, not markup (the same rule as a student's or a teacher's name); a day is of this century (1900 is a typing mistake).
+    const markup = await request(app).post(api).set(auth(s.token)).send({ title: "<b>Party</b>", kind: "event", startDate: "2026-11-10" });
+    expect(details(markup)).toContainEqual({ path: "title", message: "The name cannot contain < or >" });
+    for (const [startDate, endDate] of [["1900-01-01", undefined], ["2026-11-10", "2999-01-01"]]) {
+      const far = await request(app).post(api).set(auth(s.token)).send({ title: "Far", kind: "event", startDate, endDate });
+      expect(far.status, `${startDate}..${endDate}`).toBe(400);
+      expect(JSON.stringify(details(far))).toContain("The day must be between the years 2000 and 2100");
+    }
   });
 
   it("is changed only by the people who run the school", async () => {

@@ -1,3 +1,4 @@
+import { listedOnce } from "../../../utils/listedOnce";
 import { z } from "zod";
 import { MAX_CHAPTER_NAME, MAX_CHAPTERS } from "../models/ClassWork";
 import { ATTENDANCE_STATUSES, MAX_REASON } from "../models/AttendanceDay";
@@ -27,7 +28,9 @@ const optionalNote = z
   .optional()
   .transform((v) => (v === undefined ? undefined : v ? v : null));
 
-const title = z.string({ required_error: "Enter the name" }).trim().min(1, "Enter the name").max(80, "The name is up to 80 letters");
+const title = z.string({ required_error: "Enter the name" }).trim().min(1, "Enter the name").max(80, "The name is up to 80 letters").regex(/^[^<>]*$/, "The name cannot contain < or >");
+/** A day of the school's calendar is of this century: 1900 or 2999 is a typing mistake that would hang in the year's list for good. */
+const calendarDay = (what: string) => dayText(what).refine((v) => v >= "2000-01-01" && v <= "2100-12-31", "The day must be between the years 2000 and 2100");
 const kind = z.enum(CALENDAR_KINDS, { errorMap: () => ({ message: "Choose Holiday or Event" }) });
 
 const lastDayAfterFirst = (v: { startDate?: string; endDate?: string | null }, ctx: z.RefinementCtx) => {
@@ -35,12 +38,12 @@ const lastDayAfterFirst = (v: { startDate?: string; endDate?: string | null }, c
 };
 
 export const createEventSchema = z
-  .object({ title, kind, startDate: dayText("first day"), endDate: dayText("last day").nullable().optional(), note: optionalNote })
+  .object({ title, kind, startDate: calendarDay("first day"), endDate: calendarDay("last day").nullable().optional(), note: optionalNote })
   .superRefine(lastDayAfterFirst);
 export type CreateEventInput = z.infer<typeof createEventSchema>;
 
 export const updateEventSchema = z
-  .object({ title: title.optional(), kind: kind.optional(), startDate: dayText("first day").optional(), endDate: dayText("last day").optional(), note: optionalNote })
+  .object({ title: title.optional(), kind: kind.optional(), startDate: calendarDay("first day").optional(), endDate: calendarDay("last day").optional(), note: optionalNote })
   .superRefine(lastDayAfterFirst);
 export type UpdateEventInput = z.infer<typeof updateEventSchema>;
 
@@ -110,7 +113,8 @@ export const saveAttendanceSchema = z.object({
           .transform((v) => (v ? v : null)),
       })
     )
-    .max(500, "Too many children"),
+    .max(500, "Too many children")
+    .superRefine(listedOnce),
 });
 export type SaveAttendanceInput = z.infer<typeof saveAttendanceSchema>;
 
@@ -220,7 +224,8 @@ export type AddTestInput = z.infer<typeof addTestSchema>;
 export const saveMarksSchema = z.object({
   marks: z
     .array(z.object({ studentId: objectId, marks: z.number().min(0, "Marks cannot be below 0").nullable(), absent: z.boolean().optional().default(false) }))
-    .max(500, "Too many children"),
+    .max(500, "Too many children")
+    .superRefine(listedOnce),
 });
 export type SaveMarksInput = z.infer<typeof saveMarksSchema>;
 

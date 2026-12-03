@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CalendarEvent } from "../../types";
 import {
   addDays,
+  dayRange,
   dayKinds,
   eventsOnDay,
   eventsTouching,
@@ -164,5 +165,17 @@ describe("the bars of a week", () => {
     expect(shown).toHaveLength(3);
     expect(more).toEqual([0, 0, 1, 0, 0, 0, 0]);
     expect(visibleLanes(lanes, 4).more).toEqual([0, 0, 0, 0, 0, 0, 0]);
+  });
+});
+
+describe("dayRange", () => {
+  it("writes one day, and a short range inside one year, without the year", () => {
+    expect(dayRange("2026-12-20", "2026-12-20")).toBe("20 Dec");
+    expect(dayRange("2026-11-08", "2026-11-10")).toBe("8 Nov to 10 Nov");
+  });
+
+  it("keeps the years when the range crosses into another year: 15 Dec to 15 Dec would say a year is a day", () => {
+    expect(dayRange("2026-12-15", "2027-12-15")).toBe("15 Dec 2026 to 15 Dec 2027");
+    expect(dayRange("2026-12-30", "2027-01-02")).toBe("30 Dec 2026 to 2 Jan 2027");
   });
 });

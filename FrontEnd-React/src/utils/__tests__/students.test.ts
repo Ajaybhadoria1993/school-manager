@@ -170,3 +170,15 @@ describe("the bulk upload opened for a class", () => {
     expect(importLink({ classId: "", sectionId: "" })).toBe("/school/students/import");
   });
 });
+
+describe("a name has a letter in it", () => {
+  it("a student's or a parent's name of digits or marks only is told so, in the server's words; an initial, a dot and another script are fine", () => {
+    const base = admission([{ relation: "Father" }, { relation: "Mother" }]);
+    const problems = (over: Partial<StudentFormValues>, parentName?: string) =>
+      check({ ...base, ...over, guardians: base.guardians.map((g, i) => (i === 0 && parentName !== undefined ? { ...g, name: parentName } : g)) });
+    expect(problems({ firstName: "12345" }).firstName).toBe("The first name must have at least one letter");
+    expect(problems({ lastName: "- -" }).lastName).toBe("The last name must have at least one letter");
+    expect(problems({}, "1234")["guardians.0.name"]).toBe("The guardian's name must have at least one letter");
+    for (const ok of ["R", "K.", "आशा", "O'Neil"]) expect(problems({ firstName: ok }).firstName, ok).toBeUndefined();
+  });
+});

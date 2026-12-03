@@ -27,11 +27,14 @@ export const pickupRegisterQuerySchema = z.object({
 
 export const studentPickupIdParamSchema = z.object({ id: objectId });
 
+/** Typed by the person at the gate and printed in the register: no angle brackets (the same rule as every other name in the software). */
+const NO_ANGLE_BRACKETS = [/^[^<>]*$/, "This cannot contain < or >."] as const;
+
 export const releaseStudentSchema = z.object({
-  pickedUpByName: z.string().trim().min(2, "Enter the name of the person collecting the student.").max(80, "Keep the name under 80 characters."),
-  relation: z.string().trim().min(2, "Enter how this person is related to the student.").max(40, "Keep the relation under 40 characters."),
+  pickedUpByName: z.string().trim().min(2, "Enter the name of the person collecting the student.").max(80, "Keep the name under 80 characters.").regex(...NO_ANGLE_BRACKETS),
+  relation: z.string().trim().min(2, "Enter how this person is related to the student.").max(40, "Keep the relation under 40 characters.").regex(...NO_ANGLE_BRACKETS),
   mobile: z.preprocess((value) => (value === "" ? null : value), z.string().regex(/^[6-9]\d{9}$/, "Enter a 10-digit mobile number starting with 6, 7, 8 or 9.").nullable().optional()),
-  note: z.preprocess((value) => (value === "" ? null : value), z.string().trim().max(200, "Keep the note under 200 characters.").nullable().optional()),
+  note: z.preprocess((value) => (value === "" ? null : value), z.string().trim().max(200, "Keep the note under 200 characters.").regex(...NO_ANGLE_BRACKETS).nullable().optional()),
 });
 
 export type PickupStudentsQuery = z.infer<typeof pickupStudentsQuerySchema>;

@@ -37,6 +37,17 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     return res.status(400).json({ success: false, message: "Request body is not valid JSON", code: "INVALID_JSON" });
   }
 
+  // A body over the limit (413), in a type or charset the server does not read (415) and the like: the body parser's own 4xx answers.
+  // The caller's mistake, so the status they earned and no error log (a flood of big bodies must not flood the logs).
+  if (hasProp(err, "status") && typeof err.status === "number" && err.status >= 400 && err.status < 500 && hasProp(err, "expose") && err.expose === true) {
+    const tooBig = hasProp(err, "type") && err.type === "entity.too.large";
+    return res.status(err.status).json({
+      success: false,
+      message: tooBig ? "The request is too large" : "The request could not be read",
+      code: tooBig ? "PAYLOAD_TOO_LARGE" : "BAD_REQUEST",
+    });
+  }
+
   // Duplicate value on a unique index.
   if (hasProp(err, "code") && err.code === 11000) {
     return res

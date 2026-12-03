@@ -1,7 +1,7 @@
 import { createHmac, randomInt, timingSafeEqual } from "crypto";
 import { env } from "../../../config/env";
 import { ApiError } from "../../../utils/ApiError";
-import { generateToken, hashPassword, hashToken } from "../../../utils/authUtils";
+import { generateToken, hashToken, hashUnusablePassword } from "../../../utils/authUtils";
 import { logger } from "../../../utils/logger";
 import { isWhatsAppConfigured, sendWhatsAppCode } from "../../../utils/whatsapp";
 import { isDuplicateKey } from "../../academics/services/shared";
@@ -23,8 +23,6 @@ export interface OtpSentDto {
 /** Signed in, or (the number has several schools) the schools to choose from. */
 export type ParentSignInDto = ({ chooseSchool: false } & SessionPayload) | { chooseSchool: true; selectionToken: string; schools: ParentSchoolDto[] };
 
-const NOT_REGISTERED = () =>
-  ApiError.notFound("This mobile number is not registered for a child studying at any school. Please ask the school to add it.", "PARENT_NOT_REGISTERED");
 const NOT_ASKED = () => ApiError.badRequest("Ask for a code first.", "OTP_NOT_ASKED");
 const EXPIRED = () => ApiError.badRequest("This code has expired. Please ask for a new one.", "OTP_EXPIRED");
 const INVALID = () => ApiError.badRequest("That code is not right. Please check and try again.", "OTP_INVALID");
@@ -54,15 +52,19 @@ export class ParentAuthService {
     }
     const before = await ParentOtp.findOne({ mobile }).lean();
     if (again && !before) throw NOT_ASKED();
-    if ((await ParentAccess.placesOf(mobile)).length === 0) throw NOT_REGISTERED();
+    const registered = (await ParentAccess.placesOf(mobile)).length > 0;
 
     const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
     const id = await ParentAuthService.keep(mobile, code, before);
 
+    // A number no school has gets the very same answer, and the same limits (the record above), but no message and a code nobody knows: the
+    // answer must not tell anyone which numbers are parents'. A test server shows a code in both cases; the one for this number opens nothing.
+    if (!registered) logger.info(`A sign-in code was asked for ...${mobile.slice(-4)}, which is no parent's: nothing is sent`);
     if (!isWhatsAppConfigured()) {
-      logger.info(`Parent app sign-in code for ${mobile}: ${code} (WhatsApp is not set up, nothing was sent)`);
+      if (registered) logger.info(`Parent app sign-in code for ${mobile}: ${code} (WhatsApp is not set up, nothing was sent)`);
       return { expiresInSeconds: OTP.ttlSeconds, resendAfterSeconds: OTP.resendAfterSeconds, devOtp: code };
     }
+    if (!registered) return { expiresInSeconds: OTP.ttlSeconds, resendAfterSeconds: OTP.resendAfterSeconds };
     try {
       await sendWhatsAppCode(mobile, code);
     } catch (err) {
@@ -127,7 +129,8 @@ export class ParentAuthService {
     if (used.modifiedCount === 0) throw EXPIRED();
 
     const places = await ParentAccess.placesOf(mobile);
-    if (places.length === 0) throw NOT_REGISTERED();
+    // A code shown to a number that is no parent's (a test server) is "not right", like any wrong code: never "not registered".
+    if (places.length === 0) throw INVALID();
     if (places.length === 1) {
       await ParentOtp.deleteOne({ _id: record._id });
       return ParentAuthService.signIn(places[0], meta);
@@ -176,7 +179,7 @@ export class ParentAuthService {
     if (current) return current;
 
     // A random password nobody knows (the field is required, and a parent cannot sign in with one).
-    const made = await User.create({ name: guardian.name, phone: guardian.mobile, passwordHash: await hashPassword(generateToken()), role: "parent", tenantId: school });
+    const made = await User.create({ name: guardian.name, phone: guardian.mobile, passwordHash: await hashUnusablePassword(), role: "parent", tenantId: school });
     // Only if the guardian still has the account (or none) read above: two sign-ins at once keep one.
     const linked = await Guardian.updateOne({ _id: guardian._id, tenantId: school, userId: guardian.userId }, { $set: { userId: made._id } });
     if (linked.modifiedCount === 1) return made;

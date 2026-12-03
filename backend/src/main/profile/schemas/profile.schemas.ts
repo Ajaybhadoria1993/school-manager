@@ -15,7 +15,7 @@ export const ownProfileSchema = z
     mobile: fields.mobile,
     // The school's administrator.
     designation: z.enum(DESIGNATIONS, { message: "Choose your role in the school" }),
-    designationOther: optional(z.string().trim().min(2, "Tell us your role").max(50)),
+    designationOther: optional(z.string().trim().min(2, "Tell us your role").max(50).regex(/^[^<>]*$/, "This cannot contain < or >")),
     alternateMobile: z.union([z.literal(""), phoneNumber("Enter a 10-digit mobile number", INDIAN_MOBILE), z.null()]),
     // A teacher or a staff member.
     gender: fields.gender,

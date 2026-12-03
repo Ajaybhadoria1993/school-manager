@@ -117,11 +117,15 @@ const dateOfBirth = day("date of birth").refine((value) => {
   return age >= MIN_TEACHER_AGE && age <= MAX_TEACHER_AGE;
 }, AGE_MESSAGE);
 
-const joiningDate = day("joining date").refine((value) => {
-  if (!(value instanceof Date)) return true;
-  const furthest = new Date(`${todayInIndia()}T00:00:00.000Z`).getTime() + MAX_DAYS_BEFORE_JOINING * 86400000;
-  return value.getTime() <= furthest;
-}, "The joining date cannot be more than a year ahead");
+const EARLIEST_JOINING = Date.UTC(1950, 0, 1);
+
+const joiningDate = day("joining date")
+  .refine((value) => !(value instanceof Date) || value.getTime() >= EARLIEST_JOINING, "The joining date cannot be before 1950")
+  .refine((value) => {
+    if (!(value instanceof Date)) return true;
+    const furthest = new Date(`${todayInIndia()}T00:00:00.000Z`).getTime() + MAX_DAYS_BEFORE_JOINING * 86400000;
+    return value.getTime() <= furthest;
+  }, "The joining date cannot be more than a year ahead");
 
 /** Where they live. Every part may be left empty; a filled one must be right. */
 const address = z.object({

@@ -139,3 +139,13 @@ describe("who has personal details", () => {
     expect((await request(app).get(API)).status).toBe(401);
   });
 });
+
+describe("the role an administrator types (QA 2026-12-03)", () => {
+  it("cannot hold < or >, like every other free text of the school", async () => {
+    const s = await school();
+    const res = await change(s.token, { name: "Asha Verma", designation: "Other", designationOther: "<script>x</script>", mobile: "9876543210", alternateMobile: "" });
+    expect(res.status, JSON.stringify(res.body)).toBe(400);
+    const fine = await change(s.token, { name: "Asha Verma", designation: "Other", designationOther: "Trustee", mobile: "9876543210", alternateMobile: "" });
+    expect(fine.status, JSON.stringify(fine.body)).toBe(200);
+  });
+});

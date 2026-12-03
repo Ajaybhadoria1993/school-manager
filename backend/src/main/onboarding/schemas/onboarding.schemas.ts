@@ -17,6 +17,7 @@ import {
 import { academicYearInputSchema } from "../../academics/schemas/academicYear.schemas";
 import { INDIAN_MOBILE, optional, phoneNumber } from "../../../utils/formFields";
 import { mediumPlanSchema } from "./mediumPlan.schemas";
+import { schoolNameSchema } from "../../../utils/schoolName";
 
 const currentYear = new Date().getFullYear();
 
@@ -34,8 +35,8 @@ const boardEntrySchema = z
     board: z.enum(BOARDS, { message: "Choose the board" }),
     // "" and null mean "none": only a "State Board" entry needs one, and only "Other" needs a name.
     stateBoard: optional(z.enum(STATE_BOARDS, { message: "Choose a state board from the list" })),
-    otherBoard: optional(z.string().trim().min(2, "Enter the name of the board").max(80)),
-    affiliationNumber: optional(z.string().trim().max(50)),
+    otherBoard: optional(z.string().trim().min(2, "Enter the name of the board").max(80).regex(/^[^<>]*$/, "This cannot contain < or >")),
+    affiliationNumber: optional(z.string().trim().max(50).regex(/^[^<>]*$/, "This cannot contain < or >")),
     mediums: z
       .array(z.enum(MEDIUMS, { message: "Choose a medium from the list" }), {
         required_error: "Choose at least one medium",
@@ -71,7 +72,7 @@ const boardEntrySchema = z
 
 /** The school itself: what it is, how big, its numbers. */
 const schoolShape = {
-  schoolName: z.string().trim().min(2, "Enter the school name").max(150),
+  schoolName: schoolNameSchema(),
   schoolType: z.enum(SCHOOL_TYPES, { message: "Choose the type of school" }),
   approxStudents: z.coerce
     .number({ message: "Enter the number of students" })
@@ -90,12 +91,12 @@ const schoolShape = {
 
 /** Where it is and how to reach it. */
 const addressShape = {
-  addressLine1: z.string().trim().min(3, "Enter the street address").max(200),
-  addressLine2: optional(z.string().trim().max(200)),
-  city: z.string().trim().min(2, "Enter the city").max(80),
+  addressLine1: z.string().trim().min(3, "Enter the street address").max(200).regex(/^[^<>]*$/, "This cannot contain < or >"),
+  addressLine2: optional(z.string().trim().max(200).regex(/^[^<>]*$/, "This cannot contain < or >")),
+  city: z.string().trim().min(2, "Enter the city").max(80).regex(/^[^<>]*$/, "This cannot contain < or >"),
   state: z.enum(INDIAN_STATES, { message: "Choose the state" }),
-  division: z.string().trim().min(2, "Enter the division").max(80),
-  district: z.string().trim().min(2, "Enter the district").max(80),
+  division: z.string().trim().min(2, "Enter the division").max(80).regex(/^[^<>]*$/, "This cannot contain < or >"),
+  district: z.string().trim().min(2, "Enter the district").max(80).regex(/^[^<>]*$/, "This cannot contain < or >"),
   pincode: z.string().trim().regex(/^\d{6}$/, "PIN code is 6 digits"),
   schoolPhone: phoneNumber("Enter a 10-digit phone number"),
   schoolEmail: z.string().trim().toLowerCase().email("Enter a valid email address").max(254),
@@ -103,7 +104,7 @@ const addressShape = {
 };
 
 /** A branch's name is optional (it is then "Branch 1", "Branch 2"); one that is typed has at least 2 letters. */
-const branchNameSchema = z.string().trim().min(2, "Enter at least 2 letters").max(80, "Keep the branch name under 80 letters");
+const branchNameSchema = z.string().trim().min(2, "Enter at least 2 letters").max(80, "Keep the branch name under 80 letters").regex(/^[^<>]*$/, "This cannot contain < or >");
 
 /** A branch other than the first: its own name, address, contact and UDISE+ code. `key` is missing for a branch the form has just added. */
 const otherBranchSchema = z.object({
@@ -223,15 +224,19 @@ export const addBranchSchema = z.object({
 /** Step 3: the person registering. They become the school's administrator; "role" is only what they are called in the school. */
 export const step3Schema = z
   .object({
-    adminName: z.string().trim().min(2, "Enter your full name").max(100),
+    adminName: z.string().trim().min(2, "Enter your full name").max(100).regex(/^[^<>]*$/, "This cannot contain < or >"),
     designation: z.enum(DESIGNATIONS, { message: "Choose your role in the school" }),
-    designationOther: optional(z.string().trim().min(2, "Tell us your role").max(50)),
+    designationOther: optional(z.string().trim().min(2, "Tell us your role").max(50).regex(/^[^<>]*$/, "This cannot contain < or >")),
     mobile: phoneNumber("Enter a 10-digit mobile number", INDIAN_MOBILE),
     alternateMobile: optional(phoneNumber("Enter a 10-digit mobile number", INDIAN_MOBILE)),
   })
   .superRefine((d, ctx) => {
     if (d.designation === OTHER_CHOICE && !d.designationOther) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["designationOther"], message: "Tell us your role" });
+    }
+    // Both numbers are already in their one written form here (+91 and a leading 0 taken off), so equal means the same number.
+    if (d.alternateMobile && d.alternateMobile === d.mobile) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["alternateMobile"], message: "The alternate number must be different from your mobile number" });
     }
   })
   .transform((d) => ({ ...d, designationOther: d.designation === OTHER_CHOICE ? d.designationOther : undefined }));

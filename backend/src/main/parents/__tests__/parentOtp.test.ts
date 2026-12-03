@@ -99,21 +99,54 @@ describe("a parent asks for a code", () => {
     expect(JSON.stringify(kept)).not.toMatch(/"codeHash":"\d{6}"/);
   });
 
-  it("a number no school has, one whose children have all left, and one of a suspended school get none, and are told why", async () => {
+  /**
+   * 2026-12-02 (the owner: "ek jaisa message"): the answer never says whether a number is a parent's, or anybody could list the parents of every
+   * school. A number nobody registered, one whose children have all left and one of a suspended school are answered like a registered one;
+   * only no code reaches them, and no code they were shown (a test server) works.
+   */
+  it("a number no school has, one whose children have all left, and one of a suspended school are answered like a registered one, and no code works", async () => {
     const s = await school();
     const asha = await admit(s, "Asha");
-    const refused = async (mobile: string) => {
+    const registered = await send(FATHER);
+    expect(registered.status).toBe(200);
+    await ParentOtp.deleteMany({});
+
+    const unknown = async (mobile: string) => {
       const res = await send(mobile);
-      expect(res.status, mobile).toBe(404);
-      expect(res.body.code).toBe("PARENT_NOT_REGISTERED");
+      expect(res.status, mobile).toBe(200);
+      expect(res.body.code, mobile).toBeUndefined();
+      expect(res.body.message, mobile).toBe(registered.body.message);
+      expect(Object.keys(res.body.data).sort(), mobile).toEqual(Object.keys(registered.body.data).sort());
+      expect(res.body.data).toMatchObject({ expiresInSeconds: 600, resendAfterSeconds: 60 });
+      const typed = await verify(mobile, res.body.data.devOtp ?? "123456");
+      expect([typed.status, typed.body.code], mobile).toEqual([400, "OTP_INVALID"]);
     };
-    await refused("9888888888");
+    await unknown("9888888888");
     await leaves(s, asha.id);
-    await refused(FATHER);
+    await unknown(FATHER);
     await comesBack(s, asha.id);
     await Tenant.updateOne({ _id: s.tenantId }, { $set: { isActive: false } });
-    await refused(FATHER);
-    expect(await ParentOtp.countDocuments()).toBe(0);
+    await ParentOtp.deleteMany({});
+    await unknown(FATHER);
+    expect(await User.countDocuments({ role: "parent" })).toBe(0);
+  });
+
+  it("a number nobody registered meets the same limits: not again within a minute, resend after a code, no resend before one", async () => {
+    const s = await school();
+    await admit(s, "Asha");
+    const nobody = "9888888888";
+    expect((await resend(nobody)).body.code).toBe("OTP_NOT_ASKED");
+    expect((await send(nobody)).status).toBe(200);
+    for (const ask of [send, resend]) {
+      const res = await ask(nobody);
+      expect(res.status).toBe(429);
+      expect(res.body.code).toBe("OTP_TOO_SOON");
+    }
+    await waitedOut(nobody);
+    expect((await resend(nobody)).status).toBe(200);
+    // Five wrong tries lock it, as they lock a registered number's code.
+    for (let i = 0; i < 5; i += 1) expect((await verify(nobody, "000000")).body.code).toBe("OTP_INVALID");
+    expect((await verify(nobody, "000000")).body.code).toBe("OTP_LOCKED");
   });
 
   it("a number that is not a mobile number is refused", async () => {
@@ -322,7 +355,10 @@ describe("a session lasts only while a child studies there", () => {
     expect(changed.status, JSON.stringify(changed.body)).toBe(200);
     expect((await children(session.accessToken)).status).toBe(401);
     expect((await refresh(session.refreshToken)).status).toBe(401);
-    expect((await send(FATHER)).status).toBe(404);
+    // The old number is no longer a parent's: it is answered as before, but its code opens nothing.
+    const old = await send(FATHER);
+    expect(old.status).toBe(200);
+    expect((await verify(FATHER, old.body.data.devOtp)).status).toBe(400);
     expect((await signIn("9000000009")).status).toBe(200);
     expect(await Guardian.countDocuments({ mobile: "9000000009" }).setOptions(ALL_TENANTS)).toBe(1);
   });
@@ -353,6 +389,18 @@ describe("the WhatsApp message", () => {
     expect(code).toMatch(/^\d{6}$/);
     expect(inButton).toEqual({ type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: code }] });
     expect((await verify(FATHER, code)).status).toBe(200);
+  });
+
+  it("is not sent to a number nobody registered, yet the answer is the same", async () => {
+    const s = await school();
+    await admit(s, "Asha");
+    configured();
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ messages: [{ id: "wamid.1" }] }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const res = await send("9888888888");
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({ expiresInSeconds: 600, resendAfterSeconds: 60 });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("that cannot be sent says so, leaves no code behind, and can be asked again at once", async () => {

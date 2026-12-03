@@ -19,17 +19,20 @@ app.use(compression());
 // Auth uses the Authorization header, not cookies, so credentialed CORS is not needed.
 app.use(cors({ origin: env.clientUrls }));
 if (env.nodeEnv !== "test") app.use(morgan(env.nodeEnv === "development" ? "dev" : "combined"));
+// The general limit comes BEFORE the body is read: a flood of big bodies is stopped before each one costs a parse.
+app.use("/api/v1", apiLimiter);
 app.use(express.json({ limit: "1mb" }));
 // Strips keys starting with "$" or containing "." from the body/query so user input can
 // never be interpreted as a MongoDB operator (e.g. { "email": { "$ne": null } }).
 app.use(mongoSanitize());
 
 app.get("/health", (_req, res) => {
-  res.json({ success: true, status: "ok", env: env.nodeEnv });
+  // Says nothing about the server (not even its environment): a stranger learns only that it answers.
+  res.json({ success: true, status: "ok" });
 });
 
 // Versioned, so a mobile app already in people's hands keeps working when /v2 arrives.
-app.use("/api/v1", apiLimiter, routes);
+app.use("/api/v1", routes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

@@ -69,11 +69,12 @@ export function NewMenu() {
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-sm font-semibold text-primary-foreground shadow-[var(--primary-shadow)] transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25"
+        className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl bg-primary px-3.5 max-sm:px-2.5 text-sm font-semibold text-primary-foreground shadow-[var(--primary-shadow)] transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25"
       >
         <Plus className="size-4" aria-hidden />
-        New
-        <ChevronDown className={cn("size-4 transition-transform duration-200", open && "rotate-180")} aria-hidden />
+        {/* On a phone the words and the arrow give way, so the page's title keeps its room in the top bar. */}
+        <span className="max-sm:sr-only">New</span>
+        <ChevronDown className={cn("size-4 transition-transform duration-200 max-sm:hidden", open && "rotate-180")} aria-hidden />
       </button>
       {open && (
         <div role="menu" aria-label="New" className="pop-in absolute right-0 top-12 z-30 w-[min(22rem,calc(100vw-2rem))] origin-top-right rounded-2xl border border-border bg-surface p-2 shadow-float">

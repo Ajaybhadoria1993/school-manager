@@ -517,6 +517,18 @@ describe("onboarding form", () => {
       expect(messages(landlineAsMobile)).toMatchObject({ mobile: "Enter a 10-digit mobile number" });
     });
 
+    it("refuses an alternate mobile that is the same number as the mobile, however it is written", async () => {
+      const { session } = await selfRegister();
+      const token = session.accessToken;
+      for (const same of ["9876543210", "+91 98765 43210", "09876543210"]) {
+        const res = await put(token, 3, { ...step3, mobile: "9876543210", alternateMobile: same });
+        expect(res.status, same).toBe(400);
+        expect(messages(res)).toMatchObject({ alternateMobile: "The alternate number must be different from your mobile number" });
+      }
+      expect((await put(token, 3, { ...step3, mobile: "9876543210", alternateMobile: "9876543211" })).status).toBe(200);
+      expect((await put(token, 3, { ...step3, mobile: "9876543210", alternateMobile: "" })).status).toBe(200);
+    });
+
     it("asks what the role is when it is 'Other', and keeps the answer with the administrator", async () => {
       const { session } = await selfRegister();
       const token = session.accessToken;

@@ -96,6 +96,10 @@ describe("tests and marks", () => {
     expect(saved.body.data).toMatchObject({ marked: 2, average: 75 });
     const tooMany = await request(app).put(`/api/v1/classroom/tests/${id}/marks`).set(auth(s.tokens.meena)).send({ marks: [{ studentId: s.asha.id, marks: 25, absent: false }] });
     expect(tooMany.status).toBe(400);
+    // The same child twice in one save is a mistake to be told of, not one mark to be quietly dropped.
+    const twice = await request(app).put(`/api/v1/classroom/tests/${id}/marks`).set(auth(s.tokens.meena)).send({ marks: [{ studentId: s.asha.id, marks: 10, absent: false }, { studentId: s.asha.id, marks: 12, absent: false }] });
+    expect(twice.status).toBe(400);
+    expect(twice.body.details).toContainEqual({ path: "marks.1.studentId", message: "A child is listed twice" });
 
     const parent = (await request(app).get(`/api/v1/parent/children/${s.asha.id}/tests`).set(auth(s.tokens.ravi))).body.data;
     expect(parent.results).toEqual([expect.objectContaining({ subjectName: "Mathematics", topic: "Fractions", maxMarks: 20, marks: 15, absent: false, percent: 75 })]);

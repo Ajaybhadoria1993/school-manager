@@ -356,12 +356,16 @@ describe("forgot and reset password", () => {
     expect(res.body.data.user.email).toBe(SUPER.email);
 
     expect((await login()).status).toBe(401); // old password
-    expect((await login(SUPER.email, "New@Pass123")).status).toBe(200);
     expect((await request(app).post("/api/v1/auth/refresh").send({ refreshToken: before.refreshToken })).status).toBe(401);
     expect((await request(app).get("/api/v1/auth/me").set("Authorization", `Bearer ${oldAccess}`)).status).toBe(401);
     expect(
       (await request(app).get("/api/v1/auth/me").set("Authorization", `Bearer ${res.body.data.accessToken}`)).status
     ).toBe(200);
+    // One session per device: signing in again here ends the one the reset made (its access token too, not only its refresh token).
+    expect((await login(SUPER.email, "New@Pass123")).status).toBe(200);
+    expect(
+      (await request(app).get("/api/v1/auth/me").set("Authorization", `Bearer ${res.body.data.accessToken}`)).status
+    ).toBe(401);
   });
 
   it("works exactly once, even if used twice at the same moment", async () => {

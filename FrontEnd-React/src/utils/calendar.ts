@@ -21,9 +21,11 @@ export function shortDay(day: string): string {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()].slice(0, 3)}`;
 }
 
-/** "8 Nov to 10 Nov", or "20 Dec" for one day. */
+/** "8 Nov to 10 Nov", or "20 Dec" for one day; "15 Dec 2026 to 15 Dec 2027" when it crosses into another year (without the years it reads as one day). */
 export function dayRange(start: string, end: string): string {
-  return start === end ? shortDay(start) : `${shortDay(start)} to ${shortDay(end)}`;
+  if (start === end) return shortDay(start);
+  if (start.slice(0, 4) === end.slice(0, 4)) return `${shortDay(start)} to ${shortDay(end)}`;
+  return `${shortDay(start)} ${start.slice(0, 4)} to ${shortDay(end)} ${end.slice(0, 4)}`;
 }
 
 /** "November 2026" for "2026-11". */

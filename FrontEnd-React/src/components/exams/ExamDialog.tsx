@@ -45,7 +45,7 @@ export function ExamDialog({ exam, onClose, onSaved }: { exam: Exam | null; onCl
 
   const problems = {
     type: type === "" ? "Choose what it is" : undefined,
-    name: name.trim() === "" ? "Enter the exam name" : undefined,
+    name: name.trim() === "" ? "Enter the exam name" : /[<>]/.test(name) ? "The name cannot contain < or >" : undefined,
     startDate: startDate === "" ? "Choose the first day" : undefined,
     endDate: endDate !== "" && startDate !== "" && endDate < startDate ? "The last day cannot be before the first day" : undefined,
     departmentIds: scope === "departments" && departmentIds.length === 0 ? "Choose the departments" : undefined,

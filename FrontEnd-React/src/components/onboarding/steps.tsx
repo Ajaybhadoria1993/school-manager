@@ -603,6 +603,7 @@ export function StepProfile({ initial, draft, onSubmit, onBack, saving }: StepPr
     if (askRole && v.designationOther.trim().length < 2) next.designationOther = "Tell us your role.";
     if (!isIndianMobile(v.mobile)) next.mobile = "Enter a 10-digit mobile number.";
     if (v.alternateMobile && !isIndianMobile(v.alternateMobile)) next.alternateMobile = "Enter a 10-digit mobile number.";
+    else if (v.alternateMobile && v.alternateMobile === v.mobile) next.alternateMobile = "The alternate number must be different from your mobile number.";
     f.setErrors(next);
     if (Object.keys(next).length > 0) return;
     const serverErrors = await onSubmit(v);

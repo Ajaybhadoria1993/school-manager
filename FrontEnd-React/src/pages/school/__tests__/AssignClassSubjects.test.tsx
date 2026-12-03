@@ -42,7 +42,7 @@ function openPage(extra: Record<string, Handler> = {}, subjects: Subject[] = [MA
     "POST /subjects": (body) => ({ id: "rhymes", name: (body as { name: string }).name, code: null, category: "academic", isActive: true, sections: 0 }),
     ...extra,
   });
-  const router = createMemoryRouter([{ path: "/teachers/:id", element: <TeacherDetailPage /> }, { path: "/teachers/:id/assign-class", element: <TeacherAssignClassPage /> }, { path: "/teachers", element: <p>The teachers</p> }], { initialEntries: [`/teachers/${FULL.id}`] });
+  const router = createMemoryRouter([{ path: "/teachers/:id", element: <TeacherDetailPage /> }, { path: "/teachers/:id/assign-class", element: <TeacherAssignClassPage /> }, { path: "/teachers", element: <p>The teachers</p> }], { initialEntries: [`/teachers/${FULL.id}?tab=classes`] });
   render(
     <Provider store={store}>
       <ToastProvider>

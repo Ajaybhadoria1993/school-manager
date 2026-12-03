@@ -218,6 +218,8 @@ describe("admitting a student", () => {
       [{ firstName: "" }, "firstName", "Enter the first name"],
       [{ firstName: "x".repeat(51) }, "firstName", "Keep the first name under 50 characters"],
       [{ firstName: "<b>Asha" }, "firstName", "The first name cannot contain < or >"],
+      [{ firstName: "12345" }, "firstName", "The first name must have at least one letter"],
+      [{ lastName: "- -" }, "lastName", "The last name must have at least one letter"],
       [{ lastName: "x".repeat(51) }, "lastName", "Keep the last name under 50 characters"],
       [{ lastName: undefined }, "lastName", "Enter the last name"],
       [{ gender: "Boy" }, "gender", "Choose the gender"],

@@ -218,3 +218,22 @@ describe("on the socket", () => {
     expect(admin[1].position.status).toBe("offline");
   });
 });
+
+describe("a position that cannot be right (QA 2026-12-03)", () => {
+  it("is refused: 0, 0 (a phone with no GPS fix yet), and a jump no road vehicle could make; the last good position stays", async () => {
+    const s = await createSchool("Sunrise Public School");
+    const link = await linkOf(s.token, await vehicleOf(s.token));
+    expect((await ping(link, { lat: 23.2599, lng: 77.4126 })).status).toBe(200);
+
+    expect((await ping(link, { lat: 0, lng: 0 })).status).toBe(400);
+    // Bhopal to Delhi in a second.
+    const jump = await ping(link, { lat: 28.6139, lng: 77.209 });
+    expect(jump.status).toBe(400);
+    expect(jump.body.code).toBe("TRACKING_POSITION_JUMP");
+    const kept = (await live(s.token)).body.data.items[0].position;
+    expect(kept.lat).toBeCloseTo(23.2599, 4);
+
+    // A few hundred metres, as a bus really moves, is fine.
+    expect((await ping(link, { lat: 23.2625, lng: 77.4126 })).status).toBe(200);
+  });
+});

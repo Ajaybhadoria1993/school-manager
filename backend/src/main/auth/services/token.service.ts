@@ -81,6 +81,7 @@ export class TokenService {
         userId: user._id.toString(),
         role: user.role,
         tenantId: user.tenantId ? user.tenantId.toString() : null,
+        sid: family,
       }),
       refreshToken,
     };
@@ -155,6 +156,7 @@ export class TokenService {
         userId: user._id.toString(),
         role: user.role,
         tenantId: user.tenantId ? user.tenantId.toString() : null,
+        sid: payload.fid,
       }),
       refreshToken: resent ?? refreshToken,
     };

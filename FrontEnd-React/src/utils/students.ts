@@ -228,12 +228,15 @@ export function setAt<T>(root: T, path: string, value: unknown): T {
 
 const tidy = (text: string) => text.trim().replace(/\s+/g, " ");
 const ANGLE = /[<>]/;
+/** A name has a letter in it, in any script (the server's rule). */
+const HAS_A_LETTER = /\p{L}/u;
 
 function nameProblem(value: string, what: string, max: number): string | undefined {
   const t = tidy(value);
   if (!t) return MESSAGES.enter(what);
   if (t.length < 2 || t.length > max) return MESSAGES.length(what, max);
   if (ANGLE.test(t)) return MESSAGES.brackets(what);
+  if (!HAS_A_LETTER.test(t)) return MESSAGES.noLetter(what);
 }
 
 /** A student's own first or last name, as the server holds it: both are needed, and an initial is fine. */
@@ -242,6 +245,7 @@ function studentNameProblem(value: string, what: string, max: number): string | 
   if (!t) return MESSAGES.enter(what);
   if (t.length > max) return MESSAGES.tooLong(what, max);
   if (ANGLE.test(t)) return MESSAGES.brackets(what);
+  if (!HAS_A_LETTER.test(t)) return MESSAGES.noLetter(what);
 }
 
 function textProblem(value: string, what: string, max: number, required?: { empty: string; min: number }): string | undefined {
