@@ -106,11 +106,12 @@ function openDashboard(
   answer: Dashboard | Response | (() => Promise<unknown>) | ((query: URLSearchParams) => unknown) = dashboard(),
   role = "school_admin",
   chart: SchoolTrend | ((query: URLSearchParams) => unknown) = trend(),
-  extra: Record<string, Handler> = {}
+  extra: Record<string, Handler> = {},
+  permissions?: string[]
 ) {
   store.dispatch(
     sessionStarted({
-      user: { id: "u1", name: "Anuj", email: "a@school.example", username: null, role, roleLabel: null, tenantId: "t1", emailVerifiedAt: null },
+      user: { id: "u1", name: "Anuj", email: "a@school.example", username: null, role, roleLabel: null, tenantId: "t1", emailVerifiedAt: null, ...(permissions ? { permissions, schoolPermissions: permissions } : {}) },
       tenant: { id: "t1", name: "Ganesha Public School", approvalStatus: "approved", isActive: true },
     } as never)
   );
@@ -350,7 +351,7 @@ describe("the five figures", () => {
     expect(await within(await tileWhenThere("Student Leave")).findByText("New")).toBeInTheDocument();
   });
 
-  it("leads to the pages for the people who run the school; an accountant's figures are plain", async () => {
+  it("leads to the pages for the people who run the school; anyone else only to the pages their permissions open", async () => {
     openDashboard();
     await within(await tileWhenThere("Students")).findByText("120");
     expect(tile("Students").closest("a")).toHaveAttribute("href", "/school/students");
@@ -358,10 +359,11 @@ describe("the five figures", () => {
     expect(tile("Attendance").closest("a")).toHaveAttribute("href", "/attendance/students");
     expect(tile("Student Leave").closest("a")).toHaveAttribute("href", "/leaves");
     cleanup();
+    // The accountant's usual list has the students, and not the teachers, the attendance or the leave.
     openDashboard(dashboard(), "accountant");
     await within(await tileWhenThere("Students")).findByText("120");
-    expect(tile("Students").closest("a")).toBeNull();
-    expect(tile("Student Leave").closest("a")).toHaveAttribute("href", "/leaves");
+    expect(tile("Students").closest("a")).toHaveAttribute("href", "/school/students");
+    for (const name of ["Teachers and Staff", "Attendance", "Student Leave"]) expect(tile(name).closest("a")).toBeNull();
   });
 });
 
@@ -601,8 +603,8 @@ describe("what needs attention", () => {
     expect(within(list).queryByText("Nothing needs your attention right now")).not.toBeInTheDocument();
   });
 
-  it("an accountant sees what is waiting, but only the leaves lead anywhere", async () => {
-    openDashboard(dashboard(), "accountant");
+  it("an accountant given Student leave sees what is waiting, and only that line leads anywhere", async () => {
+    openDashboard(dashboard(), "accountant", trend(), {}, ["dashboard.view", "leaves.view"]);
     const list = (await card("Needs your attention"));
     expect(await within(list).findByRole("link", { name: /2 student leave requests/ })).toHaveAttribute("href", "/leaves");
     expect(within(list).queryByRole("link", { name: /absent today/ })).not.toBeInTheDocument();
@@ -688,5 +690,18 @@ describe("coming up", () => {
   it("says when there is nothing in the next days", async () => {
     openDashboard(NEW_SCHOOL);
     expect(await within((await card("Coming up"))).findByText("Nothing is planned in the next 30 days")).toBeInTheDocument();
+  });
+});
+
+describe("a staff member the school gave the dashboard and some pages", () => {
+  it("opens from the figures the pages they were given, and no others", async () => {
+    openDashboard(dashboard(), "receptionist", trend(), { "GET /attendance/staff/me": () => null }, ["dashboard.view", "students.view", "attendance.view"]);
+    await within(await tileWhenThere("Students")).findByText("120");
+    const hrefs = screen.getAllByRole("link").map((a) => a.getAttribute("href"));
+    expect(hrefs).toContain("/school/students");
+    expect(hrefs).toContain("/attendance/students");
+    expect(hrefs).not.toContain("/teachers");
+    expect(hrefs).not.toContain("/attendance/teachers");
+    expect(hrefs).not.toContain("/leaves");
   });
 });

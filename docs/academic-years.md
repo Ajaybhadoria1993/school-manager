@@ -19,6 +19,8 @@ student promotion) are meant to build on it. Written for developers working on t
 5. **Classes & Sections.** Departments and classes are the school's lasting layout. Sections belong to the current session, so
    the *Sections* tile and a class's *Sections* heading name the year.
 
+6. **The year runs by itself** (see below). Nobody makes the next year or switches it on.
+
 A school that was **approved before academic years existed** has no year. Nothing is guessed for it: its dashboard shows a card
 *Set up your current academic year* (for the school admin and the principal; anyone else is told to ask them). Whatever it names
 becomes its active year, once, and the sections it already made are given that year (they are the running session's sections).
@@ -78,6 +80,20 @@ stay useful either way.
 
 Validation messages are per field (`academicYear.endDate: "The end date must be after the start date"`), the same on the
 form (checked before sending) and on the server.
+
+## The year runs by itself (2026-12-04)
+
+The school asked not to make years by hand: when one ends the next should start, and a promotion should move the children.
+
+- **The next year** is made by the server (`AcademicYearService.ensureNext`): the same days a year on, named like the running one
+  ("2027-2028"), with the running year's sections. It is made when a promotion list is started, or when the running year ends.
+- **The switch** (`students/services/yearRollover.service.ts`, started by `server.ts`, every 15 minutes and when the server comes up):
+  once the running year's last day is over (India time), an approved promotion takes effect; everyone it does not speak for keeps their
+  class and waits to be promoted; what each class studies and its timetable are copied as drafts; the year is closed and the next one
+  started (the same step as `activate`). One year per run; suspended schools wait until they are active again. It runs only while the
+  server runs, and catches up when it comes back.
+- **Not carried over:** class teachers and fee structures belong to a year and are set again; copied timetables need publishing.
+- The endpoints `POST /academics/academic-years` and `.../:id/activate` still exist; the website no longer calls them.
 
 ## Migration for an existing database
 
@@ -177,11 +193,11 @@ about the data changes: it is the same endpoints with the year named in a header
 
 ## Later phases
 
-Steps 1, 4, 5, 6 and 9 below are **built** (the next session with its sections copied, the promotion list, the school admin's approval, the new
-enrolments and the switch that closes the running year): see "Promotion to the next academic year" in [students.md](students.md), the
-screens Academic years and Promotion, and the endpoints `GET/POST /academics/academic-years`, `POST /academics/academic-years/:id/activate`.
-Step 2 (a year-end review shown from the school's own end date), 3 (results and eligibility) and 8 (teacher assignments) are not built;
-nothing runs automatically.
+Steps 1, 4, 5, 6 and 9 below are **built** (the next session with its sections copied, the promotion list, the school admin's approval, the
+new enrolments and the switch that closes the running year, now done by the server: "The year runs by itself" above): see "Promotion to
+the next academic year" in [students.md](students.md) and the screens Academic years and Promotion. Step 3 (results) is built into the
+promotion list (2026-12-04, "Results in the promotion" in [students.md](students.md)). Step 2 (a year-end review shown from the school's
+own end date) and 8 (teacher assignments) are not built.
 
 1. **Next session.** The school creates its next year (`source: "school"`, `pending`) with its own dates. Activating it closes the
    current one in the same guarded step (the partial unique index keeps it to one active year). Sections for the new year are created

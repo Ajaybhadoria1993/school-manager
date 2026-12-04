@@ -1,38 +1,39 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router";
-import { ArrowRight, CheckCheck, CircleAlert, ClipboardList, Hourglass, Rocket, Save, Send, Undo2, X } from "lucide-react";
+import { CheckCheck, CircleAlert, ClipboardList, Hourglass, Rocket, Save, Send, Undo2, X } from "lucide-react";
 import { STUDENT_APPROVERS } from "../../constants/students";
 import { useGetAcademicYearsQuery } from "../../redux/api/academicsApi";
 import {
   useCancelPromotionMutation,
+  useCheckResultsMutation,
   useGetPromotionQuery,
   useStartPromotionMutation,
   useSubmitPromotionMutation,
   useUpdatePromotionMutation,
 } from "../../redux/api/studentsApi";
-import { useAppSelector } from "../../redux/hooks";
-import { formatDay } from "../../utils/academicYear";
+import { academicsApi } from "../../redux/api/academicsApi";
+import { useAppDispatch, useAppSelector } from "../../redux/hooks";
+import { formatDay, nextYearAfter } from "../../utils/academicYear";
 import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
 import { plural } from "../../utils/academics";
 import { istDay } from "../../utils/students";
 import type { Promotion, PromotionChange, PromotionEntry, PromotionOutcome } from "../../types";
 import { ConfirmModal } from "../../components/classes/ConfirmModal";
+import { PendingResults } from "../../components/students/promotion/PendingResults";
 import { ApproveDialog, RejectDialog } from "../../components/students/promotion/PromotionDialogs";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { StudentsNotice } from "../../components/students/StudentsNotice";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
+import { Input } from "../../components/ui/Input";
 import { Select } from "../../components/ui/Select";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/toast-context";
 
-const outlineLink =
-  "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground shadow-sm transition-all duration-150 hover:border-[#cbd5e1] hover:bg-background focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
-
-const OUTCOMES: { value: PromotionOutcome; label: "Promote" | "Stay" | "Leave" }[] = [
+const OUTCOMES: { value: PromotionOutcome; label: "Promote" | "Stay" | "Pending" | "Leave" }[] = [
   { value: "promote", label: "Promote" },
   { value: "retain", label: "Stay" },
+  { value: "pending", label: "Pending" },
   { value: "leave", label: "Leave" },
 ];
 const STATUS: Record<string, { label: string; className: string }> = {
@@ -42,11 +43,15 @@ const STATUS: Record<string, { label: string; className: string }> = {
 };
 
 /**
- * Manage school > Promotion (`/school/promotion`): who goes to which class when the running year ends. The list is made for the year that
- * waits with a suggestion for every student (the next class, the same section; leave from the last class), changed here (each student
- * promotes, stays or leaves; a class can be sent to another class as a whole), saved, and sent for approval. Only the school admin
- * approves (or sends it back with a note); approval gives each student who goes on a place in the next year. Changes are kept in the
+ * Manage school > Promotion (`/school/promotion`): who goes to which class when the running year ends. The list is made for the next
+ * year (the server makes that year with it) with a suggestion for every student (the next class, the same section; leave from the last class), changed here (each student
+ * promotes, stays or leaves; a class can be sent to another class as a whole), saved. The school admin promotes in one step; others send
+ * it for approval and the admin approves (or sends it back with a note). The students move when the next year starts by itself. Changes are kept in the
  * page until Save changes (one request with only what changed); the list is one piece, so every action answers with the whole list.
+ *
+ * Results (2026-12-04): Check results reads each student's percent from the exam chosen (under the pass percent in any subject: Stay), a
+ * percent can also be typed, and a student whose result has not come is marked Pending. Once the new year has started, whoever is not
+ * promoted yet is listed on top.
  */
 export default function PromotionPage() {
   const role = useAppSelector((state) => state.auth.user?.role);
@@ -54,6 +59,9 @@ export default function PromotionPage() {
   const years = yearsRes.data?.data ?? [];
   const next = years.find((y) => y.status === "pending");
   const running = years.find((y) => y.status === "active");
+  const dispatch = useAppDispatch();
+  // The next year as it is, or as it will be made.
+  const coming = next ?? (running ? { ...nextYearAfter(running), id: "" } : null);
   const promotionRes = useGetPromotionQuery(next?.id ?? "", { skip: !next });
   const [start, { isLoading: starting }] = useStartPromotionMutation();
   const [problem, setProblem] = useState<string | null>(null);
@@ -63,7 +71,9 @@ export default function PromotionPage() {
 
   return (
     <div className="space-y-6">
-      <StudentFormHeader title={title} subtitle="Who goes to which class when the year ends. The school admin approves the list." crumbs={[{ label: "Academic years", to: "/school/academic-years" }]} />
+      <StudentFormHeader title={title} subtitle="Who goes to which class when the year ends." crumbs={[{ label: "Academic years", to: "/school/academic-years" }]} />
+
+      <PendingResults mayEnter={!!role && (STUDENT_APPROVERS as readonly string[]).includes(role)} />
 
       {yearsRes.isLoading || (next && promotionRes.isLoading) ? (
         <div className="space-y-4" aria-busy="true">
@@ -83,18 +93,9 @@ export default function PromotionPage() {
             Try again
           </Button>
         </Card>
-      ) : !next || !running ? (
-        <StudentsNotice
-          icon={Rocket}
-          tone="primary"
-          title="There is no next year yet"
-          actions={
-            <Link to="/school/academic-years" className={outlineLink}>
-              Make the next year
-            </Link>
-          }
-        >
-          <p>Students are promoted into the next academic year. Make it first (its sections are copied from the running year), then come back here.</p>
+      ) : !running || !coming ? (
+        <StudentsNotice icon={Rocket} tone="primary" title="Your school has no running academic year yet">
+          <p>Set up the running year on the dashboard first.</p>
         </StudentsNotice>
       ) : !promotion ? (
         <StudentsNotice
@@ -107,7 +108,9 @@ export default function PromotionPage() {
               onClick={async () => {
                 setProblem(null);
                 try {
-                  await start({ toAcademicYearId: next.id }).unwrap();
+                  await start().unwrap();
+                  // The next year was made with the list: read the years again.
+                  if (!next) dispatch(academicsApi.util.invalidateTags(["AcademicYear"]));
                 } catch (err) {
                   setProblem(getApiError(err)?.message ?? "Could not make the list. Please try again.");
                 }
@@ -118,19 +121,19 @@ export default function PromotionPage() {
           }
         >
           <p>
-            Every student of {running.name} gets a suggestion: the next class, in the same section when {next.name} has it. You change what is not right, then send
-            the list to the school admin, who approves it. Nothing happens to any student until it is approved.
+            Every student of {running.name} gets a suggestion: the next class, in the same section. They move when {coming.name} starts by itself on{" "}
+            {formatDay(coming.startDate)}.
           </p>
           {problem && <p className="font-semibold text-danger">{problem}</p>}
         </StudentsNotice>
       ) : (
-        <PromotionList key={promotion.id} promotion={promotion} role={role} />
+        <PromotionList key={promotion.id} promotion={promotion} startsOn={coming.startDate} role={role} />
       )}
     </div>
   );
 }
 
-function PromotionList({ promotion, role }: { promotion: Promotion; role: string | undefined }) {
+function PromotionList({ promotion, startsOn, role }: { promotion: Promotion; startsOn: string; role: string | undefined }) {
   const { push } = useToast();
   const mayApprove = !!role && (STUDENT_APPROVERS as readonly string[]).includes(role);
   const [update, { isLoading: saving }] = useUpdatePromotionMutation();
@@ -139,6 +142,13 @@ function PromotionList({ promotion, role }: { promotion: Promotion; role: string
   const [edits, setEdits] = useState<Record<string, PromotionChange>>({});
   const [problem, setProblem] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"approve" | "reject" | "cancel" | null>(null);
+  const [checkResults, { isLoading: checking }] = useCheckResultsMutation();
+  const exams = promotion.exams ?? [];
+  const [examId, setExamId] = useState(promotion.resultExam?.id ?? "");
+  const passPercent = promotion.passPercent ?? 33;
+  const [pass, setPass] = useState(String(passPercent));
+  const passWanted = Number(pass);
+  const passFits = Number.isInteger(passWanted) && passWanted >= 1 && passWanted <= 100;
 
   const editable = promotion.status === "draft";
   const changed = Object.keys(edits).length;
@@ -151,8 +161,32 @@ function PromotionList({ promotion, role }: { promotion: Promotion; role: string
       sum[outcomeOf(e)] += 1;
       return sum;
     },
-    { promote: 0, retain: 0, leave: 0 }
+    { promote: 0, retain: 0, pending: 0, leave: 0 }
   );
+  const lastClassId = promotion.targets.at(-1)?.classId;
+
+  /** The percent shown for a student: the one typed and not saved yet, else the saved one. */
+  const percentOf = (e: PromotionEntry) => {
+    const typed = edits[e.studentId]?.percent;
+    return typed !== undefined ? typed : (e.result?.percent ?? null);
+  };
+
+  /** A percent typed decides: under the pass percent stays, else goes on (from the last class: leaves). */
+  function typePercent(e: PromotionEntry, text: string) {
+    const percent = text === "" ? null : Math.min(100, Math.max(0, Number(text)));
+    const outcome: PromotionOutcome = percent === null ? e.outcome : percent < passPercent ? "retain" : e.from.classId === lastClassId ? "leave" : "promote";
+    change([{ entry: e, change: { studentId: e.studentId, outcome, percent } }]);
+  }
+
+  async function check() {
+    setProblem(null);
+    try {
+      const res = await checkResults({ id: promotion.id, examId, passPercent: passWanted }).unwrap();
+      push("success", res.message ?? "Results read");
+    } catch (err) {
+      setProblem(getApiError(err)?.message ?? "Could not read the results. Please try again.");
+    }
+  }
 
   const groups = useMemo(() => {
     const byClass = new Map<string, { classId: string; className: string; entries: PromotionEntry[] }>();
@@ -169,9 +203,13 @@ function PromotionList({ promotion, role }: { promotion: Promotion; role: string
     setEdits((previous) => {
       const next = { ...previous };
       for (const { entry, change: c } of list) {
-        const same = c.outcome === entry.outcome && (c.outcome !== "promote" || !c.classId || c.classId === entry.to?.classId);
+        // A percent typed before stays when the outcome is pressed after it.
+        const percent = c.percent !== undefined ? c.percent : previous[entry.studentId]?.percent;
+        const typed = percent !== undefined && percent !== (entry.result?.percent ?? null);
+        const same = !typed && c.outcome === entry.outcome && (c.outcome !== "promote" || !c.classId || c.classId === entry.to?.classId);
+        const { percent: _percent, ...rest } = c;
         if (same) delete next[entry.studentId];
-        else next[entry.studentId] = c;
+        else next[entry.studentId] = typed ? { ...rest, percent } : rest;
       }
       return next;
     });
@@ -182,7 +220,8 @@ function PromotionList({ promotion, role }: { promotion: Promotion; role: string
     const outcome = outcomeOf(e);
     if (outcome === "leave") return "Leaves the school";
     if (outcome === "retain") return `Stays in ${e.from.className}`;
-    if (c) return c.classId ? `${targetName(c.classId)} (section set on save)` : "The next class (set on save)";
+    if (outcome === "pending") return `Stays in ${e.from.className} until the result`;
+    if (c && (c.classId || e.outcome !== "promote")) return c.classId ? `${targetName(c.classId)} (section set on save)` : "The next class (set on save)";
     return e.to ? `${e.to.className}${e.to.sectionName ? ` · ${e.to.sectionName}` : ""}` : "Not chosen";
   };
 
@@ -216,7 +255,7 @@ function PromotionList({ promotion, role }: { promotion: Promotion; role: string
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <span className={cn("rounded-full px-3 py-1 text-xs font-bold", status.className)}>{status.label}</span>
           <p className="text-sm font-semibold text-foreground" aria-live="polite">
-            {plural(promotion.summary.total, "student")}: {counts.promote} go on · {counts.retain} stay · {counts.leave} leaving
+            {plural(promotion.summary.total, "student")}: {counts.promote} go on · {counts.retain} stay{counts.pending > 0 ? ` · ${counts.pending} result pending` : ""} · {counts.leave} leaving
           </p>
           <p className="text-xs text-foreground-muted">
             Made by {promotion.createdBy.name} on {formatDay(istDay(promotion.createdAt))}
@@ -241,8 +280,8 @@ function PromotionList({ promotion, role }: { promotion: Promotion; role: string
         {promotion.status === "approved" && promotion.decision && (
           <p className="flex items-center gap-2 rounded-xl bg-success-soft/60 px-4 py-3 text-sm text-foreground">
             <CheckCheck className="size-4 shrink-0 text-success" aria-hidden />
-            Approved by {promotion.decision.by.name} on {formatDay(istDay(promotion.decision.at))}. The students who go on have a place in {promotion.toYear.name}; the students who leave become
-            inactive when {promotion.toYear.name} is switched on.
+            Approved by {promotion.decision.by.name} on {formatDay(istDay(promotion.decision.at))}. The students move to their new classes on {formatDay(startsOn)}, when {promotion.toYear.name} starts by
+            itself; those who leave become inactive then.
           </p>
         )}
         {problem && (
@@ -250,6 +289,22 @@ function PromotionList({ promotion, role }: { promotion: Promotion; role: string
             <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
             {problem}
           </p>
+        )}
+
+        {editable && exams.length > 0 && (
+          <div role="group" aria-label="Results" className="flex flex-wrap items-center gap-2 border-t border-surface-muted pt-4">
+            <span className="text-sm font-semibold text-foreground">Result from</span>
+            <div className="w-56">
+              <Select id="result-exam" aria-label="Exam" value={examId} placeholder="Choose an exam" options={exams.map((e) => ({ value: e.id, label: e.name }))} onChange={setExamId} />
+            </div>
+            <label htmlFor="pass-percent" className="text-sm font-semibold text-foreground">
+              Pass %
+            </label>
+            <Input id="pass-percent" type="number" min={1} max={100} value={pass} onChange={(e) => setPass(e.target.value)} className="w-20" />
+            <Button variant="outline" disabled={!examId || !passFits || changed > 0} loading={checking} onClick={() => void check()} title={changed > 0 ? "Save your changes first" : undefined}>
+              Check results
+            </Button>
+          </div>
         )}
 
         <div className="flex flex-wrap items-center gap-2">
@@ -265,10 +320,17 @@ function PromotionList({ promotion, role }: { promotion: Promotion; role: string
                 <Save className="size-4" aria-hidden />
                 {changed > 0 ? `Save changes (${changed})` : "Save changes"}
               </Button>
-              <Button disabled={changed > 0 || saving} loading={sending} onClick={() => void send()} title={changed > 0 ? "Save your changes first" : undefined}>
-                <Send className="size-4" aria-hidden />
-                Send for approval
-              </Button>
+              {mayApprove ? (
+                <Button disabled={changed > 0 || saving} onClick={() => setDialog("approve")} title={changed > 0 ? "Save your changes first" : undefined}>
+                  <CheckCheck className="size-4" aria-hidden />
+                  Promote
+                </Button>
+              ) : (
+                <Button disabled={changed > 0 || saving} loading={sending} onClick={() => void send()} title={changed > 0 ? "Save your changes first" : undefined}>
+                  <Send className="size-4" aria-hidden />
+                  Send for approval
+                </Button>
+              )}
             </>
           )}
           {promotion.status === "submitted" && mayApprove && (
@@ -282,12 +344,6 @@ function PromotionList({ promotion, role }: { promotion: Promotion; role: string
                 Send back
               </Button>
             </>
-          )}
-          {promotion.status === "approved" && (
-            <Link to="/school/academic-years" className={outlineLink}>
-              Go to Academic years
-              <ArrowRight className="size-4" aria-hidden />
-            </Link>
           )}
           <Button variant="ghost" className="ml-auto text-danger hover:bg-danger-soft hover:text-danger" onClick={() => setDialog("cancel")}>
             Cancel the list
@@ -315,12 +371,16 @@ function PromotionList({ promotion, role }: { promotion: Promotion; role: string
                 <Button variant="outline" size="sm" onClick={() => change(group.entries.map((entry) => ({ entry, change: { studentId: entry.studentId, outcome: "retain" } })))}>
                   All stay in {group.className}
                 </Button>
+                <Button variant="outline" size="sm" onClick={() => change(group.entries.map((entry) => ({ entry, change: { studentId: entry.studentId, outcome: "pending" } })))}>
+                  All result pending
+                </Button>
                 <Button variant="outline" size="sm" onClick={() => change(group.entries.map((entry) => ({ entry, change: { studentId: entry.studentId, outcome: "leave" } })))}>
                   Nobody continues
                 </Button>
               </div>
             )}
           </div>
+          <div className="overflow-x-auto">
           <table className="w-full border-collapse text-sm" aria-label={`Students of ${group.className}`}>
             <thead>
               <tr className="border-b border-border text-left text-xs font-bold uppercase tracking-wider text-foreground-muted">
@@ -329,6 +389,9 @@ function PromotionList({ promotion, role }: { promotion: Promotion; role: string
                 </th>
                 <th scope="col" className="hidden px-4 py-2 sm:table-cell">
                   Section
+                </th>
+                <th scope="col" className="px-4 py-2">
+                  Result %
                 </th>
                 <th scope="col" className="px-4 py-2">
                   What happens
@@ -348,6 +411,15 @@ function PromotionList({ promotion, role }: { promotion: Promotion; role: string
                       <span className="block font-mono text-xs text-foreground-muted">{e.admissionNumber}</span>
                     </td>
                     <td className="hidden px-4 py-2.5 text-foreground-muted sm:table-cell">{e.from.sectionName ?? "-"}</td>
+                    <td className="px-4 py-2.5">
+                      {editable ? (
+                        <Input type="number" min={0} max={100} aria-label={`${e.name}: percent`} value={percentOf(e) ?? ""} onChange={(event) => typePercent(e, event.target.value)} className="w-20" />
+                      ) : (
+                        <span className="font-semibold text-foreground">{e.result?.percent ?? "-"}</span>
+                      )}
+                      {edits[e.studentId]?.percent === undefined && e.result && e.result.failed.length > 0 && <span className="mt-1 block text-xs font-semibold text-danger">Fail: {e.result.failed.join(", ")}</span>}
+                      {edits[e.studentId]?.percent === undefined && e.result?.incomplete && <span className="mt-1 block text-xs font-semibold text-warning">Marks incomplete</span>}
+                    </td>
                     <td className="px-4 py-2.5">
                       {editable ? (
                         <div role="group" aria-label={`What happens to ${e.name}`} className="inline-flex gap-0.5 rounded-lg border border-border bg-surface p-0.5">
@@ -372,7 +444,7 @@ function PromotionList({ promotion, role }: { promotion: Promotion; role: string
                           ))}
                         </div>
                       ) : (
-                        <span className="text-sm font-semibold text-foreground">{OUTCOMES.find((o) => o.value === outcome)?.label === "Promote" ? "Goes on" : outcome === "retain" ? "Stays" : "Leaves"}</span>
+                        <span className="text-sm font-semibold text-foreground">{{ promote: "Goes on", retain: "Stays", pending: "Result pending", leave: "Leaves" }[outcome]}</span>
                       )}
                     </td>
                     <td className={cn("px-4 py-2.5 font-semibold", outcome === "leave" ? "text-danger" : "text-foreground")}>{placeText(e)}</td>
@@ -381,10 +453,11 @@ function PromotionList({ promotion, role }: { promotion: Promotion; role: string
               })}
             </tbody>
           </table>
+          </div>
         </section>
       ))}
 
-      {dialog === "approve" && <ApproveDialog promotion={promotion} onClose={() => setDialog(null)} />}
+      {dialog === "approve" && <ApproveDialog promotion={promotion} startsOn={startsOn} onClose={() => setDialog(null)} />}
       {dialog === "reject" && <RejectDialog promotion={promotion} onClose={() => setDialog(null)} />}
       {dialog === "cancel" && (
         <ConfirmModal

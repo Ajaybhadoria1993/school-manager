@@ -43,7 +43,7 @@ describe("the class teacher", () => {
     const r = await ready();
     const res = await setClassTeacher(r.token, { ...r.a, teacherId: r.meena });
     expect(res.status).toBe(200);
-    expect(res.body.data).toEqual({ ...r.a, label: "Class 5 - A", teacher: { id: r.meena, name: "Meena Singh" } });
+    expect(res.body.data).toEqual({ ...r.a, label: "Class 5A", teacher: { id: r.meena, name: "Meena Singh" } });
 
     const sections = (await overview(r.token, r.class5.id)).body.data.classes[0].sections;
     expect(sections.map((s: { name: string; classTeacher: unknown }) => [s.name, s.classTeacher])).toEqual([
@@ -51,8 +51,8 @@ describe("the class teacher", () => {
       ["B", null],
     ]);
     const mine = (await classesOf(r.token, r.meena)).body.data;
-    expect(mine.classTeacherOf).toEqual([expect.objectContaining({ ...r.a, label: "Class 5 - A", academicYear: { id: r.yearId, name: "2026-2027" } })]);
-    expect((await list(r.token)).body.data.items.find((t: { id: string }) => t.id === r.meena).classTeacherOf).toEqual(["Class 5 - A"]);
+    expect(mine.classTeacherOf).toEqual([expect.objectContaining({ ...r.a, label: "Class 5A", academicYear: { id: r.yearId, name: "2026-2027" } })]);
+    expect((await list(r.token)).body.data.items.find((t: { id: string }) => t.id === r.meena).classTeacherOf).toEqual(["Class 5A"]);
   });
 
   it("is set for a class that has no sections, on the class itself", async () => {
@@ -76,7 +76,7 @@ describe("the class teacher", () => {
     const r = await ready();
     await setClassTeacher(r.token, { ...r.a, teacherId: r.meena });
     await setClassTeacher(r.token, { ...r.b, teacherId: r.meena });
-    expect((await list(r.token)).body.data.items.find((t: { id: string }) => t.id === r.meena).classTeacherOf).toEqual(["Class 5 - A", "Class 5 - B"]);
+    expect((await list(r.token)).body.data.items.find((t: { id: string }) => t.id === r.meena).classTeacherOf).toEqual(["Class 5A", "Class 5B"]);
   });
 
   it("with releaseOthers the teacher moves: they leave every other class they were the class teacher of (this year), and the answer names them", async () => {
@@ -85,10 +85,10 @@ describe("the class teacher", () => {
     await setClassTeacher(r.token, { ...r.one, teacherId: r.meena });
     const moved = await setClassTeacher(r.token, { ...r.b, teacherId: r.meena, releaseOthers: true });
     expect(moved.status, JSON.stringify(moved.body)).toBe(200);
-    expect(moved.body.data).toMatchObject({ ...r.b, label: "Class 5 - B", teacher: { id: r.meena, name: "Meena Singh" } });
-    expect([...(moved.body.data.released as string[])].sort()).toEqual(["Class 1", "Class 5 - A"]);
-    // Only Class 5 - B is hers now: the others have no class teacher.
-    expect((await classesOf(r.token, r.meena)).body.data.classTeacherOf).toEqual([expect.objectContaining({ ...r.b, label: "Class 5 - B" })]);
+    expect(moved.body.data).toMatchObject({ ...r.b, label: "Class 5B", teacher: { id: r.meena, name: "Meena Singh" } });
+    expect([...(moved.body.data.released as string[])].sort()).toEqual(["Class 1", "Class 5A"]);
+    // Only Class 5B is hers now: the others have no class teacher.
+    expect((await classesOf(r.token, r.meena)).body.data.classTeacherOf).toEqual([expect.objectContaining({ ...r.b, label: "Class 5B" })]);
     const sections = (await overview(r.token, r.class5.id)).body.data.classes[0].sections;
     expect(sections.map((s: { name: string; classTeacher: unknown }) => [s.name, s.classTeacher])).toEqual([["A", null], ["B", { id: r.meena, name: "Meena Singh" }]]);
     expect((await overview(r.token, r.class1.id)).body.data.classes[0].classTeacher).toBeNull();
@@ -99,9 +99,9 @@ describe("the class teacher", () => {
     await setClassTeacher(r.token, { ...r.a, teacherId: r.meena });
     await setClassTeacher(r.token, { ...r.b, teacherId: r.dev });
     const moved = await setClassTeacher(r.token, { ...r.b, teacherId: r.meena, releaseOthers: true });
-    expect(moved.body.data.released).toEqual(["Class 5 - A"]);
+    expect(moved.body.data.released).toEqual(["Class 5A"]);
     expect((await classesOf(r.token, r.dev)).body.data.classTeacherOf).toEqual([]);
-    expect((await classesOf(r.token, r.meena)).body.data.classTeacherOf.map((u: { label: string }) => u.label)).toEqual(["Class 5 - B"]);
+    expect((await classesOf(r.token, r.meena)).body.data.classTeacherOf.map((u: { label: string }) => u.label)).toEqual(["Class 5B"]);
   });
 
   it("releaseOthers for a teacher with no other class releases nothing; without it a teacher keeps all their classes (a small school)", async () => {
@@ -176,7 +176,7 @@ describe("giving a teacher a subject of a class", () => {
       ["English", 5, "Dev Patel"],
     ]);
     const mine = (await classesOf(r.token, r.meena)).body.data.subjects;
-    expect(mine).toEqual([expect.objectContaining({ ...r.a, label: "Class 5 - A", subjectId: r.maths, subjectName: "Mathematics", periodsPerWeek: 6 })]);
+    expect(mine).toEqual([expect.objectContaining({ ...r.a, label: "Class 5A", subjectId: r.maths, subjectName: "Mathematics", periodsPerWeek: 6 })]);
     expect((await request(app).get(`/api/v1/staff/teachers/${r.meena}`).set(auth(r.token))).body.data.load).toEqual({ sections: 1, periodsAllotted: 6 });
   });
 
@@ -214,7 +214,7 @@ describe("giving a teacher a subject of a class", () => {
     // Another section's timetable does not count for this one.
     expect((await assign(r.token, { ...r.b, subjectId: r.maths, teacherId: r.meena, periodsPerWeek: 4 })).status).toBe(200);
     const sections = (await classesOf(r.token, r.meena)).body.data.subjects as { label: string; subjectName: string; placedPeriods: number }[];
-    expect(sections.find((s) => s.label === "Class 5 - B" && s.subjectName === "Mathematics")?.placedPeriods).toBe(0);
+    expect(sections.find((s) => s.label === "Class 5B" && s.subjectName === "Mathematics")?.placedPeriods).toBe(0);
   });
 
   it("works for a class without sections", async () => {

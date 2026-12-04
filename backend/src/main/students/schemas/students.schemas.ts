@@ -28,6 +28,7 @@ import {
   MAX_PROMOTION_CHANGES,
   MAX_STATUS_BATCH,
   MAX_STATUS_REASON,
+  DEFAULT_PASS_PERCENT,
   PROMOTION_OUTCOMES,
   type CustomFieldDef,
   type CustomFieldType,
@@ -638,8 +639,35 @@ export const reactivateStudentsSchema = z.object({
 });
 
 /** A promotion list for the year that waits: which one. */
-export const startPromotionSchema = z.object({ toAcademicYearId: objectId });
+/** Without a year the next one is made (or found) by itself. */
+export const startPromotionSchema = z.object({ toAcademicYearId: objectId.optional() });
 export const promotionQuerySchema = z.object({ toAcademicYearId: objectId });
+
+const percent = z.number({ message: "Enter a percent from 0 to 100" }).min(0, "Enter a percent from 0 to 100").max(100, "Enter a percent from 0 to 100");
+
+/** Reads the results of an exam into a draft list; a subject under `passPercent` is a fail. */
+export const checkResultsSchema = z.object({
+  examId: objectId,
+  passPercent: z.number().int().min(1, "The pass percent is from 1 to 100").max(100, "The pass percent is from 1 to 100").default(DEFAULT_PASS_PERCENT),
+});
+
+/** The result of a student who was waiting for it. */
+export const resolveResultSchema = z.object({
+  passed: z.boolean({ message: "Say whether they passed" }),
+  percent: percent.nullable().optional(),
+  // Only where there is a stream to choose (Class 10 to Class 11 Science, Commerce...).
+  classId: objectId.optional(),
+  allowOverCapacity: z.boolean().default(false),
+});
+
+/** Everyone of one class who is still waiting, sent up together (`toClassId` where there is a stream to choose). */
+export const promoteWaitingSchema = z.object({
+  classId: objectId,
+  toClassId: objectId.optional(),
+  allowOverCapacity: z.boolean().default(false),
+});
+
+export const pendingResultParamSchema = z.object({ id: objectId, studentId: objectId });
 
 /** Changes to a draft promotion list: what happens to each student named, and where (the class and section of the next year). */
 export const updatePromotionSchema = z.object({
@@ -647,9 +675,11 @@ export const updatePromotionSchema = z.object({
     .array(
       z.object({
         studentId: objectId,
-        outcome: z.enum(PROMOTION_OUTCOMES, { message: "Choose promote, stay or leave" }),
+        outcome: z.enum(PROMOTION_OUTCOMES, { message: "Choose promote, stay, result pending or leave" }),
         classId: objectId.optional(),
         sectionId: objectId.nullable().optional(),
+        // The percent written by hand; null takes it away.
+        percent: percent.nullable().optional(),
       })
     )
     .min(1, "Choose at least one student")
@@ -1134,6 +1164,9 @@ export type ReactivateStudentsInput = z.infer<typeof reactivateStudentsSchema>;
 export type StartPromotionInput = z.infer<typeof startPromotionSchema>;
 export type PromotionQuery = z.infer<typeof promotionQuerySchema>;
 export type UpdatePromotionInput = z.infer<typeof updatePromotionSchema>;
+export type CheckResultsInput = z.infer<typeof checkResultsSchema>;
+export type ResolveResultInput = z.infer<typeof resolveResultSchema>;
+export type PromoteWaitingInput = z.infer<typeof promoteWaitingSchema>;
 export type RejectPromotionInput = z.infer<typeof rejectPromotionSchema>;
 export type ApprovePromotionInput = z.infer<typeof approvePromotionSchema>;
 export type ListInactiveQuery = z.infer<typeof listInactiveQuerySchema>;

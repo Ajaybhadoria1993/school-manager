@@ -39,7 +39,7 @@ const base = (status: PromotionStatus): Promotion => ({
 
 function openPage(promotion: Promotion | null, role: UserRole = "school_admin", extra: Record<string, Handler> = {}, years: AcademicYear[] = YEARS) {
   store.dispatch(sessionStarted({ user: { id: "u1", name: "Meena Singh", email: "m@school.example", username: null, role, tenantId: "t1", emailVerifiedAt: null }, tenant: null }));
-  const calls = fakeApi({ "GET /academics/academic-years": () => years, "GET /students/promotions": () => promotion, ...extra });
+  const calls = fakeApi({ "GET /academics/academic-years": () => years, "GET /students/promotions": () => promotion, "GET /students/promotions/pending": () => ({ year: null, items: [] }), ...extra });
   const router = createMemoryRouter([{ path: "/school/promotion", element: <PromotionPage /> }, { path: "/school/academic-years", element: <p>The years</p> }], { initialEntries: ["/school/promotion"] });
   render(
     <Provider store={store}>
@@ -60,7 +60,7 @@ afterEach(() => {
 
 const posts = (calls: Call[], path: string) => calls.filter((c) => c.method === "POST" && c.path === path);
 const patches = (calls: Call[]) => calls.filter((c) => c.method === "PATCH");
-const outcome = (name: string, label: "Promote" | "Stay" | "Leave") => screen.getByRole("button", { name: `${name}: ${label}` });
+const outcome = (name: string, label: "Promote" | "Stay" | "Pending" | "Leave") => screen.getByRole("button", { name: `${name}: ${label}` });
 const pickIn = async (user: ReturnType<typeof userEvent.setup>, id: string, option: string) => {
   await user.click(document.getElementById(id)!);
   await user.click(await screen.findByRole("option", { name: option }));
@@ -68,17 +68,30 @@ const pickIn = async (user: ReturnType<typeof userEvent.setup>, id: string, opti
 const rejectedBody = (message: string, code: string) => () => new Response(JSON.stringify({ success: false, message, code }), { status: 409, headers: { "Content-Type": "application/json" } });
 
 describe("Promotion: before the list", () => {
-  it("with no next year, says to make it first", async () => {
-    openPage(null, "school_admin", {}, [YEARS[1]]);
-    expect(await screen.findByRole("heading", { name: "There is no next year yet" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Make the next year" })).toHaveAttribute("href", "/school/academic-years");
+  it("with no next year yet, offers the list all the same: the next year is made with it", async () => {
+    let years = [YEARS[1]];
+    let list: Promotion | null = null;
+    const { calls, user } = openPage(null, "principal", {
+      "GET /academics/academic-years": () => years,
+      "GET /students/promotions": () => list,
+      "POST /students/promotions": () => {
+        years = YEARS;
+        list = base("draft");
+        return list;
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Make the promotion list" }));
+    await waitFor(() => expect(posts(calls, "/students/promotions")).toHaveLength(1));
+    expect(posts(calls, "/students/promotions")[0].body).toEqual({});
+    expect(await screen.findByRole("region", { name: "Class 5" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Make the next year" })).not.toBeInTheDocument();
   });
 
   it("with a next year and no list, offers to make it, with a suggestion for every student", async () => {
     const { calls, user } = openPage(null, "principal", { "POST /students/promotions": () => base("draft") });
     await user.click(await screen.findByRole("button", { name: "Make the promotion list" }));
     await waitFor(() => expect(posts(calls, "/students/promotions")).toHaveLength(1));
-    expect(posts(calls, "/students/promotions")[0].body).toEqual({ toAcademicYearId: "y3" });
+    expect(posts(calls, "/students/promotions")[0].body).toEqual({});
   });
 });
 
@@ -189,6 +202,16 @@ describe("Promotion: the draft list", () => {
 });
 
 describe("Promotion: the school admin's approval", () => {
+  it("the school admin promotes a draft in one step: no sending it to themselves", async () => {
+    const { calls, user } = openPage(base("draft"), "school_admin", { "POST /students/promotions/p1/approve": () => base("approved") });
+    await user.click(await screen.findByRole("button", { name: "Promote" }));
+    expect(screen.queryByRole("button", { name: "Send for approval" })).not.toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog", { name: "Promote the students?" });
+    expect(dialog).toHaveTextContent("1 Apr 2026");
+    await user.click(within(dialog).getByRole("button", { name: "Promote" }));
+    await waitFor(() => expect(posts(calls, "/students/promotions/p1/approve")).toHaveLength(1));
+  });
+
   it("the principal sees that the list waits for the school admin and cannot approve", async () => {
     openPage(base("submitted"), "principal");
     expect(await screen.findByText(/Waiting for the school admin to approve/)).toBeInTheDocument();
@@ -235,10 +258,192 @@ describe("Promotion: the school admin's approval", () => {
     expect(posts(calls, "/students/promotions/p1/reject")[0].body).toEqual({ note: "Keep Bina in Class 5" });
   });
 
-  it("an approved list says the students have their places, and leads to switching the year on", async () => {
+  it("an approved list says when the students move up", async () => {
     openPage({ ...base("approved"), decision: { outcome: "approved", by: { name: "Meena Singh", role: "school_admin" }, at: "2026-10-27T09:00:00.000Z", note: null } });
     expect(await screen.findByText(/Approved by Meena Singh/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Go to Academic years" })).toHaveAttribute("href", "/school/academic-years");
+    expect(screen.getByText(/move to their new classes on 1 Apr 2026/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Asha Verma: Leave" })).not.toBeInTheDocument();
+  });
+});
+
+const withResults = (): Promotion => {
+  const p = base("draft");
+  return {
+    ...p,
+    exams: [{ id: "ex1", name: "Annual Exam" }],
+    resultExam: null,
+    passPercent: 33,
+    entries: p.entries.map((e) => ({ ...e, result: null })),
+  };
+};
+const checked = (): Promotion => {
+  const p = withResults();
+  const result = (percent: number, failed: string[] = [], incomplete = false) => ({ percent, failed, incomplete, from: "exam" as const });
+  return {
+    ...p,
+    resultExam: { id: "ex1", name: "Annual Exam" },
+    summary: { total: 3, promote: 1, retain: 1, pending: 0, leave: 1 },
+    entries: [
+      { ...p.entries[0], result: result(85) },
+      { ...p.entries[1], outcome: "retain", to: place("c5", "Class 5", "B"), result: result(58, ["Mathematics"]) },
+      { ...p.entries[2], result: result(40, [], true) },
+    ],
+  };
+};
+const percentBox = (name: string) => screen.getByRole("spinbutton", { name: `${name}: percent` });
+
+describe("Promotion: results", () => {
+  it("reads them from the exam chosen with the pass percent, and shows each percent and the subjects failed", async () => {
+    let now = withResults();
+    const { calls, user } = openPage(now, "school_admin", {
+      "GET /students/promotions": () => now,
+      "POST /students/promotions/p1/results": () => (now = checked()),
+    });
+    await screen.findByRole("region", { name: "Class 5" });
+    expect(screen.getByRole("button", { name: "Check results" })).toBeDisabled();
+    await pickIn(user, "result-exam", "Annual Exam");
+    const pass = screen.getByRole("spinbutton", { name: "Pass %" });
+    expect(pass).toHaveValue(33);
+    await user.clear(pass);
+    await user.type(pass, "40");
+    await user.click(screen.getByRole("button", { name: "Check results" }));
+    await waitFor(() => expect(posts(calls, "/students/promotions/p1/results")).toHaveLength(1));
+    expect(posts(calls, "/students/promotions/p1/results")[0].body).toEqual({ examId: "ex1", passPercent: 40 });
+
+    await waitFor(() => expect(percentBox("Asha Verma")).toHaveValue(85));
+    const bina = percentBox("Bina Rao").closest("tr")!;
+    expect(bina).toHaveTextContent("Fail: Mathematics");
+    expect(outcome("Bina Rao", "Stay")).toHaveAttribute("aria-pressed", "true");
+    expect(percentBox("Chitra Joshi").closest("tr")).toHaveTextContent("Marks incomplete");
+  });
+
+  it("a failed student can still be sent on", async () => {
+    const { calls, user } = openPage(checked());
+    await screen.findByRole("region", { name: "Class 5" });
+    await user.click(outcome("Bina Rao", "Promote"));
+    await user.click(screen.getByRole("button", { name: "Save changes (1)" }));
+    await waitFor(() => expect(patches(calls)).toHaveLength(1));
+    expect(patches(calls)[0].body).toEqual({ entries: [{ studentId: "s2", outcome: "promote" }] });
+  });
+
+  it("a percent typed by hand decides: under the pass percent stays, else goes on (the last class leaves)", async () => {
+    const { calls, user } = openPage(withResults());
+    await screen.findByRole("region", { name: "Class 5" });
+    await user.type(percentBox("Asha Verma"), "20");
+    expect(outcome("Asha Verma", "Stay")).toHaveAttribute("aria-pressed", "true");
+    await user.type(percentBox("Bina Rao"), "75");
+    expect(outcome("Bina Rao", "Promote")).toHaveAttribute("aria-pressed", "true");
+    await user.type(percentBox("Chitra Joshi"), "75");
+    expect(outcome("Chitra Joshi", "Leave")).toHaveAttribute("aria-pressed", "true");
+    // Unsaved words are not lost to a reading of the exam: it waits for Save.
+    expect(screen.getByRole("button", { name: "Check results" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Save changes (3)" }));
+    await waitFor(() => expect(patches(calls)).toHaveLength(1));
+    expect(patches(calls)[0].body).toEqual({
+      entries: [
+        { studentId: "s1", outcome: "retain", percent: 20 },
+        { studentId: "s2", outcome: "promote", percent: 75 },
+        { studentId: "s3", outcome: "leave", percent: 75 },
+      ],
+    });
+  });
+
+  it("a student, or a whole class, can wait for the result", async () => {
+    const { calls, user } = openPage(withResults());
+    const five = await screen.findByRole("region", { name: "Class 5" });
+    await user.click(within(five).getByRole("button", { name: "All result pending" }));
+    expect(outcome("Asha Verma", "Pending")).toHaveAttribute("aria-pressed", "true");
+    expect(percentBox("Asha Verma").closest("tr")).toHaveTextContent("Stays in Class 5 until the result");
+    expect(screen.getByText(/2 result pending/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save changes (2)" }));
+    await waitFor(() => expect(patches(calls)).toHaveLength(1));
+    expect(patches(calls)[0].body).toEqual({ entries: [{ studentId: "s1", outcome: "pending" }, { studentId: "s2", outcome: "pending" }] });
+  });
+});
+
+const waitingList = (items: unknown[]) => ({ year: { id: "y3", name: "2027-2028" }, items });
+const WAITING = { batchId: "p1", studentId: "s1", name: "Asha Verma", admissionNumber: "ADM-2026-0001", classId: "c10", className: "Class 10", sectionName: "A", nextClassName: "Class 11", choices: [], percent: null };
+const SECOND = { ...WAITING, studentId: "s2", name: "Bina Rao", admissionNumber: "ADM-2026-0002" };
+
+describe("Promotion: who is not promoted yet when the new year has started", () => {
+  const card = () => screen.findByRole("region", { name: "Not promoted yet" });
+
+  it("lists who waits class by class, and the school admin promotes one with the percent", async () => {
+    let items = [WAITING];
+    const { calls, user } = openPage(null, "school_admin", {
+      "GET /students/promotions/pending": () => waitingList(items),
+      "POST /students/promotions/p1/pending/s1": () => {
+        items = [];
+        return waitingList([]);
+      },
+    });
+    const box = await card();
+    expect(within(box).getByRole("group", { name: "Class 10" })).toHaveTextContent("Asha Verma");
+    await user.type(within(box).getByRole("spinbutton", { name: "Asha Verma: percent" }), "72");
+    await user.click(within(box).getByRole("button", { name: "Asha Verma: Promote" }));
+    await waitFor(() => expect(posts(calls, "/students/promotions/p1/pending/s1")).toHaveLength(1));
+    expect(posts(calls, "/students/promotions/p1/pending/s1")[0].body).toEqual({ passed: true, percent: 72, allowOverCapacity: false });
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Not promoted yet" })).not.toBeInTheDocument());
+    // The answer is the new list: it is not read again.
+    expect(calls.filter((c) => c.path === "/students/promotions/pending")).toHaveLength(1);
+  });
+
+  it("a whole class goes up with one button", async () => {
+    const { calls, user } = openPage(null, "school_admin", {
+      "GET /students/promotions/pending": () => waitingList([WAITING, SECOND]),
+      "POST /students/promotions/pending/promote": () => waitingList([]),
+    });
+    await user.click(within(await card()).getByRole("button", { name: "Promote all of Class 10" }));
+    await waitFor(() => expect(posts(calls, "/students/promotions/pending/promote")).toHaveLength(1));
+    expect(posts(calls, "/students/promotions/pending/promote")[0].body).toEqual({ classId: "c10", allowOverCapacity: false });
+  });
+
+  it("with streams above, the class is chosen first, for one or for all", async () => {
+    const choices = [{ classId: "c11s", className: "Class 11 Science" }, { classId: "c11c", className: "Class 11 Commerce" }];
+    const { calls, user } = openPage(null, "school_admin", {
+      "GET /students/promotions/pending": () => waitingList([{ ...WAITING, choices }]),
+      "POST /students/promotions/p1/pending/s1": () => waitingList([{ ...WAITING, choices }]),
+      "POST /students/promotions/pending/promote": () => waitingList([]),
+    });
+    const box = await card();
+    expect(within(box).getByRole("button", { name: "Asha Verma: Promote" })).toBeDisabled();
+    expect(within(box).getByRole("button", { name: "Promote all of Class 10" })).toBeDisabled();
+    expect(within(box).getByRole("button", { name: "Asha Verma: Stay" })).toBeEnabled();
+    await pickIn(user, "moves-to-s1", "Class 11 Commerce");
+    await user.click(within(box).getByRole("button", { name: "Asha Verma: Promote" }));
+    await waitFor(() => expect(posts(calls, "/students/promotions/p1/pending/s1")).toHaveLength(1));
+    expect(posts(calls, "/students/promotions/p1/pending/s1")[0].body).toEqual({ passed: true, classId: "c11c", allowOverCapacity: false });
+    await pickIn(user, "all-move-to-c10", "Class 11 Science");
+    await user.click(within(box).getByRole("button", { name: "Promote all of Class 10" }));
+    await waitFor(() => expect(posts(calls, "/students/promotions/pending/promote")).toHaveLength(1));
+    expect(posts(calls, "/students/promotions/pending/promote")[0].body).toEqual({ classId: "c10", toClassId: "c11s", allowOverCapacity: false });
+  });
+
+  it("a full section is said, and Move anyway goes over", async () => {
+    let tries = 0;
+    const { calls, user } = openPage(null, "school_admin", {
+      "GET /students/promotions/pending": () => waitingList([WAITING]),
+      "POST /students/promotions/pending/promote": () => {
+        tries += 1;
+        return tries === 1 ? rejectedBody("Class 11 - A would have 41 students for 40 seats.", "SECTION_FULL")() : waitingList([]);
+      },
+    });
+    await user.click(within(await card()).getByRole("button", { name: "Promote all of Class 10" }));
+    expect(await screen.findByText("Class 11 - A would have 41 students for 40 seats.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Class 10: Move anyway" }));
+    await waitFor(() => expect(posts(calls, "/students/promotions/pending/promote")).toHaveLength(2));
+    expect(posts(calls, "/students/promotions/pending/promote")[1].body).toEqual({ classId: "c10", allowOverCapacity: true });
+  });
+
+  it("the last class has no button for all of them", async () => {
+    openPage(null, "school_admin", { "GET /students/promotions/pending": () => waitingList([{ ...WAITING, nextClassName: null }]) });
+    const box = await card();
+    expect(within(box).queryByRole("button", { name: /Promote all/ })).not.toBeInTheDocument();
+    expect(within(box).getByRole("button", { name: "Asha Verma: Passed" })).toBeEnabled();
+  });
+
+  it("a principal sees who waits but cannot promote them", async () => {
+    openPage(null, "principal", { "GET /students/promotions/pending": () => waitingList([WAITING]) });
+    expect(within(await card()).queryByRole("button")).not.toBeInTheDocument();
   });
 });

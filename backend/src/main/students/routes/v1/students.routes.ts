@@ -17,6 +17,9 @@ import {
   removeStudentFile,
   cancelPromotion,
   capacity,
+  checkResults,
+  getPendingResults,
+  resolveResult, promoteWaiting,
   classOverview,
   deactivateStudents,
   exportPreview,
@@ -49,6 +52,9 @@ import {
 import {
   admitSchemaFor,
   approvePromotionSchema,
+  checkResultsSchema,
+  pendingResultParamSchema,
+  resolveResultSchema, promoteWaitingSchema,
   classOverviewQuerySchema,
   deactivateStudentsSchema,
   exportStudentsQuerySchema,
@@ -93,7 +99,8 @@ const approvers = requireRole(...STUDENT_APPROVERS);
 
 // Fixed paths before "/:id".
 router.get("/", readers, validate(listStudentsQuerySchema, "query"), listStudents);
-router.get("/capacity", readers, capacity);
+// Seat counts only (no student is named): See classes needs them too.
+router.get("/capacity", requirePermission("students.view", "classes.view"), capacity);
 // The classes at a glance (students, sections, seats), filtered by the server: a department, one class, part of a class name.
 router.get("/class-overview", requireSchoolPermission("students.view", "attendance.view", "classes.view"), validate(classOverviewQuerySchema, "query"), classOverview);
 // The students as a spreadsheet (with the list's filters).
@@ -113,6 +120,12 @@ router.post("/reactivate", leavers, validate(reactivateStudentsSchema), reactiva
 router.get("/promotions", promoters, validate(promotionQuerySchema, "query"), getPromotion);
 router.post("/promotions", promoters, validate(startPromotionSchema), startPromotion);
 router.patch("/promotions/:id", promoters, validate(idParamSchema, "params"), validate(updatePromotionSchema), updatePromotion);
+// Results (2026-12-04): read from an exam into the draft; the students whose result had not come, and entering it (moves them up when
+// they passed, so it is the school admin's like the approval).
+router.get("/promotions/pending", promoters, getPendingResults);
+router.post("/promotions/pending/promote", approvers, validate(promoteWaitingSchema), promoteWaiting);
+router.post("/promotions/:id/results", promoters, validate(idParamSchema, "params"), validate(checkResultsSchema), checkResults);
+router.post("/promotions/:id/pending/:studentId", approvers, validate(pendingResultParamSchema, "params"), validate(resolveResultSchema), resolveResult);
 router.post("/promotions/:id/submit", promoters, validate(idParamSchema, "params"), submitPromotion);
 router.post("/promotions/:id/reject", approvers, validate(idParamSchema, "params"), validate(rejectPromotionSchema), rejectPromotion);
 router.post("/promotions/:id/approve", approvers, validate(idParamSchema, "params"), validate(approvePromotionSchema), approvePromotion);

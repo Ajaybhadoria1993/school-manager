@@ -82,6 +82,9 @@ function SchoolClassView({ view }: { view: View }) {
   const readOnly = useReadOnlyYear();
   const can = useCan();
   const mayManage = !readOnly && can("classes.manage");
+  // The students themselves, and adding them, are permissions of their own (the counts of a class come with See classes).
+  const maySeeStudents = can("students.view");
+  const mayAdd = !readOnly && can("students.add");
   // What is open on top of the page: the window that adds a department, or a single class.
   const [dialog, setDialog] = useState<"department" | "class" | null>(null);
   const close = () => setDialog(null);
@@ -120,7 +123,7 @@ function SchoolClassView({ view }: { view: View }) {
       page,
       limit,
     },
-    { skip: view !== "students" }
+    { skip: view !== "students" || !maySeeStudents }
   );
   const overview = overviewRes.data?.data;
   const list = listRes.data?.data;
@@ -175,6 +178,8 @@ function SchoolClassView({ view }: { view: View }) {
   // The school's answers from sign-up only fill in the first-time setup panel: not asked for otherwise.
   const profile = useSchoolProfile(!(view === "classes" && mayManage && noClasses));
 
+  if (view === "students" && !maySeeStudents) return <Navigate to="/school-class" replace />;
+
   const failed = structureRes.error;
   if (failed && !structure) {
     return (
@@ -197,7 +202,7 @@ function SchoolClassView({ view }: { view: View }) {
           // One button, in the primary colour: Create department on Classes, Add student on Students (the management page keeps the chosen
           // class and section). A school with no departments has no Add class on a department's heading, so it is here.
           view === "students" ? (
-            ready && !readOnly ? (
+            ready && mayAdd ? (
               <Link to={manageStudentsLink({ classId, sectionId })} className={plainLink}>
                 <UserPlus className="size-4" aria-hidden />
                 Add student
@@ -399,7 +404,7 @@ function SchoolClassView({ view }: { view: View }) {
                   <Button variant="outline" onClick={clearAll}>
                     Clear filters
                   </Button>
-                ) : readOnly ? undefined : (
+                ) : !mayAdd ? undefined : (
                   <Link to="/school/students/new" state={fromHere} className={plainLink}>
                     <UserPlus className="size-4" aria-hidden />
                     Add the first student

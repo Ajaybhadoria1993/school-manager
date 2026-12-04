@@ -102,7 +102,10 @@ const routes: RouteObject[] = [
               { path: "school-class", ...lazyRoute(() => import("../pages/school/SchoolClass")) },
               { path: "school-class/students", ...lazyRoute(() => import("../pages/school/SchoolClass")) },
               { path: "school-class/:classId", ...lazyRoute(() => import("../pages/school/SchoolClassDetail")) },
-              { path: "school-class/:classId/timetable", ...lazyRoute(() => import("../pages/school/SchoolClassTimetable")) },
+              {
+                element: <PermissionRoute keys={["timetable.view", "timetable.edit"]} />,
+                children: [{ path: "school-class/:classId/timetable", ...lazyRoute(() => import("../pages/school/SchoolClassTimetable")) }],
+              },
             ],
           },
           // The setup page that was here is part of the Classes page now (2026-11-29): its old address goes there.

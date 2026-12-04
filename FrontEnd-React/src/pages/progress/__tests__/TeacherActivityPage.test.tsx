@@ -150,7 +150,12 @@ describe("Teacher Daily Report", () => {
     expect(await screen.findByRole("dialog", { name: "Reminder saved" })).toBeInTheDocument();
   });
 
-  it("the reminder is the school's: staff who only look have no button for it, nor the way to assign subjects", async () => {
+  it("staff given Set the reminder have its button", async () => {
+    openPage(DAY, "/teacher-activity", { role: "receptionist", permissions: ["progress.view", "progress.manage"] });
+    expect(await screen.findByRole("button", { name: "Reminder" })).toBeInTheDocument();
+  });
+
+  it("the reminder is its own permission: staff who only look have no button for it, nor the way to assign subjects", async () => {
     openPage({ date: today, holiday: null, items: [] }, "/teacher-activity", { role: "receptionist", permissions: ["progress.view"] });
     expect(await screen.findByText("No subject is given to any class yet")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reminder" })).not.toBeInTheDocument();

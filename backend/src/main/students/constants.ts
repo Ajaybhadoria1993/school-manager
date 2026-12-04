@@ -16,7 +16,10 @@ export const STUDENT_APPROVERS = ["school_admin"] as const satisfies readonly Us
 export const PROMOTION_STATUSES = ["draft", "submitted", "approved", "applied", "cancelled"] as const;
 export type PromotionStatus = (typeof PROMOTION_STATUSES)[number];
 /** What happens to a student at the year's end: goes to a class of the next year (the next one, or another), stays in the same class, or leaves. */
-export const PROMOTION_OUTCOMES = ["promote", "retain", "leave"] as const;
+/** `pending`: the result has not come (a board class). They stay in the same class in the next year until it is entered. */
+export const PROMOTION_OUTCOMES = ["promote", "retain", "pending", "leave"] as const;
+/** A student under this percent in any subject is suggested to stay, until the school writes another. */
+export const DEFAULT_PASS_PERCENT = 33;
 export type PromotionOutcome = (typeof PROMOTION_OUTCOMES)[number];
 /** The most students one promotion list holds (a school is far smaller; the list is one record). */
 export const MAX_PROMOTION_ENTRIES = 5000;

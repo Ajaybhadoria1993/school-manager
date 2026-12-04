@@ -74,7 +74,7 @@ describe("the Mother teacher and Helper teacher lists", () => {
 describe("a helper teacher and their class's leave", () => {
   it("sees it and cannot answer it, while the class teacher can", async () => {
     const s = await preSchool();
-    expect(await leaves(s.tokens.kiran)).toMatchObject([{ label: "Class 5 - A", canDecide: false }]);
+    expect(await leaves(s.tokens.kiran)).toMatchObject([{ label: "Class 5", canDecide: false }]);
     expect((await decide(s.tokens.kiran, s.leave)).status).toBe(403);
     expect(await leaves(s.tokens.meena)).toMatchObject([{ canDecide: true }]);
     expect(await leaves(s.token)).toMatchObject([{ canDecide: true }]);
@@ -98,7 +98,7 @@ describe("a helper teacher and their class's leave", () => {
     await request(app).put(`${API}/staff/class-teachers`).set(auth(s.token)).send({ ...s.one, teacherId: s.kiran });
     // Class teacher of Class 1 (may answer there) and helper of 5 - A (may only look).
     expect(await mine(s.tokens.kiran)).toContain("leaves.decide");
-    expect(await leaves(s.tokens.kiran)).toMatchObject([{ label: "Class 5 - A", canDecide: false }]);
+    expect(await leaves(s.tokens.kiran)).toMatchObject([{ label: "Class 5", canDecide: false }]);
     expect((await decide(s.tokens.kiran, s.leave)).status).toBe(403);
   });
 });

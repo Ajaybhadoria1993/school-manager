@@ -517,7 +517,37 @@ export interface ReactivatePlacement {
 }
 
 export type PromotionStatus = "draft" | "submitted" | "approved" | "applied" | "cancelled";
-export type PromotionOutcome = "promote" | "retain" | "leave";
+/** "pending": the result has not come; they stay in the same class until it is entered. */
+export type PromotionOutcome = "promote" | "retain" | "pending" | "leave";
+
+export interface PromotionResult {
+  percent: number | null;
+  /** The subjects under the pass percent. */
+  failed: string[];
+  /** A subject has no marks in the exam yet. */
+  incomplete: boolean;
+  from: "exam" | "manual";
+}
+
+/** A student who was placed in the running year while their result had not come. */
+export interface PendingResult {
+  batchId: string;
+  studentId: string;
+  name: string;
+  admissionNumber: string;
+  classId: string;
+  className: string;
+  sectionName: string | null;
+  nextClassName: string | null;
+  /** The streams to choose from when they pass; empty when the next class is the only one. */
+  choices?: { classId: string; className: string }[];
+  percent: number | null;
+}
+
+export interface PendingResults {
+  year: { id: string; name: string } | null;
+  items: PendingResult[];
+}
 
 export interface PromotionPlace {
   classId: string;
@@ -533,6 +563,7 @@ export interface PromotionEntry {
   from: PromotionPlace;
   outcome: PromotionOutcome;
   to: PromotionPlace | null;
+  result?: PromotionResult | null;
 }
 
 /** The classes of the next year with the sections they have: where a student of the list can be put. */
@@ -550,7 +581,11 @@ export interface Promotion {
   status: PromotionStatus;
   fromYear: { id: string; name: string };
   toYear: { id: string; name: string };
-  summary: { total: number; promote: number; retain: number; leave: number };
+  summary: { total: number; promote: number; retain: number; pending?: number; leave: number };
+  /** The running year's exams, the one the results were read from, and the percent a subject needs. */
+  exams?: { id: string; name: string }[];
+  resultExam?: { id: string; name: string } | null;
+  passPercent?: number;
   createdBy: Person;
   createdAt: string;
   submitted: { by: Person; at: string } | null;
@@ -566,6 +601,8 @@ export interface PromotionChange {
   outcome: PromotionOutcome;
   classId?: string;
   sectionId?: string | null;
+  /** A percent written by hand; null takes it away. */
+  percent?: number | null;
 }
 
 export interface InactiveQuery {

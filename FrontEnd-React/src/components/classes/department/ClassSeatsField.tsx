@@ -30,13 +30,13 @@ export function ClassSeatsField({
 }) {
   return (
     <div className="w-36 shrink-0">
-      <p className={`${FIELD_TITLE} flex items-center gap-1`}>
+      <div className={`${FIELD_TITLE} flex items-center gap-1`}>
         Seats
         <InfoTip label="What are the class's seats?" className="size-4">
           How many students this whole class can take, whether or not it has sections. It is never fewer than its sections together: a section
           given more seats makes it grow. You can change the number later.
         </InfoTip>
-      </p>
+      </div>
       <Input
         aria-label={`Seats of ${name}`}
         aria-invalid={problem ? true : undefined}

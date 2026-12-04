@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
@@ -7,6 +7,7 @@ import { ToastProvider } from "../../../components/ui/toast-context";
 import { allApiSlices } from "../../../redux/api/apiRoot";
 import store from "../../../redux/store";
 import { fakeApi, type Call, type Handler } from "../../../test/fakeApi";
+import { signInAs, signOut } from "../../../test/session";
 import { CLASSES, STRUCTURE, classOverviewFor, studentsFor } from "../../../test/schoolClass";
 import { ALLOTMENT, ART, DEV, ENGLISH, GRID, MATHS, MEENA } from "../../../test/timetableFixtures";
 import type { AllotmentView, ClassOverview } from "../../../types";
@@ -62,6 +63,7 @@ function openPage(path: string, extra: Record<string, Handler> = {}) {
 afterEach(() => {
   cleanup();
   for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
+  signOut();
   vi.unstubAllGlobals();
 });
 
@@ -74,6 +76,9 @@ async function choose(user: U, scope: HTMLElement, label: string, option: string
 const panel = () => screen.findByRole("region", { name: "Teachers of Class 5 - A" });
 
 describe("the class teacher, on the class's School Class page", () => {
+  // Staff who see the students, the timetable and the attendance, and may not change a class teacher (so the badge names them).
+  beforeEach(() => signInAs("receptionist", ["classes.view", "students.view", "timetable.edit", "attendance.view"]));
+
   it("is named at the top, N/A when there is none, and the teachers box is not on this page", async () => {
     openPage("/school-class/c1");
     expect(await screen.findByText("Class teacher: N/A")).toBeInTheDocument();

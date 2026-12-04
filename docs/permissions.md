@@ -81,6 +81,7 @@ a Parent, a Librarian... When that person signs in, the menu shows what the scho
 | Students' leave (sent by parents) | `leaves.view`, `leaves.decide` | staff, class teacher |
 | Teachers' and staff leave (2026-11-26) | `staffleaves.view` (Leave & arrangements > Leave requests), `staffleaves.decide` (Approve / Decline; never one's own leave: `OWN_LEAVE`) | staff |
 | Diary, homework, tests | `classwork.view`, `classwork.manage` | teacher |
+| | `progress.view` (Teacher Daily Report), `progress.manage` (its daily reminder to teachers who have not written; 2026-12-04) | staff |
 | Test & Exam | `exams.view`, `exams.marks` | teacher |
 | | `exams.manage` (the school's exams, papers and marks) | staff |
 | Timetable | `timetable.view` | teacher |
@@ -149,6 +150,11 @@ their own Settings. A teacher also always sees their own classes on their home a
   list (a server older than this screen) has the usual list of the kind (`USUAL`), so nobody loses a page.
 - `hooks/usePermissionRefresh.ts` (in `MainLayout`): the session is read again when the window gets focus (at most every 15 s), so a box the
   school ticked reaches the menu without signing in again; nothing is stored when nothing changed. The server checks every request anyway.
+
+**A page given alone works** (QA, 2026-12-04: each staff permission given by itself and its pages walked). What a page only reads comes with its key:
+`classes.view` the seat counts (not the students), `attendance.teachers` the class list, `staff.add` / `staff.edit` the subjects, `timetable.edit` a
+class's exam days. What a page does not have is not shown: without `students.view` the class pages list no students; Add student, Bulk upload, Export,
+Timetable, Class work and the dashboard's links appear only with their own key (`staffPages.test.ts`, `utils/dashboardLinks.ts`).
 
 ## Tests
 

@@ -77,7 +77,8 @@ const markers = requirePermission("exams.marks", "exams.manage");
 
 // A class's exams, its papers with the marks counts, and the exam days of its week; a paper's marks sheet and the marks (2026-11-06).
 // Declared before "/:id" so "class" and "papers" are not taken for an exam's id.
-router.get("/class", classReaders, validate(classExamsQuerySchema, "query"), getClassExams);
+// A class's exam days: whoever makes its timetable sees them too (the week gives way on those days).
+router.get("/class", requirePermission("exams.view", "exams.manage", "timetable.edit"), validate(classExamsQuerySchema, "query"), getClassExams);
 // Every teacher's Exams page: the year's exams, one's timetable and its rooms with who is on duty (2026-12-03).
 router.get("/teacher", requireRole("teacher"), classReaders, validate(teacherExamsQuerySchema, "query"), getTeacherExams);
 // Their marksheets of one exam: a paper in a class of a subject they teach (2026-12-04).

@@ -29,6 +29,8 @@ import type {
   TransferOutInput,
   UpdateGuardianInput,
   UpdatePromotionInput,
+  CheckResultsInput,
+  ResolveResultInput, PromoteWaitingInput,
   UpdateStudentInput,
   UpdateStudentSettingsInput,
   DocumentListInput,
@@ -146,6 +148,22 @@ export const startPromotion = asyncHandler(async (req: Request, res: Response) =
 
 export const updatePromotion = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(res, await PromotionService.update(tenantOf(req), idOf(req), body<UpdatePromotionInput>(req)), "Promotion list updated");
+});
+
+export const checkResults = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await PromotionService.results(tenantOf(req), idOf(req), body<CheckResultsInput>(req)), "Results read");
+});
+
+export const getPendingResults = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PromotionService.pending(tenantOf(req))));
+
+export const resolveResult = asyncHandler(async (req: Request, res: Response) => {
+  const result = await PromotionService.resolve(tenantOf(req), actorOf(req), idOf(req), req.params.studentId as string, body<ResolveResultInput>(req));
+  return sendOk(res, result.pending, result.message);
+});
+
+export const promoteWaiting = asyncHandler(async (req: Request, res: Response) => {
+  const result = await PromotionService.promoteWaiting(tenantOf(req), actorOf(req), body<PromoteWaitingInput>(req));
+  return sendOk(res, result.pending, result.message);
 });
 
 export const submitPromotion = asyncHandler(async (req: Request, res: Response) => {

@@ -137,6 +137,8 @@ describe("a department's screen, the seats of each class", () => {
   it("adds no note under a class with no sections: its seats are in the box and that is all there is to say", async () => {
     department("/school/classes/departments/d1?class=c1");
     expect(await screen.findByRole("textbox", { name: "Seats of Class 1" })).toHaveValue("40");
+    // A help button is a box: it may not sit inside a paragraph (the browser reports it as an error).
+    expect(document.querySelector("p div")).toBeNull();
     expect(screen.queryByText(/for the whole class/)).toBeNull();
     expect(screen.queryByText(/of 40 seats/)).toBeNull();
   });

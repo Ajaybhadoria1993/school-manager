@@ -41,6 +41,8 @@ describe("the helper teacher of a Pre-Primary class", () => {
     const set = await helper(s.token, s.a, s.kiran);
     expect(set.status, JSON.stringify(set.body)).toBe(200);
     expect(set.body.data.helper).toEqual({ id: s.kiran, name: "Kiran Rao" });
+    // Named as the lists name it: a class with one section is just "Class 5".
+    expect(set.body.data.label).toBe("Class 5");
     expect((await grid(s.token, s.a)).body.data.helper).toEqual({ id: s.kiran, name: "Kiran Rao" });
     expect((await helper(s.token, s.a, null)).status).toBe(200);
     expect((await grid(s.token, s.a)).body.data.helper).toBeNull();
@@ -58,6 +60,7 @@ describe("the helper teacher of a Pre-Primary class", () => {
     const noHead = await helper(s.token, s.a, s.kiran);
     expect(noHead.status).toBe(409);
     expect(noHead.body.code).toBe("NO_CLASS_TEACHER");
+    expect(noHead.body.message).toBe("Choose the class teacher of Class 5 first.");
   });
 
   it("is not a teacher of another school, and a teacher cannot set it", async () => {

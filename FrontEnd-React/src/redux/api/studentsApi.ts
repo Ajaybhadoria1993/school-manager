@@ -15,6 +15,7 @@ import type {
   InactiveQuery,
   LeaveFees,
   MoveStudentInput,
+  PendingResults,
   Promotion,
   PromotionChange,
   ReactivatePlacement,
@@ -347,8 +348,42 @@ export const studentsApi = createApi({
       query: (toAcademicYearId) => ({ url: "/students/promotions", params: { toAcademicYearId } }),
       providesTags: ["StudentPromotion"],
     }),
-    startPromotion: build.mutation<ApiResponse<Promotion>, { toAcademicYearId: string }>({
-      query: (body) => ({ url: "/students/promotions", method: "POST", body }),
+    checkResults: build.mutation<ApiResponse<Promotion>, { id: string; examId: string; passPercent: number }>({
+      query: ({ id, ...body }) => ({ url: `/students/promotions/${id}/results`, method: "POST", body }),
+      invalidatesTags: ["StudentPromotion"],
+    }),
+    getPendingResults: build.query<ApiResponse<PendingResults>, void>({
+      query: () => "/students/promotions/pending",
+    }),
+    /** The answer is the new list of who still waits, so it is put in its place; a student who moved up changes the lists of students. */
+    resolveResult: build.mutation<ApiResponse<PendingResults>, { batchId: string; studentId: string; passed: boolean; percent?: number; classId?: string; allowOverCapacity: boolean }>({
+      query: ({ batchId, studentId, ...body }) => ({ url: `/students/promotions/${batchId}/pending/${studentId}`, method: "POST", body }),
+      invalidatesTags: (result, _error, { studentId }) => (result ? ["StudentList", "Capacity", { type: "Student" as const, id: studentId }] : []),
+      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(studentsApi.util.updateQueryData("getPendingResults", undefined, () => data));
+        } catch {
+          // Refused: whoever asked says why.
+        }
+      },
+    }),
+    /** Everyone of one class who still waits goes up together; the answer is the new list, as above. */
+    promoteClass: build.mutation<ApiResponse<PendingResults>, { classId: string; toClassId?: string; allowOverCapacity: boolean }>({
+      query: (body) => ({ url: "/students/promotions/pending/promote", method: "POST", body }),
+      invalidatesTags: (result) => (result ? ["StudentList", "Capacity", "Student"] : []),
+      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(studentsApi.util.updateQueryData("getPendingResults", undefined, () => data));
+        } catch {
+          // Refused: whoever asked says why.
+        }
+      },
+    }),
+    /** The next year is made by the server when there is none, so nothing is said about it. */
+    startPromotion: build.mutation<ApiResponse<Promotion>, void>({
+      query: () => ({ url: "/students/promotions", method: "POST", body: {} }),
       invalidatesTags: ["StudentPromotion"],
     }),
     updatePromotion: build.mutation<ApiResponse<Promotion>, { id: string; entries: PromotionChange[] }>({
@@ -422,6 +457,10 @@ export const {
   useTransferOutStudentMutation,
   useGetPromotionQuery,
   useStartPromotionMutation,
+  useCheckResultsMutation,
+  useGetPendingResultsQuery,
+  useResolveResultMutation,
+  usePromoteClassMutation,
   useUpdatePromotionMutation,
   useSubmitPromotionMutation,
   useRejectPromotionMutation,

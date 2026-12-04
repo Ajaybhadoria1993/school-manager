@@ -103,6 +103,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       { key: "classwork.manage", label: "Write the diary and homework, make tests and enter their marks", for: ["teacher"] },
       // Teacher Daily Report (docs/teaching-progress.md): a teacher has their own day with classwork.view; this is every teacher's.
       { key: "progress.view", label: "See the Teacher Daily Report: what every teacher taught and the homework", for: ["staff"] },
+      { key: "progress.manage", label: "Set the daily reminder to teachers who have not written their diary", for: ["staff"] },
     ],
   },
   {
@@ -128,7 +129,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
     items: [
       { key: "classes.view", label: "See classes, sections and their students", for: ["staff"] },
       { key: "classes.manage", label: "Make and change classes, sections and departments", for: ["staff"] },
-      { key: "years.manage", label: "Set up the next academic year (switching it on stays with the school admin)", for: ["staff"] },
+      { key: "years.manage", label: "See the running and next academic year (a new year starts by itself)", for: ["staff"] },
       { key: "promotion.manage", label: "Prepare the promotion list (approving it stays with the school admin)", for: ["staff"] },
     ],
   },
@@ -202,6 +203,7 @@ export const IMPLIES: Readonly<Record<string, string>> = {
   "students.export": "students.view",
   "attendance.mark": "attendance.view",
   "leaves.decide": "leaves.view",
+  "progress.manage": "progress.view",
   "classwork.manage": "classwork.view",
   "exams.marks": "exams.view",
   "calendar.manage": "calendar.view",

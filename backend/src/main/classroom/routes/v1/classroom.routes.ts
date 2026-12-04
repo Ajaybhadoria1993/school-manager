@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { requireAuth, requireRole } from "../../../../middleware/auth";
-import { requirePermission } from "../../../../middleware/permission";
+import { requirePermission, requireSchoolPermission } from "../../../../middleware/permission";
 import { yearView } from "../../../../middleware/yearView";
 import { diaryFiles } from "../../../../middleware/uploadDiary";
 import { validate } from "../../../../middleware/validate";
@@ -137,11 +137,11 @@ router.get("/progress", SEE_PROGRESS, validate(progressQuerySchema, "query"), te
 router.get("/progress/log", SEE_PROGRESS, validate(progressLogQuerySchema, "query"), teachingLog);
 router.get("/progress/export", SEE_PROGRESS, validate(progressQuerySchema, "query"), teachingFile);
 // Whether and when teachers who have not written the diary are reminded: the people who run the school choose.
-const RUNS_SCHOOL = requireRole("school_admin", "principal");
+const SETS_REMINDER = requireSchoolPermission("progress.manage");
 // One day's class work and homework: what a teacher teaches, their class, or every class (the service says who may see which).
 router.get("/day-diary", SEE_PROGRESS, validate(dayDiaryQuerySchema, "query"), dayDiary);
-router.get("/reminder", RUNS_SCHOOL, getReminder);
-router.put("/reminder", RUNS_SCHOOL, validate(reminderSchema), saveReminder);
+router.get("/reminder", SETS_REMINDER, getReminder);
+router.put("/reminder", SETS_REMINDER, validate(reminderSchema), saveReminder);
 
 // A photo of the diary (the class's teachers and the school; the service decides). SEE_PROGRESS: Teacher Daily Report shows them too.
 router.get("/diary/files/:id", SEE_PROGRESS, validate(idParamSchema, "params"), openDiaryFile);

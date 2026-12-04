@@ -263,7 +263,13 @@ describe("A teacher's home", () => {
     });
     const classes = await screen.findByRole("list", { name: "My classes" });
     expect(classes).toHaveTextContent("Mother teacher");
-    expect(await screen.findByText("TGT (Trained graduate teacher) · T-1 · Helper teacher of LKG")).toBeInTheDocument();
+    expect(await screen.findByText("TGT (Trained graduate teacher) · T-1 · Mother teacher of Nursery - A · Helper teacher of LKG")).toBeInTheDocument();
+  });
+
+  it("shows the whole of a long word on My attendance, never cut off", async () => {
+    openHome({ "GET /attendance/teachers/me": () => ({ ...attendanceToday, status: "added_late", checkedInTime: null }) });
+    const word = await screen.findByText("Added after school hours");
+    expect(word).not.toHaveClass("truncate");
   });
 
   it("tells a class teacher who of their class's teachers is away", async () => {

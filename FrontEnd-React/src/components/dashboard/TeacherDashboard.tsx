@@ -44,7 +44,8 @@ export function TeacherDashboard() {
   const future = date > today;
 
   const me = useGetMyTeacherQuery();
-  const classes = useGetMyClassesQuery().data?.data.items ?? NO_CLASSES;
+  const myClasses = useGetMyClassesQuery().data?.data.items;
+  const classes = myClasses ?? NO_CLASSES;
   const seesPeriods = can("timetable.view", "timetable.edit");
   const seesDiary = can("classwork.view", "progress.view");
   const day = useGetMyDayQuery(date, { skip: !seesPeriods, refetchOnMountOrArgChange: true });
@@ -58,8 +59,8 @@ export function TeacherDashboard() {
   if (!user) return null;
 
   const t = me.data?.data;
-  const helperOf = classes.filter((c) => c.isHelper).map((c) => c.label);
-  const about = t ? [t.designation, t.employeeCode, givenThisYear(t.load, helperOf)].filter(Boolean).join(" · ") : null;
+  // What they were given is said once their classes are here, so it never says "Nothing yet" while they are being read.
+  const about = t ? [t.designation, t.employeeCode, myClasses ? givenThisYear(t.load, myClasses) : null].filter(Boolean).join(" · ") : null;
   const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 
   const periods = day.currentData?.data;

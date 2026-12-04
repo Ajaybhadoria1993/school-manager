@@ -23,7 +23,8 @@ const router = Router();
 // yearView: a school admin may look at a past year (X-Academic-Year); reads answer for it, changes are refused.
 router.use(requireAuth, yearView);
 
-router.get("/", requirePermission("timetable.view", "timetable.edit", "classwork.view", "exams.view", "exams.manage", "teachers.view"), validate(listSubjectsQuerySchema, "query"), listSubjects);
+// The list of subjects is also what Add and Change staff offer a staff member who teaches.
+router.get("/", requirePermission("timetable.view", "timetable.edit", "classwork.view", "exams.view", "exams.manage", "teachers.view", "staff.add", "staff.edit"), validate(listSubjectsQuerySchema, "query"), listSubjects);
 // What one class (or section) studies: the subjects, the periods a week and the teacher of each.
 router.get("/allotments", requirePermission("timetable.view", "timetable.edit", "classwork.view", "exams.view", "exams.manage", "teachers.view"), validate(unitQuerySchema, "query"), getAllotments);
 

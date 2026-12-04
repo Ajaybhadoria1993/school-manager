@@ -184,10 +184,13 @@ describe("the school admin's approval", () => {
     expect(page.place.className).toBe("Class 5");
   });
 
-  it("a list must be sent for approval before it can be approved or rejected", async () => {
+  it("the school admin may approve a draft in one step (2026-12-04); only a list that was sent can be sent back", async () => {
+    const one = await ready("Moonrise Public School");
+    const draft = await start(one);
+    expect((await post(one.token, `/promotions/${draft.id}/approve`)).body.data.status).toBe("approved");
+    expect((await post(one.token, `/promotions/${draft.id}/approve`)).status).toBe(409);
     const s = await ready();
     const p = await start(s);
-    expect((await post(s.token, `/promotions/${p.id}/approve`)).status).toBe(409);
     expect((await post(s.token, `/promotions/${p.id}/reject`, { note: "x" })).status).toBe(409);
     expect((await post(s.token, `/promotions/${p.id}/submit`)).status).toBe(200);
     expect((await post(s.token, `/promotions/${p.id}/submit`)).status).toBe(409);

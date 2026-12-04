@@ -501,3 +501,12 @@ describe("School Class: a school that is not ready", () => {
     expect(await screen.findByRole("heading", { name: "Your school has no current academic year yet" })).toBeInTheDocument();
   });
 });
+
+describe("a staff member without See students", () => {
+  it("is led from the students list back to Classes, and never asks for the students", async () => {
+    const { calls, router } = openPage("/school-class/students", STRUCTURE, { role: "receptionist", permissions: ["classes.view"] });
+    await screen.findByRole("heading", { name: "Classes", level: 1 });
+    expect(router.state.location.pathname).toBe("/school-class");
+    expect(studentCalls(calls)).toHaveLength(0);
+  });
+});

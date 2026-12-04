@@ -2,8 +2,8 @@ import { useMemo, useState } from "react";
 import { AlertTriangle, CalendarCheck2, GraduationCap, Inbox, RefreshCw, UserX, UsersRound } from "lucide-react";
 import { useAuth } from "../../hooks/useAuth";
 import { useGetSchoolDashboardQuery } from "../../redux/api/dashboardApi";
-import { STUDENT_WRITERS } from "../../constants/students";
 import { attentionRows } from "../../utils/dashboard";
+import { opensForDashboard } from "../../utils/dashboardLinks";
 import { comparisonLabel, percentChange, pointsChange, rangeFor, rangeLabel, type Days, type RangeTab } from "../../utils/dashboardRange";
 import { todayInIndia } from "../../utils/students";
 import { Badge } from "../ui/Badge";
@@ -48,9 +48,11 @@ export function SchoolDashboard() {
   const { data, isLoading, isError, isFetching, refetch } = useGetSchoolDashboardQuery(days);
   if (!user) return null;
 
-  const manages = STUDENT_WRITERS.includes(user.role);
+  // A figure or a line leads to its page only for a person who may open it (Permissions).
+  const opens = opensForDashboard(user);
+  const link = (to: string) => (opens(to) ? to : null);
   const d = data?.data;
-  const rows = d ? attentionRows(d.attention, { students: d.students.total, teachers: d.people.teachers, manages }) : [];
+  const rows = d ? attentionRows(d.attention, { students: d.students.total, teachers: d.people.teachers, opens }) : [];
   const isToday = days.from === today && days.to === today;
   // What the figures are compared with: a day stepped away from today is "the day before", not "yesterday".
   const versus = tab === "today" && !isToday ? "day before" : comparisonLabel(tab);
@@ -137,7 +139,7 @@ export function SchoolDashboard() {
               value={d.students.total.toLocaleString("en-IN")}
               trend={p.students.admitted > 0 || p.students.admittedBefore > 0 ? { text: p.students.admitted > 0 ? `↑ ${p.students.admitted} admitted` : "0 admitted", tone: p.students.admitted > 0 ? "good" : "neutral" } : null}
               versus={`vs ${p.students.admittedBefore} ${versus}`}
-              href={manages ? "/school/students" : null}
+              href={link("/school/students")}
             />
             <MetricCard
               icon={<UsersRound className="size-[18px]" />}
@@ -145,7 +147,7 @@ export function SchoolDashboard() {
               label="Teachers and Staff"
               value={people === null ? null : people.toLocaleString("en-IN")}
               hint={`${d.people.teachers} ${d.people.teachers === 1 ? "teacher" : "teachers"} · ${d.people.staff} staff`}
-              href={manages ? "/teachers" : null}
+              href={link("/teachers")}
             />
             <MetricCard
               icon={<CalendarCheck2 className="size-[18px]" />}
@@ -157,7 +159,7 @@ export function SchoolDashboard() {
                 return points === null ? null : changeOf(points);
               })()}
               versus={`vs ${versus}`}
-              href={manages ? "/attendance/students" : null}
+              href={link("/attendance/students")}
             />
             <MetricCard
               icon={<UserX className="size-[18px]" />}
@@ -166,7 +168,7 @@ export function SchoolDashboard() {
               value={String(p.attendance.absent)}
               trend={changeOf(percentChange(p.attendance.absent, p.attendance.before.absent), true)}
               versus={`vs ${versus}`}
-              href={manages ? "/attendance/students" : null}
+              href={link("/attendance/students")}
             />
             <MetricCard
               icon={<Inbox className="size-[18px]" />}
@@ -175,7 +177,7 @@ export function SchoolDashboard() {
               value={String(p.leaves.asked)}
               trend={changeOf(percentChange(p.leaves.asked, p.leaves.askedBefore), false, true)}
               versus={`vs ${versus}`}
-              href="/leaves"
+              href={link("/leaves")}
               className="col-span-2 sm:col-span-1"
             />
           </div>
@@ -191,7 +193,7 @@ export function SchoolDashboard() {
               <AttendanceTrendCard />
             </div>
             <div className="min-w-0">
-              <AttendanceStatusCard period={p} comparison={versus} manages={manages} />
+              <AttendanceStatusCard period={p} comparison={versus} manages={opens("/attendance/students")} />
             </div>
             <div className="min-w-0">
               <AttentionCard rows={rows} />

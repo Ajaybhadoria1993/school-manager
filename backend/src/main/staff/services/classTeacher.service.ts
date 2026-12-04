@@ -6,7 +6,7 @@ import { SchoolClass } from "../../academics/models/SchoolClass";
 import { Section } from "../../academics/models/Section";
 import { isDuplicateKey } from "../../academics/services/shared";
 import { openYearIds } from "../../subjects/services/subject.service";
-import { resolveUnit, sectionedName } from "../../timetable/services/unit";
+import { resolveUnit, sectionedName, shownName } from "../../timetable/services/unit";
 import { analyse } from "../../timetable/services/checker";
 import { assertPrePrimary } from "../../timetable/services/prePrimary";
 import { busyFrom, loadWorld, unitDays, unitKey } from "../../timetable/services/world";
@@ -18,7 +18,7 @@ import type { SetClassTeacherInput, SetHelperTeacherInput } from "../schemas/sta
 export interface UnitRefDto {
   classId: string;
   sectionId: string | null;
-  /** "Class 5 - A", or "Class 1" for a class without sections. */
+  /** As the lists name it (`sectionedName`): "Class 5" with one section or none, "Class 5A" with two or more. */
   label: string;
   academicYear: { id: string; name: string };
 }
@@ -28,7 +28,7 @@ export interface ClassTeacherDto {
   sectionId: string | null;
   label: string;
   teacher: { id: string; name: string } | null;
-  /** Only when `releaseOthers` was asked: the classes the teacher left to come here ("Class 5 - A"), in teaching order. */
+  /** Only when `releaseOthers` was asked: the classes the teacher left to come here ("Class 5A"), in teaching order. */
   released?: string[];
 }
 
@@ -96,7 +96,7 @@ export class ClassTeacherService {
       classId: new Types.ObjectId(unit.classId),
       sectionId: unit.sectionId ? new Types.ObjectId(unit.sectionId) : null,
     };
-    const base = { classId: unit.classId, sectionId: unit.sectionId, label: unit.label };
+    const base = { classId: unit.classId, sectionId: unit.sectionId, label: await shownName(tenantId, unit) };
     const before = (await ClassTeacher.findOne(where).select("teacherId").lean())?.teacherId.toString() ?? null;
     if (!input.teacherId) {
       await ClassTeacher.deleteOne(where);
@@ -154,14 +154,14 @@ export class ClassTeacherService {
     await assertPrePrimary(tenantId, unit.classId);
     const school = new Types.ObjectId(tenantId);
     const where = { tenantId: school, academicYearId: unit.yearId, classId: new Types.ObjectId(unit.classId), sectionId: unit.sectionId ? new Types.ObjectId(unit.sectionId) : null };
-    const base = { classId: unit.classId, sectionId: unit.sectionId, label: unit.label };
+    const base = { classId: unit.classId, sectionId: unit.sectionId, label: await shownName(tenantId, unit) };
     if (!input.teacherId) {
       await ClassTeacher.updateOne(where, { $set: { helperTeacherId: null } });
       return { ...base, helper: null };
     }
     const refuse = (message: string) => ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "teacherId", message }]);
     const post = await ClassTeacher.findOne(where).select("teacherId").lean();
-    if (!post) throw ApiError.conflict(`Choose the class teacher of ${unit.label} first.`, "NO_CLASS_TEACHER");
+    if (!post) throw ApiError.conflict(`Choose the class teacher of ${base.label} first.`, "NO_CLASS_TEACHER");
     const teacher = await Teacher.findOne({ _id: input.teacherId, tenantId: school }).select("name isActive").lean();
     if (!teacher) throw refuse("Choose a teacher from your school's list");
     if (!teacher.isActive) throw refuse(`${teacher.name} is no longer teaching here`);

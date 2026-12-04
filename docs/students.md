@@ -350,8 +350,12 @@ or hidden, never required.
 | `POST /reactivate` | `{ ids, placement?: { classId, sectionId? } }`: active again, in their class and section. A student with no place in the running year (they left in an earlier year) needs the `placement`; without it they are left as they are and counted in `needsPlacement`. `{ reactivated, skipped, rollNumbersLost, needsPlacement? }` | writers |
 | `POST /:id/transfer-out` | `{ schoolName, tcNumber?, tcDate?, remarks? }` and the same fee fields as `/deactivate`: the student leaves for another school: inactive (reason "Transferred to ...") with the certificate kept on them and in their moves. The only thing needed is the school's name; `tcDate` is a real day, not in the future | writers |
 | `GET /promotions` | `?toAcademicYearId=`: the open promotion list for the year that waits, or null | writers |
-| `POST /promotions` | `{ toAcademicYearId }`: makes the draft list with a suggestion for every student of the running year | writers |
-| `PATCH /promotions/:id` | `{ entries: [{ studentId, outcome: promote|retain|leave, classId?, sectionId? }] }`: changes a draft | writers |
+| `POST /promotions` | `{ toAcademicYearId? }`: makes the draft list with a suggestion for every student of the running year (and the next year, if there is none) | writers |
+| `PATCH /promotions/:id` | `{ entries: [{ studentId, outcome: promote|retain|pending|leave, classId?, sectionId?, percent? }] }`: changes a draft | writers |
+| `POST /promotions/:id/results` | `{ examId, passPercent? (33) }`: reads the results of an exam of the running year into the draft | writers |
+| `GET /promotions/pending` | the students of the running year who are not promoted yet (or whose result had not come) | writers |
+| `POST /promotions/pending/promote` | `{ classId, toClassId?, allowOverCapacity? }`: everyone waiting in one class goes up | **approvers** (school admin) |
+| `POST /promotions/:id/pending/:studentId` | `{ passed, percent?, classId?, allowOverCapacity? }`: the result came | **approvers** (school admin) |
 | `POST /promotions/:id/submit` | `/cancel` | send the draft for approval; drop the list (an approved one takes its places back while the next year is not on) | writers |
 | `POST /promotions/:id/approve` | `/reject` | `{ allowOverCapacity? }` approves (makes the next-year enrolments); `{ note? }` sends it back to the draft | **approvers** (school admin) |
 
@@ -427,21 +431,48 @@ nothing is deleted, and Make active brings them back. `StudentStatusLog` also sa
 
 ## Promotion to the next academic year
 
-The next year is made by the school (`POST /academics/academic-years`: its own name and days, starting after the running year ends; the
-sections of the running year are copied into it unless said not), and waits as `pending` (one at a time). Students are then promoted with a
-**promotion list** (`PromotionBatch`, carries the year that ends and names the year that follows):
+Nobody makes or switches on a year (2026-12-04): the server does both, see "The year runs by itself" in
+[academic-years.md](academic-years.md). The next year waits as `pending` (one at a time), made with the promotion list or when the
+running year ends. Students are promoted with a **promotion list** (`PromotionBatch`, carries the year that ends and names the year that
+follows):
 
-1. **Draft** (`POST /promotions`): a suggestion for every active student of the running year: the next class in teaching order, the section
-   of the same name (else the first), and **leave** from the last class. Whoever admits changes it (`PATCH`): each student promotes to a
-   class, stays in the class, or leaves; every class and section is checked against the next year's.
-2. **Submitted** (`/submit`): sent to the school admin; nothing can be changed.
-3. **Approved** (`/approve`, school admin only): every student who goes on gets an `Enrolment` in the next year (no roll number yet;
-   `promotionBatchId` says which list made it). A section that would have more students than seats stops it unless `allowOverCapacity`. The
-   running year is not touched. `/reject` sends it back to the draft with a note; `/cancel` drops it and takes its places back.
-4. **Applied**: `POST /academics/academic-years/:id/activate` (school admin) closes the running year and makes the waiting one the school's,
-   but only if every student of the running year has a place next year or is leaving; otherwise `409 UNPLACED_STUDENTS` names how many.
-   The students who leave become inactive ("Passed out after 2026-2027" from the last class), and the list is marked done. Every record of
-   the closed year stays with that year.
+1. **Draft** (`POST /promotions`, no body needed: the next year is made if there is none, and gets the running year's sections): a
+   suggestion for every active student of the running year: the next class in teaching order, the section of the same name (else the
+   first), and **leave** from the last class. Whoever admits changes it (`PATCH`): each student promotes to a class, stays in the class,
+   or leaves; every class and section is checked against the next year's.
+2. **Submitted** (`/submit`): for those who may prepare but not approve; nothing can be changed.
+3. **Approved** (`/approve`, school admin only; from a draft too, so the admin's **Promote** is one step): every student who goes on gets
+   an `Enrolment` in the next year (no roll number yet; `promotionBatchId` says which list made it). A section that would have more
+   students than seats stops it unless `allowOverCapacity`. The running year is not touched. `/reject` sends a submitted list back to the
+   draft with a note; `/cancel` drops it and takes its places back.
+4. **Applied** when the next year starts: the students who leave become inactive ("Passed out after 2026-2027" from the last class), and
+   the list is marked done. Every record of the closed year stays with that year.
+
+**Not promoted when the year starts.** Everyone the approved list does not speak for (no list, a list that was not approved, admitted
+after the approval) gets a place in the **same class** and is written on the list as `pending`. The Promotion page lists them on top
+(**Not promoted yet**), class by class: **Promote all of Class 5** (`POST /promotions/pending/promote`, seats checked for all before
+anybody is moved; not for the last class), or **Promote** / **Stay** for one student. They are in the new class at once.
+
+### Results in the promotion (2026-12-04)
+
+The school asked: when the new year starts, put every student's result (percent), move the ones who passed to the next class and hold the ones
+who failed, with a way to move them anyway; board results come in May. Decided with them: marks come from an exam **or** are typed by hand; a
+student **under the pass percent in any subject** is suggested to stay; a result that has not come keeps the student **in the same class**
+until it is entered. (They first chose that nothing happens by itself on the year's start date; later the same day they asked for the
+year to run by itself, which is how it is now.)
+
+- **Check results** (draft only): the school picks an exam of the running year and a pass percent (33 unless changed). Each student shows their
+  percent (marks over what those papers are out of; absent is 0) and the subjects under the pass percent. Fail: **Stay**. Pass: next class
+  (from the last class: **Leave**). No marks, or a subject not entered yet and none failed ("Marks incomplete"): what the list said stays.
+  The school can press any outcome afterwards. `exams/services/verdicts.ts`.
+- **By hand:** a percent typed in the row (board results, or no exam): under the pass percent sets Stay, else Promote; saved with Save changes.
+  A typed percent is kept when the exam is read again and has nothing for that student.
+- **Pending** (a student, or a whole class with "All result pending"): they get a place in the same class in the next year and are
+  listed under **Not promoted yet** once it has started; the school admin presses **Promote** (moved to the next class, same section by
+  name, with the usual seat check, "Move anyway", and the move in their class history) or **Stay**, with the percent if wanted. A student
+  already moved by hand is not moved again. Passing Class 10 with several streams above, the school chooses the stream
+  (`CLASS_CHOICE_NEEDED`). One who passed the **last class** (button **Passed**) is not made inactive automatically: leaving has its own
+  steps (fees).
 
 A student who left in an earlier year has no place in the running year; **Make active** asks for a class and section (`placement`) and
 enrols them there (a new enrolment: the old ones stay).

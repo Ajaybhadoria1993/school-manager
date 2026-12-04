@@ -82,10 +82,17 @@ const ICONS: Record<AttentionKind, LucideIcon> = {
  */
 export function attentionRows(
   attention: { kind: AttentionKind; count: number }[],
-  { students, teachers, manages }: { students: number; teachers: number; manages: boolean },
+  { students, teachers, opens }: { students: number; teachers: number; opens: (to: string) => boolean },
 ): AttentionRow[] {
+  const linked = (to: string | null) => (to && opens(to) ? to : null);
   const starters: AttentionRow[] = [];
-  if (students === 0) starters.push({ key: "first-student", text: "Add your first student", to: manages ? "/school/students/new" : null, tone: "info", icon: UserRoundPlus });
-  if (teachers === 0) starters.push({ key: "first-teacher", text: "Add your teachers", to: manages ? "/teachers" : null, tone: "info", icon: UserRoundPlus });
-  return [...starters, ...attention.map((a) => ({ key: a.kind, ...attentionItem(a.kind, a.count, manages), icon: ICONS[a.kind] }))];
+  if (students === 0) starters.push({ key: "first-student", text: "Add your first student", to: linked("/school/students/new"), tone: "info", icon: UserRoundPlus });
+  if (teachers === 0) starters.push({ key: "first-teacher", text: "Add your teachers", to: linked("/teachers"), tone: "info", icon: UserRoundPlus });
+  return [
+    ...starters,
+    ...attention.map((a) => {
+      const item = attentionItem(a.kind, a.count, true);
+      return { key: a.kind, ...item, to: linked(item.to), icon: ICONS[a.kind] };
+    }),
+  ];
 }

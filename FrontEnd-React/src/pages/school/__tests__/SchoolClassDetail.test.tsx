@@ -12,6 +12,9 @@ import { ASHA, STRUCTURE, classOverviewFor, studentsFor } from "../../../test/sc
 import SchoolClassDetailPage from "../SchoolClassDetail";
 
 function openPage(path = "/school-class/c5", extra: Record<string, Handler> = {}) {
+  // Somebody is always signed in on this page: unless a test signs in another person first, staff with the students and the timetable, who may
+  // not change a class teacher (so the badge names them).
+  if (!store.getState().auth.user) signInAs("receptionist", ["classes.view", "students.view", "students.add", "students.settings", "timetable.edit", "attendance.view"]);
   const calls = fakeApi({
     "GET /academics/structure": () => STRUCTURE,
     "GET /students/class-overview": (_body, query) => classOverviewFor(query),
@@ -261,5 +264,32 @@ describe("Bulk upload on a class page", () => {
     openPage();
     await screen.findByRole("heading", { name: "Class 5", level: 1 });
     expect(screen.queryByRole("link", { name: "Bulk upload" })).not.toBeInTheDocument();
+  });
+});
+
+describe("a staff member with only some permissions", () => {
+  const tools = () => screen.getByRole("group", { name: "Search and actions" });
+
+  it("with See classes only: no students are asked for, and no button that would be refused", async () => {
+    signInAs("receptionist", ["classes.view"]);
+    const { calls } = openPage();
+    await screen.findByRole("heading", { name: "Class 5", level: 1 });
+    expect(await screen.findByRole("navigation", { name: "Sections of Class 5" })).toBeInTheDocument();
+    expect(lists(calls)).toHaveLength(0);
+    expect(screen.queryByRole("textbox", { name: /Search the students/ })).not.toBeInTheDocument();
+    for (const name of ["Timetable & teachers", "Class work", "Export", "Bulk upload", "Add student"]) {
+      expect(screen.queryByRole("link", { name })).not.toBeInTheDocument();
+    }
+  });
+
+  it("each button comes with its own permission", async () => {
+    signInAs("receptionist", ["classes.view", "students.view", "students.add", "timetable.edit"]);
+    openPage();
+    await screen.findByText("Asha Verma");
+    expect(within(tools()).getByRole("link", { name: "Add student" })).toBeInTheDocument();
+    expect(within(tools()).getByRole("link", { name: "Bulk upload" })).toBeInTheDocument();
+    expect(within(tools()).getByRole("link", { name: "Timetable & teachers" })).toBeInTheDocument();
+    expect(within(tools()).queryByRole("link", { name: "Export" })).not.toBeInTheDocument();
+    expect(within(tools()).queryByRole("link", { name: "Class work" })).not.toBeInTheDocument();
   });
 });

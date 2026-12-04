@@ -50,6 +50,11 @@ export default function SchoolClassDetailPage() {
   // Bulk upload for this class: for the people who may admit students, in a year that is still running.
   const can = useCan();
   const mayUpload = !readOnly && can("students.add");
+  // Each thing on the page is what the person was given (Permissions): nothing that the server would refuse is asked for or offered.
+  const maySeeStudents = can("students.view");
+  const mayExport = can("students.settings");
+  const mayTimetable = can("timetable.view", "timetable.edit");
+  const mayClassWork = can("attendance.view", "classwork.view", "exams.view");
   // The class teacher is changed from here by the people who may (Teacher > Change, or Classes), in a year that is still running.
   const mayChangeHead = !readOnly && can("teachers.edit", "classes.manage");
   const structureRes = useGetStructureQuery();
@@ -72,7 +77,7 @@ export default function SchoolClassDetailPage() {
   const listRes = useGetStudentsQuery(
     { classId, ...(section ? { sectionId: section.id } : {}), ...(q.trim() ? { q: q.trim() } : {}), page, limit },
     // Waits for the class's sections, so a link to a section asks for that section only.
-    { skip: !overview }
+    { skip: !overview || !maySeeStudents }
   );
   const list = listRes.data?.data;
 
@@ -208,6 +213,7 @@ export default function SchoolClassDetailPage() {
       {/* The search box and the page's buttons, one row: the box at the left (only when students are listed), the buttons at the right. */}
       <div role="group" aria-label="Search and actions" className="flex flex-wrap items-center justify-between gap-3">
         <div className="w-full sm:max-w-xs">
+          {maySeeStudents && (
           <Input
             aria-label={`Search the students of ${where}`}
             icon={Search}
@@ -222,30 +228,35 @@ export default function SchoolClassDetailPage() {
               timer.current = window.setTimeout(() => change({ q: e.target.value }), 300);
             }}
           />
+          )}
         </div>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          <Link to={timetableTo} className={outlineLink}>
-            <CalendarDays className="size-4" aria-hidden />
-            Timetable &amp; teachers
-          </Link>
-          {(!hasSections || active) && (
+          {mayTimetable && (
+            <Link to={timetableTo} className={outlineLink}>
+              <CalendarDays className="size-4" aria-hidden />
+              Timetable &amp; teachers
+            </Link>
+          )}
+          {mayClassWork && (!hasSections || active) && (
             // The class's attendance, diary and tests (docs/parent-teacher-flow.md), for the people who run the school.
             <Link to={`/class-work/${classId}${active ? `?section=${active.id}` : ""}`} className={outlineLink}>
               <NotebookPen className="size-4" aria-hidden />
               Class work
             </Link>
           )}
-          <Link to={{ pathname: "/school/students/export", search: exportSearch }} className={outlineLink}>
-            <Download className="size-4" aria-hidden />
-            Export
-          </Link>
+          {mayExport && (
+            <Link to={{ pathname: "/school/students/export", search: exportSearch }} className={outlineLink}>
+              <Download className="size-4" aria-hidden />
+              Export
+            </Link>
+          )}
           {mayUpload && (
             <Link to={importLink({ classId, sectionId: active?.id })} state={cameFrom(`${here.pathname}${here.search}`, overview.name)} className={outlineLink}>
               <FileUp className="size-4" aria-hidden />
               Bulk upload
             </Link>
           )}
-          {!readOnly && (
+          {mayUpload && (
             <Link to={admitLink({ classId, sectionId: active?.id })} state={cameFrom(`${here.pathname}${here.search}`, overview.name)} className={plainLink}>
               <UserPlus className="size-4" aria-hidden />
               Add student
@@ -254,6 +265,7 @@ export default function SchoolClassDetailPage() {
         </div>
       </div>
 
+      {maySeeStudents && (
       <section aria-label={`Students of ${where}`} className="space-y-4">
         {listRes.error && !list ? (
           <Card className="flex flex-col items-center gap-3 py-10 text-center">
@@ -292,18 +304,16 @@ export default function SchoolClassDetailPage() {
               tone={tone}
               title={`No students in ${where} yet`}
               actions={
-                readOnly ? undefined : (
+                !mayUpload ? undefined : (
                   <>
                     <Link to={admitLink({ classId, sectionId: active?.id })} state={cameFrom(`${here.pathname}${here.search}`, overview.name)} className={plainLink}>
                       <UserPlus className="size-4" aria-hidden />
                       Add a student
                     </Link>
-                    {mayUpload && (
-                      <Link to={importLink({ classId, sectionId: active?.id })} state={cameFrom(`${here.pathname}${here.search}`, overview.name)} className={outlineLink}>
-                        <FileUp className="size-4" aria-hidden />
-                        Bulk upload
-                      </Link>
-                    )}
+                    <Link to={importLink({ classId, sectionId: active?.id })} state={cameFrom(`${here.pathname}${here.search}`, overview.name)} className={outlineLink}>
+                      <FileUp className="size-4" aria-hidden />
+                      Bulk upload
+                    </Link>
                   </>
                 )
               }
@@ -318,6 +328,7 @@ export default function SchoolClassDetailPage() {
           </>
         )}
       </section>
+      )}
     </div>
   );
 }

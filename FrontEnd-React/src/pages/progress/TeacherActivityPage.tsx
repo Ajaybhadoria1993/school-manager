@@ -18,6 +18,7 @@ import { useYearView } from "../../hooks/useYearView";
 import { useGetDayDiaryQuery } from "../../redux/api/classroomApi";
 import type { DayDiaryItem } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
+import { canOnSchool } from "../../utils/permissions";
 import { classKey } from "../../utils/teachingProgress";
 import { todayInIndia } from "../../utils/students";
 
@@ -48,10 +49,10 @@ export default function TeacherActivityPage() {
   const status = params.get("status") ?? "";
   const res = useGetDayDiaryQuery({ view: "school", date }, { refetchOnMountOrArgChange: true });
   const data = res.currentData?.data;
-  const role = useAuth().user?.role;
+  const user = useAuth().user;
   const can = useCan();
-  // The reminder is the school's own choice; a year that is over is only read.
-  const setsReminder = (role === "school_admin" || role === "principal") && !viewing;
+  // The reminder is the school's own choice, or of the staff it was given to; a year that is over is only read.
+  const setsReminder = canOnSchool(user, "progress.manage") && !viewing;
   const [reminding, setReminding] = useState(false);
   const result = useResultModal();
 

@@ -5,6 +5,7 @@ import { useGetMyAttendanceQuery, useGetMyMonthQuery } from "../../../redux/api/
 import { getApiError } from "../../../utils/apiErrors";
 import { lateText, teacherLook } from "../../../utils/attendance";
 import { clock12 } from "../../../utils/exams";
+import { cn } from "../../../utils/helpers";
 import { Button } from "../../ui/Button";
 import { MyDays } from "../MyAttendanceCard";
 
@@ -37,7 +38,8 @@ export function MyAttendanceTile({ date, today }: { date: string; today: string 
         </span>
         <div className="min-w-0 flex-1">
           <span className="block text-body-label">My attendance</span>
-          <span className="mt-0.5 block truncate text-stat-value">{value}</span>
+          {/* The whole word, never cut: a long one ("Added after school hours") is written smaller and goes to a second line. */}
+          <span className={cn("mt-0.5 block", value.length > 12 ? "text-section-heading" : "text-stat-value")}>{value}</span>
           {hint && <span className="mt-0.5 block text-caption-subtle">{hint}</span>}
         </div>
       </div>
