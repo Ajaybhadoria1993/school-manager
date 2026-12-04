@@ -361,11 +361,11 @@ describe("School timings: the day drawn as a timeline, and the Save bar", () => 
 
   // 2026-11-23, the reference picture: tabs for the usual day, the classes, the departments and the special days; beside them Quick actions and the
   // other timings, in one grid under the title.
-  it("has four tabs, the whole width (no column beside them), the usual day open; a tab shows only its own timings", async () => {
+  it("has five tabs, the whole width (no column beside them), the usual day open; a tab shows only its own timings", async () => {
     const { user } = openPage();
     await screen.findByLabelText("Usual day: school starts");
     const tabs = within(screen.getByRole("tablist", { name: "Which timings" }));
-    expect(tabs.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Usual Timings", "Class Timings", "Department Timings", "Special Day Timings"]);
+    expect(tabs.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Usual Timings", "Class Timings", "Department Timings", "Teacher Timings", "Special Day Timings"]);
     expect(tabs.getByRole("tab", { name: "Usual Timings" })).toHaveAttribute("aria-selected", "true");
     // The line tabs of the Students page and of Class timetables (2026-11-23, user: "tab ka UI Class Timetable wala"), not a card of buttons.
     const list = screen.getByRole("tablist", { name: "Which timings" });

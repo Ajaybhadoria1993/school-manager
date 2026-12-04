@@ -15,6 +15,7 @@ import { Exam } from "../models/Exam";
 import { ExamMark, type IExamMark } from "../models/ExamMark";
 import { ExamPaper, type IExamPaper } from "../models/ExamPaper";
 import { EXAM_NOT_FOUND, asId, ownOutOf, toDay } from "./dto";
+import { LIVE } from "./live";
 
 /**
  * Result (2026-12-04): a teacher's marksheets (one per paper and class of a subject they teach), and for the school how each class did and every
@@ -93,7 +94,7 @@ export class ResultsService {
   static async teacher(tenantId: string, userId: string, examId: string): Promise<{ exam: { id: string; name: string }; sheets: TeacherSheetDto[] }> {
     const school = asId(tenantId);
     const yearId = await AcademicYearService.activeYearId(tenantId);
-    const exam = yearId ? await Exam.findOne({ _id: examId, tenantId: school, academicYearId: yearId }).select("name").lean() : null;
+    const exam = yearId ? await Exam.findOne({ ...LIVE, _id: examId, tenantId: school, academicYearId: yearId }).select("name").lean() : null;
     if (!exam) throw EXAM_NOT_FOUND();
     const [{ papers, nameOf }, mine, marks] = await Promise.all([
       papersOf(school, exam._id),
@@ -192,7 +193,7 @@ export class ResultsService {
   private static async read(tenantId: string, examId: string, classId?: string) {
     const school = asId(tenantId);
     const yearId = await AcademicYearService.shownYearId(tenantId);
-    const exam = yearId ? await Exam.findOne({ _id: examId, tenantId: school, academicYearId: yearId }).select("_id").lean() : null;
+    const exam = yearId ? await Exam.findOne({ ...LIVE, _id: examId, tenantId: school, academicYearId: yearId }).select("_id").lean() : null;
     if (!yearId || !exam) throw EXAM_NOT_FOUND();
     const [{ papers, nameOf }, units, marks] = await Promise.all([papersOf(school, exam._id), shownUnits(tenantId), ExamMark.find({ tenantId: school, examId: exam._id }).lean()]);
     const classIds = classId ? [classId] : [...new Set(papers.flatMap((p) => p.classIds.map((c) => c.toString())))];

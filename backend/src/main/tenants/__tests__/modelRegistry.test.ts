@@ -38,6 +38,7 @@ const YEAR_FREE_MODELS: Record<string, string> = {
   StudentSettings: "how a school keeps its students' records (which details it needs, its export's columns) does not change with the session",
   BellSchedule: "the school's bell (periods, lunch, breaks) is the same every session; a class's timetable of a year points to it",
   BellScheduleVersion: "the school's bell as it was before a change, kept with the day of the change so the days before it read the timing they had; like the bell itself it does not belong to one session",
+  TeacherTiming: "when a department's teachers come and leave is the school's way of working, like its bell: the same every session",
   ClassworkReminder: "whether and when the school reminds teachers about the class diary: its way of working, the same every session",
   LetterSettings: "the wording of the school's joining and experience letters is its way of writing, the same every session",
   PersonPhoto: "a person's face is theirs, the same every session, like their teacher or staff record",

@@ -86,6 +86,10 @@ School timings, `/class-subjects` and `/class/:classId/:sectionId` to Class time
    The choice stays while the page is open. The box is not modal on a desktop (the next period can be clicked at once; Escape or a click elsewhere closes it) and is a modal
    one on a phone (no cursor in the search box until it is touched). A subject the class did not study yet **joins its list when the
    timetable is saved** (with the periods it was given, no teacher).
+   **Class timetables page, 2026-12-04** (user: "ek hi line mein filter rakho; Periods & time aur class teacher alag tab mein mat rakho"): no
+   *Class Timetable* / *Class Settings* tabs. One line (group **Class tools**) under the four cards: the class's box, a Pre-Primary class's *Mother
+   teacher* / *Subject teachers*, then at the right the class teacher button, *Periods & time* and *Copy to other sections* (only with other
+   sections). The buttons are `ClassWeek`'s, put there by a portal (`tools` prop). The week is under the line. An old `?tab=` is ignored.
    **Class timetables page layout, 2026-11-13** (user, with the Pre-Nursery class open): the page's **title is the class picked** (`h1` "Pre-Nursery") with its year and
    Draft/Published beside it (read with the same `getGrid` request the workspace makes, one cache entry); the way back still says *Class timetables*
    (`StudentFormHeader current`). The **filter** (All classes / Not started / Draft / Published, with their numbers) is **four buttons in one line at the right of the title**
@@ -227,7 +231,7 @@ All under `/api/v1`. Writers: school admin, principal. Readers add teachers (pub
 | `GET /timetable/published` | the units whose timetable is published |
 | `GET /timetable/my-class` | (2026-12-03, teacher, `timetable.view`) the classes the teacher holds a post in (class teacher, Mother teacher, helper): each with its **published** week (`week` null until published), `subjects` (teacher, periods a week, days), `today` (a holiday or a special day's timing, each period's subject and teacher, the substitute put in) and the week's `examDays`. The *Class time table* tab of the teacher's page *Time table* (`/class-timetable`). `services/myClassTimetable.service.ts` |
 | `GET /timetable/my-week` | (2026-12-03, teacher, `timetable.view`) their own periods: each day's rows with the class, subject and time (a row with none is **Free**), today with the substitutions (`inPlaceOf`, `takenBy`) and holidays, and each class they teach with its subjects (`published` false: its periods are not known yet). *Time table > My periods*. `services/myWeek.service.ts` |
-| `GET /timetable/special-days`, `POST`, `PATCH/DELETE /timetable/special-days/:id` | (2026-11-22) days with a timing of their own: `{ date, endDate? (days in a row, up to 31), title, classIds (none: whole school), slots (none: no classes) }`. Today or a day to come only (400 `date`; 409 `SPECIAL_DAY_OVER` to change or take off a day that is over); 409 `SPECIAL_DAY_CLASH` when two of one date share a class (or one is for the whole school). The classes' parents and teachers (everyone for the whole school) get a `timetable.special_day` bell. `services/specialDay.service.ts` |
+| `GET /timetable/special-days`, `POST`, `PATCH/DELETE /timetable/special-days/:id` | (2026-11-22) days with a timing of their own: `{ date, endDate? (days in a row, up to 31), title, classIds (none: whole school), slots (none: no classes), activity? { name, start, end }, note?, payment? { amount, purpose, dueDate? } }`. The date must be inside the running academic year (400 `date`). Today or a day to come only (400 `date`; 409 `SPECIAL_DAY_OVER` to change or take off a day that is over); 409 `SPECIAL_DAY_CLASH` when two of one date share a class (or one is for the whole school). The classes' parents and teachers (everyone for the whole school) get a `timetable.special_day` bell. `services/specialDay.service.ts` |
 | `GET /timetable/arrangements?date` | (2026-11-22) the day's arrangement: `away` = teachers marked Absent / Leave (today also `not_in`: with periods, not checked in), each with that day's lessons from the published timetables (a special day's periods for its classes) and the `free` teachers for each (not away, come that weekday, nothing else then in any class, medium or arrangement; fewest periods first, `in`/`full` flags); `holiday` for a holiday or a whole-school day without classes |
 | `PUT /timetable/arrangements` | `{ date (today only), classId, sectionId, period, absentTeacherId, substituteTeacherId \| null }`: puts a free teacher in for that lesson that day only (`Substitution`), or takes them off. 409 `NOT_AWAY`, 409 `TEACHER_NOT_FREE`. The teacher put in (and the one taken off) gets a `timetable.substitute` bell. Answers the day. `services/arrangement.service.ts` |
 
@@ -331,6 +335,18 @@ A Pre-Primary class has a switch over its week: **Mother teacher** or **Subject 
   2026-11-23), one day or days in a row (`date` to `endDate`, up to 31; a last day left empty is one day), for the whole school or some
   classes, with that day's timing (DayFields, starting from the usual day) or no classes. A whole-school one is read by the teachers' attendance
   (`attendance/services/schoolDays.ts`: its hours; no classes = a non-working day named after it); one for some classes leaves the school's day.
+* **What happens on it** (2026-12-04): besides the classes, an optional **program** (name, from, to), a **note for parents** and **money to bring**
+  (amount, what for, pay by). The money is only told: nothing of it is in Fees. 15 August and 26 January stay holidays; a special day on them shows
+  the program and nobody's attendance is taken.
+* **Where it is seen**: the calendar (`GET /classroom/calendar` gives `special`), with a colour of its own; a click on the day says for whom, the class
+  hours, the program, the money and the note. Those with `timetable.edit` add, change and take one off there too (the same window as School timings;
+  `components/timetable/SpecialDayWindow.tsx`). Both dashboards list it under Coming up and, on the day, in a line on top. Parents:
+  `GET /parent/children/:id/special-days` (the app's screen is not built).
+* **Attendance**: no classes but a program (whole school): the teachers' day is the program's hours, students' attendance is not taken. No classes and
+  no program: a holiday for everyone. No classes for some classes: their attendance is refused (409 `NO_CLASSES`) and they are not in the not-taken list.
+  With classes and a program, the teachers' day goes on till the program ends.
+* **Days in a row that have begun**: changing them makes the change from today on (the days over keep the old record, ended yesterday); taking them
+  off ends them yesterday.
 * **Leave & arrangements** (its own sidebar row since 2026-11-24, no longer under Timetable; `/school/arrangements`): two tabs, **Arrangements**
   and **Leave requests** (`?view=leave`; the bell's link opens it; the waiting count is on the tab). Arrangements: one day's away teachers in two
   tabs (Absent & on leave / Not checked in, today only), each period with a list of free teachers and Assign (Change / Remove once put in). Today and
@@ -405,3 +421,20 @@ every teacher's week checked by the clock). None needed a change to an old modul
 Known limits (said, not hidden): two people saving two classes in the same second can still both pass the check (no transactions): the next read
 shows the clash in red and Publish refuses it; the program's fill is a rule of thumb, not a search for the best timetable, so a very tight school
 (teachers with almost no free period) may get "Maths: 2 missing" and has to move a lesson by hand.
+
+## Teacher timings (2026-12-04)
+
+The user: "teacher jaldi nahi jaati ... teacher timing default school ki timing, magar kisi department ke teacher baad mein jaate hain ya pre-school ke
+jaldi jaate hain to wahan se manage ho jaye."
+
+* School timings > **Teacher Timings** tab. Everyone keeps the school's time; a department may be given **Comes at / Leaves at** and the days
+  (model `TeacherTiming`, one per department, year-free). **Same as school** takes it away.
+* API (`timetable.edit`): `GET /timetable/teacher-timings`, `PUT|DELETE /timetable/teacher-timings/:departmentId`.
+* It changes only the teacher's Time table and home (`/timetable/my-week`, `/my-day`): rows outside their hours are left out (a lesson outside
+  them still shows), period numbers stay the school's, and `hours` is sent so the page says "Your time". A whole-school special day is untouched.
+* A teacher of several departments (taught, helper, class teacher) has the earliest coming and the latest leaving; a department without its own
+  counts as the school's time.
+* **Not changed:** teacher attendance (Late / Absent go by the school's time, the user's choice), substitutes (arrangements do not look at it),
+  the admin's view of a teacher's week.
+* The window warns, and still saves: leaving before the department's classes end, coming after they start (`classHours` on the GET, per day), or a
+  time more than two hours before the school starts or after it ends (`utils/teacherTiming.ts`).

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isRealDay } from "../../../utils/calendarDay";
-import { DAY_NAMES, MAX_LABEL, MAX_LESSONS_PER_CELL, MAX_PERIODS, MAX_ROOM, MAX_SCHEDULE_NAME, MAX_SPECIAL_DAYS, MAX_SPECIAL_TITLE, SCHEDULE_SCOPES, SLOT_KINDS, TIMETABLE_STYLES } from "../constants";
+import { DAY_NAMES, MAX_LABEL, MAX_LESSONS_PER_CELL, MAX_PAY_AMOUNT, MAX_PAY_PURPOSE, MAX_PERIODS, MAX_PROGRAM_NAME, MAX_SPECIAL_NOTE, MAX_ROOM, MAX_SCHEDULE_NAME, MAX_SPECIAL_DAYS, MAX_SPECIAL_TITLE, SCHEDULE_SCOPES, SLOT_KINDS, TIMETABLE_STYLES } from "../constants";
 import { MAX_PERIODS_PER_WEEK } from "../../subjects/constants";
 import { clockToMinutes } from "../time";
 import { idParamSchema, label, objectId } from "../../subjects/schemas/subjects.schemas";
@@ -113,6 +113,19 @@ export const schoolDaySchema = z
   })
   .refine((value) => !value.shiftOthers || !value.departmentId, { message: "Only the whole school's save can move the other timings", path: ["shiftOthers"] });
 export type SchoolDayInput = z.infer<typeof schoolDaySchema>;
+
+/** When a department's teachers come and leave, on the days chosen (2026-12-04). */
+export const teacherTimingSchema = z
+  .object({
+    start: clock,
+    end: clock,
+    days: z
+      .array(z.number().int().min(1, "Choose a day from Monday to Sunday").max(7, "Choose a day from Monday to Sunday"), { required_error: "Choose at least one day", invalid_type_error: "Choose at least one day" })
+      .min(1, "Choose at least one day")
+      .transform((value) => [...new Set(value)].sort((a, b) => a - b)),
+  })
+  .refine((value) => value.end > value.start, { message: "The leaving time must be after the coming time", path: ["end"] });
+export type TeacherTimingInput = z.infer<typeof teacherTimingSchema>;
 
 /**
  * A class's own days in one save (`PUT /timetable/class-day`): the rows of each day that is its own (a different number of periods, a
@@ -242,6 +255,18 @@ const dateText = z
   .string({ required_error: DATE_MESSAGE, invalid_type_error: DATE_MESSAGE })
   .refine(isRealDay, DATE_MESSAGE);
 
+const programSchema = z
+  .object({ name: label("name of the program", MAX_PROGRAM_NAME), start: clock, end: clock })
+  .refine((v) => v.end > v.start, { message: "The program must end after it starts", path: ["end"] });
+
+const AMOUNT_MESSAGE = "Enter the amount in rupees";
+const PURPOSE_MESSAGE = "Enter what the money is for";
+const paymentSchema = z.object({
+  amount: z.number({ required_error: AMOUNT_MESSAGE, invalid_type_error: AMOUNT_MESSAGE }).int(AMOUNT_MESSAGE).min(1, AMOUNT_MESSAGE).max(MAX_PAY_AMOUNT, `Keep the amount up to ${MAX_PAY_AMOUNT}`),
+  purpose: z.string({ required_error: PURPOSE_MESSAGE }).trim().min(1, PURPOSE_MESSAGE).max(MAX_PAY_PURPOSE, `Keep what the money is for under ${MAX_PAY_PURPOSE} characters`).regex(/^[^<>]*$/, "What the money is for cannot contain < or >"),
+  dueDate: dateText.nullable().optional(),
+});
+
 /**
  * One day with a timing of its own (a PTM, a half day): the date, what it is, the classes (none: the whole school) and the rows of that day (none:
  * no classes that day for them).
@@ -258,7 +283,11 @@ export const specialDaySchema = z
     .default([])
     .transform((ids) => [...new Set(ids)]),
   slots: z.array(slotSchema).max(60, "Too many rows").default([]),
+  activity: programSchema.nullable().optional(),
+  note: z.string().trim().max(MAX_SPECIAL_NOTE, `Keep the note under ${MAX_SPECIAL_NOTE} characters`).regex(/^[^<>]*$/, "The note cannot contain < or >").nullable().optional(),
+  payment: paymentSchema.nullable().optional(),
 })
+  .refine((v) => !v.payment?.dueDate || v.payment.dueDate <= (v.endDate ?? v.date), { message: "The pay-by day cannot be after the special day", path: ["payment", "dueDate"] })
   .refine((v) => !v.endDate || v.endDate >= v.date, { message: "The last day cannot be before the first", path: ["endDate"] })
   .refine((v) => !v.endDate || (Date.parse(v.endDate) - Date.parse(v.date)) / 86_400_000 < MAX_SPECIAL_DAYS, { message: `Up to ${MAX_SPECIAL_DAYS} days in a row`, path: ["endDate"] });
 export type SpecialDayInput = z.infer<typeof specialDaySchema>;

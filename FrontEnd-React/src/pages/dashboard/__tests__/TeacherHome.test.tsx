@@ -137,6 +137,15 @@ const queriesOf = (calls: Call[], path: string) => calls.filter((c) => c.path ==
 const region = (name: string) => screen.findByRole("region", { name });
 
 describe("A teacher's home", () => {
+  it("says the day's special day on top and keeps it under Coming up, from the one reading of the calendar", async () => {
+    const special = [{ id: "s1", date: today, endDate: today, title: "PTM", classIds: ["c5"], classNames: ["Class 5"], slots: [], activity: { name: "Meeting", start: "09:00", end: "11:00" }, note: null, payment: null }];
+    const { calls } = openHome({ "GET /classroom/calendar": () => ({ items: [], hidden: [], special }) });
+    const line = await screen.findByRole("link", { name: /Today: PTM/ });
+    expect(line).toHaveTextContent("Class 5 · No classes · Meeting 09:00 to 11:00");
+    expect(await region("Coming up")).toHaveTextContent("Special day");
+    expect(queriesOf(calls, "/classroom/calendar")).toHaveLength(1);
+  });
+
   it("greets the teacher with their post and load in one line, and keeps no long table of their record", async () => {
     openHome();
     expect(await screen.findByRole("heading", { level: 1, name: /Good (morning|afternoon|evening), Meena/ })).toBeInTheDocument();
@@ -150,6 +159,9 @@ describe("A teacher's home", () => {
     const first = await within(periods).findByRole("listitem", { name: "Period 1" });
     expect(first).toHaveTextContent("Class 5 - A");
     expect(first).toHaveTextContent("Mathematics");
+    // A small card like the Time table's Today (2026-12-04): the period's name and its time on one line.
+    expect(first).toHaveTextContent("Period 1");
+    expect(first).toHaveTextContent("08:30 to 09:10");
     await within(first).findByText("Written");
     expect(within(periods).getByRole("listitem", { name: "Period 2" })).toHaveTextContent("Free");
     expect(within(periods).getByRole("listitem", { name: "Lunch" })).toBeInTheDocument();

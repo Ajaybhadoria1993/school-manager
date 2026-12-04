@@ -9,6 +9,7 @@ import { readDay } from "./arrangement.service";
 import { slotViews } from "./grid.service";
 import { FUTURE_CLASS, periodsOf, resolveSchedule, type Slot } from "./scheduleRules";
 import { SpecialDayService } from "./specialDay.service";
+import { TeacherTimingService, type Span } from "./teacherTiming.service";
 import { shownLabelOf, unitDays, unitKey, type World } from "./world";
 
 /** A lesson of the teacher's in a period. `helper`: they are the class's helper then. */
@@ -61,10 +62,14 @@ export interface MyRow {
   lessons: MyLesson[];
 }
 
+type Hours = { start: string; end: string };
+const hoursOf = (span: Span | null): { hours?: Hours } => (span ? { hours: { start: minutesToClock(span.start), end: minutesToClock(span.end) } } : {});
+
 export interface MyWeek {
   /** `off`: a weekday the teacher does not come. */
-  days: { day: number; name: string; off: boolean; rows: MyRow[] }[];
-  today: { date: string; day: number; holiday: string | null; off: boolean; rows: MyRow[]; exams: MyExamClass[]; duties: MyDayDuty[] };
+  days: { day: number; name: string; off: boolean; rows: MyRow[]; hours?: Hours }[];
+  /** `hours`: when this teacher comes and leaves, sent only when their department keeps a teacher timing of its own. */
+  today: { date: string; day: number; holiday: string | null; off: boolean; rows: MyRow[]; exams: MyExamClass[]; duties: MyDayDuty[]; hours?: Hours };
   /** Every class they have a subject (or a helper's place) in; `published` false: its periods are not shown until the school publishes it. */
   classes: { classId: string; sectionId: string | null; label: string; subjects: string[]; periods: number; published: boolean }[];
 }
@@ -74,14 +79,26 @@ type Timed = Omit<MyLesson, "start" | "end"> & { start: number; end: number; per
 const overlaps = (a: { start: number; end: number }, b: { start: number; end: number }) => a.start < b.end && b.start < a.end;
 const shown = ({ period: _period, start, end, ...lesson }: Timed): MyLesson => ({ ...lesson, start: minutesToClock(start), end: minutesToClock(end) });
 
-/** The rows of a day with the teacher's lessons in them; a lesson at a time the day's rows do not have gets a row of its own. */
-function rowsOf(slots: readonly Slot[], lessons: Timed[]): MyRow[] {
+/**
+ * The rows of a day with the teacher's lessons in them; a lesson at a time the day's rows do not have gets a row of its own. `hours`: when the
+ * teacher is at school, if not the whole day; a row outside them is left out unless they have a lesson in it.
+ *
+ * `moved`: lessons of a class whose times that day are its own (a special day for some classes): each is said once, at its time, and a period of
+ * the day it runs into is not shown as free.
+ */
+function rowsOf(slots: readonly Slot[], lessons: Timed[], hours: Span | null, moved: ReadonlySet<Timed> = new Set()): MyRow[] {
   const placed = new Set<Timed>();
   const rows: MyRow[] = slotViews(slots).map((view, i) => {
-    const here = view.kind === "period" ? lessons.filter((l) => overlaps(l, slots[i])) : [];
+    const here = view.kind === "period" ? lessons.filter((l) => (moved.has(l) ? l.start === slots[i].start && l.end === slots[i].end : overlaps(l, slots[i]))) : [];
     for (const l of here) placed.add(l);
     return { ...view, lessons: here.map(shown) };
   });
+  const apart = [...moved].filter((l) => !placed.has(l));
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    if (rows[i].lessons.length > 0) continue;
+    const taken = rows[i].kind === "period" && apart.some((l) => overlaps(l, slots[i]));
+    if (taken || (hours && !overlaps(slots[i], hours))) rows.splice(i, 1);
+  }
   for (const l of lessons) {
     if (!placed.has(l)) rows.push({ kind: "period", label: `Period ${l.period}`, start: minutesToClock(l.start), end: minutesToClock(l.end), period: null, lessons: [shown(l)] });
   }
@@ -188,6 +205,12 @@ export const taughtUnits = (world: World) =>
     return { key, classId, sectionId: section === "-" ? null : section };
   });
 
+/** The classes whose departments decide this teacher's hours: the ones they teach, help in or are the class teacher of. */
+function theirClasses(world: World, me: string, heads: { classId: string }[]): string[] {
+  const taught = taughtUnits(world).filter((u) => taughtIn(world, u.key, me, true).subjects.length > 0 || world.helpers.get(u.key) === me);
+  return [...new Set([...taught, ...heads].map((u) => u.classId))];
+}
+
 /** The classes this teacher has anything in, in the school's class order, with what they teach there. */
 async function classesOf(tenantId: string, world: World, yearId: Types.ObjectId, me: string): Promise<MyWeek["classes"]> {
   const found = taughtUnits(world).flatMap(({ key, classId, sectionId }) => {
@@ -253,16 +276,22 @@ async function dayFor(tenantId: string, date: string, yearId: Types.ObjectId, me
   const special = specials.find((s) => s.classIds.length === 0);
   const lessons = lessonsToday(day, me);
   const slots = day.holiday ? [] : (special?.slots ?? baseDay(world, weekday, lessons));
+  const hours = await TeacherTimingService.hoursOf(tenantId, world.rules, theirClasses(world, me, day.heads.get(me) ?? []));
+  // A special day of the whole school has its own rows, which stand as they are.
+  const mine = day.holiday || special ? null : hours(weekday);
+  // The lessons of a class that keeps its own times today (a special day for some classes).
+  const moved = new Set(special ? [] : lessons.filter((l) => specials.some((s) => s.classIds.some((c) => c.toString() === l.classId))));
   const shape: MyWeek["today"] = {
     date,
     day: weekday,
     holiday: day.holiday,
     off: offDays.includes(weekday),
-    rows: day.holiday ? [] : rowsOf(slots, lessons),
+    rows: day.holiday ? [] : rowsOf(slots, lessons, mine, moved),
+    ...hoursOf(mine),
     exams: examClassesOf(day, lessons, me),
     duties: dutiesOf(day, me),
   };
-  return { world, offDays, shape };
+  return { world, offDays, shape, hours };
 }
 
 /**
@@ -284,14 +313,15 @@ export class MyWeekService {
     const { date } = indiaNow();
     if (!teacher || !yearId) return { days: [], today: { date, day: weekdayOfDate(date), holiday: null, off: false, rows: [], exams: [], duties: [] }, classes: [] };
     const me = teacher._id.toString();
-    const { world, offDays, shape: today } = await dayFor(tenantId, date, yearId, me);
+    const { world, offDays, shape: today, hours } = await dayFor(tenantId, date, yearId, me);
 
     const days: MyWeek["days"] = [];
     for (let d = 1; d <= 7; d += 1) {
       const lessons = lessonsOn(world, d, me);
       const slots = baseDay(world, d, lessons);
       if (slots.length === 0) continue;
-      days.push({ day: d, name: DAY_NAMES[d], off: offDays.includes(d), rows: rowsOf(slots, lessons) });
+      const mine = hours(d);
+      days.push({ day: d, name: DAY_NAMES[d], off: offDays.includes(d), rows: rowsOf(slots, lessons, mine), ...hoursOf(mine) });
     }
 
     return { days, today, classes: await classesOf(tenantId, world, yearId, me) };

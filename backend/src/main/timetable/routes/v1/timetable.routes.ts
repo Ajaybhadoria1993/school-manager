@@ -12,6 +12,10 @@ import {
   createSpecialDay,
   deleteSchedule,
   deleteSpecialDay,
+  departmentExists,
+  getTeacherTimings,
+  removeTeacherTiming,
+  saveTeacherTiming,
   getArrangement,
   getGrid,
   getMyClassTimetable,
@@ -56,6 +60,7 @@ import {
   schoolDaySchema,
   specialDaySchema,
   teacherPeriodsSchema,
+  teacherTimingSchema,
   unitBodySchema,
   updateScheduleSchema,
 } from "../../schemas/timetable.schemas";
@@ -91,6 +96,11 @@ router.put("/school-day", validate(schoolDaySchema), saveSchoolDay);
 router.put("/class-day", validate(classDaySchema), saveClassDay);
 // A department follows the school's timing again.
 router.delete("/school-day/:id", validate(idParamSchema, "params"), removeDepartmentDay);
+
+// When each department's teachers come and leave (2026-12-04); `:id` is the department.
+router.get("/teacher-timings", getTeacherTimings);
+router.put("/teacher-timings/:id", validate(idParamSchema, "params"), departmentExists, validate(teacherTimingSchema), saveTeacherTiming);
+router.delete("/teacher-timings/:id", validate(idParamSchema, "params"), departmentExists, removeTeacherTiming);
 
 router.put("/grid", validate(saveGridSchema), saveGrid);
 // A teacher is given a subject of a class and its days and periods in one request: the subject's teacher and the lessons, all or nothing.

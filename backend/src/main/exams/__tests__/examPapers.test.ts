@@ -189,10 +189,10 @@ describe("changing and taking away a paper", () => {
     expect((await request(app).patch(`${api}/${exam.id}`).set(auth(s.token)).send({ endDate: "2026-09-25" })).status).toBe(200);
   });
 
-  it("taking an exam away takes its papers, and the classes are free at that time again", async () => {
+  it("an exam made inactive leaves its classes free at that time again", async () => {
     const { s, exam, paper, add } = await setUp();
     await add([s.class5.id], [paper(s.maths, "2026-09-15")]);
-    expect((await request(app).delete(`${api}/${exam.id}`).set(auth(s.token))).status).toBe(200);
+    expect((await request(app).post(`${api}/${exam.id}/deactivate`).set(auth(s.token))).status).toBe(200);
     const again = (await request(app).post(api).set(auth(s.token)).send({ name: "Other", type: "class_test", startDate: "2026-09-15" })).body.data;
     expect((await add([s.class5.id], [paper(s.maths, "2026-09-15")], again.id)).status).toBe(201);
   });
@@ -218,7 +218,7 @@ describe("changing and taking away a paper", () => {
       expect((await add([s.class5.id], [paper(s.english, "2026-09-16")], exam.id, token)).status).toBe(403);
       expect((await request(app).patch(`${api}/${exam.id}/papers/${made.id}`).set(auth(token)).send({ topic: "x" })).status).toBe(403);
       expect((await request(app).delete(`${api}/${exam.id}/papers/${made.id}`).set(auth(token))).status).toBe(403);
-      expect((await request(app).delete(`${api}/${exam.id}`).set(auth(token))).status).toBe(403);
+      expect((await request(app).post(`${api}/${exam.id}/deactivate`).set(auth(token))).status).toBe(403);
     }
   });
 });

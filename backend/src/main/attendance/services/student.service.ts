@@ -10,6 +10,7 @@ import { childrenOf } from "../../classroom/services/children";
 import { Enrolment } from "../../students/models/Enrolment";
 import { activeUnits, resolveUnit, sectionedName } from "../../timetable/services/unit";
 import type { StudentsQuery } from "../schemas/attendance.schemas";
+import { SpecialDayService } from "../../timetable/services/specialDay.service";
 import { eachDay, schoolDays, weekdayOf } from "./schoolDays";
 
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(String(id));
@@ -92,10 +93,12 @@ export class StudentAttendanceService {
             .lean(),
     ]);
     const takenOn = new Set(docs.map((d) => dayOf(d.date)));
+    // A special day without classes for this class reads like a holiday in its register.
+    const noClasses = dates.length === 0 ? null : await SpecialDayService.noClasses(school, query.from, to);
     const days = dates.map((date) => ({
       date,
       weekday: weekdayOf(date),
-      holiday: holidays.find((h) => h.startDate <= date && h.endDate >= date)?.title ?? null,
+      holiday: holidays.find((h) => h.startDate <= date && h.endDate >= date)?.title ?? noClasses?.(query.classId, date) ?? null,
       taken: takenOn.has(date),
     }));
 
@@ -149,13 +152,15 @@ export class StudentAttendanceService {
     // How many sections each class has: a class with one is named as the class alone.
     const sectionsOf = new Map<string, number>();
     for (const u of units) if (u.sectionId) sectionsOf.set(u.classId, (sectionsOf.get(u.classId) ?? 0) + 1);
+    // A class with no classes today (a special day) has no attendance to take.
+    const off = await SpecialDayService.noClasses(school, now.date);
     // A day the school only partly marked (one child at a time) is not a day that was taken.
     const done = new Set(taken.filter((d) => !d.partial).map((d) => key(d.classId, d.sectionId)));
     return {
       date: now.date,
       working: true,
       holiday: null,
-      pending: units.filter((u) => hasChildren.has(key(u.classId, u.sectionId)) && !done.has(key(u.classId, u.sectionId))).map((u) => ({ classId: u.classId, sectionId: u.sectionId, label: sectionedName(u.className, u.sectionName, sectionsOf.get(u.classId) ?? 0) })),
+      pending: units.filter((u) => hasChildren.has(key(u.classId, u.sectionId)) && !done.has(key(u.classId, u.sectionId)) && !off(u.classId)).map((u) => ({ classId: u.classId, sectionId: u.sectionId, label: sectionedName(u.className, u.sectionName, sectionsOf.get(u.classId) ?? 0) })),
     };
   }
 }

@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
+import { SpecialDayService } from "../../timetable/services/specialDay.service";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { ClassTeacher } from "../../staff/models/ClassTeacher";
 import { Teacher } from "../../staff/models/Teacher";
@@ -132,6 +133,13 @@ export class ParentService {
       records: Object.fromEntries([...RECORD_FIELDS.map((k) => [k, s[k] ?? null]), ["rteSeat", s.rteSeat], ["bpl", s.bpl]]),
       guardians: s.guardians.map((g) => ({ name: g.name, relation: g.relation, isPrimary: g.isPrimary, mobile: g.mobile, alternateMobile: g.alternateMobile, email: g.email, occupation: g.occupation })),
     };
+  }
+
+  /** The special days from today on that are the whole school's or the child's class's (2026-12-04): timing, program, note and money to bring. */
+  static async specialDays(tenantId: string, userId: string, studentId: string) {
+    await ParentService.childOf(tenantId, userId, studentId);
+    const s = await StudentService.get(tenantId, studentId);
+    return { items: await SpecialDayService.comingFor(tenantId, s.place?.classId ?? null) };
   }
 
   /** The child's class's week, once the school has published it (null before that, or for a child with no class this year). */

@@ -330,9 +330,6 @@ export interface PublishedUnits {
  * What a class's workspace says to the title row of its page (2026-11-13, so that the toolbar of the class is one line): whether the week has
  * changes that are not saved, how many periods have a lesson of how many, and that the school has no teacher to pick from.
  */
-/** The tabs over a class's week on Class timetables (2026-11-23): its week and its settings (Subject Teachers was taken away the same day). */
-export type ClassWeekTab = "timetable" | "settings";
-
 export interface ClassWeekStatus {
   dirty: boolean;
   filled: number;
@@ -356,6 +353,24 @@ export interface SpecialDay {
   classIds: string[];
   classNames: string[];
   slots: Slot[];
+  /** What happens besides (or instead of) the classes (2026-12-04). */
+  activity?: SpecialProgram | null;
+  /** For the parents: the dress, what to bring. */
+  note?: string | null;
+  /** Money to give for the day, only to tell; `dueDate`: by when. */
+  payment?: SpecialPayment | null;
+}
+
+export interface SpecialProgram {
+  name: string;
+  start: string;
+  end: string;
+}
+
+export interface SpecialPayment {
+  amount: number;
+  purpose: string;
+  dueDate: string | null;
 }
 
 export interface SpecialDayInput {
@@ -365,6 +380,9 @@ export interface SpecialDayInput {
   title: string;
   classIds: string[];
   slots: Slot[];
+  activity?: SpecialProgram | null;
+  note?: string | null;
+  payment?: SpecialPayment | null;
 }
 
 /** Why a teacher is on the arrangement page: marked Absent or Leave, or (today) not checked in yet. */
@@ -545,11 +563,21 @@ export interface MyRow {
   lessons: MyLesson[];
 }
 
+/** When the teachers of each department come and leave (`GET /timetable/teacher-timings`); `timing` null: the school's time. */
+export interface TeacherTimings {
+  school: { start: string; end: string } | null;
+  /** The days the school has. */
+  days: number[];
+  /** `classHours`: when the department's classes are at school each day; the window warns against it. */
+  departments: { departmentId: string; name: string; classCount: number; timing: { start: string; end: string; days: number[] } | null; classHours?: { day: number; start: string; end: string }[] }[];
+}
+
 /** `GET /timetable/my-week`. */
 export interface MyWeek {
   /** `off`: a weekday the teacher does not come. */
-  days: { day: number; name: string; off: boolean; rows: MyRow[] }[];
-  today: { date: string; day: number; holiday: string | null; off: boolean; rows: MyRow[]; exams?: MyExamClass[]; duties?: MyDayDuty[] };
+  days: { day: number; name: string; off: boolean; rows: MyRow[]; hours?: { start: string; end: string } }[];
+  /** `hours`: when I come and leave, sent only when my department keeps a teacher timing of its own. */
+  today: { date: string; day: number; holiday: string | null; off: boolean; rows: MyRow[]; exams?: MyExamClass[]; duties?: MyDayDuty[]; hours?: { start: string; end: string } };
   /** `published` false: the class's periods are not shown until the school publishes its timetable. */
   classes: { classId: string; sectionId: string | null; label: string; subjects: string[]; periods: number; published: boolean }[];
 }

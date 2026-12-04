@@ -21,6 +21,7 @@ export function EventList({
   grouped,
   emptyText,
   canEdit,
+  canSpecial,
   takenOff,
   onEdit,
   onRemove,
@@ -31,6 +32,7 @@ export function EventList({
   grouped: boolean;
   emptyText: string;
   canEdit: boolean;
+  canSpecial?: boolean;
   takenOff: CalendarEvent[];
   onEdit: (e: CalendarEvent) => void;
   onRemove: (e: CalendarEvent) => void;
@@ -62,7 +64,7 @@ export function EventList({
               {month && <h4 className="px-2.5 pb-1 pt-1 text-xs font-bold uppercase tracking-wide text-foreground-muted">{monthTitle(month)}</h4>}
               <ul className="space-y-0.5">
                 {items.map(({ event, taken }) => (
-                  <EventRow key={`${event.id}${taken ? ":off" : ""}`} event={event} canEdit={canEdit} taken={taken} onEdit={onEdit} onRemove={onRemove} onBring={onBring} />
+                  <EventRow key={`${event.id}${taken ? ":off" : ""}`} event={event} canEdit={canEdit} canSpecial={canSpecial} taken={taken} onEdit={onEdit} onRemove={onRemove} onBring={onBring} />
                 ))}
               </ul>
             </div>

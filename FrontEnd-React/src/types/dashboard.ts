@@ -26,7 +26,7 @@ export interface SchoolDashboard {
   admissions: { month: string; count: number }[];
   /** What is waiting for the head, most urgent first; only what has something in it. */
   attention: { kind: AttentionKind; count: number }[];
-  upcoming: { title: string; kind: "holiday" | "event" | "exam"; startDate: string; endDate: string }[];
+  upcoming: { title: string; kind: "holiday" | "event" | "exam" | "special"; startDate: string; endDate: string; detail?: string }[];
   /** The days the head picked (today when none), each figure with the same number of days just before it. */
   period: {
     from: string;

@@ -5,6 +5,7 @@ import { ExamDuty, roomKeyOf } from "../models/ExamDuty";
 import { ExamPaper } from "../models/ExamPaper";
 import { ExamRoom } from "../models/ExamRoom";
 import { asId, fromDay } from "./dto";
+import { LIVE } from "./live";
 
 /**
  * What one date has of the exams (2026-12-03, user: "exam ke time exam ki timing priority rahe, baaki usually jo time set hai wahi rahe; jis class ka
@@ -50,7 +51,7 @@ export async function examsOnDay(tenantId: string, yearId: Types.ObjectId, date:
   if (papers.length === 0) return found;
   const examIds = [...new Set(papers.map((p) => p.examId.toString()))].map(asId);
   const [exams, duties, rooms] = await Promise.all([
-    Exam.find({ tenantId: school, _id: { $in: examIds } }).lean(),
+    Exam.find({ ...LIVE, tenantId: school, _id: { $in: examIds } }).lean(),
     ExamDuty.find({ tenantId: school, examId: { $in: examIds } }).lean(),
     ExamRoom.find({ tenantId: school, examId: { $in: examIds } }).select("examId room classId").lean(),
   ]);

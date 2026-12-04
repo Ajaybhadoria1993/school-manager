@@ -21,9 +21,11 @@ const keyOf = (l: MyLesson) => `${l.classId}:${l.sectionId ?? ""}:${l.subjectNam
 function Lesson({ lesson, small = false, duty }: { lesson: MyLesson; small?: boolean; duty?: MyDayDuty }) {
   return (
     <span className="block min-w-0 leading-tight">
-      {/* A long class name wraps on a Today card; only the small week-table cell cuts it. */}
-      <span className={cn("block font-bold text-foreground", small ? "truncate text-xs" : "break-words")}>{lesson.label}</span>
-      <span className={cn("block truncate", small ? "text-[11px] font-medium opacity-75" : "mt-0.5 text-sm text-foreground")}>{lesson.helper ? `${lesson.subjectName} · Helper` : lesson.subjectName}</span>
+      {/* On a Today card the class and subject share a line (wrapping when long); the small week-table cell has them under each other, cut. */}
+      <span className={cn(small ? "block" : "flex flex-wrap items-baseline gap-x-1.5 text-sm")}>
+        <span className={cn("font-bold text-foreground", small ? "block truncate text-xs" : "break-words")}>{lesson.label}</span>
+        <span className={cn(small ? "block truncate text-[11px] font-medium opacity-75" : "text-foreground-muted")}>{lesson.helper ? `${lesson.subjectName} · Helper` : lesson.subjectName}</span>
+      </span>
       {lesson.inPlaceOf && <span className="block text-xs font-semibold text-warning">{`in place of ${lesson.inPlaceOf}`}</span>}
       {lesson.takenBy && <span className="block text-xs font-semibold text-warning">{`${lesson.takenBy} takes it`}</span>}
       {lesson.exam && <span className="block text-xs font-semibold text-primary">{`${lesson.exam}: no class`}</span>}
@@ -41,6 +43,7 @@ function Today({ today, minutes }: { today: MyWeek["today"]; minutes: number }) 
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-section-heading">Today</h2>
         <span className="text-sm text-foreground-muted">{weekdayDay(today.date)}</span>
+        {today.hours && <Badge tone="info">{`Your time ${today.hours.start} to ${today.hours.end}`}</Badge>}
       </div>
       <DayExams exams={today.exams} duties={today.duties} />
       {nothing ? (
@@ -51,9 +54,9 @@ function Today({ today, minutes }: { today: MyWeek["today"]; minutes: number }) 
             const time = `${row.start} to ${row.end}`;
             if (row.kind !== "period") {
               return (
-                <li key={`${row.start}-${row.kind}`} className="flex w-24 shrink-0 flex-col justify-center rounded-[var(--radius-card)] border border-dashed border-border bg-surface-muted/60 px-2.5 py-3 text-sm text-foreground-muted">
-                  <span className="font-bold">{row.label}</span>
-                  <span className="text-xs">{time}</span>
+                <li key={`${row.start}-${row.kind}`} className="flex shrink-0 flex-col justify-center rounded-lg border border-dashed border-border bg-surface-muted/60 px-2.5 py-1.5 text-foreground-muted">
+                  <span className="text-xs font-bold">{row.label}</span>
+                  <span className="text-[11px]">{time}</span>
                 </li>
               );
             }
@@ -65,16 +68,16 @@ function Today({ today, minutes }: { today: MyWeek["today"]; minutes: number }) 
                 key={row.start}
                 aria-label={row.label}
                 className={cn(
-                  "min-w-[7rem] max-w-[14rem] flex-1 space-y-2 rounded-[var(--radius-card)] border px-3 py-3 shadow-card",
+                  "min-w-[8.5rem] max-w-[14rem] flex-1 space-y-0.5 rounded-lg border px-2.5 py-1.5",
                   free ? "border-success-line bg-success-soft" : row.lessons.length === 0 ? "border-warning-line bg-warning-soft" : "border-border bg-surface",
                   now && "!border-primary ring-2 ring-primary/30"
                 )}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold uppercase tracking-wide text-foreground-muted">{row.label}</span>
-                  {now && <Badge tone="primary">Now</Badge>}
+                <div className="flex flex-wrap items-baseline gap-x-1.5 text-[11px] text-foreground-muted">
+                  <span className="font-bold uppercase tracking-wide">{row.label}</span>
+                  <span>{time}</span>
+                  {now && <Badge tone="primary" className="ml-auto h-4 px-1.5 text-[10px]">Now</Badge>}
                 </div>
-                <p className="text-xs text-foreground-muted">{time}</p>
                 {free ? <p className="text-sm font-bold text-success">Free</p> : row.lessons.map((l) => <Lesson key={keyOf(l)} lesson={l} duty={duty} />)}
                 {row.lessons.length === 0 && duty && <p className="text-sm font-bold text-warning">{`Exam duty: ${duty.room}`}</p>}
               </li>
@@ -158,7 +161,8 @@ function Week({ days, todayDay }: { days: MyWeek["days"]; todayDay: number }) {
 
 /**
  * My periods (2026-12-03): for any teacher, which class and subject they teach at what time, today and through the week, and where they are
- * free; then each of their classes with its subjects. A class whose timetable is not published says so, so its time is not read as free.
+ * free. A class whose timetable is not published is named, so its time is not read as free. (The list of classes with their subjects under the week
+ * was taken away on 2026-12-04, and Today's cards made low.)
  */
 export function MyPeriods() {
   const res = useGetMyWeekQuery(undefined, { refetchOnMountOrArgChange: true });
@@ -170,7 +174,7 @@ export function MyPeriods() {
   // A period of a class that writes an exam today is not held; one spent on exam duty is not free.
   const { busy, free } = periodCount(week.today.holiday || week.today.off ? [] : week.today.rows, week.today.duties);
   const inAWeek = week.days.reduce((sum, d) => sum + periods(d.rows).reduce((n, r) => n + r.lessons.length, 0), 0);
-  const waiting = week.classes.filter((c) => !c.published).length;
+  const waiting = week.classes.filter((c) => !c.published).map((c) => c.label);
 
   return (
     <div className="space-y-6">
@@ -179,31 +183,14 @@ export function MyPeriods() {
         <KpiCard label="Free today" value={String(free)} hint="Periods with no class" icon={Coffee} tone="success" index={1} />
         <KpiCard label="Periods a week" value={String(inAWeek)} hint={`${week.classes.length} ${week.classes.length === 1 ? "class" : "classes"}`} icon={CalendarRange} tone="info" index={2} />
       </section>
-      {waiting > 0 && (
+      {week.classes.length === 0 && <Card className="px-5 py-4 text-center text-sm text-foreground-muted">No class is given to you to teach yet</Card>}
+      {waiting.length > 0 && (
         <p className="rounded-xl border border-warning-line bg-warning-soft px-4 py-2 text-sm font-semibold text-warning">
-          {`${waiting} of your classes ${waiting === 1 ? "has" : "have"} no published timetable yet: ${waiting === 1 ? "its" : "their"} periods are not shown`}
+          {`Timetable not published yet: ${waiting.join(", ")}. ${waiting.length === 1 ? "Its" : "Their"} periods are not shown.`}
         </p>
       )}
       <Today today={week.today} minutes={minutes} />
       {week.days.length > 0 && <Week days={week.days} todayDay={week.today.day} />}
-      <section aria-label="My classes and subjects" className="space-y-3">
-        <h2 className="text-section-heading">{`Classes and subjects (${week.classes.length})`}</h2>
-        {week.classes.length === 0 ? (
-          <Card className="px-5 py-6 text-center text-sm text-foreground-muted">No class is given to you to teach yet</Card>
-        ) : (
-          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {week.classes.map((c) => (
-              <li key={`${c.classId}:${c.sectionId ?? ""}`} aria-label={c.label} className="rounded-[var(--radius-card)] border border-border bg-surface px-4 py-3 shadow-card">
-                <p className="font-bold text-foreground">{c.label}</p>
-                <p className="mt-0.5 text-sm text-foreground">{c.subjects.join(", ")}</p>
-                <p className={cn("mt-1 text-xs", c.published ? "text-foreground-muted" : "font-semibold text-warning")}>
-                  {c.published ? `${c.periods} ${c.periods === 1 ? "period" : "periods"} a week` : "Timetable not published yet"}
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
     </div>
   );
 }

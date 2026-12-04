@@ -17,7 +17,7 @@ import { MyClasses } from "./MyClasses";
 import { MyExamDuties } from "./MyExamDuties";
 import { MetricCard } from "./school/MetricCard";
 import { ClassDay } from "./teacher/ClassDay";
-import { ComingUp, LeavesWaiting } from "./teacher/ComingUp";
+import { ComingUp, LeavesWaiting, SpecialDayToday } from "./teacher/ComingUp";
 import { DayPeriods } from "./teacher/DayPeriods";
 import { DayPicker } from "./teacher/DayPicker";
 import { MyAttendanceTile } from "./teacher/MyAttendanceTile";
@@ -29,7 +29,7 @@ const isDay = (text: string) => /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNa
 /**
  * The home of a signed-in teacher (2026-12-03, user: "details faili hui hain, important data dikhao, date filter arrows ke saath, search"):
  * a greeting with their post in one line, the day with arrows, a search over their students and classes, the day's four figures, then the
- * day's periods beside their class (who is absent, leave waiting), their classes and what is coming. The day is kept in the address. It does
+ * day's periods across the page (small cards), and under them their class (who is absent, leave waiting), their classes and what is coming. The day is kept in the address. It does
  * not show the school's setup, numbers or shortcuts: those are for the people who run the school.
  */
 export function TeacherDashboard() {
@@ -82,6 +82,8 @@ export function TeacherDashboard() {
         <DayPicker date={date} today={today} onChange={(d) => setParams(d === today ? {} : { date: d }, { replace: true })} />
       </header>
 
+      {can("calendar.view") && <SpecialDayToday date={date} today={isToday} />}
+
       {me.error && !t && <Card className="px-5 py-4 text-sm font-semibold text-foreground-muted">{getApiError(me.error)?.message ?? "Could not load your details."}</Card>}
 
       <TeacherSearch classes={classes} />
@@ -125,33 +127,34 @@ export function TeacherDashboard() {
         />
       </div>
 
-      <div className="grid items-start gap-4 lg:grid-cols-3">
-        <div className="min-w-0 space-y-4 lg:col-span-2">
-          {seesPeriods && (
-            <DayPeriods
-              date={date}
-              today={today}
-              day={periods}
-              loading={!periods && day.isFetching}
-              error={day.error ? (getApiError(day.error)?.message ?? null) : null}
-              diary={items}
-              canWrite={!future && can("classwork.manage")}
-            />
-          )}
-          {/* A class teacher, Mother teacher or helper: who of their class's teachers is away (2026-12-03). It is about today and ahead. */}
-          {user.holdsClass && isToday && <ClassTeachersAway />}
-          {/* The rooms they watch in an exam (2026-11-27): nothing when they have none. */}
-          <MyExamDuties />
-        </div>
+      {seesPeriods && (
+        <DayPeriods
+          date={date}
+          today={today}
+          day={periods}
+          loading={!periods && day.isFetching}
+          error={day.error ? (getApiError(day.error)?.message ?? null) : null}
+          diary={items}
+          canWrite={!future && can("classwork.manage")}
+        />
+      )}
 
-        <div className="min-w-0 space-y-4">
-          {posts && can("leaves.view") && <LeavesWaiting />}
-          {held.map((c) => (
-            <ClassDay key={unitKeyOf(c)} item={c} date={date} today={today} />
-          ))}
-          <MyClasses compact />
-          {can("calendar.view") && <ComingUp date={date} />}
-        </div>
+      {/* A card that has nothing to say draws nothing, so the others close up. */}
+      <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {((posts && can("leaves.view")) || held.length > 0) && (
+          <div className="min-w-0 space-y-4">
+            {posts && can("leaves.view") && <LeavesWaiting />}
+            {held.map((c) => (
+              <ClassDay key={unitKeyOf(c)} item={c} date={date} today={today} />
+            ))}
+          </div>
+        )}
+        <MyClasses compact />
+        {/* A class teacher, Mother teacher or helper: who of their class's teachers is away (2026-12-03). It is about today and ahead. */}
+        {user.holdsClass && isToday && <ClassTeachersAway />}
+        {/* The rooms they watch in an exam (2026-11-27): nothing when they have none. */}
+        <MyExamDuties />
+        {can("calendar.view") && <ComingUp date={date} />}
       </div>
     </div>
   );

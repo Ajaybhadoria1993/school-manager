@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useBlocker } from "react-router";
-import { BookOpen, CircleAlert, CircleCheck, Clock3, Copy, ListOrdered, RotateCcw, Save, Send, Sparkles, TriangleAlert, Undo2, UserRound } from "lucide-react";
+import { BookOpen, CircleAlert, CircleCheck, Clock3, Copy, ListOrdered, RotateCcw, Save, Send, Sparkles, TriangleAlert, Undo2 } from "lucide-react";
 import { DAY_NAMES, SUBJECT_PRESETS } from "../../constants/timetable";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
 import {
@@ -14,7 +15,7 @@ import {
 import { getApiError } from "../../utils/apiErrors";
 import { PRESET_PREFIX, applyMotherTeacher, buildModel, cellAt, cellKey, changeLesson, choiceOf, clearCell, isPrePrimaryName, localProblems, placeAcrossWeek, placeHalfDay, placeWholeDay, placedCounts, sameGrid, subjectAccents, subjectChoices, subjectColors, teacherChoices, teacherOf, teacherOnRange, teacherTrouble, type Spread, type SubjectChoice } from "../../utils/timetable";
 import { Badge } from "../ui/Badge";
-import type { AutofillAnswer, ClassWeekStatus, ClassWeekTab, GridAllotment, GridCell, GridView, Issue, Lesson, UnitRef } from "../../types";
+import type { AutofillAnswer, ClassWeekStatus, GridAllotment, GridCell, GridView, Issue, Lesson, UnitRef } from "../../types";
 import { ConfirmModal } from "../classes/ConfirmModal";
 import { ClassTeacherButton } from "../schoolClass/ClassTeacherButton";
 import { Button } from "../ui/Button";
@@ -30,31 +31,6 @@ import { MotherWeek } from "./MotherWeek";
 import { allToMother } from "../../utils/dayPlan";
 import { cn } from "../../utils/helpers";
 
-/** An address's search part without the open tab: another tab of the class is not leaving it. */
-const withoutTab = (search: string) => {
-  const p = new URLSearchParams(search);
-  p.delete("tab");
-  return p.toString();
-};
-
-/** One setting of the class (the Class Settings tab): an icon, what it is with a line under it, and its button at the right. */
-function SettingRow({ icon: Icon, title, text, children }: { icon: typeof Clock3; title: string; text: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-      <div className="flex min-w-0 items-center gap-3">
-        <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
-          <Icon className="size-5" />
-        </span>
-        <div className="min-w-0">
-          <p className="text-sm font-bold text-foreground">{title}</p>
-          <p className="truncate text-xs text-foreground-muted">{text}</p>
-        </div>
-      </div>
-      {children}
-    </div>
-  );
-}
-
 /** Where an issue is, in words: "Monday period 3", or nothing for one about the whole week. */
 const placeOf = (i: Issue) => (i.day && i.period ? `${DAY_NAMES[i.day]} period ${i.period}` : i.day ? DAY_NAMES[i.day] : "");
 
@@ -69,16 +45,14 @@ interface Fill {
 function Workspace({
   view: saved,
   unit,
-  tab,
-  onTab,
+  tools,
   onReload,
   onGoTimings,
   onStatus,
 }: {
   view: GridView;
   unit: UnitRef;
-  tab: ClassWeekTab;
-  onTab: (tab: ClassWeekTab) => void;
+  tools: HTMLElement | null;
   onReload: () => void;
   onGoTimings: () => void;
   onStatus?: (status: ClassWeekStatus | null) => void;
@@ -170,9 +144,8 @@ function Workspace({
   const errors = issues.filter((i) => i.level === "error");
   const warnings = issues.filter((i) => i.level === "warning");
 
-  // Leaving with changes that were not saved asks first: another page, another class. Another tab of the class (only `tab` changes, 2026-11-23) keeps
-  // them on the screen, so it asks nothing.
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && (currentLocation.pathname !== nextLocation.pathname || withoutTab(currentLocation.search) !== withoutTab(nextLocation.search)));
+  // Leaving with changes that were not saved asks first: another page, another class.
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search));
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -286,8 +259,6 @@ function Workspace({
     const changed = motherWay && teacher ? allToMother(cells, teacher.id) : applyMotherTeacher(model, cells, teacher?.id ?? null, before);
     if (!sameGrid(changed, cells)) {
       edit(changed);
-      // The week changed: it is shown (the button is on the Class Settings tab).
-      onTab("timetable");
       setNote(
         teacher
           ? `${teacher.name} is put on the periods that had no teacher. Press Save the timetable to keep them.`
@@ -382,35 +353,58 @@ function Workspace({
 
   return (
     <div className="space-y-4">
-      {/* The class's name, its year and where its timetable stands are the page's header card (ClassTimetables); the tabs choose what is shown here. */}
+      {/* The class's name, its year and where its timetable stands are the page's header card (ClassTimetables). */}
       <p className="hidden text-lg font-bold print:block">
         {view.unit.label} · {view.unit.academicYear.name}
       </p>
 
-      {tab === "settings" ? (
-        // Class Settings (2026-11-23, the reference's tab): the class's periods and time, its class teacher, and a copy to its other sections.
-        <Card className="divide-y divide-border">
-          <SettingRow icon={Clock3} title="Periods & time" text="When this class comes and goes, and its periods">
-            <Button variant="outline" onClick={() => setEditingPeriods(true)} disabled={dirty} title={dirty ? "Save the timetable first" : undefined}>
-              <Clock3 className="size-4" aria-hidden />
-              Periods & time
-            </Button>
-          </SettingRow>
-          {/* Who the class teacher is (2026-11-17): with none it says Add class teacher, with one it says who, and a click changes them. In a
-              Pre-Primary class they also take the periods that have no teacher. */}
-          <SettingRow icon={UserRound} title="Class teacher" text={head ? head.name : "No class teacher yet"}>
-            <ClassTeacherButton classId={unit.classId} sectionId={unit.sectionId} label={view.unit.label} current={head} look="button" onAssigned={headAssigned} />
-          </SettingRow>
-          {siblings.length > 0 && (
-            <SettingRow icon={Copy} title="Copy to other sections" text={siblings.map((x) => x.name).join(", ")}>
-              <Button variant="outline" onClick={() => setCopying(true)} disabled={dirty || !view.exists || view.cells.length === 0} title={dirty ? "Save first" : undefined}>
-                <Copy className="size-4" aria-hidden />
-                Copy to other sections
+      {/* The class's buttons, in the one line of the page beside the box of the class (2026-12-04, user: "ek hi line mein filter rakho; Periods & time
+          aur class teacher alag tab mein mat rakho"): how a Pre-Primary class is taught, then the class teacher, the periods and time, and the copy. */}
+      {tools &&
+        createPortal(
+          <>
+            {prePrimary && !noTiming && !editingSubjects && (
+              <div role="radiogroup" aria-label="How this class is taught" className="inline-flex rounded-xl border border-border bg-surface p-1">
+                {([["mother", "Mother teacher"], ["subjects", "Subject teachers"]] as const).map(([value, text]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={style === value}
+                    onClick={() => {
+                      setStyle(value);
+                      setPicking(null);
+                      setFill(null);
+                      setNote(null);
+                      setFailure(null);
+                    }}
+                    className={cn("cursor-pointer rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20", style === value ? "bg-primary text-white" : "text-foreground-muted hover:text-foreground")}
+                  >
+                    {text}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+              {/* Who the class teacher is (2026-11-17): with none it says Add class teacher, with one it says who, and a click changes them. In a
+                  Pre-Primary class they also take the periods that have no teacher. */}
+              <ClassTeacherButton classId={unit.classId} sectionId={unit.sectionId} label={view.unit.label} current={head} look="button" onAssigned={headAssigned} />
+              <Button variant="outline" onClick={() => setEditingPeriods(true)} disabled={dirty} title={dirty ? "Save the timetable first" : "When this class comes and goes, and its periods"}>
+                <Clock3 className="size-4" aria-hidden />
+                Periods & time
               </Button>
-            </SettingRow>
-          )}
-        </Card>
-      ) : noTiming ? (
+              {siblings.length > 0 && (
+                <Button variant="outline" onClick={() => setCopying(true)} disabled={dirty || !view.exists || view.cells.length === 0} title={dirty ? "Save first" : siblings.map((x) => x.name).join(", ")}>
+                  <Copy className="size-4" aria-hidden />
+                  Copy to other sections
+                </Button>
+              )}
+            </div>
+          </>,
+          tools
+        )}
+
+      {noTiming ? (
         <Card className="flex flex-col items-center gap-3 p-8 text-center">
           <span aria-hidden className="flex size-11 items-center justify-center rounded-2xl bg-warning-soft text-warning">
             <Clock3 className="size-5" />
@@ -449,28 +443,6 @@ function Workspace({
         </Card>
       ) : (
         <div className="min-w-0 space-y-4">
-          {prePrimary && (
-            <div role="radiogroup" aria-label="How this class is taught" className="inline-flex rounded-xl border border-border bg-surface p-1 print:hidden">
-              {([["mother", "Mother teacher"], ["subjects", "Subject teachers"]] as const).map(([value, text]) => (
-                <button
-                  key={value}
-                  type="button"
-                  role="radio"
-                  aria-checked={style === value}
-                  onClick={() => {
-                    setStyle(value);
-                    setPicking(null);
-                    setFill(null);
-                    setNote(null);
-                    setFailure(null);
-                  }}
-                  className={cn("cursor-pointer rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20", style === value ? "bg-primary text-white" : "text-foreground-muted hover:text-foreground")}
-                >
-                  {text}
-                </button>
-              ))}
-            </div>
-          )}
           {fill && (
             <div role="status" aria-label="The fill" className="rounded-xl border border-primary/25 bg-primary-soft/60 px-4 py-3 text-sm text-foreground print:hidden">
               <p className="font-semibold">The empty periods are filled. Look at it, change what you like, then press Save.</p>
@@ -668,10 +640,7 @@ function Workspace({
           className={view.unit.className}
           allSections={unit.sectionId !== null}
           onClose={() => setEditingPeriods(false)}
-          onSaved={() => {
-            onReload();
-            onTab("timetable");
-          }}
+          onSaved={onReload}
           onGoTimings={() => {
             setEditingPeriods(false);
             onGoTimings();
@@ -700,15 +669,13 @@ function Workspace({
  */
 export function ClassWeek({
   unit,
-  tab = "timetable",
-  onTab = () => undefined,
+  tools,
   onGoTimings,
   onStatus,
 }: {
   unit: UnitRef;
-  /** Which tab of the page is open (2026-11-23): the week, the subjects and teachers, or the class's settings. */
-  tab?: ClassWeekTab;
-  onTab?: (tab: ClassWeekTab) => void;
+  /** The place in the page's line of tools where the class's buttons go (2026-12-04). */
+  tools: HTMLElement | null;
   onGoTimings: () => void;
   onStatus?: (status: ClassWeekStatus | null) => void;
 }) {
@@ -733,5 +700,5 @@ export function ClassWeek({
       </div>
     );
   }
-  return <Workspace view={view} unit={unit} tab={tab} onTab={onTab} onReload={() => void res.refetch()} onGoTimings={onGoTimings} onStatus={onStatus} />;
+  return <Workspace view={view} unit={unit} tools={tools} onReload={() => void res.refetch()} onGoTimings={onGoTimings} onStatus={onStatus} />;
 }

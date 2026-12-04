@@ -14,7 +14,7 @@ import ExamDetailPage from "../ExamDetail";
 
 /**
  * One exam's page: what it is and whom it is for, its timetable to read by class (the classes that write the same papers at the same times are
- * one card, headed by their names) or by date, the exam itself changed or deleted. Since 2026-11-27 the timetable is written on the Exam page's Exam
+ * one card, headed by their names) or by date, the exam itself changed, made inactive (never deleted, 2026-12-04) or active again. Since 2026-11-27 the timetable is written on the Exam page's Exam
  * Time Table tab: Add timetable and a card's Edit timetable open it (the user: "add timetable par modal nahi, mera Exam Time Table ka tab khule").
  */
 
@@ -54,7 +54,8 @@ function openPage(detail: ExamDetail = EXAM, extra: Record<string, Handler> = {}
   const calls = fakeApi({
     "GET /exams/e1": () => detail,
     "PATCH /exams/e1": (body) => ({ ...EXAM, ...(body as object) }),
-    "DELETE /exams/e1": () => ({ id: "e1" }),
+    "POST /exams/e1/deactivate": () => ({ ...detail, active: false }),
+    "POST /exams/e1/reactivate": () => ({ ...detail, active: true }),
     ...extra,
   });
   const router = createMemoryRouter([{ path: "/school/exams/:id", element: <ExamDetailPage /> }, { path: "/school/exams", element: <p>The exams</p> }], { initialEntries: ["/school/exams/e1"] });
@@ -195,15 +196,55 @@ describe("changing the exam", () => {
     expect(await screen.findByRole("dialog", { name: "Saved" })).toBeInTheDocument();
   });
 
-  it("deletes the exam after saying how many papers go with it, and goes back to the list", async () => {
-    const { calls, router, user } = openPage();
-    await user.click(await screen.findByRole("button", { name: "Delete exam" }));
-    const ask = await screen.findByRole("dialog", { name: "Delete Half-Yearly Exam?" });
-    expect(ask).toHaveTextContent("Its 3 papers go with it.");
-    await user.click(within(ask).getByRole("button", { name: "Delete" }));
+  it("is never deleted: Make inactive says what is kept, with a warning that marks are in, and the page then says it is inactive", async () => {
+    let active = true;
+    const { calls, router, user } = openPage(EXAM, {
+      "GET /exams/e1": () => ({ ...EXAM, active, markedStudents: 38 }),
+      "POST /exams/e1/deactivate": () => {
+        active = false;
+        return { ...EXAM, active, markedStudents: 38 };
+      },
+    });
+    expect(screen.queryByRole("button", { name: "Delete exam" })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Make inactive" }));
+    const ask = await screen.findByRole("dialog", { name: "Make Half-Yearly Exam inactive?" });
+    expect(ask).toHaveTextContent("Marks of 38 students are entered in this exam.");
+    expect(ask).toHaveTextContent("Its 3 papers and all marks are kept. Teachers and parents do not see it until you make it active again.");
+    await user.click(within(ask).getByRole("button", { name: "Make inactive" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
-    expect(writes(calls)[0]).toMatchObject({ method: "DELETE", path: "/exams/e1" });
-    await waitFor(() => expect(router.state.location.pathname).toBe("/school/exams"));
+    expect(writes(calls)[0]).toMatchObject({ method: "POST", path: "/exams/e1/deactivate" });
+    expect(await screen.findByRole("dialog", { name: "Made inactive" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/school/exams/e1");
+    await waitFor(() => expect(screen.getByRole("region", { name: "About the exam", hidden: true })).toHaveTextContent("Inactive"));
+  });
+
+  it("gives no marks warning when none are entered", async () => {
+    const { user } = openPage({ ...EXAM, papers: [], paperCount: 0, classCount: 0, markedStudents: 0 });
+    await user.click(await screen.findByRole("button", { name: "Make inactive" }));
+    const ask = await screen.findByRole("dialog", { name: "Make Half-Yearly Exam inactive?" });
+    expect(ask).not.toHaveTextContent("Marks of");
+    expect(ask).toHaveTextContent("The exam is kept. Teachers and parents do not see it until you make it active again.");
+  });
+
+  it("an inactive exam can only be read or made active: no change, no timetable buttons", async () => {
+    const { calls, user } = openPage({ ...EXAM, active: false, markedStudents: 38 });
+    const about = await screen.findByRole("region", { name: "About the exam" });
+    expect(about).toHaveTextContent("Inactive");
+    expect(about).not.toHaveTextContent("Upcoming");
+    expect(screen.getByRole("region", { name: "Class 1, Class 2" })).toBeInTheDocument();
+    for (const name of ["Change exam", "Make inactive", "Add timetable"]) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Edit timetable" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Make active" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0]).toMatchObject({ method: "POST", path: "/exams/e1/reactivate" });
+    expect(await screen.findByRole("dialog", { name: "Made active" })).toBeInTheDocument();
+  });
+
+  it("says why an exam cannot be made active again", async () => {
+    const why = "Class 1 already has Unit test again on these days. Make that one inactive first.";
+    const { user } = openPage({ ...EXAM, active: false }, { "POST /exams/e1/reactivate": refused(why, 409, { code: "EXAM_CLASH" }) });
+    await user.click(await screen.findByRole("button", { name: "Make active" }));
+    expect(await screen.findByRole("dialog", { name: "Could not make it active" })).toHaveTextContent(why);
   });
 });
 
@@ -215,6 +256,6 @@ describe("a year that is over is open (read only)", () => {
     expect(screen.queryByRole("button", { name: "Add timetable" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Edit timetable" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Change exam" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Delete exam" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Make inactive" })).not.toBeInTheDocument();
   });
 });

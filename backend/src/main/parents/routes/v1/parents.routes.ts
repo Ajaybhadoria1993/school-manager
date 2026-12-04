@@ -6,7 +6,7 @@ import { applyLeaveSchema, childAttendanceQuerySchema, childDiaryQuerySchema, ch
 import { reportQuerySchema } from "../../../documents/schemas/documents.schemas";
 import { childExamsQuerySchema } from "../../../exams/schemas/exams.schemas";
 import { accountQuerySchema } from "../../../fees/schemas/fees.schemas";
-import { applyLeave, cancelLeave, getChild, getChildAttendance, getChildBus, getChildDiary, getChildFees, getChildExams, getChildAdmitCard, getChildIdCard, getChildReportCard, getChildTests, getChildTimetable, listChildLeaves, listChildren } from "../../controllers/parents.controller";
+import { applyLeave, cancelLeave, getChild, getChildAttendance, getChildBus, getChildDiary, getChildFees, getChildExams, getChildAdmitCard, getChildIdCard, getChildReportCard, getChildTests, getChildSpecialDays, getChildTimetable, listChildLeaves, listChildren } from "../../controllers/parents.controller";
 
 /**
  * `/api/v1/parent`: what a signed-in parent reads and sends (their children, one child's record, its published timetable, its leave).
@@ -20,6 +20,8 @@ router.use(requireAuth, requireRole("parent"));
 router.get("/children", listChildren);
 router.get("/children/:id", getChild);
 router.get("/children/:id/timetable", requirePermission("child.timetable"), getChildTimetable);
+// The special days to come for the child (2026-12-04): a function, a PTM, what to bring and pay.
+router.get("/children/:id/special-days", requirePermission("child.timetable"), getChildSpecialDays);
 // Leave for the child (docs/parent-teacher-flow.md, phase 2): send one, see them, take back one still waiting.
 router.get("/children/:id/leaves", requirePermission("child.leave"), listChildLeaves);
 router.post("/children/:id/leaves", requirePermission("child.leave"), validate(applyLeaveSchema), applyLeave);

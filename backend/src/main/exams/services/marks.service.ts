@@ -13,6 +13,7 @@ import { ExamMark } from "../models/ExamMark";
 import { ExamPaper, type IExamPaper } from "../models/ExamPaper";
 import type { MarksSheetQuery, SaveExamMarksInput } from "../schemas/exams.schemas";
 import { PAPER_NOT_FOUND, asId, ownOutOf, toDay } from "./dto";
+import { EXAM_INACTIVE } from "./live";
 import { writesMarks } from "./markers";
 
 const NOT_THEIRS = () => ApiError.forbidden("Only this subject's teacher, the class teacher or the school enters these marks.", "NOT_THEIR_SUBJECT");
@@ -45,6 +46,7 @@ export class MarksService {
     const paper = Types.ObjectId.isValid(paperId) ? await ExamPaper.findOne({ _id: paperId, tenantId: asId(tenantId) }).lean() : null;
     // A paper that is not for this class is not this class's to see.
     if (!paper || !paper.classIds.some((c) => c.toString() === classId)) throw PAPER_NOT_FOUND();
+    if (await Exam.exists({ _id: paper.examId, tenantId: asId(tenantId), inactiveAt: { $ne: null } })) throw EXAM_INACTIVE();
     return paper;
   }
 

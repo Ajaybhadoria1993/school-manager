@@ -21,6 +21,7 @@ import { roomFor } from "./seating.service";
 import { EXAMS_SCHOOL_WIDE, asId, reportTimeOf, toDay, toExamDto, type ExamDto } from "./dto";
 import { holidayNamesOn } from "./holidays";
 import { sortExams } from "./status";
+import { LIVE, inactiveExamIds } from "./live";
 
 /** What a paper is, as a class's teacher or a child's parent reads it. */
 interface PaperBase {
@@ -113,8 +114,8 @@ export class ClassExamsService {
     const school = asId(tenantId);
     const place = { classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null };
     const [allExams, papers, children, marked, klass] = await Promise.all([
-      Exam.find({ tenantId: school, academicYearId: unit.yearId }).lean(),
-      ExamPaper.find({ tenantId: school, academicYearId: unit.yearId, classIds: place.classId }).lean(),
+      Exam.find({ ...LIVE, tenantId: school, academicYearId: unit.yearId }).lean(),
+      ExamPaper.find({ tenantId: school, academicYearId: unit.yearId, classIds: place.classId, examId: { $nin: await inactiveExamIds(school) } }).lean(),
       childrenOf(tenantId, unit),
       ExamMark.aggregate<{ _id: Types.ObjectId; n: number; outOf: number | null }>([{ $match: { tenantId: school, academicYearId: unit.yearId, ...place } }, { $group: { _id: "$paperId", n: { $sum: 1 }, outOf: { $max: "$outOf" } } }]),
       SchoolClass.findOne({ tenantId: school, _id: place.classId }).select("departmentId").lean(),
@@ -157,10 +158,11 @@ export class ChildExamsService {
     const results = await ExamMark.find({ tenantId: school, academicYearId: yearId, studentId: student._id }).lean();
     const resultOf = new Map(results.map((r) => [r.paperId.toString(), r]));
     const [allExams, papers, klass] = await Promise.all([
-      Exam.find({ tenantId: school, academicYearId: yearId }).lean(),
+      Exam.find({ ...LIVE, tenantId: school, academicYearId: yearId }).lean(),
       ExamPaper.find({
         tenantId: school,
         academicYearId: yearId,
+        examId: { $nin: await inactiveExamIds(school) },
         $or: [...(place ? [{ classIds: asId(place.classId) }] : []), { _id: { $in: results.map((r) => r.paperId) } }],
       }).lean(),
       place ? SchoolClass.findOne({ tenantId: school, _id: asId(place.classId) }).select("departmentId").lean() : null,

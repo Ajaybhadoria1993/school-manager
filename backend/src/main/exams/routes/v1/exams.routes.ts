@@ -8,7 +8,9 @@ import {
   addPapers,
   addRoom,
   createExam,
-  deleteExam,
+  deactivateExam,
+  reactivateExam,
+  examIsActive,
   deletePaper,
   deleteRoom,
   examExists,
@@ -92,23 +94,25 @@ router.get("/:id", readers, validate(examIdParamSchema, "params"), getExam);
 router.get("/:id/results", readers, validate(examIdParamSchema, "params"), getExamResults);
 router.get("/:id/results/class", readers, validate(examIdParamSchema, "params"), validate(marksSheetQuerySchema, "query"), getClassResult);
 router.get("/:id/results/students", readers, validate(examIdParamSchema, "params"), validate(resultSearchQuerySchema, "query"), searchResults);
-router.patch("/:id", writers, validate(examIdParamSchema, "params"), examExists, validate(updateExamSchema), updateExam);
-router.delete("/:id", writers, validate(examIdParamSchema, "params"), deleteExam);
+router.patch("/:id", writers, validate(examIdParamSchema, "params"), examIsActive, validate(updateExamSchema), updateExam);
+// An exam is never deleted (2026-12-04): it is made inactive, and active again.
+router.post("/:id/deactivate", writers, validate(examIdParamSchema, "params"), deactivateExam);
+router.post("/:id/reactivate", writers, validate(examIdParamSchema, "params"), reactivateExam);
 
 // The papers of an exam: a timetable for some classes added at once, then changed or taken away one by one.
-router.post("/:id/papers", writers, validate(examIdParamSchema, "params"), examExists, validate(addPapersSchema), addPapers);
-router.patch("/:id/papers/:paperId", writers, validate(paperParamsSchema, "params"), examExists, validate(updatePaperSchema), updatePaper);
-router.delete("/:id/papers/:paperId", writers, validate(paperParamsSchema, "params"), deletePaper);
+router.post("/:id/papers", writers, validate(examIdParamSchema, "params"), examIsActive, validate(addPapersSchema), addPapers);
+router.patch("/:id/papers/:paperId", writers, validate(paperParamsSchema, "params"), examIsActive, validate(updatePaperSchema), updatePaper);
+router.delete("/:id/papers/:paperId", writers, validate(paperParamsSchema, "params"), examIsActive, deletePaper);
 
 // The children of an exam (all, a class, or one section): their father's name, roll number and room; roll numbers given; the rooms (2026-11-27).
 router.get("/:id/students", readers, validate(examIdParamSchema, "params"), examExists, validate(rosterQuerySchema, "query"), getRoster);
-router.put("/:id/roll-numbers", writers, validate(examIdParamSchema, "params"), examExists, validate(rollNumbersSchema), saveRollNumbers);
+router.put("/:id/roll-numbers", writers, validate(examIdParamSchema, "params"), examIsActive, validate(rollNumbersSchema), saveRollNumbers);
 router.get("/:id/rooms", readers, validate(examIdParamSchema, "params"), listRooms);
-router.post("/:id/rooms", writers, validate(examIdParamSchema, "params"), examExists, validate(roomSchema), addRoom);
-router.patch("/:id/rooms/:roomId", writers, validate(roomParamsSchema, "params"), examExists, validate(roomSchema), updateRoom);
-router.delete("/:id/rooms/:roomId", writers, validate(roomParamsSchema, "params"), deleteRoom);
+router.post("/:id/rooms", writers, validate(examIdParamSchema, "params"), examIsActive, validate(roomSchema), addRoom);
+router.patch("/:id/rooms/:roomId", writers, validate(roomParamsSchema, "params"), examIsActive, validate(roomSchema), updateRoom);
+router.delete("/:id/rooms/:roomId", writers, validate(roomParamsSchema, "params"), examIsActive, deleteRoom);
 // Exam duty (2026-11-27): the school's teachers to choose from, and the one or two teachers who watch a room for the whole exam.
 router.get("/:id/teachers", readers, validate(examIdParamSchema, "params"), examExists, listDutyTeachers);
-router.put("/:id/duties", writers, validate(examIdParamSchema, "params"), examExists, validate(dutySchema), saveDuty);
+router.put("/:id/duties", writers, validate(examIdParamSchema, "params"), examIsActive, validate(dutySchema), saveDuty);
 
 export default router;

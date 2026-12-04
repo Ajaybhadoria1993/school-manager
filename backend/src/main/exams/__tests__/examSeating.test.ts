@@ -142,14 +142,14 @@ describe("rooms", () => {
     expect((await rooms()).items.map((r: { place: string }) => r.place)).toEqual(["Class 9B"]);
   });
 
-  it("takes a room away, and an exam's rooms go with the exam", async () => {
+  it("takes a room away, and an inactive exam keeps its rooms", async () => {
     const { s, exam, addRoom, rooms, fiveA } = await setUp();
     const made = (await addRoom({ room: "Room 101", ...fiveA, fromRoll: 1, toRoll: 30 })).body.data as { id: string };
     expect((await request(app).delete(`${api}/${exam.id}/rooms/${made.id}`).set(auth(s.token))).status).toBe(200);
     expect((await rooms()).items).toEqual([]);
     await addRoom({ room: "Room 102", ...fiveA, fromRoll: 1, toRoll: 30 });
-    expect((await request(app).delete(`${api}/${exam.id}`).set(auth(s.token))).status).toBe(200);
-    expect(await ExamRoom.countDocuments({ tenantId: s.tenantId })).toBe(0);
+    expect((await request(app).post(`${api}/${exam.id}/deactivate`).set(auth(s.token))).status).toBe(200);
+    expect(await ExamRoom.countDocuments({ tenantId: s.tenantId })).toBe(1);
   });
 });
 

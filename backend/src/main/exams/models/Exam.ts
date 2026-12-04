@@ -29,6 +29,8 @@ export interface IExam {
   note: string | null;
   /** Minutes before a paper the children (and the teacher on duty) come; null or missing: the exam says none. */
   reportBefore?: number | null;
+  /** When the school made it inactive (an exam is never deleted); null or missing: it is active. */
+  inactiveAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -48,6 +50,7 @@ const examSchema = new Schema<IExam>(
     classIds: { type: [{ type: Schema.Types.ObjectId, ref: "SchoolClass" }], default: [] },
     note: { type: String, default: null, trim: true, maxlength: MAX_NOTE },
     reportBefore: { type: Number, default: null, min: MIN_REPORT_BEFORE, max: MAX_REPORT_BEFORE },
+    inactiveAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

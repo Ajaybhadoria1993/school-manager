@@ -19,8 +19,9 @@ import { DashCard } from "../school/DashCard";
 const nothing = (words: string) => <p className="rounded-xl bg-surface-muted/60 px-4 py-8 text-center text-sm text-foreground-muted">{words}</p>;
 
 /**
- * The periods of the day on a teacher's home, one line each: the time, the class and subject (with who they stand in for, or who takes theirs),
- * and whether its class work is written; **Write** opens the class diary's own window. Free periods and breaks are thin lines.
+ * The periods of the day on a teacher's home, small cards side by side like the Time table's Today (2026-12-04; they were one long line each): the
+ * period and its time, the class and subject (with who they stand in for, or who takes theirs), and whether its class work is written; **Write**
+ * opens the class diary's own window.
  */
 export function DayPeriods({
   date,
@@ -53,7 +54,7 @@ export function DayPeriods({
 
   const writeButton = (item: DayDiaryItem, label: string) =>
     canWrite && item.canWrite ? (
-      <Button variant="outline" size="sm" aria-label={`Write ${label} ${item.subjectName}`} onClick={() => setWriting(item)}>
+      <Button variant="outline" size="sm" className="h-7 px-2.5 text-xs" aria-label={`Write ${label} ${item.subjectName}`} onClick={() => setWriting(item)}>
         <NotebookPen className="size-4" aria-hidden />
         Write
       </Button>
@@ -79,7 +80,7 @@ export function DayPeriods({
       }
     >
       {loading ? (
-        <Skeleton className="h-64 rounded-xl" />
+        <Skeleton className="h-20 rounded-xl" />
       ) : !day ? (
         nothing(error ?? "Could not load your periods.")
       ) : noClasses ? (
@@ -91,14 +92,14 @@ export function DayPeriods({
       ) : (
         <div className="space-y-3">
           <DayExams exams={day.exams} duties={day.duties} />
-          <ul aria-label="Periods of the day" className="space-y-1.5">
+          <ul aria-label="Periods of the day" className="flex flex-wrap items-stretch gap-2">
             {rows.map((r) => {
+              const time = `${r.start} to ${r.end}`;
               if (r.kind !== "period") {
                 return (
-                  <li key={`${r.start}-${r.kind}`} aria-label={r.label} className="flex items-center gap-3 px-3 py-0.5 text-xs text-foreground-muted">
-                    <span className="h-px flex-1 bg-border" aria-hidden />
-                    <span>{`${r.label} · ${r.start} to ${r.end}`}</span>
-                    <span className="h-px flex-1 bg-border" aria-hidden />
+                  <li key={`${r.start}-${r.kind}`} aria-label={r.label} className="flex shrink-0 flex-col justify-center rounded-lg border border-dashed border-border bg-surface-muted/60 px-2.5 py-1.5 text-foreground-muted">
+                    <span className="text-xs font-bold">{r.label}</span>
+                    <span className="text-[11px]">{time}</span>
                   </li>
                 );
               }
@@ -110,38 +111,35 @@ export function DayPeriods({
                   key={r.start}
                   aria-label={r.label}
                   className={cn(
-                    "flex items-center gap-3 rounded-xl border px-3",
-                    free ? "border-dashed border-border bg-surface-muted/50 py-1.5" : "border-border bg-surface py-2.5",
+                    "min-w-[8.5rem] max-w-[14rem] flex-1 space-y-0.5 rounded-lg border px-2.5 py-1.5",
+                    free ? "border-success-line bg-success-soft" : r.lessons.length === 0 ? "border-warning-line bg-warning-soft" : "border-border bg-surface",
                     now && "border-primary! ring-2 ring-primary/30"
                   )}
                 >
-                  <span className="w-16 shrink-0 leading-tight">
-                    <span className="block text-sm font-bold text-foreground">{r.start}</span>
-                    <span className="block text-xs text-foreground-muted">{r.end}</span>
-                  </span>
-                  <span aria-hidden className={cn("w-1 self-stretch rounded-full", free ? "bg-success/40" : r.lessons.length === 0 ? "bg-warning" : "bg-primary")} />
-                  <div className="min-w-0 flex-1">
-                    {free ? (
-                      <p className="text-sm font-semibold text-success">Free</p>
-                    ) : r.lessons.length === 0 && duty ? (
-                      <p className="text-sm font-semibold text-warning">{`Exam duty: ${duty.room}`}</p>
-                    ) : (
-                      r.lessons.map((l) => (
-                        <div key={`${unitKeyOf(l)}:${l.subjectName}`} className="flex flex-wrap items-center justify-between gap-2">
-                          <p className="min-w-0 text-sm">
-                            <span className="font-bold text-foreground">{l.label}</span>
-                            <span className="text-foreground-muted">{` · ${l.subjectName}${l.helper ? " · Helper" : ""}`}</span>
-                            {l.inPlaceOf && <span className="block text-xs font-semibold text-warning">{`in place of ${l.inPlaceOf}`}</span>}
-                            {l.takenBy && <span className="block text-xs font-semibold text-warning">{`${l.takenBy} takes it`}</span>}
-                            {l.exam && <span className="block text-xs font-semibold text-primary">{`${l.exam}: no class`}</span>}
-                            {duty && !l.exam && !l.takenBy && <span className="block text-xs font-semibold text-warning">{`Exam duty in ${duty.room} at this time`}</span>}
-                          </p>
-                          {state(l)}
-                        </div>
-                      ))
-                    )}
+                  <div className="flex flex-wrap items-baseline gap-x-1.5 text-[11px] text-foreground-muted">
+                    <span className="font-bold uppercase tracking-wide">{r.label}</span>
+                    <span>{time}</span>
+                    {now && <Badge tone="primary" className="ml-auto h-4 px-1.5 text-[10px]">Now</Badge>}
                   </div>
-                  {now && <Badge tone="primary">Now</Badge>}
+                  {free ? (
+                    <p className="text-sm font-bold text-success">Free</p>
+                  ) : r.lessons.length === 0 && duty ? (
+                    <p className="text-sm font-bold text-warning">{`Exam duty: ${duty.room}`}</p>
+                  ) : (
+                    r.lessons.map((l) => (
+                      <div key={`${unitKeyOf(l)}:${l.subjectName}`} className="space-y-1 leading-tight">
+                        <p className="flex flex-wrap items-baseline gap-x-1.5 text-sm">
+                          <span className="font-bold text-foreground">{l.label}</span>
+                          <span className="text-foreground-muted">{`${l.subjectName}${l.helper ? " · Helper" : ""}`}</span>
+                        </p>
+                        {l.inPlaceOf && <p className="text-xs font-semibold text-warning">{`in place of ${l.inPlaceOf}`}</p>}
+                        {l.takenBy && <p className="text-xs font-semibold text-warning">{`${l.takenBy} takes it`}</p>}
+                        {l.exam && <p className="text-xs font-semibold text-primary">{`${l.exam}: no class`}</p>}
+                        {duty && !l.exam && !l.takenBy && <p className="text-xs font-semibold text-warning">{`Exam duty in ${duty.room} at this time`}</p>}
+                        {state(l)}
+                      </div>
+                    ))
+                  )}
                 </li>
               );
             })}

@@ -35,8 +35,9 @@ export const examsApi = createApi({
   refetchOnMountOrArgChange: 60,
   refetchOnReconnect: true,
   endpoints: (build) => ({
-    getExams: build.query<ApiResponse<{ items: Exam[] }>, void>({
-      query: () => "/exams",
+    /** The active exams, with how many are inactive; `status: "inactive"` lists those. */
+    getExams: build.query<ApiResponse<{ items: Exam[]; inactive?: number }>, { status: "inactive" } | void>({
+      query: (asked) => (asked ? `/exams?status=${asked.status}` : "/exams"),
       providesTags: ["Exams"],
     }),
     getExam: build.query<ApiResponse<ExamDetail>, string>({
@@ -51,9 +52,10 @@ export const examsApi = createApi({
       query: ({ id, ...body }) => ({ url: `/exams/${id}`, method: "PATCH", body }),
       invalidatesTags: (_result, _error, { id }) => ["Exams", "ClassExams", "MarksSheet", "Results", { type: "Exam", id }],
     }),
-    deleteExam: build.mutation<ApiResponse<{ id: string }>, string>({
-      query: (id) => ({ url: `/exams/${id}`, method: "DELETE" }),
-      invalidatesTags: (_result, _error, id) => ["Exams", "ClassExams", "MarksSheet", "Results", { type: "Exam", id }],
+    /** An exam is never deleted: it is made inactive, and active again. */
+    setExamActive: build.mutation<ApiResponse<ExamDetail>, { id: string; active: boolean }>({
+      query: ({ id, active }) => ({ url: `/exams/${id}/${active ? "reactivate" : "deactivate"}`, method: "POST" }),
+      invalidatesTags: (_result, _error, { id }) => ["Exams", "ClassExams", "MarksSheet", "Results", "MyExamDuties", "TeacherExams", "ExamRooms", "ExamRoster", { type: "Exam", id }],
     }),
 
     // ---- Papers: a timetable for some classes at once, then one paper at a time ---------------------------------------------------------
@@ -163,7 +165,7 @@ export const {
   useGetExamQuery,
   useCreateExamMutation,
   useUpdateExamMutation,
-  useDeleteExamMutation,
+  useSetExamActiveMutation,
   useAddPapersMutation,
   useUpdatePaperMutation,
   useDeletePaperMutation,

@@ -1,0 +1,177 @@
+import { useState } from "react";
+import { Clock3, Presentation } from "lucide-react";
+import { Button as HeroButton } from "@heroui/react";
+import { DAY_NAMES } from "../../constants/timetable";
+import { useGetTeacherTimingsQuery, useRemoveTeacherTimingMutation, useSaveTeacherTimingMutation } from "../../redux/api/timetableApi";
+import type { ClassItem, TeacherTimings } from "../../types";
+import { classRange } from "../../utils/academics";
+import { getApiError } from "../../utils/apiErrors";
+import { teacherTimingWarnings } from "../../utils/teacherTiming";
+import { dayRange } from "../../utils/timetable";
+import { useSave } from "../classes/useSave";
+import { AppModal, ModalError } from "../ui/AppModal";
+import { Badge } from "../ui/Badge";
+import { Button } from "../ui/Button";
+import { Card } from "../ui/Card";
+import { Field } from "../ui/Field";
+import { Input } from "../ui/Input";
+import { Skeleton } from "../ui/Skeleton";
+import { useToast } from "../ui/toast-context";
+
+type Department = TeacherTimings["departments"][number];
+type School = NonNullable<TeacherTimings["school"]>;
+
+/**
+ * Teacher Timings tab (2026-12-04): everyone comes and leaves at the school's time unless their department is given its own (Pre-Primary teachers
+ * leave early, some stay later). It changes what a teacher's Time table and home show; attendance goes by the school's time as before.
+ */
+export function TeacherTimingsCard({ classes }: { classes: ClassItem[] }) {
+  const res = useGetTeacherTimingsQuery();
+  const [changing, setChanging] = useState<string | null>(null);
+  const data = res.data?.data;
+  if (res.isLoading) return <Skeleton className="h-56 rounded-2xl" />;
+  if (!data) return <Card className="px-5 py-8 text-center text-sm text-danger">{getApiError(res.error)?.message ?? "Could not load the teacher timings."}</Card>;
+  const school = data.school;
+  if (!school) return <Card className="px-5 py-8 text-center text-sm text-foreground-muted">Set the school's timing first</Card>;
+  const open = data.departments.find((d) => d.departmentId === changing);
+  // "Classes 6 to 8", "Nursery to UKG", one class by its name.
+  const classesOf = (departmentId: string) => {
+    const names = classes.filter((c) => c.departmentId === departmentId).sort((a, b) => a.order - b.order).map((c) => c.name);
+    return classRange(names) ?? names[0] ?? "No class";
+  };
+
+  return (
+    <Card className="overflow-hidden pb-1">
+      <div className="flex min-w-0 items-start gap-3 px-5 pt-5">
+        <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
+          <Presentation className="size-5" />
+        </span>
+        <div className="min-w-0">
+          <h2 className="text-section-heading">Teacher timings</h2>
+          <p className="text-sm text-foreground-muted">{`School time ${school.start} to ${school.end}`}</p>
+        </div>
+      </div>
+      {data.departments.length === 0 ? (
+        <p className="px-5 pb-5 pt-4 text-sm text-foreground-muted">No department yet</p>
+      ) : (
+        <ul aria-label="Teacher timings of the departments" className="mt-4 grid gap-3 px-5 pb-4 sm:grid-cols-2">
+          {data.departments.map((d) => (
+            <li key={d.departmentId}>
+              <section aria-label={`${d.name} teachers`} className="h-full space-y-2.5 rounded-xl border border-border px-4 py-3.5">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="truncate text-sm font-bold text-foreground">{d.name}</h3>
+                    <p className="truncate text-xs text-foreground-muted">{classesOf(d.departmentId)}</p>
+                  </div>
+                  <Button variant="outline" size="sm" className="shrink-0" onClick={() => setChanging(d.departmentId)}>
+                    <Clock3 className="size-4" aria-hidden />
+                    Change
+                  </Button>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <Badge tone={d.timing ? "warning" : "neutral"}>{d.timing ? "Own timing" : "Same as school"}</Badge>
+                  <p className="text-sm tabular-nums text-foreground">{d.timing ? `${d.timing.start} to ${d.timing.end} · ${dayRange(d.timing.days)}` : `${school.start} to ${school.end}`}</p>
+                </div>
+              </section>
+            </li>
+          ))}
+        </ul>
+      )}
+      {open && <TeacherTimingDialog key={open.departmentId} department={open} school={school} schoolDays={data.days} onClose={() => setChanging(null)} />}
+    </Card>
+  );
+}
+
+/** One department's coming and leaving time, starting from what it has now; Same as school takes its own away. */
+function TeacherTimingDialog({ department, school, schoolDays, onClose }: { department: Department; school: School; schoolDays: number[]; onClose: () => void }) {
+  const { push } = useToast();
+  const [save] = useSaveTeacherTimingMutation();
+  const [remove] = useRemoveTeacherTimingMutation();
+  const { busy, error, run, clearError } = useSave(onClose);
+  const have = department.timing ?? { start: school.start, end: school.end, days: schoolDays };
+  const [form, setForm] = useState(have);
+  const changed = JSON.stringify(form) !== JSON.stringify(have);
+  const warnings = teacherTimingWarnings(form, department.name, department.classHours ?? [], school);
+  const edit = (next: Partial<typeof form>) => {
+    clearError();
+    setForm((was) => ({ ...was, ...next }));
+  };
+
+  return (
+    <AppModal
+      title={`${department.name} teacher timing`}
+      icon={Clock3}
+      size="sm"
+      busy={busy}
+      onClose={onClose}
+      footer={
+        <>
+          <HeroButton variant="secondary" onPress={onClose} isDisabled={busy}>
+            Cancel
+          </HeroButton>
+          <HeroButton
+            variant="primary"
+            isPending={busy}
+            isDisabled={!changed || !form.start || !form.end || form.days.length === 0}
+            onPress={() =>
+              void run(async () => {
+                await save({ departmentId: department.departmentId, ...form }).unwrap();
+                push("success", `${department.name} teachers: ${form.start} to ${form.end}`);
+              })
+            }
+          >
+            Save
+          </HeroButton>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <div className="grid grid-cols-2 gap-3">
+          <Field quiet id="teacher-timing-start" label="Comes at">
+            <Input id="teacher-timing-start" type="time" value={form.start} onChange={(e) => edit({ start: e.target.value })} />
+          </Field>
+          <Field quiet id="teacher-timing-end" label="Leaves at">
+            <Input id="teacher-timing-end" type="time" value={form.end} onChange={(e) => edit({ end: e.target.value })} />
+          </Field>
+        </div>
+        <fieldset className="flex flex-wrap gap-x-4 gap-y-2">
+          <legend className="mb-1.5 text-xs font-bold text-foreground">Days</legend>
+          {schoolDays.map((day) => (
+            <label key={day} className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
+              <input
+                type="checkbox"
+                className="size-4 accent-[var(--color-primary)]"
+                checked={form.days.includes(day)}
+                onChange={() => edit({ days: form.days.includes(day) ? form.days.filter((d) => d !== day) : [...form.days, day].sort((a, b) => a - b) })}
+              />
+              {DAY_NAMES[day]}
+            </label>
+          ))}
+        </fieldset>
+        {warnings.length > 0 && (
+          <div role="status" className="space-y-1 rounded-lg border border-warning-line bg-warning-soft px-3 py-2 text-sm font-semibold text-warning">
+            {warnings.map((w) => (
+              <p key={w}>{w}</p>
+            ))}
+          </div>
+        )}
+        <ModalError message={error ? error.message : null} />
+        {department.timing && (
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                await remove(department.departmentId).unwrap();
+                push("success", `${department.name} teachers follow the school's time`);
+              })
+            }
+          >
+            Same as school
+          </Button>
+        )}
+      </div>
+    </AppModal>
+  );
+}

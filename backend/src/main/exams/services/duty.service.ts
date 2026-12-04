@@ -19,6 +19,7 @@ import { ExamRoom } from "../models/ExamRoom";
 import type { DutyInput } from "../schemas/exams.schemas";
 import { asId, reportTimeOf, toDay } from "./dto";
 import { ExamService } from "./exam.service";
+import { LIVE } from "./live";
 
 /**
  * Exam duty (2026-11-27, the user: "kis room mein kaun sa teacher rahega, duty rahegi; ek room mein 1 ya 2 teacher; jaise hi assign karun teacher ko
@@ -153,7 +154,7 @@ export class DutyService {
     const duties = await ExamDuty.find({ tenantId: school, academicYearId: yearId, teacherIds: teacher._id }).lean();
     if (duties.length === 0) return { items: [] };
     const today = todayInIndia();
-    const exams = (await Exam.find({ tenantId: school, _id: { $in: duties.map((d) => d.examId) } }).lean()).filter((e) => toDay(e.endDate) >= today);
+    const exams = (await Exam.find({ ...LIVE, tenantId: school, _id: { $in: duties.map((d) => d.examId) } }).lean()).filter((e) => toDay(e.endDate) >= today);
     if (exams.length === 0) return { items: [] };
     const examIds = exams.map((e) => e._id);
     const [runs, papers] = await Promise.all([ExamRoom.find({ tenantId: school, examId: { $in: examIds } }).lean(), ExamPaper.find({ tenantId: school, examId: { $in: examIds } }).lean()]);

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useBlocker, useSearchParams } from "react-router";
-import { ArrowRight, CalendarDays, Check, Clock3, Info, Landmark, Save, Send, Star, TriangleAlert, UsersRound } from "lucide-react";
+import { ArrowRight, CalendarDays, Check, Clock3, Info, Landmark, Presentation, Save, Send, Star, TriangleAlert, UsersRound } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
 import { DAY_NAMES } from "../../constants/timetable";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
@@ -30,6 +30,7 @@ import { useFooterSlot } from "../layout/FooterSlot";
 import { FixedSaveBar } from "./FixedSaveBar";
 import { DayBar, DayFigures } from "./TimingParts";
 import { SpecialDayDialog, SpecialDaysCard } from "./SpecialDays";
+import { TeacherTimingsCard } from "./TeacherTimings";
 
 
 /** The page's title, its one line under it, and the trail; `status` at the right (Saved / Unsaved changes). */
@@ -574,6 +575,7 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
             />
           )}
           {tab === "department" && <DepartmentTimingsCard rows={rows} onChangeDepartment={setWindowOf} />}
+          {tab === "teacher" && <TeacherTimingsCard classes={classes} />}
           {tab === "special" && <SpecialDaysCard days={specialDays} onChange={setSpecial} onAdd={() => setSpecial("new")} />}
           </TabPanel>
         </div>
@@ -742,10 +744,12 @@ const withoutTab = (search: string) => {
 };
 
 /** The tabs of the page (2026-11-23, the reference picture). */
-type TimingTab = "usual" | "class" | "department" | "special";
+type TimingTab = "usual" | "class" | "department" | "teacher" | "special";
 const TIMING_TABS: { id: TimingTab; label: string; icon: typeof Clock3 }[] = [
   { id: "usual", label: "Usual Timings", icon: Clock3 },
   { id: "class", label: "Class Timings", icon: UsersRound },
   { id: "department", label: "Department Timings", icon: Landmark },
+  // 2026-12-04: when each department's teachers come and leave (read only when the tab is opened).
+  { id: "teacher", label: "Teacher Timings", icon: Presentation },
   { id: "special", label: "Special Day Timings", icon: Star },
 ];

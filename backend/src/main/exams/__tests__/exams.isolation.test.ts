@@ -48,7 +48,8 @@ itKeepsSchoolsApart("exams", {
   probes: [
     { name: "reading its exam", method: "get", path: (c) => `${api}/${c.examId}` },
     { name: "changing its exam", method: "patch", path: (c) => `${api}/${c.examId}`, body: () => ({ name: "Hacked" }) },
-    { name: "taking its exam away", method: "delete", path: (c) => `${api}/${c.examId}` },
+    { name: "making its exam inactive", method: "post", path: (c) => `${api}/${c.examId}/deactivate` },
+    { name: "making its exam active", method: "post", path: (c) => `${api}/${c.examId}/reactivate` },
     {
       name: "adding a paper to its exam",
       method: "post",

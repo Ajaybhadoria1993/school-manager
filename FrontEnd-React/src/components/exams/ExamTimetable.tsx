@@ -19,10 +19,11 @@ const VIEWS: { value: TimetableView; label: string }[] = [
  * The timetable on an exam's own page, to read (2026-11-27, the user: "add timetable par modal nahi, mera Exam Time Table ka tab khule"; "proper class
  * name, accha visible"): whom the exam is for with how many of its classes have a timetable (a bar) and which do not yet, **Add timetable** (the Exam
  * Time Table tab, on the first class without one), and the papers by class (each card headed by its classes, with Edit timetable) or by date. The
- * timetable is written in the Exam Time Table tab only.
+ * timetable is written in the Exam Time Table tab only. An inactive exam's is only read.
  */
 export function ExamTimetable({ exam, initialView = "class" }: { exam: ExamDetail; initialView?: TimetableView }) {
-  const readOnly = useReadOnlyYear();
+  // An inactive exam is only read, like a year that is over.
+  const readOnly = useReadOnlyYear() || exam.active === false;
   const navigate = useNavigate();
   const [view, setView] = useState<TimetableView>(initialView);
   const groups = useMemo(() => groupByTimetable(exam.papers), [exam]);
@@ -91,7 +92,7 @@ export function ExamTimetable({ exam, initialView = "class" }: { exam: ExamDetai
           </div>
           <div className="space-y-4">
             {view === "class"
-              ? groups.map((g) => <ClassGroupCard key={g.classes.map((c) => c.id).join()} group={g} editTo={timetableTabOf(exam.id, g.classes[0]?.id)} />)
+              ? groups.map((g) => <ClassGroupCard key={g.classes.map((c) => c.id).join()} group={g} editTo={readOnly ? undefined : timetableTabOf(exam.id, g.classes[0]?.id)} />)
               : days.map((d) => <DaySection key={d.date} date={d.date} papers={d.papers} exam={exam} />)}
           </div>
         </>

@@ -9,7 +9,7 @@ import { clock12, examDays } from "../../utils/exams";
 import { cn } from "../../utils/helpers";
 import { ExamDialog } from "../../components/exams/ExamDialog";
 import { ExamWorkspace } from "../../components/exams/ExamWorkspace";
-import { STATUS_LOOK, classesText, papersText } from "../../components/exams/look";
+import { INACTIVE_LOOK, STATUS_LOOK, classesText, papersText } from "../../components/exams/look";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -20,16 +20,18 @@ import { TabPanel } from "../../components/ui/TabPanel";
 
 type Tab = "exams" | "timetable" | "students" | "rooms";
 
-type Show = "all" | ExamStatus;
+type Show = "all" | ExamStatus | "inactive";
 const SHOWS: { value: Show; label: string }[] = [
   { value: "all", label: "All" },
   { value: "running", label: "Running" },
   { value: "upcoming", label: "Upcoming" },
   { value: "over", label: "Over" },
 ];
+/** Offered only when the school has made an exam inactive. */
+const INACTIVE: { value: Show; label: string } = { value: "inactive", label: "Inactive" };
 
 function ExamCard({ exam: e }: { exam: Exam }) {
-  const look = STATUS_LOOK[e.status];
+  const look = e.active === false ? INACTIVE_LOOK : STATUS_LOOK[e.status];
   return (
     <Link
       to={`/school/exams/${e.id}`}
@@ -71,7 +73,7 @@ function ExamCard({ exam: e }: { exam: Exam }) {
  * address (`?tab=timetable`): **Exams**, the year's exams and tests (Half-Yearly, Annual, Unit, Monthly, Class test), the one that is on first,
  * found by whether they have come, each for the whole school, some departments or some classes, a card opening the exam's own page; and
  * **Exam Time Table**, where the school decides which class writes what on which day at which time. One read of the list serves both tabs and
- * the filter, so choosing a status asks for nothing.
+ * the filter, so choosing a status asks for nothing; the inactive exams (never deleted) are read only when **Inactive** is chosen.
  */
 export default function ExamsPage() {
   // A year that is over is only looked at: no Schedule exam (the server refuses it too).
@@ -84,7 +86,11 @@ export default function ExamsPage() {
   const [show, setShow] = useState<Show>("all");
   const [scheduling, setScheduling] = useState(false);
   const items = res.data?.data.items;
-  const shown = (items ?? []).filter((e) => show === "all" || e.status === show);
+  const inactive = res.data?.data.inactive ?? 0;
+  // With the last inactive one made active again, the filter that showed it is gone.
+  const showing = show === "inactive" && inactive === 0 ? "all" : show;
+  const old = useGetExamsQuery({ status: "inactive" }, { skip: showing !== "inactive" });
+  const shown = showing === "inactive" ? old.data?.data.items : (items ?? []).filter((e) => showing === "all" || e.status === showing);
   const schedule = (
     <Button onClick={() => setScheduling(true)}>
       <CalendarPlus className="size-4" aria-hidden />
@@ -130,7 +136,7 @@ export default function ExamsPage() {
         ) : tab !== "exams" ? (
           <ExamWorkspace items={items} tab={tab} />
         ) : (
-          <ExamList items={items} shown={shown} show={show} onShow={setShow} schedule={readOnly ? null : schedule} />
+          <ExamList items={items} inactive={inactive} shown={shown} failed={showing === "inactive" ? getApiError(old.error)?.message : undefined} show={showing} onShow={setShow} schedule={readOnly ? null : schedule} />
         )}
       </TabPanel>
 
@@ -139,11 +145,32 @@ export default function ExamsPage() {
   );
 }
 
-/** The Exams tab: the cards, with the status filter; with none, the offer to schedule the first. */
-function ExamList({ items, shown, show, onShow, schedule }: { items: Exam[]; shown: Exam[]; show: Show; onShow: (next: Show) => void; schedule: ReactNode }) {
+/**
+ * The Exams tab: the cards, with the status filter; with none, the offer to schedule the first. `shown` is what the filter leaves (undefined while
+ * the inactive ones are being read).
+ */
+function ExamList({ items, inactive, shown, failed, show, onShow, schedule }: { items: Exam[]; inactive: number; shown: Exam[] | undefined; failed?: string; show: Show; onShow: (next: Show) => void; schedule: ReactNode }) {
+  const filters = inactive > 0 ? [...SHOWS, INACTIVE] : SHOWS;
+  const none = items.length === 0;
   return (
     <div className="space-y-6">
-      {items.length === 0 ? (
+      {(!none || inactive > 0) && (
+        <div role="radiogroup" aria-label="Show" className="inline-flex rounded-lg bg-surface-muted p-1">
+          {filters.map((s) => (
+            <label
+              key={s.value}
+              className={cn(
+                "inline-flex h-8 cursor-pointer items-center rounded-md px-4 text-sm font-semibold transition-colors has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-primary/20",
+                show === s.value ? "bg-surface text-primary-deep shadow-sm" : "text-foreground-muted hover:text-foreground"
+              )}
+            >
+              <input type="radio" name="exam-show" className="sr-only" checked={show === s.value} onChange={() => onShow(s.value)} />
+              {s.label}
+            </label>
+          ))}
+        </div>
+      )}
+      {none && show !== "inactive" ? (
         <Card className="flex flex-col items-center gap-3 px-5 py-14 text-center">
           <span className="flex size-12 items-center justify-center rounded-2xl bg-primary-soft text-primary">
             <ClipboardList className="size-6" aria-hidden />
@@ -151,32 +178,18 @@ function ExamList({ items, shown, show, onShow, schedule }: { items: Exam[]; sho
           <p className="text-base font-bold text-foreground">No exams or tests yet</p>
           {schedule}
         </Card>
+      ) : failed ? (
+        <p className="py-10 text-center text-sm text-danger">{failed}</p>
+      ) : !shown ? (
+        <Skeleton className="h-40 rounded-2xl" />
+      ) : shown.length === 0 ? (
+        <p className="py-10 text-center text-sm text-foreground-muted">Nothing here</p>
       ) : (
-        <>
-          <div role="radiogroup" aria-label="Show" className="inline-flex rounded-lg bg-surface-muted p-1">
-            {SHOWS.map((s) => (
-              <label
-                key={s.value}
-                className={cn(
-                  "inline-flex h-8 cursor-pointer items-center rounded-md px-4 text-sm font-semibold transition-colors has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-primary/20",
-                  show === s.value ? "bg-surface text-primary-deep shadow-sm" : "text-foreground-muted hover:text-foreground"
-                )}
-              >
-                <input type="radio" name="exam-show" className="sr-only" checked={show === s.value} onChange={() => onShow(s.value)} />
-                {s.label}
-              </label>
-            ))}
-          </div>
-          {shown.length === 0 ? (
-            <p className="py-10 text-center text-sm text-foreground-muted">Nothing here</p>
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {shown.map((e) => (
-                <ExamCard key={e.id} exam={e} />
-              ))}
-            </div>
-          )}
-        </>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {shown.map((e) => (
+            <ExamCard key={e.id} exam={e} />
+          ))}
+        </div>
       )}
     </div>
   );

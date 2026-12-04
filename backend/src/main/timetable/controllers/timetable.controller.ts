@@ -4,11 +4,12 @@ import { asyncHandler } from "../../../utils/asyncHandler";
 import { sendCreated, sendOk } from "../../../utils/response";
 import { worksOnAllClasses } from "../../classroom/services/access";
 import type { UnitQuery } from "../../subjects/schemas/subjects.schemas";
-import type { ArrangementInput, ArrangementQuery, MyDayQuery,AttendanceCoverInput, HandBackInput, AutofillBody, ClassDayInput, CopyBody, CreateScheduleInput, OverviewQuery, ReplaceTeacherBody, SaveGridInput, SchoolDayInput, SpecialDayInput, TeacherPeriodsInput, UnitBody, UpdateScheduleInput } from "../schemas/timetable.schemas";
+import type { ArrangementInput, ArrangementQuery, MyDayQuery,AttendanceCoverInput, HandBackInput, AutofillBody, ClassDayInput, CopyBody, CreateScheduleInput, OverviewQuery, ReplaceTeacherBody, SaveGridInput, SchoolDayInput, SpecialDayInput, TeacherPeriodsInput, TeacherTimingInput, UnitBody, UpdateScheduleInput } from "../schemas/timetable.schemas";
 import { ArrangementService } from "../services/arrangement.service";
 import { GridService } from "../services/grid.service";
 import { MyClassTimetableService } from "../services/myClassTimetable.service";
 import { MyWeekService } from "../services/myWeek.service";
+import { TeacherTimingService } from "../services/teacherTiming.service";
 import { OverviewService } from "../services/overview.service";
 import { ScheduleService } from "../services/schedule.service";
 import { SpecialDayService } from "../services/specialDay.service";
@@ -93,6 +94,15 @@ export const getMyClassTimetable = asyncHandler(async (req: Request, res: Respon
 export const getMyWeek = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(res, await MyWeekService.get(tenantOf(req), req.user!.userId));
 });
+
+// Teacher timings (2026-12-04): when each department's teachers come and leave.
+export const getTeacherTimings = asyncHandler(async (req: Request, res: Response) => sendOk(res, await TeacherTimingService.get(tenantOf(req))));
+export const departmentExists = asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
+  await TeacherTimingService.exists(tenantOf(req), idOf(req));
+  next();
+});
+export const saveTeacherTiming = asyncHandler(async (req: Request, res: Response) => sendOk(res, await TeacherTimingService.save(tenantOf(req), idOf(req), req.validatedBody as TeacherTimingInput), "Teacher timing saved"));
+export const removeTeacherTiming = asyncHandler(async (req: Request, res: Response) => sendOk(res, await TeacherTimingService.remove(tenantOf(req), idOf(req)), "The department follows the school's time again"));
 
 export const getMyDay = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(res, await MyWeekService.day(tenantOf(req), req.user!.userId, (req.validatedQuery as MyDayQuery).date));

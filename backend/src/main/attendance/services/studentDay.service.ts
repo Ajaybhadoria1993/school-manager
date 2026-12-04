@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
+import { SpecialDayService } from "../../timetable/services/specialDay.service";
 import { seatedIn } from "../../academics/services/viewedYear";
 import { AttendanceDay, type AttendanceStatus } from "../../classroom/models/AttendanceDay";
 import { LeaveRequest } from "../../classroom/models/LeaveRequest";
@@ -80,7 +81,10 @@ export class StudentDayService {
     }
 
     const holidays = await CalendarService.holidaysBetween(school, query.date, query.date);
-    const holiday = holidays[0] ? { title: holidays[0].title } : null;
+    // A special day without classes for every class shown reads like a holiday.
+    const noClasses = await SpecialDayService.noClasses(school, query.date);
+    const closed = units.length > 0 && units.every((u) => noClasses(u.classId)) ? noClasses(units[0].classId) : null;
+    const holiday = holidays[0] ? { title: holidays[0].title } : closed ? { title: closed } : null;
     if (units.length === 0) return { date: query.date, holiday, groups: [] as DayGroup[], summary: { students: 0, classes: 0, taken: 0, counts: none() } };
 
     const yearId = units[0].yearId;

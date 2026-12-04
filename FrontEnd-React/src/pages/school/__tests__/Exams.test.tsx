@@ -177,6 +177,32 @@ describe("the year's exams", () => {
     expect(reads(calls)).toEqual(["/exams"]);
   });
 
+  it("reads the inactive ones only when asked for them, and shows no Inactive filter when there are none", async () => {
+    const old = exam({ id: "e7", name: "Old Class Test", status: "over", active: false });
+    const { calls, user } = openPage([], {
+      "GET /exams": (_body, query) => ({ items: query.get("status") === "inactive" ? [old] : [RUNNING], inactive: 1 }),
+    });
+    await screen.findByRole("link", { name: /Unit Test 2/ });
+    expect(reads(calls)).toEqual(["/exams"]);
+    await user.click(within(screen.getByRole("radiogroup", { name: "Show" })).getByRole("radio", { name: "Inactive" }));
+    const card = await screen.findByRole("link", { name: /Old Class Test/ });
+    expect(card).toHaveTextContent("Inactive");
+    expect(card).not.toHaveTextContent("Over");
+    expect(screen.queryByRole("link", { name: /Unit Test 2/ })).not.toBeInTheDocument();
+    expect(calls.map((c) => c.query).filter(Boolean)).toEqual(["?status=inactive"]);
+    cleanup();
+    for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
+    openPage([RUNNING]);
+    await screen.findByRole("link", { name: /Unit Test 2/ });
+    expect(screen.queryByRole("radio", { name: "Inactive" })).not.toBeInTheDocument();
+  });
+
+  it("still reaches the inactive ones when no exam is active", async () => {
+    openPage([], { "GET /exams": () => ({ items: [], inactive: 1 }) });
+    expect(await screen.findByText("No exams or tests yet")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Inactive" })).toBeInTheDocument();
+  });
+
   it("says so when there are none, and offers to schedule the first", async () => {
     openPage([]);
     expect(await screen.findByText("No exams or tests yet")).toBeInTheDocument();

@@ -458,11 +458,12 @@ export const Notify = {
    * A special day (a PTM, a half day) was set, changed or taken off: for the whole school everyone hears it; for some classes the parents of their
    * children, their teachers and the school. `hours` is the day in words ("09:00 to 12:00"), null when there are no classes that day.
    */
-  specialDay(tenantId: string, actorId: string, change: "added" | "changed" | "removed", facts: { title: string; when: string; hours: string | null; classes: NamedClass[] | null; yearId: Types.ObjectId }) {
+  specialDay(tenantId: string, actorId: string, change: "added" | "changed" | "removed", facts: { title: string; when: string; hours: string | null; more: string[]; classes: NamedClass[] | null; yearId: Types.ObjectId }) {
     NotificationService.later(tenantId, actorId, async () => {
       // `when` is "on 28 Nov" or "from 3 Dec to 6 Dec".
       const title = change === "added" ? `${facts.title} ${facts.when}` : change === "changed" ? `${facts.title} ${facts.when} is changed` : `${facts.title} ${facts.when} is taken off`;
-      const hours = change === "removed" ? null : (facts.hours ?? "No classes");
+      // The program, the money and the note go with the hours (2026-12-04): a family reads the day in one message.
+      const hours = change === "removed" ? null : joined(facts.hours ?? "No classes", ...facts.more);
       const kind = "timetable.special_day" as const;
       if (!facts.classes) return [{ kind, title, body: joined(hours, "Whole school"), link: "/dashboard", to: await Audience.everyone(tenantId) }];
       const { classes } = facts;

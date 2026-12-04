@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import { RouterProvider, createMemoryRouter } from "react-router";
@@ -9,11 +9,6 @@ import store from "../../../redux/store";
 import { fakeApi, type Call, type Handler } from "../../../test/fakeApi";
 import { ALLOTMENT, ART, DEV, ENGLISH, GRID, MATHS, MEENA, OVERVIEW } from "../../../test/timetableFixtures";
 
-/** Opens a tab over the class's week (2026-11-23, the reference picture: Class Timetable / Class Settings). */
-async function classTab(name: "Class Timetable" | "Class Settings") {
-  const tab = await screen.findByRole("tab", { name });
-  if (tab.getAttribute("aria-selected") !== "true") fireEvent.click(tab);
-}
 import type { AcademicStructure, GridCell, GridView } from "../../../types";
 import ClassTimetablesPage from "../ClassTimetables";
 
@@ -275,7 +270,6 @@ describe("A class's timetable: the page", () => {
     const { user } = openPage();
     await screen.findByRole("table", { name: "Weekly timetable" });
     await put(user, MON1(), "Mathematics");
-    await classTab("Class Settings");
     expect(await screen.findByRole("button", { name: "Periods & time" })).toBeDisabled();
   });
 
@@ -749,7 +743,6 @@ describe("A class's timetable: publishing and copying", () => {
     await put(user, TUE1(), "English");
     expect(screen.getByRole("button", { name: "Save the timetable" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Publish the timetable" })).not.toBeInTheDocument();
-    await classTab("Class Settings");
     expect(await screen.findByRole("button", { name: "Copy to other sections" })).toBeDisabled();
   });
 
@@ -769,7 +762,6 @@ describe("A class's timetable: publishing and copying", () => {
       "POST /timetable/grid/copy": () => ({ results: [{ sectionId: "c5-B", label: "Class 5 - B", status: "copied", copied: 1, left: [{ day: 1, period: 1, reason: "Meena Singh is teaching Class 5 - A (Mathematics) at the same time" }] }] }),
     });
     await screen.findByRole("table", { name: "Weekly timetable" });
-    await classTab("Class Settings");
     await user.click(await screen.findByRole("button", { name: "Copy to other sections" }));
     const d = await screen.findByRole("dialog", { name: "Copy to the other sections" });
     expect(within(d).getByRole("button", { name: "Copy" })).toBeDisabled();
@@ -1013,12 +1005,8 @@ describe("A Pre-Primary class: its class teacher takes the periods with no teach
   };
   const openPP = (view: GridView = GRID, extra: Record<string, Handler> = {}) => openPage(view, { "GET /academics/structure": () => PP_STRUCTURE, "GET /staff/teachers": () => ({ items: [MEENA, DEV] }), "PUT /staff/class-teachers": classTeacher, ...extra });
   // The class teacher button is in the toolbar of every class; in a Pre-Primary class the class teacher also takes the periods that have no teacher.
-  /** The class teacher's button, on the Class Settings tab (2026-11-23). */
-  const headBox = async (name: string) => {
-    await classTab("Class Settings");
-    return screen.findByRole("button", { name });
-  };
-  const week = () => classTab("Class Timetable");
+  /** The class teacher's button, in the line of the class's box (2026-12-04). */
+  const headBox = (name: string) => screen.findByRole("button", { name });
   const withMeena = (view: GridView): GridView => ({ ...view, classTeacher: { id: "meena", name: "Meena Singh" } });
   const ctPuts = (calls: Call[]) => calls.filter((c) => c.method === "PUT" && c.path === "/staff/class-teachers");
 
@@ -1034,7 +1022,6 @@ describe("A Pre-Primary class: its class teacher takes the periods with no teach
     await screen.findByRole("table", { name: "Weekly timetable" });
     await waitFor(() => expect(calls.some((c) => c.path === "/academics/structure")).toBe(true));
     expect(await headBox("Add class teacher")).toBeInTheDocument();
-    await week();
     await user.click(MON1());
     await screen.findByRole("option", { name: "English" });
     expect(screen.queryByRole("button", { name: /Mother teacher/ })).not.toBeInTheDocument();
@@ -1073,7 +1060,6 @@ describe("A Pre-Primary class: its class teacher takes the periods with no teach
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Make Dev Patel the class teacher of Class 5 - A?" })).not.toBeInTheDocument());
     expect(ctPuts(calls)).toHaveLength(0);
     expect(await headBox("Class teacher: Meena Singh")).toBeInTheDocument();
-    await week();
     expect(MON1()).toHaveTextContent("Meena Singh");
 
     await user.click(await headBox("Class teacher: Meena Singh"));
@@ -1098,7 +1084,6 @@ describe("A Pre-Primary class: its class teacher takes the periods with no teach
     await waitFor(() => expect(ctPuts(calls)).toHaveLength(1));
     expect(ctPuts(calls)[0].body).toEqual({ classId: "c5", sectionId: "c5-A", teacherId: null });
     expect(await headBox("Add class teacher")).toBeInTheDocument();
-    await week();
     await waitFor(() => expect(MON1()).toHaveTextContent("no teacher"));
     expect(screen.getByText("Not saved")).toBeInTheDocument();
     expect(screen.getByRole("status", { name: "A note" })).toHaveTextContent("The periods that had Meena Singh have no teacher now.");
@@ -1177,7 +1162,6 @@ describe("A Pre-Primary class: its class teacher takes the periods with no teach
     await user.click(await headBox("Add class teacher"));
     await user.click(await screen.findByRole("option", { name: "Meena Singh" }));
     expect(await screen.findByText("Meena Singh has left the school.")).toBeInTheDocument();
-    await week();
     expect(MON1()).toHaveTextContent("no teacher");
     expect(ctPuts(calls)).toHaveLength(1);
     expect(await headBox("Add class teacher")).toBeInTheDocument();

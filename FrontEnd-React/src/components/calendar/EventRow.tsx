@@ -1,6 +1,8 @@
 import { Pencil, RotateCcw, Trash2 } from "lucide-react";
 import type { CalendarEvent } from "../../types";
 import { dayRange } from "../../utils/calendar";
+import { specialDetails } from "../../utils/specialDay";
+import { todayInIndia } from "../../utils/students";
 import { cn } from "../../utils/helpers";
 import { Button } from "../ui/Button";
 import { KIND_LOOK } from "./look";
@@ -17,6 +19,7 @@ const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
 export function EventRow({
   event: e,
   canEdit,
+  canSpecial = false,
   taken = false,
   onEdit,
   onRemove,
@@ -24,12 +27,16 @@ export function EventRow({
 }: {
   event: CalendarEvent;
   canEdit: boolean;
+  /** May change and take off the special days (those who make the timetable). */
+  canSpecial?: boolean;
   taken?: boolean;
   onEdit: (e: CalendarEvent) => void;
   onRemove: (e: CalendarEvent) => void;
   onBring?: (e: CalendarEvent) => void;
 }) {
   const look = KIND_LOOK[e.kind];
+  // A special day that is over stays as it was.
+  const may = e.kind === "special" ? canSpecial && e.endDate >= todayInIndia() : canEdit;
   return (
     <li className="flex items-start gap-3 rounded-xl p-2.5 transition-colors hover:bg-surface-muted/60">
       <span aria-hidden className={cn("flex size-12 shrink-0 flex-col items-center justify-center rounded-xl text-center leading-none", taken ? "bg-surface-muted text-foreground-muted" : look.tile)}>
@@ -43,13 +50,19 @@ export function EventRow({
           {dayRange(e.startDate, e.endDate)}
         </span>
         {!taken && e.note && <span className="mt-1 block text-sm text-foreground">{e.note}</span>}
+        {e.special &&
+          specialDetails(e.special).map((line) => (
+            <span key={line} className="mt-0.5 block text-sm text-foreground">
+              {line}
+            </span>
+          ))}
       </span>
       {taken && canEdit && (
         <Button variant="ghost" size="sm" aria-label={`Bring back ${e.title}`} title="Bring back" className="shrink-0 hover:text-primary" onClick={() => onBring?.(e)}>
           <RotateCcw className="size-4" aria-hidden />
         </Button>
       )}
-      {!taken && canEdit && e.source !== "national" && (
+      {!taken && may && e.source !== "national" && (
         <span className="flex shrink-0 gap-1">
           {e.source === "school" && (
             <Button variant="ghost" size="sm" aria-label={`Change ${e.title}`} onClick={() => onEdit(e)}>

@@ -21,6 +21,7 @@ import { ComingUpCard } from "./school/ComingUpCard";
 import { DateFilter } from "./school/DateFilter";
 import { MetricCard, type Trend } from "./school/MetricCard";
 import { SchoolNowStrip } from "./school/SchoolNowStrip";
+import { SpecialDayLine } from "./SpecialDayLine";
 
 /** How a change is said on a card: an arrow, the sign and the number; `badWhenUp` flips which way is good (more absences is not). */
 function changeOf(change: number | "new" | null, badWhenUp = false, neutral = false): Trend | null {
@@ -179,6 +180,10 @@ export function SchoolDashboard() {
             />
           </div>
 
+          {isToday &&
+            d.upcoming
+              .filter((u) => u.kind === "special" && u.startDate <= today && u.endDate >= today)
+              .map((u) => <SpecialDayLine key={u.title} today title={u.title} detail={u.detail} />)}
           {isToday && <SchoolNowStrip data={d} />}
 
           <div className="grid items-start gap-4 lg:grid-cols-3 2xl:grid-cols-4">

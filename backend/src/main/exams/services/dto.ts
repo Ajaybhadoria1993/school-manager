@@ -32,6 +32,8 @@ export interface ExamDto {
   /** Minutes before a paper to come, or null. */
   reportBefore: number | null;
   status: ExamStatus;
+  /** False: made inactive (kept, but read by nobody else until it is active again). */
+  active: boolean;
   paperCount: number;
   classCount: number;
 }
@@ -59,6 +61,8 @@ export interface PaperDto {
 
 export interface ExamDetailDto extends ExamDto {
   papers: PaperDto[];
+  /** How many children have a result in the exam: what is kept (and hidden) when it is made inactive. */
+  markedStudents: number;
 }
 
 export const toDay = (d: Date) => d.toISOString().slice(0, 10);
@@ -101,6 +105,7 @@ export const toExamDto = (e: IExam, counts: Counts | undefined, today: string, a
     note: e.note ?? null,
     reportBefore: e.reportBefore ?? null,
     status: examStatus(startDate, endDate, today),
+    active: !e.inactiveAt,
     paperCount: counts?.papers ?? 0,
     classCount: counts?.classes.size ?? 0,
   };

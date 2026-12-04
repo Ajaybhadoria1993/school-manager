@@ -10,6 +10,7 @@ import { EXAM_NOT_FOUND, asId, countPapers, describePapers, toExamDto, type Exam
 import { holidayNamesOn } from "./holidays";
 import { SeatingService } from "./seating.service";
 import { sortExams } from "./status";
+import { LIVE } from "./live";
 
 /**
  * The teacher's Exams page (2026-12-03, user: "teacher, class teacher, mother teacher, helper sab login par exam ka tab, jisse har teacher time table
@@ -48,7 +49,7 @@ export class TeacherExamsService {
     const school = asId(tenantId);
     const yearId = await AcademicYearService.activeYearId(tenantId);
     const [exams, papers, layout] = yearId
-      ? await Promise.all([Exam.find({ tenantId: school, academicYearId: yearId }).lean(), ExamPaper.find({ tenantId: school, academicYearId: yearId }).lean(), schoolLayout(tenantId)])
+      ? await Promise.all([Exam.find({ ...LIVE, tenantId: school, academicYearId: yearId }).lean(), ExamPaper.find({ tenantId: school, academicYearId: yearId }).lean(), schoolLayout(tenantId)])
       : [[], [], { classes: [], departments: [] } as SchoolLayout];
     const counts = countPapers(papers);
     const today = todayInIndia();

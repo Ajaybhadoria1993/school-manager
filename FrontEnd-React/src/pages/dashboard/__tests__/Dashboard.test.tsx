@@ -10,6 +10,7 @@ import { fakeApi, type Call } from "../../../test/fakeApi";
 import { MATHS, MEENA } from "../../../test/timetableFixtures";
 import type { AuthUser, UserRole } from "../../../types";
 import DashboardPage from "../Dashboard";
+import { todayInIndia } from "../../../utils/students";
 
 const user = (role: UserRole, over: Partial<AuthUser> = {}): AuthUser => ({
   id: "u1",
@@ -91,6 +92,18 @@ describe("The school's dashboard", () => {
     expect(screen.getByRole("group", { name: "Students" })).toBeInTheDocument();
     expect(screen.queryByText("Administrators")).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "About you" })).not.toBeInTheDocument();
+  });
+
+  it("says today's special day on top, and lists it under Coming up with what happens", async () => {
+    const day = todayInIndia();
+    const detail = "Whole school · No classes · Annual function 09:00 to 12:00";
+    openPage("school_admin", { "GET /dashboard/school": () => ({ ...SCHOOL_HOME, upcoming: [{ title: "Annual day", kind: "special", startDate: day, endDate: day, detail }] }), "GET /dashboard/school/trend": () => SCHOOL_TREND });
+    const line = await screen.findByRole("link", { name: /Today: Annual day/ });
+    expect(line).toHaveTextContent(detail);
+    expect(line).toHaveAttribute("href", "/calendar");
+    const coming = screen.getByRole("region", { name: "Coming up" });
+    expect(coming).toHaveTextContent("Special day");
+    expect(coming).toHaveTextContent(detail);
   });
 
   it.each(["principal", "accountant"] as const)("is still what the %s sees (added from Staff, with the school's pages)", async (role) => {

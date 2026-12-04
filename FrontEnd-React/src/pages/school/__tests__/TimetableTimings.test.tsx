@@ -709,7 +709,7 @@ describe("School timings: special days", () => {
     expect(dialog.getByText("No classes this day")).toBeInTheDocument();
     await user.click(dialog.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(posted(calls)).toHaveLength(1));
-    expect(posted(calls)[0]).toEqual({ date: tomorrow, endDate: tomorrow, title: "Annual day", classIds: [], slots: [] });
+    expect(posted(calls)[0]).toEqual({ date: tomorrow, endDate: tomorrow, title: "Annual day", classIds: [], slots: [], activity: null, note: null, payment: null });
   });
 
   it("the list of days has the usual ones; Other opens a box to type another name", async () => {

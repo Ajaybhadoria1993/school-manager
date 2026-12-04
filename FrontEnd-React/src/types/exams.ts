@@ -39,6 +39,8 @@ export interface Exam {
   status: ExamStatus;
   paperCount: number;
   classCount: number;
+  /** False: made inactive. It keeps its papers and marks, and nobody but the school's Exam page reads it (an exam is never deleted). */
+  active?: boolean;
   /** How many minutes before a paper the children come (2026-12-03); null (or left out): the school gave none. */
   reportBefore?: number | null;
 }
@@ -73,6 +75,8 @@ export interface ExamPaper {
 
 export interface ExamDetail extends Exam {
   papers: ExamPaper[];
+  /** How many children have marks in the exam. */
+  markedStudents?: number;
 }
 
 export interface ExamInput {

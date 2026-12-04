@@ -91,7 +91,8 @@ export const updateExamSchema = z
   .superRefine(namesWhom);
 export type UpdateExamInput = z.infer<typeof updateExamSchema>;
 
-export const listExamsQuerySchema = z.object({ status: z.enum(["upcoming", "running", "over"]).optional() });
+/** Without a status: the active exams. "inactive": the ones made inactive. */
+export const listExamsQuerySchema = z.object({ status: z.enum(["upcoming", "running", "over", "inactive"]).optional() });
 export type ListExamsQuery = z.infer<typeof listExamsQuerySchema>;
 
 // ---- Papers ----------------------------------------------------------------------------------------------------------------------------

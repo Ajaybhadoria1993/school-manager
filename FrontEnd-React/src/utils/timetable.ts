@@ -463,7 +463,7 @@ export interface TimingGroup {
 }
 
 /** "Monday to Friday", "Monday, Wednesday", "Monday to Friday, Sunday": runs of three days or more are a range. */
-function dayRange(days: number[]): string {
+export function dayRange(days: number[]): string {
   const runs: number[][] = [];
   for (const d of [...days].sort((a, b) => a - b)) {
     const last = runs.at(-1);

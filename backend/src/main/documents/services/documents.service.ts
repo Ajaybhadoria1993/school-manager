@@ -156,7 +156,7 @@ export class DocumentsService {
     const [classes, sections, exams] = await Promise.all([
       SchoolClass.find({ tenantId: school, ...NOT_INACTIVE }).sort({ order: 1, nameKey: 1 }).select("name").lean(),
       yearId ? Section.find({ tenantId: school, academicYearId: yearId }).sort({ nameKey: 1 }).select("name classId").lean() : Promise.resolve([]),
-      yearId ? Exam.find({ tenantId: school, academicYearId: yearId }).sort({ startDate: -1 }).select("name type startDate endDate").lean() : Promise.resolve([]),
+      yearId ? Exam.find({ inactiveAt: null, tenantId: school, academicYearId: yearId }).sort({ startDate: -1 }).select("name type startDate endDate").lean() : Promise.resolve([]),
     ]);
     return {
       classes: classes.map((c) => ({ id: c._id.toString(), name: c.name, sections: sections.filter((s) => s.classId.equals(c._id)).map((s) => ({ id: s._id.toString(), name: s.name })) })),
@@ -275,7 +275,7 @@ export class DocumentsService {
    */
   private static async reportsOf(school: Types.ObjectId, students: StudentRow[], examId: string): Promise<ReportCardDto[]> {
     if (students.length === 0) return [];
-    const exam = Types.ObjectId.isValid(examId) ? await Exam.findOne({ _id: examId, tenantId: school }).lean() : null;
+    const exam = Types.ObjectId.isValid(examId) ? await Exam.findOne({ inactiveAt: null, _id: examId, tenantId: school }).lean() : null;
     if (!exam) throw ApiError.notFound("This exam is not on the school's list any more", "EXAM_NOT_FOUND");
     const year = await DocumentsService.runningYear(school);
     const ids = students.map((s) => s._id);
@@ -405,7 +405,7 @@ export class DocumentsService {
   /** Each child's admit card for one exam: who they are and the class's papers (subject, day, time) in the order they are written. */
   private static async admitsOf(school: Types.ObjectId, students: StudentRow[], examId: string): Promise<AdmitCardDto[]> {
     if (students.length === 0) return [];
-    const exam = Types.ObjectId.isValid(examId) ? await Exam.findOne({ _id: examId, tenantId: school }).lean() : null;
+    const exam = Types.ObjectId.isValid(examId) ? await Exam.findOne({ inactiveAt: null, _id: examId, tenantId: school }).lean() : null;
     if (!exam) throw ApiError.notFound("This exam is not on the school's list any more", "EXAM_NOT_FOUND");
     const year = await DocumentsService.runningYear(school);
     const ids = students.map((s) => s._id);
@@ -471,7 +471,7 @@ export class DocumentsService {
   static async saveRemark(tenantId: string, userId: string, input: { studentId: string; examId: string; remark: string }): Promise<{ remark: string | null }> {
     const school = asId(tenantId);
     const student = await DocumentsService.studentOf(school, input.studentId);
-    const exam = Types.ObjectId.isValid(input.examId) ? await Exam.findOne({ _id: input.examId, tenantId: school }).select("_id").lean() : null;
+    const exam = Types.ObjectId.isValid(input.examId) ? await Exam.findOne({ inactiveAt: null, _id: input.examId, tenantId: school }).select("_id").lean() : null;
     if (!exam) throw ApiError.notFound("This exam is not on the school's list any more", "EXAM_NOT_FOUND");
     const year = await DocumentsService.runningYear(school);
     if (input.remark.length > MAX_REMARK) throw ApiError.badRequest(`Keep the remark under ${MAX_REMARK} characters`, "VALIDATION_ERROR");

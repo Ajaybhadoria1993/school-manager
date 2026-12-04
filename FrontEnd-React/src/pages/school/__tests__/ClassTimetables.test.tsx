@@ -66,12 +66,13 @@ async function closePicker() {
 const noUnits = { units: 0, withSubjects: 0, withTiming: 0, none: 0, draft: 0, published: 0 };
 
 describe("Class timetables: a page of its own (2026-11-09: it was a tab of the Timetable page)", () => {
-  it("has its own title, and the tabs of the class (not School timings: that is another entry of the menu)", async () => {
+  it("has its own title, and no tabs (not School timings: that is another entry of the menu)", async () => {
     openPage();
     // 2026-11-23, the reference picture: the page is Class timetables, the class picked is the card on top.
     expect(await screen.findByRole("heading", { name: "Class timetables", level: 1 })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Class 5 - A", level: 2 })).toBeInTheDocument();
-    expect(within(screen.getByRole("tablist", { name: "What to manage" })).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Class Timetable", "Class Settings"]);
+    // 2026-12-04: no Class Settings tab; its buttons are in the line of the class's box.
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "School timings" })).not.toBeInTheDocument();
     // No Subjects and Teachers buttons (subjects are added where they are used), and no line of help under the title.
     expect(screen.queryByRole("link", { name: /^Subjects/ })).not.toBeInTheDocument();
@@ -102,7 +103,7 @@ describe("School timings: a page of its own", () => {
     expect(await screen.findByLabelText("Usual day: school starts")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "School timings", level: 1 })).toBeInTheDocument();
     // Its own tabs only (2026-11-23: Usual / Class / Department / Special Day Timings); no tab leads to the class timetables.
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Usual Timings", "Class Timings", "Department Timings", "Special Day Timings"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Usual Timings", "Class Timings", "Department Timings", "Teacher Timings", "Special Day Timings"]);
     expect(screen.getByRole("link", { name: "Dashboard" })).toHaveAttribute("href", "/dashboard");
     expect(overviewCalls(calls)).toHaveLength(0);
   });
@@ -219,11 +220,11 @@ describe("Timetable: the old addresses", () => {
 });
 
 /** 2026-11-23, the second reference picture: the class is chosen in a box on top beside three cards of its week; the filter is at the right of the tabs. */
-describe("Class timetables: the class's box on top, the filter beside the tabs", () => {
+describe("Class timetables: the class's box on top, in one line with the class's buttons", () => {
   const headerOf = async () => screen.findByRole("region", { name: "The class" });
 
   // 2026-11-23, user: "Students jaise tabs; status hatao; dropdown neeche Class Settings ki line mein; upar 4 normal cards, zyada data".
-  it("four cards of the class's week on top, each with a line more; no status there; the class's box is in the line of the tabs", async () => {
+  it("four cards of the class's week on top, each with a line more; no status there; the class's box is in one line with the class's buttons", async () => {
     openPage();
     const header = await headerOf();
     expect(await within(header).findByRole("heading", { name: "Class 5 - A", level: 2 })).toBeInTheDocument();
@@ -236,11 +237,13 @@ describe("Class timetables: the class's box on top, the filter beside the tabs",
     expect(header).toHaveTextContent("Class time08:30 – 14:20From when school starts");
     expect(header).not.toHaveTextContent("Lunch break");
     for (const word of ["Not started", "Draft", "Published", "2026-2027"]) expect(within(header).queryByText(word)).not.toBeInTheDocument();
-    // The box that chooses the class, in the line of the tabs (the Students page's tabs).
+    // 2026-12-04, user: "ek hi line mein filter rakho, Periods & time aur class teacher alag tab mein mat rakho": one line of them.
     const box = screen.getByRole("button", { name: "Choose the class" });
     expect(box).toHaveTextContent("Class 5 - A");
     expect(header).not.toContainElement(box);
-    expect(screen.getByRole("tablist", { name: "What to manage" }).parentElement).toContainElement(box);
+    const line = screen.getByRole("group", { name: "Class tools" });
+    expect(line).toContainElement(box);
+    for (const name of ["Periods & time", "Add class teacher"]) expect(line).toContainElement(await within(line).findByRole("button", { name }));
     // Said once.
     expect(screen.getAllByRole("heading", { name: "Class 5 - A" })).toHaveLength(1);
   });
@@ -295,14 +298,12 @@ describe("Class timetables: the class's box on top, the filter beside the tabs",
   });
 
   // 2026-11-23, user: "All classes / Not started / Draft / Published hatao".
-  it("has no filter of the classes: the box at the right of the tabs is the one way to another class", async () => {
+  it("has no filter of the classes: the class's box is the one way to another class", async () => {
     const { calls } = openPage();
     await headerOf();
     expect(screen.queryByRole("radiogroup", { name: "Which timetables to show" })).not.toBeInTheDocument();
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
-    const tabs = screen.getByRole("tablist", { name: "What to manage" });
-    const box = screen.getByRole("button", { name: "Choose the class" });
-    expect(tabs.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Choose the class" })).toBeInTheDocument();
     expect(overviewCalls(calls).every((c) => c.query === "?status=all")).toBe(true);
   });
 });
@@ -321,5 +322,6 @@ describe("Class timetables: a year that is over", () => {
     expect(screen.queryByRole("table", { name: "Weekly timetable" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Fill/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Save the timetable|Publish the timetable/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Periods & time|class teacher|Copy to other sections/i })).not.toBeInTheDocument();
   });
 });

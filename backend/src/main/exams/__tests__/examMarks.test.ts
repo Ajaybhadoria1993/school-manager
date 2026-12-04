@@ -227,7 +227,7 @@ describe("what changes a paper once it has marks", () => {
     expect((await request(app).patch(`${api}/${exam.id}/papers/${paper.id}`).set(auth(s.token)).send({ startTime: "10:00" })).status).toBe(200);
   });
 
-  it("taking the paper away, or the exam, takes its marks with it", async () => {
+  it("taking the paper away takes its marks with it; an inactive exam keeps them", async () => {
     const { s, exam, addPaper, save } = await setUp();
     const paper = await addPaper([s.class5.id], s.maths, PAST);
     await save(paper.id, s.tokens.meena, [{ studentId: s.asha.id, marks: 45, absent: false }]);
@@ -238,8 +238,8 @@ describe("what changes a paper once it has marks", () => {
     const res = await request(app).get(`${api}/papers/${again.id}/marks?classId=${s.a.classId}&sectionId=${s.a.sectionId}`).set(auth(s.token));
     expect(res.body.data.marked).toBe(0);
     await save(again.id, s.tokens.meena, [{ studentId: s.asha.id, marks: 10, absent: false }]);
-    expect((await request(app).delete(`${api}/${exam.id}`).set(auth(s.token))).status).toBe(200);
-    expect(await ExamMark.countDocuments({ tenantId: s.tenantId })).toBe(0);
+    expect((await request(app).post(`${api}/${exam.id}/deactivate`).set(auth(s.token))).status).toBe(200);
+    expect(await ExamMark.countDocuments({ tenantId: s.tenantId })).toBe(1);
   });
 
   it("a class that is made inactive keeps its marks: nothing of a result is thrown away", async () => {

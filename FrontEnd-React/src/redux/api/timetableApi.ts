@@ -18,6 +18,7 @@ import type { TeacherMedium,
   GridView,
   MyClassTimetable,
   MyWeek,
+  TeacherTimings,
   ImportSheet,
   OverviewQuery,
   PublishedUnits,
@@ -48,6 +49,8 @@ import type { TeacherMedium,
 } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 import { studentsApi } from "./studentsApi";
+import { classroomApi } from "./classroomApi";
+import { dashboardApi } from "./dashboardApi";
 
 const sectionOf = (unit: UnitRef) => unit.sectionId ?? "none";
 export const unitTag = (unit: UnitRef) => `${unit.classId}:${sectionOf(unit)}`;
@@ -64,10 +67,16 @@ export const unitTag = (unit: UnitRef) => `${unit.classId}:${sectionOf(unit)}`;
  * (`keepUnusedDataFor: 0`), so opening another class never shows a copy that other classes' changes have made out of date. Saving a
  * timetable puts the server's answer into that read, so saving asks for nothing again.
  */
+/** The calendar and the dashboard show the special days: read again when one changes. */
+const refreshSpecial = (dispatch: (action: ReturnType<typeof classroomApi.util.invalidateTags> | ReturnType<typeof dashboardApi.util.invalidateTags>) => unknown) => {
+  dispatch(classroomApi.util.invalidateTags(["Calendar"]));
+  dispatch(dashboardApi.util.invalidateTags(["Dashboard"]));
+};
+
 export const timetableApi = createApi({
   reducerPath: "timetableApi",
   baseQuery: baseQueryWithReauth,
-  tagTypes: ["TeacherMediums", "Subject", "Teacher", "Schedule", "Allotment", "Overview", "TeacherWeek", "Grid", "TeacherSettings", "SpecialDays", "Arrangement"],
+  tagTypes: ["TeacherMediums", "Subject", "Teacher", "Schedule", "Allotment", "Overview", "TeacherWeek", "Grid", "TeacherSettings", "SpecialDays", "Arrangement", "TeacherTimings"],
   refetchOnMountOrArgChange: 60,
   refetchOnReconnect: true,
   endpoints: (build) => ({
@@ -302,6 +311,35 @@ export const timetableApi = createApi({
       query: () => ({ url: "/timetable/my-class" }),
       providesTags: ["Grid"],
     }),
+    // Teacher timings: when each department's teachers come and leave. A save answers with the list as it is now, put into the read.
+    getTeacherTimings: build.query<ApiResponse<TeacherTimings>, void>({
+      query: () => "/timetable/teacher-timings",
+      providesTags: ["TeacherTimings"],
+    }),
+    saveTeacherTiming: build.mutation<ApiResponse<TeacherTimings>, { departmentId: string; start: string; end: string; days: number[] }>({
+      query: ({ departmentId, ...body }) => ({ url: `/timetable/teacher-timings/${departmentId}`, method: "PUT", body }),
+      invalidatesTags: ["TeacherWeek"],
+      async onQueryStarted(_input, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(timetableApi.util.updateQueryData("getTeacherTimings", undefined, () => data));
+        } catch {
+          // The window shows the reason.
+        }
+      },
+    }),
+    removeTeacherTiming: build.mutation<ApiResponse<TeacherTimings>, string>({
+      query: (departmentId) => ({ url: `/timetable/teacher-timings/${departmentId}`, method: "DELETE" }),
+      invalidatesTags: ["TeacherWeek"],
+      async onQueryStarted(_id, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(timetableApi.util.updateQueryData("getTeacherTimings", undefined, () => data));
+        } catch {
+          // The window shows the reason.
+        }
+      },
+    }),
     // A teacher's own periods: what they teach when, and where they are free.
     getMyWeek: build.query<ApiResponse<MyWeek>, void>({
       query: () => ({ url: "/timetable/my-week" }),
@@ -381,10 +419,17 @@ export const timetableApi = createApi({
     saveSpecialDay: build.mutation<ApiResponse<SpecialDay>, SpecialDayInput & { id?: string }>({
       query: ({ id, ...body }) => (id ? { url: `/timetable/special-days/${id}`, method: "PATCH", body } : { url: "/timetable/special-days", method: "POST", body }),
       invalidatesTags: ["SpecialDays", "Arrangement"],
+      // The calendar and the dashboard show special days too.
+      async onQueryStarted(_input, { dispatch, queryFulfilled }) {
+        await queryFulfilled.then(() => refreshSpecial(dispatch), () => undefined);
+      },
     }),
     removeSpecialDay: build.mutation<ApiResponse<null>, string>({
       query: (id) => ({ url: `/timetable/special-days/${id}`, method: "DELETE" }),
       invalidatesTags: ["SpecialDays", "Arrangement"],
+      async onQueryStarted(_id, { dispatch, queryFulfilled }) {
+        await queryFulfilled.then(() => refreshSpecial(dispatch), () => undefined);
+      },
     }),
     /** One day's arrangement: who is away, their periods, the teachers free then (2026-11-22). */
     getArrangement: build.query<ApiResponse<ArrangementDay>, string>({
@@ -478,6 +523,9 @@ export const {
   useGetMyClassTimetableQuery,
   useGetMyWeekQuery,
   useGetMyDayQuery,
+  useGetTeacherTimingsQuery,
+  useSaveTeacherTimingMutation,
+  useRemoveTeacherTimingMutation,
   useSaveGridMutation,
   usePublishGridMutation,
   useUnpublishGridMutation,

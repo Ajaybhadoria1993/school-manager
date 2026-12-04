@@ -5,6 +5,7 @@ import { Exam } from "../models/Exam";
 import { ExamPaper } from "../models/ExamPaper";
 import { EXAM_TYPE_INFO } from "../constants";
 import { asId, fromDay, reportTimeOf, toDay } from "./dto";
+import { LIVE } from "./live";
 
 /**
  * The class timetable gives way on exam days (2026-11-06). The timetable is a week of lessons that repeats; on a day the class has a
@@ -55,7 +56,7 @@ export async function examWeekOf(tenantId: string, yearId: Types.ObjectId, class
     .lean();
   if (papers.length === 0) return { from, to, days: [] };
   const [exams, subjects] = await Promise.all([
-    Exam.find({ tenantId: school, _id: { $in: [...new Set(papers.map((p) => p.examId.toString()))].map(asId) } }).lean(),
+    Exam.find({ ...LIVE, tenantId: school, _id: { $in: [...new Set(papers.map((p) => p.examId.toString()))].map(asId) } }).lean(),
     Subject.find({ tenantId: school, _id: { $in: papers.map((p) => p.subjectId) } }).select("name").lean(),
   ]);
   const examOf = new Map(exams.map((e) => [e._id.toString(), e]));

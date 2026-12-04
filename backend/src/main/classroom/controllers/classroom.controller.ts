@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { ApiError } from "../../../utils/ApiError";
 import { asyncHandler } from "../../../utils/asyncHandler";
+import { SpecialDayService } from "../../timetable/services/specialDay.service";
 import { sendCreated, sendFile, sendOk } from "../../../utils/response";
 import type {
   AddTestInput,
@@ -50,7 +51,13 @@ export const idOf = (req: Request) => (req.validatedParams as { id: string }).id
 export const body = <T>(req: Request) => req.validatedBody as T;
 
 // ---- Calendar ------------------------------------------------------------------------------------------------------------------------
-export const listCalendar = asyncHandler(async (req: Request, res: Response) => sendOk(res, await CalendarService.list(tenantOf(req), req.validatedQuery as CalendarQuery)));
+/** The holidays and events of the days asked, and (with both days) the school's special days of them: one read for the calendar (2026-12-04). */
+export const listCalendar = asyncHandler(async (req: Request, res: Response) => {
+  const query = req.validatedQuery as CalendarQuery;
+  const tenantId = tenantOf(req);
+  const [calendar, special] = await Promise.all([CalendarService.list(tenantId, query), query.from && query.to ? SpecialDayService.range(tenantId, query.from, query.to) : []]);
+  return sendOk(res, { ...calendar, special });
+});
 export const createEvent = asyncHandler(async (req: Request, res: Response) => sendCreated(res, await CalendarService.create(tenantOf(req), body<CreateEventInput>(req), req.user!.userId), "Added to the calendar"));
 export const updateEvent = asyncHandler(async (req: Request, res: Response) => sendOk(res, await CalendarService.update(tenantOf(req), idOf(req), body<UpdateEventInput>(req), req.user!.userId), "Saved"));
 export const deleteEvent = asyncHandler(async (req: Request, res: Response) => {

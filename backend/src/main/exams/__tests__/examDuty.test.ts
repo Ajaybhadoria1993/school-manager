@@ -157,7 +157,7 @@ describe("exam duty", () => {
     expect((await duties(s.tokens.dev)).map((d) => d.title)).toEqual(["Exam duty taken off: Room 101", "Exam duty: Room 101"]);
   });
 
-  it("the duty follows the room: renamed with its last run it moves; taken away with its last run it goes; it goes with the exam", async () => {
+  it("the duty follows the room: renamed with its last run it moves; taken away with its last run it goes; an inactive exam asks for no duty", async () => {
     const { s, exam, fiveA, room102, put, rooms, mine } = await setUp();
     await put("Room 102", [s.meena]);
     const renamed = await request(app).patch(`${api}/${exam.id}/rooms/${room102.id}`).set(auth(s.token)).send({ room: "Hall A", ...fiveA, fromRoll: 31, toRoll: 60 });
@@ -177,8 +177,9 @@ describe("exam duty", () => {
     await request(app).delete(`${api}/${exam.id}/rooms/${runs.find((r) => r.room === "Room 101")!.id}`).set(auth(s.token));
     expect((await rooms()).duties).toEqual([{ room: "Room 101", teachers: [{ id: s.dev, name: "Dev Patel" }] }]);
 
-    expect((await request(app).delete(`${api}/${exam.id}`).set(auth(s.token))).status).toBe(200);
-    expect(await ExamDuty.countDocuments({ tenantId: s.tenantId })).toBe(0);
+    expect((await request(app).post(`${api}/${exam.id}/deactivate`).set(auth(s.token))).status).toBe(200);
+    expect(await mine(s.tokens.dev)).toEqual([]);
+    expect(await ExamDuty.countDocuments({ tenantId: s.tenantId })).toBe(1);
   });
 
   it("an exam that is over is not on the teacher's home", async () => {

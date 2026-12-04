@@ -47,3 +47,8 @@ export type TimetableStyle = (typeof TIMETABLE_STYLES)[number];
 export const MAX_SPECIAL_TITLE = 40;
 /** How many days in a row one special day can cover (2026-11-23). */
 export const MAX_SPECIAL_DAYS = 31;
+/** A special day's program (a function, a practice), its note for the parents, and money to bring for it (2026-12-04). */
+export const MAX_PROGRAM_NAME = 60;
+export const MAX_SPECIAL_NOTE = 300;
+export const MAX_PAY_PURPOSE = 80;
+export const MAX_PAY_AMOUNT = 100000;

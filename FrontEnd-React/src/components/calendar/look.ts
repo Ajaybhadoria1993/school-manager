@@ -1,7 +1,7 @@
-import type { CalendarKind } from "../../types";
+import type { CalendarEntryKind } from "../../types";
 
-/** How a holiday and an event look everywhere on the calendar: red for a day off, blue for a function. Whole class names, so Tailwind finds them. */
-export const KIND_LOOK: Record<CalendarKind, { label: string; plural: string; dot: string; text: string; tile: string; bar: string; stripe: string; cell: string }> = {
+/** How a holiday, an event and a special day look everywhere on the calendar: red for a day off, blue for a function, amber for a special day. Whole class names, so Tailwind finds them. */
+export const KIND_LOOK: Record<CalendarEntryKind, { label: string; plural: string; dot: string; text: string; tile: string; bar: string; stripe: string; cell: string }> = {
   holiday: {
     label: "Holiday",
     plural: "Holidays",
@@ -22,7 +22,17 @@ export const KIND_LOOK: Record<CalendarKind, { label: string; plural: string; do
     stripe: "border-l-[3px] border-primary",
     cell: "",
   },
+  special: {
+    label: "Special day",
+    plural: "Special days",
+    dot: "bg-warning",
+    text: "text-warning",
+    tile: "bg-warning-soft text-warning",
+    bar: "bg-warning/15 text-warning",
+    stripe: "border-l-[3px] border-warning",
+    cell: "",
+  },
 };
 
 /** "1 Holiday", "2 Holidays", "0 Events". */
-export const countText = (kind: CalendarKind, n: number) => `${n} ${n === 1 ? KIND_LOOK[kind].label : KIND_LOOK[kind].plural}`;
+export const countText = (kind: CalendarEntryKind, n: number) => `${n} ${n === 1 ? KIND_LOOK[kind].label : KIND_LOOK[kind].plural}`;

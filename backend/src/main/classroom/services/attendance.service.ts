@@ -19,6 +19,7 @@ import { User } from "../../users/models/User";
 import { AttendanceDay, type AttendanceStatus } from "../models/AttendanceDay";
 import { StudentAttendanceService } from "../../attendance/services/student.service";
 import { schoolDays } from "../../attendance/services/schoolDays";
+import { SpecialDayService } from "../../timetable/services/specialDay.service";
 import type { StudentsQuery } from "../../attendance/schemas/attendance.schemas";
 import type { AttendanceQuery, ChildAttendanceQuery, MarkStudentInput, SaveAttendanceInput } from "../schemas/classroom.schemas";
 import { sameUnit, teacherOfUser, unitsAllowing, worksOnAllClasses } from "./access";
@@ -143,11 +144,13 @@ export async function assertInYear(tenantId: string, yearId: Types.ObjectId | st
 }
 
 /** A day the school runs (its timings have the weekday, or a special day is held), not a holiday: a Sunday taken as a day would count in every child's percentage. */
-async function assertSchoolDay(tenantId: string, date: string) {
+async function assertSchoolDay(tenantId: string, date: string, classId: string) {
   const [day] = await schoolDays(tenantId, date, date);
   if (day && !day.working) {
     throw ApiError.conflict(`${date} is a day the school does not run: attendance is not taken.`, "NOT_A_SCHOOL_DAY");
   }
+  const off = (await SpecialDayService.noClasses(tenantId, date))(classId);
+  if (off) throw ApiError.conflict(`No classes on ${date} (${off}): attendance is not taken.`, "NO_CLASSES");
 }
 
 /**
@@ -167,6 +170,8 @@ export class AttendanceService {
       ClassTeacher.findOne({ tenantId: school, academicYearId: unit.yearId, classId: new Types.ObjectId(unit.classId), sectionId: unit.sectionId ? new Types.ObjectId(unit.sectionId) : null }).select("teacherId").lean(),
       Timetable.exists({ tenantId: school, academicYearId: unit.yearId, classId: new Types.ObjectId(unit.classId), sectionId: unit.sectionId ? new Types.ObjectId(unit.sectionId) : null, style: "mother" }),
     ]);
+    // A special day without classes for this class reads like a holiday on its sheet.
+    const noClasses = (await SpecialDayService.noClasses(tenantId, query.date))(unit.classId);
     const head = post ? await Teacher.findOne({ _id: post.teacherId, tenantId: school }).select("name").lean() : null;
     const rights = await leaveRights(tenantId, caller, unit);
     const leave = await sheetLeaves(tenantId, children, query.date, rights.records);
@@ -190,7 +195,7 @@ export class AttendanceService {
       sectionId: unit.sectionId,
       label: await shownName(tenantId, unit),
       date: query.date,
-      holiday: holidays[0] ? { title: holidays[0].title } : null,
+      holiday: holidays[0] ? { title: holidays[0].title } : noClasses ? { title: noClasses } : null,
       // A day the school only partly marked (one child at a time) is not a day that was saved: the sheet opens unsaved, with those marks in it.
       saved: taken,
       markedBy: saved ? { name: saved.markedBy.name, role: saved.markedBy.role } : null,
@@ -227,7 +232,7 @@ export class AttendanceService {
     const school = new Types.ObjectId(tenantId);
     const holiday = (await CalendarService.holidaysBetween(school, input.date, input.date))[0];
     if (holiday) throw ApiError.conflict(`${input.date} is a holiday (${holiday.title}): attendance is not taken.`, "HOLIDAY");
-    await assertSchoolDay(tenantId, input.date);
+    await assertSchoolDay(tenantId, input.date, unit.classId);
     const children = await childrenOf(tenantId, unit);
     const known = new Set(children.map((c) => c.id));
     if (input.marks.some((m) => !known.has(m.studentId))) throw ApiError.badRequest("A child in this list is not in this class.", "NOT_IN_CLASS");
@@ -281,7 +286,7 @@ export class AttendanceService {
     }
     const holiday = (await CalendarService.holidaysBetween(school, input.date, input.date))[0];
     if (holiday) throw ApiError.conflict(`${input.date} is a holiday (${holiday.title}): attendance is not taken.`, "HOLIDAY");
-    await assertSchoolDay(tenantId, input.date);
+    await assertSchoolDay(tenantId, input.date, unit.classId);
 
     const user = await User.findById(caller.userId).select("name").lean();
     const markedBy = { name: user?.name ?? "The school", role: caller.role };

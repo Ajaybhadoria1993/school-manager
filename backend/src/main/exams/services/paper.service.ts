@@ -14,6 +14,7 @@ import { PAPER_NOT_FOUND, asId, describePapers, fromDay, toDay, type PaperDto } 
 import { isInAudience, type Whom } from "./audience";
 import { ExamService } from "./exam.service";
 import { clock12, shortDay } from "./text";
+import { inactiveExamIds } from "./live";
 
 type Detail = { path: string; message: string };
 const invalid = (details: Detail[]) => ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", details);
@@ -223,6 +224,7 @@ export class PaperService {
     const school = asId(String(exam.tenantId));
     const existing = await ExamPaper.find({
       tenantId: school,
+      examId: { $nin: await inactiveExamIds(school) },
       academicYearId: exam.academicYearId,
       date: { $in: [...new Set(rows.map((r) => r.date))].map(fromDay) },
       classIds: { $in: classIds.map(asId) },

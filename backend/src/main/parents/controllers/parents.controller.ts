@@ -24,6 +24,11 @@ export const listChildren = asyncHandler(async (req: Request, res: Response) => 
   return sendOk(res, await ParentService.children(tenantId, userId));
 });
 
+export const getChildSpecialDays = asyncHandler(async (req: Request, res: Response) => {
+  const { tenantId, userId } = who(req);
+  return sendOk(res, await ParentService.specialDays(tenantId, userId, idOf(req)));
+});
+
 export const getChild = asyncHandler(async (req: Request, res: Response) => {
   const { tenantId, userId } = who(req);
   return sendOk(res, await ParentService.child(tenantId, userId, idOf(req)));

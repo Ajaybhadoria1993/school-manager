@@ -67,7 +67,9 @@ function MiniMonth({ month, events, kinds, today, onPick, onOpenMonth }: { month
                   ? "bg-primary font-bold text-primary-foreground shadow-sm"
                   : kind?.holiday
                     ? cn("font-bold hover:bg-danger-soft/70", KIND_LOOK.holiday.tile, kind.event && "ring-2 ring-inset ring-primary/50")
-                    : kind?.event
+                    : kind?.special
+                      ? cn("font-bold hover:bg-warning-soft/70", KIND_LOOK.special.tile)
+                      : kind?.event
                       ? cn("font-bold hover:bg-primary-soft/70", KIND_LOOK.event.tile)
                       : cn("font-medium hover:bg-surface-muted", i % 7 === 0 ? "text-danger" : "text-foreground")
               )}

@@ -1,8 +1,11 @@
 import type { TeacherDayStatus } from "./attendance";
 import type { StudentAddress, StudentGuardian, StudentRow } from "./students";
+import type { SpecialDay } from "./timetable";
 /** The daily flow of parents and teachers (docs/parent-teacher-flow.md). */
 
 export type CalendarKind = "holiday" | "event";
+/** What the calendar draws: its own holidays and events, and the school's special days (their timing, program and money). */
+export type CalendarEntryKind = CalendarKind | "special";
 
 /**
  * Who put it on the calendar: the school itself, or the standard list every calendar starts with (Diwali, Republic Day...): a
@@ -14,17 +17,20 @@ export type CalendarSource = "school" | "national" | "festival";
 export interface CalendarEvent {
   id: string;
   title: string;
-  kind: CalendarKind;
+  kind: CalendarEntryKind;
   startDate: string;
   endDate: string;
   note: string | null;
   source: CalendarSource;
+  /** A special day's own details (kind "special"). */
+  special?: SpecialDay;
 }
 
 /** What a read of the calendar gives: what is on it, and the standard festivals the school took off in those days. */
 export interface CalendarDays {
   items: CalendarEvent[];
   hidden: CalendarEvent[];
+  special?: SpecialDay[];
 }
 
 export interface CalendarEventInput {

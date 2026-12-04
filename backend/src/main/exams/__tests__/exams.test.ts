@@ -89,7 +89,7 @@ describe("scheduling an exam", () => {
     expect(again.body.code).toBe("EXAM_EXISTS");
   });
 
-  it("changes its name, days and hours, and takes it away", async () => {
+  it("changes its name, days and hours, and makes it inactive", async () => {
     const s = await classroomSchool();
     const id = (await create(s.token, HALF_YEARLY)).body.data.id;
     const changed = await request(app).patch(`${api}/${id}`).set(auth(s.token)).send({ name: "Half-Yearly 2026", endDate: "2026-09-30", schoolEnd: "13:00" });
@@ -98,8 +98,8 @@ describe("scheduling an exam", () => {
     const noHours = await request(app).patch(`${api}/${id}`).set(auth(s.token)).send({ schoolStart: null, schoolEnd: null });
     expect(noHours.body.data.schoolHours).toBeNull();
 
-    expect((await request(app).delete(`${api}/${id}`).set(auth(s.token))).status).toBe(200);
-    expect((await request(app).get(`${api}/${id}`).set(auth(s.token))).status).toBe(404);
+    expect((await request(app).post(`${api}/${id}/deactivate`).set(auth(s.token))).status).toBe(200);
+    expect((await request(app).get(`${api}/${id}`).set(auth(s.token))).body.data.active).toBe(false);
     expect((await request(app).get(api).set(auth(s.token))).body.data.items).toEqual([]);
   });
 

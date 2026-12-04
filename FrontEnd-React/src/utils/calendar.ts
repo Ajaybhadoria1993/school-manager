@@ -104,6 +104,8 @@ export function eventsTouching(events: readonly CalendarEvent[], from: string, t
 export interface DayKinds {
   holiday: boolean;
   event: boolean;
+  /** A special day is on it. */
+  special?: boolean;
   titles: string[];
 }
 
@@ -115,6 +117,7 @@ export function dayKinds(events: readonly CalendarEvent[], from: string, to: str
     for (let day = e.startDate > from ? e.startDate : from; day <= last; day = addDays(day, 1)) {
       const k = kinds.get(day) ?? { holiday: false, event: false, titles: [] };
       if (e.kind === "holiday") k.holiday = true;
+      else if (e.kind === "special") k.special = true;
       else k.event = true;
       k.titles.push(e.title);
       kinds.set(day, k);

@@ -87,5 +87,10 @@ export const SUBJECT_COLORS = [
  * What a special day usually is (2026-11-23, user: "What is the day par dropdown do, special jo bhi days hote hain, aur Other jisse alag likh paun"):
  * the list of the Special day window; "Other" opens a box to type another name.
  */
-export const SPECIAL_DAY_TITLES = ["PTM", "Half day", "Annual day", "Sports day", "Exam day", "Picnic / Trip", "Festival celebration", "Early closing"] as const;
+export const SPECIAL_DAY_TITLES = ["PTM", "Half day", "Annual day", "Sports day", "Independence Day", "Republic Day", "Exam day", "Picnic / Trip", "Festival celebration", "Early closing"] as const;
 export const OTHER_SPECIAL_DAY = "Other";
+/** The longest words and the most money of a special day (the server keeps to the same). */
+export const MAX_PROGRAM_NAME = 60;
+export const MAX_SPECIAL_NOTE = 300;
+export const MAX_PAY_PURPOSE = 80;
+export const MAX_PAY_AMOUNT = 100_000;

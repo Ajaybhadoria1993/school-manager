@@ -30,7 +30,7 @@ and results.** Described after round 1.
   Subjects must be the school's active ones.
 * **API** `/api/v1/exams` (school admin / principal: `EXAM_WRITERS` / `EXAM_READERS` in `exams/constants.ts`): `GET /` (this year's
   exams: the one that is on first, then the next, then the ones over; `paperCount`, `classCount`), `POST /`, `GET /:id` (with `papers`,
-  in date and time order, each with its classes in the school's order), `PATCH /:id`, `DELETE /:id`, `POST /:id/papers`,
+  in date and time order, each with its classes in the school's order), `PATCH /:id`, `POST /:id/deactivate`, `POST /:id/reactivate` (no `DELETE`: see *Inactive, never deleted*), `POST /:id/papers`,
   `PATCH /:id/papers/:paperId`, `DELETE /:id/papers/:paperId`. 404 before 400 (`examExists`), tenantScope on the models, isolation test.
   All the models carry `academicYearId`: a new session starts with no exams.
 * **Pages** (menu *Test & Exam*, `/school/exams`): the list (cards, status filter All / Running / Upcoming / Over from the one list read,
@@ -38,6 +38,23 @@ and results.** Described after round 1.
   papers on the same days at the same times are **one card**; `groupByTimetable` in `utils/exams.ts`) or **By date** (each day with the
   school's hours, the papers in time order, the classes of each). *Add timetable* = tick classes (or *All classes*), then one row per paper
   (subject, day, starts, minutes, marks, topic); a new row follows the one before (next day, not Sunday, same time and length).
+
+## Inactive, never deleted (2026-12-04)
+
+The user: "delete ki jagah inactive kar do, jab active karna ho kar sakein ... exam hua aur bachchon ko number diye, to number nahi hatne chahiye."
+
+* `Exam.inactiveAt` (null = active). There is no `DELETE /exams/:id`. `POST /:id/deactivate` and `POST /:id/reactivate` (`EXAM_WRITERS`);
+  papers, marks, rooms and duties are all kept. Deactivating tells teachers and parents the exam is gone, reactivating that it is scheduled.
+* `GET /exams` = the active ones plus `inactive` (how many are not); `?status=inactive` lists those. The exam's own page
+  (`GET /:id`, `active`, `markedStudents`) is still read.
+* An inactive exam is left out of: teachers' Exams and Result, marks entry, the admin's Result and student search, parents, report cards,
+  a class's exam days, exam duty, the dashboard, and the paper and exam clash checks. Changing it, its papers, roll numbers, rooms or duties is
+  409 `EXAM_INACTIVE`.
+* Reactivating checks one exam at a time per class again (409 `EXAM_CLASH`, "Make that one inactive first.").
+* An inactive exam still holds its name (`EXAM_EXISTS`: "Make it active, or give another name"), and its papers still count when a subject is
+  about to be made inactive.
+* Screens: the exam's page has **Make inactive** (the window warns when marks are entered) or **Make active**; Exam has an **Inactive** filter,
+  shown only when there is one and read only when chosen.
 
 ## Round 2
 
@@ -56,8 +73,8 @@ and results.** Described after round 1.
   44.5 yes, 33.3 no) / "Marks cannot be below 0", `NOT_IN_CLASS`.
 * **A paper with marks is held steady** (`PaperService.marksStillFit`, 409): its subject cannot change, a class that has marks cannot be taken
   off it (`PAPER_HAS_MARKS`), it cannot be moved to a day that has not come (`PAPER_HAS_MARKS`), its out-of cannot go below a mark already
-  entered (`MARKS_ABOVE_MAX`) or be cleared. Its time may change. Taking a paper (or the exam) away takes its marks with it (the page asks:
-  "The marks of 38 children go with it"); deleting a class takes its marks.
+  entered (`MARKS_ABOVE_MAX`) or be cleared. Its time may change. Taking a paper away takes its marks with it (the page asks:
+  "The marks of 38 children go with it"). An exam itself is never deleted.
 * **Totals**: a child's exam total is the marks of the papers they have a result in, out of what those papers are out of, and the
   percentage. An **absent paper counts as 0 out of its full marks** (2026-12-04, user: "total 130 hai to 130 se hi calculate karo"; before, it
   was left out). A paper nobody has entered yet is not in the total. The same in Result, the parent's page, the report card and the rank. The
@@ -165,8 +182,8 @@ ek tab Room number: kitne se kitne bacche kis room mein; yeh sab parent ko bhi j
   Roll numbers, Children (counted from the roll numbers now); **Add room** / pencil write a row (Room, Class, Section, From, To: a new run starts after
   the class's last one, thirty long), Save / Cancel; the bin takes a run away. On top: "Not in a room yet: Class 5 - A · 12 children · 3 without a roll
   number". API `GET/POST /exams/:id/rooms`, `PATCH/DELETE /exams/:id/rooms/:roomId`: 400 "Enter the room", "Choose the section", "The last roll number
-  cannot be before the first", "Class 9 is not in this exam"; 409 `ROOM_OVERLAP` "Class 5 - A roll 1 to 30 is in Room 101 already". Deleting the exam
-  deletes its rooms. A child's room is found from their roll number, so a number given later finds its room by itself.
+  cannot be before the first", "Class 9 is not in this exam"; 409 `ROOM_OVERLAP` "Class 5 - A roll 1 to 30 is in Room 101 already". An inactive exam
+  keeps its rooms. A child's room is found from their roll number, so a number given later finds its room by itself.
 * **The exam's own page** reads only: the class cards are headed by the classes' names (with "2 papers" and **Edit timetable**, the tab on that class);
   rows are Day, Subject, Time, Marks, Topic; no pencil or bin on a paper; the classes card has a bar and "Not yet"; **Add timetable** goes to the Exam
   Time Table tab on the first class without one (no window).
@@ -194,7 +211,7 @@ duty hai, aur exam se related time, date, room sab information."
   `GET /exams/:id/rooms` sends `duties: [{ room, teachers: [{ id, name }] }]`.
 * **The duty follows its room**: a run renamed while it is its room's last one moves the duty to the new name (its teachers hear "Exam duty moved to Hall
   A", body "was Room 102"; if the new room already has a duty the old one goes); the last run taken away takes the duty ("Exam duty taken off: Room
-  101"); deleting the exam deletes its duties. A room with other runs left keeps its duty.
+  101"); an inactive exam keeps its duties. A room with other runs left keeps its duty.
 * **The teacher** hears it in the bell (`exam.duty`, link `/dashboard`): "Exam duty: Room 101", body "Half-Yearly Exam · 15 Feb to 26 Feb · with Dev
   Patel"; taken off: "Exam duty taken off: Room 101". Saving the same teachers again tells nobody; the school is not told (it did it). On their home
   (`MyExamDuties`, `GET /exams/my-duties`, any login; a non-teacher gets []) a card per room of an exam that is not over: the room, the exam and its

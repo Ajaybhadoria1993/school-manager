@@ -10,10 +10,9 @@ import { EXAM_TYPE_INFO, type ExamType } from "../constants";
 import { Exam } from "../models/Exam";
 import { ExamMark } from "../models/ExamMark";
 import { ExamPaper } from "../models/ExamPaper";
-import { ExamRoom } from "../models/ExamRoom";
-import { ExamDuty } from "../models/ExamDuty";
 import type { CreateExamInput, ListExamsQuery, UpdateExamInput } from "../schemas/exams.schemas";
 import { EXAM_NOT_FOUND, asId, countPapers, describePapers, factsOf, fromDay, toDay, toExamDto, type ExamDetailDto, type ExamDto } from "./dto";
+import { LIVE } from "./live";
 import { audienceOf, cleanWhom, isInAudience, schoolLayout, type SchoolLayout, type Whom } from "./audience";
 import { holidayNamesOn } from "./holidays";
 import { sortExams } from "./status";
@@ -55,9 +54,9 @@ export class ExamService {
   }
 
   /** This year's exams (or those of a past year being looked at): the one that is on first, then the next ones, then the ones that are over. */
-  static async list(tenantId: string, query: ListExamsQuery): Promise<{ items: ExamDto[] }> {
+  static async list(tenantId: string, query: ListExamsQuery): Promise<{ items: ExamDto[]; inactive: number }> {
     const yearId = await AcademicYearService.shownYearId(tenantId);
-    if (!yearId) return { items: [] };
+    if (!yearId) return { items: [], inactive: 0 };
     const school = asId(tenantId);
     const [exams, papers, layout] = await Promise.all([
       Exam.find({ tenantId: school, academicYearId: yearId }).lean(),
@@ -66,8 +65,10 @@ export class ExamService {
     ]);
     const counts = countPapers(papers);
     const today = todayInIndia();
-    const items = exams.map((e) => toExamDto(e, counts.get(e._id.toString()), today, audienceOf(e, layout))).filter((e) => !query.status || e.status === query.status);
-    return { items: sortExams(items) };
+    const all = exams.map((e) => toExamDto(e, counts.get(e._id.toString()), today, audienceOf(e, layout)));
+    const wanted = query.status;
+    const items = all.filter((e) => (wanted === "inactive" ? !e.active : e.active && (!wanted || e.status === wanted)));
+    return { items: sortExams(items), inactive: all.filter((e) => !e.active).length };
   }
 
   static async get(tenantId: string, id: string): Promise<ExamDetailDto> {
@@ -76,7 +77,9 @@ export class ExamService {
     const described = await describePapers(tenantId, papers);
     // A holiday declared after a paper was set does not undo it: the paper says so, and the school moves it.
     const holidays = await holidayNamesOn(tenantId, [...new Set(described.map((p) => p.date))]);
+    const marked = await ExamMark.aggregate<{ n: number }>([{ $match: { tenantId: asId(tenantId), examId: exam._id } }, { $group: { _id: "$studentId" } }, { $count: "n" }]);
     return {
+      markedStudents: marked[0]?.n ?? 0,
       ...toExamDto(exam, countPapers(papers).get(exam._id.toString()), todayInIndia(), audienceOf(exam, layout)),
       papers: described.map((p) => ({ ...p, holiday: holidays.get(p.date) ?? null })),
     };
@@ -95,7 +98,8 @@ export class ExamService {
     if (problems.length > 0) throw invalid(problems);
     const whom = cleanWhom({ scope: input.scope, departmentIds: input.departmentIds, classIds: input.classIds }, layout, null);
     // A name that is taken is said first (the same exam saved twice is that, not a clash with itself).
-    if (await Exam.exists({ tenantId: asId(tenantId), academicYearId: year.id, nameKey: nameKeyOf(input.name) })) throw EXISTS(input.name);
+    const named = await Exam.findOne({ tenantId: asId(tenantId), academicYearId: year.id, nameKey: nameKeyOf(input.name) }).select("inactiveAt").lean();
+    if (named) throw named.inactiveAt ? ApiError.conflict(`There is an inactive exam called ${input.name}. Make it active, or give another name`, "EXAM_EXISTS") : EXISTS(input.name);
     await ExamService.noClash(tenantId, year.id, shape, whom, layout, null);
     try {
       const made = await Exam.create({
@@ -196,17 +200,24 @@ export class ExamService {
     }
   }
 
-  /** Takes the exam, its papers, the marks of its papers, its rooms and their duties; the classes are free at those times again. */
-  static async remove(tenantId: string, id: string, actorId: string): Promise<void> {
+  /**
+   * Makes an exam inactive, or active again. Nothing of it is removed: papers, marks, rooms and duties stay. Inactive, its classes are free on
+   * its days, so it comes back only if no other exam has taken them. Everyone hears that it is off, or on again; the same state twice tells nobody.
+   */
+  static async setActive(tenantId: string, id: string, active: boolean, actorId: string): Promise<ExamDetailDto> {
     const school = asId(tenantId);
     const exam = await ExamService.find(tenantId, id);
-    await ExamMark.deleteMany({ tenantId: school, examId: exam._id });
-    await ExamPaper.deleteMany({ tenantId: school, examId: exam._id });
-    await ExamRoom.deleteMany({ tenantId: school, examId: exam._id });
-    // The teachers on duty hear that the exam is taken off (everyone does).
-    await ExamDuty.deleteMany({ tenantId: school, examId: exam._id });
-    await Exam.deleteOne({ _id: exam._id, tenantId: school });
-    Notify.examRemoved(tenantId, actorId, factsOf(toExamDto(exam, undefined, todayInIndia())));
+    if (!exam.inactiveAt !== active) {
+      if (active) {
+        const shape: Shape = { type: exam.type, startDate: toDay(exam.startDate), endDate: toDay(exam.endDate), schoolStart: exam.schoolStart, schoolEnd: exam.schoolEnd };
+        await ExamService.noClash(tenantId, exam.academicYearId, shape, exam, await schoolLayout(tenantId), exam._id, "Make that one inactive first.");
+      }
+      await Exam.updateOne({ _id: exam._id, tenantId: school }, { $set: { inactiveAt: active ? null : new Date() } });
+      const facts = factsOf(toExamDto(exam, undefined, todayInIndia()));
+      if (active) Notify.examScheduled(tenantId, actorId, facts);
+      else Notify.examRemoved(tenantId, actorId, facts);
+    }
+    return ExamService.get(tenantId, id);
   }
 
   private static async activeYear(tenantId: string) {
@@ -230,8 +241,9 @@ export class ExamService {
    * unka koi aur exam ya test rakh lo, chalta hai"): refuses days on which one of these classes already has another exam or test of the year. The
    * first and the last day count as the exam's days.
    */
-  private static async noClash(tenantId: string, yearId: Types.ObjectId, shape: Shape, whom: Whom, layout: SchoolLayout, self: Types.ObjectId | null): Promise<void> {
+  private static async noClash(tenantId: string, yearId: Types.ObjectId, shape: Shape, whom: Whom, layout: SchoolLayout, self: Types.ObjectId | null, remedy = "Choose other days, or only classes that are not in it."): Promise<void> {
     const others = await Exam.find({
+      ...LIVE,
       tenantId: asId(tenantId),
       academicYearId: yearId,
       ...(self ? { _id: { $ne: self } } : {}),
@@ -249,7 +261,7 @@ export class ExamService {
       const classes = names.length > 3 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
       const [from, to] = [toDay(other.startDate), toDay(other.endDate)];
       const days = from === to ? dayWithYear(from) : `${from.slice(0, 4) === to.slice(0, 4) ? shortDay(from) : dayWithYear(from)} to ${dayWithYear(to)}`;
-      throw ApiError.conflict(`${other.name} (${days}) already has ${classes} on these days. Choose other days, or only classes that are not in it.`, "EXAM_CLASH");
+      throw ApiError.conflict(`${other.name} (${days}) already has ${classes} on these days. ${remedy}`, "EXAM_CLASH");
     }
   }
 

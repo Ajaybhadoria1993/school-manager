@@ -84,21 +84,31 @@ describe("Time table of a teacher who only teaches subjects", () => {
     expect(screen.queryByRole("tab")).toBeNull();
   });
 
-  it("shows the week with free periods, and each class with its subjects", async () => {
+  it("shows the week with free periods, names a class whose timetable is not published, and has no list of classes under it", async () => {
     openPage();
     const table = within(await screen.findByRole("table", { name: "My weekly periods" }));
     const first = within(table.getByRole("row", { name: /Period 1/ }));
     expect(first.getByText("Class 5 - A")).toBeTruthy();
     expect(first.getAllByText("Free")).toHaveLength(1);
     expect(first.getByText("Day off")).toBeTruthy();
-    const classes = within(screen.getByRole("region", { name: "My classes and subjects" }));
-    expect(classes.getByRole("heading", { name: "Classes and subjects (2)" })).toBeTruthy();
-    const five = within(classes.getByRole("listitem", { name: "Class 5 - A" }));
-    expect(five.getByText("English")).toBeTruthy();
-    expect(five.getByText("2 periods a week")).toBeTruthy();
-    const one = within(classes.getByRole("listitem", { name: "Class 1" }));
-    expect(one.getByText("English, Hindi")).toBeTruthy();
-    expect(one.getByText("Timetable not published yet")).toBeTruthy();
+    // The list under the week was taken away (2026-12-04): which class is still waiting is said above Today.
+    expect(screen.getByText("Timetable not published yet: Class 1. Its periods are not shown.")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "My classes and subjects" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: /Classes and subjects/ })).toBeNull();
+  });
+
+  it("says when no class is given to them yet", async () => {
+    openPage({ week: { ...WEEK, classes: [] } });
+    expect(await screen.findByText("No class is given to you to teach yet")).toBeTruthy();
+  });
+
+  it("says when they come and leave, only when their department keeps a teacher timing of its own", async () => {
+    openPage({ week: { ...WEEK, today: { ...WEEK.today, hours: { start: "08:15", end: "11:40" } } } });
+    expect((await today()).getByText("Your time 08:15 to 11:40")).toBeTruthy();
+    cleanup();
+    for (const slice of allApiSlices) store.dispatch(slice.util.resetApiState());
+    openPage();
+    expect((await today()).queryByText(/^Your time/)).toBeNull();
   });
 
   it("says why there is nothing today", async () => {

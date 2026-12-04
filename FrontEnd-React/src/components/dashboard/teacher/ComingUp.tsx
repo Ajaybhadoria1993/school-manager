@@ -2,17 +2,28 @@ import { Link } from "react-router";
 import { CalendarDays, ChevronRight, Inbox } from "lucide-react";
 import { useGetCalendarQuery, useGetLeavesQuery } from "../../../redux/api/classroomApi";
 import { addDays, dayRange } from "../../../utils/calendar";
+import { specialEntries, specialSummary } from "../../../utils/specialDay";
 import { Badge } from "../../ui/Badge";
 import { DashCard } from "../school/DashCard";
+import { SpecialDayLine } from "../SpecialDayLine";
 
 /** How far ahead of the day the calendar is read, and how many of its entries are said. */
 const AHEAD = 30;
 const SHOWN = 3;
 
-/** The next holidays and events from the day shown; nothing when the calendar has none. */
+/** The calendar from the day shown on: one request, read by both the line of the day and Coming up. */
+const useAhead = (date: string) => useGetCalendarQuery({ from: date, to: addDays(date, AHEAD) }).currentData?.data;
+
+/** The special days the day shown is one of, each in a line on top; nothing on an ordinary day. */
+export function SpecialDayToday({ date, today }: { date: string; today: boolean }) {
+  const days = (useAhead(date)?.special ?? []).filter((d) => d.date <= date && d.endDate >= date);
+  return days.map((d) => <SpecialDayLine key={d.id} today={today} title={d.title} detail={`${d.classIds.length === 0 ? "Whole school" : d.classNames.join(", ")} · ${specialSummary(d)}`} />);
+}
+
+/** The next holidays, events and special days from the day shown; nothing when the calendar has none. */
 export function ComingUp({ date }: { date: string }) {
-  const items = useGetCalendarQuery({ from: date, to: addDays(date, AHEAD) }).currentData?.data.items ?? [];
-  const next = items
+  const data = useAhead(date);
+  const next = [...(data?.items ?? []), ...specialEntries(data?.special ?? [])]
     .filter((e) => e.endDate >= date)
     .sort((a, b) => a.startDate.localeCompare(b.startDate))
     .slice(0, SHOWN);
@@ -33,6 +44,7 @@ export function ComingUp({ date }: { date: string }) {
             <span className="w-20 shrink-0 text-xs font-bold text-foreground-muted">{dayRange(e.startDate, e.endDate)}</span>
             <span className="min-w-0 flex-1 truncate font-semibold text-foreground">{e.title}</span>
             {e.kind === "holiday" && <Badge tone="warning">Holiday</Badge>}
+            {e.kind === "special" && <Badge tone="warning">Special day</Badge>}
           </li>
         ))}
       </ul>

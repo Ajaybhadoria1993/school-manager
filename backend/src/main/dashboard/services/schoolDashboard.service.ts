@@ -17,6 +17,7 @@ import { Teacher } from "../../staff/models/Teacher";
 import { CapacityService } from "../../students/services/capacity.service";
 import { Enrolment } from "../../students/models/Enrolment";
 import { Student } from "../../students/models/Student";
+import { SpecialDayService, specialLine } from "../../timetable/services/specialDay.service";
 import { activeUnits } from "../../timetable/services/unit";
 import { ABSENT_CLASSES, ADMISSION_MONTHS, UPCOMING_DAYS, UPCOMING_LINES } from "../constants";
 
@@ -50,7 +51,8 @@ export interface SchoolDashboardDto {
   admissions: { month: string; count: number }[];
   /** What is waiting for the head, most urgent first; only what has something in it. */
   attention: { kind: AttentionKind; count: number }[];
-  upcoming: { title: string; kind: "holiday" | "event" | "exam"; startDate: string; endDate: string }[];
+  /** `detail`: a special day's classes and program, in one line. */
+  upcoming: { title: string; kind: "holiday" | "event" | "exam" | "special"; startDate: string; endDate: string; detail?: string }[];
   /** The days the head picked (today when none), each figure with the same number of days just before it (`before`). */
   period: {
     from: string;
@@ -339,15 +341,17 @@ export class SchoolDashboardService {
     return units.filter((u) => hasChildren.has(unitKey(u.classId, u.sectionId)) && !hasTeacher.has(unitKey(u.classId, u.sectionId))).length;
   }
 
-  /** The school's own days, standard holidays it keeps and exams, from today on, soonest first. */
+  /** The school's own days, standard holidays it keeps, special days and exams, from today on, soonest first. */
   private static async upcoming(tenantId: string, today: string): Promise<SchoolDashboardDto["upcoming"]> {
     const to = plusDays(today, UPCOMING_DAYS);
-    const [calendar, exams] = await Promise.all([
+    const [calendar, specials, exams] = await Promise.all([
       CalendarService.list(tenantId, { from: today, to }),
-      Exam.find({ tenantId: asId(tenantId), startDate: { $lte: fromDay(to) }, endDate: { $gte: fromDay(today) } }).select("name startDate endDate").lean(),
+      SpecialDayService.range(tenantId, today, to),
+      Exam.find({ inactiveAt: null, tenantId: asId(tenantId), startDate: { $lte: fromDay(to) }, endDate: { $gte: fromDay(today) } }).select("name startDate endDate").lean(),
     ]);
     const lines: SchoolDashboardDto["upcoming"] = [
       ...calendar.items.map((e) => ({ title: e.title, kind: e.kind, startDate: e.startDate, endDate: e.endDate })),
+      ...specials.map((d) => ({ title: d.title, kind: "special" as const, startDate: d.date, endDate: d.endDate, detail: specialLine(d) })),
       ...exams.map((e) => ({ title: e.name, kind: "exam" as const, startDate: dayOf(e.startDate), endDate: dayOf(e.endDate) })),
     ];
     return lines.sort((a, b) => a.startDate.localeCompare(b.startDate) || a.title.localeCompare(b.title)).slice(0, UPCOMING_LINES);

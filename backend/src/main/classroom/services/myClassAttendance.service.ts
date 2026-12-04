@@ -3,6 +3,7 @@ import { ApiError } from "../../../utils/ApiError";
 import { indiaNow } from "../../../utils/clock";
 import { TeacherAttendance } from "../../attendance/models/TeacherAttendance";
 import { schoolDays } from "../../attendance/services/schoolDays";
+import { SpecialDayService } from "../../timetable/services/specialDay.service";
 import { StaffLeaveService } from "../../attendance/services/staffLeave.service";
 import { rowFor } from "../../attendance/services/teacher.service";
 import { classPostsOf } from "../../permissions/services/classPosts";
@@ -58,12 +59,13 @@ export class MyClassAttendanceService {
     ]);
     const marks = new Map((taken?.marks ?? []).map((m) => [m.studentId.toString(), m.status]));
     const students = children.map((c) => ({ id: c.id, name: c.name, admissionNumber: c.admissionNumber, rollNumber: c.rollNumber, status: marks.get(c.id) ?? null }));
+    const noClasses = (await SpecialDayService.noClasses(school, query.date))(here.classId);
     return {
       classId: here.classId,
       sectionId: here.sectionId,
       label: here.label,
       date: query.date,
-      holiday: schoolDay?.holiday ? { title: schoolDay.holiday } : null,
+      holiday: schoolDay?.holiday ? { title: schoolDay.holiday } : noClasses ? { title: noClasses } : null,
       ...(schoolDay && !schoolDay.working && !schoolDay.holiday ? { closed: true as const } : {}),
       // A day marked one child at a time is not a day that was taken.
       saved: !!taken && !taken.partial,

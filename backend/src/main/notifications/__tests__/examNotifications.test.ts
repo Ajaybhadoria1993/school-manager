@@ -99,10 +99,12 @@ describe("an exam scheduled, changed or taken off", () => {
     expect((await bell(s.tokens.ravi))[0].title).toBe("Mid-term Exam changed");
   });
 
-  it("taking the exam away tells everyone", async () => {
+  it("making the exam inactive tells everyone it is off, once", async () => {
     const { s, schedule } = await setUp();
     const exam = (await schedule({ startDate: "2026-09-15", endDate: "2026-09-26" })).body.data;
-    expect((await request(app).delete(`${api}/${exam.id}`).set(auth(s.token))).status).toBe(200);
+    expect((await request(app).post(`${api}/${exam.id}/deactivate`).set(auth(s.token))).status).toBe(200);
+    expect((await request(app).post(`${api}/${exam.id}/deactivate`).set(auth(s.token))).status).toBe(200);
+    expect((await examKinds(s.tokens.sita)).filter((k) => k === "exam.removed")).toHaveLength(1);
     const item = (await bell(s.tokens.sita)).find((i) => i.kind === "exam.removed")!;
     expect(item.title).toBe("Half-Yearly Exam is taken off");
     expect(await examKinds(s.tokens.dev)).toContain("exam.removed");
