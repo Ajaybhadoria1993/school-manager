@@ -2,6 +2,7 @@ import { Router } from "express";
 import { requireAuth, requireRole } from "../../../../middleware/auth";
 import { requirePermission } from "../../../../middleware/permission";
 import { yearView } from "../../../../middleware/yearView";
+import { diaryFiles } from "../../../../middleware/uploadDiary";
 import { validate } from "../../../../middleware/validate";
 import { studentsQuerySchema } from "../../../attendance/schemas/attendance.schemas";
 import {
@@ -13,6 +14,7 @@ import {
   deleteEvent,
   diaryDay,
   dayDiary,
+  openDiaryFile,
   getTest,
   listCalendar,
   listLeaves,
@@ -123,7 +125,7 @@ router.put("/attendance/student", requirePermission("attendance.mark"), validate
 
 // ---- Diary: what was taught and the homework, per subject and day (the subject's teacher, the class teacher, the school) --------------
 router.get("/diary", requirePermission("classwork.view"), validate(unitDayQuerySchema, "query"), diaryDay);
-router.put("/diary", requirePermission("classwork.manage"), validate(saveDiarySchema), saveDiary);
+router.put("/diary", requirePermission("classwork.manage"), diaryFiles, validate(saveDiarySchema), saveDiary);
 
 // ---- Chapters of a subject, and teaching progress (docs/teaching-progress.md) ---------------------------------------------------------
 router.put("/syllabus", requirePermission("classwork.manage"), validate(saveSyllabusSchema), saveSyllabus);
@@ -140,6 +142,9 @@ const RUNS_SCHOOL = requireRole("school_admin", "principal");
 router.get("/day-diary", SEE_PROGRESS, validate(dayDiaryQuerySchema, "query"), dayDiary);
 router.get("/reminder", RUNS_SCHOOL, getReminder);
 router.put("/reminder", RUNS_SCHOOL, validate(reminderSchema), saveReminder);
+
+// A photo of the diary (the class's teachers and the school; the service decides). SEE_PROGRESS: Teacher Daily Report shows them too.
+router.get("/diary/files/:id", SEE_PROGRESS, validate(idParamSchema, "params"), openDiaryFile);
 
 // ---- Tests and marks ------------------------------------------------------------------------------------------------------------------
 router.get("/tests", requirePermission("classwork.view"), validate(unitQuerySchema, "query"), listTests);

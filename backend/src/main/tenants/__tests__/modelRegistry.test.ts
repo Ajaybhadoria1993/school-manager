@@ -62,6 +62,7 @@ const YEAR_FREE_MODELS: Record<string, string> = {
   CalendarEvent: "a holiday or event is a date (or a few), and the date itself says which session it falls in; it is read by date",
   HiddenHoliday: "a standard holiday this school took off; the key carries the day, so it is read by date, whatever the session",
   SchoolLogo: "the school's logo is the same every year",
+  PhoneUpload: "a Scan from phone code lives ten minutes; it is not a record of a session",
   Notification: "a line in one person's bell, kept 90 days whatever the session; the record it is about keeps its own year",
 };
 

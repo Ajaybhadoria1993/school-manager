@@ -22,6 +22,7 @@ import publicRoutes from "../main/tenants/routes/v1/public.routes";
 import profileRoutes from "../main/profile/routes/v1/profile.routes";
 import lettersRoutes from "../main/letters/routes/v1/letters.routes";
 import studentPickupRoutes from "../main/studentPickup/routes/v1/studentPickup.routes";
+import phoneUploadRoutes from "../main/phoneUpload/routes/v1/phoneUpload.routes";
 
 // One line per feature module. Add new modules here as they are built.
 const router = Router();
@@ -63,5 +64,8 @@ router.use("/permissions", permissionRoutes);
 router.use("/profile", profileRoutes);
 // What needs no sign-in: a school's logo, for an image tag.
 router.use("/public", publicRoutes);
+
+// "Scan from phone": a QR code on the computer, the picture sent from the phone (docs/diary-photos.md).
+router.use("/phone-uploads", phoneUploadRoutes);
 
 export default router;

@@ -8,6 +8,7 @@ import { sectionedName, shownUnits } from "../../timetable/services/unit";
 import { unitKey } from "../../timetable/services/world";
 import { DiaryEntry, Syllabus } from "../models/ClassWork";
 import type { DayDiaryQuery } from "../schemas/classroom.schemas";
+import { diaryFilesOf, diaryKey } from "./diaryFiles";
 import { classTeacherUnits, helperUnits, NO_ACCESS, teacherOfUser, worksOnAllClasses } from "./access";
 import { fromDay } from "./calendar.service";
 import { chapterDto } from "./chapters";
@@ -90,12 +91,12 @@ export class DayDiaryService {
     });
 
     const classIds = [...new Set(found.map((f) => f.at.classId))].map((id) => new Types.ObjectId(id));
-    const [entries, plans] = found.length === 0
-      ? [[], []]
-      : await Promise.all([
-          DiaryEntry.find({ tenantId: school, academicYearId: yearId, date: fromDay(date), classId: { $in: classIds } }).lean(),
-          Syllabus.find({ tenantId: school, academicYearId: yearId, classId: { $in: classIds } }).lean(),
-        ]);
+    const ofDay = { tenantId: school, academicYearId: yearId, date: fromDay(date), classId: { $in: classIds } };
+    const [entries, plans, files] = await Promise.all([
+      found.length === 0 ? [] : DiaryEntry.find(ofDay).lean(),
+      found.length === 0 ? [] : Syllabus.find({ tenantId: school, academicYearId: yearId, classId: { $in: classIds } }).lean(),
+      diaryFilesOf(ofDay),
+    ]);
     const entryOf = new Map(entries.map((e) => [`${keyOf(e)}:${e.subjectId.toString()}`, e]));
     const chaptersOf = new Map(plans.map((p) => [`${keyOf(p)}:${p.subjectId.toString()}`, p.chapters]));
     const subjectName = (id: string) => day.world.subjects.get(id)?.name ?? "A subject";
@@ -119,7 +120,7 @@ export class DayDiaryService {
           due: f.due,
           canWrite: f.canWrite,
           chapters: (chaptersOf.get(key) ?? []).map(chapterDto),
-          entry: e ? { taught: e.taught, homework: e.homework, chapterId: e.chapterId?.toString() ?? null, writtenBy: { name: e.writtenBy.name, role: e.writtenBy.role } } : null,
+          entry: e ? { taught: e.taught, homework: e.homework, chapterId: e.chapterId?.toString() ?? null, writtenBy: { name: e.writtenBy.name, role: e.writtenBy.role }, files: files.get(diaryKey(e)) ?? [] } : null,
         };
       })
       .sort((a, b) => {

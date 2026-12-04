@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { ApiError } from "../../../utils/ApiError";
 import { asyncHandler } from "../../../utils/asyncHandler";
-import { sendCreated, sendOk } from "../../../utils/response";
+import { sendCreated, sendFile, sendOk } from "../../../utils/response";
 import type { ApplyLeaveInput, ChildAttendanceQuery } from "../../classroom/schemas/classroom.schemas";
 import { AttendanceService } from "../../classroom/services/attendance.service";
 import { LeaveService } from "../../classroom/services/leave.service";
@@ -66,6 +66,12 @@ export const getChildAttendance = asyncHandler(async (req: Request, res: Respons
 export const getChildDiary = asyncHandler(async (req: Request, res: Response) => {
   const { tenantId, userId } = who(req);
   return sendOk(res, await WorkService.childDiary(tenantId, userId, idOf(req), (req.validatedQuery as { date?: string }).date));
+});
+
+export const getChildDiaryFile = asyncHandler(async (req: Request, res: Response) => {
+  const { tenantId, userId } = who(req);
+  const { id, fileId } = req.validatedParams as { id: string; fileId: string };
+  return sendFile(res, await WorkService.childDiaryFile(tenantId, userId, id, fileId));
 });
 
 export const getChildTests = asyncHandler(async (req: Request, res: Response) => {

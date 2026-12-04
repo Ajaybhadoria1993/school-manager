@@ -30,6 +30,8 @@ const routes: RouteObject[] = [
       { path: "set-password", ...lazyRoute(() => import("../pages/auth/SetPassword")) },
       // A driver's phone: no sign-in, the private link of the vehicle (after the #) is the proof. Shares the phone's GPS with the live map.
       { path: "driver-track", ...lazyRoute(() => import("../pages/driver/DriverTrack")) },
+      // "Scan from phone": the QR code of a diary photo opens this on a phone. No sign-in: the code after the # is the proof.
+      { path: "phone-upload", ...lazyRoute(() => import("../pages/phoneUpload/PhoneUploadPage")) },
 
       // A school admin whose school is not approved yet: the setup form and the waiting screen
       {

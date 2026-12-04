@@ -2,11 +2,11 @@ import { Router } from "express";
 import { requireAuth, requireRole } from "../../../../middleware/auth";
 import { requirePermission } from "../../../../middleware/permission";
 import { validate } from "../../../../middleware/validate";
-import { applyLeaveSchema, childAttendanceQuerySchema, childDiaryQuerySchema, childLeaveParamsSchema } from "../../../classroom/schemas/classroom.schemas";
+import { applyLeaveSchema, childAttendanceQuerySchema, childDiaryFileParamsSchema, childDiaryQuerySchema, childLeaveParamsSchema } from "../../../classroom/schemas/classroom.schemas";
 import { reportQuerySchema } from "../../../documents/schemas/documents.schemas";
 import { childExamsQuerySchema } from "../../../exams/schemas/exams.schemas";
 import { accountQuerySchema } from "../../../fees/schemas/fees.schemas";
-import { applyLeave, cancelLeave, getChild, getChildAttendance, getChildBus, getChildDiary, getChildFees, getChildExams, getChildAdmitCard, getChildIdCard, getChildReportCard, getChildTests, getChildSpecialDays, getChildTimetable, listChildLeaves, listChildren } from "../../controllers/parents.controller";
+import { applyLeave, cancelLeave, getChild, getChildAttendance, getChildBus, getChildDiary, getChildDiaryFile, getChildFees, getChildExams, getChildAdmitCard, getChildIdCard, getChildReportCard, getChildTests, getChildSpecialDays, getChildTimetable, listChildLeaves, listChildren } from "../../controllers/parents.controller";
 
 /**
  * `/api/v1/parent`: what a signed-in parent reads and sends (their children, one child's record, its published timetable, its leave).
@@ -30,6 +30,7 @@ router.post("/children/:id/leaves/:leaveId/cancel", requirePermission("child.lea
 router.get("/children/:id/attendance", requirePermission("child.attendance"), validate(childAttendanceQuerySchema, "query"), getChildAttendance);
 // The diary of a day and the tests (phases 4 and 5).
 router.get("/children/:id/diary", requirePermission("child.diary"), validate(childDiaryQuerySchema, "query"), getChildDiary);
+router.get("/children/:id/diary/files/:fileId", requirePermission("child.diary"), validate(childDiaryFileParamsSchema, "params"), getChildDiaryFile);
 router.get("/children/:id/tests", requirePermission("child.diary"), getChildTests);
 // The exams of the child's class, the child's own results, and this week's exam days (2026-11-06).
 router.get("/children/:id/exams", requirePermission("child.exams"), validate(childExamsQuerySchema, "query"), getChildExams);

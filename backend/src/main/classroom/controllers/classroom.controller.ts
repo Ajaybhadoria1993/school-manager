@@ -29,7 +29,8 @@ import type {
   UpdateEventInput,
 } from "../schemas/classroom.schemas";
 import type { StudentsQuery } from "../../attendance/schemas/attendance.schemas";
-import { WorkService } from "../services/work.service";
+import { WorkService, type DiaryUploads } from "../services/work.service";
+import { diaryFile } from "../services/diaryFiles";
 import { DayDiaryService } from "../services/dayDiary.service";
 import { SyllabusService } from "../services/syllabus.service";
 import { ProgressService } from "../services/progress.service";
@@ -110,7 +111,8 @@ export const decideLeave = asyncHandler(async (req: Request, res: Response) => {
 
 // ---- Diary ---------------------------------------------------------------------------------------------------------------------------
 export const diaryDay = asyncHandler(async (req: Request, res: Response) => sendOk(res, await WorkService.diaryDay(tenantOf(req), callerOf(req), req.validatedQuery as UnitDayQuery)));
-export const saveDiary = asyncHandler(async (req: Request, res: Response) => sendOk(res, await WorkService.saveDiary(tenantOf(req), callerOf(req), body<SaveDiaryInput>(req)), "Diary saved"));
+export const saveDiary = asyncHandler(async (req: Request, res: Response) => sendOk(res, await WorkService.saveDiary(tenantOf(req), callerOf(req), body<SaveDiaryInput>(req), req.files as DiaryUploads | undefined), "Diary saved"));
+export const openDiaryFile = asyncHandler(async (req: Request, res: Response) => sendFile(res, await diaryFile(tenantOf(req), callerOf(req), idOf(req))));
 
 // One day's class work and homework: the teacher's own, their class's, or the school's.
 export const dayDiary = asyncHandler(async (req: Request, res: Response) => sendOk(res, await DayDiaryService.get(tenantOf(req), callerOf(req), req.validatedQuery as DayDiaryQuery)));

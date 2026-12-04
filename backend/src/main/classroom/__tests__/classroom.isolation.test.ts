@@ -46,9 +46,18 @@ itKeepsSchoolsApart("classroom", {
     // The subject's chapters, and a day of its diary.
     await request(app).put(`${api}/syllabus`).set(auth(a.token)).send({ ...unit, subjectId, chapters: [{ name: "Numbers" }] });
     await request(app).put(`${api}/diary`).set(auth(a.token)).send({ ...unit, subjectId, date: "2026-11-02", taught: "Place value" });
+    // A photo of that day's homework.
+    const day = (
+      await request(app)
+        .put(`${api}/diary`)
+        .set(auth(a.token))
+        .field("data", JSON.stringify({ ...unit, subjectId, date: "2026-11-02", taught: "Place value" }))
+        .attach("homeworkFiles", Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1]), "page.jpg")
+    ).body.data;
+    const photoId = day.subjects[0].entry.files[0].id as string;
     // And its own choice about the diary reminder.
     await request(app).put(`${api}/reminder`).set(auth(a.token)).send({ enabled: false, time: "13:00" });
-    return { eventId: event.id as string, leaveId: leave.id as string, classId: klass.id, sectionId: klass.sections[0].id, subjectId, testId: test.id as string };
+    return { eventId: event.id as string, leaveId: leave.id as string, classId: klass.id, sectionId: klass.sections[0].id, subjectId, testId: test.id as string, photoId };
   },
 
   snapshot: async (a) => ({
@@ -73,6 +82,7 @@ itKeepsSchoolsApart("classroom", {
     { name: "taking its class's attendance", method: "put", path: () => `${api}/attendance`, body: (c) => ({ classId: c.classId, sectionId: c.sectionId, date: "2026-11-02", marks: [] }) },
     { name: "reading its class's diary", method: "get", path: (c) => `${api}/diary?classId=${c.classId}&sectionId=${c.sectionId}&date=2026-11-02` },
     { name: "writing its class's diary", method: "put", path: () => `${api}/diary`, body: (c) => ({ classId: c.classId, sectionId: c.sectionId, date: "2026-11-02", subjectId: c.subjectId, taught: "Hacked" }) },
+    { name: "opening its diary photo", method: "get", path: (c) => `${api}/diary/files/${c.photoId}` },
     { name: "writing its subject's chapters", method: "put", path: () => `${api}/syllabus`, body: (c) => ({ classId: c.classId, sectionId: c.sectionId, subjectId: c.subjectId, chapters: [{ name: "Hacked" }] }) },
     { name: "reading its class's teaching progress", method: "get", path: (c) => `${api}/progress?from=2026-11-01&to=2026-11-30&classId=${c.classId}` },
     { name: "reading its class's teaching list", method: "get", path: (c) => `${api}/progress/log?from=2026-11-01&to=2026-11-30&classId=${c.classId}` },

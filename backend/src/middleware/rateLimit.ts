@@ -1,6 +1,7 @@
 import rateLimit, { ipKeyGenerator, type Options } from "express-rate-limit";
 import type { Request } from "express";
 import { env } from "../config/env";
+import { accessTokenOwner } from "../utils/authUtils";
 
 // Tests switch the limiters off (DISABLE_RATE_LIMIT=1) except the ones that check them.
 // Evaluated per request, so a test can flip it at runtime. Never set in production.
@@ -23,11 +24,43 @@ function attemptedIdentifier(req: Request): string {
   return typeof identifier === "string" ? identifier.trim().toLowerCase() : "";
 }
 
-// Generous default so normal dashboard usage (many small GETs) never trips it.
+// "Scan from phone": an open window asks every 3 seconds whether the photo has come (GET /phone-uploads/<id>).
+const PHONE_POLL = /^\/phone-uploads\/[a-f\d]{24}\/?$/i;
+
+/**
+ * Who a request is counted for: the signed-in person (their access token, which only this server can sign), else the address. A whole
+ * school is often one address, so counting by address would let one busy morning lock everybody out. This runs before requireAuth: it
+ * only counts, it lets nobody in.
+ */
+function personOrAddress(req: Request): string {
+  const [scheme, token] = (req.headers.authorization ?? "").split(" ");
+  const userId = scheme.toLowerCase() === "bearer" && token ? accessTokenOwner(token) : null;
+  return userId ? `user:${userId}` : ipOf(req);
+}
+
+// Generous default so normal dashboard usage (many small GETs) never trips it. The phone-upload asking is left out and counted by its own
+// limits below.
 export const apiLimiter = limiter({
   windowMs: 15 * MINUTE,
   limit: 600,
+  keyGenerator: personOrAddress,
+  skip: (req) => skipForTests() || (req.method === "GET" && PHONE_POLL.test(req.path)),
   message: tooMany("Too many requests, please try again shortly."),
+});
+
+// The asking, before the sign-in is read: only a ceiling against a flood, roomy for a whole school behind one address.
+export const phonePollIpLimiter = limiter({
+  windowMs: 15 * MINUTE,
+  limit: 6000,
+  message: tooMany("Too many requests, please try again shortly."),
+});
+
+// The asking of one signed-in person (the route runs after requireAuth): an open window asks 20 times a minute, a code lives 10 minutes.
+export const phonePollLimiter = limiter({
+  windowMs: 15 * MINUTE,
+  limit: 600,
+  keyGenerator: (req) => `user:${req.user?.userId ?? ipOf(req)}`,
+  message: tooMany("Too many requests. Please wait a few minutes and try again."),
 });
 
 // Blunts password guessing against one account. Keyed by IP + attempted email or username so one slow user on a
@@ -107,6 +140,15 @@ export const parentCodeCheckLimiter = limiter({
 export const inviteLinkLimiter = limiter({
   windowMs: 15 * MINUTE,
   limit: 30,
+  message: tooMany("Too many requests. Please wait a few minutes and try again."),
+});
+
+// The phone's side: a look and a send per code. Counted for each code, because a school's phones share one WiFi address; the general
+// limit above still holds each address (a code cannot be guessed: 256 random bits).
+export const phoneUploadLimiter = limiter({
+  windowMs: 15 * MINUTE,
+  limit: 30,
+  keyGenerator: (req) => `phone:${(req.header("x-upload-link") ?? "").slice(0, 64)}:${ipOf(req)}`,
   message: tooMany("Too many requests. Please wait a few minutes and try again."),
 });
 

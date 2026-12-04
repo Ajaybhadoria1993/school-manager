@@ -259,6 +259,34 @@ export interface ClassworkReminder {
 }
 
 /** A class's diary of a day: every subject of the class, the ones the teacher may write, and what was written. */
+/** The half of a day's diary a photo belongs to. */
+export type DiaryPart = "taught" | "homework";
+/** A photo (or PDF) saved with a day's diary; its bytes are asked for when it is opened. */
+export interface DiaryFile {
+  id: string;
+  part: DiaryPart;
+  name: string;
+  contentType: string;
+  size: number;
+}
+/** "Scan from phone": the code the computer shows, and what has come to it. */
+export interface PhoneUploadCode {
+  id: string;
+  link: string;
+  expiresInSeconds: number;
+}
+export interface PhoneUploadStatus {
+  status: "waiting" | "uploaded";
+  expiresInSeconds: number;
+  file: { name: string; contentType: string; size: number } | null;
+}
+/** What the phone that scanned the code is told. */
+export interface PhoneUploadPage {
+  status: "waiting" | "uploaded";
+  schoolName: string;
+  expiresInSeconds: number;
+}
+
 export interface DiaryDay {
   classId: string;
   sectionId: string | null;
@@ -269,7 +297,7 @@ export interface DiaryDay {
     subjectName: string;
     canWrite: boolean;
     chapters: Chapter[];
-    entry: { taught: string; homework: string; chapterId: string | null; writtenBy: { name: string; role: string } } | null;
+    entry: { taught: string; homework: string; chapterId: string | null; writtenBy: { name: string; role: string }; files?: DiaryFile[] } | null;
   }[];
 }
 

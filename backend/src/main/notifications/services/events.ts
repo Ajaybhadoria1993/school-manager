@@ -166,11 +166,15 @@ export const Notify = {
   // ---- Diary and tests ---------------------------------------------------------------------------------------------------------------
 
   /** A subject's diary of a day was written or changed: the class's parents (the homework first), its class teacher and the school. */
-  diarySaved(tenantId: string, actorId: string, facts: { unit: UnitWithYear; date: string; subjectName: string; taught: string; homework: string; chapter: string | null; by: string }) {
+  diarySaved(tenantId: string, actorId: string, facts: { unit: UnitWithYear; date: string; subjectName: string; taught: string; homework: string; homeworkPhoto: boolean; chapter: string | null; by: string }) {
     NotificationService.later(tenantId, actorId, async () => {
       const { unit, subjectName } = facts;
       const children = await Audience.parentsOfUnit(tenantId, unit);
-      const forParents = facts.homework ? { title: `Homework in ${subjectName}`, body: facts.homework } : { title: `Taught in ${subjectName} today`, body: joined(facts.chapter, facts.taught) };
+      // Homework given only as a photo is still homework.
+      const forParents =
+        facts.homework || facts.homeworkPhoto
+          ? { title: `Homework in ${subjectName}`, body: facts.homework || "See the photo" }
+          : { title: `Taught in ${subjectName} today`, body: joined(facts.chapter, facts.taught) || "See the photo" };
       const forSchool = { kind: "diary.saved" as const, title: `${subjectName} diary of ${unit.label}`, body: joined(shortDay(facts.date), `by ${facts.by}`), link: classWorkLink(unit, "diary") };
       return [
         ...toParents(children, () => ({ kind: "diary.saved", ...forParents })),

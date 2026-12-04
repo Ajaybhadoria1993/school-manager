@@ -1,5 +1,6 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
 import type { ApiResponse, AttendanceSheet, AwayClass, AttendanceStatus, CalendarDays, CalendarEvent, CalendarEventInput, Chapter, ChapterSource, ClassTestDetail, ClassworkReminder, ClassTestItem, DayDiary, DayDiaryView, DiaryDay, Leave, MyClass, MyClassAttendance, MyClassData, MyClassStudent, MyClassTeachersAttendance, MyFoundStudent, RecordLeaveInput } from "../../types";
+import { diaryForm } from "../../utils/diaryFiles";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
 /**
@@ -111,10 +112,36 @@ export const classroomApi = createApi({
     }),
     saveDiary: build.mutation<
       ApiResponse<DiaryDay>,
-      { classId: string; sectionId: string | null; date: string; subjectId: string; taught: string; homework: string; chapterId?: string | null; chapterDone?: boolean }
+      {
+        classId: string;
+        sectionId: string | null;
+        date: string;
+        subjectId: string;
+        taught: string;
+        homework: string;
+        chapterId?: string | null;
+        chapterDone?: boolean;
+        /** New photos, and saved ones to take off: with either, the save goes as a form. */
+        files?: { taught: File[]; homework: File[] };
+        removeFileIds?: string[];
+      }
     >({
-      query: (body) => ({ url: "/classroom/diary", method: "PUT", body }),
+      query: ({ files, removeFileIds = [], ...words }) => {
+        const photos = !!files && files.taught.length + files.homework.length > 0;
+        const body = photos || removeFileIds.length > 0 ? diaryForm(words, files ?? { taught: [], homework: [] }, removeFileIds) : words;
+        return { url: "/classroom/diary", method: "PUT", body };
+      },
       invalidatesTags: ["Diary", "Progress"],
+    }),
+    /** A temporary object address (a string the store can hold) for one photo of the diary. */
+    openDiaryFile: build.mutation<string, string>({
+      async queryFn(id, _api, _extra, baseQuery) {
+        const result = await baseQuery({
+          url: `/classroom/diary/files/${id}`,
+          responseHandler: async (response) => (response.ok ? URL.createObjectURL(await response.blob()) : response.json().catch(() => null)),
+        });
+        return result.error ? { error: result.error } : { data: result.data as string };
+      },
     }),
     // The chapters of one subject of a class, saved as one list (a chapter without an id is a new one).
     saveSyllabus: build.mutation<
@@ -184,6 +211,7 @@ export const {
   useGetDiaryQuery,
   useGetDayDiaryQuery,
   useSaveDiaryMutation,
+  useOpenDiaryFileMutation,
   useSaveSyllabusMutation,
   useLazyGetChapterSourcesQuery,
   useGetReminderQuery,

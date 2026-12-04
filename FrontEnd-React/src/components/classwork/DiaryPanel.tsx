@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { BookOpenText, ListOrdered, NotebookPen } from "lucide-react";
+import { BookOpenText, ImagePlus, ListOrdered, NotebookPen } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
 import { useGetDiaryQuery, useSaveDiaryMutation } from "../../redux/api/classroomApi";
 import { addDays } from "../../utils/calendar";
 import { getApiError } from "../../utils/apiErrors";
 import { todayInIndia } from "../../utils/students";
-import type { DiaryDay } from "../../types";
+import type { DiaryDay, DiaryFile, DiaryPart } from "../../types";
+import { PART_WORD } from "../../utils/diaryFiles";
 import { useSave } from "../classes/useSave";
 import { AppModal, ModalError } from "../ui/AppModal";
 import { Badge } from "../ui/Badge";
@@ -18,6 +19,9 @@ import { useResultModal } from "../ui/ResultModal";
 import { Select } from "../ui/Select";
 import { Skeleton } from "../ui/Skeleton";
 import { ChaptersDialog } from "./ChaptersDialog";
+import { DiaryAttachments } from "./DiaryAttachments";
+import { DiaryFileList, DiaryFileView } from "./DiaryFiles";
+import { DiaryPhotoPicker } from "./DiaryPhotoPicker";
 
 const areaClass =
   "w-full rounded-lg border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground placeholder:text-[#94a3b8] focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15";
@@ -44,7 +48,13 @@ export function DiaryWriteDialog({ day, subject, classId, sectionId, onClose, on
   const finished = ticked ?? !!chapter?.done;
   const [tried, setTried] = useState(false);
   const { busy, error, run } = useSave(() => undefined);
-  const empty = taught.trim() === "" && homework.trim() === "" && !chapter;
+  // Photos: the saved ones to take off and the new ones, all sent with Save. `picking` and `viewing` take the window over for a while.
+  const [removed, setRemoved] = useState<string[]>([]);
+  const [added, setAdded] = useState<Record<DiaryPart, File[]>>({ taught: [], homework: [] });
+  const [picking, setPicking] = useState<DiaryPart | null>(null);
+  const [viewing, setViewing] = useState<DiaryFile | null>(null);
+  const saved = (subject.entry?.files ?? []).filter((f) => !removed.includes(f.id));
+  const empty = taught.trim() === "" && homework.trim() === "" && !chapter && saved.length + added.taught.length + added.homework.length === 0;
 
   function send() {
     setTried(true);
@@ -52,9 +62,57 @@ export function DiaryWriteDialog({ day, subject, classId, sectionId, onClose, on
     void run(async () => {
       // A subject with no chapters sends nothing about them.
       const about = subject.chapters.length === 0 ? {} : chapter ? { chapterId: chapter.id, chapterDone: finished } : { chapterId: null };
-      await save({ classId, sectionId, date: day.date, subjectId: subject.subjectId, taught: taught.trim(), homework: homework.trim(), ...about }).unwrap();
+      const photos = added.taught.length + added.homework.length > 0 ? { files: added } : {};
+      const taken = removed.length > 0 ? { removeFileIds: removed } : {};
+      await save({ classId, sectionId, date: day.date, subjectId: subject.subjectId, taught: taught.trim(), homework: homework.trim(), ...about, ...photos, ...taken }).unwrap();
       onSaved();
     });
+  }
+
+  const attachments = (part: DiaryPart) => (
+    <DiaryAttachments
+      part={part}
+      saved={saved.filter((f) => f.part === part)}
+      added={added[part]}
+      onAdd={() => setPicking(part)}
+      onOpen={setViewing}
+      onRemoveSaved={(f) => setRemoved((ids) => [...ids, f.id])}
+      onRemoveAdded={(f) => setAdded((all) => ({ ...all, [part]: all[part].filter((x) => x !== f) }))}
+    />
+  );
+
+  // One window at a time: choosing a photo or looking at one takes this window's place, and what was typed waits.
+  if (picking || viewing) {
+    const back = () => {
+      setPicking(null);
+      setViewing(null);
+    };
+    const part = picking;
+    return (
+      <AppModal
+        key="photo"
+        title={part ? `${PART_WORD[part][0].toUpperCase()}${PART_WORD[part].slice(1)} photo` : viewing!.name}
+        icon={ImagePlus}
+        size={viewing ? "lg" : "md"}
+        onClose={back}
+        footer={
+          <HeroButton variant="secondary" onPress={back}>
+            Back
+          </HeroButton>
+        }
+      >
+        {part ? (
+          <DiaryPhotoPicker
+            onPick={(file) => {
+              setAdded((all) => ({ ...all, [part]: [...all[part], file] }));
+              back();
+            }}
+          />
+        ) : (
+          <DiaryFileView file={viewing!} />
+        )}
+      </AppModal>
+    );
   }
 
   return (
@@ -99,9 +157,11 @@ export function DiaryWriteDialog({ day, subject, classId, sectionId, onClose, on
       <Field id="diary-taught" label="Class work (CW)" error={tried && empty ? "Write what was taught or the homework" : undefined}>
         <textarea id="diary-taught" className={areaClass} rows={3} maxLength={500} placeholder="Fractions: adding and subtracting" value={taught} onChange={(e) => setTaught(e.target.value)} />
       </Field>
+      {attachments("taught")}
       <Field id="diary-homework" label="Homework (HW)" optional>
         <textarea id="diary-homework" className={areaClass} rows={3} maxLength={500} placeholder="Page 42, sums 1 to 10" value={homework} onChange={(e) => setHomework(e.target.value)} />
       </Field>
+      {attachments("homework")}
       <ModalError message={error?.message ?? null} />
     </AppModal>
   );
@@ -179,16 +239,22 @@ export function DiaryPanel({ classId, sectionId }: { classId: string; sectionId:
                       <dd className="font-semibold text-foreground">{chapterLine(s, s.entry.chapterId)}</dd>
                     </div>
                   )}
-                  {s.entry.taught && (
+                  {(s.entry.taught || s.entry.files?.some((f) => f.part === "taught")) && (
                     <div>
                       <dt className="text-xs font-semibold uppercase tracking-wide text-foreground-muted">Class work</dt>
-                      <dd className="text-foreground">{s.entry.taught}</dd>
+                      <dd className="text-foreground">
+                        {s.entry.taught}
+                        <DiaryFileList files={s.entry.files} part="taught" />
+                      </dd>
                     </div>
                   )}
-                  {s.entry.homework && (
+                  {(s.entry.homework || s.entry.files?.some((f) => f.part === "homework")) && (
                     <div>
                       <dt className="text-xs font-semibold uppercase tracking-wide text-foreground-muted">Homework</dt>
-                      <dd className="text-foreground">{s.entry.homework}</dd>
+                      <dd className="text-foreground">
+                        {s.entry.homework}
+                        <DiaryFileList files={s.entry.files} part="homework" />
+                      </dd>
                     </div>
                   )}
                   <p className="text-xs text-foreground-muted">by {s.entry.writtenBy.name}</p>

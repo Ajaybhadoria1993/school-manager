@@ -29,6 +29,8 @@ const PUBLIC: Record<string, string> = {
   "POST /api/v1/transport/tracking/ping": "the driver's phone: its private link is the proof",
   "POST /api/v1/transport/tracking/stop": "the driver's phone: its private link is the proof",
   "GET /api/v1/public/schools/:id/logo": "an image tag cannot send a sign-in",
+  "GET /api/v1/phone-uploads/phone": "the phone that scanned the QR code: its one-time link is the proof",
+  "POST /api/v1/phone-uploads/phone": "the phone that scanned the QR code: its one-time link is the proof",
 };
 
 const routes = listRoutes(app);

@@ -165,9 +165,8 @@ export const saveDiarySchema = z
     chapterId: objectId.nullable().optional(),
     // Whether that chapter is finished now; left out, it stays as it is.
     chapterDone: z.boolean().optional(),
-  })
-  .superRefine((v, ctx) => {
-    if (!v.taught && !v.homework && !v.chapterId) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["taught"], message: "Write what was taught or the homework" });
+    // Photos saved before that are to be taken off (the new ones come as files). Whether the day is left with nothing is the service's check.
+    removeFileIds: z.array(objectId).max(6).optional().default([]),
   });
 export type SaveDiaryInput = z.infer<typeof saveDiarySchema>;
 
@@ -247,3 +246,4 @@ export const saveMarksSchema = z.object({
 export type SaveMarksInput = z.infer<typeof saveMarksSchema>;
 
 export const childDiaryQuerySchema = z.object({ date: dayText("day").optional() });
+export const childDiaryFileParamsSchema = z.object({ id: objectId, fileId: objectId });

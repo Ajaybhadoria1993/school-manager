@@ -9,6 +9,8 @@ import { resolveUnit, shownName } from "../../timetable/services/unit";
 import { Notify } from "../../notifications/services/events";
 import { User } from "../../users/models/User";
 import { ClassTest, DiaryEntry, Syllabus, type IClassTest } from "../models/ClassWork";
+import { DiaryFile, DIARY_PARTS, type DiaryPart } from "../models/DiaryFile";
+import { DIARY_FILE_NOT_FOUND, diaryBytes, diaryFileName, diaryFilesOf, diaryFileType, diaryKey, MAX_FILES_PER_PART, TOO_MANY } from "./diaryFiles";
 import { CHAPTER_NOT_FOUND, chapterDto, chapterText, numberedChapter, syllabusProgress } from "./chapters";
 import type { AddTestInput, SaveDiaryInput, SaveMarksInput, UnitDayQuery, UnitQuery } from "../schemas/classroom.schemas";
 import { accessTo, NOT_THEIR_SUBJECT, unitFilter } from "./access";
@@ -45,14 +47,18 @@ function testDto(t: IClassTest, names: Map<string, string>, canWrite: boolean) {
   };
 }
 
+/** The files sent with a diary save (middleware/uploadDiary.ts). */
+export type DiaryUploads = Partial<Record<`${DiaryPart}Files`, { buffer: Buffer; originalname: string }[]>>;
+
 /** The diary and the tests of a class (docs/parent-teacher-flow.md, phases 4 and 5). */
 export class WorkService {
   // ---- Diary -------------------------------------------------------------------------------------------------------------------------
   static async diaryDay(tenantId: string, caller: Caller, query: UnitDayQuery) {
     const unit = await resolveUnit(tenantId, query.classId, query.sectionId === "none" ? null : query.sectionId);
     const access = await accessTo(tenantId, caller, unit);
-    const [entries, names, plans] = await Promise.all([
+    const [entries, files, names, plans] = await Promise.all([
       DiaryEntry.find({ ...unitFilter(tenantId, unit), date: fromDay(query.date) }).lean(),
+      diaryFilesOf({ ...unitFilter(tenantId, unit), date: fromDay(query.date) }),
       subjectNames(tenantId, access.allotments.map((a) => a.subjectId)),
       Syllabus.find({ ...unitFilter(tenantId, unit), academicYearId: unit.yearId }).lean(),
     ]);
@@ -66,14 +72,14 @@ export class WorkService {
           subjectName: names.get(a.subjectId.toString()) ?? "A subject",
           canWrite: access.subjects.has(a.subjectId.toString()),
           chapters: (chaptersOf.get(a.subjectId.toString()) ?? []).map(chapterDto),
-          entry: e ? { taught: e.taught, homework: e.homework, chapterId: e.chapterId?.toString() ?? null, writtenBy: { name: e.writtenBy.name, role: e.writtenBy.role } } : null,
+          entry: e ? { taught: e.taught, homework: e.homework, chapterId: e.chapterId?.toString() ?? null, writtenBy: { name: e.writtenBy.name, role: e.writtenBy.role }, files: files.get(diaryKey(e)) ?? [] } : null,
         };
       })
       .sort((x, y) => x.subjectName.localeCompare(y.subjectName));
     return { classId: unit.classId, sectionId: unit.sectionId, label: await shownName(tenantId, unit), date: query.date, subjects };
   }
 
-  static async saveDiary(tenantId: string, caller: Caller, input: SaveDiaryInput) {
+  static async saveDiary(tenantId: string, caller: Caller, input: SaveDiaryInput, uploads: DiaryUploads = {}) {
     const unit = await resolveUnit(tenantId, input.classId, input.sectionId ?? null);
     const access = await accessTo(tenantId, caller, unit);
     if (!access.subjects.has(input.subjectId)) throw NOT_THEIR_SUBJECT();
@@ -82,9 +88,21 @@ export class WorkService {
     const plan = await Syllabus.findOne({ ...unitFilter(tenantId, unit), academicYearId: unit.yearId, subjectId }).lean();
     // Checked before anything is written (no transactions).
     if (input.chapterId && !numberedChapter(plan?.chapters, input.chapterId)) throw CHAPTER_NOT_FOUND();
+    const place = { ...unitFilter(tenantId, unit), date: fromDay(input.date), subjectId };
+    // Only this subject's own photos of this day can be taken off.
+    const earlier = await DiaryFile.find(place).select("part").lean();
+    const removed = earlier.filter((f) => input.removeFileIds.includes(f._id.toString()));
+    const added = DIARY_PARTS.flatMap((part) =>
+      (uploads[`${part}Files`] ?? []).map((f) => ({ part, data: f.buffer, size: f.buffer.length, contentType: diaryFileType(f.buffer), fileName: diaryFileName(f.originalname) }))
+    );
+    const left = [...earlier.filter((f) => !removed.includes(f)), ...added];
+    if (DIARY_PARTS.some((part) => left.filter((f) => f.part === part).length > MAX_FILES_PER_PART)) throw TOO_MANY();
+    if (!input.taught && !input.homework && !input.chapterId && left.length === 0) {
+      throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "taught", message: "Write what was taught or the homework" }]);
+    }
     const user = await User.findById(caller.userId).select("name").lean();
     const before = await DiaryEntry.findOneAndUpdate(
-      { ...unitFilter(tenantId, unit), date: fromDay(input.date), subjectId },
+      place,
       {
         $set: {
           academicYearId: unit.yearId,
@@ -96,6 +114,8 @@ export class WorkService {
       },
       { upsert: true, new: false }
     ).lean();
+    if (added.length > 0) await DiaryFile.insertMany(added.map((f) => ({ ...place, ...f, academicYearId: unit.yearId })));
+    if (removed.length > 0) await DiaryFile.deleteMany({ ...place, _id: { $in: removed.map((f) => f._id) } });
     const earlierChapter = before?.chapterId?.toString() ?? null;
     const chapterId = input.chapterId === undefined ? earlierChapter : input.chapterId;
     const chapter = numberedChapter(plan?.chapters, chapterId);
@@ -106,7 +126,7 @@ export class WorkService {
       );
     }
     // Saved again with the same words: the parents are not told twice.
-    if (!before || before.taught !== input.taught || before.homework !== input.homework || earlierChapter !== chapterId) {
+    if (!before || before.taught !== input.taught || before.homework !== input.homework || earlierChapter !== chapterId || added.length > 0 || removed.length > 0) {
       const subjectName = (await subjectNames(tenantId, [input.subjectId])).get(input.subjectId) ?? "A subject";
       Notify.diarySaved(tenantId, caller.userId, {
         unit,
@@ -114,6 +134,7 @@ export class WorkService {
         subjectName,
         taught: input.taught,
         homework: input.homework,
+        homeworkPhoto: left.some((f) => f.part === "homework"),
         chapter: chapter ? chapterText(chapter) : null,
         by: user?.name ?? "The school",
       });
@@ -236,7 +257,7 @@ export class WorkService {
       yearId ? Syllabus.find({ ...unit, academicYearId: yearId }).lean() : Promise.resolve([]),
     ]);
     const progress = yearId ? await syllabusProgress({ ...unit, academicYearId: yearId }, plans) : [];
-    const names = await subjectNames(tenantId, [...entries.map((e) => e.subjectId), ...plans.map((p) => p.subjectId)]);
+    const [names, files] = await Promise.all([subjectNames(tenantId, [...entries.map((e) => e.subjectId), ...plans.map((p) => p.subjectId)]), diaryFilesOf({ ...unit, date: fromDay(day) })]);
     const nameOf = (id: Types.ObjectId) => names.get(id.toString()) ?? "A subject";
     const chaptersOf = new Map(plans.map((p) => [p.subjectId.toString(), p.chapters]));
     return {
@@ -250,12 +271,27 @@ export class WorkService {
             taught: e.taught,
             homework: e.homework,
             writtenBy: e.writtenBy.name,
+            files: files.get(diaryKey(e)) ?? [],
           };
         })
         .sort((a, b) => a.subjectName.localeCompare(b.subjectName)),
       // How far each subject's chapters are, and the one going on.
       progress: progress.map(({ subjectId, ...p }) => ({ subjectName: nameOf(subjectId), ...p })).sort((a, b) => a.subjectName.localeCompare(b.subjectName)),
     };
+  }
+
+  /** One photo of the diary of the child's class; another class's is not there. */
+  static async childDiaryFile(tenantId: string, userId: string, studentId: string, fileId: string) {
+    const { place, school } = await WorkService.childUnit(tenantId, userId, studentId);
+    if (!place) throw DIARY_FILE_NOT_FOUND();
+    const found = await DiaryFile.findOne({
+      _id: fileId,
+      tenantId: school,
+      classId: new Types.ObjectId(place.classId),
+      sectionId: place.sectionId ? new Types.ObjectId(place.sectionId) : null,
+    }).lean();
+    if (!found) throw DIARY_FILE_NOT_FOUND();
+    return { buffer: diaryBytes(found.data), fileName: found.fileName, contentType: found.contentType };
   }
 
   /** The child's coming tests and their results (marks, percentage), with the average of the results. */
