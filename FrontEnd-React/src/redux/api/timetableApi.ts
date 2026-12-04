@@ -307,6 +307,11 @@ export const timetableApi = createApi({
       query: () => ({ url: "/timetable/my-week" }),
       providesTags: ["TeacherWeek"],
     }),
+    // One day of those periods, any date, with that day's arrangement (the date arrows on a teacher's home).
+    getMyDay: build.query<ApiResponse<MyWeek["today"]>, string>({
+      query: (date) => ({ url: "/timetable/my-day", params: { date } }),
+      providesTags: ["TeacherWeek"],
+    }),
     getGrid: build.query<ApiResponse<GridView>, UnitRef>({
       query: (unit) => ({ url: "/timetable/grid", params: { classId: unit.classId, sectionId: sectionOf(unit) } }),
       // Only a change of who teaches (a class's Save, one subject's teacher, a teacher replaced) asks for the week again.
@@ -472,6 +477,7 @@ export const {
   useGetGridQuery,
   useGetMyClassTimetableQuery,
   useGetMyWeekQuery,
+  useGetMyDayQuery,
   useSaveGridMutation,
   usePublishGridMutation,
   useUnpublishGridMutation,

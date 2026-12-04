@@ -68,7 +68,7 @@ describe("the teachers of my class who are away", () => {
     expect(await teachersOf(s.tokens.meena)).toEqual([]);
     expect((await mark(s.token, s.dev, "absent")).status).toBe(200);
     const res = await away(s.tokens.meena);
-    expect(res.body.data.items).toMatchObject([{ classId: s.a.classId, sectionId: s.a.sectionId, label: "Class 5 - A" }]);
+    expect(res.body.data.items).toMatchObject([{ classId: s.a.classId, sectionId: s.a.sectionId, label: "Class 5" }]);
     expect(res.body.data.items[0].teachers).toEqual([
       { teacherId: s.dev, name: "Dev Patel", subjects: ["English"], today: { status: "absent", periods: [{ period: 2, start: "09:10", end: "09:50", subjectName: "English", substitute: null }] }, leaves: [] },
     ]);

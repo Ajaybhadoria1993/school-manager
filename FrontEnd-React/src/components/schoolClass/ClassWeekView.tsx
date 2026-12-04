@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { SUBJECT_COLORS } from "../../constants/timetable";
 import { cellAt, subjectColors, teacherOf } from "../../utils/timetable";
-import { clock12, weekdayDay } from "../../utils/exams";
+import { clock12, comeBy, weekdayDay } from "../../utils/exams";
 import { cn } from "../../utils/helpers";
 import { withoutArrival } from "../../utils/timings";
 import type { ExamDay, WeekToShow } from "../../types";
@@ -134,7 +134,8 @@ export function ClassWeekView({ view, label, examDays = [], now }: { view: WeekT
               <span className="font-bold">{weekdayDay(e.date)}</span>
               <span className="text-foreground-muted">
                 {" "}
-                · {e.exams.map((x) => x.name).join(", ")}:{" "}
+                · {e.reportTime ? `${comeBy(e.reportTime)} · ` : ""}
+                {e.exams.map((x) => x.name).join(", ")}:{" "}
                 {[...e.papers]
                   .sort(byStart)
                   .map((p) => `${p.subject.name} ${clock12(p.startTime)} to ${clock12(p.endTime)}`)
@@ -176,6 +177,7 @@ function ExamCell({ exam, rows }: { exam: ExamDay; rows: number }) {
             School {clock12(exam.schoolHours.start)} to {clock12(exam.schoolHours.end)}
           </p>
         )}
+        {exam.reportTime && <p className="text-[11px] font-bold">{comeBy(exam.reportTime)}</p>}
         <ul className="space-y-1">
           {[...exam.papers].sort(byStart).map((p) => (
             <li key={p.id} className="text-[11px] leading-tight">

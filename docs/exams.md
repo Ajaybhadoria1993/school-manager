@@ -58,9 +58,11 @@ and results.** Described after round 1.
   off it (`PAPER_HAS_MARKS`), it cannot be moved to a day that has not come (`PAPER_HAS_MARKS`), its out-of cannot go below a mark already
   entered (`MARKS_ABOVE_MAX`) or be cleared. Its time may change. Taking a paper (or the exam) away takes its marks with it (the page asks:
   "The marks of 38 children go with it"); deleting a class takes its marks.
-* **Totals**: a child's exam total is the marks of the papers they have a result in (not absent) out of what those papers are out of, and
-  the percentage; an **absent paper is left out** of the total (the same rule as the class tests' average). No grades yet (a school's grade
-  scheme is its own: not built).
+* **Totals**: a child's exam total is the marks of the papers they have a result in, out of what those papers are out of, and the
+  percentage. An **absent paper counts as 0 out of its full marks** (2026-12-04, user: "total 130 hai to 130 se hi calculate karo"; before, it
+  was left out). A paper nobody has entered yet is not in the total. The same in Result, the parent's page, the report card and the rank. The
+  one paper's class average shown after saving marks is still of the children who sat it, and class tests keep their own rule. Grades are the
+  report card's (docs/documents.md).
 * A child who **moves to another class keeps their results** (read by child, not by class).
 
 ### What teachers and the school see of a class
@@ -202,6 +204,94 @@ duty hai, aur exam se related time, date, room sab information."
 Not done (ask): a different teacher **each day** (the duty is for the whole exam); a clash with the teacher's leave on an exam day, or with a duty in
 another exam on the same day; printing a duty chart; staff who are not teachers on duty.
 
+### Round 6 (2026-12-03): all children on Students, the time to come, the exam first for its classes, the teachers' Exams page
+
+The user (Hinglish, summarised): the Students tab shows **all** the children with an exam, filtered by class, and gives roll numbers to those without
+one; an exam says **how long before** to come; on exam time the exam has priority **only for the classes that write it**, the usual timing stays; every
+teacher, class teacher, mother teacher and helper login has an **Exam** tab with the time table and a **Rooms** tab.
+
+* **Students**: one reading (`GET /exams/:id/students`, `classId` now optional); chips **All · n** and one per class (`?class=`), Section only for a class
+  with two or more, search; columns Roll no., Student, Father's name, Class or Section, Room; 50 a page. Number the rest and Save work on what is
+  chosen; up to 3000 rows in one save. A roll number stays the child's until the school changes it; it is cleared on a class or section move,
+  deactivation and promotion (as before).
+* **Come before the exam** (`Exam.reportBefore`, 5 to 180 minutes, optional; offered as 15, 30, 45, 60, 90): papers, class days and duty days carry
+  `reportTime`, shown as "Come by 8:30 AM"; changing it is an `exam.changed`.
+* **The exam first** (`exams/services/onDay.ts`): on a day a class has a paper of a **full** exam, that class has no regular lessons: class work is not
+  due, no reminder, no substitute is asked, its teachers' periods read "<exam>: no class". Other classes are as usual; unit, monthly and class tests
+  change nothing; the usual timetable and the teachers' check-in times are not changed. A teacher on duty (any exam kind) is not offered as free during
+  the paper, and their own day says "Exam duty: Room 101" instead of Free.
+* **Teacher's Exams page** (`/my-exams`, `GET /exams/teacher?examId`, teachers with `exams.view`): the year's exams; **Time table** (changed in round
+  7) and **Rooms** (each room's teachers and runs of roll numbers, their own duty marked). No child's name and no marks. The `exam.duty` bell now opens
+  `/my-exams?tab=rooms`.
+* A room's class is named like everywhere else (`place` on the rooms read: "Class 5", or "Class 5A" with two sections). The server's refusal messages
+  still say "Class 5 - A".
+
+Not done (ask): substitutes for the lessons an invigilator misses in other classes are not listed on Leave & arrangements (their day says "Exam duty in
+Room 101 at this time"); the My periods **week** table does not give way on exam days (Today does).
+
+### Round 7 (2026-12-04): the date sheet, the class dropdown, a teacher sees only their own subjects
+
+The user (Hinglish, summarised, with a board's printed "Examination Schedule" as the reference): choose the class in a **searchable dropdown**; the table
+short and simple, not tall; a teacher sees **only the subjects they teach** (when, which classes); a class teacher has **one more tab** with every exam
+of their class; the admin sets the exam, teachers see it all as a time table.
+
+* **Date sheet** (`components/exams/DateSheet.tsx`): school name, exam and days, "Examination Schedule", whom it is for and the one time (with "Come by")
+  on top, a boxed table (No., Day, Date, Subject, ...), then Instructions (come N minutes before, the exam's Note). A Time column only while the papers'
+  times differ.
+* **Admin, Exam Time Table**: the class chips became a Class dropdown ("· no timetable" on those without one). The Topic column is gone (the topic is
+  under the subject); the duration line is only in the row being written; a shared paper says "Also all other classes" / "Also 5 other classes".
+* **`GET /exams/teacher`**: `exam.papers` = every paper of the exam, each with `myClassIds` (its classes where the teacher teaches that subject);
+  `exam.myClasses` = the classes they hold (class teacher, mother teacher, helper) with every paper. The old `exam.classes` is gone.
+* **Teacher's Exams page**: tabs **Time table** (the whole exam), **My class exams** (`?tab=class`, only for a class held), **Rooms**. The facts card and
+  the "My classes / All classes" chips are gone.
+* **Highlight** (the user, the same day: "the whole school's time table, with what the teacher teaches, in that class, highlighted"; a first build
+  that showed only their own papers was replaced): a row with their subject is tinted and says "You teach", their class names are marked. The same
+  paper set class by class is one row; a paper every class of a big exam writes says "All classes" and names only theirs.
+* The date sheet takes the page's whole width. On every tab the Exam dropdown is on **one line** with the tab's own filters: Time Table (Class, count,
+  Same for several classes), Students (Class dropdown instead of the chips, Section, Search), Rooms (rooms count, Add room). Rooms' "Not in a room yet" is one line (classes,
+  children, without a roll number); **Show** lists them by name.
+* `SearchSelect`: a pick shows the picked name at once (a value kept in the address used to leave the old name in the box and reopen the list).
+
+### Round 8 (2026-12-04): one exam at a time for a class
+
+The user: "I made a half-yearly, and an annual exam on the same dates was accepted too: that is wrong. Classes that are not in the half-yearly may have
+another exam or test."
+
+* On scheduling an exam, and on changing its days or whom it is for, no class of it may be in another exam or test of the year whose days overlap
+  (first and last day included): `409 EXAM_CLASH`, naming the other exam, its days and up to three classes. Any kind against any kind.
+* Classes outside the other exam are free on the same days.
+* A name already taken is said before a clash. Pairs made before the rule stay: they can be renamed, and moved apart; a change of their days or
+  classes that still overlaps is refused. Their papers are not refused (the paper clash by time still applies).
+* The dialog's error note (`ModalError`) scrolls into view.
+
+### Round 9 (2026-12-04): Result
+
+The user: "As the exam time table is made, every teacher should get a blank marksheet: a Result tab where, once the exam is held, all the children are
+listed, and both are written there: how many marks they got and out of how many, each teacher for the subject they teach. The admin gets a Result tab
+too: every child's result, and how each class did."
+
+* Later the same day ("put the Result tab in the side bar, under Exam"): **Result is its own row of the menu**, under Exam (school) and under Exams
+  (teacher), no longer a tab of either page. The exam is on the page's filter line and the first exam that has papers opens.
+* **Search and look** (same day, user: "error Save ke paas, table na khiske; student name search; proper table view"): both Result pages have a
+  **Student** box (name or admission number). Teacher: narrows the rows on screen, Save still sends the whole sheet. School: inside a class it
+  narrows that table; on All classes (2 letters or more) `GET /exams/:id/results/students?q=` (exams.manage, at most 50, `more` says there are
+  others) shows the matches under their own class. A refused mark is said under the Save button, out of the flow. The Result tables are ruled
+  like the exam time table (`RESULT_TABLE`), with set column widths on the school's.
+* **Teacher** (`/my-results`, `MyResultPage` + `TeacherResults`): one marksheet per paper and class (section) of a subject they teach (the same "teaches" as
+  the time table highlight), chosen in a list that says where each stands; the first held one with marks due opens. Every child, a marks box, Absent,
+  **Out of**, one **Save marks**. A paper still to come shows its blank sheet, closed. A class teacher's other subjects are not listed here (they are
+  entered on My class > Exams as before). `GET /exams/teacher/results?examId=`.
+* **Out of is the class's own**: `PUT /exams/papers/:paperId/marks` takes `maxMarks` (1 to 1000, optional). `ExamMark.outOf` keeps it only where it
+  differs from the paper's (null follows the paper). The paper on the time table and its other classes keep theirs. It cannot go below a mark on the
+  sheet; it can be written when the paper has none. The school changing the paper's out-of does not move a sheet that has its own. The class's exam
+  list, the parent's result and total, the report card, the standings and the bell message all count by it. With no mark or absence there is nothing
+  to keep it on (Save stays off).
+* A teacher the **published class timetable** gives a subject to (a second teacher) may now write its marks (`services/markers.ts`).
+* **School** (`/school/results`, `Results` + `ExamResults`, read only): **How each class did** (students, subjects fully marked, class average, highest) and, with a
+  class chosen, every child with marks paper by paper, total and percent. `GET /exams/:id/results`, `GET /exams/:id/results/class?classId&sectionId`
+  (`exams.manage`). A child's percent leaves out absent and not-yet-entered papers; the class average is the mean of the children's percents.
+* No pass/fail, grade or rank on these pages (the report card has its own).
+
 ## Decisions of mine (the user did not choose: change if asked)
 
 * A paper is for **whole classes** (all sections), not sections. Marks are entered section by section.
@@ -209,13 +299,13 @@ another exam on the same day; printing a duty chart; staff who are not teachers 
 * A school's own holiday blocks a paper being put on a day, a Sunday does not (weekly offs are not stored anywhere).
 * **No publish switch**: adding a timetable is the announcement (the parents and teachers are told at once). A day with no paper of the class is shown
   as a day as usual even in the middle of a full exam.
-* Marks are whole or half marks; an absent paper is out of the total; marks cannot be entered before the paper's day (not before its time).
+* Marks are whole or half marks; an absent paper is 0 of its full marks in the total; marks cannot be entered before the paper's day (not before its time).
 * Teachers and parents get **read** access to exams only through their class or their child; the school-wide list and the exam page stay with the
   school admin and the principal.
 
 ## Not built (ask when wanted)
 
-* Grades (A+, B...), rank, report cards and printing a result; a school's own grade scheme.
+* Grades (A+, B...), rank and pass/fail on the Result pages; printing a result from them (report cards are in `main/documents`).
 * Sections-level papers (a paper for 5-A only); a warning when a subject is set for a class that does not study it.
 * Copying one exam's timetable to another, printing a timetable, exam days on the school calendar page.
 * Hall tickets; a duty chart to print (invigilation per room is built: round 5).

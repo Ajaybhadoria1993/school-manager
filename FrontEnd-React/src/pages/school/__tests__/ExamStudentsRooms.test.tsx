@@ -37,34 +37,51 @@ const EXAM: Exam = {
 };
 const DETAIL: ExamDetail = { ...EXAM, audience: EXAM.audience!, papers: [] };
 
-const ROSTER_C1: ExamRoster = {
+const child = (id: string, name: string, admissionNumber: string, over: Partial<ExamRoster["items"][number]> = {}): ExamRoster["items"][number] => ({
+  id,
+  name,
+  admissionNumber,
+  fatherName: null,
   classId: "c1",
   className: "Class 1",
   sectionId: null,
-  sections: [],
-  items: [
-    { id: "asha", name: "Asha Verma", admissionNumber: "ADM-1", fatherName: "Ravi Verma", sectionId: null, sectionName: null, rollNumber: 1, room: "Room 101" },
-    { id: "mira", name: "Mira Shah", admissionNumber: "ADM-3", fatherName: "Anil Shah", sectionId: null, sectionName: null, rollNumber: null, room: null },
-    { id: "kabir", name: "Kabir Rao", admissionNumber: "ADM-2", fatherName: null, sectionId: null, sectionName: null, rollNumber: null, room: null },
-  ],
-  counts: { students: 3, withoutRoll: 2, withoutRoom: 0 },
-};
-const ROSTER_C2: ExamRoster = {
-  classId: "c2",
-  className: "Class 2",
+  sectionName: null,
+  rollNumber: null,
+  room: null,
+  ...over,
+});
+const IN_C2 = { classId: "c2", className: "Class 2" };
+/** Every child of the exam, as the server lists them (class, section, roll number, name). */
+const ROSTER: ExamRoster = {
+  classId: null,
+  className: null,
   sectionId: null,
-  sections: [
-    { id: "c2-A", name: "A" },
-    { id: "c2-B", name: "B" },
+  sections: [],
+  classes: [
+    { id: "c1", name: "Class 1", sections: [] },
+    {
+      id: "c2",
+      name: "Class 2",
+      sections: [
+        { id: "c2-A", name: "A" },
+        { id: "c2-B", name: "B" },
+      ],
+    },
   ],
-  items: [{ id: "dev", name: "Dev Patel", admissionNumber: "ADM-4", fatherName: "Raj Patel", sectionId: "c2-A", sectionName: "A", rollNumber: 4, room: null }],
-  counts: { students: 1, withoutRoll: 0, withoutRoom: 1 },
+  items: [
+    child("asha", "Asha Verma", "ADM-1", { fatherName: "Ravi Verma", rollNumber: 1, room: "Room 101" }),
+    child("mira", "Mira Shah", "ADM-3", { fatherName: "Anil Shah" }),
+    child("kabir", "Kabir Rao", "ADM-2"),
+    child("dev", "Dev Patel", "ADM-4", { ...IN_C2, fatherName: "Raj Patel", sectionId: "c2-A", sectionName: "A", rollNumber: 4 }),
+    child("isha", "Isha Sen", "ADM-5", { ...IN_C2, sectionId: "c2-B", sectionName: "B" }),
+  ],
+  counts: { students: 5, withoutRoll: 3, withoutRoom: 1 },
 };
 const ROOMS: ExamRooms = {
-  items: [{ id: "r1", examId: "e3", room: "Room 101", classId: "c1", className: "Class 1", sectionId: null, sectionName: null, fromRoll: 1, toRoll: 30, students: 1 }],
+  items: [{ id: "r1", examId: "e3", room: "Room 101", classId: "c1", className: "Class 1", sectionId: null, sectionName: null, place: "Class 1", fromRoll: 1, toRoll: 30, students: 1 }],
   left: [
-    { classId: "c1", className: "Class 1", sectionId: null, sectionName: null, withoutRoom: 0, withoutRoll: 2 },
-    { classId: "c2", className: "Class 2", sectionId: "c2-A", sectionName: "A", withoutRoom: 1, withoutRoll: 0 },
+    { classId: "c1", className: "Class 1", sectionId: null, sectionName: null, place: "Class 1", withoutRoom: 0, withoutRoll: 2 },
+    { classId: "c2", className: "Class 2", sectionId: "c2-A", sectionName: "A", place: "Class 2A", withoutRoom: 1, withoutRoll: 0 },
   ],
 };
 const SCHOOL: AcademicStructure = {
@@ -92,7 +109,7 @@ function openPage(tab: "students" | "rooms", extra: Record<string, Handler> = {}
   const calls = fakeApi({
     "GET /exams": () => ({ items: [EXAM] }),
     "GET /exams/e3": () => DETAIL,
-    "GET /exams/e3/students": (_body, query) => (query.get("classId") === "c2" ? ROSTER_C2 : ROSTER_C1),
+    "GET /exams/e3/students": () => ROSTER,
     "PUT /exams/e3/roll-numbers": (body) => ({ updated: (body as { rows: unknown[] }).rows.length }),
     "GET /exams/e3/rooms": () => ROOMS,
     "POST /exams/e3/rooms": (body) => ({ ...ROOMS.items[0], id: "r2", ...(body as object), students: 0 }),
@@ -129,31 +146,72 @@ const writes = (calls: Call[]) => calls.filter((c) => c.method !== "GET");
 const rowOf = (table: HTMLElement, name: string) => within(table).getByRole("row", { name: new RegExp(name) });
 const rollBox = (name: string) => screen.getByLabelText(`Roll number of ${name}`);
 
+const namesIn = (table: HTMLElement) => within(table).getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell")[1].textContent);
+// The class is a dropdown that can be searched (2026-12-04: "filter ek line mein"; it was a chip per class).
+const classBox = () => screen.getByRole("combobox", { name: "Class" });
+async function chooseClass(user: ReturnType<typeof userEvent.setup>, label: string) {
+  await user.click(classBox());
+  await user.click(await screen.findByRole("option", { name: label }));
+}
+const reads = (calls: Call[]) => calls.filter((c) => c.path === "/exams/e3/students");
+
 describe("Exam > Students", () => {
-  it("is a tab of its own: each child of the class with the roll number, name and admission number, father's name and room; a search narrows it", async () => {
+  it("opens on All: how many children write the exam, every child of every class with their class, and the count of each class in the dropdown, the filters on one line", async () => {
     const { calls, user } = openPage("students");
     expect(screen.getByRole("tab", { name: "Students" })).toHaveAttribute("aria-selected", "true");
-    const table = await screen.findByRole("table", { name: "Children of Class 1" });
+    const table = await screen.findByRole("table", { name: "Children of the exam" });
+    expect(screen.getByText("5 children")).toBeInTheDocument();
+    expect(screen.getByText(/3 without a roll number · 1 without a room/)).toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: "Class" })).not.toBeInTheDocument();
+    expect(classBox()).toHaveValue("All classes · 5");
+    const filters = classBox().closest("[data-filters]");
+    expect(filters).not.toBeNull();
+    expect(filters).toContainElement(document.getElementById("timetable-exam"));
+    expect(filters).toContainElement(screen.getByLabelText("Search"));
+    await user.click(classBox());
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["All classes · 5", "Class 1 · 3", "Class 2 · 2"]);
+    await user.keyboard("{Escape}");
     const asha = rowOf(table, "Asha Verma");
     expect(within(asha).getByLabelText("Roll number of Asha Verma")).toHaveValue(1);
     expect(asha).toHaveTextContent("ADM-1");
     expect(asha).toHaveTextContent("Ravi Verma");
+    expect(asha).toHaveTextContent("Class 1");
     expect(asha).toHaveTextContent("Room 101");
-    expect(screen.getByText("3 children")).toBeInTheDocument();
-    expect(screen.getByText(/2 without a roll number · 0 without a room/)).toBeInTheDocument();
-    expect(calls.find((c) => c.path === "/exams/e3/students")?.query).toBe("?classId=c1");
+    // A class with two sections says which one; a class with none is only its name.
+    expect(rowOf(table, "Dev Patel")).toHaveTextContent("Class 2A");
+    expect(reads(calls)).toHaveLength(1);
+    expect(reads(calls)[0].query).toBe("");
 
     await user.type(screen.getByLabelText("Search"), "kabir");
-    expect(within(table).getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell")[1].textContent)).toEqual(["Kabir RaoADM-2"]);
+    expect(namesIn(table)).toEqual(["Kabir RaoADM-2"]);
   });
 
-  it("Number the rest gives the children without a number the next ones, A to Z; Save sends only what changed", async () => {
+  it("a class chosen shows that class only, a class with sections can be narrowed to one, and nothing is read again", async () => {
+    const { calls, router, user } = openPage("students");
+    await screen.findByRole("table", { name: "Children of the exam" });
+    await chooseClass(user, "Class 2 · 2");
+    const table = screen.getByRole("table", { name: "Children of Class 2" });
+    expect(namesIn(table)).toEqual(["Dev PatelADM-4", "Isha SenADM-5"]);
+    expect(screen.getByText("2 children")).toBeInTheDocument();
+    expect(router.state.location.search).toContain("class=c2");
+    await user.click(document.getElementById("students-section")!);
+    await user.click(await screen.findByRole("option", { name: "B" }));
+    expect(namesIn(table)).toEqual(["Isha SenADM-5"]);
+    await chooseClass(user, "All classes · 5");
+    expect(screen.getByRole("table", { name: "Children of the exam" })).toBeInTheDocument();
+    expect(router.state.location.search).not.toContain("class=");
+    expect(reads(calls)).toHaveLength(1);
+  });
+
+  it("Number the rest gives the children shown the next numbers of their own class or section, A to Z; Save sends only what changed", async () => {
     const { calls, user } = openPage("students");
-    await screen.findByRole("table", { name: "Children of Class 1" });
+    await screen.findByRole("table", { name: "Children of the exam" });
     expect(screen.getByRole("button", { name: "Save roll numbers" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Number the rest" }));
     expect(rollBox("Kabir Rao")).toHaveValue(2);
     expect(rollBox("Mira Shah")).toHaveValue(3);
+    // Class 2 - B has nobody numbered yet: its first child is 1.
+    expect(rollBox("Isha Sen")).toHaveValue(1);
     await user.click(screen.getByRole("button", { name: "Save roll numbers" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(writes(calls)[0]).toMatchObject({
@@ -163,17 +221,29 @@ describe("Exam > Students", () => {
         rows: [
           { studentId: "mira", rollNumber: 3 },
           { studentId: "kabir", rollNumber: 2 },
+          { studentId: "isha", rollNumber: 1 },
         ],
       },
     });
-    expect(await screen.findByText("2 roll numbers saved.")).toBeInTheDocument();
+    expect(await screen.findByText("3 roll numbers saved.")).toBeInTheDocument();
   });
 
-  it("a number given twice is said under its box and nothing is sent; what the server refuses is said under the child's box", async () => {
+  it("with a class chosen only its children are numbered; what was typed stays while the filter changes", async () => {
+    const { user } = openPage("students");
+    await screen.findByRole("table", { name: "Children of the exam" });
+    await user.type(rollBox("Isha Sen"), "7");
+    await chooseClass(user, "Class 1 · 3");
+    await user.click(screen.getByRole("button", { name: "Number the rest" }));
+    await chooseClass(user, "All classes · 5");
+    expect(rollBox("Kabir Rao")).toHaveValue(2);
+    expect(rollBox("Isha Sen")).toHaveValue(7);
+  });
+
+  it("a number given twice in a class is said under its box and nothing is sent; what the server refuses is said above the table", async () => {
     const { calls, user } = openPage("students", {
       "PUT /exams/e3/roll-numbers": refused("Roll number 5 of Class 1 is Dev Patel's", 409, { code: "ROLL_NUMBER_TAKEN" }),
     });
-    await screen.findByRole("table", { name: "Children of Class 1" });
+    await screen.findByRole("table", { name: "Children of the exam" });
     await user.type(rollBox("Kabir Rao"), "1");
     await user.click(screen.getByRole("button", { name: "Save roll numbers" }));
     expect(await screen.findByText("Roll number 1 is given twice")).toBeInTheDocument();
@@ -184,29 +254,55 @@ describe("Exam > Students", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Roll number 5 of Class 1 is Dev Patel's");
   });
 
-  it("another class is chosen at the top, and a class with sections can be narrowed to one", async () => {
+  it("the same number in two classes is fine; a wrong box that is filtered away is named above the table", async () => {
     const { calls, user } = openPage("students");
-    await screen.findByRole("table", { name: "Children of Class 1" });
-    await user.click(document.getElementById("students-class")!);
-    await user.click(await screen.findByRole("option", { name: "Class 2" }));
-    const table = await screen.findByRole("table", { name: "Children of Class 2" });
-    expect(rowOf(table, "Dev Patel")).toHaveTextContent("A");
-    await user.click(document.getElementById("students-section")!);
-    await user.click(await screen.findByRole("option", { name: "B" }));
-    await waitFor(() => expect(calls.filter((c) => c.path === "/exams/e3/students").map((c) => c.query)).toContain("?classId=c2&sectionId=c2-B"));
+    await screen.findByRole("table", { name: "Children of the exam" });
+    await user.type(rollBox("Isha Sen"), "1");
+    await user.type(rollBox("Kabir Rao"), "1");
+    await chooseClass(user, "Class 2 · 2");
+    await user.click(screen.getByRole("button", { name: "Save roll numbers" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Kabir Rao, Class 1: Roll number 1 is given twice");
+    expect(writes(calls)).toHaveLength(0);
+  });
+
+  it("shows 50 children a page", async () => {
+    const many: ExamRoster = {
+      ...ROSTER,
+      items: Array.from({ length: 60 }, (_, i) => child(`s${i}`, `Child ${String(i + 1).padStart(2, "0")}`, `ADM-${i + 1}`, { rollNumber: i + 1 })),
+      counts: { students: 60, withoutRoll: 0, withoutRoom: 60 },
+    };
+    const { user } = openPage("students", { "GET /exams/e3/students": () => many });
+    const table = await screen.findByRole("table", { name: "Children of the exam" });
+    expect(namesIn(table)).toHaveLength(50);
+    expect(screen.getByText("Showing 1 to 50 of 60 students")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(namesIn(table)).toHaveLength(10);
   });
 });
 
 describe("Exam > Rooms", () => {
   it("each room with its class, roll numbers and how many children; the ones not in a room yet are said on top", async () => {
-    const { calls } = openPage("rooms");
+    const { calls, user } = openPage("rooms");
     const table = await screen.findByRole("table", { name: "Rooms" });
     const room = rowOf(table, "Room 101");
     expect(room).toHaveTextContent("Class 1");
     expect(room).toHaveTextContent("1 to 30");
     const left = screen.getByRole("region", { name: "Not in a room yet" });
+    // One line (2026-12-04): how many classes and children; the classes by name only when asked.
+    expect(left).toHaveTextContent("Not in a room yet:2 classes · 1 child · 2 without a roll number");
+    expect(left).not.toHaveTextContent("Class 2A");
+    const show = within(left).getByRole("button", { name: /Show/ });
+    expect(show).toHaveAttribute("aria-expanded", "false");
+    await user.click(show);
     expect(left).toHaveTextContent("Class 1 · 2 without a roll number");
-    expect(left).toHaveTextContent("Class 2 - A · 1 child");
+    expect(left).toHaveTextContent("Class 2A · 1 child");
+    await user.click(within(left).getByRole("button", { name: /Hide/ }));
+    expect(left).not.toHaveTextContent("Class 2A");
+    // The exam, how many rooms there are and Add room are on one line.
+    const filters = screen.getByRole("button", { name: "Add room" }).closest("[data-filters]");
+    expect(filters).not.toBeNull();
+    expect(filters).toContainElement(document.getElementById("timetable-exam"));
+    expect(filters).toHaveTextContent("1 room");
     // The school's sections are read only when a row is written.
     expect(calls.map((c) => c.path)).not.toContain("/academics/structure");
   });
@@ -289,7 +385,7 @@ describe("Exam > Rooms", () => {
 describe("Exam > Rooms: who is on duty", () => {
   const TWO_ROOMS: ExamRooms = {
     ...ROOMS,
-    items: [...ROOMS.items, { id: "r2", examId: "e3", room: "Room 102", classId: "c2", className: "Class 2", sectionId: "c2-A", sectionName: "A", fromRoll: 1, toRoll: 30, students: 1 }],
+    items: [...ROOMS.items, { id: "r2", examId: "e3", room: "Room 102", classId: "c2", className: "Class 2", sectionId: "c2-A", sectionName: "A", place: "Class 2A", fromRoll: 1, toRoll: 30, students: 1 }],
     duties: [{ room: "Room 102", teachers: [{ id: "t3", name: "Kiran Rao" }] }],
   };
   const TEACHERS = {

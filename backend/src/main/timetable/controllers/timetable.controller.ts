@@ -4,7 +4,7 @@ import { asyncHandler } from "../../../utils/asyncHandler";
 import { sendCreated, sendOk } from "../../../utils/response";
 import { worksOnAllClasses } from "../../classroom/services/access";
 import type { UnitQuery } from "../../subjects/schemas/subjects.schemas";
-import type { ArrangementInput, ArrangementQuery, AttendanceCoverInput, HandBackInput, AutofillBody, ClassDayInput, CopyBody, CreateScheduleInput, OverviewQuery, ReplaceTeacherBody, SaveGridInput, SchoolDayInput, SpecialDayInput, TeacherPeriodsInput, UnitBody, UpdateScheduleInput } from "../schemas/timetable.schemas";
+import type { ArrangementInput, ArrangementQuery, MyDayQuery,AttendanceCoverInput, HandBackInput, AutofillBody, ClassDayInput, CopyBody, CreateScheduleInput, OverviewQuery, ReplaceTeacherBody, SaveGridInput, SchoolDayInput, SpecialDayInput, TeacherPeriodsInput, UnitBody, UpdateScheduleInput } from "../schemas/timetable.schemas";
 import { ArrangementService } from "../services/arrangement.service";
 import { GridService } from "../services/grid.service";
 import { MyClassTimetableService } from "../services/myClassTimetable.service";
@@ -92,6 +92,10 @@ export const getMyClassTimetable = asyncHandler(async (req: Request, res: Respon
 
 export const getMyWeek = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(res, await MyWeekService.get(tenantOf(req), req.user!.userId));
+});
+
+export const getMyDay = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await MyWeekService.day(tenantOf(req), req.user!.userId, (req.validatedQuery as MyDayQuery).date));
 });
 
 export const getTeacherWeek = asyncHandler(async (req: Request, res: Response) => {

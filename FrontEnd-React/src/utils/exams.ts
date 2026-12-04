@@ -140,6 +140,14 @@ export function nextRowDefaults(
   return { date: next > exam.endDate ? exam.endDate : next, startTime: previous.startTime, durationMinutes: previous.durationMinutes };
 }
 
+/** The times to come before a paper the school picks from (an exam that has another one keeps it as a choice). */
+const REPORT_MINUTES = [15, 30, 45, 60, 90];
+export const reportChoices = (kept?: number | null) =>
+  [...new Set([...REPORT_MINUTES, ...(kept ? [kept] : [])])].sort((a, b) => a - b).map((n) => ({ value: String(n), label: `${durationText(n)} before` }));
+
+/** "Come by 8:30 AM", or nothing when the exam does not say how long before to come. */
+export const comeBy = (reportTime: string | null | undefined) => (reportTime ? `Come by ${clock12(reportTime)}` : null);
+
 /** The Exam Time Table tab of an exam on the Exam page, opened on a class (2026-11-27: Add timetable and Edit timetable go there). */
 export const timetableTabOf = (examId: string, classId?: string) => `/school/exams?tab=timetable&exam=${examId}${classId ? `&class=${classId}` : ""}`;
 
@@ -173,6 +181,16 @@ export function classDayDefaults(exam: Pick<Exam, "full" | "schoolHours">, paper
 /** Marks go in whole or half marks ("42", "42.5"; not "33.3"): the server keeps the same rule. */
 export const isHalfMark = (marks: number) => Number.isFinite(marks) && Number.isInteger(marks * 2);
 
+/** A student's name or admission number holds what is typed in a search box (nothing typed: everyone). */
+export const matchesStudent = (student: { name: string; admissionNumber: string }, typed: string) => {
+  const wanted = typed.trim().toLowerCase();
+  return !wanted || student.name.toLowerCase().includes(wanted) || student.admissionNumber.toLowerCase().includes(wanted);
+};
+
+/** The Result tables: every column and row ruled, like the exam time table, inside their card's own border. */
+export const RESULT_TABLE =
+  "w-full border-collapse text-left text-sm [&_td]:border [&_th]:border [&_tr>*:first-child]:border-l-0 [&_tr>*:last-child]:border-r-0 [&_thead_th]:border-t-0 [&_tbody_tr:last-child>*]:border-b-0";
+
 /**
  * What a child scored in one paper, in words: "45 / 50 · 90%", "Absent", or, for a paper that was held (its day has come) with no marks
  * yet, "Marks not in yet". A paper still to come says nothing (null).
@@ -185,4 +203,33 @@ export function resultText(paper: Pick<ChildPaper, "date" | "maxMarks" | "result
     return `${result.marks}${of}${result.percent === null ? "" : ` · ${result.percent}%`}`;
   }
   return paper.date <= today ? "Marks not in yet" : null;
+}
+
+// ---- The date sheet (2026-12-04) ----------------------------------------------------------------------------------------------------------
+
+const LONG_WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+/** A day as a date sheet writes it: "Friday" and "04.12.2026". */
+export const sheetDay = (day: string) => LONG_WEEKDAYS[asDate(day).getUTCDay()];
+export const sheetDate = (day: string) => `${day.slice(8, 10)}.${day.slice(5, 7)}.${day.slice(0, 4)}`;
+
+/** "Time: 9:00 AM to 12:00 PM · Come by 8:30 AM" when all these papers have one time; null when they differ, or there are none. */
+export function commonTime(papers: readonly { startTime: string; endTime: string; reportTime?: string | null }[]): string | null {
+  const [first, ...rest] = papers;
+  if (!first || rest.some((p) => p.startTime !== first.startTime || p.endTime !== first.endTime)) return null;
+  return [`Time: ${clock12(first.startTime)} to ${clock12(first.endTime)}`, comeBy(first.reportTime)].filter(Boolean).join(" · ");
+}
+
+/** The instructions under a date sheet: how long before to come, and the exam's note. */
+export const sheetNotes = (exam: { reportBefore?: number | null; note: string | null }) =>
+  [exam.reportBefore ? `Come ${exam.reportBefore} minutes before the exam` : null, exam.note].filter((n): n is string => !!n);
+
+/** The rows of a teacher's date sheet, earliest first: the same paper set class by class (day, time, subject, topic and marks alike) is one row. */
+export function sheetRows<P extends { date: string; startTime: string; endTime: string; subject: { id: string; name: string }; topic: string | null; maxMarks: number | null; classes: { order: number }[]; myClassIds: string[] }>(papers: readonly P[]): P[] {
+  const rows = new Map<string, P>();
+  for (const p of papers) {
+    const key = [p.date, p.startTime, p.endTime, p.subject.id, p.topic ?? "", p.maxMarks ?? ""].join("|");
+    const row = rows.get(key);
+    rows.set(key, row ? { ...row, classes: [...row.classes, ...p.classes].sort((a, b) => a.order - b.order), myClassIds: [...row.myClassIds, ...p.myClassIds] } : p);
+  }
+  return [...rows.values()].sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime) || a.subject.name.localeCompare(b.subject.name));
 }

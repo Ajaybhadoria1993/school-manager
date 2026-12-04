@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router";
-import { CircleCheck, CopyPlus } from "lucide-react";
+import { CopyPlus } from "lucide-react";
 import { useGetExamQuery } from "../../redux/api/examsApi";
 import type { Exam, ExamDetail } from "../../types";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
@@ -8,8 +8,8 @@ import { getApiError } from "../../utils/apiErrors";
 import { classesOfExam, examDays } from "../../utils/exams";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
-import { ChipPicker } from "../ui/ChipPicker";
 import { Field } from "../ui/Field";
+import { SearchSelect } from "../ui/SearchSelect";
 import { Select } from "../ui/Select";
 import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
@@ -47,11 +47,17 @@ export function ExamWorkspace({ items, tab }: { items: Exam[]; tab: WorkspaceTab
       return next;
     });
 
+  const examPicker = (
+    <Field id="timetable-exam" label="Exam" quiet className="w-full sm:w-96">
+      <Select id="timetable-exam" value={chosen.id} onChange={chooseExam} options={items.map((e) => ({ value: e.id, label: `${e.name} · ${examDays(e.startDate, e.endDate)}` }))} />
+    </Field>
+  );
+  // Each tab keeps the exam on one line with its own filters (2026-12-04); while there is no tab to show, it is by itself.
+  const inFilterRow = !!exam && classesOf(exam).length > 0;
+
   return (
     <div className="space-y-4">
-      <Field id="timetable-exam" label="Exam" quiet className="max-w-md">
-        <Select id="timetable-exam" value={chosen.id} onChange={chooseExam} options={items.map((e) => ({ value: e.id, label: `${e.name} · ${examDays(e.startDate, e.endDate)}` }))} />
-      </Field>
+      {!inFilterRow && examPicker}
 
       {res.isFetching && !exam ? (
         <Skeleton className="h-64 rounded-2xl" />
@@ -60,11 +66,11 @@ export function ExamWorkspace({ items, tab }: { items: Exam[]; tab: WorkspaceTab
       ) : classesOf(exam).length === 0 ? (
         <Card className="px-5 py-14 text-center text-sm font-semibold text-foreground-muted">This exam has no class: change whom it is for</Card>
       ) : tab === "students" ? (
-        <ExamStudents exam={exam} />
+        <ExamStudents exam={exam} examPicker={examPicker} />
       ) : tab === "rooms" ? (
-        <ExamRoomsPanel exam={exam} />
+        <ExamRoomsPanel exam={exam} examPicker={examPicker} />
       ) : (
-        <TimetableBody exam={exam} />
+        <TimetableBody exam={exam} examPicker={examPicker} />
       )}
     </div>
   );
@@ -72,10 +78,11 @@ export function ExamWorkspace({ items, tab }: { items: Exam[]; tab: WorkspaceTab
 
 /**
  * Exam Time Table (2026-11-26, redone 2026-11-27 after the user's screenshot: "upar class rahegi, wahan se select karunga class, fir niche table form
- * mein time table, fir click karke wahan subject dun"): the exam's classes at the top (a tick on the ones that have a timetable), the chosen class's
- * days in a table, and Same for several classes for one timetable of many classes at once.
+ * mein time table, fir click karke wahan subject dun"; 2026-12-04: "search bar filter, dropdown mein saari classes"): the class is chosen in a
+ * dropdown that can be searched (the ones with no timetable say so), its days in a date sheet, and Same for several classes for one timetable of
+ * many classes at once.
  */
-function TimetableBody({ exam }: { exam: ExamDetail }) {
+function TimetableBody({ exam, examPicker }: { exam: ExamDetail; examPicker: React.ReactNode }) {
   const [params, setParams] = useSearchParams();
   const readOnly = useReadOnlyYear();
   const toast = useToast();
@@ -93,26 +100,24 @@ function TimetableBody({ exam }: { exam: ExamDetail }) {
 
   return (
     <>
-      <Card className="space-y-3 px-5 py-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm font-semibold text-foreground">
-            Class
-            <span className="ml-2 font-normal text-foreground-muted">{`${done} of ${classes.length} ${classes.length === 1 ? "class has" : "classes have"} a timetable`}</span>
-          </p>
-          {!readOnly && classes.length > 1 && (
-            <Button variant="secondary" size="sm" onClick={() => setSeveral(true)}>
-              <CopyPlus className="size-4" aria-hidden />
-              Same for several classes
-            </Button>
-          )}
-        </div>
-        <ChipPicker
-          label="Class"
-          value={klass.id}
-          onChange={chooseClass}
-          options={classes.map((c) => (made.has(c.id) ? { value: c.id, label: c.name, icon: CircleCheck, tone: "success" as const } : { value: c.id, label: c.name }))}
-        />
-      </Card>
+      <div data-filters className="flex flex-wrap items-end gap-x-4 gap-y-2">
+        {examPicker}
+        <Field id="timetable-class" label="Class" quiet className="w-full sm:w-64">
+          <SearchSelect
+            id="timetable-class"
+            value={klass.id}
+            onChange={chooseClass}
+            options={classes.map((c) => ({ value: c.id, label: made.has(c.id) ? c.name : `${c.name} · no timetable` }))}
+          />
+        </Field>
+        <p className="pb-2.5 text-sm text-foreground-muted">{`${done} of ${classes.length} ${classes.length === 1 ? "class has" : "classes have"} a timetable`}</p>
+        {!readOnly && classes.length > 1 && (
+          <Button variant="secondary" size="sm" className="mb-1 ml-auto" onClick={() => setSeveral(true)}>
+            <CopyPlus className="size-4" aria-hidden />
+            Same for several classes
+          </Button>
+        )}
+      </div>
       <ClassExamTable key={`${exam.id}:${klass.id}`} exam={exam} klass={klass} />
       {several && (
         <PapersDialog

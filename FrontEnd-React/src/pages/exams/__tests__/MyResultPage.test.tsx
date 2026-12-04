@@ -1,0 +1,240 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { Provider } from "react-redux";
+import { RouterProvider, createMemoryRouter } from "react-router";
+import { ToastProvider } from "../../../components/ui/toast-context";
+import { allApiSlices } from "../../../redux/api/apiRoot";
+import store from "../../../redux/store";
+import { fakeApi, type Handler } from "../../../test/fakeApi";
+import { signInAs, signOut } from "../../../test/session";
+import type { Exam, MarksSheet, TeacherMarksheet } from "../../../types";
+import MyResultPage from "../MyResultPage";
+
+/**
+ * The teacher's Result page (2026-12-04; a tab of Exams at first, then its own row of the menu under Exams: user: "har teacher ke paas marksheet aa jaye blank; exam hote hi sab bachchon ki list; kitne marks aaye aur
+ * kitne mein se, dono dynamic; har teacher apne subject ke liye"): one marksheet per paper and class they teach, the children listed, marks and
+ * out-of written, one Save.
+ */
+
+const exam: Exam = {
+  id: "e1",
+  name: "Half-Yearly Exam",
+  type: "half_yearly",
+  typeLabel: "Half-yearly exam",
+  full: true,
+  startDate: "2027-02-15",
+  endDate: "2027-02-26",
+  schoolHours: null,
+  scope: "school",
+  note: null,
+  reportBefore: null,
+  status: "running",
+  paperCount: 2,
+  classCount: 2,
+};
+/** An exam with no paper yet, first in the list: Result opens on the one that has papers. */
+const BARE: Exam = { ...exam, id: "e0", name: "Annual Exam", paperCount: 0, classCount: 0 };
+
+const row = (paperId: string, classId: string, label: string, subject: string, over: Partial<TeacherMarksheet> = {}): TeacherMarksheet => ({
+  paperId,
+  classId,
+  sectionId: null,
+  label,
+  subject: { id: `s-${subject}`, name: subject },
+  date: "2027-02-15",
+  startTime: "09:00",
+  topic: null,
+  held: true,
+  maxMarks: 50,
+  children: 2,
+  marked: 0,
+  ...over,
+});
+const FIVE = row("p1", "c5", "Class 5", "English");
+const EIGHT = row("p1", "c8", "Class 8", "English", { marked: 2 });
+const LATER = row("p2", "c5", "Class 5", "Hindi", { date: "2027-02-20", held: false });
+
+const marks = (r: TeacherMarksheet, over: Partial<MarksSheet> = {}): MarksSheet => ({
+  paperId: r.paperId,
+  label: r.label,
+  exam: { id: "e1", name: exam.name },
+  subject: r.subject,
+  date: r.date,
+  startTime: r.startTime,
+  endTime: "12:00",
+  maxMarks: r.maxMarks,
+  topic: null,
+  held: r.held,
+  canWrite: true,
+  marked: 0,
+  average: null,
+  students: [
+    { id: "a", name: "Asha Verma", admissionNumber: "A1", rollNumber: 1, marks: null, absent: false },
+    { id: "k", name: "Kabir Rao", admissionNumber: "A2", rollNumber: 2, marks: null, absent: false },
+  ],
+  ...over,
+});
+
+function openPage({ at = "/my-results", sheets = [EIGHT, FIVE, LATER], extra = {} as Record<string, Handler> } = {}) {
+  signInAs("teacher", ["exams.view", "exams.marks"]);
+  const calls = fakeApi({
+    "GET /exams/teacher": () => ({ items: [BARE, exam], exam: null }),
+    "GET /exams/teacher/results": () => ({ exam: { id: "e1", name: exam.name }, sheets }),
+    "GET /exams/papers/p1/marks": (_b, query) => marks(query.get("classId") === "c8" ? EIGHT : FIVE),
+    "GET /exams/papers/p2/marks": () => marks(LATER),
+    "PUT /exams/papers/p1/marks": () => marks(FIVE, { average: 80, maxMarks: 100, marked: 2 }),
+    ...extra,
+  });
+  const router = createMemoryRouter([{ path: "/my-results", element: <MyResultPage /> }], { initialEntries: [at] });
+  render(
+    <Provider store={store}>
+      <ToastProvider>
+        <RouterProvider router={router} />
+      </ToastProvider>
+    </Provider>
+  );
+  return { calls, router, user: userEvent.setup() };
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  signOut();
+  for (const slice of allApiSlices) store.dispatch(slice.util.resetApiState());
+});
+
+const table = () => screen.findByRole("table", { name: /Marks of/ });
+const box = (name: string) => screen.getByRole("textbox", { name: `Marks of ${name}` });
+const outOf = () => screen.getByRole("textbox", { name: "Out of" });
+const save = () => screen.getByRole("button", { name: "Save marks" });
+const reads = (calls: { method: string; path: string; query: string }[]) => calls.map((c) => `${c.method} ${c.path}${c.query}`);
+
+describe("a teacher's Result page", () => {
+  it("is called Result, with the exam on the same line as the marksheet", async () => {
+    openPage();
+    await table();
+    expect(screen.getByRole("heading", { name: "Result" })).toBeInTheDocument();
+    const line = document.querySelector("[data-filters]") as HTMLElement;
+    expect(line).toHaveTextContent("Half-Yearly Exam");
+    expect(line).toHaveTextContent("Marksheet");
+    expect(line).toHaveTextContent("Out of");
+  });
+
+  it("opens the first marksheet whose marks are due: every child with a blank box, out of the paper's marks", async () => {
+    const { calls } = openPage();
+    expect(await table()).toHaveAccessibleName("Marks of English, Class 5");
+    expect(box("Asha Verma")).toHaveValue("");
+    expect(box("Kabir Rao")).toHaveValue("");
+    expect(outOf()).toHaveValue("50");
+    expect(save()).toBeDisabled();
+    expect(reads(calls).filter((c) => !c.endsWith("/exams/teacher"))).toEqual(["GET /exams/teacher/results?examId=e1", "GET /exams/papers/p1/marks?classId=c5&sectionId=none"]);
+  });
+
+  it("saves the marks and the out-of the teacher writes", async () => {
+    const { calls, user } = openPage();
+    await table();
+    await user.clear(outOf());
+    await user.type(outOf(), "100");
+    await user.type(box("Asha Verma"), "80");
+    await user.click(screen.getByRole("checkbox", { name: "Kabir Rao was absent" }));
+    expect(box("Kabir Rao")).toBeDisabled();
+    await user.click(save());
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    expect(calls.find((c) => c.method === "PUT")!.body).toEqual({
+      classId: "c5",
+      sectionId: null,
+      maxMarks: 100,
+      marks: [
+        { studentId: "a", marks: 80, absent: false },
+        { studentId: "k", marks: null, absent: true },
+      ],
+    });
+    expect(await screen.findByText(/Class average 80%/)).toBeInTheDocument();
+  });
+
+  it("holds the marks to the out-of before asking the server", async () => {
+    const { calls, user } = openPage();
+    await table();
+    await user.type(box("Asha Verma"), "51");
+    expect(screen.getByText("Marks are out of 50")).toBeInTheDocument();
+    expect(save()).toBeDisabled();
+    await user.clear(box("Asha Verma"));
+    await user.type(box("Asha Verma"), "4.2");
+    expect(screen.getByText("Marks are whole or half marks")).toBeInTheDocument();
+    expect(save()).toBeDisabled();
+    await user.clear(outOf());
+    expect(screen.getByText("Write what the paper is out of")).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "PUT")).toBe(false);
+  });
+
+  it("another marksheet is chosen from one list that says where each stands; what is typed is kept until saved", async () => {
+    const { router, user } = openPage();
+    await table();
+    await user.type(box("Asha Verma"), "12");
+    await user.click(document.getElementById("result-sheet")!);
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual([
+      "Class 8 · English · 15 Feb · 2 of 2 entered",
+      "Class 5 · English · 15 Feb · not saved",
+      "Class 5 · Hindi · 20 Feb · not held yet",
+    ]);
+    await user.click(screen.getByRole("option", { name: /Class 8/ }));
+    await waitFor(() => expect(screen.getByRole("table", { name: "Marks of English, Class 8" })).toBeInTheDocument());
+    expect(box("Asha Verma")).toHaveValue("");
+    expect(router.state.location.search).toContain("sheet=p1%3Ac8%3Anone");
+    await user.click(document.getElementById("result-sheet")!);
+    await user.click(await screen.findByRole("option", { name: /Class 5 · English/ }));
+    await waitFor(() => expect(box("Asha Verma")).toHaveValue("12"));
+  });
+
+  it("a paper that is not held yet shows its blank sheet, closed", async () => {
+    openPage({ sheets: [LATER] });
+    expect(await table()).toHaveAccessibleName("Marks of Hindi, Class 5");
+    expect(box("Asha Verma")).toBeDisabled();
+    expect(outOf()).toBeDisabled();
+    expect(screen.getByText("Marks are entered from Sat, 20 Feb")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save marks" })).not.toBeInTheDocument();
+  });
+
+  it("shows what is wrong beside the Save button, so the table does not move", async () => {
+    const { user } = openPage();
+    await table();
+    await user.type(box("Asha Verma"), "51");
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Marks are out of 50");
+    expect(save().parentElement).toContainElement(alert);
+    expect(alert.className).toContain("absolute");
+  });
+
+  it("finds a student by name; what is typed for the others stays and is saved with them", async () => {
+    const { calls, user } = openPage();
+    await table();
+    await user.type(box("Asha Verma"), "30");
+    await user.type(screen.getByRole("searchbox", { name: "Student" }), "kab");
+    expect(screen.queryByRole("textbox", { name: "Marks of Asha Verma" })).not.toBeInTheDocument();
+    await user.type(box("Kabir Rao"), "20");
+    await user.click(save());
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    expect((calls.find((c) => c.method === "PUT")!.body as { marks: object[] }).marks).toEqual([
+      { studentId: "a", marks: 30, absent: false },
+      { studentId: "k", marks: 20, absent: false },
+    ]);
+    await user.type(screen.getByRole("searchbox", { name: "Student" }), "zz");
+    expect(screen.getByText("No student on this marksheet matches that")).toBeInTheDocument();
+  });
+
+  it("says what the server refuses", async () => {
+    const { user } = openPage({ extra: { "PUT /exams/papers/p1/marks": () => new Response(JSON.stringify({ success: false, message: "A child in this list is not in this class.", code: "NOT_IN_CLASS" }), { status: 400, headers: { "Content-Type": "application/json" } }) } });
+    await table();
+    await user.type(box("Asha Verma"), "10");
+    await user.click(save());
+    expect(await screen.findByText("A child in this list is not in this class.")).toBeInTheDocument();
+    expect(box("Asha Verma")).toHaveValue("10");
+  });
+
+  it("says when the teacher has no paper to mark in the exam", async () => {
+    openPage({ sheets: [] });
+    expect(await screen.findByText("No paper of this exam is of a subject you teach")).toBeInTheDocument();
+    expect(within(document.body).queryByRole("table")).not.toBeInTheDocument();
+  });
+});

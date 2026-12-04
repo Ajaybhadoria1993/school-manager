@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import { ChevronRight, School, UserRoundCheck } from "lucide-react";
 import { useGetMyClassesQuery } from "../../redux/api/classroomApi";
+import { cn } from "../../utils/helpers";
 import { Badge } from "../ui/Badge";
 import { Card } from "../ui/Card";
 import { Skeleton } from "../ui/Skeleton";
@@ -9,7 +10,7 @@ import { Skeleton } from "../ui/Skeleton";
  * A teacher's own classes on their home (docs/parent-teacher-flow.md): each class they are the class teacher of or teach a subject in,
  * with their subjects there; one click opens the class's work (attendance, diary, tests).
  */
-export function MyClasses() {
+export function MyClasses({ compact = false }: { /** One class under another, for a narrow column (a teacher's home). */ compact?: boolean }) {
   const res = useGetMyClassesQuery();
   const classes = res.data?.data.items;
   return (
@@ -20,14 +21,17 @@ export function MyClasses() {
       ) : !classes || classes.length === 0 ? (
         <Card className="px-5 py-6 text-center text-sm text-foreground-muted">No class is given to you yet</Card>
       ) : (
-        <ul aria-label="My classes" className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <ul aria-label="My classes" className={compact ? "space-y-2" : "grid gap-3 md:grid-cols-2 xl:grid-cols-3"}>
           {classes.map((c) => (
             <li key={`${c.classId}:${c.sectionId ?? ""}`}>
               <Link
                 to={`/class-work/${c.classId}${c.sectionId ? `?section=${c.sectionId}` : ""}`}
-                className="group flex items-center gap-3 rounded-[var(--radius-card)] border border-border bg-surface p-4 shadow-card transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-float focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
+                className={cn(
+                  "group flex items-center gap-3 rounded-[var(--radius-card)] border border-border bg-surface shadow-card transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-float focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20",
+                  compact ? "p-3" : "p-4"
+                )}
               >
-                <span aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary-deep">
+                <span aria-hidden className={cn("flex shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary-deep", compact ? "size-9" : "size-11")}>
                   <School className="size-5" />
                 </span>
                 <span className="min-w-0 flex-1">

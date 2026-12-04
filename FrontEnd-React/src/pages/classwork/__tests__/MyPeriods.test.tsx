@@ -107,6 +107,50 @@ describe("Time table of a teacher who only teaches subjects", () => {
   });
 });
 
+describe("Time table on an exam day", () => {
+  const exam = "Half-Yearly Exam";
+  const examDay: MyWeek = {
+    ...WEEK,
+    today: {
+      ...WEEK.today,
+      rows: [
+        row(1, "08:30", "09:10", [{ ...five, start: "08:30", end: "09:10", exam }]),
+        row(2, "09:10", "09:50"),
+        row(3, "10:20", "11:00", [{ classId: "c1", sectionId: null, label: "Class 1", subjectName: "Hindi", start: "10:20", end: "11:00" }]),
+      ],
+      exams: [{ classId: "c5", sectionId: "a", label: "Class 5 - A", names: [exam], startTime: "08:30", endTime: "09:10", reportTime: "08:00", papers: [{ subject: "Mathematics", startTime: "08:30", endTime: "09:10" }] }],
+      duties: [{ examId: "e1", examName: exam, room: "Room 101", startTime: "09:10", endTime: "11:00", reportTime: "08:40", with: ["Dev Patel"] }],
+    },
+  };
+
+  it("lists the exam and the duty on top, with the time to come by", async () => {
+    openPage({ week: examDay });
+    const list = within((await today()).getByRole("list", { name: "Exams of the day" }));
+    expect(list.getByText("Exam duty: Room 101")).toBeTruthy();
+    expect(list.getByText("9:10 AM to 11:00 AM · Come by 8:40 AM")).toBeTruthy();
+    expect(list.getByText("Half-Yearly Exam · with Dev Patel")).toBeTruthy();
+    expect(list.getByText("Class 5 - A: Half-Yearly Exam")).toBeTruthy();
+    expect(list.getByText("8:30 AM to 9:10 AM · Come by 8:00 AM")).toBeTruthy();
+    expect(list.getByText("Mathematics 8:30 AM")).toBeTruthy();
+  });
+
+  it("holds no class for the class writing the exam, and does not call a teacher on duty free", async () => {
+    openPage({ week: examDay });
+    expect((await period("Period 1")).getByText("Half-Yearly Exam: no class")).toBeTruthy();
+    const second = await period("Period 2");
+    expect(second.getByText("Exam duty: Room 101")).toBeTruthy();
+    expect(second.queryByText("Free")).toBeNull();
+    // Another class's period during the duty: the teacher is told both.
+    const third = await period("Period 3");
+    expect(third.getByText("Class 1")).toBeTruthy();
+    expect(third.getByText("Exam duty in Room 101 at this time")).toBeTruthy();
+    const glance = within(screen.getByRole("region", { name: "My periods at a glance" }));
+    const figure = (label: string) => glance.getByText(label).parentElement?.textContent;
+    expect(figure("Periods today")).toBe("Periods today1");
+    expect(figure("Free today")).toBe("Free today1");
+  });
+});
+
 describe("Time table of a class teacher", () => {
   const FIVE: MyClassTimetable = { classId: "c5", sectionId: "a", label: "Class 5 - A", post: "class_teacher", classTeacher: { id: "t1", name: "Meena Singh" }, helper: null, motherWay: false, week: null, subjects: [], today: null, examDays: [] };
 

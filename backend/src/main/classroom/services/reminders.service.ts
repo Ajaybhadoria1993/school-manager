@@ -93,7 +93,8 @@ export class ReminderService {
     const owed = new Map<string, Map<Unit, Set<string>>>();
     for (const unit of units) {
       const key = unitKey(unit.classId, unit.sectionId);
-      if (closed(unit.classId)) continue;
+      // A class that is closed, or writing a full exam, has no class work to remind of.
+      if (closed(unit.classId) || day.exams.has(unit.classId)) continue;
       const timetabled = day.world.timetables.get(key)?.status === "published";
       const today: { teacherId: string | null; subjectId: string }[] = timetabled
         ? day.lessons.filter((l) => unitKey(l.classId, l.sectionId) === key)

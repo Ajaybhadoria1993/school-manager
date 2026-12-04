@@ -1,6 +1,6 @@
 import { Schema, model, Types } from "mongoose";
 import { tenantScope } from "../../tenants/plugins/tenantScope";
-import { EXAM_SCOPES, EXAM_TYPES, MAX_EXAM_NAME, MAX_NOTE, type ExamScope, type ExamType } from "../constants";
+import { EXAM_SCOPES, EXAM_TYPES, MAX_EXAM_NAME, MAX_NOTE, MAX_REPORT_BEFORE, MIN_REPORT_BEFORE, type ExamScope, type ExamType } from "../constants";
 
 /**
  * An exam or a test of one academic year (Test & Exam, Manage school): Half-Yearly, Annual, Unit test, Monthly test, Class test. It has
@@ -27,6 +27,8 @@ export interface IExam {
   departmentIds?: Types.ObjectId[];
   classIds?: Types.ObjectId[];
   note: string | null;
+  /** Minutes before a paper the children (and the teacher on duty) come; null or missing: the exam says none. */
+  reportBefore?: number | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -45,6 +47,7 @@ const examSchema = new Schema<IExam>(
     departmentIds: { type: [{ type: Schema.Types.ObjectId, ref: "Department" }], default: [] },
     classIds: { type: [{ type: Schema.Types.ObjectId, ref: "SchoolClass" }], default: [] },
     note: { type: String, default: null, trim: true, maxlength: MAX_NOTE },
+    reportBefore: { type: Number, default: null, min: MIN_REPORT_BEFORE, max: MAX_REPORT_BEFORE },
   },
   { timestamps: true }
 );

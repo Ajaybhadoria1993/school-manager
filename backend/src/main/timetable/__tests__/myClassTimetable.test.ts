@@ -50,7 +50,7 @@ describe("My class's timetable", () => {
     const res = await mine(s.tokens.meena);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     const [item] = res.body.data.items;
-    expect(item).toMatchObject({ classId: s.a.classId, sectionId: s.a.sectionId, label: "Class 5 - A", post: "class_teacher", classTeacher: { name: "Meena Singh" }, helper: null, motherWay: false });
+    expect(item).toMatchObject({ classId: s.a.classId, sectionId: s.a.sectionId, label: "Class 5", post: "class_teacher", classTeacher: { name: "Meena Singh" }, helper: null, motherWay: false });
     expect(item.week.days.map((d: { name: string }) => d.name)).toEqual(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]);
     expect(item.week.cells).toHaveLength(3);
     // Each subject with its teacher and the periods it has in the week.
@@ -69,7 +69,7 @@ describe("My class's timetable", () => {
   it("gives nothing of the week until the school has published it", async () => {
     const s = await ready({ published: false });
     const [item] = (await mine(s.tokens.meena)).body.data.items;
-    expect(item).toMatchObject({ label: "Class 5 - A", week: null, subjects: [], today: null });
+    expect(item).toMatchObject({ label: "Class 5", week: null, subjects: [], today: null });
   });
 
   it("says who the school put in for a period today", async () => {

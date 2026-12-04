@@ -192,6 +192,14 @@ describe("My class", () => {
     expect(paths(calls)).toEqual(["GET /classroom/my-class", "GET /classroom/my-class/students/p1"]);
   });
 
+  it("opens the student named in the address (a result of the search on the teacher's home), and closing it leaves them out of the address", async () => {
+    const { router, user } = openPage([NURSERY_REF], { at: "/my-class?class=c1:&student=p1" });
+    const dialog = await screen.findByRole("dialog", { name: "Aarav Mishra" });
+    await user.click(within(dialog).getAllByRole("button", { name: /Close/ })[0]);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(router.state.location.search).not.toContain("student");
+  });
+
   it("shows only the names and parents of a student of a class they just teach, with no empty line for what they may not see", async () => {
     const { user } = openPage([FIVE_REF]);
     await screen.findByRole("table", { name: "Students" });

@@ -24,6 +24,31 @@ export interface MyLesson {
   inPlaceOf?: string;
   /** Today: the school put this teacher in for it, as they are away. */
   takenBy?: string;
+  /** That date the class writes this exam, so the period is not held. */
+  exam?: string;
+}
+
+/** A class of the teacher's that writes a full exam on the date: when to come and the papers. */
+export interface MyExamClass {
+  classId: string;
+  sectionId: string | null;
+  label: string;
+  names: string[];
+  startTime: string;
+  endTime: string;
+  reportTime: string | null;
+  papers: { subject: string; startTime: string; endTime: string }[];
+}
+
+/** The teacher's exam duty on the date. */
+export interface MyDayDuty {
+  examId: string;
+  examName: string;
+  room: string;
+  startTime: string;
+  endTime: string;
+  reportTime: string | null;
+  with: string[];
 }
 
 /** A row of the teacher's day: a period (with no lesson, they are free) or a break. */
@@ -39,7 +64,7 @@ export interface MyRow {
 export interface MyWeek {
   /** `off`: a weekday the teacher does not come. */
   days: { day: number; name: string; off: boolean; rows: MyRow[] }[];
-  today: { date: string; day: number; holiday: string | null; off: boolean; rows: MyRow[] };
+  today: { date: string; day: number; holiday: string | null; off: boolean; rows: MyRow[]; exams: MyExamClass[]; duties: MyDayDuty[] };
   /** Every class they have a subject (or a helper's place) in; `published` false: its periods are not shown until the school publishes it. */
   classes: { classId: string; sectionId: string | null; label: string; subjects: string[]; periods: number; published: boolean }[];
 }
@@ -106,9 +131,11 @@ function lessonsOn(world: World, weekday: number, me: string): Timed[] {
 function lessonsToday(day: Awaited<ReturnType<typeof readDay>>, me: string): Timed[] {
   const name = (id: Types.ObjectId) => day.world.teachers.get(id.toString())?.name ?? "A teacher";
   const found: Timed[] = [];
-  for (const l of day.lessons) {
+  for (const l of day.usual) {
     const key = unitKey(l.classId, l.sectionId);
-    const same = day.subs.filter((s) => s.classId.toString() === l.classId && (s.sectionId?.toString() ?? null) === l.sectionId && s.period === l.period && s.absentTeacherId.toString() === l.teacherId);
+    // The class writes an exam that date: the period is shown as not held, and nobody is put in for it.
+    const exam = day.exams.get(l.classId);
+    const same = (exam ? [] : day.subs).filter((s) => s.classId.toString() === l.classId && (s.sectionId?.toString() ?? null) === l.sectionId && s.period === l.period && s.absentTeacherId.toString() === l.teacherId);
     const put = same.find((s) => s.substituteTeacherId.toString() === me);
     const own = l.teacherId === me;
     if (!own && !put && !helps(day.world, key, me)) continue;
@@ -124,6 +151,7 @@ function lessonsToday(day: Awaited<ReturnType<typeof readDay>>, me: string): Tim
       ...(!own && !put ? { helper: true as const } : {}),
       ...(put ? { inPlaceOf: name(put.absentTeacherId) } : {}),
       ...(taker ? { takenBy: name(taker.substituteTeacherId) } : {}),
+      ...(exam ? { exam: exam.names.join(" and ") } : {}),
     });
   }
   return found;
@@ -171,21 +199,92 @@ async function classesOf(tenantId: string, world: World, yearId: Types.ObjectId,
   return described.map((d) => ({ classId: d.ref.classId, sectionId: d.ref.sectionId, label: d.ref.label, ...d.mine }));
 }
 
+const weekdayOfDate = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay() || 7;
+
+/** The classes of theirs that write a full exam that date: the ones they have a period in, and the ones they are class teacher or helper of. */
+function examClassesOf(day: Awaited<ReturnType<typeof readDay>>, lessons: Timed[], me: string): MyExamClass[] {
+  const units = new Map<string, { classId: string; sectionId: string | null }>();
+  const add = (classId: string, sectionId: string | null) => {
+    if (day.exams.has(classId)) units.set(unitKey(classId, sectionId), { classId, sectionId });
+  };
+  for (const l of lessons) add(l.classId, l.sectionId);
+  for (const u of day.heads.get(me) ?? []) add(u.classId, u.sectionId);
+  for (const [key, helper] of day.world.helpers) {
+    const [classId, section] = key.split(":");
+    if (helper === me) add(classId, section === "-" ? null : section);
+  }
+  return [...units.values()]
+    .map(({ classId, sectionId }) => {
+      const exam = day.exams.get(classId)!;
+      return {
+        classId,
+        sectionId,
+        label: shownLabelOf(day.world, classId, sectionId),
+        names: exam.names,
+        startTime: minutesToClock(exam.start),
+        endTime: minutesToClock(exam.end),
+        reportTime: exam.reportAt === null ? null : minutesToClock(exam.reportAt),
+        papers: exam.papers.map((p) => ({ subject: day.world.subjects.get(p.subjectId)?.name ?? "A subject", startTime: minutesToClock(p.start), endTime: minutesToClock(p.end) })),
+      };
+    })
+    .sort((a, b) => a.startTime.localeCompare(b.startTime) || a.label.localeCompare(b.label, undefined, { numeric: true }));
+}
+
+const dutiesOf = (day: Awaited<ReturnType<typeof readDay>>, me: string): MyDayDuty[] =>
+  day.duties
+    .filter((d) => d.teacherIds.includes(me))
+    .map((d) => ({
+      examId: d.examId,
+      examName: d.examName,
+      room: d.room,
+      startTime: minutesToClock(d.start),
+      endTime: minutesToClock(d.end),
+      reportTime: d.reportAt === null ? null : minutesToClock(d.reportAt),
+      with: d.teacherIds.filter((id) => id !== me).map((id) => day.world.teachers.get(id)?.name ?? "A teacher"),
+    }));
+
+/** One date as the teacher has it: that day's arrangement and times (a special day's), no rows on a holiday, and the day's exams and duty. */
+async function dayFor(tenantId: string, date: string, yearId: Types.ObjectId, me: string) {
+  const weekday = weekdayOfDate(date);
+  const [day, specials] = await Promise.all([readDay(tenantId, date, yearId), SpecialDayService.between(tenantId, date, date)]);
+  const { world } = day;
+  const offDays = world.teachers.get(me)?.offDays ?? [];
+  // A special day of the whole school has its own rows; one for some classes changes only their lessons' times.
+  const special = specials.find((s) => s.classIds.length === 0);
+  const lessons = lessonsToday(day, me);
+  const slots = day.holiday ? [] : (special?.slots ?? baseDay(world, weekday, lessons));
+  const shape: MyWeek["today"] = {
+    date,
+    day: weekday,
+    holiday: day.holiday,
+    off: offDays.includes(weekday),
+    rows: day.holiday ? [] : rowsOf(slots, lessons),
+    exams: examClassesOf(day, lessons, me),
+    duties: dutiesOf(day, me),
+  };
+  return { world, offDays, shape };
+}
+
 /**
  * A teacher's own periods (2026-12-03): which class and subject they teach at what time, day by day, and the periods they are free; today with
  * the school's arrangement. Like every teacher they see published timetables only.
  */
 export class MyWeekService {
+  /** One day of their periods, any date (the arrows on their home). */
+  static async day(tenantId: string, userId: string, date: string): Promise<MyWeek["today"]> {
+    const teacher = await teacherOfUser(tenantId, userId);
+    const yearId = teacher ? await AcademicYearService.activeYearId(tenantId) : null;
+    if (!teacher || !yearId) return { date, day: weekdayOfDate(date), holiday: null, off: false, rows: [], exams: [], duties: [] };
+    return (await dayFor(tenantId, date, yearId, teacher._id.toString())).shape;
+  }
+
   static async get(tenantId: string, userId: string): Promise<MyWeek> {
     const teacher = await teacherOfUser(tenantId, userId);
     const yearId = teacher ? await AcademicYearService.activeYearId(tenantId) : null;
     const { date } = indiaNow();
-    const weekday = new Date(`${date}T00:00:00Z`).getUTCDay() || 7;
-    if (!teacher || !yearId) return { days: [], today: { date, day: weekday, holiday: null, off: false, rows: [] }, classes: [] };
+    if (!teacher || !yearId) return { days: [], today: { date, day: weekdayOfDate(date), holiday: null, off: false, rows: [], exams: [], duties: [] }, classes: [] };
     const me = teacher._id.toString();
-    const [day, specials] = await Promise.all([readDay(tenantId, date, yearId), SpecialDayService.between(tenantId, date, date)]);
-    const { world } = day;
-    const offDays = world.teachers.get(me)?.offDays ?? [];
+    const { world, offDays, shape: today } = await dayFor(tenantId, date, yearId, me);
 
     const days: MyWeek["days"] = [];
     for (let d = 1; d <= 7; d += 1) {
@@ -194,12 +293,6 @@ export class MyWeekService {
       if (slots.length === 0) continue;
       days.push({ day: d, name: DAY_NAMES[d], off: offDays.includes(d), rows: rowsOf(slots, lessons) });
     }
-
-    // A special day of the whole school has its own rows; one for some classes changes only their lessons' times.
-    const special = specials.find((s) => s.classIds.length === 0);
-    const lessons = lessonsToday(day, me);
-    const slots = day.holiday ? [] : (special?.slots ?? baseDay(world, weekday, lessons));
-    const today = { date, day: weekday, holiday: day.holiday, off: offDays.includes(weekday), rows: day.holiday ? [] : rowsOf(slots, lessons) };
 
     return { days, today, classes: await classesOf(tenantId, world, yearId, me) };
   }

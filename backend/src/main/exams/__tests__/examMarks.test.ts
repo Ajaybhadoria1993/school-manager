@@ -45,7 +45,7 @@ describe("the marks sheet of a paper", () => {
     const paper = await addPaper([s.class5.id], s.maths, PAST);
     const res = await sheet(paper.id, s.tokens.meena);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body.data).toMatchObject({ label: "Class 5 - A", maxMarks: 50, canWrite: true, held: true, subject: { name: "Mathematics" }, exam: { name: "Half-Yearly Exam" } });
+    expect(res.body.data).toMatchObject({ label: "Class 5", maxMarks: 50, canWrite: true, held: true, subject: { name: "Mathematics" }, exam: { name: "Half-Yearly Exam" } });
     expect(res.body.data.students.map((c: { name: string }) => c.name).sort()).toEqual(["Asha Verma", "Kabir Rao"]);
     expect(res.body.data.students[0]).toMatchObject({ marks: null, absent: false });
   });

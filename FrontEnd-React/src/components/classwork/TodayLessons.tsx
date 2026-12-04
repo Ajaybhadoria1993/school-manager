@@ -1,7 +1,7 @@
 import { UserRound } from "lucide-react";
 import { AWAY_WORDS } from "../../constants/teachersAway";
 import type { AwayToday, ExamDay, MyClassToday } from "../../types";
-import { clock12, weekdayDay } from "../../utils/exams";
+import { clock12, comeBy, weekdayDay } from "../../utils/exams";
 import { cn } from "../../utils/helpers";
 import { todayInIndia } from "../../utils/students";
 import { periodNow } from "../../utils/timetable";
@@ -31,6 +31,7 @@ export function TodayLessons({ today, exam, minutes, away }: { today: MyClassTod
       ) : examOnly ? (
         <Card className="space-y-2 px-5 py-4">
           <p className="font-bold text-primary-deep">{`Exam today: ${examOnly.exams.map((e) => e.name).join(", ")}`}</p>
+          {examOnly.reportTime && <p className="text-sm font-semibold text-foreground">{comeBy(examOnly.reportTime)}</p>}
           <ul className="space-y-1 text-sm text-foreground">
             {examOnly.papers.map((p) => (
               <li key={p.id}>{`${p.subject.name} · ${clock12(p.startTime)} to ${clock12(p.endTime)}`}</li>

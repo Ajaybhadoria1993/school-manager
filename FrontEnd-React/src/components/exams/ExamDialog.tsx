@@ -5,7 +5,7 @@ import { useGetStructureQuery } from "../../redux/api/academicsApi";
 import { useCreateExamMutation, useUpdateExamMutation } from "../../redux/api/examsApi";
 import type { Exam, ExamScope, ExamType } from "../../types";
 import { addDays } from "../../utils/calendar";
-import { EXAM_TYPE_CHIPS, defaultExamName, isOfferedName } from "../../utils/exams";
+import { EXAM_TYPE_CHIPS, defaultExamName, isOfferedName, reportChoices } from "../../utils/exams";
 import { todayInIndia } from "../../utils/students";
 import { useSave } from "../classes/useSave";
 import { AppModal, ModalError } from "../ui/AppModal";
@@ -13,7 +13,7 @@ import { ChipPicker } from "../ui/ChipPicker";
 import { DateBox } from "../ui/DateBox";
 import { Field } from "../ui/Field";
 import { Input } from "../ui/Input";
-import { MultiSelect } from "../ui/Select";
+import { MultiSelect, Select } from "../ui/Select";
 
 const SCOPE_CHIPS: { value: ExamScope; label: string }[] = [
   { value: "school", label: "Whole school" },
@@ -21,10 +21,12 @@ const SCOPE_CHIPS: { value: ExamScope; label: string }[] = [
   { value: "classes", label: "Classes" },
 ];
 
+const NOT_SET = "none";
+
 /**
  * Schedule (or change) an exam or a test: what it is (one click), its name (the usual one is offered for the kind), the first day and the
  * last (empty: one day), whom it is for (2026-11-26: the whole school, some departments or some classes; the school's classes and departments
- * are read only for those two), a note. The time of each paper, which is the school's time for its classes that day, is set in the Exam Time
+ * are read only for those two), how long before a paper to come (2026-12-03), a note. The time of each paper, which is the school's time for its classes that day, is set in the Exam Time
  * Table, not here. Save closes it and tells the page (`onSaved`).
  */
 export function ExamDialog({ exam, onClose, onSaved }: { exam: Exam | null; onClose: () => void; onSaved: (exam: Exam, created: boolean) => void }) {
@@ -38,6 +40,7 @@ export function ExamDialog({ exam, onClose, onSaved }: { exam: Exam | null; onCl
   const [departmentIds, setDepartmentIds] = useState<string[]>(exam?.scope === "departments" ? (exam.audience?.departments.map((d) => d.id) ?? []) : []);
   const [classIds, setClassIds] = useState<string[]>(exam?.scope === "classes" ? (exam.audience?.classes.map((c) => c.id) ?? []) : []);
   const [note, setNote] = useState(exam?.note ?? "");
+  const [reportBefore, setReportBefore] = useState(exam?.reportBefore ? String(exam.reportBefore) : NOT_SET);
   const [tried, setTried] = useState(false);
   const { busy, error, run } = useSave(() => undefined);
   const structure = useGetStructureQuery(undefined, { skip: scope === "school" });
@@ -75,6 +78,7 @@ export function ExamDialog({ exam, onClose, onSaved }: { exam: Exam | null; onCl
       schoolStart: null,
       schoolEnd: null,
       note: note.trim() || null,
+      reportBefore: reportBefore === NOT_SET ? null : Number(reportBefore),
     };
     void run(async () => {
       if (exam) onSaved((await update({ id: exam.id, ...input }).unwrap()).data, false);
@@ -126,6 +130,9 @@ export function ExamDialog({ exam, onClose, onSaved }: { exam: Exam | null; onCl
           <DateBox id="exam-end" label="Last day" value={endDate} onChange={setEndDate} min={startDate || undefined} invalid={!!shown("endDate")} />
         </Field>
       </div>
+      <Field id="exam-report" label="Come before the exam" optional>
+        <Select id="exam-report" value={reportBefore} onChange={setReportBefore} options={[{ value: NOT_SET, label: "Not set" }, ...reportChoices(exam?.reportBefore)]} />
+      </Field>
       <Field id="exam-scope" label="For">
         <ChipPicker label="For" value={scope} options={SCOPE_CHIPS} onChange={(v) => setScope(v as ExamScope)} />
       </Field>

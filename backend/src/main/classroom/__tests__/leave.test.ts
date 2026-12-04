@@ -32,7 +32,7 @@ describe("a parent applies for leave", () => {
     for (const token of [s.tokens.meena, s.token]) {
       const list = (await inbox(token)).body.data.items;
       expect(list).toEqual([
-        expect.objectContaining({ id: sent.body.data.id, student: { id: s.asha.id, name: "Asha Verma", admissionNumber: s.asha.admissionNumber }, label: "Class 5 - A", appliedBy: "Ravi Verma (Father)", status: "pending", days: 2 }),
+        expect.objectContaining({ id: sent.body.data.id, student: { id: s.asha.id, name: "Asha Verma", admissionNumber: s.asha.admissionNumber }, label: "Class 5", appliedBy: "Ravi Verma (Father)", status: "pending", days: 2 }),
       ]);
     }
     // Not their class: a subject teacher of it, a teacher of nothing.

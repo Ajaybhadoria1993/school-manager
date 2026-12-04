@@ -11,6 +11,7 @@ import type {
   LeaveQuery,
   MarkStudentInput,
   MyClassQuery,
+  MyClassSearch,
   SaveAttendanceInput,
   SaveDiaryInput,
   SaveMarksInput,
@@ -74,6 +75,7 @@ export const listMyClasses = asyncHandler(async (req: Request, res: Response) =>
 });
 
 export const getMyClass = asyncHandler(async (req: Request, res: Response) => sendOk(res, await MyClassService.get(tenantOf(req), req.user!.userId, req.validatedQuery as MyClassQuery)));
+export const searchMyStudents = asyncHandler(async (req: Request, res: Response) => sendOk(res, await MyClassService.search(tenantOf(req), req.user!.userId, (req.validatedQuery as MyClassSearch).search)));
 export const myClassAttendance = asyncHandler(async (req: Request, res: Response) => sendOk(res, await MyClassAttendanceService.students(tenantOf(req), req.user!.userId, req.validatedQuery as UnitDayQuery)));
 export const myClassTeachersAttendance = asyncHandler(async (req: Request, res: Response) => sendOk(res, await MyClassAttendanceService.teachers(tenantOf(req), req.user!.userId, req.validatedQuery as UnitDayQuery)));
 export const listTeachersAway = asyncHandler(async (req: Request, res: Response) => sendOk(res, { items: await TeachersAwayService.get(tenantOf(req), req.user!.userId) }));

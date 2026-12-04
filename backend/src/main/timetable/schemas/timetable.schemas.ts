@@ -267,6 +267,10 @@ export type SpecialDayInput = z.infer<typeof specialDaySchema>;
 export const arrangementQuerySchema = z.object({ date: dateText });
 export type ArrangementQuery = z.infer<typeof arrangementQuerySchema>;
 
+/** The day of a teacher's own periods their home shows. */
+export const myDayQuerySchema = z.object({ date: dateText });
+export type MyDayQuery = z.infer<typeof myDayQuerySchema>;
+
 /** A substitute for one lesson of an absent teacher on a day (`substituteTeacherId` null takes the substitute away). */
 export const arrangementSchema = z.object({
   date: dateText,

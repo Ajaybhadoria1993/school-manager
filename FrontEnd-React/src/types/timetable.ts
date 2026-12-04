@@ -508,6 +508,31 @@ export interface MyLesson {
   inPlaceOf?: string;
   /** Today: who the school put in for it, as they are away. */
   takenBy?: string;
+  /** The class writes this exam that day: there is no regular lesson (2026-12-03). */
+  exam?: string;
+}
+
+/** A class of mine writing an exam that day. */
+export interface MyExamClass {
+  classId: string;
+  sectionId: string | null;
+  label: string;
+  names: string[];
+  startTime: string;
+  endTime: string;
+  reportTime: string | null;
+  papers: { subject: string; startTime: string; endTime: string }[];
+}
+
+/** My exam duty on a day: the room and its time. */
+export interface MyDayDuty {
+  examId: string;
+  examName: string;
+  room: string;
+  startTime: string;
+  endTime: string;
+  reportTime: string | null;
+  with: string[];
 }
 
 /** A row of the teacher's day: a period (with no lesson, they are free) or a break. */
@@ -524,7 +549,7 @@ export interface MyRow {
 export interface MyWeek {
   /** `off`: a weekday the teacher does not come. */
   days: { day: number; name: string; off: boolean; rows: MyRow[] }[];
-  today: { date: string; day: number; holiday: string | null; off: boolean; rows: MyRow[] };
+  today: { date: string; day: number; holiday: string | null; off: boolean; rows: MyRow[]; exams?: MyExamClass[]; duties?: MyDayDuty[] };
   /** `published` false: the class's periods are not shown until the school publishes its timetable. */
   classes: { classId: string; sectionId: string | null; label: string; subjects: string[]; periods: number; published: boolean }[];
 }

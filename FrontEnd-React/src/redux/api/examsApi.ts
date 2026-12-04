@@ -2,6 +2,8 @@ import { createApi } from "@reduxjs/toolkit/query/react";
 import type {
   ApiResponse,
   ClassExams,
+  ClassResult,
+  ClassSummary,
   DutyTeacher,
   Exam,
   ExamDetail,
@@ -16,6 +18,9 @@ import type {
   MarksSheet,
   MyExamDuty,
   PaperInput,
+  ResultSearch,
+  TeacherExams,
+  TeacherResults,
 } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
@@ -26,7 +31,7 @@ import { baseQueryWithReauth } from "./baseQueryWithReauth";
 export const examsApi = createApi({
   reducerPath: "examsApi",
   baseQuery: baseQueryWithReauth,
-  tagTypes: ["Exams", "Exam", "ClassExams", "MarksSheet", "ExamRoster", "ExamRooms", "MyExamDuties"],
+  tagTypes: ["Exams", "Exam", "ClassExams", "MarksSheet", "ExamRoster", "ExamRooms", "MyExamDuties", "TeacherExams", "Results"],
   refetchOnMountOrArgChange: 60,
   refetchOnReconnect: true,
   endpoints: (build) => ({
@@ -40,41 +45,42 @@ export const examsApi = createApi({
     }),
     createExam: build.mutation<ApiResponse<Exam>, ExamInput>({
       query: (body) => ({ url: "/exams", method: "POST", body }),
-      invalidatesTags: ["Exams", "ClassExams"],
+      invalidatesTags: ["Exams", "ClassExams", "Results"],
     }),
     updateExam: build.mutation<ApiResponse<Exam>, { id: string } & Partial<ExamInput>>({
       query: ({ id, ...body }) => ({ url: `/exams/${id}`, method: "PATCH", body }),
-      invalidatesTags: (_result, _error, { id }) => ["Exams", "ClassExams", "MarksSheet", { type: "Exam", id }],
+      invalidatesTags: (_result, _error, { id }) => ["Exams", "ClassExams", "MarksSheet", "Results", { type: "Exam", id }],
     }),
     deleteExam: build.mutation<ApiResponse<{ id: string }>, string>({
       query: (id) => ({ url: `/exams/${id}`, method: "DELETE" }),
-      invalidatesTags: (_result, _error, id) => ["Exams", "ClassExams", "MarksSheet", { type: "Exam", id }],
+      invalidatesTags: (_result, _error, id) => ["Exams", "ClassExams", "MarksSheet", "Results", { type: "Exam", id }],
     }),
 
     // ---- Papers: a timetable for some classes at once, then one paper at a time ---------------------------------------------------------
     addPapers: build.mutation<ApiResponse<{ items: ExamPaper[] }>, { examId: string; classIds: string[]; papers: PaperInput[] }>({
       query: ({ examId, ...body }) => ({ url: `/exams/${examId}/papers`, method: "POST", body }),
-      invalidatesTags: (_result, _error, { examId }) => ["Exams", "ClassExams", { type: "Exam", id: examId }],
+      invalidatesTags: (_result, _error, { examId }) => ["Exams", "ClassExams", "Results", { type: "Exam", id: examId }],
     }),
     updatePaper: build.mutation<ApiResponse<ExamPaper>, { examId: string; paperId: string; classIds?: string[] } & Partial<PaperInput>>({
       query: ({ examId, paperId, ...body }) => ({ url: `/exams/${examId}/papers/${paperId}`, method: "PATCH", body }),
       // Its out-of, day or time show on the marks sheet too.
-      invalidatesTags: (_result, _error, { examId }) => ["Exams", "ClassExams", "MarksSheet", { type: "Exam", id: examId }],
+      invalidatesTags: (_result, _error, { examId }) => ["Exams", "ClassExams", "MarksSheet", "Results", { type: "Exam", id: examId }],
     }),
     deletePaper: build.mutation<ApiResponse<{ id: string }>, { examId: string; paperId: string }>({
       query: ({ examId, paperId }) => ({ url: `/exams/${examId}/papers/${paperId}`, method: "DELETE" }),
-      invalidatesTags: (_result, _error, { examId }) => ["Exams", "ClassExams", "MarksSheet", { type: "Exam", id: examId }],
+      invalidatesTags: (_result, _error, { examId }) => ["Exams", "ClassExams", "MarksSheet", "Results", { type: "Exam", id: examId }],
     }),
 
     // ---- The children of an exam, their roll numbers and rooms (2026-11-27) ----------------------------------------------------------
-    getExamRoster: build.query<ApiResponse<ExamRoster>, { examId: string; classId: string; sectionId?: string | null }>({
-      query: ({ examId, classId, sectionId }) => ({ url: `/exams/${examId}/students`, params: { classId, ...(sectionId ? { sectionId } : {}) } }),
+    /** Every child of every class of the exam, in one read: the class filter works on it (2026-12-03). */
+    getExamRoster: build.query<ApiResponse<ExamRoster>, string>({
+      query: (examId) => `/exams/${examId}/students`,
       providesTags: ["ExamRoster"],
     }),
     saveRollNumbers: build.mutation<ApiResponse<{ updated: number }>, { examId: string; rows: { studentId: string; rollNumber: number | null }[] }>({
       query: ({ examId, rows }) => ({ url: `/exams/${examId}/roll-numbers`, method: "PUT", body: { rows } }),
       // A roll number finds its room, and a child's class sheets list it too.
-      invalidatesTags: ["ExamRoster", "ExamRooms", "ClassExams", "MarksSheet"],
+      invalidatesTags: ["ExamRoster", "ExamRooms", "ClassExams", "MarksSheet", "Results"],
     }),
     getExamRooms: build.query<ApiResponse<ExamRooms>, string>({
       query: (examId) => `/exams/${examId}/rooms`,
@@ -108,6 +114,12 @@ export const examsApi = createApi({
       providesTags: ["MyExamDuties"],
     }),
 
+    /** The teacher's Exams page (2026-12-03): the year's exams, and one's timetable and rooms. */
+    getTeacherExams: build.query<ApiResponse<TeacherExams>, string | undefined>({
+      query: (examId) => ({ url: "/exams/teacher", params: examId ? { examId } : undefined }),
+      providesTags: ["TeacherExams"],
+    }),
+
     // ---- A class's exams, and the marks (the teachers of the class and the school) ----------------------------------------------------
     getClassExams: build.query<ApiResponse<ClassExams>, { classId: string; sectionId: string | null; date?: string }>({
       query: ({ classId, sectionId, date }) => ({ url: "/exams/class", params: { classId, sectionId: sectionId ?? "none", ...(date ? { date } : {}) } }),
@@ -120,7 +132,28 @@ export const examsApi = createApi({
     saveExamMarks: build.mutation<ApiResponse<MarksSheet>, { paperId: string } & MarksInput>({
       query: ({ paperId, ...body }) => ({ url: `/exams/papers/${paperId}/marks`, method: "PUT", body }),
       // The class's list (its counts), the admin's exam page (its counts) and the marks sheets (a sheet opened again must show what was saved, not the copy kept from before).
-      invalidatesTags: ["ClassExams", "Exams", "Exam", "MarksSheet"],
+      invalidatesTags: ["ClassExams", "Exams", "Exam", "MarksSheet", "Results"],
+    }),
+
+    // ---- Result (2026-12-04) ----------------------------------------------------------------------------------------------------------
+    /** The signed-in teacher's marksheets of one exam. */
+    getTeacherResults: build.query<ApiResponse<TeacherResults>, string>({
+      query: (examId) => ({ url: "/exams/teacher/results", params: { examId } }),
+      providesTags: ["Results"],
+    }),
+    /** How each class did. */
+    getExamResults: build.query<ApiResponse<{ classes: ClassSummary[] }>, string>({
+      query: (examId) => `/exams/${examId}/results`,
+      providesTags: ["Results"],
+    }),
+    /** Students of any class by name or admission number. */
+    searchExamResults: build.query<ApiResponse<ResultSearch>, { examId: string; q: string }>({
+      query: ({ examId, q }) => ({ url: `/exams/${examId}/results/students`, params: { q } }),
+      providesTags: ["Results"],
+    }),
+    getClassResult: build.query<ApiResponse<ClassResult>, { examId: string; classId: string; sectionId: string | null }>({
+      query: ({ examId, classId, sectionId }) => ({ url: `/exams/${examId}/results/class`, params: { classId, sectionId: sectionId ?? "none" } }),
+      providesTags: ["Results"],
     }),
   }),
 });
@@ -146,4 +179,9 @@ export const {
   useGetClassExamsQuery,
   useGetMarksSheetQuery,
   useSaveExamMarksMutation,
+  useGetTeacherExamsQuery,
+  useGetTeacherResultsQuery,
+  useGetExamResultsQuery,
+  useGetClassResultQuery,
+  useSearchExamResultsQuery,
 } = examsApi;

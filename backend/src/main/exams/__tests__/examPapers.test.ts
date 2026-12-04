@@ -3,6 +3,8 @@ import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
+import type { ExamType } from "../constants";
+import { Exam } from "../models/Exam";
 import { addClass, auth } from "../../../test/timetable";
 
 /**
@@ -22,6 +24,13 @@ async function setUp() {
   const add = (classIds: string[], papers: object[], examId = exam.id, token = s.token) => request(app).post(`${api}/${examId}/papers`).set(auth(token)).send({ classIds, papers });
   const detail = async (examId = exam.id) => (await request(app).get(`${api}/${examId}`).set(auth(s.token))).body.data;
   return { s, exam, paper, add, detail, both: [s.class5.id, s.class1.id] };
+}
+
+/** A second exam on the days of the first: refused since 2026-12-04 (examClash.test), but a school may hold such a pair from before. */
+async function madeBefore(firstId: string, name: string, type: ExamType) {
+  const { _id, ...copy } = (await Exam.findById(firstId).setOptions({ allTenants: true }).lean())!;
+  const made = await Exam.create({ ...copy, name, nameKey: name.toLowerCase(), type, schoolStart: null, schoolEnd: null });
+  return { id: made._id.toString() };
 }
 
 beforeEach(async () => {
@@ -114,7 +123,7 @@ describe("a class cannot be in two places at one time", () => {
     expect(clash.body.code).toBe("PAPER_CLASH");
     expect(clash.body.message).toBe("Class 5 already has Mathematics from 9:00 AM to 12:00 PM on 15 Sep (Half-Yearly Exam)");
 
-    const other = (await request(app).post(api).set(auth(s.token)).send({ name: "Class Test 1", type: "class_test", startDate: "2026-09-15" })).body.data;
+    const other = await madeBefore(exam.id, "Class Test 1", "class_test");
     const across = await add([s.class5.id], [paper(s.english, "2026-09-15", "10:00", 40)], other.id);
     expect(across.status).toBe(409);
     expect(across.body.code).toBe("PAPER_CLASH");

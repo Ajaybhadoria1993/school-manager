@@ -8,6 +8,7 @@ import { Enrolment } from "../../students/models/Enrolment";
 import { Guardian } from "../../students/models/Guardian";
 import { Student } from "../../students/models/Student";
 import { fullName, placeTitle } from "../../students/services/shared";
+import { sectionedName } from "../../timetable/services/unit";
 import type { IExam } from "../models/Exam";
 import { ExamRoom, type IExamRoom } from "../models/ExamRoom";
 import type { RollNumbersInput, RoomInput, RosterQuery } from "../schemas/exams.schemas";
@@ -33,6 +34,8 @@ export interface RosterRowDto {
   name: string;
   admissionNumber: string;
   fatherName: string | null;
+  classId: string;
+  className: string;
   sectionId: string | null;
   sectionName: string | null;
   rollNumber: number | null;
@@ -47,6 +50,8 @@ export interface RoomDto {
   className: string;
   sectionId: string | null;
   sectionName: string | null;
+  /** What the class or section is called where children are looked at: a class with one section is just "Class 5". */
+  place: string;
   fromRoll: number;
   toRoll: number;
   /** The children (of the class or section now) whose roll number is in the run. */
@@ -59,6 +64,7 @@ export interface LeftDto {
   className: string;
   sectionId: string | null;
   sectionName: string | null;
+  place: string;
   withoutRoom: number;
   withoutRoll: number;
 }
@@ -88,30 +94,42 @@ export class SeatingService {
     return Section.find({ tenantId: asId(tenantId), classId, academicYearId: exam.academicYearId }).select("name").sort({ name: 1 }).lean();
   }
 
-  /** A class's children (or one section's) with their father's name, roll number and room; by section, roll number (none last) and name. */
+  /**
+   * The exam's children with their father's name, roll number and room: one class's (or one of its sections'), or, with no class asked for, every
+   * child of every class the exam is for (2026-12-03, "All mein sab student"). In the school's class order, then section, roll number (none last)
+   * and name. `classes` names the classes to filter by, with their sections.
+   */
   static async roster(tenantId: string, examId: string, query: RosterQuery) {
     const school = asId(tenantId);
     const exam = await ExamService.find(tenantId, examId);
-    const klass = await SeatingService.classOf(tenantId, exam, query.classId);
-    const sections = await SeatingService.sectionsOf(tenantId, exam, klass._id);
-    if (query.sectionId && !sections.some((s) => same(s._id, query.sectionId))) throw invalid([{ path: "sectionId", message: "Choose a section of this class" }]);
+    const layout = await schoolLayout(tenantId);
+    const audience = audienceOf(exam, layout).classes;
+    const asked = query.classId ? await SeatingService.classOf(tenantId, exam, query.classId) : null;
+    const classIds = asked ? [asked._id] : audience.map((c) => asId(c.id));
+    const sections = await Section.find({ tenantId: school, academicYearId: exam.academicYearId, classId: { $in: [...audience.map((c) => asId(c.id)), ...classIds] } })
+      .select("name classId")
+      .sort({ name: 1 })
+      .lean();
+    if (query.sectionId && !sections.some((s) => same(s._id, query.sectionId) && same(s.classId, asked!._id))) throw invalid([{ path: "sectionId", message: "Choose a section of this class" }]);
     const enrolments = await Enrolment.find({
       tenantId: school,
       academicYearId: exam.academicYearId,
-      classId: klass._id,
+      classId: { $in: classIds },
       ...(query.sectionId ? { sectionId: asId(query.sectionId) } : {}),
       ...seatedIn(exam.academicYearId),
     })
-      .select("studentId sectionId rollNumber")
+      .select("studentId classId sectionId rollNumber")
       .lean();
     const [students, rooms] = await Promise.all([
       Student.find({ tenantId: school, _id: { $in: enrolments.map((e) => e.studentId) }, ...seatedIn(exam.academicYearId) }).select("firstName lastName admissionNumber guardians").lean(),
-      ExamRoom.find({ tenantId: school, examId: exam._id, classId: klass._id }).lean(),
+      ExamRoom.find({ tenantId: school, examId: exam._id, classId: { $in: classIds } }).lean(),
     ]);
     const fatherIds = students.flatMap((s) => (s.guardians ?? []).filter((g) => g.relation === "Father").map((g) => g.guardianId));
     const fathers = new Map((await Guardian.find({ tenantId: school, _id: { $in: fatherIds } }).select("name").lean()).map((g) => [g._id.toString(), g.name]));
     const enrolmentOf = new Map(enrolments.map((e) => [e.studentId.toString(), e]));
     const sectionName = new Map(sections.map((s) => [s._id.toString(), s.name]));
+    const classRow = new Map(layout.classes.map((c) => [c._id.toString(), c]));
+    const orderOf = (id: string) => classRow.get(id)?.order ?? 0;
 
     const items: RosterRowDto[] = students
       .map((s) => {
@@ -123,18 +141,30 @@ export class SeatingService {
           name: fullName(s),
           admissionNumber: s.admissionNumber,
           fatherName: father ? (fathers.get(father.guardianId.toString()) ?? null) : null,
+          classId: e.classId.toString(),
+          className: classRow.get(e.classId.toString())?.name ?? "A class",
           sectionId: e.sectionId ? e.sectionId.toString() : null,
           sectionName: e.sectionId ? (sectionName.get(e.sectionId.toString()) ?? null) : null,
           rollNumber,
-          room: roomFor(rooms, { classId: klass._id, sectionId: e.sectionId ?? null }, rollNumber),
+          room: roomFor(rooms, { classId: e.classId, sectionId: e.sectionId ?? null }, rollNumber),
         };
       })
-      .sort((a, b) => (a.sectionName ?? "").localeCompare(b.sectionName ?? "") || (a.rollNumber ?? 9999) - (b.rollNumber ?? 9999) || a.name.localeCompare(b.name));
+      .sort(
+        (a, b) =>
+          orderOf(a.classId) - orderOf(b.classId) ||
+          a.className.localeCompare(b.className) ||
+          (a.sectionName ?? "").localeCompare(b.sectionName ?? "") ||
+          (a.rollNumber ?? 9999) - (b.rollNumber ?? 9999) ||
+          a.name.localeCompare(b.name)
+      );
+    const sectionsOfClass = (classId: string) => sections.filter((s) => s.classId.toString() === classId).map((s) => ({ id: s._id.toString(), name: s.name }));
     return {
-      classId: klass._id.toString(),
-      className: klass.name,
+      classId: asked ? asked._id.toString() : null,
+      className: asked ? asked.name : null,
       sectionId: query.sectionId ?? null,
-      sections: sections.map((s) => ({ id: s._id.toString(), name: s.name })),
+      sections: asked ? sectionsOfClass(asked._id.toString()) : [],
+      // Every class the exam is for (whatever is asked for), for the page's class filter.
+      classes: audience.map((c) => ({ id: c.id, name: c.name, sections: sectionsOfClass(c.id) })),
       items,
       counts: { students: items.length, withoutRoll: items.filter((i) => i.rollNumber === null).length, withoutRoom: items.filter((i) => i.rollNumber !== null && i.room === null).length },
     };
@@ -233,13 +263,14 @@ export class SeatingService {
     const classes = audienceOf(exam, layout).classes;
     const [enrolments, sections] = await Promise.all([
       Enrolment.find({ tenantId: school, academicYearId: exam.academicYearId, classId: { $in: classes.map((c) => asId(c.id)) }, ...seatedIn(exam.academicYearId) }).select("classId sectionId rollNumber").lean(),
-      Section.find({ tenantId: school, academicYearId: exam.academicYearId, classId: { $in: [...classes.map((c) => asId(c.id)), ...rooms.map((r) => r.classId)] } }).select("name").lean(),
+      Section.find({ tenantId: school, academicYearId: exam.academicYearId, classId: { $in: [...classes.map((c) => asId(c.id)), ...rooms.map((r) => r.classId)] } }).select("name classId").lean(),
     ]);
     const sectionName = new Map(sections.map((s) => [s._id.toString(), s.name]));
+    const sectionCount = (classId: Types.ObjectId | string) => sections.filter((s) => s.classId.toString() === classId.toString()).length;
     const classRow = new Map(layout.classes.map((c) => [c._id.toString(), c]));
     const countIn = (r: IExamRoom) => enrolments.filter((e) => same(e.classId, r.classId) && same(e.sectionId, r.sectionId) && e.rollNumber != null && e.rollNumber >= r.fromRoll && e.rollNumber <= r.toRoll).length;
     const items = rooms
-      .map((r) => SeatingService.roomDto(r, classRow.get(r.classId.toString())?.name ?? "A class", r.sectionId ? (sectionName.get(r.sectionId.toString()) ?? null) : null, countIn(r)))
+      .map((r) => SeatingService.roomDto(r, classRow.get(r.classId.toString())?.name ?? "A class", r.sectionId ? (sectionName.get(r.sectionId.toString()) ?? null) : null, sectionCount(r.classId), countIn(r)))
       .sort(
         (a, b) =>
           a.room.localeCompare(b.room, undefined, { numeric: true, sensitivity: "base" }) ||
@@ -251,11 +282,14 @@ export class SeatingService {
     const units = new Map<string, LeftDto & { order: number }>();
     for (const e of enrolments) {
       const key = `${e.classId.toString()}:${e.sectionId?.toString() ?? ""}`;
+      const className = classRow.get(e.classId.toString())?.name ?? "A class";
+      const section = e.sectionId ? (sectionName.get(e.sectionId.toString()) ?? null) : null;
       const unit = units.get(key) ?? {
         classId: e.classId.toString(),
-        className: classRow.get(e.classId.toString())?.name ?? "A class",
+        className,
         sectionId: e.sectionId ? e.sectionId.toString() : null,
-        sectionName: e.sectionId ? (sectionName.get(e.sectionId.toString()) ?? null) : null,
+        sectionName: section,
+        place: sectionedName(className, section, sectionCount(e.classId)),
         withoutRoom: 0,
         withoutRoll: 0,
         order: classRow.get(e.classId.toString())?.order ?? 0,
@@ -278,7 +312,7 @@ export class SeatingService {
     return { items, left, duties: await DutyService.ofRooms(tenantId, exam._id, items.map((r) => r.room)), rolls };
   }
 
-  private static roomDto(r: IExamRoom, className: string, sectionName: string | null, students: number): RoomDto {
+  private static roomDto(r: IExamRoom, className: string, sectionName: string | null, sectionCount: number, students: number): RoomDto {
     return {
       id: r._id.toString(),
       examId: r.examId.toString(),
@@ -287,6 +321,7 @@ export class SeatingService {
       className,
       sectionId: r.sectionId ? r.sectionId.toString() : null,
       sectionName,
+      place: sectionedName(className, sectionName, sectionCount),
       fromRoll: r.fromRoll,
       toRoll: r.toRoll,
       students,
@@ -311,7 +346,7 @@ export class SeatingService {
       ...(ignore ? { _id: { $ne: ignore } } : {}),
     }).lean();
     if (clash) throw ApiError.conflict(`${place} roll ${clash.fromRoll} to ${clash.toRoll} is in ${clash.room} already`, "ROOM_OVERLAP");
-    return { klass, section };
+    return { klass, section, sectionCount: sections.length };
   }
 
   private static async count(tenantId: string, exam: IExam, r: IExamRoom): Promise<number> {
@@ -327,7 +362,7 @@ export class SeatingService {
 
   static async addRoom(tenantId: string, examId: string, input: RoomInput): Promise<RoomDto> {
     const exam = await ExamService.find(tenantId, examId);
-    const { klass, section } = await SeatingService.checkRoom(tenantId, exam, input, null);
+    const { klass, section, sectionCount } = await SeatingService.checkRoom(tenantId, exam, input, null);
     const made = await ExamRoom.create({
       tenantId: asId(tenantId),
       academicYearId: exam.academicYearId,
@@ -339,7 +374,7 @@ export class SeatingService {
       toRoll: input.toRoll,
     });
     const row = made.toObject();
-    return SeatingService.roomDto(row, klass.name, section?.name ?? null, await SeatingService.count(tenantId, exam, row));
+    return SeatingService.roomDto(row, klass.name, section?.name ?? null, sectionCount, await SeatingService.count(tenantId, exam, row));
   }
 
   /** Changes a run; when it was its room's last run and it now has another room's name, the room's duty moves with it (`DutyService.afterRunLeft`). */
@@ -347,7 +382,7 @@ export class SeatingService {
     const exam = await ExamService.find(tenantId, examId);
     const current = await ExamRoom.findOne({ tenantId: asId(tenantId), examId: exam._id, _id: asId(roomId) }).lean();
     if (!current) throw ROOM_NOT_FOUND();
-    const { klass, section } = await SeatingService.checkRoom(tenantId, exam, input, current._id);
+    const { klass, section, sectionCount } = await SeatingService.checkRoom(tenantId, exam, input, current._id);
     const updated = await ExamRoom.findOneAndUpdate(
       { tenantId: asId(tenantId), examId: exam._id, _id: current._id },
       { $set: { room: input.room, classId: klass._id, sectionId: section ? section._id : null, fromRoll: input.fromRoll, toRoll: input.toRoll } },
@@ -355,7 +390,7 @@ export class SeatingService {
     ).lean();
     if (!updated) throw ROOM_NOT_FOUND();
     await DutyService.afterRunLeft(tenantId, exam, current.room, updated.room, actorId);
-    return SeatingService.roomDto(updated, klass.name, section?.name ?? null, await SeatingService.count(tenantId, exam, updated));
+    return SeatingService.roomDto(updated, klass.name, section?.name ?? null, sectionCount, await SeatingService.count(tenantId, exam, updated));
   }
 
   /** Takes a run away; the room's duty goes with its last run. */

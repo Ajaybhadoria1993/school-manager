@@ -47,6 +47,13 @@ export default function MyClassPage() {
   };
 
   const students = open?.students ?? [];
+  // `student` in the address (a result of the search on the teacher's home): that child's window is open.
+  const named = params.get("student");
+  const shownWindow = viewing ?? (named ? (students.find((s) => s.id === named) ?? null) : null);
+  const closeWindow = () => {
+    setViewing(null);
+    if (named) go({});
+  };
   const word = find.trim().toLowerCase();
   const shown = students.filter((s) => !word || s.name.toLowerCase().includes(word) || s.admissionNumber.toLowerCase().includes(word) || String(s.place?.rollNumber ?? "") === word);
   const boys = students.filter((s) => s.gender === "Male").length;
@@ -116,7 +123,7 @@ export default function MyClassPage() {
           )}
         </>
       )}
-      {viewing && open && <MyStudentWindow student={viewing} classLabel={open.label} onClose={() => setViewing(null)} />}
+      {shownWindow && open && <MyStudentWindow student={shownWindow} classLabel={open.label} onClose={closeWindow} />}
     </div>
   );
 }

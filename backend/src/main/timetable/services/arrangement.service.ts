@@ -7,6 +7,7 @@ import { CalendarService, fromDay } from "../../classroom/services/calendar.serv
 import { StaffLeaveService } from "../../attendance/services/staffLeave.service";
 import { Notify } from "../../notifications/services/events";
 import { AttendanceDay } from "../../classroom/models/AttendanceDay";
+import { examsOnDay, type ClassOnExam } from "../../exams/services/onDay";
 import { ClassTeacher } from "../../staff/models/ClassTeacher";
 import { Teacher } from "../../staff/models/Teacher";
 import { AttendanceCover } from "../models/AttendanceCover";
@@ -126,7 +127,7 @@ const indiaMinutes = (at: Date) => {
 export async function readDay(tenantId: string, date: string, yearId: Types.ObjectId) {
   const school = new Types.ObjectId(tenantId);
   const weekday = weekdayOf(date);
-  const [world, marks, specials, holidays, subs, leaveEnds, headRows, loginRows] = await Promise.all([
+  const [world, marks, specials, holidays, subs, leaveEnds, headRows, loginRows, onExam] = await Promise.all([
     loadWorld(tenantId, yearId),
     TeacherAttendance.find({ tenantId: school, date: new Date(`${date}T00:00:00.000Z`) }).select("teacherId mark checkedInAt").lean(),
     SpecialDayService.between(tenantId, date, date),
@@ -135,6 +136,7 @@ export async function readDay(tenantId: string, date: string, yearId: Types.Obje
     StaffLeaveService.endsOn(tenantId, "teacher", date),
     ClassTeacher.find({ tenantId: school, academicYearId: yearId }).select("classId sectionId teacherId").lean(),
     Teacher.find({ tenantId: school, isActive: true, userId: { $ne: null } }).select("_id").lean(),
+    examsOnDay(tenantId, yearId, date),
   ]);
   // The classes each teacher is the class teacher of, and the teachers who can sign in (a cover must).
   const heads = new Map<string, { classId: string; sectionId: string | null; label: string }[]>();
@@ -169,7 +171,8 @@ export async function readDay(tenantId: string, date: string, yearId: Types.Obje
     return found;
   };
 
-  const lessons: DayLesson[] = [];
+  // The day as the published weeks have it.
+  const usual: DayLesson[] = [];
   if (!holiday) {
     for (const [key, timetable] of world.timetables) {
       // A draft is not in force.
@@ -180,7 +183,7 @@ export async function readDay(tenantId: string, date: string, yearId: Types.Obje
         const span = periodsFor(timetable.classId).get(cell.period);
         if (!span) continue;
         for (const lesson of cell.lessons) {
-          lessons.push({
+          usual.push({
             classId: timetable.classId,
             sectionId: timetable.sectionId,
             label: labelOf(world, timetable.classId, timetable.sectionId),
@@ -195,8 +198,12 @@ export async function readDay(tenantId: string, date: string, yearId: Types.Obje
       }
     }
   }
-  lessons.sort((a, b) => a.start - b.start || a.label.localeCompare(b.label));
-  return { world, weekday, mark, arrivedAt, holiday, lessons, subs, periodsFor, leave, leaveEnds, heads, covers, logins };
+  usual.sort((a, b) => a.start - b.start || a.label.localeCompare(b.label));
+  // A class writing a full exam has priority for the exam (2026-12-03): its regular lessons are not held that day. Every other class runs as usual.
+  const exams = holiday ? new Map<string, ClassOnExam>() : onExam.classes;
+  const duties = holiday ? [] : onExam.duties;
+  const lessons = usual.filter((l) => !exams.has(l.classId));
+  return { world, weekday, mark, arrivedAt, holiday, lessons, usual, exams, duties, subs, periodsFor, leave, leaveEnds, heads, covers, logins };
 }
 
 type Day = Awaited<ReturnType<typeof readDay>>;
@@ -212,7 +219,7 @@ function awayTeachers(day: Day, isToday: boolean): { id: string; status: AwaySta
     const m = day.mark.get(t.id);
     const works = !day.holiday && !t.offDays.includes(day.weekday);
     // A class teacher has work that day even with no period of her own: her class's attendance.
-    const lessons = works && (day.lessons.some((l) => l.teacherId === t.id) || day.heads.has(t.id));
+    const lessons = works && (day.usual.some((l) => l.teacherId === t.id) || day.heads.has(t.id));
     if (m === "absent" || m === "leave") found.push({ id: t.id, status: m });
     else if (m !== "present" && lessons && day.leave.has(t.id)) found.push({ id: t.id, status: "leave" });
     else if (!m && isToday && lessons) found.push({ id: t.id, status: "not_in" });
@@ -230,7 +237,7 @@ function awayTeachers(day: Day, isToday: boolean): { id: string; status: AwaySta
  */
 function freeFor(day: Day, lesson: DayLesson, exceptSub: string | null): FreeTeacher[] {
   const subSpans = day.subs
-    .filter((s) => s._id.toString() !== exceptSub)
+    .filter((s) => s._id.toString() !== exceptSub && !day.exams.has(s.classId.toString()))
     .map((s) => {
       const span = day.periodsFor(s.classId.toString()).get(s.period);
       // The teacher who was away took the rest of the period back: the substitute was only there until then.
@@ -248,6 +255,8 @@ function freeFor(day: Day, lesson: DayLesson, exceptSub: string | null): FreeTea
     const own = day.lessons.filter((l) => l.teacherId === t.id);
     const covering = subSpans.filter((s) => s.teacherId === t.id);
     if (own.some((l) => overlaps(l, lesson)) || covering.some((s) => overlaps(s.span, lesson)) || outside.some((b) => b.teacherId === t.id && overlaps(b, lesson))) continue;
+    // On exam duty then.
+    if (day.duties.some((d) => d.teacherIds.includes(t.id) && overlaps(d, lesson))) continue;
     const today = own.length + covering.length;
     found.push({ id: t.id, name: t.name, today, full: t.maxPerDay !== null && today >= t.maxPerDay, in: m === "present" });
   }
@@ -273,7 +282,8 @@ function coverOptions(day: Day, unit: { classId: string; sectionId: string | nul
     if (!teacherId || teacherId === absentId || !day.logins.has(teacherId) || !available(day, teacherId)) return;
     first.set(teacherId, Math.min(first.get(teacherId) ?? period, period));
   };
-  for (const l of day.lessons) if (l.classId === unit.classId && l.sectionId === unit.sectionId) take(l.teacherId, l.period);
+  // The usual day's: a class writing an exam still has its attendance taken by one of its teachers.
+  for (const l of day.usual) if (l.classId === unit.classId && l.sectionId === unit.sectionId) take(l.teacherId, l.period);
   for (const s of day.subs) if (s.classId.toString() === unit.classId && (s.sectionId ? s.sectionId.toString() : null) === unit.sectionId) take(s.substituteTeacherId.toString(), s.period);
   return [...first.entries()]
     .map(([id, period]) => ({ id, name: day.world.teachers.get(id)?.name ?? "A teacher", period }))

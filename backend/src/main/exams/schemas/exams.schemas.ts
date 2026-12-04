@@ -2,7 +2,7 @@ import { listedOnce } from "../../../utils/listedOnce";
 import { z } from "zod";
 import { clockToMinutes } from "../../timetable/time";
 import { MAX_ROLL_NUMBER } from "../../students/constants";
-import { EXAM_SCOPES, EXAM_TYPES, MAX_DURATION, MAX_DUTY_TEACHERS, MAX_EXAM_NAME, MAX_NOTE, MAX_PAPERS_AT_ONCE, MAX_ROLLS_AT_ONCE, MAX_ROOM, MAX_TOPIC, MIN_DURATION } from "../constants";
+import { EXAM_SCOPES, EXAM_TYPES, MAX_DURATION, MAX_DUTY_TEACHERS, MAX_EXAM_NAME, MAX_NOTE, MAX_PAPERS_AT_ONCE, MAX_REPORT_BEFORE, MAX_ROLLS_AT_ONCE, MAX_ROOM, MAX_TOPIC, MIN_DURATION, MIN_REPORT_BEFORE } from "../constants";
 
 /** The request shapes of Test & Exam. The rules that need the school's records (inside the year, clashes) are the service's, in the same words. */
 
@@ -50,6 +50,10 @@ const namesWhom = (v: { scope?: string; departmentIds?: string[]; classIds?: str
   if (v.scope === "classes" && (v.classIds ?? []).length === 0) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["classIds"], message: "Choose the classes" });
 };
 
+/** Minutes before a paper to come (null: none). */
+const REPORT = `Come before the exam is ${MIN_REPORT_BEFORE} minutes to ${MAX_REPORT_BEFORE / 60} hours`;
+const reportBefore = z.number({ invalid_type_error: REPORT }).int(REPORT).min(MIN_REPORT_BEFORE, REPORT).max(MAX_REPORT_BEFORE, REPORT).nullable().optional();
+
 export const createExamSchema = z
   .object({
     name,
@@ -62,6 +66,7 @@ export const createExamSchema = z
     departmentIds: departmentIds.optional().default([]),
     classIds: examClassIds.optional().default([]),
     note: optionalText(MAX_NOTE, `The note is up to ${MAX_NOTE} letters`),
+    reportBefore,
   })
   .superRefine(lastDayAfterFirst)
   .superRefine(namesWhom);
@@ -80,6 +85,7 @@ export const updateExamSchema = z
     departmentIds: departmentIds.optional(),
     classIds: examClassIds.optional(),
     note: optionalText(MAX_NOTE, `The note is up to ${MAX_NOTE} letters`),
+    reportBefore,
   })
   .superRefine(lastDayAfterFirst)
   .superRefine(namesWhom);
@@ -125,11 +131,15 @@ export const updatePaperSchema = z.object({
 export type UpdatePaperInput = z.infer<typeof updatePaperSchema>;
 
 // ---- The children of an exam, their roll numbers and rooms (2026-11-27) ---------------------------------------------------------------
-/** A class of the exam, and one of its sections (left out: every section). */
-export const rosterQuerySchema = z.object({
-  classId: z.string({ required_error: "Choose a class" }).regex(OBJECT_ID, "Choose a class"),
-  sectionId: z.string().regex(OBJECT_ID, "Choose a section").optional(),
-});
+/** A class of the exam and one of its sections (left out: every section); no class at all: every child of the exam (2026-12-03). */
+export const rosterQuerySchema = z
+  .object({
+    classId: z.string().regex(OBJECT_ID, "Choose a class").optional(),
+    sectionId: z.string().regex(OBJECT_ID, "Choose a section").optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.sectionId && !v.classId) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["classId"], message: "Choose a class" });
+  });
 export type RosterQuery = z.infer<typeof rosterQuerySchema>;
 
 const ROLL = `A roll number is 1 to ${MAX_ROLL_NUMBER}`;
@@ -178,6 +188,18 @@ export const classExamsQuerySchema = z.object({
 });
 export type ClassExamsQuery = z.infer<typeof classExamsQuerySchema>;
 
+/** A teacher's Exams page (2026-12-03): the exam they have open (left out: the first of the list). */
+export const teacherExamsQuerySchema = z.object({ examId: z.string().regex(OBJECT_ID, "Invalid id").optional() });
+export type TeacherExamsQuery = z.infer<typeof teacherExamsQuerySchema>;
+
+/** A teacher's marksheets (2026-12-04): of one exam. */
+export const teacherResultsQuerySchema = z.object({ examId: z.string({ required_error: "Choose an exam" }).regex(OBJECT_ID, "Invalid id") });
+export type TeacherResultsQuery = z.infer<typeof teacherResultsQuerySchema>;
+
+/** The school's Result, searched by a student's name or admission number. */
+export const resultSearchQuerySchema = z.object({ q: z.string({ required_error: "Type at least 2 letters" }).trim().min(2, "Type at least 2 letters").max(60, "Too long") });
+export type ResultSearchQuery = z.infer<typeof resultSearchQuerySchema>;
+
 /** A parent's read of a child's exams: the day whose week is wanted (today's when left out). */
 export const childExamsQuerySchema = z.object({ date: day("Choose a day").optional() });
 export type ChildExamsQuery = z.infer<typeof childExamsQuerySchema>;
@@ -191,6 +213,8 @@ const MARK_STEP = "Marks are whole or half marks";
 export const saveExamMarksSchema = z.object({
   classId,
   sectionId: z.string().regex(OBJECT_ID, "Choose a section").nullable().optional(),
+  /** What this class's sheet is out of (2026-12-04); left out, it stays what it was. */
+  maxMarks: z.number({ invalid_type_error: MARKS }).int(MARKS).min(1, MARKS).max(1000, MARKS).optional(),
   marks: z
     .array(
       z.object({

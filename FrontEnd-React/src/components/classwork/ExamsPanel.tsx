@@ -3,7 +3,7 @@ import { ClipboardCheck } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
 import { useGetClassExamsQuery, useGetMarksSheetQuery, useSaveExamMarksMutation } from "../../redux/api/examsApi";
 import { getApiError } from "../../utils/apiErrors";
-import { clock12, durationText, examDays, isHalfMark, weekdayDay } from "../../utils/exams";
+import { clock12, comeBy, durationText, examDays, isHalfMark, weekdayDay } from "../../utils/exams";
 import type { ClassPaper } from "../../types";
 import { STATUS_LOOK } from "../exams/look";
 import { useSave } from "../classes/useSave";
@@ -207,6 +207,7 @@ export function ExamsPanel({ classId, sectionId }: { classId: string; sectionId:
                       <p className="text-sm text-foreground-muted">
                         {weekdayDay(p.date)} · {clock12(p.startTime)} to {clock12(p.endTime)} · {durationText(p.durationMinutes)}
                         {p.maxMarks !== null && ` · out of ${p.maxMarks}`}
+                        {p.reportTime && ` · ${comeBy(p.reportTime)}`}
                       </p>
                       {p.holiday && <Badge tone="warning">Holiday: {p.holiday}</Badge>}
                     </div>

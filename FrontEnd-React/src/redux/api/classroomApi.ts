@@ -1,5 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { ApiResponse, AttendanceSheet, AwayClass, AttendanceStatus, CalendarDays, CalendarEvent, CalendarEventInput, Chapter, ChapterSource, ClassTestDetail, ClassworkReminder, ClassTestItem, DayDiary, DayDiaryView, DiaryDay, Leave, MyClass, MyClassAttendance, MyClassData, MyClassStudent, MyClassTeachersAttendance, RecordLeaveInput } from "../../types";
+import type { ApiResponse, AttendanceSheet, AwayClass, AttendanceStatus, CalendarDays, CalendarEvent, CalendarEventInput, Chapter, ChapterSource, ClassTestDetail, ClassworkReminder, ClassTestItem, DayDiary, DayDiaryView, DiaryDay, Leave, MyClass, MyClassAttendance, MyClassData, MyClassStudent, MyClassTeachersAttendance, MyFoundStudent, RecordLeaveInput } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
 /**
@@ -77,6 +77,12 @@ export const classroomApi = createApi({
     removeLeave: build.mutation<ApiResponse<Leave>, string>({
       query: (id) => ({ url: `/classroom/leaves/${id}/remove`, method: "POST" }),
       invalidatesTags: ["Leaves", "Attendance"],
+    }),
+    // The search on a teacher's home: a student of any of their classes.
+    searchMyStudents: build.query<ApiResponse<{ items: MyFoundStudent[]; more: boolean }>, string>({
+      query: (search) => ({ url: "/classroom/my-class/search", params: { search } }),
+      providesTags: ["MyClasses"],
+      keepUnusedDataFor: 30,
     }),
     getMyClasses: build.query<ApiResponse<{ items: MyClass[] }>, void>({
       query: () => "/classroom/my-classes",
@@ -169,6 +175,7 @@ export const {
   useGetMyClassTeachersAttendanceQuery,
   useGetMyClassesQuery,
   useGetMyClassStudentQuery,
+  useSearchMyStudentsQuery,
   useGetTeachersAwayQuery,
   useRecordLeaveMutation,
   useRemoveLeaveMutation,

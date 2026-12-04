@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { DoorOpen, Pencil, Plus, Trash2, TriangleAlert, UserPlus, UserRound } from "lucide-react";
+import { ChevronDown, DoorOpen, Pencil, Plus, Trash2, TriangleAlert, UserPlus, UserRound } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
 import {
@@ -10,10 +10,11 @@ import {
   useSaveExamDutyMutation,
   useUpdateExamRoomMutation,
 } from "../../redux/api/examsApi";
-import type { ExamDetail, ExamRoom } from "../../types";
+import type { ExamDetail, ExamRoom, ExamRooms } from "../../types";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { getApiError } from "../../utils/apiErrors";
 import { classesOfExam } from "../../utils/exams";
+import { cn } from "../../utils/helpers";
 import { AppModal } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
@@ -37,24 +38,70 @@ interface Draft {
   toRoll: string;
 }
 
-const placeName = (className: string, sectionName: string | null) => (sectionName ? `${className} - ${sectionName}` : className);
-
 /** "  Room  101 " and "room 101" are one room (the server's `roomKeyOf`). */
 const roomKeyOf = (room: string) => room.trim().toLowerCase().replace(/\s+/g, " ");
+
+const childrenText = (n: number) => `${n} ${n === 1 ? "child" : "children"}`;
+
+/**
+ * The classes with children still out of a room, in one line (2026-12-04, the user: "box ek line ka kar do"; a school with many classes had four
+ * rows of them): how many classes and children, and Show opens them by name.
+ */
+function LeftOut({ left }: { left: ExamRooms["left"] }) {
+  const [open, setOpen] = useState(false);
+  const classCount = new Set(left.map((l) => l.classId)).size;
+  const withoutRoom = left.reduce((n, l) => n + l.withoutRoom, 0);
+  const withoutRoll = left.reduce((n, l) => n + l.withoutRoll, 0);
+  const summary = [`${classCount} ${classCount === 1 ? "class" : "classes"}`, withoutRoom > 0 && childrenText(withoutRoom), withoutRoll > 0 && `${withoutRoll} without a roll number`]
+    .filter(Boolean)
+    .join(" · ");
+
+  return (
+    <Card role="region" aria-label="Not in a room yet" className="border-warning-line bg-warning-soft/60 px-5 py-2.5 text-sm">
+      <div className="flex items-center gap-2">
+        <TriangleAlert className="size-4 shrink-0 text-warning" aria-hidden />
+        <p className="min-w-0 truncate">
+          <span className="font-semibold text-foreground">Not in a room yet:</span>
+          <span className="ml-1.5 text-foreground">{summary}</span>
+        </p>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="ml-auto inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg px-2 py-0.5 font-semibold text-primary-deep hover:bg-surface focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
+        >
+          {open ? "Hide" : "Show"}
+          <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} aria-hidden />
+        </button>
+      </div>
+      {open && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {left.map((l) => (
+            <span key={`${l.classId}:${l.sectionId ?? ""}`} className="rounded-lg bg-surface px-2.5 py-1 font-semibold text-foreground ring-1 ring-inset ring-border">
+              {l.place}
+              {l.withoutRoom > 0 && <span className="font-normal text-foreground-muted">{` · ${childrenText(l.withoutRoom)}`}</span>}
+              {l.withoutRoll > 0 && <span className="font-normal text-foreground-muted">{` · ${l.withoutRoll} without a roll number`}</span>}
+            </span>
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+}
 
 /**
  * Exam > Rooms (2026-11-27, the user: "Room number: kitne se kitne bacche kis room mein rahenge"): each room with the run of roll numbers of a class
  * (or section) that sits in it, and how many children that is; a room can hold runs of several classes. Add room (and a run's pencil) writes a row:
  * the room, the class, its section, from and to (a new run starts after the last one of that class, thirty long), and its Children cell counts the
  * run while it is written (from the roll numbers the rooms read brings); the bin takes a run away. The classes or sections with children still out
- * of a room are said on top (and the ones with no roll number yet, which are given on Students). The school's sections are read only when a row is
+ * of a room are counted on top in one line, by name on Show (and the ones with no roll number yet, which are given on Students). The school's sections are read only when a row is
  * written.
  *
  * **On duty** (2026-11-27, the user: "kis room mein kaun sa teacher rahega, ek room mein 1 ya 2 teacher"): the first row of each room says its teachers;
  * Add teacher (or the pencil) picks one or two of the school's teachers (read only then; a teacher on duty in another room is greyed out) and Save
  * duty sends them; none picked takes them off. The teachers hear it and see it on their home.
  */
-export function ExamRoomsPanel({ exam }: { exam: ExamDetail }) {
+export function ExamRoomsPanel({ exam, examPicker }: { exam: ExamDetail; examPicker: React.ReactNode }) {
   const readOnly = useReadOnlyYear();
   const toast = useToast();
   const res = useGetExamRoomsQuery(exam.id);
@@ -173,8 +220,14 @@ export function ExamRoomsPanel({ exam }: { exam: ExamDetail }) {
     setAsking(null);
   }
 
-  if (res.isFetching && !data) return <Skeleton className="h-64 rounded-2xl" />;
-  if (!data) return <Card className="px-5 py-8 text-center text-sm text-danger">{getApiError(res.error)?.message ?? "Could not load the rooms."}</Card>;
+  if (!data) {
+    return (
+      <div className="space-y-4">
+        {examPicker}
+        {res.isFetching ? <Skeleton className="h-64 rounded-2xl" /> : <Card className="px-5 py-8 text-center text-sm text-danger">{getApiError(res.error)?.message ?? "Could not load the rooms."}</Card>}
+      </div>
+    );
+  }
 
   const busy = adding.isLoading || changing.isLoading;
   /** How many children the run being written holds: the roll numbers of its class or section between from and to ("–" until it is a run). */
@@ -321,36 +374,29 @@ export function ExamRoomsPanel({ exam }: { exam: ExamDetail }) {
       </tr>
     );
 
+  const roomCount = new Set(data.items.map((r) => r.room.toLowerCase())).size;
+
   return (
     <div className="space-y-4">
-      {data.left.length > 0 && (
-        <Card role="region" aria-label="Not in a room yet" className="flex flex-wrap items-center gap-2 border-warning-line bg-warning-soft/60 px-5 py-3 text-sm">
-          <TriangleAlert className="size-4 shrink-0 text-warning" aria-hidden />
-          <span className="font-semibold text-foreground">Not in a room yet:</span>
-          {data.left.map((l) => (
-            <span key={`${l.classId}:${l.sectionId ?? ""}`} className="rounded-lg bg-surface px-2.5 py-1 font-semibold text-foreground ring-1 ring-inset ring-border">
-              {placeName(l.className, l.sectionName)}
-              {l.withoutRoom > 0 && <span className="font-normal text-foreground-muted">{` · ${l.withoutRoom} ${l.withoutRoom === 1 ? "child" : "children"}`}</span>}
-              {l.withoutRoll > 0 && <span className="font-normal text-foreground-muted">{` · ${l.withoutRoll} without a roll number`}</span>}
-            </span>
-          ))}
-        </Card>
-      )}
+      {/* The exam, how many rooms and Add room on one line (2026-12-04). */}
+      <div data-filters className="flex flex-wrap items-end gap-x-4 gap-y-2">
+        {examPicker}
+        <p className="flex items-center gap-2 pb-2.5 text-sm font-semibold text-foreground">
+          <DoorOpen className="size-4 text-foreground-muted" aria-hidden />
+          {`${roomCount} ${roomCount === 1 ? "room" : "rooms"}`}
+          <span className="font-normal text-foreground-muted">{`· ${data.items.reduce((n, r) => n + r.students, 0)} children seated`}</span>
+        </p>
+        {!readOnly && (
+          <Button size="sm" className="mb-1 ml-auto" onClick={() => open(null)} disabled={anyEditor}>
+            <Plus className="size-4" aria-hidden />
+            Add room
+          </Button>
+        )}
+      </div>
+
+      {data.left.length > 0 && <LeftOut left={data.left} />}
 
       <Card className="overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3">
-          <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
-            <DoorOpen className="size-4 text-foreground-muted" aria-hidden />
-            {`${new Set(data.items.map((r) => r.room.toLowerCase())).size} ${new Set(data.items.map((r) => r.room.toLowerCase())).size === 1 ? "room" : "rooms"}`}
-            <span className="font-normal text-foreground-muted">{`· ${data.items.reduce((n, r) => n + r.students, 0)} children seated`}</span>
-          </p>
-          {!readOnly && (
-            <Button size="sm" onClick={() => open(null)} disabled={anyEditor}>
-              <Plus className="size-4" aria-hidden />
-              Add room
-            </Button>
-          )}
-        </div>
         {data.items.length === 0 && !editing ? (
           <p className="px-5 py-12 text-center text-sm font-semibold text-foreground-muted">No rooms yet</p>
         ) : (
@@ -384,17 +430,17 @@ export function ExamRoomsPanel({ exam }: { exam: ExamDetail }) {
                   ) : (
                     <tr key={r.id} className="align-top transition-colors hover:bg-surface-muted/40">
                       <td className="px-4 py-3 font-bold text-foreground">{leads.has(r.id) ? r.room : ""}</td>
-                      <td className="px-4 py-3 font-semibold text-foreground">{placeName(r.className, r.sectionName)}</td>
+                      <td className="px-4 py-3 font-semibold text-foreground">{r.place}</td>
                       <td className="px-4 py-3 text-foreground">{r.fromRoll === r.toRoll ? `${r.fromRoll}` : `${r.fromRoll} to ${r.toRoll}`}</td>
                       <td className="px-4 py-3 text-foreground">{r.students}</td>
                       {leads.has(r.id) ? dutyCell(r) : <td className="px-4 py-3" />}
                       <td className="px-3 py-2">
                         {!readOnly && (
                           <span className="flex justify-end gap-1">
-                            <Button variant="ghost" size="sm" aria-label={`Change ${r.room}, ${placeName(r.className, r.sectionName)}`} onClick={() => open(r)} disabled={anyEditor}>
+                            <Button variant="ghost" size="sm" aria-label={`Change ${r.room}, ${r.place}`} onClick={() => open(r)} disabled={anyEditor}>
                               <Pencil className="size-4" aria-hidden />
                             </Button>
-                            <Button variant="ghost" size="sm" aria-label={`Take ${r.room}, ${placeName(r.className, r.sectionName)} away`} className="hover:text-danger" onClick={() => setAsking(r)} disabled={duty !== null}>
+                            <Button variant="ghost" size="sm" aria-label={`Take ${r.room}, ${r.place} away`} className="hover:text-danger" onClick={() => setAsking(r)} disabled={duty !== null}>
                               <Trash2 className="size-4" aria-hidden />
                             </Button>
                           </span>
@@ -428,7 +474,7 @@ export function ExamRoomsPanel({ exam }: { exam: ExamDetail }) {
             </>
           }
         >
-          <p className="text-sm text-foreground">{`${placeName(asking.className, asking.sectionName)} roll ${asking.fromRoll} to ${asking.toRoll} will have no room.`}</p>
+          <p className="text-sm text-foreground">{`${asking.place} roll ${asking.fromRoll} to ${asking.toRoll} will have no room.`}</p>
         </AppModal>
       )}
     </div>

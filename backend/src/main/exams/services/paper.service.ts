@@ -118,14 +118,15 @@ export class PaperService {
 
   /** Marks entered for a paper hold it steady: its subject and the classes that have marks stay, it is not moved to a day that has not come, and it stays out of enough marks. */
   private static async marksStillFit(tenantId: string, current: IExamPaper, next: { classIds: string[]; subjectId: string; date: string; maxMarks: number | null | undefined }): Promise<void> {
-    const entered = await ExamMark.find({ tenantId: asId(tenantId), paperId: current._id }).select("classId marks").lean();
+    const entered = await ExamMark.find({ tenantId: asId(tenantId), paperId: current._id }).select("classId marks outOf").lean();
     if (entered.length === 0) return;
     const held = (what: string) => ApiError.conflict(`Marks are entered for this paper: ${what}`, "PAPER_HAS_MARKS");
     if (next.subjectId !== current.subjectId.toString()) throw held("its subject cannot change");
     const kept = new Set(next.classIds);
     if (entered.some((m) => !kept.has(m.classId.toString()))) throw held("a class that has marks cannot be taken off it");
     if (next.date !== toDay(current.date) && next.date > todayInIndia()) throw held("it cannot be moved to a day that has not come");
-    const top = entered.reduce((best, m) => (m.marks !== null && m.marks > best ? m.marks : best), -1);
+    // A sheet whose teacher wrote their own out-of (2026-12-04) is not held to the paper's.
+    const top = entered.reduce((best, m) => (!m.outOf && m.marks !== null && m.marks > best ? m.marks : best), -1);
     if (next.maxMarks === null && top >= 0) throw held("it must stay out of some marks");
     if (typeof next.maxMarks === "number" && top > next.maxMarks) throw ApiError.conflict(`Marks up to ${top} are entered: the paper cannot be out of less than ${top}`, "MARKS_ABOVE_MAX");
   }

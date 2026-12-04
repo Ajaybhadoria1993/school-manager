@@ -62,6 +62,10 @@ const routes: RouteObject[] = [
           { path: "class-work/:classId", ...lazyRoute(() => import("../pages/classwork/ClassWorkPage")) },
           // CW & Homework: a teacher's day of class work to write, and a class teacher's class (the API checks who).
           { path: "class-diary", ...lazyRoute(() => import("../pages/classwork/ClassDiaryPage")) },
+          // A teacher's Exams: the exam time table and the rooms with who is on duty (2026-12-03; the API checks who).
+          { path: "my-exams", ...lazyRoute(() => import("../pages/exams/MyExamsPage")) },
+          // A teacher's marksheets (2026-12-04; the API lists and takes only the subjects they teach).
+          { path: "my-results", ...lazyRoute(() => import("../pages/exams/MyResultPage")) },
           { path: "modules/:slug", ...lazyRoute(() => import("../pages/modules/ModulePreview")) },
           { path: "school", ...lazyRoute(() => import("../pages/school/School")) },
           // The pages of the school's work. The school admin and the principal open them all; anyone else opens the ones the school
@@ -154,6 +158,7 @@ const routes: RouteObject[] = [
             children: [
               { path: "school/exams", ...lazyRoute(() => import("../pages/school/Exams")) },
               { path: "school/exams/:id", ...lazyRoute(() => import("../pages/school/ExamDetail")) },
+              { path: "school/results", ...lazyRoute(() => import("../pages/school/Results")) },
             ],
           },
           // Teachers: one directory for active and inactive teachers, their school-wide management actions, and teacher details/forms.

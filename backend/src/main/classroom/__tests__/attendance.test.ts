@@ -56,7 +56,7 @@ describe("a class with three sections (A, B, C): each its own class teacher (ask
 
     for (const mine of sections) {
       const classes = (await request(app).get("/api/v1/classroom/my-classes").set(auth(mine.token))).body.data.items;
-      expect(classes.map((c: { label: string; isClassTeacher: boolean }) => [c.label, c.isClassTeacher]), mine.name).toEqual([[`Class 8 - ${mine.name}`, true]]);
+      expect(classes.map((c: { label: string; isClassTeacher: boolean }) => [c.label, c.isClassTeacher]), mine.name).toEqual([[`Class 8${mine.name}`, true]]);
       const myClass = (await request(app).get("/api/v1/classroom/my-class").set(auth(mine.token))).body.data;
       expect(myClass.open.students.map((c: { name: string }) => c.name), mine.name).toEqual([mine.child.name]);
       expect(myClass.open.classTeacher.name).toBe(`Teacher ${mine.name}`);
@@ -148,7 +148,7 @@ describe("taking attendance", () => {
 
     const res = await sheet(s.tokens.meena, s.a, today);
     expect(res.status).toBe(200);
-    expect(res.body.data).toMatchObject({ label: "Class 5 - A", date: today, holiday: null, saved: false });
+    expect(res.body.data).toMatchObject({ label: "Class 5", date: today, holiday: null, saved: false });
     expect(res.body.data.students.map((st: { name: string; status: string }) => [st.name, st.status])).toEqual([
       ["Asha Verma", "present"],
       ["Kabir Rao", "leave"],
@@ -298,10 +298,10 @@ describe("a teacher's own classes", () => {
     const s = await classroomSchool();
     const mine = (token: string) => request(app).get("/api/v1/classroom/my-classes").set(auth(token));
     expect((await mine(s.tokens.meena)).body.data.items).toEqual([
-      { classId: s.a.classId, sectionId: s.a.sectionId, label: "Class 5 - A", isClassTeacher: true, coversToday: false, subjects: [{ id: s.maths, name: "Mathematics" }] },
+      { classId: s.a.classId, sectionId: s.a.sectionId, label: "Class 5", isClassTeacher: true, coversToday: false, subjects: [{ id: s.maths, name: "Mathematics" }] },
     ]);
     expect((await mine(s.tokens.dev)).body.data.items).toEqual([
-      { classId: s.a.classId, sectionId: s.a.sectionId, label: "Class 5 - A", isClassTeacher: false, coversToday: false, subjects: [{ id: s.english, name: "English" }] },
+      { classId: s.a.classId, sectionId: s.a.sectionId, label: "Class 5", isClassTeacher: false, coversToday: false, subjects: [{ id: s.english, name: "English" }] },
     ]);
     expect((await mine(s.tokens.kiran)).body.data.items).toEqual([]);
     expect((await mine(s.tokens.ravi)).status).toBe(403);

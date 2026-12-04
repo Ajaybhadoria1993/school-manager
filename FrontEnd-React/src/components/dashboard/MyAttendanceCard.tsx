@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { CalendarCheck2, UserRoundCheck } from "lucide-react";
-import { useGetMyAttendanceQuery, useGetMyMonthQuery, useGetMyStaffDayQuery, useGetMyStaffMonthQuery, useMarkMePresentMutation, useMarkMeStaffPresentMutation } from "../../redux/api/attendanceApi";
+import { useGetMyAttendanceQuery, useGetMyMonthQuery, useGetMyStaffDayQuery, useGetMyStaffMonthQuery } from "../../redux/api/attendanceApi";
+import { useMarkPresent } from "../../hooks/useMarkPresent";
 import { getApiError } from "../../utils/apiErrors";
 import { lateText, teacherLook } from "../../utils/attendance";
 import { clock12, weekdayDay } from "../../utils/exams";
@@ -9,7 +10,6 @@ import { Button as HeroButton } from "@heroui/react";
 import { AppModal } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
-import { useResultModal } from "../ui/ResultModal";
 import { Skeleton } from "../ui/Skeleton";
 import { TeacherDaysDialog, type DaysOf } from "../attendance/TeacherDaysDialog";
 
@@ -23,31 +23,10 @@ export function MyAttendanceCard({ who = "teacher" }: { who?: DaysOf }) {
   const teacherDay = useGetMyAttendanceQuery(undefined, { skip: who !== "teacher" });
   const staffDay = useGetMyStaffDayQuery(undefined, { skip: who !== "staff" });
   const res = who === "staff" ? staffDay : teacherDay;
-  const [markTeacher, teacherMark] = useMarkMePresentMutation();
-  const [markStaff, staffMark] = useMarkMeStaffPresentMutation();
-  const mark = who === "staff" ? markStaff : markTeacher;
-  const marking = who === "staff" ? staffMark.isLoading : teacherMark.isLoading;
-  const result = useResultModal();
-  const sending = useRef(false);
+  const { present, marking, modal } = useMarkPresent(who);
   const day = res.data?.data;
   // The teacher's own month is read only when they ask for it (the card itself is one read).
   const [showMonth, setShowMonth] = useState(false);
-
-  async function present() {
-    if (sending.current) return;
-    sending.current = true;
-    try {
-      const saved = (await mark().unwrap()).data;
-      const at = saved.checkedInTime ? clock12(saved.checkedInTime) : "";
-      const late = saved.status === "late" ? ` ${lateText(saved.lateByMinutes)}.` : "";
-      if (saved.alreadyMarked) result.done("You are already marked present", `You were marked at ${at}.${late}`);
-      else result.done("You are marked present", `Marked at ${at}.${late}`);
-    } catch (err) {
-      result.failed("Could not mark you present", getApiError(err)?.message ?? "Please try again.");
-    } finally {
-      sending.current = false;
-    }
-  }
 
   if (getApiError(res.error)?.code === "NOT_STAFF_MEMBER") return null;
 
@@ -95,13 +74,13 @@ export function MyAttendanceCard({ who = "teacher" }: { who?: DaysOf }) {
         </Card>
       )}
       {showMonth && <MyDays who={who} onClose={() => setShowMonth(false)} />}
-      {result.modal}
+      {modal}
     </section>
   );
 }
 
 /** My month: each day that counts with what it was and the time (read only). Asked for when it is opened. */
-function MyDays({ who, onClose }: { who: DaysOf; onClose: () => void }) {
+export function MyDays({ who, onClose }: { who: DaysOf; onClose: () => void }) {
   const teacherMonth = useGetMyMonthQuery(undefined, { skip: who !== "teacher" });
   const staffMonth = useGetMyStaffMonthQuery(undefined, { skip: who !== "staff" });
   const res = who === "staff" ? staffMonth : teacherMonth;

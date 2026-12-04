@@ -42,7 +42,8 @@ describe("how the school grades", () => {
     const usual = (await get(s.token, "/settings")).body.data;
     expect(usual).toMatchObject({ passPercent: 33, showRank: true, principalName: null, isDefault: true });
     expect(usual.gradeBands[0]).toEqual({ min: 91, grade: "A1" });
-    // Kabir's 20% fails by the usual mark and passes by a pass mark of 15; the grades are the school's own.
+    // Kabir sat English too (20% of each paper): that fails by the usual mark and passes by a pass mark of 15; the grades are the school's own.
+    await s.mark(s.english, [{ studentId: s.kabir.id, marks: 10, absent: false }]);
     expect((await card(s.token, s.kabir.id, s.exam)).totals.result).toBe("fail");
     const saved = await put(s.token, "/settings", { passPercent: 15, gradeBands: [{ min: 0, grade: "Needs work" }, { min: 80, grade: "Excellent" }, { min: 50, grade: "Good" }], showRank: false, principalName: "Dr. R. Sharma" });
     expect(saved.status, JSON.stringify(saved.body)).toBe(200);

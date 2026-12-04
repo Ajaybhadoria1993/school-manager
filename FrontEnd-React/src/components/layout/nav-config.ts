@@ -1,5 +1,6 @@
 import { Users,
   ArrowLeftRight,
+  Award,
   Backpack,
   FileText,
   Building2,
@@ -68,6 +69,8 @@ export interface NavItem {
   schoolWide?: boolean;
   /** Only for a person who holds a post in a class (`holdsClass`): their class's Attendance. */
   ofClass?: boolean;
+  /** Only for a teacher's sign-in (a page the server gives to nobody else, whatever their permissions say). */
+  teachersOnly?: boolean;
   /** The menu heading this item sits under (also the small words above the page's name in the top bar). Items of one group are kept next to each other. */
   group: MenuHeading;
   /** What the top bar calls the page, when the menu's short word would not say it ("Teacher attendance", where the menu says "Teacher"). */
@@ -138,6 +141,26 @@ export const NAV_ITEMS: NavItem[] = [
     icon: NotebookPen,
     roles: [],
     permission: ["classwork.view"],
+    group: "Main",
+  },
+  {
+    // Every teacher's (2026-12-03): the exam time table, and the rooms with who is on duty. Follows "See exams" (Permissions).
+    label: "Exams",
+    href: "/my-exams",
+    icon: ClipboardList,
+    roles: [],
+    permission: ["exams.view"],
+    teachersOnly: true,
+    group: "Main",
+  },
+  {
+    // A teacher's marksheets (2026-12-04): the marks of the subjects they teach, written here.
+    label: "Result",
+    href: "/my-results",
+    icon: Award,
+    roles: [],
+    permission: ["exams.view"],
+    teachersOnly: true,
     group: "Main",
   },
   {
@@ -233,10 +256,20 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     // Exams and tests of the year (2026-11-06): Half-Yearly, Annual, Unit, Monthly, Class test. A row of its own (2026-11-26, the user:
-    // "Exam ka alag tab"; it was Test & Exam under Manage school): the page has the tabs Exams and Exam Time Table.
+    // "Exam ka alag tab"; it was Test & Exam under Manage school): the page has the tabs Exams, Exam Time Table, Students and Rooms.
     label: "Exam",
     href: "/school/exams",
     icon: ClipboardList,
+    roles: ["school_admin", "principal"],
+    permission: ["exams.manage"],
+    schoolWide: true,
+    group: "Academics",
+  },
+  {
+    // How each class did in an exam, and its children's marks (2026-12-04): its own row under Exam.
+    label: "Result",
+    href: "/school/results",
+    icon: Award,
     roles: ["school_admin", "principal"],
     permission: ["exams.manage"],
     schoolWide: true,
@@ -455,6 +488,7 @@ export const NAV_ITEMS: NavItem[] = [
 /** Whether this person's menu has the entry: by their role, or (for anyone but the people who run the school and the platform team) by a permission. */
 export function navVisible(item: NavItem, user: AuthUser): boolean {
   if (item.ofClass && !user.holdsClass) return false;
+  if (item.teachersOnly && user.role !== "teacher") return false;
   if (item.roles.includes(user.role)) return true;
   if (!item.permission || user.role === "super_admin" || FULL_ACCESS_ROLES.includes(user.role)) return false;
   return item.schoolWide ? canOnSchool(user, ...item.permission) : can(user, ...item.permission);

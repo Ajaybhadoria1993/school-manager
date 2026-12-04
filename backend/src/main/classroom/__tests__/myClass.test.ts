@@ -76,16 +76,16 @@ describe("My class", () => {
     const s = await preSchool();
     const mine = await myClass(s.tokens.meena);
     expect(mine.status, JSON.stringify(mine.body)).toBe(200);
-    expect(mine.body.data.classes).toEqual([{ classId: s.a.classId, sectionId: s.a.sectionId, label: "Class 5 - A", post: "class_teacher", subjects: ["Mathematics"] }]);
+    expect(mine.body.data.classes).toEqual([{ classId: s.a.classId, sectionId: s.a.sectionId, label: "Class 5", post: "class_teacher", subjects: ["Mathematics"] }]);
     expect(mapNames(mine.body.data.open.students)).toEqual(["Asha Verma", "Kabir Rao"]);
     // Rows as on the school's Students page, with who teaches the class.
-    expect(mine.body.data.open).toMatchObject({ label: "Class 5 - A", post: "class_teacher", takesAttendance: true, classTeacher: { id: s.meena, name: "Meena Singh" }, helper: { id: s.kiran, name: "Kiran Rao" }, motherWay: false });
+    expect(mine.body.data.open).toMatchObject({ label: "Class 5", post: "class_teacher", takesAttendance: true, classTeacher: { id: s.meena, name: "Meena Singh" }, helper: { id: s.kiran, name: "Kiran Rao" }, motherWay: false });
     expect(Object.keys(mine.body.data.open.students[0]).sort()).toEqual(["admissionDate", "admissionNumber", "dateOfBirth", "firstName", "gender", "id", "lastName", "name", "place", "primaryGuardian", "status"]);
     expect(mine.body.data.open.students[0]).toMatchObject({ dateOfBirth: "2018-05-14", status: "active", place: { className: "Class 5", sectionName: "A" }, primaryGuardian: { name: "Ravi Verma", relation: "Father" } });
     expect(mine.body.data.open.students[0].primaryGuardian.mobile).toMatch(/^[0-9]{10}$/);
 
     const theirs = (await myClass(s.tokens.kiran)).body.data;
-    expect(theirs.classes).toEqual([{ classId: s.a.classId, sectionId: s.a.sectionId, label: "Class 5 - A", post: "helper_teacher", subjects: [] }]);
+    expect(theirs.classes).toEqual([{ classId: s.a.classId, sectionId: s.a.sectionId, label: "Class 5", post: "helper_teacher", subjects: [] }]);
     expect(mapNames(theirs.open.students)).toEqual(["Asha Verma", "Kabir Rao"]);
   });
 
@@ -125,10 +125,10 @@ describe("My class", () => {
     const mine = (await myClass(s.tokens.meena)).body.data;
     expect(mine.classes.map((c: { label: string; post: string | null; subjects: string[] }) => [c.label, c.post, c.subjects])).toEqual([
       ["Class 1", null, ["Mathematics"]],
-      ["Class 5 - A", "class_teacher", ["Mathematics"]],
+      ["Class 5", "class_teacher", ["Mathematics"]],
     ]);
     // Their own class, though Class 1 comes first in the school.
-    expect(mine.open.label).toBe("Class 5 - A");
+    expect(mine.open.label).toBe("Class 5");
     const other = (await myClass(s.tokens.meena, s.one)).body.data;
     expect(other.open).toMatchObject({ label: "Class 1", post: null });
     expect(mapNames(other.open.students)).toEqual(["Mira Shah"]);
@@ -140,7 +140,7 @@ describe("My class", () => {
   it("gives a teacher who only teaches a subject the class's students without anyone's phone", async () => {
     const s = await preSchool();
     const mine = (await myClass(s.tokens.dev)).body.data;
-    expect(mine.classes).toEqual([{ classId: s.a.classId, sectionId: s.a.sectionId, label: "Class 5 - A", post: null, subjects: ["English"] }]);
+    expect(mine.classes).toEqual([{ classId: s.a.classId, sectionId: s.a.sectionId, label: "Class 5", post: null, subjects: ["English"] }]);
     expect(mapNames(mine.open.students)).toEqual(["Asha Verma", "Kabir Rao"]);
     expect(mine.open.students.map((c: { primaryGuardian: { mobile: string | null } }) => c.primaryGuardian.mobile)).toEqual([null, null]);
     expect(mine.open.classTeacher).toEqual({ id: s.meena, name: "Meena Singh" });
@@ -229,7 +229,7 @@ describe("My class: who came, to look at", () => {
     expect(res.body.data).toEqual({
       classId: s.a.classId,
       sectionId: s.a.sectionId,
-      label: "Class 5 - A",
+      label: "Class 5",
       date: TODAY,
       holiday: null,
       saved: true,
@@ -294,7 +294,7 @@ describe("My class: the class's teachers' attendance", () => {
     expect(res.body.data).toEqual({
       classId: s.a.classId,
       sectionId: s.a.sectionId,
-      label: "Class 5 - A",
+      label: "Class 5",
       date: TODAY,
       holiday: null,
       teachers: [
@@ -322,5 +322,35 @@ describe("My class: the class's teachers' attendance", () => {
     expect((await teachersAttendance(s.token, s.a, TODAY)).status).toBe(403);
     expect((await teachersAttendance(s.tokens.meena, s.one, TODAY)).status).toBe(403);
     expect((await teachersAttendance(s.tokens.meena, s.a, "2026-11-11")).status).toBe(400);
+  });
+});
+
+describe("My class: find a student (the search on a teacher's home)", () => {
+  const find = (token: string, search: string) => request(app).get(`${API}/classroom/my-class/search?search=${encodeURIComponent(search)}`).set(auth(token));
+
+  it("finds a student of any of my classes by name or admission number, and says only where they sit", async () => {
+    const s = await classroomSchool();
+    await saveAllotments(s.token, s.one, [{ subjectId: s.maths, periodsPerWeek: 4, teacherId: s.meena }]);
+    const byName = await find(s.tokens.meena, "ash");
+    expect(byName.status, JSON.stringify(byName.body)).toBe(200);
+    expect(mapNames(byName.body.data.items)).toEqual(["Asha Verma", "Mira Shah"].filter((n) => n.toLowerCase().includes("ash")));
+    expect(byName.body.data.more).toBe(false);
+    expect(Object.keys(byName.body.data.items[0]).sort()).toEqual(["admissionNumber", "classId", "classLabel", "id", "name", "rollNumber", "sectionId"]);
+    expect(byName.body.data.items[0]).toMatchObject({ id: s.asha.id, classId: s.a.classId, sectionId: s.a.sectionId, classLabel: "Class 5" });
+    // A class they only teach a subject in is searched too.
+    expect((await find(s.tokens.meena, "mira")).body.data.items).toMatchObject([{ name: "Mira Shah", classLabel: "Class 1", sectionId: null }]);
+    expect(mapNames((await find(s.tokens.meena, s.kabir.admissionNumber)).body.data.items)).toEqual(["Kabir Rao"]);
+  });
+
+  it("never reaches a class that is not mine or another school, needs a word and is a teacher's only", async () => {
+    const s = await classroomSchool();
+    expect((await find(s.tokens.dev, "mira")).body.data.items).toEqual([]);
+    expect((await find(s.tokens.kiran, "asha")).body.data).toEqual({ items: [], more: false });
+    const other = await classroomSchool("Other Public School", "oth.");
+    const theirs = (await find(other.tokens.meena, "asha")).body.data.items as { id: string }[];
+    expect(theirs.map((c) => c.id)).toEqual([other.asha.id]);
+    expect((await find(s.tokens.meena, "   ")).status).toBe(400);
+    expect((await find(s.token, "asha")).status).toBe(403);
+    expect((await find(s.tokens.ravi, "asha")).status).toBe(403);
   });
 });

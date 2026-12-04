@@ -6,7 +6,7 @@ import { useGetSubjectsQuery } from "../../redux/api/timetableApi";
 import type { ExamClassRef, ExamDetail, ExamPaper } from "../../types";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { getApiError } from "../../utils/apiErrors";
-import { classDayDefaults, clock12, durationText, examDates, minutesOf, weekdayDay } from "../../utils/exams";
+import { classDayDefaults, classesOfExam, clock12, comeBy, commonTime, durationText, examDates, examDays, minutesOf, sheetDate, sheetDay, sheetNotes, weekdayDay } from "../../utils/exams";
 import { cn } from "../../utils/helpers";
 import { AppModal } from "../ui/AppModal";
 import { Badge } from "../ui/Badge";
@@ -14,6 +14,7 @@ import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { Select } from "../ui/Select";
 import { useToast } from "../ui/toast-context";
+import { DateSheet, sheetTable } from "./DateSheet";
 
 /** A day of the timetable being written: a new paper on `date`, or `paper` being changed. */
 interface Editing {
@@ -30,7 +31,7 @@ interface Draft {
 }
 
 const isSunday = (day: string) => new Date(`${day}T00:00:00.000Z`).getUTCDay() === 0;
-/** "Fri, 6 Nov": the day as the table's first column says it. */
+/** "Fri, 6 Nov": the day as the buttons and messages say it. */
 const dayLabel = (day: string) => weekdayDay(day);
 
 /** The first thing the server said is wrong (a box's message, else the whole answer's). */
@@ -41,9 +42,10 @@ function serverMessage(err: unknown): string {
 }
 
 /**
- * One class's exam timetable as a table (2026-11-27, the user: "upar class rahegi, wahan se select karunga, niche table form mein time table, time
- * date sab rahe, fir click karke wahan subject dun"): a row for every day of the exam (a Sunday says so), each paper of the class that day with its
- * subject, time, marks and topic. A click on a day writes a paper right in its row (the subject, from when to when: the school's time for the class
+ * One class's exam timetable as a date sheet (2026-11-27, the user: "upar class rahegi, wahan se select karunga, niche table form mein time table,
+ * time date sab rahe, fir click karke wahan subject dun"; 2026-12-04, with a printed schedule as the reference: short rows, No., Day, Date, Subject,
+ * the one time said on top): a row for every day of the exam, each paper of the class that day with its subject (and topic) and marks; a Time column
+ * only while the papers' times differ or a row is being written. A click on a day writes a paper right in its row (the subject, from when to when: the school's time for the class
  * that day, the marks and the topic) with an explicit Save; a paper's pencil changes it, its bin takes it off the class (a paper shared with other
  * classes only loses this one). The subjects are read the first time a day is clicked. A year that is over is only looked at.
  */
@@ -137,27 +139,46 @@ export function ClassExamTable({ exam, klass }: { exam: ExamDetail; klass: ExamC
     setAsking(null);
   }
 
-  const dateCell = (date: string) => (
-    <td className="whitespace-nowrap px-4 py-3 align-top">
-      <span className="block font-semibold text-foreground">{dayLabel(date)}</span>
-      {isSunday(date) && <span className="block text-xs font-semibold text-foreground-muted">Sunday</span>}
-    </td>
+  const time = commonTime(papers);
+  // One time for every paper is said on top; the column is there while times differ, or a row is being written.
+  const showTime = editing !== null || (papers.length > 0 && !time);
+  const others = classesOfExam(exam).length - 1;
+  let paperNumber = 0;
+
+  /** "Also Class 2", or in a few words when it is shared with many. */
+  const alsoWith = (p: ExamPaper) => {
+    const shared = p.classes.filter((c) => c.id !== klass.id);
+    if (shared.length === 0) return null;
+    const names = shared.map((c) => c.name).join(", ");
+    const words = shared.length > 1 && shared.length === others ? "all other classes" : shared.length > 3 ? `${shared.length} other classes` : names;
+    return (
+      <span title={names} className="block text-xs text-foreground-muted">{`Also ${words}`}</span>
+    );
+  };
+
+  const dayCells = (date: string, number: number | string) => (
+    <>
+      <td>{number}</td>
+      <td className="whitespace-nowrap">{sheetDay(date)}</td>
+      <td className="whitespace-nowrap">{sheetDate(date)}</td>
+    </>
   );
 
-  const editorRow = (date: string, key: string) =>
+  const editorRow = (date: string, key: string, number: number | string) =>
     draft && (
-      <tr key={key} className="bg-primary-soft/30 align-top">
-        {dateCell(date)}
-        <td className="px-3 py-2.5">
+      <tr key={key} className="bg-primary-soft/30">
+        {dayCells(date, number)}
+        <td className="min-w-52 space-y-1.5">
           <Select id={`cell-subject-${date}`} aria-label="Subject" placeholder="Pick a subject" value={draft.subjectId} options={subjectOptions} invalid={!!shown("subject")} onChange={(v) => setDraft({ ...draft, subjectId: v })} />
-          {shown("subject") && <p className="mt-1 text-xs font-medium text-danger">{shown("subject")}</p>}
+          {shown("subject") && <p className="text-xs font-medium text-danger">{shown("subject")}</p>}
+          <Input aria-label="Topic" maxLength={200} placeholder="Topic (optional)" value={draft.topic} onChange={(e) => setDraft({ ...draft, topic: e.target.value })} />
           {failed && (
-            <p role="alert" className="mt-1 text-xs font-medium text-danger">
+            <p role="alert" className="text-xs font-medium text-danger">
               {failed}
             </p>
           )}
         </td>
-        <td className="px-3 py-2.5">
+        <td>
           <div className="flex items-center gap-1.5">
             <Input type="time" aria-label="Starts" value={draft.startTime} aria-invalid={shown("time") ? true : undefined} onChange={(e) => setDraft({ ...draft, startTime: e.target.value })} />
             <span className="text-foreground-muted">to</span>
@@ -165,14 +186,11 @@ export function ClassExamTable({ exam, klass }: { exam: ExamDetail; klass: ExamC
           </div>
           {shown("time") ? <p className="mt-1 text-xs font-medium text-danger">{shown("time")}</p> : minutes >= 5 && <p className="mt-1 text-xs text-foreground-muted">{durationText(minutes)}</p>}
         </td>
-        <td className="px-3 py-2.5">
+        <td className="w-24">
           <Input type="number" aria-label="Marks" min={1} max={1000} placeholder="Out of" value={draft.marks} aria-invalid={shown("marks") ? true : undefined} onChange={(e) => setDraft({ ...draft, marks: e.target.value })} />
           {shown("marks") && <p className="mt-1 text-xs font-medium text-danger">{shown("marks")}</p>}
         </td>
-        <td className="px-3 py-2.5">
-          <Input aria-label="Topic" maxLength={200} placeholder="Optional" value={draft.topic} onChange={(e) => setDraft({ ...draft, topic: e.target.value })} />
-        </td>
-        <td className="px-3 py-2.5">
+        <td>
           <div className="flex justify-end gap-1.5">
             <Button size="sm" onClick={() => void save()} disabled={busy}>
               Save
@@ -186,98 +204,96 @@ export function ClassExamTable({ exam, klass }: { exam: ExamDetail; klass: ExamC
     );
 
   return (
-    <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-card">
-      <table aria-label={`Timetable of ${klass.name}`} className="w-full min-w-[56rem] text-left text-sm">
-        <colgroup>
-          <col className="w-36" />
-          <col className="w-64" />
-          <col className="w-80" />
-          <col className="w-28" />
-          <col />
-          <col className="w-40" />
-        </colgroup>
-        <thead className="border-b border-border bg-surface-muted/50">
-          <tr className="text-xs font-bold uppercase tracking-wide text-foreground-muted">
-            <th scope="col" className="px-4 py-3">Date</th>
-            <th scope="col" className="px-4 py-3">Subject</th>
-            <th scope="col" className="px-4 py-3">Time</th>
-            <th scope="col" className="px-4 py-3">Marks</th>
-            <th scope="col" className="px-4 py-3">Topic</th>
-            <th scope="col" className="px-4 py-3">
-              <span className="sr-only">Change</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border">
-          {examDates(exam.startDate, exam.endDate).flatMap((date) => {
-            const ofDay = papers.filter((p) => p.date === date);
-            const newHere = editing?.paper === null && editing.date === date;
-            const rows = ofDay.map((p, i) =>
-              editing?.paper?.id === p.id ? (
-                editorRow(date, p.id)
-              ) : (
-                <tr key={p.id} className="align-top transition-colors hover:bg-surface-muted/40">
-                  {dateCell(date)}
-                  <td className="px-4 py-3">
-                    <span className="font-semibold text-foreground">{p.subject.name}</span>
-                    {p.classIds.length > 1 && <span className="mt-0.5 block text-xs text-foreground-muted">Also {p.classes.filter((c) => c.id !== klass.id).map((c) => c.name).join(", ")}</span>}
-                    {p.holiday && (
-                      <span className="mt-1 block">
-                        <Badge tone="warning">Holiday: {p.holiday}</Badge>
-                      </span>
+    <>
+      <DateSheet title={`${exam.name} · ${examDays(exam.startDate, exam.endDate)}`} forText={klass.name} time={time} notes={sheetNotes(exam)}>
+        <table aria-label={`Timetable of ${klass.name}`} className={sheetTable}>
+          <thead>
+            <tr>
+              <th scope="col" className="w-12">No.</th>
+              <th scope="col" className="w-28">Day</th>
+              <th scope="col" className="w-28">Date</th>
+              <th scope="col">Subject</th>
+              {showTime && <th scope="col">Time</th>}
+              <th scope="col" className="w-20">Marks</th>
+              <th scope="col" className="w-32">
+                <span className="sr-only">Change</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {examDates(exam.startDate, exam.endDate).flatMap((date) => {
+              const ofDay = papers.filter((p) => p.date === date);
+              const newHere = editing?.paper === null && editing.date === date;
+              const rows = ofDay.map((p, i) => {
+                const number = ++paperNumber;
+                return editing?.paper?.id === p.id ? (
+                  editorRow(date, p.id, number)
+                ) : (
+                  <tr key={p.id} className="transition-colors hover:bg-surface-muted/40">
+                    {dayCells(date, number)}
+                    <td>
+                      <span className="font-semibold">{p.subject.name}</span>
+                      {p.topic && <span className="block text-xs text-foreground-muted">{p.topic}</span>}
+                      {alsoWith(p)}
+                      {p.holiday && (
+                        <span className="mt-1 block">
+                          <Badge tone="warning">Holiday: {p.holiday}</Badge>
+                        </span>
+                      )}
+                    </td>
+                    {showTime && (
+                      <td className="whitespace-nowrap">
+                        {clock12(p.startTime)} to {clock12(p.endTime)}
+                        {!time && p.reportTime && <span className="block text-xs font-semibold text-primary-deep">{comeBy(p.reportTime)}</span>}
+                      </td>
                     )}
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-foreground">
-                    {clock12(p.startTime)} to {clock12(p.endTime)}
-                    <span className="block text-xs text-foreground-muted">{durationText(p.durationMinutes)}</span>
-                  </td>
-                  <td className="px-4 py-3 text-foreground">{p.maxMarks ?? <span className="text-foreground-muted">–</span>}</td>
-                  <td className="px-4 py-3 text-foreground">{p.topic ?? <span className="text-foreground-muted">–</span>}</td>
-                  <td className="px-3 py-2">
-                    {!readOnly && (
-                      <span className="flex justify-end gap-1">
-                        {i === ofDay.length - 1 && !newHere && (
-                          <Button variant="ghost" size="sm" aria-label={`Add another subject on ${dayLabel(date)}`} onClick={() => open({ date, paper: null })}>
-                            <Plus className="size-4" aria-hidden />
+                    <td>{p.maxMarks ?? <span className="text-foreground-muted">–</span>}</td>
+                    <td>
+                      {!readOnly && (
+                        <span className="flex justify-end gap-0.5">
+                          {i === ofDay.length - 1 && !newHere && (
+                            <Button variant="ghost" size="sm" aria-label={`Add another subject on ${dayLabel(date)}`} onClick={() => open({ date, paper: null })}>
+                              <Plus className="size-4" aria-hidden />
+                            </Button>
+                          )}
+                          <Button variant="ghost" size="sm" aria-label={`Change ${p.subject.name}`} onClick={() => open({ date, paper: p })}>
+                            <Pencil className="size-4" aria-hidden />
                           </Button>
-                        )}
-                        <Button variant="ghost" size="sm" aria-label={`Change ${p.subject.name}`} onClick={() => open({ date, paper: p })}>
-                          <Pencil className="size-4" aria-hidden />
-                        </Button>
-                        <Button variant="ghost" size="sm" aria-label={`Take ${p.subject.name} off ${klass.name}`} className="hover:text-danger" onClick={() => setAsking(p)}>
-                          <Trash2 className="size-4" aria-hidden />
-                        </Button>
-                      </span>
+                          <Button variant="ghost" size="sm" aria-label={`Take ${p.subject.name} off ${klass.name}`} className="hover:text-danger" onClick={() => setAsking(p)}>
+                            <Trash2 className="size-4" aria-hidden />
+                          </Button>
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              });
+              if (newHere) rows.push(editorRow(date, `new-${date}`, "–"));
+              if (rows.length > 0) return rows;
+              return [
+                <tr key={date} className={cn(isSunday(date) && "bg-surface-muted/40")}>
+                  {dayCells(date, "–")}
+                  <td colSpan={showTime ? 4 : 3}>
+                    {readOnly ? (
+                      <span className="text-foreground-muted">–</span>
+                    ) : (
+                      <button
+                        type="button"
+                        aria-label={`Add subject on ${dayLabel(date)}`}
+                        onClick={() => open({ date, paper: null })}
+                        className="inline-flex items-center gap-1.5 rounded-lg px-1.5 text-sm font-semibold text-foreground-muted transition-colors hover:bg-primary-soft/40 hover:text-primary-deep focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
+                      >
+                        <Plus className="size-4" aria-hidden />
+                        Add subject
+                      </button>
                     )}
                   </td>
-                </tr>
-              )
-            );
-            if (newHere) rows.push(editorRow(date, `new-${date}`));
-            if (rows.length > 0) return rows;
-            return [
-              <tr key={date} className={cn("align-top", isSunday(date) && "bg-surface-muted/40")}>
-                {dateCell(date)}
-                <td colSpan={5} className="px-4 py-2.5">
-                  {readOnly ? (
-                    <span className="text-foreground-muted">–</span>
-                  ) : (
-                    <button
-                      type="button"
-                      aria-label={`Add subject on ${dayLabel(date)}`}
-                      onClick={() => open({ date, paper: null })}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-dashed border-border px-3 text-sm font-semibold text-foreground-muted transition-colors hover:border-primary/60 hover:bg-primary-soft/40 hover:text-primary-deep focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
-                    >
-                      <Plus className="size-4" aria-hidden />
-                      Add subject
-                    </button>
-                  )}
-                </td>
-              </tr>,
-            ];
-          })}
-        </tbody>
-      </table>
+                </tr>,
+              ];
+            })}
+          </tbody>
+        </table>
+      </DateSheet>
 
       {asking && (
         <AppModal
@@ -304,6 +320,6 @@ export function ClassExamTable({ exam, klass }: { exam: ExamDetail; klass: ExamC
           </p>
         </AppModal>
       )}
-    </div>
+    </>
   );
 }

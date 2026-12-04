@@ -95,6 +95,12 @@ export default function ExamDetailPage() {
                   School {clock12(exam.schoolHours.start)} to {clock12(exam.schoolHours.end)}
                 </span>
               )}
+              {exam.reportBefore ? (
+                <span className="flex items-center gap-2 font-semibold">
+                  <Clock3 className="size-4 text-foreground-muted" aria-hidden />
+                  {`Come ${exam.reportBefore} minutes before the exam`}
+                </span>
+              ) : null}
               {exam.paperCount > 0 && (
                 <span className="flex items-center gap-2">
                   <ClipboardList className="size-4 text-foreground-muted" aria-hidden />

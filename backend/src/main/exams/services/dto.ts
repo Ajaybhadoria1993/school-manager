@@ -6,7 +6,7 @@ import type { ExamFacts } from "../../notifications/services/events";
 import { clockToMinutes, minutesToClock } from "../../timetable/time";
 import { EXAM_TYPE_INFO, type ExamScope, type ExamType } from "../constants";
 import type { AudienceDto } from "./audience";
-import type { IExam } from "../models/Exam";
+import { Exam, type IExam } from "../models/Exam";
 import type { IExamPaper } from "../models/ExamPaper";
 import { ExamMark } from "../models/ExamMark";
 import { examStatus, type ExamStatus } from "./status";
@@ -29,6 +29,8 @@ export interface ExamDto {
   /** Whom it is for, named, with its classes: on the school's list and an exam's page (not on a class's or a child's reading). */
   audience?: AudienceDto;
   note: string | null;
+  /** Minutes before a paper to come, or null. */
+  reportBefore: number | null;
   status: ExamStatus;
   paperCount: number;
   classCount: number;
@@ -44,6 +46,8 @@ export interface PaperDto {
   date: string;
   startTime: string;
   endTime: string;
+  /** The time to come by for it, or null when the exam gives none. */
+  reportTime: string | null;
   durationMinutes: number;
   maxMarks: number | null;
   topic: string | null;
@@ -62,7 +66,13 @@ export const fromDay = (day: string) => new Date(`${day}T00:00:00.000Z`);
 export const asId = (id: string | Types.ObjectId) => new Types.ObjectId(String(id));
 
 export const EXAM_NOT_FOUND = () => ApiError.notFound("This exam is not on the school's list any more", "EXAM_NOT_FOUND");
-export const PAPER_NOT_FOUND = () => ApiError.notFound("This paper is not in the exam any more", "PAPER_NOT_FOUND");
+/**
+ * What one class's sheet is out of when its teacher wrote their own (2026-12-04), from the rows of that sheet; null while it follows the paper.
+ * Every row of a sheet is saved with the same one.
+ */
+export const ownOutOf = (rows: { outOf?: number | null }[]): number | null => rows.find((r) => r.outOf)?.outOf ?? null;
+
+export const PAPER_NOT_FOUND =() => ApiError.notFound("This paper is not in the exam any more", "PAPER_NOT_FOUND");
 /** What lets a teacher who is also on the staff (a Coordinator who takes a class) see and mark every class's exams: their role's exams.manage. */
 export const EXAMS_SCHOOL_WIDE: readonly string[] = ["exams.manage"];
 
@@ -70,6 +80,9 @@ export interface Counts {
   papers: number;
   classes: Set<string>;
 }
+
+/** The time to come by for what starts at `start` (minutes after midnight), when the exam says how long before; never before midnight. */
+export const reportTimeOf = (start: number, before: number | null | undefined): string | null => (before ? minutesToClock(Math.max(0, start - before)) : null);
 
 export const toExamDto = (e: IExam, counts: Counts | undefined, today: string, audience?: AudienceDto): ExamDto => {
   const startDate = toDay(e.startDate);
@@ -86,6 +99,7 @@ export const toExamDto = (e: IExam, counts: Counts | undefined, today: string, a
     scope: e.scope ?? "school",
     ...(audience ? { audience } : {}),
     note: e.note ?? null,
+    reportBefore: e.reportBefore ?? null,
     status: examStatus(startDate, endDate, today),
     paperCount: counts?.papers ?? 0,
     classCount: counts?.classes.size ?? 0,
@@ -115,11 +129,13 @@ export async function markedCounts(school: Types.ObjectId, paperIds: Types.Objec
 export async function describePapers(tenantId: string | Types.ObjectId, papers: IExamPaper[]): Promise<PaperDto[]> {
   if (papers.length === 0) return [];
   const school = asId(tenantId);
-  const [classes, subjects, marked] = await Promise.all([
+  const [classes, subjects, marked, exams] = await Promise.all([
     SchoolClass.find({ tenantId: school, _id: { $in: papers.flatMap((p) => p.classIds) } }).select("name order").lean(),
     Subject.find({ tenantId: school, _id: { $in: papers.map((p) => p.subjectId) } }).select("name").lean(),
     markedCounts(school, papers.map((p) => p._id)),
+    Exam.find({ tenantId: school, _id: { $in: papers.map((p) => p.examId) } }).select("reportBefore").lean(),
   ]);
+  const reportBefore = new Map(exams.map((e) => [e._id.toString(), e.reportBefore ?? null]));
   const classOf = new Map(classes.map((c) => [c._id.toString(), c]));
   const subjectName = new Map(subjects.map((s) => [s._id.toString(), s.name]));
   return papers
@@ -136,6 +152,7 @@ export async function describePapers(tenantId: string | Types.ObjectId, papers: 
       date: toDay(p.date),
       startTime: minutesToClock(p.start),
       endTime: minutesToClock(p.start + p.duration),
+      reportTime: reportTimeOf(p.start, reportBefore.get(p.examId.toString())),
       durationMinutes: p.duration,
       maxMarks: p.maxMarks ?? null,
       topic: p.topic ?? null,
@@ -145,11 +162,11 @@ export async function describePapers(tenantId: string | Types.ObjectId, papers: 
     .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime) || a.subject.name.localeCompare(b.subject.name));
 }
 
-/** An exam as the bell words it: its name, its days and "School 8:00 AM to 12:30 PM" when it keeps school hours. */
-export const factsOf = (e: Pick<ExamDto, "id" | "name" | "startDate" | "endDate" | "schoolHours">): ExamFacts => ({
-  id: e.id,
-  name: e.name,
-  startDate: e.startDate,
-  endDate: e.endDate,
-  hours: e.schoolHours ? `School ${clock12(clockToMinutes(e.schoolHours.start) ?? 0)} to ${clock12(clockToMinutes(e.schoolHours.end) ?? 0)}` : null,
-});
+/** An exam as the bell words it: its name, its days, "School 8:00 AM to 12:30 PM" when it keeps school hours and how long before to come. */
+export const factsOf = (e: Pick<ExamDto, "id" | "name" | "startDate" | "endDate" | "schoolHours" | "reportBefore">): ExamFacts => {
+  const hours = [
+    e.schoolHours ? `School ${clock12(clockToMinutes(e.schoolHours.start) ?? 0)} to ${clock12(clockToMinutes(e.schoolHours.end) ?? 0)}` : null,
+    e.reportBefore ? `Come ${e.reportBefore} minutes before the exam` : null,
+  ].filter((line): line is string => line !== null);
+  return { id: e.id, name: e.name, startDate: e.startDate, endDate: e.endDate, hours: hours.length > 0 ? hours.join(" · ") : null };
+};

@@ -9,7 +9,7 @@ const num = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 /**
  * One student's exam report card on an A4 page: the school's header, the student, each subject's marks out of its maximum with the percentage and
  * the grade, the total, the grade and the result (a pass needs every subject with a mark at or above the pass mark), the attendance of the session,
- * and the lines to sign. A subject with no mark in yet shows "-" and an absent paper "Absent"; neither is counted in the total.
+ * and the lines to sign. A subject with no mark in yet shows "-" and is not in the total; an absent one says "Absent" and counts as 0 of its marks.
  */
 export function ReportCardView({ card }: { card: ReportCard }) {
   const { school, student: s, totals, attendance: a } = card;
@@ -91,7 +91,7 @@ export function ReportCardView({ card }: { card: ReportCard }) {
                   {r.subject}
                 </th>
                 <td className={r.passed === false ? "num fail" : "num"}>{r.absent ? "Absent" : r.marks === null ? "-" : num(r.marks)}</td>
-                <td className="num">{r.marks === null ? "-" : r.outOf}</td>
+                <td className="num">{r.percent === null ? "-" : r.outOf}</td>
                 <td className="num">{r.percent === null ? "-" : r.percent}</td>
                 <td>{r.grade ?? "-"}</td>
               </tr>

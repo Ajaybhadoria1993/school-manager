@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
+import { seatedIn } from "../../academics/services/viewedYear";
 import { classPostsOf, type ClassPost } from "../../permissions/services/classPosts";
 import { ClassTeacher } from "../../staff/models/ClassTeacher";
 import { Teacher } from "../../staff/models/Teacher";
@@ -12,6 +13,9 @@ import { taughtIn, taughtUnits } from "../../timetable/services/myWeek.service";
 import { loadWorld, unitKey } from "../../timetable/services/world";
 import { NO_ACCESS, sameUnit, teacherOfUser, unitsAllowing } from "./access";
 import { childrenOf } from "./children";
+
+/** How many students one search says. */
+const FOUND_LIMIT = 8;
 
 /** One of my classes: the post I hold there (null: I only teach there) and the subjects I teach there. */
 export interface MyClassRef {
@@ -122,6 +126,43 @@ async function rosterOf(tenantId: string, teacherId: Types.ObjectId, yearId: Typ
  * records (Aadhaar, category, religion, fees, documents) are not part of it for anyone here.
  */
 export class MyClassService {
+  /**
+   * Students of any of my classes whose name or admission number holds the word, or whose roll number it is: who and where they sit, nothing
+   * else. An exact roll or admission number comes first, then names that start with the word.
+   */
+  static async search(tenantId: string, userId: string, word: string) {
+    const mine = await myClassesOf(tenantId, userId);
+    if (!mine || mine.classes.length === 0) return { items: [], more: false };
+    const school = new Types.ObjectId(tenantId);
+    const classOf = new Map(mine.classes.map((c, order) => [unitKey(c.classId, c.sectionId), { ...c, order }]));
+    const seats = await Enrolment.find({ tenantId: school, academicYearId: mine.yearId, classId: { $in: mine.classes.map((c) => new Types.ObjectId(c.classId)) }, ...seatedIn(mine.yearId) })
+      .select("studentId classId sectionId rollNumber")
+      .lean();
+    const seatOf = new Map(
+      seats.flatMap((e) => {
+        const at = classOf.get(unitKey(e.classId.toString(), e.sectionId?.toString() ?? null));
+        return at ? [[e.studentId.toString(), { at, rollNumber: e.rollNumber ?? null }] as const] : [];
+      })
+    );
+    const students = await Student.find({ tenantId: school, _id: { $in: [...seatOf.keys()].map((id) => new Types.ObjectId(id)) }, ...seatedIn(mine.yearId) })
+      .select("firstName lastName admissionNumber")
+      .lean();
+
+    const wanted = word.toLowerCase();
+    const found = students
+      .flatMap((s) => {
+        const { at, rollNumber } = seatOf.get(s._id.toString())!;
+        const name = fullName(s);
+        const admission = s.admissionNumber.toLowerCase();
+        const lower = name.toLowerCase();
+        const rank = String(rollNumber) === wanted || admission === wanted ? 0 : lower.startsWith(wanted) ? 1 : lower.includes(wanted) || admission.includes(wanted) ? 2 : null;
+        if (rank === null) return [];
+        return [{ rank, order: at.order, item: { id: s._id.toString(), name, admissionNumber: s.admissionNumber, rollNumber, classId: at.classId, sectionId: at.sectionId, classLabel: at.label } }];
+      })
+      .sort((a, b) => a.rank - b.rank || a.order - b.order || a.item.name.localeCompare(b.item.name));
+    return { items: found.slice(0, FOUND_LIMIT).map((f) => f.item), more: found.length > FOUND_LIMIT };
+  }
+
   /** My classes, and the students of the one asked for (their own class first when none is asked). */
   static async get(tenantId: string, userId: string, query: { classId?: string; sectionId: string }) {
     const mine = await myClassesOf(tenantId, userId);

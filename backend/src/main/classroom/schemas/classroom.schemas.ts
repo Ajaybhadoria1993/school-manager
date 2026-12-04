@@ -94,6 +94,9 @@ const sectionOrNone = z.union([objectId, z.literal("none")]);
 /** My class: one of my classes (my own first when none is named). */
 export const myClassQuerySchema = z.object({ classId: objectId.optional(), sectionId: sectionOrNone.optional().default("none") });
 export type MyClassQuery = z.infer<typeof myClassQuerySchema>;
+/** The search on a teacher's home: part of a student's name or admission number, or a roll number. */
+export const myClassSearchSchema = z.object({ search: z.string({ required_error: "Enter what to look for" }).trim().min(1, "Enter what to look for").max(60, "Up to 60 letters") });
+export type MyClassSearch = z.infer<typeof myClassSearchSchema>;
 
 export const attendanceQuerySchema = z.object({
   classId: objectId,

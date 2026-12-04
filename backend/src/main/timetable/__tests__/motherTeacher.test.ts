@@ -150,7 +150,7 @@ describe("the helper and the class's attendance", () => {
     const saved = await mark(s.tokens.kiran, s.a, [{ studentId: s.asha.id, status: "absent" }]);
     expect(saved.status, JSON.stringify(saved.body)).toBe(200);
     const mine = await request(app).get("/api/v1/classroom/my-classes").set(auth(s.tokens.kiran));
-    expect(mine.body.data.items).toEqual([{ classId: s.a.classId, sectionId: s.a.sectionId, label: "Class 5 - A", isClassTeacher: false, isHelper: true, coversToday: false, subjects: [] }]);
+    expect(mine.body.data.items).toEqual([{ classId: s.a.classId, sectionId: s.a.sectionId, label: "Class 5", isClassTeacher: false, isHelper: true, coversToday: false, subjects: [] }]);
 
     await helper(s.token, s.a, null);
     expect((await mark(s.tokens.kiran, s.a, [{ studentId: s.asha.id, status: "present" }])).status).toBe(403);

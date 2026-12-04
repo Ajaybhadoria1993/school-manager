@@ -110,6 +110,17 @@ export interface MyClassStudent extends StudentRow {
   guardians: (Pick<StudentGuardian, "name" | "relation" | "isPrimary"> & Partial<Pick<StudentGuardian, "mobile" | "alternateMobile" | "occupation">>)[];
 }
 
+/** `GET /classroom/my-class/search`: a student of one of my classes, as the search on a teacher's home says them. */
+export interface MyFoundStudent {
+  id: string;
+  name: string;
+  admissionNumber: string;
+  rollNumber: number | null;
+  classId: string;
+  sectionId: string | null;
+  classLabel: string;
+}
+
 /** `GET /classroom/my-class/attendance`: who came in one of my classes on a day, to look at. */
 export interface MyClassAttendance {
   classId: string;

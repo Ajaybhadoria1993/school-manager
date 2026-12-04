@@ -46,7 +46,7 @@ describe("the children of an exam", () => {
     expect((await roster(`classId=${s.class5.id}&sectionId=${s.a.sectionId}`)).body.data.items).toHaveLength(2);
 
     const nine = await addClass(s.token, "Class 9");
-    const scoped = await request(app).post(api).set(auth(s.token)).send({ ...EXAM, name: "Unit Test", type: "unit_test", scope: "classes", classIds: [s.class1.id] });
+    const scoped = await request(app).post(api).set(auth(s.token)).send({ ...EXAM, name: "Unit Test", type: "unit_test", scope: "classes", classIds: [s.class1.id], startDate: "2026-10-05", endDate: "2026-10-06" });
     const refused = await request(app).get(`${api}/${scoped.body.data.id}/students?classId=${nine.id}`).set(auth(s.token));
     expect(refused.status).toBe(400);
     expect(details(refused)).toContainEqual({ path: "classId", message: "Class 9 is not in this exam" });
@@ -94,18 +94,18 @@ describe("rooms", () => {
     await rolls([{ studentId: s.asha.id, rollNumber: 1 }, { studentId: s.kabir.id, rollNumber: 2 }, { studentId: s.mira.id, rollNumber: 1 }]);
     const made = await addRoom({ room: "Room 101", ...fiveA, fromRoll: 1, toRoll: 30 });
     expect(made.status, JSON.stringify(made.body)).toBe(201);
-    expect(made.body.data).toMatchObject({ room: "Room 101", className: "Class 5", sectionName: "A", fromRoll: 1, toRoll: 30, students: 2 });
+    expect(made.body.data).toMatchObject({ room: "Room 101", className: "Class 5", sectionName: "A", place: "Class 5", fromRoll: 1, toRoll: 30, students: 2 });
 
     const list = await rooms();
     expect(list.items.map((r: { room: string; students: number }) => [r.room, r.students])).toEqual([["Room 101", 2]]);
-    expect(list.left).toEqual([{ classId: s.class1.id, className: "Class 1", sectionId: null, sectionName: null, withoutRoom: 1, withoutRoll: 0 }]);
+    expect(list.left).toEqual([{ classId: s.class1.id, className: "Class 1", sectionId: null, sectionName: null, place: "Class 1", withoutRoom: 1, withoutRoll: 0 }]);
     expect(((await roster(`classId=${s.class5.id}`)).body.data.items as { room: string }[]).map((r) => r.room)).toEqual(["Room 101", "Room 101"]);
 
     // Narrowed: Kabir (roll 2) has no room now.
     const changed = await request(app).patch(`${api}/${exam.id}/rooms/${made.body.data.id}`).set(auth(s.token)).send({ room: "Room 101", ...fiveA, fromRoll: 1, toRoll: 1 });
     expect(changed.status, JSON.stringify(changed.body)).toBe(200);
     expect(changed.body.data).toMatchObject({ toRoll: 1, students: 1 });
-    expect((await rooms()).left).toContainEqual({ classId: s.class5.id, className: "Class 5", sectionId: s.a.sectionId, sectionName: "A", withoutRoom: 1, withoutRoll: 0 });
+    expect((await rooms()).left).toContainEqual({ classId: s.class5.id, className: "Class 5", sectionId: s.a.sectionId, sectionName: "A", place: "Class 5", withoutRoom: 1, withoutRoll: 0 });
   });
 
   it("refuses an overlap with another room, a last roll before the first, a class with sections without its section, and a class the exam is not for", async () => {
@@ -128,10 +128,18 @@ describe("rooms", () => {
     expect(details(noName)).toContainEqual({ path: "room", message: "Enter the room" });
 
     const nine = await addClass(s.token, "Class 9");
-    const scoped = (await request(app).post(api).set(auth(s.token)).send({ ...EXAM, name: "Unit Test", type: "unit_test", scope: "classes", classIds: [s.class1.id] })).body.data;
+    const scoped = (await request(app).post(api).set(auth(s.token)).send({ ...EXAM, name: "Unit Test", type: "unit_test", scope: "classes", classIds: [s.class1.id], startDate: "2026-10-05", endDate: "2026-10-06" })).body.data;
     const outside = await request(app).post(`${api}/${scoped.id}/rooms`).set(auth(s.token)).send({ room: "Room 1", classId: nine.id, sectionId: null, fromRoll: 1, toRoll: 5 });
     expect(outside.status).toBe(400);
     expect(details(outside)).toContainEqual({ path: "classId", message: "Class 9 is not in this exam" });
+  });
+
+  it("names a section only where its class has two or more", async () => {
+    const { s, addRoom, rooms } = await setUp();
+    const nine = await addClass(s.token, "Class 9", ["A", "B"]);
+    const made = await addRoom({ room: "Room 9", classId: nine.id, sectionId: nine.sections[1].id, fromRoll: 1, toRoll: 30 });
+    expect(made.body.data).toMatchObject({ place: "Class 9B" });
+    expect((await rooms()).items.map((r: { place: string }) => r.place)).toEqual(["Class 9B"]);
   });
 
   it("takes a room away, and an exam's rooms go with the exam", async () => {

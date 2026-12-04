@@ -241,7 +241,7 @@ export class DocumentsService {
   /**
    * The place of each child in their class for an exam: the children with a total, by their percentage (the sum of their marks over the sum of what
    * those papers are out of), best first; children with the same percentage share a place and the next is skipped (1, 2, 2, 4). A child's class is the
-   * one they are in now; an absent paper is left out of their total, as everywhere.
+   * one they are in now; an absent paper is 0 of its full marks in their total, as everywhere.
    */
   static async standings(school: Types.ObjectId, examId: Types.ObjectId, classIds: string[], papers: { _id: Types.ObjectId; maxMarks: number | null }[]): Promise<Map<string, { position: number; of: number }>> {
     const out = new Map<string, { position: number; of: number }>();
@@ -252,10 +252,10 @@ export class DocumentsService {
     const marks = await ExamMark.find({ tenantId: school, examId, studentId: { $in: enrolments.map((e) => e.studentId) } }).lean();
     const sums = new Map<string, { got: number; of: number }>();
     for (const m of marks) {
-      const outOf = max.get(m.paperId.toString());
-      if (m.absent || m.marks === null || !outOf) continue;
+      const outOf = m.outOf ?? max.get(m.paperId.toString());
+      if (!outOf || (!m.absent && m.marks === null)) continue;
       const t = sums.get(m.studentId.toString()) ?? { got: 0, of: 0 };
-      sums.set(m.studentId.toString(), { got: t.got + m.marks, of: t.of + outOf });
+      sums.set(m.studentId.toString(), { got: t.got + (m.absent ? 0 : m.marks!), of: t.of + outOf });
     }
     const byClass = new Map<string, { id: string; ratio: number }[]>();
     for (const [id, t] of sums) {
@@ -269,8 +269,8 @@ export class DocumentsService {
   }
 
   /**
-   * Each child's report card for one exam. A subject's marks are the sum of its papers in the exam that have a result (an absent paper has none and is
-   * left out, the same rule as everywhere); a subject passes from PASS_PERCENT up; the exam's result is a pass when every subject with a mark passes.
+   * Each child's report card for one exam. A subject's marks are the sum of its papers in the exam that have a result (an absent paper counts as 0
+   * of its full marks, the same rule as everywhere); a subject passes from PASS_PERCENT up; the exam's result is a pass when every subject with a mark passes.
    * A paper with no marks entered yet is not counted, so the card says what is in. Results are read by child, so a child who changed class keeps theirs.
    */
   private static async reportsOf(school: Types.ObjectId, students: StudentRow[], examId: string): Promise<ReportCardDto[]> {
@@ -316,16 +316,18 @@ export class DocumentsService {
       // Every subject the exam has a paper in for this child's class, even when no mark is in yet.
       const place = places.get(sid);
       const classPapers = papers.filter((p) => (place ? p.classIds.some((c) => c.toString() === place.classId) : false) || mine.some((m) => m.paperId.equals(p._id)));
-      const bySubject = new Map<string, { marks: number; outOf: number; counted: number; absent: boolean }>();
+      const bySubject = new Map<string, { marks: number; outOf: number; sat: number; counted: number; absent: boolean }>();
       for (const p of classPapers) {
         const key = p.subjectId.toString();
-        const entry = bySubject.get(key) ?? { marks: 0, outOf: 0, counted: 0, absent: false };
+        const entry = bySubject.get(key) ?? { marks: 0, outOf: 0, sat: 0, counted: 0, absent: false };
         const result = mine.find((m) => m.paperId.equals(p._id));
         if (result?.absent) entry.absent = true;
-        else if (result && result.marks !== null && p.maxMarks) {
-          entry.marks += result.marks;
-          entry.outOf += p.maxMarks;
+        const outOf = result?.outOf ?? p.maxMarks;
+        if (result && outOf && (result.absent || result.marks !== null)) {
+          entry.marks += result.absent ? 0 : result.marks!;
+          entry.outOf += outOf;
           entry.counted += 1;
+          if (!result.absent) entry.sat += 1;
         }
         bySubject.set(key, entry);
       }
@@ -334,17 +336,18 @@ export class DocumentsService {
           const percent = v.counted > 0 && v.outOf > 0 ? Math.round((v.marks / v.outOf) * 100) : null;
           return {
             subject: subjectName.get(key) ?? "A subject",
-            marks: v.counted > 0 ? v.marks : null,
+            // A subject whose every paper was missed says Absent (no number), yet is 0 of its marks.
+            marks: v.sat > 0 ? v.marks : null,
             outOf: v.outOf,
-            absent: v.absent && v.counted === 0,
+            absent: v.absent && v.sat === 0,
             percent,
             grade: percent === null ? null : gradeOf(percent, settings.gradeBands),
             passed: percent === null ? null : percent >= settings.passPercent,
           };
         })
         .sort((a, b) => a.subject.localeCompare(b.subject));
-      const counted = rows.filter((r) => r.marks !== null);
-      const total = counted.reduce((t, r) => t + r.marks!, 0);
+      const counted = rows.filter((r) => r.percent !== null);
+      const total = counted.reduce((t, r) => t + (r.marks ?? 0), 0);
       const outOf = counted.reduce((t, r) => t + r.outOf, 0);
       const percent = outOf > 0 ? Math.round((total / outOf) * 100) : 0;
 

@@ -3,6 +3,8 @@ import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
+import type { ExamType } from "../constants";
+import { Exam } from "../models/Exam";
 import { auth } from "../../../test/timetable";
 
 /**
@@ -42,6 +44,13 @@ async function setUp() {
   return { s, make, addPaper, week };
 }
 
+/** A second exam on the days of the first: refused since 2026-12-04 (examClash.test), but a school may hold such a pair from before. */
+async function madeBefore(firstId: string, name: string, type: ExamType) {
+  const { _id, ...copy } = (await Exam.findById(firstId).setOptions({ allTenants: true }).lean())!;
+  const made = await Exam.create({ ...copy, name, nameKey: name.toLowerCase(), type, schoolStart: null, schoolEnd: null });
+  return { id: made._id.toString() };
+}
+
 beforeEach(async () => {
   await seedSuperAdmin();
 });
@@ -75,10 +84,10 @@ describe("the exam days of a class's week", () => {
     expect(w.days[0]).toMatchObject({ date: "2026-09-15", day: 2, replacesLessons: false, schoolHours: null });
   });
 
-  it("a test on the day of a full exam: the day is still the exam's, with both listed", async () => {
+  it("a test on the day of a full exam (a pair from before one exam at a time): the day is still the exam's, with both listed", async () => {
     const { s, make, addPaper, week } = await setUp();
     const full = await make(FULL);
-    const test = await make(TEST);
+    const test = await madeBefore(full.id, TEST.name, "class_test");
     await addPaper(full.id, [s.class5.id], s.maths, "2026-09-16", { startTime: "09:00" });
     await addPaper(test.id, [s.class5.id], s.english, "2026-09-16", { startTime: "11:00" });
     const day = (await week(s.token, "2026-09-16")).days[0];

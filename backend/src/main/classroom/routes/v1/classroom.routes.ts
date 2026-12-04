@@ -19,6 +19,7 @@ import {
   listMyClasses,
   getMyClass,
   myClassAttendance,
+  searchMyStudents,
   myClassTeachersAttendance,
   listTeachersAway,
   getMyClassStudent,
@@ -65,6 +66,7 @@ import {
   recordLeaveSchema,
   studentIdParamSchema,
   myClassQuerySchema,
+  myClassSearchSchema,
   updateEventSchema,
 } from "../../schemas/classroom.schemas";
 
@@ -101,6 +103,8 @@ router.post("/leaves/:id/remove", requirePermission("leaves.decide"), validate(i
 router.get("/my-classes", requireRole("teacher"), listMyClasses);
 // My class: every class they hold a post in or teach, one at a time, with its students and who came (to look at).
 router.get("/my-class", requireRole("teacher"), validate(myClassQuerySchema, "query"), getMyClass);
+// A student of any of those classes by name, admission number or roll number (the search on their home).
+router.get("/my-class/search", requireRole("teacher"), validate(myClassSearchSchema, "query"), searchMyStudents);
 router.get("/my-class/attendance", requireRole("teacher"), validate(unitDayQuerySchema, "query"), myClassAttendance);
 // When the class's own teachers came (a post holder of the class only).
 router.get("/my-class/teachers-attendance", requireRole("teacher"), validate(unitDayQuerySchema, "query"), myClassTeachersAttendance);

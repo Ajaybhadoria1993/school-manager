@@ -34,10 +34,10 @@ const REPORT: ReportCard = {
   subjects: [
     { subject: "English", marks: 40, outOf: 50, absent: false, percent: 80, grade: "B1", passed: true },
     { subject: "Mathematics", marks: 20, outOf: 100, absent: false, percent: 20, grade: "E", passed: false },
-    { subject: "Science", marks: null, outOf: 0, absent: true, percent: null, grade: null, passed: null },
+    { subject: "Science", marks: null, outOf: 100, absent: true, percent: 0, grade: "E", passed: false },
     { subject: "Hindi", marks: null, outOf: 0, absent: false, percent: null, grade: null, passed: null },
   ],
-  totals: { marks: 60, outOf: 150, percent: 40, grade: "D", result: "fail" },
+  totals: { marks: 60, outOf: 250, percent: 24, grade: "E", result: "fail" },
   attendance: { present: 80, absent: 10, late: 5, leave: 5, days: 100, percent: 85 },
   classTeacher: "Meena Singh",
   passPercent: 33,
@@ -125,9 +125,9 @@ describe("the report card", () => {
     expect(within(card).getByText("Class 5 - A")).toBeInTheDocument();
     const row = (name: string) => within(card).getByRole("row", { name: new RegExp(name) });
     expect(within(row("English")).getAllByRole("cell").map((c) => c.textContent)).toEqual(["40", "50", "80", "B1"]);
-    expect(within(row("Science")).getAllByRole("cell").map((c) => c.textContent)).toEqual(["Absent", "-", "-", "-"]);
+    expect(within(row("Science")).getAllByRole("cell").map((c) => c.textContent)).toEqual(["Absent", "100", "0", "E"]);
     expect(within(row("Hindi")).getAllByRole("cell").map((c) => c.textContent)).toEqual(["-", "-", "-", "-"]);
-    expect(within(row("Total")).getAllByRole("cell").map((c) => c.textContent)).toEqual(["60", "150", "40", "D"]);
+    expect(within(row("Total")).getAllByRole("cell").map((c) => c.textContent)).toEqual(["60", "250", "24", "E"]);
     expect(within(card).getByText(/Not passed \(below the pass mark in a subject\)/)).toBeInTheDocument();
     expect(within(card).getByText("85 of 100 days (85%)")).toBeInTheDocument();
     expect(within(card).getByText("Class teacher: Meena Singh")).toBeInTheDocument();

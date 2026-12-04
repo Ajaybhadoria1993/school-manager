@@ -76,7 +76,9 @@ export class TeachersAwayService {
       for (const id of [row?.teacherId, row?.helperTeacherId]) if (id && !teaching.has(id.toString())) teaching.set(id.toString(), new Set());
       teaching.delete(me._id.toString());
 
-      const ofClass = day.lessons.filter((l) => l.classId === classId && l.sectionId === sectionId);
+      const ofClass = day.usual.filter((l) => l.classId === classId && l.sectionId === sectionId);
+      // A class writing an exam has no period to take over (its teachers away are still listed).
+      const onExam = day.exams.has(classId);
       const holders = [row?.teacherId, row?.helperTeacherId].map((id) => id?.toString());
 
       const teachers = [...teaching].flatMap(([teacherId, subjects]): AwayTeacher[] => {
@@ -87,7 +89,7 @@ export class TeachersAwayService {
         const status = statusToday(day, teacherId, expected.some((l) => l.start <= now.minutes), signsIn.has(teacherId));
         const theirs = leaves.filter((l) => l.teacherId?.toString() === teacherId).map((l) => ({ fromDate: l.fromDate, toDate: l.toDate, status: l.status as "pending" | "approved" }));
         if (!status && theirs.length === 0) return [];
-        const periods = lessons.map((l) => {
+        const periods = (onExam ? [] : lessons).map((l) => {
           const put = day.subs.find((s) => s.classId.toString() === classId && (s.sectionId?.toString() ?? null) === sectionId && s.period === l.period && s.absentTeacherId.toString() === teacherId);
           return { period: l.period, start: minutesToClock(l.start), end: minutesToClock(l.end), subjectName: l.subjectName, substitute: (put && day.world.teachers.get(put.substituteTeacherId.toString())?.name) || null };
         });

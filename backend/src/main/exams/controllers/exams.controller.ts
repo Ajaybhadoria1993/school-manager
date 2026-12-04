@@ -10,10 +10,13 @@ import type {
   DutyInput,
   ListExamsQuery,
   MarksSheetQuery,
+  ResultSearchQuery,
   RollNumbersInput,
   RoomInput,
   RosterQuery,
   SaveExamMarksInput,
+  TeacherExamsQuery,
+  TeacherResultsQuery,
   UpdateExamInput,
   UpdatePaperInput,
 } from "../schemas/exams.schemas";
@@ -21,7 +24,9 @@ import { DutyService } from "../services/duty.service";
 import { ExamService } from "../services/exam.service";
 import { MarksService } from "../services/marks.service";
 import { PaperService } from "../services/paper.service";
+import { ResultsService } from "../services/results.service";
 import { SeatingService } from "../services/seating.service";
+import { TeacherExamsService } from "../services/teacher.service";
 import { ClassExamsService } from "../services/view.service";
 
 function tenantOf(req: Request): string {
@@ -72,6 +77,15 @@ export const deleteRoom = asyncHandler(async (req: Request, res: Response) => {
 export const listDutyTeachers = asyncHandler(async (req: Request, res: Response) => sendOk(res, await DutyService.teachers(tenantOf(req))));
 export const saveDuty = asyncHandler(async (req: Request, res: Response) => sendOk(res, await DutyService.save(tenantOf(req), idOf(req), body<DutyInput>(req), actorOf(req)), "Duty saved"));
 export const listMyDuties = asyncHandler(async (req: Request, res: Response) => sendOk(res, await DutyService.mine(tenantOf(req), req.user!.userId)));
+
+// ---- The teacher's Exams page (2026-12-03) ---------------------------------------------------------------------------------------------
+export const getTeacherExams = asyncHandler(async (req: Request, res: Response) => sendOk(res, await TeacherExamsService.get(tenantOf(req), req.user!.userId, req.validatedQuery as TeacherExamsQuery)));
+
+// ---- Result (2026-12-04): a teacher's marksheets, and how each class did ---------------------------------------------------------------
+export const getTeacherResults = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResultsService.teacher(tenantOf(req), req.user!.userId, (req.validatedQuery as TeacherResultsQuery).examId)));
+export const getExamResults = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResultsService.school(tenantOf(req), String(req.params.id))));
+export const getClassResult = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResultsService.ofClass(tenantOf(req), String(req.params.id), req.validatedQuery as MarksSheetQuery)));
+export const searchResults = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResultsService.search(tenantOf(req), String(req.params.id), (req.validatedQuery as ResultSearchQuery).q)));
 
 // ---- A class, its marks, and a child (2026-11-06) --------------------------------------------------------------------------------------
 const callerOf = (req: Request): Caller => {

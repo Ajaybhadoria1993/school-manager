@@ -17,7 +17,7 @@ import { ExamDuty, roomKeyOf } from "../models/ExamDuty";
 import { ExamPaper } from "../models/ExamPaper";
 import { ExamRoom } from "../models/ExamRoom";
 import type { DutyInput } from "../schemas/exams.schemas";
-import { asId, toDay } from "./dto";
+import { asId, reportTimeOf, toDay } from "./dto";
 import { ExamService } from "./exam.service";
 
 /**
@@ -46,7 +46,7 @@ export interface MyDutyDto {
   with: string[];
   seats: { place: string; fromRoll: number; toRoll: number; students: number }[];
   students: number;
-  days: { date: string; startTime: string; endTime: string; papers: { subject: string; classes: string[]; startTime: string; endTime: string }[] }[];
+  days: { date: string; startTime: string; endTime: string; /** The time to come by, or null. */ reportTime: string | null; papers: { subject: string; classes: string[]; startTime: string; endTime: string }[] }[];
 }
 
 const teacherNames = async (school: Types.ObjectId, ids: Types.ObjectId[]) =>
@@ -193,7 +193,8 @@ export class DutyService {
             papers.filter((p) => p.examId.equals(exam._id)),
             new Set(mine.map((r) => r.classId.toString())),
             (id) => classOf.get(id)?.name ?? "A class",
-            (id) => subjectName.get(id) ?? "A subject"
+            (id) => subjectName.get(id) ?? "A subject",
+            exam.reportBefore
           ),
         });
       }
@@ -203,7 +204,7 @@ export class DutyService {
   }
 
   /** The days the classes of a room write papers: each day from its first paper's start to its last one's end, with the papers (the room's classes only). */
-  private static daysOf(papers: { date: Date; start: number; duration: number; subjectId: Types.ObjectId; classIds: Types.ObjectId[] }[], classIds: Set<string>, className: (id: string) => string, subject: (id: string) => string) {
+  private static daysOf(papers: { date: Date; start: number; duration: number; subjectId: Types.ObjectId; classIds: Types.ObjectId[] }[], classIds: Set<string>, className: (id: string) => string, subject: (id: string) => string, reportBefore: number | null | undefined) {
     const days = new Map<string, { start: number; end: number; papers: { subject: string; classes: string[]; startTime: string; endTime: string; start: number }[] }>();
     for (const p of papers) {
       const classes = p.classIds.map(String).filter((id) => classIds.has(id));
@@ -221,6 +222,7 @@ export class DutyService {
         date,
         startTime: minutesToClock(d.start),
         endTime: minutesToClock(d.end),
+        reportTime: reportTimeOf(d.start, reportBefore),
         papers: d.papers.sort((a, b) => a.start - b.start || a.subject.localeCompare(b.subject)).map(({ start: _start, ...p }) => p),
       }));
   }

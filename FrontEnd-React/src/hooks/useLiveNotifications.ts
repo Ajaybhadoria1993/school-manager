@@ -39,10 +39,10 @@ function staleBy(n: NotificationItem) {
     case "exam.paper_removed":
     case "exam.marks":
       // The school's exam list and page, a class's exams and marks sheets (a teacher's tab), and a teacher's exam duty (its days and papers).
-      return [examsApi.util.invalidateTags(["Exams", "Exam", "ClassExams", "MarksSheet", "MyExamDuties"])];
+      return [examsApi.util.invalidateTags(["Exams", "Exam", "ClassExams", "MarksSheet", "MyExamDuties", "TeacherExams"])];
     case "exam.duty":
       // The teacher was put on duty in a room, taken off, or their room was renamed: their home's Exam duty card reads again.
-      return [examsApi.util.invalidateTags(["MyExamDuties"])];
+      return [examsApi.util.invalidateTags(["MyExamDuties", "TeacherExams"])];
     case "teacher.attendance":
       // The school marked or corrected the teacher's day: their own card reads again.
       return [attendanceApi.util.invalidateTags(["MyAttendance"])];

@@ -22,7 +22,7 @@ const keyOf = (r: { classId: unknown; sectionId?: unknown }) => unitKey(String(r
  * diary stays the one record.
  *
  * A subject is `due` on a day when the class's published timetable has it then; a class with no published timetable has every subject with a
- * teacher on a weekday. Nothing is due on a holiday. A subject that is not due is kept (its diary may still be written).
+ * teacher on a weekday. Nothing is due on a holiday, or of a class writing a full exam that day. A subject that is not due is kept (its diary may still be written).
  */
 export class DayDiaryService {
   static async get(tenantId: string, caller: Caller, { view, date }: DayDiaryQuery) {
@@ -84,7 +84,8 @@ export class DayDiaryService {
       if (view === "class" && !(headOf.has(unit) || helperOf.has(unit))) return [];
 
       const timetabled = day.world.timetables.get(unit)?.status === "published";
-      const due = !day.holiday && !closed(at.classId) && (timetabled ? lessons.length > 0 : day.weekday !== SUNDAY && !!allotted);
+      // A class writing a full exam that day has no lesson, so nothing is expected of it.
+      const due = !day.holiday && !closed(at.classId) && !day.exams.has(at.classId) && (timetabled ? lessons.length > 0 : day.weekday !== SUNDAY && !!allotted);
       return [{ at, unit, subjectId, teacherId, due, canWrite, lessons }];
     });
 

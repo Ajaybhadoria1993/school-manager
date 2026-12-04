@@ -35,7 +35,7 @@ describe("the diary", () => {
     await writeDiary(s.tokens.dev, s.a, { subjectId: s.english, taught: "Poem: The Kite", homework: "" });
 
     const day = (await dayOf(s.tokens.dev, s.a)).body.data;
-    expect(day).toMatchObject({ label: "Class 5 - A", date: today });
+    expect(day).toMatchObject({ label: "Class 5", date: today });
     expect(day.subjects.map((x: { subjectName: string; canWrite: boolean; entry: { taught: string; homework: string; writtenBy: { name: string } } | null }) => [x.subjectName, x.canWrite, x.entry?.taught, x.entry?.homework, x.entry?.writtenBy.name])).toEqual([
       ["English", true, "Poem: The Kite", "", "Dev Patel"],
       ["Mathematics", false, "Fractions: adding", "Page 42, sums 1 to 10", "Meena Singh"],

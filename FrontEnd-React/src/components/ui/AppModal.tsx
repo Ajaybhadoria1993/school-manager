@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Alert, Modal } from "@heroui/react";
 
@@ -60,15 +60,22 @@ export function AppModal({
   );
 }
 
-/** The red note under a form when the server said no. */
+/** The red note under a form when the server said no. It scrolls itself into view: in a long dialog it sits below what is shown. */
 export function ModalError({ message }: { message: string | null }) {
+  const note = useRef<HTMLDivElement>(null);
+  // `?.()`: not every browser stand-in (the tests') has it.
+  useEffect(() => {
+    if (message) note.current?.scrollIntoView?.({ block: "nearest" });
+  }, [message]);
   if (!message) return null;
   return (
-    <Alert status="danger">
-      <Alert.Indicator />
-      <Alert.Content>
-        <Alert.Description>{message}</Alert.Description>
-      </Alert.Content>
-    </Alert>
+    <div ref={note} className="shrink-0">
+      <Alert status="danger">
+        <Alert.Indicator />
+        <Alert.Content>
+          <Alert.Description>{message}</Alert.Description>
+        </Alert.Content>
+      </Alert>
+    </div>
   );
 }

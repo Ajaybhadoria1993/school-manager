@@ -4,7 +4,7 @@ import { minutesToClock } from "../../timetable/time";
 import { Exam } from "../models/Exam";
 import { ExamPaper } from "../models/ExamPaper";
 import { EXAM_TYPE_INFO } from "../constants";
-import { asId, fromDay, toDay } from "./dto";
+import { asId, fromDay, reportTimeOf, toDay } from "./dto";
 
 /**
  * The class timetable gives way on exam days (2026-11-06). The timetable is a week of lessons that repeats; on a day the class has a
@@ -21,6 +21,8 @@ export interface ExamDayDto {
   /** True when a full exam has a paper that day: the lessons of the day are off. */
   replacesLessons: boolean;
   schoolHours: { start: string; end: string } | null;
+  /** The time to come by that day: the earliest of its papers' (null: none of its exams gives one). */
+  reportTime: string | null;
   exams: { id: string; name: string; typeLabel: string; full: boolean }[];
   papers: { id: string; subject: { id: string; name: string }; startTime: string; endTime: string; durationMinutes: number; topic: string | null; maxMarks: number | null }[];
 }
@@ -70,7 +72,7 @@ export async function examWeekOf(tenantId: string, yearId: Types.ObjectId, class
     const full = EXAM_TYPE_INFO[exam.type].full;
     const entry =
       days.get(date) ??
-      ({ date, day: fromDay(date).getUTCDay() || 7, replacesLessons: false, schoolHours: null, exams: [], papers: [] } satisfies ExamDayDto);
+      ({ date, day: fromDay(date).getUTCDay() || 7, replacesLessons: false, schoolHours: null, reportTime: null, exams: [], papers: [] } satisfies ExamDayDto);
     if (!entry.exams.some((e) => e.id === exam._id.toString())) entry.exams.push({ id: exam._id.toString(), name: exam.name, typeLabel: EXAM_TYPE_INFO[exam.type].label, full });
     if (full) {
       entry.replacesLessons = true;
@@ -78,6 +80,8 @@ export async function examWeekOf(tenantId: string, yearId: Types.ObjectId, class
       const span = spans.get(date);
       spans.set(date, { start: Math.min(span?.start ?? p.start, p.start), end: Math.max(span?.end ?? 0, p.start + p.duration) });
     }
+    const come = reportTimeOf(p.start, exam.reportBefore);
+    if (come && (!entry.reportTime || come < entry.reportTime)) entry.reportTime = come;
     entry.papers.push({
       id: p._id.toString(),
       subject: { id: p.subjectId.toString(), name: subjectName.get(p.subjectId.toString()) ?? "A subject" },

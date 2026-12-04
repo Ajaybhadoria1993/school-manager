@@ -1,7 +1,7 @@
 import { DoorOpen, UsersRound } from "lucide-react";
 import { useGetMyExamDutiesQuery } from "../../redux/api/examsApi";
 import type { MyExamDuty } from "../../types";
-import { clock12, examDays, weekdayDay } from "../../utils/exams";
+import { clock12, comeBy, examDays, weekdayDay } from "../../utils/exams";
 import { cn } from "../../utils/helpers";
 import { todayInIndia } from "../../utils/students";
 import { Badge } from "../ui/Badge";
@@ -75,7 +75,10 @@ function DutyCard({ duty }: { duty: MyExamDuty }) {
             {duty.days.map((d) => (
               <tr key={d.date} className={cn("align-top", d.date === today && "bg-primary-soft/40", d.date < today && "text-foreground-muted")}>
                 <td className="whitespace-nowrap px-5 py-2.5 font-semibold">{weekdayDay(d.date)}</td>
-                <td className="whitespace-nowrap px-3 py-2.5">{`${clock12(d.startTime)} to ${clock12(d.endTime)}`}</td>
+                <td className="whitespace-nowrap px-3 py-2.5">
+                  {`${clock12(d.startTime)} to ${clock12(d.endTime)}`}
+                  {d.reportTime && <span className="block text-xs font-semibold text-primary-deep">{comeBy(d.reportTime)}</span>}
+                </td>
                 <td className="space-y-0.5 px-3 py-2.5">
                   {d.papers.map((p) => (
                     <p key={`${p.subject}:${p.startTime}:${p.classes.join()}`}>{`${p.subject} · ${p.classes.join(", ")} · ${clock12(p.startTime)} to ${clock12(p.endTime)}`}</p>

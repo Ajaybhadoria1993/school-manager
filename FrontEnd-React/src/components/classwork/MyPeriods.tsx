@@ -1,22 +1,24 @@
 import { BookOpen, CalendarRange, Coffee } from "lucide-react";
 import { useMinutesNow } from "../../hooks/useMinutesNow";
 import { useGetMyWeekQuery } from "../../redux/api/timetableApi";
-import type { MyLesson, MyRow, MyWeek } from "../../types";
+import type { MyDayDuty, MyLesson, MyRow, MyWeek } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { weekdayDay } from "../../utils/exams";
 import { cn } from "../../utils/helpers";
+import { dutyIn, periodCount } from "../../utils/teacherDay";
 import { periodNow } from "../../utils/timetable";
 import { clockToMinutes, withoutArrival } from "../../utils/timings";
 import { KpiCard } from "../dashboard/school/KpiCard";
 import { Badge } from "../ui/Badge";
 import { Card } from "../ui/Card";
 import { Skeleton } from "../ui/Skeleton";
+import { DayExams } from "./DayExams";
 
 const periods = (rows: MyRow[]) => rows.filter((r) => r.kind === "period");
 const keyOf = (l: MyLesson) => `${l.classId}:${l.sectionId ?? ""}:${l.subjectName}:${l.start}`;
 
 /** One lesson of mine: the class, the subject, and what today's arrangement says of it. */
-function Lesson({ lesson, small = false }: { lesson: MyLesson; small?: boolean }) {
+function Lesson({ lesson, small = false, duty }: { lesson: MyLesson; small?: boolean; duty?: MyDayDuty }) {
   return (
     <span className="block min-w-0 leading-tight">
       {/* A long class name wraps on a Today card; only the small week-table cell cuts it. */}
@@ -24,6 +26,8 @@ function Lesson({ lesson, small = false }: { lesson: MyLesson; small?: boolean }
       <span className={cn("block truncate", small ? "text-[11px] font-medium opacity-75" : "mt-0.5 text-sm text-foreground")}>{lesson.helper ? `${lesson.subjectName} · Helper` : lesson.subjectName}</span>
       {lesson.inPlaceOf && <span className="block text-xs font-semibold text-warning">{`in place of ${lesson.inPlaceOf}`}</span>}
       {lesson.takenBy && <span className="block text-xs font-semibold text-warning">{`${lesson.takenBy} takes it`}</span>}
+      {lesson.exam && <span className="block text-xs font-semibold text-primary">{`${lesson.exam}: no class`}</span>}
+      {duty && !lesson.exam && !lesson.takenBy && <span className="block text-xs font-semibold text-warning">{`Exam duty in ${duty.room} at this time`}</span>}
     </span>
   );
 }
@@ -38,6 +42,7 @@ function Today({ today, minutes }: { today: MyWeek["today"]; minutes: number }) 
         <h2 className="text-section-heading">Today</h2>
         <span className="text-sm text-foreground-muted">{weekdayDay(today.date)}</span>
       </div>
+      <DayExams exams={today.exams} duties={today.duties} />
       {nothing ? (
         <Card className="px-5 py-6 text-center text-sm text-foreground-muted">{nothing}</Card>
       ) : (
@@ -52,7 +57,8 @@ function Today({ today, minutes }: { today: MyWeek["today"]; minutes: number }) 
                 </li>
               );
             }
-            const free = row.lessons.length === 0;
+            const duty = dutyIn(row, today.duties);
+            const free = row.lessons.length === 0 && !duty;
             const now = going !== null && row.period === going;
             return (
               <li
@@ -60,7 +66,7 @@ function Today({ today, minutes }: { today: MyWeek["today"]; minutes: number }) 
                 aria-label={row.label}
                 className={cn(
                   "min-w-[7rem] max-w-[14rem] flex-1 space-y-2 rounded-[var(--radius-card)] border px-3 py-3 shadow-card",
-                  free ? "border-success-line bg-success-soft" : "border-border bg-surface",
+                  free ? "border-success-line bg-success-soft" : row.lessons.length === 0 ? "border-warning-line bg-warning-soft" : "border-border bg-surface",
                   now && "!border-primary ring-2 ring-primary/30"
                 )}
               >
@@ -69,7 +75,8 @@ function Today({ today, minutes }: { today: MyWeek["today"]; minutes: number }) 
                   {now && <Badge tone="primary">Now</Badge>}
                 </div>
                 <p className="text-xs text-foreground-muted">{time}</p>
-                {free ? <p className="text-sm font-bold text-success">Free</p> : row.lessons.map((l) => <Lesson key={keyOf(l)} lesson={l} />)}
+                {free ? <p className="text-sm font-bold text-success">Free</p> : row.lessons.map((l) => <Lesson key={keyOf(l)} lesson={l} duty={duty} />)}
+                {row.lessons.length === 0 && duty && <p className="text-sm font-bold text-warning">{`Exam duty: ${duty.room}`}</p>}
               </li>
             );
           })}
@@ -160,8 +167,8 @@ export function MyPeriods() {
   if (res.isLoading) return <Skeleton className="h-64 rounded-2xl" />;
   if (!week) return <Card className="px-5 py-10 text-center text-sm text-foreground-muted">{getApiError(res.error)?.message ?? "Could not load your periods."}</Card>;
 
-  const todays = week.today.holiday || week.today.off ? [] : periods(week.today.rows);
-  const busy = todays.filter((r) => r.lessons.length > 0).length;
+  // A period of a class that writes an exam today is not held; one spent on exam duty is not free.
+  const { busy, free } = periodCount(week.today.holiday || week.today.off ? [] : week.today.rows, week.today.duties);
   const inAWeek = week.days.reduce((sum, d) => sum + periods(d.rows).reduce((n, r) => n + r.lessons.length, 0), 0);
   const waiting = week.classes.filter((c) => !c.published).length;
 
@@ -169,7 +176,7 @@ export function MyPeriods() {
     <div className="space-y-6">
       <section aria-label="My periods at a glance" className="grid gap-4 sm:grid-cols-3">
         <KpiCard label="Periods today" value={String(busy)} hint="You teach" icon={BookOpen} tone="primary" index={0} />
-        <KpiCard label="Free today" value={String(todays.length - busy)} hint="Periods with no class" icon={Coffee} tone="success" index={1} />
+        <KpiCard label="Free today" value={String(free)} hint="Periods with no class" icon={Coffee} tone="success" index={1} />
         <KpiCard label="Periods a week" value={String(inAWeek)} hint={`${week.classes.length} ${week.classes.length === 1 ? "class" : "classes"}`} icon={CalendarRange} tone="info" index={2} />
       </section>
       {waiting > 0 && (

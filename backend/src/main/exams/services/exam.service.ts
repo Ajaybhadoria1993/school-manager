@@ -1,3 +1,4 @@
+import type { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import { AcademicYear } from "../../academics/models/AcademicYear";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
@@ -16,7 +17,7 @@ import { EXAM_NOT_FOUND, asId, countPapers, describePapers, factsOf, fromDay, to
 import { audienceOf, cleanWhom, isInAudience, schoolLayout, type SchoolLayout, type Whom } from "./audience";
 import { holidayNamesOn } from "./holidays";
 import { sortExams } from "./status";
-import { dayWithYear } from "./text";
+import { dayWithYear, shortDay } from "./text";
 
 type Detail = { path: string; message: string };
 const invalid = (details: Detail[]) => ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", details);
@@ -93,6 +94,9 @@ export class ExamService {
     const problems = [...hoursProblems(shape), ...ExamService.insideYear(year, shape)];
     if (problems.length > 0) throw invalid(problems);
     const whom = cleanWhom({ scope: input.scope, departmentIds: input.departmentIds, classIds: input.classIds }, layout, null);
+    // A name that is taken is said first (the same exam saved twice is that, not a clash with itself).
+    if (await Exam.exists({ tenantId: asId(tenantId), academicYearId: year.id, nameKey: nameKeyOf(input.name) })) throw EXISTS(input.name);
+    await ExamService.noClash(tenantId, year.id, shape, whom, layout, null);
     try {
       const made = await Exam.create({
         tenantId: asId(tenantId),
@@ -106,6 +110,7 @@ export class ExamService {
         schoolEnd: shape.schoolEnd,
         ...whom,
         note: input.note ?? null,
+        reportBefore: input.reportBefore ?? null,
       });
       const dto = toExamDto(made.toObject(), undefined, todayInIndia(), audienceOf(made.toObject(), layout));
       Notify.examScheduled(tenantId, actorId, factsOf(dto));
@@ -149,6 +154,11 @@ export class ExamService {
         )
       : null;
     if (whom) await ExamService.papersStayInside(tenantId, current._id, whom, layout);
+    // Asked only when the days or the classes really change (the form sends them every time): two exams that already share them can still be
+    // renamed, and moved apart.
+    const classesOf = (w: Whom) => audienceOf(w, layout).classes.map((c) => c.id).join();
+    const moved = shape.startDate !== toDay(current.startDate) || shape.endDate !== toDay(current.endDate);
+    if (moved || (whom && classesOf(whom) !== classesOf(current))) await ExamService.noClash(tenantId, current.academicYearId, shape, whom ?? current, layout, current._id);
 
     const set: Record<string, unknown> = {
       type,
@@ -163,19 +173,21 @@ export class ExamService {
       set.nameKey = nameKeyOf(input.name);
     }
     if (input.note !== undefined) set.note = input.note;
+    if (input.reportBefore !== undefined) set.reportBefore = input.reportBefore;
     try {
       const updated = await Exam.findOneAndUpdate({ _id: id, tenantId: asId(tenantId) }, { $set: set }, { new: true }).lean();
       if (!updated) throw EXAM_NOT_FOUND();
       const papers = await ExamPaper.find({ tenantId: asId(tenantId), examId: updated._id }).select("examId classIds").lean();
       const dto = toExamDto(updated, countPapers(papers).get(updated._id.toString()), todayInIndia(), audienceOf(updated, layout));
-      // Everyone hears what the exam is now, but only when its name, kind, days or school hours really changed (a note, or the same save again, tells nobody).
+      // Everyone hears what the exam is now, but only when its name, kind, days, school hours or time to come really changed (a note, or the same save again, tells nobody).
       const differs =
         updated.name !== current.name ||
         updated.type !== current.type ||
         toDay(updated.startDate) !== toDay(current.startDate) ||
         toDay(updated.endDate) !== toDay(current.endDate) ||
         updated.schoolStart !== current.schoolStart ||
-        updated.schoolEnd !== current.schoolEnd;
+        updated.schoolEnd !== current.schoolEnd ||
+        (updated.reportBefore ?? null) !== (current.reportBefore ?? null);
       if (differs) Notify.examChanged(tenantId, actorId, factsOf(dto));
       return dto;
     } catch (err) {
@@ -211,6 +223,34 @@ export class ExamService {
     if (shape.startDate < year.start || shape.startDate > year.end) return [{ path: "startDate", message }];
     if (shape.endDate > year.end) return [{ path: "endDate", message }];
     return [];
+  }
+
+  /**
+   * One exam at a time for a class (2026-12-04, the user: "half yearly liya aur annual bhi same date ko, yeh galat hai; jinka half yearly nahi hai
+   * unka koi aur exam ya test rakh lo, chalta hai"): refuses days on which one of these classes already has another exam or test of the year. The
+   * first and the last day count as the exam's days.
+   */
+  private static async noClash(tenantId: string, yearId: Types.ObjectId, shape: Shape, whom: Whom, layout: SchoolLayout, self: Types.ObjectId | null): Promise<void> {
+    const others = await Exam.find({
+      tenantId: asId(tenantId),
+      academicYearId: yearId,
+      ...(self ? { _id: { $ne: self } } : {}),
+      startDate: { $lte: fromDay(shape.endDate) },
+      endDate: { $gte: fromDay(shape.startDate) },
+    })
+      .sort({ startDate: 1, _id: 1 })
+      .lean();
+    if (others.length === 0) return;
+    const wanted = new Set(audienceOf(whom, layout).classes.map((c) => c.id));
+    for (const other of others) {
+      const busy = audienceOf(other, layout).classes.filter((c) => wanted.has(c.id));
+      if (busy.length === 0) continue;
+      const names = busy.map((c) => c.name);
+      const classes = names.length > 3 ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more` : names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
+      const [from, to] = [toDay(other.startDate), toDay(other.endDate)];
+      const days = from === to ? dayWithYear(from) : `${from.slice(0, 4) === to.slice(0, 4) ? shortDay(from) : dayWithYear(from)} to ${dayWithYear(to)}`;
+      throw ApiError.conflict(`${other.name} (${days}) already has ${classes} on these days. Choose other days, or only classes that are not in it.`, "EXAM_CLASH");
+    }
   }
 
   /** Refuses a new scope that leaves out a class that has papers in the exam (the first such class in the school's order is named). */

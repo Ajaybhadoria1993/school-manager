@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import { Pencil, Trash2 } from "lucide-react";
 import type { Exam, ExamPaper } from "../../types";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
-import { clock12, durationText, weekdayDay, type ClassGroup } from "../../utils/exams";
+import { clock12, comeBy, durationText, weekdayDay, type ClassGroup } from "../../utils/exams";
 import { cn } from "../../utils/helpers";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
@@ -42,6 +42,8 @@ function PaperNotes({ paper }: { paper: ExamPaper }) {
 }
 
 const timeText = (p: ExamPaper) => `${clock12(p.startTime)} to ${clock12(p.endTime)}`;
+/** The time to come by under a paper's time, when the exam says how long before. */
+const ComeBy = ({ paper }: { paper: ExamPaper }) => (paper.reportTime ? <span className="block text-xs font-semibold text-primary-deep">{comeBy(paper.reportTime)}</span> : null);
 const Dash = () => <span className="text-foreground-muted">–</span>;
 
 /**
@@ -79,6 +81,7 @@ export function ClassGroupCard({ group, onEdit, onRemove, editTo }: Actions & { 
               <p className="text-foreground">
                 {weekdayDay(p.date)} · {timeText(p)}
               </p>
+              <ComeBy paper={p} />
               <p className="text-foreground-muted">
                 {durationText(p.durationMinutes)}
                 {p.topic ? ` · ${p.topic}` : ""}
@@ -127,6 +130,7 @@ export function ClassGroupCard({ group, onEdit, onRemove, editTo }: Actions & { 
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 text-foreground">
                   {timeText(p)} <span className="ml-1 text-foreground-muted">{durationText(p.durationMinutes)}</span>
+                  <ComeBy paper={p} />
                 </td>
                 <td className="px-4 py-3 text-foreground">{p.maxMarks ?? <Dash />}</td>
                 <td className="px-4 py-3 text-foreground">{p.topic ?? <Dash />}</td>
@@ -169,6 +173,7 @@ export function DaySection({ date, papers, exam, onEdit, onRemove }: Actions & {
             <div className="w-40 shrink-0 text-sm">
               <p className="font-semibold text-foreground">{timeText(p)}</p>
               <p className="text-foreground-muted">{durationText(p.durationMinutes)}</p>
+              <ComeBy paper={p} />
             </div>
             <div className="min-w-0 flex-1">
               <p className="font-bold text-foreground">

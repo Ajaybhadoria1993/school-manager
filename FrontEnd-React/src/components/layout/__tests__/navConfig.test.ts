@@ -25,7 +25,7 @@ describe("the headings of the menu and the order under them (2026-11-29)", () =>
     expect(headingsOf(person("school_admin"))).toEqual([
       ["Main", ["Dashboard", "Calendar"]],
       ["People", ["Students", "Teachers", "Staff"]],
-      ["Academics", ["Classes", "Timetable (School timings, Class timetables)", "Teacher Daily Report", "Exam"]],
+      ["Academics", ["Classes", "Timetable (School timings, Class timetables)", "Teacher Daily Report", "Exam", "Result"]],
       ["Attendance & leave", ["Attendance (Student, Teacher, Staff)", "Leave & arrangements", "Student pickup", "Student leave"]],
       ["Finance & transport", ["Fees (Fee structure, Student fees)", "Transport (Vehicles, Drivers, Routes, Live tracking)"]],
       ["Office", ["Letters", "Documents"]],
@@ -36,7 +36,7 @@ describe("the headings of the menu and the order under them (2026-11-29)", () =>
 
   it("a teacher's own leave and letters stand together under My work, above Account", () => {
     expect(headingsOf(person("teacher"))).toEqual([
-      ["Main", ["Dashboard", "My class", "Time table", "CW & Homework", "Calendar"]],
+      ["Main", ["Dashboard", "My class", "Time table", "CW & Homework", "Exams", "Result", "Calendar"]],
       ["Attendance & leave", ["Student leave"]],
       ["My work", ["My leave", "My letters"]],
       ["Account", ["Settings"]],
@@ -75,6 +75,7 @@ describe("the small label above the page's name in the top bar", () => {
       ["/school-class", "Academics"],
       ["/school/timetable", "Academics"],
       ["/school/exams", "Academics"],
+      ["/school/results", "Academics"],
       ["/attendance/students", "Attendance & leave"],
       ["/leaves", "Attendance & leave"],
       ["/fees/structure", "Finance & transport"],
@@ -111,6 +112,7 @@ describe("the menu of the people who run a school", () => {
       ["Class timetables", "/school/timetable"],
       ["Teacher Daily Report", "/teacher-activity"],
       ["Exam", "/school/exams"],
+      ["Result", "/school/results"],
       ["Student", "/attendance/students"],
       ["Teacher", "/attendance/teachers"],
       ["Staff", "/attendance/staff"],
@@ -134,8 +136,24 @@ describe("the menu of the people who run a school", () => {
   });
 
   it("gives teachers the Calendar and the leave requests, parents the Calendar (2026-11-04), and nothing of the school's setup, until the school says otherwise", () => {
-    expect(labelsOf(person("teacher"))).toEqual(["Dashboard", "My class", "Time table", "CW & Homework", "Calendar", "Student leave", "My leave", "My letters", "Settings"]);
+    expect(labelsOf(person("teacher"))).toEqual(["Dashboard", "My class", "Time table", "CW & Homework", "Exams", "Result", "Calendar", "Student leave", "My leave", "My letters", "Settings"]);
     expect(labelsOf(person("parent"))).toEqual(["Dashboard", "Calendar", "Settings"]);
+  });
+
+  it("gives every teacher the Exams page (2026-12-03), and nobody else, whatever their boxes say", () => {
+    expect(NAV_ITEMS.find((i) => i.label === "Exams")).toMatchObject({ href: "/my-exams", group: "Main", permission: ["exams.view"] });
+    expect(labelsOf(person("teacher", ["exams.view"]))).toContain("Exams");
+    expect(labelsOf(person("teacher", ["calendar.view"]))).not.toContain("Exams");
+    for (const role of ["school_admin", "principal", "receptionist", "parent"] as const) expect(labelsOf(person(role, ["exams.view"]))).not.toContain("Exams");
+  });
+
+  it("has Result as its own row under the exams' row (2026-12-04): the school's under Exam, a teacher's under Exams", () => {
+    expect(NAV_ITEMS.find((i) => i.href === "/school/results")).toMatchObject({ label: "Result", group: "Academics", permission: ["exams.manage"], schoolWide: true });
+    expect(NAV_ITEMS.find((i) => i.href === "/my-results")).toMatchObject({ label: "Result", group: "Main", permission: ["exams.view"], teachersOnly: true });
+    expect(menuOf(person("teacher", ["exams.view"])).filter((i) => i.label === "Result").map((i) => i.href)).toEqual(["/my-results"]);
+    expect(menuOf(person("school_admin")).filter((i) => i.label === "Result").map((i) => i.href)).toEqual(["/school/results"]);
+    expect(activeNavItem("/school/results")?.label).toBe("Result");
+    expect(activeNavItem("/my-results")?.href).toBe("/my-results");
   });
 
   it("gives the staff who work for the school without teaching (2026-11-07) the Dashboard and the Calendar, and nothing of the school's setup; Staff and Permissions are for the people who run the school", () => {
@@ -184,6 +202,7 @@ describe("the menu of the people who run a school", () => {
       "School timings",
       "Class timetables",
       "Exam",
+      "Result",
       "Leave & arrangements",
       "Academic years",
       "Promotion",

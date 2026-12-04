@@ -418,7 +418,7 @@ export const Notify = {
             : facts.change === "moved"
               ? { title: `Exam duty moved to ${facts.room}`, body: joined(facts.examName, facts.was ? `was ${facts.was}` : null) }
               : { title: `Exam duty taken off: ${facts.room}`, body: facts.examName };
-        messages.push({ kind: "exam.duty", ...words, link: "/dashboard", to });
+        messages.push({ kind: "exam.duty", ...words, link: "/my-exams?tab=rooms", to });
       }
       return messages;
     });

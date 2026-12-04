@@ -126,14 +126,14 @@ describe("the exam report card", () => {
     expect(card.passPercent).toBe(33);
   });
 
-  it("a subject below the pass mark fails the exam; an absent paper is left out of the total and shown as absent", async () => {
+  it("a subject below the pass mark fails the exam; an absent paper is 0 out of its full marks and shown as absent", async () => {
     const s = await school();
     const card = (await get(s.token, `/students/${s.kabir.id}/report-card?examId=${s.exam}`)).body.data;
     expect(card.subjects).toEqual([
-      { subject: "English", marks: null, outOf: 0, absent: true, percent: null, grade: null, passed: null },
+      { subject: "English", marks: null, outOf: 50, absent: true, percent: 0, grade: "E", passed: false },
       { subject: "Mathematics", marks: 20, outOf: 100, absent: false, percent: 20, grade: "E", passed: false },
     ]);
-    expect(card.totals).toEqual({ marks: 20, outOf: 100, percent: 20, grade: "E", result: "fail" });
+    expect(card.totals).toEqual({ marks: 20, outOf: 150, percent: 13, grade: "E", result: "fail" });
   });
 
   it("while no mark is in, the card has the subjects and no total", async () => {

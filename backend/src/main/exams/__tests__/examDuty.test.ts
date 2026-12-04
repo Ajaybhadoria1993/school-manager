@@ -75,7 +75,7 @@ describe("exam duty", () => {
     expect(duty).toMatchObject({ exam: { id: exam.id, name: "Half-Yearly Exam", startDate: "2027-02-15", endDate: "2027-02-26" }, room: "Room 101", with: ["Dev Patel"], students: 3 });
     expect(duty.seats).toEqual(
       expect.arrayContaining([
-        { place: "Class 5 - A", fromRoll: 1, toRoll: 30, students: 2 },
+        { place: "Class 5", fromRoll: 1, toRoll: 30, students: 2 },
         { place: "Class 1", fromRoll: 1, toRoll: 10, students: 1 },
       ])
     );
@@ -84,12 +84,13 @@ describe("exam duty", () => {
         date: "2027-02-15",
         startTime: "09:00",
         endTime: "12:00",
+        reportTime: null,
         papers: [
           { subject: "Mathematics", classes: ["Class 5"], startTime: "09:00", endTime: "12:00" },
           { subject: "English", classes: ["Class 1"], startTime: "10:00", endTime: "11:00" },
         ],
       },
-      { date: "2027-02-17", startTime: "09:00", endTime: "11:00", papers: [{ subject: "English", classes: ["Class 5"], startTime: "09:00", endTime: "11:00" }] },
+      { date: "2027-02-17", startTime: "09:00", endTime: "11:00", reportTime: null, papers: [{ subject: "English", classes: ["Class 5"], startTime: "09:00", endTime: "11:00" }] },
     ]);
     expect((await mine(s.tokens.dev))[0]).toMatchObject({ room: "Room 101", with: ["Meena Singh"] });
     // Not on duty: nothing. A parent reads nothing either.
@@ -97,7 +98,7 @@ describe("exam duty", () => {
     expect(await mine(s.tokens.ravi)).toEqual([]);
 
     const [told] = await duties(s.tokens.meena);
-    expect(told).toMatchObject({ title: "Exam duty: Room 101", link: "/dashboard" });
+    expect(told).toMatchObject({ title: "Exam duty: Room 101", link: "/my-exams?tab=rooms" });
     expect(told.body).toBe("Half-Yearly Exam · 15 Feb to 26 Feb · with Dev Patel");
     expect(await duties(s.tokens.kiran)).toEqual([]);
     // The school did it: it is not told.

@@ -93,13 +93,18 @@ export function SearchSelect({
       selectedKey={value || null}
       onSelectionChange={(key: Key | null) => {
         if (key === null) return;
-        setText(chosen);
         if (key === CREATE_TEXT) {
+          setText(chosen);
           const word = searching ? search : "";
           // The list closes with the focus (the page opens its own window next).
           input.current?.blur();
           create?.onCreate(word);
-        } else if (String(key) !== value) onChange(String(key));
+        } else {
+          // The picked name stands in the box at once. A page whose answer comes a moment later (it is kept in the address) must not
+          // have the old name written back over it: that left the old name in the box and opened the list again.
+          setText(options.find((o) => o.value === String(key))?.label ?? chosen);
+          if (String(key) !== value) onChange(String(key));
+        }
       }}
       defaultFilter={(label, typed) => label === CREATE_TEXT || contains(label, typed)}
       isDisabled={disabled}
