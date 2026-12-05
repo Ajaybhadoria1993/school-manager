@@ -105,6 +105,7 @@ export const examsApi = createApi({
     /** The school's teachers to choose from: read only when a room's duty is being written. */
     getExamDutyTeachers: build.query<ApiResponse<{ items: DutyTeacher[] }>, string>({
       query: (examId) => `/exams/${examId}/teachers`,
+      providesTags: ["ExamRooms"],
     }),
     saveExamDuty: build.mutation<ApiResponse<ExamRoomDuty>, { examId: string; room: string; teacherIds: string[] }>({
       query: ({ examId, ...body }) => ({ url: `/exams/${examId}/duties`, method: "PUT", body }),

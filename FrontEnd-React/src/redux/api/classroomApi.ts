@@ -154,6 +154,7 @@ export const classroomApi = createApi({
     // The lists a subject's chapters can be copied from, asked when wanted (never kept: another section may have changed).
     getChapterSources: build.query<ApiResponse<ChapterSource[]>, { classId: string; sectionId: string | null; subjectId: string }>({
       query: ({ classId, sectionId, subjectId }) => ({ url: "/classroom/syllabus/sources", params: { classId, sectionId: sectionId ?? "none", subjectId } }),
+      providesTags: ["Progress"],
       keepUnusedDataFor: 0,
     }),
     // The school's daily diary reminder to teachers.

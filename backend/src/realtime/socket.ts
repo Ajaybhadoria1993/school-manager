@@ -1,9 +1,11 @@
 import type { Server as HttpServer } from "http";
+import { isValidObjectId } from "mongoose";
 import { Server } from "socket.io";
 import { env } from "../config/env";
 import { userFromToken } from "../middleware/auth";
 import { FULL_ACCESS_ROLES } from "../main/permissions/constants";
 import { PermissionService } from "../main/permissions/services/permission.service";
+import { Tenant } from "../main/tenants/models/Tenant";
 import { ApiError } from "../utils/ApiError";
 import { logger } from "../utils/logger";
 
@@ -13,8 +15,10 @@ import { logger } from "../utils/logger";
  *  - A socket signs in with the access token in its handshake (`auth: { token }`) and is refused exactly when a request with that token
  *    would be (no token, a bad or old one, a closed account, a suspended or unapproved school); the refusal's message is the error code
  *    (TOKEN_MISSING, TOKEN_INVALID, ACCOUNT_DISABLED, ...), so the app knows to refresh its token and come back.
- *  - Each socket joins its person's own room, `user:<id>`, and nothing else: whatever is sent to a person reaches every tab they have
- *    open, and nobody else's, in any school.
+ *  - Each socket joins its person's own room, `user:<id>`: whatever is sent to a person reaches every tab they have open, and nobody
+ *    else's, in any school.
+ *  - It also joins its school's room (all mediums of a school are one), or the platform's for the super admin, where "something changed"
+ *    is said (realtime/dataChanges.ts). That names a module and carries no data. Parents (the app) are not in it.
  *  - The server only pushes; the browser never sends anything that is acted on. Everything a push says is also kept in MongoDB and read
  *    with GET /notifications, so a closed tab misses nothing.
  *
@@ -25,6 +29,23 @@ let io: Server | null = null;
 
 const roomOf = (userId: string) => `user:${userId}`;
 const trackingRoomOf = (tenantId: string) => `tenant:${tenantId}:tracking`;
+
+const PLATFORM_ROOM = "platform";
+const schoolRoomOf = (rootTenantId: string) => `school:${rootTenantId}`;
+
+// A medium never moves to another school, so what was found once stays true.
+const roots = new Map<string, string>();
+
+/** The school a tenant belongs to: itself, or for a medium the main one. */
+async function rootOf(tenantId: string): Promise<string> {
+  let root = roots.get(tenantId);
+  if (!root) {
+    const tenant = await Tenant.findById(tenantId).select("parentTenantId").lean();
+    root = tenant?.parentTenantId?.toString() ?? tenantId;
+    if (tenant) roots.set(tenantId, root);
+  }
+  return root;
+}
 
 /**
  * Who may watch the school's vehicles live: whoever may see Transport on the whole school (transport.view: the same rule as
@@ -46,7 +67,10 @@ export function startRealtime(httpServer: HttpServer): Server {
   io.use(async (socket, next) => {
     const token = (socket.handshake.auth as { token?: unknown } | undefined)?.token;
     try {
-      socket.data.user = await userFromToken(typeof token === "string" ? token : null, true);
+      const user = await userFromToken(typeof token === "string" ? token : null, true);
+      socket.data.user = user;
+      // Found before the connection opens, so a change made right after it is not missed.
+      socket.data.changesRoom = user.role === "parent" ? null : user.tenantId ? schoolRoomOf(await rootOf(user.tenantId)) : PLATFORM_ROOM;
       next();
     } catch (err) {
       // A refusal says why; anything else (the database away) is UNAVAILABLE, which the app simply tries again later.
@@ -59,6 +83,8 @@ export function startRealtime(httpServer: HttpServer): Server {
   io.on("connection", (socket) => {
     const user = socket.data.user as { userId: string; role: string; tenantId: string | null };
     void socket.join(roomOf(user.userId));
+    const changesRoom = socket.data.changesRoom as string | null;
+    if (changesRoom) void socket.join(changesRoom);
     // The live map: the vehicles' positions go to the people of the SAME school who may see Transport, and to nobody else. The right is
     // read when the socket connects, so a change in Permissions reaches a tab that is already open when it next reconnects.
     mayWatchVehicles(user)
@@ -93,4 +119,15 @@ export function signOutNow(userId: string, reason: "disabled" | "reset" = "disab
 /** Sends an event to every open socket of the school's people who may watch the vehicles. Does nothing when no socket server runs. */
 export function pushToTracking(tenantId: string, event: string, payload: unknown): void {
   io?.to(trackingRoomOf(tenantId)).emit(event, payload);
+}
+
+/** Tells the open screens that a module's data changed (realtime/dataChanges.ts). Never fails the work that caused it. */
+export function publishChange(change: { tenantId: string | null; platform?: boolean; area: string; by?: string | null }): void {
+  if (!io) return;
+  const signal = { areas: [change.area], by: change.by ?? null };
+  if (change.platform) io.to(PLATFORM_ROOM).emit("data:changed", signal);
+  if (!change.tenantId || !isValidObjectId(change.tenantId)) return;
+  rootOf(change.tenantId)
+    .then((root) => io?.to(schoolRoomOf(root)).emit("data:changed", signal))
+    .catch((err) => logger.warn("Change not announced", { area: change.area, error: err instanceof Error ? err.message : String(err) }));
 }

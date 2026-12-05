@@ -6,6 +6,7 @@ import { ApiError } from "../../../utils/ApiError";
 import type { Platform } from "../../../utils/authUtils";
 import type { AcceptInviteInput, AcceptLoginInviteInput, LoginInput, ResetPasswordInput, SignupInput } from "../schemas/auth.schemas";
 import { SignupService } from "../services/signup.service";
+import { publishChange } from "../../../realtime/socket";
 import { AcceptInviteService } from "../services/acceptInvite.service";
 import { LoginInviteService } from "../services/loginInvite.service";
 import { AuthService } from "../services/auth.service";
@@ -54,6 +55,7 @@ export const getInvite = asyncHandler(async (req: Request, res: Response) => {
 export const acceptInvite = asyncHandler(async (req: Request, res: Response) => {
   const { token, name, password, device } = req.validatedBody as AcceptInviteInput;
   const session = await AcceptInviteService.accept(token, name, password, sessionMeta(req, device));
+  publishChange({ tenantId: session.user.tenantId, platform: true, area: "tenants" });
   return sendCreated(res, session, "Account created");
 });
 
@@ -66,6 +68,8 @@ export const getLoginInvite = asyncHandler(async (req: Request, res: Response) =
 export const acceptLoginInvite = asyncHandler(async (req: Request, res: Response) => {
   const { token, password, device } = req.validatedBody as AcceptLoginInviteInput;
   const session = await LoginInviteService.accept(token, password, sessionMeta(req, device));
+  // The school's lists stop saying "Pending".
+  publishChange({ tenantId: session.user.tenantId, area: "staff" });
   return sendOk(res, session, "Password set");
 });
 

@@ -97,17 +97,23 @@ function Workspace({
 
   // What was saved changed (the answer to Save, Publish, a new list of subjects): the grid is that again, and a subject picked here is in
   // the class's list now (or was not kept).
+  // The week is also read again whenever the school saves something (the live screens). Lessons being placed stay as they are unless
+  // this week's own lessons or subjects are what changed.
   if (saved !== seen) {
     setSeen(saved);
-    setCells(saved.cells);
-    setExtras([]);
-    setFill(null);
-    setClashes(new Map());
-    setPicking(null);
     // The week as the server has it says who the class teacher is again.
     setHeadChosen(undefined);
-    setStyle(saved.style ?? "subjects");
     setHelperChosen(undefined);
+    const unsaved = !sameGrid(cells, seen.cells) || style !== (seen.style ?? "subjects");
+    const sameWeek = sameGrid(saved.cells, seen.cells) && subjectsOf(saved) === subjectsOf(seen);
+    if (!(unsaved && sameWeek)) {
+      setCells(saved.cells);
+      setExtras([]);
+      setFill(null);
+      setClashes(new Map());
+      setPicking(null);
+      setStyle(saved.style ?? "subjects");
+    }
   }
 
   const model = useMemo(() => buildModel(view), [view]);
@@ -661,6 +667,8 @@ function Workspace({
     </div>
   );
 }
+
+const subjectsOf = (week: { allotments: { subjectId: string }[] }) => week.allotments.map((a) => a.subjectId).sort().join();
 
 /**
  * One class's (or section's) week inside Timetable > Class timetables: what it studies (edited here), the week as a table with the

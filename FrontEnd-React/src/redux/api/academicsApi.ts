@@ -223,6 +223,7 @@ export const academicsApi = createApi({
     /** Who studies in a section, by roll number: for choosing who moves out of it. */
     getSectionStudents: build.query<ApiResponse<SectionStudent[]>, string>({
       query: (id) => `/academics/sections/${id}/students`,
+      providesTags: ["Class"],
     }),
     /** `moveTo`: the section of the same class that takes its students (needed when it has any). */
     deleteSection: build.mutation<ApiResponse<{ moved: number }>, { id: string; moveTo?: string }>({

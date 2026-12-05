@@ -35,19 +35,31 @@ A child marked absent or late with a **reason** (2026-11-06) tells the parent th
 
 ## How it works
 
-- **Server**: `backend/src/realtime/socket.ts`. Socket.IO runs on the API's own port at `/socket.io`. The handshake carries the access token (`auth: { token }`). The socket is refused exactly when a request with that token would be, and the refusal's message is the error code (`TOKEN_INVALID`, `ACCOUNT_DISABLED`, ...). Each socket joins only `user:<id>`.
+- **Server**: `backend/src/realtime/socket.ts`. Socket.IO runs on the API's own port at `/socket.io`. The handshake carries the access token (`auth: { token }`). The socket is refused exactly when a request with that token would be, and the refusal's message is the error code (`TOKEN_INVALID`, `ACCOUNT_DISABLED`, ...). Each socket joins `user:<id>`, and its school's room for the live screens (below).
 - **Model**: `Notification` (school-owned, tenantScope), one document per person. It is deleted after 90 days (TTL index).
 - **Sending**: `backend/src/main/notifications/services/events.ts` (`Notify.*`) is called by the services after the action is saved. The people are looked up and told **after** the answer has gone (`NotificationService.later`), so a class of forty parents does not slow a Save. A failure is logged and never fails the action.
 - **API** (`/api/v1/notifications`, any signed-in person):
   - `GET ?limit=&before=` returns `{ items, unread, hasMore }`, newest first.
   - `POST /:id/read` and `POST /read-all` return `{ unread }`. Every open tab of that person hears `notifications:unread`.
 - **App**:
-  - `hooks/useLiveNotifications.ts` runs in `MainLayout`. It puts a new notification on top of the bell's cache, shows a toast, and refreshes only the part of an open page it concerns (a parent's leave list, diary, tests, attendance, exams; a teacher's leave requests, classes, a class's exams and marks sheets; the school's exam list and page). A page being filled in (attendance) is not reset.
+  - `hooks/useLiveNotifications.ts` runs in `MainLayout`. It puts a new notification on top of the bell's cache, shows a toast, and reads again what is open of the module it concerns (through the same queue as the live screens).
   - `realtime/notificationSocket.ts`: when the token is old it refreshes it like a request does and connects again; a closed account is not retried.
   - The Vite dev server forwards `/socket.io` (with `ws`).
   - The bell reads the server once when the app opens, then never polls.
 
+## Live screens
+
+Nobody has to reload: whatever anyone saves reaches every open screen of the school.
+
+- **Server** (`realtime/dataChanges.ts`, mounted once in `app.ts`): after a POST, PUT, PATCH or DELETE that succeeded, the school's room hears `data:changed` `{ areas: ["<module>"], by }`. The module is the first part of the address. The signal carries no data; every screen reads through the API, with its own permissions. All mediums of a school are one room, the super admin has the platform's room, parents are in neither. POSTs that only read are listed there (`QUIET_PATHS`): add a new one.
+- **App**: `realtime/liveData.ts` says which cached reads a module makes stale; only what is on screen is asked for again. `realtime/refreshQueue.ts` gathers signals for 0.3 s, reads at most every 5 s, and waits while the tab is hidden. The tab that saved is not told again for the slice it saved with (`X-Socket-Id`, `realtime/ownWrites.ts`). After a break in the line everything on screen is read once more.
+- **A new module**: add its address to `BY_AREA` in `liveData.ts`, and give every query a `providesTags`.
+- **A form that copies server data into its own boxes** must keep what was typed when the data is read again (`hooks/useMarksDraft.ts`, `ClassSubjectsEditor`, `ClassWeek`).
+
 ## Not built yet
+
+- **A school waiting for approval** has no live line (the socket refuses it), so its status page does not change by itself.
+- **Two people editing the same thing**: in a marks box the typed value is kept and the one who saves last wins. In a class timetable or subject list, when someone else's save changes that same one, your unsaved edits are replaced by theirs.
 
 - **Several API instances**: they need the Socket.IO Redis adapter, so a push reaches sockets held by another process. One instance needs nothing.
 - **Phone push (mobile app)**: needs FCM / APNs. The same `Notify.*` calls are the place to add it.

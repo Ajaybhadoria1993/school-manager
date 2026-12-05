@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ClipboardCheck } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
+import { useMarksDraft } from "../../hooks/useMarksDraft";
 import { useGetClassExamsQuery, useGetMarksSheetQuery, useSaveExamMarksMutation } from "../../redux/api/examsApi";
 import { getApiError } from "../../utils/apiErrors";
 import { clock12, comeBy, durationText, examDays, isHalfMark, weekdayDay } from "../../utils/exams";
@@ -33,11 +34,8 @@ function MarksDialog({
   const res = useGetMarksSheetQuery({ paperId: paper.id, classId, sectionId });
   const [save] = useSaveExamMarksMutation();
   const sheet = res.data?.data;
-  const [marks, setMarks] = useState<Record<string, { marks: string; absent: boolean }>>({});
+  const [marks, setMarks] = useMarksDraft(sheet?.students);
   const { busy, error, run } = useSave(() => undefined);
-  useEffect(() => {
-    if (sheet) setMarks(Object.fromEntries(sheet.students.map((s) => [s.id, { marks: s.marks === null ? "" : String(s.marks), absent: s.absent }])));
-  }, [sheet]);
   const entered = Object.values(marks).filter((m) => !m.absent && m.marks !== "");
   const max = sheet?.maxMarks ?? paper.maxMarks ?? 0;
   const over = entered.some((m) => Number(m.marks) > max);

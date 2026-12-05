@@ -354,6 +354,7 @@ export const studentsApi = createApi({
     }),
     getPendingResults: build.query<ApiResponse<PendingResults>, void>({
       query: () => "/students/promotions/pending",
+      providesTags: ["StudentPromotion"],
     }),
     /** The answer is the new list of who still waits, so it is put in its place; a student who moved up changes the lists of students. */
     resolveResult: build.mutation<ApiResponse<PendingResults>, { batchId: string; studentId: string; passed: boolean; percent?: number; classId?: string; allowOverCapacity: boolean }>({

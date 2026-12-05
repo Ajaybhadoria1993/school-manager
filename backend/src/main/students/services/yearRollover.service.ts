@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
 import { indiaNow } from "../../../utils/clock";
 import { reportError } from "../../../utils/logger";
+import { publishChange } from "../../../realtime/socket";
 import { AcademicYear, type IAcademicYear } from "../../academics/models/AcademicYear";
 import { SchoolClass } from "../../academics/models/SchoolClass";
 import { Section } from "../../academics/models/Section";
@@ -59,6 +60,8 @@ export class YearRolloverService {
     const by = approved?.decision?.by ?? SYSTEM;
     const actor: Actor = { userId: by.userId.toString(), role: by.role };
     await YearActivationService.activate(tenantId, actor, next._id.toString());
+    // Nobody pressed anything, so the open screens are told from here.
+    publishChange({ tenantId, area: "academics" });
   }
 
   /**

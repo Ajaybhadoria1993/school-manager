@@ -1,0 +1,74 @@
+import { academicsApi } from "../redux/api/academicsApi";
+import { attendanceApi } from "../redux/api/attendanceApi";
+import { classroomApi } from "../redux/api/classroomApi";
+import { dashboardApi } from "../redux/api/dashboardApi";
+import { documentsApi } from "../redux/api/documentsApi";
+import { examsApi } from "../redux/api/examsApi";
+import { feesApi } from "../redux/api/feesApi";
+import { lettersApi } from "../redux/api/lettersApi";
+import { onboardingApi } from "../redux/api/onboardingApi";
+import { permissionsApi } from "../redux/api/permissionsApi";
+import { profileApi } from "../redux/api/profileApi";
+import { staffApi } from "../redux/api/staffApi";
+import { studentPickupApi } from "../redux/api/studentPickupApi";
+import { studentsApi } from "../redux/api/studentsApi";
+import { tenantApi } from "../redux/api/tenantApi";
+import { timetableApi } from "../redux/api/timetableApi";
+import { transportApi } from "../redux/api/transportApi";
+
+/**
+ * Which cached reads a changed module of the API makes stale (docs/notifications.md > Live screens). RTK Query asks again only for
+ * what is on screen and forgets the rest, so naming a read that is not open costs no request. A new slice or tag goes in here.
+ */
+
+/** One slice's stale tags: its name, and the action that marks them. */
+export type Stale = [slice: string, tags: string[], invalidate: (tags: string[]) => { type: string; payload: unknown }];
+
+function every<Tag extends string>(api: { reducerPath: string; util: { invalidateTags: (tags: Tag[]) => { type: string; payload: unknown } } }, ...tags: Tag[]): Stale {
+  return [api.reducerPath, tags, (some) => api.util.invalidateTags(some as Tag[])];
+}
+
+const academics = every(academicsApi, "Structure", "ClassList", "Class", "AcademicYear");
+const attendance = every(attendanceApi, "StudentAttendance", "TeacherAttendance", "MyAttendance", "StaffAttendance", "MyStaffAttendance", "StaffLeaves", "MyLeaves");
+const classroom = every(classroomApi, "Calendar", "Leaves", "MyClasses", "Attendance", "Diary", "Tests", "Progress", "Reminder", "ClassAway");
+const dashboard = every(dashboardApi, "Dashboard");
+const documents = every(documentsApi, "Documents");
+const exams = every(examsApi, "Exams", "Exam", "ClassExams", "MarksSheet", "ExamRoster", "ExamRooms", "MyExamDuties", "TeacherExams", "Results");
+const fees = every(feesApi, "Fees", "StudentFees", "FeeAccount", "Leaving");
+const letters = every(lettersApi, "Letters", "Letter", "MyLetters", "LetterTemplates");
+const onboarding = every(onboardingApi, "Onboarding");
+const permissions = every(permissionsApi, "Permissions", "RoleChoices");
+const profile = every(profileApi, "Profile");
+const staff = every(staffApi, "StaffMember");
+const pickup = every(studentPickupApi, "PickupClasses", "PickupStudents", "PickupRegister");
+const students = every(studentsApi, "StudentList", "Student", "Capacity", "StudentSettings", "StudentInactive", "StudentPromotion", "StudentProfile", "DocumentList");
+const tenants = every(tenantApi, "Tenants", "Counts", "Overview", "Review");
+const timetable = every(timetableApi, "TeacherMediums", "Subject", "Teacher", "Schedule", "Allotment", "Overview", "TeacherWeek", "Grid", "TeacherSettings", "SpecialDays", "Arrangement", "TeacherTimings");
+const transport = every(transportApi, "Transport");
+
+/** The key is the first part of the API address the save went to (/api/v1/<module>/…). */
+const BY_AREA: Record<string, Stale[]> = {
+  academics: [academics, students, timetable, classroom, exams, attendance, fees, pickup, dashboard],
+  students: [students, academics, classroom, exams, attendance, fees, pickup, documents, transport, dashboard],
+  "student-pickup": [pickup],
+  subjects: [timetable, classroom, exams],
+  staff: [staff, timetable, academics, classroom, attendance, profile, dashboard],
+  timetable: [timetable, classroom, attendance, dashboard],
+  classroom: [classroom, attendance, pickup, dashboard],
+  attendance: [attendance, timetable, classroom, pickup, dashboard],
+  exams: [exams, classroom, documents],
+  documents: [documents, students],
+  parent: [classroom, attendance, dashboard],
+  transport: [transport],
+  fees: [fees, dashboard],
+  permissions: [permissions],
+  profile: [profile, staff, timetable],
+  letters: [letters],
+  tenants: [tenants],
+  onboarding: [onboarding, tenants, academics],
+};
+
+export const staleForAreas = (areas: string[]): Stale[] => areas.flatMap((area) => BY_AREA[area] ?? []);
+
+/** Everything: after a break in the line there is no knowing what was missed. */
+export const everything = (): Stale[] => staleForAreas(Object.keys(BY_AREA));

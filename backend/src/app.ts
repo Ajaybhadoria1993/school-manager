@@ -8,6 +8,7 @@ import { env } from "./config/env";
 import routes from "./routes";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 import { apiLimiter } from "./middleware/rateLimit";
+import { announceChanges } from "./realtime/dataChanges";
 
 const app = express();
 
@@ -31,6 +32,8 @@ app.get("/health", (_req, res) => {
   res.json({ success: true, status: "ok" });
 });
 
+// After a save, the school's open screens are told to read again (docs/notifications.md > Live screens).
+app.use("/api/v1", announceChanges);
 // Versioned, so a mobile app already in people's hands keeps working when /v2 arrives.
 app.use("/api/v1", routes);
 

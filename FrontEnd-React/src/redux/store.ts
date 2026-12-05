@@ -7,6 +7,7 @@ import { mediumMiddleware } from "./middlewares/mediumMiddleware";
 import { yearViewMiddleware } from "./middlewares/yearViewMiddleware";
 import mediumReducer from "./slices/mediumSlice";
 import yearViewReducer from "./slices/yearViewSlice";
+import { ownWritesMiddleware } from "../realtime/ownWrites";
 
 /* RTK Query reducers, built from the list of slices (typed per slice, so RootState knows each one). */
 type ApiSlice = (typeof allApiSlices)[number];
@@ -26,7 +27,7 @@ const rootReducer = combineReducers({
 const store = configureStore({
   reducer: rootReducer,
   middleware: (getDefaultMiddleware) =>
-    getDefaultMiddleware().concat(...allApiSlices.map((api) => api.middleware), logoutMiddleware, yearViewMiddleware, mediumMiddleware),
+    getDefaultMiddleware().concat(...allApiSlices.map((api) => api.middleware), logoutMiddleware, yearViewMiddleware, mediumMiddleware, ownWritesMiddleware),
 });
 
 // Lets RTK Query refetch when the browser comes back online.

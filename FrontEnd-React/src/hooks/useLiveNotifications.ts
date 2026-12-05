@@ -2,116 +2,75 @@ import { useEffect } from "react";
 import { sessionEnded } from "../redux/slices/authSlice";
 import { clearTokens } from "../utils/auth";
 import { useToast } from "../components/ui/toast-context";
-import { classroomApi } from "../redux/api/classroomApi";
-import { lettersApi } from "../redux/api/lettersApi";
-import { attendanceApi } from "../redux/api/attendanceApi";
-import { examsApi } from "../redux/api/examsApi";
 import { addLive, notificationsApi, setUnread } from "../redux/api/notificationsApi";
-import { timetableApi } from "../redux/api/timetableApi";
 import { useAppDispatch } from "../redux/hooks";
+import { everything, staleForAreas } from "../realtime/liveData";
+import { savedHereJustNow } from "../realtime/ownWrites";
+import { createRefreshQueue } from "../realtime/refreshQueue";
 import { connectNotifications } from "../realtime/notificationSocket";
-import type { NotificationItem } from "../types";
 import { useAuth } from "./useAuth";
+import { useReadSessionAgain } from "./usePermissionRefresh";
 
 /**
- * What a notification makes stale on a page that is open now: that part is read again (only if it is on screen), so the person sees the
- * leave sent, the homework or the marks without reloading. A page someone is filling in (attendance) is left alone.
+ * The module a notification is about. The save behind it is announced on its own (data:changed); this also covers what the server says
+ * by itself, such as a reminder. Both go through one queue, so a screen reads once.
  */
-function staleBy(n: NotificationItem) {
-  switch (n.kind) {
-    case "leave.applied":
-    case "leave.cancelled":
-    case "leave.decided":
-      return [classroomApi.util.invalidateTags(["Leaves"])];
-    case "diary.saved":
-      return [classroomApi.util.invalidateTags(["Diary", "Progress"])];
-    case "syllabus.behind":
-      return [classroomApi.util.invalidateTags(["Progress"])];
-    case "test.added":
-    case "test.removed":
-    case "marks.saved":
-      return [classroomApi.util.invalidateTags(["Tests"])];
-    case "exam.scheduled":
-    case "exam.changed":
-    case "exam.removed":
-    case "exam.timetable":
-    case "exam.paper_changed":
-    case "exam.paper_removed":
-    case "exam.marks":
-      // The school's exam list and page, a class's exams and marks sheets (a teacher's tab), and a teacher's exam duty (its days and papers).
-      return [examsApi.util.invalidateTags(["Exams", "Exam", "ClassExams", "MarksSheet", "MyExamDuties", "TeacherExams"])];
-    case "exam.duty":
-      // The teacher was put on duty in a room, taken off, or their room was renamed: their home's Exam duty card reads again.
-      return [examsApi.util.invalidateTags(["MyExamDuties", "TeacherExams"])];
-    case "teacher.attendance":
-      // The school marked or corrected the teacher's day: their own card reads again.
-      return [attendanceApi.util.invalidateTags(["MyAttendance"])];
-    case "calendar.added":
-    case "calendar.changed":
-    case "calendar.removed":
-      return [classroomApi.util.invalidateTags(["Calendar"])];
-    case "class.assigned":
-    case "subject.assigned":
-      return [classroomApi.util.invalidateTags(["MyClasses"])];
-    case "staff_leave.applied":
-    case "staff_leave.cancelled":
-      // An application came or was taken back: the school's list (the Leave requests tab) reads again, and so does the arrangement (a leave days ahead).
-      return [attendanceApi.util.invalidateTags(["StaffLeaves"]), timetableApi.util.invalidateTags(["Arrangement"])];
-    case "staff_leave.decided":
-      // The school answered: the person's own list and day read again.
-      return [attendanceApi.util.invalidateTags(["MyLeaves", "MyAttendance", "MyStaffAttendance"])];
-    case "class.teacher_away":
-      // A teacher of their class will not be there (or will after all): the class teacher's boxes read again.
-      return [classroomApi.util.invalidateTags(["ClassAway"])];
-    case "timetable.substitute":
-      // A teacher was put in (or taken off) for a lesson, or given a class's attendance for the day: the arrangement page and the teacher's classes read again when open.
-      return [timetableApi.util.invalidateTags(["Arrangement"]), classroomApi.util.invalidateTags(["MyClasses"])];
-    case "timetable.special_day":
-      // A special day was set, changed or taken off: the School timings page reads its list again (when it is open).
-      return [timetableApi.util.invalidateTags(["SpecialDays"])];
-    case "letter.sent":
-      // A new letter of the signed-in person: My letters reads again.
-      return [lettersApi.util.invalidateTags(["MyLetters"])];
-    default:
-      return [];
-  }
+function areasOf(kind: string): string[] {
+  if (kind.startsWith("exam.")) return ["exams"];
+  if (kind.startsWith("staff_leave.") || kind === "teacher.attendance") return ["attendance"];
+  if (kind.startsWith("timetable.")) return ["timetable"];
+  if (kind.startsWith("letter.")) return ["letters"];
+  return ["classroom"];
 }
 
 const clip = (text: string, max = 90) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 
 /**
- * The live notifications of the signed-in person (docs/notifications.md), for the app shell: a new one goes on top of the bell with a
- * toast, reading in another tab is heard, and after a break the bell is read once more.
+ * The live line of the signed-in person, for the app shell (docs/notifications.md). A new notification goes on top of the bell with a
+ * toast, reading in another tab is heard, and whenever anyone saves something in the school the open screens read their data again, so
+ * nobody has to reload. After a break in the line everything on screen is read once more.
  */
 export function useLiveNotifications() {
   const { user } = useAuth();
   const dispatch = useAppDispatch();
   const { push } = useToast();
+  const readSessionAgain = useReadSessionAgain();
   const userId = user?.id;
 
   useEffect(() => {
     if (!userId) return;
-    return connectNotifications({
+    const queue = createRefreshQueue(dispatch);
+    const close = connectNotifications({
       onNotification: (n) => {
         dispatch(addLive(n));
-        for (const action of staleBy(n)) dispatch(action);
+        queue.add(staleForAreas(areasOf(n.kind)));
         if (n.body) push("info", clip(n.body), n.title);
         else push("info", n.title);
       },
+      onDataChanged: (areas, mine) => {
+        const stale = staleForAreas(areas);
+        queue.add(mine ? stale.filter(([slice]) => !savedHereJustNow(slice)) : stale);
+        // What this person may do (the menu, the buttons) can change with these.
+        if (areas.some((area) => area === "permissions" || area === "staff")) void readSessionAgain();
+      },
       onUnread: (unread, readId) => dispatch(setUnread(unread, readId)),
-      onReconnect: () => dispatch(notificationsApi.util.invalidateTags(["Notifications"])),
+      onReconnect: () => {
+        dispatch(notificationsApi.util.invalidateTags(["Notifications"]));
+        queue.add(everything());
+      },
       // A teacher marked themselves present: the school's sheet of the teachers (if it is open) reads again.
       // (A teacher who checked in may have had a substitute taken off: the arrangement page reads again too.)
-      onTeacherAttendance: () => {
-        dispatch(attendanceApi.util.invalidateTags(["TeacherAttendance"]));
-        dispatch(timetableApi.util.invalidateTags(["Arrangement"]));
-      },
-      onStaffAttendance: () => dispatch(attendanceApi.util.invalidateTags(["StaffAttendance"])),
+      onTeacherAttendance: () => queue.add(staleForAreas(["attendance"])),
+      onStaffAttendance: () => queue.add(staleForAreas(["attendance"])),
       // The school switched this login off or reset it: signed out now, not at the next request (the app goes to the sign-in page and says why).
       onSessionEnded: (reason) => {
         clearTokens();
         dispatch(sessionEnded(reason));
       },
     });
-  }, [userId, dispatch, push]);
+    return () => {
+      queue.stop();
+      close();
+    };
+  }, [userId, dispatch, push, readSessionAgain]);
 }

@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ClipboardCheck, ClipboardList, Plus, Trash2 } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
+import { useMarksDraft } from "../../hooks/useMarksDraft";
 import { useAddTestMutation, useGetTestQuery, useGetTestsQuery, useRemoveTestMutation, useSaveMarksMutation } from "../../redux/api/classroomApi";
 import { addDays, shortDay } from "../../utils/calendar";
 import { getApiError } from "../../utils/apiErrors";
@@ -104,11 +105,8 @@ function MarksDialog({ testId, onClose, onSaved }: { testId: string; onClose: ()
   const res = useGetTestQuery(testId);
   const [save] = useSaveMarksMutation();
   const test = res.data?.data;
-  const [marks, setMarks] = useState<Record<string, { marks: string; absent: boolean }>>({});
+  const [marks, setMarks] = useMarksDraft(test?.students);
   const { busy, error, run } = useSave(() => undefined);
-  useEffect(() => {
-    if (test) setMarks(Object.fromEntries(test.students.map((s) => [s.id, { marks: s.marks === null ? "" : String(s.marks), absent: s.absent }])));
-  }, [test]);
   const over = test ? Object.values(marks).some((m) => !m.absent && m.marks !== "" && Number(m.marks) > test.maxMarks) : false;
 
   function send() {
