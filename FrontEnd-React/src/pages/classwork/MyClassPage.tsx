@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router";
-import { Mars, Search, Users, Venus } from "lucide-react";
+import { ClipboardCheck, Mars, Search, Users, Venus, type LucideIcon } from "lucide-react";
 import { ClassTitleCard } from "../../components/classwork/ClassTitleCard";
 import { MyClassCame } from "../../components/classwork/MyClassCame";
 import { MyStudentWindow } from "../../components/classwork/MyStudentWindow";
-import { KpiCard } from "../../components/dashboard/school/KpiCard";
+import { STAT_FRAME, STAT_LINK, Segments } from "../../components/dashboard/teacher/StatCard";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { StudentTable } from "../../components/students/StudentTable";
 import { Card } from "../../components/ui/Card";
@@ -16,6 +16,7 @@ import { POST_WORDS } from "../../constants/classPosts";
 import { useGetMyClassRosterQuery } from "../../redux/api/classroomApi";
 import type { MyClassRef, StudentRow } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
+import { cn } from "../../utils/helpers";
 
 const keyOf = (c: Pick<MyClassRef, "classId" | "sectionId">) => `${c.classId}:${c.sectionId ?? ""}`;
 const unitOf = (key: string) => {
@@ -23,6 +24,35 @@ const unitOf = (key: string) => {
   return { classId, sectionId: sectionId || null };
 };
 const share = (part: number, whole: number) => (whole === 0 ? "No student yet" : `${Math.round((part / whole) * 100)}% of the class`);
+
+type Who = "all" | "Male" | "Female";
+
+/** One count of the class; pressing it shows only those in the list. The bar under it is their share of the class. */
+function Count({ label, value, hint, icon: Icon, tile, bar, whole, on, onPick }: { label: string; value: number; hint: string; icon: LucideIcon; tile: string; bar: string; whole: number; on: boolean; onPick: () => void }) {
+  return (
+    <button type="button" aria-pressed={on} onClick={onPick} className={cn(STAT_FRAME, STAT_LINK, "cursor-pointer text-left", on && "border-primary! ring-1 ring-primary/30")}>
+      <span className="flex w-full items-center gap-3">
+        <span aria-hidden className={cn("flex size-11 shrink-0 items-center justify-center rounded-xl", tile)}>
+          <Icon className="size-5" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-body-label">{label}</span>
+          <span className="block text-2xl font-bold leading-tight text-foreground">{value}</span>
+        </span>
+        <span className="truncate text-caption-subtle">{hint}</span>
+      </span>
+      <span aria-hidden className="mt-3 block w-full rounded-full bg-surface-muted">
+        <Segments
+          parts={[
+            { size: value, tone: bar },
+            { size: Math.max(0, whole - value), tone: "bg-transparent" },
+          ]}
+          className="gap-0!"
+        />
+      </span>
+    </button>
+  );
+}
 
 /**
  * My class (`/my-class`, 2026-12-03), every teacher's: every class they hold a post in (class teacher, Mother teacher, helper) or teach a
@@ -35,6 +65,7 @@ export default function MyClassPage() {
   const asked = params.get("class");
   const view = params.get("view") === "attendance" ? "attendance" : "students";
   const [find, setFind] = useState("");
+  const [who, setWho] = useState<Who>("all");
   const [viewing, setViewing] = useState<StudentRow | null>(null);
   const res = useGetMyClassRosterQuery(asked ? unitOf(asked) : undefined, { refetchOnMountOrArgChange: true });
   // The list of classes stays while another one is being read; the class itself is only ever the one asked for.
@@ -55,12 +86,12 @@ export default function MyClassPage() {
     if (named) go({});
   };
   const word = find.trim().toLowerCase();
-  const shown = students.filter((s) => !word || s.name.toLowerCase().includes(word) || s.admissionNumber.toLowerCase().includes(word) || String(s.place?.rollNumber ?? "") === word);
+  const shown = students.filter((s) => (who === "all" || s.gender === who) && (!word || s.name.toLowerCase().includes(word) || s.admissionNumber.toLowerCase().includes(word) || String(s.place?.rollNumber ?? "") === word));
   const boys = students.filter((s) => s.gender === "Male").length;
   const girls = students.filter((s) => s.gender === "Female").length;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <StudentFormHeader title="My class" crumbs={[{ label: "Dashboard", to: "/dashboard" }]} />
       {res.isLoading ? (
         <Skeleton className="h-64 rounded-2xl" />
@@ -77,6 +108,7 @@ export default function MyClassPage() {
                 value={asked ?? (open ? keyOf(open) : "")}
                 onChange={(key) => {
                   setFind("");
+                  setWho("all");
                   go({ class: key });
                 }}
                 options={classes.map((c) => ({ value: keyOf(c), label: c.post ? `${c.label} · ${POST_WORDS[c.post]}` : c.label }))}
@@ -87,12 +119,13 @@ export default function MyClassPage() {
             <Skeleton className="h-64 rounded-2xl" />
           ) : (
             <>
-              <ClassTitleCard label={open.label} classTeacher={open.classTeacher} helper={open.helper} motherWay={!!open.motherWay || open.post === "mother_teacher"} subjects={open.subjects} />
+              <ClassTitleCard label={open.label} classTeacher={open.classTeacher} helper={open.helper} motherWay={!!open.motherWay || open.post === "mother_teacher"} subjects={open.subjects} rich />
               <PageTabs
                 label="My class views"
+                variant="pill"
                 tabs={[
-                  { id: "students", label: "Students" },
-                  { id: "attendance", label: "Attendance" },
+                  { id: "students", label: "Students", icon: Users },
+                  { id: "attendance", label: "Attendance", icon: ClipboardCheck },
                 ]}
                 value={view}
                 onChange={(id) => go({ view: id })}
@@ -102,20 +135,29 @@ export default function MyClassPage() {
               ) : (
                 <>
                   <section aria-label="My class at a glance" className="grid gap-4 sm:grid-cols-3">
-                    <KpiCard label="Students" value={students.length} hint={open.label} icon={Users} tone="primary" index={0} />
-                    <KpiCard label="Boys" value={boys} hint={share(boys, students.length)} icon={Mars} tone="info" index={1} />
-                    <KpiCard label="Girls" value={girls} hint={share(girls, students.length)} icon={Venus} tone="warning" index={2} />
+                    <Count label="Students" value={students.length} hint={open.label} icon={Users} tile="bg-primary-soft text-primary" bar="bg-primary" whole={students.length} on={who === "all"} onPick={() => setWho("all")} />
+                    <Count label="Boys" value={boys} hint={share(boys, students.length)} icon={Mars} tile="bg-info-soft text-info" bar="bg-info" whole={students.length} on={who === "Male"} onPick={() => setWho("Male")} />
+                    <Count label="Girls" value={girls} hint={share(girls, students.length)} icon={Venus} tile="bg-warning-soft text-warning" bar="bg-orange" whole={students.length} on={who === "Female"} onPick={() => setWho("Female")} />
                   </section>
 
                   {students.length === 0 ? (
                     <Card className="px-5 py-8 text-center text-sm text-foreground-muted">No student is in this class yet</Card>
                   ) : (
-                    <>
-                      <div className="w-full sm:w-80">
-                        <Input aria-label="Search my class" icon={Search} placeholder="Search by name or admission number" maxLength={60} value={find} onChange={(e) => setFind(e.target.value)} />
-                      </div>
-                      {shown.length === 0 ? <Card className="px-5 py-8 text-center text-sm text-foreground-muted">Nobody matches</Card> : <StudentTable students={shown} onOpen={setViewing} classLabel={open.label} />}
-                    </>
+                    <StudentTable
+                      students={shown}
+                      onOpen={setViewing}
+                      classLabel={open.label}
+                      boxed
+                      empty="Nobody matches"
+                      toolbar={
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="w-full sm:w-96">
+                            <Input aria-label="Search my class" icon={Search} placeholder="Search by name or admission number" maxLength={60} value={find} onChange={(e) => setFind(e.target.value)} />
+                          </div>
+                          <p aria-live="polite" className="text-sm text-foreground-muted">{`Showing ${shown.length} of ${students.length} students`}</p>
+                        </div>
+                      }
+                    />
                   )}
                 </>
               )}

@@ -8,6 +8,16 @@ import { clock12 } from "../../../utils/exams";
 import { cn } from "../../../utils/helpers";
 import { Button } from "../../ui/Button";
 import { MyDays } from "../MyAttendanceCard";
+import { STAT_FRAME, STAT_VALUE, StatHead } from "./StatCard";
+
+/** The colour of the day's word and of the card's icon. */
+const TONES: Record<string, { word: string; icon: string }> = {
+  present: { word: "text-success", icon: "bg-success-soft text-success" },
+  late: { word: "text-warning", icon: "bg-warning-soft text-warning" },
+  absent: { word: "text-danger", icon: "bg-danger-soft text-danger" },
+  leave: { word: "text-info", icon: "bg-info-soft text-info" },
+};
+const QUIET = { word: "text-foreground", icon: "bg-primary-soft text-primary" };
 
 /**
  * The teacher's own attendance as one of the figures on their home: today with "I am present" while it is open, an earlier day as it was kept,
@@ -30,20 +40,15 @@ export function MyAttendanceTile({ date, today }: { date: string; today: string 
   const hours = day?.school.start && day.school.end ? `School ${clock12(day.school.start)} to ${clock12(day.school.end)}` : null;
   const hint = came ?? day?.why ?? hours ?? (date > today ? "Not yet" : null);
 
+  const tone = (record && TONES[record.status]) || QUIET;
+
   return (
-    <section aria-label="My attendance" className="flex min-w-0 flex-col gap-2 rounded-2xl border border-border bg-surface p-3.5 shadow-card">
-      <div className="flex min-w-0 items-start gap-3">
-        <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-success-soft text-success">
-          <CalendarCheck2 className="size-[18px]" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <span className="block text-body-label">My attendance</span>
-          {/* The whole word, never cut: a long one ("Added after school hours") is written smaller and goes to a second line. */}
-          <span className={cn("mt-0.5 block", value.length > 12 ? "text-section-heading" : "text-stat-value")}>{value}</span>
-          {hint && <span className="mt-0.5 block text-caption-subtle">{hint}</span>}
-        </div>
-      </div>
-      <div className="mt-auto flex flex-wrap items-center gap-2">
+    <section aria-label="My attendance" className={STAT_FRAME}>
+      <StatHead icon={<CalendarCheck2 className="size-[18px]" />} iconClass={tone.icon} label="My attendance" />
+      {/* The whole word, never cut: a long one ("Added after school hours") is written smaller and goes to a second line. */}
+      <span className={value.length > 12 ? "mt-3 block text-section-heading" : cn(STAT_VALUE, tone.word)}>{value}</span>
+      {hint && <span className="mt-1 block text-caption-subtle">{hint}</span>}
+      <div className="mt-auto flex flex-wrap items-center gap-2 pt-2">
         {day?.canCheckIn && (
           <Button size="sm" loading={marking} onClick={() => void present()}>
             {!marking && <UserRoundCheck className="size-4" aria-hidden />}
@@ -51,7 +56,7 @@ export function MyAttendanceTile({ date, today }: { date: string; today: string 
           </Button>
         )}
         <button type="button" onClick={() => setShowMonth(true)} className="ml-auto cursor-pointer text-xs font-bold text-primary-deep hover:underline">
-          My days
+          My days <span aria-hidden>→</span>
         </button>
       </div>
       {showMonth && <MyDays who="teacher" onClose={() => setShowMonth(false)} />}

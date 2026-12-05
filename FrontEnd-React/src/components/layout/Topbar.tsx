@@ -138,11 +138,14 @@ export function Topbar({
   onMenuClick,
   title,
   kicker,
+  slotRef,
 }: {
   onMenuClick: () => void;
   title: string;
   /** The small words above the title: the menu heading of the page (People, Academics...); the school's name when left out. */
   kicker?: string;
+  /** Gives out the free middle of the bar, where a page's search can stand (HeaderSlot). Empty, it takes no room. */
+  slotRef?: (element: HTMLElement | null) => void;
 }) {
   const { user, tenant } = useAuth();
   if (!user) return null;
@@ -168,6 +171,8 @@ export function Topbar({
           </p>
         </div>
       </div>
+
+      <div ref={slotRef} className="hidden min-w-0 max-w-xl flex-1 lg:[&:not(:empty)]:block" />
 
       <div className="flex items-center gap-2 sm:gap-3">
         <NewMenu />

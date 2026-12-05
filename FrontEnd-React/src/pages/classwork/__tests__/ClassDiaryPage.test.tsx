@@ -90,8 +90,8 @@ describe("CW & Homework", () => {
     expect(screen.getByText("1 of 2 written")).toBeInTheDocument();
     // A subject that is not on the day's timetable stands apart.
     expect(within(screen.getByRole("region", { name: "Not on this day's timetable" })).getByRole("article", { name: "Class 9, Hindi" })).toBeInTheDocument();
-    // No class of their own: no tabs, nothing else read.
-    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    // No class of their own: no My class tab (My subjects and Topics only), nothing else read.
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["My subjects", "Topics"]);
     expect(asked(calls)).toEqual([`/classroom/day-diary?view=mine&date=${today}`]);
   });
 
@@ -179,5 +179,44 @@ describe("CW & Homework", () => {
   it("only looks, for a person who may not write", async () => {
     openPage({ extra: { "GET /classroom/day-diary": () => ({ ...MINE, items: [{ ...ITEM, canWrite: false }] }) } });
     expect(within(await screen.findByRole("article", { name: "Class 8, Hindi" })).queryByRole("button")).not.toBeInTheDocument();
+  });
+});
+
+describe("CW & Homework: Topics", () => {
+  const topic = (id: string, number: number, name: string, done = false) => ({ id, number, name, done, completedOn: done ? today : null, plannedOn: null, late: false, days: 0, startedOn: null });
+  const row = (subjectId: string, subjectName: string, chapters: unknown[]) => ({ classId: "c8", sectionId: null, classLabel: "Class 8", subjectId, subjectName, teacherId: "t1", teacherName: "Amit Pandey", chapters, current: null, late: 0 });
+  const PROGRESS = { rows: [row("hindi", "Hindi", [topic("a", 1, "Surdas", true), topic("b", 2, "Kabir")]), row("art", "Art", [topic("z", 1, "Colours")])] };
+  const MY_CLASSES = { items: [{ classId: "c8", sectionId: null, label: "Class 8", isClassTeacher: false, coversToday: false, subjects: [{ id: "hindi", name: "Hindi" }] }] };
+  const extra = { "GET /classroom/my-classes": () => MY_CLASSES, "GET /classroom/progress": () => PROGRESS, "PUT /classroom/syllabus": () => ({ chapters: [] }) };
+  const card = () => screen.findByRole("region", { name: "Topics of Class 8, Hindi" });
+  const puts = (calls: Call[]) => calls.filter((c) => c.method === "PUT").map((c) => c.body);
+
+  it("shows each subject the teacher teaches with its topics, how many are done and left; the day is not read for it", async () => {
+    const { calls } = openPage({ at: "/class-diary?view=topics", extra });
+    const hindi = await card();
+    expect(hindi).toHaveTextContent("1 of 2 topics done");
+    expect(hindi).toHaveTextContent("1 left");
+    expect(within(hindi).getByRole("listitem", { name: "Surdas" })).toHaveTextContent("Done");
+    expect(within(hindi).getByRole("button", { name: "Complete Kabir" })).toBeInTheDocument();
+    // A subject of the class that is someone else's is not listed.
+    expect(screen.queryByRole("region", { name: "Topics of Class 8, Art" })).not.toBeInTheDocument();
+    expect(asked(calls).some((a) => a.startsWith("/classroom/day-diary"))).toBe(false);
+    expect(screen.queryByRole("search", { name: "Choose the day" })).not.toBeInTheDocument();
+  });
+
+  it("Complete marks that one topic done and keeps the others as they are", async () => {
+    const { calls, user } = openPage({ at: "/class-diary?view=topics", extra });
+    await user.click(within(await card()).getByRole("button", { name: "Complete Kabir" }));
+    await waitFor(() => expect(puts(calls)).toHaveLength(1));
+    expect(puts(calls)[0]).toEqual({ classId: "c8", sectionId: null, subjectId: "hindi", chapters: [{ id: "a", name: "Surdas", done: true }, { id: "b", name: "Kabir", done: true }] });
+  });
+
+  it("a topic is written in the box and added at the end", async () => {
+    const { calls, user } = openPage({ at: "/class-diary?view=topics", extra });
+    const hindi = await card();
+    await user.type(within(hindi).getByRole("textbox", { name: "New topic of Class 8 Hindi" }), "  Meera ke pad {Enter}");
+    await waitFor(() => expect(puts(calls)).toHaveLength(1));
+    expect(puts(calls)[0]).toMatchObject({ chapters: [{ id: "a" }, { id: "b", done: false }, { name: "Meera ke pad", done: false }] });
+    await waitFor(() => expect(within(hindi).getByRole("textbox", { name: "New topic of Class 8 Hindi" })).toHaveValue(""));
   });
 });

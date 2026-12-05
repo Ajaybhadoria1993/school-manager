@@ -152,7 +152,7 @@ describe("My class", () => {
     await screen.findByRole("heading", { name: "Nursery - A" });
     await chooseClass(user, "Class 5");
     expect(await screen.findByRole("heading", { name: "Class 5" })).toBeInTheDocument();
-    expect(await screen.findByText("You teach: English")).toBeInTheDocument();
+    await waitFor(() => expect(within(screen.getByRole("list", { name: "You teach" })).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["English"]));
     expect(screen.getByText("Class teacher: Anil Jain")).toBeInTheDocument();
     expect(table().getByText("Riya Sharma")).toBeInTheDocument();
     // Not their class: no phone in the list.
@@ -165,6 +165,32 @@ describe("My class", () => {
     openPage([LKG_REF], { extra: { "GET /classroom/my-class": () => ({ classes: [LKG_REF], open: { ...LKG, motherWay: true } }) } });
     expect(await screen.findByText("Mother teacher: Anil Jain")).toBeInTheDocument();
     expect(screen.queryByText("Class teacher: Anil Jain")).not.toBeInTheDocument();
+  });
+
+  it("a card of Boys or Girls shows only them, the Students card everyone, and the list says how many of the class are shown", async () => {
+    const { user, calls } = openPage([NURSERY_REF]);
+    await screen.findByRole("table", { name: "Students" });
+    const glance = within(screen.getByRole("region", { name: "My class at a glance" }));
+    expect(screen.getByText("Showing 2 of 2 students")).toBeInTheDocument();
+    expect(glance.getByRole("button", { name: /^Students/ })).toHaveAttribute("aria-pressed", "true");
+    await user.click(glance.getByRole("button", { name: /^Girls/ }));
+    expect(glance.getByRole("button", { name: /^Girls/ })).toHaveAttribute("aria-pressed", "true");
+    expect(table().queryByText("Aarav Mishra")).not.toBeInTheDocument();
+    expect(table().getByText("Aarohi Singh")).toBeInTheDocument();
+    expect(screen.getByText("Showing 1 of 2 students")).toBeInTheDocument();
+    await user.click(glance.getByRole("button", { name: /^Students/ }));
+    expect(table().getByText("Aarav Mishra")).toBeInTheDocument();
+    // The list in hand is filtered: nothing more is asked.
+    expect(calls).toHaveLength(1);
+  });
+
+  it("a parent's number can be rung from the list without opening the student", async () => {
+    const { user } = openPage([NURSERY_REF]);
+    await screen.findByRole("table", { name: "Students" });
+    const call = table().getAllByRole("link", { name: /90417/ })[0];
+    expect(call).toHaveAttribute("href", "tel:9041700001");
+    await user.click(call);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("a search finds a student by name or admission number", async () => {

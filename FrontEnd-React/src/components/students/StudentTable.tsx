@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { ChevronRight, Phone } from "lucide-react";
 import { TONES } from "../../constants/tones";
@@ -11,8 +12,8 @@ import { StudentAvatar } from "./StudentAvatar";
 const TH = "px-4 py-3 text-left text-[13.5px] font-semibold text-foreground";
 
 /** The class and section as a coloured chip (the colour is the student's, as on their card), with the roll number under it. */
-function ClassChip({ student, where }: { student: StudentRow; where: string }) {
-  const t = TONES[avatarTone(student.admissionNumber)];
+function ClassChip({ student, where, plain }: { student: StudentRow; where: string; plain?: boolean }) {
+  const t = TONES[plain ? "primary" : avatarTone(student.admissionNumber)];
   return (
     <span className="inline-flex flex-col items-start gap-1">
       <span className={cn("rounded-lg px-2.5 py-1 text-xs font-bold ring-1 ring-inset", t.chip)}>{where}</span>
@@ -21,7 +22,7 @@ function ClassChip({ student, where }: { student: StudentRow; where: string }) {
   );
 }
 
-function Parent({ student }: { student: StudentRow }) {
+function Parent({ student, callable }: { student: StudentRow; callable?: boolean }) {
   const guardian = student.primaryGuardian;
   if (!guardian) return <span className="text-foreground-muted">No parent</span>;
   return (
@@ -29,12 +30,18 @@ function Parent({ student }: { student: StudentRow }) {
       <span className="block truncate text-sm font-semibold text-foreground">
         {guardian.name} <span className="font-normal text-foreground-muted">({guardian.relation})</span>
       </span>
-      {guardian.mobile && (
-        <span className="mt-0.5 flex items-center gap-1 text-xs text-foreground-muted">
-          <Phone className="size-3" aria-hidden />
-          {formatMobile(guardian.mobile)}
-        </span>
-      )}
+      {guardian.mobile &&
+        (callable ? (
+          <a href={`tel:${guardian.mobile}`} className="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
+            <Phone className="size-3" aria-hidden />
+            {formatMobile(guardian.mobile)}
+          </a>
+        ) : (
+          <span className="mt-0.5 flex items-center gap-1 text-xs text-foreground-muted">
+            <Phone className="size-3" aria-hidden />
+            {formatMobile(guardian.mobile)}
+          </span>
+        ))}
     </span>
   );
 }
@@ -56,7 +63,28 @@ const NAME = "block max-w-full truncate text-left font-bold text-foreground hove
  * With `onOpen` (a teacher's My class, 2026-12-03) a row does that instead of going to the school's student page, and the name is a button.
  * `classLabel`: what to call the class when every student shown is of one (a teacher's My class: no letter for a class with one section).
  */
-export function StudentTable({ students, loading, selection, onOpen, classLabel }: { students: StudentRow[]; loading?: boolean; selection?: TableSelection; onOpen?: (student: StudentRow) => void; classLabel?: string }) {
+export function StudentTable({
+  students,
+  loading,
+  selection,
+  onOpen,
+  classLabel,
+  boxed = false,
+  toolbar,
+  empty,
+}: {
+  students: StudentRow[];
+  loading?: boolean;
+  selection?: TableSelection;
+  onOpen?: (student: StudentRow) => void;
+  classLabel?: string;
+  /** My class's look (2026-12-05): one colour of class chip, a parent's number to ring, and the arrow in a box. */
+  boxed?: boolean;
+  /** The page's own bar (its search), inside the table's card. */
+  toolbar?: ReactNode;
+  /** Said in place of the table when there is no student to show (the bar stays). */
+  empty?: string;
+}) {
   const navigate = useNavigate();
   const chosen = selection ? students.filter((s) => selection.selected.has(s.id)).length : 0;
   const open = (student: StudentRow) => (onOpen ? onOpen(student) : navigate(`/school/students/${student.id}`));
@@ -64,6 +92,10 @@ export function StudentTable({ students, loading, selection, onOpen, classLabel 
 
   return (
     <div className={cn("overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface shadow-card transition-opacity", loading && "opacity-70")}>
+      {toolbar && <div className="border-b border-border px-4 py-3">{toolbar}</div>}
+      {empty && students.length === 0 ? (
+        <p className="px-5 py-8 text-center text-sm text-foreground-muted">{empty}</p>
+      ) : (
       <table className="w-full border-collapse text-sm" aria-label="Students" aria-busy={loading || undefined}>
         <thead className="border-b border-border bg-background">
           <tr>
@@ -121,7 +153,7 @@ export function StudentTable({ students, loading, selection, onOpen, classLabel 
               )}
               <td className="px-4 py-3 align-middle">
                 <div className="flex items-center gap-3">
-                  <StudentAvatar name={student.name} seed={student.admissionNumber} size="sm" className="transition-transform duration-200 group-hover:scale-105" />
+                  <StudentAvatar name={student.name} seed={student.admissionNumber} size="sm" className={cn("transition-transform duration-200 group-hover:scale-105", boxed && "size-11 text-sm")} />
                   <div className="min-w-0">
                     {onOpen ? (
                       <button type="button" onClick={() => onOpen(student)} aria-label={`${student.name}, ${student.admissionNumber}, ${where(student)}`} className={NAME}>
@@ -135,7 +167,7 @@ export function StudentTable({ students, loading, selection, onOpen, classLabel 
                     <span className="block truncate font-mono text-xs font-semibold text-foreground-muted">{student.admissionNumber}</span>
                     {/* The columns that are hidden on a phone, under the name. */}
                     <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 md:hidden">
-                      <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-bold ring-1 ring-inset", TONES[avatarTone(student.admissionNumber)].chip)}>
+                      <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-bold ring-1 ring-inset", TONES[boxed ? "primary" : avatarTone(student.admissionNumber)].chip)}>
                         {where(student)}
                       </span>
                       {student.primaryGuardian && (
@@ -149,10 +181,10 @@ export function StudentTable({ students, loading, selection, onOpen, classLabel 
                 </div>
               </td>
               <td className="hidden px-4 py-3 align-middle md:table-cell">
-                <ClassChip student={student} where={where(student)} />
+                <ClassChip student={student} where={where(student)} plain={boxed} />
               </td>
               <td className="hidden max-w-[18rem] px-4 py-3 align-middle md:table-cell">
-                <Parent student={student} />
+                <Parent student={student} callable={boxed} />
               </td>
               <td className="hidden px-4 py-3 align-middle lg:table-cell">
                 <span className="block text-sm font-semibold text-foreground">{formatDay(student.admissionDate)}</span>
@@ -161,12 +193,15 @@ export function StudentTable({ students, loading, selection, onOpen, classLabel 
                 </span>
               </td>
               <td className="pr-3 text-right align-middle">
-                <ChevronRight className="size-4 text-foreground-muted/60 transition-transform group-hover:translate-x-0.5" aria-hidden />
+                <span aria-hidden className={cn("inline-flex items-center justify-center", boxed && "size-9 rounded-lg border border-border bg-surface group-hover:border-primary/40!")}>
+                  <ChevronRight className="size-4 text-foreground-muted/60 transition-transform group-hover:translate-x-0.5" />
+                </span>
               </td>
             </tr>
           ))}
         </tbody>
       </table>
+      )}
     </div>
   );
 }

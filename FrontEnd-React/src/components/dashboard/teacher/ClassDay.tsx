@@ -6,14 +6,16 @@ import { getApiError } from "../../../utils/apiErrors";
 import { weekdayDay } from "../../../utils/exams";
 import { cn } from "../../../utils/helpers";
 import { noNumbers, unitKeyOf } from "../../../utils/teacherDay";
+import { StudentAvatar } from "../../students/StudentAvatar";
 import { Skeleton } from "../../ui/Skeleton";
 import { DashCard } from "../school/DashCard";
+import { Segments } from "./StatCard";
 
-const COUNTS: { status: AttendanceStatus; label: string; tone: string }[] = [
-  { status: "present", label: "Present", tone: "bg-success-soft text-success" },
-  { status: "late", label: "Late", tone: "bg-warning-soft text-warning" },
-  { status: "absent", label: "Absent", tone: "bg-danger-soft text-danger" },
-  { status: "leave", label: "Leave", tone: "bg-info-soft text-info" },
+const COUNTS: { status: AttendanceStatus; label: string; tone: string; bar: string }[] = [
+  { status: "present", label: "Present", tone: "bg-success-soft text-success", bar: "bg-success" },
+  { status: "late", label: "Late", tone: "bg-warning-soft text-warning", bar: "bg-orange" },
+  { status: "absent", label: "Absent", tone: "bg-danger-soft text-danger", bar: "bg-danger" },
+  { status: "leave", label: "Leave", tone: "bg-info-soft text-info", bar: "bg-sky" },
 ];
 /** How many absent children are named before "+ more". */
 const NAMED = 6;
@@ -55,17 +57,24 @@ export function ClassDay({ item, date, today }: { item: MyClass; date: string; t
             {COUNTS.map((c) => (
               <div key={c.status} className={cn("flex flex-col rounded-xl px-2 py-2 text-center", c.tone)}>
                 <dt className="order-2 text-xs font-semibold">{c.label}</dt>
-                <dd className="text-xl font-bold tabular-nums">{day.counts[c.status]}</dd>
+                <dd className="text-2xl font-bold tabular-nums">{day.counts[c.status]}</dd>
               </div>
             ))}
           </dl>
+          {day.total > 0 && (
+            <div className="flex items-center gap-3">
+              <Segments parts={COUNTS.map((c) => ({ size: day.counts[c.status], tone: c.bar }))} className="min-w-0 flex-1" />
+              <span className="shrink-0 text-xs font-bold text-success">{`${Math.round(((day.counts.present + day.counts.late) / day.total) * 100)}% in school`}</span>
+            </div>
+          )}
           {absent.length > 0 && (
             <div>
               <p className="text-xs font-bold uppercase tracking-wide text-foreground-muted">Absent</p>
               <ul aria-label={`Absent in ${item.label}`} className="mt-1 flex flex-wrap gap-1.5">
                 {absent.slice(0, NAMED).map((s) => (
-                  <li key={s.id} className="rounded-lg border border-border bg-surface-muted px-2 py-1 text-xs font-semibold text-foreground">
-                    {s.name}
+                  <li key={s.id} className="flex items-center gap-1.5 rounded-full border border-border bg-surface py-0.5 pl-0.5 pr-2.5 text-xs font-semibold text-foreground">
+                    <StudentAvatar name={s.name} seed={s.admissionNumber} size="sm" className="size-6 rounded-full text-[10px]" />
+                    <span>{s.name}</span>
                   </li>
                 ))}
                 {absent.length > NAMED && <li className="px-1 py-1 text-xs text-foreground-muted">{`+${absent.length - NAMED} more`}</li>}

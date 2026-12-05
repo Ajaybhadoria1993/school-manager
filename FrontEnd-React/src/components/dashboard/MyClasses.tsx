@@ -28,17 +28,18 @@ export function MyClasses({ compact = false }: { /** One class under another, fo
                 to={`/class-work/${c.classId}${c.sectionId ? `?section=${c.sectionId}` : ""}`}
                 className={cn(
                   "group flex items-center gap-3 rounded-[var(--radius-card)] border border-border bg-surface shadow-card transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-float focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20",
-                  compact ? "p-3" : "p-4"
+                  compact ? "items-start p-4" : "p-4"
                 )}
               >
                 <span aria-hidden className={cn("flex shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary-deep", compact ? "size-9" : "size-11")}>
                   <School className="size-5" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block font-bold text-foreground group-hover:text-primary-deep">{c.label}</span>
-                  <span className="mt-1 flex flex-wrap gap-1">
+                  <span className={cn("font-bold text-foreground group-hover:text-primary-deep", compact ? "mr-2 align-middle text-base" : "block")}>{c.label}</span>
+                  {/* Compact: these flow on from the name, and the subjects start their own line under them. */}
+                  <span className={compact ? "contents" : "mt-1 flex flex-wrap gap-1"}>
                     {c.isClassTeacher && (
-                      <Badge tone="primary" className="gap-1">
+                      <Badge tone="primary" className={cn("gap-1", compact && "mr-1 border-primary! bg-primary align-middle text-primary-foreground")}>
                         <UserRoundCheck className="size-3" aria-hidden />
                         {c.isMotherTeacher ? "Mother teacher" : "Class teacher"}
                       </Badge>
@@ -55,12 +56,16 @@ export function MyClasses({ compact = false }: { /** One class under another, fo
                         Takes attendance today
                       </Badge>
                     )}
-                    {c.subjects.map((s) => (
-                      <Badge key={s.id}>{s.name}</Badge>
-                    ))}
+                    <span className={compact ? "mt-2 flex flex-wrap gap-1.5" : "contents"}>
+                      {c.subjects.map((s) => (
+                        <Badge key={s.id}>{s.name}</Badge>
+                      ))}
+                    </span>
                   </span>
                 </span>
-                <ChevronRight className="size-5 text-foreground-muted transition-transform group-hover:translate-x-0.5" aria-hidden />
+                <span aria-hidden className={cn("flex shrink-0 items-center justify-center text-foreground-muted transition-transform group-hover:translate-x-0.5", compact && "size-8 rounded-lg border border-border")}>
+                  <ChevronRight className="size-5" />
+                </span>
               </Link>
             </li>
           ))}

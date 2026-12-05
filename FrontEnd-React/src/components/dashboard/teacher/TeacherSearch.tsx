@@ -14,7 +14,7 @@ const row = "flex items-center gap-3 rounded-xl px-3 py-2 hover:bg-primary-soft 
  * The search on a teacher's home: their own classes (by name or subject, from what the page already has) and the students of those classes
  * (by name, roll or admission number, asked of the server a moment after the typing stops). A result opens it in My class.
  */
-export function TeacherSearch({ classes }: { classes: readonly MyClass[] }) {
+export function TeacherSearch({ classes, compact = false }: { classes: readonly MyClass[]; /** Lower, for the top bar. */ compact?: boolean }) {
   const [term, setTerm] = useState("");
   const [asked, setAsked] = useState("");
   const [open, setOpen] = useState(false);
@@ -56,7 +56,7 @@ export function TeacherSearch({ classes }: { classes: readonly MyClass[] }) {
           setTerm(e.target.value);
           setOpen(true);
         }}
-        className="h-12 rounded-xl text-[15px] shadow-card"
+        className={compact ? "h-10 rounded-xl bg-surface-muted/60" : "h-12 rounded-xl text-[15px] shadow-card"}
       />
       {open && typed && (
         <div role="region" aria-label="Search results" className="absolute inset-x-0 top-full z-30 mt-2 max-h-96 overflow-y-auto rounded-2xl border border-border bg-surface p-2 shadow-float">

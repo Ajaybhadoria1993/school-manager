@@ -8,6 +8,7 @@ import { postLoginPath } from "../utils/postLoginPath";
 import { Sidebar } from "../components/layout/Sidebar";
 import { FooterSlotContext } from "../components/layout/FooterSlot";
 import { FormBarSlotContext } from "../components/layout/FormBarSlot";
+import { HeaderSlotContext } from "../components/layout/HeaderSlot";
 import { Topbar } from "../components/layout/Topbar";
 import { YearViewBanner } from "../components/layout/YearViewBanner";
 import { NAV_ITEMS, activeNavItem, kickerOf, navVisible, pageTitleOf, pathForMenu } from "../components/layout/nav-config";
@@ -27,6 +28,8 @@ export default function MainLayout() {
   const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
   // The strip under the scroll pane (see FooterSlot): a page's own buttons stand there, outside what scrolls.
   const [footerSlot, setFooterSlot] = useState<HTMLElement | null>(null);
+  // The free middle of the top bar (see HeaderSlot): a page's own search stands there.
+  const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
   const appearance = useAppTheme();
   // A look other than Classic also colours the dialogs and dropdowns, which are drawn outside this shell.
   useRootTheme(appearance.theme);
@@ -74,11 +77,13 @@ export default function MainLayout() {
             onMenuClick={() => setMobileOpen(true)}
             title={pathname === "/school" ? "School Details" : pageTitleOf(active)}
             kicker={user.role === "super_admin" ? undefined : kickerOf(pathname === "/school" ? undefined : active, tenant?.name ?? "Your school")}
+            slotRef={setHeaderSlot}
           />
         </div>
         {/* Only while a year that is over is open (read only): which year it is, and the way back. */}
         <YearViewBanner />
         {/* Full width, like Infinity Medisetu: no empty bands at the left and right of a wide screen. */}
+        <HeaderSlotContext.Provider value={headerSlot}>
         <FormBarSlotContext.Provider value={barSlot}>
           <FooterSlotContext.Provider value={footerSlot}>
           {/* `relative`: what is placed absolutely inside a page (a hidden radio button far down a long list) stays in this pane. Without it
@@ -98,6 +103,7 @@ export default function MainLayout() {
           </main>
           </FooterSlotContext.Provider>
         </FormBarSlotContext.Provider>
+        </HeaderSlotContext.Provider>
         {/* The strip under the scroll pane: the pane ends above it, so a page's buttons put here never have the page passing behind them and
             do not move when it scrolls. No background of its own (the page's shows), and no room when it is empty. Its right edge is where
             the page's cards end (the pane's padding and its scrollbar). */}

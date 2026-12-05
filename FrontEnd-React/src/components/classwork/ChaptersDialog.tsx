@@ -24,7 +24,7 @@ function saidWrong(error: ApiError | null): string | null {
 }
 
 /** "Copy from": the other sections' and earlier years' lists of this subject, asked for only when wanted. */
-function CopyFrom({ classId, sectionId, subjectId, onPick }: { classId: string; sectionId: string | null; subjectId: string; onPick: (chapters: { name: string; plannedOn: string | null }[]) => void }) {
+function CopyFrom({ classId, sectionId, subjectId, noun, onPick }: { classId: string; sectionId: string | null; subjectId: string; noun: string; onPick: (chapters: { name: string; plannedOn: string | null }[]) => void }) {
   const [ask, res] = useLazyGetChapterSourcesQuery();
   const sources = res.data?.data;
 
@@ -39,7 +39,7 @@ function CopyFrom({ classId, sectionId, subjectId, onPick }: { classId: string; 
       </div>
     );
   }
-  if (sources.length === 0) return <p className="text-sm text-foreground-muted">No other chapters to copy</p>;
+  if (sources.length === 0) return <p className="text-sm text-foreground-muted">{`No other ${noun}s to copy`}</p>;
   return (
     <Field id="chapters-copy" label="Copy from">
       <Select
@@ -62,7 +62,23 @@ function CopyFrom({ classId, sectionId, subjectId, onPick }: { classId: string; 
  * and one Save. The rows past the total are only hidden while the window is open, so typing "12" does not lose the names after the "1".
  * The server refuses to take off a chapter that was taught, and says which.
  */
-export function ChaptersDialog({ subject, classId, sectionId, onClose, onSaved }: { subject: Subject; classId: string; sectionId: string | null; onClose: () => void; onSaved: () => void }) {
+export function ChaptersDialog({
+  subject,
+  classId,
+  sectionId,
+  noun = "chapter",
+  onClose,
+  onSaved,
+}: {
+  subject: Pick<Subject, "subjectId" | "subjectName" | "chapters">;
+  classId: string;
+  sectionId: string | null;
+  /** What a school calls them here: "chapter" (the class diary) or "topic" (the Topics tab). */
+  noun?: "chapter" | "topic";
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const Noun = noun === "topic" ? "Topic" : "Chapter";
   const [save] = useSaveSyllabusMutation();
   const [rows, setRows] = useState<ChapterDraft[]>(() => subject.chapters.map((c, i) => ({ key: i, id: c.id, name: c.name, done: c.done, plannedOn: c.plannedOn ?? "" })));
   const [total, setTotal] = useState(subject.chapters.length > 0 ? String(subject.chapters.length) : "");
@@ -105,7 +121,7 @@ export function ChaptersDialog({ subject, classId, sectionId, onClose, onSaved }
         classId,
         sectionId,
         subjectId: subject.subjectId,
-        chapters: shown.map((r, i) => ({ ...(r.id ? { id: r.id } : {}), name: r.name.trim() || `Chapter ${i + 1}`, done: r.done, plannedOn: r.plannedOn || null })),
+        chapters: shown.map((r, i) => ({ ...(r.id ? { id: r.id } : {}), name: r.name.trim() || `${Noun} ${i + 1}`, done: r.done, plannedOn: r.plannedOn || null })),
       }).unwrap();
       onSaved();
     });
@@ -113,7 +129,7 @@ export function ChaptersDialog({ subject, classId, sectionId, onClose, onSaved }
 
   return (
     <AppModal
-      title={`Chapters of ${subject.subjectName}`}
+      title={`${Noun}s of ${subject.subjectName}`}
       icon={ListOrdered}
       size="lg"
       wide
@@ -130,14 +146,14 @@ export function ChaptersDialog({ subject, classId, sectionId, onClose, onSaved }
         </>
       }
     >
-      <Field id="chapters-total" label="Total chapters" error={tried && missing ? "Enter how many chapters there are" : undefined}>
+      <Field id="chapters-total" label={`Total ${noun}s`} error={tried && missing ? `Enter how many ${noun}s there are` : undefined}>
         <Input id="chapters-total" type="number" inputMode="numeric" min={0} max={MAX_CHAPTERS} placeholder="12" value={total} onChange={(e) => changeTotal(e.target.value)} />
       </Field>
-      <CopyFrom classId={classId} sectionId={sectionId} subjectId={subject.subjectId} onPick={copy} />
+      <CopyFrom classId={classId} sectionId={sectionId} subjectId={subject.subjectId} noun={noun} onPick={copy} />
       {shown.length > 0 && (
         <div className="space-y-2">
           <div aria-hidden className="flex gap-2 pl-8 text-xs font-semibold uppercase tracking-wide text-foreground-muted">
-            <span className="flex-1">Chapter</span>
+            <span className="flex-1">{Noun}</span>
             <span className="w-44 shrink-0">Finish by</span>
             <span className="w-[5.75rem] shrink-0" />
           </div>
@@ -146,21 +162,21 @@ export function ChaptersDialog({ subject, classId, sectionId, onClose, onSaved }
               <li key={r.key} className="flex flex-wrap items-center gap-2">
                 <span className="w-6 shrink-0 text-right text-sm font-semibold text-foreground-muted">{i + 1}</span>
                 <div className="min-w-[10rem] flex-1">
-                  <Input aria-label={`Name of chapter ${i + 1}`} placeholder={`Chapter ${i + 1}`} maxLength={MAX_CHAPTER_NAME} value={r.name} onChange={(e) => change(r.key, { name: e.target.value })} />
+                  <Input aria-label={`Name of ${noun} ${i + 1}`} placeholder={`${Noun} ${i + 1}`} maxLength={MAX_CHAPTER_NAME} value={r.name} onChange={(e) => change(r.key, { name: e.target.value })} />
                 </div>
                 <div className="w-44 shrink-0">
                   <span id={`chapter-${r.key}-by-label`} className="sr-only">
-                    Finish by day of chapter {i + 1}
+                    {`Finish by day of ${noun} ${i + 1}`}
                   </span>
-                  <DateBox id={`chapter-${r.key}-by`} label={`Finish by day of chapter ${i + 1}`} value={r.plannedOn} onChange={(plannedOn) => change(r.key, { plannedOn })} />
+                  <DateBox id={`chapter-${r.key}-by`} label={`Finish by day of ${noun} ${i + 1}`} value={r.plannedOn} onChange={(plannedOn) => change(r.key, { plannedOn })} />
                 </div>
                 <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-xs font-semibold text-foreground-muted">
-                  <input type="checkbox" aria-label={`Chapter ${i + 1} finished`} className="size-4 accent-primary" checked={r.done} onChange={(e) => change(r.key, { done: e.target.checked })} />
+                  <input type="checkbox" aria-label={`${Noun} ${i + 1} finished`} className="size-4 accent-primary" checked={r.done} onChange={(e) => change(r.key, { done: e.target.checked })} />
                   Done
                 </label>
                 <button
                   type="button"
-                  aria-label={`Remove chapter ${i + 1}`}
+                  aria-label={`Remove ${noun} ${i + 1}`}
                   onClick={() => remove(r.key)}
                   className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-foreground-muted hover:bg-danger-soft hover:text-danger focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
                 >

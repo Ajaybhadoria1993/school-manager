@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import { BellRing, CalendarOff, CircleAlert, NotebookPen, UsersRound } from "lucide-react";
 import { AwayBadge, DayDiaryTable } from "../../components/classwork/DayDiaryTable";
 import { StatTile } from "../../components/dashboard/school/StatTile";
+import { ClassTopics } from "../../components/progress/ClassTopics";
 import { ReminderDialog } from "../../components/progress/ReminderDialog";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { Button } from "../../components/ui/Button";
@@ -10,6 +11,7 @@ import { Card } from "../../components/ui/Card";
 import { DayStepper } from "../../components/ui/DayStepper";
 import { Field } from "../../components/ui/Field";
 import { FilterSelect } from "../../components/ui/FilterBar";
+import { PageTabs } from "../../components/ui/PageTabs";
 import { useResultModal } from "../../components/ui/ResultModal";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { useAuth } from "../../hooks/useAuth";
@@ -47,7 +49,8 @@ export default function TeacherActivityPage() {
   const teacher = params.get("teacher") ?? "";
   const ofClass = params.get("class") ?? "";
   const status = params.get("status") ?? "";
-  const res = useGetDayDiaryQuery({ view: "school", date }, { refetchOnMountOrArgChange: true });
+  const view = params.get("view") === "topics" ? "topics" : "day";
+  const res = useGetDayDiaryQuery({ view: "school", date }, { skip: view === "topics", refetchOnMountOrArgChange: true });
   const data = res.currentData?.data;
   const user = useAuth().user;
   const can = useCan();
@@ -109,75 +112,91 @@ export default function TeacherActivityPage() {
           ) : undefined
         }
       />
-      <div role="search" aria-label="Filters" className="flex flex-wrap items-center gap-2.5">
-        <Field id="activity-day" label="Date" quiet hideLabel className="w-full sm:w-auto">
-          <DayStepper id="activity-day" label="Date" value={date} onChange={(d) => change({ date: d === last ? "" : d })} max={last} jump={viewing ? undefined : { label: "Today", value: today }} />
-        </Field>
-        <div className="w-full sm:w-48">
-          <FilterSelect id="activity-teacher" name="Teacher" all="All teachers" value={teacher} options={options(teacherOf, nameOf).sort((a, b) => a.label.localeCompare(b.label))} onChange={(v) => change({ teacher: v })} />
-        </div>
-        <div className="w-full sm:w-44">
-          <FilterSelect id="activity-class" name="Class" all="All classes" value={ofClass} options={options(classKey, (i) => i.classLabel)} onChange={(v) => change({ class: v })} />
-        </div>
-        <div className="w-full sm:w-44">
-          <FilterSelect id="activity-status" name="Status" all="Written or not" value={status} options={STATUSES} onChange={(v) => change({ status: v })} />
-        </div>
-      </div>
-
-      {!data ? (
-        res.isFetching ? (
-          <Skeleton className="h-64 rounded-2xl" />
-        ) : (
-          <Card className="px-5 py-10 text-center text-sm text-danger">{getApiError(res.error)?.message ?? "Could not load the report."}</Card>
-        )
-      ) : data.items.length === 0 && !data.holiday ? (
-        <Card className="space-y-3 px-5 py-10 text-center text-sm text-foreground-muted">
-          <p>No subject is given to any class yet</p>
-          {can("classes.manage") && (
-            <Link to="/school-class" className="inline-block font-semibold text-primary hover:underline">
-              Assign subjects
-            </Link>
-          )}
-        </Card>
+      <PageTabs
+        label="Report views"
+        tabs={[
+          { id: "day", label: "Daily report" },
+          { id: "topics", label: "Topics" },
+        ]}
+        value={view}
+        // The teacher and class chosen stay; the written-or-not of a day means nothing for topics.
+        onChange={(id) => change({ view: id === "topics" ? "topics" : "", status: "" })}
+      />
+      {view === "topics" ? (
+        <ClassTopics teacher={teacher} ofClass={ofClass} onChange={change} />
       ) : (
         <>
-          {data.holiday && (
-            <Card className="flex items-center gap-3 px-5 py-4 text-sm font-semibold text-foreground-muted">
-              <CalendarOff className="size-5" aria-hidden />
-              {`Holiday: ${data.holiday}`}
+          <div role="search" aria-label="Filters" className="flex flex-wrap items-center gap-2.5">
+            <Field id="activity-day" label="Date" quiet hideLabel className="w-full sm:w-auto">
+              <DayStepper id="activity-day" label="Date" value={date} onChange={(d) => change({ date: d === last ? "" : d })} max={last} jump={viewing ? undefined : { label: "Today", value: today }} />
+            </Field>
+            <div className="w-full sm:w-48">
+              <FilterSelect id="activity-teacher" name="Teacher" all="All teachers" value={teacher} options={options(teacherOf, nameOf).sort((a, b) => a.label.localeCompare(b.label))} onChange={(v) => change({ teacher: v })} />
+            </div>
+            <div className="w-full sm:w-44">
+              <FilterSelect id="activity-class" name="Class" all="All classes" value={ofClass} options={options(classKey, (i) => i.classLabel)} onChange={(v) => change({ class: v })} />
+            </div>
+            <div className="w-full sm:w-44">
+              <FilterSelect id="activity-status" name="Status" all="Written or not" value={status} options={STATUSES} onChange={(v) => change({ status: v })} />
+            </div>
+          </div>
+
+          {!data ? (
+            res.isFetching ? (
+              <Skeleton className="h-64 rounded-2xl" />
+            ) : (
+              <Card className="px-5 py-10 text-center text-sm text-danger">{getApiError(res.error)?.message ?? "Could not load the report."}</Card>
+            )
+          ) : data.items.length === 0 && !data.holiday ? (
+            <Card className="space-y-3 px-5 py-10 text-center text-sm text-foreground-muted">
+              <p>No subject is given to any class yet</p>
+              {can("classes.manage") && (
+                <Link to="/school-class" className="inline-block font-semibold text-primary hover:underline">
+                  Assign subjects
+                </Link>
+              )}
             </Card>
-          )}
-          <section aria-label="About this day" className="grid gap-3 sm:grid-cols-3">
-            <StatTile label="Teachers who wrote" value={`${wrote.size} of ${everyone.size}`} icon={UsersRound} tone="primary" />
-            <StatTile label="Written" value={written} icon={NotebookPen} tone="success" />
-            <StatTile label="Not written" value={rows.length - written} icon={CircleAlert} tone="warning" />
-          </section>
-          {groups.length === 0 ? (
-            <Card className="px-5 py-10 text-center text-sm text-foreground-muted">{rows.length === 0 ? "No class work for this day" : "Nothing matches these filters"}</Card>
           ) : (
-            groups.slice((page - 1) * PER_PAGE, page * PER_PAGE).map((g) => (
-              <section key={g.id} aria-label={`Teacher ${g.name}`} className="overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface shadow-card">
-                <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-section-heading">{g.name}</h2>
-                    <AwayBadge away={g.away} />
-                  </div>
-                  <p className="text-sm font-semibold text-foreground-muted">{`${g.written} of ${g.total} written`}</p>
-                </div>
-                <DayDiaryTable label={`Class work of ${g.name}`} by="class" items={g.shown} />
+            <>
+              {data.holiday && (
+                <Card className="flex items-center gap-3 px-5 py-4 text-sm font-semibold text-foreground-muted">
+                  <CalendarOff className="size-5" aria-hidden />
+                  {`Holiday: ${data.holiday}`}
+                </Card>
+              )}
+              <section aria-label="About this day" className="grid gap-3 sm:grid-cols-3">
+                <StatTile label="Teachers who wrote" value={`${wrote.size} of ${everyone.size}`} icon={UsersRound} tone="primary" />
+                <StatTile label="Written" value={written} icon={NotebookPen} tone="success" />
+                <StatTile label="Not written" value={rows.length - written} icon={CircleAlert} tone="warning" />
               </section>
-            ))
-          )}
-          {pages > 1 && (
-            <nav aria-label="Pages" className="flex items-center justify-end gap-3">
-              <p className="text-sm text-foreground-muted">{`Page ${page} of ${pages}`}</p>
-              <Button variant="outline" size="sm" aria-label="Previous page" disabled={page <= 1} onClick={() => change({ page: String(page - 1) })}>
-                Previous
-              </Button>
-              <Button variant="outline" size="sm" aria-label="Next page" disabled={page >= pages} onClick={() => change({ page: String(page + 1) })}>
-                Next
-              </Button>
-            </nav>
+              {groups.length === 0 ? (
+                <Card className="px-5 py-10 text-center text-sm text-foreground-muted">{rows.length === 0 ? "No class work for this day" : "Nothing matches these filters"}</Card>
+              ) : (
+                groups.slice((page - 1) * PER_PAGE, page * PER_PAGE).map((g) => (
+                  <section key={g.id} aria-label={`Teacher ${g.name}`} className="overflow-hidden rounded-[var(--radius-card)] border border-border bg-surface shadow-card">
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                      <div className="flex items-center gap-2">
+                        <h2 className="text-section-heading">{g.name}</h2>
+                        <AwayBadge away={g.away} />
+                      </div>
+                      <p className="text-sm font-semibold text-foreground-muted">{`${g.written} of ${g.total} written`}</p>
+                    </div>
+                    <DayDiaryTable label={`Class work of ${g.name}`} by="class" items={g.shown} />
+                  </section>
+                ))
+              )}
+              {pages > 1 && (
+                <nav aria-label="Pages" className="flex items-center justify-end gap-3">
+                  <p className="text-sm text-foreground-muted">{`Page ${page} of ${pages}`}</p>
+                  <Button variant="outline" size="sm" aria-label="Previous page" disabled={page <= 1} onClick={() => change({ page: String(page - 1) })}>
+                    Previous
+                  </Button>
+                  <Button variant="outline" size="sm" aria-label="Next page" disabled={page >= pages} onClick={() => change({ page: String(page + 1) })}>
+                    Next
+                  </Button>
+                </nav>
+              )}
+            </>
           )}
         </>
       )}

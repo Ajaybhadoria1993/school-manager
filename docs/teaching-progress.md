@@ -42,6 +42,21 @@ what today; the class teacher sees which teacher taught what in their class." Bo
   `chapters`, `entry`. Saving is the diary's `PUT /classroom/diary`.
 * The diary window's fields are now named **Class work (CW)** and **Homework (HW)**.
 
+## Topics tabs (asked 2026-12-05)
+
+"A subject teacher gets a tab for topics (chapters): writes the topics of each class they teach and completes each when it is done, so the
+admin knows in each class how many are done and how many are left; in the daily report, a Topic tab." The topics **are** the chapters
+above (one `Syllabus` list): no new record and no new API.
+
+| Page | Tab | What |
+| --- | --- | --- |
+| **CW & Homework** (every teacher) | **Topics** (`?view=topics`) | one card for each class and subject they teach: the topics, **Complete** / **Undo**, a box to **Add** the next, **Edit list** (rename, remove, finish by, copy from another section or year); done and left |
+| **Teacher Daily Report** | **Topics** | class by class: subject, teacher, **topic now**, done, left; a subject opens its topics with the day each was done; filters teacher and class |
+
+* **Topic now**: the one the diary taught last while not finished; else the first not done ("Going on" once one is done, "Next" before).
+* No day to choose: topics are of the whole year. A year that is over is only read.
+* The class diary's chapter picker, the parent's page and the late-chapter bell read the same list.
+
 ## Teaching progress: taken off (2026-12-03)
 
 The page `/teaching-progress` (days, class, subject and teacher filters; Daily updates, Chapter progress, Teachers; Excel **Export**) was

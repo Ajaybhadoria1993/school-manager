@@ -29,9 +29,10 @@ export function PageTabs<T extends string>({
   label: string;
   /**
    * `line` (the default): side by side over a thin line, the open one with an orange bar. `card` (2026-11-23, the School timings reference): the tabs
-   * share a white card, each as wide as the others with its icon, the open one blue with a blue bar under it.
+   * share a white card, each as wide as the others with its icon, the open one blue with a blue bar under it. `pill` (2026-12-05, a teacher's
+   * My class): side by side in a grey holder, the open one a white pill with the orange bar.
    */
-  variant?: "line" | "card";
+  variant?: "line" | "card" | "pill";
   tabs: readonly PageTab<T>[];
   value: T;
   onChange: (id: T) => void;
@@ -58,7 +59,7 @@ export function PageTabs<T extends string>({
       aria-label={label}
       className={cn(
         "flex gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-        variant === "card" ? "rounded-[var(--radius-card)] border border-border bg-surface p-1 shadow-card" : "border-b border-border",
+        variant === "card" ? "rounded-[var(--radius-card)] border border-border bg-surface p-1 shadow-card" : variant === "pill" ? "w-fit max-w-full rounded-xl bg-border/60 p-1" : "border-b border-border",
         className
       )}
     >
@@ -81,7 +82,12 @@ export function PageTabs<T extends string>({
             className={cn(
               // The bar under the open tab is always there and grows from its middle (2026-11-23: it appeared at once, a jerk).
               "relative inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap px-3 text-sm font-semibold transition-colors after:absolute after:rounded-full after:transition-transform after:duration-200 motion-reduce:after:transition-none focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20",
-              variant === "card"
+              variant === "pill"
+                ? cn(
+                    "h-10 rounded-lg px-5 after:inset-x-4 after:bottom-0 after:h-[3px] after:bg-orange",
+                    open ? "bg-surface text-foreground shadow-card after:scale-x-100" : "text-foreground-muted after:scale-x-0 hover:text-foreground"
+                  )
+                : variant === "card"
                 ? cn(
                     "h-10 min-w-fit flex-1 justify-center rounded-lg",
                     open

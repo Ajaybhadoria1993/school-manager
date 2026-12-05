@@ -162,3 +162,44 @@ describe("Teacher Daily Report", () => {
     expect(screen.queryByRole("link", { name: "Assign subjects" })).not.toBeInTheDocument();
   });
 });
+
+describe("Teacher Daily Report: Topics", () => {
+  const topic = (number: number, name: string, done = false) => ({ id: name, number, name, done, completedOn: done ? today : null, plannedOn: null, late: false, days: 0, startedOn: null });
+  const row = (classId: string, subjectName: string, teacher: [string, string], chapters: ReturnType<typeof topic>[]) => ({ classId, sectionId: null, classLabel: `Class ${classId}`, subjectId: subjectName.toLowerCase(), subjectName, teacherId: teacher[0], teacherName: teacher[1], chapters, current: null, late: 0 });
+  const PROGRESS = { rows: [row("5", "English", DEV, []), row("8", "Hindi", AMIT, [topic(1, "Surdas", true), topic(2, "Kabir"), topic(3, "Meera")])] };
+  const open = (at = "/teacher-activity?view=topics") => openPage(DAY, at, { extra: { "GET /classroom/progress": () => PROGRESS } });
+
+  it("shows in each class which topic is going on and how many are done and left, without reading the day", async () => {
+    const { calls } = open();
+    const eight = await screen.findByRole("region", { name: "Topics of Class 8" });
+    const hindi = within(eight).getByRole("row", { name: /Hindi/ });
+    expect(hindi).toHaveTextContent("Amit Pandey");
+    expect(hindi).toHaveTextContent("Going on: 2. Kabir");
+    expect(hindi).toHaveTextContent("1 of 3 done");
+    expect(hindi).toHaveTextContent("2 left");
+    expect(within(screen.getByRole("region", { name: "Topics of Class 5" })).getByRole("row", { name: /English/ })).toHaveTextContent("No topics written");
+    expect(calls.filter((c) => c.path.startsWith("/classroom")).map((c) => `${c.path}${c.query}`)).toEqual([`/classroom/progress?from=${today}&to=${today}`]);
+    // The three figures on top: done, left, and subjects with nothing written.
+    const figures = screen.getByRole("region", { name: "About the topics" });
+    await waitFor(() => expect(figures.textContent).toMatch(/Topics doneD*1D*Topics leftD*2D*Subjects with no topicsD*1/));
+  });
+
+  it("a subject opens its topics, each done or not", async () => {
+    const { user } = open();
+    const eight = await screen.findByRole("region", { name: "Topics of Class 8" });
+    expect(within(eight).queryByRole("list", { name: "Topics of Class 8 Hindi" })).not.toBeInTheDocument();
+    await user.click(within(eight).getByRole("button", { name: "Hindi" }));
+    const list = within(eight).getByRole("list", { name: "Topics of Class 8 Hindi" });
+    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual([expect.stringContaining("Surdas"), expect.stringContaining("Kabir"), expect.stringContaining("Meera")]);
+    expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("Done");
+    expect(within(list).getAllByRole("listitem")[1]).toHaveTextContent("Not done");
+  });
+
+  it("is a tab beside the day's report", async () => {
+    const { router, user } = open("/teacher-activity");
+    await screen.findByRole("region", { name: "Teacher Amit Pandey" });
+    await user.click(screen.getByRole("tab", { name: "Topics" }));
+    expect(await screen.findByRole("region", { name: "Topics of Class 8" })).toBeInTheDocument();
+    expect(router.state.location.search).toBe("?view=topics");
+  });
+});

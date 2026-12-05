@@ -1,5 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { ApiResponse, AttendanceSheet, AwayClass, AttendanceStatus, CalendarDays, CalendarEvent, CalendarEventInput, Chapter, ChapterSource, ClassTestDetail, ClassworkReminder, ClassTestItem, DayDiary, DayDiaryView, DiaryDay, Leave, MyClass, MyClassAttendance, MyClassData, MyClassStudent, MyClassTeachersAttendance, MyFoundStudent, RecordLeaveInput } from "../../types";
+import type { ApiResponse, AttendanceSheet, AwayClass, AttendanceStatus, CalendarDays, CalendarEvent, CalendarEventInput, Chapter, ChapterSource, ClassTestDetail, ClassworkReminder, ClassTestItem, DayDiary, DayDiaryView, DiaryDay, Leave, MyClass, MyClassAttendance, MyClassData, MyClassStudent, MyClassTeachersAttendance, MyFoundStudent, RecordLeaveInput, SubjectProgress } from "../../types";
 import { diaryForm } from "../../utils/diaryFiles";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
@@ -146,10 +146,15 @@ export const classroomApi = createApi({
     // The chapters of one subject of a class, saved as one list (a chapter without an id is a new one).
     saveSyllabus: build.mutation<
       ApiResponse<{ chapters: Chapter[] }>,
-      { classId: string; sectionId: string | null; subjectId: string; chapters: { id?: string; name: string; done: boolean; plannedOn: string | null }[] }
+      { classId: string; sectionId: string | null; subjectId: string; chapters: { id?: string; name: string; done: boolean; plannedOn?: string | null }[] }
     >({
       query: (body) => ({ url: "/classroom/syllabus", method: "PUT", body }),
       invalidatesTags: ["Diary", "Progress"],
+    }),
+    // Every class subject the caller may see with its chapters (the Topics tabs). The days asked only matter to counts not shown here.
+    getTeachingProgress: build.query<ApiResponse<{ rows: SubjectProgress[] }>, string>({
+      query: (day) => ({ url: "/classroom/progress", params: { from: day, to: day } }),
+      providesTags: ["Progress"],
     }),
     // The lists a subject's chapters can be copied from, asked when wanted (never kept: another section may have changed).
     getChapterSources: build.query<ApiResponse<ChapterSource[]>, { classId: string; sectionId: string | null; subjectId: string }>({
@@ -214,6 +219,7 @@ export const {
   useSaveDiaryMutation,
   useOpenDiaryFileMutation,
   useSaveSyllabusMutation,
+  useGetTeachingProgressQuery,
   useLazyGetChapterSourcesQuery,
   useGetReminderQuery,
   useSaveReminderMutation,

@@ -380,3 +380,25 @@ export interface AwayClass {
   label: string;
   teachers: AwayTeacher[];
 }
+
+/** A chapter (topic) with how far it is, as teaching progress sends it. */
+export interface ProgressChapter extends Chapter {
+  number: number;
+  completedOn: string | null;
+}
+
+/** One subject of one class with its chapters (`GET /classroom/progress`, docs/teaching-progress.md > Topics). */
+export interface SubjectProgress {
+  classId: string;
+  sectionId: string | null;
+  classLabel: string;
+  subjectId: string;
+  subjectName: string;
+  teacherId: string | null;
+  teacherName: string | null;
+  chapters: ProgressChapter[];
+  /** How many chapters are past their planned day. */
+  late: number;
+  /** The chapter the class diary taught last, while it is not finished. */
+  current: { number: number; name: string } | null;
+}

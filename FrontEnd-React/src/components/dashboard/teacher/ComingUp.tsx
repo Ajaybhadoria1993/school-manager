@@ -1,7 +1,8 @@
 import { Link } from "react-router";
 import { CalendarDays, ChevronRight, Inbox } from "lucide-react";
 import { useGetCalendarQuery, useGetLeavesQuery } from "../../../redux/api/classroomApi";
-import { addDays, dayRange } from "../../../utils/calendar";
+import { addDays, dayRange, shortDay } from "../../../utils/calendar";
+import { todayInIndia } from "../../../utils/students";
 import { specialEntries, specialSummary } from "../../../utils/specialDay";
 import { Badge } from "../../ui/Badge";
 import { DashCard } from "../school/DashCard";
@@ -18,6 +19,15 @@ const useAhead = (date: string) => useGetCalendarQuery({ from: date, to: addDays
 export function SpecialDayToday({ date, today }: { date: string; today: boolean }) {
   const days = (useAhead(date)?.special ?? []).filter((d) => d.date <= date && d.endDate >= date);
   return days.map((d) => <SpecialDayLine key={d.id} today={today} title={d.title} detail={`${d.classIds.length === 0 ? "Whole school" : d.classNames.join(", ")} · ${specialSummary(d)}`} />);
+}
+
+/** "Today", "Tomorrow", "In 20 days"; nothing for what is over. */
+function howFar(start: string, end: string) {
+  const today = todayInIndia();
+  if (end < today) return null;
+  if (start <= today) return "Today";
+  const days = Math.round((Date.parse(start) - Date.parse(today)) / 86_400_000);
+  return days === 1 ? "Tomorrow" : `In ${days} days`;
 }
 
 /** The next holidays, events and special days from the day shown; nothing when the calendar has none. */
@@ -38,15 +48,25 @@ export function ComingUp({ date }: { date: string }) {
         </Link>
       }
     >
-      <ul className="space-y-2">
-        {next.map((e) => (
-          <li key={e.id} className="flex items-center gap-3 text-sm">
-            <span className="w-20 shrink-0 text-xs font-bold text-foreground-muted">{dayRange(e.startDate, e.endDate)}</span>
-            <span className="min-w-0 flex-1 truncate font-semibold text-foreground">{e.title}</span>
-            {e.kind === "holiday" && <Badge tone="warning">Holiday</Badge>}
-            {e.kind === "special" && <Badge tone="warning">Special day</Badge>}
-          </li>
-        ))}
+      <ul className="space-y-3">
+        {next.map((e) => {
+          const [number, month] = shortDay(e.startDate).split(" ");
+          const line = [e.startDate !== e.endDate ? dayRange(e.startDate, e.endDate) : null, howFar(e.startDate, e.endDate)].filter(Boolean).join(" · ");
+          return (
+            <li key={e.id} className="flex items-center gap-3 text-sm">
+              <span className="flex size-12 shrink-0 flex-col items-center justify-center rounded-xl bg-primary-deep leading-none text-primary-foreground">
+                <span className="text-lg font-bold">{number}</span>
+                <span className="mt-1 text-[11px] font-semibold">{month}</span>
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold text-foreground">{e.title}</span>
+                {line && <span className="block text-caption-subtle">{line}</span>}
+              </span>
+              {e.kind === "holiday" && <Badge tone="warning">Holiday</Badge>}
+              {e.kind === "special" && <Badge tone="warning">Special day</Badge>}
+            </li>
+          );
+        })}
       </ul>
     </DashCard>
   );

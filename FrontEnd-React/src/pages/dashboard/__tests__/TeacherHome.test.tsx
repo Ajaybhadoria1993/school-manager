@@ -14,6 +14,11 @@ import { addDays } from "../../../utils/calendar";
 import { todayLabel } from "../../../utils/dashboardRange";
 import { todayInIndia } from "../../../utils/students";
 import DashboardPage from "../Dashboard";
+import { HeaderSlotContext } from "../../../components/layout/HeaderSlot";
+
+// The minute of the day is the test's own, so what is "now" does not hang on when the tests run.
+const clock = vi.hoisted(() => ({ minutes: 7 * 60 }));
+vi.mock("../../../hooks/useMinutesNow", () => ({ useMinutesNow: () => clock.minutes }));
 
 const today = todayInIndia();
 const yesterday = addDays(today, -1);
@@ -104,7 +109,7 @@ const handlers = (over: Handlers = {}): Handlers => ({
   ...over,
 });
 
-function openHome(over: Handlers = {}, who: Partial<AuthUser> = { holdsClass: true }, at = "/dashboard") {
+function openHome(over: Handlers = {}, who: Partial<AuthUser> = { holdsClass: true }, at = "/dashboard", bar: HTMLElement | null = null) {
   store.dispatch(sessionStarted({ user: user(who), tenant }));
   store.dispatch(authChecked());
   const calls = fakeApi(handlers(over));
@@ -118,14 +123,19 @@ function openHome(over: Handlers = {}, who: Partial<AuthUser> = { holdsClass: tr
   render(
     <Provider store={store}>
       <ToastProvider>
-        <RouterProvider router={router} />
+        <HeaderSlotContext.Provider value={bar}>
+          <RouterProvider router={router} />
+        </HeaderSlotContext.Provider>
       </ToastProvider>
     </Provider>
   );
   return { calls, router };
 }
 
-beforeEach(() => store.dispatch(signedOut()));
+beforeEach(() => {
+  clock.minutes = 7 * 60;
+  store.dispatch(signedOut());
+});
 afterEach(() => {
   cleanup();
   for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
@@ -149,7 +159,8 @@ describe("A teacher's home", () => {
   it("greets the teacher with their post and load in one line, and keeps no long table of their record", async () => {
     openHome();
     expect(await screen.findByRole("heading", { level: 1, name: /Good (morning|afternoon|evening), Meena/ })).toBeInTheDocument();
-    expect(await screen.findByText("TGT (Trained graduate teacher) · T-1 · 2 classes · 12 periods a week")).toBeInTheDocument();
+    const about = await screen.findByRole("list", { name: "About me" });
+    await waitFor(() => expect(within(about).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["TGT (Trained graduate teacher)", "T-1", "2 classes", "12 periods a week"]));
     expect(screen.queryByRole("region", { name: "About you" })).not.toBeInTheDocument();
   });
 
@@ -168,6 +179,61 @@ describe("A teacher's home", () => {
     const third = within(periods).getByRole("listitem", { name: "Period 3" });
     expect(third).toHaveTextContent("in place of Dev Patel");
     expect(within(third).getByRole("button", { name: "Write Class 6 English" })).toBeInTheDocument();
+  });
+
+  it("says what is going on now and what is next, and marks the periods done and next", async () => {
+    clock.minutes = 10 * 60 + 33;
+    openHome();
+    const periods = await region("Periods");
+    const now = await within(periods).findByRole("group", { name: "Now and next" });
+    expect(now).toHaveTextContent("Lunch now");
+    expect(now).toHaveTextContent("Next: Period 3, Class 6 English at 11:00 (in 27 min)");
+    expect(within(periods).getByRole("listitem", { name: "Period 1" })).toHaveTextContent("Done");
+    expect(within(periods).getByRole("listitem", { name: "Period 2" })).not.toHaveTextContent("Done");
+    expect(within(periods).getByRole("listitem", { name: "Lunch" })).toHaveTextContent("Now");
+    expect(within(periods).getByRole("listitem", { name: "Period 3" })).toHaveTextContent("Next");
+  });
+
+  it("says nothing of now or done for another day", async () => {
+    clock.minutes = 10 * 60 + 33;
+    openHome({}, { holdsClass: true }, `/dashboard?date=${yesterday}`);
+    const periods = await region("Periods");
+    await within(periods).findByRole("listitem", { name: "Period 1" });
+    expect(within(periods).queryByRole("group", { name: "Now and next" })).not.toBeInTheDocument();
+    expect(periods).not.toHaveTextContent("Done");
+    expect(periods).not.toHaveTextContent("Next");
+  });
+
+  it("puts the search in the bar above the page on a wide screen", async () => {
+    const bar = document.body.appendChild(document.createElement("div"));
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: true, media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+    openHome({}, { holdsClass: true }, "/dashboard", bar);
+    expect(await within(bar).findByRole("searchbox", { name: "Search a student or class" })).toBeInTheDocument();
+    expect(screen.getAllByRole("searchbox")).toHaveLength(1);
+    bar.remove();
+  });
+
+  it("says how much of the class is in school", async () => {
+    openHome();
+    const mine = await region("Class 5 - A today");
+    expect(await within(mine).findByText("88% in school")).toBeInTheDocument();
+  });
+
+  it("makes one box of the free periods that run to the end of the day, and leaves a free period before a class as it is", async () => {
+    const free = (period: number, start: string, end: string) => ({ kind: "period", label: `Period ${period}`, start, end, period, lessons: [] });
+    openHome({
+      "GET /timetable/my-day": (_b, q) => {
+        const base = myDay(q!.get("date")!);
+        return { ...base, rows: [...base.rows, free(4, "11:40", "12:20"), free(5, "12:20", "13:00"), free(6, "13:00", "13:40")] };
+      },
+    });
+    const periods = await region("Periods");
+    const rest = await within(periods).findByRole("listitem", { name: "Period 4 to 6" });
+    expect(rest).toHaveTextContent("11:40 to 13:40");
+    expect(rest).toHaveTextContent("No class assigned");
+    for (const name of ["Period 4", "Period 5", "Period 6"]) expect(within(periods).queryByRole("listitem", { name }), name).not.toBeInTheDocument();
+    expect(within(periods).getByRole("listitem", { name: "Period 2" })).toHaveTextContent("Free");
+    expect(within(periods).getByRole("listitem", { name: "Lunch" })).toBeInTheDocument();
   });
 
   it("lists the class work expected that day which has no period to hang on, so the count and the Write buttons agree", async () => {
@@ -263,7 +329,8 @@ describe("A teacher's home", () => {
     });
     const classes = await screen.findByRole("list", { name: "My classes" });
     expect(classes).toHaveTextContent("Mother teacher");
-    expect(await screen.findByText("TGT (Trained graduate teacher) · T-1 · Mother teacher of Nursery - A · Helper teacher of LKG")).toBeInTheDocument();
+    const about = await screen.findByRole("list", { name: "About me" });
+    await waitFor(() => expect(within(about).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["TGT (Trained graduate teacher)", "T-1", "Mother teacher of Nursery - A", "Helper teacher of LKG"]));
   });
 
   it("shows the whole of a long word on My attendance, never cut off", async () => {
