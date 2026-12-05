@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { Circle, CircleCheck, Download, ListChecks, Pencil, Trash2, Upload } from "lucide-react";
+import { useState } from "react";
+import { Download, ListChecks, Pencil, Trash2 } from "lucide-react";
 import { useCan } from "../../../hooks/useCan";
 import { useGetStudentPhotoQuery, useSaveStudentPhotoMutation } from "../../../redux/api/documentsApi";
 import { useDownloadSheetMutation, useGetStudentProfileQuery, useRemoveStudentFileMutation, useUploadStudentFileMutation } from "../../../redux/api/studentsApi";
@@ -12,62 +12,13 @@ import { Card } from "../../ui/Card";
 import { Skeleton } from "../../ui/Skeleton";
 import { useToast } from "../../ui/toast-context";
 import { AskDialog } from "../form/AskDialog";
+import { Choose, Item, iconButton, receivedOn as day } from "./ProfileParts";
 import { ProfileRing } from "./ProfileRing";
 import { DocumentListDialog } from "./DocumentListDialog";
 
 /** The most the server takes for a document. A bigger picture is made smaller first; a bigger PDF is refused here, before it is sent. */
 const MAX_DOCUMENT_BYTES = 2 * 1024 * 1024;
 const ACCEPT = "application/pdf,image/jpeg,image/png,image/webp";
-
-const iconButton =
-  "inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-foreground-muted transition-colors hover:bg-surface-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20 disabled:opacity-50";
-
-/** A button that opens the file chooser: the chooser itself is out of sight. */
-function Choose({ label, accept, disabled, busy, again, onFile }: { label: string; accept: string; disabled: boolean; busy: boolean; again: boolean; onFile: (file: File) => void }) {
-  const input = useRef<HTMLInputElement>(null);
-  return (
-    <>
-      <input
-        ref={input}
-        type="file"
-        accept={accept}
-        aria-label={`Choose a file for ${label}`}
-        className="sr-only"
-        tabIndex={-1}
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          e.target.value = "";
-          if (file) onFile(file);
-        }}
-      />
-      {again ? (
-        <button type="button" className={iconButton} disabled={disabled} aria-label={`Upload ${label} again`} title="Upload again" onClick={() => input.current?.click()}>
-          <Upload className="size-4" aria-hidden />
-        </button>
-      ) : (
-        <Button type="button" variant="outline" size="sm" loading={busy} disabled={disabled} aria-label={`Upload ${label}`} onClick={() => input.current?.click()}>
-          {!busy && <Upload className="size-3.5" aria-hidden />}
-          Upload
-        </Button>
-      )}
-    </>
-  );
-}
-
-function Item({ label, done, note, children }: { label: string; done: boolean; note?: string; children?: React.ReactNode }) {
-  return (
-    <li className="flex min-h-11 items-center gap-2.5 py-1.5">
-      {done ? <CircleCheck className="size-5 shrink-0 text-success" aria-label="Done" /> : <Circle className="size-5 shrink-0 text-warning" aria-label="Pending" />}
-      <span className="min-w-0 flex-1">
-        <span className={cn("block text-sm leading-snug", done ? "font-medium text-foreground" : "font-semibold text-foreground")}>{label}</span>
-        {note && <span className="block truncate text-xs text-foreground-muted">{note}</span>}
-      </span>
-      {children}
-    </li>
-  );
-}
-
-const day = (moment: string) => new Date(moment).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
 
 /**
  * The card at the right of a student's page (2026-11-30, the owner's reference: "Today's summary"): how complete the record is, the

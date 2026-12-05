@@ -9,6 +9,7 @@ import routes from "./routes";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 import { apiLimiter } from "./middleware/rateLimit";
 import { announceChanges } from "./realtime/dataChanges";
+import { tellActivity } from "./main/notifications/services/activity";
 
 const app = express();
 
@@ -34,6 +35,8 @@ app.get("/health", (_req, res) => {
 
 // After a save, the school's open screens are told to read again (docs/notifications.md > Live screens).
 app.use("/api/v1", announceChanges);
+// And the school's bell says who did what (docs/notifications.md > Activity).
+app.use("/api/v1", tellActivity);
 // Versioned, so a mobile app already in people's hands keeps working when /v2 arrives.
 app.use("/api/v1", routes);
 

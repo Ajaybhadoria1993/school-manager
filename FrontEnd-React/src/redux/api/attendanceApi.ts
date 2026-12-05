@@ -1,6 +1,7 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
 import type {
   ApiResponse,
+  AttendanceQr,
   DateRange,
   MyDay,
   StaffLeave,
@@ -34,7 +35,7 @@ import { timetableApi } from "./timetableApi";
 export const attendanceApi = createApi({
   reducerPath: "attendanceApi",
   baseQuery: baseQueryWithReauth,
-  tagTypes: ["StudentAttendance", "TeacherAttendance", "MyAttendance", "StaffAttendance", "MyStaffAttendance", "StaffLeaves", "MyLeaves"],
+  tagTypes: ["StudentAttendance", "TeacherAttendance", "MyAttendance", "StaffAttendance", "MyStaffAttendance", "StaffLeaves", "MyLeaves", "AttendanceQr"],
   refetchOnMountOrArgChange: true,
   refetchOnReconnect: true,
   endpoints: (build) => ({
@@ -78,6 +79,16 @@ export const attendanceApi = createApi({
         params: { date, ...(classId ? { classId } : {}), ...(classId && sectionId ? { sectionId } : {}), ...(search ? { search } : {}) },
       }),
       providesTags: ["StudentAttendance"],
+    }),
+    /** The school's attendance QR, which its teachers and staff scan with the app (2026-12-05). */
+    getAttendanceQr: build.query<ApiResponse<AttendanceQr>, void>({
+      query: () => "/attendance/qr",
+      providesTags: ["AttendanceQr"],
+    }),
+    /** Makes it, or a new one in its place. */
+    makeAttendanceQr: build.mutation<ApiResponse<AttendanceQr>, void>({
+      query: () => ({ url: "/attendance/qr", method: "POST" }),
+      invalidatesTags: ["AttendanceQr"],
     }),
     /** The classes that have not taken today's attendance. */
     getStudentsToday: build.query<ApiResponse<StudentsToday>, void>({
@@ -146,6 +157,8 @@ export const {
   useGetMyStaffMonthQuery,
   useGetStudentsDayQuery,
   useGetStudentsTodayQuery,
+  useGetAttendanceQrQuery,
+  useMakeAttendanceQrMutation,
   useGetMyMonthQuery,
   useSetTeacherDayMutation,
   useGetMyAttendanceQuery,

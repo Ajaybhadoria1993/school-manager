@@ -362,3 +362,36 @@ describe("the Staff page for a person the school allowed (Permissions)", () => {
     expect(screen.getByRole("link", { name: "Asha Rao" })).toBeInTheDocument();
   });
 });
+
+describe("a staff member's documents", () => {
+  const DOCS = {
+    documents: [
+      { key: "aadhaarCard", label: "Aadhaar card", file: { name: "Aadhaar card Asha Rao.pdf", size: 4000, contentType: "application/pdf", uploadedAt: "2026-12-05T04:00:00.000Z" } },
+      { key: "panCard", label: "PAN card", file: null },
+    ],
+  };
+
+  it("opens from their row: what they gave, and what is missing", async () => {
+    const { calls, user } = openPage([ASHA, RAVI], { "GET /staff/members/asha/documents": () => DOCS });
+    await user.click(await screen.findByRole("button", { name: "Documents of Asha Rao" }));
+    const dialog = await screen.findByRole("dialog");
+    const list = await within(dialog).findByRole("list", { name: "Documents" });
+    expect(within(list).getByRole("button", { name: "Download Aadhaar card" })).toBeInTheDocument();
+    expect(within(list).getByRole("button", { name: "Upload PAN card" })).toBeInTheDocument();
+    expect(within(dialog).getByText("1 of 2 uploaded")).toBeInTheDocument();
+    expect(calls.filter((c) => c.path.includes("/documents")).map((c) => c.path)).toEqual(["/staff/members/asha/documents"]);
+  });
+
+  it("opens from a notification's link", async () => {
+    const { router } = openPage([ASHA, RAVI], { "GET /staff/members/asha/documents": () => DOCS });
+    await router.navigate("/staff?documents=asha");
+    expect(await within(await screen.findByRole("dialog")).findByRole("list", { name: "Documents" })).toBeInTheDocument();
+  });
+
+  it("someone who may only look sees which have come, with no file or upload", async () => {
+    const { user } = openPage([ASHA], { "GET /staff/members/asha/documents": () => DOCS }, { role: "receptionist", permissions: ["staff.view"] });
+    await user.click(await screen.findByRole("button", { name: "Documents of Asha Rao" }));
+    const list = await within(await screen.findByRole("dialog")).findByRole("list", { name: "Documents" });
+    expect(within(list).queryAllByRole("button")).toEqual([]);
+  });
+});

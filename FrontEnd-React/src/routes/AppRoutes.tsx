@@ -49,6 +49,8 @@ const routes: RouteObject[] = [
           // The school's administrator adds a branch (its address, boards, classes and timing); the API refuses anyone else.
           { path: "settings/branches/new", ...lazyRoute(() => import("../pages/settings/AddBranch")) },
           // The school's holidays and events: everyone of the school sees them; the people who run it change them (the API checks).
+          // Messages between the people of the school (docs/chat.md); the page and the API say who may.
+          { path: "chat", ...lazyRoute(() => import("../pages/chat/ChatPage")) },
           { path: "calendar", ...lazyRoute(() => import("../pages/calendar/CalendarPage")) },
           // Leave sent by parents: a class teacher's classes', or every one for the people who run the school (the API decides).
           { path: "leaves", ...lazyRoute(() => import("../pages/leaves/LeavesPage")) },
@@ -56,6 +58,8 @@ const routes: RouteObject[] = [
           { path: "my-leave", ...lazyRoute(() => import("../pages/leaves/MyLeavePage")) },
           // The letters the school made for the signed-in teacher or staff member (docs/letters.md).
           { path: "my-letters", ...lazyRoute(() => import("../pages/letters/MyLetters")) },
+          // Their own joining documents (docs/profiles.md).
+          { path: "my-documents", ...lazyRoute(() => import("../pages/documents/MyDocumentsPage")) },
           // A class's work: attendance (class teacher, the school), diary and tests (docs/parent-teacher-flow.md); the API checks who.
           // A teacher's own class and its students (a class teacher, a Mother teacher or a helper teacher).
           { path: "my-class", ...lazyRoute(() => import("../pages/classwork/MyClassPage")) },
@@ -313,6 +317,11 @@ const routes: RouteObject[] = [
           {
             element: <PermissionRoute keys={["attendance.teachers"]} />,
             children: [{ path: "attendance/teachers", ...lazyRoute(() => import("../pages/attendance/TeacherAttendance")) }],
+          },
+          {
+            // The school's attendance QR: the school admin and the principal only (no permission opens it to others).
+            element: <PermissionRoute keys={[]} />,
+            children: [{ path: "attendance/qr", ...lazyRoute(() => import("../pages/attendance/QrAttendance")) }],
           },
           // Attendance > Staff: the sheet only (2026-11-26: a permission of its own).
           {

@@ -106,7 +106,7 @@ describe("A teacher's page", () => {
     const { calls } = openPage(FULL);
     await screen.findByRole("heading", { name: "Meena Singh" });
     await screen.findByText("Mathematics");
-    expect(calls.filter((c) => c.method === "GET").map((c) => c.path).sort()).toEqual(["/staff/teachers/meena", "/staff/teachers/meena/photo", "/staff/teachers/meena/resume", "/staff/teachers/settings", "/subjects"]);
+    expect(calls.filter((c) => c.method === "GET").map((c) => c.path).sort()).toEqual(["/staff/teachers/meena", "/staff/teachers/meena/documents", "/staff/teachers/meena/photo", "/staff/teachers/meena/resume", "/staff/teachers/settings", "/subjects"]);
   });
 
   it("asks for the classes once when the Classes & subjects tab is opened", async () => {
@@ -264,7 +264,7 @@ describe("A teacher's login (2026-11-26: their email and an invitation; the scho
   });
 
   it("keeps the photo and the resume of a teacher who left as they are: the buttons are off", async () => {
-    const kept = { "GET /staff/teachers/meena/resume": () => ({ resume: null }), "GET /staff/teachers/meena/photo": () => ({ photo: null }) };
+    const kept = { "GET /staff/teachers/meena/resume": () => ({ resume: null }), "GET /staff/teachers/meena/photo": () => ({ photo: null }), "GET /staff/teachers/meena/documents": () => ({ documents: [] }) };
     openPage({ ...FULL, isActive: false }, kept);
     expect(await screen.findByRole("button", { name: "Upload resume" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Add photo" })).toBeDisabled();

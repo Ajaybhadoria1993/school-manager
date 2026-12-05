@@ -24,7 +24,7 @@ import { LOGIN_ACTION_LABELS, canResetLogin, emailLocked, loginActionOf } from "
 import { LoginStatusBadge } from "../../components/logins/LoginStatusBadge";
 import { ReplaceTeacherDialog } from "../../components/teachers/ReplaceTeacherDialog";
 import { PersonPhotoField } from "../../components/profile/PersonPhotoField";
-import { ResumeField } from "../../components/profile/ResumeField";
+import { TeacherProfileCard } from "../../components/teachers/TeacherProfileCard";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -184,7 +184,8 @@ export default function TeacherDetailPage() {
           <TeacherWeekPanel week={weekRes.data.data} />
         )
       ) : (
-      <div className="grid items-start gap-6 md:grid-cols-2">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid min-w-0 items-start gap-6 xl:grid-cols-2">
         <Block icon={UserRound} tone="primary" title="Personal" index={0} lead={<PersonPhotoField kind="teacher" id={t.id} name={t.name} canChange={mayEditFiles && t.isActive} locked={mayEditFiles && !t.isActive} />}>
           <Row label="Gender">{t.gender ?? <None />}</Row>
           <Row label="Date of birth">{t.dateOfBirth ? formatDay(t.dateOfBirth) : <None />}</Row>
@@ -193,7 +194,7 @@ export default function TeacherDetailPage() {
           <Row label="Address">{addressText(t.address) || <None />}</Row>
         </Block>
 
-        <Block icon={Briefcase} tone="navy" title="Job" index={1} lead={<ResumeField teacherId={t.id} canChange={mayEditFiles && t.isActive} locked={mayEditFiles && !t.isActive} />}>
+        <Block icon={Briefcase} tone="navy" title="Job" index={1}>
           <Row label="Employee code">{t.employeeCode ?? <None />}</Row>
           <Row label="Designation">{t.designation ?? <None />}</Row>
           <Row label="Qualification">{t.qualification ?? <None />}</Row>
@@ -262,6 +263,10 @@ export default function TeacherDetailPage() {
         </Block>
 
         {medium.isAdmin && medium.mediums.length > 1 && <TeacherMediumsBlock teacher={t} readOnly={readOnly} index={5} />}
+      </div>
+        <aside className="row-start-1 lg:sticky lg:top-0 lg:row-start-auto lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
+          <TeacherProfileCard teacher={t} editHref={`${base}/${t.id}/edit`} mayChange={mayEditFiles} mayOpenFiles={can("teachers.edit", "teachers.add")} locked={!t.isActive} />
+        </aside>
       </div>
       )}
       </TabPanel>

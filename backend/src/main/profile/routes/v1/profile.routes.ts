@@ -2,8 +2,9 @@ import { Router } from "express";
 import { requireAuth, requireAuthLoose, requireRole } from "../../../../middleware/auth";
 import { photoFile } from "../../../../middleware/uploadPhoto";
 import { resumeFile } from "../../../../middleware/uploadResume";
+import { documentFile } from "../../../../middleware/uploadDocument";
 import { validate } from "../../../../middleware/validate";
-import { downloadResume, getMyPhoto, getMyProfile, getResume, myTeacherRecords, removeMyPhoto, removeResume, saveMyPhoto, saveOwnResume, updateMyProfile } from "../../controllers/profile.controller";
+import { downloadResume, getDocument, getDocuments, myPersonRecords, saveOwnDocument, getMyPhoto, getMyProfile, getResume, myTeacherRecords, removeMyPhoto, removeResume, saveMyPhoto, saveOwnResume, updateMyProfile } from "../../controllers/profile.controller";
 import { ownProfileSchema } from "../../schemas/profile.schemas";
 
 /**
@@ -27,5 +28,10 @@ router.get("/resume", requireAuth, staffOfSchool, myTeacherRecords, getResume);
 router.get("/resume/file", requireAuth, staffOfSchool, myTeacherRecords, downloadResume);
 router.put("/resume", requireAuth, staffOfSchool, myTeacherRecords, resumeFile, saveOwnResume);
 router.delete("/resume", requireAuth, staffOfSchool, myTeacherRecords, removeResume);
+
+// A teacher's or a staff member's own joining documents (2026-12-05): they upload and replace; removing is the school's.
+router.get("/documents", requireAuth, staffOfSchool, myPersonRecords, getDocuments);
+router.get("/documents/:key", requireAuth, staffOfSchool, myPersonRecords, getDocument);
+router.put("/documents/:key", requireAuth, staffOfSchool, myPersonRecords, documentFile, saveOwnDocument);
 
 export default router;

@@ -26,6 +26,7 @@ const markOf = (r: TeacherRecord): Mark => (r.status === "absent" ? "absent" : r
 /** One line of a day's log in words: the teacher's own mark, or the school's. */
 function logText(l: LogLine): string {
   if (l.action === "checked_in") return `Marked present at ${clock12(l.time)} by ${l.by.name}`;
+  if (l.action === "checked_out") return `Left at ${clock12(l.time)} by ${l.by.name}`;
   return `${clock12(l.time)} · Marked by ${l.by.name} (school)${l.note ? `: ${l.note}` : ""}`;
 }
 

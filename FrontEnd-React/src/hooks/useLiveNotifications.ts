@@ -3,6 +3,7 @@ import { sessionEnded } from "../redux/slices/authSlice";
 import { clearTokens } from "../utils/auth";
 import { useToast } from "../components/ui/toast-context";
 import { addLive, notificationsApi, setUnread } from "../redux/api/notificationsApi";
+import { applyChatMessage, applyChatRead, chatApi } from "../redux/api/chatApi";
 import { useAppDispatch } from "../redux/hooks";
 import { everything, staleForAreas } from "../realtime/liveData";
 import { savedHereJustNow } from "../realtime/ownWrites";
@@ -19,6 +20,9 @@ function areasOf(kind: string): string[] {
   if (kind.startsWith("exam.")) return ["exams"];
   if (kind.startsWith("staff_leave.") || kind === "teacher.attendance") return ["attendance"];
   if (kind.startsWith("timetable.")) return ["timetable"];
+  if (kind.startsWith("person.")) return ["attendance"];
+  // What somebody did is announced by the save itself (data:changed).
+  if (kind === "school.activity") return [];
   if (kind.startsWith("letter.")) return ["letters"];
   return ["classroom"];
 }
@@ -56,8 +60,16 @@ export function useLiveNotifications() {
       onUnread: (unread, readId) => dispatch(setUnread(unread, readId)),
       onReconnect: () => {
         dispatch(notificationsApi.util.invalidateTags(["Notifications"]));
+        dispatch(chatApi.util.invalidateTags(["ChatPeople", "ChatUnread", "ChatThread"]));
         queue.add(everything());
       },
+      onChatMessage: (m) => {
+        dispatch(applyChatMessage(m, userId));
+        // Said aloud only for one that came to me, when that conversation is not the one on screen.
+        const open = window.location.pathname === "/chat" && new URLSearchParams(window.location.search).get("with") === m.fromId;
+        if (m.fromId !== userId && !open) push("info", clip(m.text), `Message from ${m.fromName ?? "a colleague"}`);
+      },
+      onChatRead: (signal) => dispatch(applyChatRead(signal, userId)),
       // A teacher marked themselves present: the school's sheet of the teachers (if it is open) reads again.
       // (A teacher who checked in may have had a substitute taken off: the arrangement page reads again too.)
       onTeacherAttendance: () => queue.add(staleForAreas(["attendance"])),

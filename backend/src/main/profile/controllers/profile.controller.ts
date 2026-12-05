@@ -8,6 +8,7 @@ import type { OwnProfileInput } from "../schemas/profile.schemas";
 import { PersonPhotoService } from "../services/personPhoto.service";
 import { ProfileService } from "../services/profile.service";
 import { ResumeService } from "../services/resume.service";
+import { PersonDocumentService } from "../../staff/services/personDocument.service";
 
 /** The side the person's own records are on: the school their login belongs to, whatever medium is open in the top bar. */
 function homeOf(req: Request): string {
@@ -62,6 +63,32 @@ async function mayGive(req: Request, editKey: string, exists: () => Promise<bool
   const mayReplace = FULL_ACCESS_ROLES.includes(user.role) || (await loadAccess(user)).schoolPermissions.includes(editKey);
   if (!mayReplace && (await exists())) throw ApiError.forbidden("You do not have permission to change this", "FORBIDDEN");
 }
+// ---- A teacher's and a staff member's joining documents (2026-12-05): from the school's pages, and the person's own --------------------
+export const getDocuments = asyncHandler(async (_req: Request, res: Response) => sendOk(res, await PersonDocumentService.list(res.locals.photoOwners)));
+export const getDocument = asyncHandler(async (req: Request, res: Response) => sendFile(res, await PersonDocumentService.file(res.locals.photoOwners, req.params.key)));
+/** On the school's pages: a first file takes the `add` permission, a replacement the `edit` one. */
+export const saveDocument = (editKey: string) =>
+  asyncHandler(async (req: Request, res: Response) => {
+    await mayGive(req, editKey, () => PersonDocumentService.has(res.locals.photoOwners, req.params.key));
+    return sendOk(res, await PersonDocumentService.save(res.locals.photoOwners, req.user!.userId, req.params.key, req.file?.buffer), "Document saved");
+  });
+export const removeDocument = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PersonDocumentService.remove(res.locals.photoOwners, req.params.key), "Document removed"));
+
+/** The signed-in person's teacher and staff records; someone with neither has no documents. */
+export const myPersonRecords = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  const owners = await PersonPhotoService.ownersOfLogin(homeOf(req), req.user!.userId);
+  if (owners.length === 0) throw ApiError.notFound("Only a teacher or a staff member has documents", "PERSON_NOT_FOUND");
+  res.locals.photoOwners = owners;
+  next();
+});
+/** Uploading or replacing their own; removing is the school's. `person`: the page of theirs the school's notification opens. */
+export const saveOwnDocument = asyncHandler(async (req: Request, res: Response) => {
+  const owners: { ownerType: string; ownerId: unknown }[] = res.locals.photoOwners;
+  const saved = await PersonDocumentService.save(res.locals.photoOwners, req.user!.userId, req.params.key, req.file?.buffer);
+  const record = owners.find((o) => o.ownerType === "teacher") ?? owners[0];
+  return sendOk(res, { ...saved, person: { kind: record.ownerType, id: String(record.ownerId) } }, "Document saved");
+});
+
 export const saveResume = asyncHandler(async (req: Request, res: Response) => {
   await mayGive(req, "teachers.edit", async () => !!(await ResumeService.info(res.locals.photoOwners)).resume);
   return sendOk(res, await ResumeService.save(res.locals.photoOwners, req.file), "Resume saved");

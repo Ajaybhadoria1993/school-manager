@@ -1,0 +1,44 @@
+import { Schema, model, Types } from "mongoose";
+import { tenantScope } from "../../tenants/plugins/tenantScope";
+
+export const DOCUMENT_OWNERS = ["teacher", "staff"] as const;
+export type DocumentOwnerType = (typeof DOCUMENT_OWNERS)[number];
+
+/**
+ * One joining document of a teacher or a staff member (PAN card, degree...): at most one file of each kind (`key`) per record. Year-free: a
+ * person's papers do not change with the session. Kept apart from the record, which is read all the time, and never at a public address.
+ */
+export interface IPersonDocument {
+  _id: Types.ObjectId;
+  tenantId: Types.ObjectId;
+  ownerType: DocumentOwnerType;
+  ownerId: Types.ObjectId;
+  key: string;
+  fileName: string;
+  contentType: string;
+  /** In bytes. */
+  size: number;
+  data: Buffer;
+  uploadedBy: Types.ObjectId | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const personDocumentSchema = new Schema<IPersonDocument>(
+  {
+    ownerType: { type: String, enum: DOCUMENT_OWNERS, required: true, immutable: true },
+    ownerId: { type: Schema.Types.ObjectId, required: true, immutable: true },
+    key: { type: String, required: true, maxlength: 40 },
+    fileName: { type: String, required: true, maxlength: 140 },
+    contentType: { type: String, required: true },
+    size: { type: Number, required: true },
+    data: { type: Buffer, required: true },
+    uploadedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+  },
+  { timestamps: true }
+);
+
+personDocumentSchema.plugin(tenantScope);
+personDocumentSchema.index({ tenantId: 1, ownerType: 1, ownerId: 1, key: 1 }, { unique: true, name: "one_file_per_person_document" });
+
+export const PersonDocument = model<IPersonDocument>("PersonDocument", personDocumentSchema);

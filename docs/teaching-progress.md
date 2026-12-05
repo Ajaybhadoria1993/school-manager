@@ -51,7 +51,7 @@ above (one `Syllabus` list): no new record and no new API.
 | Page | Tab | What |
 | --- | --- | --- |
 | **CW & Homework** (every teacher) | **Topics** (`?view=topics`) | one card for each class and subject they teach: the topics, **Complete** / **Undo**, a box to **Add** the next, **Edit list** (rename, remove, finish by, copy from another section or year); done and left |
-| **Teacher Daily Report** | **Topics** | class by class: subject, teacher, **topic now**, done, left; a subject opens its topics with the day each was done; filters teacher and class |
+| **Teacher Daily Report** | **Topics** | **one class at a time** (a **Class** dropdown with arrows, kept as `?class=`): the class's Done, Left and No topics; its subjects (teacher, **topic now**, done, left) on the left, the chosen subject's topics with the day each was done on the right (under the list on a phone). Asked the same day instead of every class on one long page; the teacher filter went with it |
 
 * **Topic now**: the one the diary taught last while not finished; else the first not done ("Going on" once one is done, "Next" before).
 * No day to choose: topics are of the whole year. A year that is over is only read.

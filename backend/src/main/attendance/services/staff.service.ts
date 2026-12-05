@@ -2,6 +2,8 @@ import { Types } from "mongoose";
 import { pushTo } from "../../../realtime/socket";
 import { ApiError } from "../../../utils/ApiError";
 import { indiaNow } from "../../../utils/clock";
+import { minutesToClock } from "../../timetable/time";
+import { Notify } from "../../notifications/services/events";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { RUNNER_ROLES } from "../../classroom/services/access";
 import { STAFF_MEMBER_ROLES, staffRoleLabel } from "../../staff/constants";
@@ -11,7 +13,8 @@ import { StaffAttendance, type IStaffAttendance } from "../models/StaffAttendanc
 import type { MonthQuery, MyDayQuery, StaffSheetQuery } from "../schemas/attendance.schemas";
 import { schoolDays } from "./schoolDays";
 import { StaffLeaveService } from "./staffLeave.service";
-import { clockOf, dayDto, dayStatus, finds, rowFor, searchWords, type MyDayDto } from "./teacher.service";
+import { leftUpdate, secondScan, type ScanMark } from "./leaving";
+import { clockOf, dayDto, dayStatus, finds, indiaMinutes, rowFor, searchWords, type MyDayDto } from "./teacher.service";
 
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(String(id));
 const dayOf = (d: Date) => d.toISOString().slice(0, 10);
@@ -84,8 +87,31 @@ export class StaffAttendanceService {
     );
     // Two taps at the same moment: the one that did not make the mark is told it was already there.
     const alreadyMarked = made.lastErrorObject?.updatedExisting === true;
-    if (!alreadyMarked) void StaffAttendanceService.tellTheSchool(tenantId, now.date, staff._id.toString(), userId);
+    if (!alreadyMarked) {
+      void StaffAttendanceService.tellTheSchool(tenantId, now.date, staff._id.toString(), userId);
+      Notify.personMoved(tenantId, userId, { move: "came", name: staff.name, roleLabel: staffRoleLabel(staff.role, staff.roleOther), time: minutesToClock(now.minutes), lateByMinutes: late ?? 0, link: "/attendance/staff" });
+    }
     return { ...(await StaffAttendanceService.myDay(tenantId, userId, {})), alreadyMarked };
+  }
+
+  /** A scan of the school's QR: the day's first is coming (the rules of `checkIn`), a later one is leaving. */
+  static async scan(tenantId: string, userId: string): Promise<ScanMark> {
+    const staff = await StaffAttendanceService.staffOf(tenantId, userId);
+    const now = indiaNow();
+    const record = await StaffAttendanceService.recordOf(tenantId, staff._id, now.date);
+    if (!record) {
+      const day = await StaffAttendanceService.checkIn(tenantId, userId);
+      return { action: day.alreadyMarked ? "already_in" : "in", date: day.date, time: day.checkedInTime!, lateByMinutes: day.lateByMinutes ?? 0, name: staff.name };
+    }
+    const action = secondScan(record, now.at);
+    if (action === "out") {
+      const user = await User.findById(userId).select("role").lean();
+      await StaffAttendance.updateOne({ tenantId: asId(tenantId), _id: record._id }, leftUpdate(now.at, { name: staff.name, role: user?.role ?? "staff" }));
+      void StaffAttendanceService.tellTheSchool(tenantId, now.date, staff._id.toString(), userId);
+      if (!record.checkedOutAt) Notify.personMoved(tenantId, userId, { move: "left", name: staff.name, roleLabel: staffRoleLabel(staff.role, staff.roleOther), time: minutesToClock(now.minutes), lateByMinutes: 0, link: "/attendance/staff" });
+    }
+    const at = action === "out" ? now.at : record.checkedInAt!;
+    return { action, date: now.date, time: minutesToClock(indiaMinutes(at)), lateByMinutes: record.lateByMinutes ?? 0, name: staff.name };
   }
 
   /** The people who run the school have the sheet open: it reads again (a quiet push, not a bell line). */

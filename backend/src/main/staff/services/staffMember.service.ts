@@ -5,6 +5,7 @@ import { TokenService } from "../../auth/services/token.service";
 import { nameKeyOf } from "../../tenants/services/tenantFactory";
 import { User } from "../../users/models/User";
 import { loginRoleOf, MAX_STAFF_MEMBERS, staffRoleLabel, type StaffMemberRole, type StaffMemberStatus } from "../constants";
+import { PersonDocument } from "../models/PersonDocument";
 import { StaffMember, type IStaffMember } from "../models/StaffMember";
 import { PersonPhoto } from "../../profile/models/PersonPhoto";
 import { Teacher } from "../models/Teacher";
@@ -254,6 +255,7 @@ export class StaffMemberService {
     await StaffMember.deleteOne({ _id: member._id, tenantId });
     // Their photo goes with them (a teacher record they have keeps its own).
     await PersonPhoto.deleteOne({ tenantId: new Types.ObjectId(tenantId), ownerType: "staff", ownerId: member._id });
+    await PersonDocument.deleteMany({ tenantId: new Types.ObjectId(tenantId), ownerType: "staff", ownerId: member._id });
   }
 
   /**

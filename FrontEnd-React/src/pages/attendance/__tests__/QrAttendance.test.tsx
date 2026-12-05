@@ -1,0 +1,119 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { Provider } from "react-redux";
+import { RouterProvider, createMemoryRouter } from "react-router";
+import { NAV_ITEMS } from "../../../components/layout/nav-config";
+import { ToastProvider } from "../../../components/ui/toast-context";
+import { allApiSlices } from "../../../redux/api/apiRoot";
+import store from "../../../redux/store";
+import { fakeApi, type Handler } from "../../../test/fakeApi";
+import { signInAs, signOut } from "../../../test/session";
+import type { SheetDay, TeacherRecord, TeacherSheet } from "../../../types";
+import { todayInIndia } from "../../../utils/students";
+import QrAttendancePage from "../QrAttendance";
+import TeacherAttendancePage from "../TeacherAttendance";
+
+/**
+ * QR attendance (2026-12-05, asked for: "admin side attendance me Staff ke niche QR attendance jaisa tab, click karke QR generate karu aur print
+ * karwa lu; present time date ke saath, jaate time logout bhi"). The scanning is the mobile app's; the website makes, shows and prints the code
+ * and shows the times.
+ */
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  signOut();
+  allApiSlices.forEach((api) => store.dispatch(api.util.resetApiState()));
+});
+
+function open(element: React.ReactElement, handlers: Record<string, Handler>) {
+  signInAs("school_admin");
+  const calls = fakeApi(handlers);
+  const router = createMemoryRouter([{ path: "/page", element }], { initialEntries: ["/page"] });
+  render(
+    <Provider store={store}>
+      <ToastProvider>
+        <RouterProvider router={router} />
+      </ToastProvider>
+    </Provider>
+  );
+  return { calls, user: userEvent.setup() };
+}
+
+const NONE = { schoolName: "Sunrise Public School", branchName: null, code: null, createdAt: null };
+const MADE = { ...NONE, code: "edushiksha-attendance:abc", createdAt: "2026-12-05T04:00:00.000Z" };
+const posts = (calls: { method: string; path: string }[]) => calls.filter((c) => c.method === "POST").map((c) => c.path);
+
+describe("Attendance > QR code", () => {
+  it("is a row under Attendance, after Staff, for the school admin and the principal", () => {
+    const rows = NAV_ITEMS.filter((i) => i.submenu === "Attendance");
+    expect(rows.map((i) => i.label)).toEqual(["Student", "Teacher", "Staff", "QR code"]);
+    expect(rows[3]).toMatchObject({ href: "/attendance/qr", title: "QR attendance", roles: ["school_admin", "principal"] });
+  });
+
+  it("makes the school's QR when there is none, and then shows it with a Print button", async () => {
+    let qr: typeof NONE | typeof MADE = NONE;
+    const { calls, user } = open(<QrAttendancePage />, { "GET /attendance/qr": () => qr, "POST /attendance/qr": () => (qr = MADE) });
+    await user.click(await screen.findByRole("button", { name: "Make QR code" }));
+    expect(await screen.findByRole("img", { name: "Attendance QR code of Sunrise Public School" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Print" })).toBeInTheDocument();
+    expect(posts(calls)).toEqual(["/attendance/qr"]);
+  });
+
+  it("prints a sheet with the school's name and the code, and names the branch of a school that has branches", async () => {
+    const print = vi.fn();
+    window.print = print as unknown as typeof window.print;
+    const { user } = open(<QrAttendancePage />, { "GET /attendance/qr": () => ({ ...MADE, branchName: "Vijay Nagar" }) });
+    await user.click(await screen.findByRole("button", { name: "Print" }));
+    await waitFor(() => expect(print).toHaveBeenCalled());
+    const sheet = document.querySelector(".print-root") as HTMLElement;
+    for (const text of ["Sunrise Public School", "Vijay Nagar", "Scan to mark your attendance"]) expect(sheet).toHaveTextContent(text);
+    expect(sheet.querySelector("svg")).not.toBeNull();
+  });
+
+  it("asks before making a new one, because the printed one stops working", async () => {
+    const { calls, user } = open(<QrAttendancePage />, { "GET /attendance/qr": () => MADE, "POST /attendance/qr": () => MADE });
+    await user.click(await screen.findByRole("button", { name: "New QR code" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("The printed QR code will stop working");
+    expect(posts(calls)).toEqual([]);
+    await user.click(within(dialog).getByRole("button", { name: "Make new" }));
+    await waitFor(() => expect(posts(calls)).toEqual(["/attendance/qr"]));
+  });
+});
+
+describe("the time a person left", () => {
+  const today = todayInIndia();
+  const days: SheetDay[] = [{ date: today, weekday: 2, working: true, holiday: null, start: "08:30", end: "14:20" }];
+  const record: TeacherRecord = {
+    date: today,
+    status: "present",
+    checkedInTime: "08:10",
+    checkedOutTime: "14:25",
+    lateByMinutes: 0,
+    note: null,
+    source: "self",
+    log: [
+      { time: "08:10", at: `${today}T02:40:00.000Z`, action: "checked_in", by: { name: "Meena Singh", role: "teacher" }, note: null },
+      { time: "14:25", at: `${today}T08:55:00.000Z`, action: "checked_out", by: { name: "Meena Singh", role: "teacher" }, note: null },
+    ],
+  };
+  const sheet = {
+    from: today,
+    to: today,
+    days,
+    teachers: [{ id: "t1", name: "Meena Singh", employeeCode: null, designation: null, records: [record], tally: { present: 1, late: 0, absent: 0, leave: 0, days: 1, percent: 100 } }],
+    summary: { teachers: 1, present: 1, late: 0, absent: 0, leave: 0 },
+  } as unknown as TeacherSheet;
+
+  it("is on the sheet beside the time they came, and in the day's log", async () => {
+    const { user } = open(<TeacherAttendancePage />, { "GET /attendance/teachers": () => sheet, "GET /academics/structure": () => ({ departments: [] }) });
+    expect(await screen.findByRole("columnheader", { name: "Left at" })).toBeInTheDocument();
+    const row = screen.getByRole("row", { name: /Meena Singh/ });
+    expect(row).toHaveTextContent("8:10 AM");
+    expect(row).toHaveTextContent("2:25 PM");
+    await user.click(within(row).getByRole("button", { name: "Meena Singh" }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Left at 2:25 PM by Meena Singh");
+  });
+});

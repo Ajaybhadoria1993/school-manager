@@ -123,7 +123,7 @@ export default function TeacherActivityPage() {
         onChange={(id) => change({ view: id === "topics" ? "topics" : "", status: "" })}
       />
       {view === "topics" ? (
-        <ClassTopics teacher={teacher} ofClass={ofClass} onChange={change} />
+        <ClassTopics ofClass={ofClass} onChange={change} />
       ) : (
         <>
           <div role="search" aria-label="Filters" className="flex flex-wrap items-center gap-2.5">

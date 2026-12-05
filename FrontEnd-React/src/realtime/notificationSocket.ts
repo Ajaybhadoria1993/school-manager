@@ -1,7 +1,7 @@
 import { io } from "socket.io-client";
 import { API_URL, refreshRejectedToken } from "../redux/api/baseQueryWithReauth";
 import { getToken } from "../utils/auth";
-import type { NotificationItem } from "../types";
+import type { ChatMessage, ChatReadSignal, NotificationItem } from "../types";
 import { setSocketId } from "./ownWrites";
 
 /** The socket server is the API's own: its origin in production, this page's in development (Vite forwards /socket.io). */
@@ -22,6 +22,10 @@ export interface NotificationHandlers {
   onStaffAttendance?: () => void;
   /** This login was switched off (the person left the school) or reset by the school: the app signs out at once and says which. */
   onSessionEnded?: (reason: "disabled" | "reset") => void;
+  /** A chat message, for this person or sent by them elsewhere. */
+  onChatMessage?: (message: ChatMessage) => void;
+  /** A conversation was opened: by this person, or by the one they write to. */
+  onChatRead?: (signal: ChatReadSignal) => void;
   /** Something was saved in the school: these modules changed. `mine` when this very tab saved it. */
   onDataChanged?: (areas: string[], mine: boolean) => void;
 }
@@ -59,6 +63,8 @@ export function connectNotifications(handlers: NotificationHandlers): () => void
   socket.on("notification", (item: NotificationItem) => handlers.onNotification(item));
   socket.on("notifications:unread", (p: { unread: number; id?: string }) => handlers.onUnread(p.unread, p.id));
   socket.on("data:changed", (p?: { areas?: string[]; by?: string | null }) => handlers.onDataChanged?.(p?.areas ?? [], !!p?.by && p.by === socket.id));
+  socket.on("chat:message", (m: ChatMessage) => handlers.onChatMessage?.(m));
+  socket.on("chat:read", (s: ChatReadSignal) => handlers.onChatRead?.(s));
   socket.on("attendance:teacher", () => handlers.onTeacherAttendance?.());
   socket.on("attendance:staff", () => handlers.onStaffAttendance?.());
   socket.on("session:ended", (p?: { reason?: string }) => handlers.onSessionEnded?.(p?.reason === "reset" ? "reset" : "disabled"));

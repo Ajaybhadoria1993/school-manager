@@ -1,4 +1,5 @@
 import type { Types } from "mongoose";
+import { clock12 } from "../../exams/services/text";
 import { Audience, type UnitRef } from "./audience";
 import { NotificationService, type Message } from "./notification.service";
 
@@ -442,6 +443,26 @@ export const Notify = {
     NotificationService.later(tenantId, actorId, async () => {
       const word = facts.status === "present" ? "Present" : facts.status === "absent" ? "Absent" : "Leave";
       return [{ kind: "teacher.attendance" as const, title: `Your attendance of ${shortDay(facts.date)} is marked ${word}`, body: joined(facts.note, `by ${facts.by}`), link: "/dashboard", to: await Audience.teacherLogins(tenantId, [facts.teacherId]) }];
+    });
+  },
+
+  // ---- Who came and when (2026-12-05) ------------------------------------------------------------------------------------------------
+
+  /** A teacher or a staff member marked themselves present, or scanned on the way out: the school's bell says who and when. */
+  personMoved(tenantId: string, actorId: string, facts: { move: "came" | "left"; name: string; roleLabel: string; time: string; lateByMinutes: number; link: string }) {
+    const [hours, minutes] = facts.time.split(":").map(Number);
+    const late = facts.move === "came" && facts.lateByMinutes > 0 ? `late by ${facts.lateByMinutes} min` : null;
+    NotificationService.later(tenantId, actorId, async () => [
+      { kind: `person.${facts.move}` as const, title: `${facts.name} ${facts.move} at ${clock12(hours * 60 + minutes)}`, body: joined(facts.roleLabel, late), link: facts.link, to: "admins" as const },
+    ]);
+  },
+
+  /** A class's timetable was published: its class teacher and subject teachers can open it now. */
+  timetablePublished(tenantId: string, actorId: string, unit: UnitWithYear) {
+    NotificationService.later(tenantId, actorId, async () => {
+      const teachers = await Audience.teachersOfClasses(tenantId, unit.yearId, [unit.classId]);
+      const to = [...teachers.entries()].filter(([, units]) => units.some((u) => u.sectionId === unit.sectionId)).map(([login]) => login);
+      return [{ kind: "timetable.published" as const, title: `Time table of ${unit.label} is published`, link: classWorkLink(unit), to }];
     });
   },
 

@@ -35,6 +35,11 @@ export const NOTIFICATION_KINDS = [
   "fees.due",
   "fees.pending",
   "letter.sent",
+  "person.came",
+  "person.left",
+  "school.activity",
+  "class.student",
+  "timetable.published",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 

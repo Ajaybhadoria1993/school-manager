@@ -1,5 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { ApiResponse, MyProfile, MyProfileInput, PhotoPerson, ProfilePhoto, ResumeInfo } from "../../types";
+import type { ApiResponse, MyProfile, MyProfileInput, PhotoPerson, ProfilePhoto, ResumeInfo, DocumentsBase, PersonDocument } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
 const personUrl = ({ kind, id }: PhotoPerson) => `/staff/${kind === "teacher" ? "teachers" : "members"}/${id}/photo`;
@@ -7,9 +7,10 @@ const personUrl = ({ kind, id }: PhotoPerson) => `/staff/${kind === "teacher" ? 
 /** "mine": the signed-in teacher's own; else a teacher's id. */
 const resumeUrl = (owner: string) => (owner === "mine" ? "/profile/resume" : `/staff/teachers/${owner}/resume`);
 type ResumeAnswer = ApiResponse<{ resume: ResumeInfo | null }>;
+type DocumentsAnswer = ApiResponse<{ documents: PersonDocument[] }>;
 
 /**
- * The signed-in person's own details and photo, teachers' resumes, and the photos the school keeps of teachers and staff (docs/profiles.md). A photo's save
+ * The signed-in person's own details and photo, teachers' resumes, joining documents, and the photos the school keeps of teachers and staff (docs/profiles.md). A photo's save
  * and removal answer with the picture, which goes straight into the cache: it is not asked for again.
  */
 export const profileApi = createApi({
@@ -45,7 +46,22 @@ export const profileApi = createApi({
         // The caller shows the error; the cache stays as it was.
       }
     };
+    /** An upload and a removal answer with the list as it is now. */
+    const intoDocuments = async ({ base }: { base: DocumentsBase }, { dispatch, queryFulfilled }: { dispatch: (action: unknown) => unknown; queryFulfilled: Promise<{ data: DocumentsAnswer }> }) => {
+      try {
+        const { data } = await queryFulfilled;
+        dispatch(profileApi.util.upsertQueryData("getDocuments", base, data));
+      } catch {
+        // The list shows the reason.
+      }
+    };
     return {
+      getDocuments: build.query<DocumentsAnswer, DocumentsBase>({ query: (base) => base, providesTags: ["Profile"] }),
+      uploadDocument: build.mutation<DocumentsAnswer, { base: DocumentsBase; key: string; body: FormData }>({
+        query: ({ base, key, body }) => ({ url: `${base}/${key}`, method: "PUT", body }),
+        onQueryStarted: intoDocuments,
+      }),
+      removeDocument: build.mutation<DocumentsAnswer, { base: DocumentsBase; key: string }>({ query: ({ base, key }) => ({ url: `${base}/${key}`, method: "DELETE" }), onQueryStarted: intoDocuments }),
       getResume: build.query<ResumeAnswer, string>({ query: resumeUrl }),
       saveResume: build.mutation<ResumeAnswer, { owner: string; body: FormData }>({
         query: ({ owner, body }) => ({ url: resumeUrl(owner), method: "PUT", body }),
@@ -75,6 +91,9 @@ export const profileApi = createApi({
 });
 
 export const {
+  useGetDocumentsQuery,
+  useUploadDocumentMutation,
+  useRemoveDocumentMutation,
   useGetMyProfileQuery,
   useUpdateMyProfileMutation,
   useGetMyPhotoQuery,

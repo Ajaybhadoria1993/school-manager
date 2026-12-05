@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Link } from "react-router";
-import { KeyRound, Pencil, Plus, Power, RotateCcw, Search, Send, Trash2, UserCog, RefreshCw } from "lucide-react";
+import { Link, useSearchParams } from "react-router";
+import { FileText, KeyRound, Pencil, Plus, Power, RotateCcw, Search, Send, Trash2, UserCog, RefreshCw } from "lucide-react";
 import { STAFF_ROLES, staffRoleLabel } from "../../constants/staffMembers";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
@@ -10,6 +10,8 @@ import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
 import { formatMobile } from "../../utils/students";
 import { ConfirmModal } from "../../components/classes/ConfirmModal";
+import { DocumentList } from "../../components/documents/DocumentList";
+import { AppModal } from "../../components/ui/AppModal";
 import { GiveLoginDialog } from "../../components/logins/GiveLoginDialog";
 import { LOGIN_ACTION_LABELS, canResetLogin, emailLocked, loginActionOf } from "../../utils/loginAccess";
 import { useAuth } from "../../hooks/useAuth";
@@ -76,6 +78,10 @@ export default function StaffDirectoryPage() {
   const [resetOf, setResetOf] = useState<StaffMember | null>(null);
 
   const items = res.data?.data.items ?? [];
+  // Whose documents are open is in the address, so the bell's "uploaded their document" opens them.
+  const [params, setParams] = useSearchParams();
+  const documentsOf = items.find((m) => m.id === params.get("documents"));
+  const mayGiveFiles = mayAdd || mayChange;
   const counts = res.data?.data.counts;
   const total = counts ? counts.active + counts.invited + counts.inactive : null;
   const filtered = status !== "all" || role !== ALL_ROLES || typed !== "";
@@ -224,7 +230,12 @@ export default function StaffDirectoryPage() {
                     <LoginStatusBadge login={m.login} />
                   </td>
                   <td className="px-4 py-3">
-                    <div hidden={!mayChange} className={readOnly ? "hidden" : "flex flex-wrap justify-end gap-1.5"}>
+                    <div className="flex flex-wrap items-center justify-end gap-1.5">
+                    <Button variant="outline" size="sm" aria-label={`Documents of ${m.name}`} onClick={() => setParams({ documents: m.id })}>
+                      <FileText className="size-4" aria-hidden />
+                      Documents
+                    </Button>
+                    <div hidden={!mayChange} className={readOnly ? "hidden" : "contents"}>
                       <Link
                         to={`/staff/${m.id}/edit`}
                         aria-label={`Change ${m.name}`}
@@ -262,6 +273,7 @@ export default function StaffDirectoryPage() {
                           Make active
                         </Button>
                       )}
+                    </div>
                     </div>
                   </td>
                 </tr>
@@ -323,6 +335,11 @@ export default function StaffDirectoryPage() {
       )}
       {resetOf && (
         <GiveLoginDialog name={resetOf.name} email={null} action="restart" send={async (email) => (await resetLogin({ id: resetOf.id, email }).unwrap()).data.invite} onClose={() => setResetOf(null)} />
+      )}
+      {documentsOf && (
+        <AppModal title={`Documents of ${documentsOf.name}`} icon={FileText} size="lg" onClose={() => setParams({}, { replace: true })}>
+          <DocumentList base={`/staff/members/${documentsOf.id}/documents`} personName={documentsOf.name} mayChange={mayGiveFiles && !readOnly} mayRemove={mayChange && !readOnly} mayOpenFiles={mayGiveFiles} />
+        </AppModal>
       )}
       {result.modal}
     </div>

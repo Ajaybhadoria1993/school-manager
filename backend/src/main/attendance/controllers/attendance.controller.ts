@@ -7,6 +7,7 @@ import { FULL_ACCESS_ROLES } from "../../permissions/constants";
 import { Teacher } from "../../staff/models/Teacher";
 import type { ApplyStaffLeaveInput, DayQuery, DecideStaffLeaveInput, MonthQuery, MyDayQuery, SetTeacherDayInput, StaffLeaveQuery, StaffSheetQuery, StudentsQuery, TeacherSheetQuery } from "../schemas/attendance.schemas";
 import { StaffLeaveService } from "../services/staffLeave.service";
+import { AttendanceQrService } from "../services/qr.service";
 import { StaffAttendanceService } from "../services/staff.service";
 import { StudentAttendanceService } from "../services/student.service";
 import { StudentDayService } from "../services/studentDay.service";
@@ -16,6 +17,17 @@ function who(req: Request): { tenantId: string; userId: string } {
   if (!req.user?.tenantId) throw ApiError.forbidden("You do not belong to a school", "FORBIDDEN");
   return { tenantId: req.user.tenantId, userId: req.user.userId };
 }
+
+export const getAttendanceQr = asyncHandler(async (req: Request, res: Response) => sendOk(res, await AttendanceQrService.get(who(req).tenantId)));
+export const makeAttendanceQr = asyncHandler(async (req: Request, res: Response) => sendCreated(res, await AttendanceQrService.make(who(req).tenantId), "The QR code is ready"));
+const SCANNED = { in: "You are marked present", out: "Your leaving time is saved", already_in: "You are already marked present" } as const;
+export const scanAttendanceQr = asyncHandler(async (req: Request, res: Response) => {
+  const { userId } = who(req);
+  // Their own side of the school: a teacher's open medium does not change whose gate they came through.
+  const tenantId = req.user!.homeTenantId ?? who(req).tenantId;
+  const done = await AttendanceQrService.scan(tenantId, { userId, role: req.user!.role }, (req.body as { code: string }).code);
+  return sendOk(res, done, SCANNED[done.action]);
+});
 
 export const getStudentsAttendance = asyncHandler(async (req: Request, res: Response) => sendOk(res, await StudentAttendanceService.range(who(req).tenantId, req.validatedQuery as StudentsQuery)));
 export const getTeachersAttendance = asyncHandler(async (req: Request, res: Response) => sendOk(res, await TeacherAttendanceService.sheet(who(req).tenantId, req.validatedQuery as TeacherSheetQuery)));

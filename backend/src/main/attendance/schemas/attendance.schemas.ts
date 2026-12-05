@@ -134,3 +134,6 @@ export const decideStaffLeaveSchema = z.object({
 export type DecideStaffLeaveInput = z.infer<typeof decideStaffLeaveSchema>;
 
 export const leaveIdParamSchema = z.object({ id: objectId });
+
+/** What the app read from the QR picture. */
+export const scanQrSchema = z.object({ code: z.string({ required_error: "Scan the QR code" }).trim().min(1, "Scan the QR code").max(300, "This is not your school's attendance QR code.") });

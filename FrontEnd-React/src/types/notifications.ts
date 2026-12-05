@@ -32,7 +32,12 @@ export type NotificationKind =
   | "class.teacher_away"
   | "fees.due"
   | "fees.pending"
-  | "letter.sent";
+  | "letter.sent"
+  | "person.came"
+  | "person.left"
+  | "school.activity"
+  | "class.student"
+  | "timetable.published";
 
 /** One line of the signed-in person's bell. `link` is the page it opens; `childId` the child it is about (for a parent). */
 export interface NotificationItem {

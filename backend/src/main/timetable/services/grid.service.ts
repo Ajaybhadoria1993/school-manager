@@ -1,4 +1,5 @@
 import { Types } from "mongoose";
+import { Notify } from "../../notifications/services/events";
 import { ApiError } from "../../../utils/ApiError";
 import { isDuplicateKey } from "../../academics/services/shared";
 import { ClassTeacher } from "../../staff/models/ClassTeacher";
@@ -284,6 +285,7 @@ export class GridService {
       { tenantId: new Types.ObjectId(tenantId), _id: new Types.ObjectId(stored.id) },
       { $set: { status: "published", publishedAt: new Date(), publishedBy: new Types.ObjectId(userId) } }
     );
+    Notify.timetablePublished(tenantId, userId, unit);
     return GridService.reload(tenantId, unit);
   }
 

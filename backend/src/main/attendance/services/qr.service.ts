@@ -1,0 +1,89 @@
+import { randomBytes } from "node:crypto";
+import { Types } from "mongoose";
+import { ApiError } from "../../../utils/ApiError";
+import { StaffMember } from "../../staff/models/StaffMember";
+import { Teacher } from "../../staff/models/Teacher";
+import { Tenant } from "../../tenants/models/Tenant";
+import { AttendanceQr } from "../models/AttendanceQr";
+import type { ScanMark } from "./leaving";
+import { StaffAttendanceService } from "./staff.service";
+import { TeacherAttendanceService } from "./teacher.service";
+
+const PREFIX = "edushiksha-attendance:";
+
+export interface QrDto {
+  schoolName: string;
+  /** Only for a school with branches. */
+  branchName: string | null;
+  /** Null until the school has made it. */
+  code: string | null;
+  createdAt: string | null;
+}
+
+/** The school and branch a record of the school (its own, or a medium's or branch's side) belongs to. */
+async function placeOf(tenantId: string) {
+  const here = await Tenant.findById(tenantId).select("name parentTenantId branch").lean();
+  if (!here) throw ApiError.notFound("School not found", "TENANT_NOT_FOUND");
+  const root = here.parentTenantId ? await Tenant.findById(here.parentTenantId).select("name").lean() : here;
+  return { rootId: (here.parentTenantId ?? here._id).toString(), schoolName: root?.name ?? here.name, branchKey: here.branch?.key ?? "main", branchName: here.branch?.name ?? null };
+}
+
+/** The school's attendance QR (2026-12-05, docs/attendance.md > QR): made and printed by the school, scanned by its teachers and staff. */
+export class AttendanceQrService {
+  static async get(tenantId: string): Promise<QrDto> {
+    const place = await placeOf(tenantId);
+    const qr = await AttendanceQr.findOne({ tenantId: place.rootId, branchKey: place.branchKey }).lean();
+    return { schoolName: place.schoolName, branchName: place.branchName, code: qr?.code ?? null, createdAt: qr?.updatedAt.toISOString() ?? null };
+  }
+
+  /** Makes the QR, or a new one in its place (the printed old one stops working). */
+  static async make(tenantId: string): Promise<QrDto> {
+    const place = await placeOf(tenantId);
+    const code = `${PREFIX}${randomBytes(24).toString("base64url")}`;
+    await AttendanceQr.updateOne({ tenantId: place.rootId, branchKey: place.branchKey }, { $set: { code } }, { upsert: true });
+    return AttendanceQrService.get(tenantId);
+  }
+
+  /**
+   * A teacher or a staff member scanned a code. Only a code of their own school marks anything. Someone who works in two mediums of the
+   * branch is marked in both: they came through its one gate.
+   */
+  static async scan(tenantId: string, user: { userId: string; role: string }, code: string): Promise<ScanMark & { schoolName: string; branchName: string | null }> {
+    const home = await placeOf(tenantId);
+    const qr = await AttendanceQr.findOne({ tenantId: home.rootId, code }).lean();
+    if (!qr) throw ApiError.notFound("This is not your school's attendance QR code.", "QR_NOT_YOURS");
+
+    const rootId = new Types.ObjectId(home.rootId);
+    const sides = await Tenant.find({ $or: [{ _id: rootId }, { parentTenantId: rootId }] }).select("branch").lean();
+    const teaching = user.role === "teacher";
+    const userId = new Types.ObjectId(user.userId);
+    const mine: string[] = [];
+    for (const side of sides.filter((s) => (s.branch?.key ?? "main") === qr.branchKey)) {
+      const works = teaching
+        ? await Teacher.exists({ tenantId: side._id, userId, isActive: true })
+        : await StaffMember.exists({ tenantId: side._id, userId, status: "active", teacherId: null });
+      if (works) mine.push(side._id.toString());
+    }
+    if (mine.length === 0) {
+      if (qr.branchKey !== home.branchKey) throw ApiError.forbidden("This is the QR code of another branch of your school.", "QR_OTHER_BRANCH");
+      // Their own branch: the attendance below says what is wrong with the login.
+      mine.push(tenantId);
+    }
+
+    let done: ScanMark | null = null;
+    let refused: ApiError | null = null;
+    for (const side of mine) {
+      try {
+        const mark = teaching ? await TeacherAttendanceService.scan(side, user.userId) : await StaffAttendanceService.scan(side, user.userId);
+        done ??= mark;
+      } catch (error) {
+        // One medium may be shut today while the other runs.
+        if (!(error instanceof ApiError)) throw error;
+        refused ??= error;
+      }
+    }
+    if (!done) throw refused!;
+    const place = await placeOf(mine[0]);
+    return { ...done, schoolName: place.schoolName, branchName: place.branchName };
+  }
+}

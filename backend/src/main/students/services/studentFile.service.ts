@@ -47,8 +47,8 @@ const bad = (code: string, message: string) => ApiError.badRequest(message, code
 
 const ENDINGS: Record<string, string> = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 
-/** What the file really is, from its bytes: a PDF or a picture, or null. */
-function typeOf(file: Buffer): string | null {
+/** What the file really is, from its bytes: a PDF or a picture, or null (a teacher's documents are checked the same way). */
+export function typeOfDocument(file: Buffer): string | null {
   const document = documentType(file);
   if (document === "application/pdf") return document;
   return document ? null : pictureType(file);
@@ -146,7 +146,7 @@ export class StudentFileService {
     const kind = (await StudentFileService.list(tenantId)).items.find((item) => item.key === key && item.on);
     if (!kind) throw ApiError.notFound("This document is not on your school's list", "DOCUMENT_NOT_FOUND");
     if (!file || file.length === 0) throw bad("DOCUMENT_MISSING", "Choose a file.");
-    const contentType = typeOf(file);
+    const contentType = typeOfDocument(file);
     if (!contentType) throw bad("DOCUMENT_TYPE", "The document must be a PDF, JPG, PNG or WebP file.");
     await StudentFile.updateOne(
       { tenantId: asId(tenantId), studentId: student._id, key },

@@ -18,3 +18,7 @@ export const MAX_RANGE_DAYS = 366;
  */
 export const TEACHER_DAY_STATUSES = ["present", "late", "absent", "leave", "off", "holiday", "no_login", "pending", "upcoming", "before", "added_late"] as const;
 export type TeacherDayStatus = (typeof TEACHER_DAY_STATUSES)[number];
+
+/** Who makes and prints the school's attendance QR, and who scans it with their own login. */
+export const QR_MAKERS = ["school_admin", "principal"] as const;
+export const QR_SCANNERS = ["teacher", "principal", "accountant", "receptionist", "management", "staff"] as const;

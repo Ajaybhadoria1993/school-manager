@@ -40,6 +40,16 @@ export interface ProfilePhoto {
 }
 
 /** A teacher's resume as the server tells it (the file itself is downloaded). */
+/** A joining document of a teacher or a staff member: received (with its file) or not yet. */
+export interface PersonDocument {
+  key: string;
+  label: string;
+  file: { name: string; size: number; contentType: string; uploadedAt: string } | null;
+}
+
+/** Where one person's documents are read and changed: their own, or a teacher's or staff member's on the school's pages. */
+export type DocumentsBase = "/profile/documents" | `/staff/teachers/${string}/documents` | `/staff/members/${string}/documents`;
+
 export interface ResumeInfo {
   name: string;
   /** In bytes. */

@@ -12,7 +12,9 @@ Rule: the people who run the school (school admin, principal) hear of **everythi
 | Parent takes a leave back | | Class teacher | Yes |
 | Leave approved / declined | Child's parents: "Leave approved: Asha Verma" (with the note) | Class teacher (when the school answered) | Yes (when the class teacher answered) |
 | Attendance saved | Only when their child was marked **absent** or **late**, once per change | Class teacher (when the school saved it) | Yes, with the counts |
-| Teacher marks themselves present | | | Every open sheet of the school's admins refreshes (a quiet `attendance:teacher` push: **no bell line**, fifty teachers a day would flood it) |
+| A teacher or staff member comes or leaves (their own button, or the school's QR; 2026-12-05, `person.came` / `person.left`) | | | "Meena Singh came at 8:40 AM" (post, "late by 10 min") and "Meena Singh left at 2:25 PM"; a later scan out says nothing more. The open sheets also refresh |
+| A class's timetable published (`timetable.published`) | | The class teacher and subject teachers of that class | Yes (as activity) |
+| A student admitted or moved into a class (`class.student`) | | That class's class teacher: "New student in your class: ..." | Yes (as activity) |
 | The school marks or corrects a teacher's day | | The teacher (if they have a login): "Your attendance of 5 Nov is marked Leave", the note, by whom | |
 | Diary written / changed | All parents of the class: "Homework in English" | The class teacher, when someone else wrote it | Yes |
 | Today's diary not written (at the school's reminder time, docs/teaching-progress.md) | | Each teacher: "Write today's diary", their classes and subjects | |
@@ -32,6 +34,12 @@ Rule: the people who run the school (school admin, principal) hear of **everythi
 | A teacher of the class asks for leave, takes it back, is answered, or is marked Absent / Leave today (`class.teacher_away`) | | The class teacher and helper of each class that teacher takes: "Neha Patel asked for leave", the days and the classes (never the reason); opens *Time table > Class time table* | |
 
 A child marked absent or late with a **reason** (2026-11-06) tells the parent the reason too. Saving the same thing again (attendance, diary, marks, an exam, a paper) tells nobody twice. Exams (2026-11-06): `Notify.exam*` in `events.ts`, the audiences `Audience.childrenOfClasses` and `Audience.teachersOfClasses`; a teacher's message names their classes and opens that class's Exams tab (`/class-work/:classId?section=&tab=exams`). Only open logins are told: a parent whose children have all left, or a teacher who left, hears nothing.
+
+## Activity
+
+2026-12-05 ("admin level par sab notification: school ke logon ne kya activity ki"). A save that has no message of its own gets one line for the people who run the school (`school.activity`): "Colleague admitted a student", with a name, count or amount under it. The one who did it hears nothing; a refused save says nothing.
+
+The list is `RULES` in `backend/src/main/notifications/services/activity.ts` (mounted once in `app.ts`): students, teachers, staff, logins, fees, timetable publish, classes, subjects, transport, certificates, student pick up, permissions. **A new kind of save that the school should hear of is one more row there.** Not listed on purpose: settings and look-and-feel changes, documents' settings, letters, photos.
 
 ## How it works
 
@@ -65,4 +73,4 @@ Nobody has to reload: whatever anyone saves reaches every open screen of the sch
 - **Phone push (mobile app)**: needs FCM / APNs. The same `Notify.*` calls are the place to add it.
 - **Platform super admin**: has no bell.
 - **Saving a whole allotment list** (the timetable's bulk save) tells nobody. Only the one-subject change and the teachers box's Save on Timetable & teachers do (a new main teacher: `subject.assigned` "You teach ..."; a new backup teacher: `subject.assigned` "You are the backup teacher of ...").
-- **Not notified yet**: a published timetable, and a student admitted or moved.
+- **Choosing what to hear**: there is no switch to turn a kind of notification off. The app shows at most four toasts at a time.

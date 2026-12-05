@@ -75,7 +75,7 @@ export default function MainLayout() {
         <div className="print:hidden">
           <Topbar
             onMenuClick={() => setMobileOpen(true)}
-            title={pathname === "/school" ? "School Details" : pageTitleOf(active)}
+            title={pathname === "/school" ? "School Details" : pathname === "/chat" ? "Chat" : pageTitleOf(active)}
             kicker={user.role === "super_admin" ? undefined : kickerOf(pathname === "/school" ? undefined : active, tenant?.name ?? "Your school")}
             slotRef={setHeaderSlot}
           />

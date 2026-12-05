@@ -9,6 +9,7 @@ import { useAppTheme } from "../../theme/AppThemeProvider";
 import { cn, initials } from "../../utils/helpers";
 import { ROLE_LABELS } from "./nav-config";
 import { NotificationsBell } from "./NotificationsBell";
+import { ChatButton } from "./ChatButton";
 import { HeaderClock } from "./HeaderClock";
 import { BranchSwitcher } from "./BranchSwitcher";
 import { MediumSwitcher } from "./MediumSwitcher";
@@ -180,6 +181,7 @@ export function Topbar({
         <BranchSwitcher />
         <MediumSwitcher />
         <YearSwitcher />
+        <ChatButton />
         <NotificationsBell />
         <UserMenu />
       </div>

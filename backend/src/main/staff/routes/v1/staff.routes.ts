@@ -2,8 +2,9 @@ import { Router } from "express";
 import { requireAuth, requireRole } from "../../../../middleware/auth";
 import { requirePermission, requireRoleOrPermission, requireSchoolPermission } from "../../../../middleware/permission";
 import { photoFile } from "../../../../middleware/uploadPhoto";
-import { downloadResume, getPersonPhoto, getResume, removePersonPhoto, removeResume, savePersonPhoto, saveResume, staffPhotoOwner, teacherPhotoOwner } from "../../../profile/controllers/profile.controller";
+import { downloadResume, getPersonPhoto, getResume, removePersonPhoto, removeResume, savePersonPhoto, saveResume, staffPhotoOwner, teacherPhotoOwner, getDocuments, getDocument, saveDocument, removeDocument } from "../../../profile/controllers/profile.controller";
 import { resumeFile } from "../../../../middleware/uploadResume";
+import { documentFile } from "../../../../middleware/uploadDocument";
 import { yearView } from "../../../../middleware/yearView";
 import { importFile } from "../../../../middleware/uploadSheet";
 import { validate } from "../../../../middleware/validate";
@@ -123,6 +124,19 @@ router.get("/teachers/:id/resume", seeResume, validate(idParamSchema, "params"),
 router.get("/teachers/:id/resume/file", seeResume, validate(idParamSchema, "params"), teacherPhotoOwner, downloadResume);
 router.put("/teachers/:id/resume", requireSchoolPermission("teachers.add", "teachers.edit"), validate(idParamSchema, "params"), teacherPhotoOwner, resumeFile, saveResume);
 router.delete("/teachers/:id/resume", requireSchoolPermission("teachers.edit"), validate(idParamSchema, "params"), teacherPhotoOwner, removeResume);
+// A teacher's joining documents (2026-12-05): which have come is for whoever may see the teacher; the files themselves (Aadhaar, PAN, bank
+// papers) only for whoever may add or change one.
+const teacherFiles = requireSchoolPermission("teachers.add", "teachers.edit");
+router.get("/teachers/:id/documents", seeResume, validate(idParamSchema, "params"), teacherPhotoOwner, getDocuments);
+router.get("/teachers/:id/documents/:key", teacherFiles, teacherPhotoOwner, getDocument);
+router.put("/teachers/:id/documents/:key", teacherFiles, teacherPhotoOwner, documentFile, saveDocument("teachers.edit"));
+router.delete("/teachers/:id/documents/:key", requireSchoolPermission("teachers.edit"), teacherPhotoOwner, removeDocument);
+// A staff member's, the same.
+const staffFiles = requireSchoolPermission("staff.add", "staff.edit");
+router.get("/members/:id/documents", requireSchoolPermission("staff.view", "staff.add", "staff.edit"), validate(idParamSchema, "params"), staffPhotoOwner, getDocuments);
+router.get("/members/:id/documents/:key", staffFiles, staffPhotoOwner, getDocument);
+router.put("/members/:id/documents/:key", staffFiles, staffPhotoOwner, documentFile, saveDocument("staff.edit"));
+router.delete("/members/:id/documents/:key", requireSchoolPermission("staff.edit"), staffPhotoOwner, removeDocument);
 // The class teacher of a section (or of a class without sections), from the class's page or the teacher's.
 router.put("/class-teachers", requirePermission("teachers.edit", "classes.manage"), validate(setClassTeacherSchema), setClassTeacher);
 // The helper teacher of a Pre-Primary class (2026-12-03).

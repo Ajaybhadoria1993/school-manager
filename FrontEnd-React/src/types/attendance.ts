@@ -65,7 +65,7 @@ export interface LogLine {
   time: string;
   at: string;
   /** The teacher marked themselves, or the school marked or corrected the day. */
-  action: "checked_in" | "marked_by_school";
+  action: "checked_in" | "checked_out" | "marked_by_school";
   /** What the line set the day to. */
   status?: "present" | "absent" | "leave";
   by: { name: string; role: string };
@@ -73,6 +73,8 @@ export interface LogLine {
 }
 
 export interface TeacherRecord {
+  /** When they left (a second scan of the school's QR); null or missing when they did not say. */
+  checkedOutTime?: string | null;
   date: string;
   status: TeacherDayStatus;
   /** "08:42", Indian time; null when they did not mark. */
@@ -282,4 +284,13 @@ export interface StaffLeaveDecision {
   id: string;
   status: "approved" | "declined";
   note?: string | null;
+}
+
+// ---- QR attendance (2026-12-05) ----------------------------------------------------------------------------------------------------------
+/** The school's (or the open branch's) attendance QR: what it says, and null until the school makes it. */
+export interface AttendanceQr {
+  schoolName: string;
+  branchName: string | null;
+  code: string | null;
+  createdAt: string | null;
 }

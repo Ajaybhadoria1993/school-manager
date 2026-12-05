@@ -22,6 +22,7 @@ import publicRoutes from "../main/tenants/routes/v1/public.routes";
 import profileRoutes from "../main/profile/routes/v1/profile.routes";
 import lettersRoutes from "../main/letters/routes/v1/letters.routes";
 import studentPickupRoutes from "../main/studentPickup/routes/v1/studentPickup.routes";
+import chatRoutes from "../main/chat/routes/v1/chat.routes";
 import phoneUploadRoutes from "../main/phoneUpload/routes/v1/phoneUpload.routes";
 
 // One line per feature module. Add new modules here as they are built.
@@ -44,6 +45,8 @@ router.use("/parent", parentRoutes);
 router.use("/classroom", classroomRoutes);
 // The signed-in person's bell; new ones also come live on the socket (docs/notifications.md).
 router.use("/notifications", notificationRoutes);
+// One to one messages between the people of a school (docs/chat.md).
+router.use("/chat", chatRoutes);
 // Test & Exam (Manage school): exams and tests of the year, and what each class writes on which day.
 router.use("/exams", examRoutes);
 // Attendance for the people who run the school (students of any class, teachers) and a teacher's own mark.

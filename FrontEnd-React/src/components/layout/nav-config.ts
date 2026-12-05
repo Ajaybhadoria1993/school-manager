@@ -1,4 +1,4 @@
-import { Users,
+import { Users, FolderOpen,
   ArrowLeftRight,
   Award,
   Backpack,
@@ -32,6 +32,7 @@ import { Users,
   Wallet,
   type LucideIcon,
   ReceiptText,
+  QrCode,
 } from "lucide-react";
 import type { AuthUser, UserRole } from "../../types";
 import { FULL_ACCESS_ROLES, can, canOnSchool } from "../../utils/permissions";
@@ -312,6 +313,16 @@ export const NAV_ITEMS: NavItem[] = [
     submenu: "Attendance",
   },
   {
+    // The QR the school prints; teachers and staff scan it with the app (2026-12-05).
+    label: "QR code",
+    title: "QR attendance",
+    href: "/attendance/qr",
+    icon: QrCode,
+    roles: ["school_admin", "principal"],
+    group: "Attendance & leave",
+    submenu: "Attendance",
+  },
+  {
     // The day's arrangement (2026-11-22) and, since 2026-11-24, the leave of the teachers and the staff: who is away, their periods, a free teacher put
     // in for each, and the applications sent from their own logins. A row of its own, not a page of Timetable (user, 2026-11-24).
     label: "Leave & arrangements",
@@ -472,6 +483,14 @@ export const NAV_ITEMS: NavItem[] = [
     label: "My letters",
     href: "/my-letters",
     icon: Mail,
+    roles: ["teacher", "principal", "accountant", "receptionist", "management", "staff"],
+    group: "My work",
+  },
+  {
+    // Their own joining documents: what the school has, and upload the rest (docs/profiles.md, 2026-12-05).
+    label: "My documents",
+    href: "/my-documents",
+    icon: FolderOpen,
     roles: ["teacher", "principal", "accountant", "receptionist", "management", "staff"],
     group: "My work",
   },

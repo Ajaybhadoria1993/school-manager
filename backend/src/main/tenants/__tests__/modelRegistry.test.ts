@@ -30,6 +30,7 @@ const PLATFORM_MODELS: Record<string, string> = {
  */
 const YEAR_FREE_MODELS: Record<string, string> = {
   AcademicYear: "is the session itself",
+  ChatMessage: "a conversation between two people goes on from one session to the next",
   Department: "a label of the school's layout; the same every year",
   SchoolClass: "Class 5 exists every year; only its sections and the students in them change",
   Student: "the person (name, birthday, admission number, guardians) is the same every year; their class in a year is an Enrolment",
@@ -42,6 +43,7 @@ const YEAR_FREE_MODELS: Record<string, string> = {
   ClassworkReminder: "whether and when the school reminds teachers about the class diary: its way of working, the same every session",
   LetterSettings: "the wording of the school's joining and experience letters is its way of writing, the same every session",
   PersonPhoto: "a person's face is theirs, the same every session, like their teacher or staff record",
+  PersonDocument: "a teacher's or a staff member's joining papers are the person's, the same every session",
   TeacherResume: "a teacher's resume is about the person, who is the same every session",
   TeacherSettings: "the school's own fields for its teachers (a PAN number, a blood group...) are its way of keeping people's records: they do not change with the session",
   Teacher: "the same person every year; what they teach in a year is an Allotment and the periods they take are in that year's timetable",
@@ -50,6 +52,7 @@ const YEAR_FREE_MODELS: Record<string, string> = {
   CustomRole: "a role the school made on the Permissions page (Sports coach) is the school's own name and lasts across sessions",
   Vehicle: "a vehicle of the school (its plate, its papers) is the same every year",
   CrewMember: "a driver or an attendant is the same person every year; the routes they run are the school's own list",
+  AttendanceQr: "the code printed at the school's gate; it works until the school makes a new one, whatever the session",
   VehiclePosition: "where a vehicle was last seen is a moment, one row per vehicle that is replaced by the next ping; it belongs to no session",
   TransportRoute: "a route with its stops is the school's own list and lasts across sessions",
   DocumentSettings: "how the school grades and what it passes is the school's own rule, the same every session",

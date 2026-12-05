@@ -8,8 +8,8 @@ import { publishChange } from "./socket";
  * Mounted once, in front of every route, so a new module is live without doing anything.
  */
 
-/** Modules whose saves change nothing another person's screen shows: sign-in, one's own bell, a parent's sign-in, a photo on its way. */
-const QUIET_AREAS = new Set(["auth", "notifications", "parent-auth", "phone-uploads", "public"]);
+/** Modules whose saves change nothing another person's screen shows: sign-in, one's own bell, a message between two people (pushed to them alone), a parent's sign-in, a photo on its way. */
+const QUIET_AREAS = new Set(["auth", "notifications", "chat", "parent-auth", "phone-uploads", "public"]);
 
 /** POSTs that only read (a body, so an identifier or a file never sits in an address), and the drivers' positions (they have their own push). */
 const QUIET_PATHS = [
