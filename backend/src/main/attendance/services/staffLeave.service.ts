@@ -12,6 +12,8 @@ import { User } from "../../users/models/User";
 import { StaffLeave, type IStaffLeave, type StaffLeaveKind, type StaffLeaveStatus } from "../models/StaffLeave";
 import type { ApplyStaffLeaveInput, DecideStaffLeaveInput, StaffLeaveQuery } from "../schemas/attendance.schemas";
 import { eachDay } from "./schoolDays";
+import { sidesOfSchool } from "../../tenants/services/schoolSides";
+import { copyLeave, siblingsOf } from "./sharedPerson";
 
 /**
  * The leave of the teachers and the staff (2026-11-24). A person applies from their own login (today or days to come, with a reason); the school
@@ -123,6 +125,11 @@ export class StaffLeaveService {
     });
     Notify.staffLeaveApplied(tenantId, caller.userId, { personName: person.name, roleLabel: person.roleLabel, when: whenWords(made), reason: input.reason });
     if (person.teacherId) Notify.teacherAway(tenantId, caller.userId, { teacherId: person.teacherId.toString(), title: `${person.name} asked for leave`, when: whenWords(made) });
+    const personId = (person.teacherId ?? person.staffMemberId)!;
+    for (const other of await siblingsOf(person.kind, tenantId, personId)) {
+      await copyLeave(person.kind, { tenantId, personId }, other, made._id);
+      if (person.teacherId) Notify.teacherAway(other.tenantId, caller.userId, { teacherId: other.personId.toString(), title: `${person.name} asked for leave`, when: whenWords(made) });
+    }
     return toDto(made.toObject() as IStaffLeave, today);
   }
 
@@ -144,7 +151,19 @@ export class StaffLeaveService {
       Notify.staffLeaveCancelled(tenantId, caller.userId, { personName: leave.personName, roleLabel: leave.roleLabel, when: whenWords(leave) });
       await StaffLeaveService.letGoOfSubstitutes(tenantId, caller.userId, leave as IStaffLeave);
     }
+    for (const copy of await StaffLeaveService.copiesOf(tenantId, leave as IStaffLeave)) {
+      await StaffLeave.updateOne({ _id: copy._id, tenantId: copy.tenantId }, { $set: { status: "cancelled" } });
+      if (leave.status === "approved") await StaffLeaveService.letGoOfSubstitutes(copy.tenantId.toString(), caller.userId, copy);
+    }
     return toDto(after as IStaffLeave, today);
+  }
+
+  /** The same leave on the person's other sides (none for a person of one side). */
+  private static async copiesOf(tenantId: string, leave: IStaffLeave): Promise<IStaffLeave[]> {
+    if (!leave.sharedId) return [];
+    const others = (await sidesOfSchool(tenantId)).filter((side) => side.id.toString() !== tenantId);
+    const found = await Promise.all(others.map((side) => StaffLeave.find({ tenantId: side.id, sharedId: leave.sharedId }).lean()));
+    return found.flat() as IStaffLeave[];
   }
 
   /** The arrangements made for a teacher's leave days go when the leave is taken back; each substitute is told. */
@@ -202,6 +221,13 @@ export class StaffLeaveService {
     // Answered by someone else a moment ago.
     if (!after) throw ApiError.conflict("This leave was just answered: look at it again.", "LEAVE_ANSWERED");
     Notify.staffLeaveDecided(tenantId, actor.userId, { userId: leave.userId.toString(), status: input.status, when: whenWords(leave), decider: decidedBy.name, note: input.note });
+    for (const copy of await StaffLeaveService.copiesOf(tenantId, after as IStaffLeave)) {
+      await StaffLeave.updateOne({ _id: copy._id, tenantId: copy.tenantId, status: "pending" }, { $set: { status: input.status, note: input.note, decidedBy, decidedAt: after.decidedAt } });
+      if (copy.teacherId) {
+        const title = input.status === "approved" ? `${copy.personName} will be on leave` : `Leave not approved: ${copy.personName}`;
+        Notify.teacherAway(copy.tenantId.toString(), actor.userId, { teacherId: copy.teacherId.toString(), title, when: whenWords(copy) });
+      }
+    }
     if (leave.teacherId) {
       const title = input.status === "approved" ? `${leave.personName} will be on leave` : `Leave not approved: ${leave.personName}`;
       Notify.teacherAway(tenantId, actor.userId, { teacherId: leave.teacherId.toString(), title, when: whenWords(leave) });

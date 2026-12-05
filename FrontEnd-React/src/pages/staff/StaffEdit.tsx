@@ -7,6 +7,7 @@ import { getApiError } from "../../utils/apiErrors";
 import { emailLocked } from "../../utils/loginAccess";
 import { formFromStaff, staffFieldId, staffKeyOfPath, staffProblems, toStaffInput, type StaffFormKey, type StaffFormValues, type StaffProblems } from "../../utils/staffMembers";
 import { StaffForm } from "../../components/staff/StaffForm";
+import { StaffMediumsBlock } from "../../components/people/StaffMediumsBlock";
 import { PersonPhotoField } from "../../components/profile/PersonPhotoField";
 import { FormActionBar } from "../../components/students/form/FormActionBar";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
@@ -52,7 +53,12 @@ export default function StaffEditPage() {
       </div>
     );
   }
-  return <EditForm member={member} />;
+  return (
+    <div className="space-y-6">
+      <EditForm member={member} />
+      <StaffMediumsBlock member={member} />
+    </div>
+  );
 }
 
 function EditForm({ member }: { member: StaffMember }) {

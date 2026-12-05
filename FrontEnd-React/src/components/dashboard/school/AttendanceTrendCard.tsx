@@ -129,23 +129,26 @@ export function AttendanceTrendCard() {
             )}
           </div>
           <Area trend={trend} />
-          <table className="sr-only">
-            <caption>Attendance by day</caption>
-            <thead>
-              <tr>
-                <th scope="col">Day</th>
-                <th scope="col">Children who came</th>
-              </tr>
-            </thead>
-            <tbody>
-              {trend.points.map((p) => (
-                <tr key={p.date}>
-                  <th scope="row">{dayText(p.date)}</th>
-                  <td>{p.percent === null ? "No marks" : `${p.percent}%`}</td>
+          {/* The box is what hides it: a table ignores a height of 1px and would stretch the page. */}
+          <div className="sr-only">
+            <table>
+              <caption>Attendance by day</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Day</th>
+                  <th scope="col">Children who came</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {trend.points.map((p) => (
+                  <tr key={p.date}>
+                    <th scope="row">{dayText(p.date)}</th>
+                    <td>{p.percent === null ? "No marks" : `${p.percent}%`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </DashCard>

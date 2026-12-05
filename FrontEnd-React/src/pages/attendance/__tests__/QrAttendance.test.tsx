@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import { RouterProvider, createMemoryRouter } from "react-router";
-import { NAV_ITEMS } from "../../../components/layout/nav-config";
+import { NAV_ITEMS, navVisible } from "../../../components/layout/nav-config";
 import { ToastProvider } from "../../../components/ui/toast-context";
 import { allApiSlices } from "../../../redux/api/apiRoot";
 import store from "../../../redux/store";
@@ -50,6 +50,14 @@ describe("Attendance > QR code", () => {
     const rows = NAV_ITEMS.filter((i) => i.submenu === "Attendance");
     expect(rows.map((i) => i.label)).toEqual(["Student", "Teacher", "Staff", "QR code"]);
     expect(rows[3]).toMatchObject({ href: "/attendance/qr", title: "QR attendance", roles: ["school_admin", "principal"] });
+  });
+
+  it("shows also to a staff member whose role the school ticked QR code for, and to nobody else of the staff", () => {
+    const row = NAV_ITEMS.find((i) => i.href === "/attendance/qr")!;
+    signInAs("receptionist", ["attendance.qr"]);
+    expect(navVisible(row, store.getState().auth.user!)).toBe(true);
+    signInAs("receptionist", ["attendance.staff"]);
+    expect(navVisible(row, store.getState().auth.user!)).toBe(false);
   });
 
   it("makes the school's QR when there is none, and then shows it with a Print button", async () => {

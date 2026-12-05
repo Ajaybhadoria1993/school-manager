@@ -13,9 +13,10 @@ import type {
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
 /** What each decision sends. An empty note is left out, as the API expects. */
-function decisionBody(decision: TenantDecision, text: string) {
+function decisionBody(decision: TenantDecision, text: string, freeMonths?: number) {
   switch (decision) {
     case "approve":
+      return { ...(text ? { note: text } : {}), ...(freeMonths === undefined ? {} : { freeMonths }) };
     case "reactivate":
       return text ? { note: text } : {};
     case "reject":
@@ -62,11 +63,11 @@ export const tenantApi = createApi({
       invalidatesTags: ["Tenants", "Counts", "Overview"],
     }),
 
-    decideTenant: build.mutation<ApiResponse<unknown>, { id: string; decision: TenantDecision; text: string }>({
-      query: ({ id, decision, text }) => ({
+    decideTenant: build.mutation<ApiResponse<unknown>, { id: string; decision: TenantDecision; text: string; freeMonths?: number }>({
+      query: ({ id, decision, text, freeMonths }) => ({
         url: `/tenants/${id}/${decision}`,
         method: "POST",
-        body: decisionBody(decision, text),
+        body: decisionBody(decision, text, freeMonths),
       }),
       invalidatesTags: (_result, _error, { id }) => ["Tenants", "Counts", "Overview", { type: "Review", id }],
     }),

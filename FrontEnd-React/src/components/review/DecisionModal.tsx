@@ -2,7 +2,8 @@ import { useState, type ComponentType } from "react";
 import { Power, PowerOff, ThumbsDown, ThumbsUp } from "lucide-react";
 import { Alert, Button, Modal } from "@heroui/react";
 import { Field } from "../ui/Field";
-import { Textarea } from "../ui/Input";
+import { Input, Textarea } from "../ui/Input";
+import { useGetPricingQuery } from "../../redux/api/subscriptionApi";
 
 export type DecisionKind = "approve" | "reject" | "suspend" | "reactivate";
 
@@ -112,19 +113,28 @@ export function DecisionModal({
   working: boolean;
   error: string | null;
   onClose: () => void;
-  onConfirm: (text: string) => void;
+  /** An approval also says how many months this school is free (when the box holds a number). */
+  onConfirm: (text: string, freeMonths?: number) => void;
 }) {
   const [text, setText] = useState("");
   const [tooShort, setTooShort] = useState(false);
   const copy = KINDS[kind];
   const Icon = copy.icon;
+  // The free months of this school's subscription: the plan's usual number until another is typed.
+  const approving = kind === "approve";
+  const usual = useGetPricingQuery(undefined, { skip: !approving || !open }).data?.data.freeMonths;
+  const [typed, setTyped] = useState<string | null>(null);
+  const freeMonths = typed ?? (usual === undefined ? "" : String(usual));
+  const tooMany = approving && Number(freeMonths) > 24;
 
   function submit() {
     if (!copy.optional && text.trim().length < MIN_REASON) {
       setTooShort(true);
       return;
     }
-    onConfirm(text.trim());
+    if (tooMany) return;
+    if (approving && freeMonths !== "") onConfirm(text.trim(), Number(freeMonths));
+    else onConfirm(text.trim());
   }
 
   return (
@@ -166,6 +176,12 @@ export function DecisionModal({
                     </button>
                   ))}
                 </div>
+              )}
+
+              {approving && (
+                <Field id="free-months-school" label="Free months for this school" quiet hint="Counted from today. 0 for no free time." error={tooMany ? "Up to 24 months" : undefined}>
+                  <Input id="free-months-school" inputMode="numeric" value={freeMonths} onChange={(e) => setTyped(e.target.value.replace(/\D/g, ""))} />
+                </Field>
               )}
 
               <Field

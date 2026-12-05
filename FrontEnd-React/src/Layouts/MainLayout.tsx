@@ -11,6 +11,8 @@ import { FormBarSlotContext } from "../components/layout/FormBarSlot";
 import { HeaderSlotContext } from "../components/layout/HeaderSlot";
 import { Topbar } from "../components/layout/Topbar";
 import { YearViewBanner } from "../components/layout/YearViewBanner";
+import { RenewalBanner } from "../components/layout/RenewalBanner";
+import { RenewalDialog } from "../components/layout/RenewalDialog";
 import { NAV_ITEMS, activeNavItem, kickerOf, navVisible, pageTitleOf, pathForMenu } from "../components/layout/nav-config";
 import { appearanceStyle, useAppTheme } from "../theme/AppThemeProvider";
 import { ThemeScope } from "../theme/themeScope";
@@ -82,6 +84,9 @@ export default function MainLayout() {
         </div>
         {/* Only while a year that is over is open (read only): which year it is, and the way back. */}
         <YearViewBanner />
+        {/* The administrator's subscription is ending or over. */}
+        <RenewalBanner />
+        <RenewalDialog />
         {/* Full width, like Infinity Medisetu: no empty bands at the left and right of a wide screen. */}
         <HeaderSlotContext.Provider value={headerSlot}>
         <FormBarSlotContext.Provider value={barSlot}>

@@ -183,6 +183,11 @@ export const resetLoginSchema = z
   .transform((value) => ({ email: value.email as string }));
 export type ResetLoginInput = z.infer<typeof resetLoginSchema>;
 
+export const SIDES_NEED_LOGIN_MESSAGE = "Give login access to add them to another board or branch";
+function needsLoginForSides(value: { mediumIds?: string[]; giveLogin?: boolean }, ctx: z.RefinementCtx) {
+  if (value.mediumIds?.length && !value.giveLogin) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["mediumIds"], message: SIDES_NEED_LOGIN_MESSAGE });
+}
+
 export const createTeacherSchema = z
   .object({
     name: fields.name,
@@ -207,8 +212,11 @@ export const createTeacherSchema = z
      * (Pending until they do). There is no username or password made by the school any more.
      */
     giveLogin: z.boolean().optional(),
+    /** The other boards / branches the person works in too (2026-12-05): the school admin ticks them; they need a login. */
+    mediumIds: z.array(objectId).max(12, "Too many boards or branches").optional(),
   })
   .superRefine((value, ctx) => {
+    needsLoginForSides(value, ctx);
     if (value.giveLogin && !value.email) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["email"], message: NEEDS_EMAIL_MESSAGE });
   });
 export type CreateTeacherInput = z.infer<typeof createTeacherSchema>;
@@ -369,6 +377,8 @@ export const createStaffMemberSchema = z
     roleOther: roleOther.optional(),
     email: fields.email.optional(),
     giveLogin: z.boolean().optional(),
+    /** The other boards / branches the person works in too (2026-12-05): the school admin ticks them; they need a login. */
+    mediumIds: z.array(objectId).max(12, "Too many boards or branches").optional(),
     mobile: fields.mobile.optional(),
     gender: fields.gender.optional(),
     dateOfBirth: staffBirthday.optional(),
@@ -381,6 +391,7 @@ export const createStaffMemberSchema = z
   })
   .superRefine((value, ctx) => {
     if (value.role === "other" && !value.roleOther) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["roleOther"], message: ROLE_OTHER_MESSAGE });
+    needsLoginForSides(value, ctx);
     if (value.giveLogin && !value.email) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["email"], message: NEEDS_EMAIL_MESSAGE });
   });
 export type CreateStaffMemberInput = z.infer<typeof createStaffMemberSchema>;

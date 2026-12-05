@@ -17,6 +17,7 @@ import { TeacherAttendance, type ITeacherAttendance } from "../models/TeacherAtt
 import type { MonthQuery, MyDayQuery, RangeQuery, SetTeacherDayInput, TeacherSheetQuery } from "../schemas/attendance.schemas";
 import { schoolDays, type SchoolDay } from "./schoolDays";
 import { StaffLeaveService } from "./staffLeave.service";
+import { mirrorDay } from "./sharedPerson";
 import { leftUpdate, secondScan, type ScanMark } from "./leaving";
 
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(String(id));
@@ -237,6 +238,9 @@ export class TeacherAttendanceService {
       void TeacherAttendanceService.tellTheSchool(tenantId, now.date, teacher._id.toString(), userId);
       Notify.personMoved(tenantId, userId, { move: "came", name: teacher.name, roleLabel: "Teacher", time: minutesToClock(now.minutes), lateByMinutes: late ?? 0, link: "/attendance/teachers" });
       await TeacherAttendanceService.cancelWhatWasArranged(tenantId, userId, teacher._id.toString(), now.date, now.minutes);
+      for (const other of await mirrorDay("teacher", tenantId, teacher._id, fromDay(now.date))) {
+        await TeacherAttendanceService.cancelWhatWasArranged(other.tenantId, userId, other.personId.toString(), now.date, now.minutes);
+      }
     }
     return { ...(await TeacherAttendanceService.myDay(tenantId, userId, {})), alreadyMarked };
   }
@@ -253,6 +257,7 @@ export class TeacherAttendanceService {
     const action = secondScan(record, now.at);
     if (action === "out") {
       await TeacherAttendance.updateOne({ tenantId: asId(tenantId), _id: record._id }, leftUpdate(now.at, { name: teacher.name, role: "teacher" }));
+      await mirrorDay("teacher", tenantId, teacher._id, fromDay(now.date));
       void TeacherAttendanceService.tellTheSchool(tenantId, now.date, teacher._id.toString(), userId);
       // A later scan only moves the time: the bell said "left" once.
       if (!record.checkedOutAt) Notify.personMoved(tenantId, userId, { move: "left", name: teacher.name, roleLabel: "Teacher", time: minutesToClock(now.minutes), lateByMinutes: 0, link: "/attendance/teachers" });
@@ -297,15 +302,19 @@ export class TeacherAttendanceService {
       { upsert: true, new: true }
     ).lean();
     const dto = dayDto(input.date, dayStatus({ date: input.date, today: now.date, nowMinutes: now.minutes, school, teacher, record: saved }), saved as ITeacherAttendance);
+    const others = await mirrorDay("teacher", tenantId, teacher._id, fromDay(input.date));
     Notify.teacherAttendanceChanged(tenantId, actor.userId, { teacherId: teacher._id.toString(), date: input.date, status: input.status, note, by: by.name });
     // The class teachers of the classes they take hear that they are not here today (once for each change of the mark).
     if (input.date === now.date && input.status !== "present" && before?.mark !== input.status) {
       const title = `${teacher.name} is ${input.status === "absent" ? "absent" : "on leave"} today`;
       Notify.teacherAway(tenantId, actor.userId, { teacherId: teacher._id.toString(), title, when: shortDay(input.date) });
+      for (const other of others) Notify.teacherAway(other.tenantId, actor.userId, { teacherId: other.personId.toString(), title, when: shortDay(input.date) });
     }
     void TeacherAttendanceService.tellTheSchool(tenantId, input.date, teacher._id.toString(), actor.userId);
     if (input.status === "present") {
-      await TeacherAttendanceService.cancelWhatWasArranged(tenantId, actor.userId, teacher._id.toString(), input.date, checkedInAt ? indiaMinutes(checkedInAt) : now.minutes);
+      const arrived = checkedInAt ? indiaMinutes(checkedInAt) : now.minutes;
+      await TeacherAttendanceService.cancelWhatWasArranged(tenantId, actor.userId, teacher._id.toString(), input.date, arrived);
+      for (const other of others) await TeacherAttendanceService.cancelWhatWasArranged(other.tenantId, actor.userId, other.personId.toString(), input.date, arrived);
     }
     return dto;
   }

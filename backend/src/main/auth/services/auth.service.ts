@@ -1,18 +1,28 @@
+import { Types } from "mongoose";
+import { worksOn } from "../../staff/services/worksOn";
+import { sidesOfSchool } from "../../tenants/services/schoolSides";
 import { ApiError } from "../../../utils/ApiError";
 import { comparePassword, getDummyHash } from "../../../utils/authUtils";
 import { User, toPublicUser, type PublicUser } from "../../users/models/User";
 import { PermissionService } from "../../permissions/services/permission.service";
 import { MediumService } from "../../tenants/services/medium.service";
+import { SubscriptionService } from "../../subscription/services/subscription.service";
 import { loadTenantState, type TenantState } from "../../tenants/services/tenantState";
 import { TokenService, type SessionMeta } from "./token.service";
 
-/** The school of a session. Its administrator, and a teacher who teaches in more than one medium, are also told the mediums they can move between. */
+/** The school of a session. Its administrator, and a teacher or staff member who works in more than one medium, are also told the mediums they can move between. */
 async function sessionTenant(user: { _id: { toString(): string }; tenantId?: Parameters<typeof loadTenantState>[0]; role: string }): Promise<TenantState | null> {
   const tenant = await loadTenantState(user.tenantId);
   if (!tenant) return tenant;
-  if (user.role === "school_admin") return { ...tenant, mediums: await MediumService.forSession(tenant.id) };
-  if (user.role === "teacher") return { ...tenant, mediums: await MediumService.forTeacher(tenant.id, user._id.toString()) };
-  return tenant;
+  if (user.role === "school_admin") {
+    const [mediums, subscription] = await Promise.all([
+      MediumService.forSession(tenant.id),
+      tenant.approvalStatus === "approved" ? SubscriptionService.forSession(tenant.id) : null,
+    ]);
+    return { ...tenant, mediums, ...(subscription ? { subscription } : {}) };
+  }
+  if (user.role === "parent" || user.role === "student") return tenant;
+  return { ...tenant, mediums: await MediumService.forPerson(tenant.id, user._id.toString()) };
 }
 
 /**
@@ -40,10 +50,16 @@ export async function assertTenantActive(tenantId: Parameters<typeof loadTenantS
   if (!tenant || !tenant.isActive) throw TENANT_INACTIVE();
 }
 
-/** The person as a session shows them: with what they may do. */
-async function sessionUser(user: SessionUser): Promise<PublicUser> {
+/**
+ * The person as a session shows them: with what they may do. `side`: the medium or branch their tab has open, so the menu follows the posts
+ * they hold THERE (a class teacher on one board need not be one on the other); a side they do not work on is ignored.
+ */
+async function sessionUser(user: SessionUser, side?: string): Promise<PublicUser> {
   const base = toPublicUser(user);
-  return { ...base, ...(await PermissionService.accessOf({ userId: base.id, role: base.role, tenantId: base.tenantId })) };
+  const open = side && base.tenantId && side !== base.tenantId && Types.ObjectId.isValid(side) && (await sidesOfSchool(base.tenantId)).some((s) => s.id.toString() === side) && (await worksOn(side, base.id)) ? side : null;
+  const access = await PermissionService.accessOf({ userId: base.id, role: base.role, tenantId: open ?? base.tenantId, ...(open ? { homeTenantId: base.tenantId! } : {}) });
+  // A post held on the first side is not one here.
+  return { ...base, holdsClass: undefined, ...access };
 }
 
 export async function buildSession(user: SessionUser, meta: SessionMeta): Promise<SessionPayload> {
@@ -86,9 +102,9 @@ export class AuthService {
     return TokenService.revoke(refreshToken);
   }
 
-  static async me(userId: string): Promise<{ user: PublicUser; tenant: TenantState | null }> {
+  static async me(userId: string, side?: string): Promise<{ user: PublicUser; tenant: TenantState | null }> {
     const user = await User.findById(userId);
     if (!user) throw ApiError.unauthorized("User not found");
-    return { user: await sessionUser(user), tenant: await sessionTenant(user) };
+    return { user: await sessionUser(user, side), tenant: await sessionTenant(user) };
   }
 }

@@ -42,6 +42,7 @@ export function StaffForm({
   teachingLocked = false,
   lockedEmail = false,
   photo,
+  afterLogin,
 }: {
   values: StaffFormValues;
   errors: StaffProblems;
@@ -53,6 +54,8 @@ export function StaffForm({
   lockedEmail?: boolean;
   /** The person's photo, at the top of the first card. */
   photo?: React.ReactNode;
+  /** Under "Give login access" (Add staff: the other boards the person works in). */
+  afterLogin?: React.ReactNode;
 }) {
   // The roles the school named (made on Permissions > New role, or typed under Other before), offered before Other (2026-11-26). Chosen, it is sent
   // as Other with its name. Choosing Other itself opens the Role name box to write a new one (and keeps it open while a name is typed).
@@ -121,6 +124,7 @@ export function StaffForm({
           </Field>
         </div>
         {!editing && <LoginAccessBox id={staffFieldId("giveLogin")} className="mt-5 w-fit" checked={values.giveLogin} onChange={(on) => onChange("giveLogin", on)} />}
+        {afterLogin}
       </FormCard>
 
       <FormCard index={1} icon={Home} tone="success" title="Address">

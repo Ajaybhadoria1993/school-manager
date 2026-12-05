@@ -319,8 +319,8 @@ const routes: RouteObject[] = [
             children: [{ path: "attendance/teachers", ...lazyRoute(() => import("../pages/attendance/TeacherAttendance")) }],
           },
           {
-            // The school's attendance QR: the school admin and the principal only (no permission opens it to others).
-            element: <PermissionRoute keys={[]} />,
+            // The school's attendance QR (attendance.qr).
+            element: <PermissionRoute keys={["attendance.qr"]} schoolWide />,
             children: [{ path: "attendance/qr", ...lazyRoute(() => import("../pages/attendance/QrAttendance")) }],
           },
           // Attendance > Staff: the sheet only (2026-11-26: a permission of its own).
@@ -329,11 +329,16 @@ const routes: RouteObject[] = [
             children: [{ path: "attendance/staff", ...lazyRoute(() => import("../pages/attendance/StaffAttendance")) }],
           },
           {
+            ...lazyRoute(() => import("./SchoolAdminRoute")),
+            children: [{ path: "subscription", ...lazyRoute(() => import("../pages/subscription/Subscription")) }],
+          },
+          {
             path: "super-admin",
             ...lazyRoute(() => import("./SuperAdminRoute")),
             children: [
               { path: "schools", ...lazyRoute(() => import("../pages/superAdmin/Schools")) },
               { path: "schools/:id", ...lazyRoute(() => import("../pages/superAdmin/SchoolReview")) },
+              { path: "plans", ...lazyRoute(() => import("../pages/superAdmin/Plans")) },
             ],
           },
         ],

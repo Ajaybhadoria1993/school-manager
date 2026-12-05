@@ -18,6 +18,7 @@ const PLATFORM_MODELS: Record<string, string> = {
   AuthToken: "invite and reset tokens, found by the token and tied to a user",
   RefreshToken: "a user's session, found by the token and tied to a user",
   ParentOtp: "the parent app's sign-in code, found by the mobile number, which may be a parent's in several schools",
+  PricingPlan: "the platform's one price list, set by the super admin",
 };
 
 /**
@@ -30,6 +31,8 @@ const PLATFORM_MODELS: Record<string, string> = {
  */
 const YEAR_FREE_MODELS: Record<string, string> = {
   AcademicYear: "is the session itself",
+  SchoolSubscription: "how long the school is covered for the software; billing runs by calendar months, not school years",
+  SubscriptionPayment: "a receipt of that billing; it goes by its own dates",
   ChatMessage: "a conversation between two people goes on from one session to the next",
   Department: "a label of the school's layout; the same every year",
   SchoolClass: "Class 5 exists every year; only its sections and the students in them change",

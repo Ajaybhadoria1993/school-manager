@@ -19,3 +19,4 @@ export * from "./fees";
 export * from "./profile";
 export * from "./letters";
 export * from "./studentPickup";
+export * from "./subscription";

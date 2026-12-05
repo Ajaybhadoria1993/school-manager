@@ -35,7 +35,8 @@ async function preSchool() {
   const s = await classroomSchool();
   const department = (await request(app).post(`${API}/academics/departments`).set(auth(s.token)).send({ name: "Pre-Primary" })).body.data;
   await request(app).patch(`${API}/academics/classes/${s.class5.id}`).set(auth(s.token)).send({ departmentId: department.id });
-  await addTiming(s.token);
+  // Monday to Saturday: `today` is only moved off a Sunday, so on a Saturday a Monday-to-Friday school refused the register.
+  await addTiming(s.token, { days: [1, 2, 3, 4, 5, 6] });
   const helper = await request(app).put(`${API}/staff/class-teachers/helper`).set(auth(s.token)).send({ ...s.a, teacherId: s.kiran });
   expect(helper.status, JSON.stringify(helper.body)).toBe(200);
   const applied = await request(app).post(`${API}/parent/children/${s.asha.id}/leaves`).set(auth(s.tokens.ravi)).send({ fromDate: todayInIndia(), reason: "Fever" });

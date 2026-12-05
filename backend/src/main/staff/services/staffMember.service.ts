@@ -11,6 +11,8 @@ import { PersonPhoto } from "../../profile/models/PersonPhoto";
 import { Teacher } from "../models/Teacher";
 import { LoginInviteService, type LoginInviteDelivery } from "../../auth/services/loginInvite.service";
 import { NEEDS_EMAIL_MESSAGE, ROLE_OTHER_MESSAGE, type CreateStaffMemberInput, type GiveLoginInput, type ListStaffMembersQuery, type UpdateStaffMemberInput } from "../schemas/staff.schemas";
+import { loginFollows } from "./personSides";
+import { StaffMediumService } from "./staffMedium.service";
 import { StaffTeacher, type TeachingPerson } from "./staffTeacher.service";
 import { TeacherLogin, type TeacherLoginDto } from "./teacherLogin.service";
 import { TeacherService } from "./teacher.service";
@@ -325,7 +327,9 @@ export class StaffMemberService {
       if (input.email !== undefined) await TeacherLogin.sync(current.userId, { email: input.email });
       // The new role is the login's from the next sign-in: the sessions of the old one end now.
       if (userSet.role) await TokenService.revokeAllForUser(current.userId);
-      if (input.isActive !== undefined) await TeacherLogin.setActive(current.userId, input.isActive);
+      if (input.isActive !== undefined) await loginFollows(tenantId, current.userId, input.isActive);
+      const shared = Object.fromEntries(["name", "nameKey", "email", "mobile", "role", "roleOther"].filter((key) => key in set && (key !== "roleOther" || input.role !== undefined || input.roleOther !== undefined)).map((key) => [key, set[key]]));
+      await StaffMediumService.mirror(tenantId, current.userId, shared);
     }
 
     // The person as a teacher: made when it is switched on (with a login or, since 2026-11-26, without one); kept in step (details, subjects,

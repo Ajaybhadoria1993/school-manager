@@ -33,6 +33,9 @@ Rule: the people who run the school (school admin, principal) hear of **everythi
 | Subject teacher changed | | The new one ("You teach English in Class 5 - A") and the one before | Yes |
 | A teacher of the class asks for leave, takes it back, is answered, or is marked Absent / Leave today (`class.teacher_away`) | | The class teacher and helper of each class that teacher takes: "Neha Patel asked for leave", the days and the classes (never the reason); opens *Time table > Class time table* | |
 
+A staff member whose role may answer leave (Permissions) hears it on the bell too (2026-12-05): `leaves.decide` for a parent's request, its being
+taken back and its answer; `staffleaves.decide` for a teacher's or staff member's request and its being taken back. Seeing only (`.view`) rings nothing.
+
 A child marked absent or late with a **reason** (2026-11-06) tells the parent the reason too. Saving the same thing again (attendance, diary, marks, an exam, a paper) tells nobody twice. Exams (2026-11-06): `Notify.exam*` in `events.ts`, the audiences `Audience.childrenOfClasses` and `Audience.teachersOfClasses`; a teacher's message names their classes and opens that class's Exams tab (`/class-work/:classId?section=&tab=exams`). Only open logins are told: a parent whose children have all left, or a teacher who left, hears nothing.
 
 ## Activity

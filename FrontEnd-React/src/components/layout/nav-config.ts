@@ -1,4 +1,6 @@
-import { Users, FolderOpen,
+import {
+  Users,
+  FolderOpen,
   ArrowLeftRight,
   Award,
   Backpack,
@@ -33,6 +35,7 @@ import { Users, FolderOpen,
   type LucideIcon,
   ReceiptText,
   QrCode,
+  CreditCard,
 } from "lucide-react";
 import type { AuthUser, UserRole } from "../../types";
 import { FULL_ACCESS_ROLES, can, canOnSchool } from "../../utils/permissions";
@@ -181,6 +184,14 @@ export const NAV_ITEMS: NavItem[] = [
     group: "Main",
     showPendingBadge: true,
   },
+  {
+    // The price per student and where each school's subscription stands (docs/subscription.md).
+    label: "Plan",
+    href: "/super-admin/plans",
+    icon: IndianRupee,
+    roles: ["super_admin"],
+    group: "Main",
+  },
   // People
   {
     // Students is ONE row (2026-11-22): its lists (Active students, New admissions, Inactive) are tabs on its page, not pages of a submenu.
@@ -319,6 +330,8 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/attendance/qr",
     icon: QrCode,
     roles: ["school_admin", "principal"],
+    permission: ["attendance.qr"],
+    schoolWide: true,
     group: "Attendance & leave",
     submenu: "Attendance",
   },
@@ -495,6 +508,14 @@ export const NAV_ITEMS: NavItem[] = [
     group: "My work",
   },
   // Account
+  {
+    // What the school pays for the software; its administrator alone.
+    label: "Subscription",
+    href: "/subscription",
+    icon: CreditCard,
+    roles: ["school_admin"],
+    group: "Account",
+  },
   {
     label: "Settings",
     href: "/settings",

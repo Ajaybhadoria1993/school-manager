@@ -1,4 +1,6 @@
 import { TeacherMediumService } from "../services/teacherMedium.service";
+import { StaffMediumService } from "../services/staffMedium.service";
+import { addToSides, sidesChosen } from "../services/sidesChosen";
 import { NextFunction, Request, Response } from "express";
 import { ApiError } from "../../../utils/ApiError";
 import { asyncHandler } from "../../../utils/asyncHandler";
@@ -50,7 +52,12 @@ export const getTeacher = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const createTeacher = asyncHandler(async (req: Request, res: Response) => {
-  return sendCreated(res, await TeacherService.create(tenantOf(req), body<CreateTeacherInput>(req)), "Teacher added");
+  const tenantId = tenantOf(req);
+  const input = body<CreateTeacherInput>(req);
+  const sides = await sidesChosen(tenantId, req.user!.role, input.mediumIds);
+  const made = await TeacherService.create(tenantId, input);
+  const notAdded = await addToSides(sides, (sideId) => TeacherMediumService.add(tenantId, made.id, sideId));
+  return sendCreated(res, { ...made, ...(notAdded.length > 0 ? { notAdded } : {}) }, "Teacher added");
 });
 
 export const updateTeacher = asyncHandler(async (req: Request, res: Response) => {
@@ -144,7 +151,12 @@ export const getStaffMember = asyncHandler(async (req: Request, res: Response) =
 });
 
 export const createStaffMember = asyncHandler(async (req: Request, res: Response) => {
-  return sendCreated(res, await StaffMemberService.create(tenantOf(req), body<CreateStaffMemberInput>(req), req.user?.userId ?? null), "Staff member added");
+  const tenantId = tenantOf(req);
+  const input = body<CreateStaffMemberInput>(req);
+  const sides = await sidesChosen(tenantId, req.user!.role, input.mediumIds);
+  const made = await StaffMemberService.create(tenantId, input, req.user?.userId ?? null);
+  const notAdded = await addToSides(sides, (sideId) => StaffMediumService.add(tenantId, made.id, sideId));
+  return sendCreated(res, { ...made, ...(notAdded.length > 0 ? { notAdded } : {}) }, "Staff member added");
 });
 
 export const updateStaffMember = asyncHandler(async (req: Request, res: Response) => {
@@ -165,4 +177,12 @@ export const resetStaffLogin = asyncHandler(async (req: Request, res: Response) 
 export const removeStaffMember = asyncHandler(async (req: Request, res: Response) => {
   await StaffMemberService.remove(tenantOf(req), idOf(req));
   return sendOk(res, {}, "Staff member removed");
+});
+
+export const listStaffMediums = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await StaffMediumService.list(tenantOf(req), idOf(req)));
+});
+
+export const addStaffToMedium = asyncHandler(async (req: Request, res: Response) => {
+  return sendCreated(res, await StaffMediumService.add(tenantOf(req), idOf(req), body<{ mediumId: string }>(req).mediumId), "Added");
 });

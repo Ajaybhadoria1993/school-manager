@@ -86,8 +86,13 @@ describe("the medium switch in the top bar", () => {
     expect(screen.queryByRole("button", { name: "Medium" })).not.toBeInTheDocument();
   });
 
-  it("is only for the school's administrator", async () => {
+  // 2026-12-05: a staff member can work on two boards or branches; the server lists them for those who do.
+  it("is there for a staff member who works on two, and never for a parent", async () => {
     signIn("principal");
+    openApp();
+    expect(await switcher()).toHaveTextContent("English Medium");
+    cleanup();
+    signIn("parent");
     openApp();
     await screen.findByText("Classes: 7");
     expect(screen.queryByRole("button", { name: "Medium" })).not.toBeInTheDocument();

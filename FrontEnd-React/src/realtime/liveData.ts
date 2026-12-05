@@ -12,6 +12,7 @@ import { profileApi } from "../redux/api/profileApi";
 import { staffApi } from "../redux/api/staffApi";
 import { studentPickupApi } from "../redux/api/studentPickupApi";
 import { studentsApi } from "../redux/api/studentsApi";
+import { subscriptionApi } from "../redux/api/subscriptionApi";
 import { tenantApi } from "../redux/api/tenantApi";
 import { timetableApi } from "../redux/api/timetableApi";
 import { transportApi } from "../redux/api/transportApi";
@@ -42,6 +43,7 @@ const profile = every(profileApi, "Profile");
 const staff = every(staffApi, "StaffMember");
 const pickup = every(studentPickupApi, "PickupClasses", "PickupStudents", "PickupRegister");
 const students = every(studentsApi, "StudentList", "Student", "Capacity", "StudentSettings", "StudentInactive", "StudentPromotion", "StudentProfile", "DocumentList");
+const subscription = every(subscriptionApi, "Pricing", "SchoolPlans", "Subscription");
 const tenants = every(tenantApi, "Tenants", "Counts", "Overview", "Review");
 const timetable = every(timetableApi, "TeacherMediums", "Subject", "Teacher", "Schedule", "Allotment", "Overview", "TeacherWeek", "Grid", "TeacherSettings", "SpecialDays", "Arrangement", "TeacherTimings");
 const transport = every(transportApi, "Transport");
@@ -49,7 +51,7 @@ const transport = every(transportApi, "Transport");
 /** The key is the first part of the API address the save went to (/api/v1/<module>/…). */
 const BY_AREA: Record<string, Stale[]> = {
   academics: [academics, students, timetable, classroom, exams, attendance, fees, pickup, dashboard],
-  students: [students, academics, classroom, exams, attendance, fees, pickup, documents, transport, dashboard],
+  students: [students, academics, classroom, exams, attendance, fees, pickup, documents, transport, dashboard, subscription],
   "student-pickup": [pickup],
   subjects: [timetable, classroom, exams],
   staff: [staff, timetable, academics, classroom, attendance, profile, dashboard],
@@ -63,8 +65,10 @@ const BY_AREA: Record<string, Stale[]> = {
   fees: [fees, dashboard],
   permissions: [permissions],
   profile: [profile, staff, timetable],
+  plans: [subscription],
+  subscription: [subscription],
   letters: [letters],
-  tenants: [tenants],
+  tenants: [tenants, subscription],
   onboarding: [onboarding, tenants, academics],
 };
 

@@ -3,7 +3,7 @@ import { requireAuth, requireRole } from "../../../../middleware/auth";
 import { requireSchoolPermission } from "../../../../middleware/permission";
 import { validate } from "../../../../middleware/validate";
 import { yearView } from "../../../../middleware/yearView";
-import { ATTENDANCE_READERS, QR_MAKERS, QR_SCANNERS } from "../../constants";
+import { ATTENDANCE_READERS, QR_SCANNERS } from "../../constants";
 import {
   applyMyLeave,
   cancelMyLeave,
@@ -94,8 +94,9 @@ router.get("/leaves", requireSchoolPermission("staffleaves.view"), validate(staf
 router.post("/leaves/:id/decide", requireSchoolPermission("staffleaves.decide"), validate(leaveIdParamSchema, "params"), leaveExists, validate(decideStaffLeaveSchema), decideStaffLeave);
 
 // The school's QR (2026-12-05): the school makes and prints it; a teacher or a staff member scans it with the app, coming and leaving.
-router.get("/qr", requireRole(...QR_MAKERS), getAttendanceQr);
-router.post("/qr", requireRole(...QR_MAKERS), makeAttendanceQr);
+const qrMakers = requireSchoolPermission("attendance.qr");
+router.get("/qr", qrMakers, getAttendanceQr);
+router.post("/qr", qrMakers, makeAttendanceQr);
 router.post("/qr/scan", requireRole(...QR_SCANNERS), validate(scanQrSchema), scanAttendanceQr);
 
 export default router;

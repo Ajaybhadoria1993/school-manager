@@ -6,6 +6,7 @@ import { RefreshToken } from "../../auth/models/RefreshToken";
 import { User } from "../../users/models/User";
 import { Tenant, type ITenant } from "../models/Tenant";
 import { MediumService } from "./medium.service";
+import { SubscriptionService } from "../../subscription/services/subscription.service";
 import { notifySchoolApproved, notifySchoolReactivated, notifySchoolRejected, notifySchoolSuspended } from "./notifications";
 import { buildSchoolSteps, type SchoolSteps } from "./schoolDetails";
 import { toListItems, type TenantListItem } from "./tenantQueries";
@@ -121,7 +122,7 @@ export class ReviewService {
     };
   }
 
-  static async approve(tenantId: string, reviewerId: string, note?: string): Promise<TenantListItem> {
+  static async approve(tenantId: string, reviewerId: string, note?: string, freeMonths?: number): Promise<TenantListItem> {
     const now = new Date();
     const tenant = await decide(tenantId, {
       approvalStatus: "approved",
@@ -139,6 +140,8 @@ export class ReviewService {
     // Each medium starts with the classes, sections, seats and timing the school filled in. A failure here must never undo the approval:
     // a side that could not be made is made when the administrator next opens the app, and a page left empty offers the same setup by hand.
     await MediumService.setUp(tenantId).catch((err) => reportError(err, { step: "start the school from its sign-up form", tenantId }));
+    // The free months start today. A failure here must never undo the approval: the first read of the subscription does the same.
+    await SubscriptionService.start(tenantId, freeMonths).catch((err) => reportError(err, { step: "start the subscription", tenantId }));
     const admin = await adminOf(tenant._id);
     if (admin) notifySchoolApproved(tenant, { name: admin.name, email: admin.email });
     return (await toListItems([tenant]))[0];

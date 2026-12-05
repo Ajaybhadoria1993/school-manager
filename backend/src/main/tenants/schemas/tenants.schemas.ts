@@ -20,6 +20,8 @@ export const listTenantsQuerySchema = z.object({
 
 export const approveSchema = z.object({
   note: z.string().trim().max(500).optional(),
+  /** The free months of this school's subscription; the plan's usual number when left out. */
+  freeMonths: z.number().int("Whole months").min(0).max(24, "Up to 24 months").optional(),
 });
 
 export const rejectSchema = z.object({

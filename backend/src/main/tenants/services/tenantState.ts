@@ -23,6 +23,8 @@ export interface TenantState {
   rejectionReason: string | null;
   /** The sides the school's administrator can move between (English Medium, Hindi Medium); empty when there is nothing to switch. */
   mediums: { id: string; label: string }[];
+  /** Only for the administrator of an approved school: how its subscription stands (docs/subscription.md). */
+  subscription?: { state: "free" | "paid" | "due"; plan: "free" | "monthly" | "yearly"; validTill: string; daysLeft: number; warn: boolean };
 }
 
 type TenantLike = Pick<ITenant, "_id" | "name" | "slug" | "isActive" | "approvalStatus" | "onboarding" | "review">;

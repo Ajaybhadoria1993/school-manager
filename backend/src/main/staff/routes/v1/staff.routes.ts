@@ -10,6 +10,8 @@ import { importFile } from "../../../../middleware/uploadSheet";
 import { validate } from "../../../../middleware/validate";
 import {
   addTeacherToMedium,
+  addStaffToMedium,
+  listStaffMediums,
   createTeacher,
   createStaffMember,
   exportTeachers,
@@ -88,6 +90,9 @@ router.post("/members/:id/login", editStaff, validate(idParamSchema, "params"), 
 // Reset login (2026-12-01): the password is taken back and the login starts again on the email given. It moves a login that works to another
 // address, so it is the school administrator's alone, whatever the Permissions say.
 router.post("/members/:id/login/reset", requireRole("school_admin"), validate(idParamSchema, "params"), staffMemberExists, validate(resetLoginSchema), resetStaffLogin);
+// A staff member's other boards / branches: like a teacher's, the school admin's to give.
+router.get("/members/:id/mediums", requireRole("school_admin"), validate(idParamSchema, "params"), listStaffMediums);
+router.post("/members/:id/mediums", requireRole("school_admin"), validate(idParamSchema, "params"), staffMemberExists, validate(addTeacherMediumSchema), addStaffToMedium);
 router.delete("/members/:id", editStaff, validate(idParamSchema, "params"), staffMemberExists, removeStaffMember);
 // The school's own fields for its teachers (before ":id").
 router.get("/teachers/settings", requirePermission("teachers.view"), getTeacherSettings);

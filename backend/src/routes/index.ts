@@ -24,6 +24,8 @@ import lettersRoutes from "../main/letters/routes/v1/letters.routes";
 import studentPickupRoutes from "../main/studentPickup/routes/v1/studentPickup.routes";
 import chatRoutes from "../main/chat/routes/v1/chat.routes";
 import phoneUploadRoutes from "../main/phoneUpload/routes/v1/phoneUpload.routes";
+import plansRoutes from "../main/subscription/routes/v1/plans.routes";
+import subscriptionRoutes from "../main/subscription/routes/v1/subscription.routes";
 
 // One line per feature module. Add new modules here as they are built.
 const router = Router();
@@ -63,6 +65,9 @@ router.use("/letters", lettersRoutes);
 router.use("/fees", feesRoutes);
 // What each kind of person of the school (Receptionist, Teacher, Parent...) may do: the Permissions page.
 router.use("/permissions", permissionRoutes);
+// What a school pays for the software: the super admin's price list, and the school's own subscription (docs/subscription.md).
+router.use("/plans", plansRoutes);
+router.use("/subscription", subscriptionRoutes);
 // The signed-in person's own details and photo (Settings > Personal details).
 router.use("/profile", profileRoutes);
 // What needs no sign-in: a school's logo, for an image tag.

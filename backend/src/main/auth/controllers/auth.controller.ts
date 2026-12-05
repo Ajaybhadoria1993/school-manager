@@ -37,7 +37,7 @@ export const logout = asyncHandler(async (req: Request, res: Response) => {
 
 export const me = asyncHandler(async (req: Request, res: Response) => {
   if (!req.user) throw ApiError.unauthorized("Authentication required");
-  return sendOk(res, await AuthService.me(req.user.userId));
+  return sendOk(res, await AuthService.me(req.user.userId, req.header("X-School-Medium")));
 });
 
 export const signup = asyncHandler(async (req: Request, res: Response) => {

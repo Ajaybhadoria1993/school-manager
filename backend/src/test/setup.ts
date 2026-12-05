@@ -34,6 +34,8 @@ import { FeeLayout } from "../main/fees/models/FeeLayout";
 import { FeeAccount } from "../main/fees/models/FeeAccount";
 import { FeeCounter } from "../main/fees/models/FeeCounter";
 import { ParentOtp } from "../main/parents/models/ParentOtp";
+import { PricingPlan } from "../main/subscription/models/PricingPlan";
+import { SchoolSubscription } from "../main/subscription/models/SchoolSubscription";
 
 beforeAll(async () => {
   // Safety net: this setup wipes and drops the database, so it must only ever be a local test database.
@@ -75,6 +77,8 @@ beforeAll(async () => {
     FeeAccount.syncIndexes(),
     FeeCounter.syncIndexes(),
     ParentOtp.syncIndexes(),
+    PricingPlan.syncIndexes(),
+    SchoolSubscription.syncIndexes(),
   ]);
 });
 

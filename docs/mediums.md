@@ -48,8 +48,9 @@ Nothing else needs to know: every query of every module stays on one side. A sch
 
 **Moving between sides.** The administrator's requests carry `X-School-Medium: <side id>`. `requireAuth` (`middleware/auth.ts`) checks that
 it is a side of their own school and sets `req.user.tenantId` to it for that request. Anything else is refused (403 `MEDIUM_NOT_FOUND`)
-rather than ignored, so nothing is ever read or written on the wrong side. Only `school_admin` can move. `/auth/me` and `/onboarding` use
-the loose guard, so they are always about the school itself. `GET /auth/me` lists the sides in `tenant.mediums`.
+rather than ignored, so nothing is ever read or written on the wrong side. `school_admin` can open any side; a teacher or staff member only
+one they work on (below). `/auth/me` and `/onboarding` use the loose guard, so they are about the school itself; `/auth/me` reads the header
+only to say what the person may do on the open side. `GET /auth/me` lists the sides in `tenant.mediums`.
 
 **In the browser.** `MediumSwitcher` in the top bar (only when there are two or more sides). `redux/slices/mediumSlice.ts` holds the open
 side per tab, `baseQueryWithReauth` sends the header, and `mediumMiddleware` drops everything read so far and closes a past year that was
@@ -79,22 +80,32 @@ Staff, students, parents, the academic year, the calendar and the student and te
 - Next year, promotion and closing a year are done side by side.
 - The bell shows the side that is open; a live notification from another side still pops up.
 
-## A teacher in two mediums: one login
+## One person on two sides: one login
 
-A teacher has a record on each side they teach in, because their classes, timetable and attendance are that side's. Every record points to the
-same login (`Teacher.userId`), which belongs to one side (`User.tenantId`). Code: `staff/services/teacherMedium.service.ts`.
+A teacher or staff member can work on more than one medium, board or branch (2026-12-05). They have a record on each side they work on (a
+`Teacher` or a `StaffMember`) pointing to the same login (`userId`), which belongs to one side (`User.tenantId`). A person who works on one
+side only is as before, and two separate people remain two records with two logins. Code: `staff/services/personSides.ts`,
+`teacherMedium.service.ts`, `staffMedium.service.ts`, `sidesChosen.ts`, `attendance/services/sharedPerson.ts`.
 
-- **Adding.** On the teacher's page, the card "Teaches in" (school admin only, and only in a school with more than one medium) has Add beside
-  each other medium: `POST /staff/teachers/:id/mediums`. Name, mobile, email and job details are copied. Subjects, limits, days off and the
-  school's own fields start empty, because they belong to a side. A record on that side with the same mobile and no login is joined instead.
-  The teacher needs a login first.
-- **Moving.** `tenant.mediums` lists the mediums they teach in, their login's own first, and only when there are at least two. The same switch
-  in the top bar sends `X-School-Medium`, which `requireAuth` accepts only if they have an active record on that side.
-- **No second login.** A login for a mobile number that already has one on another medium is refused (`TEACHER_LOGIN_IN_OTHER_MEDIUM`, under
-  the mobile box), in Add teacher, Make a login and the bulk upload.
-- **Changes.** Name, mobile and email changed on one side change on the others. Username and password are the one login's.
-- **Leaving.** Leaving one side keeps the login open while they teach on another. If the login belonged to the side they left, it moves to one
-  where they still teach. Leaving the last side closes it. To take a teacher off a medium, open that medium and use Has left there.
+- **Adding.** Add teacher and Add staff have "Also works in" with a box for every other side (school admin only; needs "Give login access").
+  The request carries `mediumIds`. A side that could not take them comes back in `notAdded`; the person is added all the same.
+- **Later.** A teacher's page has the card "Teaches in", a staff member's page "Works in": `POST /staff/teachers/:id/mediums` or
+  `POST /staff/members/:id/mediums`. A staff member who also teaches is added on the other side as a teacher.
+- **What is copied.** Name, mobile, email, job details and role. A record there with the same mobile and no login is joined instead.
+- **What stays per side.** Class teacher and other class posts, subjects, classes, timetable, limits and days off. Being class teacher on one
+  side does not make them one on another: set it up there.
+- **Permissions** are kept for the school and the role, so they are the same on every side. `/auth/me` answers for the open side, so My class
+  follows the posts held there.
+- **Attendance and leave are the person's.** Marking (self, QR scan, or the school's sheet) is copied to the other sides, and so are a leave,
+  its cancellation and its decision. Added to a side later, they bring today's mark and their open leaves.
+- **Moving.** `tenant.mediums` lists the sides they work on, their login's own first, only when there are two or more. The same switch in the
+  top bar sends `X-School-Medium`, which `requireAuth` accepts only with an active record on that side.
+- **No second login.** A login for a mobile number that already has one on another side is refused (`TEACHER_LOGIN_IN_OTHER_MEDIUM`).
+- **Changes.** Name, mobile, email (and a staff member's role) changed on one side change on the others.
+- **Leaving.** Leaving one side keeps the login open while they work on another. If the login belonged to the side they left, it moves to one
+  where they still work. Leaving the last side closes it. To take a person off a side, open it and use Has left or make them inactive there.
+
+**Not built:** choosing boards in the bulk upload; photo and documents stay on the login's own side.
 
 ## Promotion and streams
 

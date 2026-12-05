@@ -13,6 +13,7 @@ import { StaffAttendance, type IStaffAttendance } from "../models/StaffAttendanc
 import type { MonthQuery, MyDayQuery, StaffSheetQuery } from "../schemas/attendance.schemas";
 import { schoolDays } from "./schoolDays";
 import { StaffLeaveService } from "./staffLeave.service";
+import { mirrorDay } from "./sharedPerson";
 import { leftUpdate, secondScan, type ScanMark } from "./leaving";
 import { clockOf, dayDto, dayStatus, finds, indiaMinutes, rowFor, searchWords, type MyDayDto } from "./teacher.service";
 
@@ -88,6 +89,7 @@ export class StaffAttendanceService {
     // Two taps at the same moment: the one that did not make the mark is told it was already there.
     const alreadyMarked = made.lastErrorObject?.updatedExisting === true;
     if (!alreadyMarked) {
+      await mirrorDay("staff", tenantId, staff._id, fromDay(now.date));
       void StaffAttendanceService.tellTheSchool(tenantId, now.date, staff._id.toString(), userId);
       Notify.personMoved(tenantId, userId, { move: "came", name: staff.name, roleLabel: staffRoleLabel(staff.role, staff.roleOther), time: minutesToClock(now.minutes), lateByMinutes: late ?? 0, link: "/attendance/staff" });
     }
@@ -107,6 +109,7 @@ export class StaffAttendanceService {
     if (action === "out") {
       const user = await User.findById(userId).select("role").lean();
       await StaffAttendance.updateOne({ tenantId: asId(tenantId), _id: record._id }, leftUpdate(now.at, { name: staff.name, role: user?.role ?? "staff" }));
+      await mirrorDay("staff", tenantId, staff._id, fromDay(now.date));
       void StaffAttendanceService.tellTheSchool(tenantId, now.date, staff._id.toString(), userId);
       if (!record.checkedOutAt) Notify.personMoved(tenantId, userId, { move: "left", name: staff.name, roleLabel: staffRoleLabel(staff.role, staff.roleOther), time: minutesToClock(now.minutes), lateByMinutes: 0, link: "/attendance/staff" });
     }

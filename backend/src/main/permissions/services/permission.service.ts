@@ -90,10 +90,14 @@ export class PermissionService {
     const [school, records] = await Promise.all([PermissionService.rootOf(tenantId), recordsOfSchool(tenantId)]);
     const [made, staffRows] = await Promise.all([
       CustomRole.find({ tenantId: school }).select("name profile").sort({ _id: 1 }).lean(),
-      Promise.all(records.map((id) => StaffMember.find({ tenantId: id, role: "other", roleOther: { $ne: null }, status: { $ne: "inactive" } }).select("roleOther").lean())),
+      Promise.all(records.map((id) => StaffMember.find({ tenantId: id, role: "other", roleOther: { $ne: null }, status: { $ne: "inactive" } }).select("roleOther userId").lean())),
     ]);
     const found = new Map<string, NamedRole>(made.map((r) => [r.profile, { key: r.profile, label: r.name, kind: "staff" as const, custom: true, people: 0 }]));
-    const rows = staffRows.flat().sort((a, b) => a._id.toString().localeCompare(b._id.toString()));
+    const counted = new Set<string>();
+    const rows = staffRows
+      .flat()
+      .sort((a, b) => a._id.toString().localeCompare(b._id.toString()))
+      .filter((row) => !row.userId || (!counted.has(row.userId.toString()) && !!counted.add(row.userId.toString())));
     for (const row of rows) {
       const name = cleanName(row.roleOther ?? "");
       if (!name) continue;

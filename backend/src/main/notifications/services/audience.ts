@@ -1,7 +1,11 @@
 import { Types } from "mongoose";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { childrenOf } from "../../classroom/services/children";
+import { PermissionService } from "../../permissions/services/permission.service";
+import { worksOn } from "../../staff/services/worksOn";
+import { recordsOfSchool } from "../../tenants/services/schoolSides";
 import { ClassTeacher } from "../../staff/models/ClassTeacher";
+import { StaffMember } from "../../staff/models/StaffMember";
 import { Allotment } from "../../subjects/models/Allotment";
 import { teachingOf } from "../../timetable/services/classTeaching";
 import { labelOf, loadWorld, unitKey } from "../../timetable/services/world";
@@ -81,6 +85,26 @@ export class Audience {
       result.set(login, units);
     }
     return result;
+  }
+
+  /**
+   * The logins of the staff whose role the school gave this permission (the Permissions page): they hear of what they may answer. A staff
+   * member who also teaches is among them by their role's list, a teacher who is not on the staff never.
+   */
+  static async staffAllowed(tenantId: string, key: string): Promise<string[]> {
+    const records = await recordsOfSchool(tenantId);
+    const members = (await Promise.all(records.map((id) => StaffMember.find({ tenantId: id, status: { $ne: "inactive" }, userId: { $type: "objectId" } }).select("userId").lean()))).flat();
+    if (members.length === 0) return [];
+    const users = await User.find({ tenantId: { $in: records }, _id: { $in: members.map((m) => m.userId!) }, isActive: true }).select("role tenantId").lean();
+    const allowed = await Promise.all(
+      users.map(async (u) => {
+        const userId = u._id.toString();
+        if (u.tenantId?.toString() !== tenantId && !(await worksOn(tenantId, userId))) return [];
+        const { schoolPermissions } = await PermissionService.accessOf({ userId, role: u.role, tenantId, homeTenantId: u.tenantId?.toString() });
+        return schoolPermissions.includes(key) ? [userId] : [];
+      })
+    );
+    return allowed.flat();
   }
 
   /** The login of the class teacher of this class or section this year (none, or one who left: nobody). */

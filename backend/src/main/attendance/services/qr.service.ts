@@ -75,7 +75,8 @@ export class AttendanceQrService {
     for (const side of mine) {
       try {
         const mark = teaching ? await TeacherAttendanceService.scan(side, user.userId) : await StaffAttendanceService.scan(side, user.userId);
-        done ??= mark;
+        done = mark;
+        break;
       } catch (error) {
         // One medium may be shut today while the other runs.
         if (!(error instanceof ApiError)) throw error;

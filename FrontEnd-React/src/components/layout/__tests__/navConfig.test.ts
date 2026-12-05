@@ -30,7 +30,7 @@ describe("the headings of the menu and the order under them (2026-11-29)", () =>
       ["Finance & transport", ["Fees (Fee structure, Student fees)", "Transport (Vehicles, Drivers, Routes, Live tracking)"]],
       ["Office", ["Letters", "Documents"]],
       ["School setup", ["Academic years", "Promotion", "Permissions"]],
-      ["Account", ["Settings"]],
+      ["Account", ["Subscription", "Settings"]],
     ]);
   });
 
@@ -131,6 +131,7 @@ describe("the menu of the people who run a school", () => {
       ["Academic years", "/school/academic-years"],
       ["Promotion", "/school/promotion"],
       ["Permissions", "/permissions"],
+      ["Subscription", "/subscription"],
       ["Settings", "/settings"],
     ]);
     expect(NAV_ITEMS.some((i) => i.label === "School Class")).toBe(false);
@@ -191,7 +192,7 @@ describe("the menu of the people who run a school", () => {
     expect(labelsOf(person("receptionist", []))).toEqual(["Dashboard", "My leave", "My letters", "My documents", "Settings"]);
     expect(labelsOf(person("school_admin", []))).toContain("Permissions");
     // The platform team sees the platform's pages only, whatever list a session carries.
-    expect(labelsOf(person("super_admin", ["students.view"]))).toEqual(["Dashboard", "Schools", "Settings"]);
+    expect(labelsOf(person("super_admin", ["students.view"]))).toEqual(["Dashboard", "Schools", "Plan", "Settings"]);
   });
 
   it("the school's pages follow their own keys, and never show admin-only pages to delegated staff", () => {

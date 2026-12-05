@@ -77,15 +77,15 @@ a Parent, a Librarian... When that person signs in, the menu shows what the scho
 | Staff | `staff.view`, `.add`, `.edit` (details, login, make inactive, remove) | staff |
 | The school's set-up | `classes.view` (Classes pages), `classes.manage` (Classes & Sections: classes, sections, departments), `years.manage` (the next academic year), `promotion.manage` (prepare and send the promotion list) | staff |
 | Attendance | `attendance.view` (staff: every class; class teacher: their class), `attendance.mark` (class teacher only: 2026-11-17, only a class teacher takes attendance; the school and its staff only look) | see the column |
-| | `attendance.teachers` (see/correct teachers' attendance), `attendance.staff` (Attendance > Staff, the sheet only; 2026-11-26) | staff |
+| | `attendance.teachers` (see/correct teachers' attendance), `attendance.staff` (Attendance > Staff, the sheet only; 2026-11-26), `attendance.qr` (Attendance > QR code: see, print, make a new one; 2026-12-05) | staff |
 | Students' leave (sent by parents) | `leaves.view`, `leaves.decide` | staff, class teacher |
 | Teachers' and staff leave (2026-11-26) | `staffleaves.view` (Leave & arrangements > Leave requests), `staffleaves.decide` (Approve / Decline; never one's own leave: `OWN_LEAVE`) | staff |
 | Diary, homework, tests | `classwork.view`, `classwork.manage` | teacher |
 | | `progress.view` (Teacher Daily Report), `progress.manage` (its daily reminder to teachers who have not written; 2026-12-04) | staff |
 | Test & Exam | `exams.view`, `exams.marks` | teacher |
-| | `exams.manage` (the school's exams, papers and marks) | staff |
+| | `exams.manage` (the school's exams, papers, marks and the Result page) | staff |
 | Timetable | `timetable.view` | teacher |
-| | `timetable.edit` (School timings, Class timetables, subjects and who teaches them, Leave & arrangements > Arrangements: a substitute for a teacher who is away) | staff |
+| | `timetable.edit` (School timings, teacher timings, special days, Class timetables, subjects and who teaches them, Leave & arrangements > Arrangements: a substitute for a teacher who is away) | staff |
 | Calendar | `calendar.view` | staff, teacher, parent |
 | | `calendar.manage` | staff |
 | Their child | `child.attendance`, `.timetable`, `.exams`, `.diary`, `.leave`, `.transport` (the child's bus and where it is while live), `.documents`, `.fees` (the child's fees and receipts) | parent |

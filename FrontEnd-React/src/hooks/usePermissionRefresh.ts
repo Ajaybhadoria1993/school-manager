@@ -49,6 +49,15 @@ export function usePermissionRefresh() {
   const readAgain = useReadSessionAgain();
   const last = useRef(0);
 
+  // The posts a person holds (class teacher...) are each board's own, so another board is another menu.
+  const mediumId = useAppSelector((state) => state.medium.mediumId);
+  const shown = useRef<string | null>(null);
+  useEffect(() => {
+    if (!signedIn || shown.current === mediumId) return;
+    shown.current = mediumId;
+    void readAgain();
+  }, [mediumId, readAgain, signedIn]);
+
   useEffect(() => {
     if (!signedIn) return;
     const look = () => {

@@ -8,6 +8,7 @@ import { comparisonLabel, percentChange, pointsChange, rangeFor, rangeLabel, typ
 import { todayInIndia } from "../../utils/students";
 import { Badge } from "../ui/Badge";
 import { Card } from "../ui/Card";
+import { FreePeriodCard } from "../subscription/FreePeriodCard";
 import { MyAttendanceCard } from "./MyAttendanceCard";
 import { MyClasses } from "./MyClasses";
 import { AbsentClassesCard } from "./school/AbsentClassesCard";
@@ -67,6 +68,8 @@ export function SchoolDashboard() {
 
   return (
     <div className="space-y-4">
+      {/* The administrator: the free time the school was given. */}
+      <FreePeriodCard />
       <header className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">

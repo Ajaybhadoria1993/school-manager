@@ -209,7 +209,7 @@ The clock is a seam (`backend/src/utils/clock.ts`: `vi.spyOn(clock, "now")`), so
 when leaving. Under Attendance, below Staff, a tab to make it. Every school's QR is different; another school's staff scanning it gets a
 message: only for one's own school."
 
-**Web** (**Attendance > QR code**, `/attendance/qr`, school admin and principal): **Make QR code**, then **Print** (one A4 sheet with the
+**Web** (**Attendance > QR code**, `/attendance/qr`, school admin, principal and a staff role with `attendance.qr`): **Make QR code**, then **Print** (one A4 sheet with the
 school's name, and the branch's) and **New QR code** (asks first; the printed one stops working). The Teacher and Staff sheets show **Left at**
 beside the time of coming, and the day's log says "Left at ...".
 

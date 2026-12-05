@@ -6,7 +6,7 @@ import { useAuth } from "../../hooks/useAuth";
 import { useGetMyPhotoQuery } from "../../redux/api/profileApi";
 import { useDismiss } from "../../hooks/useDismiss";
 import { useAppTheme } from "../../theme/AppThemeProvider";
-import { cn, initials } from "../../utils/helpers";
+import { cn } from "../../utils/helpers";
 import { ROLE_LABELS } from "./nav-config";
 import { NotificationsBell } from "./NotificationsBell";
 import { ChatButton } from "./ChatButton";
@@ -14,10 +14,13 @@ import { HeaderClock } from "./HeaderClock";
 import { BranchSwitcher } from "./BranchSwitcher";
 import { MediumSwitcher } from "./MediumSwitcher";
 import { NewMenu } from "./NewMenu";
+import { PlanAvatar } from "./PlanAvatar";
+import { PlanCard } from "./PlanCard";
+import { planLook } from "./planLook";
 import { YearSwitcher } from "./YearSwitcher";
 
 function UserMenu() {
-  const { user, logout } = useAuth();
+  const { user, tenant, logout } = useAuth();
   const { mode, setMode, theme } = useAppTheme();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -25,6 +28,9 @@ function UserMenu() {
   // The photo of someone who works at the school (Settings > Personal details), read once and kept.
   const photo = useGetMyPhotoQuery(undefined, { skip: !user || !PROFILE_ROLES.includes(user.role) }).data?.data.photo;
   if (!user) return null;
+  const role = user.roleLabel ?? ROLE_LABELS[user.role];
+  // Only the administrator is told about the school's subscription (it comes with the session).
+  const look = user.role === "school_admin" && tenant?.subscription ? planLook(tenant.subscription) : null;
   return (
     <div ref={ref} className="relative">
       <button
@@ -33,19 +39,13 @@ function UserMenu() {
         aria-label="Account menu"
         className="flex items-center gap-2.5 rounded-full border border-border bg-surface py-1 pl-1 pr-3 max-sm:gap-0 max-sm:pr-1 transition-all hover:border-[#cbd5e1] hover:shadow-card"
       >
-        <span className="relative flex size-8 items-center justify-center rounded-full bg-primary text-xs font-bold text-white">
-          {photo ? <img src={photo} alt="" className="size-full rounded-full object-cover" /> : initials(user.name)}
-          <span
-            className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full border-2 border-surface bg-success"
-            aria-hidden
-          />
-        </span>
+        <PlanAvatar name={user.name} photo={photo} look={look} />
         <span className="hidden text-left leading-tight sm:block">
           <span className="block max-w-32 truncate text-sm font-semibold text-foreground">
             {user.name}
           </span>
           <span className="block text-[11px] text-foreground-muted">
-            {user.roleLabel ?? ROLE_LABELS[user.role]}
+            {role}
           </span>
         </span>
         <ChevronDown
@@ -57,15 +57,21 @@ function UserMenu() {
         />
       </button>
       {open && (
-        <div role="menu" aria-label="Account options" className="pop-in absolute right-0 top-12 z-30 w-64 origin-top-right rounded-2xl border border-border bg-surface p-2 shadow-float">
-          <div className="px-3 py-2.5">
-            <p className="truncate text-sm font-bold text-foreground">
-              {user.name}
-            </p>
-            <p className="truncate text-xs text-foreground-muted">
-              {user.email ?? user.username}
-            </p>
-          </div>
+        <div role="menu" aria-label="Account options" className={cn("pop-in absolute right-0 top-12 z-30 origin-top-right rounded-2xl border border-border bg-surface p-2 shadow-float", look ? "w-80" : "w-64")}>
+          {look ? (
+            <div className="mb-1">
+              <PlanCard name={user.name} role={role} photo={photo} look={look} onManage={() => setOpen(false)} />
+            </div>
+          ) : (
+            <div className="px-3 py-2.5">
+              <p className="truncate text-sm font-bold text-foreground">
+                {user.name}
+              </p>
+              <p className="truncate text-xs text-foreground-muted">
+                {user.email ?? user.username}
+              </p>
+            </div>
+          )}
           {user.role === "school_admin" && (
             <button
               role="menuitem"

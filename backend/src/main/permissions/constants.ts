@@ -67,6 +67,8 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       { key: "attendance.teachers", label: "See and correct teachers' attendance", for: ["staff"] },
       // Attendance > Staff (2026-11-26): the sheet only; a staff member marks their own day from their login.
       { key: "attendance.staff", label: "See the staff's attendance", for: ["staff"] },
+      // Attendance > QR code: the school's QR that teachers and staff scan when they come and leave (2026-12-05).
+      { key: "attendance.qr", label: "See, print and make the attendance QR code", for: ["staff"] },
     ],
   },
   {
@@ -112,7 +114,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
     items: [
       { key: "exams.view", label: "See their classes' exams and exam days", for: ["teacher"] },
       { key: "exams.marks", label: "Enter exam marks", for: ["teacher"] },
-      { key: "exams.manage", label: "Make and change the school's exams, their papers and marks", for: ["staff"] },
+      { key: "exams.manage", label: "Make and change the school's exams, their papers, marks and results", for: ["staff"] },
     ],
   },
   {
@@ -120,7 +122,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
     label: "Timetable and arrangements",
     items: [
       { key: "timetable.view", label: "See timetables", for: ["teacher"] },
-      { key: "timetable.edit", label: "Make and change the school timings, the class timetables and the subjects, and put in a substitute for a teacher who is away", for: ["staff"] },
+      { key: "timetable.edit", label: "Make and change the school timings, teacher timings, special days, class timetables and subjects, and put in a substitute for a teacher who is away", for: ["staff"] },
     ],
   },
   {

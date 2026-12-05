@@ -85,11 +85,11 @@ export default function SchoolReviewPage() {
   }
   const closeDialog = () => setDialog((d) => ({ ...d, open: false }));
 
-  async function decide(text: string) {
+  async function decide(text: string, freeMonths?: number) {
     setWorking(true);
     setDialogError(null);
     try {
-      await decideTenant({ id, decision: dialog.kind, text }).unwrap();
+      await decideTenant({ id, decision: dialog.kind, text, freeMonths }).unwrap();
       push("success", DECISION_DONE[dialog.kind]);
       closeDialog(); // the decision marked this school's data as stale, so it is read again by itself
     } catch (err) {

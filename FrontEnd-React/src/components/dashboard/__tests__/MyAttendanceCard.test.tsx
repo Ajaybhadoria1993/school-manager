@@ -192,13 +192,16 @@ describe("my own days (2026-11-06)", () => {
   };
 
   it("a button opens my month: each day that counts with what it was and the time; the month is asked for only then", async () => {
-    const { calls, user } = show({ "GET /attendance/teachers/me/month": () => MONTH });
+    // The month is answered a moment late, as a server does: the window is up (loading) before the days are there.
+    const { calls, user } = show({ "GET /attendance/teachers/me/month": () => new Promise((answer) => setTimeout(() => answer(MONTH), 100)) });
     await screen.findByRole("button", { name: "I am present" });
     expect(calls.filter((c) => c.path === "/attendance/teachers/me/month")).toHaveLength(0);
     await user.click(screen.getByRole("button", { name: "My days" }));
-    const dialog = await screen.findByRole("dialog", { name: "My attendance" });
+    // The loading window is another one than the window with the days: wait for the days, then take the window.
+    const list = await screen.findByRole("list", { name: "Days" });
+    const dialog = screen.getByRole("dialog", { name: "My attendance" });
     expect(dialog).toHaveTextContent("1 present · 1 late · 1 absent");
-    const items = within(await within(dialog).findByRole("list", { name: "Days" })).getAllByRole("listitem");
+    const items = within(list).getAllByRole("listitem");
     expect(items[0]).toHaveTextContent("2 Nov");
     expect(items[0]).toHaveTextContent("8:00 AM");
     expect(items[0]).toHaveTextContent("Marked present at 8:00 AM by Meena Singh");

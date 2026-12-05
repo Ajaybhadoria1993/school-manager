@@ -87,11 +87,11 @@ interface LeaveFacts {
 }
 
 export const Notify = {
-  /** A parent asked for leave: the class teacher (who answers it) and the school. */
+  /** A parent asked for leave: the class teacher (who answers it), the school, and the staff who may answer it. */
   leaveApplied(tenantId: string, actorId: string, leave: LeaveFacts, unit: UnitRef | null) {
     NotificationService.later(tenantId, actorId, async () => {
       const words = { kind: "leave.applied" as const, title: `Leave request: ${leave.student.name}`, body: joined(leave.label, dayRange(leave.fromDate, leave.toDate), leave.reason), link: "/leaves" };
-      return [{ ...words, to: unit ? await Audience.classTeachersOf(tenantId, unit) : [] }, { ...words, to: "admins" }];
+      return [{ ...words, to: unit ? await Audience.classTeachersOf(tenantId, unit) : [] }, { ...words, to: "admins" }, { ...words, to: await Audience.staffAllowed(tenantId, "leaves.decide") }];
     });
   },
 
@@ -99,7 +99,7 @@ export const Notify = {
   leaveCancelled(tenantId: string, actorId: string, leave: LeaveFacts, unit: UnitRef | null) {
     NotificationService.later(tenantId, actorId, async () => {
       const words = { kind: "leave.cancelled" as const, title: `Leave taken back: ${leave.student.name}`, body: joined(leave.label, dayRange(leave.fromDate, leave.toDate)), link: "/leaves" };
-      return [{ ...words, to: unit ? await Audience.classTeachersOf(tenantId, unit) : [] }, { ...words, to: "admins" }];
+      return [{ ...words, to: unit ? await Audience.classTeachersOf(tenantId, unit) : [] }, { ...words, to: "admins" }, { ...words, to: await Audience.staffAllowed(tenantId, "leaves.decide") }];
     });
   },
 
@@ -117,6 +117,7 @@ export const Notify = {
         })),
         { ...staff, to: unit ? await Audience.classTeachersOf(tenantId, unit) : [] },
         { ...staff, to: "admins" },
+        { ...staff, to: await Audience.staffAllowed(tenantId, "leaves.decide") },
       ];
     });
   },
@@ -571,11 +572,12 @@ export const Notify = {
 
   // ---- The leave of the teachers and the staff (2026-11-24) -----------------------------------------------------------------------------
 
-  /** A teacher or staff member applied for leave: the people who run the school hear it (the page has the application, with its reason). */
+  /** A teacher or staff member applied for leave: the people who run the school and the staff who may answer it hear it (the page has the application, with its reason). */
   staffLeaveApplied(tenantId: string, actorId: string, facts: { personName: string; roleLabel: string; when: string; reason: string }) {
-    NotificationService.later(tenantId, actorId, async () => [
-      { kind: "staff_leave.applied" as const, title: `Leave request: ${facts.personName}`, body: joined(facts.roleLabel, facts.when, facts.reason), link: "/school/arrangements?view=leave", to: "admins" as const },
-    ]);
+    NotificationService.later(tenantId, actorId, async () => {
+      const words = { kind: "staff_leave.applied" as const, title: `Leave request: ${facts.personName}`, body: joined(facts.roleLabel, facts.when, facts.reason), link: "/school/arrangements?view=leave" };
+      return [{ ...words, to: "admins" }, { ...words, to: await Audience.staffAllowed(tenantId, "staffleaves.decide") }];
+    });
   },
 
   /** The school answered an application: the person who applied hears it, with the school's note. */
@@ -585,11 +587,12 @@ export const Notify = {
     ]);
   },
 
-  /** A person took back a leave the school had approved: the people who run the school hear it (a waiting one is only taken off their list). */
+  /** A person took back a leave the school had approved: the people who run the school and the staff who may answer leave hear it (a waiting one is only taken off their list). */
   staffLeaveCancelled(tenantId: string, actorId: string, facts: { personName: string; roleLabel: string; when: string }) {
-    NotificationService.later(tenantId, actorId, async () => [
-      { kind: "staff_leave.cancelled" as const, title: `Leave taken back: ${facts.personName}`, body: joined(facts.roleLabel, facts.when), link: "/school/arrangements?view=leave", to: "admins" as const },
-    ]);
+    NotificationService.later(tenantId, actorId, async () => {
+      const words = { kind: "staff_leave.cancelled" as const, title: `Leave taken back: ${facts.personName}`, body: joined(facts.roleLabel, facts.when), link: "/school/arrangements?view=leave" };
+      return [{ ...words, to: "admins" }, { ...words, to: await Audience.staffAllowed(tenantId, "staffleaves.decide") }];
+    });
   },
 
   /** The school made a joining letter for a person with a login: they read and download it under My letters. */

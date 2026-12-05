@@ -69,6 +69,18 @@ describe("the school's attendance QR", () => {
     expect((await scan(s.token, code)).status).toBe(403);
     expect((await scan(s.tokens.ravi, code)).status).toBe(403);
   });
+
+  it("is made and seen also by a staff member whose role the school ticked QR code for", async () => {
+    const { s, asha } = await setUp();
+    expect((await readQr(asha)).status).toBe(403);
+    expect((await makeQr(asha)).status).toBe(403);
+    const ticked = await request(app).put("/api/v1/permissions/receptionist").set(auth(s.token)).send({ permissions: ["attendance.qr"] });
+    expect(ticked.status, JSON.stringify(ticked.body)).toBe(200);
+    expect((await readQr(asha)).status).toBe(200);
+    const made = await makeQr(asha);
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    expect((await readQr(s.token)).body.data.code).toBe(made.body.data.code);
+  });
 });
 
 describe("scanning it", () => {
