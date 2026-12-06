@@ -11,6 +11,7 @@ import { AttendanceScreen } from '@/features/attendance/ui/AttendanceScreen';
 import { ClassworkScreen } from '@/features/classwork/ui/ClassworkScreen';
 import { ExamMarksScreen } from '@/features/exams/ui/ExamMarksScreen';
 import { DiaryWriteScreen } from '@/features/classwork/ui/DiaryWriteScreen';
+import { DiaryReadScreen } from '@/features/pages/ui/DiaryReadScreen';
 import { PageViewScreen } from '@/features/pages/ui/PageViewScreen';
 import { CalendarScreen } from '@/features/calendar/ui/CalendarScreen';
 import { NotificationsScreen } from '@/features/notifications/ui/NotificationsScreen';
@@ -155,6 +156,14 @@ export function RootNavigator() {
             <Stack.Screen name="Classwork">
               {({ navigation }) => (
                 <ClassworkScreen onBack={() => navigation.goBack()} />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="DiaryRead">
+              {({ navigation, route }) => (
+                <DiaryReadScreen
+                  reading={route.params}
+                  onBack={() => navigation.goBack()}
+                />
               )}
             </Stack.Screen>
             <Stack.Screen name="DiaryWrite">

@@ -77,12 +77,15 @@ describe("Teacher Daily Report", () => {
     const amit = await screen.findByRole("region", { name: "Teacher Amit Pandey" });
     expect(teachers()).toEqual(["Teacher Amit Pandey", "Teacher Dev Patel"]);
     expect(amit).toHaveTextContent("1 of 2 written");
-    const rows = within(amit).getAllByRole("row").slice(1);
+    const rows = within(amit).getAllByRole("listitem");
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent("Class 8");
-    expect(rows[0]).toHaveTextContent("Kabir ke dohe");
-    expect(rows[0]).toHaveTextContent("Learn two dohe");
-    expect(rows[1]).toHaveTextContent("Not written yet");
+    expect(rows[0]).toHaveTextContent("09:10 – 09:50");
+    expect(rows[0]).toHaveTextContent("Written");
+    // Closed until pressed: nothing of the page is read yet.
+    expect(rows[0]).not.toHaveTextContent("Kabir ke dohe");
+    expect(rows[1]).toHaveTextContent("Not written");
+    expect(within(rows[1]).queryByRole("button")).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Teacher Dev Patel" })).toHaveTextContent("Absent");
     // The school looks, it does not write here.
     expect(screen.queryByRole("button", { name: /^Write/ })).not.toBeInTheDocument();
@@ -93,11 +96,34 @@ describe("Teacher Daily Report", () => {
     expect(figures).toHaveTextContent("Not written");
   });
 
+  it("a written subject opens on a press to the class work and the homework apart, with no name or date; a press again closes it", async () => {
+    const { user } = openPage();
+    const amit = await screen.findByRole("region", { name: "Teacher Amit Pandey" });
+    const toggle = within(amit).getByRole("button", { name: "Class 8 Hindi" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const work = within(amit).getByText("Class work", { selector: "p" }).parentElement!;
+    const homework = within(amit).getByText("Homework", { selector: "p" }).parentElement!;
+    expect(work).toHaveTextContent("Kabir ke dohe");
+    expect(work).not.toHaveTextContent("Learn two dohe");
+    expect(homework).toHaveTextContent("Learn two dohe");
+    expect(amit).not.toHaveTextContent(/Written \d|Last changed|change left/);
+    await user.click(toggle);
+    expect(within(amit).queryByText("Class work", { selector: "p" })).not.toBeInTheDocument();
+  });
+
+  it("a subject written outside the timetable shows the time it was written where the time stands", async () => {
+    openPage({ date: today, holiday: null, items: [item("8", "Hindi", AMIT, { times: [], entry: entry("Dohe") })] });
+    const amit = await screen.findByRole("region", { name: "Teacher Amit Pandey" });
+    expect(within(amit).getByRole("listitem")).toHaveTextContent("10:32 am");
+  });
+
   it("narrows to one teacher, one class, or what is not written, without asking again", async () => {
     const { calls } = openPage(DAY, "/teacher-activity?teacher=t1&status=missing");
     const amit = await screen.findByRole("region", { name: "Teacher Amit Pandey" });
     expect(teachers()).toEqual(["Teacher Amit Pandey"]);
-    expect(within(amit).getAllByRole("row").slice(1)).toHaveLength(1);
+    expect(within(amit).getAllByRole("listitem")).toHaveLength(1);
     expect(amit).toHaveTextContent("Class 9");
     expect(calls.filter((c) => c.path.startsWith("/classroom"))).toHaveLength(1);
     cleanup();

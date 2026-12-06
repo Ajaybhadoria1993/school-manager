@@ -2,6 +2,7 @@ import { useNavigation, type NavigationProp } from '@react-navigation/native';
 import type { DiaryItem } from '@/features/classwork/model';
 import type { SheetRef } from '@/features/exams/model';
 import { PAGES } from '@/features/pages/registry';
+import type { DiaryReading } from '@/features/pages/types';
 
 export type RootRoutes = {
   Login: undefined;
@@ -22,6 +23,8 @@ export type RootRoutes = {
   /** A page that shows the school's data (features/pages). */
   Page: { title: string };
   Classwork: undefined;
+  /** The class work and homework of one subject, read in full (Teacher Daily Report). */
+  DiaryRead: DiaryReading;
   DiaryWrite: { item: DiaryItem; date: string };
   AttendanceDay: undefined;
   /** The marks of one paper for one class (features/exams). */

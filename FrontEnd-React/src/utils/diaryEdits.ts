@@ -11,6 +11,11 @@ export function diaryStamp(iso: string): string {
   return `${day}, ${time.toLowerCase()}`;
 }
 
+/** "10:32 am": the time something was done, in India. */
+export function diaryTime(iso: string): string {
+  return new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }).format(new Date(iso)).toLowerCase();
+}
+
 /** What Save says first: whether the page can still be changed after this save. A first save is free; a change takes one of those left. */
 export function confirmWords(entry: unknown, editsLeft: number): { title: string; message: string } {
   const after = entry ? editsLeft - 1 : editsLeft;

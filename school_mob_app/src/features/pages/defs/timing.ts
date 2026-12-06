@@ -1,7 +1,8 @@
 /** School timings, class timetables and the daily class work (Academics menu). */
-import { clock12, initialsOf, stamp } from '@/core/utils/dates';
+import { chatTime, clock12, initialsOf } from '@/core/utils/dates';
 import { dot, plural, timeRange, weekdays } from '../format';
 import { read } from '../http';
+import type { DiaryFile } from '@/features/classwork/model';
 import type { PageDef, PRow } from '../types';
 
 interface Schedule {
@@ -145,6 +146,7 @@ interface DayDiary {
       writtenBy: { name: string };
       writtenAt: string;
       editedAt: string;
+      files?: DiaryFile[];
     } | null;
   }[];
 }
@@ -165,36 +167,44 @@ const diary = (
     const due = d.items.filter(i => i.due && !i.entry).length;
     const rows: PRow[] = d.items.map(i => {
       const chapter = i.chapters.find(c => c.id === i.entry?.chapterId);
+      const { entry } = i;
+      const name = `${i.classLabel} · ${i.subjectName}`;
       return {
         id: `${i.classId}-${i.sectionId ?? ''}-${i.subjectId}`,
-        title: `${i.classLabel} · ${i.subjectName}`,
+        title: name,
         lead: initialsOf(i.teacherName ?? i.subjectName),
+        // The words themselves are read on their own screen: a list line stays one line.
         sub: dot(
           i.teacherName,
-          i.times[0] ? clock12(i.times[0].start) : '',
-          i.entry?.taught ? i.entry.taught : '',
+          i.times[0]
+            ? clock12(i.times[0].start)
+            : entry
+            ? chatTime(entry.writtenAt)
+            : '',
         ),
-        tag: i.entry
+        tag: entry
           ? 'Written'
           : i.teacherAway
           ? 'Away'
           : i.due
           ? 'Not written'
           : undefined,
-        tone: i.entry ? 'green' : i.teacherAway ? 'grey' : 'amber',
-        details: [
-          ['Taught', i.entry?.taught ?? ''],
-          ['Homework', i.entry?.homework ?? ''],
-          ['Chapter', chapter?.name ?? ''],
-          ['Written by', i.entry?.writtenBy.name ?? ''],
-          ['Written on', i.entry ? stamp(i.entry.writtenAt) : ''],
-          [
-            'Last changed',
-            i.entry && i.entry.editedAt !== i.entry.writtenAt
-              ? stamp(i.entry.editedAt)
-              : '',
-          ],
-        ].filter(([, v]) => v) as [string, string][],
+        tone: entry ? 'green' : i.teacherAway ? 'grey' : 'amber',
+        diary: entry
+          ? {
+              title: name,
+              sub: dot(
+                i.teacherName,
+                i.times[0]
+                  ? timeRange(i.times[0].start, i.times[0].end)
+                  : chatTime(entry.writtenAt),
+              ),
+              chapter: chapter?.name,
+              taught: entry.taught,
+              homework: entry.homework,
+              files: entry.files ?? [],
+            }
+          : undefined,
       };
     });
     return {

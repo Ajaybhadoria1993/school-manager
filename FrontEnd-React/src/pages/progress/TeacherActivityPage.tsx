@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { BellRing, CalendarOff, CircleAlert, NotebookPen, UsersRound } from "lucide-react";
-import { AwayBadge, DayDiaryTable } from "../../components/classwork/DayDiaryTable";
+import { AwayBadge } from "../../components/classwork/DayDiaryTable";
 import { StatTile } from "../../components/dashboard/school/StatTile";
 import { ClassTopics } from "../../components/progress/ClassTopics";
 import { ReminderDialog } from "../../components/progress/ReminderDialog";
+import { TeacherDayRows } from "../../components/progress/TeacherDayRows";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
@@ -181,7 +182,7 @@ export default function TeacherActivityPage() {
                       </div>
                       <p className="text-sm font-semibold text-foreground-muted">{`${g.written} of ${g.total} written`}</p>
                     </div>
-                    <DayDiaryTable label={`Class work of ${g.name}`} by="class" items={g.shown} />
+                    <TeacherDayRows label={`Class work of ${g.name}`} items={g.shown} />
                   </section>
                 ))
               )}

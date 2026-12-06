@@ -39,7 +39,7 @@ const matches = (row: PRow, words: string) =>
     .toLowerCase()
     .includes(words);
 
-/** A row that opens another screen (a marks sheet, a letter): the only kind that needs the navigator. */
+/** A row that opens another screen (a marks sheet, a letter, a day's class work): the only kind that needs the navigator. */
 function MarksRow({ row }: { row: PRow }) {
   const navigation = useRootNavigation();
   return (
@@ -55,6 +55,8 @@ function MarksRow({ row }: { row: PRow }) {
         onPress={() =>
           row.marks
             ? navigation.navigate('ExamMarks', row.marks)
+            : row.diary
+            ? navigation.navigate('DiaryRead', row.diary)
             : row.letter && navigation.navigate('Letter', row.letter)
         }
       />
@@ -122,7 +124,7 @@ function Row({ row }: { row: PRow }) {
     queryFn: () => row.lazy?.load() ?? Promise.resolve([]),
     enabled: open && !!row.lazy,
   });
-  if (row.marks || row.letter) {
+  if (row.marks || row.letter || row.diary) {
     return <MarksRow row={row} />;
   }
   const details = [...(row.details ?? []), ...(lazy.data ?? [])];

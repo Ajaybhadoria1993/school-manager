@@ -4,7 +4,20 @@
  * all; a page is a `PageDef` that says what to read and how to show it.
  */
 import type { Tone } from '@/core/theme/theme';
+import type { DiaryFile } from '@/features/classwork/model';
 import type { SheetRef } from '@/features/exams/model';
+
+/** One subject's class work and homework, read in full on its own screen (features/pages/ui/DiaryReadScreen). */
+export interface DiaryReading {
+  title: string;
+  /** Teacher and time. */
+  sub: string;
+  /** The chapter taught, when one was named. */
+  chapter?: string;
+  taught: string;
+  homework: string;
+  files: DiaryFile[];
+}
 
 export interface PRow {
   id: string;
@@ -23,6 +36,8 @@ export interface PRow {
   lazy?: { key: string; load: () => Promise<[label: string, value: string][]> };
   /** Opens one of my letters in full. */
   letter?: { id: string };
+  /** Opens the class work and homework of a subject on their own screen. */
+  diary?: DiaryReading;
   /** A Documents button in the opened row, for whoever holds one of these school permissions. */
   documents?: { base: string; name: string; needs: string[] };
   /** Approve and Decline under the row (a parent's leave the signed-in person may answer). */
