@@ -53,6 +53,9 @@ import { classroomApi } from "./classroomApi";
 import { dashboardApi } from "./dashboardApi";
 
 const sectionOf = (unit: UnitRef) => unit.sectionId ?? "none";
+/** A class and the week of its timetable (2026-12-06). Week 1 is left out, so the request and its cache key are the ones there always were. */
+export type GridRef = UnitRef & { week?: number };
+const weekParam = (ref: GridRef) => (ref.week && ref.week > 1 ? { week: ref.week } : {});
 export const unitTag = (unit: UnitRef) => `${unit.classId}:${sectionOf(unit)}`;
 
 /**
@@ -350,43 +353,56 @@ export const timetableApi = createApi({
       query: (date) => ({ url: "/timetable/my-day", params: { date } }),
       providesTags: ["TeacherWeek"],
     }),
-    getGrid: build.query<ApiResponse<GridView>, UnitRef>({
-      query: (unit) => ({ url: "/timetable/grid", params: { classId: unit.classId, sectionId: sectionOf(unit) } }),
+    getGrid: build.query<ApiResponse<GridView>, GridRef>({
+      query: (unit) => ({ url: "/timetable/grid", params: { classId: unit.classId, sectionId: sectionOf(unit), ...weekParam(unit) } }),
       // Only a change of who teaches (a class's Save, one subject's teacher, a teacher replaced) asks for the week again.
       providesTags: ["Grid"],
       keepUnusedDataFor: 0,
     }),
-    saveGrid: build.mutation<ApiResponse<GridView>, UnitRef & { cells: GridCell[]; style?: GridView["style"] }>({
+    saveGrid: build.mutation<ApiResponse<GridView>, GridRef & { cells: GridCell[]; style?: GridView["style"] }>({
       query: (body) => ({ url: "/timetable/grid", method: "PUT", body }),
       invalidatesTags: ["Overview", "TeacherWeek", "Teacher"],
       async onQueryStarted(unit, { dispatch, queryFulfilled }) {
         try {
           const { data } = await queryFulfilled;
-          dispatch(timetableApi.util.updateQueryData("getGrid", { classId: unit.classId, sectionId: unit.sectionId }, () => data));
+          dispatch(timetableApi.util.updateQueryData("getGrid", { classId: unit.classId, sectionId: unit.sectionId, ...weekParam(unit) }, () => data));
         } catch {
           // The page shows the reason.
         }
       },
     }),
-    publishGrid: build.mutation<ApiResponse<GridView>, UnitRef>({
+    /** A week (2 to 4) goes back to following Week 1: its own timetable is taken away. */
+    resetGridWeek: build.mutation<ApiResponse<GridView>, GridRef & { week: number }>({
+      query: (unit) => ({ url: "/timetable/grid/week", method: "DELETE", params: { classId: unit.classId, sectionId: sectionOf(unit), week: unit.week } }),
+      invalidatesTags: ["Overview", "TeacherWeek", "Teacher"],
+      async onQueryStarted(unit, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(timetableApi.util.updateQueryData("getGrid", { classId: unit.classId, sectionId: unit.sectionId, ...weekParam(unit) }, () => data));
+        } catch {
+          // The page shows the reason.
+        }
+      },
+    }),
+    publishGrid: build.mutation<ApiResponse<GridView>, GridRef>({
       query: (body) => ({ url: "/timetable/grid/publish", method: "POST", body }),
       invalidatesTags: ["Overview", "TeacherWeek"],
       async onQueryStarted(unit, { dispatch, queryFulfilled }) {
         try {
           const { data } = await queryFulfilled;
-          dispatch(timetableApi.util.updateQueryData("getGrid", { classId: unit.classId, sectionId: unit.sectionId }, () => data));
+          dispatch(timetableApi.util.updateQueryData("getGrid", { classId: unit.classId, sectionId: unit.sectionId, ...weekParam(unit) }, () => data));
         } catch {
           // The page shows the reason.
         }
       },
     }),
-    unpublishGrid: build.mutation<ApiResponse<GridView>, UnitRef>({
+    unpublishGrid: build.mutation<ApiResponse<GridView>, GridRef>({
       query: (body) => ({ url: "/timetable/grid/unpublish", method: "POST", body }),
       invalidatesTags: ["Overview", "TeacherWeek"],
       async onQueryStarted(unit, { dispatch, queryFulfilled }) {
         try {
           const { data } = await queryFulfilled;
-          dispatch(timetableApi.util.updateQueryData("getGrid", { classId: unit.classId, sectionId: unit.sectionId }, () => data));
+          dispatch(timetableApi.util.updateQueryData("getGrid", { classId: unit.classId, sectionId: unit.sectionId, ...weekParam(unit) }, () => data));
         } catch {
           // The page shows the reason.
         }
@@ -527,6 +543,7 @@ export const {
   useSaveTeacherTimingMutation,
   useRemoveTeacherTimingMutation,
   useSaveGridMutation,
+  useResetGridWeekMutation,
   usePublishGridMutation,
   useUnpublishGridMutation,
   useAutofillGridMutation,

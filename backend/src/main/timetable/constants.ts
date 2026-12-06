@@ -41,6 +41,8 @@ export const MAX_SAME_SUBJECT_PER_DAY = 2;
  * How a class's week is kept (2026-12-03): by subject teachers period by period, or (Pre-Primary only) the Mother teacher way: one teacher
  * and a helper all day, a day being one subject or two.
  */
+/** A class has a timetable for Week 1 and may have its own for Weeks 2 to 4; a week with none of its own follows Week 1 (`weekOfDate` in time.ts). */
+export const TIMETABLE_WEEKS = [1, 2, 3, 4] as const;
 export const TIMETABLE_STYLES = ["subjects", "mother"] as const;
 export type TimetableStyle = (typeof TIMETABLE_STYLES)[number];
 /** How long the name of a special day can be ("PTM", "Annual day", 2026-11-22). */

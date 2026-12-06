@@ -36,6 +36,10 @@ export interface PRow {
   lazy?: { key: string; load: () => Promise<[label: string, value: string][]> };
   /** Opens one of my letters in full. */
   letter?: { id: string };
+  /** Opens a class's week of periods on its own screen (Class timetables). */
+  timetable?: { classId: string; sectionId: string | null; label: string };
+  /** Opens an exam's time table on its own screen (Exam). */
+  exam?: { id: string; title: string; sub?: string; teacher?: boolean };
   /** Opens the class work and homework of a subject on their own screen. */
   diary?: DiaryReading;
   /** A Documents button in the opened row, for whoever holds one of these school permissions. */

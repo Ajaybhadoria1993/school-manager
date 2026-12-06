@@ -25,3 +25,15 @@ export interface Span {
 
 /** Two stretches of the day share some time (one ending as the other starts do not). */
 export const overlaps = (a: Span, b: Span): boolean => a.start < b.end && b.start < a.end;
+
+/**
+ * Which of the timetable's weeks a date is in (2026-12-06): a school week is Monday to Sunday and is numbered by the day of the month its
+ * MONDAY falls on, so the whole week has one timetable. Monday the 1st to the 7th is Week 1, the 8th to the 14th Week 2, the 15th to the
+ * 21st Week 3, the 22nd on Week 4 (a month with a fifth Monday has two Week 4s). `iso` is "YYYY-MM-DD".
+ */
+export function weekOfDate(iso: string): number {
+  const date = new Date(`${iso}T00:00:00Z`);
+  const sinceMonday = (date.getUTCDay() + 6) % 7;
+  const monday = new Date(date.getTime() - sinceMonday * 86_400_000);
+  return Math.min(4, Math.ceil(monday.getUTCDate() / 7));
+}

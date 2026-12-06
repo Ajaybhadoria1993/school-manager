@@ -11,6 +11,8 @@ import { AttendanceScreen } from '@/features/attendance/ui/AttendanceScreen';
 import { ClassworkScreen } from '@/features/classwork/ui/ClassworkScreen';
 import { ExamMarksScreen } from '@/features/exams/ui/ExamMarksScreen';
 import { DiaryWriteScreen } from '@/features/classwork/ui/DiaryWriteScreen';
+import { ClassTimetableScreen } from '@/features/timetable/ui/ClassTimetableScreen';
+import { ExamTimetableScreen } from '@/features/exams/ui/ExamTimetableScreen';
 import { DiaryReadScreen } from '@/features/pages/ui/DiaryReadScreen';
 import { PageViewScreen } from '@/features/pages/ui/PageViewScreen';
 import { CalendarScreen } from '@/features/calendar/ui/CalendarScreen';
@@ -156,6 +158,27 @@ export function RootNavigator() {
             <Stack.Screen name="Classwork">
               {({ navigation }) => (
                 <ClassworkScreen onBack={() => navigation.goBack()} />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="ClassTimetable">
+              {({ navigation, route }) => (
+                <ClassTimetableScreen
+                  classId={route.params.classId}
+                  sectionId={route.params.sectionId}
+                  label={route.params.label}
+                  onBack={() => navigation.goBack()}
+                />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="ExamTimetable">
+              {({ navigation, route }) => (
+                <ExamTimetableScreen
+                  id={route.params.id}
+                  title={route.params.title}
+                  sub={route.params.sub}
+                  teacher={route.params.teacher}
+                  onBack={() => navigation.goBack()}
+                />
               )}
             </Stack.Screen>
             <Stack.Screen name="DiaryRead">

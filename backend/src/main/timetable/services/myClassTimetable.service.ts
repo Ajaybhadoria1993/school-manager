@@ -9,7 +9,7 @@ import { ClassTeacher } from "../../staff/models/ClassTeacher";
 import { describeUnits } from "../../staff/services/classTeacher.service";
 import { DAY_NAMES } from "../constants";
 import { Substitution } from "../models/Substitution";
-import { minutesToClock } from "../time";
+import { minutesToClock, weekOfDate } from "../time";
 import type { CellIn } from "./checker";
 import { slotViews, type GridDay } from "./grid.service";
 import { resolveSchedule } from "./scheduleRules";
@@ -141,8 +141,11 @@ export class MyClassTimetableService {
     const yearId = posts.length > 0 ? await AcademicYearService.activeYearId(tenantId) : null;
     if (!yearId) return [];
     const school = new Types.ObjectId(tenantId);
+    const todayDate = indiaNow().date;
+    const date = offset === 0 ? todayDate : addDays(todayDate, 7 * offset);
     const [world, described, rows] = await Promise.all([
-      loadWorld(tenantId, yearId),
+      // The week shown is the week of that date: a class may have its own timetable for Week 2, 3 and 4.
+      loadWorld(tenantId, yearId, { week: weekOfDate(date) }),
       describeUnits(tenantId, posts.map((p) => ({ classId: p.classId, sectionId: p.sectionId, academicYearId: yearId, post: p.post }))),
       ClassTeacher.find({ tenantId: school, academicYearId: yearId }).select("classId sectionId teacherId helperTeacherId").lean(),
     ]);
@@ -150,8 +153,6 @@ export class MyClassTimetableService {
       const found = id ? world.teachers.get(id.toString()) : undefined;
       return found?.isActive ? { id: found.id, name: found.name } : null;
     };
-    const todayDate = indiaNow().date;
-    const date = offset === 0 ? todayDate : addDays(todayDate, 7 * offset);
     const { from: weekFrom, to: weekTo } = weekOf(date);
     const [holidays, noClasses] = await Promise.all([CalendarService.holidaysBetween(school, weekFrom, weekTo), SpecialDayService.noClasses(tenantId, weekFrom, weekTo)]);
     const offDaysOf = (classId: string) =>

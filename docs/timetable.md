@@ -438,3 +438,26 @@ jaldi jaate hain to wahan se manage ho jaye."
   the admin's view of a teacher's week.
 * The window warns, and still saves: leaving before the department's classes end, coming after they start (`classHours` on the GET, per day), or a
   time more than two hours before the school starts or after it ends (`utils/teacherTiming.ts`).
+
+## Weeks 1 to 4 (2026-12-06)
+
+A class's timetable was one week repeated for ever. Now a class has a timetable for **Week 1** and may have its own for **Week 2, 3 and 4** (the owner:
+"7 ko Monday English, next Monday kuch aur"). Web only to change; the mobile app reads the week the school is in.
+
+- **Which week a date is in** (`weekOfDate`, `timetable/time.ts`; the same in `school_mob_app/.../classModel.ts`): a school week is Monday to Sunday and is numbered
+  by the day of the month its **Monday** falls on: 1st-7th Week 1, 8th-14th Week 2, 15th-21st Week 3, 22nd on Week 4 (a month with a fifth Monday has two
+  Week 4s). The whole Monday-Sunday week has one timetable, even across a month end. If the owner means a 4-week rotation instead, this one function changes.
+- **Stored**: `Timetable.week` (1 default). The week 1 document is the class's own (status, style, who published it); a document with week 2-4 is that week's own
+  lessons and exists only after someone saved that week. A week with none **follows Week 1**. Index `one_timetable_per_unit_week`; `server.ts syncIndexes()` replaces
+  the old one on restart. `BASE_WEEK` (`{ $nin: [2,3,4] }`) finds the class's own document, also for documents made before weeks (no migration).
+- **Reading**: `loadWorld(tenant, year, { week })` gives every class's timetable as that week has it, so every rule (clashes, teacher's week, arrangements) works per
+  week unchanged. A request about a date asks for `weekOfDate(date)`: `readDay` (arrangement, my-day, attendance cover), my-class timetable, the parent's child timetable.
+- **Clashes** are checked inside one week. Saving **Week 1** also checks the weeks that follow it (those with no timetable of their own); the message says
+  "In Week 3, which follows Week 1: ...". Publishing checks all four weeks.
+- **API**: `GET /timetable/grid?week=` (answer has `week` and `weeks: [{week, own}]`), `PUT /timetable/grid { week }`, `DELETE /timetable/grid/week?week=2..4`
+  (back to following Week 1; refused with a clash if Week 1's lessons would put a teacher in two places that week), `POST /grid/publish|unpublish { week }`
+  (the class is published as a whole; `week` only says which week the answer shows), `POST /grid/autofill { week }`.
+- **Web**: `components/timetable/WeekTabs.tsx` above the grid (Week 1-4 with their dates, "Same as Week 1" for a week with its own). Another week is not
+  opened while the grid has unsaved changes.
+- **Not done**: Copy to other sections copies Week 1 only; Fill / Copy for Weeks 2-4 as a whole; the class-timetables list (overview) counts Week 1 only; a teacher
+  leaving only empties the lessons that named them in Weeks 2-4 (they follow the subject's teacher).

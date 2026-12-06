@@ -71,6 +71,6 @@ export class TeacherPeriodsService {
     // Checked: the subject goes to the teacher (a subject new to the class is added with its periods), then the lessons are kept.
     const unitRef = { classId: input.classId, sectionId: input.sectionId };
     await AllotmentService.assignTeacher(tenantId, { ...unitRef, subjectId: input.subjectId, teacherId: input.teacherId, ...(studied && !input.periodsPerWeek ? {} : { periodsPerWeek: periodsAfter }) }, userId);
-    return GridService.save(tenantId, userId, { ...unitRef, cells });
+    return GridService.save(tenantId, userId, { ...unitRef, week: 1, cells });
   }
 }

@@ -4,7 +4,6 @@ import { requirePermission } from "../../../../middleware/permission";
 import { yearView } from "../../../../middleware/yearView";
 import { validate } from "../../../../middleware/validate";
 import { teacherExists } from "../../../staff/controllers/staff.controller";
-import { unitQuerySchema } from "../../../subjects/schemas/subjects.schemas";
 import {
   autofillGrid,
   copyGrid,
@@ -35,6 +34,7 @@ import {
   saveClassDay,
   replaceTeacher,
   saveGrid,
+  resetGridWeek,
   saveSchoolDay,
   scheduleExists,
   specialDayExists,
@@ -58,11 +58,14 @@ import {
   overviewQuerySchema,
   replaceTeacherSchema,
   saveGridSchema,
+  gridQuerySchema,
+  weekResetQuerySchema,
+  publishSchema,
   schoolDaySchema,
   specialDaySchema,
   teacherPeriodsSchema,
   teacherTimingSchema,
-  unitBodySchema,
+
   updateScheduleSchema,
 } from "../../schemas/timetable.schemas";
 
@@ -73,7 +76,7 @@ router.use(requireAuth, yearView);
 
 router.get("/schedules", requirePermission("timetable.view", "timetable.edit"), listSchedules);
 // One class's (or section's) weekly timetable; a teacher sees only published ones.
-router.get("/grid", requirePermission("timetable.view", "timetable.edit"), validate(unitQuerySchema, "query"), getGrid);
+router.get("/grid", requirePermission("timetable.view", "timetable.edit"), validate(gridQuerySchema, "query"), getGrid);
 // A class teacher's, Mother teacher's or helper teacher's own class: its published week and who takes each period today.
 router.get("/my-class", requireRole("teacher"), requirePermission("timetable.view", "timetable.edit"), validate(myClassWeekQuerySchema, "query"), getMyClassTimetable);
 // A teacher's own periods: what they teach when, and when they are free.
@@ -104,10 +107,12 @@ router.put("/teacher-timings/:id", validate(idParamSchema, "params"), department
 router.delete("/teacher-timings/:id", validate(idParamSchema, "params"), departmentExists, removeTeacherTiming);
 
 router.put("/grid", validate(saveGridSchema), saveGrid);
+// A week (2 to 4) goes back to following Week 1: its own timetable is taken away (2026-12-06).
+router.delete("/grid/week", validate(weekResetQuerySchema, "query"), resetGridWeek);
 // A teacher is given a subject of a class and its days and periods in one request: the subject's teacher and the lessons, all or nothing.
 router.put("/teacher-periods", validate(teacherPeriodsSchema), placeTeacherPeriods);
-router.post("/grid/publish", validate(unitBodySchema), publishGrid);
-router.post("/grid/unpublish", validate(unitBodySchema), unpublishGrid);
+router.post("/grid/publish", validate(publishSchema), publishGrid);
+router.post("/grid/unpublish", validate(publishSchema), unpublishGrid);
 // The program fills the empty periods (nothing is saved); one section's timetable is given to the class's other sections.
 router.post("/grid/autofill", validate(autofillSchema), autofillGrid);
 router.post("/grid/copy", validate(copySchema), copyGrid);

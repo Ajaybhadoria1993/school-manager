@@ -98,6 +98,7 @@ const answers: Record<string, unknown> = {
       {
         id: 'c1',
         name: 'Class 5',
+        order: 5,
         departmentId: 'd1',
         capacity: 40,
         sections: [{ id: 'x1', name: 'A', capacity: 40, room: 'Room 12' }],
@@ -135,6 +136,9 @@ const answers: Record<string, unknown> = {
         id: 'sc1',
         name: 'Primary timing',
         days: [1, 2, 3, 4, 5, 6],
+        scope: 'all',
+        classIds: [],
+        departmentId: null,
         periods: 2,
         slots: [
           { kind: 'period', label: 'Period 1', start: '08:00', end: '08:40' },
@@ -581,7 +585,8 @@ const EXPECT: Record<string, string> = {
   Classes: 'Class 5',
   'Academic years': '2026-27',
   Promotion: 'Karan Singh',
-  'School timings': 'Primary timing',
+  // The class's department, and what the classes of it keep: "Primary · 1 class", then Class 5 with its days and times.
+  'School timings': 'Primary · 1 class',
   'Class timetables': 'Published',
   'Teacher Daily Report': 'Class 5 · Maths',
   Exam: 'Half Yearly',
@@ -734,9 +739,9 @@ it('opens a row to show its lines', async () => {
   expect(words()).toContain('MP09 AB 1234');
 });
 
-it('an exam of the school opens with its time table, read only when it is opened', async () => {
+it('an exam of the school opens on its own screen with the time table, and the list reads nothing more', async () => {
+  mockNavigate.mockClear();
   await show('Exam');
-  expect(asked.some(a => a.url === '/exams/e1')).toBe(false);
   const row = tree.root
     .findAll(
       node =>
@@ -745,21 +750,26 @@ it('an exam of the school opens with its time table, read only when it is opened
     )
     .at(-1);
   await act(async () => row?.props.onPress());
-  await settle();
-  const text = words();
-  expect(asked.filter(a => a.url === '/exams/e1')).toHaveLength(1);
-  expect(text).toContain('Maths (Class 5, Class 6)');
-  expect(text).toContain('English (Class 5)');
-  // The earlier day comes first.
-  expect(text.indexOf('English (Class 5)')).toBeLessThan(
-    text.indexOf('Maths (Class 5, Class 6)'),
-  );
+  expect(mockNavigate).toHaveBeenCalledWith('ExamTimetable', {
+    id: 'e1',
+    title: 'Half Yearly',
+    sub: expect.stringContaining('Half yearly'),
+  });
+  expect(asked.some(a => a.url === '/exams/e1')).toBe(false);
 });
 
 it('My exams shows the whole exam time table, not only my papers', async () => {
   await show('My exams');
   expect(words()).toContain('Exam time table');
   expect(words()).toContain('1 paper · 1 Dec – 10 Dec');
+});
+
+it('the exam time table of My exams opens on its own screen, read through the teacher route', async () => {
+  mockNavigate.mockClear();
+  await show('My exams');
+  const row = tree.root.findAll(n => n.props.title === 'Half Yearly' && typeof n.props.onPress === 'function').at(0);
+  await act(async () => row?.props.onPress());
+  expect(mockNavigate).toHaveBeenCalledWith('ExamTimetable', { id: 'e1', title: 'Half Yearly', sub: expect.any(String), teacher: true });
 });
 
 it('opens a marksheet of the teacher Result to enter its marks', async () => {

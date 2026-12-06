@@ -10,9 +10,11 @@ import {
   useGetSubjectsQuery,
   usePublishGridMutation,
   useQuickAddSubjectsMutation,
+  useResetGridWeekMutation,
   useSaveGridMutation,
 } from "../../redux/api/timetableApi";
 import { getApiError } from "../../utils/apiErrors";
+import { unitTag } from "../../redux/api/timetableApi";
 import { PRESET_PREFIX, applyMotherTeacher, buildModel, cellAt, cellKey, changeLesson, choiceOf, clearCell, isPrePrimaryName, localProblems, placeAcrossWeek, placeHalfDay, placeWholeDay, placedCounts, sameGrid, subjectAccents, subjectChoices, subjectColors, teacherChoices, teacherOf, teacherOnRange, teacherTrouble, type Spread, type SubjectChoice } from "../../utils/timetable";
 import { Badge } from "../ui/Badge";
 import type { AutofillAnswer, ClassWeekStatus, GridAllotment, GridCell, GridView, Issue, Lesson, UnitRef } from "../../types";
@@ -27,6 +29,7 @@ import { ClassSubjectsEditor } from "./ClassSubjectsEditor";
 import { CopyDialog, LessonDialog } from "./GridDialogs";
 import { GridTable } from "./GridTable";
 import { PeriodPicker } from "./PeriodPicker";
+import { WeekTabs } from "./WeekTabs";
 import { MotherWeek } from "./MotherWeek";
 import { allToMother } from "../../utils/dayPlan";
 import { cn } from "../../utils/helpers";
@@ -45,6 +48,8 @@ interface Fill {
 function Workspace({
   view: saved,
   unit,
+  week,
+  onWeek,
   tools,
   onReload,
   onGoTimings,
@@ -52,6 +57,9 @@ function Workspace({
 }: {
   view: GridView;
   unit: UnitRef;
+  /** The week of the month this timetable is for (1 to 4), and the way to open another (2026-12-06). */
+  week: number;
+  onWeek: (week: number) => void;
   tools: HTMLElement | null;
   onReload: () => void;
   onGoTimings: () => void;
@@ -60,6 +68,9 @@ function Workspace({
   const { push } = useToast();
   const structure = useGetStructureQuery().data?.data;
   const allSubjects = useGetSubjectsQuery("all").data?.data.items;
+  // Week 1 sends nothing about the week (the request it always was); Weeks 2 to 4 say which.
+  const weekRef = week > 1 ? { week } : {};
+  const [resetWeek, { isLoading: resetting }] = useResetGridWeekMutation();
   const [save, { isLoading: saving }] = useSaveGridMutation();
   const [publish, { isLoading: publishing }] = usePublishGridMutation();
   const [autofill, { isLoading: filling }] = useAutofillGridMutation();
@@ -209,7 +220,7 @@ function Workspace({
     const base = next?.base ?? cells;
     const seed = (next?.seed ?? 0) + 1;
     try {
-      const { data } = await autofill({ ...unit, cells: base, seed }).unwrap();
+      const { data } = await autofill({ ...unit, ...weekRef, cells: base, seed }).unwrap();
       setCells(mother ? applyMotherTeacher(model, data.cells, mother, null) : data.cells);
       setFill({ base, seed, answer: data });
       setClashes(new Map());
@@ -228,7 +239,7 @@ function Workspace({
     setFailure(null);
     if (dirty) {
       try {
-        await save({ ...unit, cells: motherWay && mother ? allToMother(cells, mother) : cells, ...(prePrimary ? { style } : {}) }).unwrap();
+        await save({ ...unit, ...weekRef, cells: motherWay && mother ? allToMother(cells, mother) : cells, ...(prePrimary ? { style } : {}) }).unwrap();
       } catch (err) {
         const e = getApiError(err);
         const found = new Map<string, string[]>();
@@ -243,7 +254,7 @@ function Workspace({
     }
     if (view.status === "published" || (dirty ? cells.length : view.cells.length) === 0) return void push("success", "Timetable saved");
     try {
-      await publish(unit).unwrap();
+      await publish({ ...unit, ...weekRef }).unwrap();
       push("success", dirty ? "Timetable saved and published" : "Timetable published");
     } catch (err) {
       setFailure(`${dirty ? "The timetable is saved, but it" : "It"} could not be published: ${getApiError(err)?.message ?? "please try again."}`);
@@ -327,6 +338,24 @@ function Workspace({
     }
   }
 
+  /** Another week: not while this one has changes that are not saved (they would be lost). */
+  function openWeek(next: number) {
+    if (next === week) return;
+    if (dirty) return setFailure("Save the timetable first, then open another week.");
+    onWeek(next);
+  }
+
+  /** This week gives its own timetable back and follows Week 1 again. */
+  async function followWeekOne() {
+    setFailure(null);
+    try {
+      await resetWeek({ ...unit, week }).unwrap();
+      push("success", `Week ${week} is the same as Week 1`);
+    } catch (err) {
+      setFailure(getApiError(err)?.message ?? "Could not do this. Please try again.");
+    }
+  }
+
   const openCell = open ? cells.find((c) => c.day === open.day && c.period === open.period) : undefined;
   const noTiming = view.days.length === 0;
   // The one Save button: changes to keep, or a saved draft with lessons that was never published.
@@ -369,6 +398,8 @@ function Workspace({
       {tools &&
         createPortal(
           <>
+            {/* Week 1 to 4 (2026-12-06): in this one line, after the class's box. */}
+            {saved.weeks && <WeekTabs week={week} weeks={saved.weeks} onWeek={openWeek} onReset={() => void followWeekOne()} busy={resetting} />}
             {prePrimary && !noTiming && !editingSubjects && (
               <div role="radiogroup" aria-label="How this class is taught" className="inline-flex rounded-xl border border-border bg-surface p-1">
                 {([["mother", "Mother teacher"], ["subjects", "Subject teachers"]] as const).map(([value, text]) => (
@@ -687,8 +718,15 @@ export function ClassWeek({
   onGoTimings: () => void;
   onStatus?: (status: ClassWeekStatus | null) => void;
 }) {
-  const res = useGetGridQuery(unit);
-  const view = res.currentData?.data;
+  // The week of the month being edited (2026-12-06); another class starts on Week 1 again.
+  const [picked, setPicked] = useState({ unit: unitTag(unit), week: 1 });
+  const week = picked.unit === unitTag(unit) ? picked.week : 1;
+  const res = useGetGridQuery({ ...unit, ...(week > 1 ? { week } : {}) });
+  // While another week is read the one on screen stays (dimmed) instead of a blank page; another class is never shown under this one.
+  const shown = res.data?.data;
+  const sameClass = !!shown && shown.unit.classId === unit.classId && (shown.unit.sectionId ?? null) === unit.sectionId;
+  const view = res.currentData?.data ?? (sameClass ? shown : undefined);
+  const changing = !!view && res.isFetching && res.currentData === undefined;
 
   if (res.error && !view) {
     return (
@@ -708,5 +746,9 @@ export function ClassWeek({
       </div>
     );
   }
-  return <Workspace view={view} unit={unit} tools={tools} onReload={() => void res.refetch()} onGoTimings={onGoTimings} onStatus={onStatus} />;
+  return (
+    <div className={cn("transition-opacity duration-150", changing && "pointer-events-none opacity-50")} aria-busy={changing}>
+      <Workspace key={view.week ?? 1} view={view} unit={unit} week={week} onWeek={(next) => setPicked({ unit: unitTag(unit), week: next })} tools={tools} onReload={() => void res.refetch()} onGoTimings={onGoTimings} onStatus={onStatus} />
+    </div>
+  );
 }

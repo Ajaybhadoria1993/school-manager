@@ -7,7 +7,7 @@ import { Allotment } from "../../subjects/models/Allotment";
 import { Subject } from "../../subjects/models/Subject";
 import { openYearIds } from "../../subjects/services/subject.service";
 import { nameKeyOf } from "../../tenants/services/tenantFactory";
-import { Timetable } from "../../timetable/models/Timetable";
+import { BASE_WEEK, Timetable } from "../../timetable/models/Timetable";
 import { MAX_TEACHERS, type EmploymentType } from "../constants";
 import { StaffMember } from "../models/StaffMember";
 import { Teacher, type ITeacher } from "../models/Teacher";
@@ -356,7 +356,7 @@ export class TeacherService {
     // How many periods of each subject a lesson has been placed in, in the timetable of its class or section.
     const placed = new Map<string, number>();
     if (rows.length > 0) {
-      const timetables = await Timetable.find({ tenantId: school, academicYearId: { $in: years }, classId: { $in: [...new Set(rows.map((r) => r.classId.toString()))].map((c) => new Types.ObjectId(c)) } })
+      const timetables = await Timetable.find({ tenantId: school, academicYearId: { $in: years }, week: BASE_WEEK, classId: { $in: [...new Set(rows.map((r) => r.classId.toString()))].map((c) => new Types.ObjectId(c)) } })
         .select("academicYearId classId sectionId cells")
         .lean();
       for (const t of timetables) {

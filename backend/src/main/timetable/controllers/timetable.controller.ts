@@ -3,7 +3,7 @@ import { ApiError } from "../../../utils/ApiError";
 import { asyncHandler } from "../../../utils/asyncHandler";
 import { sendCreated, sendOk } from "../../../utils/response";
 import { worksOnAllClasses } from "../../classroom/services/access";
-import type { UnitQuery } from "../../subjects/schemas/subjects.schemas";
+import type { GridQuery, PublishBody } from "../schemas/timetable.schemas";
 import type { ArrangementInput, ArrangementQuery, MyClassWeekQuery, MyDayQuery,AttendanceCoverInput, HandBackInput, AutofillBody, ClassDayInput, CopyBody, CreateScheduleInput, OverviewQuery, ReplaceTeacherBody, SaveGridInput, SchoolDayInput, SpecialDayInput, TeacherPeriodsInput, TeacherTimingInput, UnitBody, UpdateScheduleInput } from "../schemas/timetable.schemas";
 import { ArrangementService } from "../services/arrangement.service";
 import { GridService } from "../services/grid.service";
@@ -48,8 +48,14 @@ export const updateSchedule = asyncHandler(async (req: Request, res: Response) =
 const seesDrafts = (req: Request) => worksOnAllClasses(req.user!, "timetable.edit");
 
 export const getGrid = asyncHandler(async (req: Request, res: Response) => {
-  const { classId, sectionId } = req.validatedQuery as UnitQuery;
-  return sendOk(res, await GridService.get(tenantOf(req), seesDrafts(req), classId, sectionId === "none" ? null : sectionId));
+  const { classId, sectionId, week } = req.validatedQuery as GridQuery;
+  return sendOk(res, await GridService.get(tenantOf(req), seesDrafts(req), classId, sectionId === "none" ? null : sectionId, week));
+});
+
+/** A week goes back to following Week 1: its own timetable is taken away. */
+export const resetGridWeek = asyncHandler(async (req: Request, res: Response) => {
+  const { classId, sectionId, week } = req.validatedQuery as GridQuery;
+  return sendOk(res, await GridService.resetWeek(tenantOf(req), classId, sectionId === "none" ? null : sectionId, week), "This week follows Week 1 again");
 });
 
 export const saveGrid = asyncHandler(async (req: Request, res: Response) => {
@@ -62,13 +68,13 @@ export const placeTeacherPeriods = asyncHandler(async (req: Request, res: Respon
 });
 
 export const publishGrid = asyncHandler(async (req: Request, res: Response) => {
-  const { classId, sectionId } = body<UnitBody>(req);
-  return sendOk(res, await GridService.publish(tenantOf(req), req.user!.userId, classId, sectionId), "Timetable published");
+  const { classId, sectionId, week } = body<PublishBody>(req);
+  return sendOk(res, await GridService.publish(tenantOf(req), req.user!.userId, classId, sectionId, week), "Timetable published");
 });
 
 export const unpublishGrid = asyncHandler(async (req: Request, res: Response) => {
-  const { classId, sectionId } = body<UnitBody>(req);
-  return sendOk(res, await GridService.unpublish(tenantOf(req), classId, sectionId), "Timetable taken back to a draft");
+  const { classId, sectionId, week } = body<PublishBody>(req);
+  return sendOk(res, await GridService.unpublish(tenantOf(req), classId, sectionId, week), "Timetable taken back to a draft");
 });
 
 export const autofillGrid = asyncHandler(async (req: Request, res: Response) => {

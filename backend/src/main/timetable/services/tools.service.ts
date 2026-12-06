@@ -1,7 +1,7 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import { ClassTeacher } from "../../staff/models/ClassTeacher";
-import { Timetable } from "../models/Timetable";
+import { BASE_WEEK, Timetable } from "../models/Timetable";
 import type { AutofillBody, CopyBody } from "../schemas/timetable.schemas";
 import { autofill } from "./autofill";
 import { analyse, type CellIn, type Issue } from "./checker";
@@ -26,9 +26,9 @@ export interface CopyAnswer {
 }
 
 /** Everything a request needs of one unit: the school's year, the periods the class has and what it studies. */
-async function context(tenantId: string, classId: string, sectionId: string | null) {
+async function context(tenantId: string, classId: string, sectionId: string | null, week = 1) {
   const unit = await resolveUnit(tenantId, classId, sectionId);
-  const world = await loadWorld(tenantId, unit.yearId);
+  const world = await loadWorld(tenantId, unit.yearId, { week });
   const key = unitKey(unit.classId, unit.sectionId);
   const days = unitDays(world, unit.classId);
   if (days.length === 0) throw ApiError.conflict(`${unit.label} has no timing yet. Set the school's timings first.`, "NO_TIMING");
@@ -48,7 +48,7 @@ export class ToolsService {
    * dropped, and counted). Nothing is saved: the person looks at it, changes what they like and saves.
    */
   static async autofill(tenantId: string, input: AutofillBody): Promise<AutofillAnswer> {
-    const { unit, world, key, days, allotments } = await context(tenantId, input.classId, input.sectionId);
+    const { unit, world, key, days, allotments } = await context(tenantId, input.classId, input.sectionId, input.week);
     const busy = busyFrom(world, key);
     const sent: CellIn[] = input.cells.map((c) => ({ day: c.day, period: c.period, lessons: c.lessons.map((l) => ({ subjectId: l.subjectId, teacherId: l.teacherId, room: l.room })) }));
     const { kept, dropped } = withoutClashes(sent, analyse({ days, cells: sent, allotments, teachers: world.teachers, busy }).issues);
@@ -112,7 +112,7 @@ export class ToolsService {
       const cells = candidate.filter((c) => !bad.has(`${c.day}:${c.period}`));
       for (const c of candidate) if (bad.has(`${c.day}:${c.period}`)) left.push({ day: c.day, period: c.period, reason: bad.get(`${c.day}:${c.period}`)! });
 
-      const filter = { tenantId: new Types.ObjectId(tenantId), academicYearId: target.yearId, classId: new Types.ObjectId(target.classId), sectionId: new Types.ObjectId(target.sectionId!) };
+      const filter = { tenantId: new Types.ObjectId(tenantId), academicYearId: target.yearId, classId: new Types.ObjectId(target.classId), sectionId: new Types.ObjectId(target.sectionId!), week: BASE_WEEK };
       await GridService.upsert(filter, {
         $set: {
           cells: cells.map((c) => ({ day: c.day, period: c.period, lessons: c.lessons.map((l) => ({ subjectId: new Types.ObjectId(l.subjectId), teacherId: null, room: null })) })),

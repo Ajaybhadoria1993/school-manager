@@ -1,49 +1,69 @@
 /** School timings, class timetables and the daily class work (Academics menu). */
 import { chatTime, clock12, initialsOf } from '@/core/utils/dates';
-import { dot, plural, timeRange, weekdays } from '../format';
+import { dot, plural, timeRange } from '../format';
+import {
+  classesTitle,
+  groupClasses,
+  groupDetails,
+  groupSummary,
+  type TimingClass,
+  type TimingSchedule,
+} from '@/features/timetable/timingModel';
 import { read } from '../http';
 import type { DiaryFile } from '@/features/classwork/model';
 import type { PageDef, PRow } from '../types';
 
-interface Schedule {
-  id: string;
-  name: string;
-  days: number[];
-  periods: number;
-  slots: { kind: string; label: string; start: string; end: string }[];
+interface Structure {
+  departments: { id: string; name: string }[];
+  classes: {
+    id: string;
+    name: string;
+    order: number;
+    departmentId: string | null;
+  }[];
 }
 
+/**
+ * Which hours each class or department keeps, and what a day is made of (Assembly, Period 1, Period 2 ...). Classes that follow the same timing
+ * on every day are one row; the school's usual timing is the rows of the classes that have no timing of their own.
+ */
 export const timings: PageDef = {
   title: 'School timings',
   area: 'timetable',
   async load() {
-    const { items } = await read<{ items: Schedule[] }>('/timetable/schedules');
-    return {
-      sections: [
+    const [list, structure] = await Promise.all([
+      read<{ items: TimingSchedule[] }>('/timetable/schedules'),
+      read<Structure>('/academics/structure'),
+    ]);
+    const departments = [
+      ...structure.departments,
+      { id: '', name: 'Other classes' },
+    ];
+    const sections = departments.flatMap(dep => {
+      const mine: TimingClass[] = structure.classes.filter(c =>
+        dep.id
+          ? c.departmentId === dep.id
+          : !structure.departments.some(d => d.id === c.departmentId),
+      );
+      if (mine.length === 0) {
+        return [];
+      }
+      return [
         {
-          empty: 'No timing is set yet.',
-          rows: items.map(s => {
-            const first = s.slots[0];
-            const last = s.slots[s.slots.length - 1];
-            return {
-              id: s.id,
-              title: s.name,
-              sub: dot(
-                weekdays(s.days),
-                plural(s.periods, 'period'),
-                first && last ? timeRange(first.start, last.end) : '',
-              ),
-              details: s.slots.map(
-                slot =>
-                  [slot.label, timeRange(slot.start, slot.end)] as [
-                    string,
-                    string,
-                  ],
-              ),
-            };
-          }),
+          title: dot(dep.name, plural(mine.length, 'class', 'classes')),
+          rows: groupClasses(list.items, mine).map(group => ({
+            id: `${dep.id}:${group.classes.map(c => c.id).join(',')}`,
+            title: classesTitle(group.classes, mine.length),
+            sub: groupSummary(group),
+            details: groupDetails(group),
+          })),
         },
-      ],
+      ];
+    });
+    return {
+      sections: sections.length
+        ? sections
+        : [{ empty: 'No timing is set yet.', rows: [] }],
     };
   },
 };
@@ -99,7 +119,14 @@ export const timetables: PageDef = {
               plural(u.subjects, 'subject'),
               u.total ? `${u.filled} of ${u.total} periods filled` : '',
               u.withoutTeacher ? `${u.withoutTeacher} without teacher` : '',
+              u.errors ? plural(u.errors, 'clash', 'clashes') : '',
             ),
+            // The week of periods opens on its own screen.
+            timetable: {
+              classId: u.classId,
+              sectionId: u.sectionId,
+              label: u.label,
+            },
             tag:
               u.status === 'published'
                 ? 'Published'
@@ -112,13 +139,6 @@ export const timetables: PageDef = {
                 : u.status === 'draft'
                 ? 'amber'
                 : 'grey',
-            details:
-              u.errors || u.warnings
-                ? ([
-                    ['Clashes', String(u.errors)],
-                    ['Warnings', String(u.warnings)],
-                  ] as [string, string][])
-                : [],
           })),
         },
       ],

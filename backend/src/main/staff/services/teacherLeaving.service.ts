@@ -91,6 +91,12 @@ export class TeacherLeaving {
       await Allotment.updateMany({ ...inYear, teacherId: leaving }, { $set: { teacherId: null, backupTeacherIds: [] } });
       await Allotment.updateMany({ ...inYear, backupTeacherIds: leaving }, { $pull: { backupTeacherIds: leaving } });
       for (const t of year.timetables) await Timetable.updateOne({ _id: asId(t.id), tenantId: school }, { $set: { cells: GridService.toDocument(t.cells) } });
+      // A week of its own (Week 2 to 4) that names the teacher in a lesson: the lesson follows the subject's teacher, as in Week 1.
+      await Timetable.updateMany(
+        { ...inYear, week: { $in: [2, 3, 4] }, "cells.lessons.teacherId": leaving },
+        { $set: { "cells.$[].lessons.$[l].teacherId": null } },
+        { arrayFilters: [{ "l.teacherId": leaving }] }
+      );
     }
   }
 }

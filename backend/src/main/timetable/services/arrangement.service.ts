@@ -13,7 +13,7 @@ import { Teacher } from "../../staff/models/Teacher";
 import { AttendanceCover } from "../models/AttendanceCover";
 import { Substitution } from "../models/Substitution";
 import type { ArrangementInput, AttendanceCoverInput, HandBackInput } from "../schemas/timetable.schemas";
-import { minutesToClock } from "../time";
+import { minutesToClock, weekOfDate } from "../time";
 import { periodsOf, resolveSchedule } from "./scheduleRules";
 import { SpecialDayService } from "./specialDay.service";
 import { labelOf, loadWorld, unitKey } from "./world";
@@ -128,7 +128,8 @@ export async function readDay(tenantId: string, date: string, yearId: Types.Obje
   const school = new Types.ObjectId(tenantId);
   const weekday = weekdayOf(date);
   const [world, marks, specials, holidays, subs, leaveEnds, headRows, loginRows, onExam] = await Promise.all([
-    loadWorld(tenantId, yearId),
+    // The timetable as that date's week has it (a class may have its own for Week 2, 3 and 4).
+    loadWorld(tenantId, yearId, { week: weekOfDate(date) }),
     TeacherAttendance.find({ tenantId: school, date: new Date(`${date}T00:00:00.000Z`) }).select("teacherId mark checkedInAt").lean(),
     SpecialDayService.between(tenantId, date, date),
     CalendarService.holidaysBetween(school, date, date),

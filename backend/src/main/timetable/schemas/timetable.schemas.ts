@@ -172,8 +172,24 @@ export type CellInput = z.infer<typeof cellSchema>;
 /** The unit a request is about: a section, or a class that has none (`sectionId` null). */
 const unit = { classId: objectId, sectionId: objectId.nullable().default(null) };
 
+/** Which of the timetable's weeks a request is about (2026-12-06): 1 to 4, Week 1 when it is left out. */
+const week = z.coerce.number({ invalid_type_error: "Choose a week from 1 to 4" }).int("Choose a week from 1 to 4").min(1, "Choose a week from 1 to 4").max(4, "Choose a week from 1 to 4");
+
+/** `GET /timetable/grid`: the unit and the week. */
+export const gridQuerySchema = z.object({
+  classId: objectId,
+  sectionId: z.union([objectId, z.literal("none")]).default("none"),
+  week: week.default(1),
+});
+export type GridQuery = z.infer<typeof gridQuerySchema>;
+
+/** `DELETE /timetable/grid/week`: a week goes back to following Week 1. */
+export const weekResetQuerySchema = gridQuerySchema;
+
 export const saveGridSchema = z.object({
   ...unit,
+  /** Left out: Week 1. */
+  week: week.default(1),
   cells: z.array(cellSchema).max(7 * MAX_PERIODS, "Too many periods"),
   /** Left out: the week stays the way it was kept. */
   style: z.enum(TIMETABLE_STYLES, { errorMap: () => ({ message: "Choose how the week is kept" }) }).optional(),
@@ -214,11 +230,17 @@ export const teacherPeriodsSchema = z.object({
 export type TeacherPeriodsInput = z.infer<typeof teacherPeriodsSchema>;
 
 export const unitBodySchema = z.object(unit);
+
+/** `POST /timetable/grid/publish` and `/unpublish`: the class is published as a whole; `week` is the week whose timetable the answer shows (Week 1 when left out). */
+export const publishSchema = z.object({ ...unit, week: week.default(1) });
+export type PublishBody = z.infer<typeof publishSchema>;
 export type UnitBody = z.infer<typeof unitBodySchema>;
 
 /** The grid as it stands on the screen (kept as it is), to be filled; the same seed gives the same arrangement. */
 export const autofillSchema = z.object({
   ...unit,
+  /** The week being filled: what other classes have that week is what the fill avoids. Week 1 when left out. */
+  week: week.default(1),
   cells: z.array(cellSchema).max(7 * MAX_PERIODS, "Too many periods"),
   seed: z.number().int().min(0).max(1_000_000_000).optional(),
 });

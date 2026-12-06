@@ -55,6 +55,10 @@ function MarksRow({ row }: { row: PRow }) {
         onPress={() =>
           row.marks
             ? navigation.navigate('ExamMarks', row.marks)
+            : row.timetable
+            ? navigation.navigate('ClassTimetable', row.timetable)
+            : row.exam
+            ? navigation.navigate('ExamTimetable', row.exam)
             : row.diary
             ? navigation.navigate('DiaryRead', row.diary)
             : row.letter && navigation.navigate('Letter', row.letter)
@@ -124,7 +128,7 @@ function Row({ row }: { row: PRow }) {
     queryFn: () => row.lazy?.load() ?? Promise.resolve([]),
     enabled: open && !!row.lazy,
   });
-  if (row.marks || row.letter || row.diary) {
+  if (row.marks || row.letter || row.diary || row.timetable || row.exam) {
     return <MarksRow row={row} />;
   }
   const details = [...(row.details ?? []), ...(lazy.data ?? [])];
@@ -150,8 +154,8 @@ function Row({ row }: { row: PRow }) {
       {row.decide && <DecideButtons id={row.decide.id} who={row.title} />}
       {open && (
         <Card style={styles.details}>
-          {details.map(([label, value]) => (
-            <View key={label} style={styles.detail}>
+          {details.map(([label, value], i) => (
+            <View key={`${i}:${label}`} style={styles.detail}>
               <AppText size={12} color={colors.muted} style={styles.label}>
                 {label}
               </AppText>

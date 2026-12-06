@@ -193,7 +193,16 @@ export interface GridTeacher {
   subjectIds: string[];
 }
 
+/** A class's timetable by week (2026-12-06): Week 1 is its own timetable, Weeks 2 to 4 follow it until they are given one of their own. */
+export interface GridWeek {
+  week: number;
+  own: boolean;
+}
+
 export interface GridView {
+  /** The week this is for (1 to 4) and which weeks have a timetable of their own; missing from an older server (always Week 1). */
+  week?: number;
+  weeks?: GridWeek[];
   unit: AllotmentUnit;
   exists: boolean;
   status: "draft" | "published";

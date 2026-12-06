@@ -10,6 +10,8 @@ import { fullName, placesOf, placeTitle, RECORD_FIELDS, type StudentDetailDto } 
 import { StudentService } from "../../students/services/student.service";
 import { Tenant } from "../../tenants/models/Tenant";
 import { GridService } from "../../timetable/services/grid.service";
+import { weekOfDate } from "../../timetable/time";
+import { indiaNow } from "../../../utils/clock";
 
 /** A child's class this year as the parent reads it ("Class 5 - A", roll 12). */
 export interface ChildPlaceDto {
@@ -150,7 +152,7 @@ export class ParentService {
     let view;
     try {
       // Read as a teacher reads it: only a published timetable is given.
-      view = await GridService.get(tenantId, false, s.place.classId, s.place.sectionId);
+      view = await GridService.get(tenantId, false, s.place.classId, s.place.sectionId, weekOfDate(indiaNow().date));
     } catch (err) {
       if (err instanceof ApiError && err.statusCode === 404) return null;
       throw err;

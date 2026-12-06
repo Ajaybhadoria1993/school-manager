@@ -26,45 +26,15 @@ const EXAM_TONE: Record<Exam['status'], Tone> = {
   over: 'grey',
 };
 
-interface SheetPaper {
-  subject: { name: string };
-  date: string;
-  startTime: string;
-  endTime: string;
-  classes: { name?: string; label?: string }[];
-  holiday?: string | null;
-}
-
-/** An exam's time table as lines: the day and time, then what is written and for whom. */
-export const dateSheet = (papers: SheetPaper[]): [string, string][] =>
-  [...papers]
-    .sort((a, b) =>
-      `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`),
-    )
-    .map(p => [
-      `${fullDay(p.date)} ${clock12(p.startTime)} – ${clock12(p.endTime)}`,
-      dot(
-        `${p.subject.name} (${p.classes
-          .map(c => c.name ?? c.label ?? '')
-          .filter(Boolean)
-          .join(', ')})`,
-        p.holiday ? `holiday: ${p.holiday}` : '',
-      ),
-    ]);
-
 const examRow = (e: Exam): PRow => ({
-  lazy: {
-    key: `exam-sheet-${e.id}`,
-    load: async () => {
-      const r = await read<{ papers: SheetPaper[] }>(`/exams/${e.id}`);
-      return r.papers.length
-        ? dateSheet(r.papers)
-        : [['Time table', 'Not made yet']];
-    },
-  },
   id: e.id,
   title: e.name,
   sub: dot(e.typeLabel, dayRange(e.startDate, e.endDate)),
+  exam: {
+    id: e.id,
+    title: e.name,
+    sub: dot(e.typeLabel, dayRange(e.startDate, e.endDate)),
+  },
   tag: sentence(e.status),
   tone: EXAM_TONE[e.status],
   details: [
@@ -193,7 +163,12 @@ export const myExams: PageDef = {
                     plural(e?.papers.length ?? 0, 'paper'),
                     dayRange(e?.startDate, e?.endDate),
                   ),
-                  details: dateSheet(e?.papers ?? []),
+                  exam: {
+                    id: e?.id ?? '',
+                    title: e?.name ?? 'Exam',
+                    sub: dayRange(e?.startDate, e?.endDate),
+                    teacher: true,
+                  },
                 },
               ]
             : [],

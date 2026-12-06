@@ -23,6 +23,10 @@ export type RootRoutes = {
   /** A page that shows the school's data (features/pages). */
   Page: { title: string };
   Classwork: undefined;
+  /** One class's week of periods with their times, subjects and teachers (Class timetables). */
+  ClassTimetable: { classId: string; sectionId: string | null; label: string };
+  /** One exam's time table: days, papers, time and classes (Exam). */
+  ExamTimetable: { id: string; title: string; sub?: string; teacher?: boolean };
   /** The class work and homework of one subject, read in full (Teacher Daily Report). */
   DiaryRead: DiaryReading;
   DiaryWrite: { item: DiaryItem; date: string };
