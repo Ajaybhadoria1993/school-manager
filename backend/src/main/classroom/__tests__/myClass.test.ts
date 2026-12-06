@@ -222,6 +222,23 @@ describe("My class: who came, to look at", () => {
     return s;
   }
 
+  it("shows a subject teacher a child on leave with the days of the leave and why (2026-12-06), and no reason for an absence", async () => {
+    const s = await taken();
+    const last = new Date(`${TODAY}T00:00:00.000Z`);
+    last.setUTCDate(last.getUTCDate() + 2);
+    const toDate = last.toISOString().slice(0, 10);
+    const leave = (await request(app).post(`${API}/parent/children/${s.kabir.id}/leaves`).set(auth(s.tokens.sita)).send({ fromDate: TODAY, toDate, reason: "Fever" })).body.data;
+    await request(app).post(`${API}/classroom/leaves/${leave.id}/decide`).set(auth(s.tokens.meena)).send({ status: "approved" });
+    await request(app).put(`${API}/classroom/attendance`).set(auth(s.tokens.meena)).send({ ...s.a, date: TODAY, marks: [{ studentId: s.asha.id, status: "absent", reason: "Cold" }, { studentId: s.kabir.id, status: "leave" }] });
+    const kids = (await attendance(s.tokens.dev, s.a, TODAY)).body.data.students as { name: string; status: string | null; leave?: object; reason?: string }[];
+    const kabir = kids.find((c) => c.name === "Kabir Rao")!;
+    expect(kabir.leave).toEqual({ fromDate: TODAY, toDate, days: 3, reason: "Fever" });
+    // Asha was marked absent that day: only the mark, never her reason or a leave.
+    const asha = kids.find((c) => c.name === "Asha Verma")!;
+    expect(asha.leave).toBeUndefined();
+    expect(asha.reason).toBeUndefined();
+  });
+
   it("shows a subject teacher who came and who did not, never the reason", async () => {
     const s = await taken();
     const res = await attendance(s.tokens.dev, s.a, TODAY);
@@ -243,6 +260,26 @@ describe("My class: who came, to look at", () => {
     expect(JSON.stringify(res.body.data)).not.toContain("Fever");
     // Looking is all: they still cannot mark.
     expect((await request(app).put(`${API}/classroom/attendance`).set(auth(s.tokens.dev)).send({ ...s.a, date: TODAY, marks: [] })).status).toBe(403);
+  });
+
+  it("gives a subject teacher the register of the class for some days: who came and who did not, never a reason", async () => {
+    const s = await taken();
+    const res = await request(app).get(`${API}/classroom/my-class/register?${unitQuery(s.a)}&from=2026-11-09&to=${TODAY}`).set(auth(s.tokens.dev));
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const kids = res.body.data.students as { name: string; records: { date: string; status: string; reason?: string }[]; tally: { present: number; absent: number } }[];
+    expect(kids.map((c) => [c.name, c.records.map((r) => [r.date, r.status])])).toEqual([
+      ["Asha Verma", [[TODAY, "present"]]],
+      ["Kabir Rao", [[TODAY, "absent"]]],
+    ]);
+    expect(kids[1].tally).toMatchObject({ absent: 1, present: 0 });
+    expect(JSON.stringify(res.body)).not.toContain("Fever");
+    expect(res.body.data.days.map((d: { date: string }) => d.date)).toEqual(["2026-11-09", TODAY]);
+  });
+
+  it("does not give the register of a class that is not the teacher's", async () => {
+    const s = await taken();
+    const res = await request(app).get(`${API}/classroom/my-class/register?${unitQuery(s.one)}&from=2026-11-09&to=${TODAY}`).set(auth(s.tokens.dev));
+    expect(res.status).toBe(403);
   });
 
   it("says nobody is marked on a day it was not taken, and when the school is closed", async () => {

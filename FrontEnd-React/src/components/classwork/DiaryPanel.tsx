@@ -6,6 +6,7 @@ import { addDays } from "../../utils/calendar";
 import { getApiError } from "../../utils/apiErrors";
 import { todayInIndia } from "../../utils/students";
 import type { DiaryDay, DiaryFile, DiaryPart } from "../../types";
+import { confirmWords } from "../../utils/diaryEdits";
 import { PART_WORD } from "../../utils/diaryFiles";
 import { useSave } from "../classes/useSave";
 import { AppModal, ModalError } from "../ui/AppModal";
@@ -20,6 +21,7 @@ import { Select } from "../ui/Select";
 import { Skeleton } from "../ui/Skeleton";
 import { ChaptersDialog } from "./ChaptersDialog";
 import { DiaryAttachments } from "./DiaryAttachments";
+import { DiaryStamp } from "./DiaryStamp";
 import { DiaryFileList, DiaryFileView } from "./DiaryFiles";
 import { DiaryPhotoPicker } from "./DiaryPhotoPicker";
 
@@ -53,12 +55,19 @@ export function DiaryWriteDialog({ day, subject, classId, sectionId, onClose, on
   const [added, setAdded] = useState<Record<DiaryPart, File[]>>({ taught: [], homework: [] });
   const [picking, setPicking] = useState<DiaryPart | null>(null);
   const [viewing, setViewing] = useState<DiaryFile | null>(null);
+  // Before saving: one more look, and whether it can be changed after (the server keeps that rule; this says it).
+  const [confirming, setConfirming] = useState(false);
   const saved = (subject.entry?.files ?? []).filter((f) => !removed.includes(f.id));
   const empty = taught.trim() === "" && homework.trim() === "" && !chapter && saved.length + added.taught.length + added.homework.length === 0;
 
   function send() {
     setTried(true);
     if (empty) return;
+    setConfirming(true);
+  }
+
+  function saveNow() {
+    setConfirming(false);
     void run(async () => {
       // A subject with no chapters sends nothing about them.
       const about = subject.chapters.length === 0 ? {} : chapter ? { chapterId: chapter.id, chapterDone: finished } : { chapterId: null };
@@ -80,6 +89,30 @@ export function DiaryWriteDialog({ day, subject, classId, sectionId, onClose, on
       onRemoveAdded={(f) => setAdded((all) => ({ ...all, [part]: all[part].filter((x) => x !== f) }))}
     />
   );
+
+  if (confirming) {
+    const words = confirmWords(subject.entry, subject.editsLeft);
+    return (
+      <AppModal
+        key="confirm"
+        title={words.title}
+        icon={NotebookPen}
+        onClose={() => setConfirming(false)}
+        footer={
+          <>
+            <HeroButton variant="secondary" onPress={() => setConfirming(false)}>
+              Check again
+            </HeroButton>
+            <HeroButton variant="primary" onPress={saveNow}>
+              Save
+            </HeroButton>
+          </>
+        }
+      >
+        <p className="text-sm text-foreground">{words.message}</p>
+      </AppModal>
+    );
+  }
 
   // One window at a time: choosing a photo or looking at one takes this window's place, and what was typed waits.
   if (picking || viewing) {
@@ -212,7 +245,7 @@ export function DiaryPanel({ classId, sectionId }: { classId: string; sectionId:
                   <BookOpenText className="size-4 text-primary" aria-hidden />
                   {s.subjectName}
                 </h3>
-                {s.canWrite && (
+                {s.canWrite && !s.locked && (
                   <Button variant="outline" size="sm" aria-label={`Write ${s.subjectName}`} onClick={() => setWriting(s)}>
                     <NotebookPen className="size-4" aria-hidden />
                     {s.entry ? "Change" : "Write"}
@@ -257,7 +290,7 @@ export function DiaryPanel({ classId, sectionId }: { classId: string; sectionId:
                       </dd>
                     </div>
                   )}
-                  <p className="text-xs text-foreground-muted">by {s.entry.writtenBy.name}</p>
+                  <DiaryStamp item={s} />
                 </dl>
               ) : (
                 <p className="text-sm text-foreground-muted">Nothing written yet</p>

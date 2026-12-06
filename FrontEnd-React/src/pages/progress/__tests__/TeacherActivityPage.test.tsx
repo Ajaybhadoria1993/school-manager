@@ -15,7 +15,7 @@ import TeacherActivityPage from "../TeacherActivityPage";
 /** Teacher Daily Report (2026-12-03): the school's day, teacher by teacher: what each taught and the homework, and who has not written. */
 
 const today = todayInIndia();
-const entry = (taught: string, homework = "") => ({ taught, homework, chapterId: null, writtenBy: { name: "x", role: "teacher" } });
+const entry = (taught: string, homework = "") => ({ taught, homework, chapterId: null, writtenBy: { name: "x", role: "teacher" }, writtenAt: "2026-12-06T05:02:00.000Z", editedAt: "2026-12-06T05:02:00.000Z" });
 const item = (classId: string, subjectName: string, teacher: [string, string] | null, over: Partial<DayDiaryItem> = {}): DayDiaryItem => ({
   classId,
   sectionId: null,
@@ -29,6 +29,8 @@ const item = (classId: string, subjectName: string, teacher: [string, string] | 
   due: true,
   canWrite: false,
   chapters: [],
+  editsLeft: 2,
+  locked: false,
   entry: null,
   ...over,
 });

@@ -119,7 +119,7 @@ describe("what a marksheet is out of", () => {
     await save(paper.id, s.tokens.dev, [got(s.asha.id, 18)], { maxMarks: 20 });
     expect((await save(paper.id, s.tokens.dev, [got(s.kabir.id, 15)])).status).toBe(200);
     expect((await sheet(paper.id, s.token)).body.data).toMatchObject({ maxMarks: 20, average: 83 });
-    const over = await save(paper.id, s.tokens.dev, [got(s.kabir.id, 21)]);
+    const over = await save(paper.id, s.token, [got(s.kabir.id, 21)]);
     expect(over.status).toBe(400);
     expect(details(over)).toContainEqual({ path: "marks", message: "Marks are out of 20" });
   });

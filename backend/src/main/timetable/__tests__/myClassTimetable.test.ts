@@ -135,3 +135,45 @@ describe("My class's timetable", () => {
     expect((await mine(s.tokens.meena)).status).toBe(403);
   });
 });
+
+describe("My class's timetable, the weeks ahead (2026-12-06)", () => {
+  it("says which week it is, and gives this week's holidays as days off", async () => {
+    const s = await ready();
+    const wed = "2026-11-11";
+    await request(app).post(`${API}/classroom/calendar`).set(auth(s.token)).send({ title: "Local fair", kind: "holiday", startDate: wed });
+    const [item] = (await mine(s.tokens.meena)).body.data.items;
+    expect(item).toMatchObject({ weekFrom: "2026-11-09", weekTo: "2026-11-15" });
+    expect(item.offDays).toEqual([{ date: wed, day: 3, title: "Local fair" }]);
+  });
+
+  it("gives the next week: the same lessons, that week's own holiday and exam, and no 'today'", async () => {
+    const s = await ready();
+    const nextTuesday = "2026-11-17";
+    const nextThursday = "2026-11-19";
+    await request(app).post(`${API}/classroom/calendar`).set(auth(s.token)).send({ title: "Diwali break", kind: "holiday", startDate: nextThursday });
+    const exam = (await request(app).post(`${API}/exams`).set(auth(s.token)).send({ name: "Unit Test", type: "unit_test", startDate: nextTuesday, endDate: nextTuesday })).body.data as { id: string };
+    const papers = await request(app)
+      .post(`${API}/exams/${exam.id}/papers`)
+      .set(auth(s.token))
+      .send({ classIds: [s.class5.id], papers: [{ subjectId: s.maths, date: nextTuesday, startTime: "10:00", durationMinutes: 40, maxMarks: 20 }] });
+    expect(papers.status, JSON.stringify(papers.body)).toBe(201);
+
+    const res = await request(app).get(`${API}/timetable/my-class?week=1`).set(auth(s.tokens.meena));
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const [item] = res.body.data.items;
+    expect(item).toMatchObject({ weekFrom: "2026-11-16", weekTo: "2026-11-22", today: null });
+    expect(item.week.cells).toHaveLength(3);
+    expect(item.offDays).toEqual([{ date: nextThursday, day: 4, title: "Diwali break" }]);
+    expect(item.examDays.map((e: { date: string }) => e.date)).toEqual([nextTuesday]);
+    // This week has none of it.
+    const [now] = (await mine(s.tokens.meena)).body.data.items;
+    expect(now.examDays).toEqual([]);
+    expect(now.offDays).toEqual([]);
+  });
+
+  it("the week before is allowed too, and a week too far ahead is refused", async () => {
+    const s = await ready();
+    expect((await request(app).get(`${API}/timetable/my-class?week=-1`).set(auth(s.tokens.meena))).body.data.items[0]).toMatchObject({ weekFrom: "2026-11-02", today: null });
+    expect((await request(app).get(`${API}/timetable/my-class?week=40`).set(auth(s.tokens.meena))).status).toBe(400);
+  });
+});

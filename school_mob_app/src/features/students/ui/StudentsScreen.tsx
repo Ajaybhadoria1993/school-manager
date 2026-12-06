@@ -1,0 +1,159 @@
+/** This year's students: tabs, search, class, and the next page as the list is scrolled. */
+import React, { useState } from 'react';
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+} from '@tanstack/react-query';
+import { queryKeys } from '@/core/query/keys';
+import { useUser } from '@/core/session/sessionStore';
+import { initialsOf } from '@/core/utils/dates';
+import { canOnSchool } from '@/core/utils/permissions';
+import { useRootNavigation } from '@/navigation/routes';
+import { AppButton } from '@/shared/ui/AppButton';
+import {
+  ClassChips,
+  SearchBox,
+  Segments,
+  useSettled,
+} from '@/shared/ui/filters';
+import { ListRow } from '@/shared/ui/kit';
+import { PageScreen } from '@/shared/ui/Screen';
+import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
+import { studentsApi } from '../api';
+import {
+  classLabel,
+  type ClassItem,
+  type InactiveStudent,
+  type StudentRow,
+  type StudentTab,
+} from '../model';
+import { Avatar } from './Avatar';
+
+function subLine(student: StudentRow | InactiveStudent, classes: ClassItem[]) {
+  const label =
+    'place' in student
+      ? classLabel(
+          student.place?.className ?? null,
+          student.place?.sectionName ?? null,
+          student.place?.classId ?? null,
+          classes,
+        )
+      : classLabel(student.className, student.sectionName, null, classes);
+  return `${label} · ${student.admissionNumber}`;
+}
+
+export function StudentsScreen({
+  onBack,
+  tab,
+}: {
+  onBack?: () => void;
+  /** Shown as a page of the bottom bar. */
+  tab?: boolean;
+}) {
+  const user = useUser();
+  const navigation = useRootNavigation();
+  const [which, setWhich] = useState<StudentTab>('active');
+  const [typed, setTyped] = useState('');
+  const [classId, setClassId] = useState<string | null>(null);
+  const search = useSettled(typed);
+  const shownClass = which === 'inactive' ? null : classId;
+
+  const counts = useQuery({
+    queryKey: queryKeys.studentCounts,
+    queryFn: studentsApi.counts,
+  });
+  const classes = useQuery({
+    queryKey: queryKeys.studentClasses,
+    queryFn: studentsApi.classes,
+  });
+  const list = useInfiniteQuery({
+    queryKey: queryKeys.studentList(which, search.trim(), shownClass),
+    queryFn: ({ pageParam }) =>
+      studentsApi.list(which, search, shownClass, pageParam),
+    initialPageParam: 1,
+    getNextPageParam: last =>
+      last.page < last.totalPages ? last.page + 1 : undefined,
+    placeholderData: keepPreviousData,
+  });
+
+  const totals = counts.data?.totals;
+  const items = list.data?.pages.flatMap(page => page.items) ?? [];
+  const more = () => {
+    if (list.hasNextPage && !list.isFetching && !list.isError) {
+      // Many scroll events arrive at once: keep the request already on its way.
+      void list.fetchNextPage({ cancelRefetch: false });
+    }
+  };
+  const reload = () => {
+    void counts.refetch();
+    void classes.refetch();
+    void list.refetch();
+  };
+
+  const tabs: { key: StudentTab; label: string }[] = [
+    { key: 'active', label: 'Active' },
+    { key: 'new', label: 'New admissions' },
+    ...(canOnSchool(user, 'students.status')
+      ? [{ key: 'inactive' as const, label: 'Inactive' }]
+      : []),
+  ];
+
+  return (
+    <PageScreen
+      title="Students"
+      sub={totals ? `${totals.students} active` : undefined}
+      onBack={onBack}
+      tab={tab}
+      refreshing={list.isRefetching && !list.isFetchingNextPage}
+      onRefresh={reload}
+      onEndReached={more}
+    >
+      <Segments items={tabs} value={which} onChange={setWhich} />
+      <SearchBox
+        value={typed}
+        onChange={setTyped}
+        placeholder="Search name or admission no."
+      />
+      {which !== 'inactive' && (
+        <ClassChips
+          classes={classes.data ?? []}
+          value={classId}
+          onChange={setClassId}
+        />
+      )}
+      {list.isPending ? (
+        <>
+          <Skeleton />
+          <Skeleton />
+          <Skeleton />
+        </>
+      ) : list.isError && items.length === 0 ? (
+        <ErrorCard error={list.error} onRetry={reload} />
+      ) : items.length === 0 ? (
+        <EmptyCard icon="users" text="No students here." />
+      ) : (
+        <>
+          {items.map(student => (
+            <ListRow
+              key={student.id}
+              lead={<Avatar text={initialsOf(student.name)} />}
+              title={student.name}
+              sub={subLine(student, classes.data ?? [])}
+              onPress={() => navigation.navigate('Student', { id: student.id })}
+            />
+          ))}
+          {list.isFetchingNextPage ? (
+            <Skeleton />
+          ) : list.hasNextPage ? (
+            <AppButton
+              title="Show more"
+              ghost
+              onPress={() => void list.fetchNextPage()}
+            />
+          ) : null}
+        </>
+      )}
+    </PageScreen>
+  );
+}

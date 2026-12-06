@@ -54,6 +54,7 @@ import {
   createScheduleSchema,
   idParamSchema,
   myDayQuerySchema,
+  myClassWeekQuerySchema,
   overviewQuerySchema,
   replaceTeacherSchema,
   saveGridSchema,
@@ -74,7 +75,7 @@ router.get("/schedules", requirePermission("timetable.view", "timetable.edit"), 
 // One class's (or section's) weekly timetable; a teacher sees only published ones.
 router.get("/grid", requirePermission("timetable.view", "timetable.edit"), validate(unitQuerySchema, "query"), getGrid);
 // A class teacher's, Mother teacher's or helper teacher's own class: its published week and who takes each period today.
-router.get("/my-class", requireRole("teacher"), requirePermission("timetable.view", "timetable.edit"), getMyClassTimetable);
+router.get("/my-class", requireRole("teacher"), requirePermission("timetable.view", "timetable.edit"), validate(myClassWeekQuerySchema, "query"), getMyClassTimetable);
 // A teacher's own periods: what they teach when, and when they are free.
 router.get("/my-week", requireRole("teacher"), requirePermission("timetable.view", "timetable.edit"), getMyWeek);
 // One day of those periods, any date, with that day's arrangement (the date arrows on a teacher's home).

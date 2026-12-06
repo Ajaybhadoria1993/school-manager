@@ -297,7 +297,11 @@ export interface DiaryDay {
     subjectName: string;
     canWrite: boolean;
     chapters: Chapter[];
-    entry: { taught: string; homework: string; chapterId: string | null; writtenBy: { name: string; role: string }; files?: DiaryFile[] } | null;
+    /** Changes of this page still allowed, and whether it is written with none left (the server keeps the rule). */
+    editsLeft: number;
+    locked: boolean;
+    /** `writtenAt` is when it was first written, `editedAt` when it was last changed (ISO). */
+    entry: { taught: string; homework: string; chapterId: string | null; writtenBy: { name: string; role: string }; writtenAt: string; editedAt: string; files?: DiaryFile[] } | null;
   }[];
 }
 
@@ -320,6 +324,8 @@ export interface DayDiaryItem {
   due: boolean;
   canWrite: boolean;
   chapters: Chapter[];
+  editsLeft: number;
+  locked: boolean;
   entry: DiaryDay["subjects"][number]["entry"];
 }
 

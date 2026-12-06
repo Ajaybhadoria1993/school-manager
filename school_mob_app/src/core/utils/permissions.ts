@@ -1,0 +1,103 @@
+/**
+ * Same rules as the website (FrontEnd-React/src/utils/permissions.ts). This only
+ * decides what is shown: the server checks every request again.
+ */
+import type { AuthUser, UserRole } from '@/core/session/types';
+
+export const FULL_ACCESS_ROLES: readonly UserRole[] = [
+  'school_admin',
+  'principal',
+];
+
+/** For a session that carries no list of its own. */
+const USUAL: Partial<Record<UserRole, readonly string[]>> = {
+  teacher: [
+    'calendar.view',
+    'attendance.view',
+    'attendance.mark',
+    'leaves.view',
+    'leaves.decide',
+    'classwork.view',
+    'classwork.manage',
+    'exams.view',
+    'exams.marks',
+    'timetable.view',
+  ],
+  accountant: [
+    'dashboard.view',
+    'students.view',
+    'students.export',
+    'calendar.view',
+    'fees.view',
+    'fees.collect',
+    'fees.manage',
+  ],
+  receptionist: ['calendar.view'],
+  management: ['calendar.view'],
+  staff: ['calendar.view'],
+};
+
+export function can(user: AuthUser, ...keys: string[]): boolean {
+  if (FULL_ACCESS_ROLES.includes(user.role)) {
+    return true;
+  }
+  const list = user.permissions ?? USUAL[user.role] ?? [];
+  return keys.some(key => list.includes(key));
+}
+
+/** A login that works on its own classes or children, not on the school. */
+const OWN_ONLY_ROLES: readonly UserRole[] = ['teacher', 'parent', 'student'];
+
+export function canOnSchool(user: AuthUser, ...keys: string[]): boolean {
+  if (!OWN_ONLY_ROLES.includes(user.role)) {
+    return can(user, ...keys);
+  }
+  return keys.some(key => (user.schoolPermissions ?? []).includes(key));
+}
+
+/** The three shapes of the app. */
+export type AppKind = 'admin' | 'teacher' | 'staff';
+
+/** Which home and bottom bar a person gets (the website's pages/dashboard rule). */
+export function appKindOf(user: AuthUser): AppKind {
+  if (user.role === 'teacher') {
+    return canOnSchool(user, 'dashboard.view') ? 'admin' : 'teacher';
+  }
+  if (!FULL_ACCESS_ROLES.includes(user.role) && !can(user, 'dashboard.view')) {
+    return 'staff';
+  }
+  return 'admin';
+}
+
+/** Why this sign-in cannot use the app, or null when it can. */
+export function appRefusal(
+  user: AuthUser,
+  approvalStatus: string | undefined,
+): string | null {
+  if (user.role === 'super_admin') {
+    return 'Super admin works on the website. Please sign in there.';
+  }
+  if (user.role === 'parent' || user.role === 'student') {
+    return 'This app is for school staff. Parents get their own app later.';
+  }
+  if (approvalStatus && approvalStatus !== 'approved') {
+    return 'Your school is not approved yet. Finish setting it up on the website.';
+  }
+  return null;
+}
+
+export const ROLE_LABELS: Record<UserRole, string> = {
+  super_admin: 'Super Admin',
+  school_admin: 'School Admin',
+  principal: 'Principal',
+  accountant: 'Accountant',
+  teacher: 'Teacher',
+  receptionist: 'Receptionist',
+  management: 'Management',
+  staff: 'Staff',
+  parent: 'Parent',
+  student: 'Student',
+};
+
+export const roleName = (user: AuthUser) =>
+  user.roleLabel ?? ROLE_LABELS[user.role];

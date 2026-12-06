@@ -1,0 +1,162 @@
+/** Students as the API sends them (FrontEnd-React/src/types/students.ts), only what the app shows. */
+
+export type StudentTab = 'active' | 'new' | 'inactive';
+
+export const PAGE_SIZE = 30;
+
+export interface StudentPlace {
+  classId: string;
+  className: string;
+  sectionId: string | null;
+  sectionName: string | null;
+  rollNumber: number | null;
+}
+
+export interface StudentRow {
+  id: string;
+  name: string;
+  admissionNumber: string;
+  status: 'active' | 'inactive';
+  place: StudentPlace | null;
+}
+
+export interface InactiveStudent {
+  id: string;
+  name: string;
+  admissionNumber: string;
+  className: string | null;
+  sectionName: string | null;
+}
+
+export interface ListPage<T> {
+  items: T[];
+  page: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface StudentCounts {
+  academicYear: { id: string; name: string } | null;
+  totals: { students: number; newAdmissions: number; inactive: number };
+}
+
+export interface ClassItem {
+  id: string;
+  name: string;
+  sections: { id: string; name: string }[];
+}
+
+export interface Guardian {
+  id: string;
+  name: string;
+  relation: string;
+  mobile: string | null;
+  alternateMobile: string | null;
+  email?: string | null;
+  occupation?: string | null;
+}
+
+export interface StudentDetail extends StudentRow {
+  gender: string;
+  dateOfBirth: string;
+  admissionDate: string;
+  address: {
+    line1: string | null;
+    line2: string | null;
+    city: string | null;
+    state: string | null;
+    pincode: string | null;
+  };
+  bloodGroup: string | null;
+  category: string | null;
+  religion?: string | null;
+  nationality?: string | null;
+  aadhaarNumber?: string | null;
+  samagraId?: string | null;
+  apaarId?: string | null;
+  pen?: string | null;
+  srNumber?: string | null;
+  emergencyMobile?: string | null;
+  disability?: string | null;
+  medicalNotes?: string | null;
+  feeConcession?: string | null;
+  transportRoute?: string | null;
+  transportStop?: string | null;
+  rteSeat: boolean;
+  bpl: boolean;
+  previousSchool: {
+    name: string;
+    lastClass: string | null;
+    tcNumber: string | null;
+  } | null;
+  guardians: Guardian[];
+  enrolments: {
+    id: string;
+    academicYear: { name: string } | null;
+    classId: string;
+    className: string;
+    sectionName: string | null;
+    rollNumber: number | null;
+  }[];
+  siblings: {
+    id: string;
+    name: string;
+    className: string | null;
+    sectionName: string | null;
+  }[];
+  inactive: { at: string; reason: string | null } | null;
+}
+
+export interface StudentProfile {
+  photo: boolean;
+  documents: { file: unknown }[];
+  details: { done: boolean }[];
+}
+
+/** "Class 5A", "Nursery - A"; a class with one section is just the class (the website's `sectionedName`). */
+export function classLabel(
+  className: string | null,
+  sectionName: string | null,
+  classId: string | null,
+  classes: ClassItem[],
+): string {
+  if (!className) {
+    return 'No class';
+  }
+  const known = classes.find(c =>
+    classId ? c.id === classId : c.name === className,
+  );
+  if (!sectionName || (known && known.sections.length <= 1)) {
+    return className;
+  }
+  return /\d$/.test(className) && /^[A-Za-z]{1,2}$/.test(sectionName)
+    ? `${className}${sectionName}`
+    : `${className} - ${sectionName}`;
+}
+
+export function listParams(
+  tab: StudentTab,
+  search: string,
+  classId: string | null,
+  page: number,
+) {
+  const q = search.trim();
+  const byClass = tab !== 'inactive' && classId;
+  return {
+    ...(q ? { q } : {}),
+    ...(byClass ? { classId: byClass } : {}),
+    ...(tab === 'new' ? { admitted: 'year' as const } : {}),
+    page,
+    limit: PAGE_SIZE,
+  };
+}
+
+/** The same sum as the website's profile card: the photo counts as one paper. */
+export function profilePercent(profile: StudentProfile): number {
+  const done =
+    profile.documents.filter(d => d.file).length +
+    (profile.photo ? 1 : 0) +
+    profile.details.filter(d => d.done).length;
+  const all = profile.documents.length + 1 + profile.details.length;
+  return Math.floor((done * 100) / all);
+}

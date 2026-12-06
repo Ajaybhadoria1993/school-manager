@@ -22,6 +22,7 @@ import type { DayDiaryItem } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { classKey, joinedTimes, subjectKey } from "../../utils/teachingProgress";
 import { todayInIndia } from "../../utils/students";
+import { DiaryStamp } from "../../components/classwork/DiaryStamp";
 
 const label = "text-xs font-semibold uppercase tracking-wide text-foreground-muted";
 
@@ -65,6 +66,7 @@ function MineCard({ item, onWrite }: { item: DayDiaryItem; onWrite?: () => void 
           <Badge tone={item.due ? "warning" : "neutral"}>Not written yet</Badge>
         </p>
       )}
+      <DiaryStamp item={item} />
     </article>
   );
 }
@@ -102,7 +104,7 @@ export default function ClassDiaryPage() {
     setParams({ ...(tab !== "mine" || (holds && noSubjects) ? { view: tab } : {}), ...(day === today ? {} : { date: day }) }, { replace: true });
   }
 
-  const write = (item: DayDiaryItem) => (may && item.canWrite ? () => setWriting(item) : undefined);
+  const write = (item: DayDiaryItem) => (may && item.canWrite && !item.locked ?() => setWriting(item) : undefined);
   const due = data?.items.filter((i) => i.due) ?? [];
   const other = data?.items.filter((i) => !i.due) ?? [];
   const ofClass = data?.items.filter((i) => i.due || i.entry) ?? [];

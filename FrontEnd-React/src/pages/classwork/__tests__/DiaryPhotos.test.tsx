@@ -27,7 +27,9 @@ const day = (files?: NonNullable<DiaryDay["subjects"][number]["entry"]>["files"]
       subjectName: "Mathematics",
       canWrite: true,
       chapters: [],
-      entry: files ? { taught: "", homework: "", chapterId: null, writtenBy: { name: "Meena Singh", role: "teacher" }, files } : null,
+      editsLeft: 2,
+      locked: false,
+      entry: files ? { taught: "", homework: "", chapterId: null, writtenBy: { name: "Meena Singh", role: "teacher" }, writtenAt: "2026-12-06T05:02:00.000Z", editedAt: "2026-12-06T05:02:00.000Z", files } : null,
     },
   ],
 });
@@ -91,6 +93,7 @@ describe("a photo of the class work or homework", () => {
     // Nothing has been sent yet.
     expect(writes(calls)).toHaveLength(0);
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await user.click(within(await screen.findByRole("dialog", { name: /Save this|Save once|last change/ })).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(writes(calls)[0].body).toBe("(a file)");
     expect(await screen.findByRole("dialog", { name: "Diary saved" })).toBeInTheDocument();
@@ -134,6 +137,7 @@ describe("a photo of the class work or homework", () => {
     await user.click(within(dialog).getByRole("button", { name: "Remove homework photo 1" }));
     await user.type(within(dialog).getByLabelText(/^Homework/), "Page 42");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await user.click(within(await screen.findByRole("dialog", { name: /Save this|Save once|last change/ })).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
   });
 });

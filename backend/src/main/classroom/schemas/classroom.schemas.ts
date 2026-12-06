@@ -147,6 +147,13 @@ export const unitQuerySchema = z.object({ classId: objectId, sectionId: sectionO
 export type UnitQuery = z.infer<typeof unitQuerySchema>;
 export const unitDayQuerySchema = unitQuerySchema.extend({ date: dayText("day") });
 export type UnitDayQuery = z.infer<typeof unitDayQuerySchema>;
+/** A class over some days (a teacher’s look at its register): at most a year, the first day not after the last. */
+export const unitRangeQuerySchema = unitQuerySchema.extend({ from: dayText("first day"), to: dayText("last day") }).superRefine((v, ctx) => {
+  const days = (Date.parse(`${v.to}T00:00:00Z`) - Date.parse(`${v.from}T00:00:00Z`)) / 86_400_000 + 1;
+  if (days < 1) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["to"], message: "The last day cannot be before the first day" });
+  else if (days > 366) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["to"], message: "Choose a year or less" });
+});
+export type UnitRangeQuery = z.infer<typeof unitRangeQuerySchema>;
 
 /** One day's class work: what a teacher teaches (`mine`), their own class (`class`) or the whole school (`school`). */
 export const dayDiaryQuerySchema = z.object({ view: z.enum(["mine", "class", "school"]), date: dayText("day") });

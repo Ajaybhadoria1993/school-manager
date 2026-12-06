@@ -1,0 +1,24 @@
+export const queryKeys = {
+  notifications: ['notifications'] as const,
+  myDay: ['attendance', 'mine'] as const,
+  periods: (date: string) => ['timetable', 'my-day', date] as const,
+  calendar: (from: string, to: string) => ['calendar', from, to] as const,
+  dashboard: (date: string) => ['dashboard', date] as const,
+  myTeacher: ['staff', 'me'] as const,
+  studentCounts: ['students', 'counts'] as const,
+  studentClasses: ['students', 'classes'] as const,
+  studentList: (tab: string, search: string, classId: string | null) =>
+    ['students', 'list', tab, search, classId] as const,
+  studentsDay: (date: string, classId: string | null, search: string) =>
+    ['attendance', 'students-day', date, classId, search] as const,
+  chatPeople: ['chat', 'people'] as const,
+  chatThread: (id: string) => ['chat', 'thread', id] as const,
+  myLeaves: ['leave', 'mine'] as const,
+  myClass: (unit: string) => ['classroom', 'my-class', unit] as const,
+  classDay: (unit: string, date: string, canMark: boolean) =>
+    ['attendance', 'class-day', unit, date, canMark] as const,
+  register: (unit: string, from: string, to: string, teacher: boolean) =>
+    ['attendance', 'register', unit, from, to, teacher] as const,
+  student: (id: string) => ['students', 'one', id] as const,
+  studentProfile: (id: string) => ['students', 'profile', id] as const,
+};

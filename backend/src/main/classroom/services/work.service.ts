@@ -14,6 +14,7 @@ import { DIARY_FILE_NOT_FOUND, diaryBytes, diaryFileName, diaryFilesOf, diaryFil
 import { CHAPTER_NOT_FOUND, chapterDto, chapterText, numberedChapter, syllabusProgress } from "./chapters";
 import type { AddTestInput, SaveDiaryInput, SaveMarksInput, UnitDayQuery, UnitQuery } from "../schemas/classroom.schemas";
 import { accessTo, NOT_THEIR_SUBJECT, unitFilter } from "./access";
+import { DIARY_LOCKED, editsOf, entryDto } from "./diaryRules";
 import { childrenOf } from "./children";
 import { fromDay, toDay } from "./calendar.service";
 import type { Caller } from "./leave.service";
@@ -72,7 +73,8 @@ export class WorkService {
           subjectName: names.get(a.subjectId.toString()) ?? "A subject",
           canWrite: access.subjects.has(a.subjectId.toString()),
           chapters: (chaptersOf.get(a.subjectId.toString()) ?? []).map(chapterDto),
-          entry: e ? { taught: e.taught, homework: e.homework, chapterId: e.chapterId?.toString() ?? null, writtenBy: { name: e.writtenBy.name, role: e.writtenBy.role }, files: files.get(diaryKey(e)) ?? [] } : null,
+          entry: e ? entryDto(e, files.get(diaryKey(e)) ?? []) : null,
+          ...editsOf(query.date, e),
         };
       })
       .sort((x, y) => x.subjectName.localeCompare(y.subjectName));
@@ -100,10 +102,15 @@ export class WorkService {
     if (!input.taught && !input.homework && !input.chapterId && left.length === 0) {
       throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "taught", message: "Write what was taught or the homework" }]);
     }
+    // The rule is the server's: a day gone by is written once, today up to EDITS_TODAY changes (services/diaryRules.ts).
+    const written = await DiaryEntry.findOne(place).select("editCount").lean();
+    if (written && editsOf(input.date, written).editsLeft === 0) throw DIARY_LOCKED();
     const user = await User.findById(caller.userId).select("name").lean();
     const before = await DiaryEntry.findOneAndUpdate(
-      place,
+      // A change still counts only while one is left (two saves at once cannot both take the last).
+      written ? { ...place, editCount: written.editCount === undefined ? { $exists: false } : written.editCount } : place,
       {
+        ...(written ? { $inc: { editCount: 1 } } : {}),
         $set: {
           academicYearId: unit.yearId,
           taught: input.taught,
@@ -113,7 +120,12 @@ export class WorkService {
         },
       },
       { upsert: true, new: false }
-    ).lean();
+    )
+      .lean()
+      // Another save came in between: the entry is no longer the one this save was checked against.
+      .catch((e: { code?: number }) => {
+        throw e.code === 11000 ? DIARY_LOCKED() : e;
+      });
     if (added.length > 0) await DiaryFile.insertMany(added.map((f) => ({ ...place, ...f, academicYearId: unit.yearId })));
     if (removed.length > 0) await DiaryFile.deleteMany({ ...place, _id: { $in: removed.map((f) => f._id) } });
     const earlierChapter = before?.chapterId?.toString() ?? null;

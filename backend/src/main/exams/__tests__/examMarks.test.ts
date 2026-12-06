@@ -108,12 +108,12 @@ describe("entering marks", () => {
   it("saving again changes what is sent and keeps the rest; clearing a child's marks takes the entry away", async () => {
     const { s, addPaper, sheet, save } = await setUp();
     const paper = await addPaper([s.class5.id], s.maths, PAST);
-    await save(paper.id, s.tokens.meena, [{ studentId: s.asha.id, marks: 30, absent: false }, { studentId: s.kabir.id, marks: 20, absent: false }]);
-    await save(paper.id, s.tokens.meena, [{ studentId: s.asha.id, marks: 35, absent: false }]);
+    await save(paper.id, s.token, [{ studentId: s.asha.id, marks: 30, absent: false }, { studentId: s.kabir.id, marks: 20, absent: false }]);
+    await save(paper.id, s.token, [{ studentId: s.asha.id, marks: 35, absent: false }]);
     let now = (await sheet(paper.id, s.token)).body.data;
     expect(now.students.find((c: { name: string }) => c.name === "Asha Verma").marks).toBe(35);
     expect(now.students.find((c: { name: string }) => c.name === "Kabir Rao").marks).toBe(20);
-    await save(paper.id, s.tokens.meena, [{ studentId: s.asha.id, marks: null, absent: false }]);
+    await save(paper.id, s.token, [{ studentId: s.asha.id, marks: null, absent: false }]);
     now = (await sheet(paper.id, s.token)).body.data;
     expect(now.students.find((c: { name: string }) => c.name === "Asha Verma")).toMatchObject({ marks: null, absent: false });
     expect(now.marked).toBe(1);

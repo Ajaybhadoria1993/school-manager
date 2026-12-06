@@ -21,6 +21,7 @@ import {
   listMyClasses,
   getMyClass,
   myClassAttendance,
+  myClassRegister,
   searchMyStudents,
   myClassTeachersAttendance,
   listTeachersAway,
@@ -53,6 +54,7 @@ import {
   syllabusSourcesQuerySchema,
   reminderSchema,
   unitDayQuerySchema,
+  unitRangeQuerySchema,
   dayDiaryQuerySchema,
   unitQuerySchema,
   attendanceQuerySchema,
@@ -107,6 +109,7 @@ router.get("/my-classes", requireRole("teacher"), listMyClasses);
 router.get("/my-class", requireRole("teacher"), validate(myClassQuerySchema, "query"), getMyClass);
 // A student of any of those classes by name, admission number or roll number (the search on their home).
 router.get("/my-class/search", requireRole("teacher"), validate(myClassSearchSchema, "query"), searchMyStudents);
+router.get("/my-class/register", requireRole("teacher"), validate(unitRangeQuerySchema, "query"), myClassRegister);
 router.get("/my-class/attendance", requireRole("teacher"), validate(unitDayQuerySchema, "query"), myClassAttendance);
 // When the class's own teachers came (a post holder of the class only).
 router.get("/my-class/teachers-attendance", requireRole("teacher"), validate(unitDayQuerySchema, "query"), myClassTeachersAttendance);

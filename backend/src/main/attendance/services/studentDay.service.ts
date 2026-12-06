@@ -4,7 +4,7 @@ import { SpecialDayService } from "../../timetable/services/specialDay.service";
 import { seatedIn } from "../../academics/services/viewedYear";
 import { AttendanceDay, type AttendanceStatus } from "../../classroom/models/AttendanceDay";
 import { LeaveRequest } from "../../classroom/models/LeaveRequest";
-import { CalendarService } from "../../classroom/services/calendar.service";
+import { CalendarService, toDay } from "../../classroom/services/calendar.service";
 import { ClassTeacher } from "../../staff/models/ClassTeacher";
 import { Teacher } from "../../staff/models/Teacher";
 import { Enrolment } from "../../students/models/Enrolment";
@@ -35,6 +35,8 @@ export interface DayLine {
   reason: string | null;
   /** The day was saved and has no mark for this child (they joined after it): not Present, and in no count. */
   unmarked?: true;
+  /** A child on Leave: from which day to which, how many days and why. Said only to a caller who may see the children's leave. */
+  leave?: { fromDate: string; toDate: string; days: number; reason: string };
 }
 
 export interface DayGroup {
@@ -102,12 +104,13 @@ export class StudentDayService {
       Student.find({ tenantId: school, _id: { $in: studentIds }, ...seatedIn(yearId) }).select("firstName lastName admissionNumber").lean(),
       studentIds.length === 0
         ? Promise.resolve([])
-        : LeaveRequest.find({ tenantId: school, studentId: { $in: studentIds }, status: "approved", fromDate: { $lte: day }, toDate: { $gte: day } }).select("studentId reason").lean(),
+        : LeaveRequest.find({ tenantId: school, studentId: { $in: studentIds }, status: "approved", fromDate: { $lte: day }, toDate: { $gte: day } }).select("studentId reason fromDate toDate").lean(),
       Teacher.find({ tenantId: school, _id: { $in: heads.map((h) => h.teacherId) } }).select("name").lean(),
     ]);
 
     const studentOf = new Map(students.map((s) => [s._id.toString(), s]));
     const onLeave = new Map(leaves.map((l) => [l.studentId.toString(), l.reason]));
+    const leaveOf = new Map(leaves.map((l) => [l.studentId.toString(), { fromDate: toDay(l.fromDate), toDate: toDay(l.toDate), days: Math.round((l.toDate.getTime() - l.fromDate.getTime()) / 86_400_000) + 1, reason: l.reason }]));
     const docOf = new Map(docs.map((d) => [keyOf(d.classId, d.sectionId), d]));
     const teacherName = new Map(teachers.map((t) => [t._id.toString(), t.name]));
     const headOf = new Map(heads.map((h) => [keyOf(h.classId, h.sectionId), h.teacherId.toString()]));
@@ -144,6 +147,7 @@ export class StudentDayService {
           // What was written on the day; for a child on leave with nothing written, the leave's own reason.
           reason: mark?.reason ?? (status === "leave" && may.seesLeave ? (onLeave.get(c.id) ?? null) : null),
           ...(saved && !mark && !onLeave.has(c.id) ? { unmarked: true as const } : {}),
+          ...(status === "leave" && may.seesLeave && leaveOf.has(c.id) ? { leave: leaveOf.get(c.id) } : {}),
         };
       });
       const own = countOf(lines.flatMap((l) => (l.unmarked ? [] : [l.status])));

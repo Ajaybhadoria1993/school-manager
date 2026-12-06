@@ -42,6 +42,23 @@ what today; the class teacher sees which teacher taught what in their class." Bo
   `chapters`, `entry`. Saving is the diary's `PUT /classroom/diary`.
 * The diary window's fields are now named **Class work (CW)** and **Homework (HW)**.
 
+## When a diary can be changed (asked 2026-12-06)
+
+The owner’s rule, **kept by the server** (`classroom/services/diaryRules.ts`) so the website and the phone agree; the screens only say it.
+
+* **A day gone by**: the class work and homework of a subject is written **once**; saving it again is refused (`409 DIARY_LOCKED`). Photos
+  count as a change too. After midnight today’s page becomes a day gone by.
+* **Today**: written, then changed **twice** (`EDITS_TODAY = 2`; the owner said "1-2 times", two is our reading). The third change is refused.
+* The rule is the same for every writer (the subject’s teacher, the class teacher, the school). An entry saved before this rule has no
+  `editCount` and counts as 0.
+* `DiaryEntry.editCount`; `createdAt` is when it was first written, `updatedAt` when it was last changed. Both are returned as
+  `entry.writtenAt` and `entry.editedAt` by `GET /diary` and `GET /day-diary`, so the admin sees when it was entered (Teacher Daily Report,
+  the class’s Diary, the phone). Each subject / item also carries `editsLeft` and `locked` (written with none left; no entry yet: what is
+  left after the first save, which is free).
+* **Before Save** the website and the phone show a window: "Save once" (cannot be edited after), "Save this?" (n more edits today) or "This is the
+  last change". "Check again" goes back.
+* Decision (not confirmed): the school admin is held to the same rule, so a typo in a gone-by day cannot be mended by anyone.
+
 ## Topics tabs (asked 2026-12-05)
 
 "A subject teacher gets a tab for topics (chapters): writes the topics of each class they teach and completes each when it is done, so the

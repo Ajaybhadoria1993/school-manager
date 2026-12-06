@@ -1,0 +1,60 @@
+import { useNavigation, type NavigationProp } from '@react-navigation/native';
+import type { DiaryItem } from '@/features/classwork/model';
+import type { SheetRef } from '@/features/exams/model';
+import { PAGES } from '@/features/pages/registry';
+
+export type RootRoutes = {
+  Login: undefined;
+  ForgotPassword: { email?: string } | undefined;
+  Main: undefined;
+  Notifications: undefined;
+  Calendar: undefined;
+  Students: undefined;
+  ChatThread: { userId: string; name: string };
+  MyLeave: undefined;
+  /** One of my letters (features/office). */
+  Letter: { id: string };
+  MyDocuments: undefined;
+  /** The joining documents of a teacher or staff member, opened by the school. */
+  PersonDocuments: { base: string; name: string };
+  MyClass: { view?: 'students' | 'attendance' } | undefined;
+  Student: { id: string };
+  /** A page that shows the school's data (features/pages). */
+  Page: { title: string };
+  Classwork: undefined;
+  DiaryWrite: { item: DiaryItem; date: string };
+  AttendanceDay: undefined;
+  /** The marks of one paper for one class (features/exams). */
+  ExamMarks: { sheet: SheetRef; title: string };
+  /** A page of the website that the app does not have. */
+  ComingSoon: { title: string };
+};
+
+/** Opens a page of the website's menu: the app's own where it has one. */
+export function openPage(
+  navigation: Pick<NavigationProp<RootRoutes>, 'navigate'>,
+  title: string,
+) {
+  if (title === 'Students') {
+    navigation.navigate('Students');
+  } else if (title === 'My leave') {
+    navigation.navigate('MyLeave');
+  } else if (title === 'My documents') {
+    navigation.navigate('MyDocuments');
+  } else if (title === 'My class') {
+    navigation.navigate('MyClass');
+  } else if (title === 'Class attendance') {
+    navigation.navigate('MyClass', { view: 'attendance' });
+  } else if (title === 'CW & Homework') {
+    navigation.navigate('Classwork');
+  } else if (title === 'Student attendance') {
+    navigation.navigate('AttendanceDay');
+  } else if (PAGES[title]) {
+    navigation.navigate('Page', { title });
+  } else {
+    navigation.navigate('ComingSoon', { title });
+  }
+}
+
+export const useRootNavigation = () =>
+  useNavigation<NavigationProp<RootRoutes>>();

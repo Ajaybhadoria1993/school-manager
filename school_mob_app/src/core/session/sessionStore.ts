@@ -1,0 +1,164 @@
+/**
+ * Who is signed in. Starting, signing in and signing out all go through here, so
+ * tokens, cached reads and the live line are always cleared together.
+ */
+import { create } from 'zustand';
+import { authApi } from '@/features/auth/api';
+import {
+  apiErrorMessage,
+  errorCode,
+  type SessionEndReason,
+} from '@/core/network/apiClient';
+import { requestContext } from '@/core/network/requestContext';
+import { queryClient } from '@/core/query/queryClient';
+import { disconnectLive } from '@/core/services/socketService';
+import { tokenStorage } from '@/core/session/tokenStorage';
+import type { AuthUser, Me, Tenant } from '@/core/session/types';
+import { prefs } from '@/core/storage/prefs';
+import { appRefusal } from '@/core/utils/permissions';
+
+const MEDIUM_KEY = 'school_medium_id';
+
+export type SessionStatus =
+  | 'loading'
+  | 'signedOut'
+  | 'signedIn'
+  /** A saved sign-in, but the server cannot be reached. */
+  | 'offline';
+
+const END_MESSAGES: Record<SessionEndReason, string> = {
+  expired: 'Please sign in again.',
+  disabled: 'Your account has been switched off. Ask your school.',
+  school: 'Your school cannot use the app right now.',
+};
+
+interface SessionState {
+  status: SessionStatus;
+  user: AuthUser | null;
+  tenant: Tenant | null;
+  mediumId: string | null;
+  /** Said on the sign-in page after the app signed the person out. */
+  notice: string | null;
+  restore: () => Promise<void>;
+  signIn: (identifier: string, password: string) => Promise<void>;
+  signOut: () => Promise<void>;
+  end: (reason: SessionEndReason) => void;
+  chooseMedium: (id: string | null) => Promise<void>;
+}
+
+function forget() {
+  disconnectLive();
+  queryClient.clear();
+  requestContext.mediumId = null;
+}
+
+export const useSession = create<SessionState>((set, get) => {
+  const signedOut = (notice: string | null) => {
+    forget();
+    set({
+      status: 'signedOut',
+      user: null,
+      tenant: null,
+      mediumId: null,
+      notice,
+    });
+  };
+
+  const enter = async (me: Me) => {
+    const saved = await prefs.getString(MEDIUM_KEY);
+    const mediumId = me.tenant?.mediums?.some(m => m.id === saved)
+      ? saved
+      : null;
+    requestContext.mediumId = mediumId;
+    set({
+      status: 'signedIn',
+      user: me.user,
+      tenant: me.tenant,
+      mediumId,
+      notice: null,
+    });
+  };
+
+  return {
+    status: 'loading',
+    user: null,
+    tenant: null,
+    mediumId: null,
+    notice: null,
+
+    async restore() {
+      set({ status: 'loading' });
+      if (!(await tokenStorage.readAccessToken())) {
+        signedOut(get().notice);
+        return;
+      }
+      try {
+        const me = await authApi.me();
+        const refusal = appRefusal(me.user, me.tenant?.approvalStatus);
+        if (refusal) {
+          await tokenStorage.delete();
+          signedOut(refusal);
+          return;
+        }
+        await enter(me);
+      } catch (e) {
+        // A refused session was already ended by the HTTP client.
+        if (!(await tokenStorage.readAccessToken())) {
+          return;
+        }
+        if (errorCode(e) === 'MEDIUM_NOT_FOUND') {
+          await prefs.remove(MEDIUM_KEY);
+          requestContext.mediumId = null;
+        }
+        set({ status: 'offline', notice: apiErrorMessage(e) });
+      }
+    },
+
+    async signIn(identifier, password) {
+      const session = await authApi.login(identifier, password);
+      const refusal = appRefusal(session.user, session.tenant?.approvalStatus);
+      if (refusal) {
+        await authApi.logout(session.refreshToken).catch(() => undefined);
+        throw new Error(refusal);
+      }
+      await tokenStorage.writeTokens(session.accessToken, session.refreshToken);
+      await enter({ user: session.user, tenant: session.tenant });
+    },
+
+    async signOut() {
+      const refreshToken = await tokenStorage.readRefreshToken();
+      if (refreshToken) {
+        // Signing out works without a network too.
+        await authApi.logout(refreshToken).catch(() => undefined);
+      }
+      await tokenStorage.delete();
+      await prefs.remove(MEDIUM_KEY);
+      signedOut(null);
+    },
+
+    end(reason) {
+      signedOut(END_MESSAGES[reason]);
+    },
+
+    async chooseMedium(id) {
+      if (id) {
+        await prefs.setString(MEDIUM_KEY, id);
+      } else {
+        await prefs.remove(MEDIUM_KEY);
+      }
+      requestContext.mediumId = id;
+      set({ mediumId: id });
+      // Another board or branch: everything on screen is read again.
+      await queryClient.resetQueries();
+    },
+  };
+});
+
+/** For pages that only exist while someone is signed in. */
+export function useUser(): AuthUser {
+  const user = useSession(s => s.user);
+  if (!user) {
+    throw new Error('No one is signed in');
+  }
+  return user;
+}

@@ -3,7 +3,7 @@ import { indiaNow } from "../../../utils/clock";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { sameUnit, teacherOfUser } from "../../classroom/services/access";
 import { CalendarService } from "../../classroom/services/calendar.service";
-import { examWeekOf, type ExamWeekDto } from "../../exams/services/days";
+import { examWeekOf, weekOf, type ExamWeekDto } from "../../exams/services/days";
 import { classPostsOf, type ClassPost } from "../../permissions/services/classPosts";
 import { ClassTeacher } from "../../staff/models/ClassTeacher";
 import { describeUnits } from "../../staff/services/classTeacher.service";
@@ -45,9 +45,16 @@ export interface MyClassTimetable {
   subjects: { subjectId: string; name: string; teacherName: string | null; periods: number; days: number[] }[];
   /** `off`: why there are no classes today. `special`: the name of today's own timing (a PTM, a half day). */
   today: { date: string; day: number; off: string | null; special: string | null; slots: GridDay["slots"]; lessons: TodayLesson[] } | null;
-  /** The exam days of this week for the class. */
+  /** The exam days of the week asked for, for the class. */
   examDays: ExamWeekDto["days"];
+  /** The week asked for (Monday to Sunday): `today` is only there for the one that holds today. */
+  weekFrom: string;
+  weekTo: string;
+  /** The days of that week with no classes for this class: a holiday, or a special day that keeps the class at home. */
+  offDays: { date: string; day: number; title: string }[];
 }
+
+const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 type Unit = { classId: string; sectionId: string | null };
 
@@ -127,7 +134,8 @@ async function todayOf(tenantId: string, world: World, unit: Unit, date: string)
  * what is studied, when, with whom, and who is taking each period today. Like every teacher they see a published timetable only.
  */
 export class MyClassTimetableService {
-  static async get(tenantId: string, userId: string): Promise<MyClassTimetable[]> {
+  /** `offset`: 0 is this week, 1 the next, -1 the one before. The lessons are the same every week; what changes is its exams, holidays and special days. */
+  static async get(tenantId: string, userId: string, offset = 0): Promise<MyClassTimetable[]> {
     const teacher = await teacherOfUser(tenantId, userId);
     const posts = teacher ? await classPostsOf(tenantId, teacher._id) : [];
     const yearId = posts.length > 0 ? await AcademicYearService.activeYearId(tenantId) : null;
@@ -142,16 +150,25 @@ export class MyClassTimetableService {
       const found = id ? world.teachers.get(id.toString()) : undefined;
       return found?.isActive ? { id: found.id, name: found.name } : null;
     };
-    const date = indiaNow().date;
+    const todayDate = indiaNow().date;
+    const date = offset === 0 ? todayDate : addDays(todayDate, 7 * offset);
+    const { from: weekFrom, to: weekTo } = weekOf(date);
+    const [holidays, noClasses] = await Promise.all([CalendarService.holidaysBetween(school, weekFrom, weekTo), SpecialDayService.noClasses(tenantId, weekFrom, weekTo)]);
+    const offDaysOf = (classId: string) =>
+      Array.from({ length: 7 }, (_, i) => addDays(weekFrom, i)).flatMap((d) => {
+        const title = holidays.find((h) => h.startDate <= d && h.endDate >= d)?.title ?? noClasses(classId, d);
+        return title ? [{ date: d, day: new Date(`${d}T00:00:00Z`).getUTCDay() || 7, title }] : [];
+      });
     return Promise.all(
       described.map(async (d): Promise<MyClassTimetable> => {
         const unit = { classId: d.ref.classId, sectionId: d.ref.sectionId };
         const stored = world.timetables.get(unitKey(unit.classId, unit.sectionId));
         const row = rows.find((r) => sameUnit(r, unit));
         const head = { ...unit, label: d.ref.label, post: d.post, classTeacher: named(row?.teacherId), helper: named(row?.helperTeacherId), motherWay: stored?.style === "mother" };
-        if (stored?.status !== "published") return { ...head, week: null, subjects: [], today: null, examDays: [] };
-        const [today, exams] = await Promise.all([todayOf(tenantId, world, unit, date), examWeekOf(tenantId, yearId, unit.classId, date)]);
-        return { ...head, ...weekOfUnit(world, unit), today, examDays: exams.days };
+        const weekHead = { weekFrom, weekTo };
+        if (stored?.status !== "published") return { ...head, ...weekHead, week: null, subjects: [], today: null, examDays: [], offDays: [] };
+        const [today, exams] = await Promise.all([offset === 0 ? todayOf(tenantId, world, unit, date) : Promise.resolve(null), examWeekOf(tenantId, yearId, unit.classId, date)]);
+        return { ...head, ...weekHead, ...weekOfUnit(world, unit), today, examDays: exams.days, offDays: offDaysOf(unit.classId) };
       })
     );
   }

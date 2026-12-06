@@ -296,6 +296,10 @@ export type SpecialDayInput = z.infer<typeof specialDaySchema>;
 export const arrangementQuerySchema = z.object({ date: dateText });
 export type ArrangementQuery = z.infer<typeof arrangementQuerySchema>;
 
+/** Which week of my class's timetable: 0 is this one, 1 the next, -1 the one before (the lessons are the same; its exams, holidays and special days are of that week). */
+export const myClassWeekQuerySchema = z.object({ week: z.coerce.number().int().min(-4).max(8).optional() });
+export type MyClassWeekQuery = z.infer<typeof myClassWeekQuerySchema>;
+
 /** The day of a teacher's own periods their home shows. */
 export const myDayQuerySchema = z.object({ date: dateText });
 export type MyDayQuery = z.infer<typeof myDayQuerySchema>;

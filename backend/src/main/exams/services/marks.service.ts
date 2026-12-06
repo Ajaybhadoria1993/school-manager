@@ -10,11 +10,13 @@ import { minutesToClock } from "../../timetable/time";
 import { User } from "../../users/models/User";
 import { Exam } from "../models/Exam";
 import { ExamMark } from "../models/ExamMark";
+import { ExamMarkSheet } from "../models/ExamMarkSheet";
 import { ExamPaper, type IExamPaper } from "../models/ExamPaper";
 import type { MarksSheetQuery, SaveExamMarksInput } from "../schemas/exams.schemas";
 import { PAPER_NOT_FOUND, asId, ownOutOf, toDay } from "./dto";
 import { EXAM_INACTIVE } from "./live";
 import { writesMarks } from "./markers";
+import { MARKS_LOCKED, rulesOf, savesOf } from "./marksRules";
 
 const NOT_THEIRS = () => ApiError.forbidden("Only this subject's teacher, the class teacher or the school enters these marks.", "NOT_THEIR_SUBJECT");
 
@@ -37,6 +39,12 @@ export interface MarksSheetDto {
   canWrite: boolean;
   marked: number;
   average: number | null;
+  /** When the marks were first entered and last saved, and by whom; null while nothing is entered. */
+  entry: { enteredAt: string; editedAt: string; enteredBy: string; editedBy: string } | null;
+  /** The rule for this caller (services/marksRules.ts): a teacher enters once and changes once; the school is not held to it. */
+  limited: boolean;
+  editsLeft: number;
+  locked: boolean;
   students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; marks: number | null; absent: boolean }[];
 }
 
@@ -57,16 +65,26 @@ export class MarksService {
     const subject = await Subject.findOne({ _id: paper.subjectId, tenantId: school }).select("name").lean();
     const subjectName = subject?.name ?? "A subject";
     const canWrite = await writesMarks(tenantId, caller, unit, { id: paper.subjectId.toString(), name: subjectName });
-    const [children, exam, rows] = await Promise.all([
+    const [children, exam, rows, record] = await Promise.all([
       childrenOf(tenantId, unit),
       Exam.findOne({ _id: paper.examId, tenantId: school }).select("name").lean(),
       ExamMark.find({ tenantId: school, paperId: paper._id, classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null }).lean(),
+      ExamMarkSheet.findOne({ tenantId: school, paperId: paper._id, classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null }).lean(),
     ]);
     const byChild = new Map(rows.map((r) => [r.studentId.toString(), r]));
     const students = children.map((c) => ({ ...c, marks: byChild.get(c.id)?.marks ?? null, absent: byChild.get(c.id)?.absent ?? false }));
     const entered = students.filter((c) => c.absent || c.marks !== null);
     const here = new Set(children.map((c) => c.id));
     const max = ownOutOf(rows.filter((r) => here.has(r.studentId.toString()))) ?? paper.maxMarks ?? null;
+    const rule = rulesOf(caller.role, savesOf(record, rows.length > 0));
+    // Marks entered before the rule have no record: they were entered once, by the row that was written first.
+    const earliest = rows.length > 0 ? rows.reduce((a, b) => (a.createdAt <= b.createdAt ? a : b)) : null;
+    const latest = rows.length > 0 ? rows.reduce((a, b) => (a.updatedAt >= b.updatedAt ? a : b)) : null;
+    const entry = record
+      ? { enteredAt: record.createdAt.toISOString(), editedAt: record.updatedAt.toISOString(), enteredBy: record.firstBy.name, editedBy: record.lastBy.name }
+      : earliest && latest
+        ? { enteredAt: earliest.createdAt.toISOString(), editedAt: latest.updatedAt.toISOString(), enteredBy: earliest.enteredBy.name, editedBy: latest.enteredBy.name }
+        : null;
     return {
       paperId: paper._id.toString(),
       label: await shownName(tenantId, unit),
@@ -79,6 +97,8 @@ export class MarksService {
       topic: paper.topic ?? null,
       held: toDay(paper.date) <= todayInIndia(),
       canWrite,
+      entry,
+      ...rule,
       marked: entered.length,
       average: max === null ? null : averageOf(students.flatMap((c) => (c.marks !== null && !c.absent ? [percentOf(c.marks, max)] : []))),
       students,
@@ -98,9 +118,14 @@ export class MarksService {
 
     const children = await childrenOf(tenantId, unit);
     const inClass = new Set(children.map((c) => c.id));
+    // The rule is the server’s: a teacher enters the marks once and changes them once (services/marksRules.ts).
+    const sheetPlace = { tenantId: school, paperId: paper._id, classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null };
+    const record = await ExamMarkSheet.findOne(sheetPlace).lean();
     const place = { classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null };
     const results = await ExamMark.find({ tenantId: school, paperId: paper._id, studentId: { $in: children.map((c) => asId(c.id)) } }).lean();
     const sheetRows = results.filter((r) => r.classId.equals(place.classId) && String(r.sectionId ?? "") === String(place.sectionId ?? ""));
+    const savesBefore = savesOf(record, sheetRows.length > 0);
+    if (rulesOf(caller.role, savesBefore).locked) throw MARKS_LOCKED();
     const paperMax = paper.maxMarks ?? null;
     const outOf = input.maxMarks ?? ownOutOf(sheetRows) ?? paperMax;
     if (outOf === null) throw ApiError.conflict("Write what this paper is out of, then enter the marks.", "NO_MAX_MARKS");
@@ -129,6 +154,12 @@ export class MarksService {
       return { updateOne: { filter, update: { $set: { academicYearId: paper.academicYearId, examId: paper.examId, ...place, marks, absent: m.absent, outOf: own, enteredBy: by } }, upsert: true } };
     });
     if (operations.length > 0) await ExamMark.bulkWrite(operations);
+    // One more save of this sheet; a sheet entered before the rule has no record yet and starts from the one save it had.
+    await ExamMarkSheet.findOneAndUpdate(
+      sheetPlace,
+      { $inc: { saves: record ? 1 : savesBefore + 1 }, $set: { academicYearId: paper.academicYearId, examId: paper.examId, lastBy: by }, $setOnInsert: { firstBy: by } },
+      { upsert: true }
+    );
     if (staying.length > 0) await ExamMark.updateMany({ tenantId: school, paperId: paper._id, studentId: { $in: staying.map((r) => r.studentId) } }, { $set: { outOf: own } });
 
     const saved = await MarksService.sheet(tenantId, caller, paperId, { classId: input.classId, sectionId: input.sectionId ?? "none" });

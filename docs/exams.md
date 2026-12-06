@@ -309,6 +309,23 @@ too: every child's result, and how each class did."
   (`exams.manage`). A child's percent leaves out absent and not-yet-entered papers; the class average is the mean of the children's percents.
 * No pass/fail, grade or rank on these pages (the report card has its own).
 
+### Round 10 (2026-12-06): marks are entered once and changed once, and the phone writes them
+
+The user: a teacher enters the marks of the children once and may edit them once; the app asks to check before saving, and after the change says it
+cannot be edited again; every class the teacher teaches that subject in is listed, as on the website; "absent" is written where a child was absent.
+
+* **The rule is the server's** (`services/marksRules.ts`), so the website and the phone agree. `ExamMarkSheet` counts the saves of one paper in one
+  class (section). A teacher: the first entry is free, then `EDITS_ALLOWED = 1` change; after that `PUT /exams/papers/:paperId/marks` answers
+  `409 MARKS_LOCKED` and the marks stay. A school admin / principal (`FULL_ACCESS_ROLES`) is never locked, but their saves count, so a teacher finds
+  a sheet the school already changed locked. A sheet marked before this rule has no record and counts as entered once.
+* `GET /exams/papers/:paperId/marks` also says `entry` (enteredAt, editedAt, enteredBy, editedBy; null before the first save), `limited`,
+  `editsLeft`, `locked`.
+* **Phone** (`features/exams`, `ExamMarksScreen`): My exams already lists the papers and duty; a Result row opens the marks screen: the children, **Marks out
+  of**, marks or **Absent** per child, search, one Save. Before saving it asks (`confirmWords`): the first save "Save the marks?" (one change is left),
+  the change "This is the last change" (cannot be edited again). A locked sheet is read only. After a refusal the sheet is read again.
+* Website: the marks windows (`TeacherResults`, `ExamsPanel`) were not changed; the lock applies there too and its error is shown. A confirm and the
+  "entered at" line there are not built.
+
 ## Decisions of mine (the user did not choose: change if asked)
 
 * A paper is for **whole classes** (all sections), not sections. Marks are entered section by section.

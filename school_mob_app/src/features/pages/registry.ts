@@ -1,0 +1,44 @@
+/** The website's menu titles that open a data page in the app. */
+import * as academics from './defs/academics';
+import * as attendance from './defs/attendance';
+import * as exams from './defs/exams';
+import * as money from './defs/money';
+import * as office from './defs/office';
+import * as people from './defs/people';
+import * as setup from './defs/setup';
+import * as timing from './defs/timing';
+import * as transport from './defs/transport';
+import type { PageDef } from './types';
+
+export const PAGES: Record<string, PageDef> = {
+  Teachers: people.teachers,
+  Staff: people.staff,
+  Classes: academics.classes,
+  'Academic years': academics.years,
+  Promotion: academics.promotion,
+  'School timings': timing.timings,
+  'Class timetables': timing.timetables,
+  'Teacher Daily Report': timing.dailyReport,
+  Exam: exams.exam,
+  'My exams': exams.myExams,
+  Result: exams.myResults,
+  'School results': exams.schoolResults,
+  'Teacher attendance': attendance.teacherAttendance,
+  'Staff attendance': attendance.staffAttendance,
+  'QR attendance': attendance.qr,
+  'Leave & arrangements': attendance.arrangements,
+  'Student leave': attendance.studentLeave,
+  'Student pickup': attendance.pickup,
+  'Fee structure': money.feeStructure,
+  'Student fees': money.studentFees,
+  Vehicles: transport.vehicles,
+  Drivers: transport.drivers,
+  Routes: transport.routes,
+  'Live tracking': transport.tracking,
+  Letters: office.letters,
+  'My letters': office.myLetters,
+  Documents: office.documents,
+  Permissions: setup.permissions,
+  Subscription: setup.subscription,
+  Settings: setup.settings,
+};

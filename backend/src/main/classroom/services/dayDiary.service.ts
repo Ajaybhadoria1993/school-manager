@@ -12,6 +12,7 @@ import { diaryFilesOf, diaryKey } from "./diaryFiles";
 import { classTeacherUnits, helperUnits, NO_ACCESS, teacherOfUser, worksOnAllClasses } from "./access";
 import { fromDay } from "./calendar.service";
 import { chapterDto } from "./chapters";
+import { editsOf, entryDto } from "./diaryRules";
 import type { Caller } from "./leave.service";
 
 const SUNDAY = 7;
@@ -120,7 +121,8 @@ export class DayDiaryService {
           due: f.due,
           canWrite: f.canWrite,
           chapters: (chaptersOf.get(key) ?? []).map(chapterDto),
-          entry: e ? { taught: e.taught, homework: e.homework, chapterId: e.chapterId?.toString() ?? null, writtenBy: { name: e.writtenBy.name, role: e.writtenBy.role }, files: files.get(diaryKey(e)) ?? [] } : null,
+          entry: e ? entryDto(e, files.get(diaryKey(e)) ?? []) : null,
+          ...editsOf(date, e),
         };
       })
       .sort((a, b) => {

@@ -3,6 +3,7 @@ import type { DayDiaryItem } from "../../types";
 import { joinedTimes, subjectKey } from "../../utils/teachingProgress";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
+import { DiaryStamp } from "./DiaryStamp";
 import { DiaryText } from "./DiaryText";
 
 /** "Absent" or "On leave" beside a teacher who was away that day; nothing for one who was not. */
@@ -67,7 +68,9 @@ export function DayDiaryTable({ label, items, by, onWrite }: { label: string; it
                 <>
                   <td className={`${cell} text-foreground`}>
                     <DiaryText item={i} part="work" />
-                    {i.entry.writtenBy.name !== i.teacherName && <span className="mt-1 block text-xs text-foreground-muted">{`by ${i.entry.writtenBy.name}`}</span>}
+                    <span className="mt-1 block">
+                      <DiaryStamp item={i} />
+                    </span>
                   </td>
                   <td className={`${cell} whitespace-pre-line break-words text-foreground`}>
                     <DiaryText item={i} part="homework" />
@@ -80,7 +83,7 @@ export function DayDiaryTable({ label, items, by, onWrite }: { label: string; it
               )}
               {writes && (
                 <td className={`${cell} text-right`}>
-                  {i.canWrite && (
+                  {i.canWrite && !i.locked && (
                     <Button variant="outline" size="sm" aria-label={`${i.entry ? "Change" : "Write"} ${i.classLabel} ${i.subjectName}`} onClick={() => onWrite!(i)}>
                       <NotebookPen className="size-4" aria-hidden />
                       {i.entry ? "Change" : "Write"}

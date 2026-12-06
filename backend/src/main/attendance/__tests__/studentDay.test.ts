@@ -19,7 +19,7 @@ const today = schoolDayOnOrBefore(todayInIndia());
 const day = (token: string, query: Record<string, string> = {}) => request(app).get("/api/v1/attendance/students/day").query({ date: today, ...query }).set(auth(token));
 const save = (token: string, unit: { classId: string; sectionId: string | null }, marks: object[]) =>
   request(app).put("/api/v1/classroom/attendance").set(auth(token)).send({ ...unit, date: today, marks });
-type Group = { classId: string; sectionId: string | null; label: string; total: number; saved: boolean; classTeacher: { name: string } | null; counts: Record<string, number>; students: { name: string; status: string; position: number; reason: string | null; unmarked?: true }[] };
+type Group = { classId: string; sectionId: string | null; label: string; total: number; saved: boolean; classTeacher: { name: string } | null; counts: Record<string, number>; students: { name: string; status: string; position: number; reason: string | null; unmarked?: true; leave?: { fromDate: string; toDate: string; days: number; reason: string } }[] };
 const labels = (groups: Group[]) => groups.map((g) => [g.label, g.students.map((s) => s.name)]);
 
 beforeEach(async () => {
@@ -66,6 +66,20 @@ describe("the day of every class", () => {
     await request(app).post(`/api/v1/classroom/leaves/${leave.id}/decide`).set(auth(s.tokens.meena)).send({ status: "approved" });
     const groups: Group[] = (await day(s.token)).body.data.groups;
     expect(groups[1].students.find((c) => c.name === "Kabir Rao")?.status).toBe("leave");
+  });
+
+  it("says from which day to which a child is on leave (2026-12-06), only to whoever may see the children's leave", async () => {
+    const s = await classroomSchool();
+    const last = new Date(`${today}T00:00:00.000Z`);
+    last.setUTCDate(last.getUTCDate() + 2);
+    const toDate = last.toISOString().slice(0, 10);
+    const leave = (await request(app).post(`/api/v1/parent/children/${s.kabir.id}/leaves`).set(auth(s.tokens.sita)).send({ fromDate: today, toDate, reason: "Fever" })).body.data;
+    await request(app).post(`/api/v1/classroom/leaves/${leave.id}/decide`).set(auth(s.tokens.meena)).send({ status: "approved" });
+    const kabir = async (token: string) => ((await day(token)).body.data.groups as Group[])[1].students.find((c) => c.name === "Kabir Rao");
+    expect(await kabir(s.token)).toMatchObject({ status: "leave", leave: { fromDate: today, toDate, days: 3, reason: "Fever" } });
+    const reception = await addColleague(s.tenantId, "receptionist");
+    await request(app).put("/api/v1/permissions/receptionist").set(auth(s.token)).send({ permissions: ["attendance.view"] });
+    expect((await kabir(reception))?.leave).toBeUndefined();
   });
 
   it("says why a child is on leave to whoever may see the children's leave, and to nobody else", async () => {

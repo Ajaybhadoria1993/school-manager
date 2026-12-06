@@ -1,0 +1,806 @@
+/** Every data page of the More menu reads the school's API and shows what comes back. */
+import React from 'react';
+import { Text } from 'react-native';
+import ReactTestRenderer, { act } from 'react-test-renderer';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { authedApi } from '@/core/network/apiClient';
+import { useSession } from '@/core/session/sessionStore';
+import type { AuthUser } from '@/core/session/types';
+import { MENU } from '@/features/more/menu';
+import { PAGES } from '@/features/pages/registry';
+import { PageViewScreen } from '@/features/pages/ui/PageViewScreen';
+
+const mockNavigate = jest.fn();
+jest.mock('@/navigation/routes', () => ({
+  useRootNavigation: () => ({ navigate: mockNavigate, goBack: jest.fn() }),
+}));
+
+const paper = {
+  label: 'Insurance',
+  expiry: '2026-12-20',
+  status: 'soon',
+  daysLeft: 14,
+};
+const record = (status: string) => ({
+  date: '2026-12-06',
+  status,
+  checkedInTime: '08:30',
+  lateByMinutes: null,
+  log: [],
+});
+const sheetDay = { holiday: null, working: true };
+const exam = {
+  id: 'e1',
+  name: 'Half Yearly',
+  typeLabel: 'Half yearly',
+  startDate: '2026-12-01',
+  endDate: '2026-12-10',
+  status: 'running',
+  paperCount: 4,
+  classCount: 3,
+  note: null,
+};
+const feeStudent = {
+  studentId: 's1',
+  name: 'Riya Sharma',
+  admissionNumber: 'A1',
+  classLabel: 'Class 5',
+  due: 2500,
+  dueNow: 2500,
+  late: 0,
+  previousDue: 0,
+  total: 12000,
+  paid: 9500,
+  left: false,
+  guardian: { name: 'Mr Sharma', mobile: '9876500000' },
+};
+
+const answers: Record<string, unknown> = {
+  '/staff/teachers': {
+    items: [
+      {
+        id: 't1',
+        name: 'Meena Rao',
+        mobile: '9876500001',
+        email: 'meena@x.test',
+        employeeCode: 'T1',
+        designation: 'PGT',
+        isActive: true,
+        login: { pending: false, isActive: true },
+        classTeacherOf: ['Class 5'],
+        assignments: [{ label: 'Class 5', subjectNames: ['Maths'] }],
+      },
+    ],
+  },
+  '/staff/teachers/summary': {
+    teaching: 9,
+    classTeachers: 4,
+    withoutClasses: 1,
+    left: 2,
+  },
+  '/staff/members': {
+    items: [
+      {
+        id: 'm1',
+        name: 'Suresh Yadav',
+        roleLabel: 'Receptionist',
+        mobile: '9876500002',
+        status: 'active',
+        alsoTeacher: false,
+      },
+    ],
+    counts: { active: 1, invited: 0, inactive: 0 },
+  },
+  '/academics/structure': {
+    academicYear: { name: '2026-27' },
+    departments: [{ id: 'd1', name: 'Primary', classCount: 1 }],
+    classes: [
+      {
+        id: 'c1',
+        name: 'Class 5',
+        departmentId: 'd1',
+        capacity: 40,
+        sections: [{ id: 'x1', name: 'A', capacity: 40, room: 'Room 12' }],
+      },
+    ],
+    totals: { departments: 1, classes: 1, sections: 1 },
+  },
+  '/academics/academic-years': [
+    {
+      id: 'y1',
+      name: '2026-27',
+      startDate: '2026-04-01',
+      endDate: '2027-03-31',
+      status: 'active',
+      activatedAt: null,
+    },
+  ],
+  '/students/promotions/pending': {
+    year: { name: '2026-27' },
+    items: [
+      {
+        studentId: 's9',
+        name: 'Karan Singh',
+        admissionNumber: 'A9',
+        className: 'Class 4',
+        sectionName: null,
+        nextClassName: 'Class 5',
+        percent: 71,
+      },
+    ],
+  },
+  '/timetable/schedules': {
+    items: [
+      {
+        id: 'sc1',
+        name: 'Primary timing',
+        days: [1, 2, 3, 4, 5, 6],
+        periods: 2,
+        slots: [
+          { kind: 'period', label: 'Period 1', start: '08:00', end: '08:40' },
+          { kind: 'period', label: 'Period 2', start: '08:40', end: '09:20' },
+        ],
+      },
+    ],
+  },
+  '/timetable/overview': {
+    academicYear: { name: '2026-27' },
+    summary: { units: 1, published: 1, draft: 0, none: 0 },
+    units: [
+      {
+        classId: 'c1',
+        sectionId: null,
+        label: 'Class 5',
+        subjects: 6,
+        filled: 40,
+        total: 48,
+        withoutTeacher: 0,
+        status: 'published',
+        errors: 0,
+        warnings: 0,
+      },
+    ],
+  },
+  '/classroom/day-diary': {
+    holiday: null,
+    items: [
+      {
+        classId: 'c1',
+        sectionId: null,
+        classLabel: 'Class 5',
+        subjectId: 'sub1',
+        subjectName: 'Maths',
+        teacherName: 'Meena Rao',
+        teacherAway: null,
+        times: [{ start: '08:00', end: '08:40' }],
+        due: true,
+        chapters: [],
+        entry: {
+          taught: 'Fractions',
+          homework: 'Page 40',
+          chapterId: null,
+          writtenBy: { name: 'Meena Rao' },
+          writtenAt: '2026-12-06T05:02:00.000Z',
+          editedAt: '2026-12-06T05:02:00.000Z',
+        },
+      },
+    ],
+  },
+  '/exams': { items: [exam], inactive: 0 },
+  '/exams/teacher': {
+    items: [exam],
+    exam: {
+      ...exam,
+      papers: [
+        {
+          id: 'p1',
+          subject: { name: 'English' },
+          date: '2026-12-03',
+          startTime: '09:00',
+          endTime: '11:00',
+          maxMarks: 50,
+          classes: [{ name: 'Class 5' }],
+          myClassIds: ['c1'],
+          holiday: null,
+        },
+      ],
+      rooms: [],
+    },
+  },
+  '/exams/e1': {
+    ...exam,
+    papers: [
+      {
+        id: 'p2',
+        subject: { name: 'Maths' },
+        date: '2026-12-04',
+        startTime: '09:00',
+        endTime: '11:00',
+        classes: [{ name: 'Class 5' }, { name: 'Class 6' }],
+        holiday: null,
+      },
+      {
+        id: 'p1',
+        subject: { name: 'English' },
+        date: '2026-12-03',
+        startTime: '09:00',
+        endTime: '11:00',
+        classes: [{ name: 'Class 5' }],
+        holiday: null,
+      },
+    ],
+  },
+  '/exams/my-duties': { items: [] },
+  '/exams/teacher/results': {
+    sheets: [
+      {
+        paperId: 'p1',
+        classId: 'c1',
+        sectionId: null,
+        label: 'Class 5',
+        subject: { name: 'English' },
+        date: '2026-12-03',
+        held: true,
+        maxMarks: 50,
+        children: 30,
+        marked: 12,
+      },
+    ],
+  },
+  '/exams/e1/results': {
+    classes: [
+      {
+        classId: 'c1',
+        sectionId: null,
+        label: 'Class 8',
+        students: 21,
+        subjects: 5,
+        done: 3,
+        average: 80,
+        highest: 99,
+      },
+    ],
+  },
+  '/attendance/teachers': {
+    days: [sheetDay],
+    teachers: [
+      {
+        id: 't1',
+        name: 'Meena Rao',
+        employeeCode: 'T1',
+        designation: 'PGT',
+        records: [record('present')],
+      },
+    ],
+    summary: { teachers: 1, present: 1, late: 0, absent: 0 },
+  },
+  '/attendance/staff': {
+    days: [sheetDay],
+    staff: [
+      {
+        id: 'm1',
+        name: 'Suresh Yadav',
+        employeeCode: null,
+        designation: null,
+        department: { label: 'Receptionist' },
+        records: [record('late')],
+      },
+    ],
+    summary: { staff: 1, present: 0, late: 1, absent: 0, leave: 0 },
+  },
+  '/attendance/qr': {
+    schoolName: 'Sunrise School',
+    branchName: null,
+    code: 'ABC123',
+    createdAt: '2026-11-01T00:00:00Z',
+  },
+  '/timetable/arrangements': {
+    holiday: null,
+    away: [
+      {
+        teacher: { id: 't2', name: 'Amit Pandey' },
+        status: 'leave',
+        lessons: [
+          {
+            label: 'Class 6',
+            period: 2,
+            start: '08:40',
+            subjectName: 'Hindi',
+            substitute: null,
+          },
+        ],
+      },
+    ],
+  },
+  '/attendance/leaves': {
+    waiting: 1,
+    items: [
+      {
+        id: 'l1',
+        name: 'Vivek Jain',
+        roleLabel: 'Teacher',
+        fromDate: '2026-12-10',
+        toDate: '2026-12-11',
+        days: 2,
+        reason: 'Wedding',
+        status: 'pending',
+        note: null,
+        decidedBy: null,
+      },
+    ],
+  },
+  '/classroom/leaves': {
+    items: [
+      {
+        id: 'sl1',
+        student: { name: 'Riya Sharma', admissionNumber: 'A1' },
+        label: 'Class 5',
+        fromDate: '2026-12-08',
+        toDate: '2026-12-08',
+        days: 1,
+        reason: 'Fever',
+        appliedBy: 'Mr Sharma (Father)',
+        status: 'pending',
+        note: null,
+        canDecide: true,
+      },
+    ],
+  },
+  '/student-pickup/register': {
+    total: 1,
+    totalPages: 1,
+    items: [
+      {
+        id: 'pk1',
+        studentName: 'Aman Gupta',
+        admissionNumber: 'A3',
+        className: 'Class 2',
+        sectionName: null,
+        pickedUpByName: 'Mr Gupta',
+        relation: 'Father',
+        mobile: null,
+        note: null,
+        releasedByName: 'Gate',
+        releasedAt: '2026-12-06T09:30:00Z',
+      },
+    ],
+  },
+  '/fees/structure': {
+    year: { name: '2026-27' },
+    classes: [
+      {
+        id: 'c1',
+        name: 'Class 5',
+        items: [
+          {
+            id: 'i1',
+            name: 'Tuition',
+            group: 'yearly',
+            amount: 12000,
+            oldAmount: 11000,
+            dueDate: null,
+            optional: false,
+          },
+        ],
+        totals: { yearly: 12000, newStudent: 12000, existingStudent: 11000 },
+      },
+    ],
+  },
+  '/fees/students': {
+    year: { name: '2026-27' },
+    summary: {
+      total: 50000,
+      paid: 30000,
+      due: 20000,
+      dueNow: 5000,
+      late: 1000,
+      today: 0,
+      students: 20,
+    },
+    classes: [
+      {
+        id: 'c1',
+        name: 'Class 5',
+        students: 20,
+        total: 50000,
+        paid: 30000,
+        due: 20000,
+        dueNow: 5000,
+      },
+    ],
+    items: null,
+    count: 0,
+    page: 1,
+    pageSize: 50,
+  },
+  '/transport/summary': {
+    vehicles: { total: 3, seats: 120 },
+    attentionCount: 1,
+  },
+  '/transport/vehicles': {
+    items: [
+      {
+        id: 'v1',
+        number: 'Bus 1',
+        registrationNumber: 'MP09 AB 1234',
+        typeLabel: 'Bus',
+        seats: 40,
+        model: null,
+        isActive: true,
+        trackingOn: true,
+        papers: [paper],
+        routes: ['Route A'],
+      },
+    ],
+  },
+  '/transport/drivers': {
+    items: [
+      {
+        id: 'dr1',
+        name: 'Ramesh Kumar',
+        role: 'driver',
+        mobile: '9876500009',
+        emergencyMobile: null,
+        licenseNumber: 'DL1',
+        license: null,
+        joiningDate: null,
+        routes: ['Route A'],
+      },
+    ],
+  },
+  '/transport/routes': {
+    items: [
+      {
+        id: 'r1',
+        name: 'Route A',
+        vehicle: { number: 'Bus 1' },
+        driver: { name: 'Ramesh Kumar', mobile: '9876500009' },
+        attendant: null,
+        morningStart: '07:00',
+        afternoonStart: null,
+        stops: [
+          { name: 'Market', pickupTime: '07:20', dropTime: null, fee: null },
+        ],
+        riders: 25,
+      },
+    ],
+  },
+  '/transport/tracking/live': {
+    liveWithinSeconds: 120,
+    items: [
+      {
+        vehicleId: 'v1',
+        number: 'Bus 1',
+        routes: ['Route A'],
+        driver: { name: 'Ramesh Kumar', mobile: '9876500009' },
+        position: {
+          lat: 23.2,
+          lng: 77.4,
+          speedKmph: 30,
+          recordedAt: new Date().toISOString(),
+          ageSeconds: 10,
+        },
+      },
+    ],
+  },
+  '/letters': {
+    schoolName: 'Sunrise',
+    people: [
+      {
+        key: 'teacher-t1',
+        name: 'Meena Rao',
+        post: 'PGT',
+        employeeCode: 'T1',
+        joiningDate: '2020-04-01',
+        working: true,
+        joining: { number: 'JL/1', issuedOn: '2020-04-02' },
+        experience: null,
+      },
+    ],
+  },
+  '/letters/me': {
+    items: [
+      { id: 'lm1', number: 'JL/1', kind: 'joining', issuedOn: '2020-04-02' },
+    ],
+  },
+  '/documents/certificates': {
+    items: [
+      {
+        id: 'ce1',
+        type: 'bonafide',
+        number: 'BON/1',
+        issuedOn: '2026-11-10',
+        purpose: 'Passport',
+        facts: { studentName: 'Riya Sharma', admissionNumber: 'A1' },
+      },
+    ],
+  },
+
+  '/permissions': {
+    groups: [
+      {
+        key: 'g',
+        label: 'Students',
+        items: [{ key: 'students.view', label: 'See students' }],
+      },
+    ],
+    profiles: [
+      {
+        key: 'accountant',
+        label: 'Accountant',
+        kind: 'staff',
+        permissions: ['students.view'],
+        isDefault: true,
+        people: 2,
+      },
+    ],
+  },
+  '/subscription': {
+    students: 240,
+    priceSet: true,
+    rate: 20,
+    monthly: 4800,
+    yearly: 50000,
+    state: 'paid',
+    freeTill: '2026-06-01',
+    paidTill: '2027-03-31',
+    validTill: '2027-03-31',
+    daysLeft: 115,
+    payments: [
+      {
+        id: 'pay1',
+        number: 'SUB/1',
+        cycle: 'yearly',
+        amount: 50000,
+        status: 'paid',
+        paidOn: '2026-11-01',
+        from: '2026-11-01',
+        to: '2027-03-31',
+      },
+    ],
+  },
+  '/profile': {
+    name: 'Anuj Admin',
+    email: 'anuj@x.test',
+    username: null,
+    roleLabel: 'School admin',
+    mobile: '9876500100',
+    designation: null,
+    gender: null,
+    dateOfBirth: null,
+    qualification: null,
+    address: { line1: null, city: 'Bhopal', state: null, pincode: null },
+    job: null,
+  },
+};
+
+/** The first word of each page that proves its rows were drawn. */
+const EXPECT: Record<string, string> = {
+  Teachers: 'Meena Rao',
+  Staff: 'Suresh Yadav',
+  Classes: 'Class 5',
+  'Academic years': '2026-27',
+  Promotion: 'Karan Singh',
+  'School timings': 'Primary timing',
+  'Class timetables': 'Published',
+  'Teacher Daily Report': 'Class 5 · Maths',
+  Exam: 'Half Yearly',
+  'My exams': 'English',
+  Result: 'Class 5 · English',
+  'School results': 'Class 8',
+  'Teacher attendance': 'Meena Rao',
+  'Staff attendance': 'Suresh Yadav',
+  'QR attendance': 'Sunrise School',
+  'Leave & arrangements': 'Amit Pandey',
+  'Student leave': 'Riya Sharma',
+  'Student pickup': 'Aman Gupta',
+  'Fee structure': 'Class 5',
+  'Student fees': 'Class 5',
+  Vehicles: 'Bus 1',
+  Drivers: 'Ramesh Kumar',
+  Routes: 'Route A',
+  'Live tracking': 'Bus 1',
+  Letters: 'Meena Rao',
+  'My letters': 'Joining letter',
+  Documents: 'Riya Sharma',
+  Permissions: 'Accountant',
+  Subscription: 'Payments',
+  Settings: 'Anuj Admin',
+};
+
+const asked: { url: string; params: Record<string, unknown> }[] = [];
+
+function serve() {
+  authedApi.defaults.adapter = async config => {
+    const url = String(config.url);
+    asked.push({
+      url,
+      params: (config.params ?? {}) as Record<string, unknown>,
+    });
+    return {
+      status: 200,
+      statusText: '',
+      headers: {},
+      config,
+      data: {
+        success: true,
+        data:
+          url === '/fees/students' && config.params?.show === 'due'
+            ? { ...(answers[url] as object), items: [feeStudent], count: 1 }
+            : answers[url] ?? { items: [] },
+      },
+    };
+  };
+}
+
+let client: QueryClient;
+let tree: ReactTestRenderer.ReactTestRenderer;
+
+const settle = async () => {
+  for (let i = 0; i < 6; i += 1) {
+    await act(async () => {
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+    });
+  }
+};
+
+const words = () =>
+  tree.root
+    .findAllByType(Text)
+    .map(node => [node.props.children].flat().join(''))
+    .join('\n');
+
+async function show(title: string) {
+  client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+  });
+  await act(async () => {
+    tree = ReactTestRenderer.create(
+      <QueryClientProvider client={client}>
+        <PageViewScreen title={title} />
+      </QueryClientProvider>,
+    );
+  });
+  await settle();
+}
+
+beforeEach(() => {
+  asked.length = 0;
+  serve();
+  useSession.setState({
+    user: {
+      id: 'me',
+      name: 'Anuj',
+      role: 'school_admin',
+      tenantId: 's1',
+    } as AuthUser,
+    tenant: {
+      id: 's1',
+      name: 'Sunrise School',
+      isActive: true,
+      approvalStatus: 'approved',
+    },
+  });
+});
+
+afterEach(async () => {
+  await act(async () => tree?.unmount());
+  client?.clear();
+});
+
+it('has a page for every title of the menu that is not an own screen', () => {
+  const own = [
+    'Students',
+    'My leave',
+    'My documents',
+    'My class',
+    'Class attendance',
+    'CW & Homework',
+    'Student attendance',
+  ];
+  const missing = MENU.map(m => m.title).filter(
+    t => !own.includes(t) && !PAGES[t],
+  );
+  expect(missing).toEqual([]);
+  expect(PAGES.Settings).toBeDefined();
+});
+
+describe.each(Object.keys(EXPECT))('%s', title => {
+  it('shows the school’s data', async () => {
+    await show(title);
+    const text = words();
+    expect(text).toContain(EXPECT[title]);
+    expect(text).not.toContain('Try again');
+  });
+});
+
+it('asks for the open tab and the open day', async () => {
+  await show('Teacher attendance');
+  const call = asked.find(a => a.url === '/attendance/teachers');
+  expect(call?.params.from).toBe(call?.params.to);
+});
+
+it('opens a row to show its lines', async () => {
+  await show('Vehicles');
+  expect(words()).not.toContain('MP09 AB 1234');
+  const row = tree.root
+    .findAll(
+      node =>
+        node.props.accessibilityRole === 'button' &&
+        typeof node.props.onPress === 'function',
+    )
+    .at(-1);
+  await act(async () => row?.props.onPress());
+  expect(words()).toContain('MP09 AB 1234');
+});
+
+it('an exam of the school opens with its time table, read only when it is opened', async () => {
+  await show('Exam');
+  expect(asked.some(a => a.url === '/exams/e1')).toBe(false);
+  const row = tree.root
+    .findAll(
+      node =>
+        node.props.accessibilityRole === 'button' &&
+        typeof node.props.onPress === 'function',
+    )
+    .at(-1);
+  await act(async () => row?.props.onPress());
+  await settle();
+  const text = words();
+  expect(asked.filter(a => a.url === '/exams/e1')).toHaveLength(1);
+  expect(text).toContain('Maths (Class 5, Class 6)');
+  expect(text).toContain('English (Class 5)');
+  // The earlier day comes first.
+  expect(text.indexOf('English (Class 5)')).toBeLessThan(
+    text.indexOf('Maths (Class 5, Class 6)'),
+  );
+});
+
+it('My exams shows the whole exam time table, not only my papers', async () => {
+  await show('My exams');
+  expect(words()).toContain('Exam time table');
+  expect(words()).toContain('1 paper · 1 Dec – 10 Dec');
+});
+
+it('opens a marksheet of the teacher Result to enter its marks', async () => {
+  mockNavigate.mockClear();
+  await show('Result');
+  const row = tree.root
+    .findAll(
+      node =>
+        node.props.title === 'Class 5 · English' &&
+        typeof node.props.onPress === 'function',
+    )
+    .at(0);
+  await act(async () => row?.props.onPress());
+  expect(mockNavigate).toHaveBeenCalledWith('ExamMarks', {
+    sheet: { paperId: 'p1', classId: 'c1', sectionId: null },
+    title: 'English',
+  });
+});
+
+it('shows a failed read with a way to try again', async () => {
+  authedApi.defaults.adapter = async config => {
+    throw Object.assign(new Error('Network Error'), {
+      config,
+      isAxiosError: true,
+    });
+  };
+  await show('Teachers');
+  expect(words()).toContain('Try again');
+});
+
+it('lists the students who owe fees under Due', async () => {
+  await show('Student fees');
+  const tab = tree.root
+    .findAll(
+      node =>
+        node.props.accessibilityLabel === 'Due' &&
+        typeof node.props.onPress === 'function',
+    )
+    .at(-1);
+  await act(async () => tab?.props.onPress());
+  await settle();
+  expect(words()).toContain('Riya Sharma');
+  expect(words()).toContain('₹2,500 due');
+});

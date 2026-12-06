@@ -29,6 +29,8 @@ const ITEM: DayDiaryItem = {
   due: true,
   canWrite: true,
   chapters: [],
+  editsLeft: 2,
+  locked: false,
   entry: null,
 };
 const WRITTEN: DayDiaryItem = {
@@ -36,7 +38,7 @@ const WRITTEN: DayDiaryItem = {
   classId: "c11",
   classLabel: "Class 11 Arts",
   times: [{ start: "10:00", end: "10:40" }],
-  entry: { taught: "Kabir ke dohe", homework: "Learn two dohe", chapterId: null, writtenBy: { name: "Amit Pandey", role: "teacher" } },
+  entry: { taught: "Kabir ke dohe", homework: "Learn two dohe", chapterId: null, writtenBy: { name: "Amit Pandey", role: "teacher" }, writtenAt: "2026-12-06T05:02:00.000Z", editedAt: "2026-12-06T05:02:00.000Z" },
 };
 const NOT_TODAY: DayDiaryItem = { ...ITEM, classId: "c9", classLabel: "Class 9", times: [], due: false };
 const MINE: DayDiary = { date: today, holiday: null, items: [ITEM, WRITTEN, NOT_TODAY] };
@@ -45,7 +47,7 @@ const CLASS: DayDiary = {
   holiday: null,
   items: [
     { ...ITEM, classId: "c1", sectionId: "a", classLabel: "Class 1 - A", subjectId: "maths", subjectName: "Mathematics", teacherName: "Poonam Verma" },
-    { ...WRITTEN, classId: "c1", sectionId: "a", classLabel: "Class 1 - A", subjectId: "english", subjectName: "English", teacherName: "Dev Patel", teacherAway: null, entry: { taught: "Poem", homework: "", chapterId: null, writtenBy: { name: "Dev Patel", role: "teacher" } } },
+    { ...WRITTEN, classId: "c1", sectionId: "a", classLabel: "Class 1 - A", subjectId: "english", subjectName: "English", teacherName: "Dev Patel", teacherAway: null, entry: { taught: "Poem", homework: "", chapterId: null, writtenBy: { name: "Dev Patel", role: "teacher" }, writtenAt: "2026-12-06T05:02:00.000Z", editedAt: "2026-12-06T05:02:00.000Z" } },
     { ...NOT_TODAY, classId: "c1", sectionId: "a", classLabel: "Class 1 - A", subjectId: "art", subjectName: "Art", teacherName: "Ravi" },
   ],
 };
@@ -102,6 +104,7 @@ describe("CW & Homework", () => {
     await user.type(within(dialog).getByLabelText(/^Class work/), "Surdas ke pad");
     await user.type(within(dialog).getByLabelText(/^Homework/), "Page 12");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await user.click(within(await screen.findByRole("dialog", { name: /Save this|Save once|last change/ })).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1));
     expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ classId: "c8", sectionId: null, date: today, subjectId: "hindi", taught: "Surdas ke pad", homework: "Page 12" });
     expect(await screen.findByRole("dialog", { name: "Diary saved" })).toBeInTheDocument();

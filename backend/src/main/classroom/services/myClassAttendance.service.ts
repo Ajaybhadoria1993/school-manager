@@ -12,11 +12,13 @@ import { Teacher } from "../../staff/models/Teacher";
 import { teachingOf } from "../../timetable/services/classTeaching";
 import { unitKey } from "../../timetable/services/world";
 import { AttendanceDay } from "../models/AttendanceDay";
-import type { UnitDayQuery } from "../schemas/classroom.schemas";
+import { StudentAttendanceService } from "../../attendance/services/student.service";
+import type { UnitDayQuery, UnitQuery, UnitRangeQuery } from "../schemas/classroom.schemas";
 import { NO_ACCESS, sameUnit, unitsAllowing } from "./access";
 import { assertInYear, countOf } from "./attendance.service";
 import { fromDay } from "./calendar.service";
 import { childrenOf } from "./children";
+import { sheetLeaves } from "./sheetLeaves";
 import { myClassesOf, pickClass } from "./myClass.service";
 
 /** A day to look back at: one of the running year, never one still to come. */
@@ -26,11 +28,18 @@ async function assertLookBack(tenantId: string, yearId: Types.ObjectId, date: st
 }
 
 /** My classes and the one asked for; refused when it is not mine. */
-async function mineAndAsked(tenantId: string, userId: string, query: UnitDayQuery) {
+async function mineAndAsked(tenantId: string, userId: string, query: UnitQuery) {
   const mine = await myClassesOf(tenantId, userId);
   const here = mine ? pickClass(mine.classes, query) : undefined;
   if (!mine || !here) throw NO_ACCESS();
   return { mine, here };
+}
+
+/** Teaching a subject in the class gives the look; a post alone gives it while the school’s list for the post sees attendance. */
+async function assertLooks(tenantId: string, mine: Awaited<ReturnType<typeof mineAndAsked>>["mine"], here: Awaited<ReturnType<typeof mineAndAsked>>["here"]) {
+  if (here.subjects.length > 0) return;
+  const sees = await unitsAllowing(tenantId, mine.teacher._id, "attendance.view");
+  if (!sees.some((u) => sameUnit(u, here))) throw NO_ACCESS();
 }
 
 /**
@@ -44,10 +53,7 @@ export class MyClassAttendanceService {
    */
   static async students(tenantId: string, userId: string, query: UnitDayQuery) {
     const { mine, here } = await mineAndAsked(tenantId, userId, query);
-    if (here.subjects.length === 0) {
-      const sees = await unitsAllowing(tenantId, mine.teacher._id, "attendance.view");
-      if (!sees.some((u) => sameUnit(u, here))) throw NO_ACCESS();
-    }
+    await assertLooks(tenantId, mine, here);
     await assertLookBack(tenantId, mine.yearId, query.date);
     const school = new Types.ObjectId(tenantId);
     const [children, taken, [schoolDay]] = await Promise.all([
@@ -58,7 +64,20 @@ export class MyClassAttendanceService {
       schoolDays(tenantId, query.date, query.date),
     ]);
     const marks = new Map((taken?.marks ?? []).map((m) => [m.studentId.toString(), m.status]));
-    const students = children.map((c) => ({ id: c.id, name: c.name, admissionNumber: c.admissionNumber, rollNumber: c.rollNumber, status: marks.get(c.id) ?? null }));
+    // A child on leave says from which day to which and why (2026-12-06, the owner asked): the leave, not an absence's note, which is never told here.
+    const leaves = await sheetLeaves(tenantId, children, query.date, false);
+    const students = children.map((c) => {
+      const status = marks.get(c.id) ?? null;
+      const leave = leaves.of.get(c.id);
+      return {
+        id: c.id,
+        name: c.name,
+        admissionNumber: c.admissionNumber,
+        rollNumber: c.rollNumber,
+        status,
+        ...(status === "leave" && leave?.status === "approved" ? { leave: { fromDate: leave.fromDate, toDate: leave.toDate, days: leave.days, reason: leave.reason } } : {}),
+      };
+    });
     const noClasses = (await SpecialDayService.noClasses(school, query.date))(here.classId);
     return {
       classId: here.classId,
@@ -73,6 +92,20 @@ export class MyClassAttendanceService {
       total: students.length,
       students,
     };
+  }
+
+  /**
+   * The class over some days (2026-12-06, the owner asked: the school and the other teachers of a class only look, and see which child came
+   * when and when not): each child’s mark of every day the class was taken, and their tally. Only the marks: never a reason or a note.
+   */
+  static async register(tenantId: string, userId: string, query: UnitRangeQuery) {
+    const { mine, here } = await mineAndAsked(tenantId, userId, query);
+    await assertLooks(tenantId, mine, here);
+    await assertLookBack(tenantId, mine.yearId, query.from);
+    const to = query.to > indiaNow().date ? indiaNow().date : query.to;
+    await assertLookBack(tenantId, mine.yearId, to);
+    const register = await StudentAttendanceService.range(tenantId, { classId: here.classId, sectionId: here.sectionId ?? "none", from: query.from, to });
+    return { ...register, students: register.students.map(({ records, ...child }) => ({ ...child, records: records.map(({ date, status }) => ({ date, status })) })) };
   }
 
   /** The teachers of a class I am the class teacher (or Mother teacher, or helper) of, on a day: when each came. Never myself. */

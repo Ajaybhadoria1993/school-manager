@@ -1,0 +1,139 @@
+import React from 'react';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import DeviceInfo from 'react-native-device-info';
+import { useSession, useUser } from '@/core/session/sessionStore';
+import { colors, glass } from '@/core/theme/theme';
+import { initialsOf } from '@/core/utils/dates';
+import { roleName } from '@/core/utils/permissions';
+import { openPage, useRootNavigation } from '@/navigation/routes';
+import { AppText } from '@/shared/ui/AppText';
+import { Card, IconTile, ListRow, SectionTitle, Tiles } from '@/shared/ui/kit';
+import { PageScreen } from '@/shared/ui/Screen';
+import { menuFor } from '../menu';
+
+/** Which board or branch is open, for a school with more than one. */
+function Sides() {
+  const sides = useSession(s => s.tenant?.mediums);
+  const chosen = useSession(s => s.mediumId);
+  const choose = useSession(s => s.chooseMedium);
+  if (!sides || sides.length < 2) {
+    return null;
+  }
+  const open = chosen ?? sides[0].id;
+  return (
+    <>
+      <SectionTitle title="Board and branch" />
+      <View style={styles.chips}>
+        {sides.map((side, i) => {
+          const on = side.id === open;
+          return (
+            <Pressable
+              key={side.id}
+              onPress={() => void choose(i === 0 ? null : side.id)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              style={[styles.chip, on && styles.chipOn]}
+            >
+              <AppText size={12.5} weight={700}>
+                {side.label}
+              </AppText>
+            </Pressable>
+          );
+        })}
+      </View>
+    </>
+  );
+}
+
+export function MoreScreen() {
+  const user = useUser();
+  const navigation = useRootNavigation();
+  const signOut = useSession(s => s.signOut);
+
+  const askSignOut = () =>
+    Alert.alert('Sign out?', undefined, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Sign out', style: 'destructive', onPress: () => void signOut() },
+    ]);
+
+  return (
+    <PageScreen title="More" sub={`${user.name} · ${roleName(user)}`} tab>
+      <Card style={styles.me}>
+        <View style={styles.avatar}>
+          <AppText size={19} weight={800} color={colors.link}>
+            {initialsOf(user.name)}
+          </AppText>
+        </View>
+        <View style={styles.meText}>
+          <AppText size={17} weight={800}>
+            {user.name}
+          </AppText>
+          <AppText size={12} color={colors.muted}>
+            {user.email ?? user.username ?? roleName(user)}
+          </AppText>
+        </View>
+      </Card>
+      <Sides />
+      {menuFor(user).map(({ group, entries }) => (
+        <React.Fragment key={group}>
+          <SectionTitle title={group} />
+          <Tiles
+            items={entries.map(item => ({
+              label: item.label,
+              icon: item.icon,
+              tone: item.tone,
+              onPress: () => openPage(navigation, item.title),
+            }))}
+          />
+        </React.Fragment>
+      ))}
+      <SectionTitle title="Account" />
+      <ListRow
+        lead={<IconTile icon="cal" tone="sky" />}
+        title="Calendar"
+        onPress={() => navigation.navigate('Calendar')}
+      />
+      <ListRow
+        lead={<IconTile icon="bell" tone="amber" />}
+        title="Notifications"
+        onPress={() => navigation.navigate('Notifications')}
+      />
+      <ListRow
+        lead={<IconTile icon="gear" tone="grey" />}
+        title="Settings"
+        onPress={() => openPage(navigation, 'Settings')}
+      />
+      <ListRow
+        lead={<IconTile icon="out" tone="red" />}
+        title="Sign out"
+        onPress={askSignOut}
+        right={<></>}
+      />
+      <AppText size={11} color={colors.muted} style={styles.version}>
+        EduShiksha {DeviceInfo.getVersion()}
+      </AppText>
+    </PageScreen>
+  );
+}
+
+const styles = StyleSheet.create({
+  me: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  avatar: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#e6eeff',
+  },
+  meText: { flex: 1, gap: 2 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    ...glass,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 999,
+  },
+  chipOn: { backgroundColor: colors.orange, borderColor: colors.orange },
+  version: { textAlign: 'center' },
+});

@@ -1,0 +1,44 @@
+/** The signed-in person as the API sends them (mirrors FrontEnd-React/src/types/auth.ts). */
+export type UserRole =
+  | 'super_admin'
+  | 'school_admin'
+  | 'principal'
+  | 'accountant'
+  | 'teacher'
+  | 'receptionist'
+  | 'management'
+  | 'staff'
+  | 'parent'
+  | 'student';
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string | null;
+  username: string | null;
+  role: UserRole;
+  roleLabel?: string | null;
+  tenantId: string | null;
+  permissions?: string[];
+  schoolPermissions?: string[];
+  holdsClass?: boolean;
+}
+
+/** A board or branch of the school. */
+export interface SchoolSide {
+  id: string;
+  label: string;
+}
+
+export interface Tenant {
+  id: string;
+  name: string;
+  isActive: boolean;
+  approvalStatus: string;
+  mediums?: SchoolSide[];
+}
+
+export interface Me {
+  user: AuthUser;
+  tenant: Tenant | null;
+}

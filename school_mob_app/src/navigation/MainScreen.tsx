@@ -1,0 +1,105 @@
+/** The signed-in shell: the pages of the bottom bar, kept open once visited. */
+import React, { useCallback, useState } from 'react';
+import { BackHandler, StyleSheet, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import { useUser } from '@/core/session/sessionStore';
+import { appKindOf } from '@/core/utils/permissions';
+import { CalendarScreen } from '@/features/calendar/ui/CalendarScreen';
+import { AttendanceScreen } from '@/features/attendance/ui/AttendanceScreen';
+import { AdminHome } from '@/features/home/ui/AdminHome';
+import { StaffHome } from '@/features/home/ui/StaffHome';
+import { TeacherHome } from '@/features/home/ui/TeacherHome';
+import { MoreScreen } from '@/features/more/ui/MoreScreen';
+import { ChatScreen } from '@/features/chat/ui/ChatScreen';
+import { MyLeaveScreen } from '@/features/leave/ui/MyLeaveScreen';
+import { MyClassScreen } from '@/features/myclass/ui/MyClassScreen';
+import { StudentsScreen } from '@/features/students/ui/StudentsScreen';
+import { TimeTableScreen } from '@/features/timetable/ui/TimeTableScreen';
+import { BottomBar } from '@/shared/ui/BottomBar';
+import { ComingSoon } from './ComingSoon';
+import { tabsFor, type TabKey } from './tabs';
+
+export function MainScreen() {
+  const user = useUser();
+  const kind = appKindOf(user);
+  const tabs = tabsFor(kind, user);
+  const [active, setActive] = useState<TabKey>('home');
+  const [visited, setVisited] = useState<TabKey[]>(['home']);
+
+  const open = useCallback((key: TabKey) => {
+    setActive(key);
+    setVisited(list => (list.includes(key) ? list : [...list, key]));
+  }, []);
+
+  // Android back: first return to Home, then leave the app.
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (active === 'home') {
+          return false;
+        }
+        open('home');
+        return true;
+      });
+      return () => sub.remove();
+    }, [active, open]),
+  );
+
+  const profile = () => open('more');
+
+  const page = (key: TabKey) => {
+    switch (key) {
+      case 'home':
+        return kind === 'admin' ? (
+          <AdminHome
+            onProfile={profile}
+            onStudents={() => open('students')}
+            onAttendance={() => open('attendance')}
+          />
+        ) : kind === 'teacher' ? (
+          <TeacherHome
+            onProfile={profile}
+            onTimeTable={() => open('timetable')}
+          />
+        ) : (
+          <StaffHome onProfile={profile} onLeave={() => open('leave')} />
+        );
+      case 'attendance':
+        return <AttendanceScreen tab />;
+      case 'chat':
+        return <ChatScreen tab />;
+      case 'leave':
+        return <MyLeaveScreen tab />;
+      case 'myclass':
+        return <MyClassScreen tab />;
+      case 'students':
+        return <StudentsScreen tab />;
+      case 'more':
+        return <MoreScreen />;
+      case 'timetable':
+        return <TimeTableScreen />;
+      case 'calendar':
+        return <CalendarScreen tab />;
+      default:
+        return (
+          <ComingSoon tab title={tabs.find(t => t.key === key)?.label ?? ''} />
+        );
+    }
+  };
+
+  return (
+    <View style={styles.flex}>
+      {visited.map(key => (
+        <View key={key} style={key === active ? styles.flex : styles.hidden}>
+          {page(key)}
+        </View>
+      ))}
+      <BottomBar items={tabs} active={active} onSelect={open} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  hidden: { display: 'none' },
+});

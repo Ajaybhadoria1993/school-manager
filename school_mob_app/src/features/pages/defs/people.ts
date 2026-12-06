@@ -1,0 +1,192 @@
+/** Teachers and Staff: who works at the school (the website's People menu). */
+import { initialsOf } from '@/core/utils/dates';
+import { dot, fullDay, plural } from '../format';
+import { read } from '../http';
+import { ApiEndpoints } from '@/core/network/endpoints';
+import type { PageDef, PRow } from '../types';
+
+interface TeacherItem {
+  id: string;
+  name: string;
+  mobile: string | null;
+  email: string | null;
+  employeeCode: string | null;
+  designation: string | null;
+  qualification: string | null;
+  experienceYears: number | null;
+  joiningDate: string | null;
+  isActive: boolean;
+  load?: { sections: number; periodsAllotted: number };
+  login: { pending: boolean; isActive: boolean } | null;
+  classTeacherOf?: string[];
+  assignments?: { label: string; subjectNames: string[] }[];
+}
+
+interface TeacherSummary {
+  teaching: number;
+  classTeachers: number;
+  withoutClasses: number;
+  left: number;
+}
+
+const loginWord = (login: TeacherItem['login']) =>
+  !login
+    ? 'No login'
+    : login.pending
+    ? 'Invited'
+    : login.isActive
+    ? 'Login'
+    : 'Login off';
+
+export const teachers: PageDef = {
+  title: 'Teachers',
+  area: 'staff',
+  tabs: [
+    { key: 'active', label: 'Teaching' },
+    { key: 'inactive', label: 'Left' },
+  ],
+  search: 'Search teachers',
+  async load({ tab }) {
+    const [list, summary] = await Promise.all([
+      read<{ items: TeacherItem[] }>('/staff/teachers', { status: tab }),
+      read<TeacherSummary>('/staff/teachers/summary'),
+    ]);
+    const rows: PRow[] = list.items.map(t => ({
+      id: t.id,
+      title: t.name,
+      lead: initialsOf(t.name),
+      sub: dot(
+        t.designation,
+        t.employeeCode,
+        t.classTeacherOf?.length
+          ? `Class teacher ${t.classTeacherOf.join(', ')}`
+          : '',
+      ),
+      documents: {
+        base: ApiEndpoints.teacherDocuments(t.id),
+        name: t.name,
+        needs: ['teachers.add', 'teachers.edit'],
+      },
+      tag: loginWord(t.login),
+      tone: !t.login
+        ? 'grey'
+        : t.login.pending
+        ? 'amber'
+        : t.login.isActive
+        ? 'green'
+        : 'red',
+      details: [
+        ['Mobile', t.mobile ?? ''],
+        ['Email', t.email ?? ''],
+        ['Qualification', t.qualification ?? ''],
+        [
+          'Experience',
+          t.experienceYears != null ? plural(t.experienceYears, 'year') : '',
+        ],
+        ['Joined', fullDay(t.joiningDate)],
+        [
+          'Teaching',
+          t.load
+            ? dot(
+                plural(t.load.sections, 'class'),
+                plural(t.load.periodsAllotted, 'period'),
+              )
+            : '',
+        ],
+        ...(t.assignments ?? []).map(
+          a => [a.label, a.subjectNames.join(', ')] as [string, string],
+        ),
+      ].filter(([, v]) => v) as [string, string][],
+    }));
+    return {
+      stats: [
+        { value: summary.teaching, label: 'Teaching', tone: 'blue' },
+        {
+          value: summary.classTeachers,
+          label: 'Class teachers',
+          tone: 'green',
+        },
+        { value: summary.withoutClasses, label: 'No class', tone: 'amber' },
+        { value: summary.left, label: 'Left', tone: 'grey' },
+      ],
+      sections: [
+        {
+          rows,
+          empty: tab === 'active' ? 'No teachers yet.' : 'Nobody has left.',
+        },
+      ],
+    };
+  },
+};
+
+interface StaffItem {
+  id: string;
+  name: string;
+  roleLabel: string;
+  mobile: string | null;
+  email: string | null;
+  designation: string | null;
+  employeeCode: string | null;
+  joiningDate: string | null;
+  alsoTeacher: boolean;
+  status: 'invited' | 'active' | 'inactive';
+}
+
+export const staff: PageDef = {
+  title: 'Staff',
+  area: 'staff',
+  tabs: [
+    { key: 'active', label: 'Active' },
+    { key: 'invited', label: 'Invited' },
+    { key: 'inactive', label: 'Left' },
+  ],
+  search: 'Search staff',
+  async load({ tab }) {
+    const list = await read<{
+      items: StaffItem[];
+      counts: Record<string, number>;
+    }>('/staff/members', { status: tab });
+    return {
+      stats: [
+        { value: list.counts.active ?? 0, label: 'Active', tone: 'green' },
+        { value: list.counts.invited ?? 0, label: 'Invited', tone: 'amber' },
+        { value: list.counts.inactive ?? 0, label: 'Left', tone: 'grey' },
+      ],
+      sections: [
+        {
+          empty: 'No staff here.',
+          rows: list.items.map(s => ({
+            id: s.id,
+            title: s.name,
+            lead: initialsOf(s.name),
+            documents: {
+              base: ApiEndpoints.staffDocuments(s.id),
+              name: s.name,
+              needs: ['staff.add', 'staff.edit'],
+            },
+            sub: dot(s.roleLabel, s.mobile),
+            tag:
+              s.status === 'active'
+                ? 'Active'
+                : s.status === 'invited'
+                ? 'Invited'
+                : 'Left',
+            tone:
+              s.status === 'active'
+                ? 'green'
+                : s.status === 'invited'
+                ? 'amber'
+                : 'grey',
+            details: [
+              ['Email', s.email ?? ''],
+              ['Designation', s.designation ?? ''],
+              ['Employee code', s.employeeCode ?? ''],
+              ['Joined', fullDay(s.joiningDate)],
+              ['Also teaches', s.alsoTeacher ? 'Yes' : ''],
+            ].filter(([, v]) => v) as [string, string][],
+          })),
+        },
+      ],
+    };
+  },
+};

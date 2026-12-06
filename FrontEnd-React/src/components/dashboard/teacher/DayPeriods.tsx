@@ -77,7 +77,7 @@ export function DayPeriods({
   const unplaced = diary.filter((i) => i.due && !i.entry && !rows.some((r) => r.lessons.some((l) => diaryOf([i], l))));
 
   const writeButton = (item: DayDiaryItem, label: string, main = false, className = "") =>
-    canWrite && item.canWrite ? (
+    canWrite && item.canWrite && !item.locked ? (
       <Button variant={main ? "primary" : "outline"} size="sm" className={cn("h-8 px-2.5 text-xs", className)} aria-label={`Write ${label} ${item.subjectName}`} onClick={() => setWriting(item)}>
         <NotebookPen className="size-4" aria-hidden />
         Write
