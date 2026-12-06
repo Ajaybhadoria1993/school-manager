@@ -1,0 +1,36 @@
+import type { InquiryGender, InquirySource, InquiryStatus } from "../types";
+
+export const INQUIRY_STATUS_OPTIONS: { value: InquiryStatus; label: string }[] = [
+  { value: "new", label: "New" },
+  { value: "follow_up", label: "Follow-up" },
+  { value: "visited", label: "Visited" },
+  { value: "admitted", label: "Admitted" },
+  { value: "not_interested", label: "Not interested" },
+];
+
+export const INQUIRY_SOURCE_OPTIONS: { value: InquirySource; label: string }[] = [
+  { value: "walk_in", label: "Walk-in" },
+  { value: "phone", label: "Phone call" },
+  { value: "website", label: "Website" },
+  { value: "referral", label: "Referral" },
+  { value: "social_media", label: "Social media" },
+  { value: "newspaper", label: "Newspaper / hoarding" },
+  { value: "other", label: "Other" },
+];
+
+export const INQUIRY_GENDER_OPTIONS: { value: InquiryGender; label: string }[] = [
+  { value: "male", label: "Boy" },
+  { value: "female", label: "Girl" },
+  { value: "other", label: "Other" },
+];
+
+export const INQUIRY_TONE: Record<InquiryStatus, "info" | "warning" | "primary" | "success" | "neutral"> = {
+  new: "info",
+  follow_up: "warning",
+  visited: "primary",
+  admitted: "success",
+  not_interested: "neutral",
+};
+
+/** The words the server uses for a mobile that is not one (the form says them before anything is sent). */
+export const INQUIRY_MOBILE_MESSAGE = "Enter a 10-digit mobile number starting with 6, 7, 8 or 9";

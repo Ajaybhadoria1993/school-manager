@@ -32,6 +32,8 @@ import { Card } from "../../components/ui/Card";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { Steps } from "../../components/ui/Steps";
 import { useToast } from "../../components/ui/toast-context";
+import { useMarkInquiryAdmittedMutation } from "../../redux/api/inquiriesApi";
+import type { Inquiry } from "../../types/inquiries";
 
 /** "Admit a brother or sister" on a student's page sends the family along: the parents' numbers (looked up here) and the address. */
 export interface SiblingOf {
@@ -56,8 +58,24 @@ function placeFromLink(params: URLSearchParams, structure: AcademicStructure): {
   return { classId: klass.id, sectionId: klass.sections.find((x) => x.id === params.get("section"))?.id ?? (klass.sections.length === 1 ? klass.sections[0].id : "") };
 }
 
-function initialValues(family: SiblingOf | undefined, rules: FieldRules, place: { classId: string; sectionId: string } | null): StudentFormValues {
+/** What a family said when they inquired, as the admission form starts: the child, the class, and the parent who rang (father until the receptionist says otherwise). */
+function fromInquiry(inquiry: Inquiry, empty: StudentFormValues): StudentFormValues {
+  const words = inquiry.childName.trim().split(/\s+/);
+  const guardian = { ...emptyGuardian(true, "Father"), name: inquiry.parentName, mobile: isIndianMobile(inquiry.mobile) ? inquiry.mobile : "", email: inquiry.email ?? "" };
+  return {
+    ...empty,
+    firstName: words.length > 1 ? words.slice(0, -1).join(" ") : words[0] ?? "",
+    lastName: words.length > 1 ? (words.at(-1) ?? "") : "",
+    gender: inquiry.childGender ? ({ male: "Male", female: "Female", other: "Other" } as const)[inquiry.childGender] : empty.gender,
+    dateOfBirth: inquiry.childDob ?? "",
+    guardians: [guardian, ...empty.guardians.slice(1)],
+    previousSchool: { ...empty.previousSchool, name: inquiry.previousSchool ?? "" },
+  };
+}
+
+function initialValues(family: SiblingOf | undefined, rules: FieldRules, place: { classId: string; sectionId: string } | null, inquiry?: Inquiry): StudentFormValues {
   const empty = { ...emptyStudentForm(rules), ...(place ?? {}) };
+  if (inquiry) return fromInquiry(inquiry, empty);
   if (!family) return empty;
   const guardians = family.guardians
     .filter((g) => isIndianMobile(g.mobile))
@@ -77,6 +95,12 @@ function initialValues(family: SiblingOf | undefined, rules: FieldRules, place: 
   };
 }
 
+/** The class an inquiry asked for, when the school still has it (a class with several sections leaves the section to be chosen). */
+function inquiryPlace(inquiry: Inquiry | undefined, structure: AcademicStructure): { classId: string; sectionId: string } | null {
+  const klass = inquiry?.classId ? structure.classes.find((c) => c.id === inquiry.classId) : undefined;
+  return klass ? { classId: klass.id, sectionId: klass.sections.length === 1 ? klass.sections[0].id : "" } : null;
+}
+
 const plainLink =
   "inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-all hover:bg-primary-hover";
 
@@ -92,6 +116,8 @@ const plainLink =
 export default function StudentAdmitPage() {
   const location = useLocation();
   const family = (location.state as { siblingOf?: SiblingOf } | null)?.siblingOf;
+  // "Admit" on an inquiry sends what the family said: the form starts with it, and the inquiry is closed once the child is admitted.
+  const inquiry = (location.state as { fromInquiry?: Inquiry } | null)?.fromInquiry;
   // Opened from a filtered Students list or a class's page, the way back leads there; otherwise it returns to the main Students list.
   const from = cameFromOf(location.state);
   const crumbs = [{ label: from?.label ?? "Students", to: from?.href ?? "/school/students" }];
@@ -144,7 +170,7 @@ export default function StudentAdmitPage() {
     );
   }
 
-  return <AdmitForm structure={structure} capacity={capacity} rules={rules} custom={custom} placements={placements} steps={steps} family={family} crumbs={crumbs} place={placeFromLink(params, structure)} year={capacity.academicYear.name} />;
+  return <AdmitForm structure={structure} capacity={capacity} rules={rules} custom={custom} placements={placements} steps={steps} family={family} inquiry={inquiry} crumbs={crumbs} place={placeFromLink(params, structure) ?? inquiryPlace(inquiry, structure)} year={capacity.academicYear.name} />;
 }
 
 /** The form's id: the bar of buttons stands outside the form (in the layout's bottom slot), so its Next / Admit button names the form. */
@@ -158,6 +184,7 @@ function AdmitForm({
   placements,
   steps,
   family,
+  inquiry,
   crumbs,
   place,
   year,
@@ -171,6 +198,8 @@ function AdmitForm({
   /** The steps after Parents, in order: More details and the school's own. */
   steps: StepDef[];
   family: SiblingOf | undefined;
+  /** The inquiry the form was opened from. */
+  inquiry: Inquiry | undefined;
   /** The way back, under the title: where the person opened the form from. */
   crumbs: Crumb[];
   /** Chosen by the link the form was opened from (a class's page): the class and section start filled in. */
@@ -182,10 +211,11 @@ function AdmitForm({
   const { push } = useToast();
   const [lookupGuardian] = useLookupGuardianMutation();
   const [admit, { isLoading: sending }] = useAdmitStudentMutation();
+  const [closeInquiry] = useMarkInquiryAdmittedMutation();
 
   const classHasSections = useCallback((id: string) => !!structure.classes.find((c) => c.id === id)?.sections.length, [structure]);
   const lookup = useCallback(async (mobile: string): Promise<GuardianMatch | null> => (await lookupGuardian({ mobile }).unwrap()).data.guardian, [lookupGuardian]);
-  const [initial] = useState(() => initialValues(family, rules, place));
+  const [initial] = useState(() => initialValues(family, rules, place, inquiry));
   // The previous school is needed for Class 1 to 12 and not before it: the class chosen says which.
   const classNameOf = useCallback((id: string) => structure.classes.find((c) => c.id === id)?.name, [structure]);
   const form = useStudentForm(initial, { mode: "admit", classHasSections, lookup, rules, classNameOf, custom });
@@ -277,7 +307,7 @@ function AdmitForm({
   // A brother or sister: their parents' numbers are looked up once, as if they had been typed.
   const lookedUpFamily = useRef(false);
   useEffect(() => {
-    if (lookedUpFamily.current || !family) return;
+    if (lookedUpFamily.current || (!family && !inquiry)) return;
     lookedUpFamily.current = true;
     form.values.guardians.forEach((g, i) => {
       if (isIndianMobile(g.mobile)) {
@@ -285,7 +315,7 @@ function AdmitForm({
         void form.lookUp(g.key, g.mobile);
       }
     });
-  }, [family, form]);
+  }, [family, inquiry, form]);
 
   async function send(flags: { allowOverCapacity: boolean; confirmNotDuplicate: boolean; raiseSeatsTo?: number }, put?: { sectionId: string }) {
     setFormError(null);
@@ -293,6 +323,8 @@ function AdmitForm({
       const res = await admit(toAdmission(put ? { ...form.values, ...put } : form.values, flags, form.custom.filter((f) => f.mode !== "hidden"))).unwrap();
       push("success", res.message ?? `${res.data.name} admitted`);
       if (flags.raiseSeatsTo) push("info", `The seats of ${placeName(put?.sectionId ?? form.values.sectionId)} are now ${flags.raiseSeatsTo}.`);
+      // The family inquired first: the inquiry is closed as Admitted. The student is made either way, so a failure here is only said.
+      if (inquiry) await closeInquiry({ id: inquiry.id, studentId: res.data.id }).unwrap().catch(() => push("info", "The student is admitted. Mark the inquiry as admitted on its page."));
       const arrived: Arrived = { admitted: true };
       navigate(`/school/students/${res.data.id}`, { state: arrived });
     } catch (err) {

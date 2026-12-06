@@ -226,13 +226,13 @@ describe("the numbers on top, and what needs attention", () => {
 describe("who may use it (Permissions)", () => {
   it("a receptionist has no transport until the school allows it; seeing is not changing; teachers and parents are never let in", async () => {
     const s = await createSchool("Sunrise Public School");
-    const reception = await addColleague(s.tenantId, "receptionist");
+    const reception = await addColleague(s.tenantId, "management");
     expect((await get(reception, "/vehicles")).status).toBe(403);
-    await request(app).put("/api/v1/permissions/receptionist").set(auth(s.token)).send({ permissions: ["transport.view"] });
+    await request(app).put("/api/v1/permissions/management").set(auth(s.token)).send({ permissions: ["transport.view"] });
     expect((await get(reception, "/vehicles")).status).toBe(200);
     expect((await get(reception, "/summary")).status).toBe(200);
     expect((await send("post", reception, "/vehicles", BUS)).status).toBe(403);
-    await request(app).put("/api/v1/permissions/receptionist").set(auth(s.token)).send({ permissions: ["transport.manage"] });
+    await request(app).put("/api/v1/permissions/management").set(auth(s.token)).send({ permissions: ["transport.manage"] });
     expect((await send("post", reception, "/vehicles", BUS)).status).toBe(201);
     expect((await send("post", reception, "/routes", { name: "R" })).status).toBe(201);
     for (const role of ["teacher", "parent"] as const) expect((await get(await addColleague(s.tenantId, role), "/vehicles")).status, role).toBe(403);
@@ -241,7 +241,7 @@ describe("who may use it (Permissions)", () => {
 
   it("the transport manager starts with transport (it is new, so nobody loses anything); the others do not", () => {
     expect(DEFAULT_PERMISSIONS.transport).toEqual(["calendar.view", "transport.view", "transport.manage"]);
-    expect(DEFAULT_PERMISSIONS.receptionist).toEqual(["calendar.view"]);
+    expect(DEFAULT_PERMISSIONS.management).toEqual(["calendar.view"]);
     expect(DEFAULT_PERMISSIONS.driver).toEqual(["calendar.view"]);
   });
 

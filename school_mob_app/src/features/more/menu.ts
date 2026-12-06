@@ -96,6 +96,15 @@ export const MENU: MenuEntry[] = [
   ),
   entry(
     'People',
+    'Add student',
+    'Add student',
+    'userplus',
+    'green',
+    HEADS,
+    school('students.add'),
+  ),
+  entry(
+    'People',
     'Teachers',
     'Teachers',
     'user',
@@ -105,12 +114,30 @@ export const MENU: MenuEntry[] = [
   ),
   entry(
     'People',
+    'Add teacher',
+    'Add teacher',
+    'userplus',
+    'violet',
+    HEADS,
+    school('teachers.add'),
+  ),
+  entry(
+    'People',
     'Staff',
     'Staff',
     'userplus',
     'sky',
     HEADS,
     school('staff.view'),
+  ),
+  entry(
+    'People',
+    'Inquiries',
+    'Inquiries',
+    'chat',
+    'amber',
+    HEADS,
+    school('inquiries.view'),
   ),
 
   entry(
@@ -304,6 +331,15 @@ export const MENU: MenuEntry[] = [
     'sky',
     HEADS,
     school('documents.view'),
+  ),
+  entry(
+    'Office',
+    'Document status',
+    'Papers',
+    'folder',
+    'green',
+    HEADS,
+    school('students.view', 'teachers.view', 'staff.view'),
   ),
 
   entry(

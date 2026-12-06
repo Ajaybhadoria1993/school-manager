@@ -11,7 +11,8 @@ const USUAL: Partial<Record<UserRole, readonly string[]>> = {
   teacher: ["calendar.view", "attendance.view", "attendance.mark", "leaves.view", "leaves.decide", "classwork.view", "classwork.manage", "exams.view", "exams.marks", "timetable.view"],
   parent: ["calendar.view", "child.attendance", "child.timetable", "child.exams", "child.diary", "child.leave", "child.transport", "child.documents", "child.fees"],
   accountant: ["dashboard.view", "students.view", "students.export", "calendar.view", "fees.view", "fees.collect", "fees.manage"],
-  receptionist: ["calendar.view"],
+  // Her desk (the server's DEFAULT_PERMISSIONS.receptionist, 2026-12-06).
+  receptionist: ["students.view", "students.add", "teachers.view", "teachers.add", "staff.view", "inquiries.view", "inquiries.manage", "attendance.view", "attendance.teachers", "attendance.staff", "transport.view", "fees.view", "fees.collect", "documents.view", "calendar.view"],
   management: ["calendar.view"],
   staff: ["calendar.view"],
 };
@@ -100,3 +101,8 @@ export function toggled(list: readonly string[], key: string, on: boolean): stri
 
 /** Two lists hold the same permissions, whatever the order. */
 export const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((k) => b.includes(k));
+
+/** Writing an inquiry: the desk only (2026-12-06). The school admin and the principal read them and never write one, whatever the list says. */
+export function canWriteInquiries(user: AuthUser | null | undefined): boolean {
+  return !!user && !FULL_ACCESS_ROLES.includes(user.role) && can(user, "inquiries.manage");
+}

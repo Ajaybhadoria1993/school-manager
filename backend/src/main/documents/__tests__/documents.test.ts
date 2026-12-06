@@ -195,9 +195,9 @@ describe("what a parent reads", () => {
 describe("who may, and one school never reaches another's", () => {
   it("needs documents.view: a receptionist without it, a teacher and a parent are refused; with it a receptionist reads but cannot change a photo", async () => {
     const s = await school();
-    const reception = await addColleague(s.tenantId, "receptionist");
+    const reception = await addColleague(s.tenantId, "management");
     expect((await get(reception, `/students/${s.asha.id}/id-card`)).status).toBe(403);
-    await request(app).put("/api/v1/permissions/receptionist").set(auth(s.token)).send({ permissions: ["documents.view"] });
+    await request(app).put("/api/v1/permissions/management").set(auth(s.token)).send({ permissions: ["documents.view"] });
     expect((await get(reception, `/students/${s.asha.id}/id-card`)).status).toBe(200);
     expect((await get(reception, `/students/${s.asha.id}/report-card?examId=${s.exam}`)).status).toBe(200);
     expect((await request(app).put(`${api}/students/${s.asha.id}/photo`).set(auth(reception)).attach("photo", PNG, { filename: "a.png", contentType: "image/png" })).status).toBe(403);

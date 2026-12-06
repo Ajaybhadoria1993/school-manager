@@ -89,7 +89,7 @@ export class StudentFileService {
   }
 
   /** Whether the school asks this document of this student. */
-  private static asked(kind: DocumentKind, student: Pick<IStudent, "category">, fromClassOne: boolean): boolean {
+  static asked(kind: DocumentKind, student: Pick<IStudent, "category">, fromClassOne: boolean): boolean {
     if (!kind.on) return false;
     if (kind.applies === "classOne") return fromClassOne;
     if (kind.applies === "reserved") return !!student.category && RESERVED_CATEGORIES.includes(student.category);

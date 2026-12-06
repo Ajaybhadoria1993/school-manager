@@ -60,7 +60,7 @@ a Parent, a Librarian... When that person signs in, the menu shows what the scho
   (`GET /timetable/my-week`: classes, subjects, times, free periods). A post holder has a second tab, **Class time table**
   (`GET /timetable/my-class`: that class's published week, who takes each period today and its subjects with their teachers).
 - Until the school chooses, a kind has **the list it had before permissions existed** (`DEFAULT_PERMISSIONS`), so nothing changes by itself:
-  Receptionist and the other staff: the calendar; Accountant: dashboard, students, export, calendar, the fees (see, collect, change); Teacher: their classes' attendance,
+  **Receptionist (2026-12-06, docs/inquiries.md): her desk** (see and add students and teachers, see the staff, everyone's attendance, the fee structure and students' fees with payments, transport, certificates, the calendar and the admission inquiries); the other staff: the calendar; Accountant: dashboard, students, export, calendar, the fees (see, collect, change); Teacher: their classes' attendance,
   leave, diary/tests, exams, timetable, calendar; Parent: their child's parts and the calendar.
 
 ## The permissions (`PERMISSION_GROUPS`), and who can be given each
@@ -68,6 +68,7 @@ a Parent, a Librarian... When that person signs in, the menu shows what the scho
 | Group | Key | Given to |
 |---|---|---|
 | Dashboard | `dashboard.view` | staff |
+| Admission inquiries | `inquiries.view` (see them and their follow-ups), `inquiries.manage` (write, change, follow up; docs/inquiries.md). The Receptionist has both from the start | staff |
 | Transport | `transport.view`, `transport.manage` (vehicles, drivers and attendants, routes; docs/transport.md) | staff |
 | Documents | `documents.view` (ID cards, report cards, admit cards and the certificate register, to print), `documents.manage` (a report card's remark, issuing and cancelling certificates, the grading; docs/documents.md) | staff |
 | Letters | `letters.view` (see and download teachers' and staff joining and experience letters), `letters.manage` (make and cancel them, the templates; docs/letters.md). On no kind's list until ticked | staff |

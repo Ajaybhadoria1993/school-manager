@@ -268,6 +268,8 @@ describe("a staff member who works here", () => {
 
   it("with their role they reach what the role is for and nothing of the people who run the school", async () => {
     const { s } = await school();
+    // A receptionist starts with her desk's list (docs/inquiries.md); this is about the one the school cut down to the calendar.
+    await request(app).put("/api/v1/permissions/receptionist").set(auth(s.token)).send({ permissions: ["calendar.view"] });
     const asha = (await login("asha@school.example")).body.data.accessToken as string;
     expect((await request(app).get("/api/v1/classroom/calendar?year=2026").set(auth(asha))).status).not.toBe(403);
     expect((await list(asha)).status).toBe(403);

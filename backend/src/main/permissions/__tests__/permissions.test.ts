@@ -35,7 +35,9 @@ describe("the catalogue of what a person may be allowed", () => {
       const offered = permissionsFor(profile.kind);
       for (const key of DEFAULT_PERMISSIONS[FOLLOWS[profile.key] ?? profile.key]) expect(offered, `${profile.key} ${key}`).toContain(key);
     }
-    expect(DEFAULT_PERMISSIONS.receptionist).toEqual(["calendar.view"]);
+    // The receptionist starts with her desk (2026-12-06, docs/inquiries.md): students and teachers to add, everyone's attendance, fees, transport, documents, the calendar and the inquiries.
+    expect(DEFAULT_PERMISSIONS.receptionist).toEqual(["students.view", "students.add", "teachers.view", "teachers.add", "staff.view", "inquiries.view", "inquiries.manage", "attendance.view", "attendance.teachers", "attendance.staff", "transport.view", "fees.view", "fees.collect", "documents.view", "calendar.view"]);
+    expect(DEFAULT_PERMISSIONS.management).toEqual(["calendar.view"]);
     // The accountant starts with the fees (the fee structure is their work).
     expect(DEFAULT_PERMISSIONS.accountant).toEqual(["dashboard.view", "students.view", "students.export", "calendar.view", "fees.view", "fees.collect", "fees.manage"]);
     expect(DEFAULT_PERMISSIONS.parent).toContain("child.attendance");
@@ -72,7 +74,8 @@ describe("the Permissions page's API", () => {
     const res = await get(s.token);
     expect(res.status).toBe(200);
     const reception = res.body.data.profiles.find((p: { key: string }) => p.key === "receptionist");
-    expect(reception).toMatchObject({ label: "Receptionist", kind: "staff", permissions: ["calendar.view"], isDefault: true });
+    expect(reception).toMatchObject({ label: "Receptionist", kind: "staff", isDefault: true });
+    expect([...reception.permissions].sort()).toEqual([...DEFAULT_PERMISSIONS.receptionist].sort());
     expect(reception.offered).not.toContain("child.attendance");
     expect(res.body.data.profiles.find((p: { key: string }) => p.key === "parent").offered).toContain("child.attendance");
     expect(res.body.data.groups.map((g: { key: string }) => g.key)).toContain("students");
@@ -110,7 +113,8 @@ describe("the Permissions page's API", () => {
     const none = await put(s.token, "receptionist", []);
     expect(none.body.data).toMatchObject({ permissions: [], isDefault: false });
     const back = await remove(s.token, "receptionist");
-    expect(back.body.data).toMatchObject({ permissions: ["calendar.view"], isDefault: true });
+    expect(back.body.data).toMatchObject({ isDefault: true });
+    expect([...back.body.data.permissions].sort()).toEqual([...DEFAULT_PERMISSIONS.receptionist].sort());
     expect(await RolePermission.countDocuments({ tenantId: s.tenantId })).toBe(0);
   });
 
@@ -201,9 +205,10 @@ describe("what a login may do follows its kind", () => {
       { key: "other:gardener", label: "Gardener" },
       { key: "other:sports coach", label: "Sports Coach" },
     ]);
-    const reception = await addColleague(s.tenantId, "receptionist");
+    // Management starts with the calendar only; the receptionist has staff.view from the start, which opens the list.
+    const reception = await addColleague(s.tenantId, "management");
     expect((await request(app).get(`${api}/roles`).set(auth(reception))).status).toBe(403);
-    await put(s.token, "receptionist", ["staff.add"]);
+    await put(s.token, "management", ["staff.add"]);
     expect((await request(app).get(`${api}/roles`).set(auth(reception))).status).toBe(200);
     // Making and deleting a role is the school admin's alone.
     expect((await makeRole(reception, "Cook")).status).toBe(403);
@@ -261,7 +266,8 @@ describe("what a login may do follows its kind", () => {
     const admin = await User.findOne({ tenantId: s.tenantId, role: "school_admin" });
     expect(await PermissionService.grantedTo({ userId: admin!._id.toString(), role: "school_admin", tenantId: s.tenantId })).toEqual([...PERMISSION_KEYS]);
     expect(await PermissionService.grantedTo({ userId: "x", role: "principal", tenantId: s.tenantId })).toEqual([...PERMISSION_KEYS]);
-    expect(await PermissionService.grantedTo({ userId: "x", role: "receptionist", tenantId: s.tenantId })).toEqual(["calendar.view"]);
+    expect((await PermissionService.grantedTo({ userId: "x", role: "receptionist", tenantId: s.tenantId })).sort()).toEqual([...DEFAULT_PERMISSIONS.receptionist].sort());
+    expect(await PermissionService.grantedTo({ userId: "x", role: "management", tenantId: s.tenantId })).toEqual(["calendar.view"]);
     expect(await PermissionService.grantedTo({ userId: "x", role: "student", tenantId: s.tenantId })).toEqual([]);
     expect(await PermissionService.grantedTo({ userId: "x", role: "super_admin", tenantId: null })).toEqual([]);
 

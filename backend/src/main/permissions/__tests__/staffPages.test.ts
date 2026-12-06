@@ -15,13 +15,13 @@ const API = "/api/v1";
 let school: Awaited<ReturnType<typeof classroomSchool>>;
 let reception: string;
 
-const tell = (permissions: string[]) => request(app).put(`${API}/permissions/receptionist`).set(auth(school.token)).send({ permissions });
+const tell = (permissions: string[]) => request(app).put(`${API}/permissions/management`).set(auth(school.token)).send({ permissions });
 const status = async (path: string, token = reception) => (await request(app).get(`${API}${path}`).set(auth(token))).status;
 
 beforeEach(async () => {
   await seedSuperAdmin();
   school = await classroomSchool();
-  reception = await addColleague(school.tenantId, "receptionist");
+  reception = await addColleague(school.tenantId, "management");
 });
 
 describe("what a page reads comes with the permission that opens it", () => {

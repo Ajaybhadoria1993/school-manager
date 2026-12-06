@@ -32,7 +32,7 @@ let reception: string;
 beforeEach(async () => {
   await seedSuperAdmin();
   school = await classroomSchool();
-  reception = await addColleague(school.tenantId, "receptionist");
+  reception = await addColleague(school.tenantId, "management");
 });
 
 describe("what a login is told it may do", () => {
@@ -41,7 +41,7 @@ describe("what a login is told it may do", () => {
     expect(admin.permissions).toContain("students.add");
     expect(admin.permissions).toContain("exams.marks");
     expect((await call("get", "/auth/me", reception)).body.data.user.permissions).toEqual(["calendar.view"]);
-    await tell(school.token, "receptionist", ["students.add"]);
+    await tell(school.token, "management", ["students.add"]);
     expect((await call("get", "/auth/me", reception)).body.data.user.permissions).toEqual(["students.view", "students.add"]);
     expect((await call("get", "/auth/me", school.tokens.ravi)).body.data.user.permissions).toContain("child.attendance");
   });
@@ -51,7 +51,7 @@ describe("students", () => {
   it("a receptionist sees no students until the school allows it, then sees them, and the details only with the same permission", async () => {
     expect(await status("get", "/students", reception)).toBe(403);
     expect(await status("get", `/students/${school.asha.id}`, reception)).toBe(403);
-    await tell(school.token, "receptionist", ["students.view"]);
+    await tell(school.token, "management", ["students.view"]);
     expect(await status("get", "/students", reception)).toBe(200);
     expect(await status("get", `/students/${school.asha.id}`, reception)).toBe(200);
     expect(await status("get", "/students/capacity", reception)).toBe(200);
@@ -60,7 +60,7 @@ describe("students", () => {
   it("adding students: Add student and Bulk upload need students.add (and the classes to choose from come with it)", async () => {
     expect(await status("post", "/students", reception)).toBe(403);
     expect(await status("get", "/academics/structure", reception)).toBe(403);
-    await tell(school.token, "receptionist", ["students.add"]);
+    await tell(school.token, "management", ["students.add"]);
     expect(await status("get", "/academics/structure", reception)).toBe(200);
     expect(await status("get", "/students/capacity", reception)).toBe(200);
     expect(await status("get", "/students/settings", reception)).toBe(200);
@@ -74,29 +74,29 @@ describe("students", () => {
   });
 
   it("each of changing, leaving and exporting is its own permission", async () => {
-    await tell(school.token, "receptionist", ["students.edit"]);
+    await tell(school.token, "management", ["students.edit"]);
     expect(await status("patch", `/students/${school.asha.id}`, reception, { firstName: "Asha" })).not.toBe(403);
     expect(await status("patch", `/students/${school.asha.id}/enrolment`, reception, { rollNumber: 5 })).not.toBe(403);
     expect(await status("post", "/students/deactivate", reception, { ids: [school.asha.id] })).toBe(403);
-    await tell(school.token, "receptionist", ["students.status"]);
+    await tell(school.token, "management", ["students.status"]);
     expect(await status("post", "/students/deactivate", reception, {})).toBe(400);
     expect(await status("get", "/students/inactive", reception)).toBe(200);
     expect(await status("patch", `/students/${school.asha.id}`, reception, { firstName: "Asha" })).toBe(403);
-    await tell(school.token, "receptionist", ["students.export"]);
+    await tell(school.token, "management", ["students.export"]);
     expect(await status("get", "/students/export/preview", reception)).toBe(200);
   });
 
   it("how the school keeps its records and the promotion list are their own permissions, not part of adding or changing students", async () => {
-    await tell(school.token, "receptionist", ["students.view", "students.add", "students.edit", "students.status", "students.export"]);
+    await tell(school.token, "management", ["students.view", "students.add", "students.edit", "students.status", "students.export"]);
     expect(await status("put", "/students/settings", reception, {})).toBe(403);
     expect(await status("get", "/students/promotions", reception)).toBe(403);
     expect(await status("post", "/students/promotions", reception, {})).toBe(403);
-    await tell(school.token, "receptionist", ["students.settings"]);
+    await tell(school.token, "management", ["students.settings"]);
     expect(await status("put", "/students/settings", reception, {})).not.toBe(403);
     // The Export page of the layout shows a preview of the file.
     expect(await status("get", "/students/export/preview", reception)).toBe(200);
     expect(await status("get", "/students/promotions", reception)).toBe(403);
-    await tell(school.token, "receptionist", ["promotion.manage"]);
+    await tell(school.token, "management", ["promotion.manage"]);
     expect(await status("get", "/students/promotions", reception)).not.toBe(403);
     expect(await status("post", "/students/promotions", reception, {})).not.toBe(403);
     // Approving the list is the school admin's alone.
@@ -122,12 +122,12 @@ describe("attendance", () => {
 
   it("seeing the attendance of a class is a permission the receptionist can be given; taking it is only the class teacher's, whatever the school ticks (2026-11-17)", async () => {
     expect((await sheet(reception)).status).toBe(403);
-    await tell(school.token, "receptionist", ["attendance.view"]);
+    await tell(school.token, "management", ["attendance.view"]);
     expect((await sheet(reception)).status).toBe(200);
     // They look; they never take it. The permission is not even offered to staff any more.
     const refused = await marks(reception);
     expect(refused.status).toBe(403);
-    await tell(school.token, "receptionist", ["attendance.view", "attendance.mark"]);
+    await tell(school.token, "management", ["attendance.view", "attendance.mark"]);
     const stillRefused = await marks(reception);
     expect(stillRefused.status).toBe(403);
     expect((await sheet(reception)).body.data.students.map((s: { status: string }) => s.status)).not.toContain("absent");
@@ -136,13 +136,13 @@ describe("attendance", () => {
   it("the school-wide sheets are for attendance.view, and teachers' attendance for attendance.teachers", async () => {
     expect(await status("get", "/attendance/students", reception)).toBe(403);
     expect(await status("get", `/attendance/students/day?date=${day}`, reception)).toBe(403);
-    await tell(school.token, "receptionist", ["attendance.view"]);
+    await tell(school.token, "management", ["attendance.view"]);
     expect(await status("get", "/attendance/students", reception)).not.toBe(403);
     expect(await status("get", "/attendance/students/today", reception)).toBe(200);
     // The day of every class (2026-11-22).
     expect(await status("get", `/attendance/students/day?date=${day}`, reception)).toBe(200);
     expect(await status("get", "/attendance/teachers", reception)).toBe(403);
-    await tell(school.token, "receptionist", ["attendance.teachers"]);
+    await tell(school.token, "management", ["attendance.teachers"]);
     expect(await status("get", "/attendance/teachers", reception)).not.toBe(403);
     expect(await status("put", `/attendance/teachers/${ANY_ID}/day`, reception, {})).not.toBe(403);
   });
@@ -166,17 +166,17 @@ describe("attendance", () => {
 describe("the staff's attendance and the teachers' and staff's own leave (2026-11-26)", () => {
   it("the staff's attendance sheet is attendance.staff; a teacher is never let in", async () => {
     expect(await status("get", "/attendance/staff", reception)).toBe(403);
-    await tell(school.token, "receptionist", ["attendance.staff"]);
+    await tell(school.token, "management", ["attendance.staff"]);
     expect(await status("get", "/attendance/staff", reception)).not.toBe(403);
     expect(await status("get", "/attendance/staff", school.tokens.meena)).toBe(403);
   });
 
   it("seeing the leave the teachers and the staff ask for is staffleaves.view, answering it staffleaves.decide", async () => {
     expect(await status("get", "/attendance/leaves?status=pending", reception)).toBe(403);
-    await tell(school.token, "receptionist", ["staffleaves.view"]);
+    await tell(school.token, "management", ["staffleaves.view"]);
     expect(await status("get", "/attendance/leaves?status=pending", reception)).not.toBe(403);
     expect(await status("post", `/attendance/leaves/${ANY_ID}/decide`, reception, { status: "approved" })).toBe(403);
-    await tell(school.token, "receptionist", ["staffleaves.decide"]);
+    await tell(school.token, "management", ["staffleaves.decide"]);
     expect(await status("post", `/attendance/leaves/${ANY_ID}/decide`, reception, { status: "approved" })).toBe(404);
     expect(await status("get", "/attendance/leaves?status=pending", school.tokens.meena)).toBe(403);
   });
@@ -185,10 +185,10 @@ describe("the staff's attendance and the teachers' and staff's own leave (2026-1
 describe("leave requests", () => {
   it("seeing needs leaves.view, answering leaves.decide", async () => {
     expect(await status("get", "/classroom/leaves", reception)).toBe(403);
-    await tell(school.token, "receptionist", ["leaves.view"]);
+    await tell(school.token, "management", ["leaves.view"]);
     expect(await status("get", "/classroom/leaves", reception)).toBe(200);
     expect(await status("post", `/classroom/leaves/${ANY_ID}/decide`, reception, { status: "approved" })).toBe(403);
-    await tell(school.token, "receptionist", ["leaves.decide"]);
+    await tell(school.token, "management", ["leaves.decide"]);
     expect(await status("post", `/classroom/leaves/${ANY_ID}/decide`, reception, { status: "approved" })).not.toBe(403);
   });
 });
@@ -196,7 +196,7 @@ describe("leave requests", () => {
 describe("the dashboard", () => {
   it("is for dashboard.view", async () => {
     expect(await status("get", "/dashboard/school", reception)).toBe(403);
-    await tell(school.token, "receptionist", ["dashboard.view"]);
+    await tell(school.token, "management", ["dashboard.view"]);
     expect(await status("get", "/dashboard/school", reception)).toBe(200);
     expect(await status("get", "/dashboard/school/trend?period=week", reception)).toBe(200);
   });
@@ -252,7 +252,7 @@ describe("a teacher's classes", () => {
 
 describe("what stays with the people who run the school, whatever a kind is given", () => {
   it("whatever a kind of staff is given, four things stay with the school admin: the permissions, switching a year on, approving a promotion, a teacher's other mediums", async () => {
-    await tell(school.token, "receptionist", [...permissionsFor("staff")]);
+    await tell(school.token, "management", [...permissionsFor("staff")]);
     for (const [method, path] of [
       ["get", "/permissions"],
       ["put", "/permissions/librarian"],
@@ -269,21 +269,21 @@ describe("what stays with the people who run the school, whatever a kind is give
   it("the calendar: seen by default, changed only with calendar.manage; a kind with no calendar permission does not see it", async () => {
     expect(await status("get", "/classroom/calendar?from=2026-11-01&to=2026-11-30", reception)).toBe(200);
     expect(await status("post", "/classroom/calendar", reception, {})).toBe(403);
-    await tell(school.token, "receptionist", ["calendar.manage"]);
+    await tell(school.token, "management", ["calendar.manage"]);
     expect(await status("post", "/classroom/calendar", reception, {})).toBe(400);
-    await tell(school.token, "receptionist", []);
+    await tell(school.token, "management", []);
     expect(await status("get", "/classroom/calendar?from=2026-11-01&to=2026-11-30", reception)).toBe(403);
   });
 
   it("the class's name for a page of attendance comes with attendance.view, not only with students.view", async () => {
     expect(await status("get", `/students/class-overview?classId=${school.a.classId}`, reception)).toBe(403);
-    await tell(school.token, "receptionist", ["attendance.view"]);
+    await tell(school.token, "management", ["attendance.view"]);
     expect(await status("get", `/students/class-overview?classId=${school.a.classId}`, reception)).toBe(200);
   });
 });
 
 describe("the school's own work, given key by key (Teachers, Staff, the set-up, timetables, exams)", () => {
-  const as = (permissions: string[]) => tell(school.token, "receptionist", permissions);
+  const as = (permissions: string[]) => tell(school.token, "management", permissions);
 
   it("teachers: seeing, adding, changing, exporting and the extra fields are five permissions", async () => {
     expect(await status("get", "/staff/teachers", reception)).toBe(403);

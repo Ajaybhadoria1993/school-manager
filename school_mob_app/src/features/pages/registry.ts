@@ -2,6 +2,7 @@
 import * as academics from './defs/academics';
 import * as attendance from './defs/attendance';
 import * as exams from './defs/exams';
+import * as inquiries from './defs/inquiries';
 import * as money from './defs/money';
 import * as office from './defs/office';
 import * as people from './defs/people';
@@ -13,6 +14,7 @@ import type { PageDef } from './types';
 export const PAGES: Record<string, PageDef> = {
   Teachers: people.teachers,
   Staff: people.staff,
+  Inquiries: inquiries.inquiries,
   Classes: academics.classes,
   'Academic years': academics.years,
   Promotion: academics.promotion,
@@ -38,6 +40,7 @@ export const PAGES: Record<string, PageDef> = {
   Letters: office.letters,
   'My letters': office.myLetters,
   Documents: office.documents,
+  'Document status': office.papers,
   Permissions: setup.permissions,
   Subscription: setup.subscription,
   Settings: setup.settings,

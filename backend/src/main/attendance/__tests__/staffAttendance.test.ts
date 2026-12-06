@@ -138,10 +138,12 @@ describe("the school's sheet of the staff", () => {
     expect(rows(await sheet(s.token)).find((r) => r.name === "Asha Rao")?.records[0]).toMatchObject({ status: "absent", checkedInTime: null });
   });
 
-  it("is for the people who run the school: a staff member or a teacher cannot read it", async () => {
+  it("is for the people who run the school and the staff the school allowed: the receptionist reads it from the start (the desk's list) until the school takes it away; a teacher never does", async () => {
     const { s, tokens } = await setUp();
     at(THU, "16:00");
     expect((await sheet(s.token)).status).toBe(200);
+    expect((await sheet(tokens.asha)).status).toBe(200);
+    await request(app).put("/api/v1/permissions/receptionist").set(auth(s.token)).send({ permissions: ["calendar.view"] });
     expect((await sheet(tokens.asha)).status).toBe(403);
     expect((await sheet(s.tokens.meena)).status).toBe(403);
   });

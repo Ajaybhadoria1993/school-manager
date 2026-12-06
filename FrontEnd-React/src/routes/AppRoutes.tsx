@@ -232,6 +232,14 @@ const routes: RouteObject[] = [
             element: <PermissionRoute keys={["letters.view"]} schoolWide />,
             children: [{ path: "letters", ...lazyRoute(() => import("../pages/letters/Letters")) }],
           },
+          // Inquiries: the families that asked about admission, and each one's talks (inquiries.view).
+          {
+            element: <PermissionRoute keys={["inquiries.view"]} schoolWide />,
+            children: [
+              { path: "inquiries", ...lazyRoute(() => import("../pages/inquiries/Inquiries")) },
+              { path: "inquiries/:id", ...lazyRoute(() => import("../pages/inquiries/InquiryDetail")) },
+            ],
+          },
           // Students: the list, a student's page, the admission form, the bulk upload, the inactive list, what the school keeps (fixed paths before ":id").
           {
             element: <PermissionRoute keys={["students.settings"]} />,

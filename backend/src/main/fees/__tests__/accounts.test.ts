@@ -390,11 +390,11 @@ describe("who may", () => {
     expect((await get(accountant, "/students")).status).toBe(200);
     expect((await put(accountant, `/students/${asha.id}/discount`, { mode: "percent", value: 5, reason: "Sibling" })).status).toBe(200);
 
-    const reception = await addColleague(s.tenantId, "receptionist");
+    const reception = await addColleague(s.tenantId, "management");
     expect((await get(reception, "/students")).status).toBe(403);
-    await request(app).put("/api/v1/permissions/receptionist").set(auth(s.token)).send({ permissions: ["fees.view"] });
+    await request(app).put("/api/v1/permissions/management").set(auth(s.token)).send({ permissions: ["fees.view"] });
     expect((await get(reception, "/students")).status).toBe(403);
-    await request(app).put("/api/v1/permissions/receptionist").set(auth(s.token)).send({ permissions: ["fees.collect"] });
+    await request(app).put("/api/v1/permissions/management").set(auth(s.token)).send({ permissions: ["fees.collect"] });
     expect((await get(reception, "/students")).status).toBe(200);
     expect((await get(reception, `/students/${asha.id}`)).status).toBe(200);
     const taken = await pay(reception, asha.id, 100);

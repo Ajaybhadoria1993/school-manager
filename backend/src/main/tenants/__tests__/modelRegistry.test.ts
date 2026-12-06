@@ -53,6 +53,7 @@ const YEAR_FREE_MODELS: Record<string, string> = {
   StaffMember: "a person who works for the school without teaching (receptionist, management...) is the same person every year; their login and role last across sessions",
   RolePermission: "what each kind of person of the school may do (the Permissions page) is the school's own rule and lasts across sessions",
   CustomRole: "a role the school made on the Permissions page (Sports coach) is the school's own name and lasts across sessions",
+  Inquiry: "an inquiry is about a future admission and goes on from one session to the next; the session asked for is only text on it",
   Vehicle: "a vehicle of the school (its plate, its papers) is the same every year",
   CrewMember: "a driver or an attendant is the same person every year; the routes they run are the school's own list",
   AttendanceQr: "the code printed at the school's gate; it works until the school makes a new one, whatever the session",

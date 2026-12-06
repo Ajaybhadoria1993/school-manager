@@ -493,7 +493,7 @@ describe("who may see and change the fees", () => {
     expect((await get(accountant, "/structure")).status).toBe(200);
     expect((await add(accountant, s.c1, TUITION)).status).toBe(201);
     expect((await put(principal, "/reminder", { beforeDays: 2, everyDays: 7 })).status).toBe(200);
-    for (const role of ["teacher", "receptionist"] as const) {
+    for (const role of ["teacher", "management"] as const) {
       const token = await addColleague(s.tenantId, role);
       expect((await get(token, "/structure")).status).toBe(403);
       expect((await add(token, s.c2, TUITION)).status).toBe(403);

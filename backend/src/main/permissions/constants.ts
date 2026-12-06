@@ -55,6 +55,15 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       { key: "staff.edit", label: "Change a staff member's details and login, and make them inactive", for: ["staff"] },
     ],
   },
+  {
+    // Admission inquiries (2026-12-06, docs/inquiries.md): what a parent says when they come or call to ask about admission, kept so the school can ring back.
+    key: "inquiries",
+    label: "Admission inquiries",
+    items: [
+      { key: "inquiries.view", label: "See the admission inquiries and their follow-ups", for: ["staff"] },
+      { key: "inquiries.manage", label: "Write an inquiry, change it and add its follow-ups", for: ["staff"] },
+    ],
+  },
   // In the order of the menu (2026-11-26, user: "jitne bhi features hain sab yahan ho, clearly samajh aaye kis role ko kya de raha hoon").
   {
     key: "attendance",
@@ -226,6 +235,7 @@ export const IMPLIES: Readonly<Record<string, string>> = {
   "documents.manage": "documents.view",
   "letters.manage": "letters.view",
   "staffleaves.decide": "staffleaves.view",
+  "inquiries.manage": "inquiries.view",
 };
 
 /** The people who can do everything: no checkbox for them. */
@@ -284,7 +294,26 @@ export const DEFAULT_PERMISSIONS: Readonly<Record<string, readonly string[]>> = 
   accountant: ["dashboard.view", "students.view", "students.export", "calendar.view", "fees.view", "fees.collect", "fees.manage"],
   // Transport is new: the transport manager starts with it (nobody had it before, so nothing is taken away from anyone).
   transport: ["calendar.view", "transport.view", "transport.manage"],
-  ...Object.fromEntries(PROFILES.filter((p) => p.kind === "staff" && p.key !== "accountant" && p.key !== "transport" && p.key !== "peon").map((p) => [p.key, SCHOOL_DEFAULT])),
+  ...Object.fromEntries(PROFILES.filter((p) => p.kind === "staff" && p.key !== "accountant" && p.key !== "transport" && p.key !== "peon" && p.key !== "receptionist").map((p) => [p.key, SCHOOL_DEFAULT])),
+  // The receptionist's desk (2026-12-06, user: "jo receptionist ke end se hota hai wo sab default"): add students and teachers, look at everyone's attendance, the fees
+  // and the buses, the certificates, and the admission inquiries, which are mostly hers. The school unticks or adds in Permissions; a school that has saved a list keeps it.
+  receptionist: [
+    "students.view",
+    "students.add",
+    "teachers.view",
+    "teachers.add",
+    "staff.view",
+    "inquiries.view",
+    "inquiries.manage",
+    "attendance.view",
+    "attendance.teachers",
+    "attendance.staff",
+    "transport.view",
+    "fees.view",
+    "fees.collect",
+    "documents.view",
+    "calendar.view",
+  ],
   // The attendant's daily work: search the student list and record each collection.
   peon: ["calendar.view", "pickup.view", "pickup.release"],
 };

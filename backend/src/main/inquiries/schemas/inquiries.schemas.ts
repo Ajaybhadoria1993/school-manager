@@ -1,0 +1,82 @@
+import { z } from "zod";
+import { INDIAN_MOBILE, optional, phoneNumber } from "../../../utils/formFields";
+import { MOBILE_MESSAGE, todayInIndia } from "../../students/schemas/students.schemas";
+import { INQUIRY_SOURCES, INQUIRY_STATUSES, MAX_NAME, MAX_NOTE, MAX_SHORT } from "../constants";
+
+const OBJECT_ID = /^[a-f\d]{24}$/i;
+const objectId = z.string().regex(OBJECT_ID, "Invalid id");
+export const idParamSchema = z.object({ id: objectId });
+
+const NO_ANGLES = /^[^<>]*$/;
+const isDay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
+
+const text = (what: string, max: number) =>
+  z
+    .string({ required_error: `Write the ${what}`, invalid_type_error: `The ${what} must be text` })
+    .trim()
+    .min(1, `Write the ${what}`)
+    .max(max, `Keep the ${what} under ${max} characters`)
+    .regex(NO_ANGLES, `The ${what} cannot contain < or >`);
+/** A box the school may leave empty: "" means not written. */
+const maybe = (what: string, max: number) => optional(text(what, max));
+const day = (what: string) => z.string({ invalid_type_error: `Choose the ${what}` }).trim().refine(isDay, `Choose the ${what}`);
+
+const base = {
+  parentName: text("parent's name", MAX_NAME),
+  mobile: phoneNumber(MOBILE_MESSAGE, INDIAN_MOBILE),
+  email: optional(z.string().trim().toLowerCase().email("Enter a valid email").max(120)),
+  childName: text("child's name", MAX_NAME),
+  childDob: optional(day("date of birth").refine((v) => v < todayInIndia(), "The date of birth must be before today")),
+  childGender: optional(z.enum(["male", "female", "other"])),
+  classId: optional(objectId),
+  className: maybe("class", MAX_SHORT),
+  session: maybe("session", 20),
+  previousSchool: maybe("previous school", 120),
+  source: z.enum(INQUIRY_SOURCES, { errorMap: () => ({ message: "Choose where the family heard of the school" }) }),
+  notes: maybe("note", MAX_NOTE),
+  nextFollowUp: optional(day("follow-up day").refine((v) => v >= todayInIndia(), "The follow-up day cannot be before today")),
+};
+
+export const createInquirySchema = z.object({ ...base, source: base.source.default("walk_in") });
+export type CreateInquiryInput = z.infer<typeof createInquirySchema>;
+
+/** A change: only what is sent changes. Clearing a box sends null (the follow-up day or the class can be taken away). */
+const clearable = <T extends z.ZodTypeAny>(schema: T) => z.union([z.null(), z.literal("").transform(() => null), schema]).optional();
+export const updateInquirySchema = z
+  .object({
+    parentName: base.parentName.optional(),
+    mobile: base.mobile.optional(),
+    email: clearable(z.string().trim().toLowerCase().email("Enter a valid email").max(120)),
+    childName: base.childName.optional(),
+    childDob: clearable(day("date of birth").refine((v) => v < todayInIndia(), "The date of birth must be before today")),
+    childGender: clearable(z.enum(["male", "female", "other"])),
+    classId: clearable(objectId),
+    className: clearable(text("class", MAX_SHORT)),
+    session: clearable(text("session", 20)),
+    previousSchool: clearable(text("previous school", 120)),
+    source: base.source.optional(),
+    notes: clearable(text("note", MAX_NOTE)),
+    status: z.enum(INQUIRY_STATUSES).optional(),
+    nextFollowUp: clearable(day("follow-up day").refine((v) => v >= todayInIndia(), "The follow-up day cannot be before today")),
+  })
+  .refine((v) => Object.keys(v).length > 0, "Nothing to change");
+export type UpdateInquiryInput = z.infer<typeof updateInquirySchema>;
+
+export const followUpSchema = z.object({
+  note: text("note", MAX_NOTE),
+  status: z.enum(INQUIRY_STATUSES).optional(),
+  nextFollowUp: clearable(day("follow-up day").refine((v) => v >= todayInIndia(), "The follow-up day cannot be before today")),
+});
+export type FollowUpInput = z.infer<typeof followUpSchema>;
+
+export const admittedSchema = z.object({ studentId: objectId });
+
+export const listQuerySchema = z.object({
+  /** "open" is every inquiry still being worked on. */
+  status: z.enum([...INQUIRY_STATUSES, "open"]).optional(),
+  due: z.enum(["today", "overdue", "upcoming"]).optional(),
+  search: z.string().trim().max(60).optional(),
+  page: z.coerce.number().int().min(1).max(1000).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+export type ListQuery = z.infer<typeof listQuerySchema>;

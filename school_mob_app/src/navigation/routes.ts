@@ -20,6 +20,10 @@ export type RootRoutes = {
   PersonDocuments: { base: string; name: string };
   MyClass: { view?: 'students' | 'attendance' } | undefined;
   Student: { id: string };
+  /** Add student: the form in steps (features/students/admit). */
+  AdmitStudent: undefined;
+  /** Add teacher: the form in steps (features/teachers/add). */
+  AddTeacher: undefined;
   /** A page that shows the school's data (features/pages). */
   Page: { title: string };
   Classwork: undefined;
@@ -44,6 +48,10 @@ export function openPage(
 ) {
   if (title === 'Students') {
     navigation.navigate('Students');
+  } else if (title === 'Add student') {
+    navigation.navigate('AdmitStudent');
+  } else if (title === 'Add teacher') {
+    navigation.navigate('AddTeacher');
   } else if (title === 'My leave') {
     navigation.navigate('MyLeave');
   } else if (title === 'My documents') {

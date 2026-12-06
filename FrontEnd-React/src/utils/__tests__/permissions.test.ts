@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AuthUser, UserRole } from "../../types";
-import { can, canOnSchool, sameList, toggled } from "../permissions";
+import { can, canOnSchool, sameList, toggled, canWriteInquiries } from "../permissions";
 
 const person = (role: UserRole, permissions?: string[]): AuthUser => ({ id: "u1", name: "A", email: null, username: null, role, tenantId: "t1", emailVerifiedAt: null, ...(permissions ? { permissions } : {}) });
 
@@ -34,7 +34,8 @@ describe("can: what the school allowed a person", () => {
     expect(can(person("parent"), "child.leave")).toBe(true);
     expect(can(person("accountant"), "students.view", "dashboard.view")).toBe(true);
     expect(can(person("receptionist"), "calendar.view")).toBe(true);
-    expect(can(person("receptionist"), "students.view")).toBe(false);
+    expect(can(person("receptionist"), "students.add", "inquiries.manage")).toBe(true);
+    expect(can(person("receptionist"), "fees.manage")).toBe(false);
   });
 });
 
@@ -67,5 +68,13 @@ describe("ticking and clearing a box", () => {
     expect(sameList(["a", "b"], ["b", "a"])).toBe(true);
     expect(sameList(["a"], ["a", "b"])).toBe(false);
     expect(sameList([], [])).toBe(true);
+  });
+
+  it("inquiries are written by the desk only: the school admin and the principal read them whatever the list says", () => {
+    expect(canWriteInquiries(person("receptionist"))).toBe(true);
+    expect(canWriteInquiries(person("receptionist", ["inquiries.view"]))).toBe(false);
+    expect(canWriteInquiries(person("school_admin"))).toBe(false);
+    expect(canWriteInquiries(person("principal", ["inquiries.manage"]))).toBe(false);
+    expect(canWriteInquiries(null)).toBe(false);
   });
 });

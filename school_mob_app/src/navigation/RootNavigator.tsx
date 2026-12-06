@@ -22,6 +22,8 @@ import { MyLeaveScreen } from '@/features/leave/ui/MyLeaveScreen';
 import { LetterScreen } from '@/features/office/ui/LetterScreen';
 import { MyDocumentsScreen } from '@/features/office/ui/MyDocumentsScreen';
 import { MyClassScreen } from '@/features/myclass/ui/MyClassScreen';
+import { AddTeacherScreen } from '@/features/teachers/add/ui/AddTeacherScreen';
+import { AdmitStudentScreen } from '@/features/students/admit/ui/AdmitStudentScreen';
 import { StudentDetailScreen } from '@/features/students/ui/StudentDetailScreen';
 import { StudentsScreen } from '@/features/students/ui/StudentsScreen';
 import { AppButton } from '@/shared/ui/AppButton';
@@ -145,6 +147,19 @@ export function RootNavigator() {
                   id={route.params.id}
                   onBack={() => navigation.goBack()}
                 />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="AdmitStudent">
+              {({ navigation }) => (
+                <AdmitStudentScreen
+                  onBack={() => navigation.goBack()}
+                  onDone={id => navigation.replace('Student', { id })}
+                />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="AddTeacher">
+              {({ navigation }) => (
+                <AddTeacherScreen onBack={() => navigation.goBack()} />
               )}
             </Stack.Screen>
             <Stack.Screen name="Page">

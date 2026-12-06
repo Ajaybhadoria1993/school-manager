@@ -421,6 +421,28 @@ const answers: Record<string, unknown> = {
     vehicles: { total: 3, seats: 120 },
     attentionCount: 1,
   },
+  '/inquiries': {
+    items: [
+      {
+        id: 'q1',
+        number: 'INQ-0001',
+        parentName: 'Rohit Sharma',
+        mobile: '9876500001',
+        childName: 'Aarav Sharma',
+        className: 'Class 1',
+        session: '2027-2028',
+        sourceLabel: 'Walk-in',
+        status: 'visited',
+        statusLabel: 'Visited',
+        nextFollowUp: '2026-12-10',
+        overdue: false,
+        followUpCount: 0,
+        lastTalk: null,
+      },
+    ],
+    hasMore: false,
+    counts: { open: 3, dueToday: 1, overdue: 0, byStatus: { new: 1, follow_up: 1, visited: 1, admitted: 2, not_interested: 4 } },
+  },
   '/transport/vehicles': {
     items: [
       {
@@ -582,6 +604,7 @@ const answers: Record<string, unknown> = {
 const EXPECT: Record<string, string> = {
   Teachers: 'Meena Rao',
   Staff: 'Suresh Yadav',
+  Inquiries: 'Aarav Sharma',
   Classes: 'Class 5',
   'Academic years': '2026-27',
   Promotion: 'Karan Singh',
@@ -696,6 +719,8 @@ afterEach(async () => {
 it('has a page for every title of the menu that is not an own screen', () => {
   const own = [
     'Students',
+    'Add student',
+    'Add teacher',
     'My leave',
     'My documents',
     'My class',

@@ -1,5 +1,8 @@
 /** Letters and documents (Office menu) and the signed-in person's own letters and papers. */
+import { ApiEndpoints } from '@/core/network/endpoints';
+import { useSession } from '@/core/session/sessionStore';
 import { initialsOf } from '@/core/utils/dates';
+import { canOnSchool } from '@/core/utils/permissions';
 import { dot, fullDay, sentence } from '../format';
 import { read } from '../http';
 import type { PageDef } from '../types';
@@ -95,6 +98,93 @@ export const myLetters: PageDef = {
             sub: dot(l.number, fullDay(l.issuedOn)),
             tone: 'violet',
             letter: { id: l.id },
+          })),
+        },
+      ],
+    };
+  },
+};
+
+interface PaperPerson {
+  id: string;
+  name: string;
+  sub: string;
+  received: number;
+  asked: number;
+  missing: string[];
+}
+
+interface PaperPage {
+  items: PaperPerson[];
+  hasMore: boolean;
+  counts: { all: number; complete: number; missing: number };
+}
+
+/** Who the person may ask about: each list is for whoever may see that kind of person (the server checks again). */
+const PAPER_KINDS = [
+  { id: 'students', name: 'Students', permission: 'students.view' },
+  { id: 'teachers', name: 'Teachers', permission: 'teachers.view' },
+  { id: 'staff', name: 'Staff', permission: 'staff.view' },
+] as const;
+
+/** Whose papers have come and whose have not (students, teachers, staff), with what is still to come. */
+export const papers: PageDef = {
+  title: 'Document status',
+  area: 'documents',
+  tabs: [
+    { key: 'missing', label: 'To come' },
+    { key: 'complete', label: 'Complete' },
+  ],
+  search: 'Search by name',
+  choiceName: 'Who',
+  async choices() {
+    const user = useSession.getState().user;
+    return PAPER_KINDS.filter(k => !!user && canOnSchool(user, k.permission)).map(
+      ({ id, name }) => ({ id, name }),
+    );
+  },
+  async load({ tab, choice, page }) {
+    const kind = choice ?? 'students';
+    const r = await read<PaperPage>(`/documents/status/${kind}`, {
+      show: tab,
+      page,
+      limit: 30,
+    });
+    const owner =
+      kind === 'teachers'
+        ? ApiEndpoints.teacherDocuments
+        : kind === 'staff'
+        ? ApiEndpoints.staffDocuments
+        : null;
+    return {
+      stats: [
+        { value: r.counts.missing, label: 'Papers to come', tone: 'amber' },
+        { value: r.counts.complete, label: 'Complete', tone: 'green' },
+      ],
+      hasMore: r.hasMore,
+      sections: [
+        {
+          empty:
+            tab === 'missing'
+              ? 'Every paper has come.'
+              : 'Nobody has every paper yet.',
+          rows: r.items.map(p => ({
+            id: p.id,
+            title: p.name,
+            lead: initialsOf(p.name),
+            sub: p.sub,
+            tag: p.asked ? `${p.received}/${p.asked}` : undefined,
+            tone: p.missing.length ? 'amber' : 'green',
+            details: p.missing.length
+              ? ([['Still to come', p.missing.join(', ')]] as [string, string][])
+              : ([['Papers', 'All have come']] as [string, string][]),
+            documents: owner
+              ? {
+                  base: owner(p.id),
+                  name: p.name,
+                  needs: [`${kind}.add`, `${kind}.edit`],
+                }
+              : undefined,
           })),
         },
       ],

@@ -172,9 +172,9 @@ describe("who may watch (Permissions)", () => {
   it("whoever may see Transport reads the live list; a teacher, a parent, or one who may not, does not; making a link needs transport.manage", async () => {
     const s = await createSchool("Sunrise Public School");
     const id = await vehicleOf(s.token);
-    const reception = await addColleague(s.tenantId, "receptionist");
+    const reception = await addColleague(s.tenantId, "management");
     expect((await live(reception)).status).toBe(403);
-    await request(app).put("/api/v1/permissions/receptionist").set(auth(s.token)).send({ permissions: ["transport.view"] });
+    await request(app).put("/api/v1/permissions/management").set(auth(s.token)).send({ permissions: ["transport.view"] });
     expect((await live(reception)).status).toBe(200);
     expect((await request(app).post(`${api}/vehicles/${id}/tracking-key`).set(auth(reception))).status).toBe(403);
     for (const role of ["teacher", "parent"] as const) expect((await live(await addColleague(s.tenantId, role))).status, role).toBe(403);
@@ -188,9 +188,9 @@ describe("on the socket", () => {
     const b = await createSchool("Moonrise Public School");
     const id = await vehicleOf(a.token);
     const link = await linkOf(a.token, id);
-    const reception = await addColleague(a.tenantId, "receptionist");
+    const reception = await addColleague(a.tenantId, "management");
     const teacher = await addColleague(a.tenantId, "teacher");
-    await request(app).put("/api/v1/permissions/receptionist").set(auth(a.token)).send({ permissions: ["transport.view"] });
+    await request(app).put("/api/v1/permissions/management").set(auth(a.token)).send({ permissions: ["transport.view"] });
 
     const hear = async (token: string) => {
       const socket = await open(token);

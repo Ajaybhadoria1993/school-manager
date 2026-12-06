@@ -55,7 +55,7 @@ const router = Router();
 router.use(requireAuth, yearView);
 
 // Anyone whose work is about students, attendance, leave, timetables, exams or the dashboard may look at the layout (the classes to choose from).
-const readers = requirePermission("students.view", "attendance.view", "leaves.view", "classwork.view", "exams.view", "exams.manage", "timetable.view", "timetable.edit", "dashboard.view", "teachers.view", "attendance.teachers", "classes.view", "years.manage");
+const readers = requirePermission("students.view", "attendance.view", "leaves.view", "classwork.view", "exams.view", "exams.manage", "timetable.view", "timetable.edit", "dashboard.view", "teachers.view", "attendance.teachers", "classes.view", "years.manage", "inquiries.manage");
 router.get("/structure", readers, getStructure);
 router.get("/classes", readers, validate(listClassesQuerySchema, "query"), listClasses);
 router.get("/classes/:id", readers, validate(idParamSchema, "params"), getClass);
