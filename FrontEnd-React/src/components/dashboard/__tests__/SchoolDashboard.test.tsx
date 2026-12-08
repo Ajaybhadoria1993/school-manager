@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import { RouterProvider, createMemoryRouter } from "react-router";
@@ -8,17 +8,17 @@ import { allApiSlices } from "../../../redux/api/apiRoot";
 import store from "../../../redux/store";
 import { authChecked, sessionStarted, signedOut } from "../../../redux/slices/authSlice";
 import { fakeApi, type Call, type Handler } from "../../../test/fakeApi";
-import type { SchoolDashboard as Dashboard, SchoolTrend } from "../../../types";
+import type { SchoolDashboard as Dashboard, SchoolOffice, SchoolTrend } from "../../../types";
 import { SchoolDashboard } from "../SchoolDashboard";
 
 /**
- * The school's home page, laid out like Infinity Medisetu's (2026-11-10): a greeting and the days to look at (Today, This week, This month,
- * Custom), five figures each compared with the days just before, a line about the school's day right now, and cards. ONE request answers the
- * days picked (and one more the chart's own week or month); every number is what is in the school now (never the estimate from sign-up,
- * never a made-up sample). Tuesday 10 Nov 2026, 11:00 in India.
+ * The school's home page (2026-12-07, owner: "poora aise hi bana do"): a greeting and the days to look at (Today, This week, This month, Custom),
+ * and EVERY figure and card about those days, compared with as many days before: children and teachers present, fees collected, money spent and
+ * the balance; the attendance, where the money went, admission (inquiries to new students), the classes with the most absences. "Needs your
+ * attention" is the one card about right now, and "Coming up" the days ahead. ONE request for the school, one for the money and the inquiries
+ * (only for a person who may see them), and the chart for more than one day. Tuesday 10 Nov 2026, 11:00 in India.
  */
 
-const SIGNED_UP_WITH = 43223;
 
 const months = ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"];
 
@@ -157,7 +157,7 @@ afterEach(() => {
 });
 
 describe("a staff member's own attendance on the school's dashboard (2026-11-22: the staff mark themselves, the school only looks)", () => {
-  const MY_DAY = { date: "2026-11-10", status: "pending", checkedInTime: null, lateByMinutes: null, log: [], school: { start: "08:30", end: "14:20" }, canCheckIn: true, why: null };
+  const MY_DAY = { date: "2026-11-10", status: "pending", checkedInTime: null, lateByMinutes: null, log: [], school: { start: "08:30", end: "14:20" }, canCheckIn: true, why: null, onLeave: false, method: "button", scanOut: true, undoUntil: null };
 
   it("a staff member the school gave the dashboard (a receptionist) has the I am present card on it", async () => {
     const calls = openDashboard(dashboard(), "receptionist", trend(), { "GET /attendance/staff/me": () => MY_DAY });
@@ -168,11 +168,31 @@ describe("a staff member's own attendance on the school's dashboard (2026-11-22:
 
   it("the school admin is not a staff member: no card, and their own staff day is never asked for", async () => {
     const calls = openDashboard();
-    await within(await tileWhenThere("Students")).findByText("120");
+    await within(await tileWhenThere("Students present")).findByText("81%");
     expect(screen.queryByRole("region", { name: "My attendance" })).not.toBeInTheDocument();
     expect(asked(calls, "/attendance/staff/me")).toHaveLength(0);
   });
 });
+
+/** The money and the inquiries of the days picked (GET /dashboard/school/office), for a person who may open the Day book or the Inquiries. */
+const office = (over: Partial<SchoolOffice> = {}): SchoolOffice => ({
+  from: TODAY,
+  to: TODAY,
+  previous: { from: "2026-11-09", to: "2026-11-09" },
+  money: {
+    totals: { fees: 7000, refunds: 300, expenses: 1450, salary: 10000, in: 7000, out: 11750, net: -4750 },
+    before: { fees: 3500, refunds: 0, expenses: 2000, salary: 0, in: 3500, out: 2000, net: 1500 },
+    spentOn: [
+      { head: "Salaries", amount: 10000 },
+      { head: "Electricity", amount: 1200 },
+      { head: "Fees given back", amount: 300 },
+      { head: "Stationery and printing", amount: 250 },
+    ],
+  },
+  inquiries: { asked: 4, askedBefore: 2, admitted: 1, admittedBefore: 0 },
+  ...over,
+});
+const withOffice = (answer: SchoolOffice = office()) => ({ "GET /dashboard/school/office": () => answer });
 
 describe("the top of the page", () => {
   it("greets the person like Medisetu does, names the school, and says which session it is", async () => {
@@ -180,14 +200,6 @@ describe("the top of the page", () => {
     expect(await screen.findByRole("heading", { level: 1, name: /Hello Anuj/ })).toBeInTheDocument();
     expect(screen.getByText("Here's what's happening at Ganesha Public School today.")).toBeInTheDocument();
     expect(await screen.findByText("2026-2027")).toBeInTheDocument();
-  });
-
-  it("has no blue band and no shortcuts any more: the figures start right under the greeting", async () => {
-    openDashboard();
-    await within(await tileWhenThere("Students")).findByText("120");
-    expect(screen.queryByRole("link", { name: "Add a student" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Send a notice" })).not.toBeInTheDocument();
-    expect(screen.queryByText("Approved and live")).not.toBeInTheDocument();
   });
 
   it("offers Today, This Week, This Month and Custom, and opens on Today", async () => {
@@ -198,27 +210,33 @@ describe("the top of the page", () => {
   });
 });
 
-describe("the days to look at", () => {
-  it("opens on today and asks for today only: ONE request", async () => {
-    const calls = openDashboard();
-    await within(await tileWhenThere("Students")).findByText("120");
+describe("the days to look at: every figure and card follows them", () => {
+  it("opens on today and asks for today only: ONE request for the school, ONE for the money", async () => {
+    const calls = openDashboard(dashboard(), "school_admin", trend(), withOffice());
+    await within(await tileWhenThere("Fees collected")).findByText("₹7,000");
     expect(days(calls)).toEqual([`${TODAY} to ${TODAY}`]);
+    expect(asked(calls, "/dashboard/school/office").map((c) => c.query)).toEqual([`?from=${TODAY}&to=${TODAY}`]);
+    // One day has no chart to draw: its marks are in the attendance card, so the trend is not asked for.
+    expect(asked(calls, "/dashboard/school/trend")).toHaveLength(0);
   });
 
-  it("This Week asks Monday to Sunday and says so under the greeting; This Month asks the whole month", async () => {
-    const calls = openDashboard();
-    await within(await tileWhenThere("Students")).findByText("120");
+  it("This Week asks Monday to Sunday for the figures, the money and the chart, and says so under the greeting; This Month asks the whole month", async () => {
+    const calls = openDashboard(dashboard(), "school_admin", trend(), withOffice());
+    await within(await tileWhenThere("Students present")).findByText("81%");
     fireEvent.click(screen.getByRole("button", { name: "This Week" }));
     await waitFor(() => expect(days(calls).at(-1)).toBe("2026-11-09 to 2026-11-15"));
+    await waitFor(() => expect(asked(calls, "/dashboard/school/trend").at(-1)?.query).toBe("?from=2026-11-09&to=2026-11-15"));
+    await waitFor(() => expect(asked(calls, "/dashboard/school/office").at(-1)?.query).toBe("?from=2026-11-09&to=2026-11-15"));
     expect(await screen.findByText("School performance · 9 Nov – 15 Nov")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "This Month" }));
     await waitFor(() => expect(days(calls).at(-1)).toBe("2026-11-01 to 2026-11-30"));
+    await waitFor(() => expect(asked(calls, "/dashboard/school/trend").at(-1)?.query).toBe("?from=2026-11-01&to=2026-11-30"));
     expect(await screen.findByText("School performance · 1 Nov – 30 Nov")).toBeInTheDocument();
   });
 
   it("the arrows step a day at a time: Yesterday, then back to Today", async () => {
     const calls = openDashboard();
-    await within(await tileWhenThere("Students")).findByText("120");
+    await within(await tileWhenThere("Students present")).findByText("81%");
     fireEvent.click(screen.getByRole("button", { name: "Previous day" }));
     await waitFor(() => expect(days(calls).at(-1)).toBe("2026-11-09 to 2026-11-09"));
     expect(await screen.findByRole("button", { name: "Yesterday, 9 Nov" })).toBeInTheDocument();
@@ -232,10 +250,9 @@ describe("the days to look at", () => {
   it("Custom opens the window Select date range (ready-made ranges and a calendar): the page asks for the days when they are applied, and the tab says them", async () => {
     const user = userEvent.setup();
     const calls = openDashboard();
-    await within(await tileWhenThere("Students")).findByText("120");
+    await within(await tileWhenThere("Students present")).findByText("81%");
     await user.click(screen.getByRole("button", { name: "Custom" }));
     const dialog = await screen.findByRole("dialog", { name: WINDOW });
-    // The same ready-made ranges as everywhere, but a week is Monday to Sunday on this page.
     expect(within(within(dialog).getByRole("group", { name: "Ready-made ranges" })).getAllByRole("button").map((b) => b.textContent)).toEqual([
       "Today",
       "This Week",
@@ -254,7 +271,7 @@ describe("the days to look at", () => {
   it("two clicks in its calendar pick any days; a first click alone is a one-day range", async () => {
     const user = userEvent.setup();
     const calls = openDashboard();
-    await within(await tileWhenThere("Students")).findByText("120");
+    await within(await tileWhenThere("Students present")).findByText("81%");
     await user.click(screen.getByRole("button", { name: "Custom" }));
     let dialog = await screen.findByRole("dialog", { name: WINDOW });
     await user.click(within(dialog).getByRole("button", { name: "3 November 2026" }));
@@ -273,7 +290,7 @@ describe("the days to look at", () => {
   it("Cancel on Custom leaves everything as it was and asks for nothing new", async () => {
     const user = userEvent.setup();
     const calls = openDashboard();
-    await within(await tileWhenThere("Students")).findByText("120");
+    await within(await tileWhenThere("Students present")).findByText("81%");
     await user.click(screen.getByRole("button", { name: "This Week" }));
     await waitFor(() => expect(days(calls)).toHaveLength(2));
     await user.click(screen.getByRole("button", { name: "Custom" }));
@@ -283,112 +300,98 @@ describe("the days to look at", () => {
   });
 });
 
-describe("the five figures", () => {
-  it("shows the students that are in the school, not the estimate from sign-up, and how many were admitted against the days before", async () => {
+describe("the figures on top", () => {
+  it("students present is the share of the children that came, up by points on the days before, with how many were absent", async () => {
     openDashboard();
-    const students = await tileWhenThere("Students");
-    expect(await within(students).findByText("120")).toBeInTheDocument();
-    expect(screen.queryByText(SIGNED_UP_WITH.toLocaleString("en-IN"))).not.toBeInTheDocument();
-    expect(within(students).getByText("↑ 3 admitted")).toBeInTheDocument();
-    expect(within(students).getByText("vs 1 yesterday")).toBeInTheDocument();
+    const students = await tileWhenThere("Students present");
+    expect(await within(students).findByText("81%")).toBeInTheDocument();
+    expect(within(students).getByText("↑ +6%")).toBeInTheDocument();
+    expect(within(students).getByText("vs yesterday · 20 absent")).toBeInTheDocument();
   });
 
-  it("shows teachers and staff together, and says how many of each", async () => {
+  it("teachers present on one day is how many of the teachers came; over more days it is the share", async () => {
     openDashboard();
-    expect(await within(await tileWhenThere("Teachers and Staff")).findByText("11")).toBeInTheDocument();
-    expect(within(tile("Teachers and Staff")).getByText("8 teachers · 3 staff")).toBeInTheDocument();
+    const teachers = await tileWhenThere("Teachers present");
+    expect(await within(teachers).findByText("6 / 7")).toBeInTheDocument();
+    expect(within(teachers).getByText("↑ +6%")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "This Week" }));
+    expect(await within(await tileWhenThere("Teachers present")).findByText("86%")).toBeInTheDocument();
   });
 
-  it("one teacher and no staff is written in the singular", async () => {
-    openDashboard(dashboard({ people: { teachers: 1, staff: 0 } }));
-    await within(await tileWhenThere("Teachers and Staff")).findByText("1");
-    expect(within(tile("Teachers and Staff")).getByText("1 teacher · 0 staff")).toBeInTheDocument();
+  it("the money: fees collected, money spent (expenses, salary, fees given back) and the balance, each against the days before", async () => {
+    openDashboard(dashboard(), "school_admin", trend(), withOffice());
+    const fees = await tileWhenThere("Fees collected");
+    expect(await within(fees).findByText("₹7,000")).toBeInTheDocument();
+    expect(within(fees).getByText("↑ +100%")).toBeInTheDocument();
+    const spent = tile("Money spent");
+    expect(within(spent).getByText("₹11,750")).toBeInTheDocument();
+    // More spent is the bad direction.
+    expect(within(spent).getByText("↑ +488%").className).toContain("text-danger");
+    expect(within(tile("Balance")).getByText("-₹4,750")).toBeInTheDocument();
   });
 
-  it("the children's attendance is the share that came in the days, up by points on the days before", async () => {
-    openDashboard();
-    const attendance = await tileWhenThere("Attendance");
-    expect(await within(attendance).findByText("81%")).toBeInTheDocument();
-    expect(within(attendance).getByText("↑ +6%")).toBeInTheDocument();
-    expect(within(attendance).getByText("vs yesterday")).toBeInTheDocument();
-  });
-
-  it("absent is how many marks, and MORE absent is the bad direction (red)", async () => {
-    openDashboard();
-    const absent = await tileWhenThere("Absent");
-    expect(await within(absent).findByText("20")).toBeInTheDocument();
-    const change = within(absent).getByText("↑ +100%");
-    expect(change.className).toContain("text-danger");
-  });
-
-  it("leave requests are how many fall on the days, against the days before", async () => {
-    openDashboard();
-    const leaves = await tileWhenThere("Student Leave");
-    expect(await within(leaves).findByText("4")).toBeInTheDocument();
-    expect(within(leaves).getByText("↑ +100%")).toBeInTheDocument();
+  it("a person who may not see the money has no money figures, and the page does not ask for it", async () => {
+    const calls = openDashboard(dashboard(), "receptionist", trend(), { "GET /attendance/staff/me": () => null }, ["dashboard.view", "attendance.view"]);
+    await within(await tileWhenThere("Students present")).findByText("81%");
+    for (const name of ["Fees collected", "Money spent", "Balance"]) expect(screen.queryByRole("group", { name })).not.toBeInTheDocument();
+    expect(asked(calls, "/dashboard/school/office")).toHaveLength(0);
   });
 
   it("each comparison says what it is against: the tab decides the words", async () => {
     openDashboard();
-    await within(await tileWhenThere("Students")).findByText("120");
+    await within(await tileWhenThere("Students present")).findByText("81%");
     fireEvent.click(screen.getByRole("button", { name: "This Week" }));
-    expect(await within(await tileWhenThere("Attendance")).findByText("vs last week")).toBeInTheDocument();
+    expect(await within(await tileWhenThere("Teachers present")).findByText("vs last week")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "This Month" }));
-    expect(await within(await tileWhenThere("Attendance")).findByText("vs last month")).toBeInTheDocument();
+    expect(await within(await tileWhenThere("Teachers present")).findByText("vs last month")).toBeInTheDocument();
   });
 
   it("says a dash, not 0%, when nothing was marked, and shows no change it cannot know", async () => {
     openDashboard(NEW_SCHOOL);
-    const attendance = await tileWhenThere("Attendance");
-    expect(await within(attendance).findByText("–")).toBeInTheDocument();
-    expect(within(attendance).queryByText("0%")).not.toBeInTheDocument();
-    expect(within(attendance).queryByText(/vs yesterday/)).not.toBeInTheDocument();
-    expect(within(tile("Students")).getByText("0")).toBeInTheDocument();
-  });
-
-  it("a figure with nothing before it says New", async () => {
-    openDashboard(dashboard({ period: { ...dashboard().period, leaves: { asked: 3, askedBefore: 0 } } }));
-    expect(await within(await tileWhenThere("Student Leave")).findByText("New")).toBeInTheDocument();
+    const students = await tileWhenThere("Students present");
+    expect(await within(students).findByText("–")).toBeInTheDocument();
+    expect(within(students).queryByText("0%")).not.toBeInTheDocument();
+    expect(within(students).queryByText(/vs yesterday/)).not.toBeInTheDocument();
+    expect(within(tile("Teachers present")).getByText("–")).toBeInTheDocument();
   });
 
   it("leads to the pages for the people who run the school; anyone else only to the pages their permissions open", async () => {
-    openDashboard();
-    await within(await tileWhenThere("Students")).findByText("120");
-    expect(tile("Students").closest("a")).toHaveAttribute("href", "/school/students");
-    expect(tile("Teachers and Staff").closest("a")).toHaveAttribute("href", "/teachers");
-    expect(tile("Attendance").closest("a")).toHaveAttribute("href", "/attendance/students");
-    expect(tile("Student Leave").closest("a")).toHaveAttribute("href", "/leaves");
+    openDashboard(dashboard(), "school_admin", trend(), withOffice());
+    await within(await tileWhenThere("Fees collected")).findByText("₹7,000");
+    expect(tile("Students present").closest("a")).toHaveAttribute("href", "/attendance/students");
+    expect(tile("Teachers present").closest("a")).toHaveAttribute("href", "/attendance/teachers");
+    expect(tile("Fees collected").closest("a")).toHaveAttribute("href", "/fees/students");
+    expect(tile("Money spent").closest("a")).toHaveAttribute("href", "/accounts/day-book");
     cleanup();
-    // The accountant's usual list has the students, and not the teachers, the attendance or the leave.
-    openDashboard(dashboard(), "accountant");
-    await within(await tileWhenThere("Students")).findByText("120");
-    expect(tile("Students").closest("a")).toHaveAttribute("href", "/school/students");
-    for (const name of ["Teachers and Staff", "Attendance", "Student Leave"]) expect(tile(name).closest("a")).toBeNull();
+    // The accountant's usual list has the money, and not the attendance.
+    openDashboard(dashboard(), "accountant", trend(), withOffice(office({ inquiries: null })));
+    await within(await tileWhenThere("Fees collected")).findByText("₹7,000");
+    expect(tile("Fees collected").closest("a")).toHaveAttribute("href", "/fees/students");
+    for (const name of ["Students present", "Teachers present"]) expect(tile(name).closest("a")).toBeNull();
   });
 });
 
-describe("one request, and nothing made up", () => {
-  it("asks for the numbers once, the chart once, and for nothing the old page read (the student seats, the classes, the school's profile)", async () => {
-    const calls = openDashboard();
-    await within(await tileWhenThere("Students")).findByText("120");
-    await screen.findByRole("region", { name: "Attendance Overview" });
+describe("one request each, and nothing made up", () => {
+  it("asks for nothing the old page read (the student seats, the classes, the school's profile)", async () => {
+    const calls = openDashboard(dashboard(), "school_admin", trend(), withOffice());
+    await within(await tileWhenThere("Fees collected")).findByText("₹7,000");
     expect(asked(calls, "/dashboard/school")).toHaveLength(1);
-    await waitFor(() => expect(asked(calls, "/dashboard/school/trend")).toHaveLength(1));
     for (const path of ["/students/capacity", "/academics/structure", "/onboarding"]) expect(asked(calls, path)).toHaveLength(0);
   });
 
-  it("shows no sample charts, no 'Coming soon' tiles and no roadmap", async () => {
-    openDashboard();
-    await within(await tileWhenThere("Students")).findByText("120");
+  it("has none of the cards that did not follow the days: no students by class, no six months of admissions, no school-right-now line", async () => {
+    openDashboard(dashboard(), "school_admin", trend(), withOffice());
+    await screen.findByRole("region", { name: "Where the money went" });
+    for (const name of ["Students by class", "Admissions", "Attendance Status", "School right now", "Attendance Overview"]) expect(screen.queryByRole("region", { name })).not.toBeInTheDocument();
+    for (const name of ["Students", "Teachers and Staff", "Absent", "Student Leave"]) expect(screen.queryByRole("group", { name })).not.toBeInTheDocument();
     expect(screen.queryByText(/coming soon/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/sample/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/roadmap/i)).not.toBeInTheDocument();
   });
 
   it("shows no 0 while the numbers are still coming", async () => {
     openDashboard(() => new Promise(() => {}));
     expect(await screen.findByText("Loading the dashboard")).toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: "Students" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Students present" })).not.toBeInTheDocument();
   });
 
   it("says when it could not be read, and tries again on Retry", async () => {
@@ -399,7 +402,7 @@ describe("one request, and nothing made up", () => {
     });
     expect(await screen.findByText("Could not load the dashboard")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(await within(await tileWhenThere("Students")).findByText("120")).toBeInTheDocument();
+    expect(await within(await tileWhenThere("Students present")).findByText("81%")).toBeInTheDocument();
     expect(tries).toBe(2);
   });
 
@@ -409,142 +412,40 @@ describe("one request, and nothing made up", () => {
       tries += 1;
       return tries === 1 ? dashboard() : new Promise(() => {});
     });
-    await within(await tileWhenThere("Students")).findByText("120");
+    await within(await tileWhenThere("Students present")).findByText("81%");
     fireEvent.click(screen.getByRole("button", { name: "This Week" }));
     expect(screen.queryByText("Loading the dashboard")).not.toBeInTheDocument();
-    expect(within(tile("Students")).getByText("120")).toBeInTheDocument();
+    expect(within(tile("Students present")).getByText("81%")).toBeInTheDocument();
   });
 });
 
-describe("the school right now (the line under the figures)", () => {
-  const strip = () => screen.findByRole("region", { name: "School right now" });
-
-  it("says Open now with how long school has left, how much of the day has gone, and what is happening today", async () => {
+describe("Attendance (follows the days)", () => {
+  it("one day: the share that came against the day before, and how the marks split, each with its number", async () => {
     openDashboard();
-    const now = await strip();
-    expect(within(now).getByText("Open now")).toBeInTheDocument();
-    expect(within(now).getByText("08:30 – 14:20")).toBeInTheDocument();
-    expect(within(now).getByText("3h 20m left")).toBeInTheDocument();
-    expect(within(now).getByRole("progressbar", { name: "School day" })).toHaveAttribute("aria-valuenow", "43");
-    const items = within(now).getAllByRole("term").map((t) => [t.textContent, t.nextElementSibling?.textContent]);
-    expect(items).toEqual([
-      ["Attendance taken", "2 of 3 classes"],
-      ["Teachers in school", "6 of 8"],
-      ["Children absent today", "20"],
-      ["Leaves waiting", "2"],
-    ]);
-  });
-
-  it("is only about today: it is not there for any other days", async () => {
-    openDashboard();
-    await strip();
-    fireEvent.click(screen.getByRole("button", { name: "This Week" }));
-    await waitFor(() => expect(screen.queryByRole("region", { name: "School right now" })).not.toBeInTheDocument());
-  });
-
-  it("on a holiday says Holiday and why, with no hours and no bar", async () => {
-    openDashboard(dashboard({ attendance: { ...dashboard().attendance, working: false, holiday: "Diwali" }, day: { working: false, holiday: "Diwali", start: null, end: null } }));
-    const now = await strip();
-    expect(within(now).getByText("Holiday")).toBeInTheDocument();
-    expect(within(now).getByText("Diwali")).toBeInTheDocument();
-    expect(within(now).queryByRole("progressbar")).not.toBeInTheDocument();
-  });
-
-  it("a day without school says so", async () => {
-    openDashboard(dashboard({ attendance: { ...dashboard().attendance, working: false }, day: { working: false, holiday: null, start: null, end: null } }));
-    expect(within(await strip()).getByText("No school today")).toBeInTheDocument();
-  });
-
-  it("after school: Closed now, and when it closed; before it: Not open yet", async () => {
-    vi.setSystemTime(new Date("2026-11-10T10:30:00Z")); // 16:00 in India
-    openDashboard();
-    expect(within(await strip()).getByText("Closed at 14:20")).toBeInTheDocument();
-    cleanup();
-    vi.setSystemTime(new Date("2026-11-10T01:30:00Z")); // 07:00 in India
-    openDashboard();
-    expect(within(await strip()).getByText("Opens 08:30")).toBeInTheDocument();
-  });
-
-  it("moves on by itself, a minute at a time", async () => {
-    openDashboard();
-    expect(within(await strip()).getByText("3h 20m left")).toBeInTheDocument();
-    act(() => {
-      // Moving the timers on a minute moves the clock a minute too: start one minute short of 11:10.
-      vi.setSystemTime(new Date("2026-11-10T05:39:00Z"));
-      vi.advanceTimersByTime(60_000);
-    });
-    expect(within(screen.getByRole("region", { name: "School right now" })).getByText("3h 10m left")).toBeInTheDocument();
-  });
-});
-
-describe("Attendance Overview (the chart)", () => {
-  it("has the share for the week, against the week before, and a point for each day it has marks; a day with none has no point", async () => {
-    openDashboard();
-    const chart = await card("Attendance Overview");
-    // The big number first; the same share is also in the table for a screen reader.
+    const chart = await card("Attendance");
     expect((await within(chart).findAllByText("81%"))[0].className).toContain("text-metric-headline");
-    expect(within(chart).getByText("↑ +3%")).toBeInTheDocument();
-    expect(within(chart).getByText("vs last week")).toBeInTheDocument();
-    const table = within(chart).getByRole("table", { name: "Attendance by day" });
+    expect(within(chart).getByText("vs yesterday")).toBeInTheDocument();
+    for (const words of ["Present 90", "Late 4", "Absent 20", "Leave 2"]) expect(within(chart).getByText(words)).toBeInTheDocument();
+  });
+
+  it("more days: the share of all of them against as many days before, and a point for each day with marks", async () => {
+    openDashboard();
+    await within(await tileWhenThere("Students present")).findByText("81%");
+    fireEvent.click(screen.getByRole("button", { name: "This Week" }));
+    const chart = await card("Attendance");
+    const table = await within(chart).findByRole("table", { name: "Attendance by day" });
     expect(within(table).getAllByRole("row")).toHaveLength(8);
     expect(within(table).getByRole("row", { name: /Mon.*82%/ })).toBeInTheDocument();
     expect(within(table).getByRole("row", { name: /Wed.*No marks/ })).toBeInTheDocument();
+    expect(within(chart).getByText("↑ +3%")).toBeInTheDocument();
+    expect(within(chart).getByText("vs last week")).toBeInTheDocument();
   });
 
-  it("is the week to start with; choosing This Month asks the server for the month, once more", async () => {
-    const user = userEvent.setup();
-    const calls = openDashboard(dashboard(), "school_admin", (query) => trend({ period: query.get("period") as "week" | "month", from: "2026-11-01", to: "2026-11-30", percent: 77, before: 80, points: [{ date: "2026-11-10", percent: 77 }] }));
-    const chart = await card("Attendance Overview");
-    await within(chart).findAllByText("77%");
-    expect(asked(calls, "/dashboard/school/trend").map((c) => c.query)).toEqual(["?period=week"]);
-    await user.click(within(chart).getByRole("button", { name: /Attendance chart period/ }));
-    await user.click(await screen.findByRole("option", { name: "This Month" }));
-    await waitFor(() => expect(asked(calls, "/dashboard/school/trend").map((c) => c.query)).toEqual(["?period=week", "?period=month"]));
-  });
-
-  it("is its own choice: the days above do not change it", async () => {
-    const calls = openDashboard();
-    await card("Attendance Overview");
-    await waitFor(() => expect(asked(calls, "/dashboard/school/trend")).toHaveLength(1));
-    fireEvent.click(screen.getByRole("button", { name: "This Month" }));
-    await waitFor(() => expect(days(calls).at(-1)).toBe("2026-11-01 to 2026-11-30"));
-    expect(asked(calls, "/dashboard/school/trend")).toHaveLength(1);
-  });
-
-  it("says nothing was marked in the period, with no empty chart", async () => {
-    openDashboard(NEW_SCHOOL, "school_admin", trend({ points: trend().points.map((p) => ({ ...p, percent: null })), percent: null, before: null }));
-    const chart = await card("Attendance Overview");
-    expect(await within(chart).findByText("No attendance marked yet")).toBeInTheDocument();
-    expect(within(chart).queryByRole("table")).not.toBeInTheDocument();
-  });
-});
-
-describe("Attendance Status (the donut)", () => {
-  it("shows the children by present, late, absent and leave in the days picked, each with its number and share", async () => {
-    openDashboard();
-    const chart = await card("Attendance Status");
-    for (const [label, count, pct] of [["Present", "90", "78%"], ["Late", "4", "3%"], ["Absent", "20", "17%"], ["Leave", "2", "2%"]]) {
-      const row = (await within(chart).findByText(label)).closest("li")!;
-      expect(within(row).getByText(count)).toBeInTheDocument();
-      expect(within(row).getByText(pct)).toBeInTheDocument();
-    }
-    expect(within(chart).getByText("116")).toBeInTheDocument();
-    expect(within(chart).getByRole("link", { name: /View/ })).toHaveAttribute("href", "/attendance/students");
-  });
-
-  it("says how the teachers did against the days before", async () => {
-    openDashboard();
-    const chart = await card("Attendance Status");
-    expect(await within(chart).findByText("Teachers in school")).toBeInTheDocument();
-    expect(within(chart).getByText("86%")).toBeInTheDocument();
-    expect(within(chart).getByText("↑ +6%")).toBeInTheDocument();
-  });
-
-  it("says nothing was marked in the days, and draws no donut", async () => {
+  it("says nothing was marked, with no empty chart", async () => {
     openDashboard(NEW_SCHOOL);
-    const chart = await card("Attendance Status");
-    expect(await within(chart).findByText("No attendance marked in this period")).toBeInTheDocument();
-    expect(within(chart).queryByRole("img")).not.toBeInTheDocument();
+    const chart = await card("Attendance");
+    expect(await within(chart).findByText("No attendance marked")).toBeInTheDocument();
+    expect(within(chart).queryByRole("table")).not.toBeInTheDocument();
   });
 });
 
@@ -562,10 +463,10 @@ describe("Classes with most absences", () => {
   });
 });
 
-describe("what needs attention", () => {
-  it("counts the things waiting in the top row, and lists each in words with where to go", async () => {
+describe("what needs attention (the one card about right now)", () => {
+  it("counts the things waiting, and lists each in words with where to go", async () => {
     openDashboard();
-    const list = (await card("Needs your attention"));
+    const list = await card("Needs your attention");
     expect(await within(list).findByText("3")).toBeInTheDocument();
     expect(within(list).getByRole("link", { name: /1 teacher is absent today/ })).toHaveAttribute("href", "/attendance/teachers");
     expect(within(list).getByRole("link", { name: /1 class has not taken today's attendance/ })).toHaveAttribute("href", "/attendance/students");
@@ -574,30 +475,41 @@ describe("what needs attention", () => {
 
   it("lists the most urgent first, as the server sent them", async () => {
     openDashboard();
-    const list = (await card("Needs your attention"));
+    const list = await card("Needs your attention");
     await within(list).findByText(/absent today/);
     const rows = within(list).getAllByRole("listitem").map((li) => li.textContent ?? "");
     expect(rows[0]).toMatch(/absent today/);
     expect(rows[2]).toMatch(/student leave requests/);
   });
 
-  it("teacher and staff leave waiting has its own line to Leave & arrangements, and counts with the children's in the line under the figures", async () => {
-    openDashboard(dashboard({ attention: [{ kind: "staff_leave_pending", count: 3 }, { kind: "leave_pending", count: 2 }] }));
+  it("names the money and the front desk waiting: late fees, cheques, follow-ups and salary, with their rupees", async () => {
+    openDashboard(
+      dashboard({
+        attention: [
+          { kind: "fees_late", count: 12, amount: 45000 },
+          { kind: "staff_leave_pending", count: 3 },
+          { kind: "followups_due", count: 2 },
+          { kind: "cheques_pending", count: 1, amount: 1500 },
+          { kind: "salary_pending", count: 3, amount: 60000 },
+        ],
+      })
+    );
     const list = await card("Needs your attention");
-    expect(await within(list).findByRole("link", { name: /3 teacher or staff leave requests are waiting for an answer/ })).toHaveAttribute("href", "/school/arrangements?view=leave");
-    expect(within(list).getByRole("link", { name: /2 student leave requests/ })).toHaveAttribute("href", "/leaves");
-    const now = screen.getByRole("region", { name: "School right now" });
-    expect(within(now).getByText("Leaves waiting").nextElementSibling).toHaveTextContent("5");
+    expect(await within(list).findByRole("link", { name: /12 students have late fees · ₹45,000/ })).toHaveAttribute("href", "/fees/students?show=late");
+    expect(within(list).getByRole("link", { name: /3 teacher or staff leave requests are waiting for an answer/ })).toHaveAttribute("href", "/school/arrangements?view=leave");
+    expect(within(list).getByRole("link", { name: /2 admission inquiries need a follow-up call/ })).toHaveAttribute("href", "/inquiries");
+    expect(within(list).getByRole("link", { name: /1 cheque is waiting to clear · ₹1,500/ })).toHaveAttribute("href", "/fees/students");
+    expect(within(list).getByRole("link", { name: /3 salary slips are not paid yet · ₹60,000/ })).toHaveAttribute("href", "/accounts/payroll");
   });
 
   it("says all is clear when nothing is waiting", async () => {
     openDashboard(dashboard({ attention: [] }));
-    expect(await within((await card("Needs your attention"))).findByText("Nothing needs your attention right now")).toBeInTheDocument();
+    expect(await within(await card("Needs your attention")).findByText("Nothing needs your attention right now")).toBeInTheDocument();
   });
 
   it("a school with no students and no teachers is asked to add them first", async () => {
     openDashboard(NEW_SCHOOL);
-    const list = (await card("Needs your attention"));
+    const list = await card("Needs your attention");
     expect(await within(list).findByRole("link", { name: /Add your first student/ })).toHaveAttribute("href", "/school/students/new");
     expect(within(list).getByRole("link", { name: /Add your teachers/ })).toHaveAttribute("href", "/teachers");
     expect(within(list).queryByText("Nothing needs your attention right now")).not.toBeInTheDocument();
@@ -605,79 +517,52 @@ describe("what needs attention", () => {
 
   it("an accountant given Student leave sees what is waiting, and only that line leads anywhere", async () => {
     openDashboard(dashboard(), "accountant", trend(), {}, ["dashboard.view", "leaves.view"]);
-    const list = (await card("Needs your attention"));
+    const list = await card("Needs your attention");
     expect(await within(list).findByRole("link", { name: /2 student leave requests/ })).toHaveAttribute("href", "/leaves");
     expect(within(list).queryByRole("link", { name: /absent today/ })).not.toBeInTheDocument();
     expect(within(list).getByText("1 teacher is absent today")).toBeInTheDocument();
   });
 });
 
-describe("students by class", () => {
-  it("has a bar for each class that has students, with the number beside it", async () => {
-    openDashboard();
-    const chart = (await card("Students by class"));
-    // The name of the class is beside its bar, and again in the table for a screen reader.
-    expect(await within(chart).findAllByText("Class 2")).toHaveLength(2);
-    const table = within(chart).getByRole("table", { name: "Students by class" });
-    expect(within(table).getByRole("row", { name: /Class 1.*50/ })).toBeInTheDocument();
-    expect(within(table).getByRole("row", { name: /Class 2.*70/ })).toBeInTheDocument();
+describe("where the money went", () => {
+  it("names every head of the days, with the total out under it", async () => {
+    openDashboard(dashboard(), "school_admin", trend(), withOffice());
+    const spent = await card("Where the money went");
+    for (const head of ["Salaries", "Electricity", "Fees given back", "Stationery and printing"]) expect(within(spent).getByText(head)).toBeInTheDocument();
+    expect(within(spent).getByText("₹11,750")).toBeInTheDocument();
+    expect(within(spent).getByText("10 Nov")).toBeInTheDocument();
   });
 
-  it("tells each bar's share in its tooltip, and how many classes the school has", async () => {
-    openDashboard();
-    const chart = (await card("Students by class"));
-    expect(await within(chart).findByText("Class 2: 70 students (58%)")).toBeInTheDocument();
-    expect(within(chart).getByText("3 classes")).toBeInTheDocument();
-  });
-
-  it("splits the students into boys, girls and others", async () => {
-    openDashboard();
-    const chart = (await card("Students by class"));
-    expect(await within(chart).findByText("Boys 70")).toBeInTheDocument();
-    expect(within(chart).getByText("Girls 48")).toBeInTheDocument();
-    expect(within(chart).getByText("Other 2")).toBeInTheDocument();
-  });
-
-  it("leaves 'Other' out when there is none", async () => {
-    openDashboard(dashboard({ students: { ...dashboard().students, gender: { male: 70, female: 50, other: 0 } } }));
-    await within((await card("Students by class"))).findByText("Boys 70");
-    expect(within((await card("Students by class"))).queryByText(/^Other/)).not.toBeInTheDocument();
-  });
-
-  it("a school without students says there is nothing to draw yet, not an empty chart", async () => {
-    openDashboard(NEW_SCHOOL);
-    expect(await within((await card("Students by class"))).findByText("No students added yet")).toBeInTheDocument();
-    expect(within((await card("Students by class"))).getByText("22 classes")).toBeInTheDocument();
-    expect(within((await card("Students by class"))).queryByRole("table")).not.toBeInTheDocument();
+  it("says nothing was spent, with no empty list", async () => {
+    openDashboard(dashboard(), "school_admin", trend(), withOffice(office({ money: { ...office().money!, spentOn: [] } })));
+    expect(await within(await card("Where the money went")).findByText("Nothing spent")).toBeInTheDocument();
   });
 });
 
-describe("admissions", () => {
-  it("has a column for each of the last six months, with its number in the tooltip", async () => {
-    openDashboard();
-    const chart = (await card("Admissions"));
-    expect(await within(chart).findByText("September 2026: 9 admissions")).toBeInTheDocument();
-    expect(within(chart).getByText("November 2026: 2 admissions")).toBeInTheDocument();
-    const table = within(chart).getByRole("table", { name: "Admissions by month" });
-    expect(within(table).getAllByRole("row")).toHaveLength(7);
+describe("admission (inquiries to new students)", () => {
+  it("steps from the families who asked, to the inquiries admitted, to every new student of the days, each against the days before", async () => {
+    openDashboard(dashboard(), "school_admin", trend(), withOffice());
+    const admission = await card("Admission");
+    expect(await within(admission).findByRole("listitem", { name: "Inquiries: 4" })).toBeInTheDocument();
+    expect(within(admission).getByRole("listitem", { name: "Admitted from inquiry: 1" })).toBeInTheDocument();
+    const students = within(admission).getByRole("listitem", { name: "New students: 3" });
+    expect(within(students).getByText(/1 yesterday/)).toBeInTheDocument();
+    expect(within(students).getByRole("link")).toHaveAttribute("href", "/school/students");
+    expect(within(admission).getByRole("listitem", { name: "Inquiries: 4" }).querySelector("a")).toHaveAttribute("href", "/inquiries");
   });
 
-  it("one admission is written in the singular", async () => {
-    openDashboard(dashboard({ admissions: months.map((month, i) => ({ month, count: i === 5 ? 1 : 0 })) }));
-    expect(await within((await card("Admissions"))).findByText("November 2026: 1 admission")).toBeInTheDocument();
-  });
-
-  it("says so when nobody was admitted in six months, with no empty chart", async () => {
-    openDashboard(NEW_SCHOOL);
-    expect(await within((await card("Admissions"))).findByText("No admissions in the last 6 months")).toBeInTheDocument();
-    expect(within((await card("Admissions"))).queryByRole("table")).not.toBeInTheDocument();
+  it("a person who may not see the inquiries sees the new students only", async () => {
+    openDashboard(dashboard(), "accountant", trend(), withOffice(office({ inquiries: null })));
+    const admission = await card("Admission");
+    expect(await within(admission).findByRole("listitem", { name: "New students: 3" })).toBeInTheDocument();
+    expect(within(admission).queryByRole("listitem", { name: /Inquiries/ })).not.toBeInTheDocument();
   });
 });
 
 describe("coming up", () => {
   it("lists the next days with their dates and what each is", async () => {
     openDashboard();
-    const list = (await card("Coming up"));
+    const list = await card("Coming up");
     expect(await within(list).findByText("Sports Day")).toBeInTheDocument();
     expect(within(list).getByText("12 Nov")).toBeInTheDocument();
     expect(within(list).getByText("20 to 27 Nov")).toBeInTheDocument();
@@ -689,19 +574,19 @@ describe("coming up", () => {
 
   it("says when there is nothing in the next days", async () => {
     openDashboard(NEW_SCHOOL);
-    expect(await within((await card("Coming up"))).findByText("Nothing is planned in the next 30 days")).toBeInTheDocument();
+    expect(await within(await card("Coming up")).findByText("Nothing is planned in the next 30 days")).toBeInTheDocument();
   });
 });
 
 describe("a staff member the school gave the dashboard and some pages", () => {
   it("opens from the figures the pages they were given, and no others", async () => {
     openDashboard(dashboard(), "receptionist", trend(), { "GET /attendance/staff/me": () => null }, ["dashboard.view", "students.view", "attendance.view"]);
-    await within(await tileWhenThere("Students")).findByText("120");
+    await within(await tileWhenThere("Students present")).findByText("81%");
     const hrefs = screen.getAllByRole("link").map((a) => a.getAttribute("href"));
     expect(hrefs).toContain("/school/students");
     expect(hrefs).toContain("/attendance/students");
-    expect(hrefs).not.toContain("/teachers");
     expect(hrefs).not.toContain("/attendance/teachers");
     expect(hrefs).not.toContain("/leaves");
+    expect(hrefs).not.toContain("/fees/students");
   });
 });

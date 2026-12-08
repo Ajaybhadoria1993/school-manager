@@ -267,7 +267,8 @@ describe("marks", () => {
     await put([{ studentId: s.asha.id, marks: null, absent: true }, { studentId: s.kabir.id, marks: 30, absent: false }]);
     expect(await examKinds(s.tokens.ravi)).toEqual([]);
     expect(await examKinds(s.tokens.sita)).toEqual([]);
-    await put([{ studentId: s.kabir.id, marks: 35, absent: false }]);
+    // Saving the same again was not counted (2026-12-08, owner chose B), so the teacher still has her one change: only that child's parent hears.
+    expect((await put([{ studentId: s.kabir.id, marks: 35, absent: false }])).status).toBe(200);
     expect(await examKinds(s.tokens.sita)).toEqual(["exam.marks"]);
     expect(await examKinds(s.tokens.ravi)).toEqual([]);
   });

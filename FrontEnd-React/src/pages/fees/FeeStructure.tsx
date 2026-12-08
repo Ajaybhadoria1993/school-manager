@@ -1,15 +1,17 @@
 import { useCallback, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
-import { Bell, CalendarX2, ChevronLeft, ChevronRight, Copy, Download, FileText, LayoutList, RotateCcw, School } from "lucide-react";
+import { AlarmClock, Bell, CalendarX2, ChevronLeft, ChevronRight, Copy, Download, FileText, LayoutList, RotateCcw, School } from "lucide-react";
 import { ConfirmModal } from "../../components/classes/ConfirmModal";
 import { PrintPortal } from "../../components/documents/PrintPortal";
 import { CopyFeesDialog } from "../../components/fees/CopyFeesDialog";
 import { FeeItemDialog } from "../../components/fees/FeeItemDialog";
-import { AddButton, Empty, FeePart, FeeRows, PaidPart, type FeeAction } from "../../components/fees/FeeParts";
+import { ClassFeeCards } from "../../components/fees/ClassFeeCards";
+import { AddButton, EmptyPart, FeePart, FeeRows, PaidPart, type FeeAction } from "../../components/fees/FeeParts";
 import { FeePrint } from "../../components/fees/FeePrint";
 import { FeeSummary } from "../../components/fees/FeeSummary";
 import { FullPayDialog } from "../../components/fees/FullPayDialog";
 import { PlanDialog } from "../../components/fees/PlanDialog";
+import { LateFineDialog } from "../../components/fees/LateFineDialog";
 import { ReminderDialog } from "../../components/fees/ReminderDialog";
 import { RemoveFeeDialog } from "../../components/fees/RemoveFeeDialog";
 import { SectionsDialog } from "../../components/fees/SectionsDialog";
@@ -23,92 +25,49 @@ import { Select } from "../../components/ui/Select";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { TabPanel } from "../../components/ui/TabPanel";
 import { useToast } from "../../components/ui/toast-context";
-import { PLAN_TYPES } from "../../constants/fees";
 import { useCan } from "../../hooks/useCan";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { useYearView } from "../../hooks/useYearView";
 import { useGetFeeStructureQuery, useRemoveFullPayMutation } from "../../redux/api/feesApi";
-import type { ClassFees, FeeGroup, FeeSection, StudentType } from "../../types";
+import type { FeeGroup, FeeSection, StudentType } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
-import { amountFor, countWords, rupees } from "../../utils/fees";
+import { amountFor, countWords, dayInIndia, rupees } from "../../utils/fees";
 import { cn } from "../../utils/helpers";
 
 type FeeType = "all" | FeeGroup;
 const FEE_TYPES: { value: FeeType; label: string }[] = [
   { value: "all", label: "All fee types" },
+  { value: "admission", label: "At admission" },
   { value: "yearly", label: "Yearly fee" },
   { value: "separate", label: "Separate fees" },
-  { value: "admission", label: "At admission" },
 ];
-type Dialog = FeeAction | { kind: "reminder" } | { kind: "sections" } | { kind: "copy"; fromId?: string; toIds?: string[] };
+type Dialog = FeeAction | { kind: "reminder" } | { kind: "lateFine" } | { kind: "sections" } | { kind: "copy"; fromId?: string; toIds?: string[] };
 
 /** The line under a section's name, by how its fees are paid. */
 const HINTS: Record<FeeSection["kind"], string> = {
-  yearly: "The amount for the whole year",
+  admission: "Paid once, when the child joins",
+  yearly: "The fee for the whole year",
   plan: "Instalments and their due dates",
   separate: "Each with its own due date",
-  admission: "Paid once, at admission",
+};
+/** What an empty section says. */
+const NONE: Record<FeeGroup, string> = {
+  admission: "No admission fee yet",
+  yearly: "No yearly fee yet",
+  separate: "No separate fee yet",
 };
 
-const TH = "whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-foreground-muted";
 const TABS: PageTab<StudentType>[] = [
   { id: "new", label: "New student" },
   { id: "old", label: "Old student" },
 ];
-const sumOf = (c: ClassFees, group: FeeGroup, who: StudentType) => c.items.filter((i) => i.group === group && !i.optional).reduce((s, i) => s + amountFor(i, who), 0);
-
-/** Every class in one table, in the money of the open tab's students: its yearly fee, how it is paid, the other fees and the total. */
-function EveryClass({ classes, type, who, open }: { classes: ClassFees[]; type: FeeType; who: StudentType; open: (id: string) => void }) {
-  const shows = (g: FeeGroup) => type === "all" || type === g;
-  return (
-    <Card className="overflow-x-auto">
-      <table aria-label="Fees of every class" className="w-full min-w-[44rem] border-collapse text-sm">
-        <thead>
-          <tr className="border-b border-border bg-background">
-            <th scope="col" className={TH}>Class</th>
-            {shows("yearly") && <th scope="col" className={cn(TH, "text-right")}>Yearly fee</th>}
-            {shows("yearly") && <th scope="col" className={TH}>How it is paid</th>}
-            {shows("separate") && <th scope="col" className={cn(TH, "text-right")}>Separate fees</th>}
-            {shows("admission") && <th scope="col" className={cn(TH, "text-right")}>At admission</th>}
-            <th scope="col" className={cn(TH, "text-right")}>Total</th>
-            <th scope="col" className="w-28"><span className="sr-only">Open</span></th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-surface-muted">
-          {classes.map((c) => {
-            const set = c.items.length > 0;
-            const money = (n: number) => (set ? rupees(n) : "-");
-            return (
-              <tr key={c.id} className="hover:bg-surface-muted/40">
-                <th scope="row" className="px-4 py-3 text-left">
-                  <span className="block font-bold">{c.name}</span>
-                  {c.department && <span className="block text-xs font-normal text-foreground-muted">{c.department}</span>}
-                </th>
-                {shows("yearly") && <td className="px-4 py-3 text-right font-semibold tabular-nums">{money(who === "old" ? c.totals.oldYearly : c.totals.yearly)}</td>}
-                {shows("yearly") && <td className="px-4 py-3 text-foreground-muted">{set ? (PLAN_TYPES.find((t) => t.value === c.plan?.type)?.label ?? "Not chosen") : <Badge tone="neutral">Not set</Badge>}</td>}
-                {shows("separate") && <td className="px-4 py-3 text-right tabular-nums">{money(sumOf(c, "separate", who))}</td>}
-                {shows("admission") && <td className="px-4 py-3 text-right tabular-nums">{money(sumOf(c, "admission", who))}</td>}
-                <td className="px-4 py-3 text-right font-bold tabular-nums">{money(who === "old" ? c.totals.existingStudent : c.totals.newStudent)}</td>
-                <td className="px-3 py-2 text-right">
-                  <Button variant="outline" size="sm" aria-label={`View ${c.name}`} onClick={() => open(c.id)}>
-                    {set ? "View" : "Set fees"}
-                  </Button>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </Card>
-  );
-}
 
 /**
  * Fees > Fee structure (`/fees/structure?for=&class=&type=`): four cards that sum up what is shown, the New student and Old student tabs
  * (every amount on the page is the open tab's; both are the same until the school changes one), the filters (the academic year, a class or
- * every class with arrows to step through them, a kind of fee), then every class in one table, or the class chosen in four numbered parts
- * that open and close (the yearly fee, how it is paid, the separate fees, the admission fees). Download PDF prints what is shown; the fee
- * reminder is the school's.
+ * every class with arrows to step through them, a kind of fee), then every class as a card, or the class chosen in its sections, all open, in
+ * the school's order (to start with: at admission, the yearly fee, how it is paid, the separate fees). Download PDF prints what is shown; the
+ * fee reminder is the school's.
  */
 export default function FeeStructurePage() {
   const can = useCan();
@@ -118,7 +77,6 @@ export default function FeeStructurePage() {
   const [params, setParams] = useSearchParams();
   const years = useYearView();
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const [opened, setOpened] = useState<Record<string, boolean>>({});
   const [printing, setPrinting] = useState(false);
   const donePrinting = useCallback(() => setPrinting(false), []);
   const res = useGetFeeStructureQuery();
@@ -144,7 +102,6 @@ export default function FeeStructurePage() {
   };
   const reset = () => {
     setParams({}, { replace: true });
-    setOpened({});
     // Back to the running year only when a past one is open (choosing it again would read the fees again for nothing).
     if (years.viewing) years.choose(null);
   };
@@ -213,15 +170,9 @@ export default function FeeStructurePage() {
   const yearOptions = years.offered.length > 0 ? years.offered.map((y) => ({ value: y.id, label: y.name })) : [{ value: year.id, label: year.name }];
 
   const sections = data.sections;
-  const firstFees = sections.find((s) => s.kind !== "plan");
-  // Which sections are open: what the person chose, else the first one (and the instalments when they need fixing); a kind of fee chosen opens its sections.
-  const isOpen = (s: FeeSection) => {
-    if (type !== "all") return true;
-    if (s.id in opened) return opened[s.id];
-    return s.id === firstFees?.id || (s.kind === "plan" && !!klass?.plan && !klass.plan.matches);
-  };
-  const flip = (s: FeeSection) => setOpened((o) => ({ ...o, [s.id]: !isOpen(s) }));
   const shows = (s: FeeSection) => type === "all" || s.kind === type || (type === "yearly" && s.kind === "plan");
+  const feeSections = sections.filter((s) => s.kind !== "plan" && shows(s));
+  const planSection = sections.find((s) => s.kind === "plan" && shows(s));
 
   const actions = (
     <>
@@ -229,6 +180,12 @@ export default function FeeStructurePage() {
         <Button variant="outline" onClick={() => setDialog({ kind: "reminder" })}>
           <Bell className="size-4" aria-hidden />
           Fee reminder
+        </Button>
+      )}
+      {mayChange && (
+        <Button variant="outline" onClick={() => setDialog({ kind: "lateFine" })}>
+          <AlarmClock className="size-4" aria-hidden />
+          {data.lateFine ? "Late fine: on" : "Late fine"}
         </Button>
       )}
       <Button variant="outline" onClick={() => setPrinting(true)}>
@@ -297,34 +254,37 @@ export default function FeeStructurePage() {
 
       <TabPanel tab={who}>
         {!klass ? (
-          <EveryClass classes={data.classes} type={type} who={who} open={(id) => filter({ class: id })} />
+          <ClassFeeCards classes={data.classes} type={type} who={who} open={(id) => filter({ class: id })} />
         ) : (
           <div className="space-y-4">
             {/* The class is named in its box above. */}
             <h2 className="sr-only">{klass.name}</h2>
 
-            {sections.filter(shows).map((s) => {
-              const number = sections.indexOf(s) + 1;
-              if (s.kind === "plan") {
-                return (
-                  <FeePart key={s.id} number={number} title={s.name} hint={HINTS.plan} badge={klass.plan ? countWords(klass.plan.instalments.length, "instalment") : "Not chosen"} open={isOpen(s)} onToggle={() => flip(s)}>
-                    <PaidPart klass={klass} who={who} mayChange={mayChange} act={setDialog} />
-                  </FeePart>
-                );
-              }
-              const fees = inSection(s);
-              const total = fees.filter((i) => !i.optional).reduce((t, i) => t + amountFor(i, who), 0);
-              const badge = fees.length === 0 ? "None" : s.kind === "separate" ? countWords(fees.length, "fee") : rupees(total);
-              return (
-                <FeePart key={s.id} number={number} title={s.name} hint={HINTS[s.kind]} badge={badge} open={isOpen(s)} onToggle={() => flip(s)} add={mayChange ? <AddButton label={`Add to ${s.name}`} onClick={() => setDialog({ kind: "item", section: s })} /> : undefined}>
-                  {fees.length === 0 ? (
-                    <Empty>{s.id === "yearly" ? "No yearly fee yet" : "None"}</Empty>
-                  ) : (
-                    <FeeRows label={`${s.name} of ${klass.name}`} items={fees} who={who} dated={s.kind === "separate"} mayChange={mayChange} act={setDialog} totalled={s.kind === "yearly"} />
-                  )}
-                </FeePart>
-              );
-            })}
+            {/* The fees side by side on one line (2026-12-07, owner), in the school's order; how the yearly fee is paid under them. */}
+            {feeSections.length > 0 && (
+              <div className={cn("grid items-stretch gap-4", feeSections.length >= 3 ? "lg:grid-cols-3" : feeSections.length === 2 && "lg:grid-cols-2")}>
+                {feeSections.map((s) => {
+                  const fees = inSection(s);
+                  const total = fees.filter((i) => !i.optional).reduce((t, i) => t + amountFor(i, who), 0);
+                  const add = (text?: string) => (mayChange ? <AddButton label={`Add to ${s.name}`} text={text} onClick={() => setDialog({ kind: "item", section: s })} /> : undefined);
+                  return (
+                    <FeePart key={s.id} kind={s.kind} title={s.name} hint={HINTS[s.kind]} badge={fees.length > 0 ? rupees(total) : undefined} add={fees.length > 0 ? add() : undefined}>
+                      {fees.length === 0 ? (
+                        <EmptyPart text={NONE[s.kind as FeeGroup]} add={add("Add fee")} />
+                      ) : (
+                        <FeeRows label={`${s.name} of ${klass.name}`} items={fees} who={who} dated={s.kind === "separate"} mayChange={mayChange} act={setDialog} totalled={fees.length > 1} />
+                      )}
+                    </FeePart>
+                  );
+                })}
+              </div>
+            )}
+            {planSection && (
+              <FeePart kind="plan" title={planSection.name} hint={HINTS.plan} badge={klass.plan ? countWords(klass.plan.instalments.length, "instalment") : undefined}>
+                <PaidPart klass={klass} who={who} mayChange={mayChange} act={setDialog} />
+              </FeePart>
+            )}
+            {klass.updatedAt && <p className="text-xs text-foreground-muted">{`Last changed on ${dayInIndia(klass.updatedAt)}${klass.updatedBy ? ` by ${klass.updatedBy}` : ""}`}</p>}
           </div>
         )}
       </TabPanel>
@@ -338,6 +298,7 @@ export default function FeeStructurePage() {
       {klass && dialog?.kind === "plan" && <PlanDialog klass={klass} year={year} way={dialog.way} onClose={close} />}
       {klass && dialog?.kind === "discount" && <FullPayDialog klass={klass} year={year} onClose={close} />}
       {dialog?.kind === "reminder" && <ReminderDialog reminder={data.reminder} onClose={close} />}
+      {dialog?.kind === "lateFine" && <LateFineDialog lateFine={data.lateFine} onClose={close} />}
       {dialog?.kind === "sections" && <SectionsDialog sections={sections} onClose={close} />}
       {dialog?.kind === "copy" && <CopyFeesDialog classes={data.classes} fromId={dialog.fromId} toIds={dialog.toIds} onClose={close} />}
       {klass && dialog?.kind === "removeItem" && <RemoveFeeDialog klass={klass} item={dialog.item} who={who} onClose={close} />}

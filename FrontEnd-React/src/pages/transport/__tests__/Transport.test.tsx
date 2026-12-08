@@ -29,7 +29,6 @@ const BUS: Vehicle = {
   permitExpiry: null,
   notes: null,
   isActive: true,
-  trackingOn: false,
   papers: [
     paper("insuranceExpiry", "Insurance", "ok", "2027-06-30", 232),
     paper("fitnessExpiry", "Fitness certificate", "soon", "2026-11-20", 10),
@@ -204,35 +203,10 @@ describe("Transport > Vehicles", () => {
     expect(posted(calls, "PATCH", "/transport/vehicles/v1")[0].body).toMatchObject({ isActive: false, number: "Bus 1", seats: 40 });
   });
 
-  it("the driver link: made once and shown as a page address with the link after the #; a new one replaces it; switching it off asks the server and closes", async () => {
-    const KEY = `${"b".repeat(24)}.${"y".repeat(32)}`;
-    const { calls, user } = open("vehicles", { "POST /transport/vehicles/v1/tracking-key": () => ({ key: KEY }), "DELETE /transport/vehicles/v1/tracking-key": () => null });
+  it("has no driver link or Track button (Live tracking taken away 2026-12-07)", async () => {
+    open("vehicles");
     await screen.findByRole("table", { name: "Vehicles" });
-    await user.click(screen.getByRole("button", { name: "Driver link for Bus 1" }));
-    const dialog = await screen.findByRole("dialog", { name: "Driver link for Bus 1" });
-    expect(within(dialog).getByText("This vehicle has no link yet.")).toBeInTheDocument();
-    expect(within(dialog).queryByRole("button", { name: "Switch off" })).not.toBeInTheDocument();
-
-    await user.click(within(dialog).getByRole("button", { name: "Make the link" }));
-    expect(posted(calls, "POST", "/transport/vehicles/v1/tracking-key")).toHaveLength(1);
-    expect(await within(dialog).findByLabelText("Driver link")).toHaveValue(`${window.location.origin}/driver-track#${KEY}`);
-  });
-
-  it("a vehicle that already has a link says it cannot be shown again, and can be switched off", async () => {
-    const { calls, user } = open("vehicles", { "GET /transport/vehicles": () => ({ items: [{ ...BUS, trackingOn: true }] }), "DELETE /transport/vehicles/v1/tracking-key": () => null });
-    await screen.findByRole("table", { name: "Vehicles" });
-    await user.click(screen.getByRole("button", { name: "Driver link for Bus 1" }));
-    const dialog = await screen.findByRole("dialog", { name: "Driver link for Bus 1" });
-    expect(within(dialog).getByText(/cannot be shown again/i)).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: "Switch off" }));
-    await screen.findByText("Driver link switched off");
-    expect(posted(calls, "DELETE", "/transport/vehicles/v1/tracking-key")).toHaveLength(1);
-  });
-
-  it("a person who may only see transport has no driver link button", async () => {
-    open("vehicles", {}, { role: "receptionist", permissions: ["transport.view"] });
-    await screen.findByRole("table", { name: "Vehicles" });
-    expect(screen.queryByRole("button", { name: /^Driver link for/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Driver link for Bus 1" })).not.toBeInTheDocument();
   });
 
   it("a person who may only see transport reads the list: no Add vehicle and no Change buttons", async () => {

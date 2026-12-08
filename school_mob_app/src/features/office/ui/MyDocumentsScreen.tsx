@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
+import { askCamera } from '@/core/device/camera';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiErrorMessage } from '@/core/network/apiClient';
 import { ApiEndpoints } from '@/core/network/endpoints';
@@ -81,6 +82,7 @@ function Viewer({
 }
 
 function Row({ base, doc }: { base: string; doc: PersonDocument }) {
+  // `base` is where the files are (a student's: /students/:id/files).
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
   const [viewing, setViewing] = useState(false);
@@ -96,6 +98,10 @@ function Row({ base, doc }: { base: string; doc: PersonDocument }) {
   });
 
   const pick = async (source: 'camera' | 'gallery') => {
+    if (source === 'camera' && !(await askCamera())) {
+      showToast('Allow the camera in the phone settings.', true);
+      return;
+    }
     const res = await (source === 'camera' ? launchCamera : launchImageLibrary)(
       {
         mediaType: 'photo',
@@ -191,10 +197,13 @@ function Row({ base, doc }: { base: string; doc: PersonDocument }) {
 export function MyDocumentsScreen({
   onBack,
   base = ApiEndpoints.myDocuments,
+  files = base,
   person,
 }: {
   onBack: () => void;
   base?: string;
+  /** Where the files are kept, when the list is read from somewhere else (a student's profile). */
+  files?: string;
   person?: string;
 }) {
   const query = useQuery({
@@ -236,7 +245,7 @@ export function MyDocumentsScreen({
           {docs.length === 0 ? (
             <EmptyCard icon="folder" text="The school asks for no document." />
           ) : (
-            docs.map(d => <Row key={d.key} base={base} doc={d} />)
+            docs.map(d => <Row key={d.key} base={files} doc={d} />)
           )}
         </>
       )}

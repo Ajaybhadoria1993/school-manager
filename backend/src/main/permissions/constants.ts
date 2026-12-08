@@ -148,7 +148,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
     key: "transport",
     label: "Transport",
     items: [
-      { key: "transport.view", label: "See the vehicles, drivers, routes and the live map", for: ["staff"] },
+      { key: "transport.view", label: "See the vehicles, drivers and routes", for: ["staff"] },
       { key: "transport.manage", label: "Add and change vehicles, drivers and routes, and who rides each route", for: ["staff"] },
     ],
   },
@@ -156,9 +156,31 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
     key: "fees",
     label: "Fees",
     items: [
-      { key: "fees.view", label: "See each class's fee structure", for: ["staff"] },
+      { key: "fees.view", label: "See each class's fee structure and each student's fees (only to look)", for: ["staff"] },
       { key: "fees.collect", label: "See students' fees, take payments, give receipts and upload paid fees", for: ["staff"] },
       { key: "fees.manage", label: "Change fees: the class fees, a student's own fees and discount, cancel receipts", for: ["staff"] },
+    ],
+  },
+  {
+    // The accountant's desk (2026-12-07): the school's money other than fees. docs/accounts.md. A person reads their own salary slips without a permission.
+    key: "accounts",
+    label: "Accounts, expenses and salary",
+    items: [
+      { key: "accounts.reports", label: "See the day book, the money reports and the late fees", for: ["staff"] },
+      { key: "expenses.view", label: "See the school's expenses and vendors", for: ["staff"] },
+      { key: "expenses.manage", label: "Add expenses and vendors, and cancel an expense", for: ["staff"] },
+      { key: "payroll.view", label: "See the salary of teachers and staff, and their salary slips", for: ["staff"] },
+      { key: "payroll.manage", label: "Set salaries, make the month's payroll and mark it paid", for: ["staff"] },
+    ],
+  },
+  {
+    // Events and functions (2026-12-07, docs/events.md): their money is the event's, never Fees'.
+    key: "events",
+    label: "Events and functions",
+    items: [
+      { key: "events.view", label: "See the events and functions, and who paid for them", for: ["staff"] },
+      { key: "events.collect", label: "Take the money of an event, give its receipt, and note who takes part", for: ["staff"] },
+      { key: "events.manage", label: "Add and change events, and cancel an event's receipt", for: ["staff"] },
     ],
   },
   {
@@ -185,6 +207,12 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       { key: "calendar.view", label: "See the calendar", for: ["staff", "teacher", "parent"] },
       { key: "calendar.manage", label: "Add and change holidays and events", for: ["staff"] },
     ],
+  },
+  {
+    // The History panel of every page (2026-12-08, docs/history.md): who changed what and when. The school admin and the principal always.
+    key: "history",
+    label: "Change history",
+    items: [{ key: "history.view", label: "See who added or changed what, and when (the History button of every page)", for: ["staff"] }],
   },
   {
     key: "child",
@@ -232,6 +260,10 @@ export const IMPLIES: Readonly<Record<string, string>> = {
   "transport.manage": "transport.view",
   "fees.collect": "fees.view",
   "fees.manage": "fees.view",
+  "expenses.manage": "expenses.view",
+  "payroll.manage": "payroll.view",
+  "events.collect": "events.view",
+  "events.manage": "events.view",
   "documents.manage": "documents.view",
   "letters.manage": "letters.view",
   "staffleaves.decide": "staffleaves.view",
@@ -290,19 +322,25 @@ export const DEFAULT_PERMISSIONS: Readonly<Record<string, readonly string[]>> = 
   helper_teacher: ["attendance.view", "attendance.mark", "leaves.view"],
   // The bus is new and is only the parent's own child's: it starts on, and the school unticks it in Permissions.
   parent: ["calendar.view", "child.attendance", "child.timetable", "child.exams", "child.diary", "child.leave", "child.transport", "child.documents", "child.fees"],
-  // The accountant starts with the fees (the fee structure is their work).
-  accountant: ["dashboard.view", "students.view", "students.export", "calendar.view", "fees.view", "fees.collect", "fees.manage"],
+  // The accountant starts with the fees (the fee structure is their work) and, since 2026-12-07, the school's other money: expenses, salary and the reports.
+  accountant: ["dashboard.view", "students.view", "students.export", "calendar.view", "fees.view", "fees.collect", "fees.manage", "accounts.reports", "expenses.view", "expenses.manage", "payroll.view", "payroll.manage", "events.view", "events.collect", "events.manage"],
   // Transport is new: the transport manager starts with it (nobody had it before, so nothing is taken away from anyone).
   transport: ["calendar.view", "transport.view", "transport.manage"],
   ...Object.fromEntries(PROFILES.filter((p) => p.kind === "staff" && p.key !== "accountant" && p.key !== "transport" && p.key !== "peon" && p.key !== "receptionist").map((p) => [p.key, SCHOOL_DEFAULT])),
+  // The vice principal and the director (management) see a student's fees, only to look (2026-12-07, owner: "reception, accountant, admin, principal,
+  // director, vice principal ko dikhe; teacher ko nahi"; owner chose "sirf dekhna"): the fee structure and each student's fees, no payment.
+  vice_principal: [...SCHOOL_DEFAULT, "fees.view"],
+  management: [...SCHOOL_DEFAULT, "fees.view"],
   // The receptionist's desk (2026-12-06, user: "jo receptionist ke end se hota hai wo sab default"): add students and teachers, look at everyone's attendance, the fees
-  // and the buses, the certificates, and the admission inquiries, which are mostly hers. The school unticks or adds in Permissions; a school that has saved a list keeps it.
+  // and the buses, the certificates, the joining and experience letters, the timings and timetables (she can change the school timings), the papers of students,
+  // teachers and staff (taking them is part of adding the person), and the admission inquiries, which are mostly hers. The school unticks or adds in Permissions; a school that has saved a list keeps it.
   receptionist: [
     "students.view",
     "students.add",
     "teachers.view",
     "teachers.add",
     "staff.view",
+    "staff.add",
     "inquiries.view",
     "inquiries.manage",
     "attendance.view",
@@ -311,8 +349,16 @@ export const DEFAULT_PERMISSIONS: Readonly<Record<string, readonly string[]>> = 
     "transport.view",
     "fees.view",
     "fees.collect",
+    // Events and functions (2026-12-07): the desk takes their money too.
+    "events.view",
+    "events.collect",
     "documents.view",
+    "letters.view",
+    "letters.manage",
+    "timetable.edit",
     "calendar.view",
+    // The History panel (2026-12-08, owner): the desk sees who changed what too.
+    "history.view",
   ],
   // The attendant's daily work: search the student list and record each collection.
   peon: ["calendar.view", "pickup.view", "pickup.release"],

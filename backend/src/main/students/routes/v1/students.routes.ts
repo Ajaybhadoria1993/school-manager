@@ -10,6 +10,7 @@ import {
   admitStudent,
   approvePromotion,
   getDocumentList,
+  getStaffChoices,
   saveDocumentList,
   getStudentProfile,
   saveStudentFile,
@@ -111,6 +112,8 @@ router.get("/settings", readers, getSettings);
 router.put("/settings", settingsMakers, validate(updateStudentSettingsSchema), updateSettings);
 // The admission documents the school asks for (switched on or off, and its own).
 router.get("/document-list", readers, getDocumentList);
+// Teachers and staff, to name a student as the child or relative of one (Add student, Edit).
+router.get("/staff-choices", requirePermission("students.add", "students.edit"), getStaffChoices);
 router.put("/document-list", settingsMakers, validate(documentListSchema), saveDocumentList);
 // Active and inactive students: a student who leaves is made inactive (never deleted) and is active again with one click.
 router.post("/deactivate", leavers, validate(deactivateStudentsSchema), deactivateStudents);
@@ -147,7 +150,8 @@ router.patch("/:id", editors, validate(idParamSchema, "params"), studentExists, 
 router.get("/:id/leaving", leavers, validate(idParamSchema, "params"), studentExists, validate(leavingQuerySchema, "query"), getLeaving);
 // A student's documents and how complete their record is. One file a document; PDF or picture, up to 2 MB.
 router.get("/:id/profile", readers, validate(idParamSchema, "params"), getStudentProfile);
-router.put("/:id/files/:key", editors, validate(documentKeyParamSchema, "params"), studentExists, documentFile, saveStudentFile);
+// A first paper is part of adding a student (students.add, 2026-12-07: the reception takes the papers); replacing one takes students.edit.
+router.put("/:id/files/:key", requirePermission("students.add", "students.edit"), validate(documentKeyParamSchema, "params"), studentExists, documentFile, saveStudentFile);
 router.get("/:id/files/:key", readers, validate(documentKeyParamSchema, "params"), getStudentFile);
 router.delete("/:id/files/:key", editors, validate(documentKeyParamSchema, "params"), studentExists, removeStudentFile);
 // Leaving for another school: inactive, with the transfer certificate kept (nothing is deleted).

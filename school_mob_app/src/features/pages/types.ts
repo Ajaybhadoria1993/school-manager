@@ -4,7 +4,9 @@
  * all; a page is a `PageDef` that says what to read and how to show it.
  */
 import type { Tone } from '@/core/theme/theme';
+import type { IconName } from '@/shared/ui/Icon';
 import type { DiaryFile } from '@/features/classwork/model';
+import type { PaperRef } from '@/features/accounts/api';
 import type { SheetRef } from '@/features/exams/model';
 
 /** One subject's class work and homework, read in full on its own screen (features/pages/ui/DiaryReadScreen). */
@@ -43,7 +45,15 @@ export interface PRow {
   /** Opens the class work and homework of a subject on their own screen. */
   diary?: DiaryReading;
   /** A Documents button in the opened row, for whoever holds one of these school permissions. */
-  documents?: { base: string; name: string; needs: string[] };
+  documents?: { base: string; name: string; needs: string[]; files?: string };
+  /** Make a joining or experience letter for this person (whoever may make letters). */
+  makeLetter?: { type: 'teacher' | 'staff'; personId: string; kinds: ('joining' | 'experience')[] };
+  /** Open PDF / WhatsApp / Send to app in the opened row: a receipt, a salary slip, a voucher. */
+  paper?: PaperRef;
+  /** A Collect fee button in the opened row (whoever may take fees), and the student's earlier receipts to send again. */
+  collect?: { studentId: string; name: string; dueNow: number; mobile: string | null };
+  /** A Pay button in the opened row of an unpaid salary slip (whoever may pay salary). */
+  pay?: { slipId: string; name: string; net: number };
   /** Approve and Decline under the row (a parent's leave the signed-in person may answer). */
   decide?: { id: string };
 }
@@ -79,6 +89,18 @@ export interface PCtx {
   page: number;
 }
 
+/** A button at the top of a page, beside its title (Add teacher, Add expense, Make slips): it opens a screen, or does one thing and says what happened. */
+export interface PageAction {
+  label: string;
+  icon: IconName;
+  /** The school permissions that show it (the server checks again). */
+  needs: string[];
+  /** The school admin and the principal only read this (inquiries): the button is for the people who write them. */
+  notHeads?: boolean;
+  route?: 'AddExpense' | 'AdmitStudent' | 'AddTeacher' | 'AddStaff' | 'AddInquiry';
+  run?: () => Promise<string>;
+}
+
 export interface PageDef {
   title: string;
   sub?: string;
@@ -93,4 +115,6 @@ export interface PageDef {
   /** A box that filters what is read, by words in a row. */
   search?: string;
   load: (ctx: PCtx) => Promise<PView>;
+  /** A button above the list, for what the open tab can do. */
+  action?: (ctx: PCtx) => PageAction | null;
 }

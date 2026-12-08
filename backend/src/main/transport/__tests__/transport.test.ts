@@ -241,7 +241,7 @@ describe("who may use it (Permissions)", () => {
 
   it("the transport manager starts with transport (it is new, so nobody loses anything); the others do not", () => {
     expect(DEFAULT_PERMISSIONS.transport).toEqual(["calendar.view", "transport.view", "transport.manage"]);
-    expect(DEFAULT_PERMISSIONS.management).toEqual(["calendar.view"]);
+    expect(DEFAULT_PERMISSIONS.management).toEqual(["calendar.view", "fees.view"]); // management looks at fees (2026-12-07)
     expect(DEFAULT_PERMISSIONS.driver).toEqual(["calendar.view"]);
   });
 

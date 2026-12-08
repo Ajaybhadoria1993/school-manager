@@ -1,4 +1,5 @@
-import { Armchair, CalendarClock, CalendarMinus, ClipboardCheck, UserRoundPlus, UserRoundX, type LucideIcon } from "lucide-react";
+import { Armchair, Banknote, CalendarClock, CalendarMinus, ClipboardCheck, IndianRupee, Landmark, PhoneCall, UserRoundPlus, UserRoundX, type LucideIcon } from "lucide-react";
+import { rupees } from "./fees";
 import type { AttentionKind } from "../types";
 
 /** The words and links of the school's dashboard, kept here so they can be tested one by one. */
@@ -19,9 +20,17 @@ interface Attention {
  * are open to the accountant too (the API decides what they may do there). The teachers' and staff's leave is counted by the API only for
  * whoever may see it, so its line always leads to its tab.
  */
-export function attentionItem(kind: AttentionKind, count: number, manages: boolean): Attention {
+export function attentionItem(kind: AttentionKind, count: number, manages: boolean, amount = 0): Attention {
   const one = count === 1;
   switch (kind) {
+    case "fees_late":
+      return { text: `${count} ${one ? "student has" : "students have"} late fees · ${rupees(amount)}`, to: "/fees/students?show=late", tone: "danger" };
+    case "cheques_pending":
+      return { text: `${count} ${one ? "cheque is" : "cheques are"} waiting to clear · ${rupees(amount)}`, to: "/fees/students", tone: "warning" };
+    case "followups_due":
+      return { text: `${count} admission ${one ? "inquiry needs" : "inquiries need"} a follow-up call`, to: "/inquiries", tone: "info" };
+    case "salary_pending":
+      return { text: `${count} salary ${one ? "slip is" : "slips are"} not paid yet · ${rupees(amount)}`, to: "/accounts/payroll", tone: "warning" };
     case "teachers_absent":
       return { text: `${count} ${one ? "teacher is" : "teachers are"} absent today`, to: manages ? "/attendance/teachers" : null, tone: "danger" };
     case "attendance_pending":
@@ -74,6 +83,10 @@ const ICONS: Record<AttentionKind, LucideIcon> = {
   leave_pending: CalendarClock,
   no_class_teacher: UserRoundPlus,
   full_sections: Armchair,
+  fees_late: IndianRupee,
+  cheques_pending: Landmark,
+  followups_due: PhoneCall,
+  salary_pending: Banknote,
 };
 
 /**
@@ -81,7 +94,7 @@ const ICONS: Record<AttentionKind, LucideIcon> = {
  * student, no teacher). Every line is a sentence with its icon, so it never depends on colour alone.
  */
 export function attentionRows(
-  attention: { kind: AttentionKind; count: number }[],
+  attention: { kind: AttentionKind; count: number; amount?: number }[],
   { students, teachers, opens }: { students: number; teachers: number; opens: (to: string) => boolean },
 ): AttentionRow[] {
   const linked = (to: string | null) => (to && opens(to) ? to : null);
@@ -91,7 +104,7 @@ export function attentionRows(
   return [
     ...starters,
     ...attention.map((a) => {
-      const item = attentionItem(a.kind, a.count, true);
+      const item = attentionItem(a.kind, a.count, true, a.amount);
       return { key: a.kind, ...item, to: linked(item.to), icon: ICONS[a.kind] };
     }),
   ];

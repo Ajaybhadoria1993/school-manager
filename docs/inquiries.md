@@ -52,7 +52,7 @@ The school admin and the principal read everything (`FULL_ACCESS_ROLES`) and wri
 
 Until the school saves a list of its own in **Permissions**, a Receptionist can: see and **add students** and **teachers**, see the staff, **see
 students', teachers' and staff attendance**, see the **fee structure** and **students' fees** and take payments (`fees.collect`), see the
-**transport** pages (vehicles, drivers, routes, live tracking), see the **certificates and ID cards** (`documents.view`), the **calendar**, and
+**transport** pages (vehicles, drivers, routes), see the **certificates and ID cards** (`documents.view`), the **calendar**, and
 the **inquiries** (see and write). She cannot change a student, a teacher or the fees, nor make anyone inactive: the admin ticks more (or
 unticks) on the Permissions page, and a school that has already saved a list for Receptionist keeps it. The mobile app's menu follows the same list.
 
@@ -94,3 +94,43 @@ same as the server's default.
 - The website has no "Document status" page (mobile only).
 - No bell or dashboard card for "ring today" yet (the Ring today tab has it).
 - No import of inquiries from the school's website form or a spreadsheet.
+
+## The reception's desk, added 2026-12-07
+
+On top of the 2026-12-06 list she now also has `staff.add` (Add staff on the website; the **mobile number is needed** for every new staff member),
+`letters.view` + `letters.manage` (joining and experience letters), and `timetable.edit` (the school timings, class timetables, a teacher's week, the exams of
+a class; it also brings **Leave & arrangements**, because that page is under the same permission).
+
+- **Papers.** A first paper of a student is part of adding the student (`students.add`); changing or removing one still takes `students.edit`
+  (same rule as teachers' papers with `teachers.add` / `teachers.edit`). On the phone: the **Document status** rows and the student's page have a
+  **Documents** button (camera or photo; a PDF goes on the website).
+- **Letters on the phone.** More > Office > Letters: open a person, **Make joining letter** (a person who works here) or **Make experience letter** (one
+  who left); the template is filled like on the website, the text can be changed, one request makes it (`features/office/letterModel.ts`).
+- **Teacher timetable** (website: Timetable > Teacher timetable, `/school/teacher-timetable`; phone: More > Academics > Teacher timetable): type a
+  teacher's name, choose them, and every class they teach and the hours are shown day by day.
+- **Exam timetable** (website: Timetable > Exam timetable, `/school/exam-timetable`; phone: More > Academics > Exam timetable): choose a class, and
+  its exams are shown paper by paper with the day and the time. On the website (2026-12-07, owner: "proper time table ka view rakho, pehli class selected
+  ho, abhi blank aata hai") the page opens on the first class at once, and each exam is the school's date sheet (`DateSheet`: No., Day, Date, Subject,
+  Marks, the one time and "Come by" on top, the instructions under it; an exam with no papers yet says "Timetable not made yet"). Looking only: no exam is made or changed and no marks are shown (the Exam page of
+  the school's admin, `exams.manage`, does that). It reads `GET /exams/class`, which `timetable.edit` already allows, so no permission changed.
+- Timings on the phone are read only (the website changes them).
+
+## The receptionist's home page (2026-12-07)
+
+Owner: "reception ke dashboard me batao kaun se bachche aaye, teacher staff sab ka dikhe, aur reception ki jo important cheezein hain wo dikhao".
+A receptionist whose role does not have `dashboard.view` now opens the **front desk's home** (`ReceptionHome`) instead of the plain staff home.
+It covers **today only**, read in one request: `GET /api/v1/dashboard/reception?date=` (today when none). Each part is the same as its own page
+and is `null` for a person who may not open that page (`RECEPTION_KEYS` in `dashboard/constants.ts`). The route lets in anyone who has one of
+`attendance.view`, `attendance.teachers`, `attendance.staff` or `inquiries.view`.
+
+| Part | Permission | What she sees |
+|---|---|---|
+| Students present | `attendance.view` | Present + late out of the children marked; the number absent; the classes **not marked yet**; **Absent children** with the reason and the primary parent's name, relation and mobile (a `tel:` link), first 100 |
+| Teachers in / Staff in | `attendance.teachers` / `attendance.staff` | In out of everyone working today; **Teachers & staff today**: everyone, missing first (Not in yet, Absent, On leave, Late with the time and the minutes late, In with the time), a filter by status and a Teachers / Staff tab |
+| Fees today | `fees.collect` | Fees taken today and the number of receipts, the same sum as the Day book |
+| New inquiries + **Calls to make** | `inquiries.view` | Families who asked today; open inquiries whose follow-up day is today or has passed (missed first, marked "Missed"), each with the mobile and a link to the inquiry |
+| Coming up | `calendar.view` | The same list as on the admin dashboard |
+
+Her own attendance card stays on top. It is live: the request shares the `Dashboard` tag, so a save of attendance, inquiries or fees anywhere reads
+it again. "Not in yet" = a working day with no mark yet (or a teacher with no login); after school ends the day it reads Absent, as on the sheets.
+Tests: `dashboard/__tests__/receptionDashboard.test.ts`, `components/dashboard/__tests__/ReceptionHome.test.tsx`.

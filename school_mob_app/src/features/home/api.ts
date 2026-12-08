@@ -1,6 +1,6 @@
 import { authedApi, unwrap } from '@/core/network/apiClient';
 import { ApiEndpoints } from '@/core/network/endpoints';
-import type { CalendarItem, MyDay, PeriodsDay, SchoolDashboard } from './model';
+import type { CalendarItem, MyDay, PeriodsDay, ReceptionDashboard, ScanResult, SchoolDashboard, SchoolOffice } from './model';
 
 export type MyDayOf = 'teacher' | 'staff';
 
@@ -11,13 +11,29 @@ export const homeApi = {
     );
     return unwrap<MyDay>(res.data);
   },
-  async markPresent(who: MyDayOf): Promise<MyDay> {
+  async markPresent(who: MyDayOf, evenOnLeave = false): Promise<MyDay> {
     const res = await authedApi.post(
       who === 'staff'
         ? ApiEndpoints.markStaffPresent
         : ApiEndpoints.markTeacherPresent,
+      evenOnLeave ? { evenOnLeave } : {},
     );
     return unwrap<MyDay>(res.data);
+  },
+  /** Takes back one's own present mark, within 30 minutes, with why (2026-12-08). */
+  async undoPresent(who: MyDayOf, reason: string): Promise<MyDay> {
+    const res = await authedApi.post(
+      who === 'staff'
+        ? ApiEndpoints.undoStaffPresent
+        : ApiEndpoints.undoTeacherPresent,
+      { reason },
+    );
+    return unwrap<MyDay>(res.data);
+  },
+  /** The text read from the school's QR picture. */
+  async scanQr(code: string): Promise<ScanResult> {
+    const res = await authedApi.post(ApiEndpoints.scanQr, { code });
+    return unwrap<ScanResult>(res.data);
   },
   async periods(date: string): Promise<PeriodsDay> {
     const res = await authedApi.get(ApiEndpoints.myDayPeriods, {
@@ -31,10 +47,19 @@ export const homeApi = {
     });
     return unwrap<{ items: CalendarItem[] }>(res.data).items;
   },
-  async schoolDashboard(date: string): Promise<SchoolDashboard> {
+  async schoolDashboard(from: string, to: string = from): Promise<SchoolDashboard> {
     const res = await authedApi.get(ApiEndpoints.schoolDashboard, {
-      params: { from: date, to: date },
+      params: { from, to },
     });
     return unwrap<SchoolDashboard>(res.data);
+  },
+  /** The money and the inquiries of the same days (accounts.reports / inquiries.view). */
+  async schoolOffice(from: string, to: string): Promise<SchoolOffice> {
+    const res = await authedApi.get('/dashboard/school/office', { params: { from, to } });
+    return unwrap<SchoolOffice>(res.data);
+  },
+  /** The front desk's day (the receptionist's home). */
+  async reception(): Promise<ReceptionDashboard> {
+    return unwrap<ReceptionDashboard>((await authedApi.get('/dashboard/reception')).data);
   },
 };

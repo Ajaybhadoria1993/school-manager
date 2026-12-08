@@ -1,5 +1,5 @@
 /** Exams, marks and results (Teaching and Academics menus). */
-import { clock12 } from '@/core/utils/dates';
+import { clock12, weekdayDay } from '@/core/utils/dates';
 import type { Tone } from '@/core/theme/theme';
 import { dayRange, dot, fullDay, plural, sentence } from '../format';
 import { read } from '../http';
@@ -336,5 +336,103 @@ export const schoolResults: PageDef = {
         },
       ],
     };
+  },
+};
+
+interface ExamStructure {
+  classes: {
+    id: string;
+    name: string;
+    sections: { id: string; name: string }[];
+  }[];
+}
+
+interface ClassExamList {
+  items: {
+    id: string;
+    name: string;
+    typeLabel: string;
+    startDate: string;
+    endDate: string;
+    papers: {
+      id: string;
+      subject: { name: string };
+      date: string;
+      startTime: string;
+      endTime: string;
+      topic: string | null;
+      maxMarks: number | null;
+      holiday: string | null;
+    }[];
+  }[];
+}
+
+/** "Class 5A", "Nursery - A"; a class with one section is just its name (the website's `sectionedName`). */
+export function unitName(
+  className: string,
+  sectionName: string | null,
+  sections: number,
+): string {
+  if (!sectionName || sections <= 1) {
+    return className;
+  }
+  return /\d$/.test(className) && /^[A-Za-z]{1,2}$/.test(sectionName)
+    ? `${className}${sectionName}`
+    : `${className} - ${sectionName}`;
+}
+
+/** One class's exams, paper by paper with the day and the time (read only: the reception's, no marks). */
+export async function classExamLines(
+  classId: string,
+  sectionId: string | null,
+): Promise<[string, string][]> {
+  const r = await read<ClassExamList>('/exams/class', {
+    classId,
+    sectionId: sectionId ?? 'none',
+  });
+  if (r.items.length === 0) {
+    return [['Exams', 'No exam or test yet']];
+  }
+  return r.items.flatMap(e => [
+    [e.name, dot(e.typeLabel, dayRange(e.startDate, e.endDate))] as [
+      string,
+      string,
+    ],
+    ...(e.papers.length === 0
+      ? ([['', 'Timetable not made yet']] as [string, string][])
+      : e.papers.map(
+          p =>
+            [
+              `${weekdayDay(p.date)} · ${clock12(p.startTime)}`,
+              dot(
+                p.subject.name,
+                p.topic,
+                `until ${clock12(p.endTime)}`,
+                p.maxMarks != null ? `out of ${p.maxMarks}` : '',
+                p.holiday ? `holiday: ${p.holiday}` : '',
+              ),
+            ] as [string, string],
+        )),
+  ]);
+}
+
+/** Pick a class: its exams day by day, with the time (the reception's Exam timetable). */
+export const examTimetable: PageDef = {
+  title: 'Exam timetable',
+  area: 'exams',
+  search: 'Search a class',
+  async load() {
+    const s = await read<ExamStructure>('/academics/structure');
+    const rows: PRow[] = s.classes.flatMap(c =>
+      (c.sections.length ? c.sections : [null]).map(sec => ({
+        id: `${c.id}-${sec?.id ?? ''}`,
+        title: unitName(c.name, sec?.name ?? null, c.sections.length),
+        lazy: {
+          key: `exam-timetable-${c.id}-${sec?.id ?? 'none'}`,
+          load: () => classExamLines(c.id, sec?.id ?? null),
+        },
+      })),
+    );
+    return { sections: [{ empty: 'No class yet.', rows }] };
   },
 };

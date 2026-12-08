@@ -14,11 +14,16 @@ export const ApiEndpoints = {
   notifications: '/notifications',
   readAllNotifications: '/notifications/read-all',
   readNotification: (id: string) => `/notifications/${id}/read`,
+  /** Who changed what and when (the History screen, docs/history.md). */
+  history: '/history',
 
   myTeacherDay: '/attendance/teachers/me',
   markTeacherPresent: '/attendance/teachers/me/present',
   myStaffDay: '/attendance/staff/me',
   markStaffPresent: '/attendance/staff/me/present',
+  undoTeacherPresent: '/attendance/teachers/me/undo',
+  undoStaffPresent: '/attendance/staff/me/undo',
+  scanQr: '/attendance/qr/scan',
 
   myTeacher: '/staff/teachers/me',
   myDayPeriods: '/timetable/my-day',

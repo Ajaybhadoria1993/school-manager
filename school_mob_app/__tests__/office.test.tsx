@@ -357,8 +357,8 @@ describe("The school adds a teacher's documents", () => {
     await pressText('Documents');
     expect(mockNavigate).toHaveBeenCalledWith('PersonDocuments', {
       base: '/staff/teachers/t1/documents',
+      files: undefined,
       name: 'Meena Rao',
-      needs: ['teachers.add', 'teachers.edit'],
     });
   });
 

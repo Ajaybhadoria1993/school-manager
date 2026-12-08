@@ -89,7 +89,7 @@ describe("The school's dashboard", () => {
     openPage("school_admin", { "GET /dashboard/school": () => SCHOOL_HOME, "GET /dashboard/school/trend": () => SCHOOL_TREND });
     expect(await screen.findByRole("heading", { level: 1, name: /Hello Meena/ })).toBeInTheDocument();
     expect(await screen.findByRole("region", { name: "Needs your attention" })).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Students" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Students present" })).toBeInTheDocument();
     expect(screen.queryByText("Administrators")).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "About you" })).not.toBeInTheDocument();
   });
@@ -109,7 +109,7 @@ describe("The school's dashboard", () => {
   it.each(["principal", "accountant"] as const)("is still what the %s sees (added from Staff, with the school's pages)", async (role) => {
     openPage(role, { "GET /dashboard/school": () => SCHOOL_HOME, "GET /dashboard/school/trend": () => SCHOOL_TREND });
     expect(await screen.findByRole("heading", { level: 1, name: /Hello Meena/ })).toBeInTheDocument();
-    expect(await screen.findByRole("group", { name: "Students" })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: "Students present" })).toBeInTheDocument();
   });
 
   // What the school allowed (Permissions)
@@ -132,7 +132,7 @@ describe("The school's dashboard", () => {
       { permissions: ["dashboard.view", "calendar.view"], schoolPermissions: ["dashboard.view"] }
     );
     expect(await screen.findByRole("heading", { level: 1, name: /Hello Meena/ })).toBeInTheDocument();
-    expect(await screen.findByRole("group", { name: "Students" })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: "Students present" })).toBeInTheDocument();
     await waitFor(() => expect(paths(calls)).toEqual(expect.arrayContaining(["GET /attendance/teachers/me", "GET /classroom/my-classes"])));
     expect(paths(calls)).not.toContain("GET /attendance/staff/me");
   });
@@ -149,12 +149,10 @@ describe("The school's dashboard", () => {
   });
 });
 
-describe("The home of a receptionist or a member of the management (Staff > Add staff)", () => {
+describe("The home of a member of the management or any other staff (Staff > Add staff)", () => {
   // Staff sign in with the username and the password their school made; the email is only a contact and may be missing.
-  it.each([
-    ["receptionist", "Receptionist"],
-    ["management", "Management"],
-  ] as const)("greets the %s and shows who they are signed in as (the username, no email), and asks the server only for their own attendance of the day", async (role, label) => {
+  // The receptionist has the front desk's home since 2026-12-07 (its tests are below).
+  it.each([["management", "Management"]] as const)("greets the %s and shows who they are signed in as (the username, no email), and asks the server only for their own attendance of the day", async (role, label) => {
     const calls = openPage(role, {}, { email: null, username: "meena.singh_41" });
     expect(await screen.findByRole("heading", { name: /Good (morning|afternoon|evening), Meena/ })).toBeInTheDocument();
     const about = await screen.findByRole("region", { name: "About you" });
@@ -169,7 +167,7 @@ describe("The home of a receptionist or a member of the management (Staff > Add 
   });
 
   it("shows the email too when the person has one", async () => {
-    openPage("receptionist", {}, { email: "m@school.example", username: "meena.singh_41" });
+    openPage("management", {}, { email: "m@school.example", username: "meena.singh_41" });
     const about = await screen.findByRole("region", { name: "About you" });
     expect(about).toHaveTextContent("meena.singh_41");
     expect(about).toHaveTextContent("m@school.example");
@@ -196,7 +194,7 @@ describe("The home of a receptionist or a member of the management (Staff > Add 
   });
 
   it("is not the school's dashboard: no admin tiles, no shortcuts, no sample charts, and not a teacher's home", async () => {
-    openPage("receptionist");
+    openPage("management");
     await screen.findByRole("region", { name: "About you" });
     for (const text of ["Administrators", "You, as the school admin", "Add a student", "Send a notice", "Sample data", "Approved and live", "My classes"]) {
       expect(screen.queryByText(text), text).not.toBeInTheDocument();

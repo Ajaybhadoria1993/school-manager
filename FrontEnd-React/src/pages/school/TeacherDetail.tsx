@@ -265,7 +265,7 @@ export default function TeacherDetailPage() {
         {medium.isAdmin && medium.mediums.length > 1 && <TeacherMediumsBlock teacher={t} readOnly={readOnly} index={5} />}
       </div>
         <aside className="row-start-1 lg:sticky lg:top-0 lg:row-start-auto lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
-          <TeacherProfileCard teacher={t} editHref={`${base}/${t.id}/edit`} mayChange={mayEditFiles} mayOpenFiles={can("teachers.edit", "teachers.add")} locked={!t.isActive} />
+          <TeacherProfileCard teacher={t} editHref={`${base}/${t.id}/edit`} mayChange={mayEditFiles} mayGive={!readOnly && can("teachers.add")} mayOpenFiles={can("teachers.edit", "teachers.add")} locked={!t.isActive} />
         </aside>
       </div>
       )}

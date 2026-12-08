@@ -40,7 +40,7 @@ describe("what a login is told it may do", () => {
     const admin = (await call("get", "/auth/me", school.token)).body.data.user;
     expect(admin.permissions).toContain("students.add");
     expect(admin.permissions).toContain("exams.marks");
-    expect((await call("get", "/auth/me", reception)).body.data.user.permissions).toEqual(["calendar.view"]);
+    expect((await call("get", "/auth/me", reception)).body.data.user.permissions).toEqual(["calendar.view", "fees.view"]); // 2026-12-07, owner: the director (management) sees students' fees, only to look
     await tell(school.token, "management", ["students.add"]);
     expect((await call("get", "/auth/me", reception)).body.data.user.permissions).toEqual(["students.view", "students.add"]);
     expect((await call("get", "/auth/me", school.tokens.ravi)).body.data.user.permissions).toContain("child.attendance");

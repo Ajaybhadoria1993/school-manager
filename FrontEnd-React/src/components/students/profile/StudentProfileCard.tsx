@@ -41,6 +41,8 @@ export function StudentProfileCard({ student, readOnlyYear, onEdit }: { student:
   const [choosing, setChoosing] = useState(false);
   const [removing, setRemoving] = useState<{ key: string; label: string } | null>(null);
   const mayChange = can("students.edit") && !readOnlyYear && student.status === "active";
+  // Whoever may only add students (the reception) gives the papers that have not come; changing or removing one takes students.edit.
+  const mayGive = can("students.add") && !readOnlyYear && student.status === "active";
   const profile = res.data?.data;
 
   if (!profile) {
@@ -156,7 +158,7 @@ export function StudentProfileCard({ student, readOnlyYear, onEdit }: { student:
                 <Download className="size-4" aria-hidden />
               </button>
             )}
-            {mayChange && <Choose label={d.label} accept={ACCEPT} again={!!d.file} busy={working === d.key} disabled={working !== null} onFile={(f) => void sendDocument(d.key, d.label, f)} />}
+            {(mayChange || (mayGive && !d.file)) && <Choose label={d.label} accept={ACCEPT} again={!!d.file} busy={working === d.key} disabled={working !== null} onFile={(f) => void sendDocument(d.key, d.label, f)} />}
             {d.file && mayChange && (
               <button
                 type="button"

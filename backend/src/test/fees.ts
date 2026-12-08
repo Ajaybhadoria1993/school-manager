@@ -88,13 +88,14 @@ export type Account = {
   today: string;
   type: string;
   custom: boolean;
-  discount: { mode: string; value: number; reason: string; amount: number; by: string } | null;
+  discount: { mode: string; value: number; on: string; of: number | null; reason: string; amount: number; by: string } | null;
   optional: { itemId: string; name: string; amount: number; chosen: boolean; locked: boolean }[];
   lines: Line[];
-  totals: { total: number; discount: number; paid: number; due: number; dueNow: number; late: number; refunded: number };
+  totals: { total: number; discount: number; paid: number; due: number; dueNow: number; late: number; refunded: number; received: number; advance: number; pending: number };
   onceOffer: { percent: number; off: number; pay: number; lastDay: string } | null;
-  payments: { id: string; number: string; paidOn: string; mode: string; reference: string | null; amount: number; off: number; status: string; receivedBy: string; lines: { name: string; amount: number; off: number }[]; cancelled: { reason: string; by: string } | null }[];
-  refunds: { id: string; amount: number; status: string; note: string }[];
+  payments: { id: string; number: string; paidOn: string; mode: string; reference: string | null; amount: number; off: number; status: string; receivedBy: string; advance: number; source: string; clearance: { status: string; on: string | null; by: string | null } | null; lines: { name: string; amount: number; off: number; fromAdvance?: boolean }[]; cancelled: { reason: string; by: string } | null }[];
+  refunds: { id: string; amount: number; status: string; note: string; fromAdvance?: number; moved?: boolean }[];
+  waivedFines: { lineId: string; reason: string; by: string; at: string }[];
   settlement: { total: number; note: string } | null;
 };
 

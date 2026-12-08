@@ -18,7 +18,7 @@ itKeepsSchoolsApart("letters", {
   seed: async (a: SchoolSession) => {
     await request(app).post("/api/v1/academics/academic-years/initial").set(auth(a.token)).send({ name: "2026-2027", startDate: "2026-04-01", endDate: "2027-03-31" });
     const teacherId = await addTeacher(a.token, "Meena Singh");
-    const staffId = (await request(app).post("/api/v1/staff/members").set(auth(a.token)).send({ name: "Rita Das", role: "receptionist" })).body.data.id as string;
+    const staffId = (await request(app).post("/api/v1/staff/members").set(auth(a.token)).send({ name: "Rita Das", role: "receptionist", mobile: "9876500041" })).body.data.id as string;
     const letterId = (await request(app).post(`${api}/people/teacher/${teacherId}`).set(auth(a.token)).send(letter)).body.data.id as string;
     const made = await request(app).post(`${api}/templates`).set(auth(a.token)).send({ kind: "joining", name: "Ours", body: "Dear {name}" });
     const key = made.body.data.templates.find((t: { name: string }) => t.name === "Ours").key as string;

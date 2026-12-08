@@ -18,7 +18,7 @@ import {
   useSettled,
 } from '@/shared/ui/filters';
 import { ListRow } from '@/shared/ui/kit';
-import { PageScreen } from '@/shared/ui/Screen';
+import { HeaderButton, PageScreen } from '@/shared/ui/Screen';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { studentsApi } from '../api';
 import {
@@ -104,6 +104,14 @@ export function StudentsScreen({
       title="Students"
       sub={totals ? `${totals.students} active` : undefined}
       onBack={onBack}
+      action={
+        canOnSchool(user, 'students.add') ? (
+          <HeaderButton
+            label="Add student"
+            onPress={() => navigation.navigate('AdmitStudent')}
+          />
+        ) : undefined
+      }
       tab={tab}
       refreshing={list.isRefetching && !list.isFetchingNextPage}
       onRefresh={reload}

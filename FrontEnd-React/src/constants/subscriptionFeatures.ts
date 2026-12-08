@@ -8,7 +8,7 @@ export const SUBSCRIPTION_FEATURES: { title: string; detail: string }[] = [
   { title: "Class work & homework", detail: "Daily diary, topics and the teacher's daily report" },
   { title: "Exams & results", detail: "Exam time table, rooms, duty, marks and results" },
   { title: "Fees", detail: "Fee structure, student accounts and collection" },
-  { title: "Transport", detail: "Vehicles, drivers, routes and live tracking" },
+  { title: "Transport", detail: "Vehicles, drivers and routes" },
   { title: "Letters & ID cards", detail: "ID cards, report cards, joining and experience letters" },
   { title: "Calendar, alerts & chat", detail: "Holidays and events, notifications and messages" },
   { title: "Boards & branches", detail: "Several boards, mediums and branches in one account" },

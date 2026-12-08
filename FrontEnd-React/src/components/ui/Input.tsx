@@ -7,6 +7,7 @@ import {
   useContext,
 } from "react";
 import type { LucideIcon } from "lucide-react";
+import { fitsRupees } from "../../utils/fees";
 import { cn } from "../../utils/helpers";
 import { useThemeScope } from "../../theme/themeScopeContext";
 
@@ -141,7 +142,12 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
                 makeSmall(e.currentTarget);
                 onChange?.(e);
               }
-            : onChange
+            : prefix === "₹"
+              ? // A rupee box takes at most six digits before the point (2026-12-07, owner): a seventh is not let in.
+                (e) => {
+                  if (fitsRupees(e.currentTarget.value)) onChange?.(e);
+                }
+              : onChange
         }
         className={cn(
           controlClass(style),

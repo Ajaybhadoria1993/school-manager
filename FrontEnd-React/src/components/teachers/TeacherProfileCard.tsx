@@ -48,7 +48,7 @@ function detailsOf(t: Teacher) {
  * `mayChange`: upload and remove; `mayOpenFiles`: download (the papers have Aadhaar, PAN and bank numbers); `locked`: a teacher who left,
  * whose buttons stay but are off.
  */
-export function TeacherProfileCard({ teacher, editHref, mayChange, mayOpenFiles, locked }: { teacher: Teacher; editHref: string; mayChange: boolean; mayOpenFiles: boolean; locked: boolean }) {
+export function TeacherProfileCard({ teacher, editHref, mayChange, mayGive = false, mayOpenFiles, locked }: { teacher: Teacher; editHref: string; mayChange: boolean; /** Whoever may only add a teacher (the reception) gives the papers that have not come; changing or removing one takes `mayChange`. */ mayGive?: boolean; mayOpenFiles: boolean; locked: boolean }) {
   const { id } = teacher;
   const { push } = useToast();
   const base = `/staff/teachers/${id}/documents` as const;
@@ -176,18 +176,18 @@ export function TeacherProfileCard({ teacher, editHref, mayChange, mayOpenFiles,
       <h3 className="mt-5 border-t border-border pt-4 text-sm font-bold text-foreground">Documents</h3>
       <ul aria-label="Documents" className="divide-y divide-border/70">
         <Item label="Teacher photo" done={hasPhoto}>
-          {mayChange && <Choose label="Teacher photo" accept="image/png,image/jpeg,image/webp" again={hasPhoto} busy={working === "photo"} disabled={busy} onFile={(f) => void sendPhoto(f)} />}
+          {(mayChange || (mayGive && !hasPhoto)) && <Choose label="Teacher photo" accept="image/png,image/jpeg,image/webp" again={hasPhoto} busy={working === "photo"} disabled={busy} onFile={(f) => void sendPhoto(f)} />}
         </Item>
         <Item label="Resume" done={!!resume} note={resume ? resume.name : undefined}>
           {resume
             ? received(fileButtons("resume", "Resume", `/staff/teachers/${id}/resume/file`, resume.name, RESUME_ACCEPT, (f) => void sendResume(f)))
-            : mayChange && <Choose label="Resume" name="Upload resume" accept={RESUME_ACCEPT} again={false} busy={working === "resume"} disabled={busy} onFile={(f) => void sendResume(f)} />}
+            : (mayChange || mayGive) && <Choose label="Resume" name="Upload resume" accept={RESUME_ACCEPT} again={false} busy={working === "resume"} disabled={busy} onFile={(f) => void sendResume(f)} />}
         </Item>
         {documents.map((d) => (
           <Item key={d.key} label={d.label} done={!!d.file} note={d.file ? `Received ${receivedOn(d.file.uploadedAt)}` : undefined}>
             {d.file
               ? received(fileButtons(d.key, d.label, `/staff/teachers/${id}/documents/${d.key}`, d.file.name, DOCUMENT_ACCEPT, (f) => void sendDocument(d.key, d.label, f)))
-              : mayChange && <Choose label={d.label} accept={DOCUMENT_ACCEPT} again={false} busy={working === d.key} disabled={busy} onFile={(f) => void sendDocument(d.key, d.label, f)} />}
+              : (mayChange || mayGive) && <Choose label={d.label} accept={DOCUMENT_ACCEPT} again={false} busy={working === d.key} disabled={busy} onFile={(f) => void sendDocument(d.key, d.label, f)} />}
           </Item>
         ))}
       </ul>

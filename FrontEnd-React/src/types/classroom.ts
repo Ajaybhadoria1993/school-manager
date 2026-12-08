@@ -9,9 +9,10 @@ export type CalendarEntryKind = CalendarKind | "special";
 
 /**
  * Who put it on the calendar: the school itself, or the standard list every calendar starts with (Diwali, Republic Day...): a
- * `national` day stays, a `festival` the school may take off and bring back.
+ * `national` day stays, a `festival` the school may take off and bring back. A `function` is an event of the Events & functions tab (2026-12-07):
+ * changed there, not on the calendar.
  */
-export type CalendarSource = "school" | "national" | "festival";
+export type CalendarSource = "school" | "national" | "festival" | "function";
 
 /** A holiday or an event on the school's calendar; `endDate` is the last day (the same as `startDate` for one day). A standard holiday's `id` is its key ("2026-11-08-diwali"). */
 export interface CalendarEvent {

@@ -23,6 +23,7 @@ import { AskDialog } from "../form/AskDialog";
 import { CustomFields } from "../form/CustomFields";
 import { FormActionBar } from "../form/FormActionBar";
 import { GuardiansCard } from "../form/GuardiansCard";
+import { StaffWardCard } from "../form/StaffWardCard";
 import { MoreFields } from "../form/MoreFields";
 import { PlacementFields } from "../form/PlacementFields";
 import { IdFields, PreviousSchoolFields } from "../form/RecordsFields";
@@ -220,11 +221,12 @@ export function EditStudentForm({
               onPickFull={(section, load) => setAsk({ kind: "full-pick", section, load })}
             />
             <GuardiansCard form={form} mode="edit" index={2} />
-            <AddressFields form={form} index={3} />
-            <IdFields form={form} index={4} />
-            <PreviousSchoolFields form={form} index={5} />
-            <MoreFields form={form} startOpen={false} index={6} />
-            <CustomFields form={form} index={7} />
+            <StaffWardCard form={form} index={3} />
+            <AddressFields form={form} index={4} />
+            <IdFields form={form} index={5} />
+            <PreviousSchoolFields form={form} index={6} />
+            <MoreFields form={form} startOpen={false} index={7} />
+            <CustomFields form={form} index={8} />
           </Card>
           </BoxedControls>
           <EditSidebar student={student} />

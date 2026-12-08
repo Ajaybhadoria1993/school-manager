@@ -9,6 +9,7 @@ import type { AuthUser } from '@/core/session/types';
 import {
   confirmWords,
   isHalfMark,
+  nothingChanged,
   sheetProblem,
   type MarksSheet,
 } from '@/features/exams/model';
@@ -218,6 +219,16 @@ describe('the rules', () => {
       'check every child',
     );
   });
+
+  it('knows when nothing typed differs from the saved sheet', () => {
+    const kids = sheetOf().students.map(s => ({ ...s, marks: 30, absent: false }));
+    const [first] = kids;
+    expect(nothingChanged(kids, {}, '50', '50')).toBe(true);
+    expect(nothingChanged(kids, { [first.id]: { marks: '30.0', absent: false } }, '50', '50')).toBe(true);
+    expect(nothingChanged(kids, { [first.id]: { marks: '31', absent: false } }, '50', '50')).toBe(false);
+    expect(nothingChanged(kids, { [first.id]: { marks: '', absent: true } }, '50', '50')).toBe(false);
+    expect(nothingChanged(kids, {}, '60', '50')).toBe(false);
+  });
 });
 
 describe('entering the marks', () => {
@@ -312,6 +323,18 @@ describe('entered once, changed once', () => {
     expect(put()).toBeDefined();
   });
 
+  it('Save with nothing changed says so, asks nothing and sends nothing: the one change is kept (2026-12-08)', async () => {
+    served = entered();
+    await show();
+    await press('Save marks');
+    expect(confirmed).toHaveLength(0);
+    expect(put()).toBeUndefined();
+    // Typed the same mark again: still nothing changed.
+    await type('Marks of Asha Verma', '30');
+    await press('Save marks');
+    expect(confirmed).toHaveLength(0);
+  });
+
   it('shows a locked sheet with no way to change it', async () => {
     served = entered({
       locked: true,
@@ -339,6 +362,7 @@ describe('entered once, changed once', () => {
     served = entered({ limited: false, editsLeft: 1 });
     await show();
     expect(words()).not.toContain('change left');
+    await type('Marks of Asha Verma', '33');
     await press('Save marks');
     expect(confirmed[0].title).toBe('Save the marks?');
   });

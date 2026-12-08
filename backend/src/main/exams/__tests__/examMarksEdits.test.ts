@@ -33,11 +33,11 @@ async function setUp() {
       .send({ classIds: [s.class5.id], papers: [{ subjectId: s.maths, date: PAST, startTime: "09:00", durationMinutes: 60, maxMarks: 50 }] })
   ).body.data.items[0] as { id: string };
   const sheet = async (token: string) => (await request(app).get(`${api}/papers/${paper.id}/marks?classId=${s.a.classId}&sectionId=${s.a.sectionId ?? "none"}`).set(auth(token))).body.data as Sheet;
-  const save = (token: string, asha: number) =>
+  const save = (token: string, asha: number, maxMarks?: number) =>
     request(app)
       .put(`${api}/papers/${paper.id}/marks`)
       .set(auth(token))
-      .send({ classId: s.a.classId, sectionId: s.a.sectionId, marks: [{ studentId: s.asha.id, marks: asha, absent: false }] });
+      .send({ classId: s.a.classId, sectionId: s.a.sectionId, marks: [{ studentId: s.asha.id, marks: asha, absent: false }], ...(maxMarks ? { maxMarks } : {}) });
   return { s, sheet, save };
 }
 
@@ -61,6 +61,30 @@ describe("a teacher's marks sheet: entered once, changed once", () => {
     expect(third.status).toBe(409);
     expect(third.body.code).toBe("MARKS_LOCKED");
     expect((await sheet(s.tokens.meena)).students.find((c) => c.name === "Asha Verma")?.marks).toBe(42);
+  });
+
+  it("a save that changes nothing is not counted (2026-12-08, owner chose B): the teacher keeps her change for a real mistake", async () => {
+    const { s, sheet, save } = await setUp();
+    expect((await save(s.tokens.meena, 40)).status).toBe(200);
+    const entered = (await sheet(s.token)).entry!;
+    // Save pressed again with the same marks: still one change left, and nothing says it was edited.
+    expect((await save(s.tokens.meena, 40)).status).toBe(200);
+    expect(await sheet(s.tokens.meena)).toMatchObject({ editsLeft: 1, locked: false });
+    expect((await sheet(s.token)).entry!.editedAt).toBe(entered.editedAt);
+    // The real change is still hers; then the sheet is locked.
+    expect((await save(s.tokens.meena, 42)).status).toBe(200);
+    expect(await sheet(s.tokens.meena)).toMatchObject({ editsLeft: 0, locked: true });
+    // On a locked sheet, the same marks again are not a change either: no error, nothing moves.
+    expect((await save(s.tokens.meena, 42)).status).toBe(200);
+    expect((await save(s.tokens.meena, 45)).body.code).toBe("MARKS_LOCKED");
+    expect((await sheet(s.tokens.meena)).students.find((c) => c.name === "Asha Verma")?.marks).toBe(42);
+  });
+
+  it("the same marks out of something else is a change", async () => {
+    const { s, sheet, save } = await setUp();
+    await save(s.tokens.meena, 40);
+    expect((await save(s.tokens.meena, 40, 60)).status).toBe(200);
+    expect(await sheet(s.tokens.meena)).toMatchObject({ editsLeft: 0, locked: true });
   });
 
   it("says when the marks were entered and when they were last saved, and by whom", async () => {

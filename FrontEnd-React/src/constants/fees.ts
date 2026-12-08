@@ -1,4 +1,4 @@
-import type { FeeGroup, PaymentMode, PlanType } from "../types";
+import type { FeeGroup, PaymentMode, PlanType, StoredMode } from "../types";
 
 /** The ways the yearly fee is paid, in the order offered. */
 export const PLAN_TYPES: readonly { value: PlanType; label: string }[] = [
@@ -37,6 +37,9 @@ export const MORE_FEE_NAMES: readonly string[] = ["Lab fee", "Sports fee", "Deve
 /** The most instalments a yearly fee is split into (the server's limit). */
 export const MAX_INSTALMENTS = 12;
 
+/** Who may write an earlier day than today on money received or given back (the server refuses everyone else: 2026-12-07, owner). */
+export const EARLIER_DAY_ROLES: readonly string[] = ["school_admin", "principal"];
+
 /** How money is taken, in the order offered. */
 export const PAYMENT_MODES: readonly { value: PaymentMode; label: string }[] = [
   { value: "cash", label: "Cash" },
@@ -46,4 +49,6 @@ export const PAYMENT_MODES: readonly { value: PaymentMode; label: string }[] = [
   { value: "card", label: "Card" },
   { value: "online", label: "Online transfer" },
 ];
-export const modeLabel = (mode: PaymentMode) => PAYMENT_MODES.find((m) => m.value === mode)?.label ?? mode;
+export const modeLabel = (mode: StoredMode) => (mode === "advance" ? "Advance" : (PAYMENT_MODES.find((m) => m.value === mode)?.label ?? mode));
+/** Paid by cheque or demand draft: counted only when the school marks it cleared (2026-12-07, owner). */
+export const CLEARED_LATER: readonly PaymentMode[] = ["cheque", "dd"];

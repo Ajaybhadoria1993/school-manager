@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, CalendarCheck2, GraduationCap, Inbox, RefreshCw, UserX, UsersRound } from "lucide-react";
+import { AlertTriangle, Banknote, CalendarCheck2, IndianRupee, RefreshCw, Scale, UserCheck } from "lucide-react";
 import { useAuth } from "../../hooks/useAuth";
-import { useGetSchoolDashboardQuery } from "../../redux/api/dashboardApi";
+import { useGetSchoolDashboardQuery, useGetSchoolOfficeQuery } from "../../redux/api/dashboardApi";
 import { attentionRows } from "../../utils/dashboard";
 import { opensForDashboard } from "../../utils/dashboardLinks";
 import { comparisonLabel, percentChange, pointsChange, rangeFor, rangeLabel, type Days, type RangeTab } from "../../utils/dashboardRange";
+import { rupees } from "../../utils/fees";
 import { todayInIndia } from "../../utils/students";
 import { Badge } from "../ui/Badge";
 import { Card } from "../ui/Card";
@@ -13,32 +14,22 @@ import { MyAttendanceCard } from "./MyAttendanceCard";
 import { MyClasses } from "./MyClasses";
 import { AbsentClassesCard } from "./school/AbsentClassesCard";
 import { AcademicYearSetUp } from "./school/AcademicYearStatus";
-import { AdmissionsCard } from "./school/AdmissionsCard";
-import { AttendanceStatusCard } from "./school/AttendanceStatusCard";
 import { AttendanceTrendCard } from "./school/AttendanceTrendCard";
 import { AttentionCard } from "./school/AttentionCard";
-import { ClassesCard } from "./school/ClassesCard";
 import { ComingUpCard } from "./school/ComingUpCard";
 import { DateFilter } from "./school/DateFilter";
-import { MetricCard, type Trend } from "./school/MetricCard";
-import { SchoolNowStrip } from "./school/SchoolNowStrip";
+import { changeOf, seesOffice } from "../../utils/dashboardOffice";
+import { MetricCard } from "./school/MetricCard";
+import { AdmissionCard, SpentOnCard } from "./school/OfficeCards";
 import { SpecialDayLine } from "./SpecialDayLine";
 
-/** How a change is said on a card: an arrow, the sign and the number; `badWhenUp` flips which way is good (more absences is not). */
-function changeOf(change: number | "new" | null, badWhenUp = false, neutral = false): Trend | null {
-  if (change === null) return null;
-  if (change === "new") return { text: "New", tone: "neutral" };
-  if (change === 0) return { text: "0%", tone: "neutral" };
-  const up = change > 0;
-  return { text: `${up ? "↑ +" : "↓ "}${change}%`, tone: neutral ? "neutral" : up === badWhenUp ? "bad" : "good" };
-}
-
 /**
- * The home page of an approved school (laid out like Infinity Medisetu's dashboard, 2026-11-10): a greeting and the days to look at (Today,
- * This Week, This Month, Custom), five figures each compared with the same number of days just before, a line about the school's day right
- * now (Today only), and cards: the attendance as a chart and a donut, the classes with the most absences, what needs attention, the students
- * by class, the admissions and what is coming up. ONE request answers the days picked (the chart asks for its own week or month), and every
- * number is what is in the school now: nothing is estimated, nothing is a sample.
+ * The home page of an approved school (2026-12-07, owner: "poora aise hi bana do", after the fuller page was "bahut confusing"). Every figure and
+ * card is about the days of the filter at the top (Today, This Week, This Month, Custom) and compared with the same number of days before:
+ * children and teachers present, fees in, money out and the balance; then "Needs your attention", the ONE card about right now (what waits:
+ * attendance not taken, late fees, cheques, leaves, follow-ups, salary); the attendance, where the money went, admission (inquiries to new
+ * students), the classes with the most absences and what is coming up. The money and the inquiries are a second request, asked only by a person
+ * who may open their pages. Every number is the server's; nothing is estimated.
  */
 export function SchoolDashboard() {
   const { user, tenant } = useAuth();
@@ -47,6 +38,7 @@ export function SchoolDashboard() {
   const [tab, setTab] = useState<RangeTab>("today");
   const [days, setDays] = useState<Days>(() => rangeFor("today", today));
   const { data, isLoading, isError, isFetching, refetch } = useGetSchoolDashboardQuery(days);
+  const office = useGetSchoolOfficeQuery(days, { skip: !user || !seesOffice(user) }).data?.data;
   if (!user) return null;
 
   // A figure or a line leads to its page only for a person who may open it (Permissions).
@@ -64,7 +56,8 @@ export function SchoolDashboard() {
   };
 
   const p = d?.period;
-  const people = d ? d.people.teachers + d.people.staff : null;
+  const money = office?.money ?? null;
+  const vs = `vs ${versus}`;
 
   return (
     <div className="space-y-4">
@@ -134,84 +127,92 @@ export function SchoolDashboard() {
 
       {d && p && (
         <>
-          <div className={`grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5 ${isFetching ? "opacity-80 transition-opacity" : ""}`}>
-            <MetricCard
-              icon={<GraduationCap className="size-[18px]" />}
-              iconClass="bg-success-soft text-success"
-              label="Students"
-              value={d.students.total.toLocaleString("en-IN")}
-              trend={p.students.admitted > 0 || p.students.admittedBefore > 0 ? { text: p.students.admitted > 0 ? `↑ ${p.students.admitted} admitted` : "0 admitted", tone: p.students.admitted > 0 ? "good" : "neutral" } : null}
-              versus={`vs ${p.students.admittedBefore} ${versus}`}
-              href={link("/school/students")}
-            />
-            <MetricCard
-              icon={<UsersRound className="size-[18px]" />}
-              iconClass="bg-info-soft text-info"
-              label="Teachers and Staff"
-              value={people === null ? null : people.toLocaleString("en-IN")}
-              hint={`${d.people.teachers} ${d.people.teachers === 1 ? "teacher" : "teachers"} · ${d.people.staff} staff`}
-              href={link("/teachers")}
-            />
+          <div className={`grid grid-cols-2 gap-3 ${money ? "sm:grid-cols-3 lg:grid-cols-5" : ""} ${isFetching ? "opacity-80 transition-opacity" : ""}`}>
             <MetricCard
               icon={<CalendarCheck2 className="size-[18px]" />}
               iconClass="bg-primary-soft text-primary"
-              label="Attendance"
+              label="Students present"
               value={p.attendance.percent === null ? null : `${p.attendance.percent}%`}
               trend={(() => {
                 const points = pointsChange(p.attendance.percent, p.attendance.before.percent);
                 return points === null ? null : changeOf(points);
               })()}
-              versus={`vs ${versus}`}
+              versus={`${vs} · ${p.attendance.absent} absent`}
+              hint={pointsChange(p.attendance.percent, p.attendance.before.percent) === null && p.attendance.percent !== null ? `${p.attendance.absent} absent` : undefined}
               href={link("/attendance/students")}
             />
             <MetricCard
-              icon={<UserX className="size-[18px]" />}
-              iconClass="bg-danger-soft text-danger"
-              label="Absent"
-              value={String(p.attendance.absent)}
-              trend={changeOf(percentChange(p.attendance.absent, p.attendance.before.absent), true)}
-              versus={`vs ${versus}`}
-              href={link("/attendance/students")}
+              icon={<UserCheck className="size-[18px]" />}
+              iconClass="bg-info-soft text-info"
+              label="Teachers present"
+              value={p.teachers.present + p.teachers.late + p.teachers.absent === 0 ? null : days.from === days.to ? `${p.teachers.present + p.teachers.late} / ${p.teachers.present + p.teachers.late + p.teachers.absent}` : `${p.teachers.percent}%`}
+              trend={(() => {
+                const points = pointsChange(p.teachers.percent, p.teachers.before.percent);
+                return points === null ? null : changeOf(points);
+              })()}
+              versus={vs}
+              href={link("/attendance/teachers")}
             />
-            <MetricCard
-              icon={<Inbox className="size-[18px]" />}
-              iconClass="bg-warning-soft text-warning"
-              label="Student Leave"
-              value={String(p.leaves.asked)}
-              trend={changeOf(percentChange(p.leaves.asked, p.leaves.askedBefore), false, true)}
-              versus={`vs ${versus}`}
-              href={link("/leaves")}
-              className="col-span-2 sm:col-span-1"
-            />
+            {money && (
+              <>
+                <MetricCard
+                  icon={<IndianRupee className="size-[18px]" />}
+                  iconClass="bg-success-soft text-success"
+                  label="Fees collected"
+                  value={rupees(money.totals.fees)}
+                  trend={changeOf(percentChange(money.totals.fees, money.before.fees))}
+                  versus={vs}
+                  href={link("/fees/students")}
+                />
+                <MetricCard
+                  icon={<Banknote className="size-[18px]" />}
+                  iconClass="bg-danger-soft text-danger"
+                  label="Money spent"
+                  value={rupees(money.totals.out)}
+                  trend={changeOf(percentChange(money.totals.out, money.before.out), true)}
+                  versus={vs}
+                  href={link("/accounts/day-book")}
+                />
+                <MetricCard
+                  icon={<Scale className="size-[18px]" />}
+                  iconClass={money.totals.net < 0 ? "bg-danger-soft text-danger" : "bg-primary-soft text-primary"}
+                  label="Balance"
+                  value={rupees(money.totals.net)}
+                  href={link("/accounts/day-book")}
+                  className="col-span-2 sm:col-span-1"
+                />
+              </>
+            )}
           </div>
 
           {isToday &&
             d.upcoming
               .filter((u) => u.kind === "special" && u.startDate <= today && u.endDate >= today)
               .map((u) => <SpecialDayLine key={u.title} today title={u.title} detail={u.detail} />)}
-          {isToday && <SchoolNowStrip data={d} />}
 
-          <div className="grid items-start gap-4 lg:grid-cols-3 2xl:grid-cols-4">
-            <div className="min-w-0 lg:col-span-2">
-              <AttendanceTrendCard />
-            </div>
-            <div className="min-w-0">
-              <AttendanceStatusCard period={p} comparison={versus} manages={opens("/attendance/students")} />
-            </div>
-            <div className="min-w-0">
+          {/* Two columns that each stack their own cards, so a short card leaves no hole beside a tall one. On a phone what waits comes first. */}
+          <div className="grid items-start gap-4 lg:grid-cols-3">
+            <div className="order-first min-w-0 space-y-4 lg:order-last">
               <AttentionCard rows={rows} />
+              <AdmissionCard
+                inquiries={office?.inquiries ?? null}
+                students={p.students}
+                description={rangeLabel(days)}
+                versus={versus}
+                links={{ inquiries: link("/inquiries"), students: link("/school/students") }}
+              />
             </div>
-            <div className="min-w-0">
-              <AbsentClassesCard period={p} />
-            </div>
-            <div className="min-w-0">
-              <ClassesCard students={d.students} classes={d.classes} />
-            </div>
-            <div className="min-w-0">
-              <AdmissionsCard admissions={d.admissions} />
-            </div>
-            <div className="min-w-0 lg:col-span-2 2xl:col-span-1">
-              <ComingUpCard upcoming={d.upcoming} />
+            <div className="min-w-0 space-y-4 lg:col-span-2">
+              <AttendanceTrendCard days={days} period={p} versus={versus} />
+              <div className="grid items-start gap-4 md:grid-cols-2">
+                <div className="min-w-0">
+                  <AbsentClassesCard period={p} />
+                </div>
+                <div className="min-w-0">
+                  <ComingUpCard upcoming={d.upcoming} />
+                </div>
+              </div>
+              {money && <SpentOnCard money={money} description={rangeLabel(days)} link={link("/accounts/expenses")} />}
             </div>
           </div>
         </>

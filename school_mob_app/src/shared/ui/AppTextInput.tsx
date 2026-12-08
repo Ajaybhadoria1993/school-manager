@@ -1,4 +1,4 @@
-import React, { forwardRef, useState } from 'react';
+import React, { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -9,6 +9,7 @@ import {
 import { colors, font } from '@/core/theme/theme';
 import { AppText } from './AppText';
 import { Icon, type IconName } from './Icon';
+import { useChainLink } from './focusChain';
 
 interface Props extends TextInputProps {
   label: string;
@@ -22,6 +23,9 @@ export type TextInputRef = React.ComponentRef<typeof TextInput>;
 
 export const AppTextInput = forwardRef<TextInputRef, Props>(
   ({ label, icon, password, error, style, ...rest }, ref) => {
+    const own = useRef<TextInputRef>(null);
+    useImperativeHandle(ref, () => own.current as TextInputRef);
+    const link = useChainLink(own, rest.multiline);
     const [shown, setShown] = useState(false);
     const [focused, setFocused] = useState(false);
     return (
@@ -38,12 +42,13 @@ export const AppTextInput = forwardRef<TextInputRef, Props>(
         >
           {icon && <Icon name={icon} size={18} color={colors.muted} />}
           <TextInput
-            ref={ref}
+            ref={own}
             accessibilityLabel={label}
             placeholderTextColor={colors.chevron}
             secureTextEntry={password && !shown}
             autoCorrect={false}
             maxFontSizeMultiplier={1.3}
+            {...link}
             {...rest}
             onFocus={e => {
               setFocused(true);
@@ -97,6 +102,8 @@ const styles = StyleSheet.create({
   wrong: { borderColor: colors.danger },
   input: {
     flex: 1,
+    // The whole box is the text box, so a box scrolled up over the keyboard shows in full.
+    alignSelf: 'stretch',
     ...font(400),
     fontSize: 14,
     color: colors.ink,

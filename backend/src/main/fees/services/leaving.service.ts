@@ -6,8 +6,9 @@ import { todayInIndia } from "../../students/schemas/students.schemas";
 import { personOf } from "../../users/services/personOf";
 import type { PaymentMode } from "../constants";
 import { FeeAccount, type IFeeAccount } from "../models/FeeAccount";
-import { leavingFee, monthsOfLeaving, rupees, settleLines, sumOf, type Line } from "./accountCalc";
+import { leavingFee, monthName, monthsOfLeaving, rupees, settleLines, sumOf, type Line } from "./accountCalc";
 import { dayOf, lineOf, moneyFor, newId, runningYear, storedLine, syncAccounts, toDate } from "./accountSync";
+import { purseOfAccount, settleAdvance } from "./advance";
 import { figureOf, refundedOf, STUDENT_FIELDS, type StudentLean } from "./accountView";
 import { accountOf, changeAccount, merged, problem, studentOf } from "./studentFees.service";
 
@@ -37,8 +38,6 @@ export interface Leaver {
 export type LeftDues = Map<string, { amount: number; reason: string }>;
 
 const GIVEN_BACK = "Money given back earlier";
-const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const monthName = (month: string) => `${MONTH_NAMES[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(id.toString());
 const dueOf = (accounts: IFeeAccount[], student: StudentLean) => sumOf(accounts.map((a) => ({ amount: figureOf(a, student).totals.due })));
 
@@ -71,8 +70,9 @@ export class FeeLeavingService {
       sessionMonths: fee.sessionMonths,
       parts: fee.parts,
       suggested: fee.total,
-      paid: totals.paid,
-      refunded: refundedOf(current),
+      // With the advance, money given back from it left out of both: the page works out what is due and what is over the same way.
+      paid: sumOf([{ amount: totals.paid }, { amount: purseOfAccount(current).advance }]),
+      refunded: sumOf([{ amount: refundedOf(current) }, { amount: -purseOfAccount(current).fromAdvance }]),
       currentDue: totals.due,
       earlierDue,
     };
@@ -100,9 +100,11 @@ export class FeeLeavingService {
       const current = year ? own.find((a) => a.academicYearId.equals(year._id)) : undefined;
       let now = current ? figureOf(current, student).totals.due : 0;
       if (finalFee !== undefined && current) {
-        const paid = figureOf(current, student).totals.paid;
+        // The money held for fees: on fees, and the advance (services/advance.ts); money given back from the advance is no longer held.
+        const purse = purseOfAccount(current);
+        const paid = sumOf([{ amount: figureOf(current, student).totals.paid }, { amount: purse.advance }]);
         now = Math.max(0, sumOf([{ amount: finalFee }, { amount: -paid }]));
-        const extra = sumOf([{ amount: paid }, { amount: -refundedOf(current) }, { amount: -finalFee }]);
+        const extra = sumOf([{ amount: paid }, { amount: -purse.refunded }, { amount: purse.fromAdvance }, { amount: -finalFee }]);
         if (refund && extra <= 0) throw problem("refund", "No more than the final fee has been paid, so there is nothing to give back");
         settling = { studentId: student._id.toString(), finalFee, giveBack: refund ? extra : 0 };
       }
@@ -134,6 +136,8 @@ export class FeeLeavingService {
             held.doc.set("discount", null);
             held.doc.set("settlement", { total, note, by, at: new Date() });
             if (giveBack > 0) {
+              // Money given back is taken from the advance first (services/advance.ts).
+              const advance = settleAdvance(held.doc, held.student);
               held.doc.refunds.push({
                 _id: new Types.ObjectId(),
                 paidOn: toDate(today),
@@ -141,6 +145,8 @@ export class FeeLeavingService {
                 reference: refund!.reference ?? null,
                 amount: giveBack,
                 note: "Given back on leaving",
+                fromAdvance: Math.min(giveBack, advance),
+                movedTo: null,
                 by,
                 createdAt: new Date(),
                 cancelled: null,

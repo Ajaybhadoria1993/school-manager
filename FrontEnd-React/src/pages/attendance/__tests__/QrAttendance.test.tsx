@@ -41,7 +41,7 @@ function open(element: React.ReactElement, handlers: Record<string, Handler>) {
   return { calls, user: userEvent.setup() };
 }
 
-const NONE = { schoolName: "Sunrise Public School", branchName: null, code: null, createdAt: null };
+const NONE = { schoolName: "Sunrise Public School", branchName: null, code: null, createdAt: null, method: "button" as "button" | "qr", scanOut: true };
 const MADE = { ...NONE, code: "edushiksha-attendance:abc", createdAt: "2026-12-05T04:00:00.000Z" };
 const posts = (calls: { method: string; path: string }[]) => calls.filter((c) => c.method === "POST").map((c) => c.path);
 
@@ -123,5 +123,31 @@ describe("the time a person left", () => {
     expect(row).toHaveTextContent("2:25 PM");
     await user.click(within(row).getByRole("button", { name: "Meena Singh" }));
     expect(await screen.findByRole("dialog")).toHaveTextContent("Left at 2:25 PM by Meena Singh");
+  });
+});
+
+// 2026-12-08, asked for: "admin ke end QR aur button ka setting chahiye, QR scan se attendance rahe ya button se; QR mein jaate time scan chahiye kya, ye uske upar hai".
+describe("how teachers and staff mark attendance", () => {
+  it("shows the school's way, and Save sends the new one only when it changed", async () => {
+    let qr = MADE;
+    const { calls, user } = open(<QrAttendancePage />, {
+      "GET /attendance/qr": () => qr,
+      "PUT /attendance/qr/settings": (body) => (qr = { ...qr, ...(body as object) }),
+    });
+    const ways = await screen.findByRole("radiogroup", { name: "How teachers and staff mark attendance" });
+    expect(within(ways).getByRole("radio", { name: /I am present button/ })).toHaveAttribute("aria-checked", "true");
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+    expect(screen.queryByRole("checkbox", { name: /Scan again when leaving/ })).not.toBeInTheDocument();
+
+    await user.click(within(ways).getByRole("radio", { name: /Scan the QR code/ }));
+    const leaving = screen.getByRole("checkbox", { name: /Scan again when leaving/ });
+    expect(leaving).toBeChecked();
+    await user.click(leaving);
+    await user.click(save);
+    await waitFor(() => expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1));
+    expect(calls.find((c) => c.method === "PUT")).toMatchObject({ path: "/attendance/qr/settings", body: { method: "qr", scanOut: false } });
+    await waitFor(() => expect(within(ways).getByRole("radio", { name: /Scan the QR code/ })).toHaveAttribute("aria-checked", "true"));
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 });

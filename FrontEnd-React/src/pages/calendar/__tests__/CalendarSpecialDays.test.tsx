@@ -27,7 +27,6 @@ const ANNUAL: SpecialDay = {
   slots: [],
   activity: { name: "Annual function", start: "09:00", end: "12:00" },
   note: "Come in white dress",
-  payment: { amount: 500, purpose: "Dance costume", dueDate: "2026-11-20" },
 };
 
 function openPage(role: UserRole = "school_admin", extra: Record<string, Handler> = {}) {
@@ -78,7 +77,7 @@ describe("special days on the calendar", () => {
     expect(await theDay()).toBeInTheDocument();
     expect(screen.getByText("1 Special day")).toBeInTheDocument();
     const list = screen.getByRole("region", { name: "Holidays and events" });
-    for (const line of ["Whole school · No classes", "Annual function 09:00 to 12:00", "Pay ₹500 for Dance costume by 20 Nov", "Come in white dress"]) expect(list).toHaveTextContent(line);
+    for (const line of ["Whole school · No classes", "Annual function 09:00 to 12:00", "Come in white dress"]) expect(list).toHaveTextContent(line);
     // Read with the calendar: nothing asked for the window until it is opened.
     expect(calls.filter((c) => c.path === "/timetable/schedules")).toHaveLength(0);
   });
@@ -88,7 +87,6 @@ describe("special days on the calendar", () => {
     await user.click(await theDay());
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Annual function 09:00 to 12:00");
-    expect(dialog).toHaveTextContent("Pay ₹500 for Dance costume by 20 Nov");
     expect(within(dialog).queryByRole("button", { name: /Change Annual day|Remove Annual day/ })).not.toBeInTheDocument();
   });
 
@@ -117,7 +115,7 @@ describe("special days on the calendar", () => {
     await waitFor(() => expect(writes(calls)[0]).toMatchObject({ method: "DELETE", path: "/timetable/special-days/s1" }));
   });
 
-  it("changing one opens the same window with its program, note and money", async () => {
+  it("changing one opens the same window with its program and note; no money (an event's money is on Events & functions since 2026-12-07)", async () => {
     const { user } = openPage();
     await user.click(await theDay());
     await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Change Annual day" }));
@@ -125,8 +123,8 @@ describe("special days on the calendar", () => {
     expect(dialog.getByLabelText(/^Program name/)).toHaveValue("Annual function");
     expect(dialog.getByLabelText("Program from")).toHaveValue("09:00");
     expect(dialog.getByLabelText(/^Note for parents/)).toHaveValue("Come in white dress");
-    expect(dialog.getByLabelText(/^Amount/)).toHaveValue(500);
-    expect(dialog.getByLabelText(/^What it is for/)).toHaveValue("Dance costume");
+    expect(dialog.queryByRole("checkbox", { name: "Money to bring" })).toBeNull();
+    expect(dialog.queryByLabelText(/^Amount/)).toBeNull();
   });
 });
 
@@ -142,7 +140,7 @@ describe("the special day window", () => {
     return { ...page, dialog };
   };
 
-  it("sends no classes with a program, a note and money to bring", async () => {
+  it("sends no classes with a program and a note", async () => {
     const { calls, user, dialog } = await open();
     await user.click(dialog.getByRole("checkbox", { name: "Classes this day" }));
     await user.click(dialog.getByRole("checkbox", { name: "Program or activity" }));
@@ -152,10 +150,6 @@ describe("the special day window", () => {
     fireEvent.change(dialog.getByLabelText("Program from"), { target: { value: "08:00" } });
     fireEvent.change(dialog.getByLabelText("Program to"), { target: { value: "10:00" } });
     await user.type(dialog.getByLabelText(/^Note for parents/), "White dress");
-    await user.click(dialog.getByRole("checkbox", { name: "Money to bring" }));
-    expect(save).toBeDisabled();
-    await user.type(dialog.getByLabelText(/^Amount/), "50");
-    await user.type(dialog.getByLabelText(/^What it is for/), "Flag badge");
     await user.click(save);
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(writes(calls)[0].body).toMatchObject({
@@ -163,15 +157,15 @@ describe("the special day window", () => {
       slots: [],
       activity: { name: "Flag hoisting", start: "08:00", end: "10:00" },
       note: "White dress",
-      payment: { amount: 50, purpose: "Flag badge", dueDate: null },
     });
+    expect(writes(calls)[0].body).not.toHaveProperty("payment");
   });
 
   it("sends none of them when they are not switched on", async () => {
     const { calls, user, dialog } = await open();
     await user.click(dialog.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
-    expect(writes(calls)[0].body).toMatchObject({ activity: null, note: null, payment: null });
+    expect(writes(calls)[0].body).toMatchObject({ activity: null, note: null });
   });
 
   it("says the reason the server gave, not just that the request was wrong", async () => {

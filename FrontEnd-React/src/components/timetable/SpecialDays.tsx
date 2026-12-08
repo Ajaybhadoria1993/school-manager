@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { CalendarClock, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
-import { MAX_PAY_AMOUNT, MAX_PAY_PURPOSE, MAX_PROGRAM_NAME, MAX_SPECIAL_NOTE, OTHER_SPECIAL_DAY, SPECIAL_DAY_TITLES } from "../../constants/timetable";
+import { MAX_PROGRAM_NAME, MAX_SPECIAL_NOTE, OTHER_SPECIAL_DAY, SPECIAL_DAY_TITLES } from "../../constants/timetable";
 import { useRemoveSpecialDayMutation, useSaveSpecialDayMutation } from "../../redux/api/timetableApi";
 import { dayProblem } from "../../utils/schoolWeek";
 import { generateDay, setupFromSlots, type DaySetup } from "../../utils/timings";
@@ -70,10 +70,6 @@ export function SpecialDayDialog({ day, usual, classes, initialDate, onClose }: 
   const [hasProgram, setHasProgram] = useState(Boolean(day?.activity));
   const [program, setProgram] = useState(day?.activity ?? { name: "", start: "", end: "" });
   const [note, setNote] = useState(day?.note ?? "");
-  const [hasPay, setHasPay] = useState(Boolean(day?.payment));
-  const [amount, setAmount] = useState(day?.payment ? String(day.payment.amount) : "");
-  const [purpose, setPurpose] = useState(day?.payment?.purpose ?? "");
-  const [dueDate, setDueDate] = useState(day?.payment?.dueDate ?? "");
   const edit = <T,>(set: (v: T) => void) => (v: T) => {
     clearError();
     set(v);
@@ -94,21 +90,13 @@ export function SpecialDayDialog({ day, usual, classes, initialDate, onClose }: 
             ? "Enter the name of the day"
         : scope === "some" && classIds.length === 0
           ? "Choose the classes"
-          : (hasClasses ? dayProblem(setup) : undefined) ?? programProblem() ?? payProblem();
+          : (hasClasses ? dayProblem(setup) : undefined) ?? programProblem();
 
   function programProblem() {
     if (!hasProgram) return undefined;
     if (!program.name.trim()) return "Enter the program name";
     if (!program.start || !program.end) return "Enter when the program starts and ends";
     return program.end > program.start ? undefined : "The program must end after it starts";
-  }
-
-  function payProblem() {
-    if (!hasPay) return undefined;
-    const rupees = Number(amount);
-    if (!Number.isInteger(rupees) || rupees < 1 || rupees > MAX_PAY_AMOUNT) return "Enter the amount in rupees";
-    if (!purpose.trim()) return "Enter what the money is for";
-    return dueDate && dueDate > last ? "The pay-by day cannot be after the special day" : undefined;
   }
 
   // For a request the server finds wrong, the reason is in its details: "Invalid request data" alone says nothing.
@@ -125,7 +113,6 @@ export function SpecialDayDialog({ day, usual, classes, initialDate, onClose }: 
         slots: rows,
         activity: hasProgram ? { ...program, name: program.name.trim() } : null,
         note: note.trim() || null,
-        payment: hasPay ? { amount: Number(amount), purpose: purpose.trim(), dueDate: dueDate || null } : null,
       }).unwrap();
       push("success", `${title} saved: ${daysWords(date, last)}`);
     });
@@ -218,19 +205,6 @@ export function SpecialDayDialog({ day, usual, classes, initialDate, onClose }: 
             </Field>
             <Field id="program-end" label="Program to">
               <Input id="program-end" type="time" aria-label="Program to" value={program.end} onChange={(e) => edit(setProgram)({ ...program, end: e.target.value })} />
-            </Field>
-          </div>
-        </ToggleRow>
-        <ToggleRow title="Money to bring" sub="Only told to parents" switchLabel="Money to bring" on={hasPay} onToggle={edit(setHasPay)} offText="Nothing to pay">
-          <div className="grid w-full gap-3 sm:grid-cols-[8rem_minmax(0,1fr)_minmax(0,12rem)]">
-            <Field id="pay-amount" label="Amount (₹)">
-              <Input id="pay-amount" type="number" min={1} max={MAX_PAY_AMOUNT} inputMode="numeric" value={amount} onChange={(e) => edit(setAmount)(e.target.value)} />
-            </Field>
-            <Field id="pay-purpose" label="What it is for">
-              <Input id="pay-purpose" placeholder="Dance costume" maxLength={MAX_PAY_PURPOSE} value={purpose} onChange={(e) => edit(setPurpose)(e.target.value)} />
-            </Field>
-            <Field id="pay-by" label="Pay by" optional>
-              <DateBox id="pay-by" label="Pay by" value={dueDate} min={today} max={last || undefined} onChange={edit(setDueDate)} />
             </Field>
           </div>
         </ToggleRow>

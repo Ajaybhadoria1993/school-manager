@@ -3,8 +3,12 @@ import React from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@/core/query/keys';
+import { useSession } from '@/core/session/sessionStore';
 import { colors, tones } from '@/core/theme/theme';
+import { canOnSchool } from '@/core/utils/permissions';
 import { initialsOf, longDay } from '@/core/utils/dates';
+import { StudentFeesCard } from '@/features/accounts/ui/FeeAccountParts';
+import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
 import { Icon } from '@/shared/ui/Icon';
 import {
@@ -174,10 +178,17 @@ function Record({
 export function StudentDetailScreen({
   id,
   onBack,
+  onDocuments,
+  onFees,
 }: {
   id: string;
   onBack: () => void;
+  /** Opens the student's papers: see which have come and add one (whoever may add or change students). */
+  onDocuments?: (name: string) => void;
+  /** Opens the student's fees (whoever may see the fees; never a teacher). */
+  onFees?: (name: string) => void;
 }) {
+  const user = useSession(s => s.user);
   const student = useQuery({
     queryKey: queryKeys.student(id),
     queryFn: () => studentsApi.detail(id),
@@ -261,7 +272,17 @@ export function StudentDetailScreen({
                 .join(': ')}
             />
           )}
+          {onDocuments && user && canOnSchool(user, 'students.add', 'students.edit') && (
+            <AppButton
+              title="Documents"
+              icon="folder"
+              ghost
+              onPress={() => onDocuments(data.name)}
+            />
+          )}
           <Record student={data} classes={classes.data ?? []} />
+          {/* At the end, under the details (2026-12-07, owner): this year's fees and Open fees, for whoever may see the fees. */}
+          {onFees && <StudentFeesCard studentId={data.id} onOpen={() => onFees(data.name)} />}
         </>
       )}
     </PageScreen>

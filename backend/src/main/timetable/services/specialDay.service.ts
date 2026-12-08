@@ -35,10 +35,9 @@ export interface SpecialDayDto {
   slots: { kind: string; label: string; start: string; end: string }[];
   activity: { name: string; start: string; end: string } | null;
   note: string | null;
-  payment: { amount: number; purpose: string; dueDate: string | null } | null;
 }
 
-type Stored = Pick<ISpecialDay, "_id" | "date" | "endDate" | "title" | "classIds" | "slots" | "activity" | "note" | "payment">;
+type Stored = Pick<ISpecialDay, "_id" | "date" | "endDate" | "title" | "classIds" | "slots" | "activity" | "note">;
 
 const school = (tenantId: string | Types.ObjectId) => new Types.ObjectId(tenantId);
 /** The last day of a stored special day (one saved before days in a row existed has none: it is one day). */
@@ -50,7 +49,6 @@ export const whenWords = (from: string, to: string) => (to === from ? `on ${shor
 const hoursOf = (slots: readonly { start: number; end: number }[]) => (slots.length === 0 ? null : `${minutesToClock(slots[0].start)} to ${minutesToClock(slots[slots.length - 1].end)}`);
 
 const programWords = (a: ISpecialDay["activity"]) => (a ? `${a.name} ${minutesToClock(a.start)} to ${minutesToClock(a.end)}` : null);
-const payWords = (p: ISpecialDay["payment"]) => (p ? `Pay Rs ${p.amount} for ${p.purpose}${p.dueDate ? ` by ${shortDay(p.dueDate)}` : ""}` : null);
 const dayBefore = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 
 /** "Whole school · Classes 08:30 to 11:00 · Dance practice 11:00 to 14:00": one line of a special day (the dashboard). */
@@ -67,7 +65,8 @@ const fieldsOf = (input: SpecialDayInput) => ({
   slots: input.slots,
   activity: input.activity ?? null,
   note: input.note || null,
-  payment: input.payment ? { amount: input.payment.amount, purpose: input.payment.purpose, dueDate: input.payment.dueDate ?? null } : null,
+  // Money to bring went to the Events tab (2026-12-07, owner): a special day saved again keeps none.
+  payment: null,
 });
 
 async function classNamesOf(tenantId: string): Promise<Map<string, string>> {
@@ -87,7 +86,6 @@ function toDto(day: Stored, names: Map<string, string>): SpecialDayDto {
     slots: day.slots.map((s) => ({ kind: s.kind, label: s.label, start: minutesToClock(s.start), end: minutesToClock(s.end) })),
     activity: day.activity ? { name: day.activity.name, start: minutesToClock(day.activity.start), end: minutesToClock(day.activity.end) } : null,
     note: day.note ?? null,
-    payment: day.payment ? { amount: day.payment.amount, purpose: day.payment.purpose, dueDate: day.payment.dueDate ?? null } : null,
   };
 }
 
@@ -223,9 +221,9 @@ export class SpecialDayService {
     return names;
   }
 
-  private static tell(tenantId: string, actorId: string, change: "added" | "changed" | "removed", day: Pick<ISpecialDay, "date" | "endDate" | "title" | "classIds" | "slots" | "activity" | "note" | "payment">, names: Map<string, string>, yearId: Types.ObjectId) {
+  private static tell(tenantId: string, actorId: string, change: "added" | "changed" | "removed", day: Pick<ISpecialDay, "date" | "endDate" | "title" | "classIds" | "slots" | "activity" | "note">, names: Map<string, string>, yearId: Types.ObjectId) {
     const classes = day.classIds.length === 0 ? null : day.classIds.map((c) => ({ id: c.toString(), name: names.get(c.toString()) ?? "A class" }));
-    Notify.specialDay(tenantId, actorId, change, { title: day.title, when: whenWords(day.date, lastDay(day)), hours: hoursOf(day.slots), more: [programWords(day.activity), payWords(day.payment), day.note ?? null].filter((x): x is string => Boolean(x)), classes, yearId });
+    Notify.specialDay(tenantId, actorId, change, { title: day.title, when: whenWords(day.date, lastDay(day)), hours: hoursOf(day.slots), more: [programWords(day.activity), day.note ?? null].filter((x): x is string => Boolean(x)), classes, yearId });
   }
 }
 

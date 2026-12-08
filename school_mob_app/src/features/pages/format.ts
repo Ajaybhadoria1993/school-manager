@@ -8,8 +8,10 @@ export const fullDay = (iso: string | null | undefined) =>
   iso ? longDay(iso.slice(0, 10)) : '';
 
 /** ₹12,500 (Indian grouping). */
-export const rupees = (n: number | null | undefined) =>
-  `₹${Math.round(n ?? 0).toLocaleString('en-IN')}`;
+export const rupees = (n: number | null | undefined) => {
+  const whole = Math.round(n ?? 0);
+  return `${whole < 0 ? '-' : ''}₹${Math.abs(whole).toLocaleString('en-IN')}`;
+};
 
 /** "5 Dec" or "5 Dec – 8 Dec". */
 export const dayRange = (from?: string | null, to?: string | null) =>

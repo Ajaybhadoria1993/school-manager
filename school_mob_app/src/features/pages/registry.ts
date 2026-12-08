@@ -1,4 +1,5 @@
 /** The website's menu titles that open a data page in the app. */
+import * as accounts from './defs/accounts';
 import * as academics from './defs/academics';
 import * as attendance from './defs/attendance';
 import * as exams from './defs/exams';
@@ -12,6 +13,10 @@ import * as transport from './defs/transport';
 import type { PageDef } from './types';
 
 export const PAGES: Record<string, PageDef> = {
+  Expenses: accounts.expenses,
+  Payroll: accounts.payroll,
+  'Day book': accounts.dayBook,
+  'My salary': accounts.mySalary,
   Teachers: people.teachers,
   Staff: people.staff,
   Inquiries: inquiries.inquiries,
@@ -20,8 +25,10 @@ export const PAGES: Record<string, PageDef> = {
   Promotion: academics.promotion,
   'School timings': timing.timings,
   'Class timetables': timing.timetables,
+  'Teacher timetable': timing.teacherTimetables,
   'Teacher Daily Report': timing.dailyReport,
   Exam: exams.exam,
+  'Exam timetable': exams.examTimetable,
   'My exams': exams.myExams,
   Result: exams.myResults,
   'School results': exams.schoolResults,
@@ -36,7 +43,6 @@ export const PAGES: Record<string, PageDef> = {
   Vehicles: transport.vehicles,
   Drivers: transport.drivers,
   Routes: transport.routes,
-  'Live tracking': transport.tracking,
   Letters: office.letters,
   'My letters': office.myLetters,
   Documents: office.documents,

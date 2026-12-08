@@ -1,6 +1,6 @@
-/** Vehicles, drivers, routes and live tracking (Money and transport menu). */
+/** Vehicles, drivers and routes (Money and transport menu). Live tracking was taken away 2026-12-07 (owner: "live tracking hatao"). */
 import type { Tone } from '@/core/theme/theme';
-import { ago, clock12, initialsOf } from '@/core/utils/dates';
+import { clock12, initialsOf } from '@/core/utils/dates';
 import { dot, fullDay, plural, sentence } from '../format';
 import { read } from '../http';
 import type { PageDef } from '../types';
@@ -46,7 +46,6 @@ interface Vehicle {
   seats: number;
   model: string | null;
   isActive: boolean;
-  trackingOn: boolean;
   papers: Paper[];
   routes: string[];
 }
@@ -98,7 +97,6 @@ export const vehicles: PageDef = {
               details: [
                 ['Registration', v.registrationNumber],
                 ['Model', v.model ?? ''],
-                ['Live tracking', v.trackingOn ? 'On' : ''],
                 ...v.papers.map(paperLine),
               ].filter(([, x]) => x) as [string, string][],
             };
@@ -225,76 +223,3 @@ export const routes: PageDef = {
   },
 };
 
-interface Live {
-  liveWithinSeconds: number;
-  items: {
-    vehicleId: string;
-    number: string;
-    routes: string[];
-    driver: { name: string; mobile: string } | null;
-    position: {
-      lat: number;
-      lng: number;
-      speedKmph: number | null;
-      recordedAt: string;
-      ageSeconds: number;
-    } | null;
-  }[];
-}
-
-export const tracking: PageDef = {
-  title: 'Live tracking',
-  area: 'transport',
-  async load() {
-    const t = await read<Live>('/transport/tracking/live');
-    const live = t.items.filter(
-      v => v.position && v.position.ageSeconds <= t.liveWithinSeconds,
-    ).length;
-    return {
-      note: 'Map view is on the website. Here: when each vehicle was last seen.',
-      stats: [
-        { value: live, label: 'Live now', tone: 'green' },
-        { value: t.items.length, label: 'Vehicles', tone: 'blue' },
-      ],
-      sections: [
-        {
-          empty: 'No vehicle has live tracking.',
-          rows: t.items.map(v => {
-            const on =
-              !!v.position && v.position.ageSeconds <= t.liveWithinSeconds;
-            return {
-              id: v.vehicleId,
-              title: v.number,
-              sub: dot(
-                v.routes.join(', '),
-                v.driver?.name,
-                v.position
-                  ? `seen ${ago(v.position.recordedAt)}`
-                  : 'never reported',
-              ),
-              tag: on ? 'Live' : 'Offline',
-              tone: on ? 'green' : 'grey',
-              details: v.position
-                ? ([
-                    [
-                      'Speed',
-                      v.position.speedKmph != null
-                        ? `${Math.round(v.position.speedKmph)} km/h`
-                        : '',
-                    ],
-                    ['Driver mobile', v.driver?.mobile ?? ''],
-                    [
-                      'Position',
-                      `${v.position.lat.toFixed(4)}, ${v.position.lng.toFixed(
-                        4,
-                      )}`,
-                    ],
-                  ].filter(([, x]) => x) as [string, string][])
-                : [],
-            };
-          }),
-        },
-      ],
-    };
-  },
-};

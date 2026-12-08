@@ -8,6 +8,7 @@ import { ForgotPasswordScreen } from '@/features/auth/ui/ForgotPasswordScreen';
 import { LoginScreen } from '@/features/auth/ui/LoginScreen';
 import { SplashScreen } from '@/features/auth/ui/SplashScreen';
 import { AttendanceScreen } from '@/features/attendance/ui/AttendanceScreen';
+import { QrScanScreen } from '@/features/attendance/ui/QrScanScreen';
 import { ClassworkScreen } from '@/features/classwork/ui/ClassworkScreen';
 import { ExamMarksScreen } from '@/features/exams/ui/ExamMarksScreen';
 import { DiaryWriteScreen } from '@/features/classwork/ui/DiaryWriteScreen';
@@ -15,14 +16,26 @@ import { ClassTimetableScreen } from '@/features/timetable/ui/ClassTimetableScre
 import { ExamTimetableScreen } from '@/features/exams/ui/ExamTimetableScreen';
 import { DiaryReadScreen } from '@/features/pages/ui/DiaryReadScreen';
 import { PageViewScreen } from '@/features/pages/ui/PageViewScreen';
+import { HistoryScreen } from '@/features/history/ui/HistoryScreen';
 import { CalendarScreen } from '@/features/calendar/ui/CalendarScreen';
 import { NotificationsScreen } from '@/features/notifications/ui/NotificationsScreen';
 import { ChatThreadScreen } from '@/features/chat/ui/ChatThreadScreen';
 import { MyLeaveScreen } from '@/features/leave/ui/MyLeaveScreen';
 import { LetterScreen } from '@/features/office/ui/LetterScreen';
+import { AddExpenseScreen } from '@/features/accounts/ui/AddExpenseScreen';
+import { CollectFeeScreen } from '@/features/accounts/ui/CollectFeeScreen';
+import { StudentFeesScreen } from '@/features/accounts/ui/StudentFeesScreen';
+import { PaySalaryScreen } from '@/features/accounts/ui/PaySalaryScreen';
+import { EventFormScreen } from '@/features/events/ui/EventFormScreen';
+import { EventPayScreen } from '@/features/events/ui/EventPayScreen';
+import { EventScreen } from '@/features/events/ui/EventScreen';
+import { EventsScreen } from '@/features/events/ui/EventsScreen';
+import { MakeLetterScreen } from '@/features/office/ui/MakeLetterScreen';
 import { MyDocumentsScreen } from '@/features/office/ui/MyDocumentsScreen';
 import { MyClassScreen } from '@/features/myclass/ui/MyClassScreen';
 import { AddTeacherScreen } from '@/features/teachers/add/ui/AddTeacherScreen';
+import { AddStaffScreen } from '@/features/staff/add/ui/AddStaffScreen';
+import { AddInquiryScreen } from '@/features/inquiries/ui/AddInquiryScreen';
 import { AdmitStudentScreen } from '@/features/students/admit/ui/AdmitStudentScreen';
 import { StudentDetailScreen } from '@/features/students/ui/StudentDetailScreen';
 import { StudentsScreen } from '@/features/students/ui/StudentsScreen';
@@ -119,6 +132,78 @@ export function RootNavigator() {
                 />
               )}
             </Stack.Screen>
+            <Stack.Screen name="MakeLetter">
+              {({ navigation, route }) => (
+                <MakeLetterScreen
+                  type={route.params.type}
+                  personId={route.params.personId}
+                  kind={route.params.kind}
+                  onBack={() => navigation.goBack()}
+                  onDone={() => navigation.goBack()}
+                />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="CollectFee">
+              {({ navigation, route }) => (
+                <CollectFeeScreen
+                  {...route.params}
+                  onBack={() => navigation.goBack()}
+                />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="StudentFees">
+              {({ navigation, route }) => (
+                <StudentFeesScreen
+                  {...route.params}
+                  onBack={() => navigation.goBack()}
+                  onCollect={p => navigation.navigate('CollectFee', p)}
+                />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="Events">
+              {({ navigation }) => (
+                <EventsScreen
+                  onBack={() => navigation.goBack()}
+                  onOpen={id => navigation.navigate('Event', { id })}
+                  onAdd={() => navigation.navigate('EventForm')}
+                />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="Event">
+              {({ navigation, route }) => (
+                <EventScreen
+                  id={route.params.id}
+                  onBack={() => navigation.goBack()}
+                  onChange={id => navigation.navigate('EventForm', { id })}
+                  onTake={p => navigation.navigate('EventPay', p)}
+                />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="EventForm">
+              {({ navigation, route }) => (
+                <EventFormScreen
+                  id={route.params?.id}
+                  onBack={() => navigation.goBack()}
+                  onSaved={id => (route.params?.id ? navigation.goBack() : navigation.replace('Event', { id }))}
+                />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="EventPay">
+              {({ navigation, route }) => <EventPayScreen {...route.params} onBack={() => navigation.goBack()} />}
+            </Stack.Screen>
+            <Stack.Screen name="AddExpense">
+              {({ navigation }) => (
+                <AddExpenseScreen onBack={() => navigation.goBack()} />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="PaySalary">
+              {({ navigation, route }) => (
+                <PaySalaryScreen
+                  {...route.params}
+                  onBack={() => navigation.goBack()}
+                />
+              )}
+            </Stack.Screen>
             <Stack.Screen name="MyDocuments">
               {({ navigation }) => (
                 <MyDocumentsScreen onBack={() => navigation.goBack()} />
@@ -128,6 +213,7 @@ export function RootNavigator() {
               {({ navigation, route }) => (
                 <MyDocumentsScreen
                   base={route.params.base}
+                  files={route.params.files}
                   person={route.params.name}
                   onBack={() => navigation.goBack()}
                 />
@@ -146,6 +232,16 @@ export function RootNavigator() {
                 <StudentDetailScreen
                   id={route.params.id}
                   onBack={() => navigation.goBack()}
+                  onDocuments={(name) =>
+                    navigation.navigate('PersonDocuments', {
+                      base: `/students/${route.params.id}/profile`,
+                      files: `/students/${route.params.id}/files`,
+                      name,
+                    })
+                  }
+                  onFees={name =>
+                    navigation.navigate('StudentFees', { studentId: route.params.id, name })
+                  }
                 />
               )}
             </Stack.Screen>
@@ -160,6 +256,16 @@ export function RootNavigator() {
             <Stack.Screen name="AddTeacher">
               {({ navigation }) => (
                 <AddTeacherScreen onBack={() => navigation.goBack()} />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="AddStaff">
+              {({ navigation }) => (
+                <AddStaffScreen onBack={() => navigation.goBack()} />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="AddInquiry">
+              {({ navigation }) => (
+                <AddInquiryScreen onBack={() => navigation.goBack()} />
               )}
             </Stack.Screen>
             <Stack.Screen name="Page">
@@ -225,6 +331,17 @@ export function RootNavigator() {
             <Stack.Screen name="AttendanceDay">
               {({ navigation }) => (
                 <AttendanceScreen onBack={() => navigation.goBack()} />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="QrScan">
+              {({ navigation }) => <QrScanScreen onBack={() => navigation.goBack()} />}
+            </Stack.Screen>
+            <Stack.Screen name="History">
+              {({ navigation, route }) => (
+                <HistoryScreen
+                  scope={route.params}
+                  onBack={() => navigation.goBack()}
+                />
               )}
             </Stack.Screen>
             <Stack.Screen name="ComingSoon">

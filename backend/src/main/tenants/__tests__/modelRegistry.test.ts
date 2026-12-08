@@ -31,6 +31,7 @@ const PLATFORM_MODELS: Record<string, string> = {
  */
 const YEAR_FREE_MODELS: Record<string, string> = {
   AcademicYear: "is the session itself",
+  ChangeLog: "who changed what and when (the History panel) is a lasting trail of the school; it must outlive every session",
   SchoolSubscription: "how long the school is covered for the software; billing runs by calendar months, not school years",
   SubscriptionPayment: "a receipt of that billing; it goes by its own dates",
   ChatMessage: "a conversation between two people goes on from one session to the next",
@@ -54,10 +55,11 @@ const YEAR_FREE_MODELS: Record<string, string> = {
   RolePermission: "what each kind of person of the school may do (the Permissions page) is the school's own rule and lasts across sessions",
   CustomRole: "a role the school made on the Permissions page (Sports coach) is the school's own name and lasts across sessions",
   Inquiry: "an inquiry is about a future admission and goes on from one session to the next; the session asked for is only text on it",
+  Vendor: "someone the school buys from or pays for work is the same every session; what was paid to them is an Expense of a session",
+  SalaryStructure: "what a person is paid every month is theirs and lasts across sessions; each month's slip is a Payslip of a session",
   Vehicle: "a vehicle of the school (its plate, its papers) is the same every year",
   CrewMember: "a driver or an attendant is the same person every year; the routes they run are the school's own list",
   AttendanceQr: "the code printed at the school's gate; it works until the school makes a new one, whatever the session",
-  VehiclePosition: "where a vehicle was last seen is a moment, one row per vehicle that is replaced by the next ping; it belongs to no session",
   TransportRoute: "a route with its stops is the school's own list and lasts across sessions",
   DocumentSettings: "how the school grades and what it passes is the school's own rule, the same every session",
   StudentFile: "a child's admission papers (birth certificate, TC...) are the child's, the same every session until the school changes them",

@@ -313,6 +313,16 @@ const customAnswers = z
   .record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]), { invalid_type_error: "Answer your school's own fields" })
   .optional();
 
+/** A child or relative of the school's own teacher or staff member (services/staffWard.ts); null: not. */
+const staffWard = z
+  .object({
+    personId: z.string({ required_error: "Choose the teacher or staff member" }).regex(OBJECT_ID, "Choose the teacher or staff member"),
+    kind: z.enum(["teacher", "staff"], { message: "Choose the teacher or staff member" }),
+    relation: z.enum(["child", "relative"], { message: "Choose child or relative" }),
+  })
+  .nullable()
+  .optional();
+
 /** The student's own details: the same rules when admitting and when changing them. */
 const profileShape = {
   firstName: studentName("first name", 50),
@@ -324,6 +334,7 @@ const profileShape = {
   bloodGroup: optionalChoice(BLOOD_GROUPS, "Choose a blood group from the list"),
   category: optionalChoice(CATEGORIES, "Choose a category from the list"),
   previousSchool: optional(previousSchool),
+  staffWard,
   ...recordsOptional,
   rteSeat: yesNo,
   bpl: yesNo,
@@ -470,6 +481,7 @@ export const updateStudentSchema = z
     category: profileShape.category,
     // null (or every box empty) clears it.
     previousSchool: previousSchool.nullable().optional(),
+    staffWard,
     ...recordsClearable,
     rteSeat: yesNo,
     bpl: yesNo,

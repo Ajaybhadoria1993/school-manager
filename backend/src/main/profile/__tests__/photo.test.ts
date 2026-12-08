@@ -138,7 +138,7 @@ describe("the school's photos of teachers and staff", () => {
 
   it("a staff member taken away takes the photo along", async () => {
     const s = await school();
-    const made = await request(app).post("/api/v1/staff/members").set(auth(s.token)).send({ name: "Old Hand", role: "receptionist" });
+    const made = await request(app).post("/api/v1/staff/members").set(auth(s.token)).send({ name: "Old Hand", role: "receptionist", mobile: "9876500043" });
     await put(staffPhoto(made.body.data.id), s.token);
     expect(await PersonPhoto.countDocuments({ tenantId: s.tenantId })).toBe(1);
     expect((await del(`/api/v1/staff/members/${made.body.data.id}`, s.token)).status).toBe(200);

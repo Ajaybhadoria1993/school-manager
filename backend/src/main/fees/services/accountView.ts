@@ -1,23 +1,31 @@
 import { Types } from "mongoose";
 import { AcademicYear } from "../../academics/models/AcademicYear";
 import { Section } from "../../academics/models/Section";
+import { RouteRider } from "../../transport/models/RouteRider";
+import { TransportRoute } from "../../transport/models/TransportRoute";
 import { DocumentsService } from "../../documents/services/documents.service";
 import { Guardian } from "../../students/models/Guardian";
+import { Student } from "../../students/models/Student";
 import type { IStudent } from "../../students/models/Student";
 import { fullName, placesOf, placeTitle } from "../../students/services/shared";
+import { staffWardDto } from "../../students/services/staffWard";
 import { todayInIndia } from "../../students/schemas/students.schemas";
-import { FeeAccount, type IFeeAccount } from "../models/FeeAccount";
+import { FeeAccount, type IFeeAccount, type IFeePayment } from "../models/FeeAccount";
 import { FeeStructure, type IFeeStructure } from "../models/FeeStructure";
 import { oldAmountOf } from "../constants";
-import { amountFor, discountShares, figure, onceOffer, sumOf, type LineView } from "./accountCalc";
-import { dayOf, lineOf, moneyFor, structureCalc, type FeeYear } from "./accountSync";
+import { amountFor, discountShares, figure, leftoverOf, onceOffer, sumOf, type LineView } from "./accountCalc";
+import { dayOf, lineOf, moneyFor, purseOfAccount, receiptsOf, structureCalc, type FeeYear } from "./accountSync";
 
 /** A student's account as the screens and the receipts read it. */
 
-export type StudentLean = Pick<IStudent, "_id" | "firstName" | "lastName" | "admissionNumber" | "status" | "admissionDate" | "guardians">;
-export const STUDENT_FIELDS = "firstName lastName admissionNumber status admissionDate guardians";
+export type StudentLean = Pick<IStudent, "_id" | "firstName" | "lastName" | "admissionNumber" | "status" | "admissionDate" | "guardians"> & Partial<Pick<IStudent, "staffWard">>;
+export const STUDENT_FIELDS = "firstName lastName admissionNumber status admissionDate guardians staffWard";
 
 const validRefunds = (account: Pick<IFeeAccount, "refunds">) => account.refunds.filter((r) => !r.cancelled);
+
+/** valid; pending: a cheque not cleared yet; bounced: a cheque that came back (cancelled); cancelled. */
+const statusOf = (p: IFeePayment) => (p.clearance?.status === "bounced" ? "bounced" : p.cancelled ? "cancelled" : p.clearance?.status === "pending" ? "pending" : "valid");
+const receipt = (p: IFeePayment) => receiptsOf([p])[0];
 
 /** The account's fees as they stand today. */
 export function figureOf(account: Pick<IFeeAccount, "lines" | "payments" | "discount">, student: Pick<IStudent, "admissionDate">, today = todayInIndia()) {
@@ -53,18 +61,47 @@ export async function classLabels(school: Types.ObjectId, yearId: Types.ObjectId
   return new Map([...places].map(([id, p]) => [id, placeTitle(p.className, (count.get(p.classId) ?? 0) > 1 ? p.sectionName : null)]));
 }
 
+/** The bus the student rides (Transport), and the monthly fee of their stop when it has one: where the bus fee starts from. */
+async function busStopOf(school: Types.ObjectId, studentId: Types.ObjectId) {
+  const rider = await RouteRider.findOne({ tenantId: school, studentId }).select("routeId stopName").lean();
+  if (!rider) return null;
+  const route = await TransportRoute.findOne({ tenantId: school, _id: rider.routeId }).select("name stops").lean();
+  if (!route) return null;
+  const stop = route.stops.find((s) => s.name === rider.stopName);
+  return { route: route.name, stop: stop?.name ?? null, fee: stop?.fee ?? null };
+}
+
+/**
+ * Brothers and sisters in the school (2026-12-07, owner: when a parent has more than one child here, the fees show a sibling discount): the
+ * other active students who share a parent with this one (parents are linked by mobile number, so one Guardian is one family).
+ */
+async function siblingsOf(school: Types.ObjectId, yearId: Types.ObjectId, student: StudentLean) {
+  const parents = student.guardians.map((g) => g.guardianId);
+  if (parents.length === 0) return [];
+  const found = await Student.find({ tenantId: school, _id: { $ne: student._id }, status: "active", "guardians.guardianId": { $in: parents } })
+    .select("firstName lastName")
+    .sort({ firstName: 1 })
+    .limit(10)
+    .lean();
+  const labels = await classLabels(school, yearId, found.map((s) => s._id));
+  return found.map((s) => ({ id: s._id.toString(), name: fullName(s), classLabel: labels.get(s._id.toString()) ?? null }));
+}
+
 /** Everything about one account; `family` leaves out what only the school sees (cancelled receipts, the choices it can change). */
 export async function accountDto(school: Types.ObjectId, account: IFeeAccount, student: StudentLean, year: FeeYear, family = false) {
   const today = todayInIndia();
-  const [header, guardians, labels, all, structure] = await Promise.all([
+  const [header, guardians, labels, all, structure, busStop, siblings] = await Promise.all([
     DocumentsService.header(school),
     Guardian.find({ tenantId: school, _id: { $in: student.guardians.map((g) => g.guardianId) } }).select("name mobile").lean(),
     classLabels(school, year._id, [student._id]),
     FeeAccount.find({ tenantId: school, studentId: student._id }).lean<IFeeAccount[]>(),
     structureOf(school, account),
+    family ? null : busStopOf(school, student._id),
+    family ? [] : siblingsOf(school, year._id, student),
   ]);
   const years = await AcademicYear.find({ tenantId: school, _id: { $in: all.map((a) => a.academicYearId) } }).select("name startDate").sort({ startDate: -1 }).lean();
   const { lines, totals } = figureOf(account, student, today);
+  const purse = purseOfAccount(account);
   const money = moneyFor(account.payments);
   const shares = discountShares(account.lines.map(lineOf), money, account.discount);
   const optional = offeredTo(structure, account).map((item) => {
@@ -101,11 +138,12 @@ export async function accountDto(school: Types.ObjectId, account: IFeeAccount, s
     type: account.type,
     custom: account.custom,
     discount: account.discount
-      ? { mode: account.discount.mode, value: account.discount.value, reason: account.discount.reason, amount: sumOf([...shares.values()].map((amount) => ({ amount }))), by: account.discount.by.name, at: account.discount.at.toISOString() }
+      ? { mode: account.discount.mode, value: account.discount.value, on: account.discount.on ?? "total", of: account.discount.of ?? null, reason: account.discount.reason, amount: sumOf([...shares.values()].map((amount) => ({ amount }))), by: account.discount.by.name, at: account.discount.at.toISOString() }
       : null,
     optional: family ? [] : optional,
     lines: lines.map((l) => ({ id: l.id, kind: l.kind, name: l.name, dueDate: l.dueDate, amount: l.amount, discount: l.discount, off: l.off, net: l.net, paid: l.paid, due: l.due, status: l.status, optional: l.optional })),
-    totals: { ...totals, refunded: refundedOf(account) },
+    // received: money counted; advance: paid and on no fee yet; pending: cheques not cleared (services/advance.ts).
+    totals: { ...totals, refunded: purse.refunded, received: purse.received, advance: purse.advance, pending: purse.pending },
     onceOffer: offerOf(structure, account, lines),
     payments: account.payments
       .filter((p) => !family || !p.cancelled)
@@ -118,10 +156,14 @@ export async function accountDto(school: Types.ObjectId, account: IFeeAccount, s
         amount: p.amount,
         off: sumOf(p.allocations.map((a) => ({ amount: a.off ?? 0 }))),
         note: p.note,
-        status: p.cancelled ? ("cancelled" as const) : ("valid" as const),
+        status: statusOf(p),
+        clearance: p.clearance ? { status: p.clearance.status, on: p.clearance.on ? dayOf(p.clearance.on) : null, by: p.clearance.by?.name ?? null } : null,
+        source: p.source,
+        // Its money on no fee: kept as advance.
+        advance: leftoverOf(receipt(p)),
         receivedBy: p.receivedBy.name,
         createdAt: p.createdAt.toISOString(),
-        lines: p.allocations.map((a) => ({ name: a.name, amount: a.amount, off: a.off ?? 0 })),
+        lines: p.allocations.map((a) => ({ name: a.name, amount: a.amount, off: a.off ?? 0, fromAdvance: !!a.fromAdvance })),
         cancelled: cancelled(p.cancelled),
       })),
     refunds: account.refunds
@@ -133,10 +175,19 @@ export async function accountDto(school: Types.ObjectId, account: IFeeAccount, s
         reference: r.reference,
         amount: r.amount,
         note: r.note,
+        fromAdvance: r.fromAdvance ?? 0,
+        moved: !!r.movedTo,
         by: r.by.name,
         status: r.cancelled ? ("cancelled" as const) : ("valid" as const),
         cancelled: cancelled(r.cancelled),
       })),
+    bus: account.bus ? { way: account.bus.way, amount: account.bus.amount, months: account.bus.months, dueDate: account.bus.dueDate ? dayOf(account.bus.dueDate) : null } : null,
+    busStop,
+    siblings,
+    // A child or relative of the school's own teacher or staff member (chosen on the student's details).
+    staffWard: family ? null : staffWardDto(student.staffWard),
+    // Late fines the school let go: the fee each was on, why, and who.
+    waivedFines: (account.waivedFines ?? []).map((w) => ({ lineId: w.lineId.toString(), reason: w.reason, by: w.by.name, at: w.at.toISOString() })),
     settlement: account.settlement ? { total: account.settlement.total, note: account.settlement.note, by: account.settlement.by.name, at: account.settlement.at.toISOString() } : null,
   };
 }

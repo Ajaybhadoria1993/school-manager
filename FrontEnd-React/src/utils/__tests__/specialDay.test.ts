@@ -12,22 +12,17 @@ const day: SpecialDay = {
   slots: [],
   activity: { name: "Annual function", start: "09:00", end: "12:00" },
   note: "Come in white dress",
-  payment: { amount: 1500, purpose: "Dance costume", dueDate: "2026-11-20" },
 };
 
 describe("a special day in words", () => {
-  it("says for whom, the classes, the program, the money and the note", () => {
-    expect(specialDetails(day)).toEqual(["Whole school · No classes", "Annual function 09:00 to 12:00", "Pay ₹1,500 for Dance costume by 20 Nov", "Come in white dress"]);
+  it("says for whom, the classes, the program and the note (money is an event's since 2026-12-07)", () => {
+    expect(specialDetails(day)).toEqual(["Whole school · No classes", "Annual function 09:00 to 12:00", "Come in white dress"]);
   });
 
   it("says only what there is", () => {
-    const plain = { ...day, classIds: ["c5"], classNames: ["Class 5"], slots: [{ kind: "period" as const, label: "", start: "08:30", end: "11:00" }], activity: null, note: null, payment: null };
+    const plain = { ...day, classIds: ["c5"], classNames: ["Class 5"], slots: [{ kind: "period" as const, label: "", start: "08:30", end: "11:00" }], activity: null, note: null };
     expect(specialDetails(plain)).toEqual(["Class 5 · Classes 08:30 to 11:00"]);
     expect(specialSummary(plain)).toBe("Classes 08:30 to 11:00");
-  });
-
-  it("has money with no day to pay by", () => {
-    expect(specialDetails({ ...day, note: null, payment: { amount: 100, purpose: "Photo", dueDate: null } })[2]).toBe("Pay ₹100 for Photo");
   });
 
   it("goes on the calendar as an entry of its own kind", () => {

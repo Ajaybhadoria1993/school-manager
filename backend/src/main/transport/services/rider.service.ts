@@ -7,8 +7,6 @@ import { CrewMember } from "../models/CrewMember";
 import { RouteRider } from "../models/RouteRider";
 import { TransportRoute, type ITransportRoute } from "../models/TransportRoute";
 import { Vehicle } from "../models/Vehicle";
-import { VehiclePosition } from "../models/VehiclePosition";
-import { positionDto } from "./tracking.service";
 
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(id.toString());
 const keyOf = (text: string) => text.toLowerCase().replace(/\s+/g, " ").trim();
@@ -24,14 +22,6 @@ export interface ChildBusDto {
   vehicle?: { number: string; registrationNumber: string } | null;
   driver?: { name: string; mobile: string } | null;
   attendant?: { name: string; mobile: string } | null;
-  tracking?: {
-    /** The vehicle has a driver link, so it can be followed at all. */
-    enabled: boolean;
-    /** Where it is now; null unless it is live. */
-    live: { lat: number; lng: number; speedKmph: number | null; heading: number | null; recordedAt: string; ageSeconds: number } | null;
-    /** Seconds since it last reported, for "last seen 3 hours ago"; null when it never did. */
-    lastSeenSeconds: number | null;
-  };
 }
 
 /**
@@ -161,16 +151,13 @@ export class RiderService {
     const route = rider ? await TransportRoute.findOne({ _id: rider.routeId, tenantId: school, isActive: true }).lean() : null;
     if (!rider || !route) return { assigned: false };
     const [vehicle, people] = await Promise.all([
-      route.vehicleId ? Vehicle.findOne({ _id: route.vehicleId, tenantId: school, isActive: true }).select("number registrationNumber trackingKeyAt").lean() : null,
+      route.vehicleId ? Vehicle.findOne({ _id: route.vehicleId, tenantId: school, isActive: true }).select("number registrationNumber").lean() : null,
       CrewMember.find({ tenantId: school, _id: { $in: [route.driverId, route.attendantId].filter((id): id is Types.ObjectId => !!id) } }).select("name mobile").lean(),
     ]);
     const person = (id: Types.ObjectId | null) => {
       const p = id ? people.find((x) => x._id.equals(id)) : undefined;
       return p ? { name: p.name, mobile: p.mobile } : null;
     };
-    const enabled = !!vehicle && vehicle.trackingKeyAt != null;
-    const last = enabled ? await VehiclePosition.findOne({ tenantId: school, vehicleId: vehicle!._id }).lean() : null;
-    const seen = last ? positionDto(last) : null;
     const stop = RiderService.stopOf(route, rider.stopName);
     return {
       assigned: true,
@@ -179,11 +166,6 @@ export class RiderService {
       vehicle: vehicle ? { number: vehicle.number, registrationNumber: vehicle.registrationNumber } : null,
       driver: person(route.driverId),
       attendant: person(route.attendantId),
-      tracking: {
-        enabled,
-        live: seen && seen.status === "live" ? { lat: seen.lat, lng: seen.lng, speedKmph: seen.speedKmph, heading: seen.heading, recordedAt: seen.recordedAt, ageSeconds: seen.ageSeconds } : null,
-        lastSeenSeconds: seen ? seen.ageSeconds : null,
-      },
     };
   }
 }

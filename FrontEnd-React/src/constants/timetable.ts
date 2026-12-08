@@ -92,5 +92,3 @@ export const OTHER_SPECIAL_DAY = "Other";
 /** The longest words and the most money of a special day (the server keeps to the same). */
 export const MAX_PROGRAM_NAME = 60;
 export const MAX_SPECIAL_NOTE = 300;
-export const MAX_PAY_PURPOSE = 80;
-export const MAX_PAY_AMOUNT = 100_000;

@@ -1,12 +1,15 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
 import type {
   AccountView,
+  BusBody,
   ApiResponse,
   ClassFees,
   FeeAccount,
   FeeItemBody,
+  DiscountOn,
   FeePlanBody,
   FeeReminder,
+  LateFine,
   FeeSection,
   FeeSectionBody,
   FeeShow,
@@ -73,6 +76,11 @@ export const feesApi = createApi({
       query: (body) => ({ url: "/fees/reminder", method: "PUT", body }),
       invalidatesTags: ["Fees"],
     }),
+    // The late fine changes every student's fees: the lists and the open accounts are read again.
+    saveLateFine: build.mutation<ApiResponse<{ lateFine: LateFine | null }>, { lateFine: LateFine | null }>({
+      query: (body) => ({ url: "/fees/late-fine", method: "PUT", body }),
+      invalidatesTags: ["Fees", "StudentFees", "FeeAccount"],
+    }),
     saveFullPay: build.mutation<ApiResponse<ClassFees>, { classId: string; body: FullPayBody }>({
       query: ({ classId, body }) => ({ url: `/fees/structure/${classId}/full-pay`, method: "PUT", body }),
       invalidatesTags: ["Fees"],
@@ -111,7 +119,7 @@ export const feesApi = createApi({
       invalidatesTags: listStale,
       onQueryStarted: ({ view }, { dispatch, queryFulfilled }) => keep(queryFulfilled, (data) => void dispatch(feesApi.util.upsertQueryData("getFeeAccount", view, data))),
     }),
-    saveDiscount: build.mutation<ApiResponse<FeeAccount>, { view: AccountView; body: { mode: "percent" | "amount"; value: number; reason: string } }>({
+    saveDiscount: build.mutation<ApiResponse<FeeAccount>, { view: AccountView; body: { mode: "percent" | "amount"; value: number; on: DiscountOn; reason: string } }>({
       query: ({ view, body }) => ({ url: `/fees/students/${view.studentId}/discount`, method: "PUT", body }),
       invalidatesTags: listStale,
       onQueryStarted: ({ view }, { dispatch, queryFulfilled }) => keep(queryFulfilled, (data) => void dispatch(feesApi.util.upsertQueryData("getFeeAccount", view, data))),
@@ -123,6 +131,11 @@ export const feesApi = createApi({
     }),
     saveOwnFees: build.mutation<ApiResponse<FeeAccount>, { view: AccountView; lines: OwnLineBody[] }>({
       query: ({ view, lines }) => ({ url: `/fees/students/${view.studentId}/lines`, method: "PUT", body: { lines } }),
+      invalidatesTags: listStale,
+      onQueryStarted: ({ view }, { dispatch, queryFulfilled }) => keep(queryFulfilled, (data) => void dispatch(feesApi.util.upsertQueryData("getFeeAccount", view, data))),
+    }),
+    saveStudentPlan: build.mutation<ApiResponse<FeeAccount>, { view: AccountView; body: FeePlanBody }>({
+      query: ({ view, body }) => ({ url: `/fees/students/${view.studentId}/plan`, method: "PUT", body }),
       invalidatesTags: listStale,
       onQueryStarted: ({ view }, { dispatch, queryFulfilled }) => keep(queryFulfilled, (data) => void dispatch(feesApi.util.upsertQueryData("getFeeAccount", view, data))),
     }),
@@ -138,6 +151,27 @@ export const feesApi = createApi({
     }),
     cancelPayment: build.mutation<ApiResponse<FeeAccount>, { view: AccountView; paymentId: string; reason: string }>({
       query: ({ view, paymentId, reason }) => ({ url: `/fees/students/${view.studentId}/payments/${paymentId}/cancel`, method: "POST", body: { reason } }),
+      invalidatesTags: listStale,
+      onQueryStarted: ({ view }, { dispatch, queryFulfilled }) => keep(queryFulfilled, (data) => void dispatch(feesApi.util.upsertQueryData("getFeeAccount", view, data))),
+    }),
+    // A cheque or a demand draft: the bank paid it (its money goes on the fees), or it came back (cancelled, a charge if the school asks one).
+    clearPayment: build.mutation<ApiResponse<FeeAccount>, { view: AccountView; paymentId: string }>({
+      query: ({ view, paymentId }) => ({ url: `/fees/students/${view.studentId}/payments/${paymentId}/clear`, method: "POST" }),
+      invalidatesTags: listStale,
+      onQueryStarted: ({ view }, { dispatch, queryFulfilled }) => keep(queryFulfilled, (data) => void dispatch(feesApi.util.upsertQueryData("getFeeAccount", view, data))),
+    }),
+    bouncePayment: build.mutation<ApiResponse<FeeAccount>, { view: AccountView; paymentId: string; reason: string; charge: number | null }>({
+      query: ({ view, paymentId, ...body }) => ({ url: `/fees/students/${view.studentId}/payments/${paymentId}/bounce`, method: "POST", body }),
+      invalidatesTags: listStale,
+      onQueryStarted: ({ view }, { dispatch, queryFulfilled }) => keep(queryFulfilled, (data) => void dispatch(feesApi.util.upsertQueryData("getFeeAccount", view, data))),
+    }),
+    setBus: build.mutation<ApiResponse<FeeAccount>, { view: AccountView; body: BusBody }>({
+      query: ({ view, body }) => ({ url: `/fees/students/${view.studentId}/bus`, method: "PUT", body }),
+      invalidatesTags: listStale,
+      onQueryStarted: ({ view }, { dispatch, queryFulfilled }) => keep(queryFulfilled, (data) => void dispatch(feesApi.util.upsertQueryData("getFeeAccount", view, data))),
+    }),
+    waiveFine: build.mutation<ApiResponse<FeeAccount>, { view: AccountView; lineId: string; reason: string }>({
+      query: ({ view, lineId, reason }) => ({ url: `/fees/students/${view.studentId}/fines/${lineId}/waive`, method: "PUT", body: { reason } }),
       invalidatesTags: listStale,
       onQueryStarted: ({ view }, { dispatch, queryFulfilled }) => keep(queryFulfilled, (data) => void dispatch(feesApi.util.upsertQueryData("getFeeAccount", view, data))),
     }),
@@ -186,8 +220,14 @@ export const {
   useRemoveDiscountMutation,
   useSaveOwnFeesMutation,
   useResetOwnFeesMutation,
+  useSaveStudentPlanMutation,
   useTakePaymentMutation,
   useCancelPaymentMutation,
+  useClearPaymentMutation,
+  useSaveLateFineMutation,
+  useWaiveFineMutation,
+  useSetBusMutation,
+  useBouncePaymentMutation,
   useSettleFeesMutation,
   useGiveRefundMutation,
   useCancelRefundMutation,

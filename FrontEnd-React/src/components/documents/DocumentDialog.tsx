@@ -16,6 +16,7 @@ export function DocumentDialog({
   printLabel = "Print",
   actions,
   ready = true,
+  compact = false,
 }: {
   title: string;
   onClose: () => void;
@@ -27,6 +28,8 @@ export function DocumentDialog({
   actions?: ReactNode;
   /** `false` while there is nothing to print yet. */
   ready?: boolean;
+  /** A window in the middle of the screen, not the whole screen (a fee receipt or bill, 2026-12-07, owner: "chhota karo"). */
+  compact?: boolean;
 }) {
   const [printing, setPrinting] = useState(false);
   const done = useCallback(() => setPrinting(false), []);
@@ -34,7 +37,8 @@ export function DocumentDialog({
     <AppModal
       title={title}
       icon={FileText}
-      size="cover"
+      size={compact ? "lg" : "cover"}
+      wide={compact}
       onClose={onClose}
       footer={
         <>

@@ -1,3 +1,5 @@
+import { Types } from "mongoose";
+import { staffChoices } from "../services/staffWard";
 import { NextFunction, Request, Response } from "express";
 import type { ZodTypeAny } from "zod";
 import { loadAccess } from "../../../middleware/permission";
@@ -281,6 +283,11 @@ export const getStudentProfile = asyncHandler(async (req: Request, res: Response
 });
 
 export const saveStudentFile = asyncHandler(async (req: Request, res: Response) => {
+  // Someone who may only add gives a paper where there is none; changing a paper that is there takes students.edit.
+  const user = req.user!;
+  if (!FULL_ACCESS_ROLES.includes(user.role) && !(await loadAccess(user)).permissions.includes("students.edit") && (await StudentFileService.hasFile(tenantOf(req), idOf(req), String(req.params.key)))) {
+    throw ApiError.forbidden("You do not have permission to change this", "FORBIDDEN");
+  }
   return sendOk(res, await StudentFileService.save(tenantOf(req), req.user?.userId ?? null, idOf(req), String(req.params.key), req.file?.buffer), "Uploaded");
 });
 
@@ -290,4 +297,9 @@ export const getStudentFile = asyncHandler(async (req: Request, res: Response) =
 
 export const removeStudentFile = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(res, await StudentFileService.remove(tenantOf(req), idOf(req), String(req.params.key)), "Removed");
+});
+
+/** The school's teachers and staff, to say a student is the child or relative of one of them (services/staffWard.ts). */
+export const getStaffChoices = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, { items: await staffChoices(new Types.ObjectId(tenantOf(req))) });
 });

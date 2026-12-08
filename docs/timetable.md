@@ -231,7 +231,7 @@ All under `/api/v1`. Writers: school admin, principal. Readers add teachers (pub
 | `GET /timetable/published` | the units whose timetable is published |
 | `GET /timetable/my-class` | (2026-12-03, teacher, `timetable.view`) the classes the teacher holds a post in (class teacher, Mother teacher, helper): each with its **published** week (`week` null until published), `subjects` (teacher, periods a week, days), `today` (a holiday or a special day's timing, each period's subject and teacher, the substitute put in) and the week's `examDays`. The *Class time table* tab of the teacher's page *Time table* (`/class-timetable`). `services/myClassTimetable.service.ts` |
 | `GET /timetable/my-week` | (2026-12-03, teacher, `timetable.view`) their own periods: each day's rows with the class, subject and time (a row with none is **Free**), today with the substitutions (`inPlaceOf`, `takenBy`) and holidays, and each class they teach with its subjects (`published` false: its periods are not known yet). *Time table > My periods*. `services/myWeek.service.ts` |
-| `GET /timetable/special-days`, `POST`, `PATCH/DELETE /timetable/special-days/:id` | (2026-11-22) days with a timing of their own: `{ date, endDate? (days in a row, up to 31), title, classIds (none: whole school), slots (none: no classes), activity? { name, start, end }, note?, payment? { amount, purpose, dueDate? } }`. The date must be inside the running academic year (400 `date`). Today or a day to come only (400 `date`; 409 `SPECIAL_DAY_OVER` to change or take off a day that is over); 409 `SPECIAL_DAY_CLASH` when two of one date share a class (or one is for the whole school). The classes' parents and teachers (everyone for the whole school) get a `timetable.special_day` bell. `services/specialDay.service.ts` |
+| `GET /timetable/special-days`, `POST`, `PATCH/DELETE /timetable/special-days/:id` | (2026-11-22) days with a timing of their own: `{ date, endDate? (days in a row, up to 31), title, classIds (none: whole school), slots (none: no classes), activity? { name, start, end }, note? }` (a `payment` sent is dropped since 2026-12-07). The date must be inside the running academic year (400 `date`). Today or a day to come only (400 `date`; 409 `SPECIAL_DAY_OVER` to change or take off a day that is over); 409 `SPECIAL_DAY_CLASH` when two of one date share a class (or one is for the whole school). The classes' parents and teachers (everyone for the whole school) get a `timetable.special_day` bell. `services/specialDay.service.ts` |
 | `GET /timetable/arrangements?date` | (2026-11-22) the day's arrangement: `away` = teachers marked Absent / Leave (today also `not_in`: with periods, not checked in), each with that day's lessons from the published timetables (a special day's periods for its classes) and the `free` teachers for each (not away, come that weekday, nothing else then in any class, medium or arrangement; fewest periods first, `in`/`full` flags); `holiday` for a holiday or a whole-school day without classes |
 | `PUT /timetable/arrangements` | `{ date (today only), classId, sectionId, period, absentTeacherId, substituteTeacherId \| null }`: puts a free teacher in for that lesson that day only (`Substitution`), or takes them off. 409 `NOT_AWAY`, 409 `TEACHER_NOT_FREE`. The teacher put in (and the one taken off) gets a `timetable.substitute` bell. Answers the day. `services/arrangement.service.ts` |
 
@@ -335,11 +335,12 @@ A Pre-Primary class has a switch over its week: **Mother teacher** or **Subject 
   2026-11-23), one day or days in a row (`date` to `endDate`, up to 31; a last day left empty is one day), for the whole school or some
   classes, with that day's timing (DayFields, starting from the usual day) or no classes. A whole-school one is read by the teachers' attendance
   (`attendance/services/schoolDays.ts`: its hours; no classes = a non-working day named after it); one for some classes leaves the school's day.
-* **What happens on it** (2026-12-04): besides the classes, an optional **program** (name, from, to), a **note for parents** and **money to bring**
-  (amount, what for, pay by). The money is only told: nothing of it is in Fees. 15 August and 26 January stay holidays; a special day on them shows
+* **What happens on it** (2026-12-04): besides the classes, an optional **program** (name, from, to) and a **note for parents**. The **money to
+  bring** box was removed on 2026-12-07 (owner chose "Event alag, link ho"): money a child pays for a program is an event's (docs/events.md). Old
+  saved amounts stay in the database and are not shown. 15 August and 26 January stay holidays; a special day on them shows
   the program and nobody's attendance is taken.
 * **Where it is seen**: the calendar (`GET /classroom/calendar` gives `special`), with a colour of its own; a click on the day says for whom, the class
-  hours, the program, the money and the note. Those with `timetable.edit` add, change and take one off there too (the same window as School timings;
+  hours, the program and the note. Those with `timetable.edit` add, change and take one off there too (the same window as School timings;
   `components/timetable/SpecialDayWindow.tsx`). Both dashboards list it under Coming up and, on the day, in a line on top. Parents:
   `GET /parent/children/:id/special-days` (the app's screen is not built).
 * **Attendance**: no classes but a program (whole school): the teachers' day is the program's hours, students' attendance is not taken. No classes and
@@ -461,3 +462,9 @@ A class's timetable was one week repeated for ever. Now a class has a timetable 
   opened while the grid has unsaved changes.
 - **Not done**: Copy to other sections copies Week 1 only; Fill / Copy for Weeks 2-4 as a whole; the class-timetables list (overview) counts Week 1 only; a teacher
   leaving only empties the lessons that named them in Weeks 2-4 (they follow the subject's teacher).
+
+## "Fill the empty periods" taken away (2026-12-07)
+
+Owner: "yaha ye fill the empty periods button hatao". The class timetable has no Fill the empty periods, Try another arrangement or Undo the fill buttons; periods are put in by hand.
+The "periods a week and teachers" window that only opened from that button is gone from this page too: a subject's periods a week are set from the teacher's Assign class or the class page's teachers.
+The server's `POST /timetable/grid/autofill` is still there, but nothing calls it.

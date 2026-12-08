@@ -144,6 +144,7 @@ export const studentFees: PageDef = {
                     : s.due > 0 || s.previousDue > 0
                     ? 'amber'
                     : 'green',
+                collect: { studentId: s.studentId, name: s.name, dueNow: s.dueNow, mobile: s.guardian?.mobile ?? null },
                 details: [
                   ['Total fee', rupees(s.total)],
                   ['Paid', rupees(s.paid)],

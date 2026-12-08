@@ -15,7 +15,7 @@ import { MyAttendanceCard } from "../MyAttendanceCard";
  */
 
 const DAY = "2026-11-05";
-const base: MyDay = { date: DAY, status: "pending", checkedInTime: null, lateByMinutes: null, log: [], school: { start: "08:30", end: "14:20" }, canCheckIn: true, why: null };
+const base: MyDay = { date: DAY, status: "pending", checkedInTime: null, lateByMinutes: null, log: [], school: { start: "08:30", end: "14:20" }, canCheckIn: true, why: null, onLeave: false, method: "button", scanOut: true, undoUntil: null };
 const marked = (time: string, late: number): MyDay => ({
   ...base,
   status: late > 0 ? "late" : "present",
@@ -45,6 +45,14 @@ afterEach(() => {
 
 const reads = (calls: Call[]) => calls.filter((c) => c.method === "GET" && c.path === "/attendance/teachers/me").length;
 const posts = (calls: Call[]) => calls.filter((c) => c.method === "POST" && c.path === "/attendance/teachers/me/present");
+/** "I am present" asks first (2026-12-08): the ticks, then the window's own button. */
+async function pressPresent(user: ReturnType<typeof userEvent.setup>, ticks = ["I am at school now"]) {
+  await user.click(await screen.findByRole("button", { name: "I am present" }));
+  const ask = await screen.findByRole("dialog", { name: "Mark yourself present?" });
+  for (const tick of ticks) await user.click(within(ask).getByRole("checkbox", { name: tick }));
+  await user.click(within(ask).getByRole("button", { name: "I am present" }));
+}
+
 const refusal = (message: string, code: string, status = 409) => () => new Response(JSON.stringify({ success: false, message, code }), { status, headers: { "Content-Type": "application/json" } });
 
 describe("a teacher who has not marked yet", () => {
@@ -67,7 +75,7 @@ describe("a teacher who has not marked yet", () => {
         return { ...state, alreadyMarked: false };
       },
     });
-    await user.click(await screen.findByRole("button", { name: "I am present" }));
+    await pressPresent(user);
     const done = await screen.findByRole("dialog", { name: "You are marked present" });
     expect(done).toHaveTextContent("8:10 AM");
     expect(posts(calls)).toHaveLength(1);
@@ -88,7 +96,7 @@ describe("a teacher who has not marked yet", () => {
         return { ...state, alreadyMarked: false };
       },
     });
-    await user.click(await screen.findByRole("button", { name: "I am present" }));
+    await pressPresent(user);
     const done = await screen.findByRole("dialog", { name: "You are marked present" });
     expect(done).toHaveTextContent("9:00 AM");
     expect(done).toHaveTextContent("Late by 30 min");
@@ -98,14 +106,14 @@ describe("a teacher who has not marked yet", () => {
 
   it("a tap on a day already marked (another tab) says so, with the first time", async () => {
     const { user } = show({ "POST /attendance/teachers/me/present": () => ({ ...marked("08:10", 0), alreadyMarked: true }) });
-    await user.click(await screen.findByRole("button", { name: "I am present" }));
+    await pressPresent(user);
     const done = await screen.findByRole("dialog", { name: "You are already marked present" });
     expect(done).toHaveTextContent("8:10 AM");
   });
 
   it("when the server refuses (school time is over) a window says why, and nothing is marked", async () => {
     const { user } = show({ "POST /attendance/teachers/me/present": refusal("School time is over for today: you are marked absent.", "SCHOOL_TIME_OVER") });
-    await user.click(await screen.findByRole("button", { name: "I am present" }));
+    await pressPresent(user);
     const failed = await screen.findByRole("dialog", { name: "Could not mark you present" });
     expect(failed).toHaveTextContent("School time is over for today");
   });
@@ -119,7 +127,10 @@ describe("a teacher who has not marked yet", () => {
         return { ...marked("08:10", 0), alreadyMarked: false };
       },
     });
-    const button = await screen.findByRole("button", { name: "I am present" });
+    await user.click(await screen.findByRole("button", { name: "I am present" }));
+    const ask = await screen.findByRole("dialog", { name: "Mark yourself present?" });
+    await user.click(within(ask).getByRole("checkbox", { name: "I am at school now" }));
+    const button = within(ask).getByRole("button", { name: "I am present" });
     await user.click(button);
     await user.click(button); // a second tap while the first is still on its way
     release();
@@ -224,5 +235,70 @@ describe("my own days (2026-11-06)", () => {
     await waitFor(() => expect(card).toHaveTextContent("Leave"));
     expect(card).toHaveTextContent("On leave: Fever");
     expect(within(card).queryByRole("button", { name: "I am present" })).not.toBeInTheDocument();
+  });
+});
+
+// 2026-12-08, asked for: "I am present galti se bhi dal sakta hai; leave par ho to message aur checkbox; 30 min tak reason ke saath hatane ka option; QR wale school mein button nahi".
+describe("marking without mistakes", () => {
+  it("the window's button waits for the tick, and Cancel marks nothing", async () => {
+    const { calls, user } = show();
+    await user.click(await screen.findByRole("button", { name: "I am present" }));
+    const ask = await screen.findByRole("dialog", { name: "Mark yourself present?" });
+    expect(ask).toHaveTextContent("Are you sure?");
+    expect(within(ask).getByRole("button", { name: "I am present" })).toBeDisabled();
+    await user.click(within(ask).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(posts(calls)).toHaveLength(0);
+  });
+
+  it("on a day of leave the window says so and asks a second tick; the mark says they came anyway", async () => {
+    const { calls, user } = show({
+      "GET /attendance/teachers/me": () => ({ ...base, status: "leave", why: "On approved leave", onLeave: true }),
+      "POST /attendance/teachers/me/present": () => ({ ...marked("08:40", 10), onLeave: true, alreadyMarked: false }),
+    });
+    await user.click(await screen.findByRole("button", { name: "I am present" }));
+    const ask = await screen.findByRole("dialog", { name: "Mark yourself present?" });
+    expect(within(ask).getByRole("alert")).toHaveTextContent("You are on leave today.");
+    await user.click(within(ask).getByRole("checkbox", { name: "I am at school now" }));
+    expect(within(ask).getByRole("button", { name: "I am present" })).toBeDisabled();
+    await user.click(within(ask).getByRole("checkbox", { name: "I came to school even though I am on leave" }));
+    await user.click(within(ask).getByRole("button", { name: "I am present" }));
+    await screen.findByRole("dialog", { name: "You are marked present" });
+    expect(posts(calls)[0].body).toEqual({ evenOnLeave: true });
+  });
+
+  it("a school that marks by its QR has no button: the card says to scan it in the app", async () => {
+    show({ "GET /attendance/teachers/me": () => ({ ...base, method: "qr" }) });
+    const card = await screen.findByRole("region", { name: "My attendance" });
+    await waitFor(() => expect(card).toHaveTextContent("Scan the school's QR code in the app"));
+    expect(within(card).queryByRole("button", { name: "I am present" })).not.toBeInTheDocument();
+  });
+
+  it("a mark made by mistake is taken back with why and a tick, while the server allows it", async () => {
+    let state: MyDay = { ...marked("08:10", 0), undoUntil: "2026-11-05T03:10:00.000Z" };
+    const { calls, user } = show({
+      "GET /attendance/teachers/me": () => state,
+      "POST /attendance/teachers/me/undo": () => {
+        state = base;
+        return state;
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Marked by mistake?" }));
+    const ask = await screen.findByRole("dialog", { name: "Take back your present?" });
+    expect(ask).toHaveTextContent("You were marked present at 8:10 AM. You can take it back until 8:40 AM.");
+    const takeBack = within(ask).getByRole("button", { name: "Take back" });
+    await user.type(within(ask).getByRole("textbox", { name: "Why?" }), "Pressed it at home");
+    expect(takeBack).toBeDisabled();
+    await user.click(within(ask).getByRole("checkbox", { name: "I marked present by mistake" }));
+    await user.click(takeBack);
+    await screen.findByRole("dialog", { name: "Your present is taken back" });
+    expect(calls.find((c) => c.method === "POST" && c.path === "/attendance/teachers/me/undo")?.body).toEqual({ reason: "Pressed it at home" });
+  });
+
+  it("past the 30 minutes there is no way to take it back", async () => {
+    show({ "GET /attendance/teachers/me": () => marked("08:10", 0) });
+    const card = await screen.findByRole("region", { name: "My attendance" });
+    await waitFor(() => expect(card).toHaveTextContent("8:10 AM"));
+    expect(within(card).queryByRole("button", { name: "Marked by mistake?" })).not.toBeInTheDocument();
   });
 });

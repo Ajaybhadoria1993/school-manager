@@ -1,7 +1,8 @@
 /**
  * The website's menu (FrontEnd-React/src/components/layout/nav-config.ts), with
  * the same rules for who sees what. A page the app does not have yet opens a
- * "coming soon" page. The server checks every request again.
+ * "coming soon" page. The server checks every request again. Adding a person is
+ * a button on their list (Students, Teachers, Staff), not a page of its own (2026-12-07).
  */
 import type { AuthUser, UserRole } from '@/core/session/types';
 import type { Tone } from '@/core/theme/theme';
@@ -96,30 +97,12 @@ export const MENU: MenuEntry[] = [
   ),
   entry(
     'People',
-    'Add student',
-    'Add student',
-    'userplus',
-    'green',
-    HEADS,
-    school('students.add'),
-  ),
-  entry(
-    'People',
     'Teachers',
     'Teachers',
     'user',
     'violet',
     HEADS,
     school('teachers.view'),
-  ),
-  entry(
-    'People',
-    'Add teacher',
-    'Add teacher',
-    'userplus',
-    'violet',
-    HEADS,
-    school('teachers.add'),
   ),
   entry(
     'People',
@@ -164,6 +147,24 @@ export const MENU: MenuEntry[] = [
     'Timetables',
     'grid',
     'blue',
+    HEADS,
+    school('timetable.edit'),
+  ),
+  entry(
+    'Academics',
+    'Teacher timetable',
+    'Teachers',
+    'users',
+    'violet',
+    HEADS,
+    school('timetable.edit'),
+  ),
+  entry(
+    'Academics',
+    'Exam timetable',
+    'Exam days',
+    'file',
+    'amber',
     HEADS,
     school('timetable.edit'),
   ),
@@ -279,6 +280,42 @@ export const MENU: MenuEntry[] = [
   ),
   entry(
     'Money and transport',
+    'Expenses',
+    'Expenses',
+    'card',
+    'red',
+    HEADS,
+    school('expenses.view', 'expenses.manage'),
+  ),
+  entry(
+    'Money and transport',
+    'Payroll',
+    'Payroll',
+    'rupee',
+    'blue',
+    HEADS,
+    school('payroll.view', 'payroll.manage'),
+  ),
+  entry(
+    'Money and transport',
+    'Day book',
+    'Day book',
+    'book',
+    'violet',
+    HEADS,
+    school('accounts.reports'),
+  ),
+  entry(
+    'Money and transport',
+    'Events & functions',
+    'Events',
+    'cal',
+    'amber',
+    HEADS,
+    school('events.view', 'events.collect', 'events.manage'),
+  ),
+  entry(
+    'Money and transport',
     'Vehicles',
     'Vehicles',
     'bus',
@@ -301,15 +338,6 @@ export const MENU: MenuEntry[] = [
     'Routes',
     'swap',
     'blue',
-    HEADS,
-    school('transport.view'),
-  ),
-  entry(
-    'Money and transport',
-    'Live tracking',
-    'Tracking',
-    'bus',
-    'sky',
     HEADS,
     school('transport.view'),
   ),
@@ -370,6 +398,13 @@ export const MENU: MenuEntry[] = [
   entry('My work', 'My leave', 'My leave', 'file', 'sky', EMPLOYED),
   entry('My work', 'My letters', 'My letters', 'mail', 'violet', EMPLOYED),
   entry('My work', 'My documents', 'My documents', 'folder', 'green', EMPLOYED),
+  entry('My work', 'My salary', 'My salary', 'rupee', 'blue', [
+    'teacher',
+    'accountant',
+    'receptionist',
+    'management',
+    'staff',
+  ]),
 ];
 
 export function menuVisible(item: MenuEntry, user: AuthUser): boolean {

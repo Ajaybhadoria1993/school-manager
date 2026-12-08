@@ -31,6 +31,14 @@ const USUAL: Partial<Record<UserRole, readonly string[]>> = {
     'fees.view',
     'fees.collect',
     'fees.manage',
+    'accounts.reports',
+    'expenses.view',
+    'expenses.manage',
+    'payroll.view',
+    'payroll.manage',
+    'events.view',
+    'events.collect',
+    'events.manage',
   ],
   // Her desk (backend permissions/constants.ts DEFAULT_PERMISSIONS.receptionist, 2026-12-06).
   receptionist: [
@@ -39,6 +47,7 @@ const USUAL: Partial<Record<UserRole, readonly string[]>> = {
     'teachers.view',
     'teachers.add',
     'staff.view',
+    'staff.add',
     'inquiries.view',
     'inquiries.manage',
     'attendance.view',
@@ -47,10 +56,18 @@ const USUAL: Partial<Record<UserRole, readonly string[]>> = {
     'transport.view',
     'fees.view',
     'fees.collect',
+    'events.view',
+    'events.collect',
     'documents.view',
+    'letters.view',
+    'letters.manage',
+    'timetable.edit',
     'calendar.view',
+    // The History screen (2026-12-08): the desk sees who changed what too.
+    'history.view',
   ],
-  management: ['calendar.view'],
+  // The director sees a student's fees, only to look (2026-12-07).
+  management: ['calendar.view', 'fees.view'],
   staff: ['calendar.view'],
 };
 

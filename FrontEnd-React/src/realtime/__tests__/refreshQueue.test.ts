@@ -9,6 +9,8 @@ const dispatch = (action: { type: string; payload: unknown }) => {
   sent.push(action);
 };
 const types = () => sent.map((a) => a.type.split("/")[0]);
+/** The reads of the Letters screen alone. */
+const letters = () => sent.filter((a) => a.type.startsWith("lettersApi/"));
 
 function visibility(state: "visible" | "hidden") {
   Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
@@ -33,8 +35,23 @@ describe("what a changed module makes stale", () => {
     for (const area of areas) expect(staleForAreas([area]), area).not.toHaveLength(0);
   });
 
+  it("a fee, an expense, a salary or an inquiry saved anywhere reads the dashboard's money again; an attendance does not", () => {
+    const dashboardTags = (area: string) => staleForAreas([area]).filter(([slice]) => slice === "dashboardApi").flatMap(([, tags]) => tags);
+    for (const area of ["fees", "expenses", "payroll", "inquiries", "students"]) expect(dashboardTags(area), area).toContain("Office");
+    // An expense changes only the money; a salary slip or an inquiry also changes a line of "Needs your attention".
+    expect(dashboardTags("expenses")).not.toContain("Dashboard");
+    for (const area of ["payroll", "inquiries"]) expect(dashboardTags(area), area).toContain("Dashboard");
+    expect(dashboardTags("attendance")).not.toContain("Office");
+    // Their own pages are live too.
+    expect(staleForAreas(["expenses"]).map(([slice]) => slice)).toEqual(expect.arrayContaining(["expensesApi", "accountsApi"]));
+    expect(staleForAreas(["payroll"]).map(([slice]) => slice)).toEqual(expect.arrayContaining(["payrollApi", "accountsApi"]));
+    expect(staleForAreas(["inquiries"]).map(([slice]) => slice)).toContain("inquiriesApi");
+  });
+
   it("an unknown module changes nothing", () => {
     expect(staleForAreas(["something-else"])).toEqual([]);
+    // Any save of a known module is a new line of the History panel; read only while it is open.
+    expect(staleForAreas(["letters"]).map(([slice]) => slice)).toContain("historyApi");
   });
 });
 
@@ -45,7 +62,9 @@ describe("the queue of reads", () => {
     queue.add(staleForAreas(["fees"]));
     expect(sent).toHaveLength(0);
     vi.advanceTimersByTime(300);
-    expect(types()).toEqual(["feesApi", "dashboardApi"]);
+    // A fee taken changes the day book too (2026-12-07); the dashboard's two tags (figures and money) are one read of each.
+    // And every save is a new line of the History panel (2026-12-08).
+    expect(types()).toEqual(["feesApi", "dashboardApi", "accountsApi", "historyApi"]);
     queue.stop();
   });
 
@@ -55,9 +74,9 @@ describe("the queue of reads", () => {
     vi.advanceTimersByTime(300);
     queue.add(staleForAreas(["letters"]));
     vi.advanceTimersByTime(4000);
-    expect(sent).toHaveLength(1);
+    expect(letters()).toHaveLength(1);
     vi.advanceTimersByTime(1000);
-    expect(sent).toHaveLength(2);
+    expect(letters()).toHaveLength(2);
     queue.stop();
   });
 
@@ -69,7 +88,7 @@ describe("the queue of reads", () => {
     expect(sent).toHaveLength(0);
     visibility("visible");
     vi.advanceTimersByTime(300);
-    expect(sent).toHaveLength(1);
+    expect(letters()).toHaveLength(1);
     queue.stop();
   });
 

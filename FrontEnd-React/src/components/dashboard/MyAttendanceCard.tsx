@@ -23,7 +23,7 @@ export function MyAttendanceCard({ who = "teacher" }: { who?: DaysOf }) {
   const teacherDay = useGetMyAttendanceQuery(undefined, { skip: who !== "teacher" });
   const staffDay = useGetMyStaffDayQuery(undefined, { skip: who !== "staff" });
   const res = who === "staff" ? staffDay : teacherDay;
-  const { present, marking, modal } = useMarkPresent(who);
+  const { ask, askUndo, marking, modal } = useMarkPresent(who);
   const day = res.data?.data;
   // The teacher's own month is read only when they ask for it (the card itself is one read).
   const [showMonth, setShowMonth] = useState(false);
@@ -64,8 +64,14 @@ export function MyAttendanceCard({ who = "teacher" }: { who?: DaysOf }) {
             <Button variant="outline" size="lg" onClick={() => setShowMonth(true)}>
               My days
             </Button>
-            {day.canCheckIn && (
-              <Button size="lg" loading={marking} onClick={() => void present()}>
+            {day.undoUntil && (
+              <Button variant="outline" size="lg" onClick={() => askUndo(day)}>
+                Marked by mistake?
+              </Button>
+            )}
+            {day.canCheckIn && day.method === "qr" && <p className="text-sm font-semibold text-primary-deep">Scan the school's QR code in the app</p>}
+            {day.canCheckIn && day.method !== "qr" && (
+              <Button size="lg" loading={marking} onClick={() => ask(day)}>
                 {!marking && <UserRoundCheck className="size-4" aria-hidden />}
                 I am present
               </Button>

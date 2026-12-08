@@ -94,10 +94,13 @@ const RULES: Rule[] = [
   // Fees
   at("POST", "/fees/students/:id/payments", "took a fee payment", feesPage, { studentInPath: true, detail: rupees }),
   at("POST", "/fees/students/:id/payments/[a-f\\d]{24}/cancel", "cancelled a fee receipt", feesPage, { studentInPath: true }),
+  at("POST", "/fees/students/:id/payments/[a-f\\d]{24}/clear", "marked a cheque cleared", feesPage, { studentInPath: true }),
+  at("POST", "/fees/students/:id/payments/[a-f\\d]{24}/bounce", "marked a cheque bounced", feesPage, { studentInPath: true }),
+  at("PUT", "/fees/students/:id/fines/[a-f\\d]{24}/waive", "let a late fine go", feesPage, { studentInPath: true }),
   at("POST", "/fees/students/:id/refunds", "gave a fee refund", feesPage, { studentInPath: true, detail: rupees }),
   at("POST", "/fees/students/:id/refunds/[a-f\\d]{24}/cancel", "cancelled a fee refund", feesPage, { studentInPath: true }),
   at("POST", "/fees/students/:id/settle", "settled a student's fee account", feesPage, { studentInPath: true }),
-  at("(PUT|DELETE)", "/fees/students/:id/(discount|optional|lines)", "changed a student's fees", feesPage, { studentInPath: true }),
+  at("(PUT|DELETE)", "/fees/students/:id/(discount|optional|lines|bus)", "changed a student's fees", feesPage, { studentInPath: true }),
   at("(POST|PUT|DELETE)", "/fees/(structure|reminder|sections)(/.*)?", "changed the fee structure", "/fees/structure"),
   at("POST", "/fees/collection/import", "entered fee payments from a file", "/fees/students"),
   // The rest of the school
@@ -110,6 +113,26 @@ const RULES: Rule[] = [
   at("POST", "/student-pickup/students/:id/release", "released a student for pick up", "/student-pickup", { studentInPath: true }),
   at("(PUT|POST|DELETE)", "/permissions(/.*)?", "changed the permissions", "/permissions"),
 ];
+
+/** The rule that names this save, and the first record id in its address. */
+function ruleOf(method: string, path: string): { rule: Rule; id: string | null } | null {
+  let found: RegExpExecArray | null = null;
+  const rule = RULES.find((r) => new RegExp(`^${r.method}$`).test(method) && (found = r.path.exec(path)) !== null);
+  if (!rule) return null;
+  const id = (found as RegExpExecArray | null)?.slice(1).find((part) => /^[a-f\d]{24}$/i.test(part ?? "")) ?? null;
+  return { rule, id };
+}
+
+/**
+ * A save in the bell's words, for the History panel (docs/history.md): what was done ("admitted a student"), the line under it, the page it
+ * belongs to, and the student its address names. Null when no rule names it.
+ */
+export function describeSave(method: string, path: string, body: Data, data: Data): { did: string; detail: string | null; link: string; studentId: string | null } | null {
+  const named = ruleOf(method, path);
+  if (!named) return null;
+  const seen: Seen = { body, data, id: named.id };
+  return { did: named.rule.did, detail: named.rule.detail?.(seen) ?? null, link: named.rule.link(seen), studentId: named.rule.studentInPath ? named.id : null };
+}
 
 const roleWord = (role: string) => role.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 
@@ -152,10 +175,9 @@ export function tellActivity(req: Request, res: Response, next: NextFunction): v
   if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return next();
   // Read now: the routers further in rewrite req.path.
   const path = req.path.replace(/\/+$/, "");
-  let found: RegExpExecArray | null = null;
-  const rule = RULES.find((r) => new RegExp(`^${r.method}$`).test(req.method) && (found = r.path.exec(path)) !== null);
-  if (!rule) return next();
-  const id = (found as RegExpExecArray | null)?.slice(1).find((part) => /^[a-f\d]{24}$/i.test(part ?? "")) ?? null;
+  const named = ruleOf(req.method, path);
+  if (!named) return next();
+  const { rule, id } = named;
 
   const json = res.json.bind(res);
   let sent: Data = {};

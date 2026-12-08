@@ -366,20 +366,12 @@ export interface SpecialDay {
   activity?: SpecialProgram | null;
   /** For the parents: the dress, what to bring. */
   note?: string | null;
-  /** Money to give for the day, only to tell; `dueDate`: by when. */
-  payment?: SpecialPayment | null;
 }
 
 export interface SpecialProgram {
   name: string;
   start: string;
   end: string;
-}
-
-export interface SpecialPayment {
-  amount: number;
-  purpose: string;
-  dueDate: string | null;
 }
 
 export interface SpecialDayInput {
@@ -391,7 +383,6 @@ export interface SpecialDayInput {
   slots: Slot[];
   activity?: SpecialProgram | null;
   note?: string | null;
-  payment?: SpecialPayment | null;
 }
 
 /** Why a teacher is on the arrangement page: marked Absent or Leave, or (today) not checked in yet. */

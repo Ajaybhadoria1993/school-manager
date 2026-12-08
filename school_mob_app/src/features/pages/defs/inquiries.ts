@@ -1,4 +1,7 @@
-/** Admission inquiries: who asked, who visited, who joined, what was said last. Read only: the reception writes them on the website. */
+/**
+ * Admission inquiries: who asked, who visited, who joined, what was said last. The desk adds them here (Add inquiry, as many as come);
+ * the school admin and the principal only read them.
+ */
 import { initialsOf } from '@/core/utils/dates';
 import { dot, fullDay } from '../format';
 import { read } from '../http';
@@ -101,6 +104,7 @@ export const inquiries: PageDef = {
     { key: 'closed', label: 'Closed' },
   ],
   search: 'Search by child or parent',
+  action: () => ({ label: 'Add inquiry', icon: 'plus', needs: ['inquiries.manage'], notHeads: true, route: 'AddInquiry' }),
   async load({ tab, page }) {
     const r = await read<InquiryPage>('/inquiries', {
       ...QUERY[tab],

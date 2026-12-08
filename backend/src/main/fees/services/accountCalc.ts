@@ -6,12 +6,14 @@ import { equalSplit, type FeeGroup } from "../constants";
  */
 
 /** What a fee on an account is: from a group of the class's fees, or one the school wrote for this student ("own"). */
-export type LineKind = FeeGroup | "own";
+export type LineKind = FeeGroup | "own" | "fine" | "bus";
+/** Fees the software writes (a late fine, a month of the bus fee): not the class's, not changed by hand in Change fees. */
+export const isSystemLine = (l: { kind: LineKind }) => l.kind === "fine" || l.kind === "bus";
 /** One fee a student owes: an instalment of the yearly fee, a separate or admission fee, or one of the student's own. */
 export interface Line {
   id: string;
   kind: LineKind;
-  /** The class's fee it came from (not for an instalment, or a student's own fee). */
+  /** The class's fee it came from (not for an instalment, or a student's own fee). For a late fine: the fee it is for. */
   itemId: string | null;
   name: string;
   dueDate: string;
@@ -38,6 +40,10 @@ export type Wanted = Omit<Line, "id" | "since">;
 export interface Discount {
   mode: "percent" | "amount";
   value: number;
+  /** A percent of the whole yearly fee ("total", the default), or of what was left of it to pay when it was given ("left"). */
+  on?: "total" | "left";
+  /** For "left": what was left of the yearly fee that day, so paying more later does not shrink the discount. */
+  of?: number | null;
 }
 export type LineStatus = "paid" | "upcoming" | "due" | "late";
 export interface LineView extends Line {
@@ -54,6 +60,19 @@ export interface Allocation {
   amount: number;
   off: number;
 }
+/** A receipt as the purse reads it: `pending` is a cheque or a demand draft not cleared yet (it puts nothing on the fees). */
+export interface Receipt {
+  id: string;
+  amount: number;
+  status: "valid" | "cancelled";
+  pending: boolean;
+  allocations: readonly { lineId: string; amount: number; off: number }[];
+}
+export interface GivenBack {
+  amount: number;
+  fromAdvance: number;
+  status: "valid" | "cancelled";
+}
 /** The discount a family gets by paying the whole yearly fee at once. */
 export interface Offer {
   percent: number;
@@ -67,16 +86,25 @@ export const BALANCE_NAME = "Balance of yearly fee";
 export const SETTLEMENT_NAME = "Final settlement";
 const toP = (rupees: number) => Math.round(rupees * 100);
 const toR = (paise: number) => paise / 100;
-const sumP = (rows: { amount: number }[]) => rows.reduce((total, r) => total + toP(r.amount), 0);
-export const sumOf = (rows: { amount: number }[]) => toR(sumP(rows));
+const sumP = (rows: readonly { amount: number }[]) => rows.reduce((total, r) => total + toP(r.amount), 0);
+export const sumOf = (rows: readonly { amount: number }[]) => toR(sumP(rows));
 export const rupees = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 export const nameKeyOf = (name: string) => name.toLowerCase().replace(/\s+/g, " ").trim();
 const clamp = (day: string, startDate: string, endDate: string) => (day < startDate ? startDate : day > endDate ? endDate : day);
 
-const KIND_ORDER: Record<LineKind, number> = { admission: 0, yearly: 1, separate: 2, own: 3 };
-/** In the order they fall due; on one day, admission, the yearly fee, then the rest. */
+const KIND_ORDER: Record<LineKind, number> = { admission: 0, yearly: 1, separate: 2, own: 3, bus: 4, fine: 5 };
+/**
+ * The admission fees first (the owner, 2026-12-07: registration and admission are taken first, at admission, even when an instalment fell due
+ * before the child joined), then the rest in the order they fall due; on one day, the yearly fee, then the rest. A payment goes in this order.
+ */
 export const sortLines = <T extends { dueDate: string; kind: LineKind; name: string }>(rows: T[]): T[] =>
-  [...rows].sort((a, b) => a.dueDate.localeCompare(b.dueDate) || KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.name.localeCompare(b.name, undefined, { numeric: true }));
+  [...rows].sort(
+    (a, b) =>
+      Number(b.kind === "admission") - Number(a.kind === "admission") ||
+      a.dueDate.localeCompare(b.dueDate) ||
+      KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
+      a.name.localeCompare(b.name, undefined, { numeric: true })
+  );
 
 /** An amount split by weights, in whole rupees where they fit, the last taking what is left over. */
 export function splitBy(total: number, weights: number[]): number[] {
@@ -204,8 +232,8 @@ export function mergeLines(existing: Line[], wanted: Wanted[], ctx: { money: Mon
     if (!old) result.push(make(w));
     else result.push(locked(old) ? old : { ...old, ...w });
   }
-  // A fee written for one student (money given back, asked again) is not the class's to take away.
-  result.push(...left.filter((l) => locked(l) || l.kind === "own"));
+  // A fee written for one student (money given back, asked again), a late fine or a bus fee is not the class's to take away.
+  result.push(...left.filter((l) => locked(l) || l.kind === "own" || isSystemLine(l)));
   return sortLines(result);
 }
 
@@ -230,8 +258,10 @@ export function discountShares(lines: Line[], money: Money, discount: Discount |
   const got = new Map<string, number>();
   if (!discount || discount.value <= 0) return got;
   const yearly = lines.filter((l) => l.kind === "yearly");
-  const base = sortLines(yearly.length > 0 ? yearly : lines);
-  const asked = discount.mode === "percent" ? Math.round((toR(sumP(base)) * discount.value) / 100) * 100 : toP(discount.value);
+  // Never on a late fine or the bus fee.
+  const base = sortLines(yearly.length > 0 ? yearly : lines.filter((l) => !isSystemLine(l)));
+  const whole = discount.on === "left" && discount.of != null ? discount.of : toR(sumP(base));
+  const asked = discount.mode === "percent" ? Math.round((whole * discount.value) / 100) * 100 : toP(discount.value);
   const room = new Map(base.map((l) => [l.id, Math.max(0, toP(l.amount) - toP(moneyOn(money, l.id).paid) - toP(moneyOn(money, l.id).off))]));
   const free = (l: Line) => room.get(l.id)! - (got.get(l.id) ?? 0);
   let left = Math.min(asked, [...room.values()].reduce((s, v) => s + v, 0));
@@ -294,6 +324,58 @@ export function allocate(views: LineView[], amount: number): Allocation[] {
   return out;
 }
 
+/** What of a receipt's money is on no fee: its part of the advance. */
+export const leftoverOf = (r: Receipt) => (r.status === "valid" && !r.pending ? toR(toP(r.amount) - sumP(r.allocations)) : 0);
+
+/**
+ * The money of an account (2026-12-07, owner: extra money is kept as advance; a cheque counts when cleared). `received`: receipts counted (not
+ * cancelled, not waiting to clear); `onFees`: what of it is on fees; `advance`: the rest, less what of the money given back came from it;
+ * `pending`: cheques waiting; `refunded`: all money given back.
+ */
+export function purseOf(receipts: readonly Receipt[], givenBack: readonly GivenBack[]) {
+  let received = 0;
+  let onFees = 0;
+  let pending = 0;
+  for (const r of receipts) {
+    if (r.status !== "valid") continue;
+    if (r.pending) pending += toP(r.amount);
+    else {
+      received += toP(r.amount);
+      onFees += sumP(r.allocations);
+    }
+  }
+  const valid = givenBack.filter((g) => g.status === "valid");
+  const fromAdvance = valid.reduce((s, g) => s + toP(g.fromAdvance), 0);
+  return { received: toR(received), onFees: toR(onFees), advance: toR(received - onFees - fromAdvance), pending: toR(pending), refunded: toR(sumP(valid)), fromAdvance: toR(fromAdvance) };
+}
+
+/**
+ * The advance put on the fees still unpaid, the oldest fee first, from the oldest receipt's money first, never more than `advance` (what is
+ * left of it after money given back). The new allocations to add, receipt by receipt.
+ */
+export function placeAdvance(views: LineView[], receipts: readonly Receipt[], advance: number): Map<string, Allocation[]> {
+  const out = new Map<string, Allocation[]>();
+  const order = sortLines(views);
+  const due = new Map(order.map((v) => [v.id, toP(v.due)]));
+  let can = Math.min(toP(advance), [...due.values()].reduce((s, d) => s + d, 0));
+  for (const r of receipts) {
+    if (can <= 0) break;
+    let take = Math.min(toP(leftoverOf(r)), can);
+    const rows: Allocation[] = [];
+    for (const v of order) {
+      if (take <= 0) break;
+      const part = Math.min(take, due.get(v.id)!);
+      if (part <= 0) continue;
+      rows.push({ lineId: v.id, name: v.name, amount: toR(part), off: 0 });
+      due.set(v.id, due.get(v.id)! - part);
+      take -= part;
+      can -= part;
+    }
+    if (rows.length > 0) out.set(r.id, rows);
+  }
+  return out;
+}
+
 /** The class's discount for paying at once, offered only while nothing of the yearly fee is paid (the last day is checked with the payment). */
 export function onceOffer(fullPay: { percent: number; lastDay: string; itemIds: string[] } | null, items: StructureCalc["items"], views: LineView[]): Offer | null {
   if (!fullPay) return null;
@@ -323,23 +405,54 @@ export interface OwnRow {
   amount: number;
 }
 
-/** The student's fees as the school writes them. A fee with money on it stays, and never asks less than is paid on it. */
-export function customLines(existing: Line[], money: Money, rows: OwnRow[], today: string, newId: () => string) {
+/** The student's fees as the school writes them. A fee with money on it stays, exactly as it is. */
+export function customLines(all: Line[], money: Money, rows: OwnRow[], today: string, newId: () => string) {
   const problems: { path: string; message: string }[] = [];
+  // Late fines and the bus fee are not written here: they stay as they are.
+  const system = all.filter(isSystemLine);
+  const existing = all.filter((l) => !isSystemLine(l));
   const lines: Line[] = rows.map((row, i) => {
     const old = row.id ? existing.find((l) => l.id === row.id) : undefined;
     if (row.id && !old) problems.push({ path: `lines.${i}.id`, message: "That fee is no longer there. Open the page again." });
     if (!old) return { id: newId(), kind: "own", itemId: null, name: row.name, dueDate: row.dueDate, amount: row.amount, optional: false, since: today };
-    const on = moneyOn(money, old.id);
-    const least = toR(toP(on.paid) + toP(on.off));
-    if (toP(row.amount) < toP(least)) problems.push({ path: `lines.${i}.amount`, message: `${rupees(least)} is already paid on this fee` });
+    // A fee with money on it, even part paid, stays exactly as it is: its name, its day and its amount (2026-12-07, owner).
+    if (hasMoney(money, old.id)) {
+      const changed = old.name !== row.name ? "name" : old.dueDate !== row.dueDate ? "dueDate" : toP(old.amount) !== toP(row.amount) ? "amount" : null;
+      if (changed) problems.push({ path: `lines.${i}.${changed}`, message: "Money is paid on this fee, so it cannot be changed" });
+    }
     const same = old.amount === row.amount && old.dueDate === row.dueDate;
     return { ...old, name: row.name, dueDate: row.dueDate, amount: row.amount, since: same ? old.since : today };
   });
   for (const old of existing) {
     if (hasMoney(money, old.id) && !rows.some((r) => r.id === old.id)) problems.push({ path: "lines", message: `${old.name} has money paid on it, so it stays` });
   }
-  return { problems, lines: sortLines(lines) };
+  return { problems, lines: sortLines([...lines, ...system]) };
+}
+
+/**
+ * How one student pays the yearly fee (2026-12-07, owner: a family may pay at once, in instalments or on days of its own). The yearly fee stays
+ * what it is: an instalment with money on it, even part paid, stays as it is, and what is left of the yearly fee is placed on the days given.
+ * The new instalments are numbered on from the ones kept; an instalment kept on its own day keeps its record. Every other fee stays.
+ */
+export function planLines(existing: Line[], money: Money, rows: { dueDate: string; amount: number }[], today: string, newId: () => string) {
+  const problems: { path: string; message: string }[] = [];
+  const yearly = existing.filter((l) => l.kind === "yearly");
+  if (yearly.length === 0) return { problems: [{ path: "instalments", message: "This student has no yearly fee" }], lines: existing };
+  const kept = yearly.filter((l) => hasMoney(money, l.id));
+  const open = yearly.filter((l) => !hasMoney(money, l.id));
+  const rest = sumP(yearly) - sumP(kept);
+  if (sumP(rows) !== rest) problems.push({ path: "instalments", message: `The instalments add up to ${rupees(sumOf(rows))}, but ${rupees(toR(rest))} of the yearly fee is to be placed` });
+  const all = kept.length + rows.length;
+  const nameOf = (i: number) => (rows.length === 1 ? (kept.length === 0 ? "Yearly fee" : BALANCE_NAME) : `Instalment ${kept.length + i + 1} of ${all}`);
+  const placed = [...rows]
+    .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+    .map((row, i): Line => {
+      const at = open.findIndex((l) => l.dueDate === row.dueDate);
+      const old = at >= 0 ? open.splice(at, 1)[0] : null;
+      const since = old && toP(old.amount) === toP(row.amount) ? old.since : today;
+      return { id: old?.id ?? newId(), kind: "yearly", itemId: null, name: nameOf(i), dueDate: row.dueDate, amount: row.amount, optional: false, since };
+    });
+  return { problems, lines: sortLines([...existing.filter((l) => l.kind !== "yearly"), ...kept, ...placed]) };
 }
 
 /** A final figure for a student: every fee is brought down to what was paid on it, and what is still to be taken is one fee, due today. */
@@ -390,4 +503,107 @@ export function leavingFee(lines: LineView[], session: { startDate: string; endD
     if (line.kind === "admission" || line.dueDate.slice(0, 7) <= upTo) parts.push({ name: line.name, amount: line.net });
   }
   return { monthsCharged, sessionMonths, parts, total: sumOf(parts) };
+}
+
+// ---- the bus fee (2026-12-07, owner: "on karna h to kuch maheene, ya yearly pure saal") ------------------------------------------------------
+/** The bus fee of one student: so much a month for the months chosen, or one sum for the whole year on one day. */
+export type BusChoice = { way: "months"; amount: number; months: string[] } | { way: "year"; amount: number; dueDate: string };
+export const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+export const monthName = (month: string) => `${MONTH_NAMES[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
+export const busMonthName = (month: string) => `Bus fee: ${monthName(month)}`;
+export const BUS_YEAR_NAME = "Bus fee for the year";
+/** A month of the bus fee is due on the 10th (inside the session). */
+export const BUS_DUE_DAY = 10;
+/** The months of a session ("2026-04" to "2027-03"). */
+export const monthsOf = (session: { startDate: string; endDate: string }) => monthsBetween(session.startDate.slice(0, 7), session.endDate.slice(0, 7));
+const busDay = (month: string, session: { startDate: string; endDate: string }) => {
+  const day = `${month}-${String(BUS_DUE_DAY).padStart(2, "0")}`;
+  return day < session.startDate ? session.startDate : day > session.endDate ? session.endDate : day;
+};
+
+/**
+ * A student's bus fee lines for the choice made (null: off). A month or the year with money on it stays exactly as it is, whatever is chosen
+ * (switched off, the bus fee already paid is not undone); the unpaid ones are written again. A year's bus fee with money on it cannot become
+ * months (it would be asked twice).
+ */
+export function busLines(all: Line[], money: Money, choice: BusChoice | null, session: { startDate: string; endDate: string }, today: string, newId: () => string) {
+  const problems: { path: string; message: string }[] = [];
+  const bus = all.filter((l) => l.kind === "bus");
+  const paid = bus.filter((l) => hasMoney(money, l.id));
+  const open = bus.filter((l) => !hasMoney(money, l.id));
+  const wanted = !choice
+    ? []
+    : choice.way === "year"
+      ? [{ name: BUS_YEAR_NAME, dueDate: choice.dueDate, amount: choice.amount }]
+      : choice.months.map((m) => ({ name: busMonthName(m), dueDate: busDay(m, session), amount: choice.amount }));
+  const paidYear = paid.find((l) => l.name === BUS_YEAR_NAME);
+  if (paidYear && choice?.way === "months") problems.push({ path: "bus.way", message: "The bus fee for the year has money paid on it, so it stays for the year" });
+  if (paidYear && choice?.way === "year" && (toP(paidYear.amount) !== toP(choice.amount) || paidYear.dueDate !== choice.dueDate)) {
+    problems.push({ path: "bus.amount", message: "Money is paid on the bus fee for the year, so it cannot be changed" });
+  }
+  const placed: Line[] = [];
+  for (const w of wanted) {
+    if (paid.some((l) => l.name === w.name)) continue;
+    const old = open.find((l) => l.name === w.name);
+    if (old) placed.push({ ...old, dueDate: w.dueDate, amount: w.amount, since: toP(old.amount) === toP(w.amount) && old.dueDate === w.dueDate ? old.since : today });
+    else placed.push({ id: newId(), kind: "bus", itemId: null, name: w.name, dueDate: w.dueDate, amount: w.amount, optional: false, since: today });
+  }
+  return { problems, lines: sortLines([...all.filter((l) => l.kind !== "bus"), ...paid, ...placed]) };
+}
+
+// ---- late fines (2026-12-07, owner: optional; by the day, the month or the year) ---------------------------------------------------------
+export interface FineRule {
+  per: "day" | "month" | "year";
+  /** Rupees for each day, month or year late. */
+  amount: number;
+  /** Days after the due date before the fine starts. */
+  graceDays: number;
+  /** The most one fee's fine can be; null: no limit. */
+  max: number | null;
+}
+const DAY_MS = 86_400_000;
+const daysFrom = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
+const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
+export const fineName = (feeName: string) => `Late fine: ${feeName}`;
+
+/**
+ * The fine a fee has earned, counted from the day after its due date and the days of grace, up to the day it was paid (today while unpaid): each
+ * day, each month begun (30 days) or each year begun (365 days) costs the amount, never more than the most.
+ */
+export function fineFor(rule: FineRule, dueDate: string, upTo: string): number {
+  const late = daysFrom(dueDate, upTo) - rule.graceDays;
+  if (late <= 0) return 0;
+  const units = rule.per === "day" ? late : rule.per === "month" ? Math.ceil(late / 30) : Math.ceil(late / 365);
+  const fine = units * toP(rule.amount);
+  return toR(rule.max != null ? Math.min(fine, toP(rule.max)) : fine);
+}
+
+/**
+ * The account's fees with its late fines as they stand today: one fine for each fee paid late or still unpaid after its date (not for a fee
+ * dated before the student joined), kept on the fee it is for (`itemId`). A fine never falls below the money on it; a waived fine is only what
+ * was paid of it; with the fine switched off, only fines with money on them stay.
+ */
+export function withFines(lines: Line[], ctx: { views: LineView[]; money: Money; rule: FineRule | null; paidDays: Map<string, string>; waived: ReadonlySet<string>; today: string; joinedOn: string; newId: () => string }): Line[] {
+  const fees = lines.filter((l) => l.kind !== "fine");
+  const fines = lines.filter((l) => l.kind === "fine");
+  const floor = (l: Line) => toR(toP(moneyOn(ctx.money, l.id).paid) + toP(moneyOn(ctx.money, l.id).off));
+  const out: Line[] = [];
+  const used = new Set<string>();
+  for (const v of ctx.views.filter((x) => x.kind !== "fine")) {
+    const old = fines.find((f) => f.itemId === v.id);
+    if (old) used.add(old.id);
+    let amount = 0;
+    if (ctx.rule && v.dueDate >= ctx.joinedOn && v.net > 0 && !ctx.waived.has(v.id)) {
+      const paidDay = v.status === "paid" ? (ctx.paidDays.get(v.id) ?? ctx.today) : ctx.today;
+      amount = fineFor(ctx.rule, v.dueDate, paidDay < ctx.today ? paidDay : ctx.today);
+    }
+    if (old) amount = Math.max(amount, floor(old));
+    if (amount <= 0) continue;
+    const name = fineName(v.name);
+    const dueDate = addDays(v.dueDate, (ctx.rule?.graceDays ?? 0) + 1);
+    out.push(old ? { ...old, name, amount } : { id: ctx.newId(), kind: "fine", itemId: v.id, name, dueDate, amount, optional: false, since: ctx.today });
+  }
+  // A fine whose fee is gone stays only for the money on it.
+  for (const f of fines.filter((x) => !used.has(x.id) && floor(x) > 0)) out.push({ ...f, amount: floor(f) });
+  return sortLines([...fees, ...out]);
 }

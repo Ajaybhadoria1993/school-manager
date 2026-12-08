@@ -1,14 +1,7 @@
 import { Link } from "react-router";
 import type { ReactNode } from "react";
+import type { Trend } from "../../../utils/dashboardOffice";
 import { cn } from "../../../utils/helpers";
-
-/** A change from the days before, said as the card shows it: an arrow, a number, and which way is good. */
-export interface Trend {
-  /** "↑ +6%", "↑ 3 admitted", "New". */
-  text: string;
-  /** Good (green), bad (red) or neither (grey). */
-  tone: "good" | "bad" | "neutral";
-}
 
 /**
  * One figure of the top row, in the look of Infinity Medisetu's stat card (2026-11-10): a tinted icon, what it counts, the number, and under it

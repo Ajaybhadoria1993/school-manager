@@ -235,6 +235,29 @@ const answers: Record<string, unknown> = {
     ],
   },
   '/exams/my-duties': { items: [] },
+  '/exams/class': {
+    items: [
+      {
+        id: 'e1',
+        name: 'Half Yearly',
+        typeLabel: 'Half yearly',
+        startDate: '2026-12-01',
+        endDate: '2026-12-10',
+        papers: [
+          {
+            id: 'p1',
+            subject: { name: 'English' },
+            date: '2026-12-02',
+            startTime: '09:00',
+            endTime: '10:00',
+            topic: null,
+            maxMarks: 50,
+            holiday: null,
+          },
+        ],
+      },
+    ],
+  },
   '/exams/teacher/results': {
     sheets: [
       {
@@ -453,7 +476,6 @@ const answers: Record<string, unknown> = {
         seats: 40,
         model: null,
         isActive: true,
-        trackingOn: true,
         papers: [paper],
         routes: ['Route A'],
       },
@@ -488,24 +510,6 @@ const answers: Record<string, unknown> = {
           { name: 'Market', pickupTime: '07:20', dropTime: null, fee: null },
         ],
         riders: 25,
-      },
-    ],
-  },
-  '/transport/tracking/live': {
-    liveWithinSeconds: 120,
-    items: [
-      {
-        vehicleId: 'v1',
-        number: 'Bus 1',
-        routes: ['Route A'],
-        driver: { name: 'Ramesh Kumar', mobile: '9876500009' },
-        position: {
-          lat: 23.2,
-          lng: 77.4,
-          speedKmph: 30,
-          recordedAt: new Date().toISOString(),
-          ageSeconds: 10,
-        },
       },
     ],
   },
@@ -605,6 +609,8 @@ const EXPECT: Record<string, string> = {
   Teachers: 'Meena Rao',
   Staff: 'Suresh Yadav',
   Inquiries: 'Aarav Sharma',
+  'Teacher timetable': 'Meena Rao',
+  'Exam timetable': 'Class 5',
   Classes: 'Class 5',
   'Academic years': '2026-27',
   Promotion: 'Karan Singh',
@@ -627,7 +633,6 @@ const EXPECT: Record<string, string> = {
   Vehicles: 'Bus 1',
   Drivers: 'Ramesh Kumar',
   Routes: 'Route A',
-  'Live tracking': 'Bus 1',
   Letters: 'Meena Rao',
   'My letters': 'Joining letter',
   Documents: 'Riya Sharma',
@@ -719,14 +724,13 @@ afterEach(async () => {
 it('has a page for every title of the menu that is not an own screen', () => {
   const own = [
     'Students',
-    'Add student',
-    'Add teacher',
     'My leave',
     'My documents',
     'My class',
     'Class attendance',
     'CW & Homework',
     'Student attendance',
+    'Events & functions',
   ];
   const missing = MENU.map(m => m.title).filter(
     t => !own.includes(t) && !PAGES[t],
@@ -762,6 +766,28 @@ it('opens a row to show its lines', async () => {
     .at(-1);
   await act(async () => row?.props.onPress());
   expect(words()).toContain('MP09 AB 1234');
+});
+
+it('Exam timetable opens a class to show its papers with the day and the time, read only', async () => {
+  await show('Exam timetable');
+  expect(words()).not.toContain('English');
+  const row = tree.root
+    .findAll(
+      node =>
+        node.props.accessibilityRole === 'button' &&
+        typeof node.props.onPress === 'function',
+    )
+    .at(-1);
+  await act(async () => row?.props.onPress());
+  await act(async () => {
+    await new Promise(r => setTimeout(r, 50));
+  });
+  const text = words();
+  expect(text).toContain('Half Yearly');
+  expect(text).toContain('English');
+  expect(text).toContain('until 10:00 AM');
+  const read = asked.find(a => a.url === '/exams/class');
+  expect(read?.params).toEqual({ classId: 'c1', sectionId: 'x1' });
 });
 
 it('an exam of the school opens on its own screen with the time table, and the list reads nothing more', async () => {
@@ -838,4 +864,38 @@ it('lists the students who owe fees under Due', async () => {
   await settle();
   expect(words()).toContain('Riya Sharma');
   expect(words()).toContain('₹2,500 due');
+});
+
+describe('the Add button beside the title (2026-12-07)', () => {
+  const as = (role: string, permissions?: string[]) =>
+    useSession.setState({
+      user: { id: 'me', name: 'Priya', role, tenantId: 's1', permissions } as never,
+    });
+  const button = (label: string) =>
+    tree.root.findAll(n => n.props.accessibilityLabel === label && typeof n.props.onPress === 'function');
+
+  it.each([
+    ['Teachers', 'Add teacher', 'AddTeacher'],
+    ['Staff', 'Add staff', 'AddStaff'],
+    ['Inquiries', 'Add inquiry', 'AddInquiry'],
+  ])('%s has %s for the desk, and it opens the form', async (title, label, route) => {
+    as('receptionist');
+    mockNavigate.mockClear();
+    await show(title);
+    expect(button(label)).toHaveLength(1);
+    await act(async () => button(label)[0].props.onPress());
+    expect(mockNavigate).toHaveBeenCalledWith(route);
+  });
+
+  it('the school admin reads inquiries and gets no Add inquiry', async () => {
+    as('school_admin');
+    await show('Inquiries');
+    expect(button('Add inquiry')).toHaveLength(0);
+  });
+
+  it('a desk without staff.add gets no Add staff', async () => {
+    as('receptionist', ['staff.view']);
+    await show('Staff');
+    expect(button('Add staff')).toHaveLength(0);
+  });
 });

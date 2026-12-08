@@ -60,7 +60,7 @@ a Parent, a Librarian... When that person signs in, the menu shows what the scho
   (`GET /timetable/my-week`: classes, subjects, times, free periods). A post holder has a second tab, **Class time table**
   (`GET /timetable/my-class`: that class's published week, who takes each period today and its subjects with their teachers).
 - Until the school chooses, a kind has **the list it had before permissions existed** (`DEFAULT_PERMISSIONS`), so nothing changes by itself:
-  **Receptionist (2026-12-06, docs/inquiries.md): her desk** (see and add students and teachers, see the staff, everyone's attendance, the fee structure and students' fees with payments, transport, certificates, the calendar and the admission inquiries); the other staff: the calendar; Accountant: dashboard, students, export, calendar, the fees (see, collect, change); Teacher: their classes' attendance,
+  **Receptionist (2026-12-06, docs/inquiries.md): her desk** (see and add students and teachers, see the staff, everyone's attendance, the fee structure and students' fees with payments, transport, certificates, the calendar and the admission inquiries; from 2026-12-07 also Add staff, the joining and experience letters, and the timings, timetables and teachers' weeks); the other staff: the calendar; Accountant: dashboard, students, export, calendar, the fees (see, collect, change) and, from 2026-12-07, **the accountant's desk** (`accounts.reports`, `expenses.view/manage`, `payroll.view/manage`: docs/accounts.md); Teacher: their classes' attendance,
   leave, diary/tests, exams, timetable, calendar; Parent: their child's parts and the calendar.
 
 ## The permissions (`PERMISSION_GROUPS`), and who can be given each
@@ -72,7 +72,7 @@ a Parent, a Librarian... When that person signs in, the menu shows what the scho
 | Transport | `transport.view`, `transport.manage` (vehicles, drivers and attendants, routes; docs/transport.md) | staff |
 | Documents | `documents.view` (ID cards, report cards, admit cards and the certificate register, to print), `documents.manage` (a report card's remark, issuing and cancelling certificates, the grading; docs/documents.md) | staff |
 | Letters | `letters.view` (see and download teachers' and staff joining and experience letters), `letters.manage` (make and cancel them, the templates; docs/letters.md). On no kind's list until ticked | staff |
-| Fees | `fees.view` (each class's fee structure), `fees.collect` (students' fees, payments, receipts, upload of paid fees), `fees.manage` (change fees, a student's own fees and discount, cancel receipts, final fees; docs/fees.md) | staff |
+| Fees | `fees.view` (each class's fee structure, and one student's fees to look at, from the student's page; the vice principal and management start with it, 2026-12-07), `fees.collect` (students' fees, payments, receipts, upload of paid fees), `fees.manage` (change fees, a student's own fees and discount, cancel receipts, final fees; docs/fees.md) | staff |
 | Students | `students.view`, `.add` (Add student + Bulk upload), `.edit` (details, parents), `.status` (inactive/active, transfer out), `.export`, `.settings` (what Add student asks, the Excel layout: Manage fields + the Export page) | staff |
 | Teachers | `teachers.view`, `.add` (Add teacher + Bulk upload; makes subjects), `.edit` (details, classes, class teacher, login, make inactive), `.export`, `.settings` (the extra fields) | staff |
 | Staff | `staff.view`, `.add`, `.edit` (details, login, make inactive, remove) | staff |

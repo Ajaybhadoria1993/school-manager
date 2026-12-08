@@ -231,3 +231,32 @@ school has ended), `403` for a login that is no teacher's or staff member's.
 
 **Not built:** the app itself; a location check (a photo of the printed QR can be scanned from anywhere: **New QR code** is the only answer
 today); the web's "I am present" button is still there beside the QR.
+
+## Mistakes and the school's way of marking (2026-12-08)
+
+Asked for: "I am present galti se bhi dal sakta hai; leave par ho to button rahe par message dikhe aur checkbox se hi kare; normal mein bhi are
+you sure; galti se ho jaye to reason ke saath hatane ka option, 30 min tak, phir nahi. Admin bataye QR scan se attendance rahe ya button se; QR
+mein jaate time scan chahiye ya nahi; mobile par ek click par scanner khule."
+
+**The school's way** (Attendance > QR code, `PUT /attendance/qr/settings` `{ method: "button" | "qr", scanOut }`, the people with
+`attendance.qr`; kept on the branch's `AttendanceQr`, so the mediums of a branch share it). The button until the school chooses. Choosing the QR
+makes a code when there is none. With the QR the button is refused (`409 USE_QR`), with the button a scan is refused (`409 QR_NOT_IN_USE`).
+`scanOut` off: a later scan of the day is `already_in` (no leaving time). `GET .../me` carries `method`, `scanOut`.
+
+**Asked first.** Web and app ask "Are you sure?" with a tick ("I am at school now") before the mark: a screen rule only.
+
+**On approved leave** the day still has the button (`canCheckIn` true while school is on, `onLeave: true`); the window says "You are on leave
+today" and asks a second tick. The server refuses a mark on such a day without `{ evenOnLeave: true }` (`409 ON_LEAVE`). A scan at the gate on
+a day of leave marks present (the app asks the two ticks before opening the scanner).
+
+**Taking it back** (`POST /attendance/{teachers|staff}/me/undo` `{ reason }`): only one's own present mark (`source: self`), within
+30 minutes of it, not after a scan out. The day's record goes (on every side the person works on), so the day is as if never marked: Pending,
+or Leave on a day of leave, and it can be marked again. The school's bell says "<name> took back the present of 8:10 AM" with the reason
+(`person.undid`), and the History panel keeps the request. Refusals: `NOTHING_TO_UNDO`, `MARKED_BY_SCHOOL`, `ALREADY_LEFT`, `UNDO_TIME_OVER`.
+`GET .../me` carries `undoUntil` while it is open. Not undone: substitutes the mark had cancelled stay cancelled.
+
+**App.** Home card: the button opens the tick window; with the QR it is **Scan QR code** and one tap opens the camera (`QrScan` screen,
+react-native-camera-kit); after coming, **Scan when leaving** when the school asks for it; **Marked by mistake? Until 8:40 AM** opens the
+reason window. The camera permission is asked before the scanner and before every camera photo (`core/device/camera.ts`): with the scanner
+installed Android asks it of image-picker too. Tests: `selfMarkRules.test.ts`, web `MyAttendanceCard.test.tsx` + `QrAttendance.test.tsx`,
+app `presentmark.test.tsx`.

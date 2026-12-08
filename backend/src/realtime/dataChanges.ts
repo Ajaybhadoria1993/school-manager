@@ -11,23 +11,25 @@ import { publishChange } from "./socket";
 /** Modules whose saves change nothing another person's screen shows: sign-in, one's own bell, a message between two people (pushed to them alone), a parent's sign-in, a photo on its way. */
 const QUIET_AREAS = new Set(["auth", "notifications", "chat", "parent-auth", "phone-uploads", "public"]);
 
-/** POSTs that only read (a body, so an identifier or a file never sits in an address), and the drivers' positions (they have their own push). */
+/** POSTs that only read (a body, so an identifier or a file never sits in an address). */
 const QUIET_PATHS = [
   /^\/students\/guardians\/lookup$/,
   /^\/students\/import\/(read|match)$/,
   /^\/staff\/teachers\/import\/read$/,
   /^\/fees\/collection\/read$/,
-  /^\/transport\/tracking\//,
 ];
 
-const SOCKET_ID = /^[\w-]{10,40}$/;
+/** A save no other screen is told about (and the History panel does not keep): its module is quiet, or it only reads. */
+export const isQuietSave = (path: string): boolean => QUIET_AREAS.has(path.split("/")[1] ?? "") || QUIET_PATHS.some((quiet) => quiet.test(path));
+
+const SOCKET_ID =/^[\w-]{10,40}$/;
 
 export function announceChanges(req: Request, res: Response, next: NextFunction): void {
   if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return next();
   // Read now: the routers further in rewrite req.path.
   const path = req.path.replace(/\/+$/, "");
   const area = path.split("/")[1] ?? "";
-  if (QUIET_AREAS.has(area) || QUIET_PATHS.some((quiet) => quiet.test(path))) return next();
+  if (isQuietSave(path)) return next();
 
   res.on("finish", () => {
     if (res.statusCode >= 300 || !req.user) return;

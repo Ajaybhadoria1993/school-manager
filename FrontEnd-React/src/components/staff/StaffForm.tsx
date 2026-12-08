@@ -116,7 +116,7 @@ export function StaffForm({
           <Field id={staffFieldId("gender")} label="Gender" optional error={errors.gender}>
             <ChipPicker label="Gender" value={values.gender} options={GENDERS.map((g) => ({ value: g, label: g }))} onChange={(g) => onChange("gender", g as StaffFormValues["gender"])} />
           </Field>
-          <Field id={staffFieldId("mobile")} label="Mobile number" optional error={errors.mobile}>
+          <Field id={staffFieldId("mobile")} label="Mobile number" optional={editing} error={errors.mobile}>
             <Input {...text("mobile", mobileDigits)} icon={Phone} prefix="+91" type="tel" inputMode="numeric" autoComplete="off" placeholder="98765 43210" />
           </Field>
           <Field id={staffFieldId("email")} label="Email" optional={editing || !values.giveLogin} error={errors.email} hint={lockedEmail ? EMAIL_LOCKED_HINT : undefined}>

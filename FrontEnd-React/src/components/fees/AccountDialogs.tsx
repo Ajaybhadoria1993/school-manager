@@ -1,8 +1,12 @@
 import { useState, type ReactNode } from "react";
-import { BadgePercent, Ban, IndianRupee, ListChecks, ListPlus, LogOut, Plus, Trash2, Undo2, type LucideIcon } from "lucide-react";
-import { PAYMENT_MODES } from "../../constants/fees";
+import { BadgePercent, Ban, CircleCheck, RotateCcw, IndianRupee, ListChecks, ListPlus, Lock, LogOut, Plus, Trash2, Undo2, type LucideIcon } from "lucide-react";
+import { CLEARED_LATER, EARLIER_DAY_ROLES, modeLabel, PAYMENT_MODES } from "../../constants/fees";
+import { useAppSelector } from "../../redux/hooks";
 import {
+  useBouncePaymentMutation,
   useCancelPaymentMutation,
+  useClearPaymentMutation,
+  useWaiveFineMutation,
   useCancelRefundMutation,
   useGiveRefundMutation,
   useRemoveDiscountMutation,
@@ -12,13 +16,15 @@ import {
   useSettleFeesMutation,
   useTakePaymentMutation,
 } from "../../redux/api/feesApi";
-import type { AccountView, FeeAccount, FeePayment, FeeRefund, PaymentMode } from "../../types";
+import type { AccountView, DiscountOn, FeeAccount, FeePayment, FeeRefund, PaymentMode } from "../../types";
 import { formatDay } from "../../utils/academicYear";
 import { getApiError } from "../../utils/apiErrors";
-import { feeNameChoices, fieldErrorsOf, rupees } from "../../utils/fees";
+import { discountPlan, feeNameChoices, fieldErrorsOf, newPaymentKey, payNowRows, rupees, whereMoneyGoes } from "../../utils/fees";
 import { cn } from "../../utils/helpers";
 import { AppModal, ModalError } from "../ui/AppModal";
+import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
+import { ChipPicker } from "../ui/ChipPicker";
 import { ComboBox } from "../ui/ComboBox";
 import { DateBox } from "../ui/DateBox";
 import { Field } from "../ui/Field";
@@ -127,13 +133,19 @@ function MoneyFields({
   errors: Record<string, string>;
   amountLocked?: boolean;
 }) {
+  // Only the school admin and the principal may write an earlier day; for everyone else the day is today.
+  const anyDay = useAppSelector((s) => !!s.auth.user && EARLIER_DAY_ROLES.includes(s.auth.user.role));
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <Field id="pay-amount" label="Amount" error={errors.amount}>
         <Input id="pay-amount" type="number" inputMode="decimal" min={0} prefix="₹" value={amount} readOnly={amountLocked} aria-invalid={!!errors.amount} onChange={(e) => setAmount(e.target.value)} />
       </Field>
       <Field id="pay-date" label="Date" error={errors.paidOn}>
-        <DateBox id="pay-date" label="Date" clearable={false} value={date} onChange={setDate} max={account.today} invalid={!!errors.paidOn} />
+        {anyDay ? (
+          <DateBox id="pay-date" label="Date" clearable={false} value={date} onChange={setDate} max={account.today} invalid={!!errors.paidOn} />
+        ) : (
+          <Input id="pay-date" value={`Today, ${formatDay(account.today)}`} readOnly aria-invalid={!!errors.paidOn} />
+        )}
       </Field>
       <Field id="pay-mode" label="Paid by" error={errors.mode}>
         <Select id="pay-mode" value={mode} options={PAYMENT_MODES} onChange={(v) => setMode(v as PaymentMode)} />
@@ -159,28 +171,41 @@ const moneyProblems = (amount: string, date: string, mode: PaymentMode, referenc
 /** Money received: starts with what is due now (or `startAmount`), and goes to the oldest fee first. Saving it opens its receipt. */
 export function PaymentDialog({ account, view, startAmount, onClose, onSaved }: Props & { startAmount?: number; onSaved: (receiptId: string) => void }) {
   const { totals, onceOffer } = account;
-  const [amount, setAmount] = useState(String(startAmount ? Math.min(startAmount, totals.due) : totals.dueNow || totals.due));
+  const [amount, setAmount] = useState(totals.due > 0 ? String(startAmount ? Math.min(startAmount, totals.due) : totals.dueNow || totals.due) : "");
   const [date, setDate] = useState(account.today);
   const [mode, setMode] = useState<PaymentMode>("cash");
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
   const [once, setOnce] = useState(false);
+  const [keepAdvance, setKeepAdvance] = useState(false);
+  // The same payment sent again (the network failed and Save is pressed again) must not make a second receipt.
+  const [key] = useState(newPaymentKey);
   const form = useFormErrors();
   const [take, { isLoading }] = useTakePaymentMutation();
   const { push } = useToast();
   const offer = onceOffer && date && date <= onceOffer.lastDay ? onceOffer : null;
   const useOnce = !!offer && once;
+  const nowRows = payNowRows(account.lines);
+  // Where the amount typed goes, as the server will put it (not for the yearly fee at once, which the server splits with its discount).
+  const paying = Number(amount);
+  // A cheque or a demand draft puts nothing on the fees until it is cleared, and what one waiting covers cannot be taken twice.
+  const waits = CLEARED_LATER.includes(mode);
+  const room = Math.max(0, (Math.round(totals.due * 100) - Math.round(totals.pending * 100) - (useOnce && offer ? Math.round(offer.off * 100) : 0)) / 100);
+  // More than is owed: kept as the student's advance, only when the school says so (2026-12-07, owner).
+  const over = paying > room ? (Math.round(paying * 100) - Math.round(room * 100)) / 100 : 0;
+  const goes = !useOnce && !waits && paying > 0 ? whereMoneyGoes(account.lines, Math.min(paying, totals.due)) : [];
+  const tooMuch = `The amount is more than the ${rupees(room)} still to pay${totals.pending > 0 ? ` (${rupees(totals.pending)} is by a cheque not cleared yet)` : ""}`;
 
   async function save() {
     form.reset();
     const local = moneyProblems(amount, date, mode, reference);
-    if (!local.amount && !useOnce && Number(amount) > totals.due) local.amount = `The amount is more than the ${rupees(totals.due)} still to pay`;
+    if (!local.amount && over > 0 && !keepAdvance) local.amount = tooMuch;
     form.setErrors(local);
     if (Object.keys(local).length > 0) return;
     try {
       const res = await take({
         view,
-        body: { amount: Number(amount), paidOn: date, mode, reference: mode === "cash" ? null : reference.trim() || null, note: note.trim() || null, once: useOnce || undefined, yearId: account.year.id },
+        body: { amount: Number(amount), paidOn: date, mode, reference: mode === "cash" ? null : reference.trim() || null, note: note.trim() || null, once: useOnce || undefined, yearId: account.year.id, key, advance: over > 0 || undefined },
       }).unwrap();
       push("success", "Payment saved");
       onSaved(res.data.receiptId);
@@ -191,16 +216,42 @@ export function PaymentDialog({ account, view, startAmount, onClose, onSaved }: 
 
   return (
     <Shell title={`Collect fee: ${account.student.name}`} icon={IndianRupee} busy={isLoading} size="lg" onClose={onClose} save={() => void save()} saveLabel="Save payment" problem={form.problem}>
-      <dl className="grid grid-cols-2 gap-3 text-sm">
+      {/* 2026-12-07, owner: what the fee is, what is paid, what is left, and what is to be paid now, fee by fee. */}
+      <dl aria-label="Fees so far" className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+        <div className="rounded-xl bg-surface-muted px-3 py-2">
+          <dt className="text-foreground-muted">Total fee</dt>
+          <dd className="text-lg font-bold tabular-nums">{rupees(totals.total)}</dd>
+        </div>
+        <div className="rounded-xl bg-success-soft px-3 py-2">
+          <dt className="text-foreground-muted">Paid so far</dt>
+          <dd className="text-lg font-bold text-success tabular-nums">{rupees(totals.paid)}</dd>
+        </div>
+        <div className="rounded-xl bg-surface-muted px-3 py-2">
+          <dt className="text-foreground-muted">Still to pay</dt>
+          <dd className="text-lg font-bold tabular-nums">{rupees(totals.due)}</dd>
+        </div>
         <div className="rounded-xl bg-warning-soft px-3 py-2">
           <dt className="text-foreground-muted">To pay now</dt>
           <dd className="text-lg font-bold tabular-nums">{rupees(totals.dueNow)}</dd>
         </div>
-        <div className="rounded-xl bg-surface-muted px-3 py-2">
-          <dt className="text-foreground-muted">Still to pay in {account.year.name}</dt>
-          <dd className="text-lg font-bold tabular-nums">{rupees(totals.due)}</dd>
-        </div>
       </dl>
+      {nowRows.length > 0 && (
+        <ul aria-label="What is to be paid now" className="divide-y divide-surface-muted rounded-xl border border-border text-sm">
+          {nowRows.map((r) => (
+            <li key={r.key} className="flex items-center justify-between gap-3 px-3 py-2">
+              <span>
+                <span className="font-semibold">{r.label}</span>
+                {r.lines.map((l) => (
+                  <span key={l.id} className="block text-xs text-foreground-muted">
+                    {`${r.lines.length > 1 ? `${l.name}: ${rupees(l.due)}, ` : ""}due on ${formatDay(l.dueDate)}${l.paid > 0 ? ` (${rupees(l.paid)} paid of ${rupees(l.net)})` : ""}${l.status === "late" ? ", late" : ""}`}
+                  </span>
+                ))}
+              </span>
+              <span className="font-bold tabular-nums">{rupees(r.amount)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       {offer && (
         <Switch
           checked={once}
@@ -213,6 +264,32 @@ export function PaymentDialog({ account, view, startAmount, onClose, onSaved }: 
         </Switch>
       )}
       <MoneyFields account={account} amount={amount} setAmount={setAmount} date={date} setDate={setDate} mode={mode} setMode={setMode} reference={reference} setReference={setReference} errors={form.errors} />
+      {over > 0 && (
+        <Switch checked={keepAdvance} onChange={setKeepAdvance}>
+          {`Keep ${rupees(over)} as advance`}
+        </Switch>
+      )}
+      {waits && paying > 0 && <p className="rounded-xl bg-warning-soft px-3 py-2 text-sm">{`Counted when you mark the ${mode === "dd" ? "demand draft" : "cheque"} cleared. Until then the fees stay due.`}</p>}
+      {(goes.length > 0 || (over > 0 && !waits)) && (
+        <section aria-label="After this payment" className="space-y-2 rounded-xl bg-primary-soft/60 px-3 py-2.5 text-sm">
+          <ul className="space-y-1">
+            {goes.map((g) => (
+              <li key={g.id} className="flex items-center justify-between gap-3">
+                <span>{g.name}</span>
+                <span className="font-semibold tabular-nums">{g.after > 0 ? `${rupees(g.amount)} paid, ${rupees(g.after)} left` : `${rupees(g.amount)}, paid in full`}</span>
+              </li>
+            ))}
+            {over > 0 && (
+              <li className="flex items-center justify-between gap-3">
+                <span>Advance</span>
+                <span className="font-semibold tabular-nums">{rupees(over)}</span>
+              </li>
+            )}
+          </ul>
+          <p className="border-t border-primary/15 pt-2 font-bold">{`Still to pay after this: ${rupees(Math.max(0, (Math.round(totals.due * 100) - Math.round(paying * 100)) / 100))}`}</p>
+          {paying < totals.dueNow && <p className="text-xs text-foreground-secondary">{`${rupees((Math.round(totals.dueNow * 100) - Math.round(paying * 100)) / 100)} of what is due now stays due. It is asked again with the next instalment.`}</p>}
+        </section>
+      )}
       <Field id="pay-note" label="Note" optional error={form.errors.note}>
         <Input id="pay-note" value={note} maxLength={200} autoComplete="off" onChange={(e) => setNote(e.target.value)} />
       </Field>
@@ -221,10 +298,14 @@ export function PaymentDialog({ account, view, startAmount, onClose, onSaved }: 
 }
 
 /** A discount of a percentage or an amount, with why it is given. */
-export function DiscountDialog({ account, view, onClose }: Props) {
+export function DiscountDialog({ account, view, onClose, reason: suggested }: Props & { reason?: string }) {
   const [mode, setMode] = useState<"percent" | "amount">(account.discount?.mode ?? "percent");
   const [value, setValue] = useState(account.discount ? String(account.discount.value) : "");
-  const [reason, setReason] = useState(account.discount?.reason ?? "");
+  // A percent of what is left (the owner's usual case once something is paid) or of the whole yearly fee.
+  const [on, setOn] = useState<DiscountOn>(account.discount?.on ?? "left");
+  const plan = discountPlan(account.lines, { mode, value: Number(value), on });
+  const asksOn = mode === "percent" && plan.paid > 0;
+  const [reason, setReason] = useState(account.discount?.reason ?? suggested ?? "");
   const form = useFormErrors();
   const [save, saving] = useSaveDiscountMutation();
   const [remove, removing] = useRemoveDiscountMutation();
@@ -240,7 +321,7 @@ export function DiscountDialog({ account, view, onClose }: Props) {
     form.setErrors(local);
     if (Object.keys(local).length > 0) return;
     try {
-      await save({ view, body: { mode, value: Number(value), reason: reason.trim() } }).unwrap();
+      await save({ view, body: { mode, value: Number(value), on: asksOn ? on : "total", reason: reason.trim() } }).unwrap();
       push("success", "Discount saved");
       onClose();
     } catch (err) {
@@ -291,9 +372,52 @@ export function DiscountDialog({ account, view, onClose }: Props) {
           <Input id="discount-value" type="number" inputMode="decimal" min={0} prefix={mode === "percent" ? "%" : "₹"} value={value} aria-invalid={!!form.errors.value} onChange={(e) => setValue(e.target.value)} />
         </Field>
       </div>
+      {asksOn && (
+        <Field id="discount-on" label="Discount of">
+          <ChipPicker
+            label="Discount of"
+            value={on}
+            onChange={(v) => setOn(v as DiscountOn)}
+            options={[
+              { value: "left", label: `What is left: ${rupees(plan.left)}` },
+              { value: "total", label: `${plan.yearly ? "Whole yearly fee" : "All fees"}: ${rupees(plan.whole)}` },
+            ]}
+          />
+        </Field>
+      )}
       <Field id="discount-reason" label="Reason" error={form.errors.reason}>
         <Input id="discount-reason" value={reason} maxLength={200} autoComplete="off" placeholder="Sibling, staff child..." aria-invalid={!!form.errors.reason} onChange={(e) => setReason(e.target.value)} />
       </Field>
+      <section aria-label="After the discount" className="space-y-3 rounded-xl bg-primary-soft/60 p-3 text-sm">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-5">
+          {[
+            [plan.yearly ? "Yearly fee" : "Fees", rupees(plan.whole)],
+            ["Paid", rupees(plan.paid)],
+            ["Left to pay", rupees(plan.left)],
+            ["Discount", plan.off > 0 ? `- ${rupees(plan.off)}` : rupees(0)],
+            ["Left after discount", rupees(plan.after)],
+          ].map(([label, figure]) => (
+            <div key={label}>
+              <dt className="text-xs font-semibold text-foreground-muted">{label}</dt>
+              <dd className="font-bold tabular-nums">{figure}</dd>
+            </div>
+          ))}
+        </dl>
+        {plan.rows.length > 0 && (
+          <ul aria-label="Instalments left" className="divide-y divide-primary/10 border-t border-primary/15">
+            {plan.rows.map((r) => (
+              <li key={r.id} aria-label={r.name} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 py-1.5">
+                <span>
+                  <span className="font-semibold">{r.name}</span>
+                  <span className="ml-2 text-xs text-foreground-muted">{formatDay(r.dueDate)}</span>
+                </span>
+                <span className="tabular-nums">{r.off > 0 ? `${rupees(r.left)} - ${rupees(r.off)} = ${rupees(r.after)}` : rupees(r.left)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {plan.tooMuch && <p className="font-semibold text-danger">{`Discount cannot be more than the ${rupees(plan.left)} still to pay`}</p>}
+      </section>
     </Shell>
   );
 }
@@ -303,9 +427,15 @@ type Draft = { key: string; id?: string; name: string; dueDate: string; amount: 
 /** The columns of a fee's row (name, due date, amount, remove), the same for the headings and every row. */
 const OWN_COLUMNS = "sm:grid-cols-[minmax(0,1fr)_11rem_10rem_2.5rem]";
 
-/** The student's own list of fees: change amounts and dates, add a fee, remove one nothing is paid on. */
-export function OwnFeesDialog({ account, view, onClose }: Props) {
-  const [rows, setRows] = useState<Draft[]>(() => account.lines.map((l) => ({ key: l.id, id: l.id, name: l.name, dueDate: l.dueDate, amount: String(l.amount), paid: l.paid + l.off })));
+/**
+ * The student's own list of fees: change a fee nothing is paid on, add a fee, remove one nothing is paid on. A fee with money on it, even part
+ * paid, is locked (2026-12-07, owner): it is shown, not edited, and the server refuses a change to it.
+ */
+export function OwnFeesDialog({ account, view, onClose, onUseClassFees }: Props & { onUseClassFees?: () => void }) {
+  // A late fine and the bus fee are the software's: not written here (the server keeps them as they are).
+  const [rows, setRows] = useState<Draft[]>(() =>
+    account.lines.filter((l) => l.kind !== "fine" && l.kind !== "bus").map((l) => ({ key: l.id, id: l.id, name: l.name, dueDate: l.dueDate, amount: String(l.amount), paid: l.paid + l.off }))
+  );
   // The row added last: its name takes the cursor, so the names are offered at once.
   const [fresh, setFresh] = useState<string | null>(null);
   const known = [...account.lines.map((l) => l.name), ...account.optional.map((o) => o.name)];
@@ -319,11 +449,11 @@ export function OwnFeesDialog({ account, view, onClose }: Props) {
     form.reset();
     const local: Record<string, string> = {};
     rows.forEach((r, i) => {
+      if (r.paid > 0) return;
       if (!r.name.trim()) local[`lines.${i}.name`] = "Enter the name of the fee";
       if (!r.dueDate) local[`lines.${i}.dueDate`] = "Choose the due date";
       const wrong = amountProblem(r.amount);
       if (wrong) local[`lines.${i}.amount`] = wrong;
-      else if (Number(r.amount) < r.paid) local[`lines.${i}.amount`] = `${rupees(r.paid)} is already paid on this fee`;
     });
     form.setErrors(local);
     if (Object.keys(local).length > 0) return;
@@ -337,7 +467,25 @@ export function OwnFeesDialog({ account, view, onClose }: Props) {
   }
 
   return (
-    <Shell title={`Fees of ${account.student.name}`} icon={ListPlus} busy={isLoading} size="lg" wide onClose={onClose} save={() => void send()} saveLabel="Save fees" problem={form.problem ?? form.errors.lines ?? null}>
+    <Shell
+      title={`Fees of ${account.student.name}`}
+      icon={ListPlus}
+      busy={isLoading}
+      size="lg"
+      wide
+      onClose={onClose}
+      save={() => void send()}
+      saveLabel="Save fees"
+      extra={
+        onUseClassFees && (
+          <Button variant="outline" className="sm:mr-auto" onClick={onUseClassFees} disabled={isLoading}>
+            <RotateCcw className="size-4" aria-hidden />
+            Use class fees
+          </Button>
+        )
+      }
+      problem={form.problem ?? form.errors.lines ?? null}
+    >
       <div className="rounded-xl border border-border">
         <div aria-hidden className={cn("hidden gap-3 rounded-t-xl border-b border-border bg-surface-muted px-3 py-2.5 text-xs font-bold uppercase tracking-wide text-foreground-muted sm:grid", OWN_COLUMNS)}>
           <span>Fee name</span>
@@ -347,6 +495,24 @@ export function OwnFeesDialog({ account, view, onClose }: Props) {
         <ul aria-label="Fees" className="divide-y divide-border">
           {rows.map((r, i) => {
             const error = form.errors[`lines.${i}.name`] ?? form.errors[`lines.${i}.dueDate`] ?? form.errors[`lines.${i}.amount`] ?? form.errors[`lines.${i}.id`];
+            if (r.paid > 0) {
+              const full = r.paid >= Number(r.amount);
+              return (
+                <li key={r.key} aria-label={`${r.name}, paid, cannot be changed`} className="bg-surface-muted/60 px-3 py-2.5">
+                  <div className={cn("grid items-center gap-2 text-sm sm:gap-3", OWN_COLUMNS)}>
+                    <span className="flex flex-wrap items-center gap-2 px-1 font-semibold">
+                      {r.name}
+                      <Badge tone={full ? "success" : "info"}>{full ? "Paid" : `Part paid: ${rupees(r.paid)}`}</Badge>
+                    </span>
+                    <span className="px-1 text-foreground-secondary">{formatDay(r.dueDate)}</span>
+                    <span className="px-1 font-semibold tabular-nums">{rupees(Number(r.amount))}</span>
+                    <span title="Money is paid on this fee, so it cannot be changed" className="flex size-10 items-center justify-center justify-self-end text-foreground-muted">
+                      <Lock className="size-4" aria-hidden />
+                    </span>
+                  </div>
+                </li>
+              );
+            }
             return (
               <li key={r.key} className="space-y-1.5 px-3 py-2.5">
                 <div className={cn("grid items-center gap-2 sm:gap-3", OWN_COLUMNS)}>
@@ -365,7 +531,7 @@ export function OwnFeesDialog({ account, view, onClose }: Props) {
                     <DateBox id={`own-date-${r.key}`} label={`Due date ${i + 1}`} compact value={r.dueDate} onChange={(dueDate) => change(r.key, { dueDate })} />
                   </Field>
                   <Input aria-label={`Amount ${i + 1}`} type="number" inputMode="decimal" min={0} prefix="₹" value={r.amount} onChange={(e) => change(r.key, { amount: e.target.value })} />
-                  <Button type="button" variant="ghost" size="sm" className="size-10 justify-self-end px-0 text-danger hover:bg-danger-soft hover:text-danger" aria-label={`Remove fee ${i + 1}`} disabled={r.paid > 0} onClick={() => setRows((all) => all.filter((x) => x.key !== r.key))}>
+                  <Button type="button" variant="ghost" size="sm" className="size-10 justify-self-end px-0 text-danger hover:bg-danger-soft hover:text-danger" aria-label={`Remove fee ${i + 1}`} onClick={() => setRows((all) => all.filter((x) => x.key !== r.key))}>
                     <Trash2 className="size-4" aria-hidden />
                   </Button>
                 </div>
@@ -474,6 +640,91 @@ export function CancelDialog({ view, onClose, payment, refund }: Omit<Props, "ac
   );
 }
 
+/** A late fine let go (2026-12-07, owner): what was paid of it stays; it does not grow again. */
+export function WaiveDialog({ view, onClose, fine }: Omit<Props, "account"> & { fine: FeeAccount["lines"][number] }) {
+  const [reason, setReason] = useState("");
+  const form = useFormErrors();
+  const [waive, { isLoading }] = useWaiveFineMutation();
+  const { push } = useToast();
+  async function send() {
+    form.reset();
+    if (reason.trim().length < 3) return form.setErrors({ reason: "Say why the fine is let go" });
+    try {
+      await waive({ view, lineId: fine.id, reason: reason.trim() }).unwrap();
+      push("success", "Fine let go");
+      onClose();
+    } catch (err) {
+      form.fail(err);
+    }
+  }
+  return (
+    <Shell title={`Let go ${fine.name.toLowerCase()}?`} icon={Ban} busy={isLoading} onClose={onClose} save={() => void send()} saveLabel="Let it go" problem={form.problem}>
+      <p className="text-sm">{fine.paid > 0 ? `${rupees(fine.paid)} paid of it stays; the rest is not asked.` : `${rupees(fine.due)} is not asked.`}</p>
+      <Field id="waive-reason" label="Reason" error={form.errors.reason}>
+        <Input id="waive-reason" value={reason} maxLength={200} autoComplete="off" aria-invalid={!!form.errors.reason} onChange={(e) => setReason(e.target.value)} />
+      </Field>
+    </Shell>
+  );
+}
+
+/** The bank paid a cheque or a demand draft: its money goes on the oldest fees now (2026-12-07, owner). */
+export function ClearDialog({ view, onClose, payment }: Omit<Props, "account"> & { payment: FeePayment }) {
+  const form = useFormErrors();
+  const [clear, { isLoading }] = useClearPaymentMutation();
+  const { push } = useToast();
+  async function send() {
+    form.reset();
+    try {
+      await clear({ view, paymentId: payment.id }).unwrap();
+      push("success", "Cheque cleared");
+      onClose();
+    } catch (err) {
+      form.fail(err);
+    }
+  }
+  return (
+    <Shell title={`${modeLabel(payment.mode)} ${payment.reference ?? ""} cleared?`.replace("  ", " ")} icon={CircleCheck} busy={isLoading} onClose={onClose} save={() => void send()} saveLabel="Yes, cleared" problem={form.problem}>
+      <p className="text-sm">{`${rupees(payment.amount)} goes on the fees now, oldest first. Anything over what is owed is kept as advance.`}</p>
+    </Shell>
+  );
+}
+
+/** A cheque or a demand draft that came back: the receipt is cancelled; the school may ask the bank's charge as a fee due today. */
+export function BounceDialog({ view, onClose, payment }: Omit<Props, "account"> & { payment: FeePayment }) {
+  const [reason, setReason] = useState("");
+  const [charge, setCharge] = useState("");
+  const form = useFormErrors();
+  const [bounce, { isLoading }] = useBouncePaymentMutation();
+  const { push } = useToast();
+  async function send() {
+    form.reset();
+    const local: Record<string, string> = {};
+    if (reason.trim().length < 3) local.reason = "Say why it came back";
+    const wrong = charge.trim() ? amountProblem(charge) : null;
+    if (wrong) local.charge = wrong;
+    form.setErrors(local);
+    if (Object.keys(local).length > 0) return;
+    try {
+      await bounce({ view, paymentId: payment.id, reason: reason.trim(), charge: charge.trim() ? Number(charge) : null }).unwrap();
+      push("success", "Marked as bounced");
+      onClose();
+    } catch (err) {
+      form.fail(err);
+    }
+  }
+  return (
+    <Shell title={`${modeLabel(payment.mode)} ${payment.reference ?? ""} bounced?`.replace("  ", " ")} icon={Ban} tone="danger" busy={isLoading} onClose={onClose} save={() => void send()} saveLabel="Mark bounced" problem={form.problem}>
+      <p className="text-sm">{`Receipt ${payment.number} of ${rupees(payment.amount)} is cancelled. The fees stay due.`}</p>
+      <Field id="bounce-reason" label="Reason" error={form.errors.reason}>
+        <Input id="bounce-reason" value={reason} maxLength={200} autoComplete="off" aria-invalid={!!form.errors.reason} onChange={(e) => setReason(e.target.value)} />
+      </Field>
+      <Field id="bounce-charge" label="Bounce charge" optional error={form.errors.charge}>
+        <Input id="bounce-charge" type="number" inputMode="decimal" min={0} prefix="₹" value={charge} aria-invalid={!!form.errors.charge} onChange={(e) => setCharge(e.target.value)} />
+      </Field>
+    </Shell>
+  );
+}
+
 /** The final fee of a student who left: the school decides it; what is paid stays and the rest is due. */
 export function SettleDialog({ account, view, onClose }: Props) {
   const [total, setTotal] = useState(String(account.totals.total));
@@ -520,7 +771,8 @@ export function SettleDialog({ account, view, onClose }: Props) {
 
 /** Money given back to the family (caution money, money paid in advance). */
 export function RefundDialog({ account, view, onClose }: Props) {
-  const free = account.totals.paid - account.totals.refunded;
+  // Money received and not yet given back (the advance included).
+  const free = (Math.round(account.totals.received * 100) - Math.round(account.totals.refunded * 100)) / 100;
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(account.today);
   const [mode, setMode] = useState<PaymentMode>("cash");

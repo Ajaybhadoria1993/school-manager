@@ -14,6 +14,8 @@ interface Ref {
 
 interface LetterPerson {
   key: string;
+  type: 'teacher' | 'staff';
+  id: string;
   name: string;
   post: string;
   employeeCode: string | null;
@@ -57,6 +59,15 @@ export const letters: PageDef = {
             title: p.name,
             lead: initialsOf(p.name),
             sub: dot(p.post, p.employeeCode),
+            // A joining letter is for a person who works here, an experience letter for one who left.
+            makeLetter: {
+              type: p.type,
+              personId: p.id,
+              kinds: [
+                ...(p.working && !p.joining ? (['joining'] as const) : []),
+                ...(!p.working && !p.experience ? (['experience'] as const) : []),
+              ],
+            },
             tag: p.joining ? 'Joining given' : 'No letter',
             tone: p.joining ? 'green' : 'grey',
             details: [
@@ -150,6 +161,10 @@ export const papers: PageDef = {
       page,
       limit: 30,
     });
+    const student = (id: string) => ({
+      base: `/students/${id}/profile`,
+      files: `/students/${id}/files`,
+    });
     const owner =
       kind === 'teachers'
         ? ApiEndpoints.teacherDocuments
@@ -184,7 +199,11 @@ export const papers: PageDef = {
                   name: p.name,
                   needs: [`${kind}.add`, `${kind}.edit`],
                 }
-              : undefined,
+              : {
+                  ...student(p.id),
+                  name: p.name,
+                  needs: ['students.add', 'students.edit'],
+                },
           })),
         },
       ],

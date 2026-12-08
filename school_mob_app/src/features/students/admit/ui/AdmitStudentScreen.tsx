@@ -70,6 +70,8 @@ const LABELS: Record<string, string> = {
 const choices = (list: readonly string[]): Choice[] => list.map(id => ({ id, label: id }));
 const MAX_GUARDIANS = 4;
 const NUMBERS = new Set(['aadhaarNumber', 'samagraId', 'apaarId', 'pen']);
+/** How many characters a box takes (a number box stops at its digits). */
+const LENGTH: Record<string, number> = { aadhaarNumber: 12, samagraId: 9, apaarId: 12, pen: 11, emergencyMobile: 10, srNumber: 30, nationality: 40, medicalNotes: 300 };
 
 export function AdmitStudentScreen({
   onBack,
@@ -278,9 +280,9 @@ function Form({
     }
     return (
       <View key={key}>
-        {text(label, key, values[key], t => set({ [key]: t } as Partial<Values>), key, {
+        {text(label, key, values[key], t => set({ [key]: NUMBERS.has(key) || key === 'emergencyMobile' ? t.replace(/D/g, '') : t } as Partial<Values>), key, {
           keyboardType: NUMBERS.has(key) || key === 'emergencyMobile' ? 'number-pad' : 'default',
-          maxLength: key === 'emergencyMobile' ? 10 : key === 'medicalNotes' ? 300 : 80,
+          maxLength: LENGTH[key] ?? 80,
         })}
       </View>
     );

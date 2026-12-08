@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  fineFor,
+  withFines,
   allocate,
   allocateOnce,
   customLines,
+  planLines,
   figure,
   leavingFee,
   mergeLines,
@@ -46,10 +49,11 @@ const i1 = (lines: Line[]) => of(lines, "Instalment 1 of 4")[0];
 const brief = (lines: Line[]) => lines.map((l) => [l.name, l.dueDate, l.amount]);
 
 describe("what a class asks of a student", () => {
-  it("is the yearly fee in its instalments, the separate fees on their dates and, for a new student, the admission fees on the day of admission", () => {
+  it("is the yearly fee in its instalments, the separate fees on their dates and, for a new student, the admission fees on the day of admission, first of all", () => {
+    // The owner (2026-12-07): the registration and admission fees are taken first, at admission, even when an instalment fell due before it.
     expect(brief(first(CLASS, { ...NEW, admissionDate: "2026-06-20" }))).toEqual([
-      ["Instalment 1 of 4", "2026-04-10", 5000],
       ["Admission fee", "2026-06-20", 5000],
+      ["Instalment 1 of 4", "2026-04-10", 5000],
       ["Instalment 2 of 4", "2026-07-10", 5000],
       ["Exam fee", "2026-09-15", 600],
       ["Instalment 3 of 4", "2026-10-10", 5000],
@@ -248,6 +252,17 @@ describe("a student's discount", () => {
     expect(f.totals.due).toBe(24600 - 4750);
   });
 
+  it("a percent of what was left when it was given (2026-12-07, owner): fixed then, spread over the unpaid instalments", () => {
+    const money = paid([[i1(lines), 5000], [lines.find((l) => l.name === "Instalment 2 of 4")!, 5000]]);
+    // ₹10,000 of the yearly fee was left: 10% of it is ₹1,000, ₹500 on each of the two instalments left.
+    const f = figure(lines, money, { mode: "percent", value: 10, on: "left", of: 10000 }, "2026-08-01", "2026-04-01");
+    expect(f.totals.discount).toBe(1000);
+    expect(f.lines.filter((l) => l.kind === "yearly").map((l) => l.discount)).toEqual([0, 0, 500, 500]);
+    // Of the whole yearly fee: ₹2,000, all of it on what is unpaid.
+    const whole = figure(lines, money, { mode: "percent", value: 10, on: "total" }, "2026-08-01", "2026-04-01");
+    expect(whole.lines.filter((l) => l.kind === "yearly").map((l) => l.discount)).toEqual([0, 0, 1000, 1000]);
+  });
+
   it("only takes off what is still unpaid", () => {
     const f = off({ mode: "amount", value: 20000 }, paid([[i1(lines), 5000]]));
     expect(f.totals.discount).toBe(15000);
@@ -262,6 +277,14 @@ describe("where a payment goes", () => {
       ["Admission fee", 5000],
       ["Instalment 1 of 4", 5000],
       ["Instalment 2 of 4", 1000],
+    ]);
+  });
+
+  it("to the admission fees first, even for a student who joined after an instalment fell due (2026-12-07, owner)", () => {
+    const f = figure(first(CLASS, { ...NEW, admissionDate: "2026-06-20" }), new Map(), null, "2026-06-20", "2026-06-20");
+    expect(allocate(f.lines, 6000).map((a) => [a.name, a.amount])).toEqual([
+      ["Admission fee", 5000],
+      ["Instalment 1 of 4", 1000],
     ]);
   });
 
@@ -288,19 +311,24 @@ describe("where a payment goes", () => {
 describe("a student's own fees", () => {
   const lines = first();
 
-  it("change, add and remove fees; one with money on it stays and never drops below it", () => {
+  it("change, add and remove fees; one with money on it, even part paid, stays exactly as it is (2026-12-07, owner)", () => {
     const money = paid([[i1(lines), 3000]]);
     const rows = [
-      { id: i1(lines).id, name: "Instalment 1 of 4", dueDate: "2026-04-10", amount: 4000 },
+      { id: i1(lines).id, name: "Instalment 1 of 4", dueDate: "2026-04-10", amount: 5000 },
       { name: "Special coaching", dueDate: "2026-08-01", amount: 700 },
     ];
     const made = customLines(lines, money, rows, "2026-05-01", ids);
     expect(made.problems).toEqual([]);
     expect(brief(made.lines)).toEqual([
-      ["Instalment 1 of 4", "2026-04-10", 4000],
+      ["Instalment 1 of 4", "2026-04-10", 5000],
       ["Special coaching", "2026-08-01", 700],
     ]);
-    expect(customLines(lines, money, [{ ...rows[0], amount: 2000 }], "2026-05-01", ids).problems).toEqual([{ path: "lines.0.amount", message: "₹3,000 is already paid on this fee" }]);
+    const refused = (row: object) => customLines(lines, money, [{ ...rows[0], ...row }], "2026-05-01", ids).problems;
+    const NO = "Money is paid on this fee, so it cannot be changed";
+    expect(refused({ amount: 2000 })).toEqual([{ path: "lines.0.amount", message: NO }]);
+    expect(refused({ amount: 6000 })).toEqual([{ path: "lines.0.amount", message: NO }]);
+    expect(refused({ name: "Tuition" })).toEqual([{ path: "lines.0.name", message: NO }]);
+    expect(refused({ dueDate: "2026-05-10" })).toEqual([{ path: "lines.0.dueDate", message: NO }]);
     expect(customLines(lines, money, [rows[1]], "2026-05-01", ids).problems).toEqual([{ path: "lines", message: "Instalment 1 of 4 has money paid on it, so it stays" }]);
   });
 
@@ -314,5 +342,109 @@ describe("a student's own fees", () => {
     ]);
     expect(figure(settled, money, null, "2026-11-28", "2026-04-01").totals).toMatchObject({ total: 12000, paid: 10000, due: 2000 });
     expect(total(settleLines(lines, money, 10000, "2026-11-28", ids))).toBe(10000);
+  });
+});
+
+describe("how one student pays the yearly fee (2026-12-07, owner: one time, instalments or custom for a family)", () => {
+  const lines = first();
+  const yearlyOf = (rows: Line[]) => brief(rows.filter((l) => l.kind === "yearly"));
+
+  it("once: the whole yearly fee on one day; the other fees stay as they are", () => {
+    const made = planLines(lines, new Map(), [{ dueDate: "2026-04-10", amount: 20000 }], "2026-04-05", ids);
+    expect(made.problems).toEqual([]);
+    expect(yearlyOf(made.lines)).toEqual([["Yearly fee", "2026-04-10", 20000]]);
+    expect(brief(made.lines.filter((l) => l.kind !== "yearly"))).toEqual(brief(lines.filter((l) => l.kind !== "yearly")));
+    expect(made.lines.every((l) => l.kind !== "own")).toBe(true);
+  });
+
+  it("monthly or any dates of the school's own, as long as they add up to the yearly fee", () => {
+    const rows = ["2026-04-10", "2026-05-10", "2026-06-10", "2026-07-10"].map((dueDate, i) => ({ dueDate, amount: [8000, 4000, 4000, 4000][i] }));
+    const made = planLines(lines, new Map(), rows, "2026-04-05", ids);
+    expect(yearlyOf(made.lines)).toEqual([
+      ["Instalment 1 of 4", "2026-04-10", 8000],
+      ["Instalment 2 of 4", "2026-05-10", 4000],
+      ["Instalment 3 of 4", "2026-06-10", 4000],
+      ["Instalment 4 of 4", "2026-07-10", 4000],
+    ]);
+    const short = planLines(lines, new Map(), [{ dueDate: "2026-04-10", amount: 19000 }], "2026-04-05", ids);
+    expect(short.problems).toEqual([{ path: "instalments", message: "The instalments add up to ₹19,000, but ₹20,000 of the yearly fee is to be placed" }]);
+  });
+
+  it("an instalment with money on it, even part paid, stays; only what is left is placed again, and numbering goes on from it", () => {
+    const money = paid([[i1(lines), 5000], [lines.find((l) => l.name === "Instalment 2 of 4")!, 2000]]);
+    const made = planLines(lines, money, [{ dueDate: "2026-11-10", amount: 5000 }, { dueDate: "2027-01-10", amount: 5000 }], "2026-11-01", ids);
+    expect(made.problems).toEqual([]);
+    expect(yearlyOf(made.lines)).toEqual([
+      ["Instalment 1 of 4", "2026-04-10", 5000],
+      ["Instalment 2 of 4", "2026-07-10", 5000],
+      ["Instalment 3 of 4", "2026-11-10", 5000],
+      ["Instalment 4 of 4", "2027-01-10", 5000],
+    ]);
+    const once = planLines(lines, money, [{ dueDate: "2026-11-10", amount: 10000 }], "2026-11-01", ids);
+    expect(yearlyOf(once.lines)[2]).toEqual(["Balance of yearly fee", "2026-11-10", 10000]);
+  });
+
+  it("an instalment kept on its own day keeps its record", () => {
+    const old = lines.find((l) => l.name === "Instalment 3 of 4")!;
+    const rows = QUARTERS.map((dueDate) => ({ dueDate, amount: 5000 }));
+    const made = planLines(lines, new Map(), rows, "2026-05-01", ids);
+    expect(made.lines.find((l) => l.dueDate === old.dueDate)).toMatchObject({ id: old.id, since: old.since });
+  });
+
+  it("a student with no yearly fee has nothing to place", () => {
+    const none = lines.filter((l) => l.kind !== "yearly");
+    expect(planLines(none, new Map(), [{ dueDate: "2026-04-10", amount: 100 }], "2026-04-05", ids).problems).toEqual([{ path: "instalments", message: "This student has no yearly fee" }]);
+  });
+});
+
+describe("a late fine (2026-12-07, owner: by the day, the month or the year)", () => {
+  const rule = (per: "day" | "month" | "year", amount: number, graceDays = 0, max: number | null = null) => ({ per, amount, graceDays, max });
+  it("counts from the day after the due date and the days of grace", () => {
+    expect(fineFor(rule("day", 10), "2026-11-01", "2026-11-01")).toBe(0);
+    expect(fineFor(rule("day", 10), "2026-11-01", "2026-11-02")).toBe(10);
+    expect(fineFor(rule("day", 10), "2026-11-01", "2026-11-11")).toBe(100);
+    expect(fineFor(rule("day", 10, 5), "2026-11-01", "2026-11-06")).toBe(0);
+    expect(fineFor(rule("day", 10, 5), "2026-11-01", "2026-11-07")).toBe(10);
+  });
+  it("a month or a year begun costs the whole amount; never more than the most", () => {
+    expect(fineFor(rule("month", 100), "2026-11-01", "2026-11-02")).toBe(100);
+    expect(fineFor(rule("month", 100), "2026-11-01", "2026-12-01")).toBe(100);
+    expect(fineFor(rule("month", 100), "2026-11-01", "2026-12-02")).toBe(200);
+    expect(fineFor(rule("year", 500), "2026-04-01", "2027-03-31")).toBe(500);
+    expect(fineFor(rule("year", 500), "2026-04-01", "2027-04-02")).toBe(1000);
+    expect(fineFor(rule("day", 10, 0, 250), "2026-01-01", "2026-12-31")).toBe(250);
+    expect(fineFor(rule("day", 2.5), "2026-11-01", "2026-11-04")).toBe(7.5);
+  });
+  it("adds a fine for each late fee, stops it on the day the fee was paid, keeps the money on one, and lets one go", () => {
+    const lines = [
+      { id: "a", kind: "yearly" as const, itemId: null, name: "Instalment 1 of 2", dueDate: "2026-10-01", amount: 5000, optional: false, since: "2026-04-01" },
+      { id: "b", kind: "yearly" as const, itemId: null, name: "Instalment 2 of 2", dueDate: "2026-11-20", amount: 5000, optional: false, since: "2026-04-01" },
+      { id: "c", kind: "separate" as const, itemId: null, name: "Exam fee", dueDate: "2026-12-20", amount: 600, optional: false, since: "2026-04-01" },
+    ];
+    let n = 0;
+    const ctx = (money: Map<string, { paid: number; off: number }>, paidDays = new Map<string, string>(), waived = new Set<string>(), fine = rule("day", 10)) => ({
+      views: figure(lines, money, null, "2026-11-28", "2026-04-01").lines,
+      money,
+      rule: fine,
+      paidDays,
+      waived,
+      today: "2026-11-28",
+      joinedOn: "2026-04-01",
+      newId: () => `f${++n}`,
+    });
+    // Instalment 1 paid on 2026-10-11 (10 days late), instalment 2 unpaid (8 days late), the exam fee not due yet.
+    const paid = new Map([["a", { paid: 5000, off: 0 }]]);
+    const fined = withFines(lines, ctx(paid, new Map([["a", "2026-10-11"]])));
+    expect(fined.filter((l) => l.kind === "fine").map((l) => [l.name, l.itemId, l.amount, l.dueDate])).toEqual([
+      ["Late fine: Instalment 1 of 2", "a", 100, "2026-10-02"],
+      ["Late fine: Instalment 2 of 2", "b", 80, "2026-11-21"],
+    ]);
+    // ₹30 paid on the second fine, then it is let go: it stays at ₹30 and does not grow.
+    const fineB = fined.find((l) => l.itemId === "b")!;
+    const later = withFines(fined, ctx(new Map([...paid, [fineB.id, { paid: 30, off: 0 }]]), new Map([["a", "2026-10-11"]]), new Set(["b"])));
+    expect(later.find((l) => l.itemId === "b")).toMatchObject({ id: fineB.id, amount: 30 });
+    // The fine switched off: a fine with no money goes, one with money stays at its money.
+    const off = withFines(fined, { ...ctx(new Map([...paid, [fineB.id, { paid: 30, off: 0 }]])), rule: null });
+    expect(off.filter((l) => l.kind === "fine").map((l) => [l.itemId, l.amount])).toEqual([["b", 30]]);
   });
 });

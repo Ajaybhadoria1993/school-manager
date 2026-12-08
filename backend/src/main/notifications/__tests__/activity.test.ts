@@ -62,6 +62,7 @@ describe("who came and when", () => {
   it("a teacher's coming (late said so) and leaving reach the school's bell, a repeated scan out does not", async () => {
     const { s } = await setUp();
     const code = (await request(app).post(`${api}/attendance/qr`).set(auth(s.token))).body.data.code as string;
+    await request(app).put(`${api}/attendance/qr/settings`).set(auth(s.token)).send({ method: "qr", scanOut: true });
     const scan = () => request(app).post(`${api}/attendance/qr/scan`).set(auth(s.tokens.meena)).send({ code });
     await empty(s.tenantId);
 

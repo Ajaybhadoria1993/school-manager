@@ -46,7 +46,7 @@ export function EventRow({
       <span className="min-w-0 flex-1">
         <span className={cn("block truncate font-bold", taken ? "text-foreground-muted line-through" : "text-foreground")}>{e.title}</span>
         <span className="block text-sm text-foreground-muted">
-          {taken ? <span className="font-semibold">Taken off</span> : <span className={cn("font-semibold", look.text)}>{e.source === "national" ? "National holiday" : look.label}</span>} ·{" "}
+          {taken ? <span className="font-semibold">Taken off</span> : <span className={cn("font-semibold", look.text)}>{e.source === "national" ? "National holiday" : e.source === "function" ? "Event & function" : look.label}</span>} ·{" "}
           {dayRange(e.startDate, e.endDate)}
         </span>
         {!taken && e.note && <span className="mt-1 block text-sm text-foreground">{e.note}</span>}
@@ -62,7 +62,7 @@ export function EventRow({
           <RotateCcw className="size-4" aria-hidden />
         </Button>
       )}
-      {!taken && may && e.source !== "national" && (
+      {!taken && may && e.source !== "national" && e.source !== "function" && (
         <span className="flex shrink-0 gap-1">
           {e.source === "school" && (
             <Button variant="ghost" size="sm" aria-label={`Change ${e.title}`} onClick={() => onEdit(e)}>

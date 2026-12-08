@@ -1,9 +1,12 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { useParams, useSearchParams } from "react-router";
-import { AlarmClock, BadgePercent, CircleCheck, IndianRupee, ListChecks, ListPlus, MessageCircle, Printer, ReceiptText, RotateCcw, Undo2, UserRound, Wallet } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Link, useParams, useSearchParams } from "react-router";
+import { AlarmClock, BadgePercent, Bus, CalendarRange, CircleCheck, IndianRupee, ListChecks, ListPlus, MessageCircle, Printer, ReceiptText, RotateCcw, Undo2, UserRound, Wallet } from "lucide-react";
 import { ConfirmModal } from "../../components/classes/ConfirmModal";
 import { DocumentDialog } from "../../components/documents/DocumentDialog";
-import { CancelDialog, DiscountDialog, OptionalDialog, OwnFeesDialog, PaymentDialog, RefundDialog, SettleDialog } from "../../components/fees/AccountDialogs";
+import { BounceDialog, CancelDialog, ClearDialog, DiscountDialog, WaiveDialog, OptionalDialog, OwnFeesDialog, PaymentDialog, RefundDialog, SettleDialog } from "../../components/fees/AccountDialogs";
+import { StudentPlanDialog } from "../../components/fees/StudentPlanDialog";
+import { BusFeeDialog } from "../../components/fees/BusFeeDialog";
+import { PaperActions } from "../../components/accounts/PaperActions";
 import { BillSheet, ReceiptSheet } from "../../components/fees/FeeSheets";
 import { LineStatusBadge } from "../../components/fees/LineStatusBadge";
 import { SummaryCard } from "../../components/fees/FeeSummary";
@@ -29,9 +32,13 @@ const TH = "whitespace-nowrap px-4 py-2.5 text-left text-[11px] font-bold upperc
 const NUM = "whitespace-nowrap px-4 py-2.5 text-right tabular-nums";
 
 type Dialog =
-  | { kind: "pay" | "discount" | "own" | "optional" | "settle" | "refund" | "reset" | "bill" }
+  | { kind: "sibling" | "staffWard" }
+  | { kind: "pay" | "discount" | "own" | "plan" | "optional" | "settle" | "refund" | "reset" | "bill" | "bus" }
+  | { kind: "payFor"; amount: number }
   | { kind: "receipt"; id: string }
-  | { kind: "cancel"; payment?: FeePayment; refund?: FeeRefund };
+  | { kind: "cancel"; payment?: FeePayment; refund?: FeeRefund }
+  | { kind: "clear" | "bounce"; payment: FeePayment }
+  | { kind: "waive"; fine: FeeAccount["lines"][number] };
 
 /** A part of the account: its heading with its own buttons, then what it holds. */
 function Part({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
@@ -48,9 +55,21 @@ function Part({ title, actions, children }: { title: string; actions?: ReactNode
   );
 }
 
-/** Every fee of the year with its date, what is paid and what is still to pay. */
-function FeesTable({ account }: { account: FeeAccount }) {
+/**
+ * Every fee of the year with its date, what is paid and what is still to pay. Every fee still owed has its own Collect fee at the right
+ * (2026-12-07, owner), an upcoming one too (a family may pay before the day). It starts with what pays everything owed up to it: a payment
+ * fills the admission fees and the oldest fee first, so an instalment left from before and the next one are paid together.
+ */
+function FeesTable({ account, collect, waive }: { account: FeeAccount; collect?: (amount: number) => void; waive?: (fine: FeeAccount["lines"][number]) => void }) {
+  const actions = !!collect || !!waive;
   const discount = account.totals.discount > 0;
+  const upTo = new Map<string, number>();
+  let owedNow = 0;
+  // Every fee still owed, the upcoming ones too: a family may pay before the day (2026-12-07, owner).
+  for (const l of account.lines.filter((x) => x.due > 0)) {
+    owedNow += Math.round(l.due * 100);
+    upTo.set(l.id, owedNow / 100);
+  }
   if (account.lines.length === 0) return <p className="border-t border-border px-4 py-5 text-sm text-foreground-muted">No fees yet. Set the class fees in Fee structure.</p>;
   return (
     <div className="overflow-x-auto">
@@ -64,20 +83,39 @@ function FeesTable({ account }: { account: FeeAccount }) {
             <th scope="col" className={cn(TH, "text-right")}>Paid</th>
             <th scope="col" className={cn(TH, "text-right")}>Due</th>
             <th scope="col" className={TH}>Status</th>
+            {actions && <th scope="col" className="w-36"><span className="sr-only">Collect</span></th>}
           </tr>
         </thead>
         <tbody className="divide-y divide-surface-muted">
           {account.lines.map((l) => (
-            <tr key={l.id}>
+            <tr key={l.id} className={cn(l.status === "late" && l.due > 0 && "bg-danger-soft/40", l.status === "due" && l.due > 0 && "bg-warning-soft/50", l.status === "paid" && "text-foreground-muted")}>
               <th scope="row" className="px-4 py-2.5 text-left font-semibold">{l.name}</th>
               <td className="whitespace-nowrap px-4 py-2.5 text-foreground-muted">{formatDay(l.dueDate)}</td>
               <td className={NUM}>{rupees(l.amount)}</td>
               {discount && <td className={NUM}>{l.discount + l.off > 0 ? rupees(l.discount + l.off) : "-"}</td>}
-              <td className={NUM}>{rupees(l.paid)}</td>
-              <td className={cn(NUM, "font-bold")}>{rupees(l.due)}</td>
+              <td className={cn(NUM, l.paid > 0 && "text-success")}>{l.paid > 0 ? rupees(l.paid) : "-"}</td>
+              <td className={cn(NUM, "font-bold")}>{l.due > 0 ? rupees(l.due) : "-"}</td>
               <td className="px-4 py-2.5">
-                <LineStatusBadge status={l.status} />
+                <span className="inline-flex flex-wrap gap-1.5">
+                  <LineStatusBadge status={l.status} />
+                  {l.paid > 0 && l.due > 0 && <Badge tone="info">Part paid</Badge>}
+                </span>
               </td>
+              {actions && (
+                <td className="whitespace-nowrap px-3 py-1.5 text-right">
+                  {waive && l.kind === "fine" && l.due > 0 && (
+                    <Button size="sm" variant="ghost" aria-label={`Let go: ${l.name}`} onClick={() => waive(l)}>
+                      Let go
+                    </Button>
+                  )}
+                  {collect && upTo.has(l.id) && (
+                    <Button size="sm" variant="accent" aria-label={`Collect fee for ${l.name}`} onClick={() => collect(upTo.get(l.id)!)}>
+                      <IndianRupee className="size-4" aria-hidden />
+                      Collect fee
+                    </Button>
+                  )}
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
@@ -89,12 +127,17 @@ function FeesTable({ account }: { account: FeeAccount }) {
             <td className={NUM}>{rupees(account.totals.paid)}</td>
             <td className={NUM}>{rupees(account.totals.due)}</td>
             <td />
+            {collect && <td />}
           </tr>
         </tfoot>
       </table>
     </div>
   );
 }
+
+/** Under Paid: the advance kept, and money given back. */
+const paidHint = (t: FeeAccount["totals"]) =>
+  [t.advance > 0 ? `${rupees(t.advance)} advance` : "", t.refunded > 0 ? `${rupees(t.refunded)} given back` : ""].filter(Boolean).join(", ");
 
 /** The receipts of the year (a cancelled one stays, crossed out, with why). */
 function Receipts({ account, mayManage, open }: { account: FeeAccount; mayManage: boolean; open: (d: Dialog) => void }) {
@@ -117,19 +160,28 @@ function Receipts({ account, mayManage, open }: { account: FeeAccount; mayManage
             <tr key={p.id}>
               <th scope="row" className="px-4 py-2.5 text-left font-semibold">
                 {p.number}
+                {p.status === "pending" && (
+                  <span className="block text-xs font-normal">
+                    <Badge tone="warning">Not cleared</Badge>
+                  </span>
+                )}
                 {p.cancelled && (
                   <span className="block text-xs font-normal text-danger">
-                    <Badge tone="danger" className="mr-1.5">Cancelled</Badge>
+                    <Badge tone="danger" className="mr-1.5">{p.status === "bounced" ? "Bounced" : "Cancelled"}</Badge>
                     {p.cancelled.reason}
                   </span>
                 )}
+                {p.clearance?.status === "cleared" && p.clearance.on && <span className="block text-xs font-normal text-foreground-muted">{`Cleared on ${formatDay(p.clearance.on)}`}</span>}
               </th>
               <td className="whitespace-nowrap px-4 py-2.5 text-foreground-muted">{formatDay(p.paidOn)}</td>
               <td className="px-4 py-2.5">
                 {modeLabel(p.mode)}
                 {p.reference && <span className="block text-xs text-foreground-muted">{p.reference}</span>}
               </td>
-              <td className={cn(NUM, "font-bold", p.cancelled && "text-foreground-muted line-through")}>{rupees(p.amount)}</td>
+              <td className={cn(NUM, "font-bold", (p.cancelled || p.status === "pending") && "text-foreground-muted", p.cancelled && "line-through")}>
+                {rupees(p.amount)}
+                {p.advance > 0 && <span className="block text-xs font-normal text-foreground-muted">{`${rupees(p.advance)} advance`}</span>}
+              </td>
               <td className="px-4 py-2.5 text-foreground-muted">{p.receivedBy}</td>
               <td className="px-3 py-1.5 text-right">
                 <span className="inline-flex gap-1.5">
@@ -137,7 +189,17 @@ function Receipts({ account, mayManage, open }: { account: FeeAccount; mayManage
                     <ReceiptText className="size-4" aria-hidden />
                     Receipt
                   </Button>
-                  {mayManage && !p.cancelled && (
+                  {mayManage && p.status === "pending" && (
+                    <>
+                      <Button variant="outline" size="sm" aria-label={`Cleared: receipt ${p.number}`} onClick={() => open({ kind: "clear", payment: p })}>
+                        Cleared
+                      </Button>
+                      <Button variant="ghost" size="sm" aria-label={`Bounced: receipt ${p.number}`} onClick={() => open({ kind: "bounce", payment: p })}>
+                        Bounced
+                      </Button>
+                    </>
+                  )}
+                  {mayManage && p.status === "valid" && p.source !== "carried" && (
                     <Button variant="ghost" size="sm" aria-label={`Cancel receipt ${p.number}`} onClick={() => open({ kind: "cancel", payment: p })}>
                       Cancel
                     </Button>
@@ -176,7 +238,7 @@ function Refunds({ account, mayManage, open }: { account: FeeAccount; mayManage:
               <td className="px-4 py-2.5">{modeLabel(r.mode)}</td>
               <td className={cn(NUM, "font-bold", r.cancelled && "text-foreground-muted line-through")}>{rupees(r.amount)}</td>
               <td className="px-3 py-1.5 text-right">
-                {mayManage && !r.cancelled && (
+                {mayManage && !r.cancelled && !r.moved && (
                   <Button variant="ghost" size="sm" aria-label={`Cancel the return of ${rupees(r.amount)}`} onClick={() => open({ kind: "cancel", refund: r })}>
                     Cancel
                   </Button>
@@ -211,6 +273,17 @@ export default function StudentAccountPage() {
   const close = () => setDialog(null);
   // The answer of the student and year on screen only: never one left over from another.
   const account = res.currentData?.data;
+  // Collect fee on Student fees (2026-12-07) opens a student with ?pay=1: the payment window opens at once, and the address forgets it (a
+  // reload does not open it again).
+  const wantsPay = params.get("pay") === "1";
+  useEffect(() => {
+    if (!wantsPay || !account) return;
+    const next = new URLSearchParams(params);
+    next.delete("pay");
+    setParams(next, { replace: true });
+    if (can("fees.collect") && !readOnly && account.totals.due > 0) setDialog({ kind: "pay" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantsPay, account]);
 
   if (!account) {
     return (
@@ -237,6 +310,11 @@ export default function StudentAccountPage() {
   const left = student.status === "inactive";
   const running = year.status === "active";
   const mayCollect = can("fees.collect") && !readOnly;
+  // Whoever may only look (fees.view: the vice principal, the director) sees the fees and the papers, and sends nothing; the list of all students is not theirs.
+  const sends = can("fees.collect", "fees.manage");
+  const crumbs = sends ? [{ label: "Student fees", to: "/fees/students" }, { label: student.name }] : [{ label: "Students", to: "/school/students" }, { label: student.name }];
+  // Back to the class fees: asked from inside Change fees and How it is paid, only for a student with fees of their own (2026-12-07, owner).
+  const useClassFees = account.custom ? () => setDialog({ kind: "reset" }) : undefined;
   const mayManage = can("fees.manage") && !readOnly;
   const mayEdit = mayManage && running;
   const parent = student.guardians[0];
@@ -267,7 +345,7 @@ export default function StudentAccountPage() {
             <p className="text-sm text-foreground-muted">
               {[student.classLabel, student.admissionNumber, parent ? `${parent.name}${parent.mobile ? ` (${parent.mobile})` : ""}` : null].filter(Boolean).join(" · ")}
             </p>
-            <PageBackNav className="mt-2" crumbs={[{ label: "Student fees", to: "/fees/students" }, { label: student.name }]} />
+            <PageBackNav className="mt-2" crumbs={crumbs} />
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -277,11 +355,17 @@ export default function StudentAccountPage() {
               Collect fee
             </Button>
           )}
+          {mayCollect && totals.due === 0 && (
+            <Button variant="outline" onClick={() => setDialog({ kind: "pay" })}>
+              <IndianRupee className="size-4" aria-hidden />
+              Take advance
+            </Button>
+          )}
           <Button variant="outline" onClick={() => setDialog({ kind: "bill" })}>
             <Printer className="size-4" aria-hidden />
             Fee bill
           </Button>
-          {totals.dueNow > 0 && parent?.mobile && (
+          {sends && totals.dueNow > 0 && parent?.mobile && (
             <a href={whatsappLink(parent.mobile, message)} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold shadow-sm hover:bg-background">
               <MessageCircle className="size-4 text-success" aria-hidden />
               WhatsApp
@@ -312,9 +396,15 @@ export default function StudentAccountPage() {
 
       <section aria-label="Summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <SummaryCard icon={Wallet} tone="blue" label="Total fee" value={rupees(totals.total)} hint={totals.discount > 0 ? `${rupees(totals.discount)} discount` : undefined} />
-        <SummaryCard icon={CircleCheck} tone="green" label="Paid" value={rupees(totals.paid)} hint={totals.refunded > 0 ? `${rupees(totals.refunded)} given back` : undefined} />
-        <SummaryCard icon={IndianRupee} tone="orange" label="Still to pay" value={rupees(totals.due)} hint={`${rupees(totals.dueNow)} to pay now`} />
-        <SummaryCard icon={AlarmClock} tone="purple" label="Late" value={rupees(totals.late)} />
+        <SummaryCard icon={CircleCheck} tone="green" label="Paid" value={rupees(totals.paid)} hint={paidHint(totals) || undefined} />
+        <SummaryCard
+          icon={IndianRupee}
+          tone="orange"
+          label="Still to pay"
+          value={rupees(totals.due)}
+          hint={totals.pending > 0 ? `${rupees(totals.pending)} by cheque, not cleared` : totals.due > totals.dueNow ? `${rupees(totals.due - totals.dueNow)} later in the year` : undefined}
+        />
+        <SummaryCard icon={AlarmClock} tone="purple" label="To pay now" value={rupees(totals.dueNow)} hint={totals.late > 0 ? `${rupees(totals.late)} of it late` : totals.dueNow === 0 ? "Nothing due today" : undefined} />
       </section>
 
       {!running && <p className="rounded-xl bg-surface-muted px-4 py-2.5 text-sm font-medium">{`${year.name} is over: payments can still be added to it.`}</p>}
@@ -331,7 +421,7 @@ export default function StudentAccountPage() {
               <Button variant="outline" size="sm" onClick={() => setDialog({ kind: "settle" })}>
                 {account.settlement ? "Change final fees" : "Set final fees"}
               </Button>
-              {totals.paid - totals.refunded > 0 && (
+              {totals.received - totals.refunded > 0 && (
                 <Button variant="outline" size="sm" onClick={() => setDialog({ kind: "refund" })}>
                   <Undo2 className="size-4" aria-hidden />
                   Give money back
@@ -342,9 +432,44 @@ export default function StudentAccountPage() {
         </div>
       )}
 
+      {(account.siblings ?? []).length > 0 && (
+        <div aria-label="Siblings" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-primary-soft px-4 py-2.5 text-sm font-semibold text-primary-deep">
+          <span>
+            {"Sibling in this school: "}
+            {account.siblings!.map((s, i) => (
+              <span key={s.id}>
+                {i > 0 && ", "}
+                <Link to={`/fees/students/${s.id}`} className="underline underline-offset-2">
+                  {s.name}
+                </Link>
+                {s.classLabel && ` (${s.classLabel})`}
+              </span>
+            ))}
+          </span>
+          {mayEdit && !account.discount && account.lines.length > 0 && (
+            <Button variant="outline" size="sm" onClick={() => setDialog({ kind: "sibling" })}>
+              <BadgePercent className="size-4" aria-hidden />
+              Sibling discount
+            </Button>
+          )}
+        </div>
+      )}
+
+      {account.staffWard && (
+        <div aria-label="School staff family" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-primary-soft px-4 py-2.5 text-sm font-semibold text-primary-deep">
+          <span>{`${account.staffWard.relation === "child" ? "Child" : "Relative"} of ${account.staffWard.name} (${account.staffWard.kind === "teacher" ? "teacher" : "staff"})`}</span>
+          {mayEdit && !account.discount && account.lines.length > 0 && (
+            <Button variant="outline" size="sm" onClick={() => setDialog({ kind: "staffWard" })}>
+              <BadgePercent className="size-4" aria-hidden />
+              Staff discount
+            </Button>
+          )}
+        </div>
+      )}
+
       {account.discount && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-success-soft px-4 py-2.5 text-sm font-semibold text-success">
-          <span>{`Discount ${account.discount.mode === "percent" ? `${account.discount.value}%` : rupees(account.discount.value)} = ${rupees(account.discount.amount)} · ${account.discount.reason} · ${account.discount.by}`}</span>
+          <span>{`Discount ${account.discount.mode === "percent" ? `${account.discount.value}%${account.discount.on === "left" && account.discount.of != null ? ` of ${rupees(account.discount.of)} left` : ""}` : rupees(account.discount.value)} = ${rupees(account.discount.amount)} · ${account.discount.reason} · ${account.discount.by}`}</span>
           {mayEdit && (
             <Button variant="outline" size="sm" onClick={() => setDialog({ kind: "discount" })}>
               Change discount
@@ -382,16 +507,20 @@ export default function StudentAccountPage() {
                   Discount
                 </Button>
               )}
+              {account.lines.some((l) => l.kind === "yearly" && l.paid + l.off === 0) && (
+                <Button variant="outline" size="sm" onClick={() => setDialog({ kind: "plan" })}>
+                  <CalendarRange className="size-4" aria-hidden />
+                  How it is paid
+                </Button>
+              )}
+              <Button variant="outline" size="sm" onClick={() => setDialog({ kind: "bus" })}>
+                <Bus className="size-4" aria-hidden />
+                {account.bus ? "Bus fee: on" : "Bus fee"}
+              </Button>
               <Button variant="outline" size="sm" onClick={() => setDialog({ kind: "own" })}>
                 <ListPlus className="size-4" aria-hidden />
                 Change fees
               </Button>
-              {account.custom && (
-                <Button variant="outline" size="sm" onClick={() => setDialog({ kind: "reset" })}>
-                  <RotateCcw className="size-4" aria-hidden />
-                  Use class fees
-                </Button>
-              )}
             </>
           ) : (
             <Badge tone="neutral">{account.type === "new" ? "New student" : "Old student"}</Badge>
@@ -399,7 +528,7 @@ export default function StudentAccountPage() {
         }
       >
         {account.custom && !account.settlement && <p className="border-t border-border px-4 py-2 text-xs font-semibold text-primary-deep">This student has their own fees. A change of the class fees does not touch them.</p>}
-        <FeesTable account={account} />
+        <FeesTable account={account} collect={mayCollect ? (amount) => setDialog({ kind: "payFor", amount }) : undefined} waive={mayEdit ? (fine) => setDialog({ kind: "waive", fine }) : undefined} />
       </Part>
 
       <Part title="Receipts">
@@ -412,13 +541,22 @@ export default function StudentAccountPage() {
         </Part>
       )}
 
-      {dialog?.kind === "pay" && <PaymentDialog account={account} view={view} onClose={close} onSaved={(id) => setDialog({ kind: "receipt", id })} />}
+      {(dialog?.kind === "pay" || dialog?.kind === "payFor") && (
+        <PaymentDialog account={account} view={view} startAmount={dialog.kind === "payFor" ? dialog.amount : undefined} onClose={close} onSaved={(id) => setDialog({ kind: "receipt", id })} />
+      )}
       {dialog?.kind === "discount" && <DiscountDialog account={account} view={view} onClose={close} />}
-      {dialog?.kind === "own" && <OwnFeesDialog account={account} view={view} onClose={close} />}
+      {dialog?.kind === "sibling" && <DiscountDialog account={account} view={view} onClose={close} reason="Sibling" />}
+      {dialog?.kind === "staffWard" && <DiscountDialog account={account} view={view} onClose={close} reason={account.staffWard?.relation === "relative" ? "Staff relative" : "Staff child"} />}
+      {dialog?.kind === "own" && <OwnFeesDialog account={account} view={view} onClose={close} onUseClassFees={useClassFees} />}
+      {dialog?.kind === "bus" && <BusFeeDialog account={account} view={view} onClose={close} />}
+      {dialog?.kind === "plan" && <StudentPlanDialog account={account} view={view} onClose={close} onUseClassFees={useClassFees} />}
       {dialog?.kind === "optional" && <OptionalDialog account={account} view={view} onClose={close} />}
       {dialog?.kind === "settle" && <SettleDialog account={account} view={view} onClose={close} />}
       {dialog?.kind === "refund" && <RefundDialog account={account} view={view} onClose={close} />}
       {dialog?.kind === "cancel" && <CancelDialog view={view} payment={dialog.payment} refund={dialog.refund} onClose={close} />}
+      {dialog?.kind === "clear" && <ClearDialog view={view} payment={dialog.payment} onClose={close} />}
+      {dialog?.kind === "waive" && <WaiveDialog view={view} fine={dialog.fine} onClose={close} />}
+      {dialog?.kind === "bounce" && <BounceDialog view={view} payment={dialog.payment} onClose={close} />}
       {dialog?.kind === "reset" && (
         <ConfirmModal
           title={`Use the class fees for ${student.name}?`}
@@ -435,12 +573,44 @@ export default function StudentAccountPage() {
         </ConfirmModal>
       )}
       {dialog?.kind === "receipt" && receipt && (
-        <DocumentDialog title={`Receipt ${receipt.number}`} onClose={close}>
+        <DocumentDialog
+          title={`Receipt ${receipt.number}`}
+          compact
+          onClose={close}
+          actions={
+            sends && (
+            <PaperActions
+              kind="fee-receipt"
+              id={receipt.id}
+              fileName={`Receipt-${receipt.number.replace(/[^A-Za-z0-9]+/g, "-")}.pdf`}
+              mobile={account.student.guardians.find((g) => g.mobile)?.mobile}
+              message={`Fee receipt ${receipt.number} for ${account.student.name}: ${rupees(receipt.amount)}`}
+              tellApp={receipt.status === "valid"}
+            />
+            )
+          }
+        >
           <ReceiptSheet account={account} payment={receipt} />
         </DocumentDialog>
       )}
       {dialog?.kind === "bill" && (
-        <DocumentDialog title="Fee bill" onClose={close}>
+        <DocumentDialog
+          title="Fee bill"
+          compact
+          onClose={close}
+          actions={
+            sends && (
+            <PaperActions
+              kind="fee-bill"
+              id={account.student.id}
+              sub={account.year.id}
+              fileName={`Fee-bill-${account.student.name.replace(/[^A-Za-z0-9]+/g, "-")}.pdf`}
+              mobile={account.student.guardians.find((g) => g.mobile)?.mobile}
+              message={`Fee bill of ${account.student.name}, ${account.year.name}: ${rupees(account.totals.dueNow)} to pay now`}
+            />
+            )
+          }
+        >
           <BillSheet account={account} />
         </DocumentDialog>
       )}

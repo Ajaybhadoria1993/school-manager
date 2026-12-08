@@ -61,6 +61,7 @@ async function fill(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole("option", { name: "Receptionist" }));
   await user.type(screen.getByLabelText(/^Name/), "Asha Rao");
   await user.type(screen.getByLabelText(/^Email/), "asha@school.example");
+  await user.type(screen.getByLabelText(/^Mobile number/), "9876543210");
 }
 
 describe("Add staff in a school with two boards", () => {

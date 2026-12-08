@@ -12,8 +12,10 @@ import { ApiEndpoints } from '@/core/network/endpoints';
 import { colors, tones } from '@/core/theme/theme';
 import { useSession } from '@/core/session/sessionStore';
 import { todayInIndia } from '@/core/utils/dates';
-import { canOnSchool } from '@/core/utils/permissions';
+import { canOnSchool, FULL_ACCESS_ROLES } from '@/core/utils/permissions';
 import { useRootNavigation } from '@/navigation/routes';
+import { FeeAccountBlock } from '@/features/accounts/ui/FeeAccountParts';
+import { PaperButtons } from '@/features/accounts/ui/PaperButtons';
 import { Avatar } from '@/features/students/ui/Avatar';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
@@ -27,11 +29,12 @@ import {
   SectionTitle,
   Stats,
 } from '@/shared/ui/kit';
-import { PageScreen } from '@/shared/ui/Screen';
+import { HeaderButton, PageScreen } from '@/shared/ui/Screen';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import { PAGES } from '../registry';
-import type { PRow, PView } from '../types';
+import { rupees } from '../format';
+import type { PageAction, PRow, PView } from '../types';
 
 const matches = (row: PRow, words: string) =>
   !words ||
@@ -119,6 +122,21 @@ function DecideButtons({ id, who }: { id: string; who: string }) {
   );
 }
 
+/** A student's fee row, opened: take a payment; the fees asked, receipts sent again, a cheque cleared or bounced, a late fine let go. */
+function CollectBlock({ collect }: { collect: NonNullable<PRow['collect']> }) {
+  const navigation = useRootNavigation();
+  return (
+    <>
+      <AppButton
+        title="Collect fee"
+        icon="rupee"
+        onPress={() => navigation.navigate('CollectFee', collect)}
+      />
+      <FeeAccountBlock studentId={collect.studentId} name={collect.name} mobile={collect.mobile} />
+    </>
+  );
+}
+
 function Row({ row }: { row: PRow }) {
   const [open, setOpen] = useState(false);
   const navigation = useRootNavigation();
@@ -132,9 +150,22 @@ function Row({ row }: { row: PRow }) {
     return <MarksRow row={row} />;
   }
   const details = [...(row.details ?? []), ...(lazy.data ?? [])];
+  const letters =
+    row.makeLetter?.kinds.length && user && canOnSchool(user, 'letters.manage')
+      ? row.makeLetter
+      : null;
   const docs =
     row.documents && user && canOnSchool(user, ...row.documents.needs)
       ? row.documents
+      : null;
+  const collects =
+    row.collect && user && canOnSchool(user, 'fees.collect') ? row.collect : null;
+  const pays =
+    row.pay && user && canOnSchool(user, 'payroll.manage') ? row.pay : null;
+  // Who added and changed this record (docs/history.md), for whom the school lets see it.
+  const history =
+    user?.tenantId && canOnSchool(user, 'history.view') && /^[a-fd]{24}$/i.test(row.id)
+      ? row.id
       : null;
   return (
     <View style={styles.rowBox}>
@@ -148,7 +179,9 @@ function Row({ row }: { row: PRow }) {
           ) : undefined
         }
         onPress={
-          details.length || docs || row.lazy ? () => setOpen(!open) : undefined
+          details.length || docs || letters || row.lazy || row.paper || collects || pays || history
+            ? () => setOpen(!open)
+            : undefined
         }
       />
       {row.decide && <DecideButtons id={row.decide.id} who={row.title} />}
@@ -174,17 +207,91 @@ function Row({ row }: { row: PRow }) {
               {apiErrorMessage(lazy.error)}
             </AppText>
           )}
+          {letters?.kinds.map(kind => (
+            <AppButton
+              key={kind}
+              title={kind === 'joining' ? 'Make joining letter' : 'Make experience letter'}
+              icon="mail"
+              onPress={() =>
+                navigation.navigate('MakeLetter', {
+                  type: letters.type,
+                  personId: letters.personId,
+                  kind,
+                })
+              }
+            />
+          ))}
+          {row.paper && <PaperButtons paper={row.paper} />}
+          {pays && (
+            <AppButton
+              title={`Pay ${rupees(pays.net)}`}
+              icon="rupee"
+              onPress={() => navigation.navigate('PaySalary', pays)}
+            />
+          )}
+          {collects && <CollectBlock collect={collects} />}
+          {history && (
+            <AppButton
+              title="History"
+              icon="history"
+              ghost
+              onPress={() =>
+                navigation.navigate('History', { label: row.title, record: history })
+              }
+            />
+          )}
           {docs && (
             <AppButton
               title="Documents"
               icon="folder"
               ghost
-              onPress={() => navigation.navigate('PersonDocuments', docs)}
+              onPress={() => navigation.navigate('PersonDocuments', {
+                  base: docs.base,
+                  files: docs.files,
+                  name: docs.name,
+                })}
             />
           )}
         </Card>
       )}
     </View>
+  );
+}
+
+/** The button above a page (Add expense, Make slips): opens a screen, or does one thing and says what happened. */
+function ActionButton({ action }: { action: PageAction }) {
+  const navigation = useRootNavigation();
+  const client = useQueryClient();
+  const user = useSession(s => s.user);
+  const run = useMutation({
+    mutationFn: () => action.run!(),
+    onSuccess: said => {
+      showToast(said);
+      void client.invalidateQueries({ queryKey: ['page'] });
+    },
+    onError: e => showToast(apiErrorMessage(e), true),
+  });
+  if (
+    !user ||
+    !canOnSchool(user, ...action.needs) ||
+    (action.notHeads && FULL_ACCESS_ROLES.includes(user.role))
+  ) {
+    return null;
+  }
+  // A screen to open sits beside the title; a thing done here (Make slips) stays above the list, where its longer words fit.
+  return action.route ? (
+    <HeaderButton
+      label={action.label}
+      icon={action.icon}
+      onPress={() => navigation.navigate(action.route!)}
+    />
+  ) : (
+    <AppButton
+      title={action.label}
+      icon={action.icon}
+      loading={run.isPending}
+      onPress={() => run.mutate()}
+    />
   );
 }
 
@@ -269,6 +376,7 @@ export function PageViewScreen({
   };
   const failed = choices.isError ? choices : query;
   const loading = !view && !failed.isError;
+  const act = def.action?.({ tab, date, choice, page: 1 }) ?? null;
   // Something above the first list that keeps its title clear of the header.
   const hasTop =
     (def.tabs?.length ?? 0) > 1 ||
@@ -283,6 +391,7 @@ export function PageViewScreen({
       title={def.title}
       sub={def.sub}
       onBack={onBack}
+      action={act?.route ? <ActionButton action={act} /> : undefined}
       refreshing={query.isRefetching && !query.isFetchingNextPage}
       onRefresh={() => {
         void choices.refetch();
@@ -317,6 +426,7 @@ export function PageViewScreen({
       {def.search && (
         <SearchBox value={find} onChange={setFind} placeholder={def.search} />
       )}
+      {act && !act.route && <ActionButton action={act} />}
       {loading ? (
         <>
           <Skeleton />

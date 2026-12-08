@@ -12,6 +12,7 @@ import { nextAdmissionNumber } from "./admissionNumber";
 import { GuardianService } from "./guardian.service";
 import { assertRollNumberFree, assertSeat, resolvePlacement, rollNumberTaken, seatsFull, seatHeld, type Placement } from "./placement";
 import { raiseSeats, type SeatRaise } from "./seatRaise";
+import { staffWardOf } from "./staffWard";
 import { aadhaarTaken, addressOf, customAnswersOf, day, fullName, nameKeyOf, NO_ACTIVE_YEAR, placesOf, placeTitle, recordsOf, type GuardianMatchDto, type StudentDetailDto } from "./shared";
 import { StudentService } from "./student.service";
 
@@ -191,6 +192,7 @@ export class AdmissionService {
 
     // 1. Checks. Nothing has been written yet, so a refusal leaves nothing behind.
     const { placement, raiseSeatsTo, rollNumber, linked, nameKey } = await AdmissionService.plan(school, year, input, own);
+    const ward = await staffWardOf(school, input.staffWard ?? null);
 
     // 2. Writes, each one only adding. 3. What this request made is taken away again if a later step fails.
     const madeGuardians: Types.ObjectId[] = [];
@@ -253,6 +255,7 @@ export class AdmissionService {
         bloodGroup: input.bloodGroup ?? null,
         category: input.category ?? null,
         previousSchool: input.previousSchool ?? null,
+        staffWard: ward,
         ...recordsOf(input),
         custom: customAnswersOf(input.custom).set,
         guardians: links,

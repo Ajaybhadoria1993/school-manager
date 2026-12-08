@@ -27,16 +27,20 @@ import {
   UserCog,
   ShieldCheck,
   Route,
-  MapPinned,
   UserRoundCog,
   UserCheck,
   UsersRound,
   IndianRupee,
   Wallet,
+  Landmark,
+  BadgeIndianRupee,
+  ReceiptIndianRupee,
+  BookOpenCheck,
   type LucideIcon,
   ReceiptText,
   QrCode,
   CreditCard,
+  PartyPopper,
 } from "lucide-react";
 import type { AuthUser, UserRole } from "../../types";
 import { FULL_ACCESS_ROLES, can, canOnSchool } from "../../utils/permissions";
@@ -269,6 +273,28 @@ export const NAV_ITEMS: NavItem[] = [
     submenu: "Timetable",
   },
   {
+    // Type a teacher's name: every class they teach and the hours (2026-12-07).
+    label: "Teacher timetable",
+    href: "/school/teacher-timetable",
+    icon: Users,
+    roles: ["school_admin", "principal"],
+    permission: ["timetable.edit"],
+    schoolWide: true,
+    group: "Academics",
+    submenu: "Timetable",
+  },
+  {
+    // A class's exams, day by day, to look at (2026-12-07, the reception's): the admin's own Exam page makes them.
+    label: "Exam timetable",
+    href: "/school/exam-timetable",
+    icon: ClipboardList,
+    roles: ["school_admin", "principal"],
+    permission: ["timetable.edit"],
+    schoolWide: true,
+    group: "Academics",
+    submenu: "Timetable",
+  },
+  {
     // The day, teacher by teacher (2026-12-03): what each taught, the homework, and who has not written.
     label: "Teacher Daily Report",
     href: "/teacher-activity",
@@ -402,6 +428,16 @@ export const NAV_ITEMS: NavItem[] = [
     submenu: "Fees",
   },
   {
+    // Events and functions (2026-12-07, owner: "Event & Function ka tab banao... ise school fees se alag rakhna"): a program and the money it asks.
+    label: "Events & functions",
+    href: "/events",
+    icon: PartyPopper,
+    roles: ["school_admin", "principal"],
+    permission: ["events.view", "events.collect", "events.manage"],
+    schoolWide: true,
+    group: "Finance & transport",
+  },
+  {
     // Transport (2026-11-10): the school's vehicles, the drivers and attendants, and the routes with their stops: one row of the menu that opens
     // Vehicles, Drivers and Routes. For the people the school allowed (transport.view / transport.manage).
     label: "Vehicles",
@@ -434,15 +470,35 @@ export const NAV_ITEMS: NavItem[] = [
     submenu: "Transport",
   },
   {
-    // Live tracking (2026-11-19): where each vehicle is now, from the driver's phone, on a map.
-    label: "Live tracking",
-    href: "/transport/tracking",
-    icon: MapPinned,
+    // The accountant's desk (2026-12-07, docs/accounts.md): what the school spends, the salary it pays, and every rupee of a day.
+    label: "Expenses",
+    href: "/accounts/expenses",
+    icon: ReceiptIndianRupee,
     roles: ["school_admin", "principal"],
-    permission: ["transport.view"],
+    permission: ["expenses.view", "expenses.manage"],
     schoolWide: true,
     group: "Finance & transport",
-    submenu: "Transport",
+    submenu: "Accounts",
+  },
+  {
+    label: "Payroll",
+    href: "/accounts/payroll",
+    icon: BadgeIndianRupee,
+    roles: ["school_admin", "principal"],
+    permission: ["payroll.view", "payroll.manage"],
+    schoolWide: true,
+    group: "Finance & transport",
+    submenu: "Accounts",
+  },
+  {
+    label: "Day book",
+    href: "/accounts/day-book",
+    icon: BookOpenCheck,
+    roles: ["school_admin", "principal"],
+    permission: ["accounts.reports"],
+    schoolWide: true,
+    group: "Finance & transport",
+    submenu: "Accounts",
   },
   // Office
   {
@@ -516,6 +572,14 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/my-documents",
     icon: FolderOpen,
     roles: ["teacher", "principal", "accountant", "receptionist", "management", "staff"],
+    group: "My work",
+  },
+  {
+    // Their own paid salary slips, each a PDF (docs/accounts.md, 2026-12-07).
+    label: "My salary",
+    href: "/my-salary",
+    icon: BadgeIndianRupee,
+    roles: ["teacher", "accountant", "receptionist", "management", "staff"],
     group: "My work",
   },
   // Account
@@ -603,6 +667,7 @@ export const SUBMENUS: Record<string, { icon: LucideIcon }> = {
   Attendance: { icon: CalendarCheck2 },
   Transport: { icon: Bus },
   Fees: { icon: Wallet },
+  Accounts: { icon: Landmark },
 };
 
 /**

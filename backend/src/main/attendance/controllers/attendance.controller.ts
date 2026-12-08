@@ -5,6 +5,7 @@ import { sendCreated, sendOk } from "../../../utils/response";
 import { Types } from "mongoose";
 import { FULL_ACCESS_ROLES } from "../../permissions/constants";
 import { Teacher } from "../../staff/models/Teacher";
+import type { AttendanceRuleInput, MarkPresentInput, UndoPresentInput } from "../schemas/attendance.schemas";
 import type { ApplyStaffLeaveInput, DayQuery, DecideStaffLeaveInput, MonthQuery, MyDayQuery, SetTeacherDayInput, StaffLeaveQuery, StaffSheetQuery, StudentsQuery, TeacherSheetQuery } from "../schemas/attendance.schemas";
 import { StaffLeaveService } from "../services/staffLeave.service";
 import { AttendanceQrService } from "../services/qr.service";
@@ -38,7 +39,7 @@ export const getMyDay = asyncHandler(async (req: Request, res: Response) => {
 /** 201 when this tap made the mark, 200 when it was already there. */
 export const markMePresent = asyncHandler(async (req: Request, res: Response) => {
   const { tenantId, userId } = who(req);
-  const day = await TeacherAttendanceService.checkIn(tenantId, userId);
+  const day = await TeacherAttendanceService.checkIn(tenantId, userId, req.validatedBody as MarkPresentInput);
   return day.alreadyMarked ? sendOk(res, day, "You are already marked present") : sendCreated(res, day, "You are marked present");
 });
 
@@ -70,9 +71,22 @@ export const getMyStaffDay = asyncHandler(async (req: Request, res: Response) =>
 /** 201 when this tap made the mark, 200 when it was already there. */
 export const markStaffPresent = asyncHandler(async (req: Request, res: Response) => {
   const { tenantId, userId } = who(req);
-  const day = await StaffAttendanceService.checkIn(tenantId, userId);
+  const day = await StaffAttendanceService.checkIn(tenantId, userId, req.validatedBody as MarkPresentInput);
   return day.alreadyMarked ? sendOk(res, day, "You are already marked present") : sendCreated(res, day, "You are marked present");
 });
+/** Taking back one's own present mark made by mistake (2026-12-08): within 30 minutes, with the reason. */
+export const undoMePresent = asyncHandler(async (req: Request, res: Response) => {
+  const { tenantId, userId } = who(req);
+  return sendOk(res, await TeacherAttendanceService.undo(tenantId, userId, (req.validatedBody as UndoPresentInput).reason), "Your present mark is taken back");
+});
+export const undoStaffPresent = asyncHandler(async (req: Request, res: Response) => {
+  const { tenantId, userId } = who(req);
+  return sendOk(res, await StaffAttendanceService.undo(tenantId, userId, (req.validatedBody as UndoPresentInput).reason), "Your present mark is taken back");
+});
+/** The school's way of marking: the button or the QR, and a scan on the way out (2026-12-08). */
+export const setAttendanceRule = asyncHandler(async (req: Request, res: Response) =>
+  sendOk(res, await AttendanceQrService.setRule(who(req).tenantId, req.validatedBody as AttendanceRuleInput), "Saved")
+);
 export const getMyStaffMonth = asyncHandler(async (req: Request, res: Response) => {
   const { tenantId, userId } = who(req);
   return sendOk(res, await StaffAttendanceService.myMonth(tenantId, userId, req.validatedQuery as MonthQuery));

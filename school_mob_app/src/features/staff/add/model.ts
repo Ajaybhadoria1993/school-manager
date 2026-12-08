@@ -1,0 +1,175 @@
+/**
+ * Add staff on the phone (2026-12-07): a person who works for the school without teaching, like the website's Add staff
+ * (FrontEnd-React/src/utils/staffMembers.ts). The name, the role and the mobile number are needed, the email too when "Give login access"
+ * is on (it is their login, and an invitation goes to it); what else is filled must be right. The server says the same and has the last word.
+ */
+import { nationalNumber } from '@/features/teachers/add/model';
+
+/** The roles of the website's list (FrontEnd-React/src/constants/staffMembers.ts STAFF_ROLES), Other last. */
+export const STAFF_ROLES: { id: string; label: string }[] = [
+  { id: 'principal', label: 'Principal' },
+  { id: 'vice_principal', label: 'Vice principal' },
+  { id: 'accountant', label: 'Accountant' },
+  { id: 'receptionist', label: 'Receptionist' },
+  { id: 'management', label: 'Management' },
+  { id: 'coordinator', label: 'Coordinator' },
+  { id: 'clerk', label: 'Clerk / office staff' },
+  { id: 'librarian', label: 'Librarian' },
+  { id: 'lab_assistant', label: 'Lab assistant' },
+  { id: 'counsellor', label: 'Counsellor' },
+  { id: 'nurse', label: 'Nurse' },
+  { id: 'it_support', label: 'IT / computer support' },
+  { id: 'transport', label: 'Transport manager' },
+  { id: 'driver', label: 'Driver' },
+  { id: 'security', label: 'Security guard' },
+  { id: 'peon', label: 'Peon / attendant' },
+  { id: 'housekeeping', label: 'Housekeeping' },
+  { id: 'warden', label: 'Hostel warden' },
+  { id: 'other', label: 'Other' },
+];
+
+export const MAX_ROLE_OTHER = 40;
+const MIN_AGE = 18;
+const MAX_AGE = 75;
+const CODE_LENGTH = 20;
+
+export interface StaffValues {
+  name: string;
+  /** A role of the list, or a role the school named ("other:lab technician"), or "other" with a new name. */
+  role: string;
+  roleOther: string;
+  gender: string;
+  mobile: string;
+  email: string;
+  giveLogin: boolean;
+  dateOfBirth: string;
+  addressLine1: string;
+  city: string;
+  state: string;
+  pincode: string;
+  alsoTeacher: boolean;
+  subjectIds: string[];
+  designation: string;
+  employeeCode: string;
+  joiningDate: string;
+}
+
+export type StaffProblems = Partial<Record<keyof StaffValues, string>>;
+
+export const emptyStaff = (): StaffValues => ({
+  name: '',
+  role: '',
+  roleOther: '',
+  gender: '',
+  mobile: '',
+  email: '',
+  // Ticked as the form opens, like the website: most people are given a login.
+  giveLogin: true,
+  dateOfBirth: '',
+  addressLine1: '',
+  city: '',
+  state: '',
+  pincode: '',
+  alsoTeacher: false,
+  subjectIds: [],
+  designation: '',
+  employeeCode: '',
+  joiningDate: '',
+});
+
+/** The key of a role the school named (the server's namedRoleKey). */
+export const namedRoleKey = (name: string) => `other:${name.trim().replace(/\s+/g, ' ').toLowerCase()}`;
+
+const isMobile = (v: string) => /^[6-9]\d{9}$/.test(v);
+const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+
+const todayInIndia = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+const ageOn = (born: string, day: string) => {
+  const [by, bm, bd] = born.split('-').map(Number);
+  const [y, m, d] = day.split('-').map(Number);
+  return y - by - (m < bm || (m === bm && d < bd) ? 1 : 0);
+};
+const yearAhead = () => new Date(Date.parse(`${todayInIndia()}T00:00:00Z`) + 366 * 86_400_000).toISOString().slice(0, 10);
+
+/** What is wrong, by box, in the server's words. */
+export function check(v: StaffValues): StaffProblems {
+  const problems: StaffProblems = {};
+  if (!v.name.trim()) {
+    problems.name = 'Enter the name';
+  }
+  if (!v.role) {
+    problems.role = 'Choose the role';
+  }
+  if (v.role === 'other') {
+    const written = v.roleOther.trim().replace(/\s+/g, ' ');
+    if (!written) {
+      problems.roleOther = "Enter the role's name";
+    } else if (written.length > MAX_ROLE_OTHER) {
+      problems.roleOther = `Keep the role's name under ${MAX_ROLE_OTHER} characters`;
+    }
+  }
+  if (!v.mobile.trim()) {
+    problems.mobile = 'Enter the mobile number';
+  } else if (!isMobile(nationalNumber(v.mobile))) {
+    problems.mobile = 'Enter a 10-digit mobile number starting with 6, 7, 8 or 9';
+  }
+  if (v.email.trim() && !isEmail(v.email)) {
+    problems.email = 'Enter a valid email address';
+  } else if (v.giveLogin && !v.email.trim()) {
+    problems.email = 'Enter the email: it is their login';
+  }
+  if (v.dateOfBirth) {
+    const age = ageOn(v.dateOfBirth, todayInIndia());
+    if (age < MIN_AGE || age > MAX_AGE) {
+      problems.dateOfBirth = `A staff member must be ${MIN_AGE} to ${MAX_AGE} years old`;
+    }
+  }
+  if (v.joiningDate && v.joiningDate > yearAhead()) {
+    problems.joiningDate = 'The joining date cannot be more than a year ahead';
+  }
+  if (v.employeeCode.trim() && !new RegExp(`^[A-Za-z0-9-]{1,${CODE_LENGTH}}$`).test(v.employeeCode.trim())) {
+    problems.employeeCode = `The employee code is letters, digits and - only, up to ${CODE_LENGTH}`;
+  }
+  if (v.pincode && !/^\d{6}$/.test(v.pincode)) {
+    problems.pincode = 'PIN code is 6 digits';
+  }
+  return problems;
+}
+
+const orNull = (text: string) => (text.trim() === '' ? null : text.trim());
+
+/** What is sent (POST /staff/members). A role the school named goes as Other with its name. */
+export function toInput(v: StaffValues, named: { key: string; label: string }[]) {
+  const picked = named.find(r => r.key === v.role);
+  const role = picked ? 'other' : v.role;
+  return {
+    name: v.name.trim(),
+    role,
+    roleOther: picked ? picked.label : role === 'other' ? orNull(v.roleOther.replace(/\s+/g, ' ')) : null,
+    alsoTeacher: v.alsoTeacher,
+    subjectIds: v.alsoTeacher ? v.subjectIds : [],
+    email: orNull(v.email.toLowerCase()),
+    ...(v.giveLogin ? { giveLogin: true } : {}),
+    mobile: nationalNumber(v.mobile),
+    gender: v.gender || null,
+    dateOfBirth: v.dateOfBirth || null,
+    designation: orNull(v.designation),
+    employeeCode: orNull(v.employeeCode),
+    joiningDate: v.joiningDate || null,
+    address: { line1: orNull(v.addressLine1), city: orNull(v.city), state: v.state || null, pincode: orNull(v.pincode) },
+  };
+}
+
+/** The box a server message points at. */
+export function keyOfPath(path: string): keyof StaffValues | null {
+  const named: Record<string, keyof StaffValues> = {
+    'address.line1': 'addressLine1',
+    'address.city': 'city',
+    'address.state': 'state',
+    'address.pincode': 'pincode',
+  };
+  if (named[path]) {
+    return named[path];
+  }
+  return path in emptyStaff() ? (path as keyof StaffValues) : null;
+}

@@ -148,7 +148,7 @@ const region = (name: string) => screen.findByRole("region", { name });
 
 describe("A teacher's home", () => {
   it("says the day's special day on top and keeps it under Coming up, from the one reading of the calendar", async () => {
-    const special = [{ id: "s1", date: today, endDate: today, title: "PTM", classIds: ["c5"], classNames: ["Class 5"], slots: [], activity: { name: "Meeting", start: "09:00", end: "11:00" }, note: null, payment: null }];
+    const special = [{ id: "s1", date: today, endDate: today, title: "PTM", classIds: ["c5"], classNames: ["Class 5"], slots: [], activity: { name: "Meeting", start: "09:00", end: "11:00" }, note: null }];
     const { calls } = openHome({ "GET /classroom/calendar": () => ({ items: [], hidden: [], special }) });
     const line = await screen.findByRole("link", { name: /Today: PTM/ });
     expect(line).toHaveTextContent("Class 5 · No classes · Meeting 09:00 to 11:00");

@@ -24,6 +24,17 @@ export const dashboardQuerySchema = z
   });
 export type DashboardQuery = z.infer<typeof dashboardQuerySchema>;
 
-/** The children's attendance day by day: this week (Monday to Sunday) or this month. */
-export const trendQuerySchema = z.object({ period: z.enum(["week", "month"], { message: "Choose week or month" }) });
+/** The children's attendance day by day: this week (Monday to Sunday), this month, or the days of the dashboard filter (`from` and `to`, a year at most). */
+export const trendQuerySchema = z
+  .object({ period: z.enum(["week", "month"], { message: "Choose week or month" }).optional(), from: dayText("first day").optional(), to: dayText("last day").optional() })
+  .superRefine((v, ctx) => {
+    if (v.from || v.to) {
+      const days = dashboardQuerySchema.safeParse({ from: v.from, to: v.to });
+      if (!days.success) for (const issue of days.error.issues) ctx.addIssue(issue);
+    } else if (!v.period) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["period"], message: "Choose week or month" });
+  });
 export type TrendQuery = z.infer<typeof trendQuerySchema>;
+
+/** The receptionist's home: one day (today when none is given). */
+export const receptionQuerySchema = z.object({ date: dayText("day").optional() });
+export type ReceptionQuery = z.infer<typeof receptionQuerySchema>;

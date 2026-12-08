@@ -136,7 +136,7 @@ export function CopyDialog({ unit, siblings, onClose }: { unit: UnitRef; sibling
         <ul className="space-y-3" aria-label="What was copied">
           {answer.results.some((r) => r.left.some((l) => l.reason.includes("is teaching"))) && (
             <li className="rounded-xl bg-warning-soft px-3 py-2 text-sm text-warning">
-              A teacher cannot be in two sections at the same time, so those lessons were left out. Open the section and press "Fill the empty periods": it fills around the teachers.
+              A teacher cannot be in two sections at the same time, so those lessons were left out. Open the section and put them in at other times.
             </li>
           )}
           {answer.results.map((r) => (

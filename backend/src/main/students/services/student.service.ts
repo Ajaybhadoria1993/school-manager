@@ -22,6 +22,7 @@ import {
   seatsTakenIn,
 } from "./placement";
 import { raiseSeats } from "./seatRaise";
+import { staffWardDto, staffWardOf } from "./staffWard";
 import {
   aadhaarTaken,
   addressOf,
@@ -160,6 +161,7 @@ export class StudentService {
       category: student.category ?? null,
       ...recordsOf(student),
       custom: customOf(student.custom),
+      staffWard: staffWardDto(student.staffWard),
       previousSchool: student.previousSchool
         ? {
             name: student.previousSchool.name,
@@ -369,6 +371,7 @@ export class StudentService {
     if (input.bloodGroup !== undefined) set.bloodGroup = input.bloodGroup;
     if (input.category !== undefined) set.category = input.category;
     if (input.previousSchool !== undefined) set.previousSchool = input.previousSchool;
+    if (input.staffWard !== undefined) set.staffWard = await staffWardOf(school, input.staffWard);
     for (const key of RECORD_FIELDS) if (input[key] !== undefined) set[key] = input[key];
     if (input.rteSeat !== undefined) set.rteSeat = input.rteSeat;
     if (input.bpl !== undefined) set.bpl = input.bpl;

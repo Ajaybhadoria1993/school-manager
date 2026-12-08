@@ -3,6 +3,7 @@ import { dayText, objectId } from "../../classroom/schemas/classroom.schemas";
 import { STAFF_MEMBER_ROLE_KEYS } from "../../staff/constants";
 import { clockToMinutes } from "../../timetable/time";
 import { MAX_RANGE_DAYS } from "../constants";
+import { ATTENDANCE_METHODS } from "../models/AttendanceQr";
 import { MAX_NOTE, TEACHER_MARKS } from "../models/TeacherAttendance";
 
 /** The request shapes of attendance for the school. */
@@ -137,3 +138,24 @@ export const leaveIdParamSchema = z.object({ id: objectId });
 
 /** What the app read from the QR picture. */
 export const scanQrSchema = z.object({ code: z.string({ required_error: "Scan the QR code" }).trim().min(1, "Scan the QR code").max(300, "This is not your school's attendance QR code.") });
+
+/** "I am present" (2026-12-08): on a day of approved leave the person ticks that they came anyway. */
+export const markPresentSchema = z.object({ evenOnLeave: z.boolean({ invalid_type_error: "Tick or untick it" }).optional().default(false) }).default({});
+export type MarkPresentInput = z.infer<typeof markPresentSchema>;
+
+/** Taking back one's own present mark, within 30 minutes: why (2026-12-08). */
+export const undoPresentSchema = z.object({
+  reason: z
+    .string({ required_error: "Write why you are taking it back", invalid_type_error: "Write why you are taking it back" })
+    .trim()
+    .min(3, "Write why you are taking it back")
+    .max(MAX_NOTE, `At most ${MAX_NOTE} letters`),
+});
+export type UndoPresentInput = z.infer<typeof undoPresentSchema>;
+
+/** How the school's teachers and staff mark their attendance (2026-12-08). */
+export const attendanceRuleSchema = z.object({
+  method: z.enum(ATTENDANCE_METHODS, { errorMap: () => ({ message: "Choose the button or the QR code" }) }),
+  scanOut: z.boolean({ required_error: "Say whether they scan when leaving", invalid_type_error: "Say whether they scan when leaving" }),
+});
+export type AttendanceRuleInput = z.infer<typeof attendanceRuleSchema>;

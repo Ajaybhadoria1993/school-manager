@@ -347,12 +347,14 @@ describe("the school's fee reminder", () => {
 });
 
 describe("the sections of the fee structure", () => {
+  // The order the owner asked for (2026-12-07): admission first, then the yearly fee and how it is paid, the separate fees last.
   const DEFAULTS: Section[] = [
+    { id: "admission", name: "At admission", kind: "admission" },
     { id: "yearly", name: "Yearly fee", kind: "yearly" },
     { id: "plan", name: "How the yearly fee is paid", kind: "plan" },
     { id: "separate", name: "Separate fees", kind: "separate" },
-    { id: "admission", name: "At admission", kind: "admission" },
   ];
+  const of = (id: string) => DEFAULTS.find((x) => x.id === id)!;
   const sections = async (token: string) => (await get(token, "/structure")).body.data.sections as Section[];
   const save = (token: string, list: object[]) => put(token, "/sections", { sections: list });
 
@@ -407,7 +409,7 @@ describe("the sections of the fee structure", () => {
     const s = await school();
     await add(s.token, s.c1, TUITION);
     await add(s.token, s.c2, TUITION);
-    const res = await save(s.token, DEFAULTS.slice(1));
+    const res = await save(s.token, DEFAULTS.filter((x) => x.id !== "yearly"));
     expect(res.status).toBe(409);
     expect(res.body.code).toBe("FEE_SECTION_IN_USE");
     expect(res.body.message).toBe("Remove the fees in Yearly fee first (Class 1, Class 2).");
@@ -418,9 +420,9 @@ describe("the sections of the fee structure", () => {
     const s = await school();
     const say = async (list: object[]) => details(await save(s.token, list));
     expect(await say([{ id: "yearly", name: " ", kind: "yearly" }])).toEqual([{ path: "sections.0.name", message: "Enter the name of the section" }]);
-    expect(await say([DEFAULTS[0], { name: "yearly FEE", kind: "separate" }])).toEqual([{ path: "sections.1.name", message: "Two sections have this name" }]);
-    expect(await say([DEFAULTS[0], DEFAULTS[1], { name: "Plan two", kind: "plan" }])).toEqual([{ path: "sections.2.kind", message: "Only one section for the instalments" }]);
-    expect(await say([DEFAULTS[1]])).toEqual([{ path: "sections", message: "Keep at least one section for fees" }]);
+    expect(await say([of("yearly"), { name: "yearly FEE", kind: "separate" }])).toEqual([{ path: "sections.1.name", message: "Two sections have this name" }]);
+    expect(await say([of("yearly"), of("plan"), { name: "Plan two", kind: "plan" }])).toEqual([{ path: "sections.2.kind", message: "Only one section for the instalments" }]);
+    expect(await say([of("plan")])).toEqual([{ path: "sections", message: "Keep at least one section for fees" }]);
     expect(await say([])).toEqual([{ path: "sections", message: "Keep at least one section for fees" }]);
     expect(await say(Array.from({ length: 13 }, (_, i) => ({ name: `Part ${i}`, kind: "separate" })))).toEqual([{ path: "sections", message: "Up to 12 sections" }]);
     expect(await say([{ id: "yearly", name: "Yearly fee", kind: "separate" }])).toEqual([{ path: "sections.0.kind", message: "A section keeps how its fees are paid" }]);
@@ -435,7 +437,7 @@ describe("the sections of the fee structure", () => {
     const old = (await AcademicYear.findOne({ tenantId: s.tenantId, status: "active" }).lean())!._id.toString();
     await AcademicYear.updateOne({ _id: old, tenantId: s.tenantId }, { $set: { status: "closed" } });
     await AcademicYear.updateOne({ _id: next, tenantId: s.tenantId }, { $set: { status: "active" } });
-    expect((await save(s.token, [DEFAULTS[0], DEFAULTS[3]])).status).toBe(200);
+    expect((await save(s.token, [of("yearly"), of("admission")])).status).toBe(200);
 
     const past = (await request(app).get(`${api}/structure`).set({ ...auth(s.token), "X-Academic-Year": old })).body.data;
     expect(past.sections.map((x: Section) => x.id)).toEqual(["yearly", "admission", "separate"]);
@@ -486,16 +488,19 @@ describe("the session", () => {
 });
 
 describe("who may see and change the fees", () => {
-  it("is the school admin, the principal and the accountant; a teacher and a receptionist are not let in", async () => {
+  it("is the school admin, the principal and the accountant; the director only looks; a teacher is not let in", async () => {
     const s = await school();
     const accountant = await addColleague(s.tenantId, "accountant");
     const principal = await addColleague(s.tenantId, "principal");
     expect((await get(accountant, "/structure")).status).toBe(200);
     expect((await add(accountant, s.c1, TUITION)).status).toBe(201);
     expect((await put(principal, "/reminder", { beforeDays: 2, everyDays: 7 })).status).toBe(200);
-    for (const role of ["teacher", "management"] as const) {
-      const token = await addColleague(s.tenantId, role);
-      expect((await get(token, "/structure")).status).toBe(403);
+    // The director (management) sees the fees, only to look (2026-12-07, owner: "sirf dekhna"); a teacher not at all.
+    const director = await addColleague(s.tenantId, "management");
+    const teacher = await addColleague(s.tenantId, "teacher");
+    expect((await get(director, "/structure")).status).toBe(200);
+    expect((await get(teacher, "/structure")).status).toBe(403);
+    for (const token of [director, teacher]) {
       expect((await add(token, s.c2, TUITION)).status).toBe(403);
       expect((await plan(token, s.c1, { type: "once", instalments: [] })).status).toBe(403);
       expect((await put(token, "/reminder", { beforeDays: 1, everyDays: 1 })).status).toBe(403);

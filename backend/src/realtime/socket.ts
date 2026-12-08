@@ -28,7 +28,6 @@ import { logger } from "../utils/logger";
 let io: Server | null = null;
 
 const roomOf = (userId: string) => `user:${userId}`;
-const trackingRoomOf = (tenantId: string) => `tenant:${tenantId}:tracking`;
 
 const PLATFORM_ROOM = "platform";
 const schoolRoomOf = (rootTenantId: string) => `school:${rootTenantId}`;
@@ -45,16 +44,6 @@ async function rootOf(tenantId: string): Promise<string> {
     if (tenant) roots.set(tenantId, root);
   }
   return root;
-}
-
-/**
- * Who may watch the school's vehicles live: whoever may see Transport on the whole school (transport.view: the same rule as
- * requireSchoolPermission; a teacher or a parent only through a staff role), the school admin and the principal always.
- */
-async function mayWatchVehicles(user: { userId: string; role: string; tenantId: string | null }): Promise<boolean> {
-  if (!user.tenantId) return false;
-  if (FULL_ACCESS_ROLES.includes(user.role)) return true;
-  return (await PermissionService.accessOf(user)).schoolPermissions.includes("transport.view");
 }
 
 export function startRealtime(httpServer: HttpServer): Server {
@@ -85,11 +74,6 @@ export function startRealtime(httpServer: HttpServer): Server {
     void socket.join(roomOf(user.userId));
     const changesRoom = socket.data.changesRoom as string | null;
     if (changesRoom) void socket.join(changesRoom);
-    // The live map: the vehicles' positions go to the people of the SAME school who may see Transport, and to nobody else. The right is
-    // read when the socket connects, so a change in Permissions reaches a tab that is already open when it next reconnects.
-    mayWatchVehicles(user)
-      .then((may) => may && void socket.join(trackingRoomOf(user.tenantId!)))
-      .catch((err) => logger.warn("Socket tracking right not read", { error: err instanceof Error ? err.message : String(err) }));
   });
 
   return io;
@@ -114,11 +98,6 @@ export function pushTo(userId: string, event: string, payload: unknown): void {
 export function signOutNow(userId: string, reason: "disabled" | "reset" = "disabled"): void {
   io?.to(roomOf(userId)).emit("session:ended", { reason });
   io?.in(roomOf(userId)).disconnectSockets(true);
-}
-
-/** Sends an event to every open socket of the school's people who may watch the vehicles. Does nothing when no socket server runs. */
-export function pushToTracking(tenantId: string, event: string, payload: unknown): void {
-  io?.to(trackingRoomOf(tenantId)).emit(event, payload);
 }
 
 /** Tells the open screens that a module's data changed (realtime/dataChanges.ts). Never fails the work that caused it. */

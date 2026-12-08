@@ -68,3 +68,7 @@ stay on the website (bulk upload is not in the app on purpose).
 ## Before a release (not done)
 
 Upload keystore (release is signed with the debug key), real server address, app icon artwork, push notifications, iOS build.
+
+History (`features/history`, docs/history.md): every page's header has a History button (for whom the school lets see it) that opens who
+changed what, with their role, the time and each field before → after; an opened row of a list page has one for that record. A new screen
+gets its line in `features/history/scope.ts`.

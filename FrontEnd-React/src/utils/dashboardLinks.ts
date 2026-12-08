@@ -8,9 +8,15 @@ const NEEDS: Record<string, string> = {
   "/teachers": "teachers.view",
   "/attendance/students": "attendance.view",
   "/attendance/teachers": "attendance.teachers",
+  "/attendance/staff": "attendance.staff",
   "/school/arrangements": "staffleaves.view",
   "/leaves": "leaves.view",
   "/school-class": "classes.view",
+  "/fees/students": "fees.view",
+  "/inquiries": "inquiries.view",
+  "/accounts/payroll": "payroll.view",
+  "/accounts/day-book": "accounts.reports",
+  "/accounts/expenses": "expenses.view",
 };
 
 /** Whether this person may open the page of a dashboard link (its filters after the ? do not matter). */

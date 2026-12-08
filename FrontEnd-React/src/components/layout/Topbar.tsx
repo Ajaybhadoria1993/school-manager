@@ -10,6 +10,7 @@ import { cn } from "../../utils/helpers";
 import { ROLE_LABELS } from "./nav-config";
 import { NotificationsBell } from "./NotificationsBell";
 import { ChatButton } from "./ChatButton";
+import { HistoryButton } from "./HistoryButton";
 import { HeaderClock } from "./HeaderClock";
 import { BranchSwitcher } from "./BranchSwitcher";
 import { MediumSwitcher } from "./MediumSwitcher";
@@ -139,7 +140,7 @@ function UserMenu() {
 
 /**
  * The bar above every page: the menu button (phones) and the school and page name at the left; at the right, as in Infinity Medisetu, the
- * New button (what can be added, with its shortcuts), the time and date, the medium (and the year), the notifications and the account menu.
+ * New button (what can be added, with its shortcuts), the time and date, the medium (and the year), the History panel (who changed what), the notifications and the account menu.
  */
 export function Topbar({
   onMenuClick,
@@ -187,6 +188,7 @@ export function Topbar({
         <BranchSwitcher />
         <MediumSwitcher />
         <YearSwitcher />
+        <HistoryButton />
         <ChatButton />
         <NotificationsBell />
         <UserMenu />

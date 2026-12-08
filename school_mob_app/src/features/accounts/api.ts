@@ -1,0 +1,142 @@
+import { Linking } from 'react-native';
+import { authedApi, unwrap } from '@/core/network/apiClient';
+import type { FeeAccount } from './model';
+
+export type PaperKind =
+  | 'fee-receipt'
+  | 'fee-bill'
+  | 'salary-slip'
+  | 'expense-voucher'
+  | 'event-receipt';
+
+/** A paper the school hands out as a PDF (docs/accounts.md): which one, and who it may be sent to. */
+export interface PaperRef {
+  kind: PaperKind;
+  id: string;
+  /** The year of a fee bill. */
+  sub?: string;
+  /** The words that go with the link on WhatsApp ("Fee receipt REC-1 for Asha: ₹5,000"). */
+  message?: string;
+  /** The parent's mobile, for WhatsApp (an Indian number). */
+  mobile?: string | null;
+  /** Fee receipts: also put it in the parents' app. */
+  tellApp?: boolean;
+}
+
+export interface SharedPaper {
+  url: string;
+  expiresAt: string;
+  fileName: string;
+  told: number;
+}
+
+/** A link that opens the PDF without signing in (30 days); `notify` also tells the parents in their app. */
+export async function sharePaper(
+  paper: Pick<PaperRef, 'kind' | 'id' | 'sub'>,
+  notify = false,
+): Promise<SharedPaper> {
+  const res = await authedApi.post(
+    `/accounts/papers/${paper.kind}/${paper.id}/share`,
+    { sub: paper.sub, notify },
+  );
+  return unwrap<SharedPaper>(res.data);
+}
+
+/** The link to WhatsApp, with the message written; the person only presses Send. */
+export const whatsappLink = (mobile: string, text: string) =>
+  `https://wa.me/91${mobile.replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(text)}`;
+
+/** Opens the PDF in the phone's own viewer (a browser), where it can be saved or shared. */
+export async function openPaper(paper: PaperRef): Promise<void> {
+  const link = await sharePaper(paper);
+  await Linking.openURL(link.url);
+}
+
+/** WhatsApp, on the parent's number, with the link in the message. */
+export async function whatsappPaper(paper: PaperRef): Promise<void> {
+  const link = await sharePaper(paper);
+  await Linking.openURL(
+    whatsappLink(
+      paper.mobile ?? '',
+      `${paper.message ?? 'Paper from the school'}\n${link.url}`,
+    ),
+  );
+}
+
+/** Tells the parents in their app; gives how many parents heard. */
+export async function tellApp(paper: PaperRef): Promise<number> {
+  return (await sharePaper(paper, true)).told;
+}
+
+export const accountsApi = {
+  async collect(
+    studentId: string,
+    body: {
+      amount: number;
+      paidOn: string;
+      mode: string;
+      reference?: string;
+      note?: string;
+      yearId?: string;
+      key?: string;
+      once?: boolean;
+      advance?: boolean;
+    },
+  ) {
+    const res = await authedApi.post(`/fees/students/${studentId}/payments`, body);
+    return unwrap<{ receiptId: string }>(res.data);
+  },
+  /** The student's fee account for the running year. */
+  async account(studentId: string) {
+    const res = await authedApi.get(`/fees/students/${studentId}`);
+    return unwrap<FeeAccount>(res.data);
+  },
+  /** A cheque or a demand draft the bank paid: its money goes on the fees. */
+  async clear(studentId: string, paymentId: string) {
+    await authedApi.post(`/fees/students/${studentId}/payments/${paymentId}/clear`, {});
+  },
+  /** One that came back: the receipt is cancelled, and the charge (if any) is added to the fees. */
+  async bounce(
+    studentId: string,
+    paymentId: string,
+    body: { reason: string; charge: number | null },
+  ) {
+    await authedApi.post(`/fees/students/${studentId}/payments/${paymentId}/bounce`, body);
+  },
+  /** The school lets a late fine go, saying why. */
+  async waiveFine(studentId: string, lineId: string, reason: string) {
+    await authedApi.put(`/fees/students/${studentId}/fines/${lineId}/waive`, { reason });
+  },
+  async addExpense(body: Record<string, unknown>) {
+    const res = await authedApi.post('/expenses', body);
+    return unwrap<{ id: string; number: string }>(res.data);
+  },
+  async paySlip(
+    id: string,
+    body: { paidOn: string; mode: string; reference?: string },
+  ) {
+    const res = await authedApi.post(`/payroll/slips/${id}/pay`, body);
+    return unwrap<{ id: string }>(res.data);
+  },
+  async payMonth(
+    month: string,
+    body: { paidOn: string; mode: string; reference?: string },
+  ) {
+    const res = await authedApi.post(`/payroll/months/${month}/pay`, body);
+    return unwrap<{ paid: number }>(res.data);
+  },
+  async makeSlips(month: string) {
+    const res = await authedApi.post(`/payroll/months/${month}/generate`, {});
+    return unwrap<{ made: number; updated: number; kept: number; without: string[] }>(
+      res.data,
+    );
+  },
+  async options() {
+    const res = await authedApi.get('/expenses/options');
+    return unwrap<{
+      heads: string[];
+      modes: string[];
+      vendors: { id: string; name: string }[];
+    }>(res.data);
+  },
+};

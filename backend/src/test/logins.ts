@@ -48,7 +48,11 @@ async function make(path: string, token: string, shorthand: Shorthand) {
 export const postTeacher = (token: string, body: Shorthand) => make("/api/v1/staff/teachers", token, body);
 
 /** `POST /staff/members`, the same. */
-export const postStaff = (token: string, body: Shorthand) => make("/api/v1/staff/members", token, body);
+export const postStaff = (token: string, body: Shorthand) => make("/api/v1/staff/members", token, { mobile: nextStaffMobile(), ...body });
+
+// A staff member needs a mobile number (2026-12-06): the tests that do not care give each one their own.
+let staffMobiles = 0;
+export const nextStaffMobile = (): string => `98000${String(++staffMobiles).padStart(5, "0")}`;
 
 /** Give login access to a teacher or a staff member who has none, and open the invitation with this password. */
 export async function giveLoginAndAccept(token: string, path: string, password: string, email?: string) {

@@ -12,6 +12,7 @@ export function AppButton({
   ghost,
   loading,
   disabled,
+  accessibilityLabel,
 }: {
   title: string;
   onPress: () => void;
@@ -20,6 +21,8 @@ export function AppButton({
   ghost?: boolean;
   loading?: boolean;
   disabled?: boolean;
+  /** What a screen reader says, when the title alone is not enough (one of several Cleared buttons). */
+  accessibilityLabel?: string;
 }) {
   const ink = ghost ? colors.ink : colors.white;
   const off = disabled || loading;
@@ -28,7 +31,7 @@ export function AppButton({
       onPress={onPress}
       disabled={off}
       accessibilityRole="button"
-      accessibilityLabel={title}
+      accessibilityLabel={accessibilityLabel ?? title}
       accessibilityState={{ disabled: !!off, busy: !!loading }}
       style={({ pressed }) => [
         styles.button,

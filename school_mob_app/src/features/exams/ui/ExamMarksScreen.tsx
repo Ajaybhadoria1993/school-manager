@@ -16,6 +16,7 @@ import { showToast } from '@/shared/ui/toast';
 import { examsApi } from '../api';
 import {
   confirmWords,
+  nothingChanged,
   markText,
   savedEntry,
   sheetProblem,
@@ -94,6 +95,11 @@ export function ExamMarksScreen({
   const submit = () => {
     setTried(true);
     if (!sheet || problem || save.isPending) {
+      return;
+    }
+    // Nothing different from what is saved: say so, and do not use up the teacher's one change (2026-12-08).
+    if (sheet.entry && nothingChanged(students, rows, out, savedOut)) {
+      showToast('Nothing changed in the marks.');
       return;
     }
     const { title: ask, message } = confirmWords(sheet);

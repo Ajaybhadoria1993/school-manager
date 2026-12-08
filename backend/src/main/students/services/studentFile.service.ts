@@ -156,6 +156,12 @@ export class StudentFileService {
     return StudentFileService.profile(tenantId, studentId);
   }
 
+  /** Whether a file has already been given for this document. */
+  static async hasFile(tenantId: string, studentId: string, key: string): Promise<boolean> {
+    const student = await StudentFileService.studentOf(tenantId, studentId);
+    return !!(await StudentFile.exists({ tenantId: asId(tenantId), studentId: student._id, key }));
+  }
+
   static async file(tenantId: string, studentId: string, key: string) {
     const student = await StudentFileService.studentOf(tenantId, studentId);
     const found = await StudentFile.findOne({ tenantId: asId(tenantId), studentId: student._id, key }).lean();

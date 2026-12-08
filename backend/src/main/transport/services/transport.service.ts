@@ -55,8 +55,6 @@ export class TransportService {
       permitExpiry: v.permitExpiry,
       notes: v.notes,
       isActive: v.isActive,
-      /** True while the vehicle has a driver link in force (the link itself is shown only once, when it is made). */
-      trackingOn: v.trackingKeyAt != null,
       papers,
       routes: routes.map((r) => r.name),
     };

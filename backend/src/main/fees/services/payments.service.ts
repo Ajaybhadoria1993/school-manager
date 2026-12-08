@@ -2,42 +2,59 @@ import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { personOf } from "../../users/services/personOf";
-import { PAY_DAYS_BEFORE_SESSION } from "../constants";
+import { CLEARED_LATER, PAY_DAYS_BEFORE_SESSION, type PaymentMode } from "../constants";
 import { FeeAccount, type IFeeAccount, type IFeePayment, type Person } from "../models/FeeAccount";
 import { FeeCounter } from "../models/FeeCounter";
 import type { PaymentInput, RefundInput, SettleInput } from "../schemas/fees.schemas";
 import { allocate, allocateOnce, rupees, settleLines, sumOf, type Allocation } from "./accountCalc";
 import { dayOf, lineOf, moneyFor, newId, storedLine, toDate } from "./accountSync";
 import { figureOf, offerOf, refundedOf, structureOf } from "./accountView";
+import { purseOfAccount, receiptsOf, settleAdvance } from "./advance";
 import { accountOf, answer, changeAccount, problem, studentOf, type Held } from "./studentFees.service";
 
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(id.toString());
 const RECEIPT_NOT_FOUND = () => ApiError.notFound("That receipt is not on this student", "FEE_RECEIPT_NOT_FOUND");
 const REFUND_NOT_FOUND = () => ApiError.notFound("That return is not on this student", "FEE_REFUND_NOT_FOUND");
 const DAY_MS = 86_400_000;
+export const BOUNCE_CHARGE = "Cheque bounce charge";
 
 const plain = (held: Held) => held.doc.toObject<IFeeAccount>();
 
-/** The day money moved: not in the future, and not long before the session. */
-export function checkDay(day: string, year: Held["year"]) {
-  if (day > todayInIndia()) throw problem("paidOn", "The date cannot be in the future");
+export const PAST_DAY = "Only the school admin or the principal can choose an earlier day";
+
+/**
+ * The day money moved: not in the future, and not long before the session. An earlier day than today only from the school admin or the
+ * principal (`anyDay`, 2026-12-07 owner: an accountant enters what came in today, so the book of a day already closed cannot change).
+ */
+export function checkDay(day: string, year: Held["year"], anyDay: boolean) {
+  const today = todayInIndia();
+  if (day > today) throw problem("paidOn", "The date cannot be in the future");
+  if (day < today && !anyDay) throw problem("paidOn", PAST_DAY);
   const earliest = dayOf(new Date(year.startDate.getTime() - PAY_DAYS_BEFORE_SESSION * DAY_MS));
   if (day < earliest) throw problem("paidOn", `Choose a day nearer to ${year.name}`);
 }
 
-/** Where a payment goes, checked against what is still to pay: oldest first, or the whole yearly fee at once with its discount. */
-async function allocationsFor(school: Types.ObjectId, held: Held, input: { amount: number; paidOn: string; once?: boolean }): Promise<Allocation[]> {
+/**
+ * Where a payment goes, checked against what is still to pay: oldest first, or the whole yearly fee at once with its discount. More than is
+ * owed only when the school says to keep the rest as advance (`advance`); cheques not cleared yet are part of what is owed already.
+ */
+async function allocationsFor(school: Types.ObjectId, held: Held, input: { amount: number; paidOn: string; once?: boolean; advance?: boolean }): Promise<Allocation[]> {
   const account = plain(held);
   const { lines, totals } = figureOf(account, held.student);
+  const waiting = purseOfAccount(account).pending;
+  const over = (most: number) => {
+    if (input.amount <= most || input.advance) return;
+    throw problem("amount", `The amount is more than the ${rupees(Math.max(0, most))} still to pay${waiting > 0 ? ` (${rupees(waiting)} is by a cheque not cleared yet)` : ""}`);
+  };
+  const room = sumOf([{ amount: totals.due }, { amount: -waiting }]);
   if (!input.once) {
-    if (input.amount > totals.due) throw problem("amount", `The amount is more than the ${rupees(totals.due)} still to pay`);
+    over(room);
     return allocate(lines, input.amount);
   }
   const offer = offerOf(await structureOf(school, account), account, lines);
   if (!offer || input.paidOn > offer.lastDay) throw ApiError.conflict("The discount for paying at once is not available now", "NO_FULL_PAY_DISCOUNT");
   if (input.amount < offer.pay) throw problem("amount", `To get the discount pay at least ${rupees(offer.pay)}`);
-  const most = sumOf([{ amount: totals.due }, { amount: -offer.off }]);
-  if (input.amount > most) throw problem("amount", `The amount is more than the ${rupees(most)} still to pay`);
+  over(sumOf([{ amount: room }, { amount: -offer.off }]));
   return allocateOnce(lines, offer, input.amount);
 }
 
@@ -62,17 +79,29 @@ export interface NewPayment {
   note: string | null;
   once?: boolean;
   yearId?: string;
+  key?: string;
+  /** The school said to keep what is over what is owed as advance. */
+  advance?: boolean;
 }
 
 export class FeePaymentsService {
   /** Records money received and gives its receipt. `source` says whether it was typed or came from an uploaded file. */
-  static async record(school: Types.ObjectId, by: Person, studentId: string, input: NewPayment, source: IFeePayment["source"] = "entry") {
-    const id = new Types.ObjectId();
+  static async record(school: Types.ObjectId, by: Person, studentId: string, input: NewPayment, anyDay: boolean, source: IFeePayment["source"] = "entry") {
+    let id = new Types.ObjectId();
     let receipt: { seq: number; number: string } | null = null;
     const held = await changeAccount(
       () => accountOf(school, studentId, input.yearId),
       async (now) => {
-        checkDay(input.paidOn, now.year);
+        // Already saved (sent again after a network failure, or twice at once: the second is made again on the fresh record and finds it).
+        const saved = input.key ? now.doc.payments.find((p) => p.key === input.key) : undefined;
+        if (saved) {
+          if (saved.amount !== input.amount || saved.cancelled) throw ApiError.conflict(`This payment is already saved as receipt ${saved.number}`, "FEE_PAYMENT_ALREADY_SAVED");
+          id = saved._id;
+          return;
+        }
+        checkDay(input.paidOn, now.year, anyDay);
+        // A cheque or a demand draft typed in waits to be cleared: checked now, put on the fees when it is cleared.
+        const waits = source === "entry" && CLEARED_LATER.includes(input.mode as PaymentMode);
         const allocations = await allocationsFor(school, now, input);
         receipt ??= await nextNumber(school, now.year);
         now.doc.payments.push({
@@ -83,8 +112,11 @@ export class FeePaymentsService {
           reference: input.reference,
           amount: input.amount,
           note: input.note,
-          allocations: allocations.map((a) => ({ ...a, lineId: asId(a.lineId) })),
+          allocations: waits ? [] : allocations.map((a) => ({ ...a, lineId: asId(a.lineId) })),
+          clearance: waits ? { status: "pending", on: null, by: null } : null,
+          once: waits && !!input.once,
           source,
+          key: input.key ?? null,
           receivedBy: by,
           createdAt: new Date(),
           cancelled: null,
@@ -94,9 +126,9 @@ export class FeePaymentsService {
     return { held, receiptId: id.toString() };
   }
 
-  static async take(tenantId: string, userId: string, studentId: string, input: PaymentInput) {
+  static async take(tenantId: string, userId: string, studentId: string, input: PaymentInput, anyDay: boolean) {
     const school = asId(tenantId);
-    const { held, receiptId } = await FeePaymentsService.record(school, await personOf(userId), studentId, input);
+    const { held, receiptId } = await FeePaymentsService.record(school, await personOf(userId), studentId, input, anyDay);
     return { receiptId, account: await answer(school, held) };
   }
 
@@ -118,11 +150,61 @@ export class FeePaymentsService {
       (now) => {
         const payment = now.doc.payments.find((p) => p._id.toString() === paymentId)!;
         if (payment.cancelled) throw ApiError.conflict("This receipt is already cancelled", "FEE_RECEIPT_CANCELLED");
+        if (payment.source === "carried") throw ApiError.conflict("This is an earlier year's advance: it cannot be cancelled", "FEE_RECEIPT_CARRIED");
+        // Without this receipt, the money given back must still have come from somewhere: from the money received, and from the advance.
         const account = plain(now);
-        const left = sumOf([{ amount: figureOf(account, now.student).totals.paid }, { amount: -payment.amount }]);
-        const returned = refundedOf(account);
-        if (returned > left) throw ApiError.conflict(`${rupees(returned)} has been given back from the money paid. Cancel that return first.`, "REFUNDS_NEED_THIS_MONEY");
+        const without = account.payments.map((p) => (p._id.toString() === paymentId ? { ...p, cancelled: { at: new Date(), by, reason } } : p));
+        const after = purseOfAccount({ payments: without, refunds: account.refunds });
+        if (after.refunded > after.received || after.advance < 0)
+          throw ApiError.conflict(`${rupees(after.refunded)} has been given back from the money paid. Cancel that return first.`, "REFUNDS_NEED_THIS_MONEY");
         payment.cancelled = { at: new Date(), by, reason };
+      }
+    );
+    return answer(school, held);
+  }
+
+  /** A cheque or a demand draft waiting to be cleared (one that is cleared or bounced is not). */
+  private static waiting(now: Held, paymentId: string) {
+    const payment = now.doc.payments.find((p) => p._id.toString() === paymentId)!;
+    if (payment.cancelled || payment.clearance?.status !== "pending") throw ApiError.conflict("This receipt is not waiting to be cleared", "FEE_NOT_WAITING");
+    return payment;
+  }
+
+  /**
+   * The bank has paid the cheque (2026-12-07, owner): its money goes on the fees of today, oldest first (the whole yearly fee at once with its
+   * discount when it was given for that and the discount still stands); what is over is the student's advance.
+   */
+  static async clear(tenantId: string, userId: string, studentId: string, paymentId: string) {
+    const school = asId(tenantId);
+    const by = await personOf(userId);
+    const yearId = await FeePaymentsService.yearWith(school, studentId, "payments", paymentId, RECEIPT_NOT_FOUND);
+    const held = await changeAccount(
+      () => accountOf(school, studentId, yearId),
+      async (now) => {
+        const payment = FeePaymentsService.waiting(now, paymentId);
+        payment.clearance = { status: "cleared", on: toDate(todayInIndia()), by };
+        const input = { amount: payment.amount, paidOn: dayOf(payment.paidOn), advance: true };
+        const once = payment.once ? await allocationsFor(school, now, { ...input, once: true }).catch(() => null) : null;
+        const allocations = once ?? (await allocationsFor(school, now, input));
+        payment.allocations.push(...allocations.map((a) => ({ ...a, lineId: asId(a.lineId) })));
+      }
+    );
+    return answer(school, held);
+  }
+
+  /** The cheque came back unpaid: the receipt is cancelled with the reason; the school may ask a charge for it (a fee due today). */
+  static async bounce(tenantId: string, userId: string, studentId: string, paymentId: string, input: { reason: string; charge: number | null }) {
+    const school = asId(tenantId);
+    const by = await personOf(userId);
+    const yearId = await FeePaymentsService.yearWith(school, studentId, "payments", paymentId, RECEIPT_NOT_FOUND);
+    const held = await changeAccount(
+      () => accountOf(school, studentId, yearId),
+      (now) => {
+        const payment = FeePaymentsService.waiting(now, paymentId);
+        const today = todayInIndia();
+        payment.clearance = { status: "bounced", on: toDate(today), by };
+        payment.cancelled = { at: new Date(), by, reason: input.reason };
+        if (input.charge) now.doc.lines.push(storedLine({ id: newId(), kind: "own", itemId: null, name: BOUNCE_CHARGE, dueDate: today, amount: input.charge, optional: false, since: today }));
       }
     );
     return answer(school, held);
@@ -149,15 +231,16 @@ export class FeePaymentsService {
   }
 
   /** Money given back to the family (caution money, an advance). */
-  static async refund(tenantId: string, userId: string, studentId: string, input: RefundInput) {
+  static async refund(tenantId: string, userId: string, studentId: string, input: RefundInput, anyDay: boolean) {
     const school = asId(tenantId);
     const by = await personOf(userId);
     const held = await changeAccount(
       () => accountOf(school, studentId, input.yearId),
       (now) => {
-        checkDay(input.paidOn, now.year);
-        const account = plain(now);
-        const free = sumOf([{ amount: figureOf(account, now.student).totals.paid }, { amount: -refundedOf(account) }]);
+        checkDay(input.paidOn, now.year, anyDay);
+        settleAdvance(now.doc, now.student);
+        const purse = purseOfAccount(plain(now));
+        const free = sumOf([{ amount: purse.received }, { amount: -purse.refunded }]);
         if (input.amount > free) throw problem("amount", `Only ${rupees(free)} of the paid money can be given back`);
         now.doc.refunds.push({
           _id: new Types.ObjectId(),
@@ -166,6 +249,9 @@ export class FeePaymentsService {
           reference: input.reference,
           amount: input.amount,
           note: input.note,
+          // Money given back is taken from the advance first.
+          fromAdvance: Math.min(input.amount, purse.advance),
+          movedTo: null,
           by,
           createdAt: new Date(),
           cancelled: null,
@@ -184,6 +270,7 @@ export class FeePaymentsService {
       (now) => {
         const refund = now.doc.refunds.find((r) => r._id.toString() === refundId)!;
         if (refund.cancelled) throw ApiError.conflict("This return is already cancelled", "FEE_REFUND_CANCELLED");
+        if (refund.movedTo) throw ApiError.conflict("This advance was moved into a later year: it cannot be cancelled", "FEE_ADVANCE_MOVED");
         refund.cancelled = { at: new Date(), by, reason };
       }
     );

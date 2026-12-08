@@ -240,3 +240,79 @@ const diary = (
 });
 
 export const dailyReport = diary('Teacher Daily Report', 'school');
+
+interface TeacherWeekLessons {
+  lessons: {
+    day: number;
+    period: number;
+    start: string;
+    end: string;
+    label: string;
+    subjectName: string;
+    room: string | null;
+    published: boolean;
+  }[];
+  week: number;
+}
+
+const WEEKDAYS = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+/** Every lesson of one teacher, by day and time: the class, the subject and the hours. */
+export async function teacherWeekLines(id: string): Promise<[string, string][]> {
+  const w = await read<TeacherWeekLessons>(`/timetable/teachers/${id}`);
+  if (w.lessons.length === 0) {
+    return [['Lessons', 'No lesson in the time tables yet']];
+  }
+  return [
+    ['Periods this week', String(w.week)],
+    ...[...w.lessons]
+      .sort((a, b) => a.day - b.day || a.start.localeCompare(b.start))
+      .map(
+        l =>
+          [
+            `${WEEKDAYS[l.day].slice(0, 3)} · ${clock12(l.start)}`,
+            dot(
+              l.label,
+              l.subjectName,
+              `until ${clock12(l.end)}`,
+              l.room,
+              l.published ? '' : 'draft',
+            ),
+          ] as [string, string],
+      ),
+  ];
+}
+
+/** Type a teacher's name: the classes they teach and at what time, day by day. */
+export const teacherTimetables: PageDef = {
+  title: 'Teacher timetable',
+  area: 'timetable',
+  search: 'Search a teacher',
+  async load() {
+    const list = await read<{
+      items: { id: string; name: string; designation: string | null; classTeacherOf?: string[] }[];
+    }>('/staff/teachers', { status: 'active' });
+    return {
+      sections: [
+        {
+          empty: 'No teacher yet.',
+          rows: list.items.map(t => ({
+            id: t.id,
+            title: t.name,
+            lead: initialsOf(t.name),
+            sub: dot(
+              t.designation,
+              t.classTeacherOf?.length
+                ? `Class teacher ${t.classTeacherOf.join(', ')}`
+                : '',
+            ),
+            lazy: {
+              key: `teacher-week-${t.id}`,
+              load: () => teacherWeekLines(t.id),
+            },
+          })),
+        },
+      ],
+    };
+  },
+};

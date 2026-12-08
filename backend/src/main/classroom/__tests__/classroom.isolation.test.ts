@@ -45,8 +45,7 @@ itKeepsSchoolsApart("classroom", {
     const test = (await request(app).post(`${api}/tests`).set(auth(a.token)).send({ ...unit, subjectId, date: "2026-11-02", topic: "Fractions", maxMarks: 20 })).body.data;
     // The subject's chapters, and a day of its diary.
     await request(app).put(`${api}/syllabus`).set(auth(a.token)).send({ ...unit, subjectId, chapters: [{ name: "Numbers" }] });
-    await request(app).put(`${api}/diary`).set(auth(a.token)).send({ ...unit, subjectId, date: "2026-11-02", taught: "Place value" });
-    // A photo of that day's homework.
+    // The day's diary with a photo of its homework, written once: a past day may be written only once (the diary edit rule, 2026-12-06).
     const day = (
       await request(app)
         .put(`${api}/diary`)

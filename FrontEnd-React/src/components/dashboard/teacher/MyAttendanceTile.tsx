@@ -28,7 +28,7 @@ export function MyAttendanceTile({ date, today }: { date: string; today: string 
   const past = date < today;
   const ofToday = useGetMyAttendanceQuery(undefined, { skip: !isToday });
   const ofMonth = useGetMyMonthQuery(date.slice(0, 7), { skip: !past });
-  const { present, marking, modal } = useMarkPresent("teacher");
+  const { ask, askUndo, marking, modal } = useMarkPresent("teacher");
   const [showMonth, setShowMonth] = useState(false);
   const error = isToday ? ofToday.error : past ? ofMonth.error : undefined;
   if (getApiError(error)?.code === "NOT_STAFF_MEMBER") return null;
@@ -49,11 +49,17 @@ export function MyAttendanceTile({ date, today }: { date: string; today: string 
       <span className={value.length > 12 ? "mt-3 block text-section-heading" : cn(STAT_VALUE, tone.word)}>{value}</span>
       {hint && <span className="mt-1 block text-caption-subtle">{hint}</span>}
       <div className="mt-auto flex flex-wrap items-center gap-2 pt-2">
-        {day?.canCheckIn && (
-          <Button size="sm" loading={marking} onClick={() => void present()}>
+        {day?.canCheckIn && day.method === "qr" && <span className="text-xs font-semibold text-primary-deep">Scan the QR in the app</span>}
+        {day?.canCheckIn && day.method !== "qr" && (
+          <Button size="sm" loading={marking} onClick={() => ask(day)}>
             {!marking && <UserRoundCheck className="size-4" aria-hidden />}
             I am present
           </Button>
+        )}
+        {day?.undoUntil && (
+          <button type="button" onClick={() => askUndo(day)} className="cursor-pointer text-xs font-bold text-danger hover:underline">
+            Marked by mistake?
+          </button>
         )}
         <button type="button" onClick={() => setShowMonth(true)} className="ml-auto cursor-pointer text-xs font-bold text-primary-deep hover:underline">
           My days <span aria-hidden>→</span>

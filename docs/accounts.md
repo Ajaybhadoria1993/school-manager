@@ -1,0 +1,121 @@
+# The accountant's desk (2026-12-07)
+
+The owner asked: "accountant ke liye sab kuch, web aur mobile par, frontend aur backend, salary se le kar kharcho tak, aur invoice bhi: bachche ki fees aaye
+to main submit karun aur invoice bhej doon." Built: fee receipts and bills as a PDF to download and send, expenses and vendors, salary (set-up, monthly
+slips, paying, slip PDF), the day book and a summary of the same days, and each person's own salary slips.
+
+## Permissions (`accounts` group on the Permissions page)
+
+| Key | What it lets a person do |
+|---|---|
+| `expenses.view` / `expenses.manage` | See the expenses and vendors / write, cancel, add vendors (`manage` includes `view`) |
+| `payroll.view` / `payroll.manage` | See salary set-up and slips / set salaries, make slips, pay, open a paid slip again |
+| `accounts.reports` | The day book and the summary of the days chosen, with its PDF |
+
+The school admin and the principal have everything. The **Accountant** starts with all of these on top of the fees (`DEFAULT_PERMISSIONS.accountant`); any
+other kind of person gets them only when the school ticks them. Fee receipts and fee bills are under `fees.collect` / `fees.manage` as before. A teacher or
+a staff member always reads their **own** paid salary slips (`GET /payroll/mine`, the slip is theirs by their login), with no permission.
+
+## Papers (`backend/src/main/accounts`, `backend/src/utils/pdf/pdfKit.ts`)
+
+PDFs are made with pdfkit on A4: the school's name and address, the title, rows of "label: value", a table, a total, the amount in words, a signature line.
+The standard fonts have no rupee sign, so money is written "Rs. 5,000". Four papers:
+
+| Kind | From | Who may |
+|---|---|---|
+| `fee-receipt` | one payment (a cancelled one carries a CANCELLED stamp) | `fees.collect`, `fees.manage` |
+| `fee-bill` | a student's account of a session (`sub` = the year) | same |
+| `salary-slip` | one slip | `payroll.view`, `payroll.manage`, or the person the slip is for |
+| `expense-voucher` | one expense | `expenses.view`, `expenses.manage` |
+
+- `GET /api/v1/accounts/papers/:kind/:id[?sub=]`: the PDF, signed in.
+- `POST /api/v1/accounts/papers/:kind/:id/share` `{ sub?, notify? }`: a **link that opens the PDF without signing in** (`GET /api/v1/shared/:token`, a signed
+  token of type `paper` that names the school, valid **30 days**), `{ url, expiresAt, fileName, told }`. The paper must be the caller's school's (404 first).
+  With `notify` on a fee receipt the parents who use the app are told ("Fee received for Asha: Rs. 5,000", `fees.receipt`) and `told` is how many.
+  A salary slip's person is told when it is paid (`salary.slip`).
+- WhatsApp is only a link the school presses Send on (`wa.me/91<mobile>?text=`); nothing is sent by the server.
+
+## Expenses (`/api/v1/expenses`)
+
+An expense (`EXP/2026-27/0001`, running per session) has a date (not in the future, not more than 30 days before the session), a head from a fixed list of 16
+(Electricity, Rent, Stationery and printing... Other), details, an optional vendor, an amount, how it was paid (a cheque and a bank transfer need their
+number), a bill number and a note. It is **never deleted**: cancelling needs a reason and it stays, crossed out, and is not counted. Vendors (name, mobile,
+address, GST number, note) are stopped and used again, never deleted. Lists: by days, head, vendor, mode, words, page of 50, with `spent`, `count` and
+`byHead` of the same filter. A school with no session sees an empty list.
+
+## Payroll (`/api/v1/payroll`)
+
+- **Set-up** per teacher or staff member (a staff member who also teaches is the staff member only): basic pay, allowances, deductions (a fixed amount or a
+  percentage of the basic), paid leaves a month (default 1).
+- **Slips** of a month of the running session (`SAL/2026-27/0001`). *Make slips* works from the set-up and the attendance: the school's own `dayStatus` rule
+  decides who was absent (so holidays, off days, days before they were added and people with no login are not counted), approved leave beyond the paid ones
+  and days outside the person's time here are unpaid; loss of pay is by the day of that month (30 or 31). A draft is worked out again (the accountant's own
+  unpaid days and her bonus / advance lines stay); a paid slip is left alone. People with no set-up are listed as "no salary set".
+- **Paying** one slip or all of a month: day (not in the future), mode, a number for a cheque or transfer. A paid slip can be **opened again** with a
+  reason, which stays on it.
+
+### Salary slips paused (2026-12-07)
+
+Owner: "salary ka abhi koi slip waghera generate nahi karo, abhi staff teacher ka salary daal do, jisse idea rahe ki total monthly kharcha kitna hai".
+
+- **Payroll is only the salaries.** The page shows each teacher's and staff member's salary (Set salary / Change), and on top three totals: **Teachers a month**, **Staff a month** and **Total a month** (with the year under it).
+- **What the totals count.** The gross (basic + allowances) of everyone working who has a salary set. People with no salary are not in the total; a line says how many there are. `GET /payroll/people` returns `totals` {teachers, staff, all: {people, monthly}}, never narrowed by the search.
+- **The salary window** asks only the basic and the allowances, and shows "Salary a month". Paid leaves and deductions are hidden; what was saved before is kept.
+- **No slip is made.** `POST /payroll/months/:month/generate` answers 409 `SLIPS_PAUSED`. The website has no Salary slips tab. The app's Payroll is one page of salaries with the totals and no Make slips.
+- **Slips made before stay.** They still show on My salary and in the Day book (the 2 paid ones of Testing School).
+- **To switch slips back on**, change three switches, one in each place:
+  - server: `SLIPS_PAUSED` in `backend/src/main/payroll/constants.ts`
+  - website: `SALARY_SLIPS_PAUSED` in `FrontEnd-React/src/constants/accounts.ts`
+  - app: `SALARY_SLIPS.paused` in `school_mob_app/src/features/accounts/salarySlips.ts`
+- **Tests.** The slip tests keep running with the switch off (`vi.mock` / `SALARY_SLIPS.paused = false`); `payrollPaused.test.ts` and `PayrollPaused.test.tsx` test the pause.
+
+## Day book (`/api/v1/accounts`)
+
+Since 2026-12-07 the money of events and functions comes in as type `event` (docs/events.md): `totals.events` is part of `totals.in`, with an "Event money" line on the PDF.
+
+
+`GET /day-book?from&to`: every rupee in (fee receipts) and out (money given back, expenses, salary paid) in the days, oldest first, with `totals`, a table by how
+it was paid, **cash in hand** (cash in minus cash out) and the paper of each line; `GET /day-book.pdf`; `GET /summary` with fees by who took them, expenses by head,
+month by month, by mode. Cancelled receipts, expenses and reopened slips are not counted.
+
+## Where it is
+
+- **Website**: Finance & transport > **Accounts** (Expenses, Payroll, Day book); My work > **My salary**; a fee receipt and fee bill window on a student's fees
+  have **PDF / WhatsApp / Send to app / Copy link**.
+- **Phone** (More > Money and transport): **Expenses** (this month / last / this year; Add expense; voucher), **Payroll** (three months and Set-up read only; Make slips;
+  Pay; slip PDF), **Day book** (today / yesterday / this month, each line's paper), **My salary**; on **Student fees** a student's row has **Collect fee**
+  (amount, day, how, number) and then the receipt as **Open PDF / WhatsApp / Send to app**, and the student's earlier receipts to send again. The phone has no PDF
+  or share library: *Open PDF* opens the 30-day link in the phone's browser, where it is saved or shared.
+
+## On the dashboard (2026-12-07)
+
+The owner chose the layout ("poora aise hi bana do"): every figure and card follows the dashboard filter and is compared with as many days before;
+"Needs your attention" is the one card about right now.
+
+- `GET /api/v1/dashboard/school/office?from&to` (none = today): `money` (accounts.reports) = `totals`/`before` of `dayBook` (the Day book to the rupee) and
+  `spentOn` (expense heads read whole from `Expense` + "Salaries" + "Fees given back", top 6, rest "Others", adding up to the total out); `inquiries`
+  (inquiries.view) = asked and admitted (the Admitted talk) on the days and before. A part the person may not open is null; a teacher is refused.
+- `GET /dashboard/school` attention has four more kinds, each only for whoever may open its page: `fees_late` (count = Student fees "late" list,
+  amount = late + earlier sessions due), `cheques_pending` (fees), `followups_due` (inquiries.view: open inquiries with a follow-up day today or earlier),
+  `salary_pending` (payroll: draft slips up to this month); `amount` in rupees. The mobile app skips kinds it does not know.
+- `GET /dashboard/school/trend?from&to` gives the chart of the filter days (`period: "days"`); `?period=week|month` still answers.
+
+Web: top row Students present, Teachers present, Fees collected, Money spent (= total out), Balance; then Needs your attention + Admission (right),
+Attendance, Classes with most absences + Coming up, Where the money went (left). Live: the `Office` tag goes stale on fees, expenses, payroll, inquiries
+and students saves; payroll and inquiries also refresh the attention card.
+
+## Not built
+
+- **Late fine** on fees and separate **scholarship** types (the existing Discount covers a concession); a petty-cash book; GST or TDS filing.
+- Phone: setting a person's salary and cancelling an expense (website only). Website: no bulk "send all receipts".
+- PDFs are not checked on a phone or printed; their look was only checked as text.
+
+## Live check as the accountant (2026-12-07, Testing School, headless Chrome + API)
+
+A dummy Accountant login in the Testing School ran the whole desk on the website: Collect fee (receipt, PDF, Send to app, Copy link), Add expense (voucher),
+Payroll (set-up, Make slips, Pay, reopen, slip PDF, Copy link), Day book (totals match: fees in; expenses and salaries out), Summary, My salary. No console error.
+Found and fixed: the Summary page crashed (month rows had no `net`), the bill's table showed "Fee" twice, the day-book PDF columns were cramped, and a negative
+amount showed as "₹-45,845" (now "-₹45,845").
+Remaining: the share link is built from the API's own address (in dev `http://localhost:5000`); in production the API needs a public address or a parent cannot
+open the link. `told: 0` for the dummy student because no parent has an app login. Cash in hand can be negative (no opening balance is kept). The dummy data stays
+in the Testing School; never delete or re-seed. Not tried: a phone / emulator, real WhatsApp, a real parent app notification.

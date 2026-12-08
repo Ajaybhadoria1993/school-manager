@@ -35,6 +35,7 @@ export type NotificationKind =
   | "letter.sent"
   | "person.came"
   | "person.left"
+  | "person.undid"
   | "school.activity"
   | "class.student"
   | "timetable.published";

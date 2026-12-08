@@ -101,6 +101,7 @@ describe("writing an inquiry", () => {
 
   it("refuses what cannot be kept: no mobile, a wrong mobile, no child, a day gone for the follow-up", async () => {
     expect((await post(reception, "", { parentName: "A", childName: "B" })).status).toBe(400);
+    expect(((await post(reception, "", { parentName: "A", childName: "B" })).body.details as { path: string; message: string }[])).toEqual([{ path: "mobile", message: "Enter a 10-digit mobile number starting with 6, 7, 8 or 9" }]);
     expect((await post(reception, "", { ...family, mobile: "12345" })).status).toBe(400);
     expect((await post(reception, "", { ...family, childName: "" })).status).toBe(400);
     expect((await post(reception, "", { ...family, nextFollowUp: "2020-01-01" })).status).toBe(400);

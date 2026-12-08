@@ -1,4 +1,5 @@
 import { Types } from "mongoose";
+import { lateFineRule } from "./fines";
 import { ApiError } from "../../../utils/ApiError";
 import { AcademicYear } from "../../academics/models/AcademicYear";
 import { Department } from "../../academics/models/Department";
@@ -181,12 +182,13 @@ export class FeeStructureService {
   static async get(tenantId: string) {
     const school = asId(tenantId);
     const year = await AcademicYearService.shownYear(school);
-    const [classes, departments, held, reminder, own] = await Promise.all([
+    const [classes, departments, held, reminder, own, lateFine] = await Promise.all([
       SchoolClass.find({ tenantId: school, ...NOT_INACTIVE }).sort({ order: 1, nameKey: 1 }).lean(),
       Department.find({ tenantId: school }).select("name").lean(),
       year ? FeeStructure.find({ tenantId: school, academicYearId: year._id }).lean() : Promise.resolve([]),
       FeeReminderService.get(tenantId),
       FeeSectionsService.get(tenantId),
+      lateFineRule(school),
     ]);
     const departmentName = new Map(departments.map((d) => [d._id.toString(), d.name]));
     const byClass = new Map(held.map((h) => [h.classId.toString(), h]));
@@ -196,6 +198,7 @@ export class FeeStructureService {
       sections,
       classes: classes.map((c) => classDto(c, c.departmentId ? (departmentName.get(c.departmentId.toString()) ?? null) : null, byClass.get(c._id.toString()) ?? NOTHING, sections)),
       reminder,
+      lateFine,
     };
   }
 

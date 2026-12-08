@@ -166,6 +166,7 @@ const unique = (ids: string[]) => [...new Set(ids)];
 
 export const studentParamsSchema = z.object({ studentId: objectId });
 export const paymentParamsSchema = z.object({ studentId: objectId, paymentId: objectId });
+export const lineParamsSchema = z.object({ studentId: objectId, lineId: objectId });
 export const refundParamsSchema = z.object({ studentId: objectId, refundId: objectId });
 
 export const SHOW = ["all", "due", "late", "paid", "left"] as const;
@@ -199,6 +200,8 @@ export const discountSchema = z
   .object({
     mode: z.enum(["percent", "amount"], { errorMap: () => ({ message: "Choose a percentage or an amount" }) }),
     value: amount,
+    /** A percent of the whole yearly fee, or of what is left of it to pay now (2026-12-07, owner). */
+    on: z.enum(["total", "left"], { errorMap: () => ({ message: "Choose what the discount is taken of" }) }).default("total"),
     reason: reason("Say why the discount is given"),
   })
   .superRefine((d, ctx) => {
@@ -237,13 +240,22 @@ const needsNumber = (m: { mode: PaymentMode; reference: string | null }, ctx: z.
   if (m.mode === "dd") ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["reference"], message: "Enter the demand draft number" });
 };
 
-export const paymentSchema = z.object({ ...moneyShape, note: optionalText(MAX_NOTE), once: z.boolean().optional() }).superRefine(needsNumber);
+/** One payment, as the page made it: the same key sent again (the network failed, the page tried again) gives back the same receipt. */
+const paymentKey = z.string({ invalid_type_error: "Send the payment again from the page" }).regex(/^[A-Za-z0-9-]{16,64}$/, "Send the payment again from the page");
+/** `advance`: the school said to keep what is over what is owed as the student's advance (2026-12-07, owner). */
+export const paymentSchema = z
+  .object({ ...moneyShape, note: optionalText(MAX_NOTE), once: z.boolean().optional(), key: paymentKey.optional(), advance: z.boolean().optional() })
+  .superRefine(needsNumber);
 export type PaymentInput = z.output<typeof paymentSchema>;
 
 export const refundSchema = z.object({ ...moneyShape, note: reason("Say what is given back") }).superRefine(needsNumber);
 export type RefundInput = z.output<typeof refundSchema>;
 
 export const cancelSchema = z.object({ reason: reason("Say why it is cancelled") });
+
+/** A cheque that came back unpaid, and the charge asked for it (none: nothing is added). */
+export const bounceSchema = z.object({ reason: reason("Say why it came back"), charge: amountOrNone("Enter 0 or more").nullable().default(null) });
+export type BounceInput = z.output<typeof bounceSchema>;
 
 export const settleSchema = z.object({
   total: z
@@ -278,3 +290,35 @@ const reminderDays = z.number({ required_error: BAD_DAYS, invalid_type_error: BA
 
 export const reminderSchema = z.object({ beforeDays: reminderDays, everyDays: reminderDays });
 export type ReminderInput = z.output<typeof reminderSchema>;
+
+/** The late fine: off (null), or so much for each day, month or year late, after some days of grace, up to a most (2026-12-07, owner). */
+export const lateFineSchema = z.object({
+  lateFine: z
+    .object({
+      per: z.enum(["day", "month", "year"], { errorMap: () => ({ message: "Choose day, month or year" }) }),
+      amount: amount,
+      graceDays: z.number({ invalid_type_error: "Enter the days" }).int("Enter whole days").min(0, "Enter 0 or more").max(365, "At most 365 days").default(0),
+      max: amountOrNone("Enter 0 or more").nullable().default(null),
+    })
+    .nullable(),
+});
+export type LateFineInput = z.output<typeof lateFineSchema>;
+
+export const waiveSchema = z.object({ reason: reason("Say why the fine is let go") });
+
+/** The bus fee of one student (2026-12-07, owner): so much a month for the months ticked, or one sum for the year; null: off. */
+export const busSchema = z.object({
+  bus: z
+    .object({
+      way: z.enum(["months", "year"], { errorMap: () => ({ message: "Choose each month or once for the year" }) }),
+      amount,
+      months: z.array(z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Choose the months")).max(24, "Choose the months").optional(),
+      dueDate: day("Choose the due date").optional(),
+    })
+    .superRefine((bus, ctx) => {
+      if (bus.way === "months" && !(bus.months?.length)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["months"], message: "Choose at least one month" });
+      if (bus.way === "year" && !bus.dueDate) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["dueDate"], message: "Choose the due date" });
+    })
+    .nullable(),
+});
+export type BusInput = z.output<typeof busSchema>;

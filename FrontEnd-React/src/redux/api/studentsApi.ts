@@ -1,5 +1,6 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
 import type {
+  StaffChoice,
   DocumentsBase,
   AdmitStudentInput,
   ApiResponse,
@@ -51,7 +52,7 @@ async function staleFees(done: Promise<unknown>, dispatch: (action: ReturnType<t
 }
 
 /** The name the server gave a downloaded file (Content-Disposition), or null. */
-function fileNameOf(disposition: string | null): string | null {
+export function fileNameOf(disposition: string | null): string | null {
   if (!disposition) return null;
   const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
   if (encoded) return decodeURIComponent(encoded);
@@ -59,7 +60,7 @@ function fileNameOf(disposition: string | null): string | null {
 }
 
 /** Hands a file to the browser to save, under its name. */
-function saveFile(blob: Blob, fileName: string) {
+export function saveFile(blob: Blob, fileName: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -159,6 +160,7 @@ export const studentsApi = createApi({
         }
       },
     }),
+    getStaffChoices: build.query<ApiResponse<{ items: StaffChoice[] }>, void>({ query: () => "/students/staff-choices" }),
     getDocumentList: build.query<ApiResponse<{ items: DocumentKind[] }>, void>({
       query: () => "/students/document-list",
       providesTags: ["DocumentList"],
@@ -452,6 +454,7 @@ export const {
   useUploadStudentFileMutation,
   useRemoveStudentFileMutation,
   useGetDocumentListQuery,
+  useGetStaffChoicesQuery,
   useSaveDocumentListMutation,
   useGetInactiveQuery,
   useDeactivateStudentsMutation,

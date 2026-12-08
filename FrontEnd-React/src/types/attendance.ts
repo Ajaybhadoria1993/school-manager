@@ -140,7 +140,16 @@ export interface MyDay extends TeacherRecord {
   why: string | null;
   /** On the answer to a mark: the day had already been marked. */
   alreadyMarked?: boolean;
+  /** Today is inside an approved leave: marking asks for a second tick (2026-12-08). */
+  onLeave: boolean;
+  /** How the school marks: the button, or its QR in the app (then there is no button). */
+  method: AttendanceMethod;
+  scanOut: boolean;
+  /** Until when their own present mark can be taken back (ISO), or null. */
+  undoUntil: string | null;
 }
+
+export type AttendanceMethod = "button" | "qr";
 
 /** A teacher's own month: every day up to today and the counts, in the shape of one row of the school's sheet. */
 export interface TeacherMonth {
@@ -293,4 +302,7 @@ export interface AttendanceQr {
   branchName: string | null;
   code: string | null;
   createdAt: string | null;
+  /** How the teachers and staff mark (2026-12-08), and whether a later scan of the day is leaving. */
+  method: AttendanceMethod;
+  scanOut: boolean;
 }

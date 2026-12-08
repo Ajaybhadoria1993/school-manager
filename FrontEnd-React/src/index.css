@@ -300,6 +300,17 @@ body {
 .fade-in {
   animation: fade-in 0.2s ease-out both;
 }
+@keyframes slide-in-right {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+.slide-in-right {
+  animation: slide-in-right 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
 .slide-in-left {
   animation: slide-in-left 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
 }

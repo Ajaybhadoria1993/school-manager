@@ -10,10 +10,10 @@ export const FULL_ACCESS_ROLES: readonly UserRole[] = ["school_admin", "principa
 const USUAL: Partial<Record<UserRole, readonly string[]>> = {
   teacher: ["calendar.view", "attendance.view", "attendance.mark", "leaves.view", "leaves.decide", "classwork.view", "classwork.manage", "exams.view", "exams.marks", "timetable.view"],
   parent: ["calendar.view", "child.attendance", "child.timetable", "child.exams", "child.diary", "child.leave", "child.transport", "child.documents", "child.fees"],
-  accountant: ["dashboard.view", "students.view", "students.export", "calendar.view", "fees.view", "fees.collect", "fees.manage"],
+  accountant: ["dashboard.view", "students.view", "students.export", "calendar.view", "fees.view", "fees.collect", "fees.manage", "accounts.reports", "expenses.view", "expenses.manage", "payroll.view", "payroll.manage", "events.view", "events.collect", "events.manage"],
   // Her desk (the server's DEFAULT_PERMISSIONS.receptionist, 2026-12-06).
-  receptionist: ["students.view", "students.add", "teachers.view", "teachers.add", "staff.view", "inquiries.view", "inquiries.manage", "attendance.view", "attendance.teachers", "attendance.staff", "transport.view", "fees.view", "fees.collect", "documents.view", "calendar.view"],
-  management: ["calendar.view"],
+  receptionist: ["students.view", "students.add", "teachers.view", "teachers.add", "staff.view", "staff.add", "inquiries.view", "inquiries.manage", "attendance.view", "attendance.teachers", "attendance.staff", "transport.view", "fees.view", "fees.collect", "events.view", "events.collect", "documents.view", "letters.view", "letters.manage", "timetable.edit", "calendar.view", "history.view"],
+  management: ["calendar.view", "fees.view"],
   staff: ["calendar.view"],
 };
 

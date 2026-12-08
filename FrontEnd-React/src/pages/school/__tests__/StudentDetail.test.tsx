@@ -9,6 +9,7 @@ import store from "../../../redux/store";
 import { yearViewChanged } from "../../../redux/slices/yearViewSlice";
 import type { StudentDetail } from "../../../types";
 import { fakeApi, type Handler } from "../../../test/fakeApi";
+import { ACCOUNT } from "../../../test/feeAccounts";
 import { signInAs, signOut } from "../../../test/session";
 import StudentDetailPage from "../StudentDetail";
 
@@ -51,8 +52,8 @@ const ASHA: StudentDetail = {
   createdAt: "2026-06-01T00:00:00.000Z",
 };
 
-function openPage(extra: Record<string, Handler> = {}) {
-  signInAs("school_admin");
+function openPage(extra: Record<string, Handler> = {}, ...who: Parameters<typeof signInAs>) {
+  signInAs(...(who.length ? who : (["school_admin"] as Parameters<typeof signInAs>)));
   const calls = fakeApi({ "GET /students/s1": () => ASHA, ...extra });
   const router = createMemoryRouter(
     [
@@ -151,5 +152,49 @@ describe("a student's page while a year that is over is open (read only)", () =>
     openPage();
     expect(await screen.findByRole("heading", { name: ASHA.name, level: 1 })).toBeInTheDocument();
     for (const name of ["Edit", "Transfer", "Make inactive", "Add a sibling"]) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+  });
+});
+
+// 2026-12-07, owner: "student ki details ke neeche fees: kitna bhar gaye, kitni bachi, next kab; button seedha fees par; reception, accountant,
+// admin, principal, director, vice principal ko dikhe, teacher ko nahi".
+describe("a student's fees on their page", () => {
+  const withFees = (who: { role: Parameters<typeof signInAs>[0]; permissions?: string[] }) => {
+    return openPage({ "GET /fees/students/s1": () => ACCOUNT }, who.role, who.permissions);
+  };
+
+  it("shows this year's fee, what is paid, what is left (and due now), the next fee with its day, and Open fees", async () => {
+    const { calls } = withFees({ role: "school_admin" });
+    const card = await screen.findByRole("region", { name: "Fees" });
+    await waitFor(() => expect(within(card).getByText("Fees 2026-2027")).toBeInTheDocument());
+    const figure = (label: string) => within(card).getByText(label, { selector: "dt" }).parentElement;
+    expect(figure("Total fee")).toHaveTextContent("₹20,000");
+    expect(figure("Paid")).toHaveTextContent("₹5,000");
+    expect(figure("Still to pay")).toHaveTextContent("₹15,000₹10,000 to pay now, ₹10,000 late");
+    expect(figure("Next fee")).toHaveTextContent("₹5,000Due on 10 Jan 2027");
+    expect(within(card).getByRole("link", { name: "Open fees" })).toHaveAttribute("href", "/fees/students/s1");
+    expect(calls.filter((c) => c.path === "/fees/students/s1")).toHaveLength(1);
+  });
+
+  it("says All paid when nothing is left", async () => {
+    openPage({
+      "GET /fees/students/s1": () => ({
+        ...ACCOUNT,
+        lines: ACCOUNT.lines.map((l) => ({ ...l, paid: l.net, due: 0, status: "paid" as const })),
+        totals: { ...ACCOUNT.totals, paid: 20000, due: 0, dueNow: 0, late: 0 },
+      }),
+    });
+    const card = await screen.findByRole("region", { name: "Fees" });
+    expect(await within(card).findByText("All paid")).toBeInTheDocument();
+  });
+
+  it("the vice principal, who may only look, sees it; a teacher neither sees it nor asks for the fees", async () => {
+    withFees({ role: "staff", permissions: ["calendar.view", "fees.view"] });
+    expect(await screen.findByRole("region", { name: "Fees" })).toBeInTheDocument();
+    cleanup();
+    for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
+    const { calls } = withFees({ role: "teacher", permissions: ["students.view", "calendar.view"] });
+    expect(await screen.findByRole("heading", { name: "Asha Verma" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Fees" })).not.toBeInTheDocument();
+    expect(calls.some((c) => c.path.startsWith("/fees/"))).toBe(false);
   });
 });

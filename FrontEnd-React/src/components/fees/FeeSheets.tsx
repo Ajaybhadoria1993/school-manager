@@ -53,12 +53,13 @@ function Who({ account, extra }: { account: FeeAccount; extra: [string, string][
 }
 
 export function ReceiptSheet({ account, payment }: { account: FeeAccount; payment: FeePayment }) {
-  const cancelled = payment.status === "cancelled";
+  const cancelled = payment.status === "cancelled" || payment.status === "bounced";
   const discount = payment.off > 0;
   return (
     <section className="print-page" aria-label={`Receipt ${payment.number}`} style={PAGE}>
       <Letterhead school={account.school} title="Fee receipt" />
-      {cancelled && <p style={{ margin: "8px 0 0", border: "2px solid #b91c1c", color: "#b91c1c", fontSize: 14, fontWeight: 700, padding: 6, textAlign: "center" }}>{`CANCELLED: ${payment.cancelled?.reason ?? ""}`}</p>}
+      {cancelled && <p style={{ margin: "8px 0 0", border: "2px solid #b91c1c", color: "#b91c1c", fontSize: 14, fontWeight: 700, padding: 6, textAlign: "center" }}>{`${payment.status === "bounced" ? "BOUNCED" : "CANCELLED"}: ${payment.cancelled?.reason ?? ""}`}</p>}
+      {payment.status === "pending" && <p style={{ margin: "8px 0 0", border: "2px solid #b45309", color: "#b45309", fontSize: 14, fontWeight: 700, padding: 6, textAlign: "center" }}>NOT CLEARED YET: counted when the cheque is cleared</p>}
       <Who account={account} extra={[["Receipt no.", payment.number], ["Date", formatDay(payment.paidOn)]]} />
       <table style={TABLE}>
         <thead>
@@ -71,11 +72,18 @@ export function ReceiptSheet({ account, payment }: { account: FeeAccount; paymen
         <tbody>
           {payment.lines.map((l, i) => (
             <tr key={i}>
-              <td style={CELL}>{l.name}</td>
+              <td style={CELL}>{l.fromAdvance ? `${l.name} (from advance)` : l.name}</td>
               {discount && <td style={RIGHT}>{l.off > 0 ? rupees(l.off) : "-"}</td>}
               <td style={RIGHT}>{rupees(l.amount)}</td>
             </tr>
           ))}
+          {payment.advance > 0 && (
+            <tr>
+              <td style={CELL}>Kept as advance</td>
+              {discount && <td style={RIGHT}>-</td>}
+              <td style={RIGHT}>{rupees(payment.advance)}</td>
+            </tr>
+          )}
           <tr>
             <th style={CELL}>Total</th>
             {discount && <th style={RIGHT}>{rupees(payment.off)}</th>}
@@ -86,6 +94,7 @@ export function ReceiptSheet({ account, payment }: { account: FeeAccount; paymen
       <p style={{ margin: "8px 0 0", fontWeight: 600 }}>{rupeesInWords(payment.amount)}</p>
       <p style={{ margin: "4px 0 0" }}>{`Paid by ${modeLabel(payment.mode)}${payment.reference ? ` (${payment.reference})` : ""}${payment.note ? `  ·  ${payment.note}` : ""}`}</p>
       <p style={{ margin: "4px 0 0" }}>{`Still to pay for ${account.year.name}: ${rupees(account.totals.due)}`}</p>
+      {account.totals.advance > 0 && <p style={{ margin: "4px 0 0" }}>{`Advance with the school: ${rupees(account.totals.advance)}`}</p>}
       <div style={{ display: "flex", justifyContent: "space-between", marginTop: 36 }}>
         <span>{`Received by ${payment.receivedBy}`}</span>
         <span style={{ borderTop: "1px solid #555", paddingTop: 2, minWidth: 160, textAlign: "center" }}>Signature</span>
@@ -161,6 +170,8 @@ export function BillSheet({ account }: { account: FeeAccount }) {
         </>
       )}
       {account.totals.refunded > 0 && <p style={{ margin: "6px 0 0" }}>{`Given back: ${rupees(account.totals.refunded)}`}</p>}
+      {account.totals.pending > 0 && <p style={{ margin: "6px 0 0" }}>{`Cheques not cleared yet: ${rupees(account.totals.pending)}`}</p>}
+      {account.totals.advance > 0 && <p style={{ margin: "6px 0 0" }}>{`Advance with the school: ${rupees(account.totals.advance)}`}</p>}
     </section>
   );
 }

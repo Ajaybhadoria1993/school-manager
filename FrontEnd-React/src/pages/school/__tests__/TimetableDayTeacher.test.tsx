@@ -261,10 +261,11 @@ describe("The teachers of the school, in the box that picks the subject", () => 
 
 /** The class in a card on top, then one line of its box and buttons, then the week (2026-12-04: no Class Settings tab, as the user asked). */
 describe("The class's page: one line of tools, then the week", () => {
-  it("Fill and Save are under the week; Periods & time and the class teacher are above it, with no tab to open; Print, Add a teacher and Take back to a draft are not there", async () => {
+  it("Save is under the week (no Fill the empty periods since 2026-12-07); Periods & time and the class teacher are above it, with no tab to open; Print, Add a teacher and Take back to a draft are not there", async () => {
     openPage();
     await ready();
-    expect(screen.getByRole("button", { name: "Save the timetable" }).parentElement).toContainElement(screen.getByRole("button", { name: "Fill the empty periods" }));
+    expect(screen.getByRole("button", { name: "Save the timetable" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Fill the empty periods" })).not.toBeInTheDocument();
     const table = screen.getByRole("table", { name: "Weekly timetable" });
     for (const name of ["Periods & time", "Add class teacher"]) {
       const button = await screen.findByRole("button", { name });

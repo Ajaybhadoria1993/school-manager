@@ -450,11 +450,13 @@ export const Notify = {
   // ---- Who came and when (2026-12-05) ------------------------------------------------------------------------------------------------
 
   /** A teacher or a staff member marked themselves present, or scanned on the way out: the school's bell says who and when. */
-  personMoved(tenantId: string, actorId: string, facts: { move: "came" | "left"; name: string; roleLabel: string; time: string; lateByMinutes: number; link: string }) {
+  personMoved(tenantId: string, actorId: string, facts: { move: "came" | "left" | "undid"; name: string; roleLabel: string; time: string; lateByMinutes: number; link: string; note?: string }) {
     const [hours, minutes] = facts.time.split(":").map(Number);
     const late = facts.move === "came" && facts.lateByMinutes > 0 ? `late by ${facts.lateByMinutes} min` : null;
+    // Taking back a present mark made by mistake (2026-12-08): the school sees who, which mark, and why.
+    const title = facts.move === "undid" ? `${facts.name} took back the present of ${clock12(hours * 60 + minutes)}` : `${facts.name} ${facts.move} at ${clock12(hours * 60 + minutes)}`;
     NotificationService.later(tenantId, actorId, async () => [
-      { kind: `person.${facts.move}` as const, title: `${facts.name} ${facts.move} at ${clock12(hours * 60 + minutes)}`, body: joined(facts.roleLabel, late), link: facts.link, to: "admins" as const },
+      { kind: `person.${facts.move}` as const, title, body: joined(facts.roleLabel, late, facts.note ?? null), link: facts.link, to: "admins" as const },
     ]);
   },
 

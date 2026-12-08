@@ -77,6 +77,14 @@ export interface ClassFees {
 }
 
 /** Days before a due date, and days between reminders after it until the fee is paid; null = off. */
+/** A late fine (2026-12-07, owner): so much for each day, month or year late, after days of grace, up to a most for one fee. */
+export interface LateFine {
+  per: "day" | "month" | "year";
+  amount: number;
+  graceDays: number;
+  max: number | null;
+}
+
 export interface FeeReminder {
   beforeDays: number | null;
   everyDays: number | null;
@@ -88,6 +96,8 @@ export interface FeeStructure {
   sections: FeeSection[];
   classes: ClassFees[];
   reminder: FeeReminder;
+  /** The school's late fine; null: off. */
+  lateFine: LateFine | null;
 }
 
 /** A fee as it is sent; without a section it goes to (or stays in) the section of its kind. */
@@ -140,6 +150,10 @@ export interface OwingStudent {
 /** Student fees (docs/fees.md): each student's fees for a session, receipts, and what the school changes. */
 export type StudentType = "new" | "old";
 export type PaymentMode = "cash" | "upi" | "cheque" | "dd" | "card" | "online";
+/** How a receipt was paid as the server keeps it: "advance" is an earlier year's advance brought in (never typed). */
+export type StoredMode = PaymentMode | "advance";
+/** valid; pending: a cheque or a demand draft not cleared yet (counts nowhere); bounced: one that came back; cancelled. */
+export type ReceiptStatus = "valid" | "pending" | "bounced" | "cancelled";
 export type FeeShow = "all" | "due" | "late" | "paid" | "left";
 export type LineStatus = "paid" | "upcoming" | "due" | "late";
 
@@ -201,7 +215,8 @@ export interface StudentFeeList {
 
 export interface FeeLine {
   id: string;
-  kind: FeeGroup | "own";
+  /** "fine": a late fine; "bus": a month of the bus fee (both written by the software). */
+  kind: FeeGroup | "own" | "fine" | "bus";
   name: string;
   dueDate: string;
   amount: number;
@@ -224,29 +239,43 @@ export interface FeePayment {
   id: string;
   number: string;
   paidOn: string;
-  mode: PaymentMode;
+  mode: StoredMode;
   reference: string | null;
   amount: number;
   off: number;
   note: string | null;
-  status: "valid" | "cancelled";
+  status: ReceiptStatus;
+  /** A cheque or a demand draft: waiting, cleared or bounced, and on which day by whom. */
+  clearance: { status: "pending" | "cleared" | "bounced"; on: string | null; by: string | null } | null;
+  /** "carried": an earlier year's advance brought into this year. */
+  source: "entry" | "upload" | "carried";
+  /** Its money on no fee, kept as advance. */
+  advance: number;
   receivedBy: string;
   createdAt: string;
-  lines: { name: string; amount: number; off: number }[];
+  /** `fromAdvance`: put on this fee later, from the receipt's advance. */
+  lines: { name: string; amount: number; off: number; fromAdvance?: boolean }[];
   cancelled: CancelNote | null;
 }
 
 export interface FeeRefund {
   id: string;
   paidOn: string;
-  mode: PaymentMode;
+  mode: StoredMode;
   reference: string | null;
   amount: number;
   note: string;
+  /** The part of it taken from the advance. */
+  fromAdvance: number;
+  /** An advance moved into a later year (no money left the school). */
+  moved: boolean;
   by: string;
   status: "valid" | "cancelled";
   cancelled: CancelNote | null;
 }
+
+/** What a percent discount is taken of: the whole yearly fee, or what is left of it to pay (2026-12-07, owner). */
+export type DiscountOn = "total" | "left";
 
 export interface FeeAccount {
   student: {
@@ -266,15 +295,36 @@ export interface FeeAccount {
   classId: string;
   type: StudentType;
   custom: boolean;
-  discount: { mode: "percent" | "amount"; value: number; reason: string; amount: number; by: string; at: string } | null;
+  /** `on`: a percent of the whole yearly fee, or of what was left of it (`of`) on the day it was given. */
+  discount: { mode: "percent" | "amount"; value: number; on: DiscountOn; of: number | null; reason: string; amount: number; by: string; at: string } | null;
   optional: { itemId: string; name: string; amount: number; dueDate: string | null; chosen: boolean; locked: boolean }[];
   lines: FeeLine[];
-  totals: { total: number; discount: number; paid: number; due: number; dueNow: number; late: number; refunded: number };
+  /** received: money counted; advance: paid and on no fee yet; pending: cheques not cleared yet. */
+  totals: { total: number; discount: number; paid: number; due: number; dueNow: number; late: number; refunded: number; received: number; advance: number; pending: number };
   onceOffer: { percent: number; lastDay: string; yearly: number; off: number; pay: number } | null;
   payments: FeePayment[];
   refunds: FeeRefund[];
   settlement: { total: number; note: string; by: string; at: string } | null;
+  /** Late fines the school let go: the fee each was on. */
+  waivedFines: { lineId: string; reason: string; by: string; at: string }[];
+  /** The bus fee chosen (lines of kind "bus"): so much a month for some months, or once for the year. */
+  bus: BusFee | null;
+  /** The route and stop the student rides (Transport), with the stop's monthly fee when it has one. Optional: not in the parent's view. */
+  busStop?: { route: string; stop: string | null; fee: number | null } | null;
+  /** Other active students who share a parent with this one: the sibling discount is offered. Optional: not in the parent's view. */
+  siblings?: { id: string; name: string; classLabel: string | null }[];
+  /** A child or relative of the school's own teacher or staff member (from the student's details). Optional: not in the parent's view. */
+  staffWard?: { personId: string; kind: "teacher" | "staff"; name: string; relation: "child" | "relative" } | null;
 }
+
+export interface BusFee {
+  way: "months" | "year";
+  amount: number;
+  /** "2026-04" */
+  months: string[];
+  dueDate: string | null;
+}
+export type BusBody = { bus: { way: "months"; amount: number; months: string[] } | { way: "year"; amount: number; dueDate: string } | null };
 
 export interface PaymentBody {
   amount: number;
@@ -284,6 +334,10 @@ export interface PaymentBody {
   note?: string | null;
   once?: boolean;
   yearId?: string;
+  /** One per Collect fee window: sent again after a failure, the server gives back the same receipt instead of a second one. */
+  key?: string;
+  /** Keep what is over what is owed as the student's advance. */
+  advance?: boolean;
 }
 
 export interface OwnLineBody {

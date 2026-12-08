@@ -63,11 +63,7 @@ and an attendant and a route (picking from the lists), the vehicle says which ro
   `GET /students/search?q=` (each word of what is typed must be in the first name, last name or admission number; 15 at most; says the route a student already rides). The routes list carries `riders` (a count).
   Screen: **Routes** > the people button on a route card (shows the count) > *Students on Route 1*: search, pick the stop, **Add to route**; each rider has a bin; seats used out of the vehicle's seats.
 - **Parent API** `GET /parent/children/:id/bus` (permission `child.transport`, parents only; the child must be the parent's own: `ParentService.childOf`, else 404). It gives the route (morning / afternoon start), the stop with its
-  pick-up and drop times and fee, the vehicle (number, plate), the driver and attendant (name, mobile), and `tracking`: `enabled` (the vehicle has a driver link), `live` (the position, **only while the bus is live**), `lastSeenSeconds`.
-  **Where a bus is when no trip runs is never given** (its night parking place is nobody's business): once it is not live the parent gets "last seen 3 hr ago" and no coordinates. A closed route, or a child on none, is `{ assigned: false }`.
-  Screen: the child's page > **School bus** (`components/parent/ChildBus.tsx`): status (On the way / Not running now / Not started / Tracking is off), the details, a call link for the driver, and a map that follows the bus
-  while it is live. **The page asks again every 10 seconds** (RTK Query polling, only while the bus can be followed and the tab is in view): the parent is not on the socket, so no room per bus has to be kept in step with
-  who may watch which child.
+  pick-up and drop times and fee, the vehicle (number, plate), the driver and attendant (name, mobile). No position of the bus (live tracking was taken away 2026-12-07, see below). A closed route, or a child on none, is `{ assigned: false }`.
 - Permission `child.transport` is **on by default for parents**; a school unticks it in Permissions. A school whose parents already have a saved Permissions row must tick it once.
 
 ## Not built (later)
@@ -75,3 +71,15 @@ and an attendant and a route (picking from the lists), the vehicle says which ro
 - The **seats left** on a vehicle as a hard limit (the dialog shows seats used and turns red above them, nothing refuses), a student's **morning and afternoon on different routes**, the transport **fee billed** in the fees module (the
   stop's monthly fee is kept and shown to the parent, nothing bills it), the **ETA** ("arrives in 8 minutes": needs trip history and each stop's coordinates), a notice to the parent when the bus is near their stop.
 - Trip / fuel / maintenance logs; a driver's own login; notices before a paper ends (the Vehicles and Drivers pages show them).
+
+## Live tracking taken away (2026-12-07)
+
+Owner: "transport me ye live tracking hatao".
+
+- **Website:** the menu row **Live tracking** (`/transport/tracking`), the map, the driver's phone page (`/driver-track`), and the **Track / Driver link** button on Vehicles are gone. Their files were deleted; git has them.
+- **App:** the **Live tracking** page, its More menu row, the "Buses" tile on the admin home, and the "Live tracking: On" line of a vehicle are gone.
+- **Server (removed too, same day, owner: "server se bhi hata do tracking"):** the routes `/transport/tracking/session|ping|stop|live` and `POST/DELETE /vehicles/:id/tracking-key` are gone (404 now), so an old driver link does nothing.
+  Gone with them: the tracking controller and service, the `VehiclePosition` model, the `trackingPingLimiter`, the socket's tracking room (`pushToTracking`), the Vehicle fields `trackingKeyHash` / `trackingKeyAt`,
+  the `trackingOn` of the vehicles list, and `tracking` in the parent's `/children/:id/bus`. Their tests were taken out or changed.
+- **Database (not touched):** the `vehiclepositions` collection and the old `trackingKeyHash` / `trackingKeyAt` values on vehicles are still in MongoDB; nothing reads them. Dropping them is a separate step, only when the owner asks.
+- The `leaflet` / `react-leaflet` packages are still in FrontEnd-React's package.json, unused.

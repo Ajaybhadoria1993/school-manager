@@ -84,7 +84,7 @@ export function ReminderDialog({ reminder, onClose }: { reminder: FeeReminder; o
       <div className="space-y-3">
         <Part title="Remind before the due date" daysLabel="Days before the due date" after="days before" on={beforeOn} setOn={setBeforeOn} days={before} setDays={setBefore} error={errors.beforeDays} />
         <Part title="Remind after the due date until paid" daysLabel="Days between reminders after the due date" after="days apart" on={afterOn} setOn={setAfterOn} days={every} setDays={setEvery} error={errors.everyDays} />
-        <p className="rounded-xl bg-primary-soft px-3 py-2 text-sm font-medium text-primary-deep">Sent each morning to parents in the parent app. No late fine is charged.</p>
+        <p className="rounded-xl bg-primary-soft px-3 py-2 text-sm font-medium text-primary-deep">Sent each morning to parents in the parent app.</p>
       </div>
       <ModalError message={problem} />
     </AppModal>

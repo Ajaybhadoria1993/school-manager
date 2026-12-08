@@ -6,10 +6,13 @@ import { Teacher } from "../../staff/models/Teacher";
 import { Tenant } from "../../tenants/models/Tenant";
 import { AttendanceQr } from "../models/AttendanceQr";
 import type { ScanMark } from "./leaving";
+import { placeOf } from "./rule";
+import { USUAL_RULE, onlyThisWay, type AttendanceRule } from "./selfMark";
 import { StaffAttendanceService } from "./staff.service";
 import { TeacherAttendanceService } from "./teacher.service";
 
 const PREFIX = "edushiksha-attendance:";
+const newCode = () => `${PREFIX}${randomBytes(24).toString("base64url")}`;
 
 export interface QrDto {
   schoolName: string;
@@ -18,29 +21,42 @@ export interface QrDto {
   /** Null until the school has made it. */
   code: string | null;
   createdAt: string | null;
+  /** How the teachers and staff mark (2026-12-08): the button or this QR; with the QR, whether a later scan is leaving. */
+  method: AttendanceRule["method"];
+  scanOut: boolean;
 }
 
-/** The school and branch a record of the school (its own, or a medium's or branch's side) belongs to. */
-async function placeOf(tenantId: string) {
-  const here = await Tenant.findById(tenantId).select("name parentTenantId branch").lean();
-  if (!here) throw ApiError.notFound("School not found", "TENANT_NOT_FOUND");
-  const root = here.parentTenantId ? await Tenant.findById(here.parentTenantId).select("name").lean() : here;
-  return { rootId: (here.parentTenantId ?? here._id).toString(), schoolName: root?.name ?? here.name, branchKey: here.branch?.key ?? "main", branchName: here.branch?.name ?? null };
-}
 
 /** The school's attendance QR (2026-12-05, docs/attendance.md > QR): made and printed by the school, scanned by its teachers and staff. */
 export class AttendanceQrService {
   static async get(tenantId: string): Promise<QrDto> {
     const place = await placeOf(tenantId);
     const qr = await AttendanceQr.findOne({ tenantId: place.rootId, branchKey: place.branchKey }).lean();
-    return { schoolName: place.schoolName, branchName: place.branchName, code: qr?.code ?? null, createdAt: qr?.updatedAt.toISOString() ?? null };
+    return {
+      schoolName: place.schoolName,
+      branchName: place.branchName,
+      code: qr?.code ?? null,
+      createdAt: qr?.code ? qr.updatedAt.toISOString() : null,
+      method: qr?.method ?? USUAL_RULE.method,
+      scanOut: qr?.scanOut ?? USUAL_RULE.scanOut,
+    };
+  }
+
+
+  /** The school chooses the button or the QR (choosing the QR makes one when there is none yet), and whether a later scan is leaving. */
+  static async setRule(tenantId: string, input: AttendanceRule): Promise<QrDto> {
+    const place = await placeOf(tenantId);
+    await AttendanceQr.updateOne({ tenantId: place.rootId, branchKey: place.branchKey }, { $set: { method: input.method, scanOut: input.scanOut } }, { upsert: true });
+    if (input.method === "qr") {
+      await AttendanceQr.updateOne({ tenantId: place.rootId, branchKey: place.branchKey, code: null }, { $set: { code: newCode() } });
+    }
+    return AttendanceQrService.get(tenantId);
   }
 
   /** Makes the QR, or a new one in its place (the printed old one stops working). */
   static async make(tenantId: string): Promise<QrDto> {
     const place = await placeOf(tenantId);
-    const code = `${PREFIX}${randomBytes(24).toString("base64url")}`;
-    await AttendanceQr.updateOne({ tenantId: place.rootId, branchKey: place.branchKey }, { $set: { code } }, { upsert: true });
+    await AttendanceQr.updateOne({ tenantId: place.rootId, branchKey: place.branchKey }, { $set: { code: newCode() } }, { upsert: true });
     return AttendanceQrService.get(tenantId);
   }
 
@@ -69,12 +85,15 @@ export class AttendanceQrService {
       // Their own branch: the attendance below says what is wrong with the login.
       mine.push(tenantId);
     }
+    // The branch scans its QR only when it chose the QR (2026-12-08).
+    const rule: AttendanceRule = { method: qr.method ?? USUAL_RULE.method, scanOut: qr.scanOut ?? USUAL_RULE.scanOut };
+    onlyThisWay(rule, "qr");
 
     let done: ScanMark | null = null;
     let refused: ApiError | null = null;
     for (const side of mine) {
       try {
-        const mark = teaching ? await TeacherAttendanceService.scan(side, user.userId) : await StaffAttendanceService.scan(side, user.userId);
+        const mark = teaching ? await TeacherAttendanceService.scan(side, user.userId, rule) : await StaffAttendanceService.scan(side, user.userId, rule);
         done = mark;
         break;
       } catch (error) {

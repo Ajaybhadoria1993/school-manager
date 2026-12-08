@@ -1,5 +1,5 @@
 /** Boxes of a long form: a choice from a list, a day, a tick. Text boxes are AppTextInput. */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   FlatList,
   Modal,
@@ -12,6 +12,7 @@ import {
 import { colors, font } from '@/core/theme/theme';
 import { AppText } from './AppText';
 import { Icon } from './Icon';
+import { useChainLink } from './focusChain';
 
 export interface Choice {
   id: string;
@@ -228,6 +229,12 @@ export function DateField({
   const [d, setD] = useState(d0);
   const [m, setM] = useState(m0);
   const [y, setY] = useState(y0);
+  const dayBox = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const monthBox = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const yearBox = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const dayLink = useChainLink(dayBox);
+  const monthLink = useChainLink(monthBox);
+  const yearLink = useChainLink(yearBox);
   // A day set from outside (a form cleared, a lookup) shows in the boxes; what is being typed is left alone.
   useEffect(() => {
     if (value && value !== dayFrom(d, m, y)) {
@@ -252,8 +259,16 @@ export function DateField({
       </AppText>
       <View style={styles.dateRow}>
         <TextInput
+          ref={dayBox}
+          {...dayLink}
           value={d}
-          onChangeText={t => change(two(t), m, y)}
+          onChangeText={t => {
+            change(two(t), m, y);
+            // Two digits make the day: the month is next.
+            if (two(t).length === 2 && d.length < 2) {
+              monthBox.current?.focus();
+            }
+          }}
           placeholder="DD"
           placeholderTextColor={colors.chevron}
           keyboardType="number-pad"
@@ -262,8 +277,15 @@ export function DateField({
           style={[styles.dateBox, !!error && styles.wrong]}
         />
         <TextInput
+          ref={monthBox}
+          {...monthLink}
           value={m}
-          onChangeText={t => change(d, two(t), y)}
+          onChangeText={t => {
+            change(d, two(t), y);
+            if (two(t).length === 2 && m.length < 2) {
+              yearBox.current?.focus();
+            }
+          }}
           placeholder="MM"
           placeholderTextColor={colors.chevron}
           keyboardType="number-pad"
@@ -272,6 +294,8 @@ export function DateField({
           style={[styles.dateBox, !!error && styles.wrong]}
         />
         <TextInput
+          ref={yearBox}
+          {...yearLink}
           value={y}
           onChangeText={t => change(d, m, t.replace(/\D/g, '').slice(0, 4))}
           placeholder="YYYY"

@@ -98,7 +98,7 @@ describe("teachers' and staff papers", () => {
 
   it("lists the staff with their post, and leaves out the teaching certificates", async () => {
     const s = await createSchool("Sunrise Public School");
-    const added = await request(app).post("/api/v1/staff/members").set(auth(s.token)).send({ name: "Ravi Menon", role: "librarian" });
+    const added = await request(app).post("/api/v1/staff/members").set(auth(s.token)).send({ name: "Ravi Menon", role: "librarian", mobile: "9800099999" });
     expect(added.status, JSON.stringify(added.body)).toBe(201);
     const res = await status(s.token, "staff");
     expect(res.status, JSON.stringify(res.body)).toBe(200);
@@ -138,7 +138,7 @@ describe("who may ask", () => {
 itKeepsSchoolsApart("documents status", {
   seed: async (a) => {
     await addTeacher(a.token, "Meena Singh", { mobile: "9876500001" });
-    await request(app).post("/api/v1/staff/members").set(auth(a.token)).send({ name: "Ravi Menon", role: "librarian" });
+    await request(app).post("/api/v1/staff/members").set(auth(a.token)).send({ name: "Ravi Menon", role: "librarian", mobile: "9800099999" });
     return {};
   },
   snapshot: async (a) => ({

@@ -7,12 +7,12 @@ import { readSheet } from "../../students/services/sheetReader";
 import { fullName } from "../../students/services/shared";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { personOf } from "../../users/services/personOf";
-import { MAX_NOTE, MAX_REFERENCE, MAX_UPLOAD_ROWS, MODE_LABELS, PAY_DAYS_BEFORE_SESSION, type PaymentMode } from "../constants";
+import { MAX_NOTE, MAX_REFERENCE, MAX_UPLOAD_ROWS, MODE_LABELS, PAY_DAYS_BEFORE_SESSION, PAYMENT_MODES, type PaymentMode } from "../constants";
 import { FeeAccount, type IFeeAccount } from "../models/FeeAccount";
 import { rupees, sumOf } from "./accountCalc";
 import { dayOf, runningYear, syncAccounts, type FeeYear } from "./accountSync";
 import { classLabels, figureOf } from "./accountView";
-import { FeePaymentsService } from "./payments.service";
+import { FeePaymentsService, PAST_DAY } from "./payments.service";
 
 /**
  * Bringing money already paid into the software from an Excel file (docs/fees.md). The file is read and every row checked first; entering it
@@ -67,7 +67,9 @@ const MODE_WORDS: Record<string, PaymentMode> = {
   rtgs: "online",
   imps: "online",
 };
-const BAD_MODE = `Payment mode: use ${Object.values(MODE_LABELS).slice(0, -1).join(", ")} or ${MODE_LABELS.online}`;
+/** The ways a payment can be typed (an earlier year's advance is never typed). */
+const TYPED = PAYMENT_MODES.map((m) => MODE_LABELS[m]);
+const BAD_MODE = `Payment mode: use ${TYPED.slice(0, -1).join(", ")} or ${MODE_LABELS.online}`;
 
 const amountOf = (text: string): number | null => {
   const cleaned = text.replace(/[,\s₹]/g, "").replace(/^rs\.?/i, "");
@@ -148,13 +150,13 @@ export class FeeUploadService {
     for (let column = 7; column <= 11; column++) sheet.getCell(1, column).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFD966" } };
     sheet.getColumn(8).numFmt = "@";
     for (let row = 2; row <= rows.length + 1; row++) {
-      sheet.getCell(row, 9).dataValidation = { type: "list", allowBlank: true, formulae: [`"${Object.values(MODE_LABELS).join(",")}"`] };
+      sheet.getCell(row, 9).dataValidation = { type: "list", allowBlank: true, formulae: [`"${TYPED.join(",")}"`] };
     }
     return { buffer: Buffer.from(await book.xlsx.writeBuffer()), fileName: `paid-fees-${year.name}.xlsx` };
   }
 
   /** The file as rows with what each would enter. Nothing is saved. */
-  static async read(tenantId: string, fileName: string, buffer: Buffer) {
+  static async read(tenantId: string, fileName: string, buffer: Buffer, anyDay: boolean) {
     const sheet = await readSheet(fileName, buffer, { noun: "payments", titleExamples: "Admission number, Amount paid, Paid on", maxRows: MAX_UPLOAD_ROWS });
     const titles = sheet.headers.map((h) => h.toLowerCase().replace(/\s+/g, " ").trim());
     const at = Object.fromEntries(Object.entries(COLUMNS).map(([key, names]) => [key, titles.findIndex((t) => (names as readonly string[]).includes(t))])) as Record<keyof typeof COLUMNS, number>;
@@ -176,13 +178,13 @@ export class FeeUploadService {
       // A row left without an amount is a student nothing was written for.
       .filter((r) => r.amount !== "");
     if (raw.length === 0) throw ApiError.badRequest("No row has an amount in it. Write what was paid in the Amount paid column.", "IMPORT_EMPTY", [{ path: "file", message: "No amounts in the file" }]);
-    const rows = await FeeUploadService.check(asId(tenantId), raw);
+    const rows = await FeeUploadService.check(asId(tenantId), raw, anyDay);
     const count = (status: CheckedRow["status"]) => rows.filter((r) => r.status === status).length;
     return { fileName, rows, counts: { ready: count("ready"), already: count("already"), problems: count("problem") } };
   }
 
   /** Every row against the school's students, this year's fees and what was entered from a file before. */
-  static async check(school: Types.ObjectId, raw: RawRow[]): Promise<CheckedRow[]> {
+  static async check(school: Types.ObjectId, raw: RawRow[], anyDay: boolean): Promise<CheckedRow[]> {
     const year = await FeeUploadService.year(school);
     await syncAccounts(school, year);
     const numbers = [...new Set(raw.map((r) => r.admissionNumber.trim().toUpperCase()).filter(Boolean))];
@@ -233,6 +235,7 @@ export class FeeUploadService {
       if (!r.paidOn) return refuse("Enter the day it was paid");
       if (!paidOn) return refuse("Write the date as DD-MM-YYYY");
       if (paidOn > today) return refuse("The date cannot be in the future");
+      if (paidOn < today && !anyDay) return refuse(PAST_DAY);
       if (paidOn < earliest) return refuse(`Choose a day nearer to ${year.name}`);
       if (!mode) return refuse(BAD_MODE);
       if (mode === "cheque" && !reference) return refuse("Enter the cheque number");
@@ -255,15 +258,15 @@ export class FeeUploadService {
   }
 
   /** Enters the good rows, one receipt each, in the order of the file. */
-  static async enter(tenantId: string, userId: string, raw: RawRow[]) {
+  static async enter(tenantId: string, userId: string, raw: RawRow[], anyDay: boolean) {
     const school = asId(tenantId);
-    const rows = await FeeUploadService.check(school, raw);
+    const rows = await FeeUploadService.check(school, raw, anyDay);
     const by = await personOf(userId);
     const failed: { row: number; message: string }[] = rows.filter((r) => r.status === "problem").map((r) => ({ row: r.row, message: r.problem! }));
     const done: number[] = [];
     for (const row of rows.filter((r) => r.status === "ready")) {
       try {
-        await FeePaymentsService.record(school, by, row.studentId!, { amount: row.amount!, paidOn: row.paidOn!, mode: row.mode!, reference: row.reference, note: row.note }, "upload");
+        await FeePaymentsService.record(school, by, row.studentId!, { amount: row.amount!, paidOn: row.paidOn!, mode: row.mode!, reference: row.reference, note: row.note }, anyDay, "upload");
         done.push(row.amount!);
       } catch (err) {
         if (!(err instanceof ApiError)) throw err;

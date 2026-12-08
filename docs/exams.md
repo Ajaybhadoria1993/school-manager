@@ -318,6 +318,10 @@ cannot be edited again; every class the teacher teaches that subject in is liste
   class (section). A teacher: the first entry is free, then `EDITS_ALLOWED = 1` change; after that `PUT /exams/papers/:paperId/marks` answers
   `409 MARKS_LOCKED` and the marks stay. A school admin / principal (`FULL_ACCESS_ROLES`) is never locked, but their saves count, so a teacher finds
   a sheet the school already changed locked. A sheet marked before this rule has no record and counts as entered once.
+* **A save that changes nothing is not counted** (2026-12-08, the owner chose this). `changesNothing` in `marksRules.ts` checks that every child
+  sent has the same marks and absence, and the sheet is out of the same. Then nothing is written, `saves` does not move, nobody is told, and the
+  answer is the sheet as it is. This holds on a locked sheet too: 200, not 409. So Save pressed again by mistake never uses up the teacher's one
+  change. The phone says "Nothing changed in the marks." and sends nothing (`nothingChanged` in `features/exams/model.ts`).
 * `GET /exams/papers/:paperId/marks` also says `entry` (enteredAt, editedAt, enteredBy, editedBy; null before the first save), `limited`,
   `editsLeft`, `locked`.
 * **Phone** (`features/exams`, `ExamMarksScreen`): My exams already lists the papers and duty; a Result row opens the marks screen: the children, **Marks out

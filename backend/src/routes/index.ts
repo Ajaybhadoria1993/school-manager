@@ -16,6 +16,11 @@ import examRoutes from "../main/exams/routes/v1/exams.routes";
 import attendanceRoutes from "../main/attendance/routes/v1/attendance.routes";
 import dashboardRoutes from "../main/dashboard/routes/v1/dashboard.routes";
 import transportRoutes from "../main/transport/routes/v1/transport.routes";
+import accountsRoutes from "../main/accounts/routes/v1/accounts.routes";
+import sharedRoutes from "../main/accounts/routes/v1/shared.routes";
+import expensesRoutes from "../main/expenses/routes/v1/expenses.routes";
+import payrollRoutes from "../main/payroll/routes/v1/payroll.routes";
+import schoolEventsRoutes from "../main/schoolEvents/routes/v1/schoolEvents.routes";
 import feesRoutes from "../main/fees/routes/v1/fees.routes";
 import permissionRoutes from "../main/permissions/routes/v1/permissions.routes";
 import publicRoutes from "../main/tenants/routes/v1/public.routes";
@@ -27,6 +32,7 @@ import chatRoutes from "../main/chat/routes/v1/chat.routes";
 import phoneUploadRoutes from "../main/phoneUpload/routes/v1/phoneUpload.routes";
 import plansRoutes from "../main/subscription/routes/v1/plans.routes";
 import subscriptionRoutes from "../main/subscription/routes/v1/subscription.routes";
+import historyRoutes from "../main/history/routes/v1/history.routes";
 
 // One line per feature module. Add new modules here as they are built.
 const router = Router();
@@ -66,6 +72,16 @@ router.use("/letters", lettersRoutes);
 router.use("/inquiries", inquiriesRoutes);
 // Fees: each class's fee structure for a session and the discount for paying the year at once.
 router.use("/fees", feesRoutes);
+// What the school spends, and its vendors (docs/accounts.md).
+router.use("/expenses", expensesRoutes);
+// The salary of teachers and staff: structures, the month's slips, payment (docs/accounts.md).
+router.use("/payroll", payrollRoutes);
+// Events and functions and the money each asks, apart from fees (docs/events.md).
+router.use("/school-events", schoolEventsRoutes);
+// The accountant's desk: salary, expenses, the day book, and the papers (receipts, slips, vouchers) as PDF (docs/accounts.md).
+router.use("/accounts", accountsRoutes);
+// A paper opened from the link the school sent (no sign-in).
+router.use("/shared", sharedRoutes);
 // What each kind of person of the school (Receptionist, Teacher, Parent...) may do: the Permissions page.
 router.use("/permissions", permissionRoutes);
 // What a school pays for the software: the super admin's price list, and the school's own subscription (docs/subscription.md).
@@ -73,6 +89,8 @@ router.use("/plans", plansRoutes);
 router.use("/subscription", subscriptionRoutes);
 // The signed-in person's own details and photo (Settings > Personal details).
 router.use("/profile", profileRoutes);
+// Who changed what and when: the History panel of every page (docs/history.md).
+router.use("/history", historyRoutes);
 // What needs no sign-in: a school's logo, for an image tag.
 router.use("/public", publicRoutes);
 

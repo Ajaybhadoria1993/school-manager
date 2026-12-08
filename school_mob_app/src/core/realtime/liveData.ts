@@ -11,7 +11,7 @@ const BY_AREA: Record<string, string[]> = {
     'classroom',
     'page',
   ],
-  students: ['dashboard', 'students', 'classroom', 'page'],
+  students: ['dashboard', 'students', 'classroom', 'page', 'events'],
   staff: ['dashboard', 'timetable', 'staff', 'classroom', 'page'],
   timetable: ['dashboard', 'timetable', 'attendance', 'page'],
   classroom: [
@@ -31,12 +31,21 @@ const BY_AREA: Record<string, string[]> = {
     'page',
   ],
   exams: ['timetable', 'calendar', 'page'],
-  fees: ['dashboard', 'page'],
+  fees: ['dashboard', 'page', 'events'],
+  expenses: ['dashboard', 'page'],
+  payroll: ['dashboard', 'page'],
+  inquiries: ['dashboard', 'page'],
+  // Events and functions (2026-12-07): the list, one event, the day book and the calendar.
+  'school-events': ['events', 'dashboard', 'page', 'calendar'],
   profile: ['staff', 'page'],
   chat: ['chat'],
 };
 
 /** The first parts of the query keys to read again. */
-export const staleForAreas = (areas: string[]): string[] => [
-  ...new Set(areas.flatMap(area => BY_AREA[area] ?? [])),
-];
+/** Every save of the school is a new line of the History screen (docs/history.md): read again only while it is open. */
+export const staleForAreas = (areas: string[]): string[] => {
+  const keys = areas.flatMap(area => BY_AREA[area] ?? []);
+  // Any module but chat (a message between two people is not kept in the history).
+  const kept = areas.some(area => area !== 'chat');
+  return [...new Set(kept ? [...keys, 'history'] : keys)];
+};

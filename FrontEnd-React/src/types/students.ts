@@ -104,7 +104,24 @@ export interface Enrolment {
   current: boolean;
 }
 
+/** A child or relative of the school's own teacher or staff member (2026-12-07, owner): shown on the fees. */
+export interface StaffWard {
+  personId: string;
+  kind: "teacher" | "staff";
+  name: string;
+  relation: "child" | "relative";
+}
+/** A teacher or staff member to choose from (GET /students/staff-choices). */
+export interface StaffChoice {
+  personId: string;
+  kind: "teacher" | "staff";
+  name: string;
+  post: string;
+}
+export type StaffWardInput = Omit<StaffWard, "name">;
+
 export interface StudentDetail extends Omit<StudentRow, "primaryGuardian">, StudentRecords {
+  staffWard?: StaffWard | null;
   address: StudentAddress;
   bloodGroup: string | null;
   category: string | null;
@@ -221,6 +238,7 @@ export interface AdmitStudentInput extends RecordsInput {
   bloodGroup?: string;
   category?: string;
   previousSchool?: { name?: string; lastClass?: string; tcNumber?: string; tcDate?: string };
+  staffWard?: StaffWardInput;
   classId: string;
   sectionId: string | null;
   rollNumber?: number | null;
@@ -246,6 +264,7 @@ export interface UpdateStudentInput extends RecordsInput {
   bloodGroup?: string | null;
   category?: string | null;
   previousSchool?: AdmitStudentInput["previousSchool"] | null;
+  staffWard?: StaffWardInput | null;
   /** Only the answers that changed; null takes one away. */
   custom?: Record<string, string | number | boolean | null>;
 }

@@ -3,10 +3,11 @@ import React, { useCallback, useState } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useUser } from '@/core/session/sessionStore';
-import { appKindOf } from '@/core/utils/permissions';
+import { appKindOf, canOnSchool } from '@/core/utils/permissions';
 import { CalendarScreen } from '@/features/calendar/ui/CalendarScreen';
 import { AttendanceScreen } from '@/features/attendance/ui/AttendanceScreen';
 import { AdminHome } from '@/features/home/ui/AdminHome';
+import { ReceptionHome } from '@/features/home/ui/ReceptionHome';
 import { StaffHome } from '@/features/home/ui/StaffHome';
 import { TeacherHome } from '@/features/home/ui/TeacherHome';
 import { MoreScreen } from '@/features/more/ui/MoreScreen';
@@ -61,6 +62,10 @@ export function MainScreen() {
             onProfile={profile}
             onTimeTable={() => open('timetable')}
           />
+        ) : user.role === 'receptionist' &&
+          canOnSchool(user, 'attendance.view', 'attendance.teachers', 'attendance.staff', 'inquiries.view') ? (
+          // The front desk's day (2026-12-07), like the website's ReceptionHome.
+          <ReceptionHome onProfile={profile} onLeave={() => open('leave')} />
         ) : (
           <StaffHome onProfile={profile} onLeave={() => open('leave')} />
         );

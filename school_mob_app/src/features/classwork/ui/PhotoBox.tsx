@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker';
+import { askCamera } from '@/core/device/camera';
 import { useQuery } from '@tanstack/react-query';
 import { apiErrorMessage } from '@/core/network/apiClient';
 import { colors, tones } from '@/core/theme/theme';
@@ -88,6 +89,10 @@ export function PhotoBox({
   const word = PART_WORD[part].toLowerCase();
 
   const pick = async (source: 'camera' | 'gallery') => {
+    if (source === 'camera' && !(await askCamera())) {
+      showToast('Allow the camera in the phone settings.', true);
+      return;
+    }
     const open = source === 'camera' ? launchCamera : launchImageLibrary;
     const res = await open({
       mediaType: 'photo',

@@ -5,9 +5,10 @@ import { CalendarEvent, type CalendarKind, type ICalendarEvent } from "../models
 import { HiddenHoliday } from "../models/HiddenHoliday";
 import { standardHolidayByKey, standardHolidaysBetween, type StandardHoliday } from "../data/standardHolidays";
 import type { CalendarQuery, CreateEventInput, UpdateEventInput } from "../schemas/classroom.schemas";
+import { SchoolEventsService } from "../../schoolEvents/services/schoolEvents.service";
 
 /** Who put it on the calendar: the school, or the standard list (national: stays; festival: the school may take it off). */
-export type CalendarSource = "school" | "national" | "festival";
+export type CalendarSource = "school" | "national" | "festival" | "function";
 
 export interface CalendarEventDto {
   /** The school's own: a record id. A standard holiday: its key ("2026-11-08-diwali"). */
@@ -45,7 +46,9 @@ export class CalendarService {
     const filter: Record<string, unknown> = { tenantId: new Types.ObjectId(tenantId) };
     if (query.to) filter.startDate = { $lte: fromDay(query.to) };
     if (query.from) filter.endDate = { $gte: fromDay(query.from) };
-    const events = (await CalendarEvent.find(filter).sort({ startDate: 1, title: 1 }).lean()).map(toDto);
+    // The Events tab's functions (2026-12-07) are on the calendar too, changed only there.
+    const functions = await SchoolEventsService.calendarItems(tenantId, query.from, query.to);
+    const events = [...(await CalendarEvent.find(filter).sort({ startDate: 1, title: 1 }).lean()).map(toDto), ...functions].sort((a, b) => a.startDate.localeCompare(b.startDate) || a.title.localeCompare(b.title));
     if (!query.from || !query.to) return { items: events, hidden: [] };
 
     const { shown, hidden } = await CalendarService.standardBetween(tenantId, query.from, query.to);

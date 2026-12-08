@@ -25,11 +25,17 @@ import {
   listStaffLeaves,
   markMePresent,
   markStaffPresent,
+  setAttendanceRule,
+  undoMePresent,
+  undoStaffPresent,
   setTeacherDay,
   teacherExists,
 } from "../../controllers/attendance.controller";
 import {
   applyStaffLeaveSchema,
+  attendanceRuleSchema,
+  markPresentSchema,
+  undoPresentSchema,
   dayQuerySchema,
   decideStaffLeaveSchema,
   leaveIdParamSchema,
@@ -67,7 +73,8 @@ router.get("/teachers", teacherSheets, validate(teacherSheetQuerySchema, "query"
 
 // A teacher's own day and the mark that says they came. Declared after "/teachers" so "me" is not taken for anything else.
 router.get("/teachers/me", requireRole("teacher"), validate(myDayQuerySchema, "query"), getMyDay);
-router.post("/teachers/me/present", requireRole("teacher"), markMePresent);
+router.post("/teachers/me/present", requireRole("teacher"), validate(markPresentSchema), markMePresent);
+router.post("/teachers/me/undo", requireRole("teacher"), validate(undoPresentSchema), undoMePresent);
 router.get("/teachers/me/month", requireRole("teacher"), validate(monthQuerySchema, "query"), getMyMonth);
 
 // The school marks or corrects a teacher's day (Present with the time, Absent, Leave): 404 before 400.
@@ -80,7 +87,8 @@ const staffSheets = requireSchoolPermission("attendance.staff");
 const staffLogins = requireRole("principal", "accountant", "receptionist", "management", "staff");
 router.get("/staff", staffSheets, validate(staffSheetQuerySchema, "query"), getStaffAttendance);
 router.get("/staff/me", staffLogins, validate(myDayQuerySchema, "query"), getMyStaffDay);
-router.post("/staff/me/present", staffLogins, markStaffPresent);
+router.post("/staff/me/present", staffLogins, validate(markPresentSchema), markStaffPresent);
+router.post("/staff/me/undo", staffLogins, validate(undoPresentSchema), undoStaffPresent);
 router.get("/staff/me/month", staffLogins, validate(monthQuerySchema, "query"), getMyStaffMonth);
 
 // Leave of the teachers and the staff (2026-11-24): a person applies from their own login, sees their own applications and takes one back; the school (admin
@@ -97,6 +105,8 @@ router.post("/leaves/:id/decide", requireSchoolPermission("staffleaves.decide"),
 const qrMakers = requireSchoolPermission("attendance.qr");
 router.get("/qr", qrMakers, getAttendanceQr);
 router.post("/qr", qrMakers, makeAttendanceQr);
+// How the school's people mark: the "I am present" button or a scan of this QR, and whether they scan on the way out (2026-12-08).
+router.put("/qr/settings", qrMakers, validate(attendanceRuleSchema), setAttendanceRule);
 router.post("/qr/scan", requireRole(...QR_SCANNERS), validate(scanQrSchema), scanAttendanceQr);
 
 export default router;

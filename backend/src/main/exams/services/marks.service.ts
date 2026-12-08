@@ -16,7 +16,7 @@ import type { MarksSheetQuery, SaveExamMarksInput } from "../schemas/exams.schem
 import { PAPER_NOT_FOUND, asId, ownOutOf, toDay } from "./dto";
 import { EXAM_INACTIVE } from "./live";
 import { writesMarks } from "./markers";
-import { MARKS_LOCKED, rulesOf, savesOf } from "./marksRules";
+import { MARKS_LOCKED, changesNothing, rulesOf, savesOf } from "./marksRules";
 
 const NOT_THEIRS = () => ApiError.forbidden("Only this subject's teacher, the class teacher or the school enters these marks.", "NOT_THEIR_SUBJECT");
 
@@ -125,9 +125,14 @@ export class MarksService {
     const results = await ExamMark.find({ tenantId: school, paperId: paper._id, studentId: { $in: children.map((c) => asId(c.id)) } }).lean();
     const sheetRows = results.filter((r) => r.classId.equals(place.classId) && String(r.sectionId ?? "") === String(place.sectionId ?? ""));
     const savesBefore = savesOf(record, sheetRows.length > 0);
-    if (rulesOf(caller.role, savesBefore).locked) throw MARKS_LOCKED();
     const paperMax = paper.maxMarks ?? null;
     const outOf = input.maxMarks ?? ownOutOf(sheetRows) ?? paperMax;
+    // Save pressed again with nothing different is not a change (2026-12-08, the owner chose this): nothing is written or counted, so a
+    // teacher keeps her one change for a real mistake, and a locked sheet answers with itself instead of an error.
+    if (savesBefore > 0 && changesNothing(input.marks, sheetRows, outOf === (ownOutOf(sheetRows) ?? paperMax))) {
+      return MarksService.sheet(tenantId, caller, paperId, { classId: input.classId, sectionId: input.sectionId ?? "none" });
+    }
+    if (rulesOf(caller.role, savesBefore).locked) throw MARKS_LOCKED();
     if (outOf === null) throw ApiError.conflict("Write what this paper is out of, then enter the marks.", "NO_MAX_MARKS");
     if (toDay(paper.date) > todayInIndia()) throw ApiError.conflict("The marks are entered once the paper is held.", "PAPER_NOT_HELD");
     // A child named twice counts once, by the last line.

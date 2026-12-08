@@ -23,7 +23,8 @@ const day = (what: string) => z.string({ invalid_type_error: `Choose the ${what}
 
 const base = {
   parentName: text("parent's name", MAX_NAME),
-  mobile: phoneNumber(MOBILE_MESSAGE, INDIAN_MOBILE),
+  // A missing number says what to enter, not "Required".
+  mobile: z.preprocess((v) => (v === undefined || v === null ? "" : v), phoneNumber(MOBILE_MESSAGE, INDIAN_MOBILE)),
   email: optional(z.string().trim().toLowerCase().email("Enter a valid email").max(120)),
   childName: text("child's name", MAX_NAME),
   childDob: optional(day("date of birth").refine((v) => v < todayInIndia(), "The date of birth must be before today")),

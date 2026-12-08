@@ -1,7 +1,9 @@
 /** The two page shapes: a home with who is signed in, and an inner page with a title. */
 import React, { useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
+  KeyboardAvoidingView,
   Pressable,
   RefreshControl,
   StatusBar,
@@ -16,37 +18,43 @@ import { initialsOf } from '@/core/utils/dates';
 import { AppText } from './AppText';
 import { Backdrop, Gradient } from './Gradient';
 import { Icon, type IconName } from './Icon';
+import { FocusChain } from './focusChain';
+import { GlassButton } from './GlassButton';
+import { HistoryButton } from '@/features/history/ui/HistoryButton';
 
 /** Room the floating bottom bar takes at the foot of a tab page. */
 export const BAR_SPACE = layout.barHeight + layout.barMargin * 2;
 
-export function GlassButton({
-  icon,
+export { GlassButton };
+
+/** A button with its words at the right of a page's title (Add student, Add inquiry). */
+export function HeaderButton({
+  icon = 'plus',
   label,
   onPress,
-  count,
+  loading,
 }: {
-  icon: IconName;
+  icon?: IconName;
   label: string;
   onPress: () => void;
-  /** Unread, shown as an orange dot with the number. */
-  count?: number;
+  loading?: boolean;
 }) {
   return (
     <Pressable
       onPress={onPress}
+      disabled={loading}
       accessibilityRole="button"
-      accessibilityLabel={count ? `${label}, ${count} new` : label}
-      style={({ pressed }) => [styles.glassButton, pressed && styles.pressed]}
+      accessibilityLabel={label}
+      style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]}
     >
-      <Icon name={icon} size={20} color={colors.white} />
-      {count ? (
-        <View style={styles.count}>
-          <AppText size={10} weight={800}>
-            {count > 9 ? '9+' : count}
-          </AppText>
-        </View>
-      ) : null}
+      {loading ? (
+        <ActivityIndicator size="small" color={colors.navy} />
+      ) : (
+        <Icon name={icon} size={16} color={colors.navy} />
+      )}
+      <AppText size={13} weight={700} color={colors.navy} numberOfLines={1}>
+        {label}
+      </AppText>
     </Pressable>
   );
 }
@@ -116,6 +124,9 @@ function Frame({
         <Gradient kind="header" />
       </Animated.View>
       <View style={[styles.headRow, { top: insets.top + 14 }]}>{head}</View>
+      {/* The keyboard pushes the page up, so the box being written in and the ones under it stay in sight. */}
+      <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={14} style={styles.flex}>
+      <FocusChain>
       <Animated.ScrollView
         ref={list}
         onContentSizeChange={() => {
@@ -165,9 +176,11 @@ function Frame({
       >
         {children}
       </Animated.ScrollView>
+      </FocusChain>
       {footer ? (
         <View style={{ paddingBottom: insets.bottom }}>{footer}</View>
       ) : null}
+      </KeyboardAvoidingView>
     </View>
   );
 }
@@ -217,6 +230,8 @@ export function HomeScreen({
               {sub}
             </AppText>
           </View>
+          {/* Who changed what in the school (docs/history.md): for whom the school lets see it. */}
+          <HistoryButton />
           <GlassButton
             icon="bell"
             label="Notifications"
@@ -266,6 +281,8 @@ export function PageScreen({
             ) : null}
           </View>
           {action}
+          {/* Every inner page: this page's history (features/history/scope.ts says which), for whom the school lets see it. */}
+          <HistoryButton />
         </>
       }
     />
@@ -274,6 +291,16 @@ export function PageScreen({
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.page },
+  flex: { flex: 1 },
+  headerButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 40,
+    paddingHorizontal: 14,
+    borderRadius: 20,
+    backgroundColor: colors.white,
+  },
   header: {
     position: 'absolute',
     left: 0,
@@ -296,28 +323,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: layout.side,
     paddingTop: 8,
     gap: layout.gap,
-  },
-  glassButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.14)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.30)',
-  },
-  count: {
-    position: 'absolute',
-    top: -4,
-    right: -4,
-    minWidth: 18,
-    height: 18,
-    paddingHorizontal: 4,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.orange,
   },
   me: {
     width: 50,

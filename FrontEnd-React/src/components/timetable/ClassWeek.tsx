@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useBlocker } from "react-router";
-import { BookOpen, CircleAlert, CircleCheck, Clock3, Copy, ListOrdered, RotateCcw, Save, Send, Sparkles, TriangleAlert, Undo2 } from "lucide-react";
+import { CircleAlert, CircleCheck, Clock3, Copy, ListOrdered, RotateCcw, Save, Send, TriangleAlert } from "lucide-react";
 import { DAY_NAMES, SUBJECT_PRESETS } from "../../constants/timetable";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
 import {
-  useAutofillGridMutation,
   useGetGridQuery,
   useGetSubjectsQuery,
   usePublishGridMutation,
@@ -17,7 +16,7 @@ import { getApiError } from "../../utils/apiErrors";
 import { unitTag } from "../../redux/api/timetableApi";
 import { PRESET_PREFIX, applyMotherTeacher, buildModel, cellAt, cellKey, changeLesson, choiceOf, clearCell, isPrePrimaryName, localProblems, placeAcrossWeek, placeHalfDay, placeWholeDay, placedCounts, sameGrid, subjectAccents, subjectChoices, subjectColors, teacherChoices, teacherOf, teacherOnRange, teacherTrouble, type Spread, type SubjectChoice } from "../../utils/timetable";
 import { Badge } from "../ui/Badge";
-import type { AutofillAnswer, ClassWeekStatus, GridAllotment, GridCell, GridView, Issue, Lesson, UnitRef } from "../../types";
+import type { ClassWeekStatus, GridAllotment, GridCell, GridView, Issue, Lesson, UnitRef } from "../../types";
 import { ConfirmModal } from "../classes/ConfirmModal";
 import { ClassTeacherButton } from "../schoolClass/ClassTeacherButton";
 import { Button } from "../ui/Button";
@@ -25,7 +24,6 @@ import { Card } from "../ui/Card";
 import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
 import { ClassTimingDialog } from "./ClassTimingDialog";
-import { ClassSubjectsEditor } from "./ClassSubjectsEditor";
 import { CopyDialog, LessonDialog } from "./GridDialogs";
 import { GridTable } from "./GridTable";
 import { PeriodPicker } from "./PeriodPicker";
@@ -36,13 +34,6 @@ import { cn } from "../../utils/helpers";
 
 /** Where an issue is, in words: "Monday period 3", or nothing for one about the whole week. */
 const placeOf = (i: Issue) => (i.day && i.period ? `${DAY_NAMES[i.day]} period ${i.period}` : i.day ? DAY_NAMES[i.day] : "");
-
-interface Fill {
-  /** The lessons there before the first fill: every new try starts from them. */
-  base: GridCell[];
-  seed: number;
-  answer: AutofillAnswer;
-}
 
 /** The grid of one class, with its tools. Mounted again for every class (`key`), so nothing of one class is ever shown under another. */
 function Workspace({
@@ -73,7 +64,6 @@ function Workspace({
   const [resetWeek, { isLoading: resetting }] = useResetGridWeekMutation();
   const [save, { isLoading: saving }] = useSaveGridMutation();
   const [publish, { isLoading: publishing }] = usePublishGridMutation();
-  const [autofill, { isLoading: filling }] = useAutofillGridMutation();
   const [quickAdd] = useQuickAddSubjectsMutation();
 
   // Subjects picked here that the class does not study yet: they work in the grid at once, and the server adds them to the class's list
@@ -92,9 +82,7 @@ function Workspace({
   const [open, setOpen] = useState<{ day: number; period: number } | null>(null);
   const [copying, setCopying] = useState(false);
   const [clearing, setClearing] = useState(false);
-  const [editingSubjects, setEditingSubjects] = useState(false);
   const [editingPeriods, setEditingPeriods] = useState(false);
-  const [fill, setFill] = useState<Fill | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [clashes, setClashes] = useState<Map<string, string[]>>(new Map());
   const [failure, setFailure] = useState<string | null>(null);
@@ -120,8 +108,7 @@ function Workspace({
     if (!(unsaved && sameWeek)) {
       setCells(saved.cells);
       setExtras([]);
-      setFill(null);
-      setClashes(new Map());
+            setClashes(new Map());
       setPicking(null);
       setStyle(saved.style ?? "subjects");
     }
@@ -173,8 +160,7 @@ function Workspace({
   /** A change by hand: it is the new grid, and what was said before about the old one is no longer true. */
   function edit(next: GridCell[]) {
     setCells(next);
-    setFill(null);
-    setClashes(new Map());
+        setClashes(new Map());
     setFailure(null);
   }
 
@@ -205,28 +191,6 @@ function Workspace({
           : placeAcrossWeek(using, cells, subject.subjectId, day, period, mother);
     setNote(placing.note);
     edit(placing.cells);
-  }
-
-  /** Fill the empty periods. It needs each subject's periods a week: when no subject has any yet, that is asked first (not for a grid with unsaved changes). */
-  function fillOrAsk() {
-    if (saved.allotments.length > 0) return void runFill(fill);
-    if (dirty) return setNote("Save the timetable first, then say how many periods a week each subject gets: the fill needs that.");
-    setNote(null);
-    setEditingSubjects(true);
-  }
-
-  async function runFill(next: Fill | null) {
-    setFailure(null);
-    const base = next?.base ?? cells;
-    const seed = (next?.seed ?? 0) + 1;
-    try {
-      const { data } = await autofill({ ...unit, ...weekRef, cells: base, seed }).unwrap();
-      setCells(mother ? applyMotherTeacher(model, data.cells, mother, null) : data.cells);
-      setFill({ base, seed, answer: data });
-      setClashes(new Map());
-    } catch (err) {
-      setFailure(getApiError(err)?.message ?? "Could not fill the timetable. Please try again.");
-    }
   }
 
   /**
@@ -400,7 +364,7 @@ function Workspace({
           <>
             {/* Week 1 to 4 (2026-12-06): in this one line, after the class's box. */}
             {saved.weeks && <WeekTabs week={week} weeks={saved.weeks} onWeek={openWeek} onReset={() => void followWeekOne()} busy={resetting} />}
-            {prePrimary && !noTiming && !editingSubjects && (
+            {prePrimary && !noTiming && (
               <div role="radiogroup" aria-label="How this class is taught" className="inline-flex rounded-xl border border-border bg-surface p-1">
                 {([["mother", "Mother teacher"], ["subjects", "Subject teachers"]] as const).map(([value, text]) => (
                   <button
@@ -411,8 +375,7 @@ function Workspace({
                     onClick={() => {
                       setStyle(value);
                       setPicking(null);
-                      setFill(null);
-                      setNote(null);
+                                            setNote(null);
                       setFailure(null);
                     }}
                     className={cn("cursor-pointer rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20", style === value ? "bg-primary text-white" : "text-foreground-muted hover:text-foreground")}
@@ -457,44 +420,8 @@ function Workspace({
             </Button>
           </div>
         </Card>
-      ) : editingSubjects ? (
-        // Fill needs each subject's periods a week: they are asked here, in place of the week, then the week comes back.
-        <Card className="space-y-3 p-5">
-          <div className="flex items-start gap-3">
-            <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
-              <BookOpen className="size-5" />
-            </span>
-            <div>
-              <h3 className="text-section-heading">{view.unit.label}: periods a week and teachers</h3>
-              <p className="text-sm text-foreground-muted">How many periods a week each subject gets (the program fills the week from these) and who teaches it.</p>
-            </div>
-          </div>
-          <ClassSubjectsEditor
-            unit={unit}
-            onCancel={() => setEditingSubjects(false)}
-            onSaved={() => {
-              setEditingSubjects(false);
-              onReload();
-            }}
-          />
-        </Card>
       ) : (
         <div className="min-w-0 space-y-4">
-          {fill && (
-            <div role="status" aria-label="The fill" className="rounded-xl border border-primary/25 bg-primary-soft/60 px-4 py-3 text-sm text-foreground print:hidden">
-              <p className="font-semibold">The empty periods are filled. Look at it, change what you like, then press Save.</p>
-              {fill.answer.unplaced.length > 0 && (
-                <p className="mt-1 text-warning">
-                  Not all could be placed: {fill.answer.unplaced.map((u) => `${u.subjectName} (${u.missing} missing)`).join(", ")}. A teacher may be busy in other classes at those times.
-                </p>
-              )}
-              {fill.answer.dropped > 0 && (
-                <p className="mt-1 text-foreground-muted">
-                  {fill.answer.dropped} lesson{fill.answer.dropped === 1 ? "" : "s"} you had put in {fill.answer.dropped === 1 ? "was" : "were"} left out because of a clash.
-                </p>
-              )}
-            </div>
-          )}
           {note && (
             <p role="status" aria-label="A note" className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning print:hidden">
               {note}
@@ -532,8 +459,8 @@ function Workspace({
             <GridTable view={view} model={model} cells={cells} colors={colors} accents={accents} problems={problems} looks={looks} openKey={picking ? cellKey(picking.day, picking.period) : null} onCell={openPeriod} />
           )}
 
-          {/* Under the week: who sees it, the fill, Empty the whole week, Not saved and the one Save (it publishes a draft too: user, 2026-11-13). The
-              line over the week was taken away (2026-11-23): its fill is here, its count is the first card on top. */}
+          {/* Under the week: who sees it, Empty the whole week, Not saved and the one Save (it publishes a draft too: user, 2026-11-13). The line over
+              the week was taken away (2026-11-23). "Fill the empty periods" was taken away 2026-12-07 (owner: "ye button hatao"): periods are put in by hand. */}
           <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
             <div className="min-w-0 space-y-1">
               <p className="flex items-center gap-1.5 text-sm font-medium text-success">
@@ -546,18 +473,6 @@ function Workspace({
               {!motherWay && prePrimary && mother && motherName && untaught > 0 && (
                 <Button variant="ghost" onClick={() => edit(applyMotherTeacher(model, cells, mother, null))}>
                   Put {motherName} on {untaught} period{untaught === 1 ? "" : "s"} with no teacher
-                </Button>
-              )}
-              {fill && (
-                <Button variant="ghost" onClick={() => edit(fill.base)}>
-                  <Undo2 className="size-4" aria-hidden />
-                  Undo the fill
-                </Button>
-              )}
-              {!motherWay && (
-                <Button onClick={fillOrAsk} loading={filling} variant="outline">
-                  <Sparkles className="size-4" aria-hidden />
-                  {fill ? "Try another arrangement" : "Fill the empty periods"}
                 </Button>
               )}
               {cells.length > 0 && (
@@ -747,7 +662,7 @@ export function ClassWeek({
     );
   }
   return (
-    <div className={cn("transition-opacity duration-150", changing && "pointer-events-none opacity-50")} aria-busy={changing}>
+    <div className={cn("transition-opacity duration-150", changing && "pointer-events-none opacity-50")} aria-busy={changing || undefined}>
       <Workspace key={view.week ?? 1} view={view} unit={unit} week={week} onWeek={(next) => setPicked({ unit: unitTag(unit), week: next })} tools={tools} onReload={() => void res.refetch()} onGoTimings={onGoTimings} onStatus={onStatus} />
     </div>
   );

@@ -1,15 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { TrendingUp } from "lucide-react";
 import { useGetSchoolTrendQuery } from "../../../redux/api/dashboardApi";
-import type { SchoolTrend } from "../../../types";
-import { pointsChange } from "../../../utils/dashboardRange";
-import { Select } from "../../ui/Select";
+import type { SchoolDashboard, SchoolTrend } from "../../../types";
+import { pointsChange, rangeLabel } from "../../../utils/dashboardRange";
+import { STATUS } from "../charts/palette";
+import { SegmentBar } from "../charts/SegmentBar";
 import { DashCard } from "./DashCard";
 
-const OPTIONS = [
-  { value: "week", label: "This Week" },
-  { value: "month", label: "This Month" },
-];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -83,72 +80,83 @@ function Area({ trend }: { trend: SchoolTrend }) {
 }
 
 /**
- * Attendance Overview (the look of Infinity Medisetu's Revenue Overview, 2026-11-10): the share of the children who came, day by day, for
- * this week or this month (its own choice, apart from the days at the top of the page), the share of the whole period with how it went
- * against the one before, and the days with marks drawn as an area. A day nobody marked (no school, not taken, not come yet) has no point.
+ * Attendance (2026-12-07: it follows the filter at the top of the page, no choice of its own). One day: how that day's marks split (present,
+ * late, absent, leave). More days: the share of the children who came, day by day, as an area, with the share of all those days against the
+ * same number of days before. A day nobody marked (no school, not taken, not come yet) has no point.
  */
-export function AttendanceTrendCard() {
-  const [period, setPeriod] = useState<"week" | "month">("week");
-  const res = useGetSchoolTrendQuery(period);
+export function AttendanceTrendCard({ days, period, versus }: { days: { from: string; to: string }; period: SchoolDashboard["period"]; versus: string }) {
+  const oneDay = days.from === days.to;
+  const res = useGetSchoolTrendQuery(days, { skip: oneDay });
   const trend = res.data?.data;
-  const change = trend ? pointsChange(trend.percent, trend.before) : null;
-  const none = !!trend && trend.points.every((p) => p.percent === null);
+  const change = oneDay ? pointsChange(period.attendance.percent, period.attendance.before.percent) : trend ? pointsChange(trend.percent, trend.before) : null;
+  const percent = oneDay ? period.attendance.percent : (trend?.percent ?? null);
+  const a = period.attendance;
+  const none = oneDay ? a.present + a.late + a.absent + a.leave === 0 : !!trend && trend.points.every((p) => p.percent === null);
 
   return (
-    <DashCard
-      title="Attendance Overview"
-      icon={<TrendingUp className="size-4" />}
-      aside={
-        <div className="w-36">
-          <Select aria-label="Attendance chart period" value={period} options={OPTIONS} onChange={(v) => setPeriod(v === "month" ? "month" : "week")} />
-        </div>
-      }
-    >
-      {res.isError && !trend ? (
+    <DashCard title="Attendance" description={rangeLabel(days)} icon={<TrendingUp className="size-4" />}>
+      {!oneDay && res.isError && !trend ? (
         <p role="alert" className="text-sm font-medium text-danger">
           Could not load the chart.{" "}
           <button type="button" onClick={() => void res.refetch()} className="cursor-pointer font-semibold underline">
             Try again
           </button>
         </p>
-      ) : !trend ? (
+      ) : !oneDay && !trend ? (
         <div aria-hidden className="h-48 animate-pulse rounded-xl bg-surface-muted" />
       ) : none ? (
-        <p className="flex min-h-40 items-center justify-center text-sm text-foreground-muted">No attendance marked yet</p>
+        <p className="flex min-h-40 items-center justify-center text-sm text-foreground-muted">No attendance marked</p>
       ) : (
         <div className="space-y-3">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <span className="text-metric-headline">{trend.percent === null ? "–" : `${trend.percent}%`}</span>
+            <span className="text-metric-headline">{percent === null ? "–" : `${percent}%`}</span>
+            <span className="text-sm text-foreground-muted">children present</span>
             {change !== null && (
               <span className="flex items-center gap-x-1 text-xs">
                 <span className={change > 0 ? "font-semibold text-success" : change < 0 ? "font-semibold text-danger" : "font-semibold text-foreground-muted"}>
                   {change > 0 ? `↑ +${change}%` : change < 0 ? `↓ ${change}%` : "0%"}
                 </span>
-                <span className="text-foreground-muted">{period === "week" ? "vs last week" : "vs last month"}</span>
+                <span className="text-foreground-muted">vs {versus}</span>
               </span>
             )}
           </div>
-          <Area trend={trend} />
-          {/* The box is what hides it: a table ignores a height of 1px and would stretch the page. */}
-          <div className="sr-only">
-            <table>
-              <caption>Attendance by day</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Day</th>
-                  <th scope="col">Children who came</th>
-                </tr>
-              </thead>
-              <tbody>
-                {trend.points.map((p) => (
-                  <tr key={p.date}>
-                    <th scope="row">{dayText(p.date)}</th>
-                    <td>{p.percent === null ? "No marks" : `${p.percent}%`}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          {oneDay ? (
+            <SegmentBar
+              label="Marks of the day"
+              segments={[
+                { key: "present", label: "Present", value: a.present, color: STATUS.good },
+                { key: "late", label: "Late", value: a.late, color: STATUS.warning },
+                { key: "absent", label: "Absent", value: a.absent, color: STATUS.critical },
+                { key: "leave", label: "Leave", value: a.leave, color: STATUS.leave },
+              ]}
+            />
+          ) : (
+            trend && (
+              <>
+                <Area trend={trend} />
+                {/* The box is what hides it: a table ignores a height of 1px and would stretch the page. */}
+                <div className="sr-only">
+                  <table>
+                    <caption>Attendance by day</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Day</th>
+                        <th scope="col">Children who came</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {trend.points.map((p) => (
+                        <tr key={p.date}>
+                          <th scope="row">{dayText(p.date)}</th>
+                          <td>{p.percent === null ? "No marks" : `${p.percent}%`}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )
+          )}
         </div>
       )}
     </DashCard>

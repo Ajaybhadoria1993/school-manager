@@ -82,6 +82,8 @@ export interface IStudent {
   custom: Record<string, string | number | boolean>;
   /** One to four; exactly one is primary. */
   guardians: IGuardianLink[];
+  /** A child or relative of a teacher or staff member of the school (services/staffWard.ts); null: not. */
+  staffWard: { personId: Types.ObjectId; kind: "teacher" | "staff"; name: string; relation: "child" | "relative" } | null;
   status: StudentStatus;
   /**
    * Set while the student is inactive (`status: "inactive"`), null otherwise: when, by whom, why (optional) and the roll number they had
@@ -136,6 +138,18 @@ const studentSchema = new Schema<IStudent>(
           lastClass: { type: String, default: null, trim: true, maxlength: 40 },
           tcNumber: { type: String, default: null, trim: true, maxlength: 40 },
           tcDate: { type: Date, default: null },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
+    staffWard: {
+      type: new Schema(
+        {
+          personId: { type: Schema.Types.ObjectId, required: true },
+          kind: { type: String, enum: ["teacher", "staff"], required: true },
+          name: { type: String, required: true, trim: true, maxlength: 120 },
+          relation: { type: String, enum: ["child", "relative"], required: true },
         },
         { _id: false }
       ),

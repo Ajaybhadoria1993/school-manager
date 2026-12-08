@@ -1,5 +1,9 @@
 import { Types } from "mongoose";
 import { indiaNow } from "../../../utils/clock";
+import { FeeAccount } from "../../fees/models/FeeAccount";
+import { StudentFeesService } from "../../fees/services/studentFees.service";
+import { Inquiry } from "../../inquiries/models/Inquiry";
+import { Payslip } from "../../payroll/models/Payslip";
 import { SchoolClass } from "../../academics/models/SchoolClass";
 import { NOT_INACTIVE } from "../../academics/models/status";
 import { seatedIn } from "../../academics/services/viewedYear";
@@ -22,10 +26,30 @@ import { activeUnits } from "../../timetable/services/unit";
 import { ABSENT_CLASSES, ADMISSION_MONTHS, UPCOMING_DAYS, UPCOMING_LINES } from "../constants";
 
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(String(id));
+/** An inquiry still being followed. */
+const OPEN_INQUIRY = ["new", "follow_up", "visited"];
 const fromDay = (day: string) => new Date(`${day}T00:00:00.000Z`);
 const dayOf = (d: Date) => d.toISOString().slice(0, 10);
 
-export type AttentionKind = "teachers_absent" | "attendance_pending" | "staff_leave_pending" | "leave_pending" | "no_class_teacher" | "full_sections";
+export type AttentionKind =
+  | "teachers_absent"
+  | "attendance_pending"
+  | "fees_late"
+  | "staff_leave_pending"
+  | "leave_pending"
+  | "followups_due"
+  | "cheques_pending"
+  | "salary_pending"
+  | "no_class_teacher"
+  | "full_sections";
+
+/** What the caller may see of the school: the staff leave, the fees, the inquiries and the salary are each their own page's permission. */
+export interface DashboardAccess {
+  seesStaffLeave: boolean;
+  seesFees?: boolean;
+  seesInquiries?: boolean;
+  seesPayroll?: boolean;
+}
 
 export interface SchoolDashboardDto {
   /** Today, in India. */
@@ -50,7 +74,8 @@ export interface SchoolDashboardDto {
   /** The last months, oldest first, this month last. */
   admissions: { month: string; count: number }[];
   /** What is waiting for the head, most urgent first; only what has something in it. */
-  attention: { kind: AttentionKind; count: number }[];
+  /** `amount`: the rupees of a money line (late fees, cheques to clear, salary to pay). */
+  attention: { kind: AttentionKind; count: number; amount?: number }[];
   /** `detail`: a special day's classes and program, in one line. */
   upcoming: { title: string; kind: "holiday" | "event" | "exam" | "special"; startDate: string; endDate: string; detail?: string }[];
   /** The days the head picked (today when none), each figure with the same number of days just before it (`before`). */
@@ -74,7 +99,8 @@ export interface SchoolDashboardDto {
 
 /** The children's attendance day by day (the chart), and the share of the whole week or month with the one before. */
 export interface SchoolTrendDto {
-  period: "week" | "month";
+  /** "days" when the days were given (the dashboard filter). */
+  period: "week" | "month" | "days";
   from: string;
   to: string;
   points: { date: string; percent: number | null }[];
@@ -120,7 +146,7 @@ const plusDays = (day: string, days: number) => dayOf(new Date(fromDay(day).getT
  */
 export class SchoolDashboardService {
   /** `seesStaffLeave`: the caller may see the teachers' and the staff's leave requests, so how many of them wait is said. */
-  static async summary(tenantId: string, may: { seesStaffLeave: boolean }, asked?: { from: string; to: string }): Promise<SchoolDashboardDto> {
+  static async summary(tenantId: string, may: DashboardAccess, asked?: { from: string; to: string }): Promise<SchoolDashboardDto> {
     const school = asId(tenantId);
     const now = indiaNow();
     const months = lastMonths(now.date, ADMISSION_MONTHS);
@@ -148,6 +174,7 @@ export class SchoolDashboardService {
       ]),
       SchoolDashboardService.upcoming(tenantId, now.date),
     ]);
+    const work = await officeWork(tenantId, now.date, may);
     const [marksNow, marksBefore, teachersNow, teachersBefore, admittedNow, admittedBefore, leavesNow, leavesBefore, [todaySchool]] = await Promise.all([
       SchoolDashboardService.marksBetween(school, from, to),
       SchoolDashboardService.marksBetween(school, previous.from, previous.to),
@@ -176,14 +203,18 @@ export class SchoolDashboardService {
       [
         ["teachers_absent", sheet.summary.absent],
         ["attendance_pending", today.pending.length],
+        ["fees_late", work.feesLate.count, work.feesLate.amount],
         ["staff_leave_pending", staffLeavesWaiting],
         ["leave_pending", leavesWaiting],
+        ["followups_due", work.followUps],
+        ["cheques_pending", work.cheques.count, work.cheques.amount],
+        ["salary_pending", work.salary.count, work.salary.amount],
         ["no_class_teacher", withoutClassTeacher],
         ["full_sections", capacity.totals.fullSections],
-      ] as [AttentionKind, number][]
+      ] as [AttentionKind, number, number?][]
     )
       .filter(([, n]) => n > 0)
-      .map(([kind, n]) => ({ kind, count: n }));
+      .map(([kind, n, amount]) => (amount === undefined ? { kind, count: n } : { kind, count: n, amount }));
 
     return {
       date: now.date,
@@ -247,11 +278,17 @@ export class SchoolDashboardService {
    * The children's attendance day by day for this week (Monday to Sunday) or this month, for the chart: a day with marks has its share,
    * a day without any (no school, not taken, not come yet) has none. With the share of the whole period and of the one before.
    */
-  static async trend(tenantId: string, period: "week" | "month"): Promise<SchoolTrendDto> {
+  static async trend(tenantId: string, period: "week" | "month" | { from: string; to: string }): Promise<SchoolTrendDto> {
     const school = asId(tenantId);
     const now = indiaNow();
-    const range = period === "week" ? weekOf(now.date) : monthOf(now.date);
-    const before = period === "week" ? weekOf(plusDays(range.from, -1)) : monthOf(plusDays(range.from, -1));
+    // The days of the dashboard filter (2026-12-07: the chart follows the filter), compared with the same number of days just before.
+    const range = typeof period === "object" ? period : period === "week" ? weekOf(now.date) : monthOf(now.date);
+    const before =
+      typeof period === "object"
+        ? { from: plusDays(period.from, -spanOf(period.from, period.to)), to: plusDays(period.from, -1) }
+        : period === "week"
+          ? weekOf(plusDays(range.from, -1))
+          : monthOf(plusDays(range.from, -1));
     const [rows, previous] = await Promise.all([
       AttendanceDay.aggregate<{ _id: { date: Date; status: string }; n: number }>([
         { $match: { tenantId: school, date: { $gte: fromDay(range.from), $lte: fromDay(range.to) } } },
@@ -273,7 +310,7 @@ export class SchoolDashboardService {
       byDay.set(day, tally);
     }
     return {
-      period,
+      period: typeof period === "object" ? "days" : period,
       from: range.from,
       to: range.to,
       points: eachDay(range.from, range.to).map((date) => ({ date, percent: date > now.date ? null : share(byDay.get(date) ?? { present: 0, late: 0, absent: 0, leave: 0 }) })),
@@ -342,7 +379,7 @@ export class SchoolDashboardService {
   }
 
   /** The school's own days, standard holidays it keeps, special days and exams, from today on, soonest first. */
-  private static async upcoming(tenantId: string, today: string): Promise<SchoolDashboardDto["upcoming"]> {
+  static async upcoming(tenantId: string, today: string): Promise<SchoolDashboardDto["upcoming"]> {
     const to = plusDays(today, UPCOMING_DAYS);
     const [calendar, specials, exams] = await Promise.all([
       CalendarService.list(tenantId, { from: today, to }),
@@ -356,6 +393,41 @@ export class SchoolDashboardService {
     ];
     return lines.sort((a, b) => a.startDate.localeCompare(b.startDate) || a.title.localeCompare(b.title)).slice(0, UPCOMING_LINES);
   }
+}
+
+/**
+ * The money and front-desk work waiting right now, for "Needs your attention" (2026-12-07): students whose fees are late (this session, and what
+ * earlier sessions still owe), cheques not cleared yet, inquiries whose follow-up day has come, and salary slips made but not paid. Each only for a
+ * person who may open its page; the sums are those of Fees > Student fees and Payroll.
+ */
+async function officeWork(tenantId: string, today: string, may: DashboardAccess) {
+  const school = asId(tenantId);
+  const none = { count: 0, amount: 0 };
+  const round = (n: number) => Math.round(n * 100) / 100;
+  const [late, cheques, followUps, salary] = await Promise.all([
+    may.seesFees ? StudentFeesService.list(tenantId, { show: "late", page: 1 }) : null,
+    may.seesFees
+      ? FeeAccount.aggregate<{ count: number; amount: number }>([
+          { $match: { tenantId: school, "payments.clearance.status": "pending" } },
+          { $unwind: "$payments" },
+          { $match: { "payments.clearance.status": "pending", "payments.cancelled": null } },
+          { $group: { _id: null, count: { $sum: 1 }, amount: { $sum: "$payments.amount" } } },
+        ])
+      : [],
+    may.seesInquiries ? Inquiry.countDocuments({ tenantId: school, status: { $in: OPEN_INQUIRY }, nextFollowUp: { $ne: null, $lte: today } }) : 0,
+    may.seesPayroll
+      ? Payslip.aggregate<{ count: number; amount: number }>([
+          { $match: { tenantId: school, status: "draft", month: { $lte: today.slice(0, 7) } } },
+          { $group: { _id: null, count: { $sum: 1 }, amount: { $sum: "$net" } } },
+        ])
+      : [],
+  ]);
+  return {
+    feesLate: late ? { count: late.count, amount: round(late.summary.late + late.summary.previousDue) } : none,
+    cheques: cheques[0] ? { count: cheques[0].count, amount: round(cheques[0].amount) } : none,
+    followUps,
+    salary: salary[0] ? { count: salary[0].count, amount: round(salary[0].amount) } : none,
+  };
 }
 
 /** The teachers' days at school of a sheet's summary, and the share of the days that counted (present and late of all three). */

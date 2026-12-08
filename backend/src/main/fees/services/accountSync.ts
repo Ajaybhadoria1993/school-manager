@@ -3,10 +3,12 @@ import { AcademicYear } from "../../academics/models/AcademicYear";
 import { Enrolment } from "../../students/models/Enrolment";
 import { Student } from "../../students/models/Student";
 import { todayInIndia } from "../../students/schemas/students.schemas";
-import { FeeAccount, type IFeeAccount, type IFeeLine, type IFeePayment } from "../models/FeeAccount";
+import { FeeAccount, type IFeeAccount, type IFeeLine, type IFeePayment, type IFeeRefund } from "../models/FeeAccount";
 import { FeeStructure, type IFeeStructure } from "../models/FeeStructure";
 import { oldAmountOf } from "../constants";
-import { mergeLines, moneyOf, wantedLines, type Line, type Money, type StructureCalc } from "./accountCalc";
+import { advanceAfterSync } from "./advance";
+import { finesAfterSync } from "./fines";
+import { mergeLines, moneyOf, purseOf, wantedLines, type GivenBack, type Line, type Money, type Receipt, type StructureCalc } from "./accountCalc";
 
 /**
  * Keeps the running year's student accounts in step with the classes' fees (docs/fees.md). Done when the fees are read and around every change
@@ -61,6 +63,20 @@ export const moneyFor = (payments: readonly IFeePayment[]): Money =>
       allocations: p.allocations.map((a) => ({ lineId: a.lineId.toString(), amount: a.amount, off: a.off ?? 0 })),
     }))
   );
+
+export const receiptsOf = (payments: readonly IFeePayment[]): Receipt[] =>
+  payments.map((p) => ({
+    id: p._id.toString(),
+    amount: p.amount,
+    status: p.cancelled ? "cancelled" : "valid",
+    pending: p.clearance?.status === "pending",
+    allocations: p.allocations.map((a) => ({ lineId: a.lineId.toString(), amount: a.amount, off: a.off ?? 0 })),
+  }));
+
+export const givenBackOf = (refunds: readonly IFeeRefund[]): GivenBack[] =>
+  refunds.map((r) => ({ amount: r.amount, fromAdvance: r.fromAdvance ?? 0, status: r.cancelled ? "cancelled" : "valid" }));
+
+export const purseOfAccount = (account: Pick<IFeeAccount, "payments" | "refunds">) => purseOf(receiptsOf(account.payments), givenBackOf(account.refunds));
 
 export const structureCalc = (s: Pick<IFeeStructure, "items" | "plan"> | null | undefined): StructureCalc => ({
   items: (s?.items ?? []).map((i) => ({ id: i._id.toString(), name: i.name, group: i.group, amount: i.amount, oldAmount: oldAmountOf(i), dueDate: i.dueDate ? dayOf(i.dueDate) : null, optional: !!i.optional })),
@@ -146,6 +162,9 @@ export async function syncAccounts(school: Types.ObjectId, year: FeeYear, only: 
   }
   // An account changed since it was read (a receipt taken just now) is left; the next read brings it in step.
   if (writes.length > 0) await FeeAccount.bulkWrite(writes);
+  // An advance goes on the fees just added, and an earlier year's advance comes into this year (only functions cross between the two files).
+  await finesAfterSync(school, year, enrolments.map((e) => e.studentId));
+  await advanceAfterSync(school, year, enrolments.map((e) => e.studentId));
 }
 
 /** Before a year is closed: every student of it has an account, so what they owe is not lost with the year. */

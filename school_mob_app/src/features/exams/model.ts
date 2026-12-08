@@ -109,3 +109,30 @@ export function confirmWords(
       'Please check every child once. After saving you can change the marks one more time, and then they are locked.',
   };
 }
+
+/**
+ * Nothing typed differs from the saved sheet (2026-12-08, the owner chose this): Save then says so instead of asking. The server does not
+ * count such a save as the teacher's change either.
+ */
+export function nothingChanged(
+  students: readonly MarksStudent[],
+  typed: Readonly<Record<string, Entry>>,
+  out: string,
+  savedOut: string,
+): boolean {
+  const num = (v: string) => (v.trim() === '' ? null : Number(v));
+  if (num(out) !== num(savedOut)) {
+    return false;
+  }
+  return students.every(s => {
+    const now = typed[s.id];
+    if (!now) {
+      return true;
+    }
+    const was = savedEntry(s);
+    if (now.absent || was.absent) {
+      return now.absent === was.absent;
+    }
+    return num(now.marks) === num(was.marks);
+  });
+}

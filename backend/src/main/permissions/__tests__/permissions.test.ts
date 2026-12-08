@@ -36,10 +36,11 @@ describe("the catalogue of what a person may be allowed", () => {
       for (const key of DEFAULT_PERMISSIONS[FOLLOWS[profile.key] ?? profile.key]) expect(offered, `${profile.key} ${key}`).toContain(key);
     }
     // The receptionist starts with her desk (2026-12-06, docs/inquiries.md): students and teachers to add, everyone's attendance, fees, transport, documents, the calendar and the inquiries.
-    expect(DEFAULT_PERMISSIONS.receptionist).toEqual(["students.view", "students.add", "teachers.view", "teachers.add", "staff.view", "inquiries.view", "inquiries.manage", "attendance.view", "attendance.teachers", "attendance.staff", "transport.view", "fees.view", "fees.collect", "documents.view", "calendar.view"]);
-    expect(DEFAULT_PERMISSIONS.management).toEqual(["calendar.view"]);
+    expect(DEFAULT_PERMISSIONS.receptionist).toEqual(["students.view", "students.add", "teachers.view", "teachers.add", "staff.view", "staff.add", "inquiries.view", "inquiries.manage", "attendance.view", "attendance.teachers", "attendance.staff", "transport.view", "fees.view", "fees.collect", "events.view", "events.collect", "documents.view", "letters.view", "letters.manage", "timetable.edit", "calendar.view", "history.view"]);
+    expect(DEFAULT_PERMISSIONS.management).toEqual(["calendar.view", "fees.view"]); // 2026-12-07, owner: the director (management) sees students' fees, only to look
+    expect(DEFAULT_PERMISSIONS.vice_principal).toEqual(["calendar.view", "fees.view"]);
     // The accountant starts with the fees (the fee structure is their work).
-    expect(DEFAULT_PERMISSIONS.accountant).toEqual(["dashboard.view", "students.view", "students.export", "calendar.view", "fees.view", "fees.collect", "fees.manage"]);
+    expect(DEFAULT_PERMISSIONS.accountant).toEqual(["dashboard.view", "students.view", "students.export", "calendar.view", "fees.view", "fees.collect", "fees.manage", "accounts.reports", "expenses.view", "expenses.manage", "payroll.view", "payroll.manage", "events.view", "events.collect", "events.manage"]);
     expect(DEFAULT_PERMISSIONS.parent).toContain("child.attendance");
     expect(permissionsFor("parent")).toEqual(["calendar.view", "child.attendance", "child.timetable", "child.exams", "child.diary", "child.leave", "child.transport", "child.documents", "child.fees"]);
     expect(permissionsFor("staff")).not.toContain("child.attendance");
@@ -267,7 +268,7 @@ describe("what a login may do follows its kind", () => {
     expect(await PermissionService.grantedTo({ userId: admin!._id.toString(), role: "school_admin", tenantId: s.tenantId })).toEqual([...PERMISSION_KEYS]);
     expect(await PermissionService.grantedTo({ userId: "x", role: "principal", tenantId: s.tenantId })).toEqual([...PERMISSION_KEYS]);
     expect((await PermissionService.grantedTo({ userId: "x", role: "receptionist", tenantId: s.tenantId })).sort()).toEqual([...DEFAULT_PERMISSIONS.receptionist].sort());
-    expect(await PermissionService.grantedTo({ userId: "x", role: "management", tenantId: s.tenantId })).toEqual(["calendar.view"]);
+    expect(await PermissionService.grantedTo({ userId: "x", role: "management", tenantId: s.tenantId })).toEqual(["calendar.view", "fees.view"]);
     expect(await PermissionService.grantedTo({ userId: "x", role: "student", tenantId: s.tenantId })).toEqual([]);
     expect(await PermissionService.grantedTo({ userId: "x", role: "super_admin", tenantId: null })).toEqual([]);
 

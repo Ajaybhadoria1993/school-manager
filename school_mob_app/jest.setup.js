@@ -49,3 +49,9 @@ jest.mock('react-native-image-picker', () => ({
   launchCamera: jest.fn(async () => ({ didCancel: true })),
   launchImageLibrary: jest.fn(async () => ({ didCancel: true })),
 }));
+
+// The QR scanner (2026-12-08): a plain view in tests; a test reads its onReadCode and calls it with what the camera "read".
+jest.mock('react-native-camera-kit', () => {
+  const { View } = require('react-native');
+  return { __esModule: true, Camera: props => require('react').createElement(View, { ...props, testID: 'qr-camera' }), CameraType: { Back: 'back', Front: 'front' } };
+});

@@ -75,6 +75,23 @@ export async function mirrorDay(kind: StaffLeaveKind, tenantId: string, personId
   }
 }
 
+/**
+ * After a person took back their own present mark (2026-12-08): the copies on their other sides go too (only a mark they made; a side whose
+ * school marked the day keeps it). A failure is logged.
+ */
+export async function unmirrorDay(kind: StaffLeaveKind, tenantId: string, personId: string | Types.ObjectId, date: Date): Promise<void> {
+  try {
+    const field = kind === "teacher" ? "teacherId" : "staffMemberId";
+    for (const sibling of await siblingsOf(kind, tenantId, personId)) {
+      const filter = { tenantId: asId(sibling.tenantId), [field]: sibling.personId, date, source: "self" };
+      if (kind === "teacher") await TeacherAttendance.deleteOne(filter);
+      else await StaffAttendance.deleteOne(filter);
+    }
+  } catch (error) {
+    reportError(error, { step: "take a person's mark back on every side", tenantId });
+  }
+}
+
 /** The person's other sides each get their own copy of a leave just applied (`sharedId` ties the copies together). */
 export async function copyLeave(kind: StaffLeaveKind, from: Sibling, to: Sibling, leaveId: Types.ObjectId): Promise<void> {
   const leave = await StaffLeave.findOne({ _id: leaveId, tenantId: asId(from.tenantId) }).lean();

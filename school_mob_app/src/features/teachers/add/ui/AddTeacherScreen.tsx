@@ -187,11 +187,13 @@ function Form({ setup, onBack }: { setup: TeacherSetup; onBack: () => void }) {
     );
   }
 
+  /** A box of numbers keeps only the digits typed. */
+  const DIGITS = new Set<keyof TeacherValues>(['mobile', 'pincode', 'experienceYears', 'maxPeriodsPerDay', 'maxPeriodsPerWeek']);
   const text = (label: string, key: keyof TeacherValues, detail?: TeacherDetail, extra: object = {}) => (
     <AppTextInput
       label={star(label, detail)}
       value={String(values[key])}
-      onChangeText={t => set({ [key]: t } as Partial<TeacherValues>, key)}
+      onChangeText={t => set({ [key]: DIGITS.has(key) ? t.replace(/D/g, '') : t } as Partial<TeacherValues>, key)}
       error={problem(key)}
       {...extra}
     />
@@ -201,7 +203,7 @@ function Form({ setup, onBack }: { setup: TeacherSetup; onBack: () => void }) {
     <>
       {text('Name *', 'name', undefined, { autoCapitalize: 'words', maxLength: 100 })}
       <ChoiceField label="Gender *" value={values.gender} options={GENDERS} error={problem('gender')} onChange={id => set({ gender: id }, 'gender')} />
-      {text('Mobile number *', 'mobile', undefined, { keyboardType: 'phone-pad', maxLength: 14 })}
+      {text('Mobile number *', 'mobile', undefined, { keyboardType: 'number-pad', maxLength: 10 })}
       {shown('dateOfBirth') && (
         <DateField label={star('Date of birth', 'dateOfBirth')} value={values.dateOfBirth} error={problem('dateOfBirth')} onChange={d => set({ dateOfBirth: d }, 'dateOfBirth')} />
       )}

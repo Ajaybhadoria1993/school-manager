@@ -1,6 +1,9 @@
 import { Schema, model, Types } from "mongoose";
 import { tenantScope } from "../../tenants/plugins/tenantScope";
 
+export const ATTENDANCE_METHODS = ["button", "qr"] as const;
+export type AttendanceMethod = (typeof ATTENDANCE_METHODS)[number];
+
 /**
  * The code a school prints at its gate (2026-12-05): its teachers and staff scan it with the app to say they came, and again when they leave.
  * `tenantId` is the school's own record; a school with branches has one for each branch (`branchKey`, "main" for the first or only one), and the
@@ -10,8 +13,14 @@ export interface IAttendanceQr {
   _id: Types.ObjectId;
   tenantId: Types.ObjectId;
   branchKey: string;
-  /** What the QR picture says. Long and random: nobody can make up a school's code. */
-  code: string;
+  /** What the QR picture says. Long and random: nobody can make up a school's code. Null while the school has only chosen how it marks. */
+  code: string | null;
+  /**
+   * How its teachers and staff say they came (2026-12-08): the "I am present" button, or a scan of this QR (the button is then refused, and
+   * the other way round). `scanOut`: with the QR, a later scan is leaving; off, a later scan only says they are already in.
+   */
+  method: AttendanceMethod;
+  scanOut: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -19,7 +28,9 @@ export interface IAttendanceQr {
 const attendanceQrSchema = new Schema<IAttendanceQr>(
   {
     branchKey: { type: String, required: true, default: "main" },
-    code: { type: String, required: true },
+    code: { type: String, default: null },
+    method: { type: String, enum: ATTENDANCE_METHODS, default: "button" },
+    scanOut: { type: Boolean, default: true },
   },
   { timestamps: true }
 );

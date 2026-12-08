@@ -1,0 +1,219 @@
+/** What the three money forms of the app ask, and the server's words for what is missing (docs/accounts.md). */
+import { rupees } from '@/features/pages/format';
+
+export interface Choice {
+  id: string;
+  label: string;
+}
+
+/** How fees are taken (the server's PAYMENT_MODES). */
+export const FEE_MODES: Choice[] = [
+  { id: 'cash', label: 'Cash' },
+  { id: 'upi', label: 'UPI' },
+  { id: 'cheque', label: 'Cheque' },
+  { id: 'dd', label: 'Demand draft' },
+  { id: 'card', label: 'Card' },
+  { id: 'online', label: 'Online transfer' },
+];
+
+export const EXPENSE_MODES: Choice[] = [
+  { id: 'cash', label: 'Cash' },
+  { id: 'upi', label: 'UPI' },
+  { id: 'cheque', label: 'Cheque' },
+  { id: 'bank_transfer', label: 'Bank transfer' },
+  { id: 'card', label: 'Card' },
+  { id: 'online', label: 'Online' },
+];
+
+export const PAY_MODES: Choice[] = [
+  { id: 'cash', label: 'Cash' },
+  { id: 'bank_transfer', label: 'Bank transfer' },
+  { id: 'upi', label: 'UPI' },
+  { id: 'cheque', label: 'Cheque' },
+];
+
+export type Problems = Record<string, string | undefined>;
+
+/** Rupees typed in a box: a positive number with at most two decimals, or null. */
+export function amountOf(text: string): number | null {
+  const n = Number(text.trim());
+  return text.trim() !== '' && Number.isFinite(n) && n > 0 && Math.round(n * 100) === n * 100 ? n : null;
+}
+
+/** A cheque, a demand draft or a bank transfer is known by its number. */
+const NEEDS_NUMBER = ['cheque', 'dd', 'bank_transfer'];
+
+export interface MoneyBoxes {
+  amount: string;
+  day: string;
+  mode: string;
+  reference: string;
+}
+
+/** The checks every money form shares: amount, day (not in the future) and the number a cheque or transfer needs. */
+export function checkMoney(b: MoneyBoxes, today: string, what = 'amount'): Problems {
+  const out: Problems = {};
+  if (b.amount.trim() === '') {
+    out.amount = `Enter the ${what}`;
+  } else if (amountOf(b.amount) === null) {
+    out.amount = 'Enter an amount above 0, with at most 2 decimals';
+  }
+  if (!b.day) {
+    out.day = 'Choose the day';
+  } else if (b.day > today) {
+    out.day = 'The day cannot be in the future';
+  }
+  if (!b.mode) {
+    out.mode = 'Choose how it was paid';
+  } else if (NEEDS_NUMBER.includes(b.mode) && !b.reference.trim()) {
+    out.reference =
+      b.mode === 'cheque'
+        ? 'Enter the cheque number'
+        : b.mode === 'dd'
+        ? 'Enter the demand draft number'
+        : 'Enter the transaction number';
+  }
+  return out;
+}
+
+export const receiptWords = (name: string, amount: number) =>
+  `Fee received for ${name}: ${rupees(amount)}`;
+
+// ---- a student's fee account (GET /fees/students/:id), as the phone uses it (docs/fees.md) ----------------------------------------------------
+
+export interface FeeLine {
+  id: string;
+  /** "fine": a late fine; "bus": a month of the bus fee (both written by the software). */
+  kind: string;
+  name: string;
+  dueDate: string;
+  net: number;
+  paid: number;
+  due: number;
+  status: 'paid' | 'upcoming' | 'due' | 'late';
+}
+
+export interface FeePayment {
+  id: string;
+  number: string;
+  paidOn: string;
+  mode: string;
+  reference: string | null;
+  amount: number;
+  /** pending: a cheque or a demand draft not cleared yet (counts nowhere). */
+  status: 'valid' | 'pending' | 'bounced' | 'cancelled';
+}
+
+export interface FeeAccount {
+  student: { id: string; name: string; classLabel: string | null; guardians: { name: string; mobile: string | null }[] };
+  year: { id: string; name: string };
+  today: string;
+  totals: { total: number; discount: number; paid: number; due: number; dueNow: number; late: number; advance: number; pending: number };
+  lines: FeeLine[];
+  payments: FeePayment[];
+  discount: { mode: 'percent' | 'amount'; value: number; reason: string; amount: number } | null;
+  onceOffer: { percent: number; lastDay: string; off: number; pay: number } | null;
+  bus?: { way: 'months' | 'year'; amount: number; months: string[] } | null;
+  siblings?: { id: string; name: string; classLabel: string | null }[];
+  staffWard?: { name: string; kind: 'teacher' | 'staff'; relation: 'child' | 'relative' } | null;
+}
+
+/** Money in paise, so a sum is never a paisa out. */
+const toP = (rupee: number) => Math.round(rupee * 100);
+const toR = (paise: number) => paise / 100;
+
+/** A cheque or a demand draft counts only when the school marks it cleared (2026-12-07, owner). */
+export const CLEARED_LATER = ['cheque', 'dd'];
+
+/**
+ * One per Collect fee screen: the same payment sent again (the network failed, Save pressed again) gives back the same receipt
+ * instead of a second one. The server takes 16-64 letters, digits and dashes.
+ */
+export function newPaymentKey(): string {
+  let out = Date.now().toString(36);
+  while (out.length < 32) {
+    out += Math.floor(Math.random() * 36).toString(36);
+  }
+  return out;
+}
+
+/**
+ * What the amount typed does: how much is still open to pay (what a cheque waiting covers, and the once-a-year discount, taken off), and
+ * what is over it (kept as advance only when the school says so).
+ */
+export function payPlan(
+  account: FeeAccount,
+  amount: number | null,
+  once: boolean,
+  day: string,
+) {
+  const { totals, onceOffer } = account;
+  const offer = onceOffer && day && day <= onceOffer.lastDay ? onceOffer : null;
+  const useOnce = !!offer && once;
+  const room = Math.max(0, toP(totals.due) - toP(totals.pending) - (useOnce && offer ? toP(offer.off) : 0));
+  const over = amount !== null && toP(amount) > room ? toR(toP(amount) - room) : 0;
+  return {
+    offer,
+    useOnce,
+    room: toR(room),
+    over,
+    tooMuch: `The amount is more than the ${rupees(toR(room))} still to pay${
+      totals.pending > 0 ? ` (${rupees(totals.pending)} is by a cheque not cleared yet)` : ''
+    }`,
+  };
+}
+
+/** The fees asked now: due on or before today, not paid in full (late fines and bus months are fees too). */
+export const nowLines = (account: FeeAccount) =>
+  account.lines.filter(l => l.due > 0 && l.dueDate <= account.today);
+
+/** What the school should know before taking the money: a discount, an advance, a cheque waiting, a sibling, the staff's family. */
+export function feeFacts(account: FeeAccount): string[] {
+  const out: string[] = [];
+  const d = account.discount;
+  if (d) {
+    out.push(`Discount ${d.mode === 'percent' ? `${d.value}%` : rupees(d.value)}: ${rupees(d.amount)} (${d.reason})`);
+  }
+  if (account.totals.advance > 0) {
+    out.push(`Advance with the school: ${rupees(account.totals.advance)}`);
+  }
+  if (account.totals.pending > 0) {
+    out.push(`Cheque not cleared yet: ${rupees(account.totals.pending)}`);
+  }
+  const bus = account.bus;
+  if (bus) {
+    out.push(
+      bus.way === 'year'
+        ? `Bus fee for the year: ${rupees(bus.amount)}`
+        : `Bus fee: ${rupees(bus.amount)} a month, ${bus.months.length} ${bus.months.length === 1 ? 'month' : 'months'}`,
+    );
+  }
+  for (const s of account.siblings ?? []) {
+    out.push(`Sibling in this school: ${s.name}${s.classLabel ? ` (${s.classLabel})` : ''}`);
+  }
+  const w = account.staffWard;
+  if (w) {
+    out.push(`${w.relation === 'child' ? 'Child' : 'Relative'} of ${w.name} (${w.kind})`);
+  }
+  return out;
+}
+
+/** The fee row's line for one receipt: what kind of paper it is and where it stands. */
+export const receiptLine = (p: FeePayment) =>
+  `${p.number} · ${rupees(p.amount)}${p.status === 'pending' ? ' · Not cleared' : ''}`;
+
+/**
+ * The next fee to pay after today (2026-12-07, owner: the student's page says when the next fee is due): the earliest day a fee still owed
+ * falls on, and all that falls due that day; null when nothing is owed later. In paise, so the sum is never a paisa out. Same as the website.
+ */
+export function nextFee(lines: readonly Pick<FeeLine, 'dueDate' | 'due' | 'status'>[]): { dueDate: string; amount: number } | null {
+  const later = lines.filter(l => l.due > 0 && l.status === 'upcoming');
+  if (later.length === 0) {
+    return null;
+  }
+  const dueDate = later.reduce((first, l) => (l.dueDate < first ? l.dueDate : first), later[0].dueDate);
+  return { dueDate, amount: toR(later.filter(l => l.dueDate === dueDate).reduce((sum, l) => sum + toP(l.due), 0)) };
+}
+
+/** The parent's mobile the receipts go to on WhatsApp. */
+export const parentMobile = (account: FeeAccount) => account.student.guardians.find(g => g.mobile)?.mobile ?? null;

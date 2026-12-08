@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { StaffMember } from "../../types";
 import { emptyStaffForm, formFromStaff, namedRoleKey, staffKeyOfPath, staffProblems, toStaffInput } from "../staffMembers";
 
-/** A person added without a login (the box unticked). */
-const GOOD = { ...emptyStaffForm(), name: "Asha Rao", role: "receptionist", giveLogin: false };
+/** A person added without a login (the box unticked), with the mobile number every new staff member needs (2026-12-06). */
+const GOOD = { ...emptyStaffForm(), name: "Asha Rao", role: "receptionist", mobile: "9876543210", giveLogin: false };
 
 describe("a role the school named", () => {
   it("is one role however its name is typed (the server's key)", () => {
@@ -13,14 +13,16 @@ describe("a role the school named", () => {
 });
 
 describe("the staff form", () => {
-  it("needs a name and a role, and nothing else (no username or password: the school makes none)", () => {
+  it("needs a name, a role and a mobile number, and nothing else (no username or password: the school makes none)", () => {
     expect(staffProblems(GOOD)).toEqual({});
-    expect(staffProblems({ ...emptyStaffForm(), giveLogin: false })).toEqual({ name: "Enter the name", role: "Choose the role" });
+    expect(staffProblems({ ...emptyStaffForm(), giveLogin: false })).toEqual({ name: "Enter the name", role: "Choose the role", mobile: "Enter the mobile number" });
+    // Changing a person who has none is not held up by it.
+    expect(staffProblems({ ...GOOD, mobile: "" }, { editing: true })).toEqual({});
   });
 
   it("starts with Give login access ticked (2026-11-29), so the email is asked until it is unticked", () => {
     expect(emptyStaffForm().giveLogin).toBe(true);
-    expect(staffProblems(emptyStaffForm())).toEqual({ name: "Enter the name", role: "Choose the role", email: "Enter the email: the login invitation is sent to it" });
+    expect(staffProblems(emptyStaffForm())).toEqual({ name: "Enter the name", role: "Choose the role", mobile: "Enter the mobile number", email: "Enter the email: the login invitation is sent to it" });
   });
 
   it("needs the email when Give login access is ticked: the invitation goes to it", () => {

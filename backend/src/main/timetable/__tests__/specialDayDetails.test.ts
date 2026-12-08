@@ -53,25 +53,27 @@ async function ready() {
   return { s, post, patch, remove, days, pending, take };
 }
 
-describe("a special day's program, note and money", () => {
-  it("are saved and read back", async () => {
+// Money to bring left the special day on 2026-12-07 (owner: an event's money is on the Events & functions tab, docs/events.md): sent anyway, it is dropped.
+describe("a special day's program and note", () => {
+  it("are saved and read back; money sent with it is not kept", async () => {
     const { post } = await ready();
     const res = await post({ date: "2026-11-12", title: "Annual day", slots: [], activity: FUNCTION, note: "Come in white dress", payment: { ...MONEY, dueDate: "2026-11-11" } });
     expect(res.status, JSON.stringify(res.body)).toBe(201);
-    expect(res.body.data).toMatchObject({ activity: FUNCTION, note: "Come in white dress", payment: { amount: 500, purpose: "Dance costume", dueDate: "2026-11-11" } });
+    expect(res.body.data).toMatchObject({ activity: FUNCTION, note: "Come in white dress" });
+    expect(res.body.data).not.toHaveProperty("payment");
   });
 
   it("are all optional, and are taken away by a change that leaves them out", async () => {
     const { post, patch } = await ready();
     const made = await post({ date: "2026-11-12", title: "PTM", slots: ROWS });
-    expect(made.body.data).toMatchObject({ activity: null, note: null, payment: null });
+    expect(made.body.data).toMatchObject({ activity: null, note: null });
     const id = made.body.data.id as string;
     await patch(id, { date: "2026-11-12", title: "PTM", slots: ROWS, activity: FUNCTION, note: "Bring the diary", payment: { amount: 100, purpose: "Photo" } });
     const res = await patch(id, { date: "2026-11-12", title: "PTM", slots: ROWS });
-    expect(res.body.data).toMatchObject({ activity: null, note: null, payment: null });
+    expect(res.body.data).toMatchObject({ activity: null, note: null });
   });
 
-  it("refuse a program that ends before it starts, no amount, no purpose and a pay-by day after the last day", async () => {
+  it("refuse a program that ends before it starts", async () => {
     const { post } = await ready();
     const base = { date: "2026-11-12", title: "Annual day", slots: [] };
     const first = async (extra: object) => {
@@ -80,9 +82,6 @@ describe("a special day's program, note and money", () => {
       return (res.body.details as { path: string; message: string }[])[0].message;
     };
     expect(await first({ activity: { name: "Practice", start: "12:00", end: "09:00" } })).toBe("The program must end after it starts");
-    expect(await first({ payment: { amount: 0, purpose: "Dress" } })).toBe("Enter the amount in rupees");
-    expect(await first({ payment: { amount: 200, purpose: " " } })).toMatch(/what the money is for/i);
-    expect(await first({ payment: { amount: 200, purpose: "Dress", dueDate: "2026-11-13" } })).toBe("The pay-by day cannot be after the special day");
   });
 
   it("are told to the families", async () => {
@@ -93,7 +92,8 @@ describe("a special day's program, note and money", () => {
     await NotificationService.idle();
     const heard = await Notification.find({ tenantId: s.tenantId, kind: "timetable.special_day" }).lean();
     expect(heard.length).toBeGreaterThan(0);
-    for (const words of ["No classes", "Annual function 09:00 to 12:00", "Pay Rs 500 for Dance costume by 11 Nov", "Come in white dress"]) expect(heard[0].body).toContain(words);
+    for (const words of ["No classes", "Annual function 09:00 to 12:00", "Come in white dress"]) expect(heard[0].body).toContain(words);
+    expect(heard[0].body).not.toContain("Pay Rs");
   });
 });
 
@@ -149,7 +149,7 @@ describe("where a special day is seen", () => {
     expect(upcoming.find((u) => u.kind === "special")).toMatchObject({ title: "Annual day", detail: "Whole school · No classes · Annual function 09:00 to 12:00" });
   });
 
-  it("in the parents' app: the school's own and their child's class, with the money; not another class's", async () => {
+  it("in the parents' app: the school's own and their child's class; not another class's", async () => {
     const { s, post } = await ready();
     await post({ date: "2026-11-12", title: "Annual day", slots: [], activity: FUNCTION, note: "White dress", payment: { amount: 500, purpose: "Costume" } });
     await post({ date: "2026-11-13", title: "PTM", classIds: [s.class1.id], slots: ROWS });
@@ -157,7 +157,7 @@ describe("where a special day is seen", () => {
     const mine = await of(s.tokens.ravi, s.asha.id);
     expect(mine.status, JSON.stringify(mine.body)).toBe(200);
     expect(mine.body.data.items.map((d: { title: string }) => d.title)).toEqual(["Annual day"]);
-    expect(mine.body.data.items[0]).toMatchObject({ note: "White dress", payment: { amount: 500, purpose: "Costume", dueDate: null }, activity: FUNCTION });
+    expect(mine.body.data.items[0]).toMatchObject({ note: "White dress", activity: FUNCTION });
     expect((await of(s.tokens.anil, s.mira.id)).body.data.items.map((d: { title: string }) => d.title)).toEqual(["Annual day", "PTM"]);
     // Not their child.
     expect((await of(s.tokens.anil, s.asha.id)).status).toBe(404);

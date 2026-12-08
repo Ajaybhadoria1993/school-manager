@@ -164,6 +164,8 @@ export const fields = {
 // ---- The login ------------------------------------------------------------------------------------------------------------------------
 
 export const NEEDS_MOBILE_MESSAGE = "Enter the teacher's mobile number";
+/** Adding a staff member needs a mobile number (2026-12-06, the owner). */
+export const NEEDS_STAFF_MOBILE_MESSAGE = "Enter the mobile number";
 /** Said under the email box when the login is ticked and the email is empty (Add teacher, Add staff, Give login access). */
 export const NEEDS_EMAIL_MESSAGE = "Enter the email: the login invitation is sent to it";
 
@@ -392,6 +394,7 @@ export const createStaffMemberSchema = z
   .superRefine((value, ctx) => {
     if (value.role === "other" && !value.roleOther) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["roleOther"], message: ROLE_OTHER_MESSAGE });
     needsLoginForSides(value, ctx);
+    if (!value.mobile) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["mobile"], message: NEEDS_STAFF_MOBILE_MESSAGE });
     if (value.giveLogin && !value.email) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["email"], message: NEEDS_EMAIL_MESSAGE });
   });
 export type CreateStaffMemberInput = z.infer<typeof createStaffMemberSchema>;

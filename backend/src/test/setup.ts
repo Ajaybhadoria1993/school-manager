@@ -28,6 +28,7 @@ import { ExamMark } from "../main/exams/models/ExamMark";
 import { ExamPaper } from "../main/exams/models/ExamPaper";
 import { Notification } from "../main/notifications/models/Notification";
 import { NotificationService } from "../main/notifications/services/notification.service";
+import { HistoryService } from "../main/history/services/history.service";
 import { FeeStructure } from "../main/fees/models/FeeStructure";
 import { FeeReminder } from "../main/fees/models/FeeReminder";
 import { FeeLayout } from "../main/fees/models/FeeLayout";
@@ -85,6 +86,7 @@ beforeAll(async () => {
 afterEach(async () => {
   // Notifications still being sent after a test answered must not land in the next test.
   await NotificationService.idle();
+  await HistoryService.idle();
   // Isolate cases from each other: wipe every collection's documents (indexes stay).
   await Promise.all(Object.values(mongoose.connection.collections).map((c) => c.deleteMany({})));
 });

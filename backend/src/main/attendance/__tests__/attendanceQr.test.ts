@@ -40,6 +40,8 @@ async function setUp() {
   await StaffMember.collection.updateMany({ tenantId: new Types.ObjectId(s.tenantId) }, { $set: { createdAt: new Date("2026-04-01T00:00:00.000Z"), joiningDate: new Date("2026-04-01T00:00:00.000Z") } });
   const asha = await signInAs("sun.desk@mail.test");
   const code = (await makeQr(s.token)).body.data.code as string;
+  // The school scans its QR (2026-12-08: the button until it chooses).
+  expect((await request(app).put(`${api}/qr/settings`).set(auth(s.token)).send({ method: "qr", scanOut: true })).status).toBe(200);
   const teacherDay = async () => dayOfRow(await request(app).get(`${api}/teachers?from=${THU}&to=${THU}`).set(auth(s.token)), "teachers", s.meena);
   return { s, code, asha, staffId: added.body.data.id as string, teacherDay };
 }
