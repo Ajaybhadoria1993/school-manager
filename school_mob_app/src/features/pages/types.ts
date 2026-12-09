@@ -3,6 +3,7 @@
  * (a list, some figures, a few lines under each row). One screen draws them
  * all; a page is a `PageDef` that says what to read and how to show it.
  */
+import type { ChaptersRef } from '@/features/exams/ui/ChaptersEditor';
 import type { Tone } from '@/core/theme/theme';
 import type { IconName } from '@/shared/ui/Icon';
 import type { DiaryFile } from '@/features/classwork/model';
@@ -32,6 +33,8 @@ export interface PRow {
   lead?: string;
   /** Lines shown when the row is opened. */
   details?: [label: string, value: string][];
+  /** Opens a class test: its marks to enter or read (Result > Class tests). */
+  classTest?: { id: string; title: string };
   /** Opens the marks of a paper for a class (a teacher’s Result) instead of the lines. */
   marks?: { sheet: SheetRef; title: string };
   /** Lines read only when the row is opened (an exam's time table), so the list costs one request. */
@@ -47,15 +50,26 @@ export interface PRow {
   /** A Documents button in the opened row, for whoever holds one of these school permissions. */
   documents?: { base: string; name: string; needs: string[]; files?: string };
   /** Make a joining or experience letter for this person (whoever may make letters). */
-  makeLetter?: { type: 'teacher' | 'staff'; personId: string; kinds: ('joining' | 'experience')[] };
+  makeLetter?: {
+    type: 'teacher' | 'staff';
+    personId: string;
+    kinds: ('joining' | 'experience')[];
+  };
   /** Open PDF / WhatsApp / Send to app in the opened row: a receipt, a salary slip, a voucher. */
   paper?: PaperRef;
   /** A Collect fee button in the opened row (whoever may take fees), and the student's earlier receipts to send again. */
-  collect?: { studentId: string; name: string; dueNow: number; mobile: string | null };
+  collect?: {
+    studentId: string;
+    name: string;
+    dueNow: number;
+    mobile: string | null;
+  };
   /** A Pay button in the opened row of an unpaid salary slip (whoever may pay salary). */
   pay?: { slipId: string; name: string; net: number };
   /** Approve and Decline under the row (a parent's leave the signed-in person may answer). */
   decide?: { id: string };
+  /** Write or change the chapters of one of the teacher's exam papers, in the opened row (My exams > My papers). */
+  chapters?: ChaptersRef;
 }
 
 export interface PSection {
@@ -97,7 +111,15 @@ export interface PageAction {
   needs: string[];
   /** The school admin and the principal only read this (inquiries): the button is for the people who write them. */
   notHeads?: boolean;
-  route?: 'AddExpense' | 'AdmitStudent' | 'AddTeacher' | 'AddStaff' | 'AddInquiry';
+  route?:
+    | 'AddExpense'
+    | 'AdmitStudent'
+    | 'AddTeacher'
+    | 'AddStaff'
+    | 'AddInquiry'
+    | 'AddClassTest';
+  /** What the screen is opened with (Add inquiry: which kind of person). */
+  params?: Record<string, string>;
   run?: () => Promise<string>;
 }
 

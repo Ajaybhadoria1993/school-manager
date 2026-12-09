@@ -215,7 +215,7 @@ describe("the school admin's approval", () => {
     const full = await post(s.token, `/promotions/${p.id}/approve`);
     expect(full.status).toBe(409);
     expect(full.body.code).toBe("SECTION_FULL");
-    expect(full.body.message).toContain("Class 6 - A");
+    expect(full.body.message).toContain("Class 6");
     expect(await Enrolment.countDocuments({ tenantId: s.tenantId, academicYearId: s.nextId })).toBe(0);
     expect((await post(s.token, `/promotions/${p.id}/approve`, { allowOverCapacity: true })).status).toBe(200);
     expect(await Enrolment.countDocuments({ tenantId: s.tenantId, academicYearId: s.nextId })).toBe(2);

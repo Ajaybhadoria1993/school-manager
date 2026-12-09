@@ -6,6 +6,7 @@ import { todayInIndia } from "../../students/schemas/students.schemas";
 import { personOf } from "../../users/services/personOf";
 import { INQUIRY_SOURCE_LABEL, INQUIRY_STATUS_LABEL, INQUIRY_STATUSES, MAX_FOLLOW_UPS, OPEN_STATUSES, type InquirySource, type InquiryStatus } from "../constants";
 import { Inquiry, type IInquiry } from "../models/Inquiry";
+import { PeopleInquiryService, type KindCounts } from "./people.service";
 import type { CreateInquiryInput, FollowUpInput, ListQuery, UpdateInquiryInput } from "../schemas/inquiries.schemas";
 
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(id.toString());
@@ -115,7 +116,7 @@ export class InquiryService {
     return { all: INQUIRY_STATUSES.reduce((sum, s) => sum + byStatus[s], 0), open, dueToday, overdue, byStatus };
   }
 
-  static async list(school: string, q: ListQuery): Promise<{ items: InquirySummaryDto[]; total: number; page: number; hasMore: boolean; counts: InquiryCounts }> {
+  static async list(school: string, q: ListQuery): Promise<{ items: InquirySummaryDto[]; total: number; page: number; hasMore: boolean; counts: InquiryCounts & { kinds: KindCounts } }> {
     const today = todayInIndia();
     const filter: Record<string, unknown> = { tenantId: asId(school) };
     if (q.status === "open") filter.status = { $in: OPEN_STATUSES };
@@ -129,7 +130,7 @@ export class InquiryService {
       filter.$or = [{ parentName: rx }, { childName: rx }, { mobile: rx }, { number: rx }];
     }
     const sort: Record<string, 1 | -1> = q.due ? { nextFollowUp: 1, seq: 1 } : { seq: -1 };
-    const [rows, total, counts] = await Promise.all([
+    const [rows, total, counts, kinds] = await Promise.all([
       Inquiry.find(filter)
         .sort(sort)
         .skip((q.page - 1) * q.limit)
@@ -137,8 +138,10 @@ export class InquiryService {
         .lean(),
       Inquiry.countDocuments(filter),
       InquiryService.counts(school),
+      // How many teachers, staff and others came: the numbers on the page's other tabs.
+      PeopleInquiryService.kindCounts(school),
     ]);
-    return { items: rows.map((r) => summaryOf(r as IInquiry, today)), total, page: q.page, hasMore: q.page * q.limit < total, counts };
+    return { items: rows.map((r) => summaryOf(r as IInquiry, today)), total, page: q.page, hasMore: q.page * q.limit < total, counts: { ...counts, kinds } };
   }
 
   static async get(school: string, id: string): Promise<InquiryDto> {

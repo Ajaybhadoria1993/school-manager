@@ -1,4 +1,8 @@
 import { useState, type ReactNode } from "react";
+import { useChangeLock } from "../../hooks/useChangeLock";
+import { mayChangeNow } from "../../utils/changeRequests";
+import { LockedActions } from "../requests/LockedActions";
+import { useConfirmUpload } from "../requests/useConfirmUpload";
 import { useSearchParams } from "react-router";
 import { Save } from "lucide-react";
 import { examsApi, useGetMarksSheetQuery, useGetTeacherResultsQuery, useSaveExamMarksMutation } from "../../redux/api/examsApi";
@@ -67,6 +71,9 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
   const [failed, setFailed] = useState<{ key: string; message: string } | null>(null);
   // Narrows the rows on screen only: Save marks still sends the whole sheet.
   const [search, setSearch] = useState("");
+  // A child's marks entered are locked (docs/requests.md): changed only with a request the school admin accepted; the out-of once marks are in.
+  const lock = useChangeLock(!!sheet?.students.some((s) => s.locked));
+  const confirm = useConfirmUpload();
 
   const draft = drafts[key];
   const keep = (next: Draft) => {
@@ -97,13 +104,20 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
   const odd = typed.some((e) => Number.isNaN(Number(e.marks)) || !isHalfMark(Number(e.marks)));
   const over = outOk && typed.some((e) => Number(e.marks) > out);
   const editable = !!sheet?.held && sheet.canWrite;
+  const outLocked = !lock.decides && (sheet?.marked ?? 0) > 0;
+  const childTarget = (id: string) => ({ kind: "marks" as const, targetId: chosen.paperId, part: id });
   const dirty = outText !== savedOutOf || students.some((s) => entryOf(s).marks !== savedOf(s).marks || entryOf(s).absent !== savedOf(s).absent);
   // An out-of by itself has nothing to be kept on: there must be a mark or an absence, now or before.
   const something = (sheet?.marked ?? 0) > 0 || typed.length > 0 || students.some((s) => entryOf(s).absent);
   const wrong = !editable ? null : !outOk ? (outText === "" ? "Write what the paper is out of" : "Out of is a whole number from 1 to 1000") : odd ? "Marks are whole or half marks" : over ? `Marks are out of ${out}` : null;
 
-  async function send() {
+  function send() {
     if (!sheet || wrong) return;
+    confirm.ask("these marks", () => void saveNow(), true);
+  }
+
+  async function saveNow() {
+    if (!sheet) return;
     setFailed(null);
     try {
       const saved = await save({
@@ -116,6 +130,7 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
       }).unwrap();
       // The saved sheet is put in place before the typing is let go, so the boxes never blink back to what was there.
       await dispatch(examsApi.util.upsertQueryData("getMarksSheet", unit, saved));
+      lock.refresh();
       setDrafts((all) => {
         const next = { ...all };
         delete next[key];
@@ -141,14 +156,14 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
           <Select id="result-sheet" value={key} onChange={choose} options={sheets.map((s) => ({ value: keyOf(s), label: `${s.label} · ${s.subject.name} · ${shortDay(s.date)} · ${stands(s)}` }))} />
         </Field>
         <Field id="result-out-of" label="Out of" quiet className="w-24">
-          <Input id="result-out-of" inputMode="numeric" disabled={!editable} value={outText} onChange={(e) => keep({ rows: draft?.rows ?? {}, outOf: e.target.value.replace(/\D/g, "").slice(0, 4) })} />
+          <Input id="result-out-of" inputMode="numeric" disabled={!editable || outLocked} value={outText} onChange={(e) => keep({ rows: draft?.rows ?? {}, outOf: e.target.value.replace(/\D/g, "").slice(0, 4) })} />
         </Field>
         <StudentSearch value={search} onChange={setSearch} className="w-full sm:w-56" />
         {sheet && !sheet.held && <p className="pb-2.5 text-sm font-semibold text-foreground-muted">{`Marks are entered from ${weekdayDay(sheet.date)}`}</p>}
         {editable && (
           // What is wrong is said just under the button, out of the flow, so the table never moves while marks are typed.
           <div className="relative ml-auto">
-            <Button onClick={() => void send()} disabled={!dirty || !something || !!wrong || saving.isLoading}>
+            <Button onClick={send} disabled={!dirty || !something || !!wrong || saving.isLoading}>
               <Save className="size-4" aria-hidden />
               Save marks
             </Button>
@@ -188,12 +203,15 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
                   const entry = entryOf(s);
                   const set = (next: Entry) => keep({ outOf: draft?.outOf, rows: { ...draft?.rows, [s.id]: next } });
                   const tooMany = !entry.absent && entry.marks !== "" && outOk && Number(entry.marks) > out;
+                  const state = lock.stateOf(childTarget(s.id), !!s.locked);
+                  const open = mayChangeNow(state);
                   return (
                     <tr key={s.id} className="transition-colors hover:bg-surface-muted/40">
                       <td className="px-5 py-2 font-semibold text-foreground">{s.rollNumber ?? "–"}</td>
                       <td className="px-4 py-2">
                         <span className="block font-semibold text-foreground">{s.name}</span>
                         <span className="block text-xs text-foreground-muted">{s.admissionNumber}</span>
+                        {editable && !open && <LockedActions state={state} target={childTarget(s.id)} label={`Marks of ${s.name}`} />}
                       </td>
                       <td className="px-4 py-2">
                         <span className="flex items-center gap-2">
@@ -201,7 +219,7 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
                             aria-label={`Marks of ${s.name}`}
                             inputMode="decimal"
                             className="w-24 text-right"
-                            disabled={!editable || entry.absent}
+                            disabled={!editable || !open || entry.absent}
                             aria-invalid={tooMany || undefined}
                             value={entry.marks}
                             onChange={(e) => set({ marks: markText(e.target.value), absent: false })}
@@ -214,7 +232,7 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
                           type="checkbox"
                           aria-label={`${s.name} was absent`}
                           className="size-4 accent-primary"
-                          disabled={!editable}
+                          disabled={!editable || !open}
                           checked={entry.absent}
                           onChange={(e) => set({ marks: "", absent: e.target.checked })}
                         />
@@ -227,6 +245,7 @@ function Marksheets({ sheets, examPicker }: { sheets: TeacherMarksheet[]; examPi
           </div>
         </Card>
       )}
+      {confirm.dialog}
     </div>
   );
 }

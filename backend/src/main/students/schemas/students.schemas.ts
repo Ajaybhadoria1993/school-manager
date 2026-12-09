@@ -1186,6 +1186,10 @@ export type ListInactiveQuery = z.infer<typeof listInactiveQuerySchema>;
 /** One document of one student: the id and the document's key. */
 export const documentKeyParamSchema = z.object({ id: objectId, key: z.string().regex(/^[A-Za-z0-9_]{2,40}$/, "Unknown document") });
 
+/** `?side=back`: the optional back of a paper (a student's, a teacher's or a staff member's); the front when left out. */
+export const fileSideQuerySchema = z.object({ side: z.enum(["front", "back"]).default("front") });
+export const sideOf = (req: { validatedQuery?: unknown }): "front" | "back" => ((req.validatedQuery as { side?: "front" | "back" } | undefined)?.side ?? "front");
+
 /** The school's list of documents: the usual ones switched on or off, and its own. */
 export const documentListSchema = z.object({
   items: z

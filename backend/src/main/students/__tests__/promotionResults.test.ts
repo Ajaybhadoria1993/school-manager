@@ -226,7 +226,7 @@ describe("a result that has not come yet", () => {
     expect(await placeNow(s, s.asha)).toBe("Class 5 A");
     const list = await pending(s);
     expect(list.year?.name).toBe("2027-2028");
-    expect(list.items).toEqual([{ batchId: p.id, studentId: s.asha, name: "Asha Verma", admissionNumber: expect.any(String), classId: s.c5, className: "Class 5", sectionName: "A", nextClassName: "Class 6", choices: [], percent: null }]);
+    expect(list.items).toEqual([{ batchId: p.id, studentId: s.asha, name: "Asha Verma", admissionNumber: expect.any(String), classId: s.c5, className: "Class 5", sectionName: "A", sectionCount: 2, nextClassName: "Class 6", choices: [], percent: null }]);
   });
 
   it("passed: moves to the next class (the same section when it has one), with the history kept, once", async () => {

@@ -10,6 +10,8 @@ import { SplashScreen } from '@/features/auth/ui/SplashScreen';
 import { AttendanceScreen } from '@/features/attendance/ui/AttendanceScreen';
 import { QrScanScreen } from '@/features/attendance/ui/QrScanScreen';
 import { ClassworkScreen } from '@/features/classwork/ui/ClassworkScreen';
+import { AddClassTestScreen } from '@/features/classtests/ui/AddClassTestScreen';
+import { ClassTestMarksScreen } from '@/features/classtests/ui/ClassTestMarksScreen';
 import { ExamMarksScreen } from '@/features/exams/ui/ExamMarksScreen';
 import { DiaryWriteScreen } from '@/features/classwork/ui/DiaryWriteScreen';
 import { ClassTimetableScreen } from '@/features/timetable/ui/ClassTimetableScreen';
@@ -32,10 +34,12 @@ import { EventScreen } from '@/features/events/ui/EventScreen';
 import { EventsScreen } from '@/features/events/ui/EventsScreen';
 import { MakeLetterScreen } from '@/features/office/ui/MakeLetterScreen';
 import { MyDocumentsScreen } from '@/features/office/ui/MyDocumentsScreen';
+import { RequestsScreen } from '@/features/requests/ui/RequestsScreen';
 import { MyClassScreen } from '@/features/myclass/ui/MyClassScreen';
 import { AddTeacherScreen } from '@/features/teachers/add/ui/AddTeacherScreen';
 import { AddStaffScreen } from '@/features/staff/add/ui/AddStaffScreen';
 import { AddInquiryScreen } from '@/features/inquiries/ui/AddInquiryScreen';
+import { AddPersonScreen } from '@/features/inquiries/ui/AddPersonScreen';
 import { AdmitStudentScreen } from '@/features/students/admit/ui/AdmitStudentScreen';
 import { StudentDetailScreen } from '@/features/students/ui/StudentDetailScreen';
 import { StudentsScreen } from '@/features/students/ui/StudentsScreen';
@@ -184,12 +188,21 @@ export function RootNavigator() {
                 <EventFormScreen
                   id={route.params?.id}
                   onBack={() => navigation.goBack()}
-                  onSaved={id => (route.params?.id ? navigation.goBack() : navigation.replace('Event', { id }))}
+                  onSaved={id =>
+                    route.params?.id
+                      ? navigation.goBack()
+                      : navigation.replace('Event', { id })
+                  }
                 />
               )}
             </Stack.Screen>
             <Stack.Screen name="EventPay">
-              {({ navigation, route }) => <EventPayScreen {...route.params} onBack={() => navigation.goBack()} />}
+              {({ navigation, route }) => (
+                <EventPayScreen
+                  {...route.params}
+                  onBack={() => navigation.goBack()}
+                />
+              )}
             </Stack.Screen>
             <Stack.Screen name="AddExpense">
               {({ navigation }) => (
@@ -202,6 +215,11 @@ export function RootNavigator() {
                   {...route.params}
                   onBack={() => navigation.goBack()}
                 />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="Requests">
+              {({ navigation }) => (
+                <RequestsScreen onBack={() => navigation.goBack()} />
               )}
             </Stack.Screen>
             <Stack.Screen name="MyDocuments">
@@ -232,7 +250,7 @@ export function RootNavigator() {
                 <StudentDetailScreen
                   id={route.params.id}
                   onBack={() => navigation.goBack()}
-                  onDocuments={(name) =>
+                  onDocuments={name =>
                     navigation.navigate('PersonDocuments', {
                       base: `/students/${route.params.id}/profile`,
                       files: `/students/${route.params.id}/files`,
@@ -240,7 +258,10 @@ export function RootNavigator() {
                     })
                   }
                   onFees={name =>
-                    navigation.navigate('StudentFees', { studentId: route.params.id, name })
+                    navigation.navigate('StudentFees', {
+                      studentId: route.params.id,
+                      name,
+                    })
                   }
                 />
               )}
@@ -264,9 +285,16 @@ export function RootNavigator() {
               )}
             </Stack.Screen>
             <Stack.Screen name="AddInquiry">
-              {({ navigation }) => (
-                <AddInquiryScreen onBack={() => navigation.goBack()} />
-              )}
+              {({ navigation, route }) =>
+                route.params?.kind ? (
+                  <AddPersonScreen
+                    kind={route.params.kind}
+                    onBack={() => navigation.goBack()}
+                  />
+                ) : (
+                  <AddInquiryScreen onBack={() => navigation.goBack()} />
+                )
+              }
             </Stack.Screen>
             <Stack.Screen name="Page">
               {({ navigation, route }) => (
@@ -319,6 +347,20 @@ export function RootNavigator() {
                 />
               )}
             </Stack.Screen>
+            <Stack.Screen name="ClassTestMarks">
+              {({ navigation, route }) => (
+                <ClassTestMarksScreen
+                  id={route.params.id}
+                  title={route.params.title}
+                  onBack={() => navigation.goBack()}
+                />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="AddClassTest">
+              {({ navigation }) => (
+                <AddClassTestScreen onBack={() => navigation.goBack()} />
+              )}
+            </Stack.Screen>
             <Stack.Screen name="ExamMarks">
               {({ navigation, route }) => (
                 <ExamMarksScreen
@@ -334,7 +376,9 @@ export function RootNavigator() {
               )}
             </Stack.Screen>
             <Stack.Screen name="QrScan">
-              {({ navigation }) => <QrScanScreen onBack={() => navigation.goBack()} />}
+              {({ navigation }) => (
+                <QrScanScreen onBack={() => navigation.goBack()} />
+              )}
             </Stack.Screen>
             <Stack.Screen name="History">
               {({ navigation, route }) => (

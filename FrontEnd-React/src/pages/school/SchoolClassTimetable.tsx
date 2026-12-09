@@ -17,6 +17,7 @@ import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { Skeleton } from "../../components/ui/Skeleton";
+import { sectionedName } from "../../utils/academics";
 
 const outlineLink =
   "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground shadow-sm transition-all duration-150 hover:border-[#cbd5e1] hover:bg-background focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
@@ -79,7 +80,7 @@ export default function SchoolClassTimetablePage() {
 
   // A class with one section is simply the class: no section name and no section tabs.
   const split = overview.sections.length > 1;
-  const label = section && split ? `${overview.name} - ${section.name}` : overview.name;
+  const label = sectionedName(overview.name, section?.name ?? null, overview.sections.length);
   const headTeacher = section ? section.classTeacher : overview.classTeacher;
   const groups = grid ? timingGroups(grid.days) : [];
   const main = groups.reduce<(typeof groups)[number] | undefined>((best, g) => (!best || g.periods > best.periods ? g : best), undefined);

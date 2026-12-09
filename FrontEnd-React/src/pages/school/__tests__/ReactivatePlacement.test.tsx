@@ -22,6 +22,7 @@ const row = (id: string, name: string, className: string | null): InactiveStuden
   dateOfBirth: "2012-05-14",
   className,
   sectionName: null,
+  sectionCount: 0,
   rollNumber: null,
   parentName: "Ravi Verma",
   parentMobile: "9876543210",
@@ -73,10 +74,10 @@ describe("Make active for a student who has no class this year", () => {
     expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
     await user.click(within(dialog).getByRole("button", { name: "Make active" }));
     expect(await within(dialog).findByText("Choose the class")).toBeInTheDocument();
+    // Class 6 has one section: it is taken with the class, and no Section box is shown.
     await pickIn(user, "placement-class", "Class 6");
-    await user.click(within(dialog).getByRole("button", { name: "Make active" }));
-    expect(await within(dialog).findByText("Choose the section")).toBeInTheDocument();
-    await pickIn(user, "placement-section", "Section A");
+    expect(within(dialog).queryByText("Choose the section")).not.toBeInTheDocument();
+    expect(document.getElementById("placement-section")).toBeNull();
     await user.click(within(dialog).getByRole("button", { name: "Make active" }));
     await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(1));
     expect(calls.find((c) => c.method === "POST")?.body).toEqual({ ids: ["s1"], placement: { classId: "c6", sectionId: "c6-A" } });

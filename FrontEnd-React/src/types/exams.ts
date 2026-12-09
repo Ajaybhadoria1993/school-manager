@@ -65,6 +65,8 @@ export interface ExamPaper {
   durationMinutes: number;
   maxMarks: number | null;
   topic: string | null;
+  /** The chapters accepted for each class of the paper (written by the subject's teacher). */
+  chapters?: PaperChapters[];
   /** How many children have a result in this paper, in all its classes. */
   marked: number;
   /** The holiday that is on this paper's day now (declared after the paper was set), or null: the school moves the paper. */
@@ -120,6 +122,8 @@ interface PaperOfClass {
 }
 
 export interface ClassPaper extends PaperOfClass {
+  /** The chapters accepted for this class (docs/exams.md > Chapters of a paper), or null. */
+  chapters?: string | null;
   /** The paper's day has come: marks can be entered. */
   held: boolean;
   /** The caller may enter the marks of this paper in this class (its subject's teacher, the class teacher, the school). */
@@ -174,7 +178,9 @@ export interface MarksSheet {
   canWrite: boolean;
   marked: number;
   average: number | null;
-  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; marks: number | null; absent: boolean }[];
+  /** Held to the rule (docs/requests.md): a child's marks entered are `locked`, changed only with a request the school admin accepts. */
+  limited?: boolean;
+  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; marks: number | null; absent: boolean; locked?: boolean }[];
 }
 
 export interface MarksInput {
@@ -186,6 +192,7 @@ export interface MarksInput {
 }
 
 export interface ChildPaper extends PaperOfClass {
+  chapters?: string | null;
   /** The child's own result in it; null until the marks are entered. */
   result: { marks: number | null; absent: boolean; percent: number | null } | null;
 }
@@ -309,6 +316,36 @@ export interface TeacherExamPaper extends PaperOfClass {
   /** The classes of the paper in which the reader teaches its subject: highlighted. */
   myClassIds: string[];
   holiday: string | null;
+  chapters?: PaperChapters[];
+}
+
+/** The chapters of a paper accepted for one class. */
+export interface PaperChapters {
+  classId: string;
+  text: string;
+}
+
+/** Where one class's chapters of a paper stand: accepted, waiting for the admin, the last change declined (with the admin's words). */
+export interface ChaptersState {
+  approved: string | null;
+  waiting: string | null;
+  declined: { text: string; note: string | null } | null;
+}
+
+/** One paper of a class where the teacher teaches its subject (My papers). */
+export interface MyExamPaper {
+  paperId: string;
+  classId: string;
+  className: string;
+  subject: { id: string; name: string };
+  date: string;
+  startTime: string;
+  endTime: string;
+  reportTime: string | null;
+  holiday: string | null;
+  /** The rooms the class sits in, when the school set them. */
+  rooms: string[];
+  chapters: ChaptersState;
 }
 
 export interface TeacherExam extends Exam {
@@ -317,6 +354,8 @@ export interface TeacherExam extends Exam {
   /** The classes the teacher holds (class teacher, mother teacher, helper), each with every paper of it. */
   myClasses: { id: string; name: string; papers: TeacherExamPaper[] }[];
   rooms: TeacherExamRoom[];
+  /** The teacher's own papers, one line per class. */
+  myPapers: MyExamPaper[];
 }
 
 export interface TeacherExams {
@@ -359,6 +398,14 @@ export interface TeacherMarksheet {
 export interface TeacherResults {
   exam: { id: string; name: string };
   sheets: TeacherMarksheet[];
+  /** How many classes the teacher holds (class teacher, mother teacher): more than 0 gives the My class marksheet. */
+  heldClasses: number;
+}
+
+/** The marksheets of the classes a teacher holds. */
+export interface TeacherClassResults {
+  exam: { id: string; name: string };
+  classes: ClassResult[];
 }
 
 /** How one class (section) did in an exam. */

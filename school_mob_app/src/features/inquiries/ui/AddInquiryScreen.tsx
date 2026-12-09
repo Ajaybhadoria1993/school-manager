@@ -82,11 +82,22 @@ export function AddInquiryScreen({ onBack }: { onBack: () => void }) {
     }
   }
 
-  const text = (label: string, key: keyof InquiryValues, extra: object = {}) => (
+  const text = (
+    label: string,
+    key: keyof InquiryValues,
+    extra: object = {},
+  ) => (
     <AppTextInput
       label={label}
       value={values[key]}
-      onChangeText={t => set({ [key]: key === 'mobile' ? t.replace(/\D/g, '') : t } as Partial<InquiryValues>, key)}
+      onChangeText={t =>
+        set(
+          {
+            [key]: key === 'mobile' ? t.replace(/\D/g, '') : t,
+          } as Partial<InquiryValues>,
+          key,
+        )
+      }
       error={problem(key)}
       {...extra}
     />
@@ -126,42 +137,103 @@ export function AddInquiryScreen({ onBack }: { onBack: () => void }) {
           )}
           <View style={styles.body}>
             <SectionTitle title="Family" />
-            {text("Parent's name *", 'parentName', { autoCapitalize: 'words', maxLength: 80 })}
-            {text('Mobile number *', 'mobile', { keyboardType: 'number-pad', maxLength: 10 })}
-            {text('Email', 'email', { keyboardType: 'email-address', autoCapitalize: 'none', maxLength: 120 })}
+            {text("Parent's name *", 'parentName', {
+              autoCapitalize: 'words',
+              maxLength: 80,
+            })}
+            {text('Mobile number *', 'mobile', {
+              keyboardType: 'number-pad',
+              maxLength: 10,
+            })}
+            {text('Email', 'email', {
+              keyboardType: 'email-address',
+              autoCapitalize: 'none',
+              maxLength: 120,
+            })}
 
             <SectionTitle title="Child" />
-            {text("Child's name *", 'childName', { autoCapitalize: 'words', maxLength: 80 })}
+            {text("Child's name *", 'childName', {
+              autoCapitalize: 'words',
+              maxLength: 80,
+            })}
             {(classes.data?.length ?? 0) > 0 && (
               <ChoiceField
                 label="Class wanted"
                 value={values.classId}
-                options={(classes.data ?? []).map(c => ({ id: c.id, label: c.name }))}
+                options={(classes.data ?? []).map(c => ({
+                  id: c.id,
+                  label: c.name,
+                }))}
                 clearable
                 placeholder="Not decided"
                 onChange={id => set({ classId: id }, 'classId')}
               />
             )}
-            <DateField label="Child's date of birth" value={values.childDob} error={problem('childDob')} onChange={d => set({ childDob: d }, 'childDob')} />
-            <ChoiceField label="Boy or girl" value={values.childGender} options={CHILD_GENDERS} clearable placeholder="Not said" onChange={id => set({ childGender: id }, 'childGender')} />
-            {text('For the session', 'session', { placeholder: '2027-2028', maxLength: 20 })}
+            <DateField
+              label="Child's date of birth"
+              value={values.childDob}
+              error={problem('childDob')}
+              onChange={d => set({ childDob: d }, 'childDob')}
+            />
+            <ChoiceField
+              label="Boy or girl"
+              value={values.childGender}
+              options={CHILD_GENDERS}
+              clearable
+              placeholder="Not said"
+              onChange={id => set({ childGender: id }, 'childGender')}
+            />
+            {text('For the session', 'session', {
+              placeholder: '2027-2028',
+              maxLength: 20,
+            })}
             {text('Present school', 'previousSchool', { maxLength: 120 })}
 
             <SectionTitle title="Follow-up" />
-            <ChoiceField label="Heard of the school from" value={values.source} options={SOURCES} onChange={id => set({ source: id }, 'source')} />
-            <DateField label="Ring them again on" value={values.nextFollowUp} error={problem('nextFollowUp')} onChange={d => set({ nextFollowUp: d }, 'nextFollowUp')} />
+            <ChoiceField
+              label="Heard of the school from"
+              value={values.source}
+              options={SOURCES}
+              onChange={id => set({ source: id }, 'source')}
+            />
+            <DateField
+              label="Ring them again on"
+              value={values.nextFollowUp}
+              error={problem('nextFollowUp')}
+              onChange={d => set({ nextFollowUp: d }, 'nextFollowUp')}
+            />
             <View style={styles.row}>
               <View style={styles.flex}>
-                <AppButton title="Tomorrow" ghost onPress={() => set({ nextFollowUp: addDays(today, 1) }, 'nextFollowUp')} />
+                <AppButton
+                  title="Tomorrow"
+                  ghost
+                  onPress={() =>
+                    set({ nextFollowUp: addDays(today, 1) }, 'nextFollowUp')
+                  }
+                />
               </View>
               <View style={styles.flex}>
-                <AppButton title="In a week" ghost onPress={() => set({ nextFollowUp: addDays(today, 7) }, 'nextFollowUp')} />
+                <AppButton
+                  title="In a week"
+                  ghost
+                  onPress={() =>
+                    set({ nextFollowUp: addDays(today, 7) }, 'nextFollowUp')
+                  }
+                />
               </View>
             </View>
-            {text('Note', 'notes', { multiline: true, maxLength: 500, style: styles.note })}
+            {text('Note', 'notes', {
+              multiline: true,
+              maxLength: 500,
+              style: styles.note,
+            })}
           </View>
           <View style={styles.actions}>
-            <AppButton title="Save inquiry" loading={sending} onPress={() => void save()} />
+            <AppButton
+              title="Save inquiry"
+              loading={sending}
+              onPress={() => void save()}
+            />
           </View>
         </>
       )}

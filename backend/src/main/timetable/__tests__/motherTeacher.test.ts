@@ -112,7 +112,7 @@ describe("the helper is never in two places", () => {
     expect((await save(s.token, s.a, day(1, s.english, s.meena), "mother")).status).toBe(200);
     const busy = await save(s.token, s.one, [one(1, 1, s.maths, s.kiran)]);
     expect(busy.status).toBe(409);
-    expect(busy.body.message).toContain("Kiran Rao is teaching Class 5 - A (Helper) at the same time");
+    expect(busy.body.message).toContain("Kiran Rao is teaching Class 5 (Helper) at the same time");
     // Tuesday has nothing in the Pre-Primary class, so Kiran is free then.
     expect((await save(s.token, s.one, [one(2, 1, s.maths, s.kiran)])).status).toBe(200);
   });

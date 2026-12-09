@@ -55,7 +55,9 @@ export function PaperButtons({ paper }: { paper: PaperRef }) {
               const told = await tellApp(paper);
               showToast(
                 told > 0
-                  ? `Sent to ${told === 1 ? "the parent's" : `${told} parents'`} app.`
+                  ? `Sent to ${
+                      told === 1 ? "the parent's" : `${told} parents'`
+                    } app.`
                   : 'No parent of this child uses the app yet. Send it on WhatsApp.',
                 told === 0,
               );

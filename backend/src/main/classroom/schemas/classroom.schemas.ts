@@ -1,6 +1,7 @@
 import { listedOnce } from "../../../utils/listedOnce";
 import { z } from "zod";
 import { MAX_CHAPTER_NAME, MAX_CHAPTERS } from "../models/ClassWork";
+import { MAX_TARGET_CHAPTERS, MAX_TARGETS, TARGET_WHEN } from "../models/SubjectTarget";
 import { ATTENDANCE_STATUSES, MAX_REASON } from "../models/AttendanceDay";
 import { CALENDAR_KINDS } from "../models/CalendarEvent";
 
@@ -254,3 +255,29 @@ export type SaveMarksInput = z.infer<typeof saveMarksSchema>;
 
 export const childDiaryQuerySchema = z.object({ date: dayText("day").optional() });
 export const childDiaryFileParamsSchema = z.object({ id: objectId, fileId: objectId });
+
+// ---- Subject targets (docs/teaching-progress.md > Targets) -----------------------------------------------------------------------------
+/** The whole list of one subject's targets: a line with an id is one saved before, one without is new. */
+export const saveTargetsSchema = z.object({
+  classId: objectId,
+  sectionId: objectId.nullable().optional(),
+  subjectId: objectId,
+  lines: z
+    .array(
+      z.object({
+        id: objectId.optional(),
+        chapters: z
+          .number({ required_error: "Enter how many chapters", invalid_type_error: "Enter how many chapters" })
+          .int("A whole number")
+          .min(1, `1 to ${MAX_TARGET_CHAPTERS}`)
+          .max(MAX_TARGET_CHAPTERS, `1 to ${MAX_TARGET_CHAPTERS}`),
+        by: dayText("target date"),
+        when: z.enum(TARGET_WHEN, { errorMap: () => ({ message: "Choose when" }) }),
+      })
+    )
+    .max(MAX_TARGETS, `Up to ${MAX_TARGETS} targets`),
+});
+export type SaveTargetsInput = z.infer<typeof saveTargetsSchema>;
+/** The targets the caller may see, of one class when it is named. */
+export const targetsQuerySchema = z.object({ classId: objectId.optional(), sectionId: sectionOrNone.optional() });
+export type TargetsQuery = z.infer<typeof targetsQuerySchema>;

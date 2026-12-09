@@ -5,8 +5,34 @@ import { ApiError } from "../../../../utils/ApiError";
 import { FULL_ACCESS_ROLES } from "../../../permissions/constants";
 import { validate } from "../../../../middleware/validate";
 import { yearView } from "../../../../middleware/yearView";
-import { addFollowUp, createInquiry, getInquiry, inquiryExists, listInquiries, markAdmitted, updateInquiry } from "../../controllers/inquiries.controller";
-import { admittedSchema, createInquirySchema, followUpSchema, idParamSchema, listQuerySchema, updateInquirySchema } from "../../schemas/inquiries.schemas";
+import { resumeFile } from "../../../../middleware/uploadResume";
+import {
+  addFollowUp,
+  createInquiry,
+  createPerson,
+  downloadPersonResume,
+  getInquiry,
+  inquiryExists,
+  listInquiries,
+  listPeople,
+  markAdmitted,
+  personExists,
+  removePersonResume,
+  savePersonResume,
+  updateInquiry,
+  updatePerson,
+} from "../../controllers/inquiries.controller";
+import {
+  admittedSchema,
+  createInquirySchema,
+  createPersonSchema,
+  followUpSchema,
+  idParamSchema,
+  listQuerySchema,
+  personListSchema,
+  updateInquirySchema,
+  updatePersonSchema,
+} from "../../schemas/inquiries.schemas";
 
 /**
  * `/api/v1/inquiries` (docs/inquiries.md): the admission inquiries. Seeing them is `inquiries.view` (the school admin and the principal always: they only READ);
@@ -22,6 +48,15 @@ const manage = [
   (req: Request, _res: Response, next: NextFunction) => (req.user && FULL_ACCESS_ROLES.includes(req.user.role) ? next(ApiError.forbidden("Inquiries are written by the reception; you can read them", "INQUIRIES_READ_ONLY")) : next()),
   mayWrite,
 ];
+
+// Teachers, staff and anyone else who came: before "/:id", which would take "people" for an id.
+const person = [validate(idParamSchema, "params"), personExists];
+router.get("/people", see, validate(personListSchema, "query"), listPeople);
+router.post("/people", manage, validate(createPersonSchema), createPerson);
+router.put("/people/:id", manage, ...person, validate(updatePersonSchema), updatePerson);
+router.get("/people/:id/resume/file", see, ...person, downloadPersonResume);
+router.put("/people/:id/resume", manage, ...person, resumeFile, savePersonResume);
+router.delete("/people/:id/resume", manage, ...person, removePersonResume);
 
 router.get("/", see, validate(listQuerySchema, "query"), listInquiries);
 router.post("/", manage, validate(createInquirySchema), createInquiry);

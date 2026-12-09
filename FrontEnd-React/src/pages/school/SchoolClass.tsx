@@ -329,16 +329,17 @@ function SchoolClassView({ view }: { view: View }) {
               />
               {view === "students" && (
                 <>
-                  {/* Waits for a class that has sections. */}
-                  <FilterSelect
-                    id="school-class-section"
-                    name="Section"
-                    all="All sections"
-                    value={sectionId}
-                    options={(klass?.sections ?? []).map((s) => ({ value: s.id, label: `Section ${s.name}` }))}
-                    disabled={!klass || klass.sections.length === 0}
-                    onChange={(id) => change({ section: id })}
-                  />
+                  {/* Only for a class split into two sections or more: one section is just the class. */}
+                  {klass && klass.sections.length > 1 && (
+                    <FilterSelect
+                      id="school-class-section"
+                      name="Section"
+                      all="All sections"
+                      value={sectionId}
+                      options={klass.sections.map((s) => ({ value: s.id, label: `Section ${s.name}` }))}
+                      onChange={(id) => change({ section: id })}
+                    />
+                  )}
                   <FilterSelect
                     id="school-class-gender"
                     name="Gender"

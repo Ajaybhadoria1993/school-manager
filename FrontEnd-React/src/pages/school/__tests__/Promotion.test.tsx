@@ -14,7 +14,7 @@ import PromotionPage from "../Promotion";
 const year = (id: string, name: string, status: AcademicYear["status"]): AcademicYear => ({ id, name, startDate: "2026-04-01", endDate: "2027-03-31", status, activatedAt: null });
 const YEARS = [year("y3", "2027-2028", "pending"), year("y2", "2026-2027", "active")];
 
-const place = (classId: string, className: string, sectionName: string | null) => ({ classId, className, sectionId: sectionName ? `${classId}-${sectionName}` : null, sectionName });
+const place = (classId: string, className: string, sectionName: string | null) => ({ classId, className, sectionId: sectionName ? `${classId}-${sectionName}` : null, sectionName, sectionCount: classId === "c5" ? 2 : sectionName ? 1 : 0 });
 const base = (status: PromotionStatus): Promotion => ({
   id: "p1",
   status,
@@ -103,7 +103,7 @@ describe("Promotion: the draft list", () => {
     expect(five).toHaveTextContent("2 students");
     const row = within(five).getByText("Asha Verma").closest("tr")!;
     expect(row).toHaveTextContent("A");
-    expect(row).toHaveTextContent("Class 6 · A");
+    expect(row).toHaveTextContent("Class 6");
     expect(outcome("Asha Verma", "Promote")).toHaveAttribute("aria-pressed", "true");
     const six = screen.getByRole("region", { name: "Class 6" });
     expect(within(six).getByText("Chitra Joshi").closest("tr")).toHaveTextContent("Leaves the school");

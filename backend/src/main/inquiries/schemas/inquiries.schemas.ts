@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { INDIAN_MOBILE, optional, phoneNumber } from "../../../utils/formFields";
 import { MOBILE_MESSAGE, todayInIndia } from "../../students/schemas/students.schemas";
-import { INQUIRY_SOURCES, INQUIRY_STATUSES, MAX_NAME, MAX_NOTE, MAX_SHORT } from "../constants";
+import { INQUIRY_SOURCES, INQUIRY_STATUSES, MAX_NAME, MAX_NOTE, MAX_SHORT, PERSON_KINDS } from "../constants";
 
 const OBJECT_ID = /^[a-f\d]{24}$/i;
 const objectId = z.string().regex(OBJECT_ID, "Invalid id");
@@ -81,3 +81,36 @@ export const listQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 export type ListQuery = z.infer<typeof listQuerySchema>;
+
+/** A teacher, a staff member or anyone else who came (constants.ts PERSON_KINDS): the name and the mobile number are needed, nothing else. */
+const person = {
+  name: text("name", MAX_NAME),
+  mobile: base.mobile,
+  email: base.email,
+  wants: maybe("what they came for", MAX_SHORT),
+  notes: base.notes,
+};
+export const createPersonSchema = z.object({
+  kind: z.enum(PERSON_KINDS, { errorMap: () => ({ message: "Choose teacher, staff or other" }) }),
+  ...person,
+});
+export type CreatePersonInput = z.infer<typeof createPersonSchema>;
+
+export const updatePersonSchema = z
+  .object({
+    name: person.name.optional(),
+    mobile: person.mobile.optional(),
+    email: clearable(z.string().trim().toLowerCase().email("Enter a valid email").max(120)),
+    wants: clearable(text("what they came for", MAX_SHORT)),
+    notes: clearable(text("note", MAX_NOTE)),
+  })
+  .refine((v) => Object.keys(v).length > 0, "Nothing to change");
+export type UpdatePersonInput = z.infer<typeof updatePersonSchema>;
+
+export const personListSchema = z.object({
+  kind: z.enum(PERSON_KINDS, { errorMap: () => ({ message: "Choose teacher, staff or other" }) }),
+  search: z.string().trim().max(60).optional(),
+  page: z.coerce.number().int().min(1).max(1000).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+export type PersonListQuery = z.infer<typeof personListSchema>;

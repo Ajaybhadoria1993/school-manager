@@ -1,4 +1,4 @@
-/** A teacher enters the marks of an exam paper for a class: out of, marks or Absent, checked first, entered once and changed once. */
+/** A teacher enters the marks of an exam paper for a class: out of, marks or Absent, checked first; a child's marks saved are locked (2026-12-08). */
 import React from 'react';
 import { Alert, Text, TextInput } from 'react-native';
 import ReactTestRenderer, { act } from 'react-test-renderer';
@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { authedApi } from '@/core/network/apiClient';
 import { useSession } from '@/core/session/sessionStore';
 import type { AuthUser } from '@/core/session/types';
+import type { ChangeRequest } from '@/features/requests/model';
 import {
   confirmWords,
   isHalfMark,
@@ -31,8 +32,6 @@ const sheetOf = (over: Partial<MarksSheet> = {}): MarksSheet => ({
   canWrite: true,
   entry: null,
   limited: true,
-  editsLeft: 1,
-  locked: false,
   marked: 0,
   average: null,
   students: [
@@ -60,7 +59,8 @@ let served = sheetOf();
 let refuse = false;
 const asked: { method: string; url: string; body: unknown }[] = [];
 let confirmed: { title: string; message?: string }[] = [];
-let answer = 'Save';
+let answer = 'Yes, save';
+let mine: Partial<ChangeRequest>[] = [];
 
 function serve() {
   authedApi.defaults.adapter = async config => {
@@ -71,6 +71,15 @@ function serve() {
       url,
       body: config.data ? JSON.parse(String(config.data)) : undefined,
     });
+    if (url === '/requests/mine') {
+      return {
+        status: 200,
+        statusText: '',
+        headers: {},
+        config,
+        data: { success: true, data: { items: mine } },
+      };
+    }
     if (method === 'put' && refuse) {
       const e = Object.assign(new Error('locked'), {
         isAxiosError: true,
@@ -155,7 +164,8 @@ beforeEach(() => {
   refuse = false;
   asked.length = 0;
   confirmed = [];
-  answer = 'Save';
+  answer = 'Yes, save';
+  mine = [];
   onBack.mockClear();
   jest.spyOn(Alert, 'alert').mockImplementation((title, message, buttons) => {
     confirmed.push({ title: title ?? '', message: message ?? undefined });
@@ -199,34 +209,48 @@ describe('the rules', () => {
     expect(sheetProblem('50', [e('50'), e('44.5')])).toBeNull();
   });
 
-  it('says what is left after this save', () => {
-    // First entry: one change is left after it.
-    expect(confirmWords(sheetOf())).toMatchObject({ title: 'Save the marks?' });
-    expect(confirmWords(sheetOf()).message).toContain('one more time');
-    // The one change: after it, locked.
-    const entered = sheetOf({
-      entry: {
-        enteredAt: '2026-12-06T05:02:00.000Z',
-        editedAt: '2026-12-06T05:02:00.000Z',
-        enteredBy: 'Meena',
-        editedBy: 'Meena',
-      },
-    });
-    expect(confirmWords(entered).title).toBe('This is the last change');
-    expect(confirmWords(entered).message).toContain('cannot be edited again');
-    // The school is not held to it.
-    expect(confirmWords(sheetOf({ limited: false })).message).toContain(
-      'check every child',
+  it('asks Are you sure: once saved, marks change only with the school admin’s leave; the admin is only asked to check', () => {
+    expect(confirmWords(sheetOf()).title).toBe('Are you sure?');
+    expect(confirmWords(sheetOf()).message).toContain(
+      "cannot be changed or deleted without the school admin's permission",
     );
+    expect(confirmWords(sheetOf({ limited: false }))).toMatchObject({
+      title: 'Save the marks?',
+    });
   });
 
   it('knows when nothing typed differs from the saved sheet', () => {
-    const kids = sheetOf().students.map(s => ({ ...s, marks: 30, absent: false }));
+    const kids = sheetOf().students.map(s => ({
+      ...s,
+      marks: 30,
+      absent: false,
+    }));
     const [first] = kids;
     expect(nothingChanged(kids, {}, '50', '50')).toBe(true);
-    expect(nothingChanged(kids, { [first.id]: { marks: '30.0', absent: false } }, '50', '50')).toBe(true);
-    expect(nothingChanged(kids, { [first.id]: { marks: '31', absent: false } }, '50', '50')).toBe(false);
-    expect(nothingChanged(kids, { [first.id]: { marks: '', absent: true } }, '50', '50')).toBe(false);
+    expect(
+      nothingChanged(
+        kids,
+        { [first.id]: { marks: '30.0', absent: false } },
+        '50',
+        '50',
+      ),
+    ).toBe(true);
+    expect(
+      nothingChanged(
+        kids,
+        { [first.id]: { marks: '31', absent: false } },
+        '50',
+        '50',
+      ),
+    ).toBe(false);
+    expect(
+      nothingChanged(
+        kids,
+        { [first.id]: { marks: '', absent: true } },
+        '50',
+        '50',
+      ),
+    ).toBe(false);
     expect(nothingChanged(kids, {}, '60', '50')).toBe(false);
   });
 });
@@ -249,7 +273,7 @@ describe('entering the marks', () => {
     await press('Kabir Rao was absent');
     await press('Save marks');
     expect(confirmed).toHaveLength(1);
-    expect(confirmed[0].title).toBe('Save the marks?');
+    expect(confirmed[0].title).toBe('Are you sure?');
     expect(put()?.body).toEqual({
       classId: 'c5',
       sectionId: null,
@@ -297,7 +321,7 @@ describe('entering the marks', () => {
   });
 });
 
-describe('entered once, changed once', () => {
+describe('entered once; a change takes the admin’s leave', () => {
   const entered = (over: Partial<MarksSheet> = {}) =>
     sheetOf({
       entry: {
@@ -307,20 +331,23 @@ describe('entered once, changed once', () => {
         editedBy: 'Meena Singh',
       },
       marked: 2,
-      students: sheetOf().students.map(s => ({ ...s, marks: 30 })),
+      students: sheetOf().students.map(s => ({
+        ...s,
+        marks: 30,
+        locked: true,
+      })),
       ...over,
     });
 
-  it('shows when the marks were entered and that one change is left, and warns that the change is the last', async () => {
+  it('shows when the marks were entered; each child is locked with Request to change, and the out-of stays', async () => {
     served = entered();
     await show();
     expect(words()).toContain('Entered 6 Dec, 10:32 am by Meena Singh');
-    expect(words()).toContain('1 change left');
-    await type('Marks of Asha Verma', '35');
-    await press('Save marks');
-    expect(confirmed[0].title).toBe('This is the last change');
-    expect(confirmed[0].message).toContain('cannot be edited again');
-    expect(put()).toBeDefined();
+    expect(words()).toContain('Marks saved are locked');
+    expect(box('Marks of Asha Verma').props.editable).toBe(false);
+    expect(box('Marks out of').props.editable).toBe(false);
+    await press('Request to change the marks of Asha Verma');
+    expect(words()).toContain('Send request to admin');
   });
 
   it('Save with nothing changed says so, asks nothing and sends nothing: the one change is kept (2026-12-08)', async () => {
@@ -335,33 +362,39 @@ describe('entered once, changed once', () => {
     expect(confirmed).toHaveLength(0);
   });
 
-  it('shows a locked sheet with no way to change it', async () => {
-    served = entered({
-      locked: true,
-      editsLeft: 0,
-      entry: {
-        enteredAt: '2026-12-05T05:02:00.000Z',
-        editedAt: '2026-12-06T05:02:00.000Z',
-        enteredBy: 'Meena Singh',
-        editedBy: 'Meena Singh',
-      },
+  it('a request the admin accepted opens that child only; a waiting one says Request sent', async () => {
+    served = entered();
+    const req = (part: string, status: ChangeRequest['status']) => ({
+      id: `r-${part}`,
+      kind: 'marks' as const,
+      targetId: 'p1',
+      part,
+      status,
     });
+    mine = [req('s1', 'approved'), req('s2', 'pending')];
     await show();
-    expect(words()).toContain('cannot be changed again');
-    expect(words()).toContain('Last saved 6 Dec, 10:32 am by Meena Singh');
+    expect(box('Marks of Asha Verma').props.editable).toBe(true);
+    expect(box('Marks of Kabir Rao').props.editable).toBe(false);
+    expect(words()).toContain('Request sent');
+    await type('Marks of Asha Verma', '35');
+    await press('Save marks');
     expect(
-      tree.root.findAll(
-        n =>
-          n.props.accessibilityLabel === 'Save marks' ||
-          (n.type === TextInput && n.props.editable === true),
-      ),
-    ).toHaveLength(0);
+      (put()?.body as { marks: { marks: number | null }[] }).marks[0].marks,
+    ).toBe(35);
   });
 
   it('does not let the school be locked out: a sheet the school may change shows Save', async () => {
-    served = entered({ limited: false, editsLeft: 1 });
+    served = entered({
+      limited: false,
+      students: sheetOf().students.map(s => ({
+        ...s,
+        marks: 30,
+        locked: false,
+      })),
+    });
+    answer = 'Save';
     await show();
-    expect(words()).not.toContain('change left');
+    expect(words()).not.toContain('Marks saved are locked');
     await type('Marks of Asha Verma', '33');
     await press('Save marks');
     expect(confirmed[0].title).toBe('Save the marks?');

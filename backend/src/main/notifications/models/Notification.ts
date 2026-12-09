@@ -43,6 +43,8 @@ export const NOTIFICATION_KINDS = [
   "school.activity",
   "class.student",
   "timetable.published",
+  "request.sent",
+  "request.decided",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 

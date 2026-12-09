@@ -4,6 +4,7 @@ import { BookOpenText, CalendarOff, NotebookPen } from "lucide-react";
 import { DayDiaryTable } from "../../components/classwork/DayDiaryTable";
 import { DiaryWriteDialog } from "../../components/classwork/DiaryPanel";
 import { DiaryText } from "../../components/classwork/DiaryText";
+import { MyTargets } from "../../components/classwork/MyTargets";
 import { MyTopics } from "../../components/classwork/MyTopics";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { Badge } from "../../components/ui/Badge";
@@ -88,9 +89,10 @@ export default function ClassDiaryPage() {
   const date = asked && asked <= today ? asked : today;
   const chosen = params.get("view");
   const topics = chosen === "topics";
-  const mine = useGetDayDiaryQuery({ view: "mine", date }, { skip: topics || (holds && chosen === "class"), refetchOnMountOrArgChange: true });
+  const targets = chosen === "targets";
+  const mine = useGetDayDiaryQuery({ view: "mine", date }, { skip: topics || targets || (holds && chosen === "class"), refetchOnMountOrArgChange: true });
   const noSubjects = mine.currentData?.data.items.length === 0;
-  const view = topics ? ("topics" as const) : holds && (chosen === "class" || (chosen !== "mine" && noSubjects)) ? ("class" as const) : ("mine" as const);
+  const view = topics ? ("topics" as const) : targets ? ("targets" as const) : holds && (chosen === "class" || (chosen !== "mine" && noSubjects)) ? ("class" as const) : ("mine" as const);
   const ofMyClass = useGetDayDiaryQuery({ view: "class", date }, { skip: view !== "class", refetchOnMountOrArgChange: true });
   const res = view === "class" ? ofMyClass : mine;
   const data = res.currentData?.data;
@@ -116,13 +118,16 @@ export default function ClassDiaryPage() {
       <StudentFormHeader title="CW & Homework" crumbs={[{ label: "Dashboard", to: "/dashboard" }]} />
       <PageTabs
         label="Class work views"
-        tabs={[{ id: "mine", label: "My subjects" }, ...(holds ? [{ id: "class", label: "My class" }] : []), { id: "topics", label: "Topics" }]}
+        tabs={[{ id: "mine", label: "My subjects" }, ...(holds ? [{ id: "class", label: "My class" }] : []), { id: "topics", label: "Topics" }, { id: "targets", label: "Target" }]}
         value={view}
         onChange={(id) => change({ view: id })}
       />
       {/* Topics are of the whole year: no day to choose. */}
       {view === "topics" ? (
         <MyTopics canWrite={may && !viewing} />
+      ) : view === "targets" ? (
+        // Before which exam each chapter is finished: of the whole year too.
+        <MyTargets canWrite={may && !viewing} />
       ) : (
         <>
           <div role="search" aria-label="Choose the day" className="flex flex-wrap items-center justify-between gap-3">

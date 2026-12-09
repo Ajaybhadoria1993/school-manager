@@ -76,6 +76,8 @@ export function PhotoBox({
   onAdd,
   onRemoveSaved,
   onRemoveAdded,
+  lockedIds = [],
+  closed = false,
 }: {
   part: DiaryPart;
   saved: DiaryFile[];
@@ -83,6 +85,10 @@ export function PhotoBox({
   onAdd: (photos: NewPhoto[]) => void;
   onRemoveSaved: (file: DiaryFile) => void;
   onRemoveAdded: (photo: NewPhoto) => void;
+  /** Saved photos that are locked (docs/requests.md): a lock in place of the cross, which asks the school admin. */
+  lockedIds?: string[];
+  /** Nothing added or taken off any more (the homework of a day that is over): the photos only open. */
+  closed?: boolean;
 }) {
   const [viewing, setViewing] = useState<DiaryFile | null>(null);
   const left = MAX_FILES_PER_PART - saved.length - added.length;
@@ -159,15 +165,25 @@ export function PhotoBox({
                       : `Photo ${i + 1}`}
                   </AppText>
                 </Pressable>
-                <Pressable
-                  onPress={() => onRemoveSaved(file)}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Take off saved ${word} photo ${i + 1}`}
-                  style={styles.x}
-                >
-                  <Icon name="close" size={13} color={colors.white} />
-                </Pressable>
+                {!closed && (
+                  <Pressable
+                    onPress={() => onRemoveSaved(file)}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      lockedIds.includes(file.id)
+                        ? `Request to change saved ${word} photo ${i + 1}`
+                        : `Take off saved ${word} photo ${i + 1}`
+                    }
+                    style={styles.x}
+                  >
+                    <Icon
+                      name={lockedIds.includes(file.id) ? 'lock' : 'close'}
+                      size={13}
+                      color={colors.white}
+                    />
+                  </Pressable>
+                )}
               </View>
             ))}
             {added.map((photo, i) => (
@@ -191,37 +207,39 @@ export function PhotoBox({
           </View>
         </ScrollView>
       )}
-      <View style={styles.buttons}>
-        <Pressable
-          disabled={left <= 0}
-          onPress={() => void pick('camera')}
-          accessibilityRole="button"
-          accessibilityLabel={`Take ${word} photo`}
-          accessibilityState={{ disabled: left <= 0 }}
-          style={[styles.add, left <= 0 && styles.off]}
-        >
-          <Icon name="camera" size={18} color={colors.link} />
-          <AppText size={12.5} weight={700} color={colors.link}>
-            Take photo
+      {!closed && (
+        <View style={styles.buttons}>
+          <Pressable
+            disabled={left <= 0}
+            onPress={() => void pick('camera')}
+            accessibilityRole="button"
+            accessibilityLabel={`Take ${word} photo`}
+            accessibilityState={{ disabled: left <= 0 }}
+            style={[styles.add, left <= 0 && styles.off]}
+          >
+            <Icon name="camera" size={18} color={colors.link} />
+            <AppText size={12.5} weight={700} color={colors.link}>
+              Take photo
+            </AppText>
+          </Pressable>
+          <Pressable
+            disabled={left <= 0}
+            onPress={() => void pick('gallery')}
+            accessibilityRole="button"
+            accessibilityLabel={`Choose ${word} photo`}
+            accessibilityState={{ disabled: left <= 0 }}
+            style={[styles.add, left <= 0 && styles.off]}
+          >
+            <Icon name="image" size={18} color={colors.link} />
+            <AppText size={12.5} weight={700} color={colors.link}>
+              From gallery
+            </AppText>
+          </Pressable>
+          <AppText size={11} color={colors.muted}>
+            {left > 0 ? `${left} more` : 'Up to 3'}
           </AppText>
-        </Pressable>
-        <Pressable
-          disabled={left <= 0}
-          onPress={() => void pick('gallery')}
-          accessibilityRole="button"
-          accessibilityLabel={`Choose ${word} photo`}
-          accessibilityState={{ disabled: left <= 0 }}
-          style={[styles.add, left <= 0 && styles.off]}
-        >
-          <Icon name="image" size={18} color={colors.link} />
-          <AppText size={12.5} weight={700} color={colors.link}>
-            From gallery
-          </AppText>
-        </Pressable>
-        <AppText size={11} color={colors.muted}>
-          {left > 0 ? `${left} more` : 'Up to 3'}
-        </AppText>
-      </View>
+        </View>
+      )}
       {viewing && <Viewer file={viewing} onClose={() => setViewing(null)} />}
     </View>
   );

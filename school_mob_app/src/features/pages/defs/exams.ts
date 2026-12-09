@@ -1,9 +1,13 @@
 /** Exams, marks and results (Teaching and Academics menus). */
-import { clock12, weekdayDay } from '@/core/utils/dates';
+import { clock12, todayInIndia, weekdayDay } from '@/core/utils/dates';
 import type { Tone } from '@/core/theme/theme';
 import { dayRange, dot, fullDay, plural, sentence } from '../format';
+import {
+  paperSections,
+  type MyExamPaper,
+} from '@/features/exams/chaptersModel';
 import { read } from '../http';
-import type { PageDef, PChoice, PRow } from '../types';
+import type { PageDef, PChoice, PRow, PSection, PView } from '../types';
 
 interface Exam {
   id: string;
@@ -117,6 +121,7 @@ interface TeacherExams {
           mine?: boolean;
           teachers?: { name: string }[];
         }[];
+        myPapers?: MyExamPaper[];
       })
     | null;
 }
@@ -134,18 +139,41 @@ interface Duty {
   }[];
 }
 
+/**
+ * My exams: Time table (the whole exam, the teacher's duty) and My papers (2026-12-09: each paper of a class where they teach the subject, its
+ * date, time and room, and the chapters they send to the admin, grouped by where they stand).
+ */
 export const myExams: PageDef = {
   title: 'My exams',
   area: 'exams',
+  tabs: [
+    { key: 'timetable', label: 'Time table' },
+    { key: 'papers', label: 'My papers' },
+  ],
   choices: teacherChoices,
   choiceName: 'Exam',
-  async load({ choice }) {
+  async load({ choice, tab }) {
+    if (tab === 'papers') {
+      const t = await read<TeacherExams>('/exams/teacher', { examId: choice });
+      const sections = paperSections(t.exam?.myPapers ?? []);
+      return {
+        sections: sections.length
+          ? sections
+          : [
+              {
+                rows: [],
+                empty: t.exam
+                  ? 'You teach none of this exam’s papers.'
+                  : 'No exam yet.',
+              },
+            ],
+      };
+    }
     const [t, duties] = await Promise.all([
       read<TeacherExams>('/exams/teacher', { examId: choice }),
       read<{ items: Duty[] }>('/exams/my-duties'),
     ]);
     const e = t.exam;
-    const mine = (e?.papers ?? []).filter(p => p.myClassIds.length > 0);
     return {
       note: e
         ? dot(e.name, dayRange(e.startDate, e.endDate), sentence(e.status))
@@ -174,30 +202,6 @@ export const myExams: PageDef = {
             : [],
         },
         {
-          title: 'My papers',
-          empty: e ? 'You teach none of this exam’s papers.' : 'No exam yet.',
-          rows: mine.map(p => ({
-            id: p.id,
-            title: p.subject.name,
-            sub: dot(
-              fullDay(p.date),
-              `${clock12(p.startTime)} – ${clock12(p.endTime)}`,
-              p.maxMarks ? `out of ${p.maxMarks}` : '',
-            ),
-            tag: p.holiday ? 'Holiday' : undefined,
-            tone: 'amber',
-            details: [
-              [
-                'Classes',
-                p.classes
-                  .map(c => c.name ?? c.label ?? '')
-                  .filter(Boolean)
-                  .join(', '),
-              ],
-            ].filter(([, v]) => v) as [string, string][],
-          })),
-        },
-        {
           title: 'My exam duty',
           empty: 'You have no duty.',
           rows: duties.items.map(d => ({
@@ -223,7 +227,136 @@ export const myExams: PageDef = {
   },
 };
 
+interface ClassResult {
+  label: string;
+  papers: {
+    id: string;
+    subject: { name: string };
+    date: string;
+    held: boolean;
+  }[];
+  students: {
+    id: string;
+    name: string;
+    rollNumber: number | null;
+    results: ({
+      marks: number | null;
+      absent: boolean;
+      outOf: number | null;
+    } | null)[];
+    total: number | null;
+    outOf: number;
+    percent: number | null;
+  }[];
+}
+
+/** A class teacher's class as a marksheet (2026-12-09): a row per child, a line per subject, blank until its teacher enters the marks. */
+export function classSheetSections(classes: ClassResult[]): PSection[] {
+  return classes.map(c => ({
+    title: `My class · ${c.label}`,
+    empty: 'No children in this class yet.',
+    rows: c.students.map(st => ({
+      id: `class-${c.label}-${st.id}`,
+      title: st.name,
+      sub: dot(
+        st.rollNumber != null ? `Roll ${st.rollNumber}` : '',
+        st.total != null ? `${st.total} / ${st.outOf}` : 'No marks yet',
+      ),
+      tag: st.percent != null ? `${st.percent}%` : undefined,
+      tone: 'blue' as const,
+      details: c.papers.map((p, i) => {
+        const r = st.results[i];
+        const value = r
+          ? r.absent
+            ? 'Absent'
+            : r.marks != null
+            ? `${r.marks} / ${r.outOf ?? ''}`
+            : '–'
+          : p.held
+          ? '–'
+          : `on ${fullDay(p.date)}`;
+        return [p.subject.name, value] as [string, string];
+      }),
+    })),
+  }));
+}
+
+interface ClassTestRow {
+  id: string;
+  subjectName: string;
+  date: string;
+  topic: string;
+  maxMarks: number;
+  marked: number;
+  average: number | null;
+  label: string;
+  by: string;
+  children: number;
+}
+
+type TestState = 'due' | 'coming' | 'in';
+
+const TEST_TONE: Record<TestState, Tone> = {
+  due: 'red',
+  coming: 'amber',
+  in: 'green',
+};
+const TEST_GROUP: Record<TestState, string> = {
+  due: 'Marks due',
+  coming: 'Coming',
+  in: 'Marks in',
+};
+
+/** Where a class test stands: not held yet, held and no marks, or marks in (the website's testStatus). */
+export function classTestState(
+  t: Pick<ClassTestRow, 'date' | 'marked'>,
+  today: string,
+): TestState {
+  return t.date > today ? 'coming' : t.marked > 0 ? 'in' : 'due';
+}
+
+/**
+ * The class tests of the Result page (2026-12-09), grouped by where they stand (the ones that need marks first): the class, the day and who set it.
+ * A row opens the test: its marks are entered or read there, and it can be taken away (features/classtests).
+ */
+export function classTestSections(
+  items: ClassTestRow[],
+  today: string,
+): PSection[] {
+  const groups = (['due', 'coming', 'in'] as TestState[]).map(state => ({
+    state,
+    rows: items
+      .filter(t => classTestState(t, today) === state)
+      .map(
+        (t): PRow => ({
+          id: t.id,
+          title: `${t.subjectName}: ${t.topic}`,
+          sub: dot(
+            t.label,
+            fullDay(t.date),
+            `out of ${t.maxMarks}`,
+            state === 'coming' ? '' : `${t.marked} of ${t.children} marked`,
+            t.by,
+          ),
+          tag: t.average != null ? `${t.average}% avg` : undefined,
+          tone: TEST_TONE[state],
+          classTest: { id: t.id, title: `${t.subjectName}: ${t.topic}` },
+        }),
+      ),
+  }));
+  const used = groups.filter(g => g.rows.length > 0);
+  return used.length
+    ? used.map(g => ({ title: TEST_GROUP[g.state], rows: g.rows }))
+    : [{ rows: [], empty: 'No class test yet.' }];
+}
+
+const classTestsView = async (): Promise<PView> => {
+  const r = await read<{ items: ClassTestRow[] }>('/classroom/tests/all');
+  return { sections: classTestSections(r.items, todayInIndia()) };
+};
+
 interface TeacherResults {
+  heldClasses?: number;
   sheets: {
     paperId: string;
     classId: string;
@@ -241,18 +374,43 @@ interface TeacherResults {
 export const myResults: PageDef = {
   title: 'Result',
   area: 'exams',
+  tabs: [
+    { key: 'exams', label: 'Exam results' },
+    { key: 'tests', label: 'Class tests' },
+  ],
+  // A teacher sets a class test here; the school only reads and enters marks.
+  action: ({ tab }) =>
+    tab === 'tests'
+      ? {
+          label: 'Add a test',
+          icon: 'plus',
+          needs: ['classwork.manage'],
+          notHeads: true,
+          route: 'AddClassTest',
+        }
+      : null,
   choices: teacherChoices,
   choiceName: 'Exam',
-  async load({ choice }) {
+  async load({ choice, tab }) {
+    if (tab === 'tests') {
+      return classTestsView();
+    }
     if (!choice) {
       return { sections: [{ rows: [], empty: 'No exam yet.' }] };
     }
     const r = await read<TeacherResults>('/exams/teacher/results', {
       examId: choice,
     });
+    // A class teacher also reads the whole class's marksheet (one more read, only for them).
+    const mine = r.heldClasses
+      ? await read<{ classes: ClassResult[] }>('/exams/teacher/class-results', {
+          examId: choice,
+        })
+      : null;
     return {
       sections: [
         {
+          title: mine ? 'My subjects' : undefined,
           empty: 'No marksheet to fill in this exam.',
           rows: r.sheets.map(s => ({
             id: `${s.paperId}-${s.classId}-${s.sectionId ?? ''}`,
@@ -282,6 +440,7 @@ export const myResults: PageDef = {
               : 'amber',
           })),
         },
+        ...classSheetSections(mine?.classes ?? []),
       ],
     };
   },
@@ -301,10 +460,17 @@ interface ClassSummary {
 export const schoolResults: PageDef = {
   title: 'School results',
   area: 'exams',
+  tabs: [
+    { key: 'exams', label: 'Exam results' },
+    { key: 'tests', label: 'Class tests' },
+  ],
   choices: examChoices,
   choiceName: 'Exam',
   search: 'Search classes',
-  async load({ choice }) {
+  async load({ choice, tab }) {
+    if (tab === 'tests') {
+      return classTestsView();
+    }
     if (!choice) {
       return { sections: [{ rows: [], empty: 'No exam yet.' }] };
     }

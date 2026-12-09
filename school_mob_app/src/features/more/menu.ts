@@ -7,6 +7,7 @@
 import type { AuthUser, UserRole } from '@/core/session/types';
 import type { Tone } from '@/core/theme/theme';
 import { can, canOnSchool, FULL_ACCESS_ROLES } from '@/core/utils/permissions';
+import { decidesRequests } from '@/features/requests/model';
 import type { IconName } from '@/shared/ui/Icon';
 
 export type MenuGroup =
@@ -32,6 +33,8 @@ export interface MenuEntry {
   schoolWide?: boolean;
   ofClass?: boolean;
   teachersOnly?: boolean;
+  /** Only who answers change requests (docs/requests.md). */
+  decidersOnly?: boolean;
 }
 
 const HEADS: UserRole[] = ['school_admin', 'principal'];
@@ -45,7 +48,10 @@ const EMPLOYED: UserRole[] = [
 ];
 
 type Extra = Partial<
-  Pick<MenuEntry, 'permission' | 'schoolWide' | 'ofClass' | 'teachersOnly'>
+  Pick<
+    MenuEntry,
+    'permission' | 'schoolWide' | 'ofClass' | 'teachersOnly' | 'decidersOnly'
+  >
 >;
 
 const entry = (
@@ -122,6 +128,10 @@ export const MENU: MenuEntry[] = [
     HEADS,
     school('inquiries.view'),
   ),
+  // Change requests (2026-12-08, docs/requests.md): the newest on top; the principal too when the admin allows it.
+  entry('People', 'Requests', 'Requests', 'lock', 'red', HEADS, {
+    decidersOnly: true,
+  }),
 
   entry(
     'Academics',
@@ -177,6 +187,9 @@ export const MENU: MenuEntry[] = [
     HEADS,
     { permission: ['progress.view'] },
   ),
+  entry('Academics', 'Teacher targets', 'Targets', 'chart', 'green', HEADS, {
+    permission: ['progress.view'],
+  }),
   entry(
     'Academics',
     'Exam',
@@ -408,6 +421,9 @@ export const MENU: MenuEntry[] = [
 ];
 
 export function menuVisible(item: MenuEntry, user: AuthUser): boolean {
+  if (item.decidersOnly && !decidesRequests(user)) {
+    return false;
+  }
   if (item.ofClass && !user.holdsClass) {
     return false;
   }

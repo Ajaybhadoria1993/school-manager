@@ -72,10 +72,16 @@ function Line({ item, showArea }: { item: HistoryItem; showArea: boolean }) {
               ? diffs.map((c, i) => (
                   <View key={`${c.model}-${c.key}-${i}`} style={styles.change}>
                     <AppText size={11.5} color={colors.muted}>
-                      {manyKinds ? `${c.model} · ${fieldLabel(c.key)}` : fieldLabel(c.key)}
+                      {manyKinds
+                        ? `${c.model} · ${fieldLabel(c.key)}`
+                        : fieldLabel(c.key)}
                     </AppText>
                     <View style={styles.fromTo}>
-                      <AppText size={12.5} color={tones.red[0]} style={styles.was}>
+                      <AppText
+                        size={12.5}
+                        color={tones.red[0]}
+                        style={styles.was}
+                      >
                         {c.from ?? 'Empty'}
                       </AppText>
                       <AppText size={12.5} color={colors.muted}>
@@ -112,9 +118,13 @@ export function HistoryScreen({
   onBack: () => void;
 }) {
   const ownPage = !!(scope.areas?.length || scope.record);
-  const [tab, setTab] = useState<'page' | 'school'>(ownPage ? 'page' : 'school');
+  const [tab, setTab] = useState<'page' | 'school'>(
+    ownPage ? 'page' : 'school',
+  );
   const whole = tab === 'school';
-  const query = useHistory(whole ? {} : { areas: scope.areas, record: scope.record });
+  const query = useHistory(
+    whole ? {} : { areas: scope.areas, record: scope.record },
+  );
   const items = query.data?.pages.flatMap(p => p.items) ?? [];
 
   const days: { title: string; rows: HistoryItem[] }[] = [];
@@ -165,7 +175,12 @@ export function HistoryScreen({
         <>
           {days.map(day => (
             <View key={day.title} style={styles.day}>
-              <AppText size={12} weight={800} color={colors.muted} style={styles.dayTitle}>
+              <AppText
+                size={12}
+                weight={800}
+                color={colors.muted}
+                style={styles.dayTitle}
+              >
                 {day.title.toUpperCase()}
               </AppText>
               <Card style={styles.card}>
@@ -202,9 +217,26 @@ const styles = StyleSheet.create({
   who: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   name: { flexShrink: 1 },
   time: { marginLeft: 'auto' },
-  more: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4, alignSelf: 'flex-start' },
-  box: { marginTop: 6, gap: 8, padding: 10, borderRadius: 12, backgroundColor: colors.page },
+  more: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 4,
+    alignSelf: 'flex-start',
+  },
+  box: {
+    marginTop: 6,
+    gap: 8,
+    padding: 10,
+    borderRadius: 12,
+    backgroundColor: colors.page,
+  },
   change: { gap: 2 },
-  fromTo: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
+  fromTo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
   was: { textDecorationLine: 'line-through' },
 });

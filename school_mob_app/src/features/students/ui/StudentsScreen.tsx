@@ -23,23 +23,25 @@ import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { studentsApi } from '../api';
 import {
   classLabel,
-  type ClassItem,
   type InactiveStudent,
   type StudentRow,
   type StudentTab,
 } from '../model';
 import { Avatar } from './Avatar';
 
-function subLine(student: StudentRow | InactiveStudent, classes: ClassItem[]) {
+function subLine(student: StudentRow | InactiveStudent) {
   const label =
     'place' in student
       ? classLabel(
           student.place?.className ?? null,
           student.place?.sectionName ?? null,
-          student.place?.classId ?? null,
-          classes,
+          student.place?.sectionCount ?? 0,
         )
-      : classLabel(student.className, student.sectionName, null, classes);
+      : classLabel(
+          student.className,
+          student.sectionName,
+          student.sectionCount,
+        );
   return `${label} · ${student.admissionNumber}`;
 }
 
@@ -147,7 +149,7 @@ export function StudentsScreen({
               key={student.id}
               lead={<Avatar text={initialsOf(student.name)} />}
               title={student.name}
-              sub={subLine(student, classes.data ?? [])}
+              sub={subLine(student)}
               onPress={() => navigation.navigate('Student', { id: student.id })}
             />
           ))}

@@ -1,9 +1,13 @@
 import { useState } from "react";
 import { Download, ListChecks, Pencil, Trash2 } from "lucide-react";
 import { useCan } from "../../../hooks/useCan";
+import { useChangeLock } from "../../../hooks/useChangeLock";
+import { documentPart, mayChangeNow, runKey } from "../../../utils/changeRequests";
+import { LockedActions } from "../../requests/LockedActions";
+import { useConfirmUpload } from "../../requests/useConfirmUpload";
 import { useGetStudentPhotoQuery, useSaveStudentPhotoMutation } from "../../../redux/api/documentsApi";
 import { useDownloadSheetMutation, useGetStudentProfileQuery, useRemoveStudentFileMutation, useUploadStudentFileMutation } from "../../../redux/api/studentsApi";
-import type { StudentDetail } from "../../../types";
+import type { StudentDetail, StudentFileInfo } from "../../../types";
 import { getApiError } from "../../../utils/apiErrors";
 import { cn } from "../../../utils/helpers";
 import { MAX_PHOTO_BYTES, photoForm, shrinkPhoto, shrinkPicture } from "../../../utils/image";
@@ -12,7 +16,7 @@ import { Card } from "../../ui/Card";
 import { Skeleton } from "../../ui/Skeleton";
 import { useToast } from "../../ui/toast-context";
 import { AskDialog } from "../form/AskDialog";
-import { Choose, Item, iconButton, receivedOn as day } from "./ProfileParts";
+import { Choose, DocumentRows, Item, iconButton, type Side } from "./ProfileParts";
 import { ProfileRing } from "./ProfileRing";
 import { DocumentListDialog } from "./DocumentListDialog";
 
@@ -39,10 +43,13 @@ export function StudentProfileCard({ student, readOnlyYear, onEdit }: { student:
   const [working, setWorking] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [choosing, setChoosing] = useState(false);
-  const [removing, setRemoving] = useState<{ key: string; label: string } | null>(null);
+  const [removing, setRemoving] = useState<{ key: string; label: string; side: Side } | null>(null);
+  const lock = useChangeLock(!!res.data?.data.documents.some((d) => d.file || d.back));
+  const confirm = useConfirmUpload();
   const mayChange = can("students.edit") && !readOnlyYear && student.status === "active";
-  // Whoever may only add students (the reception) gives the papers that have not come; changing or removing one takes students.edit.
-  const mayGive = can("students.add") && !readOnlyYear && student.status === "active";
+  // Whoever may only add students (the reception) gives the papers that have not come. A paper given is locked (docs/requests.md): changing or
+  // removing it takes the school admin, or a request the admin accepted.
+  const mayGive = can("students.add", "students.edit") && !readOnlyYear && student.status === "active";
   const profile = res.data?.data;
 
   if (!profile) {
@@ -80,7 +87,7 @@ export function StudentProfileCard({ student, readOnlyYear, onEdit }: { student:
     }
   }
 
-  async function sendDocument(key: string, label: string, chosen: File) {
+  async function sendDocument(key: string, label: string, chosen: File, side: Side = "front") {
     // A phone's photo of a paper is often bigger than the limit: drawn again smaller, still easy to read.
     const file = chosen.size > MAX_DOCUMENT_BYTES && chosen.type.startsWith("image/") ? await shrinkPicture(chosen, 2000, "image/jpeg", 0.85) : chosen;
     if (file.size > MAX_DOCUMENT_BYTES) {
@@ -90,9 +97,10 @@ export function StudentProfileCard({ student, readOnlyYear, onEdit }: { student:
     const body = new FormData();
     body.append("document", file, chosen.name);
     await run(
-      key,
+      runKey(key, side),
       async () => {
-        await upload({ id: student.id, key, body }).unwrap();
+        await upload({ id: student.id, key, body, side }).unwrap();
+        lock.refresh();
         push("success", `${label} uploaded`);
       },
       `${label} could not be uploaded. Please try again.`
@@ -106,6 +114,38 @@ export function StudentProfileCard({ student, readOnlyYear, onEdit }: { student:
       return;
     }
     await run("photo", () => savePhoto({ studentId: student.id, body: photoForm(small, chosen.name) }).unwrap(), "The photo could not be saved. Please try again.");
+  }
+
+  /** The buttons of one side of a paper: download, upload (asked first), remove; or Request while it is locked. */
+  function sideActions(key: string, label: string, side: Side, file: StudentFileInfo | null) {
+    const target = { kind: "student_document" as const, targetId: student.id, part: documentPart(key, side) };
+    const state = lock.stateOf(target, !!file);
+    const open = mayChangeNow(state);
+    const busyKey = runKey(key, side);
+    return (
+      <>
+        {file && (
+          <button
+            type="button"
+            className={iconButton}
+            aria-label={`Download ${label}`}
+            title="Download"
+            onClick={() => void run(busyKey, () => download({ url: `/students/${student.id}/files/${key}`, params: side === "back" ? { side } : undefined, fallbackName: file.name }).unwrap(), "The file could not be downloaded.")}
+          >
+            <Download className="size-4" aria-hidden />
+          </button>
+        )}
+        {file && mayGive && <LockedActions state={state} target={target} label={label} />}
+        {mayGive && open && (
+          <Choose label={label} accept={ACCEPT} again={!!file} busy={working === busyKey} disabled={working !== null} onFile={(f) => confirm.ask(label, () => void sendDocument(key, label, f, side))} />
+        )}
+        {file && mayChange && open && (
+          <button type="button" className={cn(iconButton, "hover:text-danger")} disabled={working !== null} aria-label={`Remove ${label}`} title="Remove" onClick={() => setRemoving({ key, label, side })}>
+            <Trash2 className="size-4" aria-hidden />
+          </button>
+        )}
+      </>
+    );
   }
 
   return (
@@ -146,32 +186,9 @@ export function StudentProfileCard({ student, readOnlyYear, onEdit }: { student:
           {mayChange && <Choose label="Student photo" accept="image/png,image/jpeg,image/webp" again={hasPhoto} busy={working === "photo"} disabled={working !== null} onFile={(f) => void sendPhoto(f)} />}
         </Item>
         {profile.documents.map((d) => (
-          <Item key={d.key} label={d.label} done={!!d.file} note={d.file ? `Received ${day(d.file.uploadedAt)}` : undefined}>
-            {d.file && (
-              <button
-                type="button"
-                className={iconButton}
-                aria-label={`Download ${d.label}`}
-                title="Download"
-                onClick={() => void run(d.key, () => download({ url: `/students/${student.id}/files/${d.key}`, fallbackName: d.file!.name }).unwrap(), "The file could not be downloaded.")}
-              >
-                <Download className="size-4" aria-hidden />
-              </button>
-            )}
-            {(mayChange || (mayGive && !d.file)) && <Choose label={d.label} accept={ACCEPT} again={!!d.file} busy={working === d.key} disabled={working !== null} onFile={(f) => void sendDocument(d.key, d.label, f)} />}
-            {d.file && mayChange && (
-              <button
-                type="button"
-                className={cn(iconButton, "hover:text-danger")}
-                disabled={working !== null}
-                aria-label={`Remove ${d.label}`}
-                title="Remove"
-                onClick={() => setRemoving({ key: d.key, label: d.label })}
-              >
-                <Trash2 className="size-4" aria-hidden />
-              </button>
-            )}
-          </Item>
+          <DocumentRows key={d.key} label={d.label} front={d.file} back={d.back ?? null}>
+            {(side, file, label) => sideActions(d.key, label, side, file)}
+          </DocumentRows>
         ))}
       </ul>
       {problem && (
@@ -195,13 +212,23 @@ export function StudentProfileCard({ student, readOnlyYear, onEdit }: { student:
       </ul>
 
       {choosing && <DocumentListDialog onClose={() => setChoosing(false)} />}
+      {confirm.dialog}
       {removing && (
         <AskDialog
           title={`Remove ${removing.label}?`}
           icon={Trash2}
           confirmLabel="Remove"
           onClose={() => setRemoving(null)}
-          onConfirm={() => void run(removing.key, () => remove({ id: student.id, key: removing.key }).unwrap(), "The file could not be removed.")}
+          onConfirm={() =>
+            void run(
+              runKey(removing.key, removing.side),
+              async () => {
+                await remove({ id: student.id, key: removing.key, side: removing.side }).unwrap();
+                lock.refresh();
+              },
+              "The file could not be removed."
+            )
+          }
         >
           <p>The file uploaded for {student.name} is deleted. It can be uploaded again.</p>
         </AskDialog>
@@ -209,3 +236,4 @@ export function StudentProfileCard({ student, readOnlyYear, onEdit }: { student:
     </Card>
   );
 }
+

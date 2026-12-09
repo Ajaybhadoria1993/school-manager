@@ -29,12 +29,15 @@ import {
   recordLeave,
   removeLeave,
   listTests,
+  listAllTests,
   markStudentAttendance,
   removeTest,
   saveAttendance,
   saveDiary,
   saveMarks,
   saveSyllabus,
+  listTargets,
+  saveTargets,
   syllabusSources,
   teachingFile,
   getReminder,
@@ -49,6 +52,8 @@ import {
   saveDiarySchema,
   saveMarksSchema,
   saveSyllabusSchema,
+  saveTargetsSchema,
+  targetsQuerySchema,
   progressLogQuerySchema,
   progressQuerySchema,
   syllabusSourcesQuerySchema,
@@ -139,6 +144,9 @@ const SEE_PROGRESS = requirePermission("classwork.view", "progress.view");
 router.get("/progress", SEE_PROGRESS, validate(progressQuerySchema, "query"), teachingProgress);
 router.get("/progress/log", SEE_PROGRESS, validate(progressLogQuerySchema, "query"), teachingLog);
 router.get("/progress/export", SEE_PROGRESS, validate(progressQuerySchema, "query"), teachingFile);
+// Subject targets: the subject teacher writes them, the class teacher and the school read them (docs/teaching-progress.md > Targets).
+router.get("/targets", SEE_PROGRESS, validate(targetsQuerySchema, "query"), listTargets);
+router.put("/targets", requirePermission("classwork.manage"), validate(saveTargetsSchema), saveTargets);
 // Whether and when teachers who have not written the diary are reminded: the people who run the school choose.
 const SETS_REMINDER = requireSchoolPermission("progress.manage");
 // One day's class work and homework: what a teacher teaches, their class, or every class (the service says who may see which).
@@ -151,6 +159,7 @@ router.get("/diary/files/:id", SEE_PROGRESS, validate(idParamSchema, "params"), 
 
 // ---- Tests and marks ------------------------------------------------------------------------------------------------------------------
 router.get("/tests", requirePermission("classwork.view"), validate(unitQuerySchema, "query"), listTests);
+router.get("/tests/all", requirePermission("classwork.view"), listAllTests);
 router.post("/tests", requirePermission("classwork.manage"), validate(addTestSchema), addTest);
 router.get("/tests/:id", requirePermission("classwork.view"), validate(idParamSchema, "params"), getTest);
 router.put("/tests/:id/marks", requirePermission("classwork.manage"), validate(idParamSchema, "params"), validate(saveMarksSchema), saveMarks);

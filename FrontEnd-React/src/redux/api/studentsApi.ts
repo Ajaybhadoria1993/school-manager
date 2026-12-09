@@ -138,8 +138,9 @@ export const studentsApi = createApi({
       providesTags: (_result, _error, id) => [{ type: "StudentProfile", id }],
     }),
     // The answer to an upload or a removal is the new state of the record: the card takes it, nothing is asked again.
-    uploadStudentFile: build.mutation<ApiResponse<StudentProfile>, { id: string; key: string; body: FormData }>({
-      query: ({ id, key, body }) => ({ url: `/students/${id}/files/${key}`, method: "PUT", body }),
+    // `side`: the optional back of the paper (docs/requests.md); the front when left out.
+    uploadStudentFile: build.mutation<ApiResponse<StudentProfile>, { id: string; key: string; body: FormData; side?: "front" | "back" }>({
+      query: ({ id, key, body, side }) => ({ url: `/students/${id}/files/${key}`, method: "PUT", body, params: side === "back" ? { side } : undefined }),
       async onQueryStarted({ id }, { dispatch, queryFulfilled }) {
         try {
           const { data } = await queryFulfilled;
@@ -149,8 +150,8 @@ export const studentsApi = createApi({
         }
       },
     }),
-    removeStudentFile: build.mutation<ApiResponse<StudentProfile>, { id: string; key: string }>({
-      query: ({ id, key }) => ({ url: `/students/${id}/files/${key}`, method: "DELETE" }),
+    removeStudentFile: build.mutation<ApiResponse<StudentProfile>, { id: string; key: string; side?: "front" | "back" }>({
+      query: ({ id, key, side }) => ({ url: `/students/${id}/files/${key}`, method: "DELETE", params: side === "back" ? { side } : undefined }),
       async onQueryStarted({ id }, { dispatch, queryFulfilled }) {
         try {
           const { data } = await queryFulfilled;
@@ -276,7 +277,7 @@ export const studentsApi = createApi({
      * A spreadsheet the server makes (the sample template, the export): saved by the browser under the server's name. Nothing is
      * cached (only a null lands in the store; the file goes straight to the browser).
      */
-    downloadSheet: build.mutation<null, { url: "/students/import/template" | "/fees/collection/template" | "/students/export" | "/staff/teachers/import/template" | "/staff/teachers/export" | "/classroom/progress/export" | "/profile/resume/file" | `/staff/teachers/${string}/resume/file` | `${DocumentsBase}/${string}` | `/students/${string}/files/${string}`; params?: Record<string, string>; fallbackName: string }>({
+    downloadSheet: build.mutation<null, { url: "/students/import/template" | "/fees/collection/template" | "/students/export" | "/staff/teachers/import/template" | "/staff/teachers/export" | "/classroom/progress/export" | "/profile/resume/file" | `/staff/teachers/${string}/resume/file` | `/inquiries/people/${string}/resume/file` | `${DocumentsBase}/${string}` | `/students/${string}/files/${string}`; params?: Record<string, string>; fallbackName: string }>({
       async queryFn({ url, params, fallbackName }, _api, _extra, baseQuery) {
         const result = await baseQuery({
           url,

@@ -82,7 +82,12 @@ export function fillLetter(
             OPTIONAL.has(name.trim().toLowerCase()) && !valueOf(name)?.trim(),
         ),
     )
-    .map(line => line.replace(WORD, (whole, name: string) => valueOf(name)?.trim() || whole))
+    .map(line =>
+      line.replace(
+        WORD,
+        (whole, name: string) => valueOf(name)?.trim() || whole,
+      ),
+    )
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
@@ -106,7 +111,9 @@ export function letterWords(
   };
 }
 
-export type LetterProblems = Partial<Record<keyof LetterBoxes | 'body', string>>;
+export type LetterProblems = Partial<
+  Record<keyof LetterBoxes | 'body', string>
+>;
 
 /** What is wrong with the boxes, in the server's words. */
 export function checkLetter(
@@ -138,7 +145,11 @@ export function checkLetter(
 }
 
 /** The request body for `POST /letters/people/:type/:id`. */
-export function letterInput(kind: LetterKind, boxes: LetterBoxes, body: string) {
+export function letterInput(
+  kind: LetterKind,
+  boxes: LetterBoxes,
+  body: string,
+) {
   return {
     kind,
     post: boxes.post.trim(),

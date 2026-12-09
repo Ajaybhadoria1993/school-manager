@@ -101,6 +101,7 @@ const asked: {
   body: unknown;
 }[] = [];
 let mineItems = mine;
+let myRequests: object[] = [];
 let confirmed: { title: string; message?: string }[] = [];
 let answer = 'Save';
 
@@ -111,7 +112,11 @@ function serve() {
     const params = (config.params ?? {}) as Record<string, unknown>;
     asked.push({ method, url, params, body: config.data });
     let data: unknown = {};
-    if (url === '/classroom/day-diary') {
+    if (url === '/requests/mine') {
+      data = { items: myRequests };
+    } else if (url === '/requests') {
+      data = { id: 'r1', status: 'pending' };
+    } else if (url === '/classroom/day-diary') {
       data = {
         date: params.date,
         holiday: null,
@@ -186,6 +191,7 @@ const teacher = (over: object = {}) =>
 beforeEach(() => {
   asked.length = 0;
   mineItems = mine;
+  myRequests = [];
   confirmed = [];
   answer = 'Save';
   jest.spyOn(Alert, 'alert').mockImplementation((title, message, buttons) => {
@@ -277,7 +283,7 @@ describe('the day', () => {
     // 05:02 UTC is 10:32 am in India.
     expect(text).toContain('Written 6 Dec, 10:32 am by Poonam Jain');
     expect(text).toContain('Last changed 6 Dec, 11:00 am');
-    expect(text).toContain('1 change left today');
+    expect(text).toContain('1 change left');
     expect(text).toContain('Written 5 Dec, 10:32 am by Poonam Jain');
     expect(text).toContain('Cannot be changed now');
   });
@@ -442,7 +448,39 @@ describe('writing', () => {
     expect(words()).toContain('3 more');
   });
 
-  it('shows the saved words and photo, and takes a saved photo off', async () => {
+  it('a saved photo is locked for the teacher (2026-12-08): the lock asks the school admin with a reason', async () => {
+    await open(mine[1]);
+    expect(
+      tree.root.findAll(
+        n => n.props.accessibilityLabel === 'Take off saved homework photo 1',
+      ),
+    ).toHaveLength(0);
+    await press('Request to change saved homework photo 1');
+    expect(words()).toContain('Send request to admin');
+    const reason = tree.root.find(
+      n => n.props.accessibilityLabel === 'Reason' && !!n.props.onChangeText,
+    );
+    await act(async () => reason.props.onChangeText('Wrong page'));
+    await press('Send request');
+    const post = asked.find(a => a.method === 'post' && a.url === '/requests');
+    expect(JSON.parse(String(post?.body))).toEqual({
+      kind: 'diary_photo',
+      targetId: 'f1',
+      part: 'photo',
+      reason: 'Wrong page',
+    });
+  });
+
+  it('shows the saved words and photo, and takes a saved photo off once the admin accepted the request', async () => {
+    myRequests = [
+      {
+        id: 'r1',
+        kind: 'diary_photo',
+        targetId: 'f1',
+        part: 'photo',
+        status: 'approved',
+      },
+    ];
     await open(mine[1]);
     expect(tree.root.findAllByType(TextInput).map(n => n.props.value)).toEqual(
       expect.arrayContaining(['Roots and stems', 'Draw a plant']),
@@ -456,6 +494,27 @@ describe('writing', () => {
     expect(data.removeFileIds).toEqual(['f1']);
     expect(data.chapterId).toBe('ch1');
     expect(data.chapterDone).toBe(false);
+  });
+
+  it('a day whose homework is over (2026-12-08): class work is written, the homework box and its photos are closed', async () => {
+    await open({ ...mine[1], homeworkOpen: false });
+    const box = (label: string) =>
+      tree.root.find(
+        n => n.props.accessibilityLabel === label && n.type === TextInput,
+      );
+    expect(box('Homework').props.editable).toBe(false);
+    expect(box('Class work').props.editable).not.toBe(false);
+    expect(words()).toContain('Homework is given on the day');
+    expect(
+      tree.root.findAll(
+        n => n.props.accessibilityLabel === 'Take homework photo',
+      ),
+    ).toHaveLength(0);
+    expect(
+      tree.root.findAll(
+        n => n.props.accessibilityLabel === 'Take class work photo',
+      ).length,
+    ).toBeGreaterThan(0);
   });
 
   it('keeps the chapter and whether it is finished', async () => {

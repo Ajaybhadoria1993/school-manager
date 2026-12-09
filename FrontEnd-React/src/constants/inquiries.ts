@@ -1,4 +1,4 @@
-import type { InquiryGender, InquirySource, InquiryStatus } from "../types";
+import type { InquiryGender, InquirySource, InquiryStatus, PersonKind } from "../types";
 
 export const INQUIRY_STATUS_OPTIONS: { value: InquiryStatus; label: string }[] = [
   { value: "new", label: "New" },
@@ -34,3 +34,10 @@ export const INQUIRY_TONE: Record<InquiryStatus, "info" | "warning" | "primary" 
 
 /** The words the server uses for a mobile that is not one (the form says them before anything is sent). */
 export const INQUIRY_MOBILE_MESSAGE = "Enter a 10-digit mobile number starting with 6, 7, 8 or 9";
+
+/** The words of each kind of person who came (the Inquiries page's Teacher, Staff and Others tabs). */
+export const PERSON_KIND_TEXT: Record<PersonKind, { tab: string; title: string; wants: string; wantsExample: string; empty: string }> = {
+  teacher: { tab: "Teacher", title: "New teacher inquiry", wants: "Subject", wantsExample: "Mathematics", empty: "No teacher has come yet" },
+  staff: { tab: "Staff", title: "New staff inquiry", wants: "Work", wantsExample: "Driver", empty: "Nobody has come for a staff job yet" },
+  other: { tab: "Others", title: "New inquiry", wants: "Came for", wantsExample: "Selling books", empty: "Nobody else has come yet" },
+};

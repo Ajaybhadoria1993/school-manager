@@ -46,7 +46,12 @@ export const teachers: PageDef = {
     { key: 'inactive', label: 'Left' },
   ],
   search: 'Search teachers',
-  action: () => ({ label: 'Add teacher', icon: 'plus', needs: ['teachers.add'], route: 'AddTeacher' }),
+  action: () => ({
+    label: 'Add teacher',
+    icon: 'plus',
+    needs: ['teachers.add'],
+    route: 'AddTeacher',
+  }),
   async load({ tab }) {
     const [list, summary] = await Promise.all([
       read<{ items: TeacherItem[] }>('/staff/teachers', { status: tab }),
@@ -142,7 +147,12 @@ export const staff: PageDef = {
     { key: 'inactive', label: 'Left' },
   ],
   search: 'Search staff',
-  action: () => ({ label: 'Add staff', icon: 'plus', needs: ['staff.add'], route: 'AddStaff' }),
+  action: () => ({
+    label: 'Add staff',
+    icon: 'plus',
+    needs: ['staff.add'],
+    route: 'AddStaff',
+  }),
   async load({ tab }) {
     const list = await read<{
       items: StaffItem[];

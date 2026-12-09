@@ -142,15 +142,15 @@ describe("the class teacher's bell when a teacher of the class will not be there
   it("rings when they ask for leave, when it is answered and when they take it back", async () => {
     const s = await ready();
     const asked = await apply(s.tokens.dev, "2026-11-12", "2026-11-13");
-    expect(await bell(s.tenantId, s.tokens.meena)).toEqual(["Dev Patel asked for leave | 12 Nov to 13 Nov · Class 5 - A"]);
+    expect(await bell(s.tenantId, s.tokens.meena)).toEqual(["Dev Patel asked for leave | 12 Nov to 13 Nov · Class 5"]);
     await decide(s.token, asked.body.data.id, "approved");
-    expect((await bell(s.tenantId, s.tokens.meena)).at(-1)).toBe("Dev Patel will be on leave | 12 Nov to 13 Nov · Class 5 - A");
+    expect((await bell(s.tenantId, s.tokens.meena)).at(-1)).toBe("Dev Patel will be on leave | 12 Nov to 13 Nov · Class 5");
     const cancel = await request(app).post(`${API}/attendance/leaves/mine/${asked.body.data.id}/cancel`).set(auth(s.tokens.dev)).send({});
     expect(cancel.status, JSON.stringify(cancel.body)).toBe(200);
-    expect((await bell(s.tenantId, s.tokens.meena)).at(-1)).toBe("Dev Patel took back a leave | 12 Nov to 13 Nov · Class 5 - A");
+    expect((await bell(s.tenantId, s.tokens.meena)).at(-1)).toBe("Dev Patel took back a leave | 12 Nov to 13 Nov · Class 5");
     const again = await apply(s.tokens.dev, "2026-11-16", "2026-11-16");
     await decide(s.token, again.body.data.id, "declined");
-    expect((await bell(s.tenantId, s.tokens.meena)).at(-1)).toBe("Leave not approved: Dev Patel | 16 Nov · Class 5 - A");
+    expect((await bell(s.tenantId, s.tokens.meena)).at(-1)).toBe("Leave not approved: Dev Patel | 16 Nov · Class 5");
     // A teacher who has no class of their own hears nothing, nor does the one who asked.
     expect(await bell(s.tenantId, s.tokens.dev)).toEqual([]);
     expect(await bell(s.tenantId, s.tokens.kiran)).toEqual([]);
@@ -163,7 +163,7 @@ describe("the class teacher's bell when a teacher of the class will not be there
     const helper = await request(app).put(`${API}/staff/class-teachers/helper`).set(auth(s.token)).send({ ...s.a, teacherId: s.kiran });
     expect(helper.status, JSON.stringify(helper.body)).toBe(200);
     await mark(s.token, s.dev, "absent");
-    for (const token of [s.tokens.meena, s.tokens.kiran]) expect(await bell(s.tenantId, token)).toEqual(["Dev Patel is absent today | 10 Nov · Class 5 - A"]);
+    for (const token of [s.tokens.meena, s.tokens.kiran]) expect(await bell(s.tenantId, token)).toEqual(["Dev Patel is absent today | 10 Nov · Class 5"]);
     // A click opens the class's own timetable tab, where the teachers away are shown.
     expect((await Notification.findOne({ tenantId: s.tenantId, kind: "class.teacher_away" }).lean())?.link).toBe("/class-timetable?view=class");
   });

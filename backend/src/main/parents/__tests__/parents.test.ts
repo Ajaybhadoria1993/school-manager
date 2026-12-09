@@ -98,7 +98,7 @@ describe("what a signed-in parent sees", () => {
     const res = await request(app).get("/api/v1/parent/children").set(auth(parent));
     expect(res.status).toBe(200);
     expect(res.body.data.items.map((c: { name: string; place: { label: string } | null }) => [c.name, c.place?.label])).toEqual([
-      ["Asha Verma", "Class 5 - A"],
+      ["Asha Verma", "Class 5"],
       ["Dev Verma", "Class 1"],
     ]);
     expect(res.body.data.parent).toEqual({ name: "Ravi Verma", school: "Sunrise Public School" });
@@ -118,7 +118,7 @@ describe("what a signed-in parent sees", () => {
       admissionNumber: s.asha.admissionNumber,
       gender: "Female",
       dateOfBirth: "2018-05-14",
-      place: { className: "Class 5", sectionName: "A", label: "Class 5 - A" },
+      place: { className: "Class 5", sectionName: "A", label: "Class 5" },
       classTeacher: { name: "Meena Singh" },
       address: { line1: "12 MG Road", city: "Bhopal" },
       guardians: [{ name: "Ravi Verma", relation: "Father", isPrimary: true, mobile: "9000000001" }],

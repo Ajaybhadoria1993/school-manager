@@ -11,7 +11,12 @@ import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
 import { AppTextInput } from '@/shared/ui/AppTextInput';
 import { Segments } from '@/shared/ui/filters';
-import { ChoiceField, DateField, ToggleRow, type Choice } from '@/shared/ui/forms';
+import {
+  ChoiceField,
+  DateField,
+  ToggleRow,
+  type Choice,
+} from '@/shared/ui/forms';
 import { Card, SectionTitle } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
@@ -67,11 +72,21 @@ const LABELS: Record<string, string> = {
   transportStop: 'Transport stop',
 };
 
-const choices = (list: readonly string[]): Choice[] => list.map(id => ({ id, label: id }));
+const choices = (list: readonly string[]): Choice[] =>
+  list.map(id => ({ id, label: id }));
 const MAX_GUARDIANS = 4;
 const NUMBERS = new Set(['aadhaarNumber', 'samagraId', 'apaarId', 'pen']);
 /** How many characters a box takes (a number box stops at its digits). */
-const LENGTH: Record<string, number> = { aadhaarNumber: 12, samagraId: 9, apaarId: 12, pen: 11, emergencyMobile: 10, srNumber: 30, nationality: 40, medicalNotes: 300 };
+const LENGTH: Record<string, number> = {
+  aadhaarNumber: 12,
+  samagraId: 9,
+  apaarId: 12,
+  pen: 11,
+  emergencyMobile: 10,
+  srNumber: 30,
+  nationality: 40,
+  medicalNotes: 300,
+};
 
 export function AdmitStudentScreen({
   onBack,
@@ -104,7 +119,8 @@ export function AdmitStudentScreen({
             Your school has no current academic year yet
           </AppText>
           <AppText size={13} color={colors.muted}>
-            A student is admitted into a class and section of an academic year. Set the year up on the website first.
+            A student is admitted into a class and section of an academic year.
+            Set the year up on the website first.
           </AppText>
         </Card>
       ) : (
@@ -123,7 +139,9 @@ function Form({
 }) {
   const client = useQueryClient();
   const { settings, classes } = setup;
-  const [values, setValues] = useState<Values>(() => emptyValues(settings.fields));
+  const [values, setValues] = useState<Values>(() =>
+    emptyValues(settings.fields),
+  );
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [at, setAt] = useState(0);
@@ -132,11 +150,26 @@ function Form({
   const raise = useRef<{ key: string; to: number } | null>(null);
 
   const klass = classes.find(c => c.id === values.classId);
-  const rules = useMemo(() => effectiveRules(settings.fields, klass?.name), [settings.fields, klass?.name]);
-  const custom = useMemo(() => customFor(settings.customFields, klass?.name).filter(f => f.mode !== 'hidden'), [settings.customFields, klass?.name]);
+  const rules = useMemo(
+    () => effectiveRules(settings.fields, klass?.name),
+    [settings.fields, klass?.name],
+  );
+  const custom = useMemo(
+    () =>
+      customFor(settings.customFields, klass?.name).filter(
+        f => f.mode !== 'hidden',
+      ),
+    [settings.customFields, klass?.name],
+  );
   const defs = useMemo(() => afterParents(settings.steps), [settings.steps]);
-  const placements = useMemo(() => placementsOf(settings, defs), [settings, defs]);
-  const steps = useMemo(() => stepsOf(rules, custom, placements, defs), [rules, custom, placements, defs]);
+  const placements = useMemo(
+    () => placementsOf(settings, defs),
+    [settings, defs],
+  );
+  const steps = useMemo(
+    () => stepsOf(rules, custom, placements, defs),
+    [rules, custom, placements, defs],
+  );
   const step = steps[Math.min(at, steps.length - 1)];
   const last = at >= steps.length - 1;
 
@@ -153,16 +186,21 @@ function Form({
       return rest;
     });
   const setGuardian = (i: number, patch: Partial<Draft>) => {
-    setValues(v => ({ ...v, guardians: v.guardians.map((g, n) => (n === i ? { ...g, ...patch } : g)) }));
+    setValues(v => ({
+      ...v,
+      guardians: v.guardians.map((g, n) => (n === i ? { ...g, ...patch } : g)),
+    }));
     setFormError(null);
   };
   const err = (path: string) => errors[path] ?? null;
   const mode = (key: string): FieldMode => rules[key] ?? 'hidden';
   const asks = (key: string) => mode(key) !== 'hidden';
-  const star = (label: string, key: string) => (mode(key) === 'required' ? `${label} *` : label);
+  const star = (label: string, key: string) =>
+    mode(key) === 'required' ? `${label} *` : label;
 
   /** Every box checked; the messages of `only` are shown (all of them when it is not given). */
-  const problems = () => check(values, { rules, custom, hasSections: !!klass?.sections.length });
+  const problems = () =>
+    check(values, { rules, custom, hasSections: !!klass?.sections.length });
 
   function showStep(key: string | null) {
     const index = steps.findIndex(s => s.key === key);
@@ -175,7 +213,11 @@ function Form({
   function next() {
     setFormError(null);
     const all = problems();
-    const mine = Object.fromEntries(Object.entries(all).filter(([p]) => stepOfPath(p, placements) === step.key));
+    const mine = Object.fromEntries(
+      Object.entries(all).filter(
+        ([p]) => stepOfPath(p, placements) === step.key,
+      ),
+    );
     if (Object.keys(mine).length > 0) {
       setErrors(mine);
       setFormError('Some boxes need a change: see the messages in red.');
@@ -199,31 +241,61 @@ function Form({
     } catch (e) {
       const refusal = refusalOf(e);
       const first = refusal.details[0] as Record<string, unknown> | undefined;
-      if ((refusal.code === 'SECTION_FULL' || refusal.code === 'CLASS_FULL') && typeof first?.capacity === 'number') {
+      if (
+        (refusal.code === 'SECTION_FULL' || refusal.code === 'CLASS_FULL') &&
+        typeof first?.capacity === 'number'
+      ) {
         const seats = first.capacity;
-        const enrolled = typeof first.enrolled === 'number' ? first.enrolled : seats;
+        const enrolled =
+          typeof first.enrolled === 'number' ? first.enrolled : seats;
         Alert.alert(
           'No seat left',
           `${enrolled} of ${seats} seats are taken. Add a seat and admit this student?`,
           [
             { text: 'Cancel', style: 'cancel' },
-            { text: 'Add a seat and admit', onPress: () => void send({ ...flags, raiseSeatsTo: Math.max(seats, enrolled) + 1 }) },
+            {
+              text: 'Add a seat and admit',
+              onPress: () =>
+                void send({
+                  ...flags,
+                  raiseSeatsTo: Math.max(seats, enrolled) + 1,
+                }),
+            },
           ],
         );
       } else if (refusal.code === 'DUPLICATE_STUDENT') {
         Alert.alert('Already in your school?', refusal.message, [
           { text: 'Cancel', style: 'cancel' },
-          { text: 'Admit anyway', onPress: () => void send({ ...flags, confirmNotDuplicate: true }) },
+          {
+            text: 'Admit anyway',
+            onPress: () => void send({ ...flags, confirmNotDuplicate: true }),
+          },
         ]);
       } else if (refusal.code === 'GUARDIAN_EXISTS' && first?.guardian) {
-        const index = Number(/^guardians\.(\d+)\./.exec(String(first.path))?.[1] ?? 0);
-        setGuardian(index, { match: first.guardian as Draft['match'], lookedUp: values.guardians[index]?.mobile ?? null });
-        setFormError(`${(first.guardian as { name: string }).name} is already in your school with this mobile number. Press Admit again to keep them as they are.`);
+        const index = Number(
+          /^guardians\.(\d+)\./.exec(String(first.path))?.[1] ?? 0,
+        );
+        setGuardian(index, {
+          match: first.guardian as Draft['match'],
+          lookedUp: values.guardians[index]?.mobile ?? null,
+        });
+        setFormError(
+          `${
+            (first.guardian as { name: string }).name
+          } is already in your school with this mobile number. Press Admit again to keep them as they are.`,
+        );
         showStep('parents');
-      } else if (refusal.details.some(d => typeof d.path === 'string' && d.path)) {
+      } else if (
+        refusal.details.some(d => typeof d.path === 'string' && d.path)
+      ) {
         const mine: Errors = {};
         for (const d of refusal.details) {
-          if (typeof d.path === 'string' && d.path && typeof d.message === 'string' && !mine[d.path]) {
+          if (
+            typeof d.path === 'string' &&
+            d.path &&
+            typeof d.message === 'string' &&
+            !mine[d.path]
+          ) {
             mine[d.path] = d.message;
           }
         }
@@ -243,17 +315,30 @@ function Form({
     if (Object.keys(all).length > 0) {
       setErrors(all);
       setFormError('Some boxes need a change: see the messages in red.');
-      const firstStep = steps.find(s => Object.keys(all).some(p => stepOfPath(p, placements) === s.key));
+      const firstStep = steps.find(s =>
+        Object.keys(all).some(p => stepOfPath(p, placements) === s.key),
+      );
       showStep(firstStep?.key ?? null);
       return;
     }
     setErrors({});
     const r = raise.current;
-    void send({ allowOverCapacity: false, confirmNotDuplicate: false, ...(r ? { raiseSeatsTo: r.to } : {}) });
+    void send({
+      allowOverCapacity: false,
+      confirmNotDuplicate: false,
+      ...(r ? { raiseSeatsTo: r.to } : {}),
+    });
   }
 
   // --- the boxes -----------------------------------------------------------------------------------------------------------
-  const text = (label: string, key: string, value: string, onChange: (t: string) => void, path: string, extra: object = {}) => (
+  const text = (
+    label: string,
+    key: string,
+    value: string,
+    onChange: (t: string) => void,
+    path: string,
+    extra: object = {},
+  ) => (
     <AppTextInput
       label={star(label, key)}
       value={value}
@@ -270,20 +355,58 @@ function Form({
     const label = LABELS[key];
     if (key === 'religion') {
       return (
-        <ChoiceField key={key} label={star(label, key)} value={values.religion} options={choices(RELIGIONS)} clearable={mode(key) !== 'required'} error={err(key)} onChange={id => { set({ religion: id }); clear(key); }} />
+        <ChoiceField
+          key={key}
+          label={star(label, key)}
+          value={values.religion}
+          options={choices(RELIGIONS)}
+          clearable={mode(key) !== 'required'}
+          error={err(key)}
+          onChange={id => {
+            set({ religion: id });
+            clear(key);
+          }}
+        />
       );
     }
     if (key === 'disability') {
       return (
-        <ChoiceField key={key} label={star(label, key)} value={values.disability} options={choices(DISABILITIES)} clearable={mode(key) !== 'required'} error={err(key)} onChange={id => { set({ disability: id }); clear(key); }} />
+        <ChoiceField
+          key={key}
+          label={star(label, key)}
+          value={values.disability}
+          options={choices(DISABILITIES)}
+          clearable={mode(key) !== 'required'}
+          error={err(key)}
+          onChange={id => {
+            set({ disability: id });
+            clear(key);
+          }}
+        />
       );
     }
     return (
       <View key={key}>
-        {text(label, key, values[key], t => set({ [key]: NUMBERS.has(key) || key === 'emergencyMobile' ? t.replace(/D/g, '') : t } as Partial<Values>), key, {
-          keyboardType: NUMBERS.has(key) || key === 'emergencyMobile' ? 'number-pad' : 'default',
-          maxLength: LENGTH[key] ?? 80,
-        })}
+        {text(
+          label,
+          key,
+          values[key],
+          t =>
+            set({
+              [key]:
+                NUMBERS.has(key) || key === 'emergencyMobile'
+                  ? t.replace(/D/g, '')
+                  : t,
+            } as Partial<Values>),
+          key,
+          {
+            keyboardType:
+              NUMBERS.has(key) || key === 'emergencyMobile'
+                ? 'number-pad'
+                : 'default',
+            maxLength: LENGTH[key] ?? 80,
+          },
+        )}
       </View>
     );
   };
@@ -297,13 +420,38 @@ function Form({
     };
     const label = f.mode === 'required' ? `${f.label} *` : f.label;
     if (f.type === 'yesNo') {
-      return <ToggleRow key={f.key} label={f.label} value={value === true} onChange={put} />;
+      return (
+        <ToggleRow
+          key={f.key}
+          label={f.label}
+          value={value === true}
+          onChange={put}
+        />
+      );
     }
     if (f.type === 'choice') {
-      return <ChoiceField key={f.key} label={label} value={String(value ?? '')} options={choices(f.options)} clearable={f.mode !== 'required'} error={err(path)} onChange={put} />;
+      return (
+        <ChoiceField
+          key={f.key}
+          label={label}
+          value={String(value ?? '')}
+          options={choices(f.options)}
+          clearable={f.mode !== 'required'}
+          error={err(path)}
+          onChange={put}
+        />
+      );
     }
     if (f.type === 'date') {
-      return <DateField key={f.key} label={label} value={String(value ?? '')} error={err(path)} onChange={put} />;
+      return (
+        <DateField
+          key={f.key}
+          label={label}
+          value={String(value ?? '')}
+          error={err(path)}
+          onChange={put}
+        />
+      );
     }
     return (
       <AppTextInput
@@ -326,27 +474,131 @@ function Form({
         return customBox(own);
       }
       if (k === 'rteSeat' || k === 'bpl') {
-        return <ToggleRow key={k} label={LABELS[k]} value={values[k]} onChange={on => set({ [k]: on } as Partial<Values>)} />;
+        return (
+          <ToggleRow
+            key={k}
+            label={LABELS[k]}
+            value={values[k]}
+            onChange={on => set({ [k]: on } as Partial<Values>)}
+          />
+        );
       }
       if (k === 'bloodGroup') {
-        return <ChoiceField key={k} label={star(LABELS[k], k)} value={values.bloodGroup} options={choices(BLOOD_GROUPS)} clearable={mode(k) !== 'required'} error={err(k)} onChange={id => { set({ bloodGroup: id }); clear(k); }} />;
+        return (
+          <ChoiceField
+            key={k}
+            label={star(LABELS[k], k)}
+            value={values.bloodGroup}
+            options={choices(BLOOD_GROUPS)}
+            clearable={mode(k) !== 'required'}
+            error={err(k)}
+            onChange={id => {
+              set({ bloodGroup: id });
+              clear(k);
+            }}
+          />
+        );
       }
-      return RECORD_KEYS.includes(k as RecordKey) ? recordBox(k as RecordKey) : null;
+      return RECORD_KEYS.includes(k as RecordKey)
+        ? recordBox(k as RecordKey)
+        : null;
     });
 
   const personal = (
     <>
-      {text('First name *', 'firstName', values.firstName, t => set({ firstName: t }), 'firstName', { autoCapitalize: 'words', maxLength: 50 })}
-      {text('Last name *', 'lastName', values.lastName, t => set({ lastName: t }), 'lastName', { autoCapitalize: 'words', maxLength: 50 })}
-      <ChoiceField label="Gender *" value={values.gender} options={choices(GENDERS)} error={err('gender')} onChange={id => { set({ gender: id }); clear('gender'); }} />
-      <DateField label="Date of birth *" value={values.dateOfBirth} error={err('dateOfBirth')} onChange={d => { set({ dateOfBirth: d }); clear('dateOfBirth'); }} />
-      <ChoiceField label={star('Category', 'category')} value={values.category} options={choices(CATEGORIES)} clearable={mode('category') !== 'required'} error={err('category')} onChange={id => { set({ category: id }); clear('category'); }} />
+      {text(
+        'First name *',
+        'firstName',
+        values.firstName,
+        t => set({ firstName: t }),
+        'firstName',
+        { autoCapitalize: 'words', maxLength: 50 },
+      )}
+      {text(
+        'Last name *',
+        'lastName',
+        values.lastName,
+        t => set({ lastName: t }),
+        'lastName',
+        { autoCapitalize: 'words', maxLength: 50 },
+      )}
+      <ChoiceField
+        label="Gender *"
+        value={values.gender}
+        options={choices(GENDERS)}
+        error={err('gender')}
+        onChange={id => {
+          set({ gender: id });
+          clear('gender');
+        }}
+      />
+      <DateField
+        label="Date of birth *"
+        value={values.dateOfBirth}
+        error={err('dateOfBirth')}
+        onChange={d => {
+          set({ dateOfBirth: d });
+          clear('dateOfBirth');
+        }}
+      />
+      <ChoiceField
+        label={star('Category', 'category')}
+        value={values.category}
+        options={choices(CATEGORIES)}
+        clearable={mode('category') !== 'required'}
+        error={err('category')}
+        onChange={id => {
+          set({ category: id });
+          clear('category');
+        }}
+      />
       <SectionTitle title="Address" />
-      {text('House and street', 'addressLine1', values.address.line1, t => set({ address: { ...values.address, line1: t } }), 'address.line1', { maxLength: 200 })}
-      {asks('addressArea') && text('Area or landmark', 'addressArea', values.address.line2, t => set({ address: { ...values.address, line2: t } }), 'address.line2', { maxLength: 200 })}
-      {text('City or village', 'addressCity', values.address.city, t => set({ address: { ...values.address, city: t } }), 'address.city', { maxLength: 80 })}
-      <ChoiceField label="State *" value={values.address.state} options={choices(STATES)} error={err('address.state')} onChange={id => { set({ address: { ...values.address, state: id } }); clear('address.state'); }} />
-      {text('PIN code', 'addressPincode', values.address.pincode, t => set({ address: { ...values.address, pincode: t.replace(/\D/g, '') } }), 'address.pincode', { keyboardType: 'number-pad', maxLength: 6 })}
+      {text(
+        'House and street',
+        'addressLine1',
+        values.address.line1,
+        t => set({ address: { ...values.address, line1: t } }),
+        'address.line1',
+        { maxLength: 200 },
+      )}
+      {asks('addressArea') &&
+        text(
+          'Area or landmark',
+          'addressArea',
+          values.address.line2,
+          t => set({ address: { ...values.address, line2: t } }),
+          'address.line2',
+          { maxLength: 200 },
+        )}
+      {text(
+        'City or village',
+        'addressCity',
+        values.address.city,
+        t => set({ address: { ...values.address, city: t } }),
+        'address.city',
+        { maxLength: 80 },
+      )}
+      <ChoiceField
+        label="State *"
+        value={values.address.state}
+        options={choices(STATES)}
+        error={err('address.state')}
+        onChange={id => {
+          set({ address: { ...values.address, state: id } });
+          clear('address.state');
+        }}
+      />
+      {text(
+        'PIN code',
+        'addressPincode',
+        values.address.pincode,
+        t =>
+          set({
+            address: { ...values.address, pincode: t.replace(/\D/g, '') },
+          }),
+        'address.pincode',
+        { keyboardType: 'number-pad', maxLength: 6 },
+      )}
       {placed('personal')}
     </>
   );
@@ -365,21 +617,85 @@ function Form({
         }}
       />
       {!!klass?.sections.length && (
-        <ChoiceField label="Section *" value={values.sectionId} options={klass.sections.map(s => ({ id: s.id, label: s.name }))} error={err('sectionId')} onChange={id => { set({ sectionId: id }); clear('sectionId'); }} />
+        <ChoiceField
+          label="Section *"
+          value={values.sectionId}
+          options={klass.sections.map(s => ({ id: s.id, label: s.name }))}
+          error={err('sectionId')}
+          onChange={id => {
+            set({ sectionId: id });
+            clear('sectionId');
+          }}
+        />
       )}
-      {text('Roll number', 'rollNumber', values.rollNumber, t => set({ rollNumber: t.replace(/\D/g, '') }), 'rollNumber', { keyboardType: 'number-pad', maxLength: 3 })}
+      {text(
+        'Roll number',
+        'rollNumber',
+        values.rollNumber,
+        t => set({ rollNumber: t.replace(/\D/g, '') }),
+        'rollNumber',
+        { keyboardType: 'number-pad', maxLength: 3 },
+      )}
       <ChoiceField
         label="Student"
         value={values.studentType}
-        options={[{ id: 'new', label: 'New student' }, { id: 'old', label: 'Already in the school' }]}
+        options={[
+          { id: 'new', label: 'New student' },
+          { id: 'old', label: 'Already in the school' },
+        ]}
         onChange={id => set({ studentType: id === 'old' ? 'old' : 'new' })}
       />
-      {asks('admissionDate') && <DateField label={star('Admission date', 'admissionDate')} value={values.admissionDate} error={err('admissionDate')} onChange={d => { set({ admissionDate: d }); clear('admissionDate'); }} />}
+      {asks('admissionDate') && (
+        <DateField
+          label={star('Admission date', 'admissionDate')}
+          value={values.admissionDate}
+          error={err('admissionDate')}
+          onChange={d => {
+            set({ admissionDate: d });
+            clear('admissionDate');
+          }}
+        />
+      )}
       <SectionTitle title="Previous school" />
-      {text('School name', 'previousSchoolName', values.previousSchool.name, t => set({ previousSchool: { ...values.previousSchool, name: t } }), 'previousSchool.name', { maxLength: 150 })}
-      {asks('previousSchoolLastClass') && text('Last class there', 'previousSchoolLastClass', values.previousSchool.lastClass, t => set({ previousSchool: { ...values.previousSchool, lastClass: t } }), 'previousSchool.lastClass', { maxLength: 40 })}
-      {asks('previousSchoolTcNumber') && text('TC number', 'previousSchoolTcNumber', values.previousSchool.tcNumber, t => set({ previousSchool: { ...values.previousSchool, tcNumber: t } }), 'previousSchool.tcNumber', { maxLength: 40 })}
-      {asks('previousSchoolTcDate') && <DateField label={star('TC date', 'previousSchoolTcDate')} value={values.previousSchool.tcDate} error={err('previousSchool.tcDate')} onChange={d => { set({ previousSchool: { ...values.previousSchool, tcDate: d } }); clear('previousSchool.tcDate'); }} />}
+      {text(
+        'School name',
+        'previousSchoolName',
+        values.previousSchool.name,
+        t => set({ previousSchool: { ...values.previousSchool, name: t } }),
+        'previousSchool.name',
+        { maxLength: 150 },
+      )}
+      {asks('previousSchoolLastClass') &&
+        text(
+          'Last class there',
+          'previousSchoolLastClass',
+          values.previousSchool.lastClass,
+          t =>
+            set({ previousSchool: { ...values.previousSchool, lastClass: t } }),
+          'previousSchool.lastClass',
+          { maxLength: 40 },
+        )}
+      {asks('previousSchoolTcNumber') &&
+        text(
+          'TC number',
+          'previousSchoolTcNumber',
+          values.previousSchool.tcNumber,
+          t =>
+            set({ previousSchool: { ...values.previousSchool, tcNumber: t } }),
+          'previousSchool.tcNumber',
+          { maxLength: 40 },
+        )}
+      {asks('previousSchoolTcDate') && (
+        <DateField
+          label={star('TC date', 'previousSchoolTcDate')}
+          value={values.previousSchool.tcDate}
+          error={err('previousSchool.tcDate')}
+          onChange={d => {
+            set({ previousSchool: { ...values.previousSchool, tcDate: d } });
+            clear('previousSchool.tcDate');
+          }}
+        />
+      )}
       {placed('academic')}
     </>
   );
@@ -408,11 +724,25 @@ function Form({
             <AppButton
               title="Remove"
               ghost
-              onPress={() => setValues(v => ({ ...v, guardians: v.guardians.filter((_, n) => n !== i) }))}
+              onPress={() =>
+                setValues(v => ({
+                  ...v,
+                  guardians: v.guardians.filter((_, n) => n !== i),
+                }))
+              }
             />
           )}
         </View>
-        <ChoiceField label="Relation *" value={g.relation} options={choices(RELATIONS)} error={err(at_('relation'))} onChange={id => { setGuardian(i, { relation: id as Relation }); clear(at_('relation')); }} />
+        <ChoiceField
+          label="Relation *"
+          value={g.relation}
+          options={choices(RELATIONS)}
+          error={err(at_('relation'))}
+          onChange={id => {
+            setGuardian(i, { relation: id as Relation });
+            clear(at_('relation'));
+          }}
+        />
         <AppTextInput
           label="Mobile number *"
           value={g.mobile}
@@ -421,7 +751,10 @@ function Form({
           error={err(at_('mobile'))}
           onChangeText={t => {
             const mobile = t.replace(/\D/g, '');
-            setGuardian(i, { mobile, ...(g.match && mobile !== g.match.mobile ? { match: null } : {}) });
+            setGuardian(i, {
+              mobile,
+              ...(g.match && mobile !== g.match.mobile ? { match: null } : {}),
+            });
             clear(at_('mobile'));
             if (isMobile(mobile) && mobile !== g.lookedUp) {
               void lookUp(i, mobile);
@@ -435,18 +768,63 @@ function Form({
             </AppText>
             <AppText size={12} color={colors.muted}>
               {g.match.children.length
-                ? `Parent of ${g.match.children.map(c => c.name).join(', ')}. Their details are kept as they are.`
+                ? `Parent of ${g.match.children
+                    .map(c => c.name)
+                    .join(', ')}. Their details are kept as they are.`
                 : 'Their details are kept as they are.'}
             </AppText>
-            <AppButton title="Not this person" ghost onPress={() => setGuardian(i, { match: null, name: '' })} />
+            <AppButton
+              title="Not this person"
+              ghost
+              onPress={() => setGuardian(i, { match: null, name: '' })}
+            />
           </View>
         ) : (
           <>
-            <AppTextInput label="Name *" value={g.name} autoCapitalize="words" maxLength={80} error={err(at_('name'))} onChangeText={t => { setGuardian(i, { name: t }); clear(at_('name')); }} />
-            <AppTextInput label="Alternate mobile" value={g.alternateMobile} keyboardType="number-pad" maxLength={10} error={err(at_('alternateMobile'))} onChangeText={t => { setGuardian(i, { alternateMobile: t.replace(/\D/g, '') }); clear(at_('alternateMobile')); }} />
-            <AppTextInput label="Email" value={g.email} keyboardType="email-address" autoCapitalize="none" error={err(at_('email'))} onChangeText={t => { setGuardian(i, { email: t.toLowerCase() }); clear(at_('email')); }} />
+            <AppTextInput
+              label="Name *"
+              value={g.name}
+              autoCapitalize="words"
+              maxLength={80}
+              error={err(at_('name'))}
+              onChangeText={t => {
+                setGuardian(i, { name: t });
+                clear(at_('name'));
+              }}
+            />
+            <AppTextInput
+              label="Alternate mobile"
+              value={g.alternateMobile}
+              keyboardType="number-pad"
+              maxLength={10}
+              error={err(at_('alternateMobile'))}
+              onChangeText={t => {
+                setGuardian(i, { alternateMobile: t.replace(/\D/g, '') });
+                clear(at_('alternateMobile'));
+              }}
+            />
+            <AppTextInput
+              label="Email"
+              value={g.email}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              error={err(at_('email'))}
+              onChangeText={t => {
+                setGuardian(i, { email: t.toLowerCase() });
+                clear(at_('email'));
+              }}
+            />
             {asks('guardianOccupation') && (
-              <AppTextInput label={star('Occupation', 'guardianOccupation')} value={g.occupation} maxLength={60} error={err(at_('occupation'))} onChangeText={t => { setGuardian(i, { occupation: t }); clear(at_('occupation')); }} />
+              <AppTextInput
+                label={star('Occupation', 'guardianOccupation')}
+                value={g.occupation}
+                maxLength={60}
+                error={err(at_('occupation'))}
+                onChangeText={t => {
+                  setGuardian(i, { occupation: t });
+                  clear(at_('occupation'));
+                }}
+              />
             )}
           </>
         )}
@@ -455,7 +833,17 @@ function Form({
             label="Primary contact"
             value={g.isPrimary}
             onChange={on =>
-              setValues(v => ({ ...v, guardians: v.guardians.map((x, n) => ({ ...x, isPrimary: on ? n === i : n === 0 ? true : x.isPrimary && n !== i })) }))
+              setValues(v => ({
+                ...v,
+                guardians: v.guardians.map((x, n) => ({
+                  ...x,
+                  isPrimary: on
+                    ? n === i
+                    : n === 0
+                    ? true
+                    : x.isPrimary && n !== i,
+                })),
+              }))
             }
           />
         )}
@@ -478,8 +866,15 @@ function Form({
           icon="plus"
           onPress={() => {
             const taken = new Set(values.guardians.map(g => g.relation));
-            const relation: Relation = !taken.has('Father') ? 'Father' : !taken.has('Mother') ? 'Mother' : 'Guardian';
-            setValues(v => ({ ...v, guardians: [...v.guardians, newGuardian(false, relation)] }));
+            const relation: Relation = !taken.has('Father')
+              ? 'Father'
+              : !taken.has('Mother')
+              ? 'Mother'
+              : 'Guardian';
+            setValues(v => ({
+              ...v,
+              guardians: [...v.guardians, newGuardian(false, relation)],
+            }));
           }}
         />
       )}
@@ -505,7 +900,13 @@ function Form({
         </AppText>
       )}
       <View style={styles.body}>
-        {step.key === 'personal' ? personal : step.key === 'academic' ? academic : step.key === 'parents' ? parents : placed(step.key)}
+        {step.key === 'personal'
+          ? personal
+          : step.key === 'academic'
+          ? academic
+          : step.key === 'parents'
+          ? parents
+          : placed(step.key)}
       </View>
       <View style={styles.actions}>
         {at > 0 && (

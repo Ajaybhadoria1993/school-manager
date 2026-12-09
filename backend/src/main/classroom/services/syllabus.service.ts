@@ -85,15 +85,17 @@ export class SyllabusService {
     if (others.length === 0) return [];
     const [years, sections] = await Promise.all([
       AcademicYear.find({ tenantId: school, _id: { $in: others.map((p) => p.academicYearId) } }).select("name startDate").lean(),
-      Section.find({ tenantId: school, _id: { $in: others.flatMap((p) => p.sectionId ?? []) } }).select("name").lean(),
+      Section.find({ tenantId: school, classId: unit.classId, academicYearId: { $in: others.map((p) => p.academicYearId) } }).select("name academicYearId").lean(),
     ]);
     const yearOf = new Map(years.map((y) => [y._id.toString(), y]));
     const sectionName = new Map(sections.map((s) => [s._id.toString(), s.name]));
+    // A class with one section that year is just the class (`unitLabel`).
+    const sectionsIn = (yearId: Types.ObjectId) => sections.filter((s) => s.academicYearId?.equals(yearId)).length;
     return others
       .map((p) => {
         const here = p.academicYearId.equals(unit.yearId);
         const year = yearOf.get(p.academicYearId.toString());
-        const name = unitLabel(unit.className, p.sectionId ? (sectionName.get(p.sectionId.toString()) ?? "?") : null);
+        const name = unitLabel(unit.className, p.sectionId ? (sectionName.get(p.sectionId.toString()) ?? "?") : null, sectionsIn(p.academicYearId));
         return {
           id: p._id.toString(),
           label: here ? name : `${name}, ${year?.name ?? "an earlier year"}`,

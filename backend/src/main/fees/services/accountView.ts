@@ -53,12 +53,10 @@ const takenLine = (account: Pick<IFeeAccount, "lines">, item: IFeeStructure["ite
 export const offeredTo = (structure: IFeeStructure | null, account: Pick<IFeeAccount, "lines" | "type">) =>
   (structure?.items ?? []).filter((i) => i.group === "separate" && i.optional && ((account.type === "old" ? oldAmountOf(i) : i.amount) > 0 || !!takenLine(account, i)));
 
-/** "Class 5", or "Class 5 - A" where the class has two sections or more that year. */
+/** "Class 5", or "Class 5A" where the class has two sections or more that year (`placeTitle`). */
 export async function classLabels(school: Types.ObjectId, yearId: Types.ObjectId, studentIds: Types.ObjectId[]): Promise<Map<string, string>> {
-  const [places, sections] = await Promise.all([placesOf(school, yearId, studentIds), Section.find({ tenantId: school, academicYearId: yearId }).select("classId").lean()]);
-  const count = new Map<string, number>();
-  for (const s of sections) count.set(s.classId.toString(), (count.get(s.classId.toString()) ?? 0) + 1);
-  return new Map([...places].map(([id, p]) => [id, placeTitle(p.className, (count.get(p.classId) ?? 0) > 1 ? p.sectionName : null)]));
+  const places = await placesOf(school, yearId, studentIds);
+  return new Map([...places].map(([id, p]) => [id, placeTitle(p.className, p.sectionName, p.sectionCount)]));
 }
 
 /** The bus the student rides (Transport), and the monthly fee of their stop when it has one: where the bus fee starts from. */

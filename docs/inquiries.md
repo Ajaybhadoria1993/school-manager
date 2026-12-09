@@ -134,3 +134,20 @@ and is `null` for a person who may not open that page (`RECEPTION_KEYS` in `dash
 Her own attendance card stays on top. It is live: the request shares the `Dashboard` tag, so a save of attendance, inquiries or fees anywhere reads
 it again. "Not in yet" = a working day with no mark yet (or a teacher with no login); after school ends the day it reads Absent, as on the sheets.
 Tests: `dashboard/__tests__/receptionDashboard.test.ts`, `components/dashboard/__tests__/ReceptionHome.test.tsx`.
+
+## Teachers, staff and others who came (2026-12-08)
+
+The owner: "teacher jitne aate h unka data, resume ... same for others; simple student teacher staff or others". The Inquiries page
+(web and app) has four tabs: **Student** (the families above, every status), **Teacher**, **Staff** and **Others**. The status tabs (Open,
+Ring today, Late, Admitted, Not interested, All) are gone; the status and the follow-up day stay on each family's row.
+
+- `PersonInquiry` (year-free, never deleted): `kind` teacher / staff / other, `name` and `mobile` (needed), `email`, `wants` (the subject,
+  the work, or what they came for), `notes`, and `resume` (name, size, when). The file itself is `InquiryResume` (one per person), so a
+  list never reads it. A PDF or Word file up to 2 MB, checked by its bytes (`profile/services/resume.service.ts` `documentType`).
+- API: `GET /inquiries/people?kind=&search=&page=`, `POST /inquiries/people`, `PUT /inquiries/people/:id`,
+  `PUT|DELETE /inquiries/people/:id/resume`, `GET /inquiries/people/:id/resume/file`. Same permissions as the families:
+  `inquiries.view` reads, `inquiries.manage` writes, the school admin and the principal only read (403 `INQUIRIES_READ_ONLY`).
+- Both lists carry the number of each kind (`counts.kinds` on `GET /inquiries`, `counts` on `/people`), so every tab shows its number
+  with one request.
+- The app adds a person (name, mobile, what for, email, note, and a resume from the phone's files, optional: `@react-native-documents/picker`,
+  `core/device/resume.ts`) from the tab's Add inquiry. Downloading a resume is on the website.

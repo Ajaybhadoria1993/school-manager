@@ -18,7 +18,11 @@ import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import { homeApi, type MyDayOf } from '../api';
 import { dayLook, dayWords } from '../model';
-import { MarkPresentWindow, UndoPresentWindow, indiaClock } from './PresentWindows';
+import {
+  MarkPresentWindow,
+  UndoPresentWindow,
+  indiaClock,
+} from './PresentWindows';
 
 export function useMyDay(who: MyDayOf) {
   return useQuery({
@@ -117,8 +121,17 @@ export function MyDayCard({ who }: { who: MyDayOf }) {
         />
       ) : null}
       {/* With the QR, a scan on the way out once they came. */}
-      {byQr && !day.canCheckIn && day.scanOut && day.checkedInTime && !day.checkedOutTime ? (
-        <AppButton title="Scan when leaving" icon="qr" ghost onPress={openScanner} />
+      {byQr &&
+      !day.canCheckIn &&
+      day.scanOut &&
+      day.checkedInTime &&
+      !day.checkedOutTime ? (
+        <AppButton
+          title="Scan when leaving"
+          icon="qr"
+          ghost
+          onPress={openScanner}
+        />
       ) : null}
       {day.undoUntil ? (
         <AppButton

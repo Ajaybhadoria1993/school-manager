@@ -23,7 +23,7 @@ const ASHA: StudentDetail = {
   dateOfBirth: "2016-05-14",
   admissionDate: "2026-06-01",
   status: "active",
-  place: { enrolmentId: "e1", classId: "c1", className: "Class 1", sectionId: null, sectionName: null, rollNumber: null },
+  place: { enrolmentId: "e1", classId: "c1", className: "Class 1", sectionId: null, sectionName: null, sectionCount: 0, rollNumber: null },
   address: { line1: "12 MG Road", line2: null, city: "Bhopal", state: "Madhya Pradesh", pincode: "462001" },
   bloodGroup: null,
   category: null,

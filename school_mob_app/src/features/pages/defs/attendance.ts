@@ -4,6 +4,7 @@ import { dayRange, dot, fullDay, plural, sentence } from '../format';
 import { read } from '../http';
 import type { PageDef, PRow } from '../types';
 import type { Tone } from '@/core/theme/theme';
+import { classLabel } from '@/features/students/model';
 
 interface SheetRow {
   id: string;
@@ -357,6 +358,7 @@ interface PickupPage {
     admissionNumber: string;
     className: string;
     sectionName: string | null;
+    sectionCount: number;
     pickedUpByName: string;
     relation: string;
     mobile: string | null;
@@ -390,7 +392,7 @@ export const pickup: PageDef = {
             title: i.studentName,
             lead: initialsOf(i.studentName),
             sub: dot(
-              `${i.className}${i.sectionName ? ` - ${i.sectionName}` : ''}`,
+              classLabel(i.className, i.sectionName, i.sectionCount),
               `${i.pickedUpByName} (${i.relation})`,
             ),
             tag: chatTime(i.releasedAt),

@@ -1,4 +1,5 @@
 import { ApiError } from "../../../utils/ApiError";
+import { ChangeRequestService, requestTargetOf, type Changer } from "../../requests/services/changeRequest.service";
 import { TeacherResume } from "../models/TeacherResume";
 import type { PhotoOwner } from "./personPhoto.service";
 
@@ -23,7 +24,7 @@ export function documentType(file: Buffer): string | null {
 }
 
 /** The name it is downloaded under: the one it came with, without folders or odd characters, ending as the file really is. */
-function nameOf(original: string, contentType: string): string {
+export function resumeFileName(original: string, contentType: string): string {
   // multer reads a file's name as latin1; a Hindi name arrives as UTF-8 bytes.
   const utf8 = Buffer.from(original, "latin1").toString("utf8");
   const plain = (utf8.includes("�") ? original : utf8).split(/[\\/]/).pop() ?? "";
@@ -47,9 +48,16 @@ export class ResumeService {
     return null;
   }
 
-  static async info(owners: PhotoOwner[]): Promise<{ resume: ResumeInfo | null }> {
+  /** `requestTarget`: the record a change request names (docs/requests.md). */
+  static async info(owners: PhotoOwner[]): Promise<{ resume: ResumeInfo | null; requestTarget: string | null }> {
     const found = await ResumeService.find(owners, false);
-    return { resume: found ? { name: found.fileName, size: found.size, uploadedAt: found.updatedAt.toISOString() } : null };
+    return { resume: found ? { name: found.fileName, size: found.size, uploadedAt: found.updatedAt.toISOString() } : null, requestTarget: requestTargetOf(owners) };
+  }
+
+  /** A resume given is locked: replacing or deleting it takes the school admin or a request the admin accepted. */
+  private static async unlock(owners: PhotoOwner[], who: Changer) {
+    const target = requestTargetOf(owners);
+    if (target && (await ResumeService.find(owners, false))) await ChangeRequestService.unlock(who.tenantId, who, { kind: "person_resume", targetId: target, part: "resume" }, "The resume");
   }
 
   static async file(owners: PhotoOwner[]) {
@@ -58,17 +66,19 @@ export class ResumeService {
     return { buffer: Buffer.from((found.data as unknown as { buffer: Uint8Array }).buffer), fileName: found.fileName, contentType: found.contentType };
   }
 
-  static async save(owners: PhotoOwner[], file: { buffer: Buffer; originalname: string } | undefined) {
+  static async save(owners: PhotoOwner[], file: { buffer: Buffer; originalname: string } | undefined, who: Changer) {
     if (!file || file.buffer.length === 0) throw bad("RESUME_MISSING", "Choose a file for the resume.");
     const contentType = documentType(file.buffer);
     if (!contentType) throw bad("RESUME_NOT_DOCUMENT", "The resume must be a PDF or Word file.");
-    const set = { data: file.buffer, contentType, fileName: nameOf(file.originalname, contentType), size: file.buffer.length };
+    await ResumeService.unlock(owners, who);
+    const set = { data: file.buffer, contentType, fileName: resumeFileName(file.originalname, contentType), size: file.buffer.length };
     for (const key of ResumeService.teachers(owners)) await TeacherResume.updateOne(key, { $set: set }, { upsert: true });
     return ResumeService.info(owners);
   }
 
-  static async remove(owners: PhotoOwner[]): Promise<{ resume: null }> {
+  static async remove(owners: PhotoOwner[], who: Changer): Promise<{ resume: null; requestTarget: string | null }> {
+    await ResumeService.unlock(owners, who);
     for (const key of ResumeService.teachers(owners)) await TeacherResume.deleteOne(key);
-    return { resume: null };
+    return { resume: null, requestTarget: requestTargetOf(owners) };
   }
 }

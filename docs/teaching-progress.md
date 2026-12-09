@@ -46,9 +46,16 @@ what today; the class teacher sees which teacher taught what in their class." Bo
 
 The owner’s rule, **kept by the server** (`classroom/services/diaryRules.ts`) so the website and the phone agree; the screens only say it.
 
-* **A day gone by**: the class work and homework of a subject is written **once**; saving it again is refused (`409 DIARY_LOCKED`). Photos
-  count as a change too. After midnight today’s page becomes a day gone by.
-* **Today**: written, then changed **twice** (`EDITS_TODAY = 2`; the owner said "1-2 times", two is our reading). The third change is refused.
+* **Changes**: written, then changed **twice** (`EDITS_TODAY = 2`; the owner said "1-2 times", two is our reading). The third change is
+  refused (`409 DIARY_LOCKED`). Photos count as a change too.
+* **Class work (CW) any time (2026-12-08**, the owner: "CW to kabhi bhi upload, jaise 2-3 din ka ek saath kar diya, time nahi mila"): a day
+  gone by takes its class work, its CW photos and its chapter whenever the teacher writes them.
+* **Homework (HW) until the next school day (2026-12-08**, the owner: "HW usi din, ya agar next day off ya koi function hai to agle din"):
+  its words and photos are written, changed or taken off only while every day after it, up to today, is no school for that class: a
+  **Sunday**, a **holiday** of the calendar (the school's own or a standard one it kept), or a **special day** of that class with no classes or
+  with a function (activity). Saturday's homework can be given on Sunday morning; on Monday it is closed (`409 HOMEWORK_CLOSED`), even
+  with an accepted photo request (docs/requests.md). A break longer than 62 days closes it. Reads carry `homeworkOpen`; the write window
+  greys the Homework box and its photos then. `diaryOpenOn` in `diaryRules.ts`; "today" is the school's clock (`utils/clock.ts`).
 * The rule is the same for every writer (the subject’s teacher, the class teacher, the school). An entry saved before this rule has no
   `editCount` and counts as 0.
 * `DiaryEntry.editCount`; `createdAt` is when it was first written, `updatedAt` when it was last changed. Both are returned as
@@ -73,6 +80,37 @@ above (one `Syllabus` list): no new record and no new API.
 * **Topic now**: the one the diary taught last while not finished; else the first not done ("Going on" once one is done, "Next" before).
 * No day to choose: topics are of the whole year. A year that is over is only read.
 * The class diary's chapter picker, the parent's page and the late-chapter bell read the same list.
+
+## Targets (asked 2026-12-08, made simple 2026-12-09)
+
+"Teacher side ek tab do Target ... admin dekh paye progress." Then: "subject teacher set kare, lock ho jaye, dobara change karne mein
+permission admin ki, aur mobile par bhi." Then (2026-12-09): "exam time table ko restrict mat karo ... teacher likh de aur admin dekh
+jaye bas, class teacher bhi dekh paye ... kitne chapter, approx kab tak, target date de aur saath mein option: before month end, month end,
+before half year exam ... simple, zyada extra nahi."
+
+* **A target is one line**: how many **Chapters**, the **Target date**, and **When** (Before month end, Month end, Before quarterly exam,
+  Before half-yearly exam, Before annual exam). Just words: not tied to the exam timetable. A subject may have several lines.
+* **Who writes**: the subject's own teacher (the class teacher writes only her own subject; `403 NOT_THEIR_SUBJECT`). The school admin
+  and the principal may write too.
+* **Who reads**: the teacher their own subjects; the **class teacher** every subject of her class (under "My class: Class 8"); the
+  school every class. Beside each subject: its teacher and the topics done ("3 of 10 topics done", from the Topics tab).
+* **Lock**: saving asks "Are you sure?". A new line is free; changing or taking off a saved line needs a request (`subject_target`,
+  docs/requests.md) the school admin accepts: one save. The admin needs none.
+
+| Where | What |
+| --- | --- |
+| **CW & Homework > Target** (web `?view=targets`, app CW & HW > **Target**) | a card per subject the teacher teaches: the saved lines (locked, **Request**), **Add target** (Chapters, Target date, When), **Save targets**; for a class teacher, "My class" with the other subjects to read |
+| **Teacher Daily Report > Targets** (web) and app Academics > **Teacher targets** | every subject (class, subject, teacher, topics done, its targets); a Class filter on the web |
+
+API (`/api/v1/classroom`):
+
+* `GET /targets?classId&sectionId` (`classwork.view` or `progress.view`): `{ classes, rows: [{ classId, sectionId, classLabel,
+  subjectId, subjectName, teacherName, mine, targetId, setBy, topicsDone, topicsTotal, lines: [{ id, chapters, by, when }] }] }`; the
+  rows teaching progress shows the caller.
+* `PUT /targets` `{ classId, sectionId, subjectId, lines: [{ id?, chapters 1-60, by, when }] }` (`classwork.manage`): the whole list,
+  up to 24. `404 TARGET_NOT_FOUND`, `409 CHANGE_NEEDS_REQUEST`.
+
+Model: `SubjectTarget` (classroom/models/SubjectTarget.ts), one per class (or section), subject and year.
 
 ## Teaching progress: taken off (2026-12-03)
 

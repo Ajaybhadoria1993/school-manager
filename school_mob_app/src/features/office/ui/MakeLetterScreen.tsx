@@ -56,11 +56,7 @@ export function MakeLetterScreen({
     p => p.type === type && p.id === personId,
   );
   return (
-    <PageScreen
-      title={LETTER_NAMES[kind]}
-      sub={person?.name}
-      onBack={onBack}
-    >
+    <PageScreen title={LETTER_NAMES[kind]} sub={person?.name} onBack={onBack}>
       {overview.isPending ? (
         <>
           <Skeleton height={90} />

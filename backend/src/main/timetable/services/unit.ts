@@ -6,6 +6,7 @@ import { Section } from "../../academics/models/Section";
 import { NOT_INACTIVE } from "../../academics/models/status";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { isViewing } from "../../academics/services/viewedYear";
+import { sectionedName } from "../../academics/sectionName";
 
 /**
  * What a class studies and when it is taught is kept per UNIT: one section, or the class itself when it has no sections. A unit belongs to
@@ -17,7 +18,7 @@ export interface Unit {
   /** Null for a class that has no sections. */
   sectionId: string | null;
   sectionName: string | null;
-  /** "Class 5 - A", or "Class 1" when the class has no sections. */
+  /** "Class 5" when the class has one section or none, "Class 5A" when it has more (`unitLabel`). */
   label: string;
   yearId: Types.ObjectId;
   yearName: string;
@@ -25,19 +26,13 @@ export interface Unit {
   classOrder: number;
 }
 
-/** A section is "Class 5 - A"; a class that is not split is "Class 1". */
-export const unitLabel = (className: string, sectionName: string | null) => (sectionName ? `${className} - ${sectionName}` : className);
-
 /**
- * What a class or section is called where children are looked at (2026-11-17): a class with ONE section (or none) is just "Class 5",
- * the section says nothing; a class with two or more is "Class 5A", "Class 5B". The letter is joined to a class name that ends in a number
- * ("Class 5" + "A"); any other name keeps the dash ("Nursery - A", "Class 5 - 1"). The frontend has the same rule (`sectionedName`
- * in utils/academics.ts).
+ * A unit's name: "Class 5" for a class with one section or none, "Class 5A" when it has two or more (`sectionedName`,
+ * academics/sectionName.ts). `sectionCount` is how many sections the class has in the unit's year.
  */
-export function sectionedName(className: string, sectionName: string | null, sectionCount: number): string {
-  if (!sectionName || sectionCount <= 1) return className;
-  return /\d$/.test(className) && /^[A-Za-z]{1,2}$/.test(sectionName) ? `${className}${sectionName}` : `${className} - ${sectionName}`;
-}
+export const unitLabel = (className: string, sectionName: string | null, sectionCount: number) => sectionedName(className, sectionName, sectionCount);
+
+export { sectionedName };
 
 /** A unit's name where teachers see it (`sectionedName`, 2026-12-03): the class's sections of the unit's year are counted. */
 export async function shownName(tenantId: string, unit: Pick<Unit, "classId" | "className" | "sectionName" | "yearId">): Promise<string> {
@@ -62,7 +57,8 @@ export async function resolveUnit(tenantId: string, classId: string, sectionId: 
     if (!year) throw ApiError.conflict("Your school has no running academic year yet.", "NO_ACTIVE_YEAR");
     // A year that is over is history: only read, and only by someone who asked to look at that year (academics/services/viewedYear.ts).
     if (year.status === "closed" && !isViewing(year._id)) throw ApiError.conflict("This section belongs to a year that is over. Its timetable cannot be changed.", "UNIT_YEAR_CLOSED");
-    return { classId, className: klass.name, sectionId, sectionName: section.name, label: unitLabel(klass.name, section.name), yearId: year._id, yearName: year.name, classOrder: klass.order };
+    const sections = await Section.countDocuments({ tenantId: school, classId: klass._id, academicYearId: section.academicYearId });
+    return { classId, className: klass.name, sectionId, sectionName: section.name, label: unitLabel(klass.name, section.name, sections), yearId: year._id, yearName: year.name, classOrder: klass.order };
   }
 
   // A class that is not split belongs to the year being read: the running one, or a past one being looked at.
@@ -104,7 +100,7 @@ async function unitsOf(school: Types.ObjectId, year: { _id: Types.ObjectId; name
     const own = (byClass.get(klass._id.toString()) ?? []).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
     const base = { classId: klass._id.toString(), className: klass.name, yearId: year._id, yearName: year.name, classOrder: klass.order };
     if (own.length === 0) units.push({ ...base, sectionId: null, sectionName: null, label: klass.name });
-    else for (const s of own) units.push({ ...base, sectionId: s._id.toString(), sectionName: s.name, label: unitLabel(klass.name, s.name) });
+    else for (const s of own) units.push({ ...base, sectionId: s._id.toString(), sectionName: s.name, label: unitLabel(klass.name, s.name, own.length) });
   }
   return units;
 }

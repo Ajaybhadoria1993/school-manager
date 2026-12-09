@@ -23,12 +23,14 @@ import {
   getRoster,
   getTeacherExams,
   getTeacherResults,
+  getTeacherClassResults,
   listDutyTeachers,
   listExams,
   listMyDuties,
   listRooms,
   saveDuty,
   saveMarks,
+  writeChapters,
   saveRollNumbers,
   updateExam,
   updatePaper,
@@ -43,6 +45,7 @@ import {
   listExamsQuerySchema,
   marksSheetQuerySchema,
   paperIdParamSchema,
+  examChaptersSchema,
   paperParamsSchema,
   resultSearchQuerySchema,
   rollNumbersSchema,
@@ -84,8 +87,11 @@ router.get("/teacher", requireRole("teacher"), classReaders, validate(teacherExa
 // Their marksheets of one exam: a paper in a class of a subject they teach (2026-12-04).
 router.get("/teacher/results", requireRole("teacher"), classReaders, validate(teacherResultsQuerySchema, "query"), getTeacherResults);
 // The rooms the signed-in teacher watches in the exams that are not over (their home, 2026-11-27); anyone else has none.
+router.get("/teacher/class-results", requireRole("teacher"), classReaders, validate(teacherResultsQuerySchema, "query"), getTeacherClassResults);
 router.get("/my-duties", listMyDuties);
 router.get("/papers/:paperId/marks", classReaders, validate(paperIdParamSchema, "params"), validate(marksSheetQuerySchema, "query"), getMarksSheet);
+// The chapters of a paper for one class: the subject's teacher (or the school) writes them; they wait for the admin (2026-12-09).
+router.put("/papers/:paperId/chapters", requireRole("teacher", "school_admin", "principal"), validate(paperIdParamSchema, "params"), validate(examChaptersSchema), writeChapters);
 router.put("/papers/:paperId/marks", markers, validate(paperIdParamSchema, "params"), validate(saveExamMarksSchema), saveMarks);
 
 router.get("/", readers, validate(listExamsQuerySchema, "query"), listExams);

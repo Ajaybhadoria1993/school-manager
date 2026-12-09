@@ -38,13 +38,23 @@ const NONE = new Set([
   'MyLeave',
 ]);
 
-const list = (label: string, ...areas: string[]): HistoryScope => ({ label, areas });
+const list = (label: string, ...areas: string[]): HistoryScope => ({
+  label,
+  areas,
+});
 
 /** The website's menu pages the app shows through features/pages, by their title. */
 const PAGE_AREAS: Record<string, HistoryScope | null> = {
   Expenses: list('Expenses', 'expenses'),
   Payroll: list('Payroll', 'payroll'),
-  'Day book': list('Day book', 'fees', 'expenses', 'payroll', 'school-events', 'accounts'),
+  'Day book': list(
+    'Day book',
+    'fees',
+    'expenses',
+    'payroll',
+    'school-events',
+    'accounts',
+  ),
   'My salary': null,
   Teachers: list('Teachers', 'staff'),
   Staff: list('Staff', 'staff'),
@@ -56,6 +66,7 @@ const PAGE_AREAS: Record<string, HistoryScope | null> = {
   'Class timetables': list('Class timetables', 'timetable', 'subjects'),
   'Teacher timetable': list('Teacher timetable', 'timetable'),
   'Teacher Daily Report': list('Daily report', 'classroom'),
+  'Teacher targets': list('Teacher targets', 'classroom'),
   Exam: list('Exam', 'exams'),
   'Exam timetable': list('Exam timetable', 'exams'),
   'My exams': list('Exams', 'exams'),
@@ -64,7 +75,11 @@ const PAGE_AREAS: Record<string, HistoryScope | null> = {
   'Teacher attendance': list('Teacher attendance', 'attendance'),
   'Staff attendance': list('Staff attendance', 'attendance'),
   'QR attendance': list('QR attendance', 'attendance'),
-  'Leave & arrangements': list('Leave & arrangements', 'attendance', 'timetable'),
+  'Leave & arrangements': list(
+    'Leave & arrangements',
+    'attendance',
+    'timetable',
+  ),
   'Student leave': list('Student leave', 'classroom'),
   'Student pickup': list('Student pickup', 'student-pickup'),
   'Fee structure': list('Fee structure', 'fees'),
@@ -82,7 +97,9 @@ const PAGE_AREAS: Record<string, HistoryScope | null> = {
 };
 
 const one = (label: string, record: unknown): HistoryScope | null =>
-  typeof record === 'string' && ID.test(record) ? { label, record } : WHOLE_SCHOOL;
+  typeof record === 'string' && ID.test(record)
+    ? { label, record }
+    : WHOLE_SCHOOL;
 
 export function historyScopeOf(
   route: string,
@@ -109,6 +126,8 @@ export function historyScopeOf(
       return list('Students', 'students', 'documents');
     case 'Events':
       return list('Events', 'school-events');
+    case 'Requests':
+      return list('Requests', 'requests');
     case 'ExamMarks':
       return list('Marks', 'exams');
     case 'AttendanceDay':

@@ -4,6 +4,7 @@ import { Button as HeroButton } from "@heroui/react";
 import { useAddPapersMutation, useDeletePaperMutation, useUpdatePaperMutation } from "../../redux/api/examsApi";
 import { useGetSubjectsQuery } from "../../redux/api/timetableApi";
 import type { ExamClassRef, ExamDetail, ExamPaper } from "../../types";
+import { PaperChaptersList } from "./PaperChaptersList";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { getApiError } from "../../utils/apiErrors";
 import { classDayDefaults, classesOfExam, clock12, comeBy, commonTime, durationText, examDates, examDays, minutesOf, sheetDate, sheetDay, sheetNotes, weekdayDay } from "../../utils/exams";
@@ -234,6 +235,7 @@ export function ClassExamTable({ exam, klass }: { exam: ExamDetail; klass: ExamC
                     <td>
                       <span className="font-semibold">{p.subject.name}</span>
                       {p.topic && <span className="block text-xs text-foreground-muted">{p.topic}</span>}
+                      <PaperChaptersList paper={p} classIds={[klass.id]} />
                       {alsoWith(p)}
                       {p.holiday && (
                         <span className="mt-1 block">

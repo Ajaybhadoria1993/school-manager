@@ -4,7 +4,7 @@ import { Button } from "@heroui/react";
 import { useGetSectionStudentsQuery, useUpdateSectionMutation } from "../../../redux/api/academicsApi";
 import { useGetCapacityQuery } from "../../../redux/api/studentsApi";
 import type { SectionInput, SectionItem } from "../../../types";
-import { plural } from "../../../utils/academics";
+import { plural, sectionedName } from "../../../utils/academics";
 import { getApiError } from "../../../utils/apiErrors";
 import { cn } from "../../../utils/helpers";
 import { AppModal, ModalError } from "../../ui/AppModal";
@@ -45,7 +45,7 @@ export function MoveStudentsDialog({
   const [problem, setProblem] = useState<string | null>(null);
 
   const list = students.data?.data;
-  const name = `${className} - ${section.name}`;
+  const name = sectionedName(className, section.name, 2);
   const needed = list ? Math.max(0, list.length - changes.capacity) : 0;
   // A column of dashes says nothing: roll numbers are shown only when somebody has one.
   const numbered = !!list?.some((s) => s.rollNumber !== null);
@@ -75,7 +75,7 @@ export function MoveStudentsDialog({
     setProblem(null);
     try {
       await update({ id: section.id, ...changes, move: { to: target.id, studentIds: chosen } }).unwrap();
-      push("success", `${plural(chosen.length, "student")} moved to ${className} - ${target.name}. ${name} now has ${plural(changes.capacity, "seat")}`);
+      push("success", `${plural(chosen.length, "student")} moved to ${sectionedName(className, target.name, 2)}. ${name} now has ${plural(changes.capacity, "seat")}`);
       onSaved();
     } catch (err) {
       setProblem(getApiError(err)?.message ?? "Could not move the students. Please try again.");
@@ -118,7 +118,7 @@ export function MoveStudentsDialog({
             <p className="text-foreground-muted">
               They move to{" "}
               <span className="font-semibold text-foreground">
-                {className} - {others[0].name}
+                {sectionedName(className, others[0].name, 2)}
               </span>
               .
             </p>
@@ -165,7 +165,7 @@ export function MoveStudentsDialog({
 
           {grows && (
             <p className="text-foreground-muted">
-              {className} - {target!.name} will then have {together} seats.
+              {sectionedName(className, target!.name, 2)} will then have {together} seats.
             </p>
           )}
         </div>

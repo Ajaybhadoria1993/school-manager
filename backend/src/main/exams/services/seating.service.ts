@@ -8,6 +8,7 @@ import { Enrolment } from "../../students/models/Enrolment";
 import { Guardian } from "../../students/models/Guardian";
 import { Student } from "../../students/models/Student";
 import { fullName, placeTitle } from "../../students/services/shared";
+import { sectionCounts } from "../../academics/sectionName";
 import { sectionedName } from "../../timetable/services/unit";
 import type { IExam } from "../models/Exam";
 import { ExamRoom, type IExamRoom } from "../models/ExamRoom";
@@ -185,13 +186,14 @@ export class SeatingService {
     ]);
     const [classes, sections] = await Promise.all([
       SchoolClass.find({ tenantId: school, _id: { $in: enrolments.map((e) => e.classId) } }).select("name departmentId").lean(),
-      Section.find({ tenantId: school, _id: { $in: enrolments.flatMap((e) => (e.sectionId ? [e.sectionId] : [])) } }).select("name").lean(),
+      Section.find({ tenantId: school, classId: { $in: enrolments.map((e) => e.classId) }, academicYearId: exam.academicYearId }).select("name classId").lean(),
     ]);
+    const sectionsOfClass = sectionCounts(sections);
     const nameOf = new Map(students.map((s) => [s._id.toString(), fullName(s)]));
     const enrolmentOf = new Map(enrolments.map((e) => [e.studentId.toString(), e]));
     const classOf = new Map(classes.map((c) => [c._id.toString(), c]));
     const sectionName = new Map(sections.map((s) => [s._id.toString(), s.name]));
-    const placeOf = (e: { classId: Types.ObjectId; sectionId?: Types.ObjectId | null }) => placeTitle(classOf.get(e.classId.toString())?.name ?? "A class", e.sectionId ? (sectionName.get(e.sectionId.toString()) ?? null) : null);
+    const placeOf = (e: { classId: Types.ObjectId; sectionId?: Types.ObjectId | null }) => placeTitle(classOf.get(e.classId.toString())?.name ?? "A class", e.sectionId ? (sectionName.get(e.sectionId.toString()) ?? null) : null, sectionsOfClass.get(e.classId.toString()) ?? 0);
 
     const outside = input.rows.flatMap((row, i) => {
       const e = enrolmentOf.get(row.studentId);
@@ -335,7 +337,7 @@ export class SeatingService {
     const section = input.sectionId ? sections.find((s) => same(s._id, input.sectionId)) : undefined;
     if (sections.length > 0 && !input.sectionId) throw invalid([{ path: "sectionId", message: "Choose the section" }]);
     if (input.sectionId && !section) throw invalid([{ path: "sectionId", message: "Choose a section of this class" }]);
-    const place = placeTitle(klass.name, section?.name ?? null);
+    const place = placeTitle(klass.name, section?.name ?? null, sections.length);
     const clash = await ExamRoom.findOne({
       tenantId: asId(tenantId),
       examId: exam._id,

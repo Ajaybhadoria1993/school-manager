@@ -43,7 +43,14 @@ export interface Inquiry extends InquirySummary {
   followUps: InquiryFollowUp[];
 }
 
+/** The tabs of the Inquiries page: the families who asked about admission, and the people who came (2026-12-08). */
+export type InquiryKind = "student" | "teacher" | "staff" | "other";
+export type PersonKind = Exclude<InquiryKind, "student">;
+export type InquiryKindCounts = Record<InquiryKind, number>;
+
 export interface InquiryCounts {
+  /** How many of each kind: the numbers on the page's tabs. */
+  kinds: InquiryKindCounts;
   all: number;
   open: number;
   dueToday: number;
@@ -87,4 +94,37 @@ export interface FollowUpBody {
   note: string;
   status?: InquiryStatus;
   nextFollowUp?: string | null;
+}
+
+/** A teacher or a staff member who came looking for work, or anyone who came for something else. */
+export interface PersonInquiry {
+  id: string;
+  kind: PersonKind;
+  name: string;
+  mobile: string;
+  email: string | null;
+  /** What they came for: the subject, the work, the reason. */
+  wants: string | null;
+  notes: string | null;
+  resume: { name: string; size: number; uploadedAt: string } | null;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface PersonInquiryList {
+  items: PersonInquiry[];
+  total: number;
+  page: number;
+  hasMore: boolean;
+  counts: InquiryKindCounts;
+}
+
+/** What the form sends: a box left empty is "". */
+export interface PersonBody {
+  kind: PersonKind;
+  name: string;
+  mobile: string;
+  email: string;
+  wants: string;
+  notes: string;
 }

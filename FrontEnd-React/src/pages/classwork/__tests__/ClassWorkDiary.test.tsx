@@ -113,7 +113,7 @@ describe("the diary of a class", () => {
     expect(within(english).queryByRole("button", { name: /^(Write|Change)/ })).not.toBeInTheDocument();
     const maths = screen.getByRole("article", { name: "Mathematics" });
     expect(maths).toHaveTextContent("Last changed 6 Dec, 11:10 am");
-    expect(maths).toHaveTextContent("1 change left today");
+    expect(maths).toHaveTextContent("1 change left");
     expect(within(maths).getByRole("button", { name: "Write Mathematics" })).toBeInTheDocument();
   });
 
@@ -124,7 +124,7 @@ describe("the diary of a class", () => {
     await user.type(within(dialog).getByLabelText(/^Class work/), "Fractions");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     const confirm = await screen.findByRole("dialog", { name: "Save this?" });
-    expect(confirm).toHaveTextContent("2 more times today");
+    expect(confirm).toHaveTextContent("2 more times, until the next school day");
     await user.click(within(confirm).getByRole("button", { name: "Check again" }));
     // Back on the page with the words kept; nothing was sent.
     expect(await screen.findByRole("dialog", { name: "Mathematics, Class 5 - A" })).toBeInTheDocument();

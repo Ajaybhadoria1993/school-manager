@@ -54,6 +54,7 @@ function ExamSheet({ exam, forText }: { exam: ClassExam; forText: string }) {
                 <td>
                   <span className="font-semibold">{p.subject.name}</span>
                   {p.topic && <span className="block text-xs text-foreground-muted">{p.topic}</span>}
+                  {p.chapters && <span className="block whitespace-pre-line text-xs text-foreground"><span className="text-foreground-muted">Chapters: </span>{p.chapters}</span>}
                   {p.holiday && (
                     <span className="mt-1 block">
                       <Badge tone="warning">Holiday: {p.holiday}</Badge>

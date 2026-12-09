@@ -44,7 +44,9 @@ export async function sharePaper(
 
 /** The link to WhatsApp, with the message written; the person only presses Send. */
 export const whatsappLink = (mobile: string, text: string) =>
-  `https://wa.me/91${mobile.replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(text)}`;
+  `https://wa.me/91${mobile
+    .replace(/\D/g, '')
+    .slice(-10)}?text=${encodeURIComponent(text)}`;
 
 /** Opens the PDF in the phone's own viewer (a browser), where it can be saved or shared. */
 export async function openPaper(paper: PaperRef): Promise<void> {
@@ -83,7 +85,10 @@ export const accountsApi = {
       advance?: boolean;
     },
   ) {
-    const res = await authedApi.post(`/fees/students/${studentId}/payments`, body);
+    const res = await authedApi.post(
+      `/fees/students/${studentId}/payments`,
+      body,
+    );
     return unwrap<{ receiptId: string }>(res.data);
   },
   /** The student's fee account for the running year. */
@@ -93,7 +98,10 @@ export const accountsApi = {
   },
   /** A cheque or a demand draft the bank paid: its money goes on the fees. */
   async clear(studentId: string, paymentId: string) {
-    await authedApi.post(`/fees/students/${studentId}/payments/${paymentId}/clear`, {});
+    await authedApi.post(
+      `/fees/students/${studentId}/payments/${paymentId}/clear`,
+      {},
+    );
   },
   /** One that came back: the receipt is cancelled, and the charge (if any) is added to the fees. */
   async bounce(
@@ -101,11 +109,16 @@ export const accountsApi = {
     paymentId: string,
     body: { reason: string; charge: number | null },
   ) {
-    await authedApi.post(`/fees/students/${studentId}/payments/${paymentId}/bounce`, body);
+    await authedApi.post(
+      `/fees/students/${studentId}/payments/${paymentId}/bounce`,
+      body,
+    );
   },
   /** The school lets a late fine go, saying why. */
   async waiveFine(studentId: string, lineId: string, reason: string) {
-    await authedApi.put(`/fees/students/${studentId}/fines/${lineId}/waive`, { reason });
+    await authedApi.put(`/fees/students/${studentId}/fines/${lineId}/waive`, {
+      reason,
+    });
   },
   async addExpense(body: Record<string, unknown>) {
     const res = await authedApi.post('/expenses', body);
@@ -127,9 +140,12 @@ export const accountsApi = {
   },
   async makeSlips(month: string) {
     const res = await authedApi.post(`/payroll/months/${month}/generate`, {});
-    return unwrap<{ made: number; updated: number; kept: number; without: string[] }>(
-      res.data,
-    );
+    return unwrap<{
+      made: number;
+      updated: number;
+      kept: number;
+      without: string[];
+    }>(res.data);
   },
   async options() {
     const res = await authedApi.get('/expenses/options');

@@ -68,6 +68,7 @@ import {
   lookupGuardianSchema,
   moveStudentSchema,
   documentKeyParamSchema,
+  fileSideQuerySchema,
   documentListSchema,
   promotionQuerySchema,
   reactivateStudentsSchema,
@@ -151,9 +152,10 @@ router.get("/:id/leaving", leavers, validate(idParamSchema, "params"), studentEx
 // A student's documents and how complete their record is. One file a document; PDF or picture, up to 2 MB.
 router.get("/:id/profile", readers, validate(idParamSchema, "params"), getStudentProfile);
 // A first paper is part of adding a student (students.add, 2026-12-07: the reception takes the papers); replacing one takes students.edit.
-router.put("/:id/files/:key", requirePermission("students.add", "students.edit"), validate(documentKeyParamSchema, "params"), studentExists, documentFile, saveStudentFile);
-router.get("/:id/files/:key", readers, validate(documentKeyParamSchema, "params"), getStudentFile);
-router.delete("/:id/files/:key", editors, validate(documentKeyParamSchema, "params"), studentExists, removeStudentFile);
+const side = validate(fileSideQuerySchema, "query");
+router.put("/:id/files/:key", requirePermission("students.add", "students.edit"), validate(documentKeyParamSchema, "params"), side, studentExists, documentFile, saveStudentFile);
+router.get("/:id/files/:key", readers, validate(documentKeyParamSchema, "params"), side, getStudentFile);
+router.delete("/:id/files/:key", editors, validate(documentKeyParamSchema, "params"), side, studentExists, removeStudentFile);
 // Leaving for another school: inactive, with the transfer certificate kept (nothing is deleted).
 router.post("/:id/transfer-out", leavers, validate(idParamSchema, "params"), studentExists, validate(transferOutSchema), transferOutStudent);
 router.patch("/:id/enrolment", editors, validate(idParamSchema, "params"), studentExists, validate(moveStudentSchema), moveStudent);

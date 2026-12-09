@@ -301,6 +301,8 @@ export interface DiaryDay {
     /** Changes of this page still allowed, and whether it is written with none left (the server keeps the rule). */
     editsLeft: number;
     locked: boolean;
+    /** The homework can still be written (2026-12-08: until the next school day begins; class work any time). Missing from an older server: yes. */
+    homeworkOpen?: boolean;
     /** `writtenAt` is when it was first written, `editedAt` when it was last changed (ISO). */
     entry: { taught: string; homework: string; chapterId: string | null; writtenBy: { name: string; role: string }; writtenAt: string; editedAt: string; files?: DiaryFile[] } | null;
   }[];
@@ -327,6 +329,7 @@ export interface DayDiaryItem {
   chapters: Chapter[];
   editsLeft: number;
   locked: boolean;
+  homeworkOpen?: boolean;
   entry: DiaryDay["subjects"][number]["entry"];
 }
 
@@ -347,6 +350,23 @@ export interface ClassTestItem {
   marked: number;
   average: number | null;
   canWrite: boolean;
+}
+
+/** A test in the list across classes (the Class tests tab of Result): its class, who set it and how many children the class has. */
+export interface ClassTestRow extends ClassTestItem {
+  classId: string;
+  sectionId: string | null;
+  label: string;
+  by: string;
+  children: number;
+}
+
+/** What a teacher may set a test for: a class and the subjects of it they may write. */
+export interface TestUnit {
+  classId: string;
+  sectionId: string | null;
+  label: string;
+  subjects: { id: string; name: string }[];
 }
 
 export interface ClassTestDetail extends ClassTestItem {
@@ -408,4 +428,38 @@ export interface SubjectProgress {
   late: number;
   /** The chapter the class diary taught last, while it is not finished. */
   current: { number: number; name: string } | null;
+}
+
+// ---- Subject targets (docs/teaching-progress.md > Targets) ---------------------------------------------------------------------------
+/** The words a teacher picks for when a target falls; not tied to the exam timetable. */
+export type TargetWhen = "before_month_end" | "month_end" | "before_quarterly_exam" | "before_half_yearly_exam" | "before_annual_exam";
+
+/** One target: how many chapters, by which date, and when that is in words. */
+export interface TargetLine {
+  id: string;
+  chapters: number;
+  by: string;
+  when: TargetWhen;
+}
+
+/** One subject of a class with its targets. `mine`: the signed-in teacher teaches it (and writes its targets). */
+export interface SubjectTargets {
+  classId: string;
+  sectionId: string | null;
+  classLabel: string;
+  subjectId: string;
+  subjectName: string;
+  teacherName: string | null;
+  mine: boolean;
+  /** What a request to change the targets names; null while none was saved. */
+  targetId: string | null;
+  setBy: { name: string; at: string } | null;
+  topicsDone: number;
+  topicsTotal: number;
+  lines: TargetLine[];
+}
+
+export interface TargetsList {
+  classes: { classId: string; sectionId: string | null; label: string }[];
+  rows: SubjectTargets[];
 }

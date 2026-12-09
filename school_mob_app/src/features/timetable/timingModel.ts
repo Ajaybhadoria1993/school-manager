@@ -31,7 +31,8 @@ export interface TimingGroup {
   days: { days: number[]; schedule: TimingSchedule }[];
 }
 
-const hasPeriods = (s: TimingSchedule) => s.slots.some(slot => slot.kind === 'period');
+const hasPeriods = (s: TimingSchedule) =>
+  s.slots.some(slot => slot.kind === 'period');
 
 /** Whether a timing is for this class. */
 function appliesTo(s: TimingSchedule, c: TimingClass): boolean {

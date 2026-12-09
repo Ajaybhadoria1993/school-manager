@@ -16,10 +16,29 @@ import { PageScreen } from '@/shared/ui/Screen';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import { eventKeys, eventsApi } from '../api';
-import { bodyOf, checkEvent, formOf, type EventForm, type Problems, type SchoolEvent } from '../model';
+import {
+  bodyOf,
+  checkEvent,
+  formOf,
+  type EventForm,
+  type Problems,
+  type SchoolEvent,
+} from '../model';
 
-export function EventFormScreen({ id, onBack, onSaved }: { id?: string; onBack: () => void; onSaved: (id: string) => void }) {
-  const event = useQuery({ queryKey: eventKeys.one(id ?? ''), queryFn: () => eventsApi.one(id ?? ''), enabled: !!id });
+export function EventFormScreen({
+  id,
+  onBack,
+  onSaved,
+}: {
+  id?: string;
+  onBack: () => void;
+  onSaved: (id: string) => void;
+}) {
+  const event = useQuery({
+    queryKey: eventKeys.one(id ?? ''),
+    queryFn: () => eventsApi.one(id ?? ''),
+    enabled: !!id,
+  });
   const title = id ? `Change ${event.data?.title ?? 'event'}` : 'Add event';
   return (
     <PageScreen title={title} onBack={onBack}>
@@ -34,15 +53,31 @@ export function EventFormScreen({ id, onBack, onSaved }: { id?: string; onBack: 
   );
 }
 
-function Form({ event, onSaved }: { event: SchoolEvent | null; onSaved: (id: string) => void }) {
+function Form({
+  event,
+  onSaved,
+}: {
+  event: SchoolEvent | null;
+  onSaved: (id: string) => void;
+}) {
   const client = useQueryClient();
-  const classes = useQuery({ queryKey: eventKeys.classes, queryFn: eventsApi.classes });
+  const classes = useQuery({
+    queryKey: eventKeys.classes,
+    queryFn: eventsApi.classes,
+  });
   const [form, setForm] = useState<EventForm>(() => formOf(event));
   const [problems, setProblems] = useState<Problems>({});
   const [refused, setRefused] = useState<string | null>(null);
   const set = <K extends keyof EventForm>(key: K, value: EventForm[K]) => {
     setForm(f => ({ ...f, [key]: value }));
-    setProblems(p => ({ ...p, [key === 'amount' ? 'charge.amount' : key === 'dueDate' ? 'charge.dueDate' : key]: undefined }));
+    setProblems(p => ({
+      ...p,
+      [key === 'amount'
+        ? 'charge.amount'
+        : key === 'dueDate'
+        ? 'charge.dueDate'
+        : key]: undefined,
+    }));
   };
 
   const save = useMutation({
@@ -80,8 +115,18 @@ function Form({ event, onSaved }: { event: SchoolEvent | null; onSaved: (id: str
           onChangeText={t => set('title', t)}
           error={problems.title}
         />
-        <DateField label="Day *" value={form.startDate} onChange={d => set('startDate', d)} error={problems.startDate} />
-        <DateField label="Last day" value={form.endDate} onChange={d => set('endDate', d)} error={problems.endDate} />
+        <DateField
+          label="Day *"
+          value={form.startDate}
+          onChange={d => set('startDate', d)}
+          error={problems.startDate}
+        />
+        <DateField
+          label="Last day"
+          value={form.endDate}
+          onChange={d => set('endDate', d)}
+          error={problems.endDate}
+        />
       </Card>
       <Card style={styles.card}>
         <Segments
@@ -102,7 +147,10 @@ function Form({ event, onSaved }: { event: SchoolEvent | null; onSaved: (id: str
               error={problems.classIds}
             />
           ) : classes.isError ? (
-            <ErrorCard error={classes.error} onRetry={() => void classes.refetch()} />
+            <ErrorCard
+              error={classes.error}
+              onRetry={() => void classes.refetch()}
+            />
           ) : (
             <Skeleton height={60} />
           ))}
@@ -117,7 +165,12 @@ function Form({ event, onSaved }: { event: SchoolEvent | null; onSaved: (id: str
           error={problems['charge.amount']}
         />
         {form.amount.trim() !== '' && (
-          <DateField label="Pay by" value={form.dueDate} onChange={d => set('dueDate', d)} error={problems['charge.dueDate']} />
+          <DateField
+            label="Pay by"
+            value={form.dueDate}
+            onChange={d => set('dueDate', d)}
+            error={problems['charge.dueDate']}
+          />
         )}
         <Segments
           items={[
@@ -137,7 +190,12 @@ function Form({ event, onSaved }: { event: SchoolEvent | null; onSaved: (id: str
         />
       </Card>
       {refused && <Note text={refused} tone="red" />}
-      <AppButton title="Save event" icon="check" loading={save.isPending} onPress={submit} />
+      <AppButton
+        title="Save event"
+        icon="check"
+        loading={save.isPending}
+        onPress={submit}
+      />
     </>
   );
 }

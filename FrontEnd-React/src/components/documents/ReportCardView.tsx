@@ -1,6 +1,7 @@
 import { API_URL } from "../../redux/api/baseQueryWithReauth";
 import type { ReportCard } from "../../types";
 import { formatDay } from "../../utils/academicYear";
+import { sectionedName } from "../../utils/academics";
 import "./documents.css";
 
 /** "7:12" style marks: whole numbers without a decimal, half marks with one. */
@@ -38,7 +39,7 @@ export function ReportCardView({ card }: { card: ReportCard }) {
         </div>
         <div>
           <dt>Class</dt>
-          <dd>{[s.className, s.sectionName].filter(Boolean).join(" - ") || "-"}</dd>
+          <dd>{s.className ? sectionedName(s.className, s.sectionName, s.sectionCount) : "-"}</dd>
         </div>
         <div>
           <dt>Admission no.</dt>

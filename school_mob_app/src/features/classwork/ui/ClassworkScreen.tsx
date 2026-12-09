@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { queryClient } from '@/core/query/queryClient';
 import { useUser } from '@/core/session/sessionStore';
+import { can } from '@/core/utils/permissions';
 import { colors, tones } from '@/core/theme/theme';
 import { clock12, stamp, todayInIndia } from '@/core/utils/dates';
 import { useRootNavigation } from '@/navigation/routes';
@@ -14,6 +15,7 @@ import { Icon } from '@/shared/ui/Icon';
 import { Card, Note, Pill, SectionTitle } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
+import { TargetsView } from '@/features/targets/ui/TargetsView';
 import { classworkApi } from '../api';
 import { itemKey, mayChange, type DiaryItem, type DiaryView } from '../model';
 
@@ -100,7 +102,7 @@ function SubjectCard({
             <AppText size={11.5} weight={700} color={colors.link}>
               {`${item.editsLeft} ${
                 item.editsLeft === 1 ? 'change' : 'changes'
-              } left today`}
+              } left`}
             </AppText>
           ) : null}
         </View>
@@ -138,14 +140,15 @@ export function ClassworkScreen({ onBack }: { onBack?: () => void }) {
   const holds = !!user.holdsClass;
   const today = todayInIndia();
   const [date, setDate] = useState(today);
-  const [picked, setPicked] = useState<DiaryView | null>(null);
+  const [picked, setPicked] = useState<DiaryView | 'target' | null>(null);
 
   const mine = useQuery({
     queryKey: ['classwork', 'mine', date],
     queryFn: () => classworkApi.day('mine', date),
+    enabled: picked !== 'target',
   });
   // One who holds a class and teaches no subject of their own opens on My class.
-  const view: DiaryView =
+  const view: DiaryView | 'target' =
     picked ??
     (holds && mine.data && mine.data.items.length === 0 ? 'class' : 'mine');
   const ofClass = useQuery({
@@ -179,55 +182,53 @@ export function ClassworkScreen({ onBack }: { onBack?: () => void }) {
         void queryClient.invalidateQueries({ queryKey: ['classwork'] })
       }
     >
-      {holds && (
+      {user.role === 'teacher' && (
         <Segments
           items={[
-            { key: 'mine', label: 'My subjects' },
-            { key: 'class', label: 'My class' },
+            { key: 'mine' as const, label: 'My subjects' },
+            ...(holds ? [{ key: 'class' as const, label: 'My class' }] : []),
+            { key: 'target' as const, label: 'Target' },
           ]}
           value={view}
           onChange={setPicked}
         />
       )}
-      <DayStepper date={date} today={today} onChange={setDate} />
-      {!data ? (
-        res.isError ? (
-          <ErrorCard error={res.error} onRetry={() => void res.refetch()} />
-        ) : (
-          <>
-            <Skeleton height={110} />
-            <Skeleton height={110} />
-          </>
-        )
+      {view === 'target' ? (
+        // Before which exam each chapter is finished: of the whole year, no day.
+        <TargetsView canWrite={can(user, 'classwork.manage')} />
       ) : (
         <>
-          {data.holiday ? (
-            <Note text={`Holiday: ${data.holiday}`} tone="sky" icon="cal" />
-          ) : null}
-          {view === 'mine' ? (
-            data.items.length === 0 ? (
-              <EmptyCard icon="book" text="No subject is given to you yet." />
+          <DayStepper date={date} today={today} onChange={setDate} />
+          {!data ? (
+            res.isError ? (
+              <ErrorCard error={res.error} onRetry={() => void res.refetch()} />
             ) : (
               <>
-                {due.length > 0 && (
-                  <AppText size={12.5} weight={700} color={colors.muted}>
-                    {`${due.filter(i => i.entry).length} of ${
-                      due.length
-                    } written`}
-                  </AppText>
-                )}
-                {due.map(i => (
-                  <SubjectCard
-                    key={itemKey(i)}
-                    item={i}
-                    who={false}
-                    onWrite={write(i)}
+                <Skeleton height={110} />
+                <Skeleton height={110} />
+              </>
+            )
+          ) : (
+            <>
+              {data.holiday ? (
+                <Note text={`Holiday: ${data.holiday}`} tone="sky" icon="cal" />
+              ) : null}
+              {view === 'mine' ? (
+                data.items.length === 0 ? (
+                  <EmptyCard
+                    icon="book"
+                    text="No subject is given to you yet."
                   />
-                ))}
-                {other.length > 0 && (
+                ) : (
                   <>
-                    <SectionTitle title="Not on this day's timetable" />
-                    {other.map(i => (
+                    {due.length > 0 && (
+                      <AppText size={12.5} weight={700} color={colors.muted}>
+                        {`${due.filter(i => i.entry).length} of ${
+                          due.length
+                        } written`}
+                      </AppText>
+                    )}
+                    {due.map(i => (
                       <SubjectCard
                         key={itemKey(i)}
                         item={i}
@@ -235,35 +236,48 @@ export function ClassworkScreen({ onBack }: { onBack?: () => void }) {
                         onWrite={write(i)}
                       />
                     ))}
+                    {other.length > 0 && (
+                      <>
+                        <SectionTitle title="Not on this day's timetable" />
+                        {other.map(i => (
+                          <SubjectCard
+                            key={itemKey(i)}
+                            item={i}
+                            who={false}
+                            onWrite={write(i)}
+                          />
+                        ))}
+                      </>
+                    )}
                   </>
-                )}
-              </>
-            )
-          ) : classes.length === 0 ? (
-            <EmptyCard
-              icon="book"
-              text={
-                data.items.length === 0
-                  ? 'No subject is given to your class yet.'
-                  : 'No class work for this day.'
-              }
-            />
-          ) : (
-            classes.map(([key, name]) => (
-              <React.Fragment key={key}>
-                <SectionTitle title={name} />
-                {ofMyClass
-                  .filter(i => `${i.classId}-${i.sectionId ?? ''}` === key)
-                  .map(i => (
-                    <SubjectCard
-                      key={itemKey(i)}
-                      item={i}
-                      who
-                      onWrite={write(i)}
-                    />
-                  ))}
-              </React.Fragment>
-            ))
+                )
+              ) : classes.length === 0 ? (
+                <EmptyCard
+                  icon="book"
+                  text={
+                    data.items.length === 0
+                      ? 'No subject is given to your class yet.'
+                      : 'No class work for this day.'
+                  }
+                />
+              ) : (
+                classes.map(([key, name]) => (
+                  <React.Fragment key={key}>
+                    <SectionTitle title={name} />
+                    {ofMyClass
+                      .filter(i => `${i.classId}-${i.sectionId ?? ''}` === key)
+                      .map(i => (
+                        <SubjectCard
+                          key={itemKey(i)}
+                          item={i}
+                          who
+                          onWrite={write(i)}
+                        />
+                      ))}
+                  </React.Fragment>
+                ))
+              )}
+            </>
           )}
         </>
       )}

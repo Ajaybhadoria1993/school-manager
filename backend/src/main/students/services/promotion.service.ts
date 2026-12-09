@@ -7,6 +7,7 @@ import { LIVE } from "../../exams/services/live";
 import { examVerdicts } from "../../exams/services/verdicts";
 import { NOT_INACTIVE } from "../../academics/models/status";
 import { Section } from "../../academics/models/Section";
+import { sectionCounts, sectionedName } from "../../academics/sectionName";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { isDuplicateKey } from "../../academics/services/shared";
 import { DEFAULT_PASS_PERCENT, MAX_PROMOTION_ENTRIES, type PromotionOutcome, type PromotionStatus } from "../constants";
@@ -30,9 +31,9 @@ export interface PromotionEntryDto {
   studentId: string;
   name: string;
   admissionNumber: string;
-  from: { classId: string; className: string; sectionId: string | null; sectionName: string | null };
+  from: { classId: string; className: string; sectionId: string | null; sectionName: string | null; sectionCount: number };
   outcome: PromotionOutcome;
-  to: { classId: string; className: string; sectionId: string | null; sectionName: string | null } | null;
+  to: { classId: string; className: string; sectionId: string | null; sectionName: string | null; sectionCount: number } | null;
   /** Null while there is no result of theirs. */
   result: { percent: number | null; failed: string[]; incomplete: boolean; from: "exam" | "manual" } | null;
   resolution: "passed" | "failed" | null;
@@ -41,7 +42,7 @@ export interface PromotionEntryDto {
 /** The students who are still in the class they were in last year: their result had not come, or nobody had promoted them. */
 export interface PendingResultsDto {
   year: { id: string; name: string } | null;
-  items: { batchId: string; studentId: string; name: string; admissionNumber: string; classId: string; className: string; sectionName: string | null; nextClassName: string | null; choices: { classId: string; className: string }[]; percent: number | null }[];
+  items: { batchId: string; studentId: string; name: string; admissionNumber: string; classId: string; className: string; sectionName: string | null; sectionCount: number; nextClassName: string | null; choices: { classId: string; className: string }[]; percent: number | null }[];
 }
 
 export interface PromotionDto {
@@ -132,10 +133,14 @@ export class PromotionService {
   }
 
   private static async dto(batch: IPromotionBatch, running: Pick<IAcademicYear, "_id" | "name">, to: Pick<IAcademicYear, "_id" | "name">): Promise<PromotionDto> {
-    const [targets, exams] = await Promise.all([
+    const [targets, exams, runningSections] = await Promise.all([
       PromotionService.targets(batch.tenantId, to._id),
       Exam.find({ ...LIVE, tenantId: batch.tenantId, academicYearId: running._id }).sort({ startDate: -1, _id: -1 }).select("name").lean(),
+      Section.find({ tenantId: batch.tenantId, academicYearId: running._id }).select("classId").lean(),
     ]);
+    // A class with one section is not named with it (`sectionedName`): how many each class has, this year and the next.
+    const sectionsNow = sectionCounts(runningSections);
+    const sectionsNext = (classId: string) => targets.find((t) => t.classId === classId)?.sections.length ?? 0;
     const count = (outcome: PromotionOutcome) => batch.entries.filter((e) => e.outcome === outcome).length;
     const who = (p: { name: string; role: string }) => ({ name: p.name, role: p.role });
     return {
@@ -156,9 +161,9 @@ export class PromotionService {
         studentId: e.studentId.toString(),
         name: e.name,
         admissionNumber: e.admissionNumber,
-        from: { classId: e.fromClassId.toString(), className: e.fromClassName, sectionId: e.fromSectionId ? e.fromSectionId.toString() : null, sectionName: e.fromSectionName ?? null },
+        from: { classId: e.fromClassId.toString(), className: e.fromClassName, sectionId: e.fromSectionId ? e.fromSectionId.toString() : null, sectionName: e.fromSectionName ?? null, sectionCount: sectionsNow.get(e.fromClassId.toString()) ?? 0 },
         outcome: e.outcome,
-        to: e.toClassId && e.toClassName ? { classId: e.toClassId.toString(), className: e.toClassName, sectionId: e.toSectionId ? e.toSectionId.toString() : null, sectionName: e.toSectionName ?? null } : null,
+        to: e.toClassId && e.toClassName ? { classId: e.toClassId.toString(), className: e.toClassName, sectionId: e.toSectionId ? e.toSectionId.toString() : null, sectionName: e.toSectionName ?? null, sectionCount: sectionsNext(e.toClassId.toString()) } : null,
         result: e.resultFrom ? { percent: e.percent ?? null, failed: [...(e.failedSubjects ?? [])], incomplete: !!e.incomplete, from: e.resultFrom } : null,
         resolution: e.resolution ?? null,
       })),
@@ -399,6 +404,7 @@ export class PromotionService {
           classId: now.classId,
           className: now.className,
           sectionName: now.sections.find((s) => s.id === place.sectionId?.toString())?.name ?? null,
+          sectionCount: now.sections.length,
           nextClassName: classAfter(targets, at)?.className ?? null,
           choices: streamChoices(targets, at).map((c) => ({ classId: c.classId, className: c.className })),
           percent: e.percent ?? null,
@@ -450,7 +456,7 @@ export class PromotionService {
         if (!section || section.capacity === null) continue;
         const there = await Enrolment.countDocuments({ tenantId: school, academicYearId: new Types.ObjectId(year.id), sectionId: new Types.ObjectId(sectionId), status: "active" });
         if (there + count > section.capacity) {
-          throw ApiError.conflict(`${next.className} - ${section.name} would have ${there + count} students for ${section.capacity} seats.`, "SECTION_FULL");
+          throw ApiError.conflict(`${sectionedName(next.className, section.name, next.sections.length)} would have ${there + count} students for ${section.capacity} seats.`, "SECTION_FULL");
         }
       }
     }
@@ -578,7 +584,7 @@ export class PromotionService {
       const section = target?.sections.find((s) => s.id === sectionId);
       if (!target || !section || section.capacity === null) continue;
       const already = await Enrolment.countDocuments({ tenantId: school, academicYearId: to._id, sectionId: new Types.ObjectId(sectionId), status: "active" });
-      if (already + count > section.capacity) over.push({ title: `${target.className} - ${section.name}`, seats: section.capacity, students: already + count, sectionId });
+      if (already + count > section.capacity) over.push({ title: sectionedName(target.className, section.name, target.sections.length), seats: section.capacity, students: already + count, sectionId });
     }
     if (over.length > 0 && !allowOverCapacity) {
       const message = over.map((o) => `${o.title} would have ${o.students} students for ${o.seats} seats`).join("; ");

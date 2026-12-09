@@ -34,6 +34,7 @@ import { Steps } from "../../components/ui/Steps";
 import { useToast } from "../../components/ui/toast-context";
 import { useMarkInquiryAdmittedMutation } from "../../redux/api/inquiriesApi";
 import type { Inquiry } from "../../types/inquiries";
+import { sectionedName } from "../../utils/academics";
 
 /** "Admit a brother or sister" on a student's page sends the family along: the parents' numbers (looked up here) and the address. */
 export interface SiblingOf {
@@ -48,7 +49,7 @@ type Ask =
   | { kind: "fields" }
   // `next`: asked when Next was pressed on the Academic step, so the form goes on to the next step once it is answered.
   | { kind: "seats"; unit: SeatsUnit; admitting: boolean; next?: boolean }
-  | { kind: "duplicate"; message: string; student: { id: string; name: string; admissionNumber: string; className: string | null; sectionName: string | null; inactive?: boolean } };
+  | { kind: "duplicate"; message: string; student: { id: string; name: string; admissionNumber: string; className: string | null; sectionName: string | null; sectionCount: number; inactive?: boolean } };
 
 /** The class (and section) a link chose (`?class=&section=`), when they are the school's: the section only if it is one of that class. */
 function placeFromLink(params: URLSearchParams, structure: AcademicStructure): { classId: string; sectionId: string } | null {
@@ -355,18 +356,18 @@ function AdmitForm({
   const raisedTo = raise && raise.key === placeKey(form.values.classId, form.values.sectionId || null) ? raise.to : null;
   const flags = () => ({ allowOverCapacity: false, confirmNotDuplicate: false, ...(raisedTo !== null ? { raiseSeatsTo: raisedTo } : {}) });
 
-  /** "Class 5 - A", or "Class 1" when there is no section: the place a student is put in (the names of the school as they are now). */
+  /** "Class 5" (one section or none) or "Class 5A": the place a student is put in (the names of the school as they are now). */
   function placeName(sectionId: string | null | undefined): string {
     const klass = structure.classes.find((c) => c.id === form.values.classId);
     const section = klass?.sections.find((x) => x.id === sectionId);
-    return section ? `${klass?.name} - ${section.name}` : (klass?.name ?? "The class");
+    return klass ? sectionedName(klass.name, section?.name ?? null, klass.sections.length) : "The class";
   }
 
   /** The place that is full, described for the dialog (the numbers come from what the server or the seat counts said). */
   function unitOf(classId: string, sectionId: string | null, enrolled: number, seats: number): SeatsUnit {
     const klass = structure.classes.find((c) => c.id === classId);
     const section = klass?.sections.find((x) => x.id === sectionId);
-    return { classId, className: klass?.name ?? "The class", sectionId, sectionName: section?.name ?? null, enrolled, capacity: seats };
+    return { classId, className: klass?.name ?? "The class", sectionId, sectionName: section?.name ?? null, sectionCount: klass?.sections.length ?? 0, enrolled, capacity: seats };
   }
 
   /** Enter in a box or the button: on a step before the last it goes to the next step; on the last one it admits. */
@@ -556,7 +557,7 @@ function AdmitForm({
             setAsk(null);
             setRaise(null);
             form.set("sectionId", section.id);
-            push("success", `${unit.className} - ${section.name} added.`);
+            push("success", `${sectionedName(unit.className, section.name, 2)} added.`);
             if (admitting) void send({ allowOverCapacity: false, confirmNotDuplicate: false }, { sectionId: section.id });
             else if (goOn) advance();
           }}
@@ -584,7 +585,7 @@ function AdmitForm({
               {ask.student.name} ({ask.student.admissionNumber})
             </Link>{" "}
             has the same name, the same date of birth and the same primary parent ({formatMobile(form.values.guardians.find((g) => g.isPrimary)?.mobile)}), in{" "}
-            {placeLabel(ask.student.className ? { className: ask.student.className, sectionName: ask.student.sectionName } : null)}.
+            {placeLabel(ask.student.className ? { className: ask.student.className, sectionName: ask.student.sectionName, sectionCount: ask.student.sectionCount } : null)}.
           </p>
           {ask.student.inactive && (
             <p>

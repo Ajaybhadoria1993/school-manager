@@ -71,7 +71,9 @@ describe("photos of the diary", () => {
     expect(nothing.status).toBe(400);
     expect((await open(s.token, photo.id)).status).toBe(200);
 
-    const removed = await save(s.tokens.meena, s.a, { subjectId: s.maths, taught: "Fractions", removeFileIds: [photo.id] });
+    // A photo saved is locked for the teacher (docs/requests.md): the school admin takes it off.
+    expect((await save(s.tokens.meena, s.a, { subjectId: s.maths, taught: "Fractions", removeFileIds: [photo.id] })).body.code).toBe("CHANGE_NEEDS_REQUEST");
+    const removed = await save(s.token, s.a, { subjectId: s.maths, taught: "Fractions", removeFileIds: [photo.id] });
     expect(removed.status).toBe(200);
     expect(entryOf(removed.body.data, "Mathematics").files).toEqual([]);
     expect((await open(s.token, photo.id)).status).toBe(404);

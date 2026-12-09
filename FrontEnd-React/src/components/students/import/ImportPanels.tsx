@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { TONES } from "../../../constants/tones";
 import type { SeatsRaised } from "../../../types";
 import { cn } from "../../../utils/helpers";
+import { sectionedName } from "../../../utils/academics";
 import { joinNames, rowsToMove, type OverSeats } from "../../../utils/studentImport";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
@@ -239,7 +240,7 @@ export function DoneCard({
               <p key={r.sectionId ?? r.classId} className="flex items-start gap-2">
                 <Armchair className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
                 <span>
-                  {r.sectionName ? `${r.className} - ${r.sectionName}` : r.className}: seats raised from {r.from} to {r.to}.
+                  {sectionedName(r.className, r.sectionName, r.sectionCount)}: seats raised from {r.from} to {r.to}.
                   {r.classTo !== null && ` ${r.className} now has ${r.classTo} seats.`}
                 </span>
               </p>

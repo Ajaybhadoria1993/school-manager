@@ -1,4 +1,5 @@
 import { Types } from "mongoose";
+import { sectionedName } from "../../academics/sectionName";
 import { ApiError } from "../../../utils/ApiError";
 import { logger } from "../../../utils/logger";
 import { MAX_SECTION_CAPACITY } from "../../academics/constants";
@@ -66,14 +67,14 @@ export async function moveSectionStudents(
   const chosen = options.only ? new Set(options.only) : null;
   const leaving = chosen ? here.filter((e) => e.status === "active" && chosen.has(e.studentId.toString())) : here;
   if (chosen && leaving.length !== chosen.size) {
-    throw ApiError.badRequest(`Choose students who study in ${place.className} - ${from.name}.`, "SECTION_STUDENTS_INVALID", [{ path: "move", message: "Reload and choose the students again" }]);
+    throw ApiError.badRequest(`Choose students who study in ${sectionedName(place.className, from.name, 2)}.`, "SECTION_STUDENTS_INVALID", [{ path: "move", message: "Reload and choose the students again" }]);
   }
 
   const active = leaving.filter((e) => e.status === "active");
   const together = active.length + staying.filter((e) => e.status === "active").length;
   if (together > MAX_SECTION_CAPACITY) {
     throw ApiError.conflict(
-      `${place.className} - ${to.name} would have ${together} students: a section can have at most ${MAX_SECTION_CAPACITY}. Choose another section, or move some students first.`,
+      `${sectionedName(place.className, to.name, 2)} would have ${together} students: a section can have at most ${MAX_SECTION_CAPACITY}. Choose another section, or move some students first.`,
       "SECTION_SEATS_TOO_MANY"
     );
   }

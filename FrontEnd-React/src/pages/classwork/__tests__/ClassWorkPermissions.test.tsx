@@ -16,7 +16,7 @@ import ClassWorkPage from "../ClassWorkPage";
 const SHEET = {
   classId: "c5",
   sectionId: "c5-A",
-  label: "Class 5 - A",
+  label: "Class 5",
   date: todayInIndia(),
   holiday: null,
   // A day the class teacher has taken: the school sees the marks only of such a day (2026-11-23), not the server's Present of a day nobody took.
@@ -58,7 +58,7 @@ afterEach(() => {
 describe("a class's attendance for the school's staff", () => {
   it("a receptionist allowed to see attendance gets the class's day with the marks, and nothing to change: no Save, the marks are fixed", async () => {
     const calls = openPage("receptionist", ["attendance.view"]);
-    expect(await screen.findByRole("heading", { name: "Class 5 - A", level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Class 5", level: 1 })).toBeInTheDocument();
     expect(tabs()).toEqual(["Attendance"]);
     const list = await screen.findByRole("list", { name: "Attendance" });
     const present = within(within(list).getByRole("listitem", { name: "Asha Verma" })).getByRole("radio", { name: "Present" });
@@ -97,7 +97,7 @@ describe("a class's attendance for the school's staff", () => {
 
   it("the school admin has every tab whatever list the session carries, and in Attendance only looks at the day", async () => {
     openPage("school_admin", []);
-    await screen.findByRole("heading", { name: "Class 5 - A", level: 1 });
+    await screen.findByRole("heading", { name: "Class 5", level: 1 });
     expect(tabs()).toEqual(["Attendance", "Diary", "Tests", "Exams"]);
     const list = await screen.findByRole("list", { name: "Attendance" });
     expect(within(within(list).getByRole("listitem", { name: "Kabir Rao" })).getByRole("radio", { name: "Absent" })).toBeDisabled();

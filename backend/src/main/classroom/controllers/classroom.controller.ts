@@ -17,6 +17,8 @@ import type {
   SaveDiaryInput,
   SaveMarksInput,
   SaveSyllabusInput,
+  SaveTargetsInput,
+  TargetsQuery,
   SyllabusSourcesQuery,
   ReminderInput,
   ProgressLogQuery,
@@ -35,6 +37,7 @@ import { diaryFile } from "../services/diaryFiles";
 import { DayDiaryService } from "../services/dayDiary.service";
 import { SyllabusService } from "../services/syllabus.service";
 import { ProgressService } from "../services/progress.service";
+import { TargetService } from "../services/targets.service";
 import { ProgressExportService } from "../services/progressExport.service";
 import { ReminderService } from "../services/reminders.service";
 import { myClasses, teacherOfUser } from "../services/access";
@@ -126,12 +129,17 @@ export const teachingLog = asyncHandler(async (req: Request, res: Response) => s
 export const syllabusSources = asyncHandler(async (req: Request, res: Response) => sendOk(res, await SyllabusService.sources(tenantOf(req), callerOf(req), req.validatedQuery as SyllabusSourcesQuery)));
 export const teachingFile = asyncHandler(async (req: Request, res: Response) => sendFile(res, await ProgressExportService.file(tenantOf(req), callerOf(req), req.validatedQuery as ProgressQuery)));
 
+// ---- Subject targets (docs/teaching-progress.md > Targets) ----------------------------------------------------------------------------
+export const saveTargets = asyncHandler(async (req: Request, res: Response) => sendOk(res, await TargetService.save(tenantOf(req), callerOf(req), body<SaveTargetsInput>(req)), "Targets saved"));
+export const listTargets = asyncHandler(async (req: Request, res: Response) => sendOk(res, await TargetService.list(tenantOf(req), callerOf(req), req.validatedQuery as TargetsQuery)));
+
 // ---- The daily class work reminder ----------------------------------------------------------------------------------------------------
 export const getReminder = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ReminderService.settings(tenantOf(req))));
 export const saveReminder = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ReminderService.saveSettings(tenantOf(req), body<ReminderInput>(req)), "Reminder saved"));
 
 // ---- Tests and marks -----------------------------------------------------------------------------------------------------------------
 export const listTests = asyncHandler(async (req: Request, res: Response) => sendOk(res, await WorkService.tests(tenantOf(req), callerOf(req), req.validatedQuery as UnitQuery)));
+export const listAllTests = asyncHandler(async (req: Request, res: Response) => sendOk(res, await WorkService.allTests(tenantOf(req), callerOf(req))));
 export const addTest = asyncHandler(async (req: Request, res: Response) => sendCreated(res, await WorkService.addTest(tenantOf(req), callerOf(req), body<AddTestInput>(req)), "Test added"));
 export const getTest = asyncHandler(async (req: Request, res: Response) => sendOk(res, await WorkService.test(tenantOf(req), callerOf(req), idOf(req))));
 export const saveMarks = asyncHandler(async (req: Request, res: Response) => sendOk(res, await WorkService.saveMarks(tenantOf(req), callerOf(req), idOf(req), body<SaveMarksInput>(req)), "Marks saved"));

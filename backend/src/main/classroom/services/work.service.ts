@@ -1,11 +1,13 @@
 import { Types } from "mongoose";
+import { ChangeRequestService } from "../../requests/services/changeRequest.service";
 import { ApiError } from "../../../utils/ApiError";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { ParentService } from "../../parents/services/parent.service";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { placesOf } from "../../students/services/shared";
 import { Subject } from "../../subjects/models/Subject";
-import { resolveUnit, shownName } from "../../timetable/services/unit";
+import { activeUnits, resolveUnit, shownName } from "../../timetable/services/unit";
+import { Allotment } from "../../subjects/models/Allotment";
 import { Notify } from "../../notifications/services/events";
 import { User } from "../../users/models/User";
 import { ClassTest, DiaryEntry, Syllabus, type IClassTest } from "../models/ClassWork";
@@ -13,8 +15,8 @@ import { DiaryFile, DIARY_PARTS, type DiaryPart } from "../models/DiaryFile";
 import { DIARY_FILE_NOT_FOUND, diaryBytes, diaryFileName, diaryFilesOf, diaryFileType, diaryKey, MAX_FILES_PER_PART, TOO_MANY } from "./diaryFiles";
 import { CHAPTER_NOT_FOUND, chapterDto, chapterText, numberedChapter, syllabusProgress } from "./chapters";
 import type { AddTestInput, SaveDiaryInput, SaveMarksInput, UnitDayQuery, UnitQuery } from "../schemas/classroom.schemas";
-import { accessTo, NOT_THEIR_SUBJECT, unitFilter } from "./access";
-import { DIARY_LOCKED, editsOf, entryDto } from "./diaryRules";
+import { accessTo, classTeacherUnits, NOT_THEIR_SUBJECT, teacherOfUser, unitFilter, worksOnAllClasses } from "./access";
+import { DIARY_LOCKED, HOMEWORK_CLOSED, diaryOpenOn, diaryToday, editsOf, entryDto } from "./diaryRules";
 import { childrenOf } from "./children";
 import { fromDay, toDay } from "./calendar.service";
 import type { Caller } from "./leave.service";
@@ -57,12 +59,14 @@ export class WorkService {
   static async diaryDay(tenantId: string, caller: Caller, query: UnitDayQuery) {
     const unit = await resolveUnit(tenantId, query.classId, query.sectionId === "none" ? null : query.sectionId);
     const access = await accessTo(tenantId, caller, unit);
-    const [entries, files, names, plans] = await Promise.all([
+    const [entries, files, names, plans, openFor] = await Promise.all([
       DiaryEntry.find({ ...unitFilter(tenantId, unit), date: fromDay(query.date) }).lean(),
       diaryFilesOf({ ...unitFilter(tenantId, unit), date: fromDay(query.date) }),
       subjectNames(tenantId, access.allotments.map((a) => a.subjectId)),
       Syllabus.find({ ...unitFilter(tenantId, unit), academicYearId: unit.yearId }).lean(),
+      diaryOpenOn(tenantId, query.date),
     ]);
+    const open = openFor(unit.classId);
     const bySubject = new Map(entries.map((e) => [e.subjectId.toString(), e]));
     const chaptersOf = new Map(plans.map((p) => [p.subjectId.toString(), p.chapters]));
     const subjects = access.allotments
@@ -74,7 +78,7 @@ export class WorkService {
           canWrite: access.subjects.has(a.subjectId.toString()),
           chapters: (chaptersOf.get(a.subjectId.toString()) ?? []).map(chapterDto),
           entry: e ? entryDto(e, files.get(diaryKey(e)) ?? []) : null,
-          ...editsOf(query.date, e),
+          ...editsOf(open, e),
         };
       })
       .sort((x, y) => x.subjectName.localeCompare(y.subjectName));
@@ -85,7 +89,7 @@ export class WorkService {
     const unit = await resolveUnit(tenantId, input.classId, input.sectionId ?? null);
     const access = await accessTo(tenantId, caller, unit);
     if (!access.subjects.has(input.subjectId)) throw NOT_THEIR_SUBJECT();
-    if (input.date > todayInIndia()) throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "date", message: "The diary is written on the day or after it" }]);
+    if (input.date > diaryToday()) throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "date", message: "The diary is written on the day or after it" }]);
     const subjectId = new Types.ObjectId(input.subjectId);
     const plan = await Syllabus.findOne({ ...unitFilter(tenantId, unit), academicYearId: unit.yearId, subjectId }).lean();
     // Checked before anything is written (no transactions).
@@ -102,9 +106,15 @@ export class WorkService {
     if (!input.taught && !input.homework && !input.chapterId && left.length === 0) {
       throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "taught", message: "Write what was taught or the homework" }]);
     }
-    // The rule is the server's: a day gone by is written once, today up to EDITS_TODAY changes (services/diaryRules.ts).
-    const written = await DiaryEntry.findOne(place).select("editCount").lean();
-    if (written && editsOf(input.date, written).editsLeft === 0) throw DIARY_LOCKED();
+    // The rule is the server's (services/diaryRules.ts): written then changed up to EDITS_TODAY times; class work any time, the homework
+    // (its words and photos) only until the next school day begins.
+    const written = await DiaryEntry.findOne(place).select("editCount homework").lean();
+    const open = (await diaryOpenOn(tenantId, input.date))(unit.classId);
+    if (written && editsOf(open, written).editsLeft === 0) throw DIARY_LOCKED();
+    const homeworkChanged = input.homework !== (written?.homework ?? "") || [...added, ...removed].some((f) => f.part === "homework");
+    if (!open && homeworkChanged) throw HOMEWORK_CLOSED();
+    // A photo given is locked (docs/requests.md): taking it off takes the school admin or a request the admin accepted, one per photo.
+    await ChangeRequestService.unlockAll(tenantId, caller, removed.map((f) => ({ kind: "diary_photo", targetId: f._id.toString(), part: "photo" })), "This photo");
     const user = await User.findById(caller.userId).select("name").lean();
     const before = await DiaryEntry.findOneAndUpdate(
       // A change still counts only while one is left (two saves at once cannot both take the last).
@@ -166,6 +176,60 @@ export class WorkService {
     const coming = items.filter((t) => t.date >= today && t.marked === 0).sort((a, b) => a.date.localeCompare(b.date));
     const held = items.filter((t) => !coming.includes(t)).sort((a, b) => b.date.localeCompare(a.date));
     return { label: await shownName(tenantId, unit), items: [...coming, ...held] };
+  }
+
+  /**
+   * Every class test the caller may see (2026-12-09, the Class tests tab of the Result pages): the school's all of them; a teacher's those of the
+   * classes they hold or teach in, each saying whether they write its marks (their own subject, or any subject of a class they hold). `classes` are the
+   * classes and subjects a teacher may set a test for; the school sets none here. Coming tests first (soonest first), then the held (latest first).
+   */
+  static async allTests(tenantId: string, caller: Caller) {
+    const school = new Types.ObjectId(tenantId);
+    const yearId = await AcademicYearService.activeYearId(tenantId);
+    const none = { items: [], classes: [] };
+    if (!yearId) return none;
+    const keyOf = (u: { classId: Types.ObjectId | string; sectionId: Types.ObjectId | string | null }) => `${u.classId}:${u.sectionId ?? ""}`;
+    const [units, allotments, tests] = await Promise.all([
+      activeUnits(tenantId),
+      Allotment.find({ tenantId: school, academicYearId: yearId }).select("classId sectionId subjectId teacherId").lean(),
+      ClassTest.find({ tenantId: school, academicYearId: yearId }).lean(),
+    ]);
+    // What each class (section) has and what the caller may write there.
+    const allotted = new Map<string, Set<string>>();
+    for (const a of allotments) allotted.set(keyOf(a), (allotted.get(keyOf(a)) ?? new Set()).add(a.subjectId.toString()));
+    let writes = allotted;
+    if (!worksOnAllClasses(caller)) {
+      const teacher = caller.role === "teacher" ? await teacherOfUser(tenantId, caller.userId) : null;
+      if (!teacher) return none;
+      const heads = new Set((await classTeacherUnits(tenantId, teacher._id)).map(keyOf));
+      const own = new Map<string, Set<string>>();
+      for (const a of allotments) if (a.teacherId?.equals(teacher._id)) own.set(keyOf(a), (own.get(keyOf(a)) ?? new Set()).add(a.subjectId.toString()));
+      writes = new Map();
+      for (const key of new Set([...heads, ...own.keys()])) writes.set(key, heads.has(key) ? (allotted.get(key) ?? new Set()) : (own.get(key) ?? new Set()));
+    }
+    const unitOf = new Map(units.map((u) => [keyOf(u), u]));
+    const shown = tests.filter((t) => writes.has(keyOf(t)) && unitOf.has(keyOf(t)));
+    const names = await subjectNames(tenantId, [...shown.map((t) => t.subjectId), ...[...writes.values()].flatMap((set) => [...set])]);
+    const sizes = new Map<string, number>();
+    for (const key of new Set(shown.map(keyOf))) sizes.set(key, (await childrenOf(tenantId, unitOf.get(key)!)).length);
+    const today = todayInIndia();
+    const items = shown.map((t) => {
+      const key = keyOf(t);
+      return { ...testDto(t, names, writes.get(key)?.has(t.subjectId.toString()) ?? false), classId: t.classId.toString(), sectionId: t.sectionId?.toString() ?? null, label: unitOf.get(key)!.label, by: t.createdBy.name, children: sizes.get(key) ?? 0 };
+    });
+    const coming = items.filter((t) => t.date >= today && t.marked === 0).sort((a, b) => a.date.localeCompare(b.date));
+    const held = items.filter((t) => !coming.includes(t)).sort((a, b) => b.date.localeCompare(a.date));
+    const classes = worksOnAllClasses(caller)
+      ? []
+      : units
+          .filter((u) => (writes.get(keyOf(u))?.size ?? 0) > 0)
+          .map((u) => ({
+            classId: u.classId,
+            sectionId: u.sectionId,
+            label: u.label,
+            subjects: [...writes.get(keyOf(u))!].map((id) => ({ id, name: names.get(id) ?? "A subject" })).sort((a, b) => a.name.localeCompare(b.name)),
+          }));
+    return { items: [...coming, ...held], classes };
   }
 
   static async addTest(tenantId: string, caller: Caller, input: AddTestInput) {

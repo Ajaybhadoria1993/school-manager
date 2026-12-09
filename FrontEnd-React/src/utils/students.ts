@@ -16,6 +16,7 @@ import type {
   UpdateStudentInput,
 } from "../types";
 import { isEmail, isIndianMobile } from "./validators";
+import { sectionedName } from "./academics";
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // What the admission form and the student's edit form hold while a person types (both use the same boxes).
@@ -600,9 +601,9 @@ export function guardianChanges(g: GuardianDraft, saved: GuardianDraft): UpdateG
 // How a student is shown.
 // ---------------------------------------------------------------------------------------------------------------------------
 
-/** "Class 5 - A", or "Class 5" for a class without sections. */
-export const placeLabel = (place: Pick<StudentPlace, "className" | "sectionName"> | null | undefined) =>
-  place ? (place.sectionName ? `${place.className} - ${place.sectionName}` : place.className) : "No class this year";
+/** "Class 5" for a class with one section or none, "Class 5A" when it has more (`sectionedName`); a student with no class this year says so. */
+export const placeLabel = (place: Pick<StudentPlace, "className" | "sectionName" | "sectionCount"> | null | undefined) =>
+  place ? sectionedName(place.className, place.sectionName, place.sectionCount) : "No class this year";
 
 /** "98765 43210". */
 export const formatMobile = (mobile: string | null | undefined) => (mobile && mobile.length === 10 ? `${mobile.slice(0, 5)} ${mobile.slice(5)}` : (mobile ?? ""));

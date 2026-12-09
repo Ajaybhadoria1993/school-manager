@@ -25,6 +25,7 @@ export interface InactiveStudentDto {
   dateOfBirth: string;
   className: string | null;
   sectionName: string | null;
+  sectionCount: number;
   rollNumber: number | null;
   parentName: string | null;
   parentMobile: string | null;
@@ -190,6 +191,7 @@ export class StudentStatusService {
           dateOfBirth: day(s.dateOfBirth),
           className: place?.className ?? null,
           sectionName: place?.sectionName ?? null,
+          sectionCount: place?.sectionCount ?? 0,
           rollNumber: s.inactive?.rollNumber ?? null,
           parentName: parent?.name ?? null,
           parentMobile: parent?.mobile ?? null,

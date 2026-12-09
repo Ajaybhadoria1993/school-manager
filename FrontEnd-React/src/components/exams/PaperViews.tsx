@@ -6,6 +6,7 @@ import { clock12, comeBy, durationText, weekdayDay, type ClassGroup } from "../.
 import { cn } from "../../utils/helpers";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
+import { PaperChaptersList } from "./PaperChaptersList";
 
 /** A paper's pencil and bin; left out (the exam's own page since 2026-11-27, where the timetable is only read), a paper has no buttons. */
 interface Actions {
@@ -88,6 +89,7 @@ export function ClassGroupCard({ group, onEdit, onRemove, editTo }: Actions & { 
                 {p.classIds.length !== group.classes.length ? ` · ${p.classes.map((c) => c.name).join(", ")} only` : ""}
               </p>
               <PaperNotes paper={p} />
+              <PaperChaptersList paper={p} classIds={group.classes.map((c) => c.id)} />
             </div>
             <PaperButtons paper={p} onEdit={onEdit} onRemove={onRemove} />
           </li>
@@ -127,6 +129,7 @@ export function ClassGroupCard({ group, onEdit, onRemove, editTo }: Actions & { 
                   {p.subject.name}
                   {p.classIds.length !== group.classes.length && <span className="mt-0.5 block text-xs font-semibold text-foreground-muted">{p.classes.map((c) => c.name).join(", ")} only</span>}
                   <PaperNotes paper={p} />
+                  <PaperChaptersList paper={p} classIds={group.classes.map((c) => c.id)} />
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 text-foreground">
                   {timeText(p)} <span className="ml-1 text-foreground-muted">{durationText(p.durationMinutes)}</span>
@@ -182,6 +185,7 @@ export function DaySection({ date, papers, exam, onEdit, onRemove }: Actions & {
               </p>
               {p.topic && <p className="text-sm text-foreground">{p.topic}</p>}
               <PaperNotes paper={p} />
+              <PaperChaptersList paper={p} />
               <div className={cn("mt-1.5 flex flex-wrap gap-1.5")}>
                 {p.classes.map((c) => (
                   <span key={c.id} className="rounded-md bg-primary-soft px-2 py-0.5 text-xs font-semibold text-primary-deep">

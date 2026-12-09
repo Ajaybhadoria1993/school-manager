@@ -18,10 +18,25 @@ import { Card, Note } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
 import { showToast } from '@/shared/ui/toast';
 import { eventsApi } from '../api';
-import { EVENT_MODES, NEEDS_NUMBER, checkPay, eventReceiptWords, type EventReceipt, type Problems } from '../model';
+import {
+  EVENT_MODES,
+  NEEDS_NUMBER,
+  checkPay,
+  eventReceiptWords,
+  type EventReceipt,
+  type Problems,
+} from '../model';
 import type { TakeMoney } from './EventScreen';
 
-export function EventPayScreen({ eventId, title, studentId, name, owed, mobile, onBack }: TakeMoney & { onBack: () => void }) {
+export function EventPayScreen({
+  eventId,
+  title,
+  studentId,
+  name,
+  owed,
+  mobile,
+  onBack,
+}: TakeMoney & { onBack: () => void }) {
   const client = useQueryClient();
   const today = todayInIndia();
   const [amount, setAmount] = useState(owed > 0 ? String(owed) : '');
@@ -68,7 +83,12 @@ export function EventPayScreen({ eventId, title, studentId, name, owed, mobile, 
             {title}
           </AppText>
           <PaperButtons
-            paper={{ kind: 'event-receipt', id: saved.id, mobile, message: eventReceiptWords(name, title, saved.amount) }}
+            paper={{
+              kind: 'event-receipt',
+              id: saved.id,
+              mobile,
+              message: eventReceiptWords(name, title, saved.amount),
+            }}
           />
         </Card>
         <AppButton title="Done" onPress={onBack} />
@@ -100,21 +120,45 @@ export function EventPayScreen({ eventId, title, studentId, name, owed, mobile, 
           }}
           error={problems.amount}
         />
-        <DateField label="Date *" value={paidOn} onChange={setPaidOn} error={problems.paidOn} />
-        <ChoiceField label="Paid by *" value={mode} options={EVENT_MODES} onChange={setMode} error={problems.mode} />
+        <DateField
+          label="Date *"
+          value={paidOn}
+          onChange={setPaidOn}
+          error={problems.paidOn}
+        />
+        <ChoiceField
+          label="Paid by *"
+          value={mode}
+          options={EVENT_MODES}
+          onChange={setMode}
+          error={problems.mode}
+        />
         {mode !== 'cash' && (
           <AppTextInput
-            label={`${mode === 'cheque' ? 'Cheque number' : 'Transaction number'}${NEEDS_NUMBER.includes(mode) ? ' *' : ''}`}
+            label={`${
+              mode === 'cheque' ? 'Cheque number' : 'Transaction number'
+            }${NEEDS_NUMBER.includes(mode) ? ' *' : ''}`}
             value={reference}
             maxLength={60}
             onChangeText={setReference}
             error={problems.reference}
           />
         )}
-        <AppTextInput label="Note" value={note} maxLength={200} onChangeText={setNote} error={problems.note} />
+        <AppTextInput
+          label="Note"
+          value={note}
+          maxLength={200}
+          onChangeText={setNote}
+          error={problems.note}
+        />
       </Card>
       {refused && <Note text={refused} tone="red" />}
-      <AppButton title={`Take ${rupees(Number(amount) || 0)}`} icon="check" loading={save.isPending} onPress={submit} />
+      <AppButton
+        title={`Take ${rupees(Number(amount) || 0)}`}
+        icon="check"
+        loading={save.isPending}
+        onPress={submit}
+      />
     </PageScreen>
   );
 }

@@ -1,0 +1,690 @@
+/**
+ * My exams > My papers (2026-12-09, the owner: "ek aur tab ... sirf uss teacher ka: english ka exam, ess class ka, etni date, etne bje tak, room
+ * number ... apne chapters likh pau ... Request jayegi, admin accept kega"): each of the teacher's papers with its date, time and room, grouped by
+ * where its chapters stand; the chapters are written in the opened row and go to the admin. Accepted chapters show in the exam time table.
+ */
+import React from 'react';
+import { Alert, Text, TextInput } from 'react-native';
+import ReactTestRenderer, { act } from 'react-test-renderer';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { authedApi } from '@/core/network/apiClient';
+import { useSession } from '@/core/session/sessionStore';
+import type { AuthUser } from '@/core/session/types';
+import {
+  chaptersStatus,
+  paperSections,
+  type ChaptersState,
+  type MyExamPaper,
+} from '@/features/exams/chaptersModel';
+import { examDays } from '@/features/exams/timetableModel';
+import { AddClassTestScreen } from '@/features/classtests/ui/AddClassTestScreen';
+import { ClassTestMarksScreen } from '@/features/classtests/ui/ClassTestMarksScreen';
+import { newTestProblems, testMarksProblem } from '@/features/classtests/model';
+import {
+  classSheetSections,
+  classTestSections,
+  classTestState,
+} from '@/features/pages/defs/exams';
+import { PageViewScreen } from '@/features/pages/ui/PageViewScreen';
+
+jest.mock('@/navigation/routes', () => ({
+  useRootNavigation: () => ({ navigate: jest.fn(), goBack: jest.fn() }),
+}));
+
+const NONE: ChaptersState = { approved: null, waiting: null, declined: null };
+const mine = (
+  paperId: string,
+  subject: string,
+  date: string,
+  chapters: ChaptersState = NONE,
+  over: Partial<MyExamPaper> = {},
+): MyExamPaper => ({
+  paperId,
+  classId: 'c5',
+  className: 'Class 5',
+  subject: { name: subject },
+  date,
+  startTime: '09:00',
+  endTime: '12:00',
+  reportTime: '08:30',
+  holiday: null,
+  rooms: ['Room 101'],
+  chapters,
+  ...over,
+});
+
+describe('chapters status', () => {
+  it('a waiting change comes first; a declined change over accepted chapters still reads Approved', () => {
+    expect(chaptersStatus(NONE)).toBe('none');
+    expect(chaptersStatus({ ...NONE, approved: 'Ch 1', waiting: 'Ch 2' })).toBe(
+      'waiting',
+    );
+    expect(
+      chaptersStatus({
+        ...NONE,
+        approved: 'Ch 1',
+        declined: { text: 'Ch 2', note: null },
+      }),
+    ).toBe('approved');
+    expect(
+      chaptersStatus({ ...NONE, declined: { text: 'Ch 2', note: null } }),
+    ).toBe('declined');
+  });
+
+  it('groups the papers, the ones that need the teacher first, each group in the order the papers are sat', () => {
+    const sections = paperSections([
+      mine('p4', 'Hindi', '2027-02-18', { ...NONE, approved: 'Ch 1' }),
+      mine('p2', 'Maths', '2027-02-16'),
+      mine('p1', 'English', '2027-02-15'),
+      mine('p3', 'Science', '2027-02-17', { ...NONE, waiting: 'Ch 1 to 3' }),
+    ]);
+    expect(sections.map(s => [s.title, s.rows.map(r => r.title)])).toEqual([
+      ['Not written', ['English · Class 5', 'Maths · Class 5']],
+      ['Waiting for admin', ['Science · Class 5']],
+      ['Approved', ['Hindi · Class 5']],
+    ]);
+  });
+});
+
+describe('the exam time table', () => {
+  it('shows the accepted chapters: plain for one class, class by class for several', () => {
+    const days = examDays([
+      {
+        id: 'p1',
+        subject: { name: 'English' },
+        date: '2027-02-15',
+        startTime: '09:00',
+        endTime: '12:00',
+        classes: [{ id: 'c5', name: 'Class 5', order: 5 }],
+        chapters: [{ classId: 'c5', text: 'Ch 1 to 4' }],
+      },
+      {
+        id: 'p2',
+        subject: { name: 'Maths' },
+        date: '2027-02-16',
+        startTime: '09:00',
+        endTime: '12:00',
+        classes: [
+          { id: 'c5', name: 'Class 5', order: 5 },
+          { id: 'c6', name: 'Class 6', order: 6 },
+        ],
+        chapters: [
+          { classId: 'c6', text: 'Ch 2' },
+          { classId: 'c5', text: 'Ch 1' },
+        ],
+      },
+      {
+        id: 'p3',
+        subject: { name: 'Hindi' },
+        date: '2027-02-17',
+        startTime: '09:00',
+        endTime: '12:00',
+        classes: [{ id: 'c5', name: 'Class 5', order: 5 }],
+      },
+    ]);
+    expect(days.map(d => d.papers[0].chapters)).toEqual([
+      'Chapters: Ch 1 to 4',
+      'Chapters\nClass 5: Ch 1\nClass 6: Ch 2',
+      '',
+    ]);
+  });
+});
+
+let tree: ReactTestRenderer.ReactTestRenderer;
+let client: QueryClient;
+let papers: MyExamPaper[] = [];
+const asked: { method: string; url: string; data: unknown }[] = [];
+
+const settle = async () => {
+  for (let i = 0; i < 6; i += 1) {
+    await act(async () => {
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+    });
+  }
+};
+const words = () =>
+  tree.root
+    .findAllByType(Text)
+    .map(node => [node.props.children].flat().join(''))
+    .join('\n');
+const press = async (label: string) => {
+  const node = tree.root
+    .findAll(
+      n =>
+        (n.props.accessibilityLabel === label || n.props.title === label) &&
+        typeof n.props.onPress === 'function',
+    )
+    .at(0);
+  if (!node) throw new Error(`No ${label}`);
+  await act(async () => node.props.onPress());
+  await settle();
+};
+
+const EXAM = {
+  id: 'e1',
+  name: 'Half Yearly',
+  typeLabel: 'Half yearly',
+  startDate: '2027-02-15',
+  endDate: '2027-02-26',
+  status: 'running',
+  paperCount: 2,
+  classCount: 1,
+  note: null,
+};
+
+beforeEach(() => {
+  asked.length = 0;
+  papers = [
+    mine('p1', 'English', '2027-02-15'),
+    mine('p2', 'Maths', '2027-02-16', {
+      approved: 'Ch 1 to 6',
+      waiting: null,
+      declined: { text: 'Ch 1 to 8', note: 'Ch 8 is not taught yet' },
+    }),
+  ];
+  authedApi.defaults.adapter = async config => {
+    const url = String(config.url);
+    asked.push({
+      method: String(config.method),
+      url,
+      data: config.data ? JSON.parse(String(config.data)) : undefined,
+    });
+    const data =
+      url === '/exams/teacher'
+        ? {
+            items: [EXAM],
+            exam: { ...EXAM, papers: [], rooms: [], myPapers: papers },
+          }
+        : { items: [] };
+    return {
+      status: 200,
+      statusText: '',
+      headers: {},
+      config,
+      data: { success: true, data },
+    };
+  };
+  useSession.setState({
+    user: {
+      id: 'me',
+      name: 'Dev',
+      role: 'teacher',
+      tenantId: 's1',
+    } as AuthUser,
+  });
+});
+
+afterEach(async () => {
+  await act(async () => tree?.unmount());
+  client?.clear();
+});
+
+async function open() {
+  client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+  });
+  await act(async () => {
+    tree = ReactTestRenderer.create(
+      <QueryClientProvider client={client}>
+        <PageViewScreen title="My exams" />
+      </QueryClientProvider>,
+    );
+  });
+  await settle();
+}
+
+describe('My exams > My papers', () => {
+  it('lists the teacher’s papers by where their chapters stand, with date, time and room', async () => {
+    await open();
+    expect(words()).toContain('Exam time table');
+    await press('My papers');
+    const text = words();
+    for (const line of [
+      'Not written',
+      'English · Class 5',
+      '9:00 AM – 12:00 PM · Room 101',
+      'Approved',
+      'Maths · Class 5',
+    ])
+      expect(text).toContain(line);
+    expect(text.indexOf('English · Class 5')).toBeLessThan(
+      text.indexOf('Maths · Class 5'),
+    );
+  });
+
+  it('opened, a paper shows its chapters and the admin’s answer, and new chapters go to the admin', async () => {
+    await open();
+    await press('My papers');
+    await press('Maths · Class 5');
+    for (const line of [
+      'Come by',
+      '8:30 AM',
+      'Ch 1 to 6',
+      'Change declined',
+      'Ch 1 to 8',
+      'Ch 8 is not taught yet',
+    ])
+      expect(words()).toContain(line);
+
+    await press('English · Class 5');
+    await press('Write chapters');
+    await press('Send to admin');
+    expect(words()).toContain('Write the chapters');
+    const box = tree.root.find(
+      n =>
+        n.props.accessibilityLabel === 'Chapters of English · Class 5' &&
+        typeof n.props.onChangeText === 'function',
+    );
+    await act(async () => box.props.onChangeText('  Ch 1 to 4 '));
+    await press('Send to admin');
+    expect(asked.find(a => a.method === 'put')).toEqual({
+      method: 'put',
+      url: '/exams/papers/p1/chapters',
+      data: { classId: 'c5', text: 'Ch 1 to 4' },
+    });
+  });
+
+  it('a waiting change cannot be changed again until the admin answers', async () => {
+    papers = [
+      mine('p1', 'English', '2027-02-15', { ...NONE, waiting: 'Ch 1 to 4' }),
+    ];
+    await open();
+    await press('My papers');
+    await press('English · Class 5');
+    expect(words()).toContain('Waiting for admin');
+    expect(words()).toContain('Sent to admin');
+    expect(words()).toContain('You can change it after the admin answers.');
+    expect(
+      tree.root.findAll(
+        n =>
+          n.props.title === 'Write chapters' ||
+          n.props.title === 'Change chapters',
+      ),
+    ).toHaveLength(0);
+  });
+});
+
+describe('My class marksheet (Result)', () => {
+  it('is a row per child with a line per subject: marks, Absent, a dash, or the day of a paper not held yet', () => {
+    const [section] = classSheetSections([
+      {
+        label: 'Class 5',
+        papers: [
+          {
+            id: 'p1',
+            subject: { name: 'English' },
+            date: '2027-02-15',
+            held: true,
+          },
+          {
+            id: 'p2',
+            subject: { name: 'Hindi' },
+            date: '2027-02-20',
+            held: false,
+          },
+        ],
+        students: [
+          {
+            id: 'a',
+            name: 'Asha Verma',
+            rollNumber: 1,
+            results: [{ marks: 40, absent: false, outOf: 50 }, null],
+            total: 40,
+            outOf: 50,
+            percent: 80,
+          },
+          {
+            id: 'k',
+            name: 'Kabir Rao',
+            rollNumber: null,
+            results: [null, null],
+            total: null,
+            outOf: 0,
+            percent: null,
+          },
+        ],
+      },
+    ]);
+    expect(section.title).toBe('My class · Class 5');
+    const [asha, kabir] = section.rows;
+    expect(asha.tag).toBe('80%');
+    expect(asha.sub).toContain('Roll 1');
+    expect(asha.sub).toContain('40 / 50');
+    expect(asha.details?.[0]).toEqual(['English', '40 / 50']);
+    expect(asha.details?.[1][0]).toBe('Hindi');
+    expect(asha.details?.[1][1]).toMatch(/^on /);
+    expect(kabir.sub).toContain('No marks yet');
+    expect(kabir.tag).toBeUndefined();
+    expect(kabir.details?.[0]).toEqual(['English', '–']);
+  });
+});
+
+describe('Class tests (Result)', () => {
+  const test = (
+    id: string,
+    date: string,
+    marked: number,
+    over: Record<string, unknown> = {},
+  ) => ({
+    id,
+    subjectName: 'English',
+    date,
+    topic: 'Poems',
+    maxMarks: 20,
+    marked,
+    average: null,
+    label: 'Class 5',
+    by: 'Dev Patel',
+    children: 2,
+    ...over,
+  });
+
+  it('the state is Coming before the day, Marks due on or after it, Marks in once a mark is entered', () => {
+    expect(classTestState(test('a', '2026-12-18', 0), '2026-12-10')).toBe(
+      'coming',
+    );
+    expect(classTestState(test('a', '2026-12-10', 0), '2026-12-10')).toBe(
+      'due',
+    );
+    expect(classTestState(test('a', '2026-12-01', 1), '2026-12-10')).toBe('in');
+  });
+
+  it('groups the tests with the ones that need marks first; every row opens its test', () => {
+    const sections = classTestSections(
+      [
+        test('c', '2026-12-01', 2, { average: 80, topic: 'Letters' }),
+        test('a', '2026-12-18', 0),
+        test('b', '2026-12-05', 0, { topic: 'Verbs' }),
+      ],
+      '2026-12-10',
+    );
+    expect(sections.map(s => [s.title, s.rows.map(r => r.id)])).toEqual([
+      ['Marks due', ['b']],
+      ['Coming', ['a']],
+      ['Marks in', ['c']],
+    ]);
+    const [due, coming, marksIn] = sections.map(s => s.rows[0]);
+    expect(due.title).toBe('English: Verbs');
+    expect(due.sub).toContain('Class 5');
+    expect(due.sub).toContain('0 of 2 marked');
+    expect(due.sub).toContain('Dev Patel');
+    expect(coming.sub).not.toContain('marked');
+    expect(coming.classTest).toEqual({ id: 'a', title: 'English: Poems' });
+    expect(marksIn.tag).toBe('80% avg');
+    expect(marksIn.classTest?.id).toBe('c');
+  });
+
+  it('says so when there is no class test', () => {
+    expect(classTestSections([], '2026-12-10')).toEqual([
+      { rows: [], empty: 'No class test yet.' },
+    ]);
+  });
+});
+
+describe('Class test form and marks', () => {
+  it('names what is missing in the words of the website', () => {
+    expect(
+      newTestProblems({
+        unit: '',
+        subjectId: '',
+        date: '',
+        topic: ' ',
+        out: '',
+      }),
+    ).toEqual({
+      unit: 'Choose the class',
+      subject: 'Choose the subject',
+      date: 'Choose the test day',
+      topic: 'Write the topic',
+      out: '1 to 1000',
+    });
+    expect(
+      newTestProblems({
+        unit: 'c5:none',
+        subjectId: 's',
+        date: '2026-12-18',
+        topic: 'Poems',
+        out: '20',
+      }),
+    ).toEqual({});
+    expect(
+      newTestProblems({
+        unit: 'c5:none',
+        subjectId: 's',
+        date: '2026-12-18',
+        topic: 'Poems',
+        out: '1001',
+      }).out,
+    ).toBe('1 to 1000');
+  });
+
+  it('marks above what the test is out of are refused; absent and blank are left alone', () => {
+    const e = (marks: string, absent = false) => ({ marks, absent });
+    expect(testMarksProblem(20, [e('18'), e('', true), e('')])).toBeNull();
+    expect(testMarksProblem(20, [e('21')])).toBe('Marks are out of 20');
+    expect(testMarksProblem(20, [e('25', true)])).toBeNull();
+  });
+});
+
+describe('Add a class test screen', () => {
+  const sent: { method: string; url: string; data?: unknown }[] = [];
+  beforeEach(() => {
+    sent.length = 0;
+    authedApi.defaults.adapter = async config => {
+      const url = String(config.url);
+      sent.push({
+        method: String(config.method),
+        url,
+        data: config.data ? JSON.parse(String(config.data)) : undefined,
+      });
+      const data =
+        url === '/classroom/tests/all'
+          ? {
+              items: [],
+              classes: [
+                {
+                  classId: 'c5',
+                  sectionId: null,
+                  label: 'Class 5',
+                  subjects: [{ id: 'eng', name: 'English' }],
+                },
+              ],
+            }
+          : { id: 't9' };
+      return {
+        status: 200,
+        statusText: '',
+        headers: {},
+        config,
+        data: { success: true, data },
+      };
+    };
+  });
+
+  it('asks only for the day, the topic and the marks when there is one class and one subject, and sends the test', async () => {
+    const queries = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    let screen!: ReactTestRenderer.ReactTestRenderer;
+    const onBack = jest.fn();
+    await act(async () => {
+      screen = ReactTestRenderer.create(
+        <QueryClientProvider client={queries}>
+          <AddClassTestScreen onBack={onBack} />
+        </QueryClientProvider>,
+      );
+    });
+    for (let i = 0; i < 6; i += 1) {
+      await act(async () => {
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+      });
+    }
+    const text = screen.root
+      .findAllByType(Text)
+      .map(n => [n.props.children].flat().join(''))
+      .join('\n');
+    expect(text).not.toContain('Class *');
+    expect(text).not.toContain('Subject *');
+    expect(text).toContain('Topic *');
+    const inputs = screen.root.findAllByType(TextInput);
+    const topic = inputs.find(i => i.props.placeholder === 'Fractions')!;
+    const out = inputs.find(i => i.props.placeholder === '20')!;
+    await act(async () => topic.props.onChangeText('Decimals'));
+    await act(async () => out.props.onChangeText('25'));
+    const add = screen.root
+      .findAll(
+        n =>
+          n.props.accessibilityLabel === 'Add test' &&
+          typeof n.props.onPress === 'function',
+      )
+      .at(0)!;
+    await act(async () => add.props.onPress());
+    for (let i = 0; i < 6; i += 1) {
+      await act(async () => {
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+      });
+    }
+    const post = sent.find(c => c.method === 'post');
+    expect(post?.url).toBe('/classroom/tests');
+    expect(post?.data).toMatchObject({
+      classId: 'c5',
+      sectionId: null,
+      subjectId: 'eng',
+      topic: 'Decimals',
+      maxMarks: 25,
+    });
+    expect(onBack).toHaveBeenCalled();
+  });
+});
+
+describe('Class test marks screen', () => {
+  const sent: { method: string; url: string; data?: unknown }[] = [];
+  const sheet = (canWrite: boolean, date: string) => ({
+    id: 't1',
+    subjectName: 'English',
+    topic: 'Poems',
+    date,
+    maxMarks: 20,
+    label: 'Class 5',
+    canWrite,
+    marked: 0,
+    average: null,
+    students: [
+      {
+        id: 'a',
+        name: 'Asha Verma',
+        admissionNumber: 'A1',
+        rollNumber: 1,
+        marks: null,
+        absent: false,
+      },
+      {
+        id: 'k',
+        name: 'Kabir Rao',
+        admissionNumber: 'A2',
+        rollNumber: 2,
+        marks: null,
+        absent: false,
+      },
+    ],
+  });
+  let served = sheet(true, '2020-01-01');
+
+  beforeEach(() => {
+    sent.length = 0;
+    jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons) => {
+      buttons?.find(b => b.text === 'Save')?.onPress?.();
+    });
+    authedApi.defaults.adapter = async config => {
+      sent.push({
+        method: String(config.method),
+        url: String(config.url),
+        data: config.data ? JSON.parse(String(config.data)) : undefined,
+      });
+      return {
+        status: 200,
+        statusText: '',
+        headers: {},
+        config,
+        data: { success: true, data: served },
+      };
+    };
+  });
+
+  async function openTest() {
+    const queries = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    let screen!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      screen = ReactTestRenderer.create(
+        <QueryClientProvider client={queries}>
+          <ClassTestMarksScreen
+            id="t1"
+            title="English: Poems"
+            onBack={jest.fn()}
+          />
+        </QueryClientProvider>,
+      );
+    });
+    for (let i = 0; i < 6; i += 1) {
+      await act(async () => {
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+      });
+    }
+    return screen;
+  }
+  const boxOf = (s: ReactTestRenderer.ReactTestRenderer, name: string) =>
+    s.root.find(
+      n =>
+        n.props.accessibilityLabel === `Marks of ${name}` &&
+        n.props.onChangeText,
+    );
+
+  it('the test teacher enters each child’s marks (or absent) and saves them', async () => {
+    served = sheet(true, '2020-01-01');
+    const screen = await openTest();
+    await act(async () => boxOf(screen, 'Asha Verma').props.onChangeText('18'));
+    const absent = screen.root.find(
+      n =>
+        n.props.accessibilityLabel === 'Kabir Rao was absent' &&
+        n.props.onPress,
+    );
+    await act(async () => absent.props.onPress());
+    const save = screen.root.findAll(
+      n =>
+        n.props.accessibilityLabel === 'Save marks' &&
+        typeof n.props.onPress === 'function',
+    )[0];
+    await act(async () => save.props.onPress());
+    await act(async () => {
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+    });
+    const put = sent.find(c => c.method === 'put');
+    expect(put?.url).toBe('/classroom/tests/t1/marks');
+    expect(put?.data).toEqual({
+      marks: [
+        { studentId: 'a', marks: 18, absent: false },
+        { studentId: 'k', marks: null, absent: true },
+      ],
+    });
+  });
+
+  it('another subject’s teacher only reads: no Save, and the boxes are shut', async () => {
+    served = sheet(false, '2020-01-01');
+    const screen = await openTest();
+    expect(boxOf(screen, 'Asha Verma').props.editable).toBe(false);
+    expect(
+      screen.root.findAll(n => n.props.accessibilityLabel === 'Save marks'),
+    ).toHaveLength(0);
+  });
+
+  it('before the test day the boxes are shut even for its teacher', async () => {
+    served = sheet(true, '2999-01-01');
+    const screen = await openTest();
+    expect(boxOf(screen, 'Asha Verma').props.editable).toBe(false);
+    expect(
+      screen.root.findAll(n => n.props.accessibilityLabel === 'Save marks'),
+    ).toHaveLength(0);
+  });
+});

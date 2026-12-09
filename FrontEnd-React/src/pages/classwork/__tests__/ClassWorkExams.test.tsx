@@ -203,6 +203,13 @@ describe("what each paper offers", () => {
   });
 });
 
+/** A teacher is asked first (2026-12-08, docs/requests.md): marks saved are changed only with the admin's leave. */
+async function yesSave(user: ReturnType<typeof userEvent.setup>) {
+  const ask = await screen.findByRole("dialog", { name: "Are you sure?" });
+  expect(ask).toHaveTextContent("cannot be changed or deleted without the school admin");
+  await user.click(within(ask).getByRole("button", { name: "Yes, save" }));
+}
+
 describe("entering marks", () => {
   it("opens the sheet of that paper (one read), each child with their marks and an Absent tick, out of the paper's marks", async () => {
     const { calls, user } = openPage();
@@ -226,6 +233,7 @@ describe("entering marks", () => {
     await user.type(within(dialog).getByLabelText("Marks of Asha Verma"), "42.5");
     await user.click(within(dialog).getByLabelText("Kabir Rao was absent"));
     await user.click(within(dialog).getByRole("button", { name: "Save marks" }));
+    await yesSave(user);
     await waitFor(() => expect(puts(calls)).toHaveLength(1));
     expect(puts(calls)[0].body).toEqual({
       classId: "c5",
@@ -261,6 +269,7 @@ describe("entering marks", () => {
     const dialog = await screen.findByRole("dialog", { name: /Marks of Mathematics/ });
     await waitFor(() => expect(within(dialog).getByLabelText("Marks of Kabir Rao")).toHaveValue("30"));
     await user.click(within(dialog).getByRole("button", { name: "Save marks" }));
+    await yesSave(user);
     expect(await within(dialog).findByText("The marks are entered once the paper is held.")).toBeInTheDocument();
   });
 
@@ -280,6 +289,7 @@ describe("entering marks", () => {
     await waitFor(() => expect(within(dialog).getByLabelText("Marks of Kabir Rao")).toHaveValue("30"));
     await user.type(within(dialog).getByLabelText("Marks of Asha Verma"), "41");
     await user.click(within(dialog).getByRole("button", { name: "Save marks" }));
+    await yesSave(user);
     await user.click(await within(await screen.findByRole("dialog", { name: "Marks saved" })).findByRole("button", { name: "OK" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Marks saved" })).not.toBeInTheDocument());
 

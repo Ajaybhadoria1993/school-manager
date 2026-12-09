@@ -54,7 +54,7 @@ describe("the ID card", () => {
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body.data.school).toMatchObject({ name: "Sunrise Public School", logoUrl: expect.any(String) });
     expect(res.body.data.year).toMatchObject({ name: "2026-2027", endDate: "2027-03-31" });
-    expect(res.body.data.student).toMatchObject({ id: s.asha.id, name: "Asha Verma", admissionNumber: s.asha.admissionNumber, classLabel: "Class 5 - A", dateOfBirth: "2018-05-14", gender: "Female", photo: null });
+    expect(res.body.data.student).toMatchObject({ id: s.asha.id, name: "Asha Verma", admissionNumber: s.asha.admissionNumber, classLabel: "Class 5", dateOfBirth: "2018-05-14", gender: "Female", photo: null });
     expect(res.body.data.student).toHaveProperty("rollNumber");
     expect(res.body.data.student.address).toContain("12 MG Road");
     expect(res.body.data.guardian).toMatchObject({ name: "Ravi Verma", relation: "Father" });

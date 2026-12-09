@@ -221,7 +221,7 @@ describe("bringing students in from a file", () => {
     const res = await request(app).post(`${api}/import`).set(auth(s.token)).send({ dryRun: false, allowOverCapacity: true, rows });
     expect(res.body.data).toMatchObject({ ok: 4, failed: 0 });
     expect(res.body.data.seatsRaised).toEqual([
-      { classId: one, className: "Class 1", sectionId: null, sectionName: null, from: 2, to: 4, classFrom: null, classTo: null },
+      { classId: one, className: "Class 1", sectionId: null, sectionName: null, sectionCount: 0, from: 2, to: 4, classFrom: null, classTo: null },
     ]);
     expect(await seatsOfClass(s.tenantId, one)).toBe(4);
   });

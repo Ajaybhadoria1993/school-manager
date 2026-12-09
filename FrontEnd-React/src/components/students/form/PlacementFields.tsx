@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { Check, CircleCheck, FolderTree, Hash, Plus, Users, Wand2 } from "lucide-react";
 import { MAX_ROLL_NUMBER } from "../../../constants/students";
 import { fieldId, type StudentForm } from "../../../hooks/useStudentForm";
-import { plural } from "../../../utils/academics";
+import { plural, sectionedName } from "../../../utils/academics";
 import { classNumber, streamOf } from "../../../utils/classNumber";
 import { cn } from "../../../utils/helpers";
 import type { AcademicStructure, ClassItem, SectionItem, SectionLoad, StudentCapacity } from "../../../types";
@@ -196,14 +196,17 @@ export function PlacementFields({
   };
   const pickedSeats = picked ? seatsOf(picked) : null;
   const pickedSeat = pickedSeats?.seat ?? null;
+  // A class with one section is just the class: its section is never named ("Class 5", not "Class 5 - A").
+  const split = !!klass && klass.sections.length > 1;
+  const pickedName = klass && picked ? sectionedName(klass.name, picked.name, klass.sections.length) : "";
   const sectionNote = picked && pickedSeat
     ? pickedSeat.capacity === null
-      ? `${klass?.name} - ${picked.name}: ${pickedSeat.enrolled} student${pickedSeat.enrolled === 1 ? "" : "s"}, no seat limit.`
+      ? `${pickedName}: ${pickedSeat.enrolled} student${pickedSeat.enrolled === 1 ? "" : "s"}, no seat limit.`
       : pickedSeats?.lifted
-        ? `${klass?.name} - ${picked.name}: ${pickedSeat.enrolled} of ${pickedSeat.capacity} seats taken, ${Math.max(0, pickedSeat.capacity - pickedSeat.enrolled)} left. Its seats become ${raisedTo} when you admit.`
-        : `${klass?.name} - ${picked.name}: ${pickedSeat.enrolled} of ${pickedSeat.capacity} seats taken${pickedSeat.enrolled >= pickedSeat.capacity && picked.id !== ownSectionId ? " (over the limit, as you chose)" : `, ${Math.max(0, pickedSeat.capacity - pickedSeat.enrolled)} left`}.`
+        ? `${pickedName}: ${pickedSeat.enrolled} of ${pickedSeat.capacity} seats taken, ${Math.max(0, pickedSeat.capacity - pickedSeat.enrolled)} left. Its seats become ${raisedTo} when you admit.`
+        : `${pickedName}: ${pickedSeat.enrolled} of ${pickedSeat.capacity} seats taken${pickedSeat.enrolled >= pickedSeat.capacity && picked.id !== ownSectionId ? " (over the limit, as you chose)" : `, ${Math.max(0, pickedSeat.capacity - pickedSeat.enrolled)} left`}.`
     : klass && klass.sections.length > 0
-      ? `${plural(klass.sections.length, "section")} this year. Pick one.`
+      ? split ? `${plural(klass.sections.length, "section")} this year. Pick one.` : `Pick ${klass.name} to put the student in it.`
       : "";
 
   // A class with no sections holds its students itself, so its own seats are the limit (none set: no limit).
@@ -252,7 +255,7 @@ export function PlacementFields({
   const summary = klass && (
     <p aria-live="polite" className="absolute -top-1 right-0 inline-flex h-7 max-w-[70%] items-center overflow-hidden whitespace-nowrap divide-x divide-emerald-300/70 rounded-full border border-emerald-300/70 bg-success-soft text-xs font-bold text-success">
       <span className="px-2.5">{klass.name}</span>
-      {picked && <span className="px-2.5">Section {picked.name}</span>}
+      {picked && split && <span className="px-2.5">Section {picked.name}</span>}
       {klass.sections.length === 0 && <span className="px-2.5">Whole class</span>}
       {roll && <span className="px-2.5">Roll {roll}</span>}
     </p>
@@ -340,7 +343,7 @@ export function PlacementFields({
           <div className="grid gap-x-8 gap-y-5 lg:grid-cols-[minmax(0,1fr)_17rem]">
             <Field
               id={fieldId("sectionId")}
-              label={klass ? `Section of ${klass.name}` : "Section"}
+              label={!klass ? "Section" : split || klass.sections.length === 0 ? `Section of ${klass.name}` : `Seats of ${klass.name}`}
               optional={!!klass && klass.sections.length === 0}
               error={form.errorOf("sectionId")}
               hint={<span className="block truncate">{sectionNote || " "}</span>}
@@ -384,7 +387,7 @@ export function PlacementFields({
                     )}
                   </div>
                 ) : (
-                  <ScrollRow key={klass.id} label={`Section of ${klass.name}`}>
+                  <ScrollRow key={klass.id} label={split ? `Section of ${klass.name}` : `Seats of ${klass.name}`}>
                     {klass.sections.map((s) => {
                       const { seat } = seatsOf(s);
                       const badge = BADGE[seat.state];
@@ -402,7 +405,7 @@ export function PlacementFields({
                             )}
                           >
                             <span className="flex items-center justify-between gap-2">
-                              <span className="text-lg font-bold leading-none text-foreground">{s.name}</span>
+                              <span className="truncate text-lg font-bold leading-none text-foreground">{split ? s.name : klass.name}</span>
                               {on ? (
                                 <span className="flex size-5 items-center justify-center rounded-full bg-primary text-white">
                                   <Check className="size-3" aria-hidden />

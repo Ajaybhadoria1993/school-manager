@@ -27,6 +27,7 @@ import { useToast } from "../ui/toast-context";
 import { ClassTimetablePanel } from "./ClassTimetablePanel";
 import { TeacherLessonsPanel } from "./TeacherLessonsPanel";
 import { TeacherPeriodGrid } from "./TeacherPeriodGrid";
+import { sectionedName } from "../../utils/academics";
 
 /** "No subject" in the subject box (the class teacher post alone). */
 const NONE = "none";
@@ -95,7 +96,7 @@ export function AssignClassForm({ teacher, backTo }: { teacher: Teacher; backTo:
   const hasSections = (klass?.sections.length ?? 0) > 0;
   const section = klass?.sections.find((s) => s.id === sectionId);
   const unitReady = !!klass && (!hasSections || !!section);
-  const label = klass ? (section ? `${klass.name} - ${section.name}` : klass.name) : "";
+  const label = klass ? sectionedName(klass.name, section?.name ?? null, klass.sections.length) : "";
   const allotment = useGetAllotmentsQuery({ classId, sectionId: section?.id ?? null }, { skip: !unitReady });
   const studies = allotment.data?.data.rows ?? [];
   const studied = new Set(studies.map((r) => r.subjectId));
@@ -286,7 +287,7 @@ export function AssignClassForm({ teacher, backTo }: { teacher: Teacher; backTo:
               }}
             />
           </Field>
-          {hasSections && (
+          {(klass?.sections.length ?? 0) > 1 && (
             <Field id="assign-section" label="Section" error={shown("sectionId")}>
               <Select
                 id="assign-section"

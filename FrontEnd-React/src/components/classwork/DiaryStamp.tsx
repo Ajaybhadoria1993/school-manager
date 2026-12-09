@@ -9,7 +9,7 @@ export function DiaryStamp({ item }: { item: Pick<DayDiaryItem, "entry" | "edits
     <p className="space-y-0.5 text-xs text-foreground-muted">
       <span className="block">{`Written ${diaryStamp(entry.writtenAt)} by ${entry.writtenBy.name}`}</span>
       {entry.editedAt !== entry.writtenAt && <span className="block">{`Last changed ${diaryStamp(entry.editedAt)}`}</span>}
-      {item.locked ? <span className="block font-semibold">Cannot be changed now</span> : item.editsLeft > 0 ? <span className="block font-semibold text-primary">{`${item.editsLeft} ${item.editsLeft === 1 ? "change" : "changes"} left today`}</span> : null}
+      {item.locked ? <span className="block font-semibold">Cannot be changed now</span> : item.editsLeft > 0 ? <span className="block font-semibold text-primary">{`${item.editsLeft} ${item.editsLeft === 1 ? "change" : "changes"} left`}</span> : null}
     </p>
   );
 }

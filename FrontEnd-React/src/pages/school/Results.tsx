@@ -1,13 +1,14 @@
 import { useSearchParams } from "react-router";
+import { ClassTestsBoard } from "../../components/classwork/ClassTestsBoard";
 import { ExamResults } from "../../components/exams/ExamResults";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { Card } from "../../components/ui/Card";
 import { Field } from "../../components/ui/Field";
-import { Select } from "../../components/ui/Select";
+import { PageTabs } from "../../components/ui/PageTabs";
+import { ChipPicker } from "../../components/ui/ChipPicker";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { useGetExamsQuery } from "../../redux/api/examsApi";
 import { getApiError } from "../../utils/apiErrors";
-import { examDays } from "../../utils/exams";
 
 /**
  * Result (`/school/results`; 2026-12-04, user: "Result tab ko sidebar mein Exam ke niche rakho"; it was a tab of Exam for a few hours): the exam is
@@ -28,10 +29,22 @@ export default function ResultsPage() {
       return next;
     });
 
+  const view = params.get("view") === "tests" ? "tests" : "exams";
+  const chooseView = (next: "exams" | "tests") =>
+    setParams((prev) => {
+      const p = new URLSearchParams(prev);
+      if (next === "tests") p.set("view", "tests");
+      else p.delete("view");
+      return p;
+    });
+
   return (
     <div className="space-y-6">
       <StudentFormHeader title="Result" crumbs={[{ label: "Dashboard", to: "/dashboard" }]} />
-      {res.isLoading ? (
+      <PageTabs label="Result" tabs={[{ id: "exams", label: "Exam results" }, { id: "tests", label: "Class tests" }]} value={view} onChange={chooseView} />
+      {view === "tests" ? (
+        <ClassTestsBoard />
+      ) : res.isLoading ? (
         <Skeleton className="h-64 rounded-2xl" />
       ) : !items ? (
         <Card className="px-5 py-8 text-center text-sm text-danger">{getApiError(res.error)?.message ?? "Could not load the exams."}</Card>
@@ -42,8 +55,8 @@ export default function ResultsPage() {
           key={chosen.id}
           examId={chosen.id}
           examPicker={
-            <Field id="result-exam" label="Exam" quiet className="w-full sm:w-80">
-              <Select id="result-exam" value={chosen.id} onChange={chooseExam} options={items.map((e) => ({ value: e.id, label: `${e.name} · ${examDays(e.startDate, e.endDate)}` }))} />
+            <Field id="result-exam" label="Exam" quiet>
+              <ChipPicker label="Exam" value={chosen.id} onChange={chooseExam} options={items.map((e) => ({ value: e.id, label: e.name }))} />
             </Field>
           }
         />

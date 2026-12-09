@@ -1,4 +1,5 @@
-/** Entering the marks of an exam paper, class by class (docs/exams.md, "Marks and results"). */
+/** Entering the marks of an exam paper, class by class (docs/exams.md, "Marks and results"; the lock: docs/requests.md). */
+import { sureWords } from '@/features/requests/model';
 
 export interface MarksStudent {
   id: string;
@@ -7,6 +8,8 @@ export interface MarksStudent {
   rollNumber: number | null;
   marks: number | null;
   absent: boolean;
+  /** Entered, and the person is held to the rule: changing this child's marks takes a request the school admin accepts (2026-12-08). */
+  locked?: boolean;
 }
 
 /** One class's marks sheet of one paper, as `GET /exams/papers/:id/marks` sends it. */
@@ -30,10 +33,8 @@ export interface MarksSheet {
     enteredBy: string;
     editedBy: string;
   } | null;
-  /** The server keeps the rule: a teacher enters once and changes once; the school is not held to it. */
+  /** The server keeps the rule: marks are entered once, and a change takes the school admin's leave; the admin is not held to it. */
   limited: boolean;
-  editsLeft: number;
-  locked: boolean;
   marked: number;
   average: number | null;
   students: MarksStudent[];
@@ -83,32 +84,24 @@ export function sheetProblem(outText: string, entries: Entry[]): string | null {
 }
 
 /**
- * What Save says first, so the teacher checks the marks once more: a teacher enters the marks once and may change them once (the server keeps
- * the rule). The first save leaves one change; the change is the last.
+ * What Save says first, so the marks are checked once more (2026-12-08, the owner: "1 baar daal paye dusri baar m admins permission"): once
+ * saved, a child's marks are changed only with the school admin's leave. The admin is only asked to check.
  */
-export function confirmWords(
-  sheet: Pick<MarksSheet, 'entry' | 'limited' | 'editsLeft'>,
-): { title: string; message: string } {
-  if (!sheet.limited) {
-    return {
-      title: 'Save the marks?',
-      message: 'Please check every child once before saving.',
-    };
-  }
-  const after = sheet.entry ? sheet.editsLeft - 1 : sheet.editsLeft;
-  if (after <= 0) {
-    return {
-      title: 'This is the last change',
-      message:
-        'After saving, these marks cannot be edited again. Please check every child once.',
-    };
-  }
-  return {
-    title: 'Save the marks?',
-    message:
-      'Please check every child once. After saving you can change the marks one more time, and then they are locked.',
-  };
+export function confirmWords(sheet: Pick<MarksSheet, 'limited'>): {
+  title: string;
+  message: string;
+} {
+  return sheet.limited
+    ? { title: 'Are you sure?', message: sureWords('these marks', true) }
+    : {
+        title: 'Save the marks?',
+        message: 'Please check every child once before saving.',
+      };
 }
+
+/** The out-of stays as it is once a child's marks are in, for whoever is held to the rule (the server: MARKS_LOCKED). */
+export const outOfLocked = (sheet: Pick<MarksSheet, 'limited' | 'students'>) =>
+  sheet.limited && sheet.students.some(s => s.locked);
 
 /**
  * Nothing typed differs from the saved sheet (2026-12-08, the owner chose this): Save then says so instead of asking. The server does not

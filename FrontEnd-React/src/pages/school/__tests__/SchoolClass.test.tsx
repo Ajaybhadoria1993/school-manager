@@ -262,7 +262,7 @@ describe("School Class: the Students page (/school-class/students, the menu's St
     const { calls } = openPage("/school-class/students");
     const bar = await screen.findByRole("search", { name: "Find students" });
     expect(within(bar).getByRole("textbox", { name: "Search students by name or admission number" })).toBeInTheDocument();
-    expect(within(bar).getAllByRole("button").map((b) => b.textContent?.trim())).toEqual(["Department", "Class", "Section", "Gender", "Order"]);
+    expect(within(bar).getAllByRole("button").map((b) => b.textContent?.trim())).toEqual(["Department", "Class", "Gender", "Order"]);
     expect(await screen.findByText("Asha Verma")).toBeInTheDocument();
     expect(screen.getByText("Dev Rao")).toBeInTheDocument();
     expect(screen.getByText("Bina Rao")).toBeInTheDocument();
@@ -319,10 +319,14 @@ describe("School Class: the Students page (/school-class/students, the menu's St
     expect(router.state.location.search).toBe("");
   });
 
-  it("the section dropdown waits for a class that has sections", async () => {
+  it("the section dropdown shows only for a class with more than one section", async () => {
     openPage("/school-class/students?class=c1");
     await screen.findByText("Dev Rao");
-    expect(box("school-class-section")).toBeDisabled();
+    expect(box("school-class-section")).toBeNull();
+    cleanup();
+    openPage("/school-class/students?class=c5");
+    expect(await screen.findByText("Bina Rao")).toBeInTheDocument();
+    expect(box("school-class-section")).toBeInTheDocument();
   });
 
   it("Add student is a link to Manage Students with the chosen class and section (none chosen: no filters)", async () => {

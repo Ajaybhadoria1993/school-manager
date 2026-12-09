@@ -154,7 +154,7 @@ describe("the day's chapter in the diary", () => {
     await writeDiary(s.tokens.dev, s.a, { subjectId: s.english, chapterId: kite.id });
     await NotificationService.idle();
     const bell = async (token: string) => (await request(app).get("/api/v1/notifications").set(auth(token))).body.data.items as { kind: string; title: string; body: string }[];
-    expect((await bell(s.tokens.meena))[0]).toMatchObject({ kind: "diary.saved", title: "English diary of Class 5 - A" });
+    expect((await bell(s.tokens.meena))[0]).toMatchObject({ kind: "diary.saved", title: "English diary of Class 5" });
     expect((await bell(s.tokens.ravi))[0]).toMatchObject({ kind: "diary.saved", title: "Taught in English today", body: "Chapter 1: The Kite" });
   });
 });

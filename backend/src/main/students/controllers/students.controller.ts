@@ -37,6 +37,7 @@ import type {
   UpdateStudentSettingsInput,
   DocumentListInput,
 } from "../schemas/students.schemas";
+import { sideOf } from "../schemas/students.schemas";
 import { StudentSettingsService } from "../services/settings.service";
 
 /** How many students the Export screen's preview shows. */
@@ -282,21 +283,19 @@ export const getStudentProfile = asyncHandler(async (req: Request, res: Response
   return sendOk(res, await StudentFileService.profile(tenantOf(req), idOf(req)));
 });
 
+/** A side given is locked: replacing it or deleting it takes the school admin, or a request the admin accepted (docs/requests.md). */
 export const saveStudentFile = asyncHandler(async (req: Request, res: Response) => {
-  // Someone who may only add gives a paper where there is none; changing a paper that is there takes students.edit.
-  const user = req.user!;
-  if (!FULL_ACCESS_ROLES.includes(user.role) && !(await loadAccess(user)).permissions.includes("students.edit") && (await StudentFileService.hasFile(tenantOf(req), idOf(req), String(req.params.key)))) {
-    throw ApiError.forbidden("You do not have permission to change this", "FORBIDDEN");
-  }
-  return sendOk(res, await StudentFileService.save(tenantOf(req), req.user?.userId ?? null, idOf(req), String(req.params.key), req.file?.buffer), "Uploaded");
+  const caller = { userId: req.user!.userId, role: req.user!.role };
+  return sendOk(res, await StudentFileService.save(tenantOf(req), caller, idOf(req), String(req.params.key), req.file?.buffer, sideOf(req)), "Uploaded");
 });
 
 export const getStudentFile = asyncHandler(async (req: Request, res: Response) => {
-  return sendFile(res, await StudentFileService.file(tenantOf(req), idOf(req), String(req.params.key)));
+  return sendFile(res, await StudentFileService.file(tenantOf(req), idOf(req), String(req.params.key), sideOf(req)));
 });
 
 export const removeStudentFile = asyncHandler(async (req: Request, res: Response) => {
-  return sendOk(res, await StudentFileService.remove(tenantOf(req), idOf(req), String(req.params.key)), "Removed");
+  const caller = { userId: req.user!.userId, role: req.user!.role };
+  return sendOk(res, await StudentFileService.remove(tenantOf(req), caller, idOf(req), String(req.params.key), sideOf(req)), "Removed");
 });
 
 /** The school's teachers and staff, to say a student is the child or relative of one of them (services/staffWard.ts). */

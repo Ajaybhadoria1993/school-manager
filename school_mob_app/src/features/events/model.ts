@@ -8,7 +8,14 @@ import type { Choice } from '@/shared/ui/forms';
 
 export type Participation = 'compulsory' | 'optional';
 export type EventStatus = 'upcoming' | 'on' | 'over';
-export type EventRowStatus = 'paid' | 'part' | 'due' | 'not_joining' | 'not_asked' | 'joining' | 'free';
+export type EventRowStatus =
+  | 'paid'
+  | 'part'
+  | 'due'
+  | 'not_joining'
+  | 'not_asked'
+  | 'joining'
+  | 'free';
 
 export interface EventFigures {
   students: number;
@@ -85,7 +92,10 @@ export interface EventReceipt {
   cancelled: { at: string; by: string; reason: string } | null;
 }
 
-export const EVENT_STATUS_LOOK: Record<EventStatus, { label: string; tone: Tone }> = {
+export const EVENT_STATUS_LOOK: Record<
+  EventStatus,
+  { label: string; tone: Tone }
+> = {
   upcoming: { label: 'Upcoming', tone: 'blue' },
   on: { label: 'Today', tone: 'green' },
   over: { label: 'Over', tone: 'grey' },
@@ -112,28 +122,44 @@ export const EVENT_MODES: Choice[] = [
 ];
 /** A cheque and a bank transfer need their number (the server's MODES_NEEDING_REFERENCE). */
 export const NEEDS_NUMBER = ['cheque', 'bank_transfer'];
-export const modeName = (mode: string) => EVENT_MODES.find(m => m.id === mode)?.label ?? mode;
+export const modeName = (mode: string) =>
+  EVENT_MODES.find(m => m.id === mode)?.label ?? mode;
 
-export type EventShow = 'all' | 'due' | 'paid' | 'joining' | 'not_joining' | 'not_asked';
+export type EventShow =
+  | 'all'
+  | 'due'
+  | 'paid'
+  | 'joining'
+  | 'not_joining'
+  | 'not_asked';
 
 /** "Whole school" or "Class 1, Class 2". */
-export const forWhom = (e: Pick<SchoolEvent, 'everyone' | 'classNames'>) => (e.everyone ? 'Whole school' : e.classNames.join(', '));
+export const forWhom = (e: Pick<SchoolEvent, 'everyone' | 'classNames'>) =>
+  e.everyone ? 'Whole school' : e.classNames.join(', ');
 
 /** "₹500 a child · Every child" / "₹500 a child · Those who say yes" / "No money". */
 export const moneyWords = (e: Pick<SchoolEvent, 'charge' | 'participation'>) =>
   e.charge
-    ? `${rupees(e.charge.amount)} a child · ${e.participation === 'optional' ? 'Those who say yes' : 'Every child'}`
+    ? `${rupees(e.charge.amount)} a child · ${
+        e.participation === 'optional' ? 'Those who say yes' : 'Every child'
+      }`
     : e.participation === 'optional'
     ? 'No money · Those who say yes'
     : 'No money';
 
-export const eventDays = (e: Pick<SchoolEvent, 'startDate' | 'endDate'>) => dayRange(e.startDate, e.endDate);
+export const eventDays = (e: Pick<SchoolEvent, 'startDate' | 'endDate'>) =>
+  dayRange(e.startDate, e.endDate);
 
 /** How much of the expected money came in, 0 to 100. */
-export const sharePaid = (f: EventFigures) => (f.expected > 0 ? Math.min(100, Math.round((f.collected / f.expected) * 100)) : 0);
+export const sharePaid = (f: EventFigures) =>
+  f.expected > 0
+    ? Math.min(100, Math.round((f.collected / f.expected) * 100))
+    : 0;
 
 /** The filter chips an event's children list has: money first for an event with a charge, yes/no for one children choose. */
-export function showChoices(e: Pick<SchoolEvent, 'charge' | 'participation'>): { id: EventShow; label: string }[] {
+export function showChoices(
+  e: Pick<SchoolEvent, 'charge' | 'participation'>,
+): { id: EventShow; label: string }[] {
   return [
     { id: 'all', label: 'All' },
     ...(e.charge
@@ -153,11 +179,21 @@ export function showChoices(e: Pick<SchoolEvent, 'charge' | 'participation'>): {
 }
 
 /** The children the chip, the class and the search leave (the same as the server's `show`). */
-export function pickChildren(rows: EventStudent[], show: EventShow, classId: string | null, search: string): EventStudent[] {
+export function pickChildren(
+  rows: EventStudent[],
+  show: EventShow,
+  classId: string | null,
+  search: string,
+): EventStudent[] {
   const words = search.trim().toLowerCase();
   return rows.filter(r => {
     if (classId && r.classId !== classId) return false;
-    if (words && !r.name.toLowerCase().includes(words) && !r.admissionNumber.toLowerCase().includes(words)) return false;
+    if (
+      words &&
+      !r.name.toLowerCase().includes(words) &&
+      !r.admissionNumber.toLowerCase().includes(words)
+    )
+      return false;
     switch (show) {
       case 'due':
         return r.status === 'due' || r.status === 'part';
@@ -180,8 +216,10 @@ export const owes = (row: EventStudent, event: Pick<SchoolEvent, 'charge'>) =>
   row.status === 'not_asked' ? event.charge?.amount ?? 0 : row.due;
 
 /** Whether the office can take money from this child now. */
-export const canTakeFrom = (row: EventStudent, event: Pick<SchoolEvent, 'charge'>) =>
-  !!event.charge && row.status !== 'not_joining' && owes(row, event) > 0;
+export const canTakeFrom = (
+  row: EventStudent,
+  event: Pick<SchoolEvent, 'charge'>,
+) => !!event.charge && row.status !== 'not_joining' && owes(row, event) > 0;
 
 export type Problems = Record<string, string | undefined>;
 
@@ -214,12 +252,16 @@ export function checkEvent(f: EventForm): Problems {
   const p: Problems = {};
   if (!f.title.trim()) p.title = 'Write the name of the event';
   if (!f.startDate) p.startDate = 'Choose the day';
-  if (f.endDate && f.startDate && f.endDate < f.startDate) p.endDate = 'The last day cannot be before the first';
-  if (f.scope === 'some' && f.classIds.length === 0) p.classIds = 'Choose the classes';
+  if (f.endDate && f.startDate && f.endDate < f.startDate)
+    p.endDate = 'The last day cannot be before the first';
+  if (f.scope === 'some' && f.classIds.length === 0)
+    p.classIds = 'Choose the classes';
   const amount = Number(f.amount);
-  if (f.amount.trim() && (!Number.isInteger(amount) || amount < 1)) p['charge.amount'] = 'Enter the amount in rupees';
+  if (f.amount.trim() && (!Number.isInteger(amount) || amount < 1))
+    p['charge.amount'] = 'Enter the amount in rupees';
   const last = f.endDate || f.startDate;
-  if (f.amount.trim() && f.dueDate && last && f.dueDate > last) p['charge.dueDate'] = 'The pay-by day cannot be after the event';
+  if (f.amount.trim() && f.dueDate && last && f.dueDate > last)
+    p['charge.dueDate'] = 'The pay-by day cannot be after the event';
   return p;
 }
 
@@ -229,21 +271,33 @@ export const bodyOf = (f: EventForm): EventBody => ({
   endDate: f.endDate || null,
   classIds: f.scope === 'some' ? f.classIds : [],
   note: f.note.trim() || null,
-  charge: f.amount.trim() ? { amount: Number(f.amount), dueDate: f.dueDate || null } : null,
+  charge: f.amount.trim()
+    ? { amount: Number(f.amount), dueDate: f.dueDate || null }
+    : null,
   participation: f.participation,
 });
 
 /** Take money: the amount, the number of a cheque or a transfer, and the day (never after today). */
-export function checkPay(p: { amount: string; mode: string; reference: string; paidOn: string }, owed: number, today: string): Problems {
+export function checkPay(
+  p: { amount: string; mode: string; reference: string; paidOn: string },
+  owed: number,
+  today: string,
+): Problems {
   const found: Problems = {};
   const amount = Number(p.amount);
-  if (!Number.isInteger(amount) || amount < 1) found.amount = 'Enter the amount in rupees';
+  if (!Number.isInteger(amount) || amount < 1)
+    found.amount = 'Enter the amount in rupees';
   else if (amount > owed) found.amount = `Only ${rupees(owed)} is still to pay`;
-  if (NEEDS_NUMBER.includes(p.mode) && !p.reference.trim()) found.reference = 'Write the cheque or transaction number';
+  if (NEEDS_NUMBER.includes(p.mode) && !p.reference.trim())
+    found.reference = 'Write the cheque or transaction number';
   if (!p.paidOn) found.paidOn = 'Choose the day';
   else if (p.paidOn > today) found.paidOn = 'The day cannot be in the future';
   return found;
 }
 
 /** The WhatsApp words that go with the receipt's link. */
-export const eventReceiptWords = (name: string, title: string, amount: number) => `Receipt for ${name}: ${title}, ${rupees(amount)}`;
+export const eventReceiptWords = (
+  name: string,
+  title: string,
+  amount: number,
+) => `Receipt for ${name}: ${title}, ${rupees(amount)}`;

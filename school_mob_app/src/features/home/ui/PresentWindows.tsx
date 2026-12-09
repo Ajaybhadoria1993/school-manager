@@ -37,7 +37,9 @@ function Tick({
       style={styles.tick}
     >
       <View style={[styles.box, on && styles.boxOn]}>
-        {on && <Icon name="check" size={14} color={colors.white} stroke={2.8} />}
+        {on && (
+          <Icon name="check" size={14} color={colors.white} stroke={2.8} />
+        )}
       </View>
       <AppText size={14} weight={600} style={styles.flex}>
         {label}
@@ -144,7 +146,9 @@ export function UndoPresentWindow({
   const [sure, setSure] = useState(false);
   const ready = sure && reason.trim().length >= 3;
   const at = day.checkedInTime ? clock12(day.checkedInTime) : '';
-  const until = day.undoUntil ? ` You can take it back until ${indiaClock(day.undoUntil)}.` : '';
+  const until = day.undoUntil
+    ? ` You can take it back until ${indiaClock(day.undoUntil)}.`
+    : '';
   return (
     <Window title="Take back your present?" onClose={onClose}>
       <AppText size={13} color={colors.muted}>

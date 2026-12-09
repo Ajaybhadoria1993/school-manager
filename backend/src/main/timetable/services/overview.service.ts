@@ -103,8 +103,10 @@ export class OverviewService {
       draft: all.filter((u) => u.status === "draft").length,
       published: all.filter((u) => u.status === "published").length,
     };
-    const search = filter.search?.trim().toLowerCase();
-    const units = all.filter((u) => (!filter.status || filter.status === "all" || u.status === filter.status) && (!search || u.label.toLowerCase().includes(search)));
+    // Spaces and dashes do not count, so "5b", "5 b" and "5-b" all find "Class 5B".
+    const squash = (text: string) => text.toLowerCase().replace(/[\s-]+/g, "");
+    const search = filter.search ? squash(filter.search) : "";
+    const units = all.filter((u) => (!filter.status || filter.status === "all" || u.status === filter.status) && (!search || squash(u.label).includes(search)));
     return { academicYear: { id: year._id.toString(), name: year.name }, counts: { subjects, teachers, timings: schedules.length }, summary, timings, units };
   }
 

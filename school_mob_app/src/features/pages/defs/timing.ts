@@ -1,5 +1,11 @@
 /** School timings, class timetables and the daily class work (Academics menu). */
 import { chatTime, clock12, initialsOf } from '@/core/utils/dates';
+import {
+  targetText,
+  topicsText,
+  WHEN_LABEL,
+  type TargetsList,
+} from '@/features/targets/model';
 import { dot, plural, timeRange } from '../format';
 import {
   classesTitle,
@@ -255,10 +261,21 @@ interface TeacherWeekLessons {
   week: number;
 }
 
-const WEEKDAYS = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const WEEKDAYS = [
+  '',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];
 
 /** Every lesson of one teacher, by day and time: the class, the subject and the hours. */
-export async function teacherWeekLines(id: string): Promise<[string, string][]> {
+export async function teacherWeekLines(
+  id: string,
+): Promise<[string, string][]> {
   const w = await read<TeacherWeekLessons>(`/timetable/teachers/${id}`);
   if (w.lessons.length === 0) {
     return [['Lessons', 'No lesson in the time tables yet']];
@@ -290,7 +307,12 @@ export const teacherTimetables: PageDef = {
   search: 'Search a teacher',
   async load() {
     const list = await read<{
-      items: { id: string; name: string; designation: string | null; classTeacherOf?: string[] }[];
+      items: {
+        id: string;
+        name: string;
+        designation: string | null;
+        classTeacherOf?: string[];
+      }[];
     }>('/staff/teachers', { status: 'active' });
     return {
       sections: [
@@ -313,6 +335,39 @@ export const teacherTimetables: PageDef = {
           })),
         },
       ],
+    };
+  },
+};
+
+/**
+ * Teacher targets (docs/teaching-progress.md > Targets): each subject with its
+ * teacher, the topics done and the targets the teacher wrote ("4 chapters by
+ * 30 Sep · Month end"). One read.
+ */
+export const teacherTargets: PageDef = {
+  title: 'Teacher targets',
+  area: 'classroom',
+  search: 'Search class, subject or teacher',
+  async load() {
+    const o = await read<TargetsList>('/classroom/targets');
+    const rows: PRow[] = o.rows.map(r => ({
+      id: `${r.classId}-${r.sectionId ?? ''}-${r.subjectId}`,
+      title: `${r.classLabel} · ${r.subjectName}`,
+      sub: dot(r.teacherName ?? 'No teacher', topicsText(r)),
+      lead: initialsOf(r.subjectName),
+      tag: r.lines.length === 0 ? 'Not set' : plural(r.lines.length, 'target'),
+      tone: r.lines.length === 0 ? 'grey' : 'green',
+      details: r.lines.map(
+        l => [targetText(l), WHEN_LABEL[l.when]] as [string, string],
+      ),
+    }));
+    const set = o.rows.filter(r => r.lines.length > 0).length;
+    return {
+      stats: [
+        { value: set, label: 'Set', tone: 'green' },
+        { value: o.rows.length - set, label: 'Not set', tone: 'grey' },
+      ],
+      sections: [{ rows, empty: 'No subject is given to a class yet.' }],
     };
   },
 };

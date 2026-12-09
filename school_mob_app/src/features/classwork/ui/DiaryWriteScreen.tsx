@@ -23,6 +23,13 @@ import {
   type NewPhoto,
 } from '../model';
 import { PhotoBox } from './PhotoBox';
+import {
+  mayChangeNow,
+  sureWords,
+  type ChangeTarget,
+} from '@/features/requests/model';
+import { RequestWindow } from '@/features/requests/ui/LockedActions';
+import { useChangeLock } from '@/features/requests/useChangeLock';
 
 const TEXT_MAX = 2000;
 
@@ -49,6 +56,27 @@ export function DiaryWriteScreen({
     homework: [],
   });
   const [tried, setTried] = useState(false);
+  // A photo saved is locked (docs/requests.md): taking it off takes the school admin, or a request the admin accepted.
+  const lock = useChangeLock((item.entry?.files ?? []).length > 0);
+  const [asking, setAsking] = useState<ChangeTarget | null>(null);
+  const photoTarget = (f: DiaryFile): ChangeTarget => ({
+    kind: 'diary_photo',
+    targetId: f.id,
+    part: 'photo',
+  });
+  const lockedIds = (item.entry?.files ?? [])
+    .filter(f => !mayChangeNow(lock.stateOf(photoTarget(f), true)))
+    .map(f => f.id);
+  const takeOff = (f: DiaryFile) => {
+    const state = lock.stateOf(photoTarget(f), true);
+    if (mayChangeNow(state)) {
+      setRemoved(ids => [...ids, f.id]);
+    } else if (state === 'asked') {
+      showToast('Your request waits for the school admin.');
+    } else {
+      setAsking(photoTarget(f));
+    }
+  };
 
   const savedOf = (part: DiaryPart): DiaryFile[] =>
     (item.entry?.files ?? []).filter(
@@ -82,6 +110,9 @@ export function DiaryWriteScreen({
       ),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ['classwork'] });
+      if (removed.length > 0) {
+        lock.refresh();
+      }
       void client.invalidateQueries({ queryKey: ['page'] });
       showToast(`${item.subjectName} of ${item.classLabel} is saved.`);
       onBack();
@@ -98,19 +129,29 @@ export function DiaryWriteScreen({
     setTried(true);
     if (!empty && !save.isPending) {
       const { title, message } = confirmWords(item);
-      Alert.alert(title, message, [
-        { text: 'Check again', style: 'cancel' },
-        { text: 'Save', onPress: () => save.mutate() },
-      ]);
+      const newPhotos = added.taught.length + added.homework.length > 0;
+      Alert.alert(
+        title,
+        newPhotos && !lock.decides
+          ? `${message}\n\n${sureWords('every photo')}`
+          : message,
+        [
+          { text: 'Check again', style: 'cancel' },
+          { text: 'Save', onPress: () => save.mutate() },
+        ],
+      );
     }
   };
 
+  // Class work any time; the homework until the next school day begins (2026-12-08, the server keeps it: HOMEWORK_CLOSED).
+  const homeworkOpen = item.homeworkOpen ?? true;
   const part = (key: DiaryPart, text: string, set: (v: string) => void) => (
     <Card style={styles.card}>
       <AppTextInput
         label={PART_WORD[key]}
         value={text}
         onChangeText={set}
+        editable={key === 'taught' || homeworkOpen}
         multiline
         maxLength={TEXT_MAX}
         placeholder={
@@ -119,14 +160,22 @@ export function DiaryWriteScreen({
         style={styles.multi}
         autoCorrect
       />
+      {key === 'homework' && !homeworkOpen && (
+        <AppText size={11.5} color={colors.muted}>
+          Homework is given on the day, or before the next school day. Class
+          work can still be written.
+        </AppText>
+      )}
       <PhotoBox
         part={key}
+        closed={key === 'homework' && !homeworkOpen}
         saved={savedOf(key)}
         added={added[key]}
         onAdd={photos =>
           setAdded(a => ({ ...a, [key]: [...a[key], ...photos] }))
         }
-        onRemoveSaved={f => setRemoved(ids => [...ids, f.id])}
+        onRemoveSaved={takeOff}
+        lockedIds={lockedIds}
         onRemoveAdded={p =>
           setAdded(a => ({ ...a, [key]: a[key].filter(x => x !== p) }))
         }
@@ -209,6 +258,13 @@ export function DiaryWriteScreen({
         loading={save.isPending}
         onPress={submit}
       />
+      {asking && (
+        <RequestWindow
+          target={asking}
+          label="This photo"
+          onClose={() => setAsking(null)}
+        />
+      )}
     </PageScreen>
   );
 }

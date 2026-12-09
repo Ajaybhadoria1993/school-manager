@@ -23,15 +23,27 @@ export const LETTER_NAMES = {
   experience: 'Experience letter',
 } as const;
 
+export interface DocumentFile {
+  name: string;
+  size: number;
+  contentType: string;
+  uploadedAt: string;
+}
+
+/** A paper the school asks for: its front, and its optional back side (2026-12-08). */
 export interface PersonDocument {
   key: string;
   label: string;
-  file: {
-    name: string;
-    size: number;
-    contentType: string;
-    uploadedAt: string;
-  } | null;
+  file: DocumentFile | null;
+  back?: DocumentFile | null;
+}
+
+export type DocumentSide = 'front' | 'back';
+
+/** The papers, and who they are of for a change request (a teacher or staff record; none on a student's list). */
+export interface DocumentList {
+  documents: PersonDocument[];
+  requestTarget: string | null;
 }
 
 /** The server's limit for one document (backend: middleware/uploadDocument.ts). */

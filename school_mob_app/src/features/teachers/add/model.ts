@@ -3,7 +3,10 @@
  * The same rules as the website (FrontEnd-React: constants/teacherFields.ts, utils/teachers.ts, utils/teacherOwn.ts).
  */
 import { todayInIndia } from '@/core/utils/dates';
-import type { CustomFieldDef, FieldMode } from '@/features/students/admit/model';
+import type {
+  CustomFieldDef,
+  FieldMode,
+} from '@/features/students/admit/model';
 
 export type TeacherDetail =
   | 'dateOfBirth'
@@ -39,7 +42,14 @@ export const DAYS = [
   { id: '6', label: 'Sat' },
   { id: '7', label: 'Sun' },
 ];
-const LIMITS = { minAge: 18, maxAge: 75, maxExperience: 60, perDay: 12, perWeek: 70, daysBeforeJoining: 366 };
+const LIMITS = {
+  minAge: 18,
+  maxAge: 75,
+  maxExperience: 60,
+  perDay: 12,
+  perWeek: 70,
+  daysBeforeJoining: 366,
+};
 
 export interface TeacherValues {
   name: string;
@@ -118,26 +128,44 @@ const STEP_OF: Record<string, TeacherStepKey> = {
   offDays: 'teaching',
 };
 
-export const modeOf = (settings: TeacherSettings | undefined, detail: TeacherDetail): FieldMode =>
-  settings?.fields[detail] ?? 'optional';
+export const modeOf = (
+  settings: TeacherSettings | undefined,
+  detail: TeacherDetail,
+): FieldMode => settings?.fields[detail] ?? 'optional';
 
 export const ownAsked = (settings: TeacherSettings | undefined) =>
   (settings?.customFields ?? []).filter(f => f.mode !== 'hidden');
 
-export function stepsFor(settings: TeacherSettings | undefined): { key: TeacherStepKey; label: string }[] {
-  const job = (['employeeCode', 'designation', 'qualification', 'employmentType', 'joiningDate', 'experienceYears'] as const).some(
-    d => modeOf(settings, d) !== 'hidden',
-  );
+export function stepsFor(
+  settings: TeacherSettings | undefined,
+): { key: TeacherStepKey; label: string }[] {
+  const job = (
+    [
+      'employeeCode',
+      'designation',
+      'qualification',
+      'employmentType',
+      'joiningDate',
+      'experienceYears',
+    ] as const
+  ).some(d => modeOf(settings, d) !== 'hidden');
   return [
     { key: 'personal', label: 'Personal' },
-    ...(job || ownAsked(settings).length > 0 ? [{ key: 'job' as const, label: 'Job details' }] : []),
+    ...(job || ownAsked(settings).length > 0
+      ? [{ key: 'job' as const, label: 'Job details' }]
+      : []),
     { key: 'teaching', label: 'Teaching' },
   ];
 }
 
 /** The step a box belongs to, by the path its message is shown under (the server's `address.city` too). */
 export function stepOfPath(path: string): TeacherStepKey | null {
-  const named: Record<string, string> = { 'address.line1': 'addressLine1', 'address.city': 'city', 'address.state': 'state', 'address.pincode': 'pincode' };
+  const named: Record<string, string> = {
+    'address.line1': 'addressLine1',
+    'address.city': 'city',
+    'address.state': 'state',
+    'address.pincode': 'pincode',
+  };
   if (path.startsWith('custom.')) {
     return 'job';
   }
@@ -146,7 +174,12 @@ export function stepOfPath(path: string): TeacherStepKey | null {
 
 /** The box a server path is about. */
 export const keyOfPath = (path: string): string => {
-  const named: Record<string, string> = { 'address.line1': 'addressLine1', 'address.city': 'city', 'address.state': 'state', 'address.pincode': 'pincode' };
+  const named: Record<string, string> = {
+    'address.line1': 'addressLine1',
+    'address.city': 'city',
+    'address.state': 'state',
+    'address.pincode': 'pincode',
+  };
   return named[path] ?? path;
 };
 
@@ -207,10 +240,14 @@ const tidy = (t: string) => t.trim().replace(/\s+/g, ' ');
 
 function ownProblem(f: CustomFieldDef, raw: string): string | undefined {
   if (f.type === 'number') {
-    return /^-?\d+(\.\d+)?$/.test(raw) && Math.abs(Number(raw)) <= 1e12 ? undefined : `Enter a number for ${f.label}`;
+    return /^-?\d+(\.\d+)?$/.test(raw) && Math.abs(Number(raw)) <= 1e12
+      ? undefined
+      : `Enter a number for ${f.label}`;
   }
   if (f.type === 'choice') {
-    return f.options.includes(raw) ? undefined : `Choose the ${f.label} from the list`;
+    return f.options.includes(raw)
+      ? undefined
+      : `Choose the ${f.label} from the list`;
   }
   if (f.type === 'text' && raw.length > 200) {
     return `Keep the ${f.label} under 200 characters`;
@@ -218,7 +255,10 @@ function ownProblem(f: CustomFieldDef, raw: string): string | undefined {
 }
 
 /** What is wrong with the boxes, by box (the server says the same words again). */
-export function check(v: TeacherValues, settings: TeacherSettings | undefined): Problems {
+export function check(
+  v: TeacherValues,
+  settings: TeacherSettings | undefined,
+): Problems {
   const problems: Problems = {};
   const shown = (d: TeacherDetail) => modeOf(settings, d) !== 'hidden';
   const today = todayInIndia();
@@ -229,10 +269,15 @@ export function check(v: TeacherValues, settings: TeacherSettings | undefined): 
     problems.gender = 'Choose the gender';
   }
   if (!isMobile(nationalNumber(v.mobile))) {
-    problems.mobile = 'Enter a 10-digit mobile number starting with 6, 7, 8 or 9';
+    problems.mobile =
+      'Enter a 10-digit mobile number starting with 6, 7, 8 or 9';
   }
   const loginEmail = v.giveLogin;
-  if ((shown('email') || loginEmail) && v.email.trim() && (!isEmail(v.email) || v.email.trim().length > 254)) {
+  if (
+    (shown('email') || loginEmail) &&
+    v.email.trim() &&
+    (!isEmail(v.email) || v.email.trim().length > 254)
+  ) {
     problems.email = 'Enter a valid email address';
   }
   if (loginEmail && !v.email.trim()) {
@@ -245,12 +290,22 @@ export function check(v: TeacherValues, settings: TeacherSettings | undefined): 
     }
   }
   if (shown('joiningDate') && v.joiningDate) {
-    const furthest = new Date(new Date(`${today}T00:00:00.000Z`).getTime() + LIMITS.daysBeforeJoining * 86400000).toISOString().slice(0, 10);
+    const furthest = new Date(
+      new Date(`${today}T00:00:00.000Z`).getTime() +
+        LIMITS.daysBeforeJoining * 86400000,
+    )
+      .toISOString()
+      .slice(0, 10);
     if (v.joiningDate > furthest) {
-      problems.joiningDate = 'The joining date cannot be more than a year ahead';
+      problems.joiningDate =
+        'The joining date cannot be more than a year ahead';
     }
   }
-  if (shown('pincode') && v.pincode.trim() && !/^\d{6}$/.test(v.pincode.trim())) {
+  if (
+    shown('pincode') &&
+    v.pincode.trim() &&
+    !/^\d{6}$/.test(v.pincode.trim())
+  ) {
     problems.pincode = 'PIN code is 6 digits';
   }
   if (shown('experienceYears') && v.experienceYears.trim()) {
@@ -259,7 +314,10 @@ export function check(v: TeacherValues, settings: TeacherSettings | undefined): 
       problems.experienceYears = `Experience is 0 to ${LIMITS.maxExperience} whole years`;
     }
   }
-  for (const [key, max, what] of [['maxPeriodsPerDay', LIMITS.perDay, 'a day'], ['maxPeriodsPerWeek', LIMITS.perWeek, 'a week']] as const) {
+  for (const [key, max, what] of [
+    ['maxPeriodsPerDay', LIMITS.perDay, 'a day'],
+    ['maxPeriodsPerWeek', LIMITS.perWeek, 'a week'],
+  ] as const) {
     if (!v[key].trim()) {
       continue;
     }
@@ -273,7 +331,10 @@ export function check(v: TeacherValues, settings: TeacherSettings | undefined): 
       continue;
     }
     const key = BOX_OF[detail];
-    const given = key === 'subjectIds' ? v.subjectIds.length > 0 : String(v[key]).trim() !== '';
+    const given =
+      key === 'subjectIds'
+        ? v.subjectIds.length > 0
+        : String(v[key]).trim() !== '';
     if (!given && !problems[key]) {
       problems[key] = NEEDED[detail];
     }
@@ -285,7 +346,9 @@ export function check(v: TeacherValues, settings: TeacherSettings | undefined): 
     const raw = tidy(String(v.own[f.key] ?? ''));
     if (!raw) {
       if (f.mode === 'required') {
-        problems[`custom.${f.key}`] = `${f.type === 'choice' || f.type === 'date' ? 'Choose' : 'Enter'} the ${f.label}`;
+        problems[`custom.${f.key}`] = `${
+          f.type === 'choice' || f.type === 'date' ? 'Choose' : 'Enter'
+        } the ${f.label}`;
       }
     } else {
       const wrong = ownProblem(f, raw);
@@ -300,7 +363,10 @@ export function check(v: TeacherValues, settings: TeacherSettings | undefined): 
 const orNull = (t: string) => (t.trim() === '' ? null : t.trim());
 
 /** POST /staff/teachers: an empty box is null, numbers are numbers; login access sends the invitation to the email. */
-export function toInput(v: TeacherValues, settings: TeacherSettings | undefined): Record<string, unknown> {
+export function toInput(
+  v: TeacherValues,
+  settings: TeacherSettings | undefined,
+): Record<string, unknown> {
   const own: Record<string, string | number | boolean> = {};
   for (const f of ownAsked(settings)) {
     const value = v.own[f.key];
@@ -321,16 +387,24 @@ export function toInput(v: TeacherValues, settings: TeacherSettings | undefined)
     dateOfBirth: orNull(v.dateOfBirth),
     mobile: nationalNumber(v.mobile),
     email: orNull(v.email),
-    address: { line1: orNull(v.addressLine1), city: orNull(v.city), state: orNull(v.state), pincode: orNull(v.pincode) },
+    address: {
+      line1: orNull(v.addressLine1),
+      city: orNull(v.city),
+      state: orNull(v.state),
+      pincode: orNull(v.pincode),
+    },
     employeeCode: orNull(v.employeeCode),
     designation: orNull(v.designation),
     qualification: orNull(v.qualification),
-    experienceYears: v.experienceYears.trim() === '' ? null : Number(v.experienceYears),
+    experienceYears:
+      v.experienceYears.trim() === '' ? null : Number(v.experienceYears),
     joiningDate: orNull(v.joiningDate),
     employmentType: v.employmentType || null,
     subjectIds: v.subjectIds,
-    maxPeriodsPerDay: v.maxPeriodsPerDay.trim() === '' ? null : Number(v.maxPeriodsPerDay),
-    maxPeriodsPerWeek: v.maxPeriodsPerWeek.trim() === '' ? null : Number(v.maxPeriodsPerWeek),
+    maxPeriodsPerDay:
+      v.maxPeriodsPerDay.trim() === '' ? null : Number(v.maxPeriodsPerDay),
+    maxPeriodsPerWeek:
+      v.maxPeriodsPerWeek.trim() === '' ? null : Number(v.maxPeriodsPerWeek),
     offDays: v.offDays.map(Number),
     ...(Object.keys(own).length > 0 ? { custom: own } : {}),
     ...(v.giveLogin ? { giveLogin: true } : {}),

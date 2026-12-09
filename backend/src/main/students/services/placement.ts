@@ -13,6 +13,8 @@ export interface Placement {
   className: string;
   sectionId: Types.ObjectId | null;
   sectionName: string | null;
+  /** How many sections the class has this year: with one, its name is not shown (`placeTitle`). */
+  sectionCount: number;
   /** The section's seats, or the class's own seats when it has no sections; null when there is no limit (seats not set). */
   capacity: number | null;
 }
@@ -56,7 +58,7 @@ export async function resolvePlacement(
         { path: "sectionId", message: `Choose a section of ${klass.name}` },
       ]);
     }
-    return { classId: klass._id, className: klass.name, sectionId: section._id, sectionName: section.name, capacity: section.capacity ?? null };
+    return { classId: klass._id, className: klass.name, sectionId: section._id, sectionName: section.name, sectionCount: sections.length, capacity: section.capacity ?? null };
   }
   if (sections.length > 0) {
     throw ApiError.badRequest(`${klass.name} is split into sections: choose one.`, "SECTION_REQUIRED", [
@@ -64,7 +66,7 @@ export async function resolvePlacement(
     ]);
   }
   // No sections this year: the students sit in the class itself, so its own seats are the limit (none set: no limit).
-  return { classId: klass._id, className: klass.name, sectionId: null, sectionName: null, capacity: klass.capacity ?? null };
+  return { classId: klass._id, className: klass.name, sectionId: null, sectionName: null, sectionCount: 0, capacity: klass.capacity ?? null };
 }
 
 /** 400 STREAM_REQUIRED: Class 11 or 12 as a whole takes no students; the message names the streams the school has (or says there are none). */
@@ -84,7 +86,7 @@ async function streamRequired(tenantId: Types.ObjectId, className: string): Prom
  * students sit in the class itself, and the class's own seats are the limit). The screen offers to add seats, or to make sections.
  */
 export function seatsFull(placement: Placement, enrolled: number): ApiError {
-  const title = placeTitle(placement.className, placement.sectionName);
+  const title = placeTitle(placement.className, placement.sectionName, placement.sectionCount);
   const capacity = placement.capacity ?? 0;
   const ofSection = placement.sectionId !== null;
   return ApiError.conflict(`${title} is full: ${enrolled} of ${capacity} seats are taken.`, ofSection ? "SECTION_FULL" : "CLASS_FULL", [
@@ -102,7 +104,7 @@ export function seatsFull(placement: Placement, enrolled: number): ApiError {
 
 /** 400: "raise the seats to N" must leave room for the student, so N is more than the students already there. */
 function seatsTooFew(placement: Placement, enrolled: number): ApiError {
-  const title = placeTitle(placement.className, placement.sectionName);
+  const title = placeTitle(placement.className, placement.sectionName, placement.sectionCount);
   return ApiError.badRequest(`${title} has ${enrolled} students already, so it needs more than ${enrolled} seats.`, "SEATS_TOO_FEW", [
     { path: "raiseSeatsTo", message: `At least ${enrolled + 1} seats` },
   ]);
@@ -213,7 +215,7 @@ export async function assertRollNumberFree(
 }
 
 export function rollNumberTaken(placement: Placement, rollNumber: number): ApiError {
-  const title = placeTitle(placement.className, placement.sectionName);
+  const title = placeTitle(placement.className, placement.sectionName, placement.sectionCount);
   return ApiError.conflict(`Roll number ${rollNumber} is already used in ${title}.`, "ROLL_NUMBER_TAKEN", [
     { path: "rollNumber", message: `Roll number ${rollNumber} is already used in ${title}` },
   ]);

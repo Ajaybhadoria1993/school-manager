@@ -1,4 +1,8 @@
 import { useState } from "react";
+import { useChangeLock } from "../../hooks/useChangeLock";
+import { documentPart, mayChangeNow, runKey } from "../../utils/changeRequests";
+import { LockedActions } from "../requests/LockedActions";
+import { useConfirmUpload } from "../requests/useConfirmUpload";
 import { Download, Pencil, Trash2 } from "lucide-react";
 import { Link } from "react-router";
 import {
@@ -19,7 +23,7 @@ import { DOCUMENT_ACCEPT, documentForm } from "../../utils/documents";
 import { MAX_PHOTO_BYTES, photoForm, shrinkPhoto } from "../../utils/image";
 import { RESUME_ACCEPT, resumeForm, resumeProblem } from "../../utils/resume";
 import { AskDialog } from "../students/form/AskDialog";
-import { Choose, Item, iconButton, receivedOn } from "../students/profile/ProfileParts";
+import { Choose, DocumentRows, Item, iconButton, type Side } from "../students/profile/ProfileParts";
 import { ProfileRing } from "../students/profile/ProfileRing";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
@@ -64,8 +68,12 @@ export function TeacherProfileCard({ teacher, editHref, mayChange, mayGive = fal
   const [download] = useDownloadSheetMutation();
   const [working, setWorking] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [removing, setRemoving] = useState<{ key: string; label: string } | null>(null);
+  const [removing, setRemoving] = useState<{ key: string; label: string; side: Side } | null>(null);
+  const lock = useChangeLock(!!res.data?.data.documents.some((d) => d.file || d.back) || !!resumeRes.data?.data.resume);
+  const confirm = useConfirmUpload();
   const documents = res.data?.data.documents;
+  // A file given is locked (docs/requests.md): changing or removing it takes the school admin, or a request the admin accepted.
+  const requestTarget = res.data?.data.requestTarget ?? null;
 
   if (!documents) {
     if (res.error) {
@@ -102,13 +110,14 @@ export function TeacherProfileCard({ teacher, editHref, mayChange, mayGive = fal
     }
   }
 
-  async function sendDocument(key: string, label: string, chosen: File) {
+  async function sendDocument(key: string, label: string, chosen: File, side: Side) {
     const body = await documentForm(chosen);
     if (!body) return setProblem(`${label}: the file is bigger than 2 MB. Choose a smaller file.`);
     await run(
-      key,
+      runKey(key, side),
       async () => {
-        await upload({ base, key, body }).unwrap();
+        await upload({ base, key, body, side }).unwrap();
+        lock.refresh();
         push("success", `${label} uploaded`);
       },
       `${label} could not be uploaded. Please try again.`
@@ -118,7 +127,14 @@ export function TeacherProfileCard({ teacher, editHref, mayChange, mayGive = fal
   async function sendResume(chosen: File) {
     const wrong = resumeProblem(chosen);
     if (wrong) return setProblem(wrong);
-    await run("resume", () => saveResume({ owner: id, body: resumeForm(chosen) }).unwrap(), "The resume could not be saved. Please try again.");
+    await run(
+      "resume",
+      async () => {
+        await saveResume({ owner: id, body: resumeForm(chosen) }).unwrap();
+        lock.refresh();
+      },
+      "The resume could not be saved. Please try again."
+    );
   }
 
   async function sendPhoto(chosen: File) {
@@ -128,26 +144,37 @@ export function TeacherProfileCard({ teacher, editHref, mayChange, mayGive = fal
   }
 
   const busy = working !== null || locked;
-  const fileButtons = (key: string, label: string, url: `/staff/teachers/${string}/resume/file` | `/staff/teachers/${string}/documents/${string}`, fileName: string, accept: string, onFile: (file: File) => void, name?: string) => ({
-    download: mayOpenFiles && (
-      <button type="button" className={iconButton} aria-label={`Download ${label}`} title="Download" onClick={() => void run(key, () => download({ url, fallbackName: fileName }).unwrap(), "The file could not be downloaded.")}>
-        <Download className="size-4" aria-hidden />
-      </button>
-    ),
-    choose: mayChange && <Choose label={label} name={name} accept={accept} again busy={working === key} disabled={busy} onFile={onFile} />,
-    remove: mayChange && (
-      <button type="button" className={cn(iconButton, "hover:text-danger")} disabled={busy} aria-label={`Remove ${label}`} title="Remove" onClick={() => setRemoving({ key, label })}>
-        <Trash2 className="size-4" aria-hidden />
-      </button>
-    ),
-  });
-  const received = (parts: ReturnType<typeof fileButtons>) => (
-    <>
-      {parts.download}
-      {parts.choose}
-      {parts.remove}
-    </>
-  );
+  const resumeTarget = { kind: "person_resume" as const, targetId: resumeRes.data?.data.requestTarget ?? requestTarget ?? "", part: "resume" };
+  /** The buttons of a file given: download, upload again (asked first), remove; or Request while it is locked. */
+  const fileButtons = (
+    key: string,
+    side: Side,
+    label: string,
+    target: { kind: "person_document" | "person_resume"; targetId: string; part: string },
+    url: `/staff/teachers/${string}/resume/file` | `/staff/teachers/${string}/documents/${string}`,
+    fileName: string,
+    accept: string,
+    onFile: (file: File) => void
+  ) => {
+    const state = target.targetId ? lock.stateOf(target, true) : "free";
+    const open = mayChangeNow(state);
+    return (
+      <>
+        {mayOpenFiles && (
+          <button type="button" className={iconButton} aria-label={`Download ${label}`} title="Download" onClick={() => void run(runKey(key, side), () => download({ url, params: side === "back" ? { side } : undefined, fallbackName: fileName }).unwrap(), "The file could not be downloaded.")}>
+            <Download className="size-4" aria-hidden />
+          </button>
+        )}
+        {(mayChange || mayGive) && <LockedActions state={state} target={target} label={label} />}
+        {(mayChange || mayGive) && open && <Choose label={label} accept={accept} again busy={working === runKey(key, side)} disabled={busy} onFile={(f) => confirm.ask(label, () => onFile(f))} />}
+        {mayChange && open && (
+          <button type="button" className={cn(iconButton, "hover:text-danger")} disabled={busy} aria-label={`Remove ${label}`} title="Remove" onClick={() => setRemoving({ key, label, side })}>
+            <Trash2 className="size-4" aria-hidden />
+          </button>
+        )}
+      </>
+    );
+  };
 
   return (
     <Card className="p-5" role="region" aria-label="Profile">
@@ -180,15 +207,17 @@ export function TeacherProfileCard({ teacher, editHref, mayChange, mayGive = fal
         </Item>
         <Item label="Resume" done={!!resume} note={resume ? resume.name : undefined}>
           {resume
-            ? received(fileButtons("resume", "Resume", `/staff/teachers/${id}/resume/file`, resume.name, RESUME_ACCEPT, (f) => void sendResume(f)))
-            : (mayChange || mayGive) && <Choose label="Resume" name="Upload resume" accept={RESUME_ACCEPT} again={false} busy={working === "resume"} disabled={busy} onFile={(f) => void sendResume(f)} />}
+            ? fileButtons("resume", "front", "Resume", resumeTarget, `/staff/teachers/${id}/resume/file`, resume.name, RESUME_ACCEPT, (f) => void sendResume(f))
+            : (mayChange || mayGive) && <Choose label="Resume" name="Upload resume" accept={RESUME_ACCEPT} again={false} busy={working === "resume"} disabled={busy} onFile={(f) => confirm.ask("Resume", () => void sendResume(f))} />}
         </Item>
         {documents.map((d) => (
-          <Item key={d.key} label={d.label} done={!!d.file} note={d.file ? `Received ${receivedOn(d.file.uploadedAt)}` : undefined}>
-            {d.file
-              ? received(fileButtons(d.key, d.label, `/staff/teachers/${id}/documents/${d.key}`, d.file.name, DOCUMENT_ACCEPT, (f) => void sendDocument(d.key, d.label, f)))
-              : (mayChange || mayGive) && <Choose label={d.label} accept={DOCUMENT_ACCEPT} again={false} busy={working === d.key} disabled={busy} onFile={(f) => void sendDocument(d.key, d.label, f)} />}
-          </Item>
+          <DocumentRows key={d.key} label={d.label} front={d.file} back={d.back ?? null}>
+            {(side, file, label) =>
+              file
+                ? fileButtons(d.key, side, label, { kind: "person_document", targetId: requestTarget ?? "", part: documentPart(d.key, side) }, `/staff/teachers/${id}/documents/${d.key}`, file.name, DOCUMENT_ACCEPT, (f) => void sendDocument(d.key, label, f, side))
+                : (mayChange || mayGive) && <Choose label={label} accept={DOCUMENT_ACCEPT} again={false} busy={working === runKey(d.key, side)} disabled={busy} onFile={(f) => confirm.ask(label, () => void sendDocument(d.key, label, f, side))} />
+            }
+          </DocumentRows>
         ))}
       </ul>
       {problem && (
@@ -218,12 +247,20 @@ export function TeacherProfileCard({ teacher, editHref, mayChange, mayGive = fal
           confirmLabel="Remove"
           onClose={() => setRemoving(null)}
           onConfirm={() =>
-            void run(removing.key, () => (removing.key === "resume" ? removeResume(id).unwrap() : remove({ base, key: removing.key }).unwrap()), "The file could not be removed.")
+            void run(
+              runKey(removing.key, removing.side),
+              async () => {
+                await (removing.key === "resume" ? removeResume(id).unwrap() : remove({ base, key: removing.key, side: removing.side }).unwrap());
+                lock.refresh();
+              },
+              "The file could not be removed."
+            )
           }
         >
           <p>The file uploaded for {teacher.name} is deleted. It can be uploaded again.</p>
         </AskDialog>
       )}
+      {confirm.dialog}
     </Card>
   );
 }

@@ -55,3 +55,15 @@ jest.mock('react-native-camera-kit', () => {
   const { View } = require('react-native');
   return { __esModule: true, Camera: props => require('react').createElement(View, { ...props, testID: 'qr-camera' }), CameraType: { Back: 'back', Front: 'front' } };
 });
+
+// The resume picker (features/inquiries): a test sets what pick() answers.
+jest.mock('@react-native-documents/picker', () => ({
+  pick: jest.fn(async () => []),
+  types: {
+    pdf: 'application/pdf',
+    doc: 'application/msword',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  },
+  errorCodes: { OPERATION_CANCELED: 'OPERATION_CANCELED' },
+  isErrorWithCode: (e) => !!e && typeof e === 'object' && 'code' in e,
+}));

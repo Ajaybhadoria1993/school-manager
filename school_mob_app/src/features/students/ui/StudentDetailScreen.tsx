@@ -24,12 +24,7 @@ import { PageScreen } from '@/shared/ui/Screen';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import { studentsApi } from '../api';
-import {
-  classLabel,
-  profilePercent,
-  type ClassItem,
-  type StudentDetail,
-} from '../model';
+import { classLabel, profilePercent, type StudentDetail } from '../model';
 import { Avatar } from './Avatar';
 
 type Fact = [string, string | null | undefined];
@@ -79,13 +74,7 @@ function CallButton({ name, mobile }: { name: string; mobile: string }) {
   );
 }
 
-function Record({
-  student,
-  classes,
-}: {
-  student: StudentDetail;
-  classes: ClassItem[];
-}) {
+function Record({ student }: { student: StudentDetail }) {
   const { address, previousSchool } = student;
   const where = [
     address.line1,
@@ -157,7 +146,7 @@ function Record({
         facts={student.enrolments.map(e => [
           e.academicYear?.name ?? 'Year',
           [
-            classLabel(e.className, e.sectionName, e.classId, classes),
+            classLabel(e.className, e.sectionName, e.sectionCount),
             e.rollNumber ? `Roll ${e.rollNumber}` : null,
           ]
             .filter(Boolean)
@@ -168,7 +157,7 @@ function Record({
         title="Brothers and sisters"
         facts={student.siblings.map(s => [
           s.name,
-          classLabel(s.className, s.sectionName, null, classes),
+          classLabel(s.className, s.sectionName, s.sectionCount),
         ])}
       />
     </>
@@ -197,15 +186,10 @@ export function StudentDetailScreen({
     queryKey: queryKeys.studentProfile(id),
     queryFn: () => studentsApi.profile(id),
   });
-  const classes = useQuery({
-    queryKey: queryKeys.studentClasses,
-    queryFn: studentsApi.classes,
-  });
   const data = student.data;
   const reload = () => {
     void student.refetch();
     void profile.refetch();
-    void classes.refetch();
   };
   const percent = profile.data ? profilePercent(profile.data) : null;
 
@@ -237,8 +221,7 @@ export function StudentDetailScreen({
                     classLabel(
                       data.place?.className ?? null,
                       data.place?.sectionName ?? null,
-                      data.place?.classId ?? null,
-                      classes.data ?? [],
+                      data.place?.sectionCount ?? 0,
                     ),
                     data.place?.rollNumber
                       ? `Roll ${data.place.rollNumber}`
@@ -272,17 +255,24 @@ export function StudentDetailScreen({
                 .join(': ')}
             />
           )}
-          {onDocuments && user && canOnSchool(user, 'students.add', 'students.edit') && (
-            <AppButton
-              title="Documents"
-              icon="folder"
-              ghost
-              onPress={() => onDocuments(data.name)}
+          {onDocuments &&
+            user &&
+            canOnSchool(user, 'students.add', 'students.edit') && (
+              <AppButton
+                title="Documents"
+                icon="folder"
+                ghost
+                onPress={() => onDocuments(data.name)}
+              />
+            )}
+          <Record student={data} />
+          {/* At the end, under the details (2026-12-07, owner): this year's fees and Open fees, for whoever may see the fees. */}
+          {onFees && (
+            <StudentFeesCard
+              studentId={data.id}
+              onOpen={() => onFees(data.name)}
             />
           )}
-          <Record student={data} classes={classes.data ?? []} />
-          {/* At the end, under the details (2026-12-07, owner): this year's fees and Open fees, for whoever may see the fees. */}
-          {onFees && <StudentFeesCard studentId={data.id} onOpen={() => onFees(data.name)} />}
         </>
       )}
     </PageScreen>

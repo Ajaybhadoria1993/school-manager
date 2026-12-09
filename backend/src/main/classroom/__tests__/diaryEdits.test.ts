@@ -1,25 +1,25 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { Types } from "mongoose";
 import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
 import { auth } from "../../../test/timetable";
 import { todayInIndia } from "../../students/schemas/students.schemas";
+import { clock, instantAt } from "../../../utils/clock";
+import { AcademicYear } from "../../academics/models/AcademicYear";
+import { SpecialDay } from "../../timetable/models/SpecialDay";
+import { daysAfter } from "../services/diaryRules";
 
 /**
  * When a diary can be changed (2026-12-06, the owner's rule, kept by the server so the website and the phone agree):
- * - a day gone by: written once, then it stays as it was written;
- * - today: written, then changed up to twice before the day ends (after midnight it is a day gone by);
+ * - written, then changed up to twice;
+ * - 2026-12-08: class work any time; homework only until the next school day begins (Saturday's on Sunday morning, not on Monday); a
+ *   holiday, a Sunday or a special day with no classes or a function in between keeps it open;
  * - the date and time it was written (and last changed) is kept and shown, so the school sees when it was done.
  */
 
 const today = todayInIndia();
-const shift = (day: string, n: number) => {
-  const d = new Date(`${day}T00:00:00.000Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-};
-const yesterday = shift(today, -1);
 
 type Unit = { classId: string; sectionId: string | null };
 type Entry = { taught: string; writtenAt: string; editedAt: string } | null;
@@ -35,27 +35,75 @@ beforeEach(async () => {
   await seedSuperAdmin();
 });
 
-describe("a diary of a day gone by", () => {
-  it("is written once; saving it again is refused and the first words stay", async () => {
-    const s = await classroomSchool();
-    expect((await write(s.tokens.meena, s.a, yesterday, { subjectId: s.maths, taught: "Fractions", homework: "" })).status).toBe(200);
-    const again = await write(s.tokens.meena, s.a, yesterday, { subjectId: s.maths, taught: "Fractions, changed", homework: "" });
-    expect(again.status).toBe(409);
-    expect(again.body.code).toBe("DIARY_LOCKED");
-    const subject = await dayOf(s.tokens.meena, s.a, yesterday);
-    expect(subject.entry?.taught).toBe("Fractions");
-    expect(subject).toMatchObject({ locked: true, editsLeft: 0 });
+/** A week of November 2026: Sat 21, Sun 22, Mon 23 (school), Tue 24 (the school's holiday in one test), Wed 25. */
+const SAT = "2026-11-21";
+const SUN = "2026-11-22";
+const MON = "2026-11-23";
+const TUE = "2026-11-24";
+const WED = "2026-11-25";
+const on = (day: string) => vi.spyOn(clock, "now").mockReturnValue(instantAt(day, 9 * 60));
+
+describe("a day gone by (2026-12-08): class work any time, homework until the next school day", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("counts the days after the day, up to today", () => {
+    expect(daysAfter(SAT, MON)).toEqual([SUN, MON]);
+    expect(daysAfter(SAT, SAT)).toEqual([]);
   });
 
-  it("tells a day not written yet that it will have no change after the first save", async () => {
+  it("Saturday's homework is written and changed on Sunday morning, as on the day", async () => {
     const s = await classroomSchool();
-    expect(await dayOf(s.tokens.meena, s.a, yesterday)).toMatchObject({ entry: null, locked: false, editsLeft: 0 });
+    on(SUN);
+    expect(await dayOf(s.tokens.meena, s.a, SAT)).toMatchObject({ entry: null, locked: false, editsLeft: 2, homeworkOpen: true });
+    expect((await write(s.tokens.meena, s.a, SAT, { subjectId: s.maths, taught: "Fractions", homework: "Page 4" })).status).toBe(200);
+    expect((await write(s.tokens.meena, s.a, SAT, { subjectId: s.maths, taught: "Fractions", homework: "Page 5" })).status).toBe(200);
+    expect(await dayOf(s.tokens.meena, s.a, SAT)).toMatchObject({ locked: false, editsLeft: 1, homeworkOpen: true });
   });
 
-  it("is locked for the school too", async () => {
+  it("on Monday (a school day) Saturday's homework is closed, for the school too; its class work can still be written", async () => {
     const s = await classroomSchool();
-    await write(s.tokens.meena, s.a, yesterday, { subjectId: s.maths, taught: "Fractions", homework: "" });
-    expect((await write(s.token, s.a, yesterday, { subjectId: s.maths, taught: "x", homework: "" })).body.code).toBe("DIARY_LOCKED");
+    on(SUN);
+    await write(s.tokens.meena, s.a, SAT, { subjectId: s.maths, taught: "Fractions", homework: "Page 4" });
+    on(MON);
+    expect(await dayOf(s.tokens.meena, s.a, SAT)).toMatchObject({ homeworkOpen: false, editsLeft: 2 });
+    const late = await write(s.tokens.meena, s.a, SAT, { subjectId: s.maths, taught: "Fractions", homework: "Page 6" });
+    expect(late.status).toBe(409);
+    expect(late.body.code).toBe("HOMEWORK_CLOSED");
+    expect((await write(s.token, s.a, SAT, { subjectId: s.maths, taught: "Fractions", homework: "" })).body.code).toBe("HOMEWORK_CLOSED");
+    // The class work changes; the homework stays as it was.
+    expect((await write(s.tokens.meena, s.a, SAT, { subjectId: s.maths, taught: "Fractions and halves", homework: "Page 4" })).status).toBe(200);
+    expect((await dayOf(s.tokens.meena, s.a, SAT)).entry).toMatchObject({ taught: "Fractions and halves" });
+  });
+
+  it("class work of days ago is written all at once (no time on the day), but no new homework", async () => {
+    const s = await classroomSchool();
+    on(WED);
+    expect((await write(s.tokens.meena, s.a, SAT, { subjectId: s.maths, taught: "Numbers", homework: "" })).status).toBe(200);
+    expect((await write(s.tokens.meena, s.a, MON, { subjectId: s.maths, taught: "Place value", homework: "" })).status).toBe(200);
+    expect((await write(s.tokens.dev, s.a, MON, { subjectId: s.english, taught: "Poem", homework: "Learn it" })).body.code).toBe("HOMEWORK_CLOSED");
+  });
+
+  it("a holiday after the day keeps its homework open (Monday's on the Tuesday holiday), and the school day after closes it", async () => {
+    const s = await classroomSchool();
+    const holiday = await request(app).post("/api/v1/classroom/calendar").set(auth(s.token)).send({ kind: "holiday", title: "Foundation day", startDate: TUE, endDate: TUE });
+    expect(holiday.status, JSON.stringify(holiday.body)).toBeLessThan(300);
+    on(TUE);
+    expect((await write(s.tokens.meena, s.a, MON, { subjectId: s.maths, taught: "Place value", homework: "Page 9" })).status).toBe(200);
+    on(WED);
+    expect((await write(s.tokens.meena, s.a, MON, { subjectId: s.maths, taught: "Place value", homework: "Page 10" })).body.code).toBe("HOMEWORK_CLOSED");
+  });
+
+  it("a special day with no classes or a function for the class keeps the homework open; one for another class does not", async () => {
+    const s = await classroomSchool();
+    const year = await AcademicYear.findOne({ tenantId: new Types.ObjectId(s.tenantId), status: "active" }).lean();
+    const special = (classIds: string[]) => SpecialDay.create({ tenantId: s.tenantId, academicYearId: year!._id, date: MON, title: "Annual day", classIds, slots: [] });
+    on(MON);
+    // Only Class 1 had no classes that Monday: Class 5 had school.
+    const other = await special([s.class1.id]);
+    expect((await write(s.tokens.meena, s.a, SAT, { subjectId: s.maths, taught: "Fractions", homework: "Page 4" })).body.code).toBe("HOMEWORK_CLOSED");
+    await SpecialDay.deleteOne({ _id: other._id, tenantId: s.tenantId });
+    await special([s.class5.id]);
+    expect((await write(s.tokens.meena, s.a, SAT, { subjectId: s.maths, taught: "Fractions", homework: "Page 4" })).status).toBe(200);
   });
 });
 

@@ -38,7 +38,7 @@ export async function findStudents(school: Types.ObjectId, q: string): Promise<{
   const places = await placesOf(school, yearId, students.map((s) => s._id));
   return students.map((s) => {
     const place = places.get(s._id.toString());
-    return { id: s._id.toString(), name: fullName(s), admissionNumber: s.admissionNumber, classLabel: place ? placeTitle(place.className, place.sectionName) : null };
+    return { id: s._id.toString(), name: fullName(s), admissionNumber: s.admissionNumber, classLabel: place ? placeTitle(place.className, place.sectionName, place.sectionCount) : null };
   });
 }
 
@@ -93,7 +93,7 @@ export class RiderService {
           studentId: student._id.toString(),
           name: fullName(student),
           admissionNumber: student.admissionNumber,
-          classLabel: place ? placeTitle(place.className, place.sectionName) : null,
+          classLabel: place ? placeTitle(place.className, place.sectionName, place.sectionCount) : null,
           stopName: rider.stopName,
           /** False when the stop was renamed or taken off the route since. */
           stopKnown: RiderService.stopOf(route, rider.stopName) !== null,

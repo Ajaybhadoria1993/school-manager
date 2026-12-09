@@ -11,7 +11,12 @@ import { refusalOf } from '@/features/students/admit/api';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
 import { AppTextInput } from '@/shared/ui/AppTextInput';
-import { ChipsField, ChoiceField, DateField, ToggleRow } from '@/shared/ui/forms';
+import {
+  ChipsField,
+  ChoiceField,
+  DateField,
+  ToggleRow,
+} from '@/shared/ui/forms';
 import { Card, SectionTitle } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
@@ -71,7 +76,10 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
     [setup.named],
   );
 
-  const set = (patch: Partial<StaffValues>, ...cleared: (keyof StaffValues)[]) => {
+  const set = (
+    patch: Partial<StaffValues>,
+    ...cleared: (keyof StaffValues)[]
+  ) => {
     setValues(v => ({ ...v, ...patch }));
     setFormError(null);
     if (cleared.length > 0) {
@@ -131,7 +139,8 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
           </AppText>
           {added.invite?.email ? (
             <AppText size={13} color={colors.muted}>
-              A login invitation was sent to {added.invite.email}. They choose their own password from it.
+              A login invitation was sent to {added.invite.email}. They choose
+              their own password from it.
             </AppText>
           ) : null}
         </Card>
@@ -149,11 +158,21 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
     );
   }
 
-  const text = (label: string, key: keyof StaffValues, extra: object = {}, digits = false) => (
+  const text = (
+    label: string,
+    key: keyof StaffValues,
+    extra: object = {},
+    digits = false,
+  ) => (
     <AppTextInput
       label={label}
       value={String(values[key])}
-      onChangeText={t => set({ [key]: digits ? t.replace(/\D/g, '') : t } as Partial<StaffValues>, key)}
+      onChangeText={t =>
+        set(
+          { [key]: digits ? t.replace(/\D/g, '') : t } as Partial<StaffValues>,
+          key,
+        )
+      }
       error={problem(key)}
       {...extra}
     />
@@ -171,11 +190,36 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
       <View style={styles.body}>
         <SectionTitle title="Staff member" />
         {text('Name *', 'name', { autoCapitalize: 'words', maxLength: 100 })}
-        {text('Mobile number *', 'mobile', { keyboardType: 'number-pad', maxLength: 10 }, true)}
-        <ChoiceField label="Gender" value={values.gender} options={GENDERS} clearable error={problem('gender')} onChange={id => set({ gender: id }, 'gender')} />
-        <DateField label="Date of birth" value={values.dateOfBirth} error={problem('dateOfBirth')} onChange={d => set({ dateOfBirth: d }, 'dateOfBirth')} />
-        {text(values.giveLogin ? 'Email *' : 'Email', 'email', { keyboardType: 'email-address', autoCapitalize: 'none', maxLength: 254 })}
-        <ToggleRow label="Give login access" value={values.giveLogin} onChange={on => set({ giveLogin: on }, 'email')} />
+        {text(
+          'Mobile number *',
+          'mobile',
+          { keyboardType: 'number-pad', maxLength: 10 },
+          true,
+        )}
+        <ChoiceField
+          label="Gender"
+          value={values.gender}
+          options={GENDERS}
+          clearable
+          error={problem('gender')}
+          onChange={id => set({ gender: id }, 'gender')}
+        />
+        <DateField
+          label="Date of birth"
+          value={values.dateOfBirth}
+          error={problem('dateOfBirth')}
+          onChange={d => set({ dateOfBirth: d }, 'dateOfBirth')}
+        />
+        {text(values.giveLogin ? 'Email *' : 'Email', 'email', {
+          keyboardType: 'email-address',
+          autoCapitalize: 'none',
+          maxLength: 254,
+        })}
+        <ToggleRow
+          label="Give login access"
+          value={values.giveLogin}
+          onChange={on => set({ giveLogin: on }, 'email')}
+        />
 
         <SectionTitle title="Role" />
         <ChoiceField
@@ -183,10 +227,24 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
           value={values.role}
           options={roles}
           error={problem('role')}
-          onChange={id => set({ role: id, ...(id === 'other' ? {} : { roleOther: '' }) }, 'role', 'roleOther')}
+          onChange={id =>
+            set(
+              { role: id, ...(id === 'other' ? {} : { roleOther: '' }) },
+              'role',
+              'roleOther',
+            )
+          }
         />
-        {values.role === 'other' && text('Role name *', 'roleOther', { autoCapitalize: 'words', maxLength: MAX_ROLE_OTHER })}
-        <ToggleRow label="Also a teacher" value={values.alsoTeacher} onChange={on => set({ alsoTeacher: on }, 'subjectIds')} />
+        {values.role === 'other' &&
+          text('Role name *', 'roleOther', {
+            autoCapitalize: 'words',
+            maxLength: MAX_ROLE_OTHER,
+          })}
+        <ToggleRow
+          label="Also a teacher"
+          value={values.alsoTeacher}
+          onChange={on => set({ alsoTeacher: on }, 'subjectIds')}
+        />
         {values.alsoTeacher && setup.subjects.length > 0 && (
           <ChipsField
             label="Subjects they teach"
@@ -197,17 +255,42 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
           />
         )}
         {text('Designation', 'designation', { maxLength: 60 })}
-        {text('Employee code', 'employeeCode', { autoCapitalize: 'characters', maxLength: 20 })}
-        <DateField label="Joining date" value={values.joiningDate} error={problem('joiningDate')} onChange={d => set({ joiningDate: d }, 'joiningDate')} />
+        {text('Employee code', 'employeeCode', {
+          autoCapitalize: 'characters',
+          maxLength: 20,
+        })}
+        <DateField
+          label="Joining date"
+          value={values.joiningDate}
+          error={problem('joiningDate')}
+          onChange={d => set({ joiningDate: d }, 'joiningDate')}
+        />
 
         <SectionTitle title="Address" />
         {text('House and street', 'addressLine1', { maxLength: 200 })}
         {text('City or village', 'city', { maxLength: 80 })}
-        <ChoiceField label="State" value={values.state} options={STATES.map(id => ({ id, label: id }))} clearable error={problem('state')} onChange={id => set({ state: id }, 'state')} />
-        {text('PIN code', 'pincode', { keyboardType: 'number-pad', maxLength: 6 }, true)}
+        <ChoiceField
+          label="State"
+          value={values.state}
+          options={STATES.map(id => ({ id, label: id }))}
+          clearable
+          error={problem('state')}
+          onChange={id => set({ state: id }, 'state')}
+        />
+        {text(
+          'PIN code',
+          'pincode',
+          { keyboardType: 'number-pad', maxLength: 6 },
+          true,
+        )}
       </View>
       <View style={styles.actions}>
-        <AppButton title="Add staff" icon="userplus" loading={sending} onPress={() => void submit()} />
+        <AppButton
+          title="Add staff"
+          icon="userplus"
+          loading={sending}
+          onPress={() => void submit()}
+        />
       </View>
     </>
   );

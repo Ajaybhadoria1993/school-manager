@@ -67,7 +67,13 @@ const newLeaves = () => [
 
 let documents = newDocuments();
 let leaves = newLeaves();
-const asked: { method: string; url: string; body: unknown }[] = [];
+const asked: {
+  method: string;
+  url: string;
+  body: unknown;
+  params?: unknown;
+}[] = [];
+let requestTarget: string | undefined;
 let answer = 'Approve';
 
 function serve() {
@@ -77,6 +83,7 @@ function serve() {
     asked.push({
       method,
       url,
+      params: config.params,
       body:
         config.data && !(config.data instanceof FormData)
           ? JSON.parse(String(config.data))
@@ -86,7 +93,7 @@ function serve() {
     if (url === '/letters/me/l1') {
       data = letter;
     } else if (url === '/profile/documents') {
-      data = { documents };
+      data = { documents, requestTarget };
     } else if (url.endsWith('/documents/panCard') && method === 'put') {
       documents = documents.map(d =>
         d.key === 'panCard'
@@ -184,6 +191,7 @@ beforeEach(() => {
   leaves = newLeaves();
   asked.length = 0;
   answer = 'Approve';
+  requestTarget = undefined;
   mockNavigate.mockClear();
   jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons) => {
     buttons?.find(b => b.text === answer)?.onPress?.();
@@ -276,11 +284,72 @@ describe('My documents', () => {
     });
     await mount(<MyDocumentsScreen onBack={() => undefined} />);
     await pressText('PAN card');
+    // "Are you sure?" first (2026-12-08): Check again sends nothing.
+    answer = 'Check again';
+    await pressText('Choose from photos');
+    expect(Alert.alert).toHaveBeenLastCalledWith(
+      'Are you sure?',
+      expect.stringContaining(
+        "cannot be changed or deleted without the school admin's permission",
+      ),
+      expect.anything(),
+    );
+    expect(asked.find(a => a.method === 'put')).toBeUndefined();
+    answer = 'Yes, upload';
     await pressText('Choose from photos');
     const put = asked.find(a => a.method === 'put');
     expect(put?.url).toBe('/profile/documents/panCard');
+    expect(put?.params).toBeUndefined();
     expect(put?.body).toBeInstanceOf(FormData);
     expect(words()).toContain('PAN card Meena Rao.jpg');
+  });
+
+  it('a paper given has its back side below, optional; its photo goes with side=back', async () => {
+    (launchImageLibrary as jest.Mock).mockResolvedValue({
+      assets: [
+        {
+          uri: 'file:///back.jpg',
+          fileName: 'back.jpg',
+          type: 'image/jpeg',
+          fileSize: 90_000,
+        },
+      ],
+    });
+    answer = 'Yes, upload';
+    await mount(<MyDocumentsScreen onBack={() => undefined} />);
+    expect(words()).toContain('Aadhaar card (back side)');
+    expect(words()).toContain('Optional');
+    // No back row for a paper not given.
+    expect(words()).not.toContain('PAN card (back side)');
+    await pressText('Aadhaar card (back side)');
+    await pressText('Choose from photos');
+    const put = asked.find(a => a.method === 'put');
+    expect(put?.url).toBe('/profile/documents/aadhaarCard');
+    expect(put?.params).toEqual({ side: 'back' });
+  });
+
+  it('a paper given is locked: Request to change in place of a new photo, and the request goes to the admin with the reason', async () => {
+    requestTarget = 't1';
+    await mount(<MyDocumentsScreen onBack={() => undefined} />);
+    await pressText('Aadhaar card');
+    expect(words()).not.toContain('Choose a new photo');
+    await pressText('Request to change');
+    expect(words()).toContain('Send request to admin');
+    const reason = tree.root.find(
+      n => n.props.accessibilityLabel === 'Reason' && !!n.props.onChangeText,
+    );
+    await act(async () => reason.props.onChangeText('Old photo is blurred'));
+    await pressText('Send request');
+    const post = asked.find(a => a.method === 'post' && a.url === '/requests');
+    expect(post?.body).toEqual({
+      kind: 'person_document',
+      targetId: 't1',
+      part: 'aadhaarCard',
+      reason: 'Old photo is blurred',
+    });
+    // The paper not given yet stays free to give.
+    await pressText('PAN card');
+    expect(words()).toContain('Choose from photos');
   });
 
   it('refuses a photo over 2 MB before sending it', async () => {
@@ -403,6 +472,7 @@ describe("The school adds a teacher's documents", () => {
       />,
     );
     expect(words()).toContain('Meena Rao sees it in My documents');
+    answer = 'Yes, upload';
     await pressText('PAN card');
     await pressText('Choose from photos');
     const put = asked.find(a => a.method === 'put');

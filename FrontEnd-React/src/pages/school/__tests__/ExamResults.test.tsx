@@ -95,7 +95,8 @@ describe("the school's Result page", () => {
     openPage();
     const table = await screen.findByRole("table", { name: "How each class did" });
     expect(screen.getByRole("heading", { name: "Result" })).toBeInTheDocument();
-    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    // The page has two tabs since 2026-12-09: Exam results and Class tests (the exams are not tabs of it).
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Exam results", "Class tests"]);
     expect(rowsOf(table)).toEqual([
       ["Class", "Students", "Subjects marked", "Class average", "Highest"],
       ["Class 1", "1", "0 of 1", "–", "–"],
@@ -112,7 +113,7 @@ describe("the school's Result page", () => {
     expect(router.state.location.search).toContain("section=a");
     expect(calls.at(-1)?.query).toBe("?classId=c5&sectionId=a");
     expect(rowsOf(table)).toEqual([
-      ["Roll no.", "Student", "Englishout of 20", "Mathematicsout of 100", "Total", "Percent"],
+      ["Roll no.", "Student", "Englishout of 20", "Mathematicsout of 100on 20 Feb", "Total", "Percent"],
       ["1", "Asha VermaA1", "18", "–", "18 / 20", "90%"],
       ["2", "Kabir RaoA2", "Absent", "–", "0 / 20", "0%"],
     ]);

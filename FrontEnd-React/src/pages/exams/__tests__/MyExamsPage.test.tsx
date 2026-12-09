@@ -8,13 +8,14 @@ import { allApiSlices } from "../../../redux/api/apiRoot";
 import store from "../../../redux/store";
 import { fakeApi, type Handler } from "../../../test/fakeApi";
 import { signInAs, signOut } from "../../../test/session";
-import type { Exam, TeacherExam, TeacherExamPaper, TeacherExams } from "../../../types";
+import type { ChaptersState, Exam, MyExamPaper, TeacherExam, TeacherExamPaper, TeacherExams } from "../../../types";
 import MyExamsPage from "../MyExamsPage";
 
 /**
  * A teacher's Exams page (2026-12-03, user: "har teacher waha time table dekh paye, aur room ka tab"; 2026-12-04: "class teacher ko ek aur tab, apni
  * class ke saare exam; sab time table view mein", with a board's printed date sheet as the reference; later that day: "school ka time table poora, aur
- * jo subject wo padhata hai uss class ka highlight ho").
+ * jo subject wo padhata hai uss class ka highlight ho"); 2026-12-09 My papers: "sirf uss teacher ka ... date, etne bje tk, room number ... apne
+ * chapters likh pau ... Request jayegi, admin accept kega").
  * "Today" is Monday 15 February 2027.
  */
 
@@ -60,6 +61,23 @@ const ENGLISH = paper("p1", "2027-02-15", "English", [C5, C8], { topic: "Chapter
 const SCIENCE = paper("p3", "2027-02-17", "Science", [C8]);
 const MATHS = paper("p2", "2027-02-16", "Mathematics", [C5]);
 
+const NONE: ChaptersState = { approved: null, waiting: null, declined: null };
+const mine = (paperId: string, subject: string, date: string, chapters: ChaptersState = NONE, over: Partial<MyExamPaper> = {}): MyExamPaper => ({
+  paperId,
+  classId: "c5",
+  className: "Class 5",
+  subject: { id: `s-${paperId}`, name: subject },
+  date,
+  startTime: "09:00",
+  endTime: "12:00",
+  reportTime: "08:30",
+  holiday: null,
+  rooms: ["Room 101"],
+  chapters,
+  ...over,
+});
+const MY_ENGLISH = mine("p1", "English", "2027-02-15");
+
 const HALF: TeacherExam = {
   ...exam("e1", "Half-Yearly Exam"),
   note: "Bring a pencil",
@@ -69,8 +87,9 @@ const HALF: TeacherExam = {
     { room: "Room 101", mine: true, teachers: [{ id: "t1", name: "Kiran Rao" }], seats: [{ place: "Class 1", fromRoll: 1, toRoll: 10, students: 1 }, { place: "Class 5", fromRoll: 1, toRoll: 30, students: 2 }], students: 3 },
     { room: "Room 102", mine: false, teachers: [], seats: [{ place: "Class 5", fromRoll: 31, toRoll: 60, students: 0 }], students: 0 },
   ],
+  myPapers: [MY_ENGLISH],
 };
-const ANNUAL: TeacherExam = { ...exam("e2", "Annual Exam"), papers: [], myClasses: [], rooms: [] };
+const ANNUAL: TeacherExam = { ...exam("e2", "Annual Exam"), papers: [], myClasses: [], rooms: [], myPapers: [] };
 const ITEMS = [exam("e1", "Half-Yearly Exam"), exam("e2", "Annual Exam")];
 
 function openPage({ at = "/my-exams", extra = {} as Record<string, Handler> } = {}) {
@@ -147,7 +166,7 @@ describe("a teacher's Exams page", () => {
   it("a class teacher has a tab with every exam of their class, with what they teach there highlighted", async () => {
     const { router, user } = openPage();
     await screen.findByRole("tab", { name: "My class exams" });
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Time table", "My class exams", "Rooms"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Time table", "My papers", "My class exams", "Rooms"]);
     await user.click(screen.getByRole("tab", { name: "My class exams" }));
     expect(router.state.location.search).toBe("?tab=class");
     expect(rowsOf("Class 5")).toEqual([
@@ -164,7 +183,7 @@ describe("a teacher's Exams page", () => {
     const later = paper("p4", "2027-02-18", "English", [C8], { startTime: "10:00", endTime: "11:00", reportTime: "09:30", holiday: "Heavy rain", maxMarks: null });
     openPage({ extra: { "GET /exams/teacher": () => ({ items: ITEMS, exam: { ...HALF, papers: [ENGLISH, later], myClasses: [] } }) } });
     await screen.findByRole("region", { name: "Date sheet: All classes" });
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Time table", "Rooms"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Time table", "My papers", "Rooms"]);
     expect(sheet("All classes")).not.toHaveTextContent("Time:");
     const rows = rowsOf("All classes");
     expect(rows[0]).toEqual(["No.", "Day", "Date", "Subject", "Class", "Time", "Marks"]);
@@ -200,5 +219,66 @@ describe("a teacher's Exams page", () => {
   it("says when the school has no exam", async () => {
     openPage({ extra: { "GET /exams/teacher": () => ({ items: [], exam: null }) } });
     expect(await screen.findByText("The school has not scheduled an exam yet")).toBeInTheDocument();
+  });
+});
+
+describe("My papers: the teacher's own papers and their chapters", () => {
+  const card = (name: string) => screen.getByRole("region", { name });
+
+  it("shows each paper of theirs with its date, time and room; the chapters they write go to the admin", async () => {
+    const { calls, router, user } = openPage({ extra: { "PUT /exams/papers/p1/chapters": () => ({ approved: null, waiting: "Ch 1 to 4", declined: null }) } });
+    await user.click(await screen.findByRole("tab", { name: "My papers" }));
+    expect(router.state.location.search).toBe("?tab=mine");
+    const english = card("English · Class 5");
+    for (const words of ["Not written", "Monday, 15.02.2027", "Today", "9:00 AM to 12:00 PM", "Come by 8:30 AM", "Room 101"]) expect(english).toHaveTextContent(words);
+    await user.click(within(english).getByRole("button", { name: "Write chapters" }));
+    await user.click(within(english).getByRole("button", { name: "Send to admin" }));
+    expect(within(english).getByText("Write the chapters")).toBeInTheDocument();
+    await user.type(within(english).getByLabelText("Chapters of English · Class 5"), "  Ch 1 to 4 ");
+    await user.click(within(english).getByRole("button", { name: "Send to admin" }));
+    await vi.waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    expect(calls.find((c) => c.method === "PUT")).toMatchObject({ path: "/exams/papers/p1/chapters", body: { classId: "c5", text: "Ch 1 to 4" } });
+    // The list is read again after sending.
+    await vi.waitFor(() => expect(calls.filter((c) => c.path === "/exams/teacher")).toHaveLength(2));
+  });
+
+  it("says where each one stands, can be filtered by it, and cannot be changed while waiting", async () => {
+    const papers = [
+      mine("p1", "English", "2027-02-15", { approved: null, waiting: "Ch 1 to 4", declined: null }),
+      mine("p2", "Mathematics", "2027-02-16", { approved: "Ch 1 to 6", waiting: null, declined: { text: "Ch 1 to 8", note: "Ch 8 is not taught yet" } }),
+      mine("p3", "Science", "2027-02-17", { approved: null, waiting: null, declined: { text: "Whole book", note: null } }),
+      mine("p4", "Hindi", "2027-02-18", NONE, { rooms: [] }),
+    ];
+    const { user } = openPage({ at: "/my-exams?tab=mine", extra: { "GET /exams/teacher": () => ({ items: ITEMS, exam: { ...HALF, myPapers: papers } }) } });
+    const english = await screen.findByRole("region", { name: "English · Class 5" });
+    expect(english).toHaveTextContent("Waiting for admin");
+    expect(english).toHaveTextContent("Sent to adminCh 1 to 4");
+    expect(within(english).queryByRole("button")).toBeNull();
+    const maths = card("Mathematics · Class 5");
+    for (const words of ["Approved", "Ch 1 to 6", "Change declined", "Ch 1 to 8", "Admin: Ch 8 is not taught yet"]) expect(maths).toHaveTextContent(words);
+    expect(within(maths).getByRole("button", { name: "Change chapters" })).toBeInTheDocument();
+    expect(card("Science · Class 5")).toHaveTextContent("Declined");
+    expect(card("Hindi · Class 5")).not.toHaveTextContent("Room");
+
+    const cards = () => screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"));
+    expect(cards()).toEqual(["English · Class 5", "Mathematics · Class 5", "Science · Class 5", "Hindi · Class 5"]);
+    await user.click(screen.getByRole("button", { name: /Chapters status/ }));
+    await user.click(await screen.findByRole("option", { name: "Declined" }));
+    expect(cards()).toEqual(["Mathematics · Class 5", "Science · Class 5"]);
+  });
+
+  it("accepted chapters show under the subject in the time tables", async () => {
+    const english = { ...ENGLISH, chapters: [{ classId: "c5", text: "Ch 1 to 4" }] };
+    const { user } = openPage({ extra: { "GET /exams/teacher": () => ({ items: ITEMS, exam: { ...HALF, papers: [english, MATHS], myClasses: [{ id: "c5", name: "Class 5", papers: [{ ...english, classIds: ["c5"], classes: [C5] }, MATHS] }] } }) } });
+    await screen.findByRole("region", { name: "Date sheet: All classes" });
+    expect(rowsOf("All classes")[1][3]).toBe("EnglishYou teachChapters 1 to 4Class 5: Ch 1 to 4");
+    await user.click(screen.getByRole("tab", { name: "My class exams" }));
+    expect(rowsOf("Class 5")[1][3]).toBe("EnglishYou teachChapters 1 to 4Chapters: Ch 1 to 4");
+  });
+
+  it("a teacher with no paper of theirs has no My papers tab", async () => {
+    openPage({ extra: { "GET /exams/teacher": () => ({ items: ITEMS, exam: { ...HALF, myPapers: [] } }) } });
+    await screen.findByRole("region", { name: "Date sheet: All classes" });
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Time table", "My class exams", "Rooms"]);
   });
 });

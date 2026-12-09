@@ -2,6 +2,8 @@ import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import type { PhotoOwner } from "../../profile/services/personPhoto.service";
 import { typeOfDocument } from "../../students/services/studentFile.service";
+import { ChangeRequestService, requestTargetOf, type Changer } from "../../requests/services/changeRequest.service";
+import { sideFilter, type FileSide } from "../../students/models/StudentFile";
 import { PersonDocument, type DocumentOwnerType } from "../models/PersonDocument";
 import { StaffMember } from "../models/StaffMember";
 import { Teacher } from "../models/Teacher";
@@ -41,6 +43,11 @@ const notFound = (message: string) => ApiError.notFound(message, "DOCUMENT_NOT_F
 
 type Record_ = { tenantId: Types.ObjectId; ownerType: DocumentOwnerType; ownerId: Types.ObjectId };
 
+
+type FileInfo = { name: string; size: number; contentType: string; uploadedAt: string };
+
+
+
 /**
  * `owners`: the records of the one person (PersonPhotoService.ownersOf or ownersOfLogin), as for the photo: someone with a staff record and a
  * teacher record, or records in two mediums, has the same papers on all of them.
@@ -64,48 +71,66 @@ export class PersonDocumentService {
     return kind;
   }
 
+  /** Each document with its front (`file`) and its optional back; `requestTarget`: the record a change request names (requestTargetOf). */
   static async list(owners: PhotoOwner[]) {
-    const byKey = new Map<string, { name: string; size: number; contentType: string; uploadedAt: string }>();
+    const fronts = new Map<string, FileInfo>();
+    const backs = new Map<string, FileInfo>();
     for (const owner of PersonDocumentService.records(owners)) {
-      for (const f of await PersonDocument.find(owner).select("key fileName size contentType updatedAt").lean()) {
-        if (!byKey.has(f.key)) byKey.set(f.key, { name: f.fileName, size: f.size, contentType: f.contentType, uploadedAt: f.updatedAt.toISOString() });
+      for (const f of await PersonDocument.find(owner).select("key side fileName size contentType updatedAt").lean()) {
+        const into = f.side === "back" ? backs : fronts;
+        if (!into.has(f.key)) into.set(f.key, { name: f.fileName, size: f.size, contentType: f.contentType, uploadedAt: f.updatedAt.toISOString() });
       }
     }
-    return { documents: (await PersonDocumentService.kinds(owners)).map((d) => ({ key: d.key, label: d.label, file: byKey.get(d.key) ?? null })) };
+    return {
+      documents: (await PersonDocumentService.kinds(owners)).map((d) => ({ key: d.key, label: d.label, file: fronts.get(d.key) ?? null, back: backs.get(d.key) ?? null })),
+      requestTarget: requestTargetOf(owners),
+    };
   }
 
-  static async file(owners: PhotoOwner[], key: string) {
+  static async file(owners: PhotoOwner[], key: string, side: FileSide = "front") {
     await PersonDocumentService.kindOf(owners, key);
     for (const owner of PersonDocumentService.records(owners)) {
-      const found = await PersonDocument.findOne({ ...owner, key }).lean();
+      const found = await PersonDocument.findOne({ ...owner, key, side: sideFilter(side) }).lean();
       if (found) return { buffer: Buffer.from((found.data as unknown as { buffer: Uint8Array }).buffer), fileName: found.fileName, contentType: found.contentType };
     }
     throw notFound("No file has been uploaded for this document");
   }
 
   /** `uploaded`: what was given, for the school's notification (docs/notifications.md). */
-  static async save(owners: PhotoOwner[], userId: string, key: string, file: Buffer | undefined) {
+  /** A side given is locked: replacing it takes the school admin or a request the admin accepted (docs/requests.md). */
+  private static async unlock(owners: PhotoOwner[], who: Changer, key: string, side: FileSide, label: string) {
+    const target = requestTargetOf(owners);
+    if (!target) return;
+    await ChangeRequestService.unlock(who.tenantId, who, { kind: "person_document", targetId: target, part: side === "back" ? `${key}:back` : key }, label);
+  }
+
+  static async save(owners: PhotoOwner[], who: Changer, key: string, file: Buffer | undefined, side: FileSide = "front") {
     const kind = await PersonDocumentService.kindOf(owners, key);
     if (!file || file.length === 0) throw bad("DOCUMENT_MISSING", "Choose a file.");
     const contentType = typeOfDocument(file);
     if (!contentType) throw bad("DOCUMENT_TYPE", "The document must be a PDF, JPG, PNG or WebP file.");
+    if (await PersonDocumentService.has(owners, key, side)) await PersonDocumentService.unlock(owners, who, key, side, kind.label);
+    const label = side === "back" ? `${kind.label} back` : kind.label;
     for (const owner of PersonDocumentService.records(owners)) {
       const where = { tenantId: owner.tenantId, _id: owner.ownerId };
       const person = owner.ownerType === "teacher" ? await Teacher.findOne(where).select("name").lean() : await StaffMember.findOne(where).select("name").lean();
-      const fileName = `${`${kind.label} ${person?.name ?? ""}`.replace(/[\u0000-\u001f<>:"|?*/\\()]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120)}.${ENDINGS[contentType]}`;
-      await PersonDocument.updateOne({ ...owner, key }, { $set: { data: file, contentType, size: file.length, fileName, uploadedBy: new Types.ObjectId(userId) } }, { upsert: true });
+      const fileName = `${`${label} ${person?.name ?? ""}`.replace(/[\u0000-\u001f<>:"|?*/\\()]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120)}.${ENDINGS[contentType]}`;
+      await PersonDocument.updateOne({ ...owner, key, side: sideFilter(side) }, { $set: { side, data: file, contentType, size: file.length, fileName, uploadedBy: new Types.ObjectId(who.userId) } }, { upsert: true });
     }
     return { ...(await PersonDocumentService.list(owners)), uploaded: kind.label };
   }
 
-  static async remove(owners: PhotoOwner[], key: string) {
-    await PersonDocumentService.kindOf(owners, key);
-    for (const owner of PersonDocumentService.records(owners)) await PersonDocument.deleteOne({ ...owner, key });
+  /** Deleting a side given is locked as replacing it is. */
+  static async remove(owners: PhotoOwner[], who: Changer, key: string, side: FileSide = "front") {
+    const kind = await PersonDocumentService.kindOf(owners, key);
+    if (!(await PersonDocumentService.has(owners, key, side))) return PersonDocumentService.list(owners);
+    await PersonDocumentService.unlock(owners, who, key, side, kind.label);
+    for (const owner of PersonDocumentService.records(owners)) await PersonDocument.deleteOne({ ...owner, key, side: sideFilter(side) });
     return PersonDocumentService.list(owners);
   }
 
-  static async has(owners: PhotoOwner[], key: string): Promise<boolean> {
-    for (const owner of PersonDocumentService.records(owners)) if (await PersonDocument.exists({ ...owner, key })) return true;
+  static async has(owners: PhotoOwner[], key: string, side: FileSide = "front"): Promise<boolean> {
+    for (const owner of PersonDocumentService.records(owners)) if (await PersonDocument.exists({ ...owner, key, side: sideFilter(side) })) return true;
     return false;
   }
 }

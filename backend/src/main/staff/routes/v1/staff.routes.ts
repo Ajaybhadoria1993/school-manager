@@ -134,13 +134,13 @@ router.delete("/teachers/:id/resume", requireSchoolPermission("teachers.edit"), 
 const teacherFiles = requireSchoolPermission("teachers.add", "teachers.edit");
 router.get("/teachers/:id/documents", seeResume, validate(idParamSchema, "params"), teacherPhotoOwner, getDocuments);
 router.get("/teachers/:id/documents/:key", teacherFiles, teacherPhotoOwner, getDocument);
-router.put("/teachers/:id/documents/:key", teacherFiles, teacherPhotoOwner, documentFile, saveDocument("teachers.edit"));
+router.put("/teachers/:id/documents/:key", teacherFiles, teacherPhotoOwner, documentFile, saveDocument);
 router.delete("/teachers/:id/documents/:key", requireSchoolPermission("teachers.edit"), teacherPhotoOwner, removeDocument);
 // A staff member's, the same.
 const staffFiles = requireSchoolPermission("staff.add", "staff.edit");
 router.get("/members/:id/documents", requireSchoolPermission("staff.view", "staff.add", "staff.edit"), validate(idParamSchema, "params"), staffPhotoOwner, getDocuments);
 router.get("/members/:id/documents/:key", staffFiles, staffPhotoOwner, getDocument);
-router.put("/members/:id/documents/:key", staffFiles, staffPhotoOwner, documentFile, saveDocument("staff.edit"));
+router.put("/members/:id/documents/:key", staffFiles, staffPhotoOwner, documentFile, saveDocument);
 router.delete("/members/:id/documents/:key", requireSchoolPermission("staff.edit"), staffPhotoOwner, removeDocument);
 // The class teacher of a section (or of a class without sections), from the class's page or the teacher's.
 router.put("/class-teachers", requirePermission("teachers.edit", "classes.manage"), validate(setClassTeacherSchema), setClassTeacher);

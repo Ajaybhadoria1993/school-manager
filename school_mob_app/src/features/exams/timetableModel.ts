@@ -8,10 +8,12 @@ export interface ExamPaper {
   date: string;
   startTime: string;
   endTime: string;
-  classes: { name?: string; label?: string; order?: number }[];
+  classes: { id?: string; name?: string; label?: string; order?: number }[];
   holiday?: string | null;
   topic?: string | null;
   maxMarks?: number | null;
+  /** The chapters accepted for each class (written by the subject teacher, docs/exams.md > Chapters of a paper). */
+  chapters?: { classId: string; text: string }[];
 }
 
 export interface PaperLine {
@@ -21,6 +23,8 @@ export interface PaperLine {
   classes: string;
   /** Topic, marks and a holiday warning, in one line. */
   more: string;
+  /** The accepted chapters: "Chapters: Ch 1 to 4" for one class, else a line per class under "Chapters" ("Class 5: Ch 1 to 4"); "" when none. */
+  chapters: string;
 }
 
 export interface ExamDay {
@@ -31,12 +35,42 @@ export interface ExamDay {
 /** The days of the exam in date order, each with its papers in time order. A subject written at the same time with the same marks and topic by several classes is one line (the school makes a paper for each class). */
 export function examDays(papers: ExamPaper[]): ExamDay[] {
   const days = new Map<string, ExamDay>();
-  const merged = new Map<string, { paper: ExamPaper; classes: { name: string; order: number }[] }>();
+  const merged = new Map<
+    string,
+    {
+      paper: ExamPaper;
+      classes: { name: string; order: number }[];
+      chapters: { name: string; order: number; text: string }[];
+    }
+  >();
   papers.forEach((p, i) => {
-    const key = [p.date.slice(0, 10), p.startTime, p.endTime, p.subject.name, p.maxMarks ?? '', p.topic ?? '', p.holiday ?? ''].join('|');
-    const found = merged.get(key) ?? { paper: { ...p, id: p.id ?? String(i) }, classes: [] };
+    const key = [
+      p.date.slice(0, 10),
+      p.startTime,
+      p.endTime,
+      p.subject.name,
+      p.maxMarks ?? '',
+      p.topic ?? '',
+      p.holiday ?? '',
+    ].join('|');
+    const found = merged.get(key) ?? {
+      paper: { ...p, id: p.id ?? String(i) },
+      classes: [],
+      chapters: [],
+    };
     for (const c of p.classes) {
-      found.classes.push({ name: c.name ?? c.label ?? '', order: c.order ?? 0 });
+      found.classes.push({
+        name: c.name ?? c.label ?? '',
+        order: c.order ?? 0,
+      });
+      const text = p.chapters?.find(x => x.classId === c.id)?.text;
+      if (text) {
+        found.chapters.push({
+          name: c.name ?? c.label ?? '',
+          order: c.order ?? 0,
+          text,
+        });
+      }
     }
     merged.set(key, found);
   });
@@ -45,7 +79,7 @@ export function examDays(papers: ExamPaper[]): ExamDay[] {
       `${b.paper.date} ${b.paper.startTime}`,
     ),
   );
-  for (const { paper: p, classes } of sorted) {
+  for (const { paper: p, classes, chapters } of sorted) {
     const date = p.date.slice(0, 10);
     const day = days.get(date) ?? { date, papers: [] };
     day.papers.push({
@@ -62,6 +96,17 @@ export function examDays(papers: ExamPaper[]): ExamDay[] {
         p.maxMarks ? `${p.maxMarks} marks` : '',
         p.holiday ? `holiday: ${p.holiday}` : '',
       ),
+      chapters:
+        chapters.length === 0
+          ? ''
+          : classes.length === 1
+          ? `Chapters: ${chapters[0].text}`
+          : [
+              'Chapters',
+              ...chapters
+                .sort((x, y) => x.order - y.order)
+                .map(c => `${c.name}: ${c.text}`),
+            ].join('\n'),
     });
     days.set(date, day);
   }
@@ -73,6 +118,9 @@ export const examSummary = (days: ExamDay[]): string =>
   days.length === 0
     ? 'Time table not made yet'
     : dot(
-        plural(days.reduce((n, d) => n + d.papers.length, 0), 'paper'),
+        plural(
+          days.reduce((n, d) => n + d.papers.length, 0),
+          'paper',
+        ),
         plural(days.length, 'day'),
       );

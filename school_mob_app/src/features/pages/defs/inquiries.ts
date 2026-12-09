@@ -1,14 +1,21 @@
 /**
- * Admission inquiries: who asked, who visited, who joined, what was said last. The desk adds them here (Add inquiry, as many as come);
- * the school admin and the principal only read them.
+ * Inquiries, in four tabs (2026-12-08, owner: "simple student teacher staff or others"): the families who asked about admission (who came,
+ * for which child, what was said last), and the teachers, staff and anyone else who came, kept so the school can call them later. The desk
+ * adds them here (Add inquiry, as many as come); the school admin and the principal only read them.
  */
 import { initialsOf } from '@/core/utils/dates';
 import { dot, fullDay } from '../format';
 import { read } from '../http';
 import type { PageDef, PRow } from '../types';
 import type { Tone } from '@/core/theme/theme';
+import {
+  isPersonKind,
+  PERSON_TEXT,
+  type PersonKind,
+} from '@/features/inquiries/model';
 
 type Status = 'new' | 'follow_up' | 'visited' | 'admitted' | 'not_interested';
+type Kinds = Record<'student' | PersonKind, number>;
 
 interface Inquiry {
   id: string;
@@ -27,15 +34,16 @@ interface Inquiry {
   lastTalk: { at: string; note: string } | null;
 }
 
-interface InquiryPage {
-  items: Inquiry[];
-  hasMore: boolean;
-  counts: {
-    open: number;
-    dueToday: number;
-    overdue: number;
-    byStatus: Record<Status, number>;
-  };
+interface Person {
+  id: string;
+  kind: PersonKind;
+  name: string;
+  mobile: string;
+  email: string | null;
+  wants: string | null;
+  notes: string | null;
+  resume: { name: string } | null;
+  createdAt: string;
 }
 
 interface Talk {
@@ -53,15 +61,7 @@ const TONE: Record<Status, Tone> = {
   not_interested: 'grey',
 };
 
-const QUERY: Record<string, Record<string, string>> = {
-  open: { status: 'open' },
-  today: { due: 'today' },
-  late: { due: 'overdue' },
-  admitted: { status: 'admitted' },
-  closed: { status: 'not_interested' },
-};
-
-const row = (i: Inquiry): PRow => ({
+const familyRow = (i: Inquiry): PRow => ({
   id: i.id,
   title: i.childName,
   lead: initialsOf(i.childName),
@@ -71,11 +71,14 @@ const row = (i: Inquiry): PRow => ({
   details: (
     [
       ['Number', i.number],
-      ['Parent', dot(i.parentName, i.mobile)],
+      ['Parent who came', dot(i.parentName, i.mobile)],
       ['Class asked', dot(i.className, i.session)],
       ['Heard from', i.sourceLabel],
       ['Next follow-up', i.nextFollowUp ? fullDay(i.nextFollowUp) : ''],
-      ['Last talk', i.lastTalk ? `${i.lastTalk.note} (${fullDay(i.lastTalk.at)})` : ''],
+      [
+        'Last talk',
+        i.lastTalk ? `${i.lastTalk.note} (${fullDay(i.lastTalk.at)})` : '',
+      ],
     ] as [string, string][]
   ).filter(([, v]) => v),
   // Every talk with the family, read when the row is opened.
@@ -86,50 +89,87 @@ const row = (i: Inquiry): PRow => ({
           const one = await read<{ followUps: Talk[] }>(`/inquiries/${i.id}`);
           return one.followUps.map(
             t =>
-              [`${fullDay(t.at)} · ${t.by}`, `${t.note} (${t.statusLabel})`] as [string, string],
+              [
+                `${fullDay(t.at)} · ${t.by}`,
+                `${t.note} (${t.statusLabel})`,
+              ] as [string, string],
           );
         },
       }
     : undefined,
 });
 
+const personRow = (p: Person): PRow => ({
+  id: p.id,
+  title: p.name,
+  lead: initialsOf(p.name),
+  sub: dot(p.wants, p.mobile),
+  tag: p.resume ? 'Resume' : undefined,
+  tone: p.resume ? 'green' : undefined,
+  details: (
+    [
+      ['Mobile', p.mobile],
+      [PERSON_TEXT[p.kind].wants, p.wants ?? ''],
+      ['Email', p.email ?? ''],
+      ['Came on', fullDay(p.createdAt)],
+      ['Resume', p.resume ? `${p.resume.name} (open it on the website)` : ''],
+      ['Note', p.notes ?? ''],
+    ] as [string, string][]
+  ).filter(([, v]) => v),
+});
+
+const statsOf = (k: Kinds) => [
+  { value: k.student, label: 'Student', tone: 'blue' as Tone },
+  { value: k.teacher, label: 'Teacher', tone: 'green' as Tone },
+  { value: k.staff, label: 'Staff', tone: 'amber' as Tone },
+  { value: k.other, label: 'Others', tone: 'grey' as Tone },
+];
+
 export const inquiries: PageDef = {
   title: 'Inquiries',
   area: 'inquiries',
   tabs: [
-    { key: 'open', label: 'Open' },
-    { key: 'today', label: 'Today' },
-    { key: 'late', label: 'Late' },
-    { key: 'admitted', label: 'Admitted' },
-    { key: 'closed', label: 'Closed' },
+    { key: 'student', label: 'Student' },
+    { key: 'teacher', label: 'Teacher' },
+    { key: 'staff', label: 'Staff' },
+    { key: 'other', label: 'Others' },
   ],
-  search: 'Search by child or parent',
-  action: () => ({ label: 'Add inquiry', icon: 'plus', needs: ['inquiries.manage'], notHeads: true, route: 'AddInquiry' }),
+  search: 'Search by name or mobile',
+  action: ({ tab }) => ({
+    label: 'Add inquiry',
+    icon: 'plus',
+    needs: ['inquiries.manage'],
+    notHeads: true,
+    route: 'AddInquiry',
+    params: isPersonKind(tab) ? { kind: tab } : undefined,
+  }),
   async load({ tab, page }) {
-    const r = await read<InquiryPage>('/inquiries', {
-      ...QUERY[tab],
-      page,
-      limit: 30,
-    });
+    if (isPersonKind(tab)) {
+      const r = await read<{
+        items: Person[];
+        hasMore: boolean;
+        counts: Kinds;
+      }>('/inquiries/people', { kind: tab, page, limit: 30 });
+      return {
+        stats: statsOf(r.counts),
+        hasMore: r.hasMore,
+        sections: [
+          {
+            empty: `No ${PERSON_TEXT[tab].tab.toLowerCase()} inquiry yet.`,
+            rows: r.items.map(personRow),
+          },
+        ],
+      };
+    }
+    const r = await read<{
+      items: Inquiry[];
+      hasMore: boolean;
+      counts: { kinds: Kinds };
+    }>('/inquiries', { page, limit: 30 });
     return {
-      stats: [
-        { value: r.counts.open, label: 'Open', tone: 'blue' },
-        { value: r.counts.byStatus.visited, label: 'Visited', tone: 'green' },
-        { value: r.counts.byStatus.admitted, label: 'Admitted', tone: 'green' },
-        { value: r.counts.byStatus.not_interested, label: 'Not interested', tone: 'grey' },
-      ],
+      stats: statsOf(r.counts.kinds),
       hasMore: r.hasMore,
-      sections: [
-        {
-          empty:
-            tab === 'today'
-              ? 'Nobody to ring today.'
-              : tab === 'late'
-              ? 'No follow-up is late.'
-              : 'No inquiry here.',
-          rows: r.items.map(row),
-        },
-      ],
+      sections: [{ empty: 'No inquiry yet.', rows: r.items.map(familyRow) }],
     };
   },
 };

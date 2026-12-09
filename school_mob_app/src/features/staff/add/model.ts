@@ -78,18 +78,23 @@ export const emptyStaff = (): StaffValues => ({
 });
 
 /** The key of a role the school named (the server's namedRoleKey). */
-export const namedRoleKey = (name: string) => `other:${name.trim().replace(/\s+/g, ' ').toLowerCase()}`;
+export const namedRoleKey = (name: string) =>
+  `other:${name.trim().replace(/\s+/g, ' ').toLowerCase()}`;
 
 const isMobile = (v: string) => /^[6-9]\d{9}$/.test(v);
 const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 
-const todayInIndia = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+const todayInIndia = () =>
+  new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
 const ageOn = (born: string, day: string) => {
   const [by, bm, bd] = born.split('-').map(Number);
   const [y, m, d] = day.split('-').map(Number);
   return y - by - (m < bm || (m === bm && d < bd) ? 1 : 0);
 };
-const yearAhead = () => new Date(Date.parse(`${todayInIndia()}T00:00:00Z`) + 366 * 86_400_000).toISOString().slice(0, 10);
+const yearAhead = () =>
+  new Date(Date.parse(`${todayInIndia()}T00:00:00Z`) + 366 * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
 
 /** What is wrong, by box, in the server's words. */
 export function check(v: StaffValues): StaffProblems {
@@ -111,7 +116,8 @@ export function check(v: StaffValues): StaffProblems {
   if (!v.mobile.trim()) {
     problems.mobile = 'Enter the mobile number';
   } else if (!isMobile(nationalNumber(v.mobile))) {
-    problems.mobile = 'Enter a 10-digit mobile number starting with 6, 7, 8 or 9';
+    problems.mobile =
+      'Enter a 10-digit mobile number starting with 6, 7, 8 or 9';
   }
   if (v.email.trim() && !isEmail(v.email)) {
     problems.email = 'Enter a valid email address';
@@ -127,7 +133,10 @@ export function check(v: StaffValues): StaffProblems {
   if (v.joiningDate && v.joiningDate > yearAhead()) {
     problems.joiningDate = 'The joining date cannot be more than a year ahead';
   }
-  if (v.employeeCode.trim() && !new RegExp(`^[A-Za-z0-9-]{1,${CODE_LENGTH}}$`).test(v.employeeCode.trim())) {
+  if (
+    v.employeeCode.trim() &&
+    !new RegExp(`^[A-Za-z0-9-]{1,${CODE_LENGTH}}$`).test(v.employeeCode.trim())
+  ) {
     problems.employeeCode = `The employee code is letters, digits and - only, up to ${CODE_LENGTH}`;
   }
   if (v.pincode && !/^\d{6}$/.test(v.pincode)) {
@@ -139,13 +148,20 @@ export function check(v: StaffValues): StaffProblems {
 const orNull = (text: string) => (text.trim() === '' ? null : text.trim());
 
 /** What is sent (POST /staff/members). A role the school named goes as Other with its name. */
-export function toInput(v: StaffValues, named: { key: string; label: string }[]) {
+export function toInput(
+  v: StaffValues,
+  named: { key: string; label: string }[],
+) {
   const picked = named.find(r => r.key === v.role);
   const role = picked ? 'other' : v.role;
   return {
     name: v.name.trim(),
     role,
-    roleOther: picked ? picked.label : role === 'other' ? orNull(v.roleOther.replace(/\s+/g, ' ')) : null,
+    roleOther: picked
+      ? picked.label
+      : role === 'other'
+      ? orNull(v.roleOther.replace(/\s+/g, ' '))
+      : null,
     alsoTeacher: v.alsoTeacher,
     subjectIds: v.alsoTeacher ? v.subjectIds : [],
     email: orNull(v.email.toLowerCase()),
@@ -156,7 +172,12 @@ export function toInput(v: StaffValues, named: { key: string; label: string }[])
     designation: orNull(v.designation),
     employeeCode: orNull(v.employeeCode),
     joiningDate: v.joiningDate || null,
-    address: { line1: orNull(v.addressLine1), city: orNull(v.city), state: v.state || null, pincode: orNull(v.pincode) },
+    address: {
+      line1: orNull(v.addressLine1),
+      city: orNull(v.city),
+      state: v.state || null,
+      pincode: orNull(v.pincode),
+    },
   };
 }
 

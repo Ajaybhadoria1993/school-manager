@@ -122,7 +122,7 @@ describe("the admit card", () => {
     const s = await school();
     const res = await get(s.token, `/students/${s.asha.id}/admit-card?examId=${s.exam}`);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body.data.student).toMatchObject({ name: "Asha Verma", classLabel: "Class 5 - A", fatherName: "Ravi Verma" });
+    expect(res.body.data.student).toMatchObject({ name: "Asha Verma", classLabel: "Class 5", fatherName: "Ravi Verma" });
     expect(res.body.data.exam).toMatchObject({ name: "Half-Yearly Exam" });
     expect(res.body.data.papers).toEqual([
       { date: "2026-09-15", day: "Tuesday", subject: "Mathematics", start: "09:00", end: "10:00", durationMinutes: 60, maxMarks: 100 },
@@ -162,7 +162,7 @@ describe("the certificates", () => {
     const first = await issue(s.token, s.asha.id, { type: "bonafide", purpose: "opening a bank account" });
     expect(first.status, JSON.stringify(first.body)).toBe(201);
     expect(first.body.data).toMatchObject({ type: "bonafide", number: "BON/2026-2027/0001", purpose: "opening a bank account", status: "valid" });
-    expect(first.body.data.facts).toMatchObject({ studentName: "Asha Verma", admissionNumber: s.asha.admissionNumber, classLabel: "Class 5 - A", dateOfBirth: "2018-05-14", fatherName: "Ravi Verma", leftOn: null });
+    expect(first.body.data.facts).toMatchObject({ studentName: "Asha Verma", admissionNumber: s.asha.admissionNumber, classLabel: "Class 5", dateOfBirth: "2018-05-14", fatherName: "Ravi Verma", leftOn: null });
     expect((await issue(s.token, s.kabir.id, { type: "bonafide" })).body.data.number).toBe("BON/2026-2027/0002");
     const character = await issue(s.token, s.asha.id, { type: "character", conduct: "Good" });
     expect(character.body.data).toMatchObject({ number: "CHR/2026-2027/0001", conduct: "Good" });
@@ -181,7 +181,7 @@ describe("the certificates", () => {
     expect(tc.status, JSON.stringify(tc.body)).toBe(201);
     expect(tc.body.data).toMatchObject({ number: "TC/2026-2027/0001" });
     // The class they were last in, when they left and why.
-    expect(tc.body.data.facts).toMatchObject({ studentName: "Asha Verma", classLabel: "Class 5 - A", leavingReason: "Moved to Indore" });
+    expect(tc.body.data.facts).toMatchObject({ studentName: "Asha Verma", classLabel: "Class 5", leavingReason: "Moved to Indore" });
     expect(tc.body.data.facts.leftOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
@@ -220,7 +220,7 @@ describe("the certificates", () => {
   it("finds a student to issue one for, by name or admission number, from this school only", async () => {
     const a = await school("Sunrise Public School", "sun.");
     const b = await school("Moonrise Public School", "moon.");
-    expect((await get(a.token, "/students/search?q=asha")).body.data.items).toMatchObject([{ id: a.asha.id, name: "Asha Verma", classLabel: "Class 5 - A" }]);
+    expect((await get(a.token, "/students/search?q=asha")).body.data.items).toMatchObject([{ id: a.asha.id, name: "Asha Verma", classLabel: "Class 5" }]);
     expect((await get(a.token, "/students/search?q=")).body.data.items).toEqual([]);
     expect((await get(b.token, "/students/search?q=asha")).body.data.items.map((i: { id: string }) => i.id)).not.toContain(a.asha.id);
     expect((await get(a.tokens.ravi, "/students/search?q=asha")).status).toBe(403);

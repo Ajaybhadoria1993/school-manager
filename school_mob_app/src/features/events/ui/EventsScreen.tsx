@@ -14,13 +14,30 @@ import { Card, Pill, Progress, Stats } from '@/shared/ui/kit';
 import { HeaderButton, PageScreen } from '@/shared/ui/Screen';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { eventKeys, eventsApi } from '../api';
-import { EVENT_STATUS_LOOK, eventDays, forWhom, moneyWords, sharePaid, type SchoolEvent } from '../model';
+import {
+  EVENT_STATUS_LOOK,
+  eventDays,
+  forWhom,
+  moneyWords,
+  sharePaid,
+  type SchoolEvent,
+} from '../model';
 
-export function EventCard({ event: e, onPress }: { event: SchoolEvent; onPress: () => void }) {
+export function EventCard({
+  event: e,
+  onPress,
+}: {
+  event: SchoolEvent;
+  onPress: () => void;
+}) {
   const look = EVENT_STATUS_LOOK[e.status];
   const f = e.figures;
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={e.title}>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={e.title}
+    >
       <Card style={styles.card}>
         <View style={styles.head}>
           <View style={styles.flex}>
@@ -39,15 +56,23 @@ export function EventCard({ event: e, onPress }: { event: SchoolEvent; onPress: 
         </AppText>
         {e.charge ? (
           <>
-            <Progress label={`${rupees(f.collected)} of ${rupees(f.expected)}`} value={`${sharePaid(f)}%`} percent={sharePaid(f)} />
+            <Progress
+              label={`${rupees(f.collected)} of ${rupees(f.expected)}`}
+              value={`${sharePaid(f)}%`}
+              percent={sharePaid(f)}
+            />
             <AppText size={12} color={colors.muted}>
               {`Paid ${f.paid} of ${f.paid + f.part + f.due}`}
-              {e.participation === 'optional' && f.notAsked > 0 ? ` · ${f.notAsked} not asked` : ''}
+              {e.participation === 'optional' && f.notAsked > 0
+                ? ` · ${f.notAsked} not asked`
+                : ''}
             </AppText>
           </>
         ) : (
           <AppText size={12} color={colors.muted}>
-            {e.participation === 'optional' ? `${f.joining} joining · ${f.notAsked} not asked` : `${f.students} children`}
+            {e.participation === 'optional'
+              ? `${f.joining} joining · ${f.notAsked} not asked`
+              : `${f.students} children`}
           </AppText>
         )}
       </Card>
@@ -78,7 +103,9 @@ export function EventsScreen({
       title="Events & functions"
       sub={res.data?.year?.name}
       onBack={onBack}
-      action={mayMake ? <HeaderButton label="Add event" onPress={onAdd} /> : undefined}
+      action={
+        mayMake ? <HeaderButton label="Add event" onPress={onAdd} /> : undefined
+      }
       refreshing={res.isRefetching}
       onRefresh={() => void res.refetch()}
     >
@@ -90,7 +117,10 @@ export function EventsScreen({
       ) : !items ? (
         <ErrorCard error={res.error} onRetry={() => void res.refetch()} />
       ) : items.length === 0 ? (
-        <EmptyCard icon="cal" text="No event yet. An annual function, a picnic, a sports day: its money is kept apart from the fees." />
+        <EmptyCard
+          icon="cal"
+          text="No event yet. An annual function, a picnic, a sports day: its money is kept apart from the fees."
+        />
       ) : (
         <>
           <Stats

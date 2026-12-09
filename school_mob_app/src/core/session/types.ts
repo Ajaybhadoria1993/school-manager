@@ -22,6 +22,8 @@ export interface AuthUser {
   permissions?: string[];
   schoolPermissions?: string[];
   holdsClass?: boolean;
+  /** Answers change requests (docs/requests.md): the school admin, and the principal when the admin allows it. Never locked. */
+  decidesRequests?: boolean;
 }
 
 /** A board or branch of the school. */

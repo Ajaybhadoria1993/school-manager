@@ -83,7 +83,7 @@ describe("the empty grid", () => {
     expect(res.status).toBe(200);
     const d = res.body.data;
     expect(d).toMatchObject({ exists: false, status: "draft", cells: [], publishedAt: null, updatedAt: null });
-    expect(d.unit).toMatchObject({ label: "Class 5 - A", academicYear: { name: "2026-2027" } });
+    expect(d.unit).toMatchObject({ label: "Class 5A", academicYear: { name: "2026-2027" } });
     expect(d.days.map((x: { name: string }) => x.name)).toEqual(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]);
     expect(d.days[0].slots[3]).toEqual({ kind: "lunch", label: "Lunch", start: "10:30", end: "11:00", period: null });
     expect(d.days[0].slots[4]).toEqual({ kind: "period", label: "Period 4", start: "11:00", end: "11:40", period: 4 });
@@ -198,8 +198,8 @@ describe("teachers in the timetable", () => {
     expect((await put(r.token, r.a, [cell(1, 1, lesson(r.maths))])).status).toBe(200);
     const clash = await put(r.token, r.b, [cell(1, 1, lesson(r.maths))]);
     expect(clash.status).toBe(409);
-    expect(clash.body.message).toBe("Meena Singh is teaching Class 5 - A (Mathematics) at the same time");
-    expect(details(clash)).toEqual([{ path: "d1p1", message: "Meena Singh is teaching Class 5 - A (Mathematics) at the same time", code: "TEACHER_BUSY" }]);
+    expect(clash.body.message).toBe("Meena Singh is teaching Class 5A (Mathematics) at the same time");
+    expect(details(clash)).toEqual([{ path: "d1p1", message: "Meena Singh is teaching Class 5A (Mathematics) at the same time", code: "TEACHER_BUSY" }]);
     // Another period, or another teacher, is fine.
     expect((await put(r.token, r.b, [cell(1, 2, lesson(r.maths))])).status).toBe(200);
     expect((await put(r.token, r.b, [cell(1, 1, lesson(r.maths, { teacherId: r.dev }))])).status).toBe(200);
@@ -210,8 +210,8 @@ describe("teachers in the timetable", () => {
     await put(r.token, r.a, [cell(1, 1, lesson(r.maths)), cell(1, 2, lesson(r.english))]);
     const view = (await get(r.token, r.b.classId, r.b.sectionId)).body.data;
     expect(view.busy).toEqual([
-      { day: 1, period: 1, teacherId: r.meena, room: null, where: "Class 5 - A", subjectName: "Mathematics" },
-      { day: 1, period: 2, teacherId: r.dev, room: null, where: "Class 5 - A", subjectName: "English" },
+      { day: 1, period: 1, teacherId: r.meena, room: null, where: "Class 5A", subjectName: "Mathematics" },
+      { day: 1, period: 2, teacherId: r.dev, room: null, where: "Class 5A", subjectName: "English" },
     ]);
     expect(view.load).toEqual([
       { teacherId: r.meena, perDay: { "1": 1 }, week: 1 },
@@ -226,7 +226,7 @@ describe("teachers in the timetable", () => {
     await put(r.token, r.a, [cell(1, 2, lesson(r.maths))]);
     const clash = await put(r.token, r.one, [cell(1, 1, lesson(r.maths, { teacherId: r.meena }))]);
     expect(clash.status).toBe(409);
-    expect(clash.body.message).toContain("Meena Singh is teaching Class 5 - A (Mathematics) at the same time");
+    expect(clash.body.message).toContain("Meena Singh is teaching Class 5A (Mathematics) at the same time");
     // Class 1's period 2 (09:25-10:05) overlaps 5-A's period 3 (09:50-10:30) but not period 2 (09:10-09:50) ... it does overlap 09:25-09:50.
     expect((await put(r.token, r.one, [cell(1, 2, lesson(r.maths, { teacherId: r.meena }))])).status).toBe(409);
   });

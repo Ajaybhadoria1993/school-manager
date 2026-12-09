@@ -1,6 +1,8 @@
 import { Fragment } from "react";
 import { useSearchParams } from "react-router";
 import { DateSheet, sheetTable } from "../../components/exams/DateSheet";
+import { MyPapers } from "../../components/exams/MyPapers";
+import { PaperChaptersList } from "../../components/exams/PaperChaptersList";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { Badge } from "../../components/ui/Badge";
 import { Card } from "../../components/ui/Card";
@@ -15,14 +17,15 @@ import { clock12, comeBy, commonTime, examDays, sheetDate, sheetDay, sheetNotes,
 import { cn } from "../../utils/helpers";
 import { todayInIndia } from "../../utils/students";
 
-type Tab = "timetable" | "class" | "rooms";
+type Tab = "timetable" | "mine" | "class" | "rooms";
 
 /**
  * Exams (`/my-exams`, 2026-12-03, user: "teacher, class teacher, mother teacher, helper sab login par exam ka tab, jisse har teacher time table dekh
  * paye; aur ek tab room ka"): every teacher's. The exam is chosen at the top (the one that is on, else the next) and kept in the address. 2026-12-04
  * ("class teacher ko ek aur tab; sab time table view mein"; "school ka time table poora, aur jo subject wo padhata hai uss class ka highlight"):
  * **Time table** is the date sheet of the whole exam with the subjects they teach highlighted, **My class exams** (a class they hold) every paper of
- * that class, **Rooms** which roll numbers sit where and who is on duty. Only read here (the marks are written on the Result page).
+ * that class, **Rooms** which roll numbers sit where and who is on duty. 2026-12-09: **My papers** the teacher's own papers (date, time, room) with
+ * the chapters they send to the admin (components/exams/MyPapers.tsx); accepted chapters show in the time tables. Marks are written on the Result page.
  */
 export default function MyExamsPage() {
   const [params, setParams] = useSearchParams();
@@ -32,7 +35,8 @@ export default function MyExamsPage() {
   const exam = res.currentData?.data.exam;
   const held = exam?.myClasses ?? [];
   const asks = params.get("tab");
-  const tab: Tab = asks === "rooms" ? "rooms" : asks === "class" && held.length > 0 ? "class" : "timetable";
+  const mine = exam?.myPapers ?? [];
+  const tab: Tab = asks === "rooms" ? "rooms" : asks === "class" && held.length > 0 ? "class" : asks === "mine" && mine.length > 0 ? "mine" : "timetable";
 
   const keep = (key: string, value: string | null) =>
     setParams(
@@ -65,16 +69,18 @@ export default function MyExamsPage() {
             <>
               <PageTabs
                 label="Exam views"
-                tabs={[{ id: "timetable", label: "Time table" }, ...(held.length > 0 ? [{ id: "class", label: "My class exams" }] : []), { id: "rooms", label: "Rooms" }]}
+                tabs={[{ id: "timetable", label: "Time table" }, ...(mine.length > 0 ? [{ id: "mine", label: "My papers" }] : []), ...(held.length > 0 ? [{ id: "class", label: "My class exams" }] : []), { id: "rooms", label: "Rooms" }]}
                 value={tab}
                 onChange={(id) => keep("tab", id === "timetable" ? null : id)}
               />
               {tab === "rooms" ? (
                 <Rooms exam={exam} />
+              ) : tab === "mine" ? (
+                <MyPapers papers={mine} />
               ) : tab === "class" ? (
                 <div className="space-y-6">
                   {held.map((c) => (
-                    <ExamSheet key={c.id} exam={exam} forText={c.name} papers={c.papers} empty={`No paper has been set for ${c.name} yet`} />
+                    <ExamSheet key={c.id} exam={exam} forText={c.name} classId={c.id} papers={c.papers} empty={`No paper has been set for ${c.name} yet`} />
                   ))}
                 </div>
               ) : (
@@ -109,7 +115,7 @@ function ClassNames({ exam, paper }: { exam: TeacherExam; paper: TeacherExamPape
 }
 
 /** The papers as a date sheet, the earliest first: what the teacher teaches highlighted, the time on top when all share it. */
-function ExamSheet({ exam, forText, papers, withClass = false, empty }: { exam: TeacherExam; forText: string; papers: TeacherExamPaper[]; withClass?: boolean; empty: string }) {
+function ExamSheet({ exam, forText, classId, papers, withClass = false, empty }: { exam: TeacherExam; forText: string; classId?: string; papers: TeacherExamPaper[]; withClass?: boolean; empty: string }) {
   if (papers.length === 0) return <Card className="px-5 py-12 text-center text-sm font-semibold text-foreground-muted">{empty}</Card>;
   const rows = sheetRows(papers);
   const time = commonTime(rows);
@@ -154,6 +160,7 @@ function ExamSheet({ exam, forText, papers, withClass = false, empty }: { exam: 
                     </span>
                   )}
                   {p.topic && <span className="block text-xs text-foreground-muted">{p.topic}</span>}
+                  <PaperChaptersList paper={p} classIds={classId ? [classId] : undefined} />
                   {p.holiday && (
                     <span className="mt-1 block">
                       <Badge tone="warning">Holiday: {p.holiday}</Badge>

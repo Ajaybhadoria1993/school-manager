@@ -1,5 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { ApiResponse, FollowUpBody, Inquiry, InquiryBody, InquiryList, InquiryQuery } from "../../types";
+import type { ApiResponse, FollowUpBody, Inquiry, InquiryBody, InquiryList, InquiryQuery, PersonBody, PersonInquiry, PersonInquiryList, PersonKind } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
 /**
@@ -29,6 +29,21 @@ export const inquiriesApi = createApi({
         query: ({ id, body }) => ({ url: `/inquiries/${id}/follow-ups`, method: "POST", body }),
         invalidatesTags: (result) => keep(result),
       }),
+      // Teachers, staff and anyone else who came: their own list per tab. A save also changes the numbers on the families' tab row.
+      getPeople: build.query<ApiResponse<PersonInquiryList>, { kind: PersonKind; search?: string; page?: number }>({
+        query: (q) => ({ url: "/inquiries/people", params: { kind: q.kind, search: q.search || undefined, page: q.page && q.page > 1 ? q.page : undefined } }),
+        providesTags: ["Inquiries"],
+      }),
+      createPerson: build.mutation<ApiResponse<PersonInquiry>, Partial<PersonBody>>({ query: (body) => ({ url: "/inquiries/people", method: "POST", body }), invalidatesTags: ["Inquiries"] }),
+      updatePerson: build.mutation<ApiResponse<PersonInquiry>, { id: string; body: Partial<Omit<PersonBody, "kind">> }>({
+        query: ({ id, body }) => ({ url: `/inquiries/people/${id}`, method: "PUT", body }),
+        invalidatesTags: ["Inquiries"],
+      }),
+      savePersonResume: build.mutation<ApiResponse<PersonInquiry>, { id: string; body: FormData }>({
+        query: ({ id, body }) => ({ url: `/inquiries/people/${id}/resume`, method: "PUT", body }),
+        invalidatesTags: ["Inquiries"],
+      }),
+      removePersonResume: build.mutation<ApiResponse<PersonInquiry>, string>({ query: (id) => ({ url: `/inquiries/people/${id}/resume`, method: "DELETE" }), invalidatesTags: ["Inquiries"] }),
       markInquiryAdmitted: build.mutation<ApiResponse<Inquiry>, { id: string; studentId: string }>({
         query: ({ id, studentId }) => ({ url: `/inquiries/${id}/admitted`, method: "POST", body: { studentId } }),
         invalidatesTags: (result) => keep(result),
@@ -37,4 +52,16 @@ export const inquiriesApi = createApi({
   },
 });
 
-export const { useGetInquiriesQuery, useGetInquiryQuery, useCreateInquiryMutation, useUpdateInquiryMutation, useAddFollowUpMutation, useMarkInquiryAdmittedMutation } = inquiriesApi;
+export const {
+  useGetInquiriesQuery,
+  useGetInquiryQuery,
+  useCreateInquiryMutation,
+  useUpdateInquiryMutation,
+  useAddFollowUpMutation,
+  useMarkInquiryAdmittedMutation,
+  useGetPeopleQuery,
+  useCreatePersonMutation,
+  useUpdatePersonMutation,
+  useSavePersonResumeMutation,
+  useRemovePersonResumeMutation,
+} = inquiriesApi;

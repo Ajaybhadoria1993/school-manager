@@ -45,7 +45,7 @@ export class ProgressService {
    * Every subject of every class the caller may see, in the school's class order, and the ones the query asks for among them; and the
    * classes (or sections) the caller may see, whether or not a subject has been given to them yet.
    */
-  private static async scope(tenantId: string, caller: Caller, query: ProgressQuery) {
+  static async scope(tenantId: string, caller: Caller, query: ProgressQuery) {
     const school = new Types.ObjectId(tenantId);
     if (query.classId && !(await SchoolClass.exists({ _id: query.classId, tenantId: school }))) throw ApiError.notFound("Class not found", "CLASS_NOT_FOUND");
     const everyone = worksOnAllClasses(caller, "progress.view");

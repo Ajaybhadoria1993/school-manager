@@ -1,7 +1,8 @@
-import type { Inquiry, InquiryCounts, InquiryList, InquirySummary } from "../types";
+import type { Inquiry, InquiryCounts, InquiryKindCounts, InquiryList, InquirySummary, PersonInquiry, PersonInquiryList } from "../types";
 
 /** Inquiries as the server sends them (docs/inquiries.md), for the page tests. */
-export const COUNTS: InquiryCounts = { all: 3, open: 2, dueToday: 1, overdue: 0, byStatus: { new: 1, follow_up: 1, visited: 0, admitted: 1, not_interested: 0 } };
+export const KINDS: InquiryKindCounts = { student: 3, teacher: 1, staff: 0, other: 2 };
+export const COUNTS: InquiryCounts = { kinds: KINDS, all: 3, open: 2, dueToday: 1, overdue: 0, byStatus: { new: 1, follow_up: 1, visited: 0, admitted: 1, not_interested: 0 } };
 
 export const AARAV: InquirySummary = {
   id: "i1",
@@ -38,3 +39,19 @@ export const detail = (extra: Partial<Inquiry> = {}): Inquiry => ({
   followUps: [{ id: "f1", at: "2026-12-06T11:00:00.000Z", by: "Asha Verma", note: "Rang them, will visit", status: "follow_up", statusLabel: "Follow-up" }],
   ...extra,
 });
+
+/** A teacher who came looking for work and left a resume. */
+export const KAVITA: PersonInquiry = {
+  id: "p1",
+  kind: "teacher",
+  name: "Kavita Rao",
+  mobile: "9876500011",
+  email: null,
+  wants: "Mathematics",
+  notes: "Can join in April",
+  resume: { name: "kavita cv.pdf", size: 20480, uploadedAt: "2026-12-08T10:00:00.000Z" },
+  createdBy: "Priya (Receptionist)",
+  createdAt: "2026-12-08T10:00:00.000Z",
+};
+
+export const people = (items: PersonInquiry[] = [KAVITA], counts: InquiryKindCounts = KINDS): PersonInquiryList => ({ items, total: items.length, page: 1, hasMore: false, counts });

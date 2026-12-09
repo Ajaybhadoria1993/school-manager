@@ -7,7 +7,7 @@ import { ToastProvider } from "../../../components/ui/toast-context";
 import { allApiSlices } from "../../../redux/api/apiRoot";
 import store from "../../../redux/store";
 import { fakeApi, type Call, type Handler } from "../../../test/fakeApi";
-import { AARAV, detail, list } from "../../../test/inquiries";
+import { AARAV, COUNTS, KAVITA, detail, list, people } from "../../../test/inquiries";
 import { STRUCTURE } from "../../../test/fixtures";
 import { signInAs, signOut } from "../../../test/session";
 import type { UserRole } from "../../../types";
@@ -66,7 +66,7 @@ describe("the school admin", () => {
 });
 
 describe("the Inquiries list", () => {
-  it("shows the open inquiries with the numbers on the tabs, in one request", async () => {
+  it("has four tabs, Student, Teacher, Staff and Others, each with its number, from one request", async () => {
     const { calls } = openPage();
     const row = (await screen.findByText("Aarav Sharma")).closest("tr")!;
     expect(row).toHaveTextContent("INQ-0002");
@@ -74,20 +74,17 @@ describe("the Inquiries list", () => {
     expect(row).toHaveTextContent("9876500001");
     expect(row).toHaveTextContent("Class 1");
     expect(row).toHaveTextContent("New");
-    expect(screen.getByRole("tab", { name: /Open/ })).toHaveTextContent("2");
-    expect(screen.getByRole("tab", { name: /Ring today/ })).toHaveTextContent("1");
-    expect(screen.getByRole("tab", { name: /Admitted/ })).toHaveTextContent("1");
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Student3", "Teacher1", "Staff0", "Others2"]);
+    expect(screen.queryByRole("tab", { name: /Ring today|Open|Admitted/ })).toBeNull();
     const asked = calls.filter((c) => c.path === "/inquiries");
     expect(asked).toHaveLength(1);
-    expect(asked[0].query).toContain("status=open");
+    // The Student tab shows every family, whatever its status.
+    expect(asked[0].query).not.toContain("status=");
   });
 
-  it("a tab asks the server for its own inquiries (the ones to ring today), and an inquiry late for its follow-up is red", async () => {
-    const { calls, user } = openPage({ "GET /inquiries": (_b, q) => (q.get("due") === "today" ? list([{ ...AARAV, overdue: true }]) : list()) });
-    await user.click(await screen.findByRole("tab", { name: /Ring today/ }));
-    await waitFor(() => expect(calls.some((c) => c.path === "/inquiries" && c.query.includes("due=today"))).toBe(true));
-    await waitFor(() => expect(screen.queryByText("Ira Jain")).not.toBeInTheDocument());
-    expect(screen.getByText("7 Dec 2026")).toHaveClass("text-danger");
+  it("an inquiry late for its follow-up is red", async () => {
+    openPage({ "GET /inquiries": () => list([{ ...AARAV, overdue: true }]) });
+    expect(await screen.findByText("7 Dec 2026")).toHaveClass("text-danger");
   });
 
   it("the search asks the server once the typing has stopped", async () => {
@@ -105,8 +102,70 @@ describe("the Inquiries list", () => {
   });
 
   it("says what to do when nothing is written yet", async () => {
-    openPage({ "GET /inquiries": () => list([], { ...{ all: 0, open: 0, dueToday: 0, overdue: 0 }, byStatus: { new: 0, follow_up: 0, visited: 0, admitted: 0, not_interested: 0 } }) });
+    openPage({ "GET /inquiries": () => list([], { ...COUNTS, kinds: { student: 0, teacher: 0, staff: 0, other: 0 }, all: 0, open: 0, dueToday: 0 }) });
     expect(await screen.findByText("No inquiry yet")).toBeInTheDocument();
+  });
+});
+
+describe("teachers, staff and others who came", () => {
+  it("the Teacher tab lists who came, what for, their resume and a note, with one request", async () => {
+    const { calls, user } = openPage({ "GET /inquiries/people": () => people() });
+    await user.click(await screen.findByRole("tab", { name: /Teacher/ }));
+    const row = (await screen.findByText("Kavita Rao")).closest("tr")!;
+    expect(row).toHaveTextContent("9876500011");
+    expect(row).toHaveTextContent("Mathematics");
+    expect(row).toHaveTextContent("Can join in April");
+    expect(within(row).getByRole("button", { name: "Download the resume of Kavita Rao" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Subject" })).toBeInTheDocument();
+    const asked = calls.filter((c) => c.path === "/inquiries/people");
+    expect(asked).toHaveLength(1);
+    expect(asked[0].query).toContain("kind=teacher");
+  });
+
+  it("New inquiry on the Staff tab asks only the name and the mobile number, and sends the work and the note given", async () => {
+    const { calls, user } = openPage({
+      "GET /inquiries/people": () => people([]),
+      "POST /inquiries/people": () => ({ ...KAVITA, id: "p2", kind: "staff", name: "Ramesh Lal", resume: null }),
+    }, undefined, "/inquiries?tab=staff");
+    await user.click(await screen.findByRole("button", { name: "New inquiry" }));
+    const dialog = await screen.findByRole("dialog", { name: "New staff inquiry" });
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByText("Write the name")).toBeInTheDocument();
+    expect(writes(calls)).toHaveLength(0);
+    await user.type(within(dialog).getByRole("textbox", { name: /Name/ }), "Ramesh Lal");
+    await user.type(within(dialog).getByRole("textbox", { name: /Mobile number/ }), "9876500012");
+    await user.type(within(dialog).getByRole("textbox", { name: /Work/ }), "Driver");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0]).toMatchObject({ path: "/inquiries/people", body: { kind: "staff", name: "Ramesh Lal", mobile: "9876500012", wants: "Driver" } });
+    expect(await screen.findByText("Ramesh Lal saved")).toBeInTheDocument();
+  });
+
+  it("a resume chosen in the window is sent once the person is saved, after Are you sure", async () => {
+    const { calls, user } = openPage({
+      "GET /inquiries/people": () => people([]),
+      "POST /inquiries/people": () => ({ ...KAVITA, id: "p2", resume: null }),
+      "PUT /inquiries/people/p2/resume": () => KAVITA,
+    }, undefined, "/inquiries?tab=teacher");
+    await user.click(await screen.findByRole("button", { name: "New inquiry" }));
+    const dialog = await screen.findByRole("dialog", { name: "New teacher inquiry" });
+    await user.type(within(dialog).getByRole("textbox", { name: /Name/ }), "Kavita Rao");
+    await user.type(within(dialog).getByRole("textbox", { name: /Mobile number/ }), "9876500011");
+    await user.upload(within(dialog).getByLabelText("Choose a resume"), new File(["%PDF-1.7"], "kavita cv.pdf", { type: "application/pdf" }));
+    expect(within(dialog).getByText("kavita cv.pdf")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    // Asked first (2026-12-08): a resume given is changed only with the school admin's leave.
+    const ask = await screen.findByRole("dialog", { name: "Are you sure?" });
+    expect(writes(calls)).toHaveLength(0);
+    await user.click(within(ask).getByRole("button", { name: "Yes, upload" }));
+    await waitFor(() => expect(writes(calls).map((c) => `${c.method} ${c.path}`)).toEqual(["POST /inquiries/people", "PUT /inquiries/people/p2/resume"]));
+  });
+
+  it("the school admin reads them but has no New inquiry and no Change", async () => {
+    openPage({ "GET /inquiries/people": () => people() }, { role: "school_admin" }, "/inquiries?tab=teacher");
+    expect(await screen.findByText("Kavita Rao")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New inquiry" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Change Kavita Rao" })).toBeNull();
   });
 });
 

@@ -2,6 +2,7 @@
 import { dot, fullDay, plural, sentence } from '../format';
 import { read } from '../http';
 import type { PageDef } from '../types';
+import { classLabel } from '@/features/students/model';
 
 interface Structure {
   academicYear: { name: string } | null;
@@ -126,6 +127,7 @@ interface Pending {
     admissionNumber: string;
     className: string;
     sectionName: string | null;
+    sectionCount: number;
     nextClassName: string | null;
     percent: number | null;
   }[];
@@ -150,7 +152,7 @@ export const promotion: PageDef = {
             title: i.name,
             sub: dot(
               i.admissionNumber,
-              `${i.className}${i.sectionName ? ` - ${i.sectionName}` : ''}`,
+              classLabel(i.className, i.sectionName, i.sectionCount),
               i.nextClassName ? `to ${i.nextClassName}` : '',
             ),
             tag: i.percent != null ? `${Math.round(i.percent)}%` : undefined,

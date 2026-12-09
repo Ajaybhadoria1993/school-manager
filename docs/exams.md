@@ -330,6 +330,98 @@ cannot be edited again; every class the teacher teaches that subject in is liste
 * Website: the marks windows (`TeacherResults`, `ExamsPanel`) were not changed; the lock applies there too and its error is shown. A confirm and the
   "entered at" line there are not built.
 
+### Round 11 (2026-12-09): My papers and the chapters of a paper
+
+The owner: the school decides its exams later in the year, and they reach every teacher's Exams page at once (that already happened). A second tab
+for the teacher with only their own papers: "your English exam of this class, this date, from this time to this time, and the room if one is set".
+There the teacher writes the chapters of the paper. They go to the admin as a request; once accepted, they show in the time table, so nobody
+writes chapters into the time table by hand. The teacher never deletes them. A change is a new request: if accepted, the new chapters replace the
+old; if declined, the old ones stay. The UI should be simple, with clear statuses and a filter, on the website and the phone.
+
+* **Model** `ExamChapters` (`models/ExamChapters.ts`, tenantScope, academicYearId): one per paper and class (unique index), with
+  `approved`, `pending` (with its `requestId`) and `declined` (the text and the admin's note). The text is at most 500 letters.
+* **`PUT /exams/papers/:paperId/chapters`** `{ classId, text }` (teacher, school_admin, principal; `services/chapters.service.ts`).
+  * A teacher must teach the paper's subject in that class (an Allotment), otherwise the answer is `403 NOT_THEIR_SUBJECT`.
+  * A class that does not write the paper gets `404 CLASS_NOT_IN_PAPER`.
+  * While a change waits, the answer is `409 CHAPTERS_WAITING`. The same text as the accepted chapters gets `NOTHING_CHANGED`.
+  * Otherwise a request of kind `exam_chapters` is made, titled "Exam chapters: English, Class 5" (docs/requests.md).
+  * Whoever answers requests (the school admin, or a principal if allowed) saves the chapters at once, with no request.
+* **Answer**: `ChangeRequestService.decide` calls `ExamChaptersService.decided`.
+  * Accepted: the waiting chapters become the approved ones, and the request is marked `used` straight away. The notification says
+    "Accepted: Exam chapters: …".
+  * Declined: the approved chapters stay, and `declined` keeps the text and the admin's note for the teacher to read.
+  * A request of this kind cannot be made by hand (`SEND_FROM_EXAMS`).
+* **Where they show**:
+  * `GET /exams/teacher` → `exam.myPapers`: one line per paper and class where the reader teaches the subject, with date, time, come-by
+    time, holiday, the class's `rooms` (from the exam's rooms) and `chapters` `{approved, waiting, declined}`.
+  * The papers of `GET /exams/:id` and `/exams/teacher` carry `chapters: [{classId, text}]` (approved only).
+  * The papers of `GET /exams/class` and the parent's `/parent/.../exams` carry `chapters: string | null` for their class.
+* **Website** (`/my-exams`): a **My papers** tab (`?tab=mine`, shown only when the teacher has a paper), built by `components/exams/MyPapers.tsx`.
+  * Each paper is a card with the subject · class, the day and date, the time, the come-by time, the room(s), and the status:
+    Not written / Waiting for admin / Approved / Declined. A declined change over approved chapters reads Approved, with a red
+    "Change declined" box and the admin's words.
+  * **Write chapters** / **Change chapters** opens a text box with **Send to admin**. The admin's button says **Save**. While a change
+    waits, there is no button.
+  * A status filter sits above the cards (All papers, or one status).
+  * Approved chapters show under the subject (`PaperChaptersList`) on the Time table and My class exams sheets, in the admin's exam
+    timetable views (PaperViews, the class's exam table) and in the class's ExamTimetable, CW & HW Exams.
+* **Phone** (My exams): two tabs, **Time table** (the sheet row and the duty, as before) and **My papers**.
+  * My papers groups the papers as Not written, Declined, Waiting for admin and Approved (`features/exams/chaptersModel.ts`). These groups
+    are its filter.
+  * An opened row shows the date, time, come-by time, room, chapters and the admin's answer, with the chapter box
+    (`features/exams/ui/ChaptersEditor.tsx`).
+  * The exam time table screen shows "Chapters: …" under a paper.
+* Not built: chapters per section (a paper is for whole classes); a reminder to teachers who have not written them; the parent app's own
+  screen showing them (the API sends them; the owner, 2026-12-09: the parent app comes later, leave its screens till then).
+
+### Round 12 (2026-12-09): the class teacher's marksheet of the whole class, and exam chips
+
+The owner: every subject teacher already has a list of the children with the marks box shut until the paper's day (Round 9); the class teacher should
+also see a marksheet of the whole class, even before the exam (blank), which fills as each subject teacher saves; marks go to the class teacher and the
+school; and half-yearly / annual should be a click to see each one's sheet.
+
+* What was already there and is unchanged: a subject teacher's sheet per paper and class (marks box closed until the paper's day, `held`), the bell
+  to the class teacher and the school when marks are saved (`Notify.examMarksSaved`), the school's read-only Result (how each class did, then the
+  class child by child). The class teacher's own subject is on both.
+* **`GET /exams/teacher/class-results?examId=`** (teacher): `ResultsService.teacherClasses`, a `ClassResultDto` for every class (section) the teacher
+  holds a post in (class teacher, mother teacher) that has a paper in the exam: every child, every paper as a column (`held` false = blank, with its
+  date), results null until saved, total and percent by the same rule as the school's Result. A teacher who holds no class gets `classes: []`.
+  `GET /exams/teacher/results` now also says `heldClasses` so the page knows whether to show it.
+* **Web** `/my-results`: the exam is a row of chips (`ChipPicker`), no longer a dropdown, on the teacher's and the school's Result; a class teacher
+  gets tabs **My subjects | My class** (`?tab=class`; a class teacher who teaches no subject here opens My class). **My class** =
+  `TeacherClassSheet`: read only, a student search, the shared `ClassTable` (also used by the school's Result). A paper not held yet says
+  "on 20 Feb" under its heading.
+* **App** My Result: a class teacher's list gets a "My class · Class 5" section under "My subjects", a row per child (roll, total, percent) that opens to
+  a line per subject (marks / Absent / – / "on <day>"). The extra read is made only when `heldClasses` is above 0.
+* Tests: backend `examResults.test.ts` (3 new + `heldClasses`), web `MyResultPage.test.tsx` (3 new), `ExamResults.test.tsx` (header), app
+  `exampapers.test.tsx` (1 new).
+
+### Round 13 (2026-12-09): class tests are the teacher's, with a Class tests tab
+
+The owner: exams (half-yearly, annual) are decided by the management, but a class test or unit test depends on the teacher: "if I want a test in my class on
+18 Dec I should be able to make it; the class teacher, the admin and the teacher who takes it should all know. Give the admin side a Class tests tab too, and
+let marks be entered there as well, so every child's performance is seen by the class teacher and the admin."
+
+* The test itself is the existing teacher's `ClassTest` (classroom module, `docs/parent-teacher-flow.md` phase 5: subject, day, topic, out of, marks per
+  child, parents see it coming and the marks). It is NOT an `Exam` and has nothing to do with the management's exams.
+* **`GET /classroom/tests/all`** (`classwork.view`, `WorkService.allTests`): every test of the running year the caller may see, with `classId`,
+  `sectionId`, `label`, `by` (who set it), `children`, `marked`, `average` and `canWrite`. The school: all of them, `classes: []`. A teacher: those of the
+  classes they hold or teach in; `canWrite` for their own subject, or any subject of a class they hold. `classes` = the classes and subjects a teacher may
+  set a test for (`[{ classId, sectionId, label, subjects }]`). A teacher with no class gets `{ items: [], classes: [] }`; a parent is refused. Coming
+  tests first (soonest first), then the held (latest first).
+* **Who is told** (`Notify.testAdded`, `marksSaved`, `testRemoved`): the class's parents and the school as before, and now the class teacher too (never
+  the person who did it). A school admin enters marks through the same `PUT /classroom/tests/:id/marks`.
+* **Web**: the Result pages (a teacher's `/my-results`, the school's `/school/results`) have two tabs, **Exam results | Class tests** (`?view=tests`).
+  `ClassTestsBoard`: cards (subject: topic, class, day, out of, set by, status), a class filter and status chips (All / Coming / Marks due / Marks in),
+  **Add a test** (teachers: class, subject, day, topic, out of), Enter / Change marks, **View marks** for a teacher who may only read, Take away.
+  `AddTestDialog` and `MarksDialog` are shared with the class's Tests tab (`TestsPanel`).
+* **App** (the owner: "most teachers work on the phone"): Result (teacher) and School results have tabs **Exam results | Class tests**; the Class tests list
+  is grouped Marks due / Coming / Marks in. A teacher's tab has **Add a test** (`AddClassTestScreen`: class and subject asked only when there is more than
+  one, day, topic, out of); a row opens `ClassTestMarksScreen`: each child's marks or Absent, one Save (checked first), the boxes shut before the test
+  day and for a teacher who may only read, and **Take away this test** for whoever may write it (`features/classtests`).
+* Tests: backend `classroom/__tests__/classTests.test.ts` (5), web `pages/exams/__tests__/ClassTestsTab.test.tsx` (6) + `utils/__tests__/classTests.test.ts` (3),
+  app `exampapers.test.tsx` (11 new: list, form, marks screen).
+
 ## Decisions of mine (the user did not choose: change if asked)
 
 * A paper is for **whole classes** (all sections), not sections. Marks are entered section by section.

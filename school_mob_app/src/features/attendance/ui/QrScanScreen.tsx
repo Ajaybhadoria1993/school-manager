@@ -87,8 +87,15 @@ export function QrScanScreen({ onBack }: { onBack: () => void }) {
 
       {camera === 'allowed' && !done && !refusal ? (
         <View style={[styles.hint, { bottom: insets.bottom + 40 }]}>
-          <AppText size={14} weight={700} color={colors.white} style={styles.center}>
-            {scan.isPending ? 'Marking…' : 'Point the camera at the QR code at school'}
+          <AppText
+            size={14}
+            weight={700}
+            color={colors.white}
+            style={styles.center}
+          >
+            {scan.isPending
+              ? 'Marking…'
+              : 'Point the camera at the QR code at school'}
           </AppText>
         </View>
       ) : null}
@@ -100,9 +107,13 @@ export function QrScanScreen({ onBack }: { onBack: () => void }) {
             The camera is not allowed
           </AppText>
           <AppText size={13} color={colors.muted} style={styles.center}>
-            Allow the camera for EduShiksha in the phone settings to scan the QR code.
+            Allow the camera for EduShiksha in the phone settings to scan the QR
+            code.
           </AppText>
-          <AppButton title="Open settings" onPress={() => void Linking.openSettings()} />
+          <AppButton
+            title="Open settings"
+            onPress={() => void Linking.openSettings()}
+          />
           <AppButton title="Back" ghost onPress={onBack} />
         </View>
       ) : null}
@@ -119,7 +130,9 @@ export function QrScanScreen({ onBack }: { onBack: () => void }) {
             {answer.detail}
           </AppText>
           <AppText size={12} color={colors.muted} style={styles.center}>
-            {done?.branchName ? `${done.schoolName} · ${done.branchName}` : done?.schoolName}
+            {done?.branchName
+              ? `${done.schoolName} · ${done.branchName}`
+              : done?.schoolName}
           </AppText>
           <AppButton title="Done" onPress={onBack} />
         </View>

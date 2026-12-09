@@ -24,6 +24,14 @@ export function classWorkLink(unit: UnitRef, tab?: "attendance" | "diary" | "tes
 }
 const childLink = (childId: string) => `/my-children/${childId}`;
 
+/** The same words for the class's own teacher (when somebody else does it) and for the school (2026-12-09: a teacher's class test is told to both). */
+async function staffOf(tenantId: string, unit: UnitRef, words: Omit<Message, "to" | "childId">): Promise<Message[]> {
+  return [
+    { ...words, to: await Audience.classTeachersOf(tenantId, unit) },
+    { ...words, to: "admins" },
+  ];
+}
+
 type Unit = UnitRef & { label: string };
 type UnitWithYear = Unit & { yearId: Types.ObjectId };
 type NamedClass = { id: string; name: string };
@@ -229,7 +237,7 @@ export const Notify = {
       const children = await Audience.parentsOfUnit(tenantId, unit);
       return [
         ...toParents(children, () => ({ kind: "test.added", title: `${subjectName} test on ${shortDay(facts.date)}`, body: joined(facts.topic, `out of ${facts.maxMarks}`) })),
-        { kind: "test.added", title: `${subjectName} test for ${unit.label}`, body: joined(shortDay(facts.date), facts.topic, `by ${facts.by}`), link: classWorkLink(unit, "tests"), to: "admins" },
+        ...(await staffOf(tenantId, unit, { kind: "test.added", title: `${subjectName} test for ${unit.label}`, body: joined(shortDay(facts.date), facts.topic, `by ${facts.by}`), link: classWorkLink(unit, "tests") })),
       ];
     });
   },
@@ -241,7 +249,7 @@ export const Notify = {
       const children = await Audience.parentsOfUnit(tenantId, unit);
       return [
         ...toParents(children, () => ({ kind: "test.removed", title: `${subjectName} test on ${shortDay(facts.date)} is taken off`, body: facts.topic })),
-        { kind: "test.removed", title: `${subjectName} test of ${unit.label} taken off`, body: joined(shortDay(facts.date), facts.topic), link: classWorkLink(unit, "tests"), to: "admins" },
+        ...(await staffOf(tenantId, unit, { kind: "test.removed", title: `${subjectName} test of ${unit.label} taken off`, body: joined(shortDay(facts.date), facts.topic), link: classWorkLink(unit, "tests") })),
       ];
     });
   },
@@ -268,13 +276,12 @@ export const Notify = {
             };
           }
         ),
-        {
+        ...(await staffOf(tenantId, unit, {
           kind: "marks.saved",
           title: `Marks of ${subjectName}: ${facts.topic}`,
           body: joined(unit.label, facts.average === null ? null : `average ${facts.average}%`, `by ${facts.by}`),
           link: classWorkLink(unit, "tests"),
-          to: "admins",
-        },
+        })),
       ];
     });
   },

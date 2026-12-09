@@ -1,4 +1,5 @@
 import { listedOnce } from "../../../utils/listedOnce";
+import { MAX_EXAM_CHAPTERS } from "../models/ExamChapters";
 import { z } from "zod";
 import { clockToMinutes } from "../../timetable/time";
 import { MAX_ROLL_NUMBER } from "../../students/constants";
@@ -228,3 +229,14 @@ export const saveExamMarksSchema = z.object({
     .superRefine(listedOnce),
 });
 export type SaveExamMarksInput = z.infer<typeof saveExamMarksSchema>;
+
+/** The chapters of a paper for one class (docs/exams.md > Chapters of a paper): written by the subject's teacher, accepted by the admin. */
+export const examChaptersSchema = z.object({
+  classId: z.string({ required_error: "Choose the class" }).regex(OBJECT_ID, "Invalid id"),
+  text: z
+    .string({ required_error: "Write the chapters", invalid_type_error: "Write the chapters" })
+    .trim()
+    .min(1, "Write the chapters")
+    .max(MAX_EXAM_CHAPTERS, `Up to ${MAX_EXAM_CHAPTERS} letters`),
+});
+export type ExamChaptersInput = z.infer<typeof examChaptersSchema>;

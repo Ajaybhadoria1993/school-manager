@@ -24,3 +24,4 @@ export * from "./inquiries";
 export * from "./history";
 export * from "./accounts";
 export * from "./events";
+export * from "./requests";

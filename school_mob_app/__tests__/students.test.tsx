@@ -46,6 +46,7 @@ const row = (id: string, name: string) => ({
     className: 'Class 5',
     sectionId: 'a',
     sectionName: 'A',
+    sectionCount: 2,
     rollNumber: 2,
   },
 });
@@ -83,6 +84,7 @@ const detail = {
       classId: 'c6',
       className: 'Class 6',
       sectionName: 'A',
+      sectionCount: 1,
       rollNumber: 4,
     },
   ],
@@ -193,11 +195,10 @@ afterEach(async () => {
 
 describe('rules', () => {
   it('names a section only when the class has more than one', () => {
-    expect(classLabel('Class 5', 'A', 'c5', structure.classes)).toBe(
-      'Class 5A',
-    );
-    expect(classLabel('Class 6', 'A', 'c6', structure.classes)).toBe('Class 6');
-    expect(classLabel(null, null, null, structure.classes)).toBe('No class');
+    expect(classLabel('Class 5', 'A', 2)).toBe('Class 5A');
+    expect(classLabel('Class 6', 'A', 1)).toBe('Class 6');
+    expect(classLabel('Nursery', 'B', 2)).toBe('Nursery - B');
+    expect(classLabel(null, null, 0)).toBe('No class');
   });
 
   it('asks the list the way the website does', () => {

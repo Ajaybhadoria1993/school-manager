@@ -38,6 +38,8 @@ export const ApiEndpoints = {
   cancelMyLeave: (id: string) => `/attendance/leaves/mine/${id}/cancel`,
   dayDiary: '/classroom/day-diary',
   diary: '/classroom/diary',
+  targets: '/classroom/targets',
+  examChapters: (paperId: string) => `/exams/papers/${paperId}/chapters`,
   diaryFile: (id: string) => `/classroom/diary/files/${id}`,
   myClass: '/classroom/my-class',
   myClassDay: '/classroom/my-class/attendance',
@@ -62,4 +64,8 @@ export const ApiEndpoints = {
   student: (id: string) => `/students/${id}`,
   studentProfile: (id: string) => `/students/${id}/profile`,
   classStructure: '/academics/structure',
+  /** Change requests (docs/requests.md). */
+  requests: '/requests',
+  myRequests: '/requests/mine',
+  decideRequest: (id: string) => `/requests/${id}/decide`,
 } as const;

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useGetPendingResultsQuery, usePromoteClassMutation, useResolveResultMutation } from "../../../redux/api/studentsApi";
 import type { PendingResult } from "../../../types";
-import { plural } from "../../../utils/academics";
+import { plural, sectionedName } from "../../../utils/academics";
 import { getApiError } from "../../../utils/apiErrors";
 import { Button } from "../../ui/Button";
 import { Input } from "../../ui/Input";
@@ -120,7 +120,7 @@ function Row({ item, mayEnter }: { item: PendingResult; mayEnter: boolean }) {
         <span className="block font-semibold text-foreground">{item.name}</span>
         <span className="block font-mono text-xs text-foreground-muted">{item.admissionNumber}</span>
       </div>
-      <span className="font-semibold text-foreground-muted">{item.sectionName ? `${item.className} · ${item.sectionName}` : item.className}</span>
+      <span className="font-semibold text-foreground-muted">{sectionedName(item.className, item.sectionName, item.sectionCount)}</span>
       {mayEnter && (
         <div className="flex flex-wrap items-center gap-2">
           <Input type="number" min={0} max={100} aria-label={`${item.name}: percent`} placeholder="%" value={percent === "" && item.percent !== null ? String(item.percent) : percent} onChange={(e) => setPercent(e.target.value)} className="w-20" />

@@ -23,14 +23,14 @@ const SCHOOL = { name: "Sunrise Public School", address: "12 MG Road, Bhopal, Ma
 const ID: IdCard = {
   school: SCHOOL,
   year: { name: "2026-2027", endDate: "2027-03-31" },
-  student: { id: "s1", name: "Asha Verma", admissionNumber: "ADM-2026-0001", rollNumber: 12, classLabel: "Class 5 - A", dateOfBirth: "2018-05-14", gender: "Female", bloodGroup: "B+", address: "12 MG Road, Bhopal", photo: null },
+  student: { id: "s1", name: "Asha Verma", admissionNumber: "ADM-2026-0001", rollNumber: 12, classLabel: "Class 5", dateOfBirth: "2018-05-14", gender: "Female", bloodGroup: "B+", address: "12 MG Road, Bhopal", photo: null },
   guardian: { name: "Ravi Verma", relation: "Father", mobile: "9811111111" },
 };
 const REPORT: ReportCard = {
   school: SCHOOL,
   year: { name: "2026-2027" },
   exam: { id: "e1", name: "Half-Yearly Exam", kind: "half_yearly", startDate: "2026-09-10", endDate: "2026-09-20" },
-  student: { id: "s1", name: "Asha Verma", admissionNumber: "ADM-2026-0001", rollNumber: 12, className: "Class 5", sectionName: "A", dateOfBirth: "2018-05-14", gender: "Female", fatherName: "Ravi Verma", motherName: "Neha Verma", photo: null },
+  student: { id: "s1", name: "Asha Verma", admissionNumber: "ADM-2026-0001", rollNumber: 12, className: "Class 5", sectionName: "A", sectionCount: 1, dateOfBirth: "2018-05-14", gender: "Female", fatherName: "Ravi Verma", motherName: "Neha Verma", photo: null },
   subjects: [
     { subject: "English", marks: 40, outOf: 50, absent: false, percent: 80, grade: "B1", passed: true },
     { subject: "Mathematics", marks: 20, outOf: 100, absent: false, percent: 20, grade: "E", passed: false },
@@ -97,7 +97,7 @@ describe("the ID card", () => {
     const front = screen.getByRole("article", { name: "Front" });
     expect(within(front).getByText("Sunrise Public School")).toBeInTheDocument();
     expect(within(front).getByText("Asha Verma")).toBeInTheDocument();
-    for (const text of ["Class 5 - A", "12", "ADM-2026-0001", "14 May 2018", "B+"]) expect(within(front).getByText(text)).toBeInTheDocument();
+    for (const text of ["Class 5", "12", "ADM-2026-0001", "14 May 2018", "B+"]) expect(within(front).getByText(text)).toBeInTheDocument();
     expect(within(front).getByText("Valid till 31 Mar 2027")).toBeInTheDocument();
     // No photo yet: a box to paste one.
     expect(within(front).getByText("Paste photo here")).toBeInTheDocument();
@@ -122,7 +122,7 @@ describe("the report card", () => {
     const card = screen.getByRole("article", { name: "Report card of Asha Verma" });
     expect(within(card).getByText(/REPORT CARD · Half-Yearly Exam · 2026-2027/)).toBeInTheDocument();
     expect(within(card).getByText("Ravi Verma")).toBeInTheDocument();
-    expect(within(card).getByText("Class 5 - A")).toBeInTheDocument();
+    expect(within(card).getByText("Class 5")).toBeInTheDocument();
     const row = (name: string) => within(card).getByRole("row", { name: new RegExp(name) });
     expect(within(row("English")).getAllByRole("cell").map((c) => c.textContent)).toEqual(["40", "50", "80", "B1"]);
     expect(within(row("Science")).getAllByRole("cell").map((c) => c.textContent)).toEqual(["Absent", "100", "0", "E"]);

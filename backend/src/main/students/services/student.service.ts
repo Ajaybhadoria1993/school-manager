@@ -3,6 +3,7 @@ import { ApiError } from "../../../utils/ApiError";
 import { AcademicYear } from "../../academics/models/AcademicYear";
 import { SchoolClass } from "../../academics/models/SchoolClass";
 import { Section } from "../../academics/models/Section";
+import { sectionCounts } from "../../academics/sectionName";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { isDuplicateKey } from "../../academics/services/shared";
 import { seatedIn } from "../../academics/services/viewedYear";
@@ -75,11 +76,12 @@ const summaryOf = (s: IStudent) => ({
 });
 
 /** A written-down place as it leaves the API (ids as strings). */
-const snapshotOf = (p: IPlaceSnapshot) => ({
+const snapshotOf = (p: IPlaceSnapshot, sectionCount: number) => ({
   classId: p.classId.toString(),
   className: p.className,
   sectionId: p.sectionId ? p.sectionId.toString() : null,
   sectionName: p.sectionName ?? null,
+  sectionCount,
   rollNumber: p.rollNumber ?? null,
 });
 
@@ -117,13 +119,21 @@ export class StudentService {
     const [years, classes, sections, siblingPlaces] = await Promise.all([
       AcademicYear.find({ tenantId: school, _id: { $in: enrolments.map((e) => e.academicYearId) } }).select("name status startDate").lean(),
       SchoolClass.find({ tenantId: school, _id: { $in: enrolments.map((e) => e.classId) } }).select("name").lean(),
-      Section.find({ tenantId: school, _id: { $in: enrolments.flatMap((e) => (e.sectionId ? [e.sectionId] : [])) } }).select("name").lean(),
+      // Every section of these classes in those years: the names, and how many each class had (one section is not named).
+      Section.find({
+        tenantId: school,
+        classId: { $in: [...enrolments.map((e) => e.classId), ...changes.flatMap((c) => [c.from?.classId, c.to?.classId].filter((id) => !!id))] },
+        academicYearId: { $in: [...enrolments.map((e) => e.academicYearId), ...changes.map((c) => c.academicYearId)] },
+      })
+        .select("name classId academicYearId")
+        .lean(),
       placesOf(school, year?._id ?? null, siblings.map((s) => s._id)),
     ]);
 
     const yearById = new Map(years.map((y) => [y._id.toString(), y]));
     const className = new Map(classes.map((c) => [c._id.toString(), c.name]));
     const sectionName = new Map(sections.map((s) => [s._id.toString(), s.name]));
+    const sectionsIn = (classId: Types.ObjectId, yearId: Types.ObjectId) => sections.filter((s) => s.classId.equals(classId) && s.academicYearId?.equals(yearId)).length;
     const guardianById = new Map(guardians.map((g) => [g._id.toString(), g]));
     const history: (EnrolmentDto & { startsOn: number })[] = enrolments.map((e) => {
       const y = yearById.get(e.academicYearId.toString());
@@ -134,6 +144,7 @@ export class StudentService {
         className: className.get(e.classId.toString()) ?? "Deleted class",
         sectionId: e.sectionId ? e.sectionId.toString() : null,
         sectionName: e.sectionId ? (sectionName.get(e.sectionId.toString()) ?? null) : null,
+        sectionCount: sectionsIn(e.classId, e.academicYearId),
         rollNumber: e.rollNumber ?? null,
         status: e.status,
         enrolledAt: e.enrolledAt.toISOString(),
@@ -153,6 +164,7 @@ export class StudentService {
             className: current.className,
             sectionId: current.sectionId,
             sectionName: current.sectionName,
+            sectionCount: current.sectionCount,
             rollNumber: current.rollNumber,
           }
         : null,
@@ -186,6 +198,7 @@ export class StudentService {
           admissionNumber: s.admissionNumber,
           className: place?.className ?? null,
           sectionName: place?.sectionName ?? null,
+          sectionCount: place?.sectionCount ?? 0,
         };
       }),
       inactive: student.inactive
@@ -202,8 +215,8 @@ export class StudentService {
         at: c.createdAt.toISOString(),
         reason: c.reason ?? null,
         academicYear: yearById.get(c.academicYearId.toString()) ? { id: c.academicYearId.toString(), name: yearById.get(c.academicYearId.toString())!.name } : null,
-        from: c.from ? snapshotOf(c.from) : null,
-        to: c.to ? snapshotOf(c.to) : null,
+        from: c.from ? snapshotOf(c.from, sectionsIn(c.from.classId, c.academicYearId)) : null,
+        to: c.to ? snapshotOf(c.to, sectionsIn(c.to.classId, c.academicYearId)) : null,
         school: c.school ?? null,
         by: { name: c.by.name, role: c.by.role },
       })),
@@ -311,6 +324,8 @@ export class StudentService {
     ];
 
     // Natural order for names: "Class 2" before "Class 10", "ADM-2026-0009" before "ADM-2026-0010".
+    // How many sections each class has this year: a class with one is shown without its section's name.
+    const sectionsOfClass = sectionCounts(await Section.find({ tenantId: school, academicYearId: year._id }).select("classId").lean());
     const [result] = await Enrolment.aggregate<{ items: (ListRow & { primaryLink?: { relation: string } })[]; total: { n: number }[] }>(
       pipeline
     ).collation({ locale: "en", numericOrdering: true });
@@ -326,6 +341,7 @@ export class StudentService {
           className: row.klass?.name ?? "Deleted class",
           sectionId: row.sectionId ? row.sectionId.toString() : null,
           sectionName: row.section?.name ?? null,
+          sectionCount: sectionsOfClass.get(row.classId.toString()) ?? 0,
           rollNumber: row.rollNumber ?? null,
         },
         primaryGuardian: row.primary

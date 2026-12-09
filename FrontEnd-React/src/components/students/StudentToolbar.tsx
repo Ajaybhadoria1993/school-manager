@@ -61,7 +61,8 @@ export function StudentToolbar({
   const at = Math.max(0, steps.indexOf(filters.classId));
 
   const klass = structure.classes.find((c) => c.id === filters.classId);
-  const hasSections = !!klass && klass.sections.length > 0;
+  // A class with one section is just the class: the Section box shows only for a class split into two or more.
+  const hasSections = !!klass && klass.sections.length > 1;
   const sectionOptions = hasSections
     ? [
         { value: ALL, label: "All sections" },
@@ -110,17 +111,17 @@ export function StudentToolbar({
         </WithTip>
       </div>
 
-      <div className="w-52">
-        <Select
-          id="students-section"
-          aria-label="Show a section of the class"
-          value={filters.sectionId || ALL}
-          options={sectionOptions}
-          disabled={!hasSections}
-          placeholder={klass ? "No sections" : "Pick a class"}
-          onChange={(id) => onChange({ sectionId: id === ALL ? "" : id })}
-        />
-      </div>
+      {hasSections && (
+        <div className="w-52">
+          <Select
+            id="students-section"
+            aria-label="Show a section of the class"
+            value={filters.sectionId || ALL}
+            options={sectionOptions}
+            onChange={(id) => onChange({ sectionId: id === ALL ? "" : id })}
+          />
+        </div>
+      )}
 
       {/* Its place is kept even when there is nothing to clear, so picking a class never moves the search or the dropdowns. */}
       <div className={cn("shrink-0", active === 0 && "invisible")} aria-hidden={active === 0 || undefined}>

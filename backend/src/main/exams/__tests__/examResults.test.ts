@@ -39,9 +39,10 @@ async function setUp() {
   const mine = (token: string, examId = exam.id) => request(app).get(`${api}/teacher/results?examId=${examId}`).set(auth(token));
   const overview = (token: string = s.token) => request(app).get(`${api}/${exam.id}/results`).set(auth(token));
   const classResult = (u: U = s.a, token: string = s.token) => request(app).get(`${api}/${exam.id}/results/class?classId=${u.classId}&sectionId=${u.sectionId ?? "none"}`).set(auth(token));
+  const myClass = (token: string, examId = exam.id) => request(app).get(`${api}/teacher/class-results?examId=${examId}`).set(auth(token));
   const got = (studentId: string, marks: number | null, absent = false) => ({ studentId, marks, absent });
   const find = (q: string, token: string = s.token) => request(app).get(`${api}/${exam.id}/results/students`).query({ q }).set(auth(token));
-  return { s, exam, addPaper, sheet, save, mine, overview, classResult, got, find };
+  return { s, exam, addPaper, sheet, save, mine, myClass, overview, classResult, got, find };
 }
 
 beforeEach(async () => {
@@ -67,6 +68,9 @@ describe("a teacher's marksheets", () => {
     expect(meena.map((x: { paperId: string; held: boolean }) => [x.paperId, x.held])).toEqual([[maths.id, false]]);
 
     expect((await mine(s.tokens.kiran)).body.data.sheets).toEqual([]);
+    // Only the class teacher holds a class: the web gives them the My class marksheet.
+    expect((await mine(s.tokens.meena)).body.data.heldClasses).toBe(1);
+    expect(dev.body.data.heldClasses).toBe(0);
   });
 
   it("are for teachers only, of an exam that is there", async () => {
@@ -128,7 +132,9 @@ describe("what a marksheet is out of", () => {
     const { s, addPaper, sheet, save, got } = await setUp();
     const paper = await addPaper([s.class5.id], s.english, PAST);
     await save(paper.id, s.tokens.dev, [got(s.asha.id, 40)]);
-    const low = await save(paper.id, s.tokens.dev, [got(s.kabir.id, 10)], { maxMarks: 30 });
+    // A teacher does not change what a sheet with marks is out of (docs/requests.md); the school admin does, never below a mark on it.
+    expect((await save(paper.id, s.tokens.dev, [got(s.kabir.id, 10)], { maxMarks: 60 })).body.code).toBe("MARKS_LOCKED");
+    const low = await save(paper.id, s.token, [got(s.kabir.id, 10)], { maxMarks: 30 });
     expect(low.status).toBe(400);
     expect(details(low)).toContainEqual({ path: "maxMarks", message: "Marks up to 40 are entered: it cannot be out of less than 40" });
     for (const wrong of [0, 1001, 12.5]) {
@@ -259,5 +265,49 @@ describe("the school's Result", () => {
     expect((await request(app).get(`${api}/64b64b64b64b64b64b64b64b/results/students?q=asha`).set(auth(s.tokens.meena))).status).toBe(403);
     expect((await classResult({ classId: "64b64b64b64b64b64b64b64b", sectionId: null })).status).toBe(404);
     expect((await request(app).get(`${api}/64b64b64b64b64b64b64b64b/results`).set(auth(s.token))).status).toBe(404);
+  });
+});
+
+describe("a class teacher's marksheet of their class", () => {
+  it("has every subject of the class and every child, blank before the exam, and fills as the subject teachers enter marks", async () => {
+    const { s, addPaper, save, myClass, got } = await setUp();
+    const english = await addPaper([s.class5.id], s.english, PAST);
+    const maths = await addPaper([s.class5.id], s.maths, LATER, { maxMarks: 100 });
+
+    const before = await myClass(s.tokens.meena);
+    expect(before.status, JSON.stringify(before.body)).toBe(200);
+    expect(before.body.data.classes).toHaveLength(1);
+    const blank = before.body.data.classes[0];
+    expect(blank.label).toBe("Class 5");
+    expect(blank.papers.map((p: { id: string; held: boolean }) => [p.id, p.held])).toEqual([[english.id, true], [maths.id, false]]);
+    expect(blank.students.map((c: { name: string; results: unknown[] }) => [c.name, c.results])).toEqual([
+      ["Asha Verma", [null, null]],
+      ["Kabir Rao", [null, null]],
+    ]);
+
+    // Dev (English teacher) enters his marks: the class teacher sees them, the other column stays blank.
+    expect((await save(english.id, s.tokens.dev, [got(s.asha.id, 40), got(s.kabir.id, null, true)])).status).toBe(200);
+    const after = (await myClass(s.tokens.meena)).body.data.classes[0];
+    const byName = Object.fromEntries(after.students.map((c: { name: string }) => [c.name, c]));
+    expect(byName["Asha Verma"]).toMatchObject({ results: [{ marks: 40, absent: false, outOf: 50 }, null], total: 40, outOf: 50, percent: 80 });
+    expect(byName["Kabir Rao"]).toMatchObject({ results: [{ marks: null, absent: true, outOf: 50 }, null], total: 0, percent: 0 });
+  });
+
+  it("is only of the classes they hold: a subject teacher or a teacher with no class has none; the school and parents are refused", async () => {
+    const { s, addPaper, myClass } = await setUp();
+    await addPaper([s.class5.id], s.english, PAST);
+    expect((await myClass(s.tokens.dev)).body.data.classes).toEqual([]);
+    expect((await myClass(s.tokens.kiran)).body.data.classes).toEqual([]);
+    expect((await myClass(s.token)).status).toBe(403);
+    expect((await myClass(s.tokens.ravi)).status).toBe(403);
+  });
+
+  it("leaves out a class with no paper in the exam, and answers 404 for an exam that is not there", async () => {
+    const { s, myClass } = await setUp();
+    expect((await myClass(s.tokens.meena)).body.data.classes).toEqual([]);
+    const missing = await myClass(s.tokens.meena, "64b64b64b64b64b64b64b64b");
+    expect(missing.status).toBe(404);
+    expect(missing.body.code).toBe("EXAM_NOT_FOUND");
+    expect((await request(app).get(`${api}/teacher/class-results`).set(auth(s.tokens.meena))).status).toBe(400);
   });
 });

@@ -12,6 +12,8 @@ export interface StudentPlace {
   className: string;
   sectionId: string | null;
   sectionName: string | null;
+  /** How many sections the class has that year: with one (or none) the section is not named (`sectionedName`). */
+  sectionCount: number;
   rollNumber: number | null;
 }
 
@@ -88,6 +90,8 @@ export interface Sibling {
   admissionNumber: string;
   className: string | null;
   sectionName: string | null;
+  /** How many sections the class has that year: with one (or none) the section is not named (`sectionedName`). */
+  sectionCount: number;
 }
 
 /** One academic year of the student's history. */
@@ -98,6 +102,8 @@ export interface Enrolment {
   className: string;
   sectionId: string | null;
   sectionName: string | null;
+  /** How many sections the class has that year: with one (or none) the section is not named (`sectionedName`). */
+  sectionCount: number;
   rollNumber: number | null;
   status: string;
   enrolledAt: string;
@@ -295,6 +301,8 @@ export interface PlaceSnapshot {
   className: string;
   sectionId: string | null;
   sectionName: string | null;
+  /** How many sections the class has that year: with one (or none) the section is not named (`sectionedName`). */
+  sectionCount: number;
   rollNumber: number | null;
 }
 
@@ -362,6 +370,8 @@ export interface SeatsRaised {
   className: string;
   sectionId: string | null;
   sectionName: string | null;
+  /** How many sections the class has that year: with one (or none) the section is not named (`sectionedName`). */
+  sectionCount: number;
   from: number;
   to: number;
   /** The class's seats before and after; null when the class was not changed. */
@@ -431,6 +441,8 @@ export interface ImportMatch {
     dateOfBirth: string;
     className: string | null;
     sectionName: string | null;
+    /** How many sections the class has that year: with one (or none) the section is not named (`sectionedName`). */
+    sectionCount: number;
     inactive: boolean;
   };
 }
@@ -499,6 +511,8 @@ export interface InactiveStudent {
   dateOfBirth: string;
   className: string | null;
   sectionName: string | null;
+  /** How many sections the class has that year: with one (or none) the section is not named (`sectionedName`). */
+  sectionCount: number;
   rollNumber: number | null;
   parentName: string | null;
   parentMobile: string | null;
@@ -557,6 +571,8 @@ export interface PendingResult {
   classId: string;
   className: string;
   sectionName: string | null;
+  /** How many sections the class has that year: with one (or none) the section is not named (`sectionedName`). */
+  sectionCount: number;
   nextClassName: string | null;
   /** The streams to choose from when they pass; empty when the next class is the only one. */
   choices?: { classId: string; className: string }[];
@@ -573,6 +589,8 @@ export interface PromotionPlace {
   className: string;
   sectionId: string | null;
   sectionName: string | null;
+  /** How many sections the class has that year: with one (or none) the section is not named (`sectionedName`). */
+  sectionCount: number;
 }
 
 export interface PromotionEntry {
@@ -699,6 +717,7 @@ export interface StudentFileInfo {
 /** How complete a student's record is: the documents asked of them and the details of their record. */
 export interface StudentProfile {
   photo: boolean;
-  documents: { key: string; label: string; file: StudentFileInfo | null }[];
+  /** `back`: the optional back side of the paper (2026-12-08). */
+  documents: { key: string; label: string; file: StudentFileInfo | null; back?: StudentFileInfo | null }[];
   details: { key: string; label: string; done: boolean }[];
 }

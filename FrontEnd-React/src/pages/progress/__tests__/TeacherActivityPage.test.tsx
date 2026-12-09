@@ -255,3 +255,33 @@ describe("Teacher Daily Report: Topics", () => {
     expect(router.state.location.search).toBe("?view=topics");
   });
 });
+
+describe("Teacher Daily Report: Targets", () => {
+  const row = (subjectId: string, subjectName: string, teacherName: string, lines: object[]) => ({
+    classId: "c8",
+    sectionId: null,
+    classLabel: "Class 8",
+    subjectId,
+    subjectName,
+    teacherName,
+    mine: false,
+    targetId: lines.length ? "t" : null,
+    setBy: null,
+    topicsDone: 2,
+    topicsTotal: 10,
+    lines,
+  });
+  const LIST = {
+    classes: [{ classId: "c8", sectionId: null, label: "Class 8" }],
+    rows: [row("hindi", "Hindi", "Amit Pandey", [{ id: "a", chapters: 4, by: "2026-09-30", when: "month_end" }]), row("art", "Art", "Ravi", [])],
+  };
+
+  it("lists every subject with its teacher, topics done and targets; the day is not read", async () => {
+    const { calls } = openPage(DAY, "/teacher-activity?view=targets", { extra: { "GET /classroom/targets": () => LIST } });
+    const hindi = await screen.findByRole("group", { name: "Class 8 Hindi" });
+    expect(hindi).toHaveTextContent("Amit Pandey · 2 of 10 topics done");
+    expect(hindi).toHaveTextContent("4 chapters by 30 Sep· Month end");
+    expect(screen.getByRole("group", { name: "Class 8 Art" })).toHaveTextContent("No target yet");
+    expect(calls.some((c) => c.path === "/classroom/day-diary")).toBe(false);
+  });
+});

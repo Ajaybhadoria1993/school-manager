@@ -8,6 +8,7 @@ import { EXAM_TYPE_INFO, type ExamScope, type ExamType } from "../constants";
 import type { AudienceDto } from "./audience";
 import { Exam, type IExam } from "../models/Exam";
 import type { IExamPaper } from "../models/ExamPaper";
+import { ExamChapters } from "../models/ExamChapters";
 import { ExamMark } from "../models/ExamMark";
 import { examStatus, type ExamStatus } from "./status";
 import { clock12 } from "./text";
@@ -53,6 +54,8 @@ export interface PaperDto {
   durationMinutes: number;
   maxMarks: number | null;
   topic: string | null;
+  /** The chapters of the paper accepted for each of its classes (written by the subject's teacher, docs/exams.md > Chapters of a paper). */
+  chapters: { classId: string; text: string }[];
   /** How many children have a result (marks or absent) in this paper, in all its classes. */
   marked: number;
   /** The name of the holiday that is on this paper's day now (declared after the paper was set), or null. */
@@ -134,11 +137,12 @@ export async function markedCounts(school: Types.ObjectId, paperIds: Types.Objec
 export async function describePapers(tenantId: string | Types.ObjectId, papers: IExamPaper[]): Promise<PaperDto[]> {
   if (papers.length === 0) return [];
   const school = asId(tenantId);
-  const [classes, subjects, marked, exams] = await Promise.all([
+  const [classes, subjects, marked, exams, accepted] = await Promise.all([
     SchoolClass.find({ tenantId: school, _id: { $in: papers.flatMap((p) => p.classIds) } }).select("name order").lean(),
     Subject.find({ tenantId: school, _id: { $in: papers.map((p) => p.subjectId) } }).select("name").lean(),
     markedCounts(school, papers.map((p) => p._id)),
     Exam.find({ tenantId: school, _id: { $in: papers.map((p) => p.examId) } }).select("reportBefore").lean(),
+    ExamChapters.find({ tenantId: school, paperId: { $in: papers.map((p) => p._id) }, approved: { $ne: null } }).select("paperId classId approved.text").lean(),
   ]);
   const reportBefore = new Map(exams.map((e) => [e._id.toString(), e.reportBefore ?? null]));
   const classOf = new Map(classes.map((c) => [c._id.toString(), c]));
@@ -161,6 +165,7 @@ export async function describePapers(tenantId: string | Types.ObjectId, papers: 
       durationMinutes: p.duration,
       maxMarks: p.maxMarks ?? null,
       topic: p.topic ?? null,
+      chapters: accepted.filter((c) => c.paperId.equals(p._id)).map((c) => ({ classId: c.classId.toString(), text: c.approved!.text })),
       marked: marked.get(p._id.toString()) ?? 0,
       holiday: null,
     }))

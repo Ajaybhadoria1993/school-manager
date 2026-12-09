@@ -35,6 +35,8 @@ export interface DiaryItem {
   /** The server keeps the rule (backend: classroom/services/diaryRules.ts): changes still allowed, and written with none left. */
   editsLeft: number;
   locked: boolean;
+  /** The homework can still be written (2026-12-08: until the next school day begins; class work any time). Missing from an older server: yes. */
+  homeworkOpen?: boolean;
   entry: {
     taught: string;
     homework: string;
@@ -97,8 +99,8 @@ export function confirmWords(item: Pick<DiaryItem, 'entry' | 'editsLeft'>): {
     title: 'Save this?',
     message:
       after === 1
-        ? 'After saving you can edit it once more today, until 11:59 pm.'
-        : `After saving you can edit it ${after} more times today, until 11:59 pm.`,
+        ? 'After saving you can edit it once more, until the next school day.'
+        : `After saving you can edit it ${after} more times, until the next school day.`,
   };
 }
 

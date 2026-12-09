@@ -206,7 +206,8 @@ describe("papers, letters, staff and the timetable (2026-12-07)", () => {
   it("gives a student's first paper, but cannot change it; the admin can", async () => {
     const put = (token: string) => request(app).put(`${api}/students/${school.asha.id}/files/birthCertificate`).set(auth(token)).attach("document", PDF, "scan.pdf");
     expect((await put(desk)).status).toBe(200);
-    expect((await put(desk)).status).toBe(403);
+    // Given once, it is locked (docs/requests.md): changed only with a request the admin accepted.
+    expect((await put(desk)).body.code).toBe("CHANGE_NEEDS_REQUEST");
     expect((await put(school.token)).status).toBe(200);
     expect((await request(app).delete(`${api}/students/${school.asha.id}/files/birthCertificate`).set(auth(desk))).status).toBe(403);
   });

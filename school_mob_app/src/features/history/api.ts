@@ -13,7 +13,12 @@ export interface HistoryItem {
   detail: string | null;
   link: string | null;
   fields: { key: string; value: string | null }[];
-  changes: { model: string; key: string; from: string | null; to: string | null }[];
+  changes: {
+    model: string;
+    key: string;
+    from: string | null;
+    to: string | null;
+  }[];
 }
 
 interface HistoryPage {

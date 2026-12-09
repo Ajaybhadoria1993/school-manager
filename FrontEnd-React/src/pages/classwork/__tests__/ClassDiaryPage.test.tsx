@@ -93,7 +93,7 @@ describe("CW & Homework", () => {
     // A subject that is not on the day's timetable stands apart.
     expect(within(screen.getByRole("region", { name: "Not on this day's timetable" })).getByRole("article", { name: "Class 9, Hindi" })).toBeInTheDocument();
     // No class of their own: no My class tab (My subjects and Topics only), nothing else read.
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["My subjects", "Topics"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["My subjects", "Topics", "Target"]);
     expect(asked(calls)).toEqual([`/classroom/day-diary?view=mine&date=${today}`]);
   });
 
@@ -221,5 +221,80 @@ describe("CW & Homework: Topics", () => {
     await waitFor(() => expect(puts(calls)).toHaveLength(1));
     expect(puts(calls)[0]).toMatchObject({ chapters: [{ id: "a" }, { id: "b", done: false }, { name: "Meera ke pad", done: false }] });
     await waitFor(() => expect(within(hindi).getByRole("textbox", { name: "New topic of Class 8 Hindi" })).toHaveValue(""));
+  });
+});
+
+describe("CW & Homework: Target", () => {
+  const row = (over: object) => ({
+    classId: "c8",
+    sectionId: null,
+    classLabel: "Class 8",
+    subjectId: "hindi",
+    subjectName: "Hindi",
+    teacherName: "Amit Pandey",
+    mine: true,
+    targetId: "t1",
+    setBy: { name: "Amit Pandey", at: "2026-12-01T05:00:00.000Z" },
+    topicsDone: 1,
+    topicsTotal: 6,
+    lines: [{ id: "a", chapters: 4, by: "2026-09-30", when: "month_end" }],
+    ...over,
+  });
+  const LIST = {
+    classes: [],
+    rows: [row({}), row({ subjectId: "english", subjectName: "English", teacherName: "Dev Patel", mine: false, targetId: null, lines: [] })],
+  };
+  const extra = (requests: unknown[] = []) => ({
+    "GET /classroom/targets": () => LIST,
+    "PUT /classroom/targets": () => ({ saved: true }),
+    "GET /requests/mine": () => ({ items: requests }),
+  });
+  const card = () => screen.findByRole("region", { name: "Targets of Class 8, Hindi" });
+  const puts = (calls: Call[]) => calls.filter((c) => c.method === "PUT").map((c) => c.body);
+
+  it("shows the teacher's own subject with its saved target locked, and, for a class teacher, the other subjects of the class to read", async () => {
+    const { calls } = openPage({ at: "/class-diary?view=targets", holdsClass: true, extra: extra() });
+    const hindi = await card();
+    expect(hindi).toHaveTextContent("1 of 6 topics done");
+    expect(hindi).toHaveTextContent("4 chapters by 30 Sep· Month end");
+    expect(within(hindi).queryByRole("textbox", { name: "Chapters" })).not.toBeInTheDocument();
+    expect(within(hindi).getByRole("button", { name: "Request to change the targets of Class 8, Hindi" })).toBeInTheDocument();
+    const myClass = screen.getByRole("region", { name: "Targets of Class 8" });
+    expect(within(myClass).getByRole("group", { name: "Class 8 English" })).toHaveTextContent("No target yet");
+    expect(asked(calls).some((a) => a.startsWith("/classroom/day-diary"))).toBe(false);
+  });
+
+  it("Add target: chapters, date and when; saved with the others after Are you sure", async () => {
+    const { calls, user } = openPage({ at: "/class-diary?view=targets", extra: extra() });
+    const hindi = await card();
+    await user.click(within(hindi).getByRole("button", { name: "Add target" }));
+    await user.click(within(hindi).getByRole("button", { name: "Save targets" }));
+    expect(within(hindi).getByRole("alert")).toHaveTextContent("Enter 1 to 60 chapters");
+    await user.type(within(hindi).getByRole("textbox", { name: "Chapters" }), "3");
+    await user.click(within(hindi).getAllByRole("spinbutton")[0]);
+    await user.keyboard("31102026");
+    await user.click(within(hindi).getByRole("button", { name: /When/ }));
+    await user.click(await screen.findByRole("option", { name: "Before half-yearly exam" }));
+    await user.click(within(hindi).getByRole("button", { name: "Save targets" }));
+    const ask = await screen.findByRole("dialog", { name: "Are you sure?" });
+    await user.click(within(ask).getByRole("button", { name: "Yes, save" }));
+    await waitFor(() => expect(puts(calls)).toHaveLength(1));
+    expect(puts(calls)[0]).toEqual({
+      classId: "c8",
+      sectionId: null,
+      subjectId: "hindi",
+      lines: [
+        { id: "a", chapters: 4, by: "2026-09-30", when: "month_end" },
+        { chapters: 3, by: "2026-10-31", when: "before_half_yearly_exam" },
+      ],
+    });
+  });
+
+  it("with the admin's yes a saved target can be changed once", async () => {
+    const approved = { id: "r1", kind: "subject_target", targetId: "t1", part: "targets", status: "approved", createdAt: "2026-12-08T05:00:00.000Z" };
+    openPage({ at: "/class-diary?view=targets", extra: extra([approved]) });
+    const hindi = await card();
+    expect(await within(hindi).findByRole("textbox", { name: "Chapters" })).toHaveValue("4");
+    expect(hindi).toHaveTextContent("You can change it once");
   });
 });

@@ -7,7 +7,7 @@ import { useCan } from "../../hooks/useCan";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
 import { useGetClassOverviewQuery, useGetStudentsQuery } from "../../redux/api/studentsApi";
-import { toneOf } from "../../utils/academics";
+import { sectionedName, toneOf } from "../../utils/academics";
 import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
 import { admitLink, importLink } from "../../utils/students";
@@ -158,7 +158,7 @@ export default function SchoolClassDetailPage() {
   const at = structure.classes.findIndex((c) => c.id === classId);
   const before = at > 0 ? structure.classes[at - 1] : undefined;
   const after = at >= 0 && at < structure.classes.length - 1 ? structure.classes[at + 1] : undefined;
-  const where = section ? `${overview.name} - ${section.name}` : overview.name;
+  const where = sectionedName(overview.name, section?.name ?? null, overview.sections.length);
   const exportSearch = new URLSearchParams({ class: classId, ...(section ? { section: section.id } : {}) }).toString();
   // The section the page's buttons go by: the picked one, or the only one of the class.
   const active = section ?? only;

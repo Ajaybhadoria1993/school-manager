@@ -21,7 +21,9 @@ export interface TeacherSetup {
 export const teacherAddApi = {
   async setup(): Promise<TeacherSetup> {
     const [settings, subjects] = await Promise.all([
-      authedApi.get('/staff/teachers/settings').then(r => unwrap<TeacherSettings>(r.data)),
+      authedApi
+        .get('/staff/teachers/settings')
+        .then(r => unwrap<TeacherSettings>(r.data)),
       authedApi
         .get('/subjects', { params: { status: 'active' } })
         .then(r => unwrap<{ items: Subject[] }>(r.data).items),

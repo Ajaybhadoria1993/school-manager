@@ -71,3 +71,34 @@ export function Item({ label, done, note, children }: { label: string; done: boo
 }
 
 export const receivedOn = (moment: string) => new Date(moment).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+
+export type Side = "front" | "back";
+
+/**
+ * A paper's rows: its front, and once the front is in, its optional back side (2026-12-08, the owner: "aage piche dono side ka photo"). The back
+ * is not counted in how complete the record is.
+ */
+export function DocumentRows<F extends { uploadedAt: string }>({
+  label,
+  front,
+  back,
+  children,
+}: {
+  label: string;
+  front: F | null;
+  back: F | null;
+  children: (side: Side, file: F | null, label: string) => React.ReactNode;
+}) {
+  return (
+    <>
+      <Item label={label} done={!!front} note={front ? `Received ${receivedOn(front.uploadedAt)}` : undefined}>
+        {children("front", front, label)}
+      </Item>
+      {front && (
+        <Item label={`${label} (back side)`} done={!!back} note={back ? `Received ${receivedOn(back.uploadedAt)}` : "Optional"}>
+          {children("back", back, `${label} (back side)`)}
+        </Item>
+      )}
+    </>
+  );
+}

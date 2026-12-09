@@ -1,6 +1,14 @@
 import { authedApi, unwrap } from '@/core/network/apiClient';
 import { ApiEndpoints } from '@/core/network/endpoints';
-import type { CalendarItem, MyDay, PeriodsDay, ReceptionDashboard, ScanResult, SchoolDashboard, SchoolOffice } from './model';
+import type {
+  CalendarItem,
+  MyDay,
+  PeriodsDay,
+  ReceptionDashboard,
+  ScanResult,
+  SchoolDashboard,
+  SchoolOffice,
+} from './model';
 
 export type MyDayOf = 'teacher' | 'staff';
 
@@ -47,7 +55,10 @@ export const homeApi = {
     });
     return unwrap<{ items: CalendarItem[] }>(res.data).items;
   },
-  async schoolDashboard(from: string, to: string = from): Promise<SchoolDashboard> {
+  async schoolDashboard(
+    from: string,
+    to: string = from,
+  ): Promise<SchoolDashboard> {
     const res = await authedApi.get(ApiEndpoints.schoolDashboard, {
       params: { from, to },
     });
@@ -55,11 +66,15 @@ export const homeApi = {
   },
   /** The money and the inquiries of the same days (accounts.reports / inquiries.view). */
   async schoolOffice(from: string, to: string): Promise<SchoolOffice> {
-    const res = await authedApi.get('/dashboard/school/office', { params: { from, to } });
+    const res = await authedApi.get('/dashboard/school/office', {
+      params: { from, to },
+    });
     return unwrap<SchoolOffice>(res.data);
   },
   /** The front desk's day (the receptionist's home). */
   async reception(): Promise<ReceptionDashboard> {
-    return unwrap<ReceptionDashboard>((await authedApi.get('/dashboard/reception')).data);
+    return unwrap<ReceptionDashboard>(
+      (await authedApi.get('/dashboard/reception')).data,
+    );
   },
 };

@@ -1,6 +1,7 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
 import type {
   ApiResponse,
+  ChaptersState,
   ClassExams,
   ClassResult,
   ClassSummary,
@@ -21,6 +22,7 @@ import type {
   ResultSearch,
   TeacherExams,
   TeacherResults,
+  TeacherClassResults,
 } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
@@ -123,6 +125,12 @@ export const examsApi = createApi({
       providesTags: ["TeacherExams"],
     }),
 
+    /** The chapters of a paper for one class: the teacher's go to the admin (Requests), the admin's are saved at once. */
+    writeExamChapters: build.mutation<ApiResponse<ChaptersState>, { paperId: string; classId: string; text: string }>({
+      query: ({ paperId, ...body }) => ({ url: `/exams/papers/${paperId}/chapters`, method: "PUT", body }),
+      invalidatesTags: ["TeacherExams", "Exam"],
+    }),
+
     // ---- A class's exams, and the marks (the teachers of the class and the school) ----------------------------------------------------
     getClassExams: build.query<ApiResponse<ClassExams>, { classId: string; sectionId: string | null; date?: string }>({
       query: ({ classId, sectionId, date }) => ({ url: "/exams/class", params: { classId, sectionId: sectionId ?? "none", ...(date ? { date } : {}) } }),
@@ -144,6 +152,11 @@ export const examsApi = createApi({
       query: (examId) => ({ url: "/exams/teacher/results", params: { examId } }),
       providesTags: ["Results"],
     }),
+    /** The marksheets of the classes the signed-in teacher holds. */
+    getTeacherClassResults: build.query<ApiResponse<TeacherClassResults>, string>({
+      query: (examId) => ({ url: "/exams/teacher/class-results", params: { examId } }),
+      providesTags: ["Results"],
+    }),
     /** How each class did. */
     getExamResults: build.query<ApiResponse<{ classes: ClassSummary[] }>, string>({
       query: (examId) => `/exams/${examId}/results`,
@@ -162,6 +175,7 @@ export const examsApi = createApi({
 });
 
 export const {
+  useWriteExamChaptersMutation,
   useGetExamsQuery,
   useGetExamQuery,
   useCreateExamMutation,
@@ -184,6 +198,7 @@ export const {
   useSaveExamMarksMutation,
   useGetTeacherExamsQuery,
   useGetTeacherResultsQuery,
+  useGetTeacherClassResultsQuery,
   useGetExamResultsQuery,
   useGetClassResultQuery,
   useSearchExamResultsQuery,

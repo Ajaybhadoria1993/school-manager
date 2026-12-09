@@ -79,6 +79,7 @@ describe("which rows of a file are students the school already has", () => {
       dateOfBirth: "2016-05-14",
       className: "Class 5",
       sectionName: "A",
+      sectionCount: 1,
       inactive: false,
     });
   });

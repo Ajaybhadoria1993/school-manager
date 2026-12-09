@@ -4,8 +4,8 @@ import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useGetClassResultQuery, useGetExamResultsQuery, useSearchExamResultsQuery } from "../../redux/api/examsApi";
 import type { ClassResult, ClassSummary } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
-import { shortDay } from "../../utils/calendar";
 import { RESULT_TABLE, matchesStudent } from "../../utils/exams";
+import { ClassTable, RESULT_HEAD as head } from "./ClassTable";
 import { Card } from "../ui/Card";
 import { Field } from "../ui/Field";
 import { SearchSelect } from "../ui/SearchSelect";
@@ -16,7 +16,6 @@ const ALL = "all";
 const keyOf = (c: { classId: string; sectionId: string | null }) => `${c.classId}:${c.sectionId ?? "none"}`;
 const percent = (v: number | null) => (v === null ? "–" : `${v}%`);
 const note = "px-5 py-12 text-center text-sm font-semibold text-foreground-muted";
-const head = "bg-surface-muted/50 text-xs font-bold uppercase tracking-wide text-foreground-muted";
 
 /**
  * The body of the Result page (2026-12-04, user: "admin side bhi Result tab: sab bachchon ka result, kis class ka kaisa gaya"): how each class did in the exam, and,
@@ -155,50 +154,4 @@ function OfClass({ examId, classId, sectionId, search }: { examId: string; class
   const students = result.students.filter((s) => matchesStudent(s, search));
   if (students.length === 0) return <Card className={note}>No student of this class matches that</Card>;
   return <ClassTable result={{ ...result, students }} />;
-}
-
-function ClassTable({ result }: { result: ClassResult }) {
-  // A subject with two papers (theory and practical) says the day of each.
-  const twice = (id: string) => result.papers.filter((p) => p.subject.id === id).length > 1;
-  return (
-    <Card className="overflow-hidden">
-      <div className="overflow-x-auto">
-        {/* Set widths, not the content's: the tables of several classes (a name search) stand column under column. */}
-        <table aria-label={`Result of ${result.label}`} className={`${RESULT_TABLE} table-fixed`} style={{ minWidth: `${34 + result.papers.length * 7}rem` }}>
-          <thead className={head}>
-            <tr className="align-bottom">
-              <th scope="col" className="w-24 px-5 py-3">Roll no.</th>
-              <th scope="col" className="w-72 px-4 py-3">Student</th>
-              {result.papers.map((p) => (
-                <th key={p.id} scope="col" className="px-4 py-3">
-                  <span className="block">{twice(p.subject.id) ? `${p.subject.name}, ${shortDay(p.date)}` : p.subject.name}</span>
-                  {p.maxMarks !== null && <span className="block font-medium normal-case">{`out of ${p.maxMarks}`}</span>}
-                </th>
-              ))}
-              <th scope="col" className="w-36 px-4 py-3">Total</th>
-              <th scope="col" className="w-28 px-4 py-3">Percent</th>
-            </tr>
-          </thead>
-          <tbody>
-            {result.students.map((s) => (
-              <tr key={s.id} className="transition-colors hover:bg-surface-muted/40">
-                <td className="px-5 py-2.5 font-semibold text-foreground">{s.rollNumber ?? "–"}</td>
-                <td className="px-4 py-2.5">
-                  <span className="block font-semibold text-foreground">{s.name}</span>
-                  <span className="block text-xs text-foreground-muted">{s.admissionNumber}</span>
-                </td>
-                {s.results.map((r, i) => (
-                  <td key={result.papers[i].id} className="px-4 py-2.5 text-foreground">
-                    {!r ? <span className="text-foreground-muted">–</span> : r.absent ? <span className="font-semibold text-danger">Absent</span> : r.marks}
-                  </td>
-                ))}
-                <td className="whitespace-nowrap px-4 py-2.5 font-semibold text-foreground">{s.total === null ? "–" : `${s.total} / ${s.outOf}`}</td>
-                <td className="px-4 py-2.5 font-bold text-foreground">{percent(s.percent)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </Card>
-  );
 }

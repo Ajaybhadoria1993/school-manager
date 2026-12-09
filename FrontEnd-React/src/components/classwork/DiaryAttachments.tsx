@@ -28,6 +28,8 @@ export function DiaryAttachments({
   onOpen,
   onRemoveSaved,
   onRemoveAdded,
+  lockOf,
+  closed = false,
 }: {
   part: DiaryPart;
   saved: DiaryFile[];
@@ -36,6 +38,10 @@ export function DiaryAttachments({
   onOpen: (file: DiaryFile) => void;
   onRemoveSaved: (file: DiaryFile) => void;
   onRemoveAdded: (file: File) => void;
+  /** A saved photo that is locked (docs/requests.md): what stands in place of its remove button (the Request button), or null when it may go. */
+  lockOf?: (file: DiaryFile) => React.ReactNode | null;
+  /** Nothing added or taken off any more (the homework of a day that is over): the photos only open. */
+  closed?: boolean;
 }) {
   const rows = [
     ...saved.map((f) => ({ key: f.id, contentType: f.contentType, saved: f, added: null })),
@@ -57,18 +63,20 @@ export function DiaryAttachments({
                 {`${fileWord(r)} ${i + 1}`}
               </button>
             )}
-            <button
-              type="button"
-              className="grid size-7 cursor-pointer place-items-center rounded-md text-foreground-muted hover:bg-surface-muted hover:text-danger"
-              aria-label={`Remove ${name}`}
-              onClick={() => (r.added ? onRemoveAdded(r.added) : onRemoveSaved(r.saved!))}
-            >
-              <X className="size-4" aria-hidden />
-            </button>
+            {closed ? null : (r.saved && lockOf?.(r.saved)) || (
+              <button
+                type="button"
+                className="grid size-7 cursor-pointer place-items-center rounded-md text-foreground-muted hover:bg-surface-muted hover:text-danger"
+                aria-label={`Remove ${name}`}
+                onClick={() => (r.added ? onRemoveAdded(r.added) : onRemoveSaved(r.saved!))}
+              >
+                <X className="size-4" aria-hidden />
+              </button>
+            )}
           </span>
         );
       })}
-      {rows.length < MAX_FILES_PER_PART && (
+      {!closed && rows.length < MAX_FILES_PER_PART && (
         <Button type="button" variant="outline" size="sm" aria-label={`Add ${PART_WORD[part]} photo`} onClick={onAdd}>
           <ImagePlus className="size-4" aria-hidden />
           Add photo

@@ -91,7 +91,7 @@ const takes = (paper: IExamPaper, classId: string) => paper.classIds.some((c) =>
 
 export class ResultsService {
   /** The signed-in teacher's marksheets of one exam of the running year: by paper, then the school's class order. */
-  static async teacher(tenantId: string, userId: string, examId: string): Promise<{ exam: { id: string; name: string }; sheets: TeacherSheetDto[] }> {
+  static async teacher(tenantId: string, userId: string, examId: string): Promise<{ exam: { id: string; name: string }; sheets: TeacherSheetDto[]; heldClasses: number }> {
     const school = asId(tenantId);
     const yearId = await AcademicYearService.activeYearId(tenantId);
     const exam = yearId ? await Exam.findOne({ ...LIVE, _id: examId, tenantId: school, academicYearId: yearId }).select("name").lean() : null;
@@ -136,7 +136,7 @@ export class ResultsService {
         };
       })
     );
-    return { exam: { id: exam._id.toString(), name: exam.name }, sheets };
+    return { exam: { id: exam._id.toString(), name: exam.name }, sheets, heldClasses: mine?.classes.filter((c) => c.post).length ?? 0 };
   }
 
   /** How each class (section) with a paper in the exam did. */
@@ -159,6 +159,25 @@ export class ResultsService {
         };
       });
     return { classes };
+  }
+
+  /**
+   * The marksheet of every class (section) the signed-in teacher holds a post in (2026-12-09, user: "class teacher ke paas poori marksheet, exam se
+   * pehle bhi dikhe, marks aate jaye"): every subject of the class as a column and every child as a row, blank until the subject teachers enter marks.
+   * A class with no paper in the exam is left out.
+   */
+  static async teacherClasses(tenantId: string, userId: string, examId: string): Promise<{ exam: { id: string; name: string }; classes: ClassResultDto[] }> {
+    const school = asId(tenantId);
+    const yearId = await AcademicYearService.activeYearId(tenantId);
+    const exam = yearId ? await Exam.findOne({ ...LIVE, _id: examId, tenantId: school, academicYearId: yearId }).select("name").lean() : null;
+    if (!exam) throw EXAM_NOT_FOUND();
+    const held = (await myClassesOf(tenantId, userId))?.classes.filter((c) => c.post) ?? [];
+    if (held.length === 0) return { exam: { id: exam._id.toString(), name: exam.name }, classes: [] };
+    const read = await ResultsService.read(tenantId, examId, [...new Set(held.map((c) => c.classId))]);
+    const classes = read.units
+      .filter((u) => held.some((c) => c.classId === u.classId && c.sectionId === u.sectionId) && read.papers.some((p) => takes(p, u.classId)))
+      .map((unit) => ResultsService.classOf(read, unit));
+    return { exam: { id: exam._id.toString(), name: exam.name }, classes };
   }
 
   /** The students of the exam whose name or admission number holds what was typed, under their own class (its columns differ from another's). */
@@ -190,13 +209,13 @@ export class ResultsService {
   }
 
   /** The exam's papers, the classes of the year being looked at with their children (one class's when asked), and the exam's marks. */
-  private static async read(tenantId: string, examId: string, classId?: string) {
+  private static async read(tenantId: string, examId: string, classId?: string | string[]) {
     const school = asId(tenantId);
     const yearId = await AcademicYearService.shownYearId(tenantId);
     const exam = yearId ? await Exam.findOne({ ...LIVE, _id: examId, tenantId: school, academicYearId: yearId }).select("_id").lean() : null;
     if (!yearId || !exam) throw EXAM_NOT_FOUND();
     const [{ papers, nameOf }, units, marks] = await Promise.all([papersOf(school, exam._id), shownUnits(tenantId), ExamMark.find({ tenantId: school, examId: exam._id }).lean()]);
-    const classIds = classId ? [classId] : [...new Set(papers.flatMap((p) => p.classIds.map((c) => c.toString())))];
+    const classIds = classId ? [classId].flat() : [...new Set(papers.flatMap((p) => p.classIds.map((c) => c.toString())))];
     const seats = await Enrolment.find({ tenantId: school, academicYearId: yearId, classId: { $in: classIds.map(asId) }, ...seatedIn(yearId) })
       .select("studentId classId sectionId rollNumber")
       .lean();

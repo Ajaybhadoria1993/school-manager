@@ -50,7 +50,7 @@ function openPage(extra: Record<string, Handler> = {}, permissions?: string[]) {
 }
 
 // The days offered start from today (while the class has a period to come) or tomorrow, so the tests say what moment it is: Sunday 8 November 2026,
-// early. Class 5 - A has no school on a Sunday, so the seven days are Monday 9 to Sunday 15 November, Monday to Friday free to choose.
+// early. Class 5A has no school on a Sunday, so the seven days are Monday 9 to Sunday 15 November, Monday to Friday free to choose.
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 10, 8, 7, 0));
@@ -83,7 +83,7 @@ async function pickSubject(user: U, d: HTMLElement, name: string) {
   await user.click(box(d));
   await user.click(await screen.findByRole("option", { name }));
 }
-const week = (d: HTMLElement) => within(d).findByRole("table", { name: "Days and periods of Class 5 - A" });
+const week = (d: HTMLElement) => within(d).findByRole("table", { name: "Days and periods of Class 5A" });
 const period = (d: HTMLElement, day: string, p: number) => within(d).getByRole("button", { name: new RegExp(`^${day} period ${p}($|:)`) });
 
 describe("Assign class: the days and periods of the class", () => {
@@ -91,9 +91,9 @@ describe("Assign class: the days and periods of the class", () => {
     const { calls, user } = openPage();
     const d = await open(user);
     await pickClass(user, d);
-    expect(within(d).queryByRole("table", { name: "Days and periods of Class 5 - A" })).not.toBeInTheDocument();
+    expect(within(d).queryByRole("table", { name: "Days and periods of Class 5A" })).not.toBeInTheDocument();
     // The class's week is read as soon as the class is chosen (the panel beside the form shows it), once.
-    await screen.findByRole("region", { name: "Timetable of Class 5 - A" });
+    await screen.findByRole("region", { name: "Timetable of Class 5A" });
     expect(calls.filter((c) => c.path === "/timetable/grid")).toHaveLength(1);
 
     await pickSubject(user, d, "English");
@@ -122,7 +122,7 @@ describe("Assign class: the days and periods of the class", () => {
     await user.click(within(d).getByRole("button", { name: "Assign" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(writes(calls)[0]).toMatchObject({ method: "PUT", path: "/timetable/teacher-periods", body: { classId: "c5", sectionId: "c5-A", subjectId: "english", teacherId: "meena", slots: [{ day: 1, period: 3 }, { day: 2, period: 3 }] } });
-    expect(await screen.findByText("Meena Singh is given English of Class 5 - A (period 3: Mon, Tue)")).toBeInTheDocument();
+    expect(await screen.findByText("Meena Singh is given English of Class 5A (period 3: Mon, Tue)")).toBeInTheDocument();
   });
 
   it("choosing no period sends only the subject, as before (the periods can be placed later)", async () => {
@@ -167,7 +167,7 @@ describe("Assign class: the days and periods of the class", () => {
     const view: GridView = {
       ...GRID,
       cells: [{ day: 1, period: 1, lessons: [lesson("maths")] }],
-      busy: [{ day: 2, period: 2, teacherId: "meena", room: null, where: "Class 5 - B", subjectName: "Science" }],
+      busy: [{ day: 2, period: 2, teacherId: "meena", room: null, where: "Class 5B", subjectName: "Science" }],
       teachers: GRID.teachers.map((t) => (t.id === "meena" ? { ...t, offDays: [5] } : t)),
     };
     const { user } = openPage({ "GET /timetable/grid": () => view });
@@ -178,7 +178,7 @@ describe("Assign class: the days and periods of the class", () => {
     expect(period(d, "Monday", 1)).toBeDisabled();
     expect(period(d, "Monday", 1)).toHaveAccessibleName("Monday period 1: Mathematics");
     expect(period(d, "Tuesday", 2)).toBeDisabled();
-    expect(period(d, "Tuesday", 2)).toHaveAccessibleName("Tuesday period 2: Meena Singh is in Class 5 - B (Science)");
+    expect(period(d, "Tuesday", 2)).toHaveAccessibleName("Tuesday period 2: Meena Singh is in Class 5B (Science)");
     expect(period(d, "Friday", 4)).toBeDisabled();
     expect(period(d, "Friday", 4)).toHaveAccessibleName("Friday period 4: Does not come on Friday");
     expect(period(d, "Wednesday", 1)).toBeEnabled();
@@ -188,7 +188,7 @@ describe("Assign class: the days and periods of the class", () => {
     const view: GridView = {
       ...GRID,
       cells: [{ day: 1, period: 1, lessons: [lesson("maths")] }],
-      busy: [{ day: 2, period: 2, teacherId: "meena", room: null, where: "Class 5 - B", subjectName: "Science" }],
+      busy: [{ day: 2, period: 2, teacherId: "meena", room: null, where: "Class 5B", subjectName: "Science" }],
     };
     const { user } = openPage({ "GET /timetable/grid": () => view });
     const d = await open(user);
@@ -255,7 +255,7 @@ describe("Assign class: the days and periods of the class", () => {
   });
 
   it("when the server refuses, the window stays open with the reason and the choice is kept", async () => {
-    const refused = () => new Response(JSON.stringify({ success: false, message: "Meena Singh is teaching Class 5 - B (Science) at the same time", code: "TIMETABLE_CLASHES" }), { status: 409, headers: { "Content-Type": "application/json" } });
+    const refused = () => new Response(JSON.stringify({ success: false, message: "Meena Singh is teaching Class 5B (Science) at the same time", code: "TIMETABLE_CLASHES" }), { status: 409, headers: { "Content-Type": "application/json" } });
     const { user } = openPage({ "PUT /timetable/teacher-periods": refused });
     const d = await open(user);
     await pickClass(user, d);
@@ -263,7 +263,7 @@ describe("Assign class: the days and periods of the class", () => {
     await week(d);
     await user.click(period(d, "Monday", 3));
     await user.click(within(d).getByRole("button", { name: "Assign" }));
-    expect(await within(d).findByText("Meena Singh is teaching Class 5 - B (Science) at the same time")).toBeInTheDocument();
+    expect(await within(d).findByText("Meena Singh is teaching Class 5B (Science) at the same time")).toBeInTheDocument();
     expect(period(d, "Monday", 3)).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByText(/is given English/)).not.toBeInTheDocument();
   });
@@ -286,8 +286,8 @@ describe("Assign class: the days and periods of the class", () => {
     const d = await open(user);
     await pickClass(user, d);
     await pickSubject(user, d, "English");
-    expect(await screen.findByRole("region", { name: "Timetable of Class 5 - A" })).toBeInTheDocument();
-    expect(within(d).queryByRole("table", { name: "Days and periods of Class 5 - A" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Timetable of Class 5A" })).toBeInTheDocument();
+    expect(within(d).queryByRole("table", { name: "Days and periods of Class 5A" })).not.toBeInTheDocument();
   });
 
   it("when the class's week cannot be read the panel is left out and the form still works", async () => {
@@ -307,17 +307,17 @@ describe("Assign class: the days and periods of the class", () => {
     const { user } = openPage({ "GET /timetable/grid": () => view });
     const d = await open(user);
     await pickClass(user, d);
-    const panel = await screen.findByRole("region", { name: "Timetable of Class 5 - A" });
+    const panel = await screen.findByRole("region", { name: "Timetable of Class 5A" });
     expect(within(panel).getByText("Published")).toBeInTheDocument();
     // Who teaches what: Meena (class teacher) has Mathematics, Dev covers English, and English has nobody in the class's list.
-    const who = within(panel).getByRole("list", { name: "Teachers of Class 5 - A" });
+    const who = within(panel).getByRole("list", { name: "Teachers of Class 5A" });
     expect(within(who).getByText("Meena Singh")).toBeInTheDocument();
     expect(within(who).getByText("Class teacher")).toBeInTheDocument();
     expect(within(who).getByText("Mathematics")).toBeInTheDocument();
     expect(within(who).getByText("Dev Patel")).toBeInTheDocument();
     expect(within(who).getByText("No teacher yet:")).toBeInTheDocument();
     // The week: a lesson with the teacher the class's list gives it, and one with the teacher it names.
-    const table = within(panel).getByRole("table", { name: "Timetable now of Class 5 - A" });
+    const table = within(panel).getByRole("table", { name: "Timetable now of Class 5A" });
     expect(within(table).getByTitle("Monday period 1: Mathematics (Meena Singh)")).toHaveTextContent("Math");
     expect(within(table).getByTitle("Monday period 1: Mathematics (Meena Singh)")).toHaveTextContent("Meena");
     expect(within(table).getByTitle("Tuesday period 2: English (Dev Patel)")).toHaveTextContent("Dev");
@@ -330,7 +330,7 @@ describe("Assign class: the days and periods of the class", () => {
     await pickClass(user, d);
     await pickSubject(user, d, "English");
     await week(d);
-    const panel = await screen.findByRole("region", { name: "Timetable of Class 5 - A" });
+    const panel = await screen.findByRole("region", { name: "Timetable of Class 5A" });
     expect(within(panel).queryByTitle(/to be added/)).not.toBeInTheDocument();
     await user.click(period(d, "Wednesday", 3));
     const coming = within(panel).getByTitle("Wednesday period 3: English with Meena Singh (to be added)");
@@ -341,7 +341,7 @@ describe("Assign class: the days and periods of the class", () => {
   });
 
   it("each period row says its number and its hours (a class has its own timing, so period 1 is not the same hour everywhere)", async () => {
-    // Class 5 - A starts its day at 13:45, as a class with a timing of its own can.
+    // Class 5A starts its day at 13:45, as a class with a timing of its own can.
     const late: GridView = { ...GRID, days: GRID.days.map((d) => ({ ...d, slots: d.slots.map((s) => (s.period === 1 ? { ...s, start: "13:45", end: "14:25" } : s)) })) };
     const { user } = openPage({ "GET /timetable/grid": () => late });
     const d = await open(user);
@@ -354,7 +354,7 @@ describe("Assign class: the days and periods of the class", () => {
     // The cell says its own time too.
     expect(period(d, "Monday", 1)).toHaveAttribute("title", "Monday period 1 (13:45–14:25)");
     // The class's timetable beside the form has the same times.
-    const panelTable = within(await screen.findByRole("region", { name: "Timetable of Class 5 - A" })).getByRole("table", { name: "Timetable now of Class 5 - A" });
+    const panelTable = within(await screen.findByRole("region", { name: "Timetable of Class 5A" })).getByRole("table", { name: "Timetable now of Class 5A" });
     expect(within(panelTable).getAllByRole("rowheader")[0]).toHaveTextContent("Period 1");
     expect(within(panelTable).getAllByRole("rowheader")[0]).toHaveTextContent("13:45 – 14:25");
   });
@@ -375,7 +375,7 @@ describe("Assign class: the days and periods of the class", () => {
     // A day without school has nothing to choose.
     expect(within(table).queryByRole("button", { name: /^Saturday period/ })).not.toBeInTheDocument();
     // The class's timetable beside the form shows the same seven days.
-    const panelTable = within(await screen.findByRole("region", { name: "Timetable of Class 5 - A" })).getByRole("table", { name: "Timetable now of Class 5 - A" });
+    const panelTable = within(await screen.findByRole("region", { name: "Timetable of Class 5A" })).getByRole("table", { name: "Timetable now of Class 5A" });
     expect(within(panelTable).getAllByRole("columnheader")[1]).toHaveTextContent("Mon 9 Nov");
     expect(within(panelTable).getAllByRole("columnheader")[6]).toHaveTextContent("Sat 14 Nov No school");
   });

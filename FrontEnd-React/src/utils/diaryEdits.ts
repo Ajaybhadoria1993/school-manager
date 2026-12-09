@@ -1,6 +1,7 @@
 /**
  * When a diary can still be changed (the owner's rule, 2026-12-06). The server keeps the rule (backend: classroom/services/diaryRules.ts);
- * the website and the phone only say it in the same words: a day gone by is written once, today it can be changed twice more.
+ * the website and the phone only say it in the same words: written, then changed twice more until the next school day begins (2026-12-08:
+ * a Sunday, a holiday or a day with no classes in between keeps it open).
  */
 
 /** "6 Dec, 10:32 am": the day and the time something was done, in India. */
@@ -27,6 +28,6 @@ export function confirmWords(entry: unknown, editsLeft: number): { title: string
   }
   return {
     title: "Save this?",
-    message: after === 1 ? "After saving you can edit it once more today, until 11:59 pm." : `After saving you can edit it ${after} more times today, until 11:59 pm.`,
+    message: after === 1 ? "After saving you can edit it once more, until the next school day." : `After saving you can edit it ${after} more times, until the next school day.`,
   };
 }

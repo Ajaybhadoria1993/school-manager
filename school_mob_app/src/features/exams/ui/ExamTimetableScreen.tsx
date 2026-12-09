@@ -35,7 +35,11 @@ export function ExamTimetableScreen({
     queryKey: ['exams', 'timetable', id, !!teacher],
     queryFn: async () =>
       teacher
-        ? (await read<{ exam: ExamDetail | null }>('/exams/teacher', { examId: id })).exam ?? { papers: [] }
+        ? (
+            await read<{ exam: ExamDetail | null }>('/exams/teacher', {
+              examId: id,
+            })
+          ).exam ?? { papers: [] }
         : read<ExamDetail>(`/exams/${id}`),
   });
   const days = useMemo(() => examDays(query.data?.papers ?? []), [query.data]);
@@ -62,35 +66,38 @@ export function ExamTimetableScreen({
           {!!(query.data.reportBefore || query.data.note) && (
             <Note
               text={dot(
-                query.data.reportBefore ? `Come ${query.data.reportBefore} minutes before` : '',
+                query.data.reportBefore
+                  ? `Come ${query.data.reportBefore} minutes before`
+                  : '',
                 query.data.note,
               )}
             />
           )}
           {days.map(d => (
-          <View key={d.date}>
-            <SectionTitle title={fullDay(d.date)} />
-            {d.papers.map(p => (
-              <Card key={p.key} style={styles.paper}>
-                <View style={styles.words}>
-                  <AppText size={14.5} weight={700} numberOfLines={2}>
-                    {p.subject}
-                  </AppText>
-                  {!!p.classes && (
-                    <AppText size={12} color={colors.muted}>
-                      {p.classes}
+            <View key={d.date}>
+              <SectionTitle title={fullDay(d.date)} />
+              {d.papers.map(p => (
+                <Card key={p.key} style={styles.paper}>
+                  <View style={styles.words}>
+                    <AppText size={14.5} weight={700} numberOfLines={2}>
+                      {p.subject}
                     </AppText>
-                  )}
-                  {!!p.more && (
-                    <AppText size={12} color={colors.muted} numberOfLines={2}>
-                      {p.more}
-                    </AppText>
-                  )}
-                </View>
-                <Pill text={p.time} tone="blue" />
-              </Card>
-            ))}
-          </View>
+                    {!!p.classes && (
+                      <AppText size={12} color={colors.muted}>
+                        {p.classes}
+                      </AppText>
+                    )}
+                    {!!p.more && (
+                      <AppText size={12} color={colors.muted} numberOfLines={2}>
+                        {p.more}
+                      </AppText>
+                    )}
+                    {!!p.chapters && <AppText size={12}>{p.chapters}</AppText>}
+                  </View>
+                  <Pill text={p.time} tone="blue" />
+                </Card>
+              ))}
+            </View>
           ))}
         </>
       )}

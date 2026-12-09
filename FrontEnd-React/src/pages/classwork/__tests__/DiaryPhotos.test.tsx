@@ -122,8 +122,37 @@ describe("a photo of the class work or homework", () => {
     expect(await form()).toBeInTheDocument();
   });
 
-  it("a saved photo opens on a click, and can be taken off", async () => {
-    const { calls, user } = openPage({ "GET /classroom/diary": () => day(SAVED), "GET /classroom/diary/files/f1": bytes });
+  it("a day whose homework is over (2026-12-08): class work is written, the homework box and its photos are closed", async () => {
+    const closed = (): DiaryDay => {
+      const d = day(SAVED);
+      return { ...d, subjects: d.subjects.map((x) => ({ ...x, homeworkOpen: false })) };
+    };
+    const { user } = openPage({ "GET /classroom/diary": closed, "GET /requests/mine": () => ({ items: [] }) });
+    await openWrite(user);
+    const dialog = await form();
+    expect(within(dialog).getByLabelText(/^Homework/)).toBeDisabled();
+    expect(within(dialog).getByLabelText(/^Class work/)).not.toBeDisabled();
+    expect(within(dialog).getByText(/Homework is given on the day, or before the next school day/)).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Add homework photo" })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: /Request to change the homework photo/ })).toBeNull();
+    expect(within(dialog).getByRole("button", { name: "Add class work photo" })).toBeInTheDocument();
+  });
+
+  it("a saved photo is locked for the teacher (2026-12-08): Request in place of Remove", async () => {
+    const { calls, user } = openPage({ "GET /classroom/diary": () => day(SAVED), "GET /requests/mine": () => ({ items: [] }), "POST /requests": () => ({ id: "r1", status: "pending" }) });
+    await openWrite(user);
+    const dialog = await form();
+    expect(within(dialog).queryByRole("button", { name: "Remove homework photo 1" })).toBeNull();
+    await user.click(within(dialog).getByRole("button", { name: "Request to change the homework photo" }));
+    const ask = await screen.findByRole("dialog", { name: /Send request to admin/ });
+    await user.type(within(ask).getByLabelText("Reason"), "Wrong page");
+    await user.click(within(ask).getByRole("button", { name: "Send request" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "POST" && c.path === "/requests")?.body).toMatchObject({ kind: "diary_photo", targetId: "f1", part: "photo", reason: "Wrong page" }));
+  });
+
+  it("a saved photo opens on a click, and can be taken off once the admin accepts the request", async () => {
+    const approved = { id: "r1", kind: "diary_photo", targetId: "f1", part: "photo", status: "approved", title: "Homework photo", detail: "", reason: "x", requestedBy: { userId: "u2", name: "Meena Singh", role: "teacher" }, decidedBy: null, decidedAt: null, note: null, createdAt: "2026-12-08T05:00:00.000Z" };
+    const { calls, user } = openPage({ "GET /classroom/diary": () => day(SAVED), "GET /classroom/diary/files/f1": bytes, "GET /requests/mine": () => ({ items: [approved] }) });
     const card = await screen.findByRole("article", { name: "Mathematics" });
     // Not asked for until opened.
     expect(calls.some((c) => c.path.includes("/files/"))).toBe(false);

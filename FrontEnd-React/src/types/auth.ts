@@ -36,6 +36,8 @@ export interface AuthUser {
   schoolPermissions?: string[];
   /** A teacher who is the class teacher, Mother teacher or helper teacher of some class: their menu has My class. */
   holdsClass?: boolean;
+  /** Answers change requests (docs/requests.md): the school admin, and the principal when the admin allows it. Nothing given is locked for them. */
+  decidesRequests?: boolean;
 }
 
 /** Returned by login, reset-password and accept-invite. */

@@ -348,7 +348,7 @@ describe("importing the rows", () => {
     const rows = [1, 2, 3].map((i) => row(i + 2, studentBody(s.class5, s.b, { firstName: `Kid${String.fromCharCode(64 + i)}`, ...family(`Parent ${i}`, `900000000${i}`) })));
     const strict = await importRows(s.token, { dryRun: false, rows });
     expect(strict.body.data.results.map((r: { ok: boolean }) => r.ok)).toEqual([true, false, false]);
-    expect(strict.body.data.results[1].errors).toEqual([{ path: "sectionId", message: "Class 5 - B is full (1 of 1 seats taken)" }]);
+    expect(strict.body.data.results[1].errors).toEqual([{ path: "sectionId", message: "Class 5B is full (1 of 1 seats taken)" }]);
     // The refusal's code, so the screen can offer "admit them anyway" for exactly these rows.
     expect(strict.body.data.results[1].code).toBe("SECTION_FULL");
 
@@ -372,7 +372,7 @@ describe("importing the rows", () => {
     const res = await importRows(s.token, { dryRun: false, allowOverCapacity: true, rows: kids(s.class5, s.b, 3) });
     expect(res.body.data).toMatchObject({ ok: 3, failed: 0 });
     expect(res.body.data.seatsRaised).toEqual([
-      { classId: s.class5, className: "Class 5", sectionId: s.b, sectionName: "B", from: 1, to: 3, classFrom: 41, classTo: 43 },
+      { classId: s.class5, className: "Class 5", sectionId: s.b, sectionName: "B", sectionCount: 2, from: 1, to: 3, classFrom: 41, classTo: 43 },
     ]);
     expect(await seatsOf(s.tenantId, s.b)).toBe(3);
     expect(await classSeatsOf(s.tenantId, s.class5)).toBe(43);
@@ -387,7 +387,7 @@ describe("importing the rows", () => {
     const res = await importRows(s.token, { dryRun: false, allowOverCapacity: true, rows: kids(six.id, a.id, 3) });
     expect(res.body.data.ok).toBe(3);
     expect(res.body.data.seatsRaised).toEqual([
-      { classId: six.id, className: "Class 6", sectionId: a.id, sectionName: "A", from: 2, to: 3, classFrom: 3, classTo: 4 },
+      { classId: six.id, className: "Class 6", sectionId: a.id, sectionName: "A", sectionCount: 2, from: 2, to: 3, classFrom: 3, classTo: 4 },
     ]);
     expect(await seatsOf(s.tenantId, a.id)).toBe(3);
     expect(await classSeatsOf(s.tenantId, six.id)).toBe(4);

@@ -15,6 +15,7 @@ import { todayInIndia } from '@/core/utils/dates';
 import { canOnSchool, FULL_ACCESS_ROLES } from '@/core/utils/permissions';
 import { useRootNavigation } from '@/navigation/routes';
 import { FeeAccountBlock } from '@/features/accounts/ui/FeeAccountParts';
+import { ChaptersEditor } from '@/features/exams/ui/ChaptersEditor';
 import { PaperButtons } from '@/features/accounts/ui/PaperButtons';
 import { Avatar } from '@/features/students/ui/Avatar';
 import { AppButton } from '@/shared/ui/AppButton';
@@ -56,7 +57,9 @@ function MarksRow({ row }: { row: PRow }) {
           ) : undefined
         }
         onPress={() =>
-          row.marks
+          row.classTest
+            ? navigation.navigate('ClassTestMarks', row.classTest)
+            : row.marks
             ? navigation.navigate('ExamMarks', row.marks)
             : row.timetable
             ? navigation.navigate('ClassTimetable', row.timetable)
@@ -132,7 +135,11 @@ function CollectBlock({ collect }: { collect: NonNullable<PRow['collect']> }) {
         icon="rupee"
         onPress={() => navigation.navigate('CollectFee', collect)}
       />
-      <FeeAccountBlock studentId={collect.studentId} name={collect.name} mobile={collect.mobile} />
+      <FeeAccountBlock
+        studentId={collect.studentId}
+        name={collect.name}
+        mobile={collect.mobile}
+      />
     </>
   );
 }
@@ -146,7 +153,14 @@ function Row({ row }: { row: PRow }) {
     queryFn: () => row.lazy?.load() ?? Promise.resolve([]),
     enabled: open && !!row.lazy,
   });
-  if (row.marks || row.letter || row.diary || row.timetable || row.exam) {
+  if (
+    row.classTest ||
+    row.marks ||
+    row.letter ||
+    row.diary ||
+    row.timetable ||
+    row.exam
+  ) {
     return <MarksRow row={row} />;
   }
   const details = [...(row.details ?? []), ...(lazy.data ?? [])];
@@ -159,12 +173,16 @@ function Row({ row }: { row: PRow }) {
       ? row.documents
       : null;
   const collects =
-    row.collect && user && canOnSchool(user, 'fees.collect') ? row.collect : null;
+    row.collect && user && canOnSchool(user, 'fees.collect')
+      ? row.collect
+      : null;
   const pays =
     row.pay && user && canOnSchool(user, 'payroll.manage') ? row.pay : null;
   // Who added and changed this record (docs/history.md), for whom the school lets see it.
   const history =
-    user?.tenantId && canOnSchool(user, 'history.view') && /^[a-fd]{24}$/i.test(row.id)
+    user?.tenantId &&
+    canOnSchool(user, 'history.view') &&
+    /^[a-fd]{24}$/i.test(row.id)
       ? row.id
       : null;
   return (
@@ -179,7 +197,15 @@ function Row({ row }: { row: PRow }) {
           ) : undefined
         }
         onPress={
-          details.length || docs || letters || row.lazy || row.paper || collects || pays || history
+          details.length ||
+          docs ||
+          letters ||
+          row.lazy ||
+          row.paper ||
+          collects ||
+          pays ||
+          history ||
+          row.chapters
             ? () => setOpen(!open)
             : undefined
         }
@@ -210,7 +236,11 @@ function Row({ row }: { row: PRow }) {
           {letters?.kinds.map(kind => (
             <AppButton
               key={kind}
-              title={kind === 'joining' ? 'Make joining letter' : 'Make experience letter'}
+              title={
+                kind === 'joining'
+                  ? 'Make joining letter'
+                  : 'Make experience letter'
+              }
               icon="mail"
               onPress={() =>
                 navigation.navigate('MakeLetter', {
@@ -222,6 +252,7 @@ function Row({ row }: { row: PRow }) {
             />
           ))}
           {row.paper && <PaperButtons paper={row.paper} />}
+          {row.chapters && <ChaptersEditor chapters={row.chapters} />}
           {pays && (
             <AppButton
               title={`Pay ${rupees(pays.net)}`}
@@ -236,7 +267,10 @@ function Row({ row }: { row: PRow }) {
               icon="history"
               ghost
               onPress={() =>
-                navigation.navigate('History', { label: row.title, record: history })
+                navigation.navigate('History', {
+                  label: row.title,
+                  record: history,
+                })
               }
             />
           )}
@@ -245,11 +279,13 @@ function Row({ row }: { row: PRow }) {
               title="Documents"
               icon="folder"
               ghost
-              onPress={() => navigation.navigate('PersonDocuments', {
+              onPress={() =>
+                navigation.navigate('PersonDocuments', {
                   base: docs.base,
                   files: docs.files,
                   name: docs.name,
-                })}
+                })
+              }
             />
           )}
         </Card>
@@ -283,7 +319,11 @@ function ActionButton({ action }: { action: PageAction }) {
     <HeaderButton
       label={action.label}
       icon={action.icon}
-      onPress={() => navigation.navigate(action.route!)}
+      onPress={() =>
+        action.params
+          ? navigation.navigate(action.route!, action.params as never)
+          : navigation.navigate(action.route!)
+      }
     />
   ) : (
     <AppButton

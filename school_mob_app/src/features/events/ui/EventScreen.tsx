@@ -61,7 +61,10 @@ export function EventScreen({
 }) {
   const user = useUser();
   const client = useQueryClient();
-  const event = useQuery({ queryKey: eventKeys.one(id), queryFn: () => eventsApi.one(id) });
+  const event = useQuery({
+    queryKey: eventKeys.one(id),
+    queryFn: () => eventsApi.one(id),
+  });
   const [tab, setTab] = useState<Tab>('children');
   const manages = canOnSchool(user, 'events.manage');
   const e = event.data;
@@ -78,10 +81,18 @@ export function EventScreen({
   });
 
   const askRemove = () =>
-    Alert.alert(`Take off ${e?.title ?? 'this event'}?`, 'It goes from the events and the calendar.', [
-      { text: 'Keep it', style: 'cancel' },
-      { text: 'Take off', style: 'destructive', onPress: () => remove.mutate() },
-    ]);
+    Alert.alert(
+      `Take off ${e?.title ?? 'this event'}?`,
+      'It goes from the events and the calendar.',
+      [
+        { text: 'Keep it', style: 'cancel' },
+        {
+          text: 'Take off',
+          style: 'destructive',
+          onPress: () => remove.mutate(),
+        },
+      ],
+    );
 
   return (
     <PageScreen
@@ -103,17 +114,30 @@ export function EventScreen({
             </AppText>
             <AppText size={14} weight={700}>
               {moneyWords(e)}
-              {e.charge?.dueDate ? ` · Pay by ${fullDay(e.charge.dueDate)}` : ''}
+              {e.charge?.dueDate
+                ? ` · Pay by ${fullDay(e.charge.dueDate)}`
+                : ''}
             </AppText>
             {e.note ? <AppText size={13}>{e.note}</AppText> : null}
             {manages && (
               <View style={styles.buttons}>
                 <View style={styles.flex}>
-                  <AppButton title="Change" icon="pencil" ghost onPress={() => onChange(e.id)} />
+                  <AppButton
+                    title="Change"
+                    icon="pencil"
+                    ghost
+                    onPress={() => onChange(e.id)}
+                  />
                 </View>
                 {e.figures.collected === 0 && (
                   <View style={styles.flex}>
-                    <AppButton title="Take off" icon="close" ghost loading={remove.isPending} onPress={askRemove} />
+                    <AppButton
+                      title="Take off"
+                      icon="close"
+                      ghost
+                      loading={remove.isPending}
+                      onPress={askRemove}
+                    />
                   </View>
                 )}
               </View>
@@ -130,7 +154,11 @@ export function EventScreen({
               onChange={setTab}
             />
           )}
-          {tab === 'receipts' && e.charge ? <Receipts id={e.id} /> : <Children event={e} onTake={onTake} />}
+          {tab === 'receipts' && e.charge ? (
+            <Receipts id={e.id} />
+          ) : (
+            <Children event={e} onTake={onTake} />
+          )}
         </>
       )}
     </PageScreen>
@@ -145,7 +173,11 @@ function Figures({ event: e }: { event: SchoolEvent }) {
         items={[
           { value: rupees(f.collected), label: 'Collected', tone: 'green' },
           { value: rupees(f.left), label: 'Still to collect', tone: 'amber' },
-          { value: `${f.paid}/${f.paid + f.part + f.due}`, label: 'Paid', tone: 'blue' },
+          {
+            value: `${f.paid}/${f.paid + f.part + f.due}`,
+            label: 'Paid',
+            tone: 'blue',
+          },
         ]}
       />
     );
@@ -165,31 +197,50 @@ function Figures({ event: e }: { event: SchoolEvent }) {
   );
 }
 
-function Children({ event: e, onTake }: { event: SchoolEvent; onTake: (p: TakeMoney) => void }) {
+function Children({
+  event: e,
+  onTake,
+}: {
+  event: SchoolEvent;
+  onTake: (p: TakeMoney) => void;
+}) {
   const user = useUser();
   const client = useQueryClient();
   const collects = canOnSchool(user, 'events.collect', 'events.manage');
-  const rows = useQuery({ queryKey: eventKeys.children(e.id), queryFn: () => eventsApi.children(e.id) });
+  const rows = useQuery({
+    queryKey: eventKeys.children(e.id),
+    queryFn: () => eventsApi.children(e.id),
+  });
   const [show, setShow] = useState<EventShow>('all');
   const [classId, setClassId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
 
   const choose = useMutation({
-    mutationFn: (p: { studentId: string; joining: boolean }) => eventsApi.choose(e.id, p.studentId, p.joining),
+    mutationFn: (p: { studentId: string; joining: boolean }) =>
+      eventsApi.choose(e.id, p.studentId, p.joining),
     onSuccess: () => void client.invalidateQueries({ queryKey: ['events'] }),
     onError: err => showToast(apiErrorMessage(err), true),
   });
 
   if (rows.isPending) return <Skeleton height={200} />;
-  if (!rows.data) return <ErrorCard error={rows.error} onRetry={() => void rows.refetch()} />;
+  if (!rows.data)
+    return <ErrorCard error={rows.error} onRetry={() => void rows.refetch()} />;
 
-  const classes = [...new Map(rows.data.map(r => [r.classId, { id: r.classId, name: r.classLabel }])).values()];
+  const classes = [
+    ...new Map(
+      rows.data.map(r => [r.classId, { id: r.classId, name: r.classLabel }]),
+    ).values(),
+  ];
   const shown = pickChildren(rows.data, show, classId, search);
   const chips = showChoices(e);
 
   return (
     <>
-      <SearchBox value={search} onChange={setSearch} placeholder="Search a child" />
+      <SearchBox
+        value={search}
+        onChange={setSearch}
+        placeholder="Search a child"
+      />
       {chips.length > 1 && (
         <ClassChips
           classes={chips.map(c => ({ id: c.id, name: c.label }))}
@@ -198,7 +249,9 @@ function Children({ event: e, onTake }: { event: SchoolEvent; onTake: (p: TakeMo
           onChange={v => setShow((v ?? 'all') as EventShow)}
         />
       )}
-      {classes.length > 1 && <ClassChips classes={classes} value={classId} onChange={setClassId} />}
+      {classes.length > 1 && (
+        <ClassChips classes={classes} value={classId} onChange={setClassId} />
+      )}
       {shown.length === 0 ? (
         <EmptyCard icon="users" text="No child here." />
       ) : (
@@ -208,8 +261,12 @@ function Children({ event: e, onTake }: { event: SchoolEvent; onTake: (p: TakeMo
             row={r}
             event={e}
             collects={collects}
-            busy={choose.isPending && choose.variables?.studentId === r.studentId}
-            onChoose={joining => choose.mutate({ studentId: r.studentId, joining })}
+            busy={
+              choose.isPending && choose.variables?.studentId === r.studentId
+            }
+            onChoose={joining =>
+              choose.mutate({ studentId: r.studentId, joining })
+            }
             onTake={() =>
               onTake({
                 eventId: e.id,
@@ -278,17 +335,34 @@ function ChildRow({
         <View style={styles.buttons}>
           {optional && r.choice !== 'yes' && (
             <View style={styles.flex}>
-              <AppButton title="Yes" ghost disabled={busy} accessibilityLabel={`${r.name} is joining`} onPress={() => onChoose(true)} />
+              <AppButton
+                title="Yes"
+                ghost
+                disabled={busy}
+                accessibilityLabel={`${r.name} is joining`}
+                onPress={() => onChoose(true)}
+              />
             </View>
           )}
           {optional && r.choice !== 'no' && r.paid === 0 && (
             <View style={styles.flex}>
-              <AppButton title="No" ghost disabled={busy} accessibilityLabel={`${r.name} is not joining`} onPress={() => onChoose(false)} />
+              <AppButton
+                title="No"
+                ghost
+                disabled={busy}
+                accessibilityLabel={`${r.name} is not joining`}
+                onPress={() => onChoose(false)}
+              />
             </View>
           )}
           {canTakeFrom(r, e) && (
             <View style={styles.flex}>
-              <AppButton title={`Take ${rupees(owes(r, e))}`} icon="rupee" accessibilityLabel={`Take money from ${r.name}`} onPress={onTake} />
+              <AppButton
+                title={`Take ${rupees(owes(r, e))}`}
+                icon="rupee"
+                accessibilityLabel={`Take money from ${r.name}`}
+                onPress={onTake}
+              />
             </View>
           )}
         </View>
@@ -298,24 +372,52 @@ function ChildRow({
 }
 
 function Receipts({ id }: { id: string }) {
-  const receipts = useQuery({ queryKey: eventKeys.receipts(id), queryFn: () => eventsApi.receipts(id) });
+  const receipts = useQuery({
+    queryKey: eventKeys.receipts(id),
+    queryFn: () => eventsApi.receipts(id),
+  });
   if (receipts.isPending) return <Skeleton height={160} />;
-  if (!receipts.data) return <ErrorCard error={receipts.error} onRetry={() => void receipts.refetch()} />;
-  if (receipts.data.length === 0) return <EmptyCard icon="file" text="No money taken yet." />;
+  if (!receipts.data)
+    return (
+      <ErrorCard
+        error={receipts.error}
+        onRetry={() => void receipts.refetch()}
+      />
+    );
+  if (receipts.data.length === 0)
+    return <EmptyCard icon="file" text="No money taken yet." />;
   return (
     <>
       {receipts.data.map(r => (
         <ListRow
           key={r.id}
-          lead={<IconTile icon="file" tone={r.status === 'cancelled' ? 'grey' : 'green'} />}
+          lead={
+            <IconTile
+              icon="file"
+              tone={r.status === 'cancelled' ? 'grey' : 'green'}
+            />
+          }
           title={`${r.number} · ${rupees(r.amount)}`}
           sub={
             r.cancelled
               ? dot(r.studentName, `Cancelled: ${r.cancelled.reason}`)
-              : dot(r.studentName, fullDay(r.paidOn), modeName(r.mode), r.reference)
+              : dot(
+                  r.studentName,
+                  fullDay(r.paidOn),
+                  modeName(r.mode),
+                  r.reference,
+                )
           }
-          right={r.status === 'cancelled' ? <Pill text="Cancelled" tone="grey" /> : undefined}
-          onPress={() => void openPaper({ kind: 'event-receipt', id: r.id }).catch(err => showToast(apiErrorMessage(err), true))}
+          right={
+            r.status === 'cancelled' ? (
+              <Pill text="Cancelled" tone="grey" />
+            ) : undefined
+          }
+          onPress={() =>
+            void openPaper({ kind: 'event-receipt', id: r.id }).catch(err =>
+              showToast(apiErrorMessage(err), true),
+            )
+          }
         />
       ))}
     </>

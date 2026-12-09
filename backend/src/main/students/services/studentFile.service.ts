@@ -7,7 +7,8 @@ import { classNumber } from "../classNumber";
 import { RESERVED_CATEGORIES, STUDENT_DOCUMENTS, type DocumentApplies } from "../constants";
 import { Enrolment } from "../models/Enrolment";
 import { Student, type IStudent } from "../models/Student";
-import { StudentFile } from "../models/StudentFile";
+import { StudentFile, sideFilter, type FileSide } from "../models/StudentFile";
+import { ChangeRequestService, type RequestCaller } from "../../requests/services/changeRequest.service";
 import { StudentSettings } from "../models/StudentSettings";
 import type { DocumentListInput } from "../schemas/students.schemas";
 import { currentClassNameOf } from "./classNames";
@@ -38,7 +39,8 @@ export interface FileInfo {
 export interface StudentProfile {
   /** The photo of the ID card. */
   photo: boolean;
-  documents: { key: string; label: string; file: FileInfo | null }[];
+  /** `back`: the optional back side of the paper. */
+  documents: { key: string; label: string; file: FileInfo | null; back: FileInfo | null }[];
   details: { key: string; label: string; done: boolean }[];
 }
 
@@ -101,17 +103,19 @@ export class StudentFileService {
     const student = await StudentFileService.studentOf(tenantId, studentId);
     const [{ items }, files, photo, className, { fields: rules }] = await Promise.all([
       StudentFileService.list(tenantId),
-      StudentFile.find({ tenantId: school, studentId: student._id }).select("key fileName size contentType updatedAt").lean(),
+      StudentFile.find({ tenantId: school, studentId: student._id }).select("key side fileName size contentType updatedAt").lean(),
       StudentPhoto.exists({ tenantId: school, studentId: student._id }),
       currentClassNameOf(school, student._id.toString()),
       StudentSettingsService.get(tenantId),
     ]);
     const fromClassOne = !!className && classNumber(className) !== null;
-    const byKey = new Map(files.map((f) => [f.key, { name: f.fileName, size: f.size, contentType: f.contentType, uploadedAt: f.updatedAt.toISOString() }]));
+    const info = (f: (typeof files)[number]): FileInfo => ({ name: f.fileName, size: f.size, contentType: f.contentType, uploadedAt: f.updatedAt.toISOString() });
+    const byKey = new Map(files.filter((f) => f.side !== "back").map((f) => [f.key, info(f)]));
+    const backs = new Map(files.filter((f) => f.side === "back").map((f) => [f.key, info(f)]));
     // A file already received stays in the list, whatever the school asks now, so it is never out of sight.
     const documents = items
       .filter((kind) => byKey.has(kind.key) || StudentFileService.asked(kind, student, fromClassOne))
-      .map((kind) => ({ key: kind.key, label: kind.label, file: byKey.get(kind.key) ?? null }));
+      .map((kind) => ({ key: kind.key, label: kind.label, file: byKey.get(kind.key) ?? null, back: backs.get(kind.key) ?? null }));
 
     const details: StudentProfile["details"] = [];
     const add = (key: string, label: string, done: unknown) => details.push({ key, label, done: !!done });
@@ -141,37 +145,56 @@ export class StudentFileService {
     return { photo: !!photo, documents, details };
   }
 
-  static async save(tenantId: string, userId: string | null, studentId: string, key: string, file: Buffer | undefined) {
+  /**
+   * Gives the file of one side of a document. A side already given is locked (docs/requests.md): replacing it takes the school admin, or a
+   * request of the caller's the admin accepted (`caller`: null for the school's own work, such as a bulk upload, which only gives new files).
+   */
+  static async save(tenantId: string, caller: RequestCaller | null, studentId: string, key: string, file: Buffer | undefined, side: FileSide = "front") {
     const student = await StudentFileService.studentOf(tenantId, studentId);
     const kind = (await StudentFileService.list(tenantId)).items.find((item) => item.key === key && item.on);
     if (!kind) throw ApiError.notFound("This document is not on your school's list", "DOCUMENT_NOT_FOUND");
     if (!file || file.length === 0) throw bad("DOCUMENT_MISSING", "Choose a file.");
     const contentType = typeOfDocument(file);
     if (!contentType) throw bad("DOCUMENT_TYPE", "The document must be a PDF, JPG, PNG or WebP file.");
+    const where = { tenantId: asId(tenantId), studentId: student._id, key, side: sideFilter(side) };
+    if (await StudentFile.exists(where)) await StudentFileService.unlock(tenantId, caller, studentId, key, side, kind.label);
+    const label = side === "back" ? `${kind.label} back` : kind.label;
     await StudentFile.updateOne(
-      { tenantId: asId(tenantId), studentId: student._id, key },
-      { $set: { data: file, contentType, size: file.length, fileName: nameFor(kind.label, student.admissionNumber, contentType), uploadedBy: userId ? asId(userId) : null } },
+      where,
+      { $set: { side, data: file, contentType, size: file.length, fileName: nameFor(label, student.admissionNumber, contentType), uploadedBy: caller ? asId(caller.userId) : null } },
       { upsert: true }
     );
     return StudentFileService.profile(tenantId, studentId);
   }
 
-  /** Whether a file has already been given for this document. */
-  static async hasFile(tenantId: string, studentId: string, key: string): Promise<boolean> {
-    const student = await StudentFileService.studentOf(tenantId, studentId);
-    return !!(await StudentFile.exists({ tenantId: asId(tenantId), studentId: student._id, key }));
+  /** The lock of one side given: see save. */
+  private static async unlock(tenantId: string, caller: RequestCaller | null, studentId: string, key: string, side: FileSide, label: string) {
+    if (!caller) throw ApiError.conflict(`${label} was given already.`, "CHANGE_NEEDS_REQUEST");
+    await ChangeRequestService.unlock(tenantId, caller, { kind: "student_document", targetId: studentId, part: side === "back" ? `${key}:back` : key }, label);
   }
 
-  static async file(tenantId: string, studentId: string, key: string) {
+  /** Whether a file has already been given for this side of the document. */
+  static async hasFile(tenantId: string, studentId: string, key: string, side: FileSide = "front"): Promise<boolean> {
     const student = await StudentFileService.studentOf(tenantId, studentId);
-    const found = await StudentFile.findOne({ tenantId: asId(tenantId), studentId: student._id, key }).lean();
+    return !!(await StudentFile.exists({ tenantId: asId(tenantId), studentId: student._id, key, side: sideFilter(side) }));
+  }
+
+  static async file(tenantId: string, studentId: string, key: string, side: FileSide = "front") {
+    const student = await StudentFileService.studentOf(tenantId, studentId);
+    const found = await StudentFile.findOne({ tenantId: asId(tenantId), studentId: student._id, key, side: sideFilter(side) }).lean();
     if (!found) throw ApiError.notFound("No file has been uploaded for this document", "DOCUMENT_NOT_FOUND");
     return { buffer: Buffer.from((found.data as unknown as { buffer: Uint8Array }).buffer), fileName: found.fileName, contentType: found.contentType };
   }
 
-  static async remove(tenantId: string, studentId: string, key: string) {
+  /** Deleting a side given is locked as replacing it is. */
+  static async remove(tenantId: string, caller: RequestCaller, studentId: string, key: string, side: FileSide = "front") {
     const student = await StudentFileService.studentOf(tenantId, studentId);
-    await StudentFile.deleteOne({ tenantId: asId(tenantId), studentId: student._id, key });
+    const where = { tenantId: asId(tenantId), studentId: student._id, key, side: sideFilter(side) };
+    if (await StudentFile.exists(where)) {
+      const label = (await StudentFileService.list(tenantId)).items.find((item) => item.key === key)?.label ?? "This document";
+      await StudentFileService.unlock(tenantId, caller, studentId, key, side, label);
+      await StudentFile.deleteOne(where);
+    }
     return StudentFileService.profile(tenantId, studentId);
   }
 }

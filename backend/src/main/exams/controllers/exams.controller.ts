@@ -4,6 +4,7 @@ import { asyncHandler } from "../../../utils/asyncHandler";
 import { sendCreated, sendOk } from "../../../utils/response";
 import type { Caller } from "../../classroom/services/leave.service";
 import type {
+  ExamChaptersInput,
   AddPapersInput,
   ClassExamsQuery,
   CreateExamInput,
@@ -21,6 +22,7 @@ import type {
   UpdatePaperInput,
 } from "../schemas/exams.schemas";
 import { DutyService } from "../services/duty.service";
+import { ExamChaptersService } from "../services/chapters.service";
 import { ExamService } from "../services/exam.service";
 import { MarksService } from "../services/marks.service";
 import { PaperService } from "../services/paper.service";
@@ -89,6 +91,7 @@ export const getTeacherExams = asyncHandler(async (req: Request, res: Response) 
 
 // ---- Result (2026-12-04): a teacher's marksheets, and how each class did ---------------------------------------------------------------
 export const getTeacherResults = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResultsService.teacher(tenantOf(req), req.user!.userId, (req.validatedQuery as TeacherResultsQuery).examId)));
+export const getTeacherClassResults = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResultsService.teacherClasses(tenantOf(req), req.user!.userId, (req.validatedQuery as TeacherResultsQuery).examId)));
 export const getExamResults = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResultsService.school(tenantOf(req), String(req.params.id))));
 export const getClassResult = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResultsService.ofClass(tenantOf(req), String(req.params.id), req.validatedQuery as MarksSheetQuery)));
 export const searchResults = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResultsService.search(tenantOf(req), String(req.params.id), (req.validatedQuery as ResultSearchQuery).q)));
@@ -102,4 +105,10 @@ const marksPaperIdOf = (req: Request) => (req.validatedParams as { paperId: stri
 
 export const getClassExams = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ClassExamsService.get(tenantOf(req), callerOf(req), req.validatedQuery as ClassExamsQuery)));
 export const getMarksSheet = asyncHandler(async (req: Request, res: Response) => sendOk(res, await MarksService.sheet(tenantOf(req), callerOf(req), marksPaperIdOf(req), req.validatedQuery as MarksSheetQuery)));
+// The chapters of a paper for one class: the subject's teacher sends them, the admin accepts (docs/exams.md > Chapters of a paper).
+export const writeChapters = asyncHandler(async (req: Request, res: Response) => {
+  const input = body<ExamChaptersInput>(req);
+  const saved = await ExamChaptersService.write(tenantOf(req), callerOf(req), marksPaperIdOf(req), input.classId, input.text);
+  return sendOk(res, saved, saved.waiting ? "Sent to the school admin" : "Chapters saved");
+});
 export const saveMarks = asyncHandler(async (req: Request, res: Response) => sendOk(res, await MarksService.save(tenantOf(req), callerOf(req), marksPaperIdOf(req), body<SaveExamMarksInput>(req)), "Marks saved"));

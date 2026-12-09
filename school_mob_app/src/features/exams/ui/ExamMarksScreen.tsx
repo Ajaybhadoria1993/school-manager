@@ -1,4 +1,7 @@
-/** The marks of one paper for one class: each child's marks out of what the paper is out of, or Absent; one Save, checked first. */
+/**
+ * The marks of one paper for one class: each child's marks out of what the paper is out of, or Absent; one Save, checked first. A child's
+ * marks saved are locked (docs/requests.md): changed only with a request the school admin accepted.
+ */
 import React, { useState } from 'react';
 import { Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -13,10 +16,14 @@ import { Card, Note } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
+import { mayChangeNow, type ChangeTarget } from '@/features/requests/model';
+import { LockedActions } from '@/features/requests/ui/LockedActions';
+import { useChangeLock } from '@/features/requests/useChangeLock';
 import { examsApi } from '../api';
 import {
   confirmWords,
   nothingChanged,
+  outOfLocked,
   markText,
   savedEntry,
   sheetProblem,
@@ -58,7 +65,15 @@ export function ExamMarksScreen({
   const out = outText ?? savedOut;
   const entryOf = (s: MarksStudent): Entry => rows[s.id] ?? savedEntry(s);
   const students = sheet?.students ?? [];
-  const editable = !!sheet && sheet.held && sheet.canWrite && !sheet.locked;
+  const editable = !!sheet && sheet.held && sheet.canWrite;
+  const lock = useChangeLock(students.some(s => s.locked));
+  const targetOf = (s: MarksStudent): ChangeTarget => ({
+    kind: 'marks',
+    targetId: sheetRef.paperId,
+    part: s.id,
+  });
+  const stateOf = (s: MarksStudent) => lock.stateOf(targetOf(s), !!s.locked);
+  const outEditable = editable && !!sheet && !outOfLocked(sheet);
   const problem = editable ? sheetProblem(out, students.map(entryOf)) : null;
 
   const save = useMutation({
@@ -77,6 +92,8 @@ export function ExamMarksScreen({
       ),
     onSuccess: saved => {
       void client.invalidateQueries({ queryKey: ['exams'] });
+      // An accepted request is used up by the change.
+      lock.refresh();
       void client.invalidateQueries({ queryKey: ['page'] });
       const average =
         saved.average === null ? '' : ` Class average ${saved.average}%.`;
@@ -105,7 +122,10 @@ export function ExamMarksScreen({
     const { title: ask, message } = confirmWords(sheet);
     Alert.alert(ask, message, [
       { text: 'Check again', style: 'cancel' },
-      { text: 'Save', onPress: () => save.mutate() },
+      {
+        text: sheet.limited ? 'Yes, save' : 'Save',
+        onPress: () => save.mutate(),
+      },
     ]);
   };
 
@@ -153,13 +173,13 @@ export function ExamMarksScreen({
               </AppText>
               <TextInput
                 value={out}
-                editable={editable}
+                editable={outEditable}
                 onChangeText={v => setOutText(v.replace(/\D/g, '').slice(0, 4))}
                 keyboardType="number-pad"
                 accessibilityLabel="Marks out of"
                 maxLength={4}
                 maxFontSizeMultiplier={1.3}
-                style={[styles.outBox, !editable && styles.off]}
+                style={[styles.outBox, !outEditable && styles.off]}
               />
             </View>
             {sheet.entry && (
@@ -178,28 +198,22 @@ export function ExamMarksScreen({
                 )}
               </View>
             )}
-            {sheet.limited && sheet.entry && !sheet.locked && (
-              <AppText size={11.5} weight={700} color={colors.link}>
-                {`${sheet.editsLeft} ${
-                  sheet.editsLeft === 1 ? 'change' : 'changes'
-                } left`}
-              </AppText>
-            )}
           </Card>
           {!sheet.held ? (
             <Note
               text="Marks are entered once the paper has been held."
               tone="amber"
             />
-          ) : sheet.locked ? (
-            <Note
-              text="These marks were entered and changed once, so they cannot be changed again. Ask the school to correct them."
-              tone="amber"
-            />
           ) : !sheet.canWrite ? (
             <Note
               text="You can only look at these marks: another teacher enters them."
               tone="sky"
+            />
+          ) : sheet.limited && students.some(s => s.locked) ? (
+            <Note
+              text="Marks saved are locked. To change a child's marks, send a request to the school admin."
+              tone="amber"
+              icon="lock"
             />
           ) : null}
           <SearchBox
@@ -210,6 +224,8 @@ export function ExamMarksScreen({
           <Card style={styles.sheet}>
             {shown.map(s => {
               const e = entryOf(s);
+              const state = stateOf(s);
+              const open = editable && mayChangeNow(state);
               const wrong =
                 editable &&
                 !e.absent &&
@@ -217,75 +233,84 @@ export function ExamMarksScreen({
                 Number(out) > 0 &&
                 Number(e.marks) > Number(out);
               return (
-                <View key={s.id} style={styles.child}>
-                  <AppText
-                    size={12}
-                    weight={700}
-                    color={colors.muted}
-                    style={styles.roll}
-                  >
-                    {s.rollNumber ?? ''}
-                  </AppText>
-                  <View style={styles.flex}>
-                    <AppText size={13.5} weight={600} numberOfLines={1}>
-                      {s.name}
-                    </AppText>
-                    <AppText size={11.5} color={colors.muted}>
-                      {s.admissionNumber}
-                    </AppText>
-                  </View>
-                  <TextInput
-                    value={e.absent ? '' : e.marks}
-                    editable={editable && !e.absent}
-                    onChangeText={v =>
-                      setRows(r => ({
-                        ...r,
-                        [s.id]: { marks: markText(v), absent: false },
-                      }))
-                    }
-                    placeholder={e.absent ? 'Absent' : '-'}
-                    placeholderTextColor={colors.chevron}
-                    keyboardType="decimal-pad"
-                    accessibilityLabel={`Marks of ${s.name}`}
-                    maxFontSizeMultiplier={1.3}
-                    style={[
-                      styles.markBox,
-                      (!editable || e.absent) && styles.off,
-                      wrong && styles.wrong,
-                    ]}
-                  />
-                  <Pressable
-                    onPress={() =>
-                      setRows(r => ({
-                        ...r,
-                        [s.id]: { marks: '', absent: !e.absent },
-                      }))
-                    }
-                    disabled={!editable}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{
-                      checked: e.absent,
-                      disabled: !editable,
-                    }}
-                    accessibilityLabel={`${s.name} was absent`}
-                    style={[styles.absent, e.absent && styles.absentOn]}
-                  >
-                    {e.absent && (
-                      <Icon
-                        name="check"
-                        size={12}
-                        color={tones.red[0]}
-                        stroke={2.6}
-                      />
-                    )}
+                <View key={s.id} style={styles.childBox}>
+                  <View style={styles.child}>
                     <AppText
-                      size={11.5}
+                      size={12}
                       weight={700}
-                      color={e.absent ? tones.red[0] : colors.muted}
+                      color={colors.muted}
+                      style={styles.roll}
                     >
-                      Absent
+                      {s.rollNumber ?? ''}
                     </AppText>
-                  </Pressable>
+                    <View style={styles.flex}>
+                      <AppText size={13.5} weight={600} numberOfLines={1}>
+                        {s.name}
+                      </AppText>
+                      <AppText size={11.5} color={colors.muted}>
+                        {s.admissionNumber}
+                      </AppText>
+                    </View>
+                    <TextInput
+                      value={e.absent ? '' : e.marks}
+                      editable={open && !e.absent}
+                      onChangeText={v =>
+                        setRows(r => ({
+                          ...r,
+                          [s.id]: { marks: markText(v), absent: false },
+                        }))
+                      }
+                      placeholder={e.absent ? 'Absent' : '-'}
+                      placeholderTextColor={colors.chevron}
+                      keyboardType="decimal-pad"
+                      accessibilityLabel={`Marks of ${s.name}`}
+                      maxFontSizeMultiplier={1.3}
+                      style={[
+                        styles.markBox,
+                        (!open || e.absent) && styles.off,
+                        wrong && styles.wrong,
+                      ]}
+                    />
+                    <Pressable
+                      onPress={() =>
+                        setRows(r => ({
+                          ...r,
+                          [s.id]: { marks: '', absent: !e.absent },
+                        }))
+                      }
+                      disabled={!open}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{
+                        checked: e.absent,
+                        disabled: !open,
+                      }}
+                      accessibilityLabel={`${s.name} was absent`}
+                      style={[styles.absent, e.absent && styles.absentOn]}
+                    >
+                      {e.absent && (
+                        <Icon
+                          name="check"
+                          size={12}
+                          color={tones.red[0]}
+                          stroke={2.6}
+                        />
+                      )}
+                      <AppText
+                        size={11.5}
+                        weight={700}
+                        color={e.absent ? tones.red[0] : colors.muted}
+                      >
+                        Absent
+                      </AppText>
+                    </Pressable>
+                  </View>
+                  {editable && (
+                    <LockedActions
+                      state={state}
+                      target={targetOf(s)}
+                      label={`the marks of ${s.name}`}
+                    />
+                  )}
                 </View>
               );
             })}
@@ -333,14 +358,17 @@ const styles = StyleSheet.create({
   },
   stamp: { gap: 1 },
   sheet: { padding: 0, overflow: 'hidden' },
-  child: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  childBox: {
+    gap: 4,
     paddingVertical: 8,
     paddingHorizontal: 12,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
+  },
+  child: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   roll: { width: 22 },
   markBox: {

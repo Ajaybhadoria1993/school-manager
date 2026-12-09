@@ -125,12 +125,12 @@ describe("give a timetable to the other sections", () => {
     expect(res.status).toBe(200);
     const [toB, toC] = res.body.data.results;
     // B: Dev teaches Maths and Meena English, and they are free then (A has Meena for Maths, Dev for English); Asha teaches Hindi in both.
-    expect(toB).toMatchObject({ label: "Class 5 - B", status: "copied", copied: 2 });
-    expect(toB.left).toEqual([{ day: 1, period: 3, reason: "Asha Rao is teaching Class 5 - A (Hindi) at the same time" }]);
+    expect(toB).toMatchObject({ label: "Class 5B", status: "copied", copied: 2 });
+    expect(toB.left).toEqual([{ day: 1, period: 3, reason: "Asha Rao is teaching Class 5A (Hindi) at the same time" }]);
     // C: Maths is Meena's, who is teaching 5-A's Maths in that period: that lesson is left out, English (Dev) too, Hindi (nobody) copies.
     expect(toC.status).toBe("copied");
     expect(toC.left.map((l: { day: number; period: number }) => `${l.day}.${l.period}`)).toEqual(["1.1", "1.2"]);
-    expect(toC.left[0].reason).toBe("Meena Singh is teaching Class 5 - A (Mathematics) at the same time");
+    expect(toC.left[0].reason).toBe("Meena Singh is teaching Class 5A (Mathematics) at the same time");
     expect((await get(r.token, r.b)).body.data.cells).toHaveLength(2);
     expect((await get(r.token, r.c)).body.data.cells).toHaveLength(1);
   });
@@ -155,7 +155,7 @@ describe("give a timetable to the other sections", () => {
     const res = await post(r.token, "/grid/copy", { ...r.a, toSections: [r.b.sectionId] });
     const result = res.body.data.results[0];
     expect(result.copied).toBe(1);
-    expect(result.left).toEqual([{ day: 2, period: 1, reason: "Class 5 - B does not study Art" }]);
+    expect(result.left).toEqual([{ day: 2, period: 1, reason: "Class 5B does not study Art" }]);
     const b = (await get(r.token, r.b)).body.data.cells;
     expect(b[0].lessons[0].room).toBeNull();
   });
@@ -181,13 +181,13 @@ describe("a teacher's week", () => {
     expect(res.status).toBe(200);
     expect(res.body.data.teacher).toMatchObject({ name: "Meena Singh", isActive: true });
     expect(res.body.data.lessons).toEqual([
-      expect.objectContaining({ day: 1, period: 2, start: "09:10", end: "09:50", label: "Class 5 - B", subjectName: "English", published: false }),
-      expect.objectContaining({ day: 1, period: 4, start: "11:00", end: "11:40", label: "Class 5 - A", subjectName: "Mathematics" }),
-      expect.objectContaining({ day: 2, period: 1, start: "08:30", end: "09:10", label: "Class 5 - A", subjectName: "Mathematics" }),
+      expect.objectContaining({ day: 1, period: 2, start: "09:10", end: "09:50", label: "Class 5B", subjectName: "English", published: false }),
+      expect.objectContaining({ day: 1, period: 4, start: "11:00", end: "11:40", label: "Class 5A", subjectName: "Mathematics" }),
+      expect.objectContaining({ day: 2, period: 1, start: "08:30", end: "09:10", label: "Class 5A", subjectName: "Mathematics" }),
     ]);
     expect(res.body.data.perDay).toEqual({ "1": 2, "2": 1 });
     expect(res.body.data.week).toBe(3);
-    expect(res.body.data.teaches.map((t: { label: string; subjectName: string }) => `${t.label} ${t.subjectName}`)).toEqual(["Class 5 - A Mathematics", "Class 5 - B English", "Class 5 - C Mathematics"]);
+    expect(res.body.data.teaches.map((t: { label: string; subjectName: string }) => `${t.label} ${t.subjectName}`)).toEqual(["Class 5A Mathematics", "Class 5B English", "Class 5C Mathematics"]);
   });
 
   it("shows a teacher only the published lessons, and the one who made the timetable the drafts as well", async () => {
@@ -197,11 +197,11 @@ describe("a teacher's week", () => {
     await post(r.token, "/grid/publish", r.a);
     const teacher = await addColleague(r.tenantId, "teacher");
     const seen = await request(app).get(`${base}/teachers/${r.meena}`).set(auth(teacher));
-    expect(seen.body.data.lessons.map((l: { label: string }) => l.label)).toEqual(["Class 5 - A"]);
+    expect(seen.body.data.lessons.map((l: { label: string }) => l.label)).toEqual(["Class 5A"]);
     const all = await request(app).get(`${base}/teachers/${r.meena}`).set(auth(r.token));
     expect(all.body.data.lessons).toHaveLength(2);
     const list = await request(app).get(`${base}/published`).set(auth(teacher));
-    expect(list.body.data.units).toEqual([{ classId: r.class5.id, sectionId: r.a.sectionId, label: "Class 5 - A" }]);
+    expect(list.body.data.units).toEqual([{ classId: r.class5.id, sectionId: r.a.sectionId, label: "Class 5A" }]);
   });
 
   it("is a 404 for a teacher of another school", async () => {
@@ -223,7 +223,7 @@ describe("a teacher who leaves", () => {
     expect(res.body.data).toEqual({ allotments: 1, lessons: 1 });
     expect(await Allotment.countDocuments({ tenantId: r.tenantId, teacherId: anil })).toBe(0);
     const week = await request(app).get(`${base}/teachers/${r.asha}`).set(auth(r.token));
-    expect(week.body.data.lessons.map((l: { label: string }) => l.label)).toEqual(["Class 5 - A"]);
+    expect(week.body.data.lessons.map((l: { label: string }) => l.label)).toEqual(["Class 5A"]);
     const gone = (await request(app).get("/api/v1/staff/teachers?status=inactive").set(auth(r.token))).body.data.items;
     expect(gone.map((t: { name: string }) => t.name)).toEqual(["Anil Rao"]);
   });
@@ -236,7 +236,7 @@ describe("a teacher who leaves", () => {
     const res = await post(r.token, `/teachers/${r.meena}/replace`, { withTeacherId: r.dev });
     expect(res.status).toBe(409);
     expect(res.body.code).toBe("TIMETABLE_CLASHES");
-    expect(res.body.message).toBe("Class 5 - A: Dev Patel is teaching Class 5 - C (English) at the same time");
+    expect(res.body.message).toBe("Class 5A: Dev Patel is teaching Class 5C (English) at the same time");
     expect(await Allotment.countDocuments({ tenantId: r.tenantId, teacherId: r.meena })).toBe(3);
   });
 
@@ -262,7 +262,7 @@ describe("the set-up at a glance", () => {
     expect(d.academicYear.name).toBe("2026-2027");
     expect(d.counts).toEqual({ subjects: 3, teachers: 3, timings: 1 });
     expect(d.timings).toEqual([{ id: expect.any(String), name: "Regular", days: [1, 2, 3, 4, 5], scope: "all", classNames: [], periods: 8, start: "08:30", end: "14:20", lunch: { start: "10:30", end: "11:00" } }]);
-    expect(d.units.map((u: { label: string }) => u.label)).toEqual(["Class 5 - A", "Class 5 - B", "Class 5 - C"]);
+    expect(d.units.map((u: { label: string }) => u.label)).toEqual(["Class 5A", "Class 5B", "Class 5C"]);
     const [a, b, c] = d.units;
     expect(a).toMatchObject({ hasTiming: true, subjects: 3, periodsToPlace: 16, periodsAvailable: 40, withoutTeacher: 0, status: "draft", filled: 2, total: 40 });
     expect(b).toMatchObject({ status: "published", filled: 1 });
@@ -277,12 +277,13 @@ describe("the set-up at a glance", () => {
     await post(r.token, "/grid/publish", r.b);
     const labels = async (query: string) => ((await request(app).get(`${base}/overview${query}`).set(auth(r.token))).body.data.units as { label: string }[]).map((u) => u.label);
 
-    expect(await labels("")).toEqual(["Class 5 - A", "Class 5 - B", "Class 5 - C"]);
-    expect(await labels("?status=draft")).toEqual(["Class 5 - A"]);
-    expect(await labels("?status=published")).toEqual(["Class 5 - B"]);
-    expect(await labels("?status=none")).toEqual(["Class 5 - C"]);
-    expect(await labels("?search=- b")).toEqual(["Class 5 - B"]);
-    expect(await labels("?search=class%205&status=none")).toEqual(["Class 5 - C"]);
+    expect(await labels("")).toEqual(["Class 5A", "Class 5B", "Class 5C"]);
+    expect(await labels("?status=draft")).toEqual(["Class 5A"]);
+    expect(await labels("?status=published")).toEqual(["Class 5B"]);
+    expect(await labels("?status=none")).toEqual(["Class 5C"]);
+    expect(await labels("?search=5 b")).toEqual(["Class 5B"]);
+    expect(await labels("?search=5-B")).toEqual(["Class 5B"]);
+    expect(await labels("?search=class%205&status=none")).toEqual(["Class 5C"]);
     expect(await labels("?search=nothing")).toEqual([]);
     // The summary is the whole school's, whatever is asked for.
     const filtered = await request(app).get(`${base}/overview?status=published`).set(auth(r.token));

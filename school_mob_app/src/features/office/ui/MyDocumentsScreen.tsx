@@ -1,4 +1,8 @@
-/** My documents: the joining papers the school asks for. Each shows if it is given; a photo of it can be added or replaced here, and what the school uploaded shows too. */
+/**
+ * My documents: the joining papers the school asks for. Each shows if it is given; a photo of it can be added here, and what the school
+ * uploaded shows too. Each paper has an optional back side (2026-12-08). A paper given is locked (docs/requests.md): "Are you sure?" before
+ * it goes, and a new photo afterwards needs a request the school admin accepts.
+ */
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -22,13 +26,29 @@ import { Card, ListRow, Note, Pill, Stats } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
+import { LockedActions } from '@/features/requests/ui/LockedActions';
+import {
+  documentPart,
+  mayChangeNow,
+  type ChangeTarget,
+} from '@/features/requests/model';
+import { useChangeLock } from '@/features/requests/useChangeLock';
 import { officeApi } from '../api';
 import {
   isPhoto,
   MAX_DOCUMENT_BYTES,
+  type DocumentFile,
   type DocumentPhoto,
-  type PersonDocument,
+  type DocumentSide,
 } from '../model';
+
+/** One side of one paper, as a row shows it. */
+interface Paper {
+  key: string;
+  label: string;
+  side: DocumentSide;
+  file: DocumentFile | null;
+}
 
 const LONGEST_SIDE = 1600;
 
@@ -39,12 +59,20 @@ function Viewer({
   onClose,
 }: {
   base: string;
-  doc: PersonDocument;
+  doc: Paper;
   onClose: () => void;
 }) {
   const photo = useQuery({
-    queryKey: ['office', 'photo', base, doc.key, doc.file?.uploadedAt],
-    queryFn: () => officeApi.photo(base, doc.key, doc.file?.contentType ?? ''),
+    queryKey: [
+      'office',
+      'photo',
+      base,
+      doc.key,
+      doc.side,
+      doc.file?.uploadedAt,
+    ],
+    queryFn: () =>
+      officeApi.photo(base, doc.key, doc.file?.contentType ?? '', doc.side),
     enabled: !!doc.file && isPhoto(doc.file.contentType),
   });
   return (
@@ -81,17 +109,35 @@ function Viewer({
   );
 }
 
-function Row({ base, doc }: { base: string; doc: PersonDocument }) {
+function Row({
+  base,
+  doc,
+  target,
+  lock,
+}: {
+  base: string;
+  doc: Paper;
+  /** What a change request is about; null when nothing locks it. */
+  target: ChangeTarget | null;
+  lock: ReturnType<typeof useChangeLock>;
+}) {
   // `base` is where the files are (a student's: /students/:id/files).
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
   const [viewing, setViewing] = useState(false);
+  const state = target ? lock.stateOf(target, !!doc.file) : 'free';
+  const mayChange = mayChangeNow(state);
 
   const save = useMutation({
-    mutationFn: (photo: DocumentPhoto) => officeApi.save(base, doc.key, photo),
+    mutationFn: (photo: DocumentPhoto) =>
+      officeApi.save(base, doc.key, photo, doc.side),
     onSuccess: () => {
       showToast(`${doc.label} is saved. The school can see it.`);
       void client.invalidateQueries({ queryKey: ['office'] });
+      if (doc.file) {
+        // The accepted request is used up.
+        lock.refresh();
+      }
       setOpen(false);
     },
     onError: e => showToast(apiErrorMessage(e), true),
@@ -134,11 +180,12 @@ function Row({ base, doc }: { base: string; doc: PersonDocument }) {
       showToast('That photo is bigger than 2 MB. Choose a smaller one.', true);
       return;
     }
-    save.mutate({
+    const photo = {
       uri: a.uri,
       name: a.fileName ?? `${doc.key}-${Date.now()}.jpg`,
       type: a.type ?? 'image/jpeg',
-    });
+    };
+    lock.askSure(doc.label, () => save.mutate(photo));
   };
 
   return (
@@ -148,12 +195,14 @@ function Row({ base, doc }: { base: string; doc: PersonDocument }) {
         sub={
           doc.file
             ? dot(doc.file.name, fullDay(doc.file.uploadedAt))
+            : doc.side === 'back'
+            ? 'Optional'
             : 'Not given yet'
         }
         right={
           <Pill
             text={doc.file ? 'Given' : 'Not given'}
-            tone={doc.file ? 'green' : 'amber'}
+            tone={doc.file ? 'green' : doc.side === 'back' ? 'grey' : 'amber'}
           />
         }
         onPress={() => setOpen(!open)}
@@ -168,22 +217,29 @@ function Row({ base, doc }: { base: string; doc: PersonDocument }) {
               onPress={() => setViewing(true)}
             />
           )}
-          <AppButton
-            title={doc.file ? 'Take a new photo' : 'Take a photo'}
-            icon="camera"
-            loading={save.isPending}
-            onPress={() => void pick('camera')}
-          />
-          <AppButton
-            title={doc.file ? 'Choose a new photo' : 'Choose from photos'}
-            icon="plus"
-            ghost
-            disabled={save.isPending}
-            onPress={() => void pick('gallery')}
-          />
-          <AppText size={11.5} color={colors.muted}>
-            A photo up to 2 MB. A PDF is added on the website.
-          </AppText>
+          {target && (
+            <LockedActions state={state} target={target} label={doc.label} />
+          )}
+          {mayChange && (
+            <>
+              <AppButton
+                title={doc.file ? 'Take a new photo' : 'Take a photo'}
+                icon="camera"
+                loading={save.isPending}
+                onPress={() => void pick('camera')}
+              />
+              <AppButton
+                title={doc.file ? 'Choose a new photo' : 'Choose from photos'}
+                icon="plus"
+                ghost
+                disabled={save.isPending}
+                onPress={() => void pick('gallery')}
+              />
+              <AppText size={11.5} color={colors.muted}>
+                A photo up to 2 MB. A PDF is added on the website.
+              </AppText>
+            </>
+          )}
         </Card>
       )}
       {viewing && (
@@ -210,8 +266,35 @@ export function MyDocumentsScreen({
     queryKey: ['office', 'documents', base],
     queryFn: () => officeApi.documents(base),
   });
-  const docs = query.data;
+  const docs = query.data?.documents;
+  const requestTarget = query.data?.requestTarget ?? null;
   const given = docs?.filter(d => d.file).length ?? 0;
+  const lock = useChangeLock(!!docs?.some(d => d.file || d.back));
+  // A student's papers are asked about by the student (their files: /students/:id/files); a teacher's or staff member's by their record.
+  const studentId = /^\/students\/([^/]+)\/files$/.exec(files)?.[1];
+  const targetOf = (key: string, side: DocumentSide): ChangeTarget | null =>
+    studentId
+      ? {
+          kind: 'student_document',
+          targetId: studentId,
+          part: documentPart(key, side),
+        }
+      : requestTarget
+      ? {
+          kind: 'person_document',
+          targetId: requestTarget,
+          part: documentPart(key, side),
+        }
+      : null;
+  const rowOf = (paper: Paper) => (
+    <Row
+      key={`${paper.key}:${paper.side}`}
+      base={files}
+      doc={paper}
+      target={targetOf(paper.key, paper.side)}
+      lock={lock}
+    />
+  );
   return (
     <PageScreen
       title={person ? 'Documents' : 'My documents'}
@@ -245,7 +328,24 @@ export function MyDocumentsScreen({
           {docs.length === 0 ? (
             <EmptyCard icon="folder" text="The school asks for no document." />
           ) : (
-            docs.map(d => <Row key={d.key} base={files} doc={d} />)
+            docs.map(d => (
+              <React.Fragment key={d.key}>
+                {rowOf({
+                  key: d.key,
+                  label: d.label,
+                  side: 'front',
+                  file: d.file,
+                })}
+                {/* The back side, once the front is in: optional. */}
+                {d.file &&
+                  rowOf({
+                    key: d.key,
+                    label: `${d.label} (back side)`,
+                    side: 'back',
+                    file: d.back ?? null,
+                  })}
+              </React.Fragment>
+            ))
           )}
         </>
       )}

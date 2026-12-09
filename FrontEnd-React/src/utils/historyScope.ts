@@ -35,7 +35,7 @@ const PAGES: readonly [prefix: string, label: string, areas: readonly string[]][
   ["/accounts/payroll", "Payroll", ["payroll"]],
   ["/accounts/day-book", "Day book", ["fees", "expenses", "payroll", "school-events", "accounts"]],
   ["/events", "Events", ["school-events"]],
-  ["/inquiries", "Admission inquiries", ["inquiries"]],
+  ["/inquiries", "Inquiries", ["inquiries"]],
   ["/documents", "Documents", ["documents"]],
   ["/letters", "Letters", ["letters"]],
   ["/transport", "Transport", ["transport"]],

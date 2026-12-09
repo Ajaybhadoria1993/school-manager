@@ -11,6 +11,7 @@ import { Subject } from "../../subjects/models/Subject";
 import { resolveUnit, shownName } from "../../timetable/services/unit";
 import { minutesToClock } from "../../timetable/time";
 import { Exam, type IExam } from "../models/Exam";
+import { ExamChapters } from "../models/ExamChapters";
 import { ExamMark } from "../models/ExamMark";
 import { ExamPaper, type IExamPaper } from "../models/ExamPaper";
 import { ExamRoom } from "../models/ExamRoom";
@@ -34,6 +35,8 @@ interface PaperBase {
   reportTime: string | null;
   durationMinutes: number;
   topic: string | null;
+  /** The chapters of the paper accepted for this class (written by its subject teacher, docs/exams.md > Chapters of a paper), or null. */
+  chapters: string | null;
   maxMarks: number | null;
 }
 
@@ -73,7 +76,14 @@ async function subjectNames(school: Types.ObjectId, ids: Types.ObjectId[]) {
   return new Map(subjects.map((s) => [s._id.toString(), s.name]));
 }
 
-const baseOf = (p: IExamPaper, names: Map<string, string>, reportBefore: Map<string, number | null>): PaperBase => ({
+/** The accepted chapters of these papers for one class, by paper. */
+async function chaptersFor(school: Types.ObjectId, paperIds: Types.ObjectId[], classId: string | null): Promise<Map<string, string>> {
+  if (!classId || paperIds.length === 0) return new Map();
+  const rows = await ExamChapters.find({ tenantId: school, paperId: { $in: paperIds }, classId: asId(classId), approved: { $ne: null } }).select("paperId approved.text").lean();
+  return new Map(rows.map((r) => [r.paperId.toString(), r.approved!.text]));
+}
+
+const baseOf = (p: IExamPaper, names: Map<string, string>, reportBefore: Map<string, number | null>, chapters: Map<string, string>): PaperBase => ({
   id: p._id.toString(),
   subject: { id: p.subjectId.toString(), name: names.get(p.subjectId.toString()) ?? "A subject" },
   date: toDay(p.date),
@@ -82,6 +92,7 @@ const baseOf = (p: IExamPaper, names: Map<string, string>, reportBefore: Map<str
   reportTime: reportTimeOf(p.start, reportBefore.get(p.examId.toString())),
   durationMinutes: p.duration,
   topic: p.topic ?? null,
+  chapters: chapters.get(p._id.toString()) ?? null,
   maxMarks: p.maxMarks ?? null,
 });
 
@@ -122,7 +133,11 @@ export class ClassExamsService {
     ]);
     // An exam for other classes (a department's, some classes') is not this class's (2026-11-26).
     const exams = forClass(allExams, klass, new Set(papers.map((p) => p.examId.toString())));
-    const [names, holidays] = await Promise.all([subjectNames(school, papers.map((p) => p.subjectId)), holidayNamesOn(tenantId, [...new Set(papers.map((p) => toDay(p.date)))])]);
+    const [names, holidays, chapters] = await Promise.all([
+      subjectNames(school, papers.map((p) => p.subjectId)),
+      holidayNamesOn(tenantId, [...new Set(papers.map((p) => toDay(p.date)))]),
+      chaptersFor(school, papers.map((p) => p._id), unit.classId),
+    ]);
     const markedBy = new Map(marked.map((m) => [m._id.toString(), m.n]));
     // This class's sheet may be out of something else than the paper (2026-12-04).
     const ownBy = new Map(marked.flatMap((m) => (m.outOf ? [[m._id.toString(), m.outOf] as const] : [])));
@@ -131,7 +146,7 @@ export class ClassExamsService {
     const items = examsWith<ClassPaperDto>(
       exams,
       groupByExam(papers, (p) => ({
-        ...baseOf(p, names, before),
+        ...baseOf(p, names, before, chapters),
         maxMarks: ownBy.get(p._id.toString()) ?? p.maxMarks ?? null,
         held: toDay(p.date) <= today,
         canWrite: access.all || access.subjects.has(p.subjectId.toString()),
@@ -169,9 +184,10 @@ export class ChildExamsService {
     ]);
     // Only the exams of the child's class (2026-11-26), and any other the child has a paper or a result in.
     const exams = forClass(allExams, klass, new Set(papers.map((p) => p.examId.toString())));
-    const [names, rooms] = await Promise.all([
+    const [names, rooms, chapters] = await Promise.all([
       subjectNames(school, papers.map((p) => p.subjectId)),
       place ? ExamRoom.find({ tenantId: school, examId: { $in: exams.map((e) => e._id) }, classId: asId(place.classId) }).lean() : [],
+      chaptersFor(school, papers.map((p) => p._id), place?.classId ?? null),
     ]);
     // Where the child sits for each exam: their roll number, and the room whose run holds it (2026-11-27).
     const seatOf = (examId: string) =>
@@ -182,7 +198,7 @@ export class ChildExamsService {
         const mine = resultOf.get(p._id.toString());
         const max = mine?.outOf ?? p.maxMarks ?? null;
         return {
-          ...baseOf(p, names, reportBeforeOf(allExams)),
+          ...baseOf(p, names, reportBeforeOf(allExams), chapters),
           maxMarks: max,
           result: mine ? { marks: mine.absent ? null : mine.marks, absent: mine.absent, percent: !mine.absent && mine.marks !== null && max ? percentOf(mine.marks, max) : null } : null,
         };

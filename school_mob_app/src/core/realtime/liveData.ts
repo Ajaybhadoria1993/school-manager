@@ -11,8 +11,15 @@ const BY_AREA: Record<string, string[]> = {
     'classroom',
     'page',
   ],
-  students: ['dashboard', 'students', 'classroom', 'page', 'events'],
-  staff: ['dashboard', 'timetable', 'staff', 'classroom', 'page'],
+  students: [
+    'dashboard',
+    'students',
+    'classroom',
+    'page',
+    'events',
+    'requests',
+  ],
+  staff: ['dashboard', 'timetable', 'staff', 'classroom', 'page', 'requests'],
   timetable: ['dashboard', 'timetable', 'attendance', 'page'],
   classroom: [
     'dashboard',
@@ -21,6 +28,8 @@ const BY_AREA: Record<string, string[]> = {
     'classroom',
     'page',
     'classwork',
+    'targets',
+    'requests',
   ],
   attendance: [
     'dashboard',
@@ -30,14 +39,16 @@ const BY_AREA: Record<string, string[]> = {
     'leave',
     'page',
   ],
-  exams: ['timetable', 'calendar', 'page'],
+  exams: ['timetable', 'calendar', 'page', 'targets', 'requests'],
   fees: ['dashboard', 'page', 'events'],
   expenses: ['dashboard', 'page'],
   payroll: ['dashboard', 'page'],
-  inquiries: ['dashboard', 'page'],
+  inquiries: ['dashboard', 'page', 'requests'],
   // Events and functions (2026-12-07): the list, one event, the day book and the calendar.
   'school-events': ['events', 'dashboard', 'page', 'calendar'],
-  profile: ['staff', 'page'],
+  profile: ['staff', 'page', 'requests'],
+  // Change requests (docs/requests.md): asked, answered or used.
+  requests: ['requests'],
   chat: ['chat'],
 };
 

@@ -12,7 +12,12 @@ import { Card } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { parentMobile } from '../model';
-import { FeeAccountBlock, FeeFigures, NowLines, useFeeAccount } from './FeeAccountParts';
+import {
+  FeeAccountBlock,
+  FeeFigures,
+  NowLines,
+  useFeeAccount,
+} from './FeeAccountParts';
 
 export function StudentFeesScreen({
   studentId,
@@ -23,7 +28,12 @@ export function StudentFeesScreen({
   studentId: string;
   name: string;
   onBack: () => void;
-  onCollect: (p: { studentId: string; name: string; dueNow: number; mobile: string | null }) => void;
+  onCollect: (p: {
+    studentId: string;
+    name: string;
+    dueNow: number;
+    mobile: string | null;
+  }) => void;
 }) {
   const user = useSession(s => s.user);
   const collects = !!user && canOnSchool(user, 'fees.collect');
@@ -40,7 +50,10 @@ export function StudentFeesScreen({
       {account.isPending ? (
         <Skeleton height={220} />
       ) : !a ? (
-        <ErrorCard error={account.error} onRetry={() => void account.refetch()} />
+        <ErrorCard
+          error={account.error}
+          onRetry={() => void account.refetch()}
+        />
       ) : (
         <>
           <Card style={styles.card}>
@@ -51,10 +64,21 @@ export function StudentFeesScreen({
             <AppButton
               title={a.totals.due > 0 ? 'Collect fee' : 'Take advance'}
               icon="rupee"
-              onPress={() => onCollect({ studentId, name, dueNow: a.totals.dueNow, mobile: parentMobile(a) })}
+              onPress={() =>
+                onCollect({
+                  studentId,
+                  name,
+                  dueNow: a.totals.dueNow,
+                  mobile: parentMobile(a),
+                })
+              }
             />
           )}
-          <FeeAccountBlock studentId={studentId} name={name} mobile={parentMobile(a)} />
+          <FeeAccountBlock
+            studentId={studentId}
+            name={name}
+            mobile={parentMobile(a)}
+          />
         </>
       )}
     </PageScreen>

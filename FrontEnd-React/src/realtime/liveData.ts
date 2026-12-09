@@ -15,6 +15,7 @@ import { onboardingApi } from "../redux/api/onboardingApi";
 import { payrollApi } from "../redux/api/payrollApi";
 import { permissionsApi } from "../redux/api/permissionsApi";
 import { profileApi } from "../redux/api/profileApi";
+import { requestsApi } from "../redux/api/requestsApi";
 import { staffApi } from "../redux/api/staffApi";
 import { studentPickupApi } from "../redux/api/studentPickupApi";
 import { studentsApi } from "../redux/api/studentsApi";
@@ -37,7 +38,7 @@ function every<Tag extends string>(api: { reducerPath: string; util: { invalidat
 
 const academics = every(academicsApi, "Structure", "ClassList", "Class", "AcademicYear");
 const attendance = every(attendanceApi, "StudentAttendance", "TeacherAttendance", "MyAttendance", "StaffAttendance", "MyStaffAttendance", "StaffLeaves", "MyLeaves", "AttendanceQr");
-const classroom = every(classroomApi, "Calendar", "Leaves", "MyClasses", "Attendance", "Diary", "Tests", "Progress", "Reminder", "ClassAway");
+const classroom = every(classroomApi, "Calendar", "Leaves", "MyClasses", "Attendance", "Diary", "Tests", "Progress", "Reminder", "ClassAway", "Targets");
 const dashboard = every(dashboardApi, "Dashboard");
 // The money and the front office on the home page: the fees, the day book, salary and inquiries change it.
 const office = every(dashboardApi, "Office");
@@ -46,6 +47,8 @@ const expenses = every(expensesApi, "Expenses", "Vendors");
 const events = every(eventsApi, "Events", "EventStudents", "EventReceipts");
 const payroll = every(payrollApi, "PayPeople", "PayMonth", "MySlips");
 const inquiries = every(inquiriesApi, "Inquiries", "Inquiry");
+// Change requests (docs/requests.md): asked, answered or used, the asker's and the admin's screens follow.
+const requests = every(requestsApi, "Requests", "MyRequests", "RequestSettings");
 const documents = every(documentsApi, "Documents");
 const exams = every(examsApi, "Exams", "Exam", "ClassExams", "MarksSheet", "ExamRoster", "ExamRooms", "MyExamDuties", "TeacherExams", "Results");
 const fees = every(feesApi, "Fees", "StudentFees", "FeeAccount", "Leaving");
@@ -64,14 +67,14 @@ const transport = every(transportApi, "Transport");
 /** The key is the first part of the API address the save went to (/api/v1/<module>/…). */
 const BY_AREA: Record<string, Stale[]> = {
   academics: [academics, students, timetable, classroom, exams, attendance, fees, pickup, dashboard],
-  students: [students, academics, classroom, exams, attendance, fees, pickup, documents, transport, dashboard, subscription, inquiries, office, events],
+  students: [students, academics, classroom, exams, attendance, fees, pickup, documents, transport, dashboard, subscription, inquiries, office, events, requests],
   "student-pickup": [pickup],
   subjects: [timetable, classroom, exams],
-  staff: [staff, timetable, academics, classroom, attendance, profile, dashboard, payroll],
+  staff: [staff, timetable, academics, classroom, attendance, profile, dashboard, payroll, requests],
   timetable: [timetable, classroom, attendance, dashboard],
-  classroom: [classroom, attendance, pickup, dashboard],
+  classroom: [classroom, attendance, pickup, dashboard, requests],
   attendance: [attendance, timetable, classroom, pickup, dashboard],
-  exams: [exams, classroom, documents],
+  exams: [exams, classroom, documents, requests],
   documents: [documents, students],
   parent: [classroom, attendance, dashboard],
   transport: [transport],
@@ -82,9 +85,10 @@ const BY_AREA: Record<string, Stale[]> = {
   // A salary slip paid or an inquiry followed changes a line of "Needs your attention" too.
   payroll: [payroll, accounts, office, dashboard],
   accounts: [accounts],
-  inquiries: [inquiries, office, dashboard],
+  inquiries: [inquiries, office, dashboard, requests],
+  requests: [requests],
   permissions: [permissions],
-  profile: [profile, staff, timetable],
+  profile: [profile, staff, timetable, requests],
   plans: [subscription],
   subscription: [subscription],
   letters: [letters],

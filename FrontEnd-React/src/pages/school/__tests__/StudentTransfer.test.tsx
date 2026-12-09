@@ -23,7 +23,7 @@ const ASHA: StudentDetail = {
   dateOfBirth: "2016-05-14",
   admissionDate: "2026-06-01",
   status: "active",
-  place: { enrolmentId: "e1", classId: "c1", className: "Class 1", sectionId: null, sectionName: null, rollNumber: 3 },
+  place: { enrolmentId: "e1", classId: "c1", className: "Class 1", sectionId: null, sectionName: null, sectionCount: 0, rollNumber: 3 },
   address: { line1: "12 MG Road", line2: null, city: "Bhopal", state: "Madhya Pradesh", pincode: "462001" },
   bloodGroup: null,
   category: null,
@@ -59,7 +59,7 @@ const MOVES: StudentDetail["moves"] = [
     at: "2026-10-27T10:30:00.000Z",
     reason: "Transferred to Delhi Public School",
     academicYear: { id: "y1", name: "2026-2027" },
-    from: { classId: "c6", className: "Class 6", sectionId: "c6-A", sectionName: "A", rollNumber: 9 },
+    from: { classId: "c6", className: "Class 6", sectionId: "c6-A", sectionName: "A", sectionCount: 1, rollNumber: 9 },
     to: null,
     school: { schoolName: "Delhi Public School", tcNumber: "TC/18", tcDate: "2026-10-20", remarks: null },
     by: { name: "Meena Singh", role: "school_admin" },
@@ -70,8 +70,8 @@ const MOVES: StudentDetail["moves"] = [
     at: "2026-09-02T04:00:00.000Z",
     reason: "Morning section",
     academicYear: { id: "y1", name: "2026-2027" },
-    from: { classId: "c1", className: "Class 1", sectionId: null, sectionName: null, rollNumber: 3 },
-    to: { classId: "c6", className: "Class 6", sectionId: "c6-A", sectionName: "A", rollNumber: null },
+    from: { classId: "c1", className: "Class 1", sectionId: null, sectionName: null, sectionCount: 0, rollNumber: 3 },
+    to: { classId: "c6", className: "Class 6", sectionId: "c6-A", sectionName: "A", sectionCount: 1, rollNumber: null },
     school: null,
     by: { name: "Dev Patel", role: "principal" },
   },
@@ -115,13 +115,13 @@ describe("the moves and transfers of a student", () => {
     const list = await screen.findByRole("list", { name: "Moves and transfers" });
     const [out, moved] = within(list).getAllByRole("listitem");
     expect(moved).toHaveTextContent("Class 1 (roll 3)");
-    expect(moved).toHaveTextContent("Class 6 - A");
+    expect(moved).toHaveTextContent("Class 6");
     expect(moved).toHaveTextContent("Morning section");
     expect(moved).toHaveTextContent("Dev Patel");
     expect(moved).toHaveTextContent("2 Sep 2026");
     expect(out).toHaveTextContent("Transferred to Delhi Public School");
     expect(out).toHaveTextContent("Certificate TC/18");
-    expect(out).toHaveTextContent("Class 6 - A (roll 9)");
+    expect(out).toHaveTextContent("Class 6 (roll 9)");
   });
 
   it("a student who never moved has no such list", async () => {
@@ -137,7 +137,7 @@ describe("a student's page: transferring the student", () => {
     const { calls, user } = openPage({
       "GET /students/s1": () => page,
       "PATCH /students/s1/enrolment": () => {
-        page = { ...ASHA, place: { ...ASHA.place!, classId: "c6", className: "Class 6", sectionId: "c6-A", sectionName: "A" } };
+        page = { ...ASHA, place: { ...ASHA.place!, classId: "c6", className: "Class 6", sectionId: "c6-A", sectionName: "A", sectionCount: 1 } };
         return page;
       },
     });
@@ -145,24 +145,23 @@ describe("a student's page: transferring the student", () => {
     const dialog = await screen.findByRole("dialog", { name: "Transfer Asha Verma" });
     expect(within(dialog).getByRole("radio", { name: "Another class or section" })).toBeChecked();
     await pickIn(user, "transfer-class", "Class 6");
-    await pickIn(user, "transfer-section", "Section A");
     await user.type(within(dialog).getByRole("textbox", { name: /Reason/ }), "Parents asked");
     await user.click(within(dialog).getByRole("button", { name: "Transfer student" }));
     await waitFor(() => expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(1));
     expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ classId: "c6", sectionId: "c6-A", reason: "Parents asked" });
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect((await screen.findAllByText(/Class 6 - A/)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/Class 6/)).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Class 6 - A|Class 6A/)).not.toBeInTheDocument();
   });
 
-  it("asks for something to change, and for the section when the class has them", async () => {
+  it("asks for something to change; a class with one section asks for no section", async () => {
     const { calls, user } = openPage();
     await user.click(await screen.findByRole("button", { name: "Transfer" }));
     const dialog = await screen.findByRole("dialog", { name: "Transfer Asha Verma" });
     await user.click(within(dialog).getByRole("button", { name: "Transfer student" }));
     expect(await within(dialog).findByText("Choose a different class or section")).toBeInTheDocument();
     await pickIn(user, "transfer-class", "Class 6");
-    await user.click(within(dialog).getByRole("button", { name: "Transfer student" }));
-    expect(await within(dialog).findByText("Choose the section")).toBeInTheDocument();
+    expect(document.getElementById("transfer-section")).toBeNull();
     expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(0);
   });
 
@@ -172,16 +171,15 @@ describe("a student's page: transferring the student", () => {
       "PATCH /students/s1/enrolment": () => {
         answers += 1;
         return answers === 1
-          ? new Response(JSON.stringify({ success: false, message: "Class 6 - A is full: 30 of 30 seats are taken.", code: "SECTION_FULL", details: [] }), { status: 409, headers: { "Content-Type": "application/json" } })
+          ? new Response(JSON.stringify({ success: false, message: "Class 6 is full: 30 of 30 seats are taken.", code: "SECTION_FULL", details: [] }), { status: 409, headers: { "Content-Type": "application/json" } })
           : ASHA;
       },
     });
     await user.click(await screen.findByRole("button", { name: "Transfer" }));
     const dialog = await screen.findByRole("dialog", { name: "Transfer Asha Verma" });
     await pickIn(user, "transfer-class", "Class 6");
-    await pickIn(user, "transfer-section", "Section A");
     await user.click(within(dialog).getByRole("button", { name: "Transfer student" }));
-    expect(await within(dialog).findByText(/Class 6 - A is full/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/Class 6 is full/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Transfer anyway" }));
     await waitFor(() => expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(2));
     expect(calls.filter((c) => c.method === "PATCH")[1].body).toMatchObject({ classId: "c6", sectionId: "c6-A", allowOverCapacity: true });

@@ -26,7 +26,7 @@ const row = (id: string, name: string, gender: "Male" | "Female", rollNumber: nu
   dateOfBirth: "2022-05-14",
   admissionDate: "2026-04-01",
   status: "active",
-  place: { enrolmentId: `e-${id}`, classId: "c1", className: "Nursery", sectionId: "s1", sectionName: "A", rollNumber },
+  place: { enrolmentId: `e-${id}`, classId: "c1", className: "Nursery", sectionId: "s1", sectionName: "A", sectionCount: 1, rollNumber },
   primaryGuardian: { id: `g-${id}`, name: `${name.split(" ")[1]} Papa`, relation: "Father", mobile },
 });
 

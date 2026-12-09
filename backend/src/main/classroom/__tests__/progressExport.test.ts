@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import ExcelJS from "exceljs";
 import request from "supertest";
 import app from "../../../app";
@@ -6,6 +6,7 @@ import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
 import { auth } from "../../../test/timetable";
 import { todayInIndia } from "../../students/schemas/students.schemas";
+import { clock, instantAt } from "../../../utils/clock";
 
 /** Teaching progress as an Excel file (docs/teaching-progress.md): the days and the filters asked, and only what the caller may see. */
 
@@ -49,7 +50,10 @@ async function taughtSchool() {
   const put = (token: string, path: string, body: object) => request(app).put(`${API}${path}`).set(auth(token)).send({ ...s.a, ...body });
   const saved = await put(s.tokens.meena, "/syllabus", { subjectId: s.maths, chapters: [{ name: "Numbers", plannedOn: "2026-04-10" }, { name: "Fractions", plannedOn: "2027-03-20" }, { name: "Shapes" }] });
   const [, fractions] = saved.body.data.chapters as { id: string }[];
+  // Written on its own day: a day gone by is closed once the next school day begins (classroom/services/diaryRules.ts).
+  const then = vi.spyOn(clock, "now").mockReturnValue(instantAt(yesterday, 15 * 60));
   await put(s.tokens.meena, "/diary", { subjectId: s.maths, date: yesterday, chapterId: fractions.id, taught: "Halves", homework: "=2+2" });
+  then.mockRestore();
   await put(s.tokens.meena, "/diary", { subjectId: s.maths, date: today, chapterId: fractions.id, taught: "Adding fractions" });
   await put(s.tokens.dev, "/diary", { subjectId: s.english, date: today, taught: "Poem: The Kite" });
   return s;

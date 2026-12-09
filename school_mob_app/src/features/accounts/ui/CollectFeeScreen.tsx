@@ -57,17 +57,30 @@ export function CollectFeeScreen({
   onBack: () => void;
 }) {
   const account = useFeeAccount(studentId);
-  const [saved, setSaved] = useState<{ id: string; amount: number; waits: boolean } | null>(null);
+  const [saved, setSaved] = useState<{
+    id: string;
+    amount: number;
+    waits: boolean;
+  } | null>(null);
 
   if (saved) {
     return (
-      <PageScreen title={saved.waits ? 'Cheque saved' : 'Fee received'} sub={name} onBack={onBack}>
+      <PageScreen
+        title={saved.waits ? 'Cheque saved' : 'Fee received'}
+        sub={name}
+        onBack={onBack}
+      >
         <Card style={styles.card}>
           <AppText size={16} weight={700}>
-            {saved.waits ? `${rupees(saved.amount)} saved for ${name}` : `${rupees(saved.amount)} received for ${name}`}
+            {saved.waits
+              ? `${rupees(saved.amount)} saved for ${name}`
+              : `${rupees(saved.amount)} received for ${name}`}
           </AppText>
           {saved.waits && (
-            <Note text="It counts on the fees when you mark it cleared (open the student under Student fees)." tone="amber" />
+            <Note
+              text="It counts on the fees when you mark it cleared (open the student under Student fees)."
+              tone="amber"
+            />
           )}
           <AppText size={12.5} color={colors.muted}>
             Send the receipt to the family:
@@ -92,9 +105,17 @@ export function CollectFeeScreen({
       {account.isLoading ? (
         <Skeleton height={220} />
       ) : account.data ? (
-        <PaymentForm studentId={studentId} account={account.data} dueNow={dueNow} onSaved={setSaved} />
+        <PaymentForm
+          studentId={studentId}
+          account={account.data}
+          dueNow={dueNow}
+          onSaved={setSaved}
+        />
       ) : (
-        <ErrorCard error={account.error} onRetry={() => void account.refetch()} />
+        <ErrorCard
+          error={account.error}
+          onRetry={() => void account.refetch()}
+        />
       )}
     </PageScreen>
   );
@@ -138,7 +159,8 @@ function PaymentForm({
         amount: paid,
         paidOn,
         mode,
-        ...(mode !== 'cash' && reference.trim() && { reference: reference.trim() }),
+        ...(mode !== 'cash' &&
+          reference.trim() && { reference: reference.trim() }),
         ...(note.trim() && { note: note.trim() }),
         yearId: account.year.id,
         key,
@@ -190,11 +212,17 @@ function PaymentForm({
       <FeeFacts account={account} />
       {plan.offer && (
         <ToggleRow
-          label={`Whole yearly fee at once: ${plan.offer.percent}% off, pay ${rupees(plan.offer.pay)}`}
+          label={`Whole yearly fee at once: ${
+            plan.offer.percent
+          }% off, pay ${rupees(plan.offer.pay)}`}
           value={once}
           onChange={on => {
             setOnce(on);
-            setAmount(String(on && plan.offer ? plan.offer.pay : totals.dueNow || totals.due));
+            setAmount(
+              String(
+                on && plan.offer ? plan.offer.pay : totals.dueNow || totals.due,
+              ),
+            );
           }}
         />
       )}
@@ -210,10 +238,19 @@ function PaymentForm({
           error={problems.amount}
         />
         {plan.over > 0 && (
-          <ToggleRow label={`Keep ${rupees(plan.over)} as advance`} value={keepAdvance} onChange={setKeepAdvance} />
+          <ToggleRow
+            label={`Keep ${rupees(plan.over)} as advance`}
+            value={keepAdvance}
+            onChange={setKeepAdvance}
+          />
         )}
         {anyDay ? (
-          <DateField label="Paid on *" value={day} onChange={setDay} error={problems.day} />
+          <DateField
+            label="Paid on *"
+            value={day}
+            onChange={setDay}
+            error={problems.day}
+          />
         ) : (
           <View style={styles.today}>
             <AppText size={12.5} weight={700}>
@@ -227,7 +264,13 @@ function PaymentForm({
             ) : null}
           </View>
         )}
-        <ChoiceField label="Paid by *" value={mode} options={FEE_MODES} onChange={setMode} error={problems.mode} />
+        <ChoiceField
+          label="Paid by *"
+          value={mode}
+          options={FEE_MODES}
+          onChange={setMode}
+          error={problems.mode}
+        />
         {mode !== 'cash' && (
           <AppTextInput
             label={REFERENCE_LABEL[mode] ?? 'Transaction number'}
@@ -239,14 +282,27 @@ function PaymentForm({
         )}
         {waits && (
           <Note
-            text={`Counted when you mark the ${mode === 'dd' ? 'demand draft' : 'cheque'} cleared. Until then the fees stay due.`}
+            text={`Counted when you mark the ${
+              mode === 'dd' ? 'demand draft' : 'cheque'
+            } cleared. Until then the fees stay due.`}
             tone="amber"
           />
         )}
-        <AppTextInput label="Note" value={note} maxLength={200} onChangeText={setNote} error={problems.note} />
+        <AppTextInput
+          label="Note"
+          value={note}
+          maxLength={200}
+          onChangeText={setNote}
+          error={problems.note}
+        />
       </Card>
       {refused && <Note text={refused} tone="red" />}
-      <AppButton title="Save payment" icon="check" loading={save.isPending} onPress={submit} />
+      <AppButton
+        title="Save payment"
+        icon="check"
+        loading={save.isPending}
+        onPress={submit}
+      />
     </>
   );
 }

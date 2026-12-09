@@ -15,7 +15,7 @@ import { useAppDispatch, useAppSelector } from "../../redux/hooks";
 import { formatDay, nextYearAfter } from "../../utils/academicYear";
 import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
-import { plural } from "../../utils/academics";
+import { plural, sectionedName } from "../../utils/academics";
 import { istDay } from "../../utils/students";
 import type { Promotion, PromotionChange, PromotionEntry, PromotionOutcome } from "../../types";
 import { ConfirmModal } from "../../components/classes/ConfirmModal";
@@ -153,6 +153,7 @@ function PromotionList({ promotion, startsOn, role }: { promotion: Promotion; st
   const editable = promotion.status === "draft";
   const changed = Object.keys(edits).length;
   const targetName = (classId: string) => promotion.targets.find((t) => t.classId === classId)?.className ?? "";
+  const targetSplit = (classId: string) => (promotion.targets.find((t) => t.classId === classId)?.sections.length ?? 0) > 1;
 
   /** What an entry is, with the person's unsaved change over it. */
   const outcomeOf = (e: PromotionEntry): PromotionOutcome => edits[e.studentId]?.outcome ?? e.outcome;
@@ -221,8 +222,8 @@ function PromotionList({ promotion, startsOn, role }: { promotion: Promotion; st
     if (outcome === "leave") return "Leaves the school";
     if (outcome === "retain") return `Stays in ${e.from.className}`;
     if (outcome === "pending") return `Stays in ${e.from.className} until the result`;
-    if (c && (c.classId || e.outcome !== "promote")) return c.classId ? `${targetName(c.classId)} (section set on save)` : "The next class (set on save)";
-    return e.to ? `${e.to.className}${e.to.sectionName ? ` · ${e.to.sectionName}` : ""}` : "Not chosen";
+    if (c && (c.classId || e.outcome !== "promote")) return c.classId ? `${targetName(c.classId)}${targetSplit(c.classId) ? " (section set on save)" : ""}` : "The next class (set on save)";
+    return e.to ? sectionedName(e.to.className, e.to.sectionName, e.to.sectionCount) : "Not chosen";
   };
 
   async function save() {
@@ -387,9 +388,12 @@ function PromotionList({ promotion, startsOn, role }: { promotion: Promotion; st
                 <th scope="col" className="px-4 py-2">
                   Student
                 </th>
-                <th scope="col" className="hidden px-4 py-2 sm:table-cell">
-                  Section
-                </th>
+                {/* A class with one section is just the class: no Section column. */}
+                {group.entries.some((entry) => entry.from.sectionCount > 1) && (
+                  <th scope="col" className="hidden px-4 py-2 sm:table-cell">
+                    Section
+                  </th>
+                )}
                 <th scope="col" className="px-4 py-2">
                   Result %
                 </th>
@@ -410,7 +414,7 @@ function PromotionList({ promotion, startsOn, role }: { promotion: Promotion; st
                       <span className="block font-semibold text-foreground">{e.name}</span>
                       <span className="block font-mono text-xs text-foreground-muted">{e.admissionNumber}</span>
                     </td>
-                    <td className="hidden px-4 py-2.5 text-foreground-muted sm:table-cell">{e.from.sectionName ?? "-"}</td>
+                    {group.entries.some((entry) => entry.from.sectionCount > 1) && <td className="hidden px-4 py-2.5 text-foreground-muted sm:table-cell">{e.from.sectionName ?? "-"}</td>}
                     <td className="px-4 py-2.5">
                       {editable ? (
                         <Input type="number" min={0} max={100} aria-label={`${e.name}: percent`} value={percentOf(e) ?? ""} onChange={(event) => typePercent(e, event.target.value)} className="w-20" />

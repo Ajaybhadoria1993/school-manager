@@ -216,9 +216,9 @@ export function unitDays(world: World, classId: string): { day: number; periods:
   return days;
 }
 
-/** The name of a unit as the school writes it ("Class 5 - A"). */
+/** The name of a unit: "Class 5" for a class with one section, "Class 5A" when it has more (`unitLabel`). */
 export function labelOf(world: World, classId: string, sectionId: string | null): string {
-  return unitLabel(world.classNames.get(classId) ?? "A class", sectionId ? (world.sectionNames.get(sectionId) ?? "?") : null);
+  return unitLabel(world.classNames.get(classId) ?? "A class", sectionId ? (world.sectionNames.get(sectionId) ?? "?") : null, world.sectionsOf.get(classId) ?? 0);
 }
 
 /** The name of a unit where teachers see it: "Class 5" for a class with one section (`sectionedName`). */

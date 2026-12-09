@@ -106,7 +106,9 @@ export function MoreScreen() {
           lead={<IconTile icon="history" tone="violet" />}
           title="History"
           sub="Who changed what, and when"
-          onPress={() => navigation.navigate('History', { label: 'Whole school' })}
+          onPress={() =>
+            navigation.navigate('History', { label: 'Whole school' })
+          }
         />
       ) : null}
       <ListRow

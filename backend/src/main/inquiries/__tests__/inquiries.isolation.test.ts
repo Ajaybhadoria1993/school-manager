@@ -18,15 +18,21 @@ itKeepsSchoolsApart("inquiries", {
   seed: async (a: SchoolSession) => {
     const desk = await addColleague(a.tenantId, "receptionist");
     const inquiryId = (await request(app).post(api).set(auth(desk)).send(family)).body.data.id as string;
-    return { inquiryId };
+    const personId = (await request(app).post(`${api}/people`).set(auth(desk)).send({ kind: "teacher", name: "Kavita Rao", mobile: "9876500011" })).body.data.id as string;
+    await request(app).put(`${api}/people/${personId}/resume`).set(auth(desk)).attach("resume", Buffer.from("%PDF-1.7 cv"), "cv.pdf");
+    return { inquiryId, personId };
   },
 
-  snapshot: async (a, c) => ({ list: await read(a.token, ""), one: await read(a.token, `/${c.inquiryId}`) }),
+  snapshot: async (a, c) => ({ list: await read(a.token, ""), one: await read(a.token, `/${c.inquiryId}`), people: await read(a.token, "/people?kind=teacher") }),
 
-  lists: [{ name: "the list of inquiries", path: api, showsRecords: (body) => body.data.items.length > 0 }],
+  lists: [
+    { name: "the list of inquiries", path: api, showsRecords: (body) => body.data.items.length > 0 },
+    { name: "the teachers who came", path: `${api}/people?kind=teacher`, showsRecords: (body) => body.data.items.length > 0 },
+  ],
 
   // Only reads are probed here: an admin never writes an inquiry (403 for both schools). The other school's RECEPTIONIST writing is tried in inquiries.test.ts.
   probes: [
     { name: "reading its inquiry", method: "get", path: (c) => `${api}/${c.inquiryId}` },
+    { name: "downloading the resume of a teacher who came", method: "get", path: (c) => `${api}/people/${c.personId}/resume/file` },
   ],
 });

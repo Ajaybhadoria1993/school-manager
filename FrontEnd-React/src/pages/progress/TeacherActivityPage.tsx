@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import { BellRing, CalendarOff, CircleAlert, NotebookPen, UsersRound } from "lucide-react";
 import { AwayBadge } from "../../components/classwork/DayDiaryTable";
 import { StatTile } from "../../components/dashboard/school/StatTile";
+import { ClassTargets } from "../../components/progress/ClassTargets";
 import { ClassTopics } from "../../components/progress/ClassTopics";
 import { ReminderDialog } from "../../components/progress/ReminderDialog";
 import { TeacherDayRows } from "../../components/progress/TeacherDayRows";
@@ -50,8 +51,9 @@ export default function TeacherActivityPage() {
   const teacher = params.get("teacher") ?? "";
   const ofClass = params.get("class") ?? "";
   const status = params.get("status") ?? "";
-  const view = params.get("view") === "topics" ? "topics" : "day";
-  const res = useGetDayDiaryQuery({ view: "school", date }, { skip: view === "topics", refetchOnMountOrArgChange: true });
+  const asView = params.get("view");
+  const view = asView === "topics" || asView === "targets" ? asView : "day";
+  const res = useGetDayDiaryQuery({ view: "school", date }, { skip: view !== "day", refetchOnMountOrArgChange: true });
   const data = res.currentData?.data;
   const user = useAuth().user;
   const can = useCan();
@@ -118,13 +120,16 @@ export default function TeacherActivityPage() {
         tabs={[
           { id: "day", label: "Daily report" },
           { id: "topics", label: "Topics" },
+          { id: "targets", label: "Targets" },
         ]}
         value={view}
-        // The teacher and class chosen stay; the written-or-not of a day means nothing for topics.
-        onChange={(id) => change({ view: id === "topics" ? "topics" : "", status: "" })}
+        // The teacher and class chosen stay; the written-or-not of a day means nothing for topics or targets.
+        onChange={(id) => change({ view: id === "day" ? "" : id, status: "" })}
       />
       {view === "topics" ? (
         <ClassTopics ofClass={ofClass} onChange={change} />
+      ) : view === "targets" ? (
+        <ClassTargets ofClass={ofClass} onChange={change} />
       ) : (
         <>
           <div role="search" aria-label="Filters" className="flex flex-wrap items-center gap-2.5">

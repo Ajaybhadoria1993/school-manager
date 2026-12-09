@@ -59,6 +59,8 @@ const routes: RouteObject[] = [
           { path: "my-letters", ...lazyRoute(() => import("../pages/letters/MyLetters")) },
           // Their own joining documents (docs/profiles.md).
           { path: "my-documents", ...lazyRoute(() => import("../pages/documents/MyDocumentsPage")) },
+          // Change requests: the school admin (and the principal when allowed) accepts or declines them; the page and the API say who may.
+          { path: "requests", ...lazyRoute(() => import("../pages/requests/RequestsPage")) },
           // A class's work: attendance (class teacher, the school), diary and tests (docs/parent-teacher-flow.md); the API checks who.
           // A teacher's own class and its students (a class teacher, a Mother teacher or a helper teacher).
           { path: "my-class", ...lazyRoute(() => import("../pages/classwork/MyClassPage")) },

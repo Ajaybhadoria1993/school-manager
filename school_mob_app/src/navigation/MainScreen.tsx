@@ -63,7 +63,13 @@ export function MainScreen() {
             onTimeTable={() => open('timetable')}
           />
         ) : user.role === 'receptionist' &&
-          canOnSchool(user, 'attendance.view', 'attendance.teachers', 'attendance.staff', 'inquiries.view') ? (
+          canOnSchool(
+            user,
+            'attendance.view',
+            'attendance.teachers',
+            'attendance.staff',
+            'inquiries.view',
+          ) ? (
           // The front desk's day (2026-12-07), like the website's ReceptionHome.
           <ReceptionHome onProfile={profile} onLeave={() => open('leave')} />
         ) : (

@@ -1,0 +1,158 @@
+/**
+ * In place of "new photo" / remove on a thing that is locked (docs/requests.md): Request opens "Send request to admin" with a reason; a request
+ * that waits says so. Nothing for a thing that may be changed now.
+ */
+import React, { useState } from 'react';
+import { Modal, StyleSheet, TextInput, View } from 'react-native';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { apiErrorMessage } from '@/core/network/apiClient';
+import { colors, font } from '@/core/theme/theme';
+import { AppButton } from '@/shared/ui/AppButton';
+import { AppText } from '@/shared/ui/AppText';
+import { Pill } from '@/shared/ui/kit';
+import { showToast } from '@/shared/ui/toast';
+import { requestsApi } from '../api';
+import type { ChangeTarget, LockState } from '../model';
+import { MY_REQUESTS } from '../useChangeLock';
+
+const MIN_REASON = 3;
+
+export function RequestWindow({
+  target,
+  label,
+  onClose,
+}: {
+  target: ChangeTarget;
+  label: string;
+  onClose: () => void;
+}) {
+  const client = useQueryClient();
+  const [reason, setReason] = useState('');
+  const [tried, setTried] = useState(false);
+  const send = useMutation({
+    mutationFn: () => requestsApi.create(target, reason.trim()),
+    onSuccess: () => {
+      showToast('Request sent to the school admin.');
+      void client.invalidateQueries({ queryKey: MY_REQUESTS });
+      onClose();
+    },
+    onError: e => showToast(apiErrorMessage(e), true),
+  });
+  const short = reason.trim().length < MIN_REASON;
+  const submit = () => {
+    setTried(true);
+    if (!short && !send.isPending) {
+      send.mutate();
+    }
+  };
+  return (
+    <Modal transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.backdrop}>
+        <View style={styles.card}>
+          <AppText size={17} weight={800} accessibilityRole="header">
+            Send request to admin
+          </AppText>
+          <AppText size={12.5} color={colors.muted}>
+            {`${label} is locked. Once the school admin accepts, you can change it once.`}
+          </AppText>
+          <TextInput
+            value={reason}
+            onChangeText={setReason}
+            placeholder="Why must it be changed?"
+            placeholderTextColor={colors.chevron}
+            accessibilityLabel="Reason"
+            multiline
+            maxLength={300}
+            maxFontSizeMultiplier={1.3}
+            style={styles.input}
+          />
+          {tried && short && (
+            <AppText size={12.5} weight={600} color={colors.danger}>
+              Write the reason.
+            </AppText>
+          )}
+          <View style={styles.buttons}>
+            <View style={styles.flex}>
+              <AppButton title="Cancel" ghost onPress={onClose} />
+            </View>
+            <View style={styles.flex}>
+              <AppButton
+                title="Send request"
+                loading={send.isPending}
+                onPress={submit}
+              />
+            </View>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+export function LockedActions({
+  state,
+  target,
+  label,
+}: {
+  state: LockState;
+  target: ChangeTarget;
+  label: string;
+}) {
+  const [asking, setAsking] = useState(false);
+  if (state === 'free' || state === 'allowed') {
+    return null;
+  }
+  if (state === 'asked') {
+    return <Pill text="Request sent" tone="amber" />;
+  }
+  return (
+    <View style={styles.locked}>
+      {state === 'declined' && <Pill text="Declined" tone="red" />}
+      <AppButton
+        title="Request to change"
+        icon="lock"
+        ghost
+        accessibilityLabel={`Request to change ${label}`}
+        onPress={() => setAsking(true)}
+      />
+      {asking && (
+        <RequestWindow
+          target={target}
+          label={label}
+          onClose={() => setAsking(false)}
+        />
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    justifyContent: 'center',
+    padding: 20,
+    backgroundColor: 'rgba(8,20,48,0.55)',
+  },
+  card: {
+    borderRadius: 24,
+    backgroundColor: colors.white,
+    padding: 18,
+    gap: 12,
+  },
+  input: {
+    ...font(400),
+    fontSize: 14,
+    color: colors.ink,
+    minHeight: 80,
+    textAlignVertical: 'top',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.white,
+  },
+  buttons: { flexDirection: 'row', gap: 10 },
+  flex: { flex: 1 },
+  locked: { gap: 6 },
+});

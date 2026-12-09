@@ -19,20 +19,37 @@ import { accountsApi } from '../api';
 import type { AuthUser } from '@/core/session/types';
 import { Card, Note } from '@/shared/ui/kit';
 import { Skeleton } from '@/shared/ui/states';
-import { amountOf, feeFacts, nextFee, nowLines, receiptLine, type FeeAccount, type FeeLine, type FeePayment } from '../model';
+import {
+  amountOf,
+  feeFacts,
+  nextFee,
+  nowLines,
+  receiptLine,
+  type FeeAccount,
+  type FeeLine,
+  type FeePayment,
+} from '../model';
 import { PaperButtons } from './PaperButtons';
 
 /**
  * Who sees a student's fees (2026-12-07, owner): whoever may look at the fees (the school admin, the principal, the accountant, reception, the
  * vice principal, the director); never a teacher. The server checks it again.
  */
-export const seesFees = (user: AuthUser | null) => !!user && canOnSchool(user, 'fees.view', 'fees.collect', 'fees.manage');
+export const seesFees = (user: AuthUser | null) =>
+  !!user && canOnSchool(user, 'fees.view', 'fees.collect', 'fees.manage');
 
 /** Under 'page', so every save that refreshes the pages refreshes it too. */
-export const feeAccountKey = (studentId: string) => ['page', 'fee-account', studentId];
+export const feeAccountKey = (studentId: string) => [
+  'page',
+  'fee-account',
+  studentId,
+];
 
 export const useFeeAccount = (studentId: string) =>
-  useQuery({ queryKey: feeAccountKey(studentId), queryFn: () => accountsApi.account(studentId) });
+  useQuery({
+    queryKey: feeAccountKey(studentId),
+    queryFn: () => accountsApi.account(studentId),
+  });
 
 /** The fees asked now, one line each: what is left of it, and when it was due. */
 export function NowLines({ account }: { account: FeeAccount }) {
@@ -48,8 +65,15 @@ export function NowLines({ account }: { account: FeeAccount }) {
             <AppText size={13} weight={600}>
               {l.name}
             </AppText>
-            <AppText size={11.5} color={l.status === 'late' ? colors.danger : colors.muted}>
-              {`Due on ${fullDay(l.dueDate)}${l.paid > 0 ? ` (${rupees(l.paid)} paid of ${rupees(l.net)})` : ''}${l.status === 'late' ? ', late' : ''}`}
+            <AppText
+              size={11.5}
+              color={l.status === 'late' ? colors.danger : colors.muted}
+            >
+              {`Due on ${fullDay(l.dueDate)}${
+                l.paid > 0
+                  ? ` (${rupees(l.paid)} paid of ${rupees(l.net)})`
+                  : ''
+              }${l.status === 'late' ? ', late' : ''}`}
             </AppText>
           </View>
           <AppText size={13} weight={700}>
@@ -61,7 +85,17 @@ export function NowLines({ account }: { account: FeeAccount }) {
   );
 }
 
-function Figure({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: 'green' | 'amber' | 'violet' }) {
+function Figure({
+  label,
+  value,
+  hint,
+  tone,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  tone?: 'green' | 'amber' | 'violet';
+}) {
   const [ink, soft] = tone ? tones[tone] : [colors.ink, colors.white];
   return (
     <View style={[styles.figure, { backgroundColor: soft }]}>
@@ -86,19 +120,44 @@ export function FeeFigures({ account }: { account: FeeAccount }) {
   const next = nextFee(account.lines);
   return (
     <View style={styles.figures}>
-      <Figure label="Total fee" value={rupees(t.total)} hint={t.discount > 0 ? `${rupees(t.discount)} discount` : undefined} />
-      <Figure label="Paid" value={rupees(t.paid)} tone="green" hint={t.pending > 0 ? `${rupees(t.pending)} by cheque, not cleared` : undefined} />
+      <Figure
+        label="Total fee"
+        value={rupees(t.total)}
+        hint={t.discount > 0 ? `${rupees(t.discount)} discount` : undefined}
+      />
+      <Figure
+        label="Paid"
+        value={rupees(t.paid)}
+        tone="green"
+        hint={
+          t.pending > 0
+            ? `${rupees(t.pending)} by cheque, not cleared`
+            : undefined
+        }
+      />
       <Figure
         label="Still to pay"
         value={rupees(t.due)}
         tone="amber"
-        hint={t.dueNow > 0 ? `${rupees(t.dueNow)} to pay now${t.late > 0 ? `, ${rupees(t.late)} late` : ''}` : undefined}
+        hint={
+          t.dueNow > 0
+            ? `${rupees(t.dueNow)} to pay now${
+                t.late > 0 ? `, ${rupees(t.late)} late` : ''
+              }`
+            : undefined
+        }
       />
       <Figure
         label="Next fee"
         value={next ? rupees(next.amount) : t.due > 0 ? 'Due now' : 'All paid'}
         tone="violet"
-        hint={next ? `Due on ${fullDay(next.dueDate)}` : t.due > 0 ? 'Nothing more later this year' : undefined}
+        hint={
+          next
+            ? `Due on ${fullDay(next.dueDate)}`
+            : t.due > 0
+            ? 'Nothing more later this year'
+            : undefined
+        }
       />
     </View>
   );
@@ -108,10 +167,20 @@ export function FeeFigures({ account }: { account: FeeAccount }) {
  * On the student's page, at the end (2026-12-07, owner: "mobile app mein bhi student page par fees dikhao"): this year's fees, and Open fees
  * to the student's fee screen. Asked only for whoever may see the fees.
  */
-export function StudentFeesCard({ studentId, onOpen }: { studentId: string; onOpen: () => void }) {
+export function StudentFeesCard({
+  studentId,
+  onOpen,
+}: {
+  studentId: string;
+  onOpen: () => void;
+}) {
   const user = useSession(s => s.user);
   const sees = seesFees(user);
-  const account = useQuery({ queryKey: feeAccountKey(studentId), queryFn: () => accountsApi.account(studentId), enabled: sees });
+  const account = useQuery({
+    queryKey: feeAccountKey(studentId),
+    queryFn: () => accountsApi.account(studentId),
+    enabled: sees,
+  });
   if (!sees) {
     return null;
   }
@@ -168,14 +237,20 @@ function AskReason({
 }) {
   const [reason, setReason] = useState('');
   const [fee, setFee] = useState('');
-  const [problems, setProblems] = useState<{ reason?: string; charge?: string }>({});
+  const [problems, setProblems] = useState<{
+    reason?: string;
+    charge?: string;
+  }>({});
   const send = () => {
     const found: { reason?: string; charge?: string } = {};
     if (reason.trim().length < 3) {
       found.reason = missing;
     }
     const n = fee.trim() === '' ? null : Number(fee.trim());
-    if (n !== null && (!Number.isFinite(n) || n < 0 || (n > 0 && amountOf(fee) === null))) {
+    if (
+      n !== null &&
+      (!Number.isFinite(n) || n < 0 || (n > 0 && amountOf(fee) === null))
+    ) {
       found.charge = 'Enter 0 or more, with at most 2 decimals';
     }
     setProblems(found);
@@ -188,9 +263,21 @@ function AskReason({
       <AppText size={13} weight={700}>
         {title}
       </AppText>
-      <AppTextInput label={label} value={reason} maxLength={200} onChangeText={setReason} error={problems.reason} />
+      <AppTextInput
+        label={label}
+        value={reason}
+        maxLength={200}
+        onChangeText={setReason}
+        error={problems.reason}
+      />
       {charge && (
-        <AppTextInput label="Bounce charge (₹)" value={fee} keyboardType="decimal-pad" onChangeText={setFee} error={problems.charge} />
+        <AppTextInput
+          label="Bounce charge (₹)"
+          value={fee}
+          keyboardType="decimal-pad"
+          onChangeText={setFee}
+          error={problems.charge}
+        />
       )}
       <View style={styles.pair}>
         <View style={styles.flex}>
@@ -204,10 +291,21 @@ function AskReason({
   );
 }
 
-type Asking = { kind: 'bounce'; payment: FeePayment } | { kind: 'waive'; line: FeeLine } | null;
+type Asking =
+  | { kind: 'bounce'; payment: FeePayment }
+  | { kind: 'waive'; line: FeeLine }
+  | null;
 
 /** The opened fee row of a student: facts, late fines (let go), and the receipts (sent again; a cheque cleared or bounced). */
-export function FeeAccountBlock({ studentId, name, mobile }: { studentId: string; name: string; mobile: string | null }) {
+export function FeeAccountBlock({
+  studentId,
+  name,
+  mobile,
+}: {
+  studentId: string;
+  name: string;
+  mobile: string | null;
+}) {
   const client = useQueryClient();
   const user = useSession(s => s.user);
   const manage = !!user && canOnSchool(user, 'fees.manage');
@@ -228,13 +326,21 @@ export function FeeAccountBlock({ studentId, name, mobile }: { studentId: string
     onError: failed,
   });
   const bounce = useMutation({
-    mutationFn: (v: { payment: FeePayment; reason: string; charge: number | null }) =>
-      accountsApi.bounce(studentId, v.payment.id, { reason: v.reason, charge: v.charge }),
+    mutationFn: (v: {
+      payment: FeePayment;
+      reason: string;
+      charge: number | null;
+    }) =>
+      accountsApi.bounce(studentId, v.payment.id, {
+        reason: v.reason,
+        charge: v.charge,
+      }),
     onSuccess: () => done('Marked as bounced'),
     onError: failed,
   });
   const waive = useMutation({
-    mutationFn: (v: { line: FeeLine; reason: string }) => accountsApi.waiveFine(studentId, v.line.id, v.reason),
+    mutationFn: (v: { line: FeeLine; reason: string }) =>
+      accountsApi.waiveFine(studentId, v.line.id, v.reason),
     onSuccess: () => done('Late fine let go'),
     onError: failed,
   });
@@ -243,8 +349,12 @@ export function FeeAccountBlock({ studentId, name, mobile }: { studentId: string
   if (!a) {
     return null;
   }
-  const fines = manage ? a.lines.filter(l => l.kind === 'fine' && l.due > 0) : [];
-  const receipts = a.payments.filter(p => p.status === 'valid' || p.status === 'pending');
+  const fines = manage
+    ? a.lines.filter(l => l.kind === 'fine' && l.due > 0)
+    : [];
+  const receipts = a.payments.filter(
+    p => p.status === 'valid' || p.status === 'pending',
+  );
   return (
     <View style={styles.block}>
       <FeeFacts account={a} />
@@ -264,7 +374,12 @@ export function FeeAccountBlock({ studentId, name, mobile }: { studentId: string
             <AppText size={12.5} weight={600} style={styles.flex}>
               {`${l.name}: ${rupees(l.due)}`}
             </AppText>
-            <AppButton title="Let go" ghost accessibilityLabel={`Let go: ${l.name}`} onPress={() => setAsking({ kind: 'waive', line: l })} />
+            <AppButton
+              title="Let go"
+              ghost
+              accessibilityLabel={`Let go: ${l.name}`}
+              onPress={() => setAsking({ kind: 'waive', line: l })}
+            />
           </View>
         ),
       )}
@@ -277,12 +392,16 @@ export function FeeAccountBlock({ studentId, name, mobile }: { studentId: string
             manage ? (
               asking?.kind === 'bounce' && asking.payment.id === p.id ? (
                 <AskReason
-                  title={`${p.mode === 'dd' ? 'Demand draft' : 'Cheque'} ${p.reference ?? ''} bounced?`}
+                  title={`${p.mode === 'dd' ? 'Demand draft' : 'Cheque'} ${
+                    p.reference ?? ''
+                  } bounced?`}
                   label="Reason"
                   missing="Say why it came back"
                   charge
                   busy={bounce.isPending}
-                  onSend={(reason, charge) => bounce.mutate({ payment: p, reason, charge })}
+                  onSend={(reason, charge) =>
+                    bounce.mutate({ payment: p, reason, charge })
+                  }
                   onCancel={() => setAsking(null)}
                 />
               ) : (
@@ -314,7 +433,9 @@ export function FeeAccountBlock({ studentId, name, mobile }: { studentId: string
                 id: p.id,
                 mobile,
                 tellApp: true,
-                message: `Fee receipt ${p.number} for ${name}: ${rupees(p.amount)}`,
+                message: `Fee receipt ${p.number} for ${name}: ${rupees(
+                  p.amount,
+                )}`,
               }}
             />
           )}
@@ -332,8 +453,21 @@ const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   receipt: { gap: 6 },
   pair: { flexDirection: 'row', gap: 10 },
-  ask: { gap: 10, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.border },
+  ask: {
+    gap: 10,
+    padding: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
   card: { gap: 12 },
   figures: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  figure: { width: '48%', flexGrow: 1, gap: 2, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14 },
+  figure: {
+    width: '48%',
+    flexGrow: 1,
+    gap: 2,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 14,
+  },
 });

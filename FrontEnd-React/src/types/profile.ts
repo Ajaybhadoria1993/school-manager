@@ -45,6 +45,8 @@ export interface PersonDocument {
   key: string;
   label: string;
   file: { name: string; size: number; contentType: string; uploadedAt: string } | null;
+  /** The optional back side of the paper (2026-12-08). */
+  back?: { name: string; size: number; contentType: string; uploadedAt: string } | null;
 }
 
 /** Where one person's documents are read and changed: their own, or a teacher's or staff member's on the school's pages. */

@@ -3,7 +3,13 @@ import React, { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { colors, tones } from '@/core/theme/theme';
-import { clock12, minutesInIndia, shortDay, todayInIndia, toMinutes } from '@/core/utils/dates';
+import {
+  clock12,
+  minutesInIndia,
+  shortDay,
+  todayInIndia,
+  toMinutes,
+} from '@/core/utils/dates';
 import { dot, plural } from '@/features/pages/format';
 import { read } from '@/features/pages/http';
 import { AppText } from '@/shared/ui/AppText';
@@ -11,7 +17,15 @@ import { ClassChips } from '@/shared/ui/filters';
 import { Badge, Card, Pill, SectionTitle } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
-import { buildClassWeek, dateOfDay, openDay, weekdayNumber, weekOfDate, type ClassGrid, type WeekLine } from '../classModel';
+import {
+  buildClassWeek,
+  dateOfDay,
+  openDay,
+  weekdayNumber,
+  weekOfDate,
+  type ClassGrid,
+  type WeekLine,
+} from '../classModel';
 
 function Line({ line, now }: { line: WeekLine; now: boolean }) {
   const time = (
@@ -26,8 +40,16 @@ function Line({ line, now }: { line: WeekLine; now: boolean }) {
   );
   if (line.kind !== 'period') {
     return (
-      <View style={styles.rest} accessibilityLabel={`${line.label} ${clock12(line.start)}`}>
-        <AppText size={12.5} weight={600} color={colors.muted} style={styles.restText}>
+      <View
+        style={styles.rest}
+        accessibilityLabel={`${line.label} ${clock12(line.start)}`}
+      >
+        <AppText
+          size={12.5}
+          weight={600}
+          color={colors.muted}
+          style={styles.restText}
+        >
           {line.label}
         </AppText>
         <AppText size={11.5} color={colors.muted}>
@@ -40,7 +62,12 @@ function Line({ line, now }: { line: WeekLine; now: boolean }) {
     <Card style={now ? { ...styles.line, ...styles.now } : styles.line}>
       <Badge text={line.badge} hot={now} />
       <View style={styles.words}>
-        <AppText size={14.5} weight={700} color={line.free ? colors.muted : colors.ink} numberOfLines={2}>
+        <AppText
+          size={14.5}
+          weight={700}
+          color={line.free ? colors.muted : colors.ink}
+          numberOfLines={2}
+        >
           {line.subject}
         </AppText>
         {!!(line.teacher || line.room) && (
@@ -70,9 +97,13 @@ export function ClassTimetableScreen({
   const weekNo = weekOfDate(today);
   const query = useQuery({
     queryKey: ['timetable', 'grid', classId, sectionId, weekNo],
-    queryFn: () => read<ClassGrid>('/timetable/grid', { classId, sectionId, week: weekNo }),
+    queryFn: () =>
+      read<ClassGrid>('/timetable/grid', { classId, sectionId, week: weekNo }),
   });
-  const week = useMemo(() => (query.data ? buildClassWeek(query.data) : null), [query.data]);
+  const week = useMemo(
+    () => (query.data ? buildClassWeek(query.data) : null),
+    [query.data],
+  );
   const [picked, setPicked] = useState<number | null>(null);
   // Opens on today's day when it has lessons, else on the first day that has some.
   const open = picked ?? (week ? openDay(week, weekdayNumber(today)) : null);
@@ -83,7 +114,17 @@ export function ClassTimetableScreen({
   return (
     <PageScreen
       title={label}
-      sub={grid ? dot(grid.classTeacher ? `Class teacher ${grid.classTeacher.name}` : '', `Week ${weekNo}`, grid.status === 'published' ? 'Published' : 'Draft') : undefined}
+      sub={
+        grid
+          ? dot(
+              grid.classTeacher
+                ? `Class teacher ${grid.classTeacher.name}`
+                : '',
+              `Week ${weekNo}`,
+              grid.status === 'published' ? 'Published' : 'Draft',
+            )
+          : undefined
+      }
       onBack={onBack}
       refreshing={query.isRefetching}
       onRefresh={() => void query.refetch()}
@@ -115,14 +156,30 @@ export function ClassTimetableScreen({
                 <AppText size={15} weight={800}>
                   {`${day.name}, ${shortDay(dateOfDay(today, day.day))}`}
                 </AppText>
-                <Pill text={dot(plural(day.periods, 'period'), `${clock12(day.start)} – ${clock12(day.end)}`)} tone="blue" />
-                {day.filled < day.periods && <Pill text={`${day.periods - day.filled} free`} tone="amber" />}
+                <Pill
+                  text={dot(
+                    plural(day.periods, 'period'),
+                    `${clock12(day.start)} – ${clock12(day.end)}`,
+                  )}
+                  tone="blue"
+                />
+                {day.filled < day.periods && (
+                  <Pill
+                    text={`${day.periods - day.filled} free`}
+                    tone="amber"
+                  />
+                )}
               </View>
               {day.lines.map(line => (
                 <Line
                   key={line.key}
                   line={line}
-                  now={nowMinutes !== null && line.kind === 'period' && nowMinutes >= toMinutes(line.start) && nowMinutes < toMinutes(line.end)}
+                  now={
+                    nowMinutes !== null &&
+                    line.kind === 'period' &&
+                    nowMinutes >= toMinutes(line.start) &&
+                    nowMinutes < toMinutes(line.end)
+                  }
                 />
               ))}
             </>
@@ -154,8 +211,18 @@ export function ClassTimetableScreen({
 }
 
 const styles = StyleSheet.create({
-  summary: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  line: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
+  summary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  line: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+  },
   now: { borderColor: colors.orange, borderWidth: 1.5 },
   words: { flex: 1, gap: 2 },
   time: { alignItems: 'flex-end', minWidth: 64 },

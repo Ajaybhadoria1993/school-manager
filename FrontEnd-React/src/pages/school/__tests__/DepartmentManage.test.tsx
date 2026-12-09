@@ -102,9 +102,9 @@ describe("a class with one section is just a class", () => {
   it("says no section in the list, and shows its room and seats with no section name or bin, offering to split it", async () => {
     department("/school/classes/departments/d2?class=c6");
     expect(await screen.findByRole("heading", { name: "Room and seats" })).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Room of Class 6 - A" })).toBeInTheDocument();
-    expect(screen.queryByRole("textbox", { name: "Name of Class 6 - A" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Delete Class 6 - A" })).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Room of Class 6" })).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("A")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete Class 6" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Make sections of Class 6" })).toHaveTextContent("Make sections");
     expect(screen.queryByText(/1 section/)).not.toBeInTheDocument();
     expect(screen.queryByText(/seats are in sections/)).not.toBeInTheDocument();
@@ -131,7 +131,7 @@ describe("a department's screen, the seats of each class", () => {
     department("/school/classes/departments/d1?class=c5");
     expect(await screen.findByText("42 seats in all.")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Seats of Class 5" })).not.toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Seats of Class 5 - A" })).toHaveValue("40");
+    expect(screen.getByRole("textbox", { name: "Seats of Class 5A" })).toHaveValue("40");
   });
 
   it("adds no note under a class with no sections: its seats are in the box and that is all there is to say", async () => {
@@ -596,26 +596,26 @@ describe("the bin of a section: students are moved, never lost", () => {
       "GET /academics/classes/c5": () => structure.classes.find((c) => c.id === "c5"),
       "DELETE /academics/sections/c5-B": () => ({ moved: counts["c5-B"] ?? 0 }),
     });
-    await page.user.click(await screen.findByRole("button", { name: "Delete Class 5 - B" }));
+    await page.user.click(await screen.findByRole("button", { name: "Delete Class 5B" }));
     return page;
   }
 
   it("with one other section says all students go there, and does both in one request", async () => {
     const { calls, user } = await openBin(STRUCTURE, { "c5-A": 30, "c5-B": 12 });
-    const dialog = await screen.findByRole("dialog", { name: "Class 5 - B has 12 students" });
-    expect(await within(dialog).findByText("All 12 students will move to Class 5 - A.")).toBeInTheDocument();
+    const dialog = await screen.findByRole("dialog", { name: "Class 5B has 12 students" });
+    expect(await within(dialog).findByText("All 12 students will move to Class 5A.")).toBeInTheDocument();
     // A has 40 seats for 42 students.
-    expect(within(dialog).getByText("Class 5 - A will then have 42 seats.")).toBeInTheDocument();
+    expect(within(dialog).getByText("Class 5A will then have 42 seats.")).toBeInTheDocument();
     expect(removals(calls)).toEqual([]);
     await user.click(within(dialog).getByRole("button", { name: "Move students and delete" }));
     await waitFor(() => expect(removals(calls)).toEqual(["/academics/sections/c5-B?moveTo=c5-A"]));
-    expect(await screen.findByText("12 students moved to Class 5 - A. Class 5 - B deleted")).toBeInTheDocument();
+    expect(await screen.findByText("12 students moved to Class 5A. Class 5B deleted")).toBeInTheDocument();
   });
 
   it("with more than one other section asks which, and sends nothing until one is chosen", async () => {
     const three = { ...STRUCTURE, classes: STRUCTURE.classes.map((c) => (c.id === "c5" ? { ...c, sections: [...c.sections, { id: "c5-C", classId: "c5", name: "C", capacity: 40, room: "5C" }] } : c)) };
     const { calls, user } = await openBin(three, { "c5-A": 30, "c5-B": 5, "c5-C": 10 });
-    const dialog = await screen.findByRole("dialog", { name: "Class 5 - B has 5 students" });
+    const dialog = await screen.findByRole("dialog", { name: "Class 5B has 5 students" });
     await user.click(await within(dialog).findByRole("button", { name: "Move students and delete" }));
     expect(await within(dialog).findByText("Choose the section they move to.")).toBeInTheDocument();
     expect(removals(calls)).toEqual([]);
@@ -627,7 +627,7 @@ describe("the bin of a section: students are moved, never lost", () => {
 
   it("an empty section is only asked about", async () => {
     const { calls, user } = await openBin(STRUCTURE, { "c5-A": 30 });
-    const dialog = await screen.findByRole("dialog", { name: "Delete Class 5 - B?" });
+    const dialog = await screen.findByRole("dialog", { name: "Delete Class 5B?" });
     await user.click(await within(dialog).findByRole("button", { name: "Delete section" }));
     await waitFor(() => expect(removals(calls)).toEqual(["/academics/sections/c5-B"]));
   });
@@ -637,7 +637,7 @@ describe("fewer seats than students: the school chooses who moves", () => {
   const KIDS = [1, 2, 3, 4, 5].map((n) => ({ id: `s${n}`, name: `Kid ${n}`, rollNumber: n, admissionNumber: `A-00${n}` }));
   const refused = (message: string) =>
     new Response(JSON.stringify({ success: false, message, code: "SECTION_SEATS_BELOW_STUDENTS", details: [{ path: "capacity", message: "At least 5 seats" }] }), { status: 400, headers: { "Content-Type": "application/json" } });
-  const WARNING = "Class 5 - A has 5 students, so its seats cannot be 3. It needs at least 5.";
+  const WARNING = "Class 5A has 5 students, so its seats cannot be 3. It needs at least 5.";
 
   async function lower() {
     const page = department("/school/classes/departments/d1?class=c5", undefined, STRUCTURE, {
@@ -645,11 +645,11 @@ describe("fewer seats than students: the school chooses who moves", () => {
       "GET /academics/sections/c5-A/students": () => KIDS,
       "GET /students/capacity": () => ({ academicYear: null, sections: [{ sectionId: "c5-B", classId: "c5", capacity: 2, enrolled: 2, seatsLeft: 0, nextRollNumber: 3 }], classes: [], totals: {} }),
     });
-    const seats = await screen.findByRole("textbox", { name: "Seats of Class 5 - A" });
+    const seats = await screen.findByRole("textbox", { name: "Seats of Class 5A" });
     await page.user.clear(seats);
     await page.user.type(seats, "3");
     await page.user.click(screen.getByRole("button", { name: "Save changes" }));
-    const dialog = await screen.findByRole("dialog", { name: "Class 5 - A has 5 students" });
+    const dialog = await screen.findByRole("dialog", { name: "Class 5A has 5 students" });
     return { ...page, dialog };
   }
   const patches = (calls: { method: string; body: unknown }[]) => calls.filter((c) => c.method === "PATCH").map((c) => c.body);
@@ -657,14 +657,14 @@ describe("fewer seats than students: the school chooses who moves", () => {
   it("warns how many are too many, ticks the last roll numbers, and moves them with the new seats in one request", async () => {
     const { calls, user, dialog } = await lower();
     expect(within(dialog).getByText("3 seats are not enough: move at least 2 students to another section.")).toBeInTheDocument();
-    expect(within(dialog).getByText("Class 5 - B")).toBeInTheDocument();
-    const boxes = within(within(dialog).getByRole("list", { name: "Students of Class 5 - A" })).getAllByRole("checkbox");
+    expect(within(dialog).getByText("Class 5B")).toBeInTheDocument();
+    const boxes = within(within(dialog).getByRole("list", { name: "Students of Class 5A" })).getAllByRole("checkbox");
     expect(boxes.map((b) => (b as HTMLInputElement).checked)).toEqual([false, false, false, true, true]);
-    expect(await within(dialog).findByText("Class 5 - B will then have 4 seats.")).toBeInTheDocument();
+    expect(await within(dialog).findByText("Class 5B will then have 4 seats.")).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Move 2 students and save" }));
     await waitFor(() => expect(patches(calls)).toHaveLength(2));
     expect(patches(calls)[1]).toEqual({ capacity: 3, move: { to: "c5-B", studentIds: ["s4", "s5"] } });
-    expect(await screen.findByText("2 students moved to Class 5 - B. Class 5 - A now has 3 seats")).toBeInTheDocument();
+    expect(await screen.findByText("2 students moved to Class 5B. Class 5A now has 3 seats")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
@@ -682,23 +682,23 @@ describe("fewer seats than students: the school chooses who moves", () => {
 
   it("says \"1 seat is\", and leaves the roll column out when nobody has a roll number", async () => {
     const { user } = department("/school/classes/departments/d1?class=c5", undefined, STRUCTURE, {
-      "PATCH /academics/sections/c5-A": () => refused("Class 5 - A has 5 students, so its seats cannot be 1. It needs at least 5."),
+      "PATCH /academics/sections/c5-A": () => refused("Class 5A has 5 students, so its seats cannot be 1. It needs at least 5."),
       "GET /academics/sections/c5-A/students": () => KIDS.map((kid) => ({ ...kid, rollNumber: null })),
     });
-    const seats = await screen.findByRole("textbox", { name: "Seats of Class 5 - A" });
+    const seats = await screen.findByRole("textbox", { name: "Seats of Class 5A" });
     await user.clear(seats);
     await user.type(seats, "1");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
-    const dialog = await screen.findByRole("dialog", { name: "Class 5 - A has 5 students" });
+    const dialog = await screen.findByRole("dialog", { name: "Class 5A has 5 students" });
     expect(within(dialog).getByText("1 seat is not enough: move at least 4 students to another section.")).toBeInTheDocument();
-    const rows = within(within(dialog).getByRole("list", { name: "Students of Class 5 - A" })).getAllByRole("listitem");
+    const rows = within(within(dialog).getByRole("list", { name: "Students of Class 5A" })).getAllByRole("listitem");
     expect(rows[0]).toHaveTextContent(/^Kid 1A-001$/);
   });
 
   it("a class with only one section is just told: no window to move anyone", async () => {
     const only = "Class 6 has 5 students, so its seats cannot be 3. It needs at least 5.";
     const { user } = department("/school/classes/departments/d2?class=c6", undefined, STRUCTURE, { "PATCH /academics/sections/c6-A": () => refused(only) });
-    const seats = await screen.findByRole("textbox", { name: "Seats of Class 6 - A" });
+    const seats = await screen.findByRole("textbox", { name: "Seats of Class 6" });
     await user.clear(seats);
     await user.type(seats, "3");
     await user.click(screen.getByRole("button", { name: "Save changes" }));

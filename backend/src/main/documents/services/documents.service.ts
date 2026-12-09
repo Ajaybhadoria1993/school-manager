@@ -79,7 +79,7 @@ export interface ReportCardDto {
   school: SchoolHeaderDto;
   year: { name: string };
   exam: { id: string; name: string; kind: string; startDate: string; endDate: string };
-  student: { id: string; name: string; admissionNumber: string; rollNumber: number | null; className: string | null; sectionName: string | null; dateOfBirth: string; gender: string; fatherName: string | null; motherName: string | null; photo: string | null };
+  student: { id: string; name: string; admissionNumber: string; rollNumber: number | null; className: string | null; sectionName: string | null; sectionCount: number; dateOfBirth: string; gender: string; fatherName: string | null; motherName: string | null; photo: string | null };
   subjects: ReportSubjectDto[];
   /** Null while no subject has a mark in. */
   totals: { marks: number; outOf: number; percent: number; grade: string; result: "pass" | "fail" } | null;
@@ -215,7 +215,7 @@ export class DocumentsService {
           name: fullName(s),
           admissionNumber: s.admissionNumber,
           rollNumber: place?.rollNumber ?? null,
-          classLabel: place ? placeTitle(place.className, place.sectionName) : null,
+          classLabel: place ? placeTitle(place.className, place.sectionName, place.sectionCount) : null,
           dateOfBirth: dayOf(s.dateOfBirth),
           gender: s.gender,
           bloodGroup: s.bloodGroup ?? null,
@@ -370,6 +370,7 @@ export class DocumentsService {
           rollNumber: place?.rollNumber ?? null,
           className: place?.className ?? null,
           sectionName: place?.sectionName ?? null,
+          sectionCount: place?.sectionCount ?? 0,
           dateOfBirth: dayOf(s.dateOfBirth),
           gender: s.gender,
           fatherName: father ? (guardianName.get(father.guardianId.toString()) ?? null) : null,
@@ -433,7 +434,7 @@ export class DocumentsService {
           name: fullName(s),
           admissionNumber: s.admissionNumber,
           rollNumber: place?.rollNumber ?? null,
-          classLabel: place ? placeTitle(place.className, place.sectionName) : null,
+          classLabel: place ? placeTitle(place.className, place.sectionName, place.sectionCount) : null,
           dateOfBirth: dayOf(s.dateOfBirth),
           gender: s.gender,
           fatherName: father ? (guardianName.get(father.guardianId.toString()) ?? null) : null,

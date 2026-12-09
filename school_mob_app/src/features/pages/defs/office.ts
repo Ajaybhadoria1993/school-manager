@@ -65,7 +65,9 @@ export const letters: PageDef = {
               personId: p.id,
               kinds: [
                 ...(p.working && !p.joining ? (['joining'] as const) : []),
-                ...(!p.working && !p.experience ? (['experience'] as const) : []),
+                ...(!p.working && !p.experience
+                  ? (['experience'] as const)
+                  : []),
               ],
             },
             tag: p.joining ? 'Joining given' : 'No letter',
@@ -150,9 +152,9 @@ export const papers: PageDef = {
   choiceName: 'Who',
   async choices() {
     const user = useSession.getState().user;
-    return PAPER_KINDS.filter(k => !!user && canOnSchool(user, k.permission)).map(
-      ({ id, name }) => ({ id, name }),
-    );
+    return PAPER_KINDS.filter(
+      k => !!user && canOnSchool(user, k.permission),
+    ).map(({ id, name }) => ({ id, name }));
   },
   async load({ tab, choice, page }) {
     const kind = choice ?? 'students';
@@ -191,7 +193,10 @@ export const papers: PageDef = {
             tag: p.asked ? `${p.received}/${p.asked}` : undefined,
             tone: p.missing.length ? 'amber' : 'green',
             details: p.missing.length
-              ? ([['Still to come', p.missing.join(', ')]] as [string, string][])
+              ? ([['Still to come', p.missing.join(', ')]] as [
+                  string,
+                  string,
+                ][])
               : ([['Papers', 'All have come']] as [string, string][]),
             documents: owner
               ? {

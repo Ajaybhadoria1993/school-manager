@@ -54,9 +54,9 @@ describe("the diary reminder", () => {
     at(MONDAY, 16, 0);
     await run();
     expect(await bell(s.tokens.meena)).toEqual([
-      expect.objectContaining({ title: "Write today's diary", body: "Class 5 - A: Mathematics", link: `/class-work/${s.a.classId}?section=${s.a.sectionId}&tab=diary` }),
+      expect.objectContaining({ title: "Write today's diary", body: "Class 5: Mathematics", link: `/class-work/${s.a.classId}?section=${s.a.sectionId}&tab=diary` }),
     ]);
-    expect(await bell(s.tokens.dev)).toEqual([expect.objectContaining({ body: "Class 5 - A: English" })]);
+    expect(await bell(s.tokens.dev)).toEqual([expect.objectContaining({ body: "Class 5: English" })]);
     // Nobody else: not the school, not a teacher without a subject, not a parent.
     for (const token of [s.token, s.tokens.kiran, s.tokens.ravi]) expect(await bell(token)).toEqual([]);
   });
@@ -86,8 +86,9 @@ describe("the diary reminder", () => {
 
   it("leaves out what is written already", async () => {
     const s = await classroomSchool();
-    await put(s.tokens.meena, "/diary", { ...s.a, subjectId: s.maths, date: MONDAY, taught: "Place value" });
+    // Written on the day (a day gone by is closed once the next school day begins).
     at(MONDAY, 16, 0);
+    await put(s.tokens.meena, "/diary", { ...s.a, subjectId: s.maths, date: MONDAY, taught: "Place value" });
     await run();
     expect(await bell(s.tokens.meena)).toEqual([]);
     expect(await bell(s.tokens.dev)).toHaveLength(1);
@@ -200,7 +201,7 @@ describe("chapters behind schedule", () => {
     at(MONDAY, 16, 0);
     await run();
     expect(await bell(s.tokens.meena, "syllabus.behind")).toEqual([
-      expect.objectContaining({ title: "A chapter is behind schedule", body: "Class 5 - A Mathematics: Numbers", link: `/class-work/${s.a.classId}?section=${s.a.sectionId}&tab=diary` }),
+      expect.objectContaining({ title: "A chapter is behind schedule", body: "Class 5 Mathematics: Numbers", link: `/class-work/${s.a.classId}?section=${s.a.sectionId}&tab=diary` }),
     ]);
     expect(await bell(s.token, "syllabus.behind")).toHaveLength(1);
     // The one planned for today is not late yet; a parent is never told.
@@ -210,8 +211,8 @@ describe("chapters behind schedule", () => {
     // The next day: English is late now (its teacher and the class teacher hear); Mathematics was told already.
     at("2026-11-24", 16, 0);
     await run();
-    expect(await bell(s.tokens.dev, "syllabus.behind")).toEqual([expect.objectContaining({ body: "Class 5 - A English: The Kite" })]);
-    expect((await bell(s.tokens.meena, "syllabus.behind")).map((l) => l.body)).toEqual(["Class 5 - A English: The Kite", "Class 5 - A Mathematics: Numbers"]);
+    expect(await bell(s.tokens.dev, "syllabus.behind")).toEqual([expect.objectContaining({ body: "Class 5 English: The Kite" })]);
+    expect((await bell(s.tokens.meena, "syllabus.behind")).map((l) => l.body)).toEqual(["Class 5 English: The Kite", "Class 5 Mathematics: Numbers"]);
     at("2026-11-25", 16, 0);
     await run();
     expect(await bell(s.token, "syllabus.behind")).toHaveLength(2);
@@ -222,7 +223,7 @@ describe("chapters behind schedule", () => {
     at("2026-11-24", 16, 0);
     await run();
     expect(await bell(s.token, "syllabus.behind")).toEqual([
-      expect.objectContaining({ title: "2 chapters are behind schedule", body: "Class 5 - A English: The Kite; Class 5 - A Mathematics: Numbers" }),
+      expect.objectContaining({ title: "2 chapters are behind schedule", body: "Class 5 English: The Kite; Class 5 Mathematics: Numbers" }),
     ]);
   });
 
@@ -239,6 +240,6 @@ describe("chapters behind schedule", () => {
     await put(s.token, "/syllabus", { ...s.a, subjectId: s.english, chapters: [] });
     at("2026-11-25", 16, 0);
     await run();
-    expect((await bell(s.token, "syllabus.behind")).map((l) => l.body)).toEqual(["Class 5 - A Mathematics: Numbers", "Class 5 - A Mathematics: Numbers"]);
+    expect((await bell(s.token, "syllabus.behind")).map((l) => l.body)).toEqual(["Class 5 Mathematics: Numbers", "Class 5 Mathematics: Numbers"]);
   });
 });

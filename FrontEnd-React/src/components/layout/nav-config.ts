@@ -19,6 +19,7 @@ import {
   Mail,
   MailCheck,
   MessagesSquare,
+  FileLock2,
   MailOpen,
   NotebookPen,
   Rocket,
@@ -44,6 +45,7 @@ import {
 } from "lucide-react";
 import type { AuthUser, UserRole } from "../../types";
 import { FULL_ACCESS_ROLES, can, canOnSchool } from "../../utils/permissions";
+import { decidesRequests } from "../../utils/changeRequests";
 
 /**
  * The headings of the menu, in the order they stand (2026-11-29): the daily start, the people, what is taught, who came and who is away, the
@@ -80,6 +82,8 @@ export interface NavItem {
   ofClass?: boolean;
   /** Only for a teacher's sign-in (a page the server gives to nobody else, whatever their permissions say). */
   teachersOnly?: boolean;
+  /** Only for whoever answers change requests: the school admin, and the principal when the admin allows it (docs/requests.md). */
+  decidersOnly?: boolean;
   /** The menu heading this item sits under (also the small words above the page's name in the top bar). Items of one group are kept next to each other. */
   group: MenuHeading;
   /** What the top bar calls the page, when the menu's short word would not say it ("Teacher attendance", where the menu says "Teacher"). */
@@ -237,6 +241,16 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ["school_admin", "principal"],
     permission: ["inquiries.view"],
     schoolWide: true,
+    group: "People",
+  },
+  {
+    // Change requests (2026-12-08, docs/requests.md): what was given once (a document, a resume, a CW/HW photo, marks) is changed again only
+    // when the school admin accepts a request; the newest on top.
+    label: "Requests",
+    href: "/requests",
+    icon: FileLock2,
+    roles: ["school_admin", "principal"],
+    decidersOnly: true,
     group: "People",
   },
   // Academics
@@ -604,6 +618,7 @@ export const NAV_ITEMS: NavItem[] = [
 export function navVisible(item: NavItem, user: AuthUser): boolean {
   if (item.ofClass && !user.holdsClass) return false;
   if (item.teachersOnly && user.role !== "teacher") return false;
+  if (item.decidersOnly && !decidesRequests(user)) return false;
   if (item.roles.includes(user.role)) return true;
   if (!item.permission || user.role === "super_admin" || FULL_ACCESS_ROLES.includes(user.role)) return false;
   return item.schoolWide ? canOnSchool(user, ...item.permission) : can(user, ...item.permission);

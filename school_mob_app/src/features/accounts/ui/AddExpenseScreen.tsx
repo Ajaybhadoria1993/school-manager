@@ -19,7 +19,10 @@ import { PaperButtons } from './PaperButtons';
 export function AddExpenseScreen({ onBack }: { onBack: () => void }) {
   const client = useQueryClient();
   const today = todayInIndia();
-  const options = useQuery({ queryKey: ['expenses', 'options'], queryFn: accountsApi.options });
+  const options = useQuery({
+    queryKey: ['expenses', 'options'],
+    queryFn: accountsApi.options,
+  });
   const [day, setDay] = useState(today);
   const [head, setHead] = useState('');
   const [title, setTitle] = useState('');
@@ -31,7 +34,11 @@ export function AddExpenseScreen({ onBack }: { onBack: () => void }) {
   const [note, setNote] = useState('');
   const [problems, setProblems] = useState<Problems>({});
   const [refused, setRefused] = useState<string | null>(null);
-  const [saved, setSaved] = useState<{ id: string; number: string; amount: number } | null>(null);
+  const [saved, setSaved] = useState<{
+    id: string;
+    number: string;
+    amount: number;
+  } | null>(null);
 
   const save = useMutation({
     mutationFn: (spent: number) =>
@@ -55,7 +62,12 @@ export function AddExpenseScreen({ onBack }: { onBack: () => void }) {
       const said = refusalOf(e);
       const fields: Problems = {};
       for (const d of said.details) {
-        const key = String(d.path) === 'date' ? 'day' : String(d.path) === 'billNumber' ? 'bill' : String(d.path);
+        const key =
+          String(d.path) === 'date'
+            ? 'day'
+            : String(d.path) === 'billNumber'
+            ? 'bill'
+            : String(d.path);
         fields[key] = String(d.message);
       }
       setProblems(fields);
@@ -96,7 +108,12 @@ export function AddExpenseScreen({ onBack }: { onBack: () => void }) {
   return (
     <PageScreen title="Add expense" onBack={onBack}>
       <Card style={styles.card}>
-        <DateField label="Date *" value={day} onChange={setDay} error={problems.day} />
+        <DateField
+          label="Date *"
+          value={day}
+          onChange={setDay}
+          error={problems.day}
+        />
         <ChoiceField
           label="Spent on *"
           value={head}
@@ -104,18 +121,40 @@ export function AddExpenseScreen({ onBack }: { onBack: () => void }) {
           onChange={setHead}
           error={problems.head}
         />
-        <AppTextInput label="Details *" value={title} maxLength={120} placeholder="October electricity bill" onChangeText={setTitle} error={problems.title} />
+        <AppTextInput
+          label="Details *"
+          value={title}
+          maxLength={120}
+          placeholder="October electricity bill"
+          onChangeText={setTitle}
+          error={problems.title}
+        />
         <ChoiceField
           label="Paid to"
           value={vendor}
           clearable
           placeholder="No vendor"
-          options={(options.data?.vendors ?? []).map(v => ({ id: v.id, label: v.name }))}
+          options={(options.data?.vendors ?? []).map(v => ({
+            id: v.id,
+            label: v.name,
+          }))}
           onChange={setVendor}
           error={problems.vendorId}
         />
-        <AppTextInput label="Amount (₹) *" value={amount} keyboardType="decimal-pad" onChangeText={setAmount} error={problems.amount} />
-        <ChoiceField label="Paid by *" value={mode} options={EXPENSE_MODES} onChange={setMode} error={problems.mode} />
+        <AppTextInput
+          label="Amount (₹) *"
+          value={amount}
+          keyboardType="decimal-pad"
+          onChangeText={setAmount}
+          error={problems.amount}
+        />
+        <ChoiceField
+          label="Paid by *"
+          value={mode}
+          options={EXPENSE_MODES}
+          onChange={setMode}
+          error={problems.mode}
+        />
         <AppTextInput
           label={mode === 'cheque' ? 'Cheque number' : 'Transaction number'}
           value={reference}
@@ -123,11 +162,28 @@ export function AddExpenseScreen({ onBack }: { onBack: () => void }) {
           onChangeText={setReference}
           error={problems.reference}
         />
-        <AppTextInput label="Bill number" value={bill} maxLength={40} onChangeText={setBill} error={problems.bill} />
-        <AppTextInput label="Note" value={note} maxLength={300} onChangeText={setNote} error={problems.note} />
+        <AppTextInput
+          label="Bill number"
+          value={bill}
+          maxLength={40}
+          onChangeText={setBill}
+          error={problems.bill}
+        />
+        <AppTextInput
+          label="Note"
+          value={note}
+          maxLength={300}
+          onChangeText={setNote}
+          error={problems.note}
+        />
       </Card>
       {refused && <Note text={refused} tone="red" />}
-      <AppButton title="Save expense" icon="check" loading={save.isPending} onPress={submit} />
+      <AppButton
+        title="Save expense"
+        icon="check"
+        loading={save.isPending}
+        onPress={submit}
+      />
     </PageScreen>
   );
 }

@@ -24,12 +24,24 @@ export const admitApi = {
       get<{ classes: PlaceClass[] }>('/academics/structure'),
       get<AdmitSettings>('/students/settings'),
     ]);
-    return { year: capacity.academicYear?.name ?? null, classes: structure.classes, settings };
+    return {
+      year: capacity.academicYear?.name ?? null,
+      classes: structure.classes,
+      settings,
+    };
   },
   lookup: async (mobile: string) =>
-    (await post<{ guardian: GuardianMatch | null }>('/students/guardians/lookup', { mobile })).guardian,
+    (
+      await post<{ guardian: GuardianMatch | null }>(
+        '/students/guardians/lookup',
+        { mobile },
+      )
+    ).guardian,
   admit: (body: Record<string, unknown>) =>
-    post<{ id: string; name: string; admissionNumber?: string }>('/students', body),
+    post<{ id: string; name: string; admissionNumber?: string }>(
+      '/students',
+      body,
+    ),
 };
 
 /** What the server said when it refused: the code, its words and the boxes it points at. */
@@ -46,6 +58,8 @@ export function refusalOf(e: unknown): Refusal {
   return {
     code: body?.code,
     message: apiErrorMessage(e),
-    details: Array.isArray(body?.details) ? (body.details as Record<string, unknown>[]) : [],
+    details: Array.isArray(body?.details)
+      ? (body.details as Record<string, unknown>[])
+      : [],
   };
 }

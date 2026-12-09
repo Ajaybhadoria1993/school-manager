@@ -7,7 +7,7 @@ import { addDays, shortDay } from "../../utils/calendar";
 import { getApiError } from "../../utils/apiErrors";
 import { onlyDigits } from "../../utils/teachers";
 import { todayInIndia } from "../../utils/students";
-import type { ClassTestItem } from "../../types";
+import type { ClassTestItem, TestUnit } from "../../types";
 import { useSave } from "../classes/useSave";
 import { AppModal, ModalError } from "../ui/AppModal";
 import { Badge } from "../ui/Badge";
@@ -23,11 +23,22 @@ import { Skeleton } from "../ui/Skeleton";
 const fourDigits = onlyDigits(4);
 const markText = (v: string) => v.replace(/[^\d.]/g, "").slice(0, 6);
 
-/** Add a test: subject (the teacher's own), the day (Today / Tomorrow), the topic, out of how many marks. */
-function AddTestDialog({ classId, sectionId, subjects, onClose, onAdded }: { classId: string; sectionId: string | null; subjects: { id: string; name: string }[]; onClose: () => void; onAdded: (t: ClassTestItem) => void }) {
+const unitKey = (u: { classId: string; sectionId: string | null }) => `${u.classId}:${u.sectionId ?? "none"}`;
+
+/**
+ * Add a test: the class (asked only when the teacher may set it for more than one), the subject (the teacher's own), the day (Today / Tomorrow),
+ * the topic, out of how many marks.
+ */
+export function AddTestDialog({ units, onClose, onAdded }: { units: TestUnit[]; onClose: () => void; onAdded: (t: ClassTestItem) => void }) {
   const [add] = useAddTestMutation();
   const today = todayInIndia();
-  const [subjectId, setSubjectId] = useState(subjects[0]?.id ?? "");
+  const [unitId, setUnitId] = useState(units[0] ? unitKey(units[0]) : "");
+  const unit = units.find((u) => unitKey(u) === unitId) ?? units[0];
+  const { classId, sectionId } = unit ?? { classId: "", sectionId: null };
+  const subjects = unit?.subjects ?? [];
+  const [picked, setPicked] = useState("");
+  const subjectId = subjects.some((s) => s.id === picked) ? picked : (subjects[0]?.id ?? "");
+  const setSubjectId = setPicked;
   const [date, setDate] = useState("");
   const [topic, setTopic] = useState("");
   const [maxMarks, setMaxMarks] = useState("");
@@ -68,6 +79,11 @@ function AddTestDialog({ classId, sectionId, subjects, onClose, onAdded }: { cla
         </>
       }
     >
+      {units.length > 1 && (
+        <Field id="test-class" label="Class">
+          <Select id="test-class" value={unitId} options={units.map((u) => ({ value: unitKey(u), label: u.label }))} onChange={setUnitId} />
+        </Field>
+      )}
       {subjects.length > 1 && (
         <Field id="test-subject" label="Subject" error={shown("subject")}>
           <Select id="test-subject" value={subjectId} options={subjects.map((s) => ({ value: s.id, label: s.name }))} onChange={setSubjectId} />
@@ -101,7 +117,7 @@ function AddTestDialog({ classId, sectionId, subjects, onClose, onAdded }: { cla
 }
 
 /** Enter marks: each child's marks out of the test's, or a tick for absent; one Save. */
-function MarksDialog({ testId, onClose, onSaved }: { testId: string; onClose: () => void; onSaved: (average: number | null) => void }) {
+export function MarksDialog({ testId, onClose, onSaved, readOnly = false }: { testId: string; onClose: () => void; onSaved: (average: number | null) => void; readOnly?: boolean }) {
   const res = useGetTestQuery(testId);
   const [save] = useSaveMarksMutation();
   const test = res.data?.data;
@@ -134,11 +150,13 @@ function MarksDialog({ testId, onClose, onSaved }: { testId: string; onClose: ()
       footer={
         <>
           <HeroButton variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
+            {readOnly ? "Close" : "Cancel"}
           </HeroButton>
-          <HeroButton variant="primary" isPending={busy} isDisabled={!test} onPress={send}>
-            Save marks
-          </HeroButton>
+          {!readOnly && (
+            <HeroButton variant="primary" isPending={busy} isDisabled={!test} onPress={send}>
+              Save marks
+            </HeroButton>
+          )}
         </>
       }
     >
@@ -157,13 +175,13 @@ function MarksDialog({ testId, onClose, onSaved }: { testId: string; onClose: ()
                     <input
                       aria-label={`Marks of ${s.name}`}
                       inputMode="decimal"
-                      disabled={m.absent}
+                      disabled={m.absent || readOnly}
                       value={m.marks}
                       onChange={(e) => setMarks((all) => ({ ...all, [s.id]: { ...m, marks: markText(e.target.value) } }))}
                       className="h-9 w-20 rounded-lg border border-border bg-surface px-2 text-right text-sm focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15 disabled:bg-surface-muted"
                     />
                     <label className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-foreground-muted">
-                      <input type="checkbox" aria-label={`${s.name} was absent`} checked={m.absent} onChange={(e) => setMarks((all) => ({ ...all, [s.id]: { marks: "", absent: e.target.checked } }))} className="size-4 accent-primary" />
+                      <input type="checkbox" aria-label={`${s.name} was absent`} disabled={readOnly} checked={m.absent} onChange={(e) => setMarks((all) => ({ ...all, [s.id]: { marks: "", absent: e.target.checked } }))} className="size-4 accent-primary" />
                       Absent
                     </label>
                   </span>
@@ -253,9 +271,7 @@ export function TestsPanel({ classId, sectionId, subjects }: { classId: string; 
 
       {adding && (
         <AddTestDialog
-          classId={classId}
-          sectionId={sectionId}
-          subjects={subjects}
+          units={[{ classId, sectionId, label: "", subjects }]}
           onClose={() => setAdding(false)}
           onAdded={(t) => {
             setAdding(false);

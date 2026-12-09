@@ -464,7 +464,30 @@ const answers: Record<string, unknown> = {
       },
     ],
     hasMore: false,
-    counts: { open: 3, dueToday: 1, overdue: 0, byStatus: { new: 1, follow_up: 1, visited: 1, admitted: 2, not_interested: 4 } },
+    counts: {
+      kinds: { student: 1, teacher: 1, staff: 0, other: 0 },
+      open: 3,
+      dueToday: 1,
+      overdue: 0,
+      byStatus: { new: 1, follow_up: 1, visited: 1, admitted: 2, not_interested: 4 },
+    },
+  },
+  '/inquiries/people': {
+    items: [
+      {
+        id: 'p1',
+        kind: 'teacher',
+        name: 'Kavita Rao',
+        mobile: '9876500011',
+        email: null,
+        wants: 'Mathematics',
+        notes: 'Can join in April',
+        resume: { name: 'kavita cv.pdf' },
+        createdAt: '2026-12-08T10:00:00.000Z',
+      },
+    ],
+    hasMore: false,
+    counts: { student: 1, teacher: 1, staff: 0, other: 0 },
   },
   '/transport/vehicles': {
     items: [
@@ -619,7 +642,7 @@ const EXPECT: Record<string, string> = {
   'Class timetables': 'Published',
   'Teacher Daily Report': 'Class 5 · Maths',
   Exam: 'Half Yearly',
-  'My exams': 'English',
+  'My exams': 'Exam time table',
   Result: 'Class 5 · English',
   'School results': 'Class 8',
   'Teacher attendance': 'Meena Rao',
@@ -731,6 +754,7 @@ it('has a page for every title of the menu that is not an own screen', () => {
     'CW & Homework',
     'Student attendance',
     'Events & functions',
+    'Requests',
   ];
   const missing = MENU.map(m => m.title).filter(
     t => !own.includes(t) && !PAGES[t],
@@ -885,6 +909,23 @@ describe('the Add button beside the title (2026-12-07)', () => {
     expect(button(label)).toHaveLength(1);
     await act(async () => button(label)[0].props.onPress());
     expect(mockNavigate).toHaveBeenCalledWith(route);
+  });
+
+  it('Inquiries has the tabs Student, Teacher, Staff and Others; Teacher lists who came and Add opens the form for a teacher', async () => {
+    as('receptionist');
+    mockNavigate.mockClear();
+    await show('Inquiries');
+    for (const tab of ['Student', 'Teacher', 'Staff', 'Others']) {
+      expect(tree.root.findAll(n => n.props.accessibilityLabel === tab && typeof n.props.onPress === 'function').length).toBeGreaterThan(0);
+    }
+    const teacher = tree.root.findAll(n => n.props.accessibilityLabel === 'Teacher' && typeof n.props.onPress === 'function').at(-1);
+    await act(async () => teacher?.props.onPress());
+    await settle();
+    expect(words()).toContain('Kavita Rao');
+    expect(words()).toContain('Mathematics');
+    expect(asked.some(a => a.url === '/inquiries/people' && a.params.kind === 'teacher')).toBe(true);
+    await act(async () => button('Add inquiry')[0].props.onPress());
+    expect(mockNavigate).toHaveBeenCalledWith('AddInquiry', { kind: 'teacher' });
   });
 
   it('the school admin reads inquiries and gets no Add inquiry', async () => {

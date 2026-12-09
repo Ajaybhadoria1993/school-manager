@@ -111,18 +111,18 @@ describe("Assign class: a page, not a window", () => {
     await user.click(within(d).getByRole("button", { name: "Assign" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/teachers/meena"));
     expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1);
-    expect(await screen.findByText("Meena Singh is given Mathematics of Class 5 - A")).toBeInTheDocument();
+    expect(await screen.findByText("Meena Singh is given Mathematics of Class 5A")).toBeInTheDocument();
   });
 
   it("a refusal keeps the page, with the reason, so it can be tried again", async () => {
-    const refused = () => new Response(JSON.stringify({ success: false, message: "Meena Singh is teaching Class 5 - B at the same time", code: "TIMETABLE_CLASHES" }), { status: 409, headers: { "Content-Type": "application/json" } });
+    const refused = () => new Response(JSON.stringify({ success: false, message: "Meena Singh is teaching Class 5B at the same time", code: "TIMETABLE_CLASHES" }), { status: 409, headers: { "Content-Type": "application/json" } });
     const { router, user } = openPage("/teachers/meena/assign-class", { "PUT /subjects/allotments/teacher": refused });
     const d = await form();
     await pickClass(user, d);
     await user.click(within(d).getByRole("combobox", { name: /^Subject$/ }));
     await user.click(await screen.findByRole("option", { name: "Mathematics" }));
     await user.click(within(d).getByRole("button", { name: "Assign" }));
-    expect(await within(d).findByText("Meena Singh is teaching Class 5 - B at the same time")).toBeInTheDocument();
+    expect(await within(d).findByText("Meena Singh is teaching Class 5B at the same time")).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/teachers/meena/assign-class");
   });
 
@@ -131,7 +131,7 @@ describe("Assign class: a page, not a window", () => {
     const d = await form();
     expect(screen.queryByRole("region", { name: /^Timetable of/ })).not.toBeInTheDocument();
     await pickClass(user, d);
-    expect(await screen.findByRole("region", { name: "Timetable of Class 5 - A" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Timetable of Class 5A" })).toBeInTheDocument();
   });
 
   it("a teacher who has left cannot be given a class: it says so, with a way back", async () => {

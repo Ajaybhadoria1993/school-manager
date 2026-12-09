@@ -18,8 +18,14 @@ export type RootRoutes = {
   /** One of my letters (features/office). */
   Letter: { id: string };
   /** Make a joining or experience letter for a teacher or staff member (features/office). */
-  MakeLetter: { type: 'teacher' | 'staff'; personId: string; kind: 'joining' | 'experience' };
+  MakeLetter: {
+    type: 'teacher' | 'staff';
+    personId: string;
+    kind: 'joining' | 'experience';
+  };
   MyDocuments: undefined;
+  /** Change requests for the school admin (features/requests). */
+  Requests: undefined;
   /** The joining documents of a teacher or staff member, opened by the school. */
   PersonDocuments: { base: string; name: string; files?: string };
   MyClass: { view?: 'students' | 'attendance' } | undefined;
@@ -30,10 +36,15 @@ export type RootRoutes = {
   AddTeacher: undefined;
   /** Add staff: a person who works for the school without teaching (features/staff/add). */
   AddStaff: undefined;
-  /** Write down a family that asked about admission (features/inquiries). */
-  AddInquiry: undefined;
+  /** Write down a family that asked about admission, or (kind) a teacher, a staff member or anyone else who came (features/inquiries). */
+  AddInquiry: { kind?: 'teacher' | 'staff' | 'other' } | undefined;
   /** Take a fee payment for a student, then send the receipt (features/accounts). */
-  CollectFee: { studentId: string; name: string; dueNow: number; mobile: string | null };
+  CollectFee: {
+    studentId: string;
+    name: string;
+    dueNow: number;
+    mobile: string | null;
+  };
   /** One student's fees: what is paid and left, the next fee, the receipts (features/accounts). */
   StudentFees: { studentId: string; name: string };
   /** Write an expense (features/accounts). */
@@ -56,6 +67,10 @@ export type RootRoutes = {
   DiaryRead: DiaryReading;
   DiaryWrite: { item: DiaryItem; date: string };
   AttendanceDay: undefined;
+  /** A class test: its marks entered or read, and the test taken away (features/classtests). */
+  ClassTestMarks: { id: string; title: string };
+  /** Add a class test (features/classtests). */
+  AddClassTest: undefined;
   /** The marks of one paper for one class (features/exams). */
   ExamMarks: { sheet: SheetRef; title: string };
   /** Who changed what and when, for the page it was opened from (features/history). */
@@ -75,6 +90,8 @@ export function openPage(
     navigation.navigate('Students');
   } else if (title === 'My leave') {
     navigation.navigate('MyLeave');
+  } else if (title === 'Requests') {
+    navigation.navigate('Requests');
   } else if (title === 'My documents') {
     navigation.navigate('MyDocuments');
   } else if (title === 'My class') {

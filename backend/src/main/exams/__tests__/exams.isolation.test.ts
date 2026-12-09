@@ -57,6 +57,7 @@ itKeepsSchoolsApart("exams", {
       body: (c) => ({ classIds: [c.classId], papers: [{ subjectId: c.subjectId, date: "2026-09-16", startTime: "09:00", durationMinutes: 60 }] }),
     },
     { name: "changing its paper", method: "patch", path: (c) => `${api}/${c.examId}/papers/${c.paperId}`, body: () => ({ topic: "Hacked" }) },
+    { name: "writing the chapters of its paper", method: "put", path: (c) => `${api}/papers/${c.paperId}/chapters`, body: (c) => ({ classId: c.classId, text: "Hacked" }) },
     { name: "taking its paper away", method: "delete", path: (c) => `${api}/${c.examId}/papers/${c.paperId}` },
     // The teachers' side: a class's exams, and the marks (2026-11-06).
     { name: "reading the exams of its class", method: "get", path: (c) => `${api}/class?classId=${c.classId}&sectionId=none` },

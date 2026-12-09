@@ -143,6 +143,60 @@ describe("a student's profile card", () => {
     expect(sent.items[1].key).toMatch(/^d_[a-z0-9]{4,20}$/);
   });
 
+  it("offers the optional back side of a paper once its front is in, and sends it as the back", async () => {
+    const { calls, user } = openPage({ "PUT /students/s1/files/birthCertificate": () => PROFILE });
+    const documents = within(await card()).getByRole("list", { name: "Documents" });
+    expect(row(documents, "Birth certificate (back side)")).toHaveTextContent("Optional");
+    // No back row for a paper whose front has not come.
+    expect(within(documents).queryByText("Student's Aadhaar card (back side)")).not.toBeInTheDocument();
+    await user.upload(within(documents).getByLabelText("Choose a file for Birth certificate (back side)"), new File(["%PDF-1.4"], "back.pdf", { type: "application/pdf" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    expect(calls.find((c) => c.method === "PUT")).toMatchObject({ path: "/students/s1/files/birthCertificate", query: "?side=back" });
+  });
+
+  it("asks Are you sure before the desk uploads, saying it is locked after (2026-12-08)", async () => {
+    const { calls, user } = openPage({ "GET /requests/mine": () => ({ items: [] }), "PUT /students/s1/files/aadhaarCard": () => RECEIVED }, { role: "receptionist", permissions: ["students.view", "students.add"] });
+    const profile = await card();
+    await user.upload(within(profile).getByLabelText("Choose a file for Student's Aadhaar card"), new File(["%PDF-1.4"], "aadhaar.pdf", { type: "application/pdf" }));
+    const sure = await screen.findByRole("dialog", { name: "Are you sure?" });
+    expect(sure).toHaveTextContent("cannot be changed or deleted without the school admin's permission");
+    expect(calls.filter((c) => c.method === "PUT")).toHaveLength(0);
+    await user.click(within(sure).getByRole("button", { name: "Yes, upload" }));
+    await waitFor(() => expect(profile).toHaveTextContent(/Documents\s*2 of 3/));
+  });
+
+  it("shows Request in place of Upload again and Remove on a paper given, and sends the reason to the admin", async () => {
+    const { calls, user } = openPage(
+      { "GET /requests/mine": () => ({ items: [] }), "POST /requests": () => ({ id: "r1", status: "pending" }) },
+      { role: "receptionist", permissions: ["students.view", "students.add", "students.edit"] }
+    );
+    const documents = within(await card()).getByRole("list", { name: "Documents" });
+    const birth = row(documents, "Birth certificate");
+    await waitFor(() => expect(within(birth).getByRole("button", { name: "Request to change Birth certificate" })).toBeInTheDocument());
+    expect(within(birth).queryByRole("button", { name: /Upload Birth certificate again|Remove Birth certificate/ })).not.toBeInTheDocument();
+    await user.click(within(birth).getByRole("button", { name: "Request to change Birth certificate" }));
+    const dialog = await screen.findByRole("dialog", { name: "Send request to admin" });
+    await user.type(within(dialog).getByRole("textbox", { name: "Reason" }), "Wrong child's certificate");
+    await user.click(within(dialog).getByRole("button", { name: "Send request" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ kind: "student_document", targetId: "s1", part: "birthCertificate", reason: "Wrong child's certificate" });
+  });
+
+  it("says a request waits, and gives the buttons back once the admin accepts it", async () => {
+    const request = (status: string) => ({ id: "r1", kind: "student_document", targetId: "s1", part: "birthCertificate", status, title: "", detail: null, reason: "x", requestedBy: { id: "u1", name: "A", role: "receptionist" }, decidedBy: null, decidedAt: null, note: null, usedAt: null, createdAt: "2026-12-08T05:00:00.000Z" });
+    let status = "pending";
+    openPage({ "GET /requests/mine": () => ({ items: [request(status)] }) }, { role: "receptionist", permissions: ["students.view", "students.add", "students.edit"] });
+    const documents = within(await card()).getByRole("list", { name: "Documents" });
+    await waitFor(() => expect(row(documents, "Birth certificate")).toHaveTextContent("Request sent"));
+    cleanup();
+    for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
+    status = "approved";
+    openPage({ "GET /requests/mine": () => ({ items: [request(status)] }) }, { role: "receptionist", permissions: ["students.view", "students.add", "students.edit"] });
+    const again = within(await card()).getByRole("list", { name: "Documents" });
+    await waitFor(() => expect(within(row(again, "Birth certificate")).getByRole("button", { name: "Upload Birth certificate again" })).toBeInTheDocument());
+    expect(within(row(again, "Birth certificate")).getByRole("button", { name: "Remove Birth certificate" })).toBeInTheDocument();
+  });
+
   it("is only looked at by someone who may not edit students: no Upload, no Add, no list", async () => {
     openPage({}, { role: "receptionist", permissions: ["students.view"] });
     const profile = await card();

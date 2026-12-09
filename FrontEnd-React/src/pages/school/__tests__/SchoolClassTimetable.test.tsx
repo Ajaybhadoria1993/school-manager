@@ -22,7 +22,7 @@ const WITH_HEAD: ClassOverview[] = CLASSES.map((c) =>
   c.id === "c5" ? { ...c, sections: c.sections.map((s) => (s.id === "c5-A" ? { ...s, classTeacher: { id: "meena", name: "Meena Singh" } } : s)) } : c
 );
 
-/** Class 5 - A's week, published: Maths (Meena) on Monday period 1, English (no teacher yet) on Tuesday period 2 in Room 5A. */
+/** Class 5A's week, published: Maths (Meena) on Monday period 1, English (no teacher yet) on Tuesday period 2 in Room 5A. */
 const PLACED: GridView = {
   ...GRID,
   exists: true,
@@ -71,10 +71,10 @@ const gridCalls = (calls: Call[]) => calls.filter((c) => c.path === "/timetable/
 describe("a class's Timetable & teachers page", () => {
   it("has the plain header (title, breadcrumb back to the class) and asks for this section's week once", async () => {
     const { calls } = openPage("/school-class/c5/timetable?section=c5-A");
-    expect(await screen.findByRole("heading", { name: "Class 5 - A", level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Class 5A", level: 1 })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Classes" })).toHaveAttribute("href", "/school-class");
     expect(screen.getByRole("link", { name: "Class 5" })).toHaveAttribute("href", "/school-class/c5?section=c5-A");
-    await screen.findByRole("table", { name: "Weekly timetable of Class 5 - A" });
+    await screen.findByRole("table", { name: "Weekly timetable of Class 5A" });
     expect(gridCalls(calls)).toHaveLength(1);
     expect(gridCalls(calls)[0].query).toBe("?classId=c5&sectionId=c5-A");
   });
@@ -94,17 +94,17 @@ describe("a class's Timetable & teachers page", () => {
   it("shows four numbers: the class teacher (N/A when none), the subjects, the periods a week and the school day", async () => {
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce"), media: query, addEventListener: () => {}, removeEventListener: () => {} }));
     openPage("/school-class/c5/timetable?section=c5-A");
-    const tiles = await screen.findByRole("region", { name: "About Class 5 - A" });
+    const tiles = await screen.findByRole("region", { name: "About Class 5A" });
     await waitFor(() => expect(tiles).toHaveTextContent(/Class teacher\s*Meena Singh.*Subjects\s*2.*Periods a week\s*11.*School day\s*08:30 to 14:20/));
     cleanup();
     for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
     openPage("/school-class/c5/timetable?section=c5-B");
-    expect(await screen.findByRole("region", { name: "About Class 5 - B" })).toHaveTextContent(/Class teacher\s*N\/A/);
+    expect(await screen.findByRole("region", { name: "About Class 5B" })).toHaveTextContent(/Class teacher\s*N\/A/);
   });
 
   it("shows the week as it is placed, each period with its subject and teacher; nothing in it can be pressed", async () => {
     openPage("/school-class/c5/timetable?section=c5-A");
-    const week = await screen.findByRole("table", { name: "Weekly timetable of Class 5 - A" });
+    const week = await screen.findByRole("table", { name: "Weekly timetable of Class 5A" });
     expect(within(week).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Period", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]);
     expect(within(week).getByRole("cell", { name: /Mathematics.*Meena Singh/ })).toBeInTheDocument();
     expect(within(week).getByRole("cell", { name: /English.*No teacher.*Room 5A/ })).toBeInTheDocument();
@@ -124,7 +124,7 @@ describe("a class's Timetable & teachers page", () => {
 
   it("a class with sections can switch section; each is its own week", async () => {
     const { calls, user, router } = openPage("/school-class/c5/timetable?section=c5-A");
-    await screen.findByRole("table", { name: "Weekly timetable of Class 5 - A" });
+    await screen.findByRole("table", { name: "Weekly timetable of Class 5A" });
     await user.click(screen.getByRole("link", { name: "Section B" }));
     await waitFor(() => expect(router.state.location.search).toBe("?section=c5-B"));
     await waitFor(() => expect(gridCalls(calls).at(-1)?.query).toBe("?classId=c5&sectionId=c5-B"));
@@ -145,7 +145,7 @@ describe("a class's Timetable & teachers page", () => {
 
 describe("the week gives way on an exam day (2026-11-06)", () => {
   const EXAM_WEEK = {
-    label: "Class 5 - A",
+    label: "Class 5A",
     items: [],
     week: {
       from: "2026-09-14",
@@ -165,7 +165,7 @@ describe("the week gives way on an exam day (2026-11-06)", () => {
 
   it("shows the exam in place of that day's lessons, and reads this section's exams once", async () => {
     const { calls } = openPage("/school-class/c5/timetable?section=c5-A", { "GET /exams/class": () => EXAM_WEEK });
-    const table = await screen.findByRole("table", { name: "Weekly timetable of Class 5 - A" });
+    const table = await screen.findByRole("table", { name: "Weekly timetable of Class 5A" });
     const cell = await within(table).findByRole("cell", { name: "Half-Yearly Exam" });
     expect(cell).toHaveTextContent("No regular lessons");
     expect(within(table).queryByText("English")).not.toBeInTheDocument(); // Tuesday's lesson is off, Monday's Maths stays
@@ -177,7 +177,7 @@ describe("the week gives way on an exam day (2026-11-06)", () => {
 
   it("if the exams cannot be read the week shows as it is placed", async () => {
     openPage("/school-class/c5/timetable?section=c5-A");
-    const table = await screen.findByRole("table", { name: "Weekly timetable of Class 5 - A" });
+    const table = await screen.findByRole("table", { name: "Weekly timetable of Class 5A" });
     expect(within(table).getByText("English")).toBeInTheDocument();
   });
 });

@@ -143,7 +143,7 @@ export class AdmissionService {
       const duplicate = await findDuplicate(school, nameKey, input.dateOfBirth, primaryMobile);
       if (duplicate) {
         const place = (await placesOf(school, year._id, [duplicate._id])).get(duplicate._id.toString());
-        const where = place ? ` (${placeTitle(place.className, place.sectionName)})` : "";
+        const where = place ? ` (${placeTitle(place.className, place.sectionName, place.sectionCount)})` : "";
         const inactive = duplicate.status === "inactive";
         throw ApiError.conflict(
           inactive
@@ -161,6 +161,7 @@ export class AdmissionService {
                 dateOfBirth: day(duplicate.dateOfBirth),
                 className: place?.className ?? null,
                 sectionName: place?.sectionName ?? null,
+                sectionCount: place?.sectionCount ?? 0,
                 inactive,
               },
             },

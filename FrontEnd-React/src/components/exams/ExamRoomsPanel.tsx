@@ -341,7 +341,7 @@ export function ExamRoomsPanel({ exam, examPicker }: { exam: ExamDetail; examPic
         <td className="px-3 py-2.5">
           <div className="flex gap-2">
             <Select id={`room-class-${key}`} aria-label="Class" value={draft.classId} options={classes.map((c) => ({ value: c.id, label: c.name }))} onChange={chooseClass} />
-            {sections.length > 0 && (
+            {sections.length > 1 && (
               <Select id={`room-section-${key}`} aria-label="Section" placeholder="Section" value={draft.sectionId} invalid={!!shown("section")} options={sections.map((s) => ({ value: s.id, label: s.name }))} onChange={chooseSection} className="w-32 shrink-0" />
             )}
           </div>

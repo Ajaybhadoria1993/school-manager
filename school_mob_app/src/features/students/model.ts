@@ -9,6 +9,8 @@ export interface StudentPlace {
   className: string;
   sectionId: string | null;
   sectionName: string | null;
+  /** How many sections the class has that year: with one, the section is not named (`classLabel`). */
+  sectionCount: number;
   rollNumber: number | null;
 }
 
@@ -26,6 +28,7 @@ export interface InactiveStudent {
   admissionNumber: string;
   className: string | null;
   sectionName: string | null;
+  sectionCount: number;
 }
 
 export interface ListPage<T> {
@@ -96,6 +99,7 @@ export interface StudentDetail extends StudentRow {
     classId: string;
     className: string;
     sectionName: string | null;
+    sectionCount: number;
     rollNumber: number | null;
   }[];
   siblings: {
@@ -103,6 +107,7 @@ export interface StudentDetail extends StudentRow {
     name: string;
     className: string | null;
     sectionName: string | null;
+    sectionCount: number;
   }[];
   inactive: { at: string; reason: string | null } | null;
 }
@@ -113,20 +118,19 @@ export interface StudentProfile {
   details: { done: boolean }[];
 }
 
-/** "Class 5A", "Nursery - A"; a class with one section is just the class (the website's `sectionedName`). */
+/**
+ * "Class 5A", "Nursery - A"; a class with one section (or none) is just the class, "Class 5" (the website's `sectionedName`).
+ * `sectionCount` is how many sections the class has that year, as the API sends it.
+ */
 export function classLabel(
   className: string | null,
   sectionName: string | null,
-  classId: string | null,
-  classes: ClassItem[],
+  sectionCount: number,
 ): string {
   if (!className) {
     return 'No class';
   }
-  const known = classes.find(c =>
-    classId ? c.id === classId : c.name === className,
-  );
-  if (!sectionName || (known && known.sections.length <= 1)) {
+  if (!sectionName || sectionCount <= 1) {
     return className;
   }
   return /\d$/.test(className) && /^[A-Za-z]{1,2}$/.test(sectionName)

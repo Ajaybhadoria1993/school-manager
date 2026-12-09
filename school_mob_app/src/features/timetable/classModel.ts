@@ -18,7 +18,11 @@ export interface ClassGrid {
   cells: {
     day: number;
     period: number;
-    lessons: { subjectId: string; teacherId: string | null; room: string | null }[];
+    lessons: {
+      subjectId: string;
+      teacherId: string | null;
+      room: string | null;
+    }[];
   }[];
   allotments: {
     subjectId: string;
@@ -85,7 +89,13 @@ export function dateOfDay(today: string, day: number): string {
 /** The day to open on: today when it has lessons, else the first day that has some (a Sunday with a timing but no lesson is not a day to read first). */
 export function openDay(week: ClassWeek, today: number): number | null {
   const has = (d: WeekDay) => d.filled > 0;
-  return (week.days.find(d => d.day === today && has(d)) ?? week.days.find(has) ?? week.days[0])?.day ?? null;
+  return (
+    (
+      week.days.find(d => d.day === today && has(d)) ??
+      week.days.find(has) ??
+      week.days[0]
+    )?.day ?? null
+  );
 }
 
 export function buildClassWeek(grid: ClassGrid): ClassWeek {
@@ -113,7 +123,9 @@ export function buildClassWeek(grid: ClassGrid): ClassWeek {
         };
       }
       const lessons = cell.get(`${d.day}-${slot.period}`)?.lessons ?? [];
-      const names = lessons.map(l => subject.get(l.subjectId)?.subjectName ?? 'Subject');
+      const names = lessons.map(
+        l => subject.get(l.subjectId)?.subjectName ?? 'Subject',
+      );
       const who = lessons
         .map(l => {
           const id = l.teacherId ?? subject.get(l.subjectId)?.teacherId ?? null;

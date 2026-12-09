@@ -84,7 +84,7 @@ describe("one class of School Class", () => {
     const { calls } = openPage("/school-class/c5?section=c5-A");
     await screen.findByText("Asha Verma");
     const tools = screen.getByRole("group", { name: "Search and actions" });
-    expect(within(tools).getByRole("textbox", { name: "Search the students of Class 5 - A" })).toBeInTheDocument();
+    expect(within(tools).getByRole("textbox", { name: "Search the students of Class 5A" })).toBeInTheDocument();
     for (const name of ["Timetable & teachers", "Class work", "Export", "Bulk upload", "Add student"]) {
       expect(within(tools).getByRole("link", { name })).toBeInTheDocument();
     }
@@ -120,7 +120,7 @@ describe("one class of School Class", () => {
     await waitFor(() => expect(screen.queryByText("Asha Verma")).not.toBeInTheDocument());
     expect(await screen.findByText("Bina Rao")).toBeInTheDocument();
     expect(router.state.location.search).toBe("?section=c5-B");
-    expect(screen.getByRole("region", { name: "Students of Class 5 - B" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Students of Class 5B" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: /Students of/ })).not.toBeInTheDocument();
     // The whole class on opening, then one more request for the section.
     expect(lists(calls)).toHaveLength(2);

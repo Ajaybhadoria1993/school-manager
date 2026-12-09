@@ -25,7 +25,7 @@ const WITH_HEAD: ClassOverview[] = CLASSES.map((c) =>
 );
 
 const KIRAN = { ...DEV, id: "kiran", name: "Kiran Rao" };
-/** Class 5 - A: Maths taught by Meena with Dev as the other teacher (priority 2); English has no teacher yet. */
+/** Class 5A: Maths taught by Meena with Dev as the other teacher (priority 2); English has no teacher yet. */
 const WITH_BACKUP: AllotmentView = { ...ALLOTMENT, rows: [{ ...ALLOTMENT.rows[0], backups: [{ id: "dev", name: "Dev Patel" }] }, ALLOTMENT.rows[1]] };
 
 function openPage(path: string, extra: Record<string, Handler> = {}) {
@@ -37,7 +37,7 @@ function openPage(path: string, extra: Record<string, Handler> = {}) {
     "GET /timetable/grid": () => GRID,
     "GET /staff/teachers": () => ({ items: [MEENA, DEV, KIRAN] }),
     "GET /subjects": () => ({ items: [MATHS, ENGLISH, ART] }),
-    "PUT /staff/class-teachers": (body) => ({ ...(body as object), label: "Class 5 - A", teacher: { id: "dev", name: "Dev Patel" } }),
+    "PUT /staff/class-teachers": (body) => ({ ...(body as object), label: "Class 5A", teacher: { id: "dev", name: "Dev Patel" } }),
     "PUT /subjects/allotments/teacher": () => ALLOTMENT,
     "PUT /subjects/allotments/teachers": () => ({ ...WITH_BACKUP, classTeacher: { id: "dev", name: "Dev Patel" } }),
     ...extra,
@@ -73,7 +73,7 @@ async function choose(user: U, scope: HTMLElement, label: string, option: string
   await user.click(within(scope).getByRole("button", { name: new RegExp(`(^|\\s)${label}$`) }));
   await user.click(await screen.findByRole("option", { name: option }));
 }
-const panel = () => screen.findByRole("region", { name: "Teachers of Class 5 - A" });
+const panel = () => screen.findByRole("region", { name: "Teachers of Class 5A" });
 
 describe("the class teacher, on the class's School Class page", () => {
   // Staff who see the students, the timetable and the attendance, and may not change a class teacher (so the badge names them).
@@ -171,13 +171,13 @@ describe("the teachers of a class, on its Timetable & teachers page (2026-11-06:
     await choose(user, box, "Class teacher", "Dev Patel");
     await choose(user, box, "English teacher", "Kiran Rao");
     await user.click(save(box));
-    const ask = await screen.findByRole("dialog", { name: "Class 5 - A already has a class teacher" });
-    expect(ask).toHaveTextContent("Meena Singh is the class teacher of Class 5 - A now.");
+    const ask = await screen.findByRole("dialog", { name: "Class 5A already has a class teacher" });
+    expect(ask).toHaveTextContent("Meena Singh is the class teacher of Class 5A now.");
     expect(ask).toHaveTextContent("Dev Patel becomes the class teacher instead and Meena Singh no longer is.");
     expect(writes(calls)).toHaveLength(0);
 
     await user.click(within(ask).getByRole("button", { name: "Cancel" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Class 5 - A already has a class teacher" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Class 5A already has a class teacher" })).not.toBeInTheDocument());
     expect(writes(calls)).toHaveLength(0);
     // Everything picked is still there, not saved.
     expect(within(box).getByRole("button", { name: /(^|\s)Class teacher$/ })).toHaveTextContent("Dev Patel");
@@ -185,7 +185,7 @@ describe("the teachers of a class, on its Timetable & teachers page (2026-11-06:
     expect(save(box)).toBeEnabled();
 
     await user.click(save(box));
-    await user.click(within(await screen.findByRole("dialog", { name: "Class 5 - A already has a class teacher" })).getByRole("button", { name: "Change class teacher" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Class 5A already has a class teacher" })).getByRole("button", { name: "Change class teacher" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(writes(calls)[0].body).toMatchObject({ classId: "c5", sectionId: "c5-A", classTeacherId: "dev" });
     expect(await screen.findByRole("dialog", { name: "Teachers saved" })).toBeInTheDocument();
@@ -197,8 +197,8 @@ describe("the teachers of a class, on its Timetable & teachers page (2026-11-06:
     await within(box).findByRole("button", { name: /(^|\s)English teacher$/ });
     await choose(user, box, "Class teacher", "No class teacher");
     await user.click(save(box));
-    const ask = await screen.findByRole("dialog", { name: "Take Meena Singh off as class teacher of Class 5 - A?" });
-    expect(ask).toHaveTextContent("Class 5 - A will have no class teacher until you choose one.");
+    const ask = await screen.findByRole("dialog", { name: "Take Meena Singh off as class teacher of Class 5A?" });
+    expect(ask).toHaveTextContent("Class 5A will have no class teacher until you choose one.");
     expect(writes(calls)).toHaveLength(0);
     await user.click(within(ask).getByRole("button", { name: "Take off" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
@@ -207,7 +207,7 @@ describe("the teachers of a class, on its Timetable & teachers page (2026-11-06:
 
   it("a section with no class teacher yet is given one without being asked", async () => {
     const { calls, user } = openPage("/school-class/c5/timetable?section=c5-B");
-    const box = await screen.findByRole("region", { name: "Teachers of Class 5 - B" });
+    const box = await screen.findByRole("region", { name: "Teachers of Class 5B" });
     await within(box).findByRole("button", { name: /(^|\s)Class teacher$/ });
     await choose(user, box, "Class teacher", "Dev Patel");
     await user.click(save(box));
@@ -233,12 +233,12 @@ describe("the teachers of a class, on its Timetable & teachers page (2026-11-06:
     await choose(user, box, "Class teacher", "Dev Patel");
     await choose(user, box, "English teacher", "Kiran Rao");
     await user.click(save(box));
-    await user.click(within(await screen.findByRole("dialog", { name: "Class 5 - A already has a class teacher" })).getByRole("button", { name: "Change class teacher" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Class 5A already has a class teacher" })).getByRole("button", { name: "Change class teacher" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(writes(calls)[0]).toMatchObject({ method: "PUT", path: "/subjects/allotments/teachers" });
     expect(writes(calls)[0].body).toEqual({ classId: "c5", sectionId: "c5-A", classTeacherId: "dev", subjects: [{ subjectId: "english", teacherId: "kiran", backupTeacherIds: [] }] });
     const done = await screen.findByRole("dialog", { name: "Teachers saved" });
-    expect(done).toHaveTextContent("Teachers of Class 5 - A are saved.");
+    expect(done).toHaveTextContent("Teachers of Class 5A are saved.");
   });
 
   it("after Save the week below is read again, so its periods show the new teachers (and nothing else is read twice)", async () => {
@@ -377,7 +377,7 @@ describe("the teachers of a class, on its Timetable & teachers page (2026-11-06:
   });
 
   it("when the server refuses, a window says why, the changes are kept and Save can be tried again", async () => {
-    const message = "Dev Patel is teaching Class 5 - B (English) at the same time";
+    const message = "Dev Patel is teaching Class 5B (English) at the same time";
     const { user } = openPage("/school-class/c5/timetable?section=c5-A", {
       "PUT /subjects/allotments/teachers": () => new Response(JSON.stringify({ success: false, message, code: "TIMETABLE_CLASHES" }), { status: 409, headers: { "Content-Type": "application/json" } }),
     });
@@ -479,7 +479,7 @@ describe("the teachers of a class, on its Timetable & teachers page (2026-11-06:
     await user.type(within(box).getByLabelText(/^Periods a week/), "2");
     await user.click(within(box).getByRole("button", { name: "Add" }));
     const added = await screen.findByRole("dialog", { name: "Subject added" });
-    expect(added).toHaveTextContent("Art & Craft is added to Class 5 - A.");
+    expect(added).toHaveTextContent("Art & Craft is added to Class 5A.");
     await user.click(within(added).getByRole("button", { name: "OK" }));
     expect(await within(box).findByRole("button", { name: /(^|\s)Art & Craft teacher$/ })).toBeInTheDocument();
     expect(within(box).getByRole("button", { name: /(^|\s)English teacher$/ })).toHaveTextContent("Kiran Rao");

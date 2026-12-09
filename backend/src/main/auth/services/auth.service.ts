@@ -4,6 +4,7 @@ import { sidesOfSchool } from "../../tenants/services/schoolSides";
 import { ApiError } from "../../../utils/ApiError";
 import { comparePassword, getDummyHash } from "../../../utils/authUtils";
 import { User, toPublicUser, type PublicUser } from "../../users/models/User";
+import { ChangeRequestService } from "../../requests/services/changeRequest.service";
 import { PermissionService } from "../../permissions/services/permission.service";
 import { MediumService } from "../../tenants/services/medium.service";
 import { SubscriptionService } from "../../subscription/services/subscription.service";
@@ -59,7 +60,8 @@ async function sessionUser(user: SessionUser, side?: string): Promise<PublicUser
   const open = side && base.tenantId && side !== base.tenantId && Types.ObjectId.isValid(side) && (await sidesOfSchool(base.tenantId)).some((s) => s.id.toString() === side) && (await worksOn(side, base.id)) ? side : null;
   const access = await PermissionService.accessOf({ userId: base.id, role: base.role, tenantId: open ?? base.tenantId, ...(open ? { homeTenantId: base.tenantId! } : {}) });
   // A post held on the first side is not one here.
-  return { ...base, holdsClass: undefined, ...access };
+  const decidesRequests = await ChangeRequestService.mayDecide(open ?? base.tenantId, base.role);
+  return { ...base, holdsClass: undefined, ...access, ...(decidesRequests ? { decidesRequests } : {}) };
 }
 
 export async function buildSession(user: SessionUser, meta: SessionMeta): Promise<SessionPayload> {

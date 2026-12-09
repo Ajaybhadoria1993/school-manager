@@ -55,11 +55,15 @@ export function scanWords(scan: ScanResult): { title: string; detail: string } {
     return { title: `Left at ${at}`, detail: 'Have a good day.' };
   }
   if (scan.action === 'already_in') {
-    return { title: `Already present since ${at}`, detail: 'Nothing new was marked.' };
+    return {
+      title: `Already present since ${at}`,
+      detail: 'Nothing new was marked.',
+    };
   }
   return {
     title: `Present at ${at}`,
-    detail: scan.lateByMinutes > 0 ? `Late by ${scan.lateByMinutes} min` : 'On time.',
+    detail:
+      scan.lateByMinutes > 0 ? `Late by ${scan.lateByMinutes} min` : 'On time.',
   };
 }
 
@@ -220,9 +224,27 @@ export interface SchoolDashboard {
     from: string;
     to: string;
     students: { admitted: number; admittedBefore: number };
-    attendance: { present: number; late: number; absent: number; leave: number; percent: number | null; before: { absent: number; percent: number | null } };
-    teachers: { present: number; late: number; absent: number; percent: number | null; before: { percent: number | null } };
-    absentClasses: { classId: string; name: string; absent: number; marks: number }[];
+    attendance: {
+      present: number;
+      late: number;
+      absent: number;
+      leave: number;
+      percent: number | null;
+      before: { absent: number; percent: number | null };
+    };
+    teachers: {
+      present: number;
+      late: number;
+      absent: number;
+      percent: number | null;
+      before: { percent: number | null };
+    };
+    absentClasses: {
+      classId: string;
+      name: string;
+      absent: number;
+      marks: number;
+    }[];
   };
 }
 
@@ -243,8 +265,17 @@ export interface MoneyTotals {
 export interface SchoolOffice {
   from: string;
   to: string;
-  money: { totals: MoneyTotals; before: MoneyTotals; spentOn: { head: string; amount: number }[] } | null;
-  inquiries: { asked: number; askedBefore: number; admitted: number; admittedBefore: number } | null;
+  money: {
+    totals: MoneyTotals;
+    before: MoneyTotals;
+    spentOn: { head: string; amount: number }[];
+  } | null;
+  inquiries: {
+    asked: number;
+    askedBefore: number;
+    admitted: number;
+    admittedBefore: number;
+  } | null;
 }
 
 /** Where a teacher or a staff member is today; "not_in": a working day with no mark yet. */
@@ -253,13 +284,25 @@ export type PersonToday = 'present' | 'late' | 'absent' | 'leave' | 'not_in';
 export interface PeopleToday {
   total: number;
   counts: Record<PersonToday, number>;
-  people: { id: string; name: string; post: string | null; status: PersonToday; time: string | null; lateBy: number | null }[];
+  people: {
+    id: string;
+    name: string;
+    post: string | null;
+    status: PersonToday;
+    time: string | null;
+    lateBy: number | null;
+  }[];
 }
 
 /** The front desk's day (GET /dashboard/reception); a part this person may not open is null. */
 export interface ReceptionDashboard {
   date: string;
-  day: { working: boolean; holiday: string | null; start: string | null; end: string | null };
+  day: {
+    working: boolean;
+    holiday: string | null;
+    start: string | null;
+    end: string | null;
+  };
   students: {
     total: number;
     classes: number;
@@ -280,7 +323,15 @@ export interface ReceptionDashboard {
   inquiries: {
     today: number;
     followUpsDue: number;
-    followUps: { id: string; number: string; parentName: string; childName: string; className: string | null; mobile: string; nextFollowUp: string }[];
+    followUps: {
+      id: string;
+      number: string;
+      parentName: string;
+      childName: string;
+      className: string | null;
+      mobile: string;
+      nextFollowUp: string;
+    }[];
   } | null;
   fees: { collected: number; receipts: number } | null;
   upcoming: CalendarItem[] | null;
@@ -296,13 +347,20 @@ export const PERSON_LOOK: Record<PersonToday, { label: string; tone: Tone }> = {
 
 /** "4 not in yet · 2 away", or "Everyone is in". */
 export const peopleHint = (d: PeopleToday) =>
-  [d.counts.not_in && `${d.counts.not_in} not in yet`, d.counts.absent + d.counts.leave && `${d.counts.absent + d.counts.leave} away`]
+  [
+    d.counts.not_in && `${d.counts.not_in} not in yet`,
+    d.counts.absent + d.counts.leave &&
+      `${d.counts.absent + d.counts.leave} away`,
+  ]
     .filter(Boolean)
     .join(' · ') || 'Everyone is in';
 
 /** The dashboard's day chips: today, the last 7 days, this month (all up to today). */
 export type DashRange = 'today' | 'week' | 'month';
-export function rangeDays(range: DashRange, today: string): { from: string; to: string } {
+export function rangeDays(
+  range: DashRange,
+  today: string,
+): { from: string; to: string } {
   if (range === 'month') return { from: `${today.slice(0, 8)}01`, to: today };
   if (range === 'week') {
     const d = new Date(`${today}T00:00:00Z`);
@@ -313,7 +371,11 @@ export function rangeDays(range: DashRange, today: string): { from: string; to: 
 }
 
 /** "+12%" / "-3%" against the days before, or null when there is nothing to compare. */
-export function changeWords(now: number | null, before: number | null, points = false): string | null {
+export function changeWords(
+  now: number | null,
+  before: number | null,
+  points = false,
+): string | null {
   if (now === null || before === null) return null;
   if (points) {
     const p = now - before;
@@ -336,25 +398,37 @@ const s = (count: number) => (count === 1 ? '' : 's');
 
 export const ATTENTION: Record<AttentionKind, Attention> = {
   fees_late: {
-    words: (n, a) => `${n} ${n === 1 ? 'student has' : 'students have'} late fees · ${rupees(a ?? 0)}`,
+    words: (n, a) =>
+      `${n} ${n === 1 ? 'student has' : 'students have'} late fees · ${rupees(
+        a ?? 0,
+      )}`,
     icon: 'rupee',
     tone: 'red',
     page: 'Student fees',
   },
   cheques_pending: {
-    words: (n, a) => `${n} ${n === 1 ? 'cheque is' : 'cheques are'} waiting to clear · ${rupees(a ?? 0)}`,
+    words: (n, a) =>
+      `${n} ${
+        n === 1 ? 'cheque is' : 'cheques are'
+      } waiting to clear · ${rupees(a ?? 0)}`,
     icon: 'card',
     tone: 'amber',
     page: 'Student fees',
   },
   followups_due: {
-    words: n => `${n} admission ${n === 1 ? 'inquiry needs' : 'inquiries need'} a follow-up call`,
+    words: n =>
+      `${n} admission ${
+        n === 1 ? 'inquiry needs' : 'inquiries need'
+      } a follow-up call`,
     icon: 'phone',
     tone: 'sky',
     page: 'Inquiries',
   },
   salary_pending: {
-    words: (n, a) => `${n} salary ${n === 1 ? 'slip is' : 'slips are'} not paid yet · ${rupees(a ?? 0)}`,
+    words: (n, a) =>
+      `${n} salary ${n === 1 ? 'slip is' : 'slips are'} not paid yet · ${rupees(
+        a ?? 0,
+      )}`,
     icon: 'rupee',
     tone: 'amber',
     page: 'Payroll',

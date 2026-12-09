@@ -63,10 +63,10 @@ describe("the children of an exam", () => {
 
     const twice = await rolls([{ studentId: s.asha.id, rollNumber: 3 }, { studentId: s.kabir.id, rollNumber: 3 }]);
     expect(twice.status).toBe(400);
-    expect(details(twice)).toContainEqual({ path: "rows.1.rollNumber", message: "Roll number 3 is given twice in Class 5 - A" });
+    expect(details(twice)).toContainEqual({ path: "rows.1.rollNumber", message: "Roll number 3 is given twice in Class 5" });
     const taken = await rolls([{ studentId: s.asha.id, rollNumber: 1 }]);
     expect(taken.status).toBe(409);
-    expect(taken.body).toMatchObject({ code: "ROLL_NUMBER_TAKEN", message: "Roll number 1 of Class 5 - A is Kabir Rao's" });
+    expect(taken.body).toMatchObject({ code: "ROLL_NUMBER_TAKEN", message: "Roll number 1 of Class 5 is Kabir Rao's" });
     // Nothing was changed by a refusal.
     expect(await order()).toEqual([["Kabir Rao", 1], ["Asha Verma", 2]]);
 
@@ -113,7 +113,7 @@ describe("rooms", () => {
     await addRoom({ room: "Room 101", ...fiveA, fromRoll: 1, toRoll: 30 });
     const overlap = await addRoom({ room: "Room 102", ...fiveA, fromRoll: 20, toRoll: 40 });
     expect(overlap.status).toBe(409);
-    expect(overlap.body).toMatchObject({ code: "ROOM_OVERLAP", message: "Class 5 - A roll 1 to 30 is in Room 101 already" });
+    expect(overlap.body).toMatchObject({ code: "ROOM_OVERLAP", message: "Class 5 roll 1 to 30 is in Room 101 already" });
     // The next run is fine, in another room or the same one.
     expect((await addRoom({ room: "Room 102", ...fiveA, fromRoll: 31, toRoll: 60 })).status).toBe(201);
 

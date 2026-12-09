@@ -58,10 +58,10 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
   {
     // Admission inquiries (2026-12-06, docs/inquiries.md): what a parent says when they come or call to ask about admission, kept so the school can ring back.
     key: "inquiries",
-    label: "Admission inquiries",
+    label: "Inquiries",
     items: [
-      { key: "inquiries.view", label: "See the admission inquiries and their follow-ups", for: ["staff"] },
-      { key: "inquiries.manage", label: "Write an inquiry, change it and add its follow-ups", for: ["staff"] },
+      { key: "inquiries.view", label: "See the inquiries: families, teachers, staff and others who came", for: ["staff"] },
+      { key: "inquiries.manage", label: "Write an inquiry, change it, add its follow-ups and resume", for: ["staff"] },
     ],
   },
   // In the order of the menu (2026-11-26, user: "jitne bhi features hain sab yahan ho, clearly samajh aaye kis role ko kya de raha hoon").

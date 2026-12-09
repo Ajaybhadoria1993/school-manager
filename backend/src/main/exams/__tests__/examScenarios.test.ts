@@ -224,8 +224,9 @@ describe("the whole journey, as the people of a school live it", () => {
     expect(kabir.summary).toEqual({ marks: 60, outOf: 150, percent: 40, papers: 2 });
     expect((await bell(s.tokens.ravi)).some((i) => i.kind === "exam.marks")).toBe(true);
 
-    // 6. A correction: Asha's Maths was 47. Her parent hears; Kabir's does not hear again.
-    await marks(maths5.id, [{ studentId: s.asha.id, marks: 47, absent: false }, { studentId: s.kabir.id, marks: null, absent: true }]);
+    // 6. A correction by the school admin (a teacher's marks are locked once entered): Asha's Maths was 47. Her parent hears; Kabir's does not hear again.
+    expect((await marks(maths5.id, [{ studentId: s.asha.id, marks: 47, absent: false }])).body.code).toBe("CHANGE_NEEDS_REQUEST");
+    await marks(maths5.id, [{ studentId: s.asha.id, marks: 47, absent: false }, { studentId: s.kabir.id, marks: null, absent: true }], s.token);
     expect((await bell(s.tokens.ravi)).filter((i) => i.kind === "exam.marks")).toHaveLength(3);
     expect((await bell(s.tokens.sita)).filter((i) => i.kind === "exam.marks")).toHaveLength(2);
 

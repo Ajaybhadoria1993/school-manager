@@ -131,7 +131,8 @@ describe("entering marks", () => {
     const { s, addPaper, sheet, save } = await setUp();
     const paper = await addPaper([s.class5.id], s.maths, PAST);
     expect((await save(paper.id, s.tokens.meena, [{ studentId: s.asha.id, marks: 0, absent: false }, { studentId: s.kabir.id, marks: 50, absent: false }])).status).toBe(200);
-    expect((await save(paper.id, s.tokens.meena, [{ studentId: s.asha.id, marks: 44.5, absent: false }])).status).toBe(200);
+    // Changing a child's marks is the school admin's (docs/requests.md).
+    expect((await save(paper.id, s.token, [{ studentId: s.asha.id, marks: 44.5, absent: false }])).status).toBe(200);
     expect((await sheet(paper.id, s.token)).body.data.students.find((c: { name: string }) => c.name === "Asha Verma").marks).toBe(44.5);
   });
 

@@ -14,6 +14,7 @@ import { Card } from "../../components/ui/Card";
 import { PageTabs, type PageTab } from "../../components/ui/PageTabs";
 import { TabPanel } from "../../components/ui/TabPanel";
 import { Skeleton } from "../../components/ui/Skeleton";
+import { sectionedName } from "../../utils/academics";
 
 type Tab = "attendance" | "diary" | "tests" | "exams";
 
@@ -36,7 +37,7 @@ export default function ClassWorkPage() {
   const myClass = mine.data?.data.items.find((c) => c.classId === classId && (c.sectionId ?? null) === (sectionId ?? null));
   const klass = overview.data?.data.classes[0];
   const section = klass?.sections.find((s) => s.id === sectionId);
-  const label = myClass?.label ?? (klass ? (section ? `${klass.name} - ${section.name}` : klass.name) : "Class work");
+  const label = myClass?.label ?? (klass ? sectionedName(klass.name, section?.name ?? null, klass.sections.length) : "Class work");
   // Only the class teacher TAKES attendance (2026-11-17); the school sees it. A teacher who is not the class teacher has no Attendance tab.
   const isClassTeacher = !!myClass?.isClassTeacher;
   // A teacher who was given today's attendance of a class whose class teacher is away (2026-11-24) takes that day's sheet, no other day.

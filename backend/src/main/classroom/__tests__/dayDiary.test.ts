@@ -1,10 +1,11 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
 import { addColleague } from "../../../test/schools";
 import { addTiming, auth, saveAllotments } from "../../../test/timetable";
+import { clock, instantAt } from "../../../utils/clock";
 
 /**
  * The day's class work and homework (2026-12-03, user: "jo teacher h unk liye ek section banao jha wo btaye ki aaj class work kya kiya aur
@@ -52,7 +53,15 @@ async function ready() {
   expect((await request(app).post(`${API}/timetable/grid/publish`).set(auth(s.token)).send(s.a)).status).toBe(200);
   return s;
 }
-const write = (token: string, unit: object, body: object) => request(app).put(`${API}/classroom/diary`).set(auth(token)).send({ ...unit, ...body });
+/** Written on its own day: a day's homework closes once the next school day begins (classroom/services/diaryRules.ts). */
+const write = async (token: string, unit: object, body: { date: string; [key: string]: unknown }) => {
+  const then = vi.spyOn(clock, "now").mockReturnValue(instantAt(body.date, 15 * 60));
+  try {
+    return await request(app).put(`${API}/classroom/diary`).set(auth(token)).send({ ...unit, ...body });
+  } finally {
+    then.mockRestore();
+  }
+};
 
 beforeEach(async () => {
   await seedSuperAdmin();

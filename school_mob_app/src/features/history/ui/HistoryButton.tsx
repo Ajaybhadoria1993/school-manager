@@ -3,7 +3,10 @@
  * contexts, not its hooks, so a page drawn without a navigator (a test) simply has no button.
  */
 import React, { useContext } from 'react';
-import { NavigationContext, NavigationRouteContext } from '@react-navigation/native';
+import {
+  NavigationContext,
+  NavigationRouteContext,
+} from '@react-navigation/native';
 import { useSession } from '@/core/session/sessionStore';
 import { canOnSchool } from '@/core/utils/permissions';
 import { GlassButton } from '@/shared/ui/GlassButton';
@@ -22,7 +25,12 @@ export function HistoryButton({ scope }: { scope?: HistoryScope }) {
   if (!allowed || !navigation || !route) {
     return null;
   }
-  const shown = scope ?? historyScopeOf(route.name, route.params as Record<string, unknown> | undefined);
+  const shown =
+    scope ??
+    historyScopeOf(
+      route.name,
+      route.params as Record<string, unknown> | undefined,
+    );
   if (!shown) {
     return null;
   }
@@ -30,7 +38,13 @@ export function HistoryButton({ scope }: { scope?: HistoryScope }) {
     <GlassButton
       icon="history"
       label="History"
-      onPress={() => (navigation as unknown as { navigate: (name: 'History', params: HistoryScope) => void }).navigate('History', shown)}
+      onPress={() =>
+        (
+          navigation as unknown as {
+            navigate: (name: 'History', params: HistoryScope) => void;
+          }
+        ).navigate('History', shown)
+      }
     />
   );
 }

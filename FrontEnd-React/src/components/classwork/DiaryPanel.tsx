@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { useChangeLock } from "../../hooks/useChangeLock";
+import { mayChangeNow } from "../../utils/changeRequests";
+import { LockedActions } from "../requests/LockedActions";
 import { BookOpenText, ImagePlus, ListOrdered, NotebookPen } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
 import { useGetDiaryQuery, useSaveDiaryMutation } from "../../redux/api/classroomApi";
@@ -57,6 +60,8 @@ export function DiaryWriteDialog({ day, subject, classId, sectionId, onClose, on
   const [viewing, setViewing] = useState<DiaryFile | null>(null);
   // Before saving: one more look, and whether it can be changed after (the server keeps that rule; this says it).
   const [confirming, setConfirming] = useState(false);
+  // A photo saved is locked (docs/requests.md): taking it off takes the school admin, or a request the admin accepted.
+  const lock = useChangeLock((subject.entry?.files ?? []).length > 0);
   const saved = (subject.entry?.files ?? []).filter((f) => !removed.includes(f.id));
   const empty = taught.trim() === "" && homework.trim() === "" && !chapter && saved.length + added.taught.length + added.homework.length === 0;
 
@@ -74,19 +79,28 @@ export function DiaryWriteDialog({ day, subject, classId, sectionId, onClose, on
       const photos = added.taught.length + added.homework.length > 0 ? { files: added } : {};
       const taken = removed.length > 0 ? { removeFileIds: removed } : {};
       await save({ classId, sectionId, date: day.date, subjectId: subject.subjectId, taught: taught.trim(), homework: homework.trim(), ...about, ...photos, ...taken }).unwrap();
+      if (removed.length > 0) lock.refresh();
       onSaved();
     });
   }
 
+  // Class work any time; the homework until the next school day begins (2026-12-08, the server keeps it: HOMEWORK_CLOSED).
+  const homeworkOpen = subject.homeworkOpen ?? true;
   const attachments = (part: DiaryPart) => (
     <DiaryAttachments
       part={part}
+      closed={part === "homework" && !homeworkOpen}
       saved={saved.filter((f) => f.part === part)}
       added={added[part]}
       onAdd={() => setPicking(part)}
       onOpen={setViewing}
       onRemoveSaved={(f) => setRemoved((ids) => [...ids, f.id])}
       onRemoveAdded={(f) => setAdded((all) => ({ ...all, [part]: all[part].filter((x) => x !== f) }))}
+      lockOf={(f) => {
+        const target = { kind: "diary_photo" as const, targetId: f.id, part: "photo" };
+        const state = lock.stateOf(target, true);
+        return mayChangeNow(state) ? null : <LockedActions state={state} target={target} label={`the ${part === "homework" ? "homework" : "class work"} photo`} />;
+      }}
     />
   );
 
@@ -110,6 +124,9 @@ export function DiaryWriteDialog({ day, subject, classId, sectionId, onClose, on
         }
       >
         <p className="text-sm text-foreground">{words.message}</p>
+        {!lock.decides && added.taught.length + added.homework.length > 0 && (
+          <p className="text-sm font-semibold text-foreground">Once saved, a photo cannot be removed without the school admin&apos;s permission.</p>
+        )}
       </AppModal>
     );
   }
@@ -192,7 +209,8 @@ export function DiaryWriteDialog({ day, subject, classId, sectionId, onClose, on
       </Field>
       {attachments("taught")}
       <Field id="diary-homework" label="Homework (HW)" optional>
-        <textarea id="diary-homework" className={areaClass} rows={3} maxLength={500} placeholder="Page 42, sums 1 to 10" value={homework} onChange={(e) => setHomework(e.target.value)} />
+        <textarea id="diary-homework" className={areaClass} rows={3} maxLength={500} placeholder="Page 42, sums 1 to 10" value={homework} disabled={!homeworkOpen} onChange={(e) => setHomework(e.target.value)} />
+        {!homeworkOpen && <p className="mt-1 text-xs text-foreground-muted">Homework is given on the day, or before the next school day. Class work can still be written.</p>}
       </Field>
       {attachments("homework")}
       <ModalError message={error?.message ?? null} />

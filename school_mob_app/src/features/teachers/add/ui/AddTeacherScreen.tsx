@@ -12,7 +12,12 @@ import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
 import { AppTextInput } from '@/shared/ui/AppTextInput';
 import { Segments } from '@/shared/ui/filters';
-import { ChipsField, ChoiceField, DateField, ToggleRow } from '@/shared/ui/forms';
+import {
+  ChipsField,
+  ChoiceField,
+  DateField,
+  ToggleRow,
+} from '@/shared/ui/forms';
 import { Card, SectionTitle } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
@@ -36,11 +41,7 @@ import {
 
 const GENDERS = ['Male', 'Female', 'Other'].map(id => ({ id, label: id }));
 
-export function AddTeacherScreen({
-  onBack,
-}: {
-  onBack: () => void;
-}) {
+export function AddTeacherScreen({ onBack }: { onBack: () => void }) {
   const setup = useQuery({
     queryKey: ['staff', 'add-teacher-setup'],
     queryFn: teacherAddApi.setup,
@@ -92,7 +93,8 @@ function Form({ setup, onBack }: { setup: TeacherSetup; onBack: () => void }) {
     }
   };
   const shown = (d: TeacherDetail) => modeOf(settings, d) !== 'hidden';
-  const star = (label: string, d?: TeacherDetail) => (d && modeOf(settings, d) === 'required' ? `${label} *` : label);
+  const star = (label: string, d?: TeacherDetail) =>
+    d && modeOf(settings, d) === 'required' ? `${label} *` : label;
   const problem = (key: string) => problems[key] ?? null;
 
   function openStep(key: string | null) {
@@ -105,7 +107,9 @@ function Form({ setup, onBack }: { setup: TeacherSetup; onBack: () => void }) {
 
   function next() {
     const all = check(values, settings);
-    const mine = Object.fromEntries(Object.entries(all).filter(([key]) => stepOfPath(key) === step.key));
+    const mine = Object.fromEntries(
+      Object.entries(all).filter(([key]) => stepOfPath(key) === step.key),
+    );
     if (Object.keys(mine).length > 0) {
       setProblems(mine);
       setFormError('Some boxes need a change: see the messages in red.');
@@ -129,7 +133,11 @@ function Form({ setup, onBack }: { setup: TeacherSetup; onBack: () => void }) {
       const refusal = refusalOf(e);
       const mine: Problems = {};
       for (const d of refusal.details) {
-        if (typeof d.path === 'string' && d.path && typeof d.message === 'string') {
+        if (
+          typeof d.path === 'string' &&
+          d.path &&
+          typeof d.message === 'string'
+        ) {
           const key = d.path.startsWith('custom.') ? d.path : keyOfPath(d.path);
           mine[key] ??= d.message;
         }
@@ -151,7 +159,10 @@ function Form({ setup, onBack }: { setup: TeacherSetup; onBack: () => void }) {
     if (Object.keys(all).length > 0) {
       setProblems(all);
       setFormError('Some boxes need a change: see the messages in red.');
-      openStep(steps.find(s => Object.keys(all).some(k => stepOfPath(k) === s.key))?.key ?? null);
+      openStep(
+        steps.find(s => Object.keys(all).some(k => stepOfPath(k) === s.key))
+          ?.key ?? null,
+      );
       return;
     }
     setProblems({});
@@ -167,7 +178,8 @@ function Form({ setup, onBack }: { setup: TeacherSetup; onBack: () => void }) {
           </AppText>
           {added.invite?.email ? (
             <AppText size={13} color={colors.muted}>
-              A login invitation was sent to {added.invite.email}. They choose their own password from it.
+              A login invitation was sent to {added.invite.email}. They choose
+              their own password from it.
             </AppText>
           ) : null}
         </Card>
@@ -188,12 +200,30 @@ function Form({ setup, onBack }: { setup: TeacherSetup; onBack: () => void }) {
   }
 
   /** A box of numbers keeps only the digits typed. */
-  const DIGITS = new Set<keyof TeacherValues>(['mobile', 'pincode', 'experienceYears', 'maxPeriodsPerDay', 'maxPeriodsPerWeek']);
-  const text = (label: string, key: keyof TeacherValues, detail?: TeacherDetail, extra: object = {}) => (
+  const DIGITS = new Set<keyof TeacherValues>([
+    'mobile',
+    'pincode',
+    'experienceYears',
+    'maxPeriodsPerDay',
+    'maxPeriodsPerWeek',
+  ]);
+  const text = (
+    label: string,
+    key: keyof TeacherValues,
+    detail?: TeacherDetail,
+    extra: object = {},
+  ) => (
     <AppTextInput
       label={star(label, detail)}
       value={String(values[key])}
-      onChangeText={t => set({ [key]: DIGITS.has(key) ? t.replace(/D/g, '') : t } as Partial<TeacherValues>, key)}
+      onChangeText={t =>
+        set(
+          {
+            [key]: DIGITS.has(key) ? t.replace(/D/g, '') : t,
+          } as Partial<TeacherValues>,
+          key,
+        )
+      }
       error={problem(key)}
       {...extra}
     />
@@ -201,57 +231,160 @@ function Form({ setup, onBack }: { setup: TeacherSetup; onBack: () => void }) {
 
   const personal = (
     <>
-      {text('Name *', 'name', undefined, { autoCapitalize: 'words', maxLength: 100 })}
-      <ChoiceField label="Gender *" value={values.gender} options={GENDERS} error={problem('gender')} onChange={id => set({ gender: id }, 'gender')} />
-      {text('Mobile number *', 'mobile', undefined, { keyboardType: 'number-pad', maxLength: 10 })}
+      {text('Name *', 'name', undefined, {
+        autoCapitalize: 'words',
+        maxLength: 100,
+      })}
+      <ChoiceField
+        label="Gender *"
+        value={values.gender}
+        options={GENDERS}
+        error={problem('gender')}
+        onChange={id => set({ gender: id }, 'gender')}
+      />
+      {text('Mobile number *', 'mobile', undefined, {
+        keyboardType: 'number-pad',
+        maxLength: 10,
+      })}
       {shown('dateOfBirth') && (
-        <DateField label={star('Date of birth', 'dateOfBirth')} value={values.dateOfBirth} error={problem('dateOfBirth')} onChange={d => set({ dateOfBirth: d }, 'dateOfBirth')} />
+        <DateField
+          label={star('Date of birth', 'dateOfBirth')}
+          value={values.dateOfBirth}
+          error={problem('dateOfBirth')}
+          onChange={d => set({ dateOfBirth: d }, 'dateOfBirth')}
+        />
       )}
-      {(shown('email') || values.giveLogin) && text('Email', 'email', 'email', { keyboardType: 'email-address', autoCapitalize: 'none', maxLength: 254 })}
-      <ToggleRow label="Give login access" value={values.giveLogin} onChange={on => set({ giveLogin: on }, 'email')} />
+      {(shown('email') || values.giveLogin) &&
+        text('Email', 'email', 'email', {
+          keyboardType: 'email-address',
+          autoCapitalize: 'none',
+          maxLength: 254,
+        })}
+      <ToggleRow
+        label="Give login access"
+        value={values.giveLogin}
+        onChange={on => set({ giveLogin: on }, 'email')}
+      />
       {values.giveLogin && (
         <AppText size={12} color={colors.muted}>
-          Their email is the login. An invitation goes to it to choose a password.
+          Their email is the login. An invitation goes to it to choose a
+          password.
         </AppText>
       )}
-      {(shown('address') || shown('city') || shown('state') || shown('pincode')) && <SectionTitle title="Address" />}
-      {shown('address') && text('House and street', 'addressLine1', 'address', { maxLength: 200 })}
-      {shown('city') && text('City or village', 'city', 'city', { maxLength: 80 })}
+      {(shown('address') ||
+        shown('city') ||
+        shown('state') ||
+        shown('pincode')) && <SectionTitle title="Address" />}
+      {shown('address') &&
+        text('House and street', 'addressLine1', 'address', { maxLength: 200 })}
+      {shown('city') &&
+        text('City or village', 'city', 'city', { maxLength: 80 })}
       {shown('state') && (
-        <ChoiceField label={star('State', 'state')} value={values.state} options={STATES.map(id => ({ id, label: id }))} clearable error={problem('state')} onChange={id => set({ state: id }, 'state')} />
+        <ChoiceField
+          label={star('State', 'state')}
+          value={values.state}
+          options={STATES.map(id => ({ id, label: id }))}
+          clearable
+          error={problem('state')}
+          onChange={id => set({ state: id }, 'state')}
+        />
       )}
-      {shown('pincode') && text('PIN code', 'pincode', 'pincode', { keyboardType: 'number-pad', maxLength: 6 })}
+      {shown('pincode') &&
+        text('PIN code', 'pincode', 'pincode', {
+          keyboardType: 'number-pad',
+          maxLength: 6,
+        })}
     </>
   );
 
   const ownBox = (f: (typeof own)[number]) => {
     const key = `custom.${f.key}`;
     const value = values.own[f.key];
-    const put = (v: string | boolean) => set({ own: { ...values.own, [f.key]: v } }, key);
+    const put = (v: string | boolean) =>
+      set({ own: { ...values.own, [f.key]: v } }, key);
     const label = f.mode === 'required' ? `${f.label} *` : f.label;
     if (f.type === 'yesNo') {
-      return <ToggleRow key={f.key} label={f.label} value={value === true} onChange={put} />;
+      return (
+        <ToggleRow
+          key={f.key}
+          label={f.label}
+          value={value === true}
+          onChange={put}
+        />
+      );
     }
     if (f.type === 'choice') {
-      return <ChoiceField key={f.key} label={label} value={String(value ?? '')} options={f.options.map(id => ({ id, label: id }))} clearable={f.mode !== 'required'} error={problem(key)} onChange={put} />;
+      return (
+        <ChoiceField
+          key={f.key}
+          label={label}
+          value={String(value ?? '')}
+          options={f.options.map(id => ({ id, label: id }))}
+          clearable={f.mode !== 'required'}
+          error={problem(key)}
+          onChange={put}
+        />
+      );
     }
     if (f.type === 'date') {
-      return <DateField key={f.key} label={label} value={String(value ?? '')} error={problem(key)} onChange={put} />;
+      return (
+        <DateField
+          key={f.key}
+          label={label}
+          value={String(value ?? '')}
+          error={problem(key)}
+          onChange={put}
+        />
+      );
     }
-    return <AppTextInput key={f.key} label={label} value={String(value ?? '')} onChangeText={put} error={problem(key)} keyboardType={f.type === 'number' ? 'numeric' : 'default'} maxLength={200} />;
+    return (
+      <AppTextInput
+        key={f.key}
+        label={label}
+        value={String(value ?? '')}
+        onChangeText={put}
+        error={problem(key)}
+        keyboardType={f.type === 'number' ? 'numeric' : 'default'}
+        maxLength={200}
+      />
+    );
   };
 
   const job = (
     <>
-      {shown('employeeCode') && text('Employee code', 'employeeCode', 'employeeCode', { autoCapitalize: 'characters', maxLength: 20 })}
-      {shown('designation') && text('Designation', 'designation', 'designation', { maxLength: 60 })}
-      {shown('qualification') && text('Qualification', 'qualification', 'qualification', { maxLength: 100 })}
-      {shown('experienceYears') && text('Experience (years)', 'experienceYears', 'experienceYears', { keyboardType: 'number-pad', maxLength: 2 })}
+      {shown('employeeCode') &&
+        text('Employee code', 'employeeCode', 'employeeCode', {
+          autoCapitalize: 'characters',
+          maxLength: 20,
+        })}
+      {shown('designation') &&
+        text('Designation', 'designation', 'designation', { maxLength: 60 })}
+      {shown('qualification') &&
+        text('Qualification', 'qualification', 'qualification', {
+          maxLength: 100,
+        })}
+      {shown('experienceYears') &&
+        text('Experience (years)', 'experienceYears', 'experienceYears', {
+          keyboardType: 'number-pad',
+          maxLength: 2,
+        })}
       {shown('joiningDate') && (
-        <DateField label={star('Joining date', 'joiningDate')} value={values.joiningDate} error={problem('joiningDate')} onChange={d => set({ joiningDate: d }, 'joiningDate')} />
+        <DateField
+          label={star('Joining date', 'joiningDate')}
+          value={values.joiningDate}
+          error={problem('joiningDate')}
+          onChange={d => set({ joiningDate: d }, 'joiningDate')}
+        />
       )}
       {shown('employmentType') && (
-        <ChoiceField label={star('Employment type', 'employmentType')} value={values.employmentType} options={EMPLOYMENT} clearable error={problem('employmentType')} onChange={id => set({ employmentType: id }, 'employmentType')} />
+        <ChoiceField
+          label={star('Employment type', 'employmentType')}
+          value={values.employmentType}
+          options={EMPLOYMENT}
+          clearable
+          error={problem('employmentType')}
+          onChange={id => set({ employmentType: id }, 'employmentType')}
+        />
       )}
       {own.map(ownBox)}
     </>
@@ -268,9 +401,21 @@ function Form({ setup, onBack }: { setup: TeacherSetup; onBack: () => void }) {
           onChange={ids => set({ subjectIds: ids }, 'subjectIds')}
         />
       )}
-      {text('Most periods a day', 'maxPeriodsPerDay', undefined, { keyboardType: 'number-pad', maxLength: 2 })}
-      {text('Most periods a week', 'maxPeriodsPerWeek', undefined, { keyboardType: 'number-pad', maxLength: 2 })}
-      <ChipsField label="Days off" options={DAYS} values={values.offDays} error={problem('offDays')} onChange={days => set({ offDays: days }, 'offDays')} />
+      {text('Most periods a day', 'maxPeriodsPerDay', undefined, {
+        keyboardType: 'number-pad',
+        maxLength: 2,
+      })}
+      {text('Most periods a week', 'maxPeriodsPerWeek', undefined, {
+        keyboardType: 'number-pad',
+        maxLength: 2,
+      })}
+      <ChipsField
+        label="Days off"
+        options={DAYS}
+        values={values.offDays}
+        error={problem('offDays')}
+        onChange={days => set({ offDays: days }, 'offDays')}
+      />
     </>
   );
 
@@ -291,7 +436,13 @@ function Form({ setup, onBack }: { setup: TeacherSetup; onBack: () => void }) {
           {formError}
         </AppText>
       )}
-      <View style={styles.body}>{step.key === 'personal' ? personal : step.key === 'job' ? job : teaching}</View>
+      <View style={styles.body}>
+        {step.key === 'personal'
+          ? personal
+          : step.key === 'job'
+          ? job
+          : teaching}
+      </View>
       <View style={styles.actions}>
         {at > 0 && (
           <View style={styles.flex}>
@@ -299,7 +450,11 @@ function Form({ setup, onBack }: { setup: TeacherSetup; onBack: () => void }) {
           </View>
         )}
         <View style={styles.flex}>
-          <AppButton title={last ? 'Add teacher' : 'Next'} loading={sending} onPress={last ? submit : next} />
+          <AppButton
+            title={last ? 'Add teacher' : 'Next'}
+            loading={sending}
+            onPress={last ? submit : next}
+          />
         </View>
       </View>
     </>

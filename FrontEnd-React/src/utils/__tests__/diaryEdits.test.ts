@@ -5,10 +5,10 @@ import { confirmWords, diaryStamp, diaryTime } from "../diaryEdits";
 describe("what Save says first", () => {
   const entry = { taught: "x" };
   it("a new page of today can be changed twice after it", () => {
-    expect(confirmWords(null, 2)).toEqual({ title: "Save this?", message: "After saving you can edit it 2 more times today, until 11:59 pm." });
+    expect(confirmWords(null, 2)).toEqual({ title: "Save this?", message: "After saving you can edit it 2 more times, until the next school day." });
   });
   it("a change that leaves one more says so", () => {
-    expect(confirmWords(entry, 2).message).toBe("After saving you can edit it once more today, until 11:59 pm.");
+    expect(confirmWords(entry, 2).message).toBe("After saving you can edit it once more, until the next school day.");
   });
   it("the last change, and a day gone by (written once), say it cannot be edited after", () => {
     expect(confirmWords(entry, 1).title).toBe("This is the last change");

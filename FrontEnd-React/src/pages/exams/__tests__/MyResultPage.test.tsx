@@ -8,7 +8,7 @@ import { allApiSlices } from "../../../redux/api/apiRoot";
 import store from "../../../redux/store";
 import { fakeApi, type Handler } from "../../../test/fakeApi";
 import { signInAs, signOut } from "../../../test/session";
-import type { Exam, MarksSheet, TeacherMarksheet } from "../../../types";
+import type { ClassResult, Exam, MarksSheet, TeacherMarksheet } from "../../../types";
 import MyResultPage from "../MyResultPage";
 
 /**
@@ -54,6 +54,20 @@ const row = (paperId: string, classId: string, label: string, subject: string, o
 const FIVE = row("p1", "c5", "Class 5", "English");
 const EIGHT = row("p1", "c8", "Class 8", "English", { marked: 2 });
 const LATER = row("p2", "c5", "Class 5", "Hindi", { date: "2027-02-20", held: false });
+
+const CLASS5: ClassResult = {
+  classId: "c5",
+  sectionId: null,
+  label: "Class 5",
+  papers: [
+    { id: "p1", subject: { id: "s-English", name: "English" }, date: "2027-02-15", held: true, maxMarks: 50, marked: 2 },
+    { id: "p2", subject: { id: "s-Hindi", name: "Hindi" }, date: "2027-02-20", held: false, maxMarks: 50, marked: 0 },
+  ],
+  students: [
+    { id: "a", name: "Asha Verma", admissionNumber: "A1", rollNumber: 1, results: [{ marks: 40, absent: false, outOf: 50 }, null], total: 40, outOf: 50, percent: 80 },
+    { id: "k", name: "Kabir Rao", admissionNumber: "A2", rollNumber: 2, results: [{ marks: null, absent: true, outOf: 50 }, null], total: 0, outOf: 50, percent: 0 },
+  ],
+};
 
 const marks = (r: TeacherMarksheet, over: Partial<MarksSheet> = {}): MarksSheet => ({
   paperId: r.paperId,
@@ -110,6 +124,12 @@ const outOf = () => screen.getByRole("textbox", { name: "Out of" });
 const save = () => screen.getByRole("button", { name: "Save marks" });
 const reads = (calls: { method: string; path: string; query: string }[]) => calls.map((c) => `${c.method} ${c.path}${c.query}`);
 
+/** A teacher is asked first (2026-12-08, docs/requests.md): marks saved are changed only with the admin's leave. */
+async function yesSave(user: ReturnType<typeof userEvent.setup>) {
+  const ask = await screen.findByRole("dialog", { name: "Are you sure?" });
+  await user.click(within(ask).getByRole("button", { name: "Yes, save" }));
+}
+
 describe("a teacher's Result page", () => {
   it("is called Result, with the exam on the same line as the marksheet", async () => {
     openPage();
@@ -140,6 +160,7 @@ describe("a teacher's Result page", () => {
     await user.click(screen.getByRole("checkbox", { name: "Kabir Rao was absent" }));
     expect(box("Kabir Rao")).toBeDisabled();
     await user.click(save());
+    await yesSave(user);
     await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
     expect(calls.find((c) => c.method === "PUT")!.body).toEqual({
       classId: "c5",
@@ -214,6 +235,7 @@ describe("a teacher's Result page", () => {
     expect(screen.queryByRole("textbox", { name: "Marks of Asha Verma" })).not.toBeInTheDocument();
     await user.type(box("Kabir Rao"), "20");
     await user.click(save());
+    await yesSave(user);
     await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
     expect((calls.find((c) => c.method === "PUT")!.body as { marks: object[] }).marks).toEqual([
       { studentId: "a", marks: 30, absent: false },
@@ -228,6 +250,7 @@ describe("a teacher's Result page", () => {
     await table();
     await user.type(box("Asha Verma"), "10");
     await user.click(save());
+    await yesSave(user);
     expect(await screen.findByText("A child in this list is not in this class.")).toBeInTheDocument();
     expect(box("Asha Verma")).toHaveValue("10");
   });
@@ -236,5 +259,49 @@ describe("a teacher's Result page", () => {
     openPage({ sheets: [] });
     expect(await screen.findByText("No paper of this exam is of a subject you teach")).toBeInTheDocument();
     expect(within(document.body).queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  it("gives a class teacher a My class tab: every subject a column and every child a row, the subject not held yet blank with its day", async () => {
+    const { user, calls } = openPage({
+      extra: {
+        "GET /exams/teacher/results": () => ({ exam: { id: "e1", name: exam.name }, sheets: [FIVE], heldClasses: 1 }),
+        "GET /exams/teacher/class-results": () => ({ exam: { id: "e1", name: exam.name }, classes: [CLASS5] }),
+      },
+    });
+    await table();
+    await user.click(screen.getByRole("tab", { name: "My class" }));
+    const sheet = await screen.findByRole("table", { name: "Result of Class 5" });
+    expect(within(sheet).getByRole("columnheader", { name: /English/ })).toHaveTextContent("out of 50");
+    expect(within(sheet).getByRole("columnheader", { name: /Hindi/ })).toHaveTextContent("on 20 Feb");
+    const asha = within(sheet).getByRole("row", { name: /Asha Verma/ });
+    expect(asha).toHaveTextContent("40");
+    expect(asha).toHaveTextContent("40 / 50");
+    expect(asha).toHaveTextContent("80%");
+    expect(within(sheet).getByRole("row", { name: /Kabir Rao/ })).toHaveTextContent("Absent");
+    // Read only: no marks box on it.
+    expect(within(sheet).queryByRole("textbox")).not.toBeInTheDocument();
+    expect(reads(calls).filter((c) => c.includes("class-results"))).toEqual(["GET /exams/teacher/class-results?examId=e1"]);
+  });
+
+  it("has no My class tab for a teacher who holds no class, and opens My class for a class teacher who teaches no subject here", async () => {
+    openPage();
+    await table();
+    expect(screen.queryByRole("tab", { name: "My class" })).not.toBeInTheDocument();
+    cleanup();
+    openPage({
+      sheets: [],
+      extra: {
+        "GET /exams/teacher/results": () => ({ exam: { id: "e1", name: exam.name }, sheets: [], heldClasses: 1 }),
+        "GET /exams/teacher/class-results": () => ({ exam: { id: "e1", name: exam.name }, classes: [CLASS5] }),
+      },
+    });
+    expect(await screen.findByRole("table", { name: "Result of Class 5" })).toBeInTheDocument();
+  });
+
+  it("chooses the exam by a click on its name", async () => {
+    const { user, calls } = openPage();
+    await table();
+    await user.click(screen.getByRole("radio", { name: "Annual Exam" }));
+    await waitFor(() => expect(reads(calls)).toContain("GET /exams/teacher/results?examId=e0"));
   });
 });

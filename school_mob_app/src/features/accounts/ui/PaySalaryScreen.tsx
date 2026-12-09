@@ -38,7 +38,11 @@ export function PaySalaryScreen({
 
   const pay = useMutation({
     mutationFn: () =>
-      accountsApi.paySlip(slipId, { paidOn: day, mode, ...(reference.trim() && { reference: reference.trim() }) }),
+      accountsApi.paySlip(slipId, {
+        paidOn: day,
+        mode,
+        ...(reference.trim() && { reference: reference.trim() }),
+      }),
     onSuccess: () => {
       showToast(`Salary of ${name} paid.`);
       setPaid(true);
@@ -48,7 +52,9 @@ export function PaySalaryScreen({
       const said = refusalOf(e);
       const fields: Problems = {};
       for (const d of said.details) {
-        fields[String(d.path) === 'paidOn' ? 'day' : String(d.path)] = String(d.message);
+        fields[String(d.path) === 'paidOn' ? 'day' : String(d.path)] = String(
+          d.message,
+        );
       }
       setProblems(fields);
       setRefused(Object.keys(fields).length ? null : said.message);
@@ -57,7 +63,10 @@ export function PaySalaryScreen({
 
   const submit = () => {
     // The amount is the slip's own; only the day and how are checked here.
-    const found = checkMoney({ amount: String(net), day, mode, reference }, today);
+    const found = checkMoney(
+      { amount: String(net), day, mode, reference },
+      today,
+    );
     setProblems(found);
     setRefused(null);
     if (Object.keys(found).length === 0) {
@@ -83,8 +92,19 @@ export function PaySalaryScreen({
     <PageScreen title="Pay salary" sub={name} onBack={onBack}>
       <Note text={`Net pay ${rupees(net)}`} tone="sky" icon="rupee" />
       <Card style={styles.card}>
-        <DateField label="Paid on *" value={day} onChange={setDay} error={problems.day} />
-        <ChoiceField label="Paid by *" value={mode} options={PAY_MODES} onChange={setMode} error={problems.mode} />
+        <DateField
+          label="Paid on *"
+          value={day}
+          onChange={setDay}
+          error={problems.day}
+        />
+        <ChoiceField
+          label="Paid by *"
+          value={mode}
+          options={PAY_MODES}
+          onChange={setMode}
+          error={problems.mode}
+        />
         <AppTextInput
           label={mode === 'cheque' ? 'Cheque number' : 'Transaction number'}
           value={reference}
@@ -94,7 +114,12 @@ export function PaySalaryScreen({
         />
       </Card>
       {refused && <Note text={refused} tone="red" />}
-      <AppButton title={`Pay ${rupees(net)}`} icon="check" loading={pay.isPending} onPress={submit} />
+      <AppButton
+        title={`Pay ${rupees(net)}`}
+        icon="check"
+        loading={pay.isPending}
+        onPress={submit}
+      />
     </PageScreen>
   );
 }

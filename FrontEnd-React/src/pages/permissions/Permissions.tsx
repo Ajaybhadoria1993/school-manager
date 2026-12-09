@@ -32,6 +32,7 @@ import { Input } from "../../components/ui/Input";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/toast-context";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
+import { PrincipalRequestsSwitch } from "../../components/requests/PrincipalRequestsSwitch";
 import { useAuth } from "../../hooks/useAuth";
 import { useCreateRoleMutation, useDeleteRoleMutation, useGetPermissionsQuery, useResetPermissionsMutation, useSavePermissionsMutation } from "../../redux/api/permissionsApi";
 import type { PermissionGroup, PermissionProfile } from "../../types";
@@ -251,6 +252,7 @@ export default function PermissionsPage() {
   return (
     <div className="space-y-6">
       {header}
+      {canChange && <PrincipalRequestsSwitch />}
 
       <div className="grid items-start gap-5 lg:grid-cols-[18rem_minmax(0,1fr)]">
         <Card className="p-3 lg:sticky lg:top-4">

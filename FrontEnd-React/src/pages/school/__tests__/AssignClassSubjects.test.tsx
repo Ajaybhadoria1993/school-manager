@@ -36,7 +36,7 @@ function openPage(extra: Record<string, Handler> = {}, subjects: Subject[] = [MA
     [`GET /staff/teachers/${FULL.id}/classes`]: () => ({ classTeacherOf: [], subjects: [] }),
     "GET /subjects": () => ({ items: subjects }),
     "GET /academics/structure": () => WITH_PRE,
-    // Class 5 - A studies Mathematics and English; the pre-school class studies nothing.
+    // Class 5A studies Mathematics and English; the pre-school class studies nothing.
     "GET /subjects/allotments": (_body, query) => (query.get("classId") === "pre" ? { ...ALLOTMENT, rows: [] } : ALLOTMENT),
     "PUT /subjects/allotments/teacher": () => ALLOTMENT,
     "POST /subjects": (body) => ({ id: "rhymes", name: (body as { name: string }).name, code: null, category: "academic", isActive: true, sections: 0 }),
@@ -96,7 +96,7 @@ describe("Assign class: the subject, class by class", () => {
     const d = await open(user);
     await pickClass(user, d, "Class 5", "A");
     await user.click(box(d));
-    // Class 5 - A studies Mathematics too, but it is not one of this teacher's.
+    // Class 5A studies Mathematics too, but it is not one of this teacher's.
     expect(optionNames()).toEqual(["No subject (class teacher only)", "English", "Other subject…"]);
     await user.click(await screen.findByRole("option", { name: "Other subject…" }));
     await user.click(box(d, /^Other subject$/));
@@ -136,7 +136,7 @@ describe("Assign class: the subject, class by class", () => {
     const { user } = openPage();
     const d = await open(user);
     await pickClass(user, d, "Class 6");
-    expect(within(d).getByRole("button", { name: /(^|\s)Section$/ })).toHaveTextContent("A");
+    expect(within(d).queryByRole("button", { name: /(^|\s)Section$/ })).not.toBeInTheDocument();
     // Nothing more to choose before the subject.
     expect(box(d)).toBeEnabled();
     expect(within(d).queryByText("Choose the section")).not.toBeInTheDocument();
@@ -235,10 +235,10 @@ describe("Assign class: the subject, class by class", () => {
     await user.click(box(d));
     await user.click(await screen.findByRole("option", { name: "English" }));
     // Said under the box before anything is pressed.
-    expect(within(d).getByText("English of Class 5 - A is taught by Dev Patel now. Assigning it to Meena Singh replaces them.")).toBeInTheDocument();
+    expect(within(d).getByText("English of Class 5A is taught by Dev Patel now. Assigning it to Meena Singh replaces them.")).toBeInTheDocument();
 
     await user.click(within(d).getByRole("button", { name: "Assign" }));
-    expect(await within(d).findByText("English of Class 5 - A is taught by Dev Patel now.")).toBeInTheDocument();
+    expect(await within(d).findByText("English of Class 5A is taught by Dev Patel now.")).toBeInTheDocument();
     expect(within(d).getByText(/Dev Patel no longer does/)).toBeInTheDocument();
     expect(writes(calls)).toHaveLength(0);
 
@@ -267,21 +267,21 @@ describe("Assign class: the subject, class by class", () => {
   it("says who the class teacher is before anything is pressed, and asks before another teacher is put in their place (Back keeps the boxes, nothing is sent until agreed)", async () => {
     const { calls, user } = openPage({
       "GET /subjects/allotments": () => ({ ...ALLOTMENT, classTeacher: { id: "dev", name: "Dev Patel" } }),
-      "PUT /staff/class-teachers": (body) => ({ ...(body as object), label: "Class 5 - A", teacher: { id: "meena", name: "Meena Singh" } }),
+      "PUT /staff/class-teachers": (body) => ({ ...(body as object), label: "Class 5A", teacher: { id: "meena", name: "Meena Singh" } }),
     });
     const d = await open(user);
     await pickClass(user, d, "Class 5", "A");
     // Said under the tick, before it is ticked.
-    expect(await within(d).findByText("Class 5 - A already has a class teacher: Dev Patel. Ticking this makes Meena Singh the class teacher instead.")).toBeInTheDocument();
-    await user.click(within(d).getByRole("checkbox", { name: "Class teacher of Class 5 - A" }));
+    expect(await within(d).findByText("Class 5A already has a class teacher: Dev Patel. Ticking this makes Meena Singh the class teacher instead.")).toBeInTheDocument();
+    await user.click(within(d).getByRole("checkbox", { name: "Class teacher of Class 5A" }));
 
     await user.click(within(d).getByRole("button", { name: "Assign" }));
-    expect(await within(d).findByText("Class 5 - A already has a class teacher: Dev Patel.")).toBeInTheDocument();
+    expect(await within(d).findByText("Class 5A already has a class teacher: Dev Patel.")).toBeInTheDocument();
     expect(within(d).getByText(/Meena Singh becomes the class teacher instead and Dev Patel no longer is/)).toBeInTheDocument();
     expect(writes(calls)).toHaveLength(0);
 
     await user.click(within(d).getByRole("button", { name: "Back" }));
-    expect(within(d).getByRole("checkbox", { name: "Class teacher of Class 5 - A" })).toBeChecked();
+    expect(within(d).getByRole("checkbox", { name: "Class teacher of Class 5A" })).toBeChecked();
     expect(writes(calls)).toHaveLength(0);
 
     await user.click(within(d).getByRole("button", { name: "Assign" }));
@@ -294,16 +294,16 @@ describe("Assign class: the subject, class by class", () => {
     const taught = { ...ALLOTMENT, classTeacher: { id: "dev", name: "Dev Patel" }, rows: [ALLOTMENT.rows[0], { ...ALLOTMENT.rows[1], teacherId: "kiran", teacherName: "Kiran Rao" }] };
     const { calls, user } = openPage({
       "GET /subjects/allotments": () => taught,
-      "PUT /staff/class-teachers": (body) => ({ ...(body as object), label: "Class 5 - A", teacher: { id: "meena", name: "Meena Singh" } }),
+      "PUT /staff/class-teachers": (body) => ({ ...(body as object), label: "Class 5A", teacher: { id: "meena", name: "Meena Singh" } }),
     });
     const d = await open(user);
     await pickClass(user, d, "Class 5", "A");
     await user.click(box(d));
     await user.click(await screen.findByRole("option", { name: "English" }));
-    await user.click(within(d).getByRole("checkbox", { name: "Class teacher of Class 5 - A" }));
+    await user.click(within(d).getByRole("checkbox", { name: "Class teacher of Class 5A" }));
     await user.click(within(d).getByRole("button", { name: "Assign" }));
-    expect(await within(d).findByText("English of Class 5 - A is taught by Kiran Rao now.")).toBeInTheDocument();
-    expect(within(d).getByText("Class 5 - A already has a class teacher: Dev Patel.")).toBeInTheDocument();
+    expect(await within(d).findByText("English of Class 5A is taught by Kiran Rao now.")).toBeInTheDocument();
+    expect(within(d).getByText("Class 5A already has a class teacher: Dev Patel.")).toBeInTheDocument();
     expect(writes(calls)).toHaveLength(0);
     await user.click(within(d).getByRole("button", { name: "Replace and assign" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(2));
@@ -326,7 +326,7 @@ describe("Assign class: the subject, class by class", () => {
     const { user } = openPage({ "GET /subjects/allotments": () => ({ ...ALLOTMENT, classTeacher: { id: "meena", name: "Meena Singh" } }) });
     const d = await open(user);
     await pickClass(user, d, "Class 5", "A");
-    expect(await within(d).findByText("Meena Singh is the class teacher of Class 5 - A already.")).toBeInTheDocument();
+    expect(await within(d).findByText("Meena Singh is the class teacher of Class 5A already.")).toBeInTheDocument();
     expect(within(d).queryByRole("checkbox")).not.toBeInTheDocument();
   });
 

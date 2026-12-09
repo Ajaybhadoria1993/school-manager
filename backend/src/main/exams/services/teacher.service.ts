@@ -9,6 +9,7 @@ import { audienceOf, schoolLayout, type SchoolLayout } from "./audience";
 import { EXAM_NOT_FOUND, asId, countPapers, describePapers, toExamDto, type ExamDto, type PaperDto } from "./dto";
 import { holidayNamesOn } from "./holidays";
 import { SeatingService } from "./seating.service";
+import { ExamChaptersService, chaptersDto, type ChaptersDto } from "./chapters.service";
 import { sortExams } from "./status";
 import { LIVE } from "./live";
 
@@ -36,12 +37,34 @@ export interface TeacherPaperDto extends PaperDto {
   myClassIds: string[];
 }
 
+/**
+ * One paper of a class where the teacher teaches its subject (2026-12-09, the owner: "ek aur tab jisme sirf uss teacher ka: tumhara English
+ * ka exam iss class ka, itni date, itne baje se itne baje tak, aur room number agar diya hai"): what their My papers tab lists, with the
+ * chapters they write for it.
+ */
+export interface MyPaperDto {
+  paperId: string;
+  classId: string;
+  className: string;
+  subject: { id: string; name: string };
+  date: string;
+  startTime: string;
+  endTime: string;
+  reportTime: string | null;
+  holiday: string | null;
+  /** The rooms the class sits in for this exam, when the school set them. */
+  rooms: string[];
+  chapters: ChaptersDto;
+}
+
 export interface TeacherExamDto extends ExamDto {
   /** Every paper of the exam. */
   papers: TeacherPaperDto[];
   /** The classes the teacher holds, in the school's order, each with every paper of it. */
   myClasses: { id: string; name: string; papers: TeacherPaperDto[] }[];
   rooms: TeacherExamRoomDto[];
+  /** The papers of the classes where the teacher teaches the subject, one line per class, the earliest first. */
+  myPapers: MyPaperDto[];
 }
 
 export class TeacherExamsService {
@@ -81,6 +104,25 @@ export class TeacherExamsService {
         const classes = p.classes.filter((c) => c.id === classId);
         return classes.length > 0 ? [{ ...p, classes, classIds: [classId], myClassIds: p.myClassIds.filter((id) => id === classId) }] : [];
       });
+    const chapters = await ExamChaptersService.of(tenantId, all.filter((p) => p.myClassIds.length > 0).map((p) => asId(p.id)));
+    const roomsOf = (classId: string) => [...new Set(seating.items.filter((r) => r.classId === classId).map((r) => r.room))];
+    const myPapers: MyPaperDto[] = all.flatMap((p) =>
+      p.classes
+        .filter((c) => p.myClassIds.includes(c.id))
+        .map((c) => ({
+          paperId: p.id,
+          classId: c.id,
+          className: c.name,
+          subject: p.subject,
+          date: p.date,
+          startTime: p.startTime,
+          endTime: p.endTime,
+          reportTime: p.reportTime,
+          holiday: p.holiday,
+          rooms: roomsOf(c.id),
+          chapters: chaptersDto(chapters.get(ExamChaptersService.keyOf(p.id, c.id))),
+        }))
+    );
     const myClasses = layout.classes.filter((c) => held.has(c._id.toString())).map((c) => ({ id: c._id.toString(), name: c.name, papers: ofClass(c._id.toString()) }));
 
     return {
@@ -90,6 +132,7 @@ export class TeacherExamsService {
         papers: all,
         myClasses,
         rooms: TeacherExamsService.rooms(seating, me),
+        myPapers,
       },
     };
   }

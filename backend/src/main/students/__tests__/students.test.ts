@@ -141,7 +141,7 @@ describe("admitting a student", () => {
       category: "OBC",
       previousSchool: { name: "Little Flower School", lastClass: null, tcNumber: null, tcDate: null },
       address: { line1: "12 MG Road", line2: null, city: "Bhopal", state: "Madhya Pradesh", pincode: "462001" },
-      place: { className: "Class 5", sectionName: "A", sectionId: s.a, rollNumber: 7 },
+      place: { className: "Class 5", sectionName: "A", sectionCount: 2, sectionId: s.a, rollNumber: 7 },
       guardians: [
         { name: "Ravi Verma", relation: "Father", isPrimary: true, mobile: "9876543210", mobileVerified: false, email: "ravi@example.com" },
       ],
@@ -164,7 +164,7 @@ describe("admitting a student", () => {
     const res = await post(s.token, "", admission(s.class1.id, null, { admissionDate: undefined, dateOfBirth: "2020-01-01" }));
     expect(res.status).toBe(201);
     expect(res.body.data.admissionDate).toBe(todayInIndia());
-    expect(res.body.data.place).toMatchObject({ className: "Class 1", sectionId: null, sectionName: null });
+    expect(res.body.data.place).toMatchObject({ className: "Class 1", sectionId: null, sectionName: null, sectionCount: 0 });
   });
 
   it("keeps the previous school only when its name is given", async () => {
@@ -426,13 +426,13 @@ describe("guardians and brothers and sisters", () => {
     expect(second.status).toBe(201);
     expect(second.body.data.guardians[0]).toMatchObject({ id: guardianId, name: "Ravi Verma" });
     expect(second.body.data.siblings).toEqual([
-      { id: first.id, name: "Asha Verma", admissionNumber: "ADM-2026-0001", className: "Class 5", sectionName: "A" },
+      { id: first.id, name: "Asha Verma", admissionNumber: "ADM-2026-0001", className: "Class 5", sectionName: "A", sectionCount: 2 },
     ]);
     expect(await Guardian.countDocuments({ tenantId: s.tenantId })).toBe(1);
 
     const firstAgain = (await get(s.token, `/${first.id}`)).body.data;
     expect(firstAgain.siblings).toEqual([
-      { id: second.body.data.id, name: "Kabir Verma", admissionNumber: "ADM-2026-0002", className: "Class 1", sectionName: null },
+      { id: second.body.data.id, name: "Kabir Verma", admissionNumber: "ADM-2026-0002", className: "Class 1", sectionName: null, sectionCount: 0 },
     ]);
     const lookup = (await post(s.token, "/guardians/lookup", { mobile: "9876543210" })).body.data.guardian;
     expect(lookup.children.map((c: { name: string }) => c.name)).toEqual(["Asha Verma", "Kabir Verma"]);
@@ -566,7 +566,7 @@ describe("the class and section", () => {
     );
     expect(again.status).toBe(409);
     expect(again.body.code).toBe("ROLL_NUMBER_TAKEN");
-    expect(details(again)).toEqual([{ path: "rollNumber", message: "Roll number 1 is already used in Class 5 - A" }]);
+    expect(details(again)).toEqual([{ path: "rollNumber", message: "Roll number 1 is already used in Class 5A" }]);
     expect(await Guardian.countDocuments({ tenantId: s.tenantId })).toBe(1);
 
     const otherSection = await post(
@@ -598,7 +598,7 @@ describe("seats", () => {
     expect(full.status).toBe(409);
     expect(full.body.code).toBe("SECTION_FULL");
     expect(details(full)).toEqual([
-      { path: "sectionId", message: "Class 5 - B is full (2 of 2 seats taken)", capacity: 2, enrolled: 2, seatsLeft: 0, classId: s.class5.id, sectionId: s.b },
+      { path: "sectionId", message: "Class 5B is full (2 of 2 seats taken)", capacity: 2, enrolled: 2, seatsLeft: 0, classId: s.class5.id, sectionId: s.b },
     ]);
     expect(await Student.countDocuments({ tenantId: s.tenantId })).toBe(2);
     expect(await Guardian.countDocuments({ tenantId: s.tenantId })).toBe(2);

@@ -184,7 +184,7 @@ describe("giving a teacher a subject of a class", () => {
     const r = await ready();
     const missing = await assign(r.token, { ...r.a, subjectId: r.maths, teacherId: r.meena });
     expect(missing.status).toBe(400);
-    expect(details(missing)).toEqual([{ path: "periodsPerWeek", message: "Enter the periods a week: Class 5 - A does not study Mathematics yet" }]);
+    expect(details(missing)).toEqual([{ path: "periodsPerWeek", message: "Enter the periods a week: Class 5A does not study Mathematics yet" }]);
 
     const res = await assign(r.token, { ...r.a, subjectId: r.maths, teacherId: r.meena, periodsPerWeek: 6 });
     expect(res.status).toBe(200);
@@ -244,7 +244,7 @@ describe("giving a teacher a subject of a class", () => {
     const clash = await assign(r.token, { ...r.a, subjectId: r.maths, teacherId: r.dev });
     expect(clash.status).toBe(409);
     expect(clash.body.code).toBe("TIMETABLE_CLASHES");
-    expect(clash.body.message).toBe("Dev Patel is teaching Class 5 - B (Mathematics) at the same time");
+    expect(clash.body.message).toBe("Dev Patel is teaching Class 5B (Mathematics) at the same time");
     expect((await classesOf(r.token, r.meena)).body.data.subjects).toHaveLength(1);
   });
 

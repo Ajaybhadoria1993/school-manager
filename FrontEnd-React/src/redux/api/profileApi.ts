@@ -6,8 +6,9 @@ const personUrl = ({ kind, id }: PhotoPerson) => `/staff/${kind === "teacher" ? 
 
 /** "mine": the signed-in teacher's own; else a teacher's id. */
 const resumeUrl = (owner: string) => (owner === "mine" ? "/profile/resume" : `/staff/teachers/${owner}/resume`);
-type ResumeAnswer = ApiResponse<{ resume: ResumeInfo | null }>;
-type DocumentsAnswer = ApiResponse<{ documents: PersonDocument[] }>;
+/** `requestTarget`: the record a change request about these files names (docs/requests.md). */
+type ResumeAnswer = ApiResponse<{ resume: ResumeInfo | null; requestTarget?: string | null }>;
+type DocumentsAnswer = ApiResponse<{ documents: PersonDocument[]; requestTarget?: string | null }>;
 
 /**
  * The signed-in person's own details and photo, teachers' resumes, joining documents, and the photos the school keeps of teachers and staff (docs/profiles.md). A photo's save
@@ -57,11 +58,15 @@ export const profileApi = createApi({
     };
     return {
       getDocuments: build.query<DocumentsAnswer, DocumentsBase>({ query: (base) => base, providesTags: ["Profile"] }),
-      uploadDocument: build.mutation<DocumentsAnswer, { base: DocumentsBase; key: string; body: FormData }>({
-        query: ({ base, key, body }) => ({ url: `${base}/${key}`, method: "PUT", body }),
+      // `side`: the optional back of the paper; the front when left out.
+      uploadDocument: build.mutation<DocumentsAnswer, { base: DocumentsBase; key: string; body: FormData; side?: "front" | "back" }>({
+        query: ({ base, key, body, side }) => ({ url: `${base}/${key}`, method: "PUT", body, params: side === "back" ? { side } : undefined }),
         onQueryStarted: intoDocuments,
       }),
-      removeDocument: build.mutation<DocumentsAnswer, { base: DocumentsBase; key: string }>({ query: ({ base, key }) => ({ url: `${base}/${key}`, method: "DELETE" }), onQueryStarted: intoDocuments }),
+      removeDocument: build.mutation<DocumentsAnswer, { base: DocumentsBase; key: string; side?: "front" | "back" }>({
+        query: ({ base, key, side }) => ({ url: `${base}/${key}`, method: "DELETE", params: side === "back" ? { side } : undefined }),
+        onQueryStarted: intoDocuments,
+      }),
       getResume: build.query<ResumeAnswer, string>({ query: resumeUrl }),
       saveResume: build.mutation<ResumeAnswer, { owner: string; body: FormData }>({
         query: ({ owner, body }) => ({ url: resumeUrl(owner), method: "PUT", body }),

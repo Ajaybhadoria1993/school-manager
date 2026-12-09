@@ -57,8 +57,8 @@ export interface ChildTimetableDto {
 
 const CHILD_NOT_FOUND = () => ApiError.notFound("Student not found", "STUDENT_NOT_FOUND");
 
-const placeOf = (p: { className: string; sectionName: string | null; rollNumber: number | null } | null): ChildPlaceDto | null =>
-  p ? { className: p.className, sectionName: p.sectionName, rollNumber: p.rollNumber, label: placeTitle(p.className, p.sectionName) } : null;
+const placeOf = (p: { className: string; sectionName: string | null; sectionCount: number; rollNumber: number | null } | null): ChildPlaceDto | null =>
+  p ? { className: p.className, sectionName: p.sectionName, rollNumber: p.rollNumber, label: placeTitle(p.className, p.sectionName, p.sectionCount) } : null;
 
 /**
  * What a signed-in parent sees (2026-11-04): their children at the school, each one's record, class teacher and published timetable. The
@@ -160,7 +160,7 @@ export class ParentService {
     if (view.status !== "published") return null;
     const named = new Set([...view.allotments.flatMap((a) => (a.teacherId ? [a.teacherId] : [])), ...view.cells.flatMap((c) => c.lessons.flatMap((l) => (l.teacherId ? [l.teacherId] : [])))]);
     return {
-      label: placeTitle(s.place.className, s.place.sectionName),
+      label: placeTitle(s.place.className, s.place.sectionName, s.place.sectionCount),
       status: "published",
       publishedAt: view.publishedAt,
       days: view.days,

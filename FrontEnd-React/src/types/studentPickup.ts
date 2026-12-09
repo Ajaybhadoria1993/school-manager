@@ -19,6 +19,8 @@ export interface PickupStudent {
     className: string;
     sectionId: string | null;
     sectionName: string | null;
+    /** How many sections the class has that year: with one (or none) the section is not named (`sectionedName`). */
+    sectionCount: number;
     rollNumber: number | null;
   } | null;
   pickup: { pickedUp: boolean; pickedUpByName: string | null; releasedAt: string | null };
@@ -44,6 +46,8 @@ export interface StudentPickupRecord {
   className: string;
   sectionId: string | null;
   sectionName: string | null;
+  /** How many sections the class has that year: with one (or none) the section is not named (`sectionedName`). */
+  sectionCount: number;
   rollNumber: number | null;
   pickupDate: string;
   pickedUpByName: string;

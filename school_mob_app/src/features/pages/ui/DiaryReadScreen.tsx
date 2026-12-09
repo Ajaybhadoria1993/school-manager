@@ -75,7 +75,11 @@ function Part({
   return (
     <Card style={styles.part}>
       <View style={styles.head}>
-        <Icon name={part === 'taught' ? 'pencil' : 'book'} size={18} color={colors.link} />
+        <Icon
+          name={part === 'taught' ? 'pencil' : 'book'}
+          size={18}
+          color={colors.link}
+        />
         <AppText size={13} weight={800} color={colors.link}>
           {PART_WORD[part]}
         </AppText>

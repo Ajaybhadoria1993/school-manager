@@ -3,6 +3,7 @@ import { ApiError } from "../../../utils/ApiError";
 import { calendarDayOf } from "../../academics/services/academicYear.service";
 import { SchoolClass } from "../../academics/models/SchoolClass";
 import { Section } from "../../academics/models/Section";
+import { sectionCounts, sectionedName } from "../../academics/sectionName";
 import type { Relation } from "../constants";
 import type { IGuardian } from "../models/Guardian";
 import type { IStudent } from "../models/Student";
@@ -17,6 +18,8 @@ export interface PlaceDto {
   className: string;
   sectionId: string | null;
   sectionName: string | null;
+  /** How many sections the class has that year: with one (or none) the section is not named anywhere (`placeTitle`). */
+  sectionCount: number;
   rollNumber: number | null;
 }
 
@@ -64,6 +67,7 @@ export interface SiblingDto {
   admissionNumber: string;
   className: string | null;
   sectionName: string | null;
+  sectionCount: number;
 }
 
 /** One year of the student's history. */
@@ -74,6 +78,8 @@ export interface EnrolmentDto {
   className: string;
   sectionId: string | null;
   sectionName: string | null;
+  /** How many sections the class had that year (one: the section is not named). */
+  sectionCount: number;
   rollNumber: number | null;
   status: string;
   enrolledAt: string;
@@ -87,6 +93,7 @@ export interface PlaceSnapshotDto {
   className: string;
   sectionId: string | null;
   sectionName: string | null;
+  sectionCount: number;
   rollNumber: number | null;
 }
 
@@ -219,8 +226,8 @@ export const toGuardianDto = (g: IGuardian, link: { relation: Relation; isPrimar
   occupation: g.occupation ?? null,
 });
 
-/** "Class 5 - A", or "Class 5" for a class with no sections. */
-export const placeTitle = (className: string, sectionName: string | null) => (sectionName ? `${className} - ${sectionName}` : className);
+/** "Class 5" for a class with one section or none, "Class 5A" when it has more (`sectionedName`, academics/sectionName.ts). */
+export const placeTitle = (className: string, sectionName: string | null, sectionCount: number) => sectionedName(className, sectionName, sectionCount);
 
 /**
  * Where each of these students sits in the given year, by student id, with the class and section names. A student with no
@@ -236,10 +243,12 @@ export async function placesOf(
   const enrolments = await Enrolment.find({ tenantId, academicYearId, studentId: { $in: studentIds } }).lean();
   const [classes, sections] = await Promise.all([
     SchoolClass.find({ tenantId, _id: { $in: enrolments.map((e) => e.classId) } }).select("name").lean(),
-    Section.find({ tenantId, _id: { $in: enrolments.flatMap((e) => (e.sectionId ? [e.sectionId] : [])) } }).select("name").lean(),
+    // Every section of these classes that year: their names, and how many each class has (one section is not named).
+    Section.find({ tenantId, academicYearId, classId: { $in: enrolments.map((e) => e.classId) } }).select("name classId").lean(),
   ]);
   const className = new Map(classes.map((c) => [c._id.toString(), c.name]));
   const sectionName = new Map(sections.map((s) => [s._id.toString(), s.name]));
+  const counts = sectionCounts(sections);
   for (const e of enrolments) {
     places.set(e.studentId.toString(), {
       enrolmentId: e._id.toString(),
@@ -247,6 +256,7 @@ export async function placesOf(
       className: className.get(e.classId.toString()) ?? "Deleted class",
       sectionId: e.sectionId ? e.sectionId.toString() : null,
       sectionName: e.sectionId ? (sectionName.get(e.sectionId.toString()) ?? null) : null,
+      sectionCount: counts.get(e.classId.toString()) ?? 0,
       rollNumber: e.rollNumber ?? null,
     });
   }

@@ -1,5 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { ApiResponse, AttendanceSheet, AwayClass, AttendanceStatus, CalendarDays, CalendarEvent, CalendarEventInput, Chapter, ChapterSource, ClassTestDetail, ClassworkReminder, ClassTestItem, DayDiary, DayDiaryView, DiaryDay, Leave, MyClass, MyClassAttendance, MyClassData, MyClassStudent, MyClassTeachersAttendance, MyFoundStudent, RecordLeaveInput, SubjectProgress } from "../../types";
+import type { ApiResponse, AttendanceSheet, AwayClass, AttendanceStatus, CalendarDays, CalendarEvent, CalendarEventInput, Chapter, ChapterSource, ClassTestDetail, ClassworkReminder, ClassTestItem, ClassTestRow, TestUnit, DayDiary, DayDiaryView, DiaryDay, Leave, MyClass, MyClassAttendance, MyClassData, MyClassStudent, MyClassTeachersAttendance, MyFoundStudent, RecordLeaveInput, SubjectProgress, TargetsList, TargetWhen } from "../../types";
 import { diaryForm } from "../../utils/diaryFiles";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
@@ -10,7 +10,7 @@ import { baseQueryWithReauth } from "./baseQueryWithReauth";
 export const classroomApi = createApi({
   reducerPath: "classroomApi",
   baseQuery: baseQueryWithReauth,
-  tagTypes: ["Calendar", "Leaves", "MyClasses", "Attendance", "Diary", "Tests", "Progress", "Reminder", "ClassAway"],
+  tagTypes: ["Calendar", "Leaves", "MyClasses", "Attendance", "Diary", "Tests", "Progress", "Reminder", "ClassAway", "Targets"],
   refetchOnMountOrArgChange: 60,
   refetchOnReconnect: true,
   endpoints: (build) => ({
@@ -149,12 +149,21 @@ export const classroomApi = createApi({
       { classId: string; sectionId: string | null; subjectId: string; chapters: { id?: string; name: string; done: boolean; plannedOn?: string | null }[] }
     >({
       query: (body) => ({ url: "/classroom/syllabus", method: "PUT", body }),
-      invalidatesTags: ["Diary", "Progress"],
+      invalidatesTags: ["Diary", "Progress", "Targets"],
     }),
     // Every class subject the caller may see with its chapters (the Topics tabs). The days asked only matter to counts not shown here.
     getTeachingProgress: build.query<ApiResponse<{ rows: SubjectProgress[] }>, string>({
       query: (day) => ({ url: "/classroom/progress", params: { from: day, to: day } }),
       providesTags: ["Progress"],
+    }),
+    // Subject targets: the teacher writes their own (CW & Homework > Target), the class teacher and the school read them (Teacher Daily Report > Targets).
+    getTargets: build.query<ApiResponse<TargetsList>, { classId?: string; sectionId?: string } | void>({
+      query: (params) => ({ url: "/classroom/targets", params: params ?? {} }),
+      providesTags: ["Targets"],
+    }),
+    saveTargets: build.mutation<ApiResponse<{ saved: boolean }>, { classId: string; sectionId: string | null; subjectId: string; lines: { id?: string; chapters: number; by: string; when: TargetWhen }[] }>({
+      query: (body) => ({ url: "/classroom/targets", method: "PUT", body }),
+      invalidatesTags: ["Targets"],
     }),
     // The lists a subject's chapters can be copied from, asked when wanted (never kept: another section may have changed).
     getChapterSources: build.query<ApiResponse<ChapterSource[]>, { classId: string; sectionId: string | null; subjectId: string }>({
@@ -173,6 +182,11 @@ export const classroomApi = createApi({
     }),
     getTests: build.query<ApiResponse<{ label: string; items: ClassTestItem[] }>, { classId: string; sectionId: string | null }>({
       query: ({ classId, sectionId }) => ({ url: "/classroom/tests", params: { classId, sectionId: sectionId ?? "none" } }),
+      providesTags: ["Tests"],
+    }),
+    /** Every class test the caller may see, and what a teacher may set one for. */
+    getAllTests: build.query<ApiResponse<{ items: ClassTestRow[]; classes: TestUnit[] }>, void>({
+      query: () => "/classroom/tests/all",
       providesTags: ["Tests"],
     }),
     addTest: build.mutation<ApiResponse<ClassTestItem>, { classId: string; sectionId: string | null; subjectId: string; date: string; topic: string; maxMarks: number }>({
@@ -219,11 +233,14 @@ export const {
   useSaveDiaryMutation,
   useOpenDiaryFileMutation,
   useSaveSyllabusMutation,
+  useGetTargetsQuery,
+  useSaveTargetsMutation,
   useGetTeachingProgressQuery,
   useLazyGetChapterSourcesQuery,
   useGetReminderQuery,
   useSaveReminderMutation,
   useGetTestsQuery,
+  useGetAllTestsQuery,
   useAddTestMutation,
   useGetTestQuery,
   useSaveMarksMutation,

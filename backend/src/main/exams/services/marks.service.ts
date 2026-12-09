@@ -16,7 +16,8 @@ import type { MarksSheetQuery, SaveExamMarksInput } from "../schemas/exams.schem
 import { PAPER_NOT_FOUND, asId, ownOutOf, toDay } from "./dto";
 import { EXAM_INACTIVE } from "./live";
 import { writesMarks } from "./markers";
-import { MARKS_LOCKED, changesNothing, rulesOf, savesOf } from "./marksRules";
+import { ChangeRequestService } from "../../requests/services/changeRequest.service";
+import { OUT_OF_LOCKED, changesNothing, changesResult, savesOf } from "./marksRules";
 
 const NOT_THEIRS = () => ApiError.forbidden("Only this subject's teacher, the class teacher or the school enters these marks.", "NOT_THEIR_SUBJECT");
 
@@ -41,11 +42,12 @@ export interface MarksSheetDto {
   average: number | null;
   /** When the marks were first entered and last saved, and by whom; null while nothing is entered. */
   entry: { enteredAt: string; editedAt: string; enteredBy: string; editedBy: string } | null;
-  /** The rule for this caller (services/marksRules.ts): a teacher enters once and changes once; the school is not held to it. */
+  /**
+   * The rule for this caller (services/marksRules.ts): held to it (`limited`), a child's marks entered are `locked`: changing them takes a request
+   * the school admin accepts. The school admin (and the principal when allowed) is not held to it.
+   */
   limited: boolean;
-  editsLeft: number;
-  locked: boolean;
-  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; marks: number | null; absent: boolean }[];
+  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; marks: number | null; absent: boolean; locked: boolean }[];
 }
 
 /** The marks of an exam (2026-11-06): entered class by class after a paper is held, by the subject's teacher, the class teacher or the school. */
@@ -65,18 +67,19 @@ export class MarksService {
     const subject = await Subject.findOne({ _id: paper.subjectId, tenantId: school }).select("name").lean();
     const subjectName = subject?.name ?? "A subject";
     const canWrite = await writesMarks(tenantId, caller, unit, { id: paper.subjectId.toString(), name: subjectName });
-    const [children, exam, rows, record] = await Promise.all([
+    const [children, exam, rows, record, decides] = await Promise.all([
       childrenOf(tenantId, unit),
       Exam.findOne({ _id: paper.examId, tenantId: school }).select("name").lean(),
       ExamMark.find({ tenantId: school, paperId: paper._id, classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null }).lean(),
       ExamMarkSheet.findOne({ tenantId: school, paperId: paper._id, classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null }).lean(),
+      ChangeRequestService.mayDecide(tenantId, caller.role),
     ]);
+    const limited = !decides;
     const byChild = new Map(rows.map((r) => [r.studentId.toString(), r]));
-    const students = children.map((c) => ({ ...c, marks: byChild.get(c.id)?.marks ?? null, absent: byChild.get(c.id)?.absent ?? false }));
+    const students = children.map((c) => ({ ...c, marks: byChild.get(c.id)?.marks ?? null, absent: byChild.get(c.id)?.absent ?? false, locked: limited && byChild.has(c.id) }));
     const entered = students.filter((c) => c.absent || c.marks !== null);
     const here = new Set(children.map((c) => c.id));
     const max = ownOutOf(rows.filter((r) => here.has(r.studentId.toString()))) ?? paper.maxMarks ?? null;
-    const rule = rulesOf(caller.role, savesOf(record, rows.length > 0));
     // Marks entered before the rule have no record: they were entered once, by the row that was written first.
     const earliest = rows.length > 0 ? rows.reduce((a, b) => (a.createdAt <= b.createdAt ? a : b)) : null;
     const latest = rows.length > 0 ? rows.reduce((a, b) => (a.updatedAt >= b.updatedAt ? a : b)) : null;
@@ -98,7 +101,7 @@ export class MarksService {
       held: toDay(paper.date) <= todayInIndia(),
       canWrite,
       entry,
-      ...rule,
+      limited,
       marked: entered.length,
       average: max === null ? null : averageOf(students.flatMap((c) => (c.marks !== null && !c.absent ? [percentOf(c.marks, max)] : []))),
       students,
@@ -127,12 +130,14 @@ export class MarksService {
     const savesBefore = savesOf(record, sheetRows.length > 0);
     const paperMax = paper.maxMarks ?? null;
     const outOf = input.maxMarks ?? ownOutOf(sheetRows) ?? paperMax;
-    // Save pressed again with nothing different is not a change (2026-12-08, the owner chose this): nothing is written or counted, so a
-    // teacher keeps her one change for a real mistake, and a locked sheet answers with itself instead of an error.
-    if (savesBefore > 0 && changesNothing(input.marks, sheetRows, outOf === (ownOutOf(sheetRows) ?? paperMax))) {
+    // Save pressed again with nothing different is not a change (2026-12-08, the owner chose this): nothing is written, and a locked sheet
+    // answers with itself instead of an error.
+    const outOfBefore = ownOutOf(sheetRows) ?? paperMax;
+    if (savesBefore > 0 && changesNothing(input.marks, sheetRows, outOf === outOfBefore)) {
       return MarksService.sheet(tenantId, caller, paperId, { classId: input.classId, sectionId: input.sectionId ?? "none" });
     }
-    if (rulesOf(caller.role, savesBefore).locked) throw MARKS_LOCKED();
+    const limited = !(await ChangeRequestService.mayDecide(tenantId, caller.role));
+    if (limited && sheetRows.length > 0 && outOf !== outOfBefore) throw OUT_OF_LOCKED();
     if (outOf === null) throw ApiError.conflict("Write what this paper is out of, then enter the marks.", "NO_MAX_MARKS");
     if (toDay(paper.date) > todayInIndia()) throw ApiError.conflict("The marks are entered once the paper is held.", "PAPER_NOT_HELD");
     // A child named twice counts once, by the last line.
@@ -146,11 +151,18 @@ export class MarksService {
     const top = Math.max(0, ...staying.map((r) => r.marks ?? 0));
     if (top > outOf) throw invalid("maxMarks", `Marks up to ${top} are entered: it cannot be out of less than ${top}`);
 
+    const before = new Map(results.map((r) => [r.studentId.toString(), r]));
+    // A child's marks entered are locked (docs/requests.md): each one changed takes a request the school admin accepted, used up by this save.
+    const relocked = given.filter((m) => changesResult(m, before.get(m.studentId)));
+    if (limited && relocked.length > 0) {
+      const names = new Map(children.map((c) => [c.id, c.name]));
+      const what = relocked.length === 1 ? `The marks of ${names.get(relocked[0].studentId) ?? "this child"}` : "The marks of these children";
+      await ChangeRequestService.unlockAll(tenantId, caller, relocked.map((m) => ({ kind: "marks", targetId: paper._id.toString(), part: m.studentId })), what);
+    }
     const user = await User.findById(caller.userId).select("name").lean();
     const by = { name: user?.name ?? "The school", role: caller.role };
     // Kept only where it differs from the paper's, so a sheet that agrees with the paper follows it when the school changes it.
     const own = outOf === paperMax ? null : outOf;
-    const before = new Map(results.map((r) => [r.studentId.toString(), r]));
 
     const operations = given.map((m) => {
       const filter = { tenantId: school, paperId: paper._id, studentId: asId(m.studentId) };

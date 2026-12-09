@@ -12,7 +12,7 @@ import { diaryFilesOf, diaryKey } from "./diaryFiles";
 import { classTeacherUnits, helperUnits, NO_ACCESS, teacherOfUser, worksOnAllClasses } from "./access";
 import { fromDay } from "./calendar.service";
 import { chapterDto } from "./chapters";
-import { editsOf, entryDto } from "./diaryRules";
+import { diaryOpenOn, editsOf, entryDto } from "./diaryRules";
 import type { Caller } from "./leave.service";
 
 const SUNDAY = 7;
@@ -93,10 +93,12 @@ export class DayDiaryService {
 
     const classIds = [...new Set(found.map((f) => f.at.classId))].map((id) => new Types.ObjectId(id));
     const ofDay = { tenantId: school, academicYearId: yearId, date: fromDay(date), classId: { $in: classIds } };
-    const [entries, plans, files] = await Promise.all([
+    const [entries, plans, files, openFor] = await Promise.all([
       found.length === 0 ? [] : DiaryEntry.find(ofDay).lean(),
       found.length === 0 ? [] : Syllabus.find({ tenantId: school, academicYearId: yearId, classId: { $in: classIds } }).lean(),
       diaryFilesOf(ofDay),
+      // Open until the next school day (services/diaryRules.ts).
+      diaryOpenOn(tenantId, date),
     ]);
     const entryOf = new Map(entries.map((e) => [`${keyOf(e)}:${e.subjectId.toString()}`, e]));
     const chaptersOf = new Map(plans.map((p) => [`${keyOf(p)}:${p.subjectId.toString()}`, p.chapters]));
@@ -122,7 +124,7 @@ export class DayDiaryService {
           canWrite: f.canWrite,
           chapters: (chaptersOf.get(key) ?? []).map(chapterDto),
           entry: e ? entryDto(e, files.get(diaryKey(e)) ?? []) : null,
-          ...editsOf(date, e),
+          ...editsOf(openFor(f.at.classId), e),
         };
       })
       .sort((a, b) => {

@@ -116,7 +116,7 @@ describe("what the school's people do", () => {
     const res = await request(app).post(`${api}/timetable/grid/publish`).set(auth(principal)).send(s.a);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect((await bell(s.token))[0]).toMatchObject({ kind: "school.activity", title: "Colleague published a class timetable" });
-    expect((await bell(s.tokens.meena))[0]).toMatchObject({ kind: "timetable.published", title: "Time table of Class 5 - A is published" });
+    expect((await bell(s.tokens.meena))[0]).toMatchObject({ kind: "timetable.published", title: "Time table of Class 5 is published" });
     expect((await bell(s.tokens.kiran))).toEqual([]);
   });
 });

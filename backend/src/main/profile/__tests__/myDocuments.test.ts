@@ -54,8 +54,8 @@ describe("my documents", () => {
     await put(`${ofTeacher(s.meena)}/bed`, s.token);
     expect(received(await get(MINE, s.tokens.meena)).sort()).toEqual(["bed", "panCard"]);
     expect((await get(`${MINE}/bed`, s.tokens.meena)).status).toBe(200);
-    // Their own file again: replaced.
-    expect((await put(`${MINE}/bed`, s.tokens.meena)).status).toBe(200);
+    // Their own file again: locked once given (docs/requests.md), changed only with a request the admin accepted.
+    expect((await put(`${MINE}/bed`, s.tokens.meena)).body.code).toBe("CHANGE_NEEDS_REQUEST");
     // Another teacher sees their own papers only.
     expect(received(await get(MINE, s.tokens.kiran))).toEqual([]);
     expect((await get(`${MINE}/panCard`, s.tokens.kiran)).status).toBe(404);

@@ -251,7 +251,7 @@ describe("marks", () => {
     expect((await bell(s.tokens.sita)).find((i) => i.kind === "exam.marks")!.title).toBe("Kabir Rao: 30 / 50 in Mathematics");
     const admin = (await bell(s.token)).find((i) => i.kind === "exam.marks")!;
     expect(admin.title).toBe("Marks of Mathematics: Half-Yearly Exam");
-    expect(admin.body).toContain("Class 5 - A");
+    expect(admin.body).toContain("Class 5");
     expect(admin.body).toContain("average 72%");
     expect(admin.body).toContain("Meena Singh");
     expect(await examKinds(s.tokens.meena)).toEqual([]);
