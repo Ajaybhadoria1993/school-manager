@@ -5,7 +5,7 @@ import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
 import type { ExamType } from "../constants";
 import { Exam } from "../models/Exam";
-import { addClass, auth } from "../../../test/timetable";
+import { addClass, addSubject, auth } from "../../../test/timetable";
 
 /**
  * What each class writes on which day: a paper is one subject on one day at one time for a duration, for one class or several at once
@@ -68,11 +68,12 @@ describe("a timetable for some classes", () => {
 
   it("some classes write on other days and times: a second timetable for them beside the first, in date order", async () => {
     const { s, paper, add, detail } = await setUp();
+    const science = await addSubject(s.token, "Science");
     await add([s.class5.id, s.class1.id], [paper(s.maths, "2026-09-15")]);
-    const later = await add([s.class1.id], [paper(s.english, "2026-09-16", "10:00", 60), paper(s.maths, "2026-09-22", "08:30", 120)]);
+    const later = await add([s.class1.id], [paper(s.english, "2026-09-16", "10:00", 60), paper(science, "2026-09-22", "08:30", 120)]);
     expect(later.status, JSON.stringify(later.body)).toBe(201);
     const papers = (await detail()).papers as { date: string; startTime: string; subject: { name: string }; classes: { name: string }[] }[];
-    expect(papers.map((p) => `${p.date} ${p.startTime} ${p.subject.name}`)).toEqual(["2026-09-15 09:00 Mathematics", "2026-09-16 10:00 English", "2026-09-22 08:30 Mathematics"]);
+    expect(papers.map((p) => `${p.date} ${p.startTime} ${p.subject.name}`)).toEqual(["2026-09-15 09:00 Mathematics", "2026-09-16 10:00 English", "2026-09-22 08:30 Science"]);
     expect(papers[1].classes.map((c) => c.name)).toEqual(["Class 1"]);
   });
 
@@ -130,7 +131,7 @@ describe("a class cannot be in two places at one time", () => {
     // Another class, another day, or the next paper starting as the last one ends are all fine.
     expect((await add([s.class1.id], [paper(s.english, "2026-09-15", "10:00", 40)], other.id)).status).toBe(201);
     expect((await add([s.class5.id], [paper(s.english, "2026-09-16", "10:00", 40)])).status).toBe(201);
-    expect((await add([s.class5.id], [paper(s.english, "2026-09-15", "12:00", 30)])).status).toBe(201);
+    expect((await add([s.class5.id], [paper(s.maths, "2026-09-15", "12:00", 30)], other.id)).status).toBe(201);
     expect(exam.id).toBeTruthy();
   });
 
@@ -153,6 +154,53 @@ describe("a holiday", () => {
     // An event is not a day off.
     await request(app).post("/api/v1/classroom/calendar").set(auth(s.token)).send({ title: "Sports day", kind: "event", startDate: "2026-09-18" });
     expect((await add([s.class5.id], [paper(s.english, "2026-09-18")])).status).toBe(201);
+  });
+});
+
+describe("a Sunday", () => {
+  it("is not a day for a paper, on adding or on moving one", async () => {
+    const { s, exam, paper, add } = await setUp();
+    const res = await add([s.class5.id], [paper(s.maths, "2026-09-20")]);
+    expect(res.status).toBe(409);
+    expect(res.body).toMatchObject({ code: "PAPER_ON_SUNDAY", message: "20 Sep is a Sunday: choose another day" });
+    const made = (await add([s.class5.id], [paper(s.maths, "2026-09-19")])).body.data.items[0];
+    const moved = await request(app).patch(`${api}/${exam.id}/papers/${made.id}`).set(auth(s.token)).send({ date: "2026-09-20" });
+    expect(moved.status).toBe(409);
+    expect(moved.body.code).toBe("PAPER_ON_SUNDAY");
+  });
+});
+
+describe("the holidays of an exam", () => {
+  it("are listed in the exam's detail, by day with their name, so the page does not offer them", async () => {
+    const { s, detail } = await setUp();
+    await request(app).post("/api/v1/classroom/calendar").set(auth(s.token)).send({ title: "Ganesh Visarjan", kind: "holiday", startDate: "2026-09-17" });
+    await request(app).post("/api/v1/classroom/calendar").set(auth(s.token)).send({ title: "Sports day", kind: "event", startDate: "2026-09-18" });
+    expect((await detail()).holidays).toEqual([{ date: "2026-09-17", name: "Ganesh Visarjan" }]);
+  });
+});
+
+describe("a subject is written once in an exam", () => {
+  it("not twice in one list, and not again for a class that has it: the message names the class and the subject", async () => {
+    const { s, exam, paper, add, detail } = await setUp();
+    const twice = await add([s.class5.id], [paper(s.maths, "2026-09-15"), paper(s.maths, "2026-09-16")]);
+    expect(twice.status).toBe(409);
+    expect(twice.body).toMatchObject({ code: "PAPER_SUBJECT_TWICE", message: "Mathematics is in this list twice: a subject has one paper in an exam" });
+    expect((await detail()).papers).toEqual([]);
+
+    expect((await add([s.class5.id], [paper(s.maths, "2026-09-15")])).status).toBe(201);
+    const again = await add([s.class5.id, s.class1.id], [paper(s.maths, "2026-09-17")]);
+    expect(again.status).toBe(409);
+    expect(again.body).toMatchObject({ code: "PAPER_SUBJECT_TWICE", message: "Class 5 already has Mathematics in Half-Yearly Exam: a subject has one paper in an exam" });
+    // Another class may write it, another subject may be added, and the same subject may be moved to another day (it does not clash with itself).
+    expect((await add([s.class1.id], [paper(s.maths, "2026-09-17")])).status).toBe(201);
+    expect((await add([s.class5.id], [paper(s.english, "2026-09-16")])).status).toBe(201);
+    const mine = (await detail()).papers.find((p: { classIds: string[]; subject: { name: string } }) => p.classIds.includes(s.class5.id) && p.subject.name === "Mathematics");
+    const moved = await request(app).patch(`${api}/${exam.id}/papers/${mine.id}`).set(auth(s.token)).send({ date: "2026-09-18" });
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+    // Changing a paper to a subject the class has in this exam is refused too.
+    const swap = await request(app).patch(`${api}/${exam.id}/papers/${mine.id}`).set(auth(s.token)).send({ subjectId: s.english });
+    expect(swap.status).toBe(409);
+    expect(swap.body.code).toBe("PAPER_SUBJECT_TWICE");
   });
 });
 

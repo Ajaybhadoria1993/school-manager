@@ -8,7 +8,7 @@ import { Subject } from "../../subjects/models/Subject";
 import { sectionedName, shownUnits } from "../../timetable/services/unit";
 import { DiaryEntry, Syllabus } from "../models/ClassWork";
 import type { ProgressLogQuery, ProgressQuery } from "../schemas/classroom.schemas";
-import { classTeacherUnits, sameUnit, teacherOfUser, worksOnAllClasses } from "./access";
+import { classTeacherUnits, sameUnit, teacherOfUser, teachesIn, timetableTeaching, worksOnAllClasses } from "./access";
 import { fromDay, toDay } from "./calendar.service";
 import { currentChapter, isLate, numberedChapter, plannedDay } from "./chapters";
 import type { Caller } from "./leave.service";
@@ -58,7 +58,8 @@ export class ProgressService {
     if (!everyone) {
       const teacher = caller.role === "teacher" ? await teacherOfUser(tenantId, caller.userId) : null;
       heads = teacher ? await classTeacherUnits(tenantId, teacher._id) : [];
-      allotments = teacher ? allotments.filter((a) => a.teacherId?.equals(teacher._id) || heads.some((h) => sameUnit(h, a))) : [];
+      const named = teacher ? await timetableTeaching(tenantId, teacher._id) : [];
+      allotments = teacher ? allotments.filter((a) => a.teacherId?.equals(teacher._id) || heads.some((h) => sameUnit(h, a)) || teachesIn(named, { classId: a.classId, sectionId: a.sectionId ?? null }, a.subjectId)) : [];
     }
 
     const [subjects, teachers] = await Promise.all([

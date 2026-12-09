@@ -3,7 +3,7 @@ import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
-import { auth } from "../../../test/timetable";
+import { addSubject, auth } from "../../../test/timetable";
 
 /**
  * What a teacher and a parent see of the exams (2026-11-06): the teacher, inside a class they are the class teacher of or teach in
@@ -97,7 +97,8 @@ describe("a child's exams, for the parent", () => {
     const { s, addPaper, marks, childExams } = await setUp();
     const maths = await addPaper([s.class5.id], s.maths, PAST);
     const english = await addPaper([s.class5.id], s.english, PAST, { startTime: "11:00", maxMarks: 100 });
-    await addPaper([s.class5.id], s.english, "2027-03-18", { startTime: "09:00" });
+    // A third subject: a class writes each subject once in an exam.
+    await addPaper([s.class5.id], await addSubject(s.token, "Science"), "2027-03-18", { startTime: "09:00" });
     await addPaper([s.class1.id], s.maths, "2027-03-17");
     await marks(maths.id, [{ studentId: s.asha.id, marks: 45, absent: false }, { studentId: s.kabir.id, marks: 10, absent: false }]);
     await marks(english.id, [{ studentId: s.asha.id, marks: 75, absent: false }], s.tokens.dev);
@@ -111,7 +112,7 @@ describe("a child's exams, for the parent", () => {
     const byDay = exam.papers.map((p: { subject: { name: string }; result: object | null }) => [p.subject.name, p.result]);
     expect(byDay[0]).toEqual(["Mathematics", { marks: 45, absent: false, percent: 90 }]);
     expect(byDay[1]).toEqual(["English", { marks: 75, absent: false, percent: 75 }]);
-    expect(byDay[2]).toEqual(["English", null]);
+    expect(byDay[2]).toEqual(["Science", null]);
     // Totals: only the papers with marks: 45 + 75 = 120 of 50 + 100 = 150: 80 %.
     expect(exam.summary).toEqual({ marks: 120, outOf: 150, percent: 80, papers: 2 });
     // Kabir's parent sees Kabir's marks, not Asha's.

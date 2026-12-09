@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import { RouterProvider, createMemoryRouter } from "react-router";
@@ -91,7 +91,7 @@ function openPage(items: Exam[] = [RUNNING, MONTHLY, HALF], extra: Record<string
     "POST /exams/e3/papers": () => ({ items: [PAPER] }),
     ...extra,
   });
-  const router = createMemoryRouter([{ path: "/school/exams", element: <ExamsPage /> }, { path: "/school/exams/:id", element: <p>The page of an exam</p> }], { initialEntries: [at] });
+  const router = createMemoryRouter([{ path: "/school/exams", element: <ExamsPage /> }, { path: "/school/exams/:id", element: <p>The page of an exam</p> }, { path: "/school/exam-timetable", element: <p>The exam timetable</p> }], { initialEntries: [at] });
   render(
     <Provider store={store}>
       <ToastProvider>
@@ -119,27 +119,32 @@ type User = ReturnType<typeof userEvent.setup>;
 const writes = (calls: Call[]) => calls.filter((c) => c.method !== "GET");
 const reads = (calls: Call[]) => calls.filter((c) => c.method === "GET").map((c) => c.path);
 
-describe("the Exam page and its two tabs (2026-11-26)", () => {
-  it("is called Exam and opens on the Exams tab (with how many there are, like the Students tabs); Exam Time Table is the other tab, kept in the address", async () => {
+describe("the Exam page and its tabs (2026-11-26)", () => {
+  it("is called Exam and opens on the Exams tab (with how many there are, like the Students tabs); Students and Rooms are the other tabs, and there is no Exam Time Table tab (2026-12-09: it is under Timetable)", async () => {
     const { router, user } = openPage();
     expect(await screen.findByRole("heading", { name: "Exam", level: 1 })).toBeInTheDocument();
     const tabs = screen.getByRole("tablist", { name: "Exam" });
     // 2026-11-27: Students (roll numbers) and Rooms too.
-    await waitFor(() => expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Exams3", "Exam Time Table", "Students", "Rooms"]));
+    await waitFor(() => expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Exams3", "Students", "Rooms"]));
     expect(within(tabs).getByRole("tab", { name: /Exams/ })).toHaveAttribute("aria-selected", "true");
-    await user.click(within(tabs).getByRole("tab", { name: "Exam Time Table" }));
-    expect(router.state.location.search).toBe("?tab=timetable");
-    expect(within(tabs).getByRole("tab", { name: "Exam Time Table" })).toHaveAttribute("aria-selected", "true");
+    await user.click(within(tabs).getByRole("tab", { name: "Rooms" }));
+    expect(router.state.location.search).toBe("?tab=rooms");
+  });
+
+  it("an old link to the Exam Time Table tab lands on Timetable > Exam timetable, on the same exam and class", async () => {
+    const { router } = openPage(undefined, {}, "/school/exams?tab=timetable&exam=e3&class=c1");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/school/exam-timetable"));
+    expect(router.state.location.search).toBe("?exam=e3&class=c1");
   });
 });
 
 describe("the year's exams", () => {
   it("lists each exam with what it is, whom it is for, its days, whether it has come, how many papers and classes, and the school hours an older exam kept", async () => {
     openPage();
-    const cards = await screen.findAllByRole("link", { name: /Exam|Test/ });
+    const cards = await screen.findAllByRole("article", { name: /Exam|Test/ });
     expect(cards.map((c) => within(c).getByRole("heading").textContent)).toEqual(["Unit Test 2", "Monthly Test - November", "Half-Yearly Exam"]);
 
-    const half = screen.getByRole("link", { name: /Half-Yearly Exam/ });
+    const half = screen.getByRole("article", { name: /Half-Yearly Exam/ });
     expect(half).toHaveTextContent("Half-yearly exam");
     expect(half).toHaveTextContent("Whole school");
     expect(half).toHaveTextContent("15 Sep to 26 Sep 2026");
@@ -147,14 +152,14 @@ describe("the year's exams", () => {
     expect(half).toHaveTextContent("12 papers");
     expect(half).toHaveTextContent("8 classes");
     expect(half).toHaveTextContent("School 8:00 AM to 12:30 PM");
-    expect(half).toHaveAttribute("href", "/school/exams/e1");
+    expect(within(half).queryByRole("link")).not.toBeInTheDocument();
 
-    const unit = screen.getByRole("link", { name: /Unit Test 2/ });
+    const unit = screen.getByRole("article", { name: /Unit Test 2/ });
     expect(unit).toHaveTextContent("Running");
     expect(unit).toHaveTextContent("Class 1 and Class 2");
     expect(unit).toHaveTextContent("1 class");
     expect(unit).not.toHaveTextContent("School ");
-    const monthly = screen.getByRole("link", { name: /Monthly Test - November/ });
+    const monthly = screen.getByRole("article", { name: /Monthly Test - November/ });
     expect(monthly).toHaveTextContent("Upcoming");
     expect(monthly).toHaveTextContent("No timetable yet");
     expect(monthly).toHaveTextContent("30 Nov 2026");
@@ -162,18 +167,18 @@ describe("the year's exams", () => {
 
   it("filters by whether they have come, from the one list already read", async () => {
     const { calls, user } = openPage();
-    await screen.findByRole("link", { name: /Half-Yearly Exam/ });
+    await screen.findByRole("article", { name: /Half-Yearly Exam/ });
     const filter = screen.getByRole("radiogroup", { name: "Show" });
     await user.click(within(filter).getByRole("radio", { name: "Upcoming" }));
-    expect(screen.getAllByRole("link").map((l) => l.textContent).join(" ")).toContain("Monthly Test - November");
-    expect(screen.queryByRole("link", { name: /Half-Yearly Exam/ })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("article").map((l) => l.textContent).join(" ")).toContain("Monthly Test - November");
+    expect(screen.queryByRole("article", { name: /Half-Yearly Exam/ })).not.toBeInTheDocument();
     await user.click(within(filter).getByRole("radio", { name: "Over" }));
-    expect(screen.getByRole("link", { name: /Half-Yearly Exam/ })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /Monthly Test/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("article", { name: /Half-Yearly Exam/ })).toBeInTheDocument();
+    expect(screen.queryByRole("article", { name: /Monthly Test/ })).not.toBeInTheDocument();
     await user.click(within(filter).getByRole("radio", { name: "Running" }));
-    expect(screen.getByRole("link", { name: /Unit Test 2/ })).toBeInTheDocument();
+    expect(screen.getByRole("article", { name: /Unit Test 2/ })).toBeInTheDocument();
     await user.click(within(filter).getByRole("radio", { name: "All" }));
-    expect(screen.getAllByRole("link", { name: /Exam|Test/ })).toHaveLength(3);
+    expect(screen.getAllByRole("article", { name: /Exam|Test/ })).toHaveLength(3);
     expect(reads(calls)).toEqual(["/exams"]);
   });
 
@@ -182,18 +187,18 @@ describe("the year's exams", () => {
     const { calls, user } = openPage([], {
       "GET /exams": (_body, query) => ({ items: query.get("status") === "inactive" ? [old] : [RUNNING], inactive: 1 }),
     });
-    await screen.findByRole("link", { name: /Unit Test 2/ });
+    await screen.findByRole("article", { name: /Unit Test 2/ });
     expect(reads(calls)).toEqual(["/exams"]);
     await user.click(within(screen.getByRole("radiogroup", { name: "Show" })).getByRole("radio", { name: "Inactive" }));
-    const card = await screen.findByRole("link", { name: /Old Class Test/ });
+    const card = await screen.findByRole("article", { name: /Old Class Test/ });
     expect(card).toHaveTextContent("Inactive");
     expect(card).not.toHaveTextContent("Over");
-    expect(screen.queryByRole("link", { name: /Unit Test 2/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("article", { name: /Unit Test 2/ })).not.toBeInTheDocument();
     expect(calls.map((c) => c.query).filter(Boolean)).toEqual(["?status=inactive"]);
     cleanup();
     for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
     openPage([RUNNING]);
-    await screen.findByRole("link", { name: /Unit Test 2/ });
+    await screen.findByRole("article", { name: /Unit Test 2/ });
     expect(screen.queryByRole("radio", { name: "Inactive" })).not.toBeInTheDocument();
   });
 
@@ -221,7 +226,7 @@ describe("scheduling an exam", () => {
     return screen.findByRole("dialog", { name: "Schedule exam" });
   }
 
-  it("a kind is one click and offers its usual name; it is for the whole school unless chosen; the time is set in the Exam Time Table, not here; saving opens the new exam's page", async () => {
+  it("a kind is one click and offers its usual name; it is for the whole school unless chosen; the time is set in the Exam Time Table, not here; saving opens the exam timetable on the new exam", async () => {
     const { calls, router, user } = openPage();
     const dialog = await openDialog(user);
     await user.click(within(dialog).getByRole("radio", { name: "Half-yearly exam" }));
@@ -229,6 +234,7 @@ describe("scheduling an exam", () => {
     expect(within(dialog).getByRole("radio", { name: "Whole school" })).toBeChecked();
     expect(within(dialog).queryByLabelText("School starts")).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Today" }));
+    await user.click(within(dialog).getByRole("button", { name: "Same day" }));
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(writes(calls)[0]).toMatchObject({
@@ -236,7 +242,7 @@ describe("scheduling an exam", () => {
       path: "/exams",
       body: { name: "Half-Yearly Exam", type: "half_yearly", startDate: "2026-11-06", endDate: "2026-11-06", scope: "school", departmentIds: [], classIds: [], schoolStart: null, schoolEnd: null, note: null, reportBefore: null },
     });
-    await waitFor(() => expect(router.state.location.pathname).toBe("/school/exams/e9"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/school/exam-timetable"));
     // The school's classes and departments are read only for a choice of departments or classes.
     expect(reads(calls)).not.toContain("/academics/structure");
   });
@@ -246,6 +252,7 @@ describe("scheduling an exam", () => {
     const dialog = await openDialog(user);
     await user.click(within(dialog).getByRole("radio", { name: "Half-yearly exam" }));
     await user.click(within(dialog).getByRole("button", { name: "Today" }));
+    await user.click(within(dialog).getByRole("button", { name: "Same day" }));
     await user.click(within(dialog).getByRole("radio", { name: "Departments" }));
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(await within(dialog).findByText("Choose the departments")).toBeInTheDocument();
@@ -263,6 +270,7 @@ describe("scheduling an exam", () => {
     const dialog = await openDialog(user);
     await user.click(within(dialog).getByRole("radio", { name: "Class test" }));
     await user.click(within(dialog).getByRole("button", { name: "Tomorrow" }));
+    await user.click(within(dialog).getByRole("button", { name: "Same day" }));
     await user.click(within(dialog).getByRole("radio", { name: "Classes" }));
     await user.click(within(dialog).getByRole("button", { name: /Select classes/ }));
     await user.click(await screen.findByRole("option", { name: "Class 9" }));
@@ -277,12 +285,31 @@ describe("scheduling an exam", () => {
     const dialog = await openDialog(user);
     await user.click(within(dialog).getByRole("radio", { name: "Class test" }));
     await user.click(within(dialog).getByRole("button", { name: "Today" }));
+    await user.click(within(dialog).getByRole("button", { name: "Same day" }));
     await user.click(document.getElementById("exam-report")!);
     expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["Not set", "15 min before", "30 min before", "45 min before", "1 h before", "1 h 30 min before"]);
     await user.click(screen.getByRole("option", { name: "30 min before" }));
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(writes(calls)[0].body).toMatchObject({ reportBefore: 30 });
+  });
+
+  it("the name comes first with the kinds as small chips right under it, then Start date and End date side by side", async () => {
+    const { user } = openPage();
+    const dialog = await openDialog(user);
+    const name = within(dialog).getByLabelText(/^Name/);
+    const kinds = within(dialog).getByRole("radiogroup", { name: "Kind of exam" });
+    expect(within(kinds).getAllByRole("radio").map((r) => (r as HTMLInputElement).value)).toEqual(["half_yearly", "annual", "quarterly", "pre_board", "unit_test", "monthly_test", "class_test", "other"]);
+    expect(name.compareDocumentPosition(kinds) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(dialog).queryByText("What is it")).not.toBeInTheDocument();
+    const start = document.getElementById("exam-start")!;
+    const end = document.getElementById("exam-end")!;
+    expect(kinds.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(start.closest(".grid")).toBe(end.closest(".grid"));
+    expect(within(dialog).getByText("Start date")).toBeInTheDocument();
+    expect(within(dialog).getByText("End date")).toBeInTheDocument();
+    // The last day is asked for like the first (no "optional" beside it).
+    expect(within(dialog).queryByText("(optional)", { selector: "[id=exam-end-label] *" })).not.toBeInTheDocument();
   });
 
   it("changing the kind changes the offered name but not one the school typed", async () => {
@@ -307,6 +334,7 @@ describe("scheduling an exam", () => {
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(await within(dialog).findByText("Enter the exam name")).toBeInTheDocument();
     expect(within(dialog).getByText("Choose the first day")).toBeInTheDocument();
+    expect(within(dialog).getByText("Choose the last day")).toBeInTheDocument();
     expect(writes(calls)).toHaveLength(0);
   });
 
@@ -317,201 +345,55 @@ describe("scheduling an exam", () => {
     const dialog = await openDialog(user);
     await user.click(within(dialog).getByRole("radio", { name: "Class test" }));
     await user.click(within(dialog).getByRole("button", { name: "Today" }));
+    await user.click(within(dialog).getByRole("button", { name: "Same day" }));
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(await within(dialog).findByText("There is already an exam called Half-Yearly Exam this year")).toBeInTheDocument();
     expect(screen.getByRole("dialog", { name: "Schedule exam" })).toBeInTheDocument();
   });
 });
 
-describe("the Exam Time Table tab (2026-11-27: a class at the top, then its days in a table, a click puts the subject)", () => {
-  const table = (name = "Class 1") => screen.findByRole("table", { name: `Timetable of ${name}` });
-  // A row is read by its date as the date sheet writes it ("06.11.2026").
-  const SHEET: Record<string, string> = { "Thu, 5 Nov": "05.11.2026", "Fri, 6 Nov": "06.11.2026", "Mon, 30 Nov": "30.11.2026" };
-  const rowOf = (t: HTMLElement, day: string) => within(t).getByRole("row", { name: new RegExp(SHEET[day]) });
-  const timeTable = "/school/exams?tab=timetable";
-  const classBox = () => screen.getByRole("combobox", { name: "Class" });
-  async function chooseClass(user: User, name: string) {
-    await user.click(classBox());
-    await user.click(await screen.findByRole("option", { name: new RegExp(`^${name}`) }));
-  }
-
-  it("opens on the exam that is on and its first class, as a date sheet: the classes are in a dropdown, and every day of the exam is a short row", async () => {
-    const { calls, user } = openPage(undefined, {}, timeTable);
-    const t = await table();
-    expect(screen.queryByRole("radiogroup", { name: "Class" })).not.toBeInTheDocument();
-    expect(classBox()).toHaveValue("Class 1");
-    expect(screen.getByText("1 of 2 classes have a timetable")).toBeInTheDocument();
-    // The exam and the class are chosen on one line (2026-12-04: "ek hi line mein filter").
-    const filters = classBox().closest("[data-filters]");
-    expect(filters).not.toBeNull();
-    expect(filters).toContainElement(document.getElementById("timetable-exam"));
-    const sheet = screen.getByRole("region", { name: "Date sheet: Class 1" });
-    for (const words of ["Sunrise Public School", "Unit Test 2", "Examination Schedule", "Time: 9:00 AM to 12:00 PM"]) expect(sheet).toHaveTextContent(words);
-    // Thursday 5 to Monday 9 November: five days. One time for all the papers: it is said on top, not in a column.
-    expect(within(t).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["No.", "Day", "Date", "Subject", "Marks", "Change"]);
-    expect(within(t).getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell").slice(0, 3).map((c) => c.textContent))).toEqual([
-      ["–", "Thursday", "05.11.2026"],
-      ["1", "Friday", "06.11.2026"],
-      ["–", "Saturday", "07.11.2026"],
-      ["–", "Sunday", "08.11.2026"],
-      ["–", "Monday", "09.11.2026"],
-    ]);
-    const fri = rowOf(t, "Fri, 6 Nov");
-    expect(fri).toHaveTextContent("Mathematics");
-    expect(fri).toHaveTextContent("50");
-    expect(within(rowOf(t, "Thu, 5 Nov")).getByRole("button", { name: "Add subject on Thu, 5 Nov" })).toBeInTheDocument();
-    // The subjects are read only when a day is clicked.
-    expect(reads(calls)).toEqual(["/exams", "/exams/e3"]);
-    // The dropdown lists every class of the exam, saying which has no timetable, and is searched by typing.
-    await user.click(classBox());
-    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["Class 1", "Class 2 · no timetable"]);
-    // The chosen name is selected in the box, so what is typed replaces it.
-    await user.keyboard("2");
-    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Class 2 · no timetable"]);
-  });
-
-  it("papers at different times get a Time column; a paper every class of the exam shares says so in a few words", async () => {
-    const C3 = { id: "c3", name: "Class 3", order: 3 };
-    const classes = [C1, C2, C3];
-    const shared = { ...PAPER, classIds: ["c1", "c2", "c3"], classes };
-    const later = { ...PAPER, id: "p2", date: "2026-11-07", startTime: "10:00", endTime: "11:00", durationMinutes: 60 };
-    openPage(undefined, { "GET /exams/e3": () => ({ ...RUNNING_DETAIL, audience: { label: "Class 1 to 3", departments: [], classes }, papers: [shared, later] }) }, timeTable);
-    const t = await table();
-    expect(within(t).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["No.", "Day", "Date", "Subject", "Time", "Marks", "Change"]);
-    expect(rowOf(t, "Fri, 6 Nov")).toHaveTextContent("9:00 AM to 12:00 PM");
-    expect(rowOf(t, "Fri, 6 Nov")).toHaveTextContent("Also all other classes");
-    expect(screen.getByRole("region", { name: "Date sheet: Class 1" })).not.toHaveTextContent("Time:");
-  });
-
-  it("a click on a day of the class chosen puts a subject there, at the time of the class's other papers (a class with none: 9:00 for a test's 40 minutes)", async () => {
-    const { calls, router, user } = openPage(undefined, {}, timeTable);
-    await table();
-    await chooseClass(user, "Class 2");
-    expect(router.state.location.search).toContain("class=c2");
-    const t = await table("Class 2");
-    await user.click(within(rowOf(t, "Thu, 5 Nov")).getByRole("button", { name: "Add subject on Thu, 5 Nov" }));
-    const editing = rowOf(t, "Thu, 5 Nov");
-    expect(within(editing).getByLabelText("Starts")).toHaveValue("09:00");
-    expect(within(editing).getByLabelText("Ends")).toHaveValue("09:40");
-    await user.click(within(editing).getByRole("button", { name: /Pick a subject/ }));
-    await user.click(await screen.findByRole("option", { name: "Mathematics" }));
-    fireEvent.change(within(editing).getByLabelText("Ends"), { target: { value: "10:00" } });
-    await user.type(within(editing).getByLabelText("Marks"), "25");
-    await user.click(within(editing).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(writes(calls)).toHaveLength(1));
-    expect(writes(calls)[0]).toMatchObject({
-      method: "POST",
-      path: "/exams/e3/papers",
-      body: { classIds: ["c2"], papers: [{ subjectId: "s1", date: "2026-11-05", startTime: "09:00", durationMinutes: 60, maxMarks: 25, topic: null }] },
-    });
-    expect(await screen.findByText("Mathematics is on Thu, 5 Nov for Class 2.")).toBeInTheDocument();
-  });
-
-  it("a paper is changed from its row: its subject, time and marks are there", async () => {
-    const { calls, user } = openPage(undefined, { "PATCH /exams/e3/papers/p1": (body) => ({ ...PAPER, ...(body as object) }) }, timeTable);
-    const t = await table();
-    await user.click(within(rowOf(t, "Fri, 6 Nov")).getByRole("button", { name: "Change Mathematics" }));
-    const editing = rowOf(t, "Fri, 6 Nov");
-    expect(within(editing).getByLabelText("Starts")).toHaveValue("09:00");
-    expect(within(editing).getByLabelText("Ends")).toHaveValue("12:00");
-    expect(within(editing).getByLabelText("Marks")).toHaveValue(50);
-    fireEvent.change(within(editing).getByLabelText("Ends"), { target: { value: "11:30" } });
-    await user.click(within(editing).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(writes(calls)).toHaveLength(1));
-    expect(writes(calls)[0]).toMatchObject({ method: "PATCH", path: "/exams/e3/papers/p1", body: { subjectId: "s1", date: "2026-11-06", startTime: "09:00", durationMinutes: 150, maxMarks: 50, topic: null } });
-    expect(writes(calls)[0].body).not.toHaveProperty("classIds");
-  });
-
-  it("taken off the class: a paper of this class alone goes; one the class shares with others only loses this class", async () => {
-    const shared = { ...PAPER, classIds: ["c1", "c2"], classes: [C1, C2] };
-    const { calls, user } = openPage(
-      undefined,
-      {
-        "GET /exams/e3": () => ({ ...RUNNING_DETAIL, papers: [shared] }),
-        "PATCH /exams/e3/papers/p1": (body) => ({ ...shared, ...(body as object) }),
-      },
-      timeTable
-    );
-    const t = await table();
-    expect(rowOf(t, "Fri, 6 Nov")).toHaveTextContent("Also Class 2");
-    await user.click(within(rowOf(t, "Fri, 6 Nov")).getByRole("button", { name: "Take Mathematics off Class 1" }));
-    const ask = await screen.findByRole("dialog", { name: "Take Mathematics off Class 1?" });
-    await user.click(within(ask).getByRole("button", { name: "Take off" }));
-    await waitFor(() => expect(writes(calls)).toHaveLength(1));
-    expect(writes(calls)[0]).toMatchObject({ method: "PATCH", path: "/exams/e3/papers/p1", body: { classIds: ["c2"] } });
-  });
-
-  it("a paper of the class alone is deleted", async () => {
-    const { calls, user } = openPage(undefined, { "DELETE /exams/e3/papers/p1": () => ({ id: "p1" }) }, timeTable);
-    const t = await table();
-    await user.click(within(rowOf(t, "Fri, 6 Nov")).getByRole("button", { name: "Take Mathematics off Class 1" }));
-    await user.click(within(await screen.findByRole("dialog", { name: "Take Mathematics off Class 1?" })).getByRole("button", { name: "Take off" }));
-    await waitFor(() => expect(writes(calls)).toHaveLength(1));
-    expect(writes(calls)[0]).toMatchObject({ method: "DELETE", path: "/exams/e3/papers/p1" });
-  });
-
-  it("asks for the subject and an end after the start; what the server refuses is said under the row, which stays open", async () => {
-    const { calls, user } = openPage(
-      undefined,
-      { "POST /exams/e3/papers": () => new Response(JSON.stringify({ success: false, message: "Class 1 already has English from 9:00 AM to 12:00 PM on 5 Nov (Unit Test 1)", code: "PAPER_CLASH" }), { status: 409, headers: { "Content-Type": "application/json" } }) },
-      timeTable
-    );
-    const t = await table();
-    await user.click(within(rowOf(t, "Thu, 5 Nov")).getByRole("button", { name: "Add subject on Thu, 5 Nov" }));
-    const editing = rowOf(t, "Thu, 5 Nov");
-    fireEvent.change(within(editing).getByLabelText("Ends"), { target: { value: "08:00" } });
-    await user.click(within(editing).getByRole("button", { name: "Save" }));
-    expect(await within(t).findByText("Choose the subject")).toBeInTheDocument();
-    expect(within(t).getByText("The paper must end after it starts")).toBeInTheDocument();
-    expect(writes(calls)).toHaveLength(0);
-    await user.click(within(editing).getByRole("button", { name: /Pick a subject/ }));
-    await user.click(await screen.findByRole("option", { name: "Mathematics" }));
-    fireEvent.change(within(editing).getByLabelText("Ends"), { target: { value: "12:00" } });
-    await user.click(within(editing).getByRole("button", { name: "Save" }));
-    expect(await within(t).findByText("Class 1 already has English from 9:00 AM to 12:00 PM on 5 Nov (Unit Test 1)")).toBeInTheDocument();
-    expect(within(rowOf(t, "Thu, 5 Nov")).getByRole("button", { name: "Save" })).toBeInTheDocument();
-  });
-
-  it("another exam is chosen from the list, and kept in the address", async () => {
-    const { router, user } = openPage(undefined, {}, timeTable);
-    await table();
-    await user.click(document.getElementById("timetable-exam")!);
-    await user.click(await screen.findByRole("option", { name: /Monthly Test - November/ }));
-    const t = await screen.findByRole("table", { name: "Timetable of Class 1" });
-    expect(rowOf(t, "Mon, 30 Nov")).toBeInTheDocument();
-    expect(router.state.location.search).toContain("exam=e2");
-  });
-
-  it("Same for several classes puts one timetable for many classes at once, offering only the exam's classes", async () => {
-    const { calls, user } = openPage(undefined, {}, timeTable);
-    await table();
-    await user.click(screen.getByRole("button", { name: "Same for several classes" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add timetable" });
-    expect(within(dialog).getAllByRole("checkbox").map((c) => c.closest("label")?.textContent)).toEqual(["Class 1", "Class 2"]);
-    await user.click(within(dialog).getByRole("checkbox", { name: "Class 2" }));
-    await user.click(document.getElementById("paper-0-subject")!);
-    await user.click(await screen.findByRole("option", { name: "Mathematics" }));
-    fireEvent.change(within(dialog).getByLabelText("Starts", { selector: "#paper-0-start" }), { target: { value: "09:00" } });
-    fireEvent.change(within(dialog).getByLabelText("Ends", { selector: "#paper-0-end" }), { target: { value: "12:00" } });
-    await user.click(within(dialog).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(writes(calls)).toHaveLength(1));
-    expect(writes(calls)[0]).toMatchObject({ path: "/exams/e3/papers", body: { classIds: ["c2"], papers: [{ subjectId: "s1", startTime: "09:00", durationMinutes: 180 }] } });
-    // The exam already says its classes: the school's whole layout is not read for this.
-    expect(reads(calls)).not.toContain("/academics/structure");
-  });
-
-  it("says so when there is no exam yet", async () => {
-    openPage([], {}, "/school/exams?tab=timetable");
-    expect(await screen.findByText("Schedule an exam first: its timetable is made here")).toBeInTheDocument();
-  });
-});
-
 describe("a year that is over is open (read only)", () => {
+  it("a card has no page inside it: the pencil changes the exam and Make inactive keeps it with its papers, asked first and told after", async () => {
+    const { calls, user } = openPage(undefined, { "PATCH /exams/e1": () => ({ ...HALF }), "POST /exams/e1/deactivate": () => ({ ...HALF, active: false }) });
+    const half = await screen.findByRole("article", { name: "Half-Yearly Exam" });
+    expect(within(half).queryByRole("link")).not.toBeInTheDocument();
+    await user.click(within(half).getByRole("button", { name: "Change Half-Yearly Exam" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("textbox", { name: /Name/ })).toHaveValue("Half-Yearly Exam");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(writes(calls).map((c) => `${c.method} ${c.path}`)).toEqual(["PATCH /exams/e1"]));
+    expect(await screen.findByText("Half-Yearly Exam is changed.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await user.click(within(screen.getByRole("article", { name: "Half-Yearly Exam" })).getByRole("button", { name: "Make Half-Yearly Exam inactive" }));
+    const ask = await screen.findByRole("dialog");
+    expect(ask).toHaveTextContent("Its papers and all marks are kept");
+    expect(writes(calls)).toHaveLength(1);
+    await user.click(within(ask).getByRole("button", { name: "Make inactive" }));
+    await waitFor(() => expect(writes(calls).map((c) => `${c.method} ${c.path}`)).toEqual(["PATCH /exams/e1", "POST /exams/e1/deactivate"]));
+    expect(await screen.findByText("Half-Yearly Exam is inactive. Nothing was removed.")).toBeInTheDocument();
+  });
+
+  it("an inactive exam's card has Make active only, which brings it back at once", async () => {
+    const old = exam({ id: "e7", name: "Old Class Test", status: "over", active: false });
+    const { calls, user } = openPage([], {
+      "GET /exams": (_body, query) => ({ items: query.get("status") === "inactive" ? [old] : [RUNNING], inactive: 1 }),
+      "POST /exams/e7/reactivate": () => ({ ...old, active: true }),
+    });
+    await screen.findByRole("article", { name: "Unit Test 2" });
+    await user.click(within(screen.getByRole("radiogroup", { name: "Show" })).getByRole("radio", { name: "Inactive" }));
+    const card = await screen.findByRole("article", { name: "Old Class Test" });
+    expect(within(card).queryByRole("button", { name: /Change|inactive/ })).not.toBeInTheDocument();
+    await user.click(within(card).getByRole("button", { name: "Make Old Class Test active" }));
+    await waitFor(() => expect(writes(calls).map((c) => `${c.method} ${c.path}`)).toEqual(["POST /exams/e7/reactivate"]));
+    expect(await screen.findByText("Old Class Test is back, with its papers and marks.")).toBeInTheDocument();
+  });
+
   it("lists the year's exams, with no Schedule exam (the server would refuse it)", async () => {
     store.dispatch(yearViewChanged("y26"));
     openPage();
     expect(await screen.findByText("Half-Yearly Exam")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Schedule exam" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Change|inactive/ })).not.toBeInTheDocument();
   });
 
   it("an empty year says so and offers nothing to add", async () => {

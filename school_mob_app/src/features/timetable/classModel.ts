@@ -1,5 +1,5 @@
 /** A class's week as the admin reads it (Class timetables): the server's grid turned into lines a phone can show. */
-import { addDays } from '@/core/utils/dates';
+import { addDays, shortDay } from '@/core/utils/dates';
 
 export interface GridSlot {
   kind: string;
@@ -169,4 +169,21 @@ export function buildClassWeek(grid: ClassGrid): ClassWeek {
       }))
       .sort((a, b) => b.perWeek - a.perWeek),
   };
+}
+
+const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** The month and year the week of `iso` is in, by its Monday (the way the week is numbered): "December 2026". */
+export function monthTitle(iso: string): string {
+  const monday = dateOfDay(iso, 1);
+  return `${FULL_MONTHS[Number(monday.slice(5, 7)) - 1]} ${monday.slice(0, 4)}`;
+}
+
+/** The Monday-to-Sunday dates of the week of `iso`: "7 – 13 Dec", or "30 Nov – 6 Dec" over a month end. */
+export function weekRangeLabel(iso: string): string {
+  const monday = dateOfDay(iso, 1);
+  const sunday = dateOfDay(iso, 7);
+  return monday.slice(5, 7) === sunday.slice(5, 7)
+    ? `${Number(monday.slice(8))} – ${shortDay(sunday)}`
+    : `${shortDay(monday)} – ${shortDay(sunday)}`;
 }

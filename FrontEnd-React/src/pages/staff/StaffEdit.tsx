@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { Save } from "lucide-react";
+import { Power, RotateCcw, Save } from "lucide-react";
 import { useGetStaffMemberQuery, useUpdateStaffMemberMutation } from "../../redux/api/staffApi";
 import type { StaffMember } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
@@ -13,7 +13,11 @@ import { FormActionBar } from "../../components/students/form/FormActionBar";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { ModalError } from "../../components/ui/AppModal";
 import { Button } from "../../components/ui/Button";
+import { ConfirmModal } from "../../components/classes/ConfirmModal";
+import { Badge } from "../../components/ui/Badge";
 import { Card } from "../../components/ui/Card";
+import { useResultModal } from "../../components/ui/ResultModal";
+import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/toast-context";
 
@@ -25,7 +29,7 @@ const outlineLink =
  * password are changed from the Staff list). The email is only a contact: it can be changed or emptied. A new role applies at the
  * person's next sign-in (their sessions end now). *Also a teacher* can be switched on (they become a teacher at once); a person who
  * teaches here already has it locked on (they stop as a teacher on the Teacher page). Making them inactive or active, a new password,
- * a new username and removing a person with no login are on the Staff list.
+ * a new username are on the Staff list; Make inactive / Make active are on this page (2026-12-09, owner: a person is never removed, so there is no Remove).
  */
 export default function StaffEditPage() {
   const { id = "" } = useParams();
@@ -63,8 +67,11 @@ export default function StaffEditPage() {
 
 function EditForm({ member }: { member: StaffMember }) {
   const navigate = useNavigate();
+  const readOnly = useReadOnlyYear();
   const { push } = useToast();
   const [update, { isLoading: saving }] = useUpdateStaffMemberMutation();
+  const result = useResultModal();
+  const [asking, setAsking] = useState<"off" | "on" | null>(null);
   const initial = useMemo(() => formFromStaff(member), [member]);
   const [values, setValues] = useState<StaffFormValues>(initial);
   const [revealed, setRevealed] = useState<ReadonlySet<StaffFormKey>>(new Set());
@@ -80,6 +87,17 @@ function EditForm({ member }: { member: StaffMember }) {
     setRefused(({ [key]: _gone, ...rest }) => rest);
   };
   const focus = (key: StaffFormKey) => document.getElementById(staffFieldId(key))?.focus();
+
+  /** Makes the person inactive (a login closes) or active again; they stay on this page, which shows the new state. */
+  async function turn(on: boolean) {
+    try {
+      await update({ id: member.id, isActive: on }).unwrap();
+      const said = on ? (member.login ? "They can sign in again." : "They are on the staff list again.") : member.login ? "Their login is closed: they cannot sign in until they are made active again." : "They stay on the list as inactive.";
+      result.done(on ? `${member.name} is active again` : `${member.name} is inactive`, said);
+    } catch (err) {
+      result.failed(on ? "Not made active" : "Not made inactive", getApiError(err)?.message ?? "Could not save. Please try again.");
+    }
+  }
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -114,8 +132,30 @@ function EditForm({ member }: { member: StaffMember }) {
   }
 
   return (
+    <>
     <form onSubmit={save} noValidate className="space-y-6">
-      <StudentFormHeader title="Change staff" subtitle={member.name} crumbs={[{ label: "Staff", to: "/staff" }]} />
+      <StudentFormHeader
+        title="Change staff"
+        subtitle={member.name}
+        crumbs={[{ label: "Staff", to: "/staff" }]}
+        actions={
+          <>
+            {member.status === "inactive" && <Badge tone="neutral">Inactive</Badge>}
+            {!readOnly &&
+              (member.status === "inactive" ? (
+                <Button type="button" variant="outline" aria-label={`Make ${member.name} active`} onClick={() => setAsking("on")}>
+                  <RotateCcw className="size-4" aria-hidden />
+                  Make active
+                </Button>
+              ) : (
+                <Button type="button" variant="outline" aria-label={`Make ${member.name} inactive`} onClick={() => setAsking("off")}>
+                  <Power className="size-4" aria-hidden />
+                  Make inactive
+                </Button>
+              ))}
+          </>
+        }
+      />
       {formError && <ModalError message={formError} />}
       <StaffForm
         values={values}
@@ -135,5 +175,39 @@ function EditForm({ member }: { member: StaffMember }) {
         </Button>
       </FormActionBar>
     </form>
+      {asking === "on" && (
+        <ConfirmModal
+          title={`Make ${member.name} active?`}
+          confirmLabel="Make active"
+          icon={RotateCcw}
+          tone="primary"
+          tick={`Yes, make ${member.name} active`}
+          onClose={() => setAsking(null)}
+          onConfirm={async () => {
+            setAsking(null);
+            await turn(true);
+          }}
+        >
+          <p>
+            {member.login ? "They are on the staff again and can sign in again." : "They are on the staff list again."}
+            {member.isTeacher ? " Classes they had before are not given back by themselves." : ""}
+          </p>
+        </ConfirmModal>
+      )}
+      {asking === "off" && (
+        <ConfirmModal
+          title={`Make ${member.name} inactive?`}
+          confirmLabel="Make inactive"
+          onClose={() => setAsking(null)}
+          onConfirm={async () => {
+            setAsking(null);
+            await turn(false);
+          }}
+        >
+          <p>{member.login ? "Their login is closed at once: they cannot sign in until you make them active again. Nothing they did is lost." : "They stay on the list as inactive. Nothing they did is lost."}</p>
+        </ConfirmModal>
+      )}
+      {result.modal}
+    </>
   );
 }

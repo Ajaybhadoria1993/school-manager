@@ -149,7 +149,7 @@ export const reportChoices = (kept?: number | null) =>
 export const comeBy = (reportTime: string | null | undefined) => (reportTime ? `Come by ${clock12(reportTime)}` : null);
 
 /** The Exam Time Table tab of an exam on the Exam page, opened on a class (2026-11-27: Add timetable and Edit timetable go there). */
-export const timetableTabOf = (examId: string, classId?: string) => `/school/exams?tab=timetable&exam=${examId}${classId ? `&class=${classId}` : ""}`;
+export const timetableTabOf = (examId: string, classId?: string) => `/school/exam-timetable?exam=${examId}${classId ? `&class=${classId}` : ""}`;
 
 /** The classes an exam is for, in the school's order (an exam from an older server, which does not say them: the classes of its papers). */
 export function classesOfExam(exam: Pick<ExamDetail, "audience" | "papers">): ExamClassRef[] {

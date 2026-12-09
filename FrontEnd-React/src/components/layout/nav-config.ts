@@ -298,12 +298,13 @@ export const NAV_ITEMS: NavItem[] = [
     submenu: "Timetable",
   },
   {
-    // A class's exams, day by day, to look at (2026-12-07, the reception's): the admin's own Exam page makes them.
+    // The exams' timetables (2026-12-09): made here by whoever has Test & Exam (a table of schedules and an Add exam schedule form, the Exam page's
+    // Exam Time Table tab went here), and looked at day by day by whoever has the timetable (2026-12-07, the reception's).
     label: "Exam timetable",
     href: "/school/exam-timetable",
     icon: ClipboardList,
     roles: ["school_admin", "principal"],
-    permission: ["timetable.edit"],
+    permission: ["timetable.edit", "exams.manage"],
     schoolWide: true,
     group: "Academics",
     submenu: "Timetable",
@@ -319,7 +320,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   {
     // Exams and tests of the year (2026-11-06): Half-Yearly, Annual, Unit, Monthly, Class test. A row of its own (2026-11-26, the user:
-    // "Exam ka alag tab"; it was Test & Exam under Manage school): the page has the tabs Exams, Exam Time Table, Students and Rooms.
+    // "Exam ka alag tab"; it was Test & Exam under Manage school): the page has the tabs Exams, Students and Rooms (the timetable is under Timetable > Exam timetable).
     label: "Exam",
     href: "/school/exams",
     icon: ClipboardList,

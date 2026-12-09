@@ -81,6 +81,8 @@ describe("the Class tests tab", () => {
     expect(within(await card(/Mathematics: Fractions/)).getByRole("button", { name: "Enter marks" })).toBeInTheDocument();
     expect(within(await card(/English: Letters/)).getByRole("button", { name: "View marks" })).toBeInTheDocument();
     expect(within(coming).queryByRole("button", { name: "Enter marks" })).not.toBeInTheDocument();
+    // The list of the class's children is there before the test day.
+    expect(within(coming).getByRole("button", { name: "View list" })).toBeInTheDocument();
   });
 
   it("is a tab of Result: the exam results stay on the first", async () => {
@@ -119,12 +121,29 @@ describe("the Class tests tab", () => {
     expect(await screen.findByRole("dialog", { name: "Test added" })).toBeInTheDocument();
   });
 
-  it("the school reads every class's tests and enters marks, but sets none here", async () => {
-    const { user } = openTests({ at: "/school/results?view=tests", path: "/school/results", page: <ResultsPage />, role: "school_admin", classes: [] });
+  it("the school reads every class's tests, with the list of children before the day; it sets and marks none", async () => {
+    const sheet = { ...COMING, label: "Class 5", students: [{ id: "s1", name: "Asha Verma", marks: null, absent: false }, { id: "s2", name: "Kabir Rao", marks: null, absent: false }] };
+    const { user } = openTests({
+      at: "/school/results?view=tests",
+      path: "/school/results",
+      page: <ResultsPage />,
+      role: "school_admin",
+      classes: [],
+      extra: { "GET /classroom/tests/all": () => ({ items: [{ ...COMING, canWrite: false }, { ...DUE, canWrite: false }, IN], classes: [] }), "GET /classroom/tests/t1": () => sheet },
+    });
     await card(/English: Poems/);
     expect(screen.queryByRole("button", { name: "Add a test" })).not.toBeInTheDocument();
-    await user.click(within(await card(/Mathematics: Fractions/)).getByRole("button", { name: "Enter marks" }));
-    expect(await screen.findByRole("dialog", { name: /Marks/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Enter marks" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Take away/ })).not.toBeInTheDocument();
+    await user.click(within(await card(/English: Poems/)).getByRole("button", { name: "View list" }));
+    const dialog = await screen.findByRole("dialog", { name: "Children for English: Poems" });
+    expect(within(dialog).getByText("Asha Verma")).toBeInTheDocument();
+    expect(within(dialog).getByText("Kabir Rao")).toBeInTheDocument();
+    // Marks come after the test: no boxes, no Save.
+    expect(within(dialog).queryByLabelText(/Marks of/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Save marks" })).not.toBeInTheDocument();
+    await user.click(within(dialog).getAllByRole("button", { name: "Close" }).at(-1)!);
+    expect(within(await card(/Mathematics: Fractions/)).getByRole("button", { name: "View marks" })).toBeInTheDocument();
   });
 
   it("says so when there is no class test yet", async () => {

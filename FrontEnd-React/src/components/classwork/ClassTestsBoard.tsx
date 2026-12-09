@@ -26,8 +26,9 @@ const ALL = "all";
  * ho to bana saku; class teacher, admin aur jo teacher le raha hai sabko pata ho; admin side bhi ek tab, wahan bhi number daal paye; bacche ka performance
  * har koi dekh paye"): the tab of the Result pages (a teacher's and the school's). A teacher **Adds a test** for a class and subject of theirs; the class
  * teacher, the school and the class's parents are told. Every test of the classes the person holds or teaches in (all of them for the school) is here with
- * its class, who set it, its day and where its marks stand; the marks are entered by the teacher of the subject, the class teacher or the school, and read
- * by all of them. A filter by class and by status (Coming / Marks due / Marks in).
+ * its class, who set it, its day and where its marks stand. Only the teacher of the subject sets a test, enters its marks and takes it away (2026-12-09,
+ * the owner: "test to subject teacher hi banati hai"); the class teacher and the school read it. The list of the class's children is there from the day the test
+ * is set (View list); the marks boxes come once the test is held. A filter by class and by status (Coming / Marks due / Marks in).
  */
 export function ClassTestsBoard() {
   const res = useGetAllTestsQuery(undefined, { refetchOnMountOrArgChange: true });
@@ -35,7 +36,7 @@ export function ClassTestsBoard() {
   const [classKey, setClassKey] = useState(ALL);
   const [status, setStatus] = useState(ALL);
   const [adding, setAdding] = useState(false);
-  const [marking, setMarking] = useState<{ id: string; readOnly: boolean } | null>(null);
+  const [marking, setMarking] = useState<{ id: string; readOnly: boolean; held: boolean } | null>(null);
   const [asking, setAsking] = useState<ClassTestRow | null>(null);
   const result = useResultModal();
   const today = todayInIndia();
@@ -107,14 +108,18 @@ export function ClassTestsBoard() {
                 </div>
                 {state !== "coming" && <p className="text-sm text-foreground-muted">{`${t.marked} of ${t.children} marked`}</p>}
                 <div className="flex flex-wrap gap-2">
-                  {t.canWrite && state !== "coming" && (
-                    <Button size="sm" variant={state === "in" ? "outline" : "primary"} onClick={() => setMarking({ id: t.id, readOnly: false })}>
+                  {state === "coming" ? (
+                    <Button size="sm" variant="outline" onClick={() => setMarking({ id: t.id, readOnly: true, held: false })}>
+                      <Eye className="size-4" aria-hidden />
+                      View list
+                    </Button>
+                  ) : t.canWrite ? (
+                    <Button size="sm" variant={state === "in" ? "outline" : "primary"} onClick={() => setMarking({ id: t.id, readOnly: false, held: true })}>
                       <ClipboardCheck className="size-4" aria-hidden />
                       {state === "in" ? "Change marks" : "Enter marks"}
                     </Button>
-                  )}
-                  {!t.canWrite && state === "in" && (
-                    <Button size="sm" variant="outline" onClick={() => setMarking({ id: t.id, readOnly: true })}>
+                  ) : (
+                    <Button size="sm" variant="outline" onClick={() => setMarking({ id: t.id, readOnly: true, held: true })}>
                       <Eye className="size-4" aria-hidden />
                       View marks
                     </Button>
@@ -145,6 +150,7 @@ export function ClassTestsBoard() {
         <MarksDialog
           testId={marking.id}
           readOnly={marking.readOnly}
+          held={marking.held}
           onClose={() => setMarking(null)}
           onSaved={(average) => {
             setMarking(null);

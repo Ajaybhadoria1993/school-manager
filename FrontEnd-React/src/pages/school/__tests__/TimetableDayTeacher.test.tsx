@@ -201,13 +201,18 @@ describe("The teachers of the school, in the box that picks the subject", () => 
     expect(await screen.findByRole("dialog", { name: "Monday, Period 2: choose the subject" })).toBeInTheDocument();
   });
 
-  it("in a class that puts a subject on that period of every day, the teacher chosen is for that period only", async () => {
+  it("in a class that puts a subject on that period of every day, the teacher chosen goes on that period of the other days too (2026-12-09), and a day can be changed by hand", async () => {
     const { user } = openPage(MEENA_ENGLISH(GRID));
     await ready();
     await put(user, MON1(), "English");
     await user.click(within(await teacherBox("English")).getByRole("radio", { name: "Meena Singh" }));
     expect(MON1()).toHaveTextContent("Meena Singh");
+    expect(TUE1()).toHaveTextContent("Meena Singh");
+    // Tuesday is changed on its own: Monday keeps Meena.
+    await user.click(TUE1());
+    await user.click(within(await teacherBox("English")).getByRole("radio", { name: "No teacher" }));
     expect(TUE1()).toHaveTextContent("no teacher");
+    expect(MON1()).toHaveTextContent("Meena Singh");
   });
 
   it("with no teacher in the school the box only says so (the way to add one is the button in the header)", async () => {

@@ -12,9 +12,11 @@ export interface SearchSelectCreate {
   /** With a word typed that is none of the choices: for example `Add “Bus route” as a new field`. */
   typed: (text: string) => string;
   /** The word typed ("" when nothing was typed). */
-  onCreate: (text: string) => void;
+  onCreate: (text: string) => void | Promise<void>;
   /** Why a word typed cannot be made into a new answer (it is taken); the last row then says so, and cannot be picked. Null: it can. */
   refuse?: (text: string) => string | null;
+  /** The page answers in the same place (a subject made and picked in a table row), so the box keeps the focus. By default the focus leaves, for the window the page opens next. */
+  inPlace?: boolean;
 }
 
 /** Only the last row has this text; it always stays in the list, whatever is typed. */
@@ -97,8 +99,11 @@ export function SearchSelect({
           setText(chosen);
           const word = searching ? search : "";
           // The list closes with the focus (the page opens its own window next).
-          input.current?.blur();
-          create?.onCreate(word);
+          // The list closes with the focus (the page opens its own window next).
+          if (!create?.inPlace) input.current?.blur();
+          const done = create?.onCreate(word);
+          // Answered in place: the box leaves the focus once the page has the answer (its new text would open the list again).
+          if (create?.inPlace) void Promise.resolve(done).finally(() => input.current?.blur());
         } else {
           // The picked name stands in the box at once. A page whose answer comes a moment later (it is kept in the address) must not
           // have the old name written back over it: that left the old name in the box and opened the list again.

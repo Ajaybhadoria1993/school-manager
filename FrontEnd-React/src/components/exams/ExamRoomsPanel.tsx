@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, DoorOpen, Pencil, Plus, Trash2, TriangleAlert, UserPlus, UserRound } from "lucide-react";
+import { ChevronDown, DoorOpen, Pencil, Plus, Trash2, TriangleAlert, UserRound } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
 import {
@@ -97,9 +97,10 @@ function LeftOut({ left }: { left: ExamRooms["left"] }) {
  * of a room are counted on top in one line, by name on Show (and the ones with no roll number yet, which are given on Students). The school's sections are read only when a row is
  * written.
  *
- * **On duty** (2026-11-27, the user: "kis room mein kaun sa teacher rahega, ek room mein 1 ya 2 teacher"): the first row of each room says its teachers;
- * Add teacher (or the pencil) picks one or two of the school's teachers (read only then; a teacher on duty in another room is greyed out) and Save
- * duty sends them; none picked takes them off. The teachers hear it and see it on their home.
+ * **On duty** (2026-11-27, the user: "kis room mein kaun sa teacher rahega, ek room mein 1 ya 2 teacher"): every run of a room says its teachers. They are
+ * changed with the rest of the row (2026-12-09, the user: one pencil for everything): the row's editor has a box for one or two of the school's teachers (read only then;
+ * a teacher on duty in another room is greyed out), and Save sends the run, then the teachers when they were touched; none picked takes them off. The teachers hear it
+ * and see it on their home.
  */
 export function ExamRoomsPanel({ exam, examPicker }: { exam: ExamDetail; examPicker: React.ReactNode }) {
   const readOnly = useReadOnlyYear();
@@ -111,16 +112,15 @@ export function ExamRoomsPanel({ exam, examPicker }: { exam: ExamDetail; examPic
   const [tried, setTried] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [asking, setAsking] = useState<ExamRoom | null>(null);
-  // The room whose duty is being written (the row that shows it), the teachers picked, and what the server said.
-  const [duty, setDuty] = useState<{ rowId: string; room: string } | null>(null);
+  // The teachers picked in the open row (2026-12-09, the user: one pencil for everything), and whether they were touched: left alone, the room's own are not sent.
   const [dutyDraft, setDutyDraft] = useState<string[]>([]);
-  const [dutyFailed, setDutyFailed] = useState<string | null>(null);
+  const [dutyTouched, setDutyTouched] = useState(false);
   const structure = useGetStructureQuery(undefined, { skip: editing === null });
-  const teachers = useGetExamDutyTeachersQuery(exam.id, { skip: duty === null });
+  const teachers = useGetExamDutyTeachersQuery(exam.id, { skip: editing === null });
   const [add, adding] = useAddExamRoomMutation();
   const [change, changing] = useUpdateExamRoomMutation();
   const [remove, removing] = useDeleteExamRoomMutation();
-  const [saveDutyOf, savingDuty] = useSaveExamDutyMutation();
+  const [saveDutyOf] = useSaveExamDutyMutation();
   const classes = classesOfExam(exam);
   const sectionsOf = (classId: string) => structure.data?.data.classes.find((c) => c.id === classId)?.sections ?? [];
 
@@ -138,6 +138,8 @@ export function ExamRoomsPanel({ exam, examPicker }: { exam: ExamDetail; examPic
     setDraft(room ? { room: room.room, classId, sectionId, fromRoll: String(room.fromRoll), toRoll: String(room.toRoll) } : { room: "", classId, sectionId, ...nextRun(classId, sectionId) });
     setTried(false);
     setFailed(null);
+    setDutyDraft([]);
+    setDutyTouched(false);
   }
   const close = () => {
     setEditing(null);
@@ -147,6 +149,10 @@ export function ExamRoomsPanel({ exam, examPicker }: { exam: ExamDetail; examPic
   const sections = draft ? sectionsOf(draft.classId) : [];
   const from = Number(draft?.fromRoll);
   const to = Number(draft?.toRoll);
+  const rollsBad = !Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < 1 || from > MAX_ROLL || to > MAX_ROLL || to < from;
+  // The children of this run are in a room already (2026-12-09, the user): a run of the same class or section that shares a roll number, in any room (the same one too).
+  // The server says the same when it is asked.
+  const taken = draft && !rollsBad ? data?.items.find((r) => r.id !== editing?.room?.id && r.classId === draft.classId && (r.sectionId ?? "") === draft.sectionId && r.fromRoll <= to && r.toRoll >= from) : undefined;
   const problems = draft
     ? {
         room: draft.room.trim() === "" ? "Enter the room" : undefined,
@@ -156,7 +162,9 @@ export function ExamRoomsPanel({ exam, examPicker }: { exam: ExamDetail; examPic
             ? `A roll number is 1 to ${MAX_ROLL}`
             : to < from
               ? "The last roll number cannot be before the first"
-              : undefined,
+              : taken
+                ? `${taken.place} roll ${taken.fromRoll} to ${taken.toRoll}${taken.students > 0 ? ` (${childrenText(taken.students)})` : ""} is in ${taken.room} already`
+                : undefined,
       }
     : {};
   const shown = (key: keyof typeof problems) => (tried ? problems[key] : undefined);
@@ -177,36 +185,26 @@ export function ExamRoomsPanel({ exam, examPicker }: { exam: ExamDetail; examPic
     setFailed(null);
     if (Object.values(problems).some(Boolean)) return;
     const body = { room: draft.room.trim(), classId: draft.classId, sectionId: draft.sectionId || null, fromRoll: from, toRoll: to };
+    const said = (err: unknown, fallback: string) => {
+      const e = getApiError(err);
+      const detail = Array.isArray(e?.details) ? (e.details as { message?: string }[]).find((d) => typeof d?.message === "string")?.message : undefined;
+      return detail ?? e?.message ?? fallback;
+    };
     try {
       if (editing.room) await change({ examId: exam.id, roomId: editing.room.id, ...body }).unwrap();
       else await add({ examId: exam.id, ...body }).unwrap();
-      toast.push("success", `${body.room} is saved.`);
-      close();
     } catch (err) {
-      const e = getApiError(err);
-      const detail = Array.isArray(e?.details) ? (e.details as { message?: string }[]).find((d) => typeof d?.message === "string")?.message : undefined;
-      setFailed(detail ?? e?.message ?? "Could not save the room. Please try again.");
+      setFailed(said(err, "Could not save the room. Please try again."));
+      return;
     }
-  }
-
-  function openDuty(rowId: string, room: string, current: string[]) {
-    setDuty({ rowId, room });
-    setDutyDraft(current);
-    setDutyFailed(null);
-  }
-
-  async function saveDuty() {
-    if (!duty) return;
-    setDutyFailed(null);
+    // The room is in; its teachers go after it (the server knows a room by its name). A refusal of theirs is said, the room stays saved.
     try {
-      await saveDutyOf({ examId: exam.id, room: duty.room, teacherIds: dutyDraft }).unwrap();
-      toast.push("success", `Duty in ${duty.room} is saved.`);
-      setDuty(null);
+      if (dutyTouched) await saveDutyOf({ examId: exam.id, room: body.room, teacherIds: dutyValue }).unwrap();
+      toast.push("success", `${body.room} is saved.`);
     } catch (err) {
-      const e = getApiError(err);
-      const detail = Array.isArray(e?.details) ? (e.details as { message?: string }[]).find((d) => typeof d?.message === "string")?.message : undefined;
-      setDutyFailed(detail ?? e?.message ?? "Could not save the duty. Please try again.");
+      toast.push("error", `${body.room} is saved, but its teachers are not: ${said(err, "please try again")}`);
     }
+    close();
   }
 
   async function takeAway() {
@@ -232,95 +230,44 @@ export function ExamRoomsPanel({ exam, examPicker }: { exam: ExamDetail; examPic
   const busy = adding.isLoading || changing.isLoading;
   /** How many children the run being written holds: the roll numbers of its class or section between from and to ("–" until it is a run). */
   const liveCount = (() => {
-    if (!draft || problems.rolls || (sections.length > 0 && draft.sectionId === "")) return null;
+    if (!draft || rollsBad || (sections.length > 0 && draft.sectionId === "")) return null;
     const numbers = data.rolls?.find((r) => r.classId === draft.classId && (r.sectionId ?? "") === draft.sectionId)?.numbers;
     return numbers ? numbers.filter((n) => n >= from && n <= to).length : null;
   })();
 
-  // Each room's teachers show on its first row (the runs of one room follow each other); a run being changed hands that to the next one.
+  // A room's teachers show on every run of it (2026-12-09, the user: the second row shows the same name too).
   const dutyOf = new Map((data.duties ?? []).map((d) => [roomKeyOf(d.room), d]));
-  const leads = new Set<string>();
-  const seen = new Set<string>();
-  for (const r of data.items) {
-    if (editing?.room?.id === r.id || seen.has(roomKeyOf(r.room))) continue;
-    seen.add(roomKeyOf(r.room));
-    leads.add(r.id);
-  }
-  const anyEditor = editing !== null || duty !== null;
+  const anyEditor = editing !== null;
+  // The teachers of the row being written: what was picked, else the ones its room has already (a run put into a room that has teachers shows them).
+  const dutyValue = draft ? (dutyTouched ? dutyDraft : (dutyOf.get(roomKeyOf(draft.room))?.teachers.map((t) => t.id) ?? [])) : [];
 
-  /** The teachers to pick from: the school's (read when the duty is opened), each on duty in another room greyed out and saying the room. */
+  /** The teachers to pick from: the school's (read when a row is opened), each on duty in another room greyed out and saying the room. */
   const dutyChoices = (room: string) => {
     const elsewhere = new Map((data.duties ?? []).filter((d) => roomKeyOf(d.room) !== roomKeyOf(room)).flatMap((d) => d.teachers.map((t) => [t.id, d.room] as const)));
     const list = teachers.data?.data.items ?? dutyOf.get(roomKeyOf(room))?.teachers ?? [];
     return {
       options: list.map((t) => ({ value: t.id, label: elsewhere.has(t.id) ? `${t.name} · ${elsewhere.get(t.id)}` : t.name })),
       // Two picked: no third.
-      disabled: list.filter((t) => elsewhere.has(t.id) || (dutyDraft.length >= MAX_DUTY && !dutyDraft.includes(t.id))).map((t) => t.id),
+      disabled: list.filter((t) => elsewhere.has(t.id) || (dutyValue.length >= MAX_DUTY && !dutyValue.includes(t.id))).map((t) => t.id),
     };
   };
 
+  /** A room's teachers, to read (they are changed from the room's pencil, with the rest of the row). */
   const dutyCell = (r: ExamRoom) => {
     const current = dutyOf.get(roomKeyOf(r.room))?.teachers ?? [];
-    if (duty?.rowId === r.id) {
-      const choices = dutyChoices(r.room);
-      return (
-        <td className="px-3 py-2.5">
-          <MultiSelect
-            id={`duty-${r.id}`}
-            aria-label={`Teachers on duty in ${r.room}`}
-            placeholder={teachers.isFetching && !teachers.data ? "Loading…" : "Pick 1 or 2 teachers"}
-            value={dutyDraft}
-            options={choices.options}
-            disabledValues={choices.disabled}
-            onChange={setDutyDraft}
-          />
-          {dutyFailed && (
-            <p role="alert" className="mt-1 text-xs font-medium text-danger">
-              {dutyFailed}
-            </p>
-          )}
-          <div className="mt-2 flex gap-1.5">
-            <Button size="sm" aria-label="Save duty" onClick={() => void saveDuty()} disabled={savingDuty.isLoading}>
-              Save
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setDuty(null)} disabled={savingDuty.isLoading}>
-              Cancel
-            </Button>
-          </div>
-        </td>
-      );
-    }
     return (
       <td className="px-4 py-3">
         {current.length > 0 ? (
-          <span className="flex items-start justify-between gap-2">
-            <span className="space-y-0.5">
-              {current.map((t) => (
-                <span key={t.id} className="flex items-center gap-1.5 font-semibold text-foreground">
-                  <UserRound className="size-3.5 shrink-0 text-foreground-muted" aria-hidden />
-                  {t.name}
-                </span>
-              ))}
-            </span>
-            {!readOnly && (
-              <Button variant="ghost" size="sm" aria-label={`Change duty in ${r.room}`} onClick={() => openDuty(r.id, r.room, current.map((t) => t.id))} disabled={anyEditor}>
-                <Pencil className="size-4" aria-hidden />
-              </Button>
-            )}
+          <span className="space-y-0.5">
+            {current.map((t) => (
+              <span key={t.id} className="flex items-center gap-1.5 font-semibold text-foreground">
+                <UserRound className="size-3.5 shrink-0 text-foreground-muted" aria-hidden />
+                {t.name}
+              </span>
+            ))}
           </span>
-        ) : readOnly ? (
-          <span className="text-foreground-muted">–</span>
         ) : (
-          <button
-            type="button"
-            aria-label={`Add teacher to ${r.room}`}
-            onClick={() => openDuty(r.id, r.room, [])}
-            disabled={anyEditor}
-            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-dashed border-primary/50 px-3 text-xs font-semibold text-primary-deep transition-colors hover:bg-primary-soft/50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <UserPlus className="size-3.5" aria-hidden />
-            Add teacher
-          </button>
+          <span className="text-foreground-muted">–</span>
         )}
       </td>
     );
@@ -360,7 +307,25 @@ export function ExamRoomsPanel({ exam, examPicker }: { exam: ExamDetail; examPic
             {liveCount === null ? "–" : liveCount}
           </output>
         </td>
-        <td className="px-4 py-3 text-foreground-muted">–</td>
+        <td className="px-3 py-2.5">
+          {(() => {
+            const choices = dutyChoices(draft.room);
+            return (
+              <MultiSelect
+                id={`duty-${key}`}
+                aria-label={`Teachers on duty in ${draft.room.trim() || "this room"}`}
+                placeholder={teachers.isFetching && !teachers.data ? "Loading…" : "Pick 1 or 2 teachers"}
+                value={dutyValue}
+                options={choices.options}
+                disabledValues={choices.disabled}
+                onChange={(ids) => {
+                  setDutyDraft(ids);
+                  setDutyTouched(true);
+                }}
+              />
+            );
+          })()}
+        </td>
         <td className="px-3 py-2.5">
           <div className="flex justify-end gap-1.5">
             <Button size="sm" onClick={() => void save()} disabled={busy}>
@@ -429,18 +394,18 @@ export function ExamRoomsPanel({ exam, examPicker }: { exam: ExamDetail; examPic
                     editorRow(r.id)
                   ) : (
                     <tr key={r.id} className="align-top transition-colors hover:bg-surface-muted/40">
-                      <td className="px-4 py-3 font-bold text-foreground">{leads.has(r.id) ? r.room : ""}</td>
+                      <td className="px-4 py-3 font-bold text-foreground">{r.room}</td>
                       <td className="px-4 py-3 font-semibold text-foreground">{r.place}</td>
                       <td className="px-4 py-3 text-foreground">{r.fromRoll === r.toRoll ? `${r.fromRoll}` : `${r.fromRoll} to ${r.toRoll}`}</td>
                       <td className="px-4 py-3 text-foreground">{r.students}</td>
-                      {leads.has(r.id) ? dutyCell(r) : <td className="px-4 py-3" />}
+                      {dutyCell(r)}
                       <td className="px-3 py-2">
                         {!readOnly && (
                           <span className="flex justify-end gap-1">
                             <Button variant="ghost" size="sm" aria-label={`Change ${r.room}, ${r.place}`} onClick={() => open(r)} disabled={anyEditor}>
                               <Pencil className="size-4" aria-hidden />
                             </Button>
-                            <Button variant="ghost" size="sm" aria-label={`Take ${r.room}, ${r.place} away`} className="hover:text-danger" onClick={() => setAsking(r)} disabled={duty !== null}>
+                            <Button variant="ghost" size="sm" aria-label={`Take ${r.room}, ${r.place} away`} className="hover:text-danger" onClick={() => setAsking(r)} disabled={anyEditor}>
                               <Trash2 className="size-4" aria-hidden />
                             </Button>
                           </span>

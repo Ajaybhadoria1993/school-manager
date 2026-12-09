@@ -1,15 +1,14 @@
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router";
-import { FileText, KeyRound, Pencil, Plus, Power, RotateCcw, Search, Send, Trash2, UserCog, RefreshCw } from "lucide-react";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import { FileText, KeyRound, Pencil, Plus, Search, Send, UserCog, RefreshCw } from "lucide-react";
 import { STAFF_ROLES, staffRoleLabel } from "../../constants/staffMembers";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
-import { useGetStaffMembersQuery, useGiveStaffLoginMutation, useRemoveStaffMemberMutation, useResetStaffLoginMutation, useUpdateStaffMemberMutation } from "../../redux/api/staffApi";
+import { useGetStaffMembersQuery, useGiveStaffLoginMutation, useResetStaffLoginMutation } from "../../redux/api/staffApi";
 import type { StaffMember, StaffMemberQuery, StaffMemberStatus } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
 import { formatMobile } from "../../utils/students";
-import { ConfirmModal } from "../../components/classes/ConfirmModal";
 import { DocumentList } from "../../components/documents/DocumentList";
 import { AppModal } from "../../components/ui/AppModal";
 import { GiveLoginDialog } from "../../components/logins/GiveLoginDialog";
@@ -24,7 +23,7 @@ import { Button } from "../../components/ui/Button";
 import { useCan } from "../../hooks/useCan";
 import { Card } from "../../components/ui/Card";
 import { Input } from "../../components/ui/Input";
-import { useResultModal } from "../../components/ui/ResultModal";
+import { PageTabs } from "../../components/ui/PageTabs";
 import { Select } from "../../components/ui/Select";
 import { Skeleton } from "../../components/ui/Skeleton";
 
@@ -51,9 +50,10 @@ const TH = "whitespace-nowrap px-4 py-3 text-left text-[13.5px] font-semibold te
  * (2026-11-26: their email is the login, with an emailed invitation to choose a password; the school makes no username or password). Here:
  * everyone, by status (Active, Inactive; No login only while a person from before 2026-11-08 is left) with the count of each, a role and a
  * search (one request each, answered by the server), each login's state (No login, Pending, Active, Closed), and for each person what can
- * be done: change them, Give login access / Resend invitation / Send password link (and, for the school admin, Reset login: another email for
- * a login whose password is set), make them inactive (a login closes) or active again; a
- * person with no login can be removed. Every action ends in a window that says what happened.
+ * be done: open them (click the row or the name: their page has every detail, Save changes, and Make inactive / Make active), Give login access /
+ * Resend invitation / Send password link (and, for the school admin, Reset login: another email for a login whose password is set). Nobody is ever
+ * removed from here (2026-12-09, owner: staff are never removed): a person who leaves is made inactive, on their own page. Every action ends in a window
+ * that says what happened.
  */
 export default function StaffDirectoryPage() {
   // A year that is over is only looked at: no adding, changing, logins or making inactive (the server refuses them too).
@@ -67,13 +67,10 @@ export default function StaffDirectoryPage() {
   const typed = useDebouncedValue(search.trim(), 300);
   const query: StaffMemberQuery = { status, ...(role !== ALL_ROLES ? { role: role as StaffMemberQuery["role"] } : {}), ...(typed ? { search: typed } : {}) };
   const res = useGetStaffMembersQuery(query);
-  const [removeMember] = useRemoveStaffMemberMutation();
-  const [update] = useUpdateStaffMemberMutation();
   const [giveLogin] = useGiveStaffLoginMutation();
   const [resetLogin] = useResetStaffLoginMutation();
   const isAdmin = useAuth().user?.role === "school_admin";
-  const result = useResultModal();
-  const [asking, setAsking] = useState<{ kind: "remove" | "off" | "on"; member: StaffMember } | null>(null);
+  const navigate = useNavigate();
   const [loginOf, setLoginOf] = useState<StaffMember | null>(null);
   const [resetOf, setResetOf] = useState<StaffMember | null>(null);
 
@@ -88,25 +85,6 @@ export default function StaffDirectoryPage() {
   // The No login tab is for the few added before logins were made with the person: it is there while there are any (or it is the one open).
   const tabs = TABS.filter((t) => t.value !== "invited" || (counts?.invited ?? 0) > 0 || status === "invited");
 
-  async function turn(m: StaffMember, on: boolean) {
-    try {
-      await update({ id: m.id, isActive: on }).unwrap();
-      const said = on ? (m.login ? "They can sign in again." : "They are on the staff list again.") : m.login ? "Their login is closed: they cannot sign in until they are made active again." : "They stay on the list as inactive.";
-      result.done(on ? `${m.name} is active again` : `${m.name} is inactive`, said);
-    } catch (err) {
-      result.failed(on ? "Not made active" : "Not made inactive", getApiError(err)?.message ?? "Could not save. Please try again.");
-    }
-  }
-
-  async function remove(m: StaffMember) {
-    try {
-      await removeMember(m.id).unwrap();
-      result.done(`${m.name} is removed`, `${m.name} had no login and is taken off the list. You can add them again later.`);
-    } catch (err) {
-      result.failed("Not removed", getApiError(err)?.message ?? "Could not remove them. Please try again.");
-    }
-  }
-
   const add = (
     <Link to="/staff/new" className={primaryLink}>
       <Plus className="size-4" aria-hidden />
@@ -118,23 +96,14 @@ export default function StaffDirectoryPage() {
     <div className="space-y-6">
       <StudentFormHeader title="Staff" crumbs={[{ label: "Dashboard", to: "/dashboard" }]} actions={readOnly || !mayAdd ? undefined : add} />
 
+      <PageTabs
+        label="Which staff to show"
+        tabs={tabs.map((t) => ({ id: t.value, label: t.label, count: counts ? (t.value === "all" ? total ?? 0 : counts[t.value]) : 0 }))}
+        value={status}
+        onChange={setStatus}
+      />
+
       <div className="flex flex-wrap items-center gap-3">
-        <div role="tablist" aria-label="Which staff to show" className="flex gap-1 rounded-xl border border-border bg-surface p-1 shadow-sm">
-          {tabs.map((t) => (
-            <button
-              key={t.value}
-              type="button"
-              role="tab"
-              aria-selected={status === t.value}
-              onClick={() => setStatus(t.value)}
-              className={cn("inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-sm font-semibold transition-colors", status === t.value ? "bg-primary-soft text-primary-deep" : "text-foreground-muted hover:text-foreground")}
-            >
-              {/* The space keeps the name read out as "No login 2", not "No login2". */}
-              {t.label}{" "}
-              <span className="rounded-full bg-surface-muted px-1.5 text-xs text-foreground-muted">{counts ? (t.value === "all" ? total : counts[t.value]) : 0}</span>
-            </button>
-          ))}
-        </div>
         <div className="w-44">
           <span id="staff-role-filter-label" className="sr-only">
             Role
@@ -191,7 +160,12 @@ export default function StaffDirectoryPage() {
             </thead>
             <tbody>
               {items.map((m) => (
-                <tr key={m.id} className="border-t border-surface-muted align-middle first:border-t-0">
+                <tr
+                  key={m.id}
+                  className={cn("border-t border-surface-muted align-middle first:border-t-0", mayChange && "cursor-pointer hover:bg-surface-muted/50")}
+                  // A click on the row opens the person; a click on a link or a button in it does what that says.
+                  onClick={mayChange ? (e) => !(e.target as HTMLElement).closest("a, button") && navigate(`/staff/${m.id}/edit`) : undefined}
+                >
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
                       <StudentAvatar name={m.name} seed={m.id} size="sm" className={cn(m.status === "inactive" && "opacity-60 grayscale")} />
@@ -255,24 +229,6 @@ export default function StaffDirectoryPage() {
                           {LOGIN_ACTION_LABELS.restart}
                         </Button>
                       )}
-                      {!m.login && (
-                        <Button variant="ghost" size="sm" aria-label={`Remove ${m.name}`} onClick={() => setAsking({ kind: "remove", member: m })}>
-                          <Trash2 className="size-4" aria-hidden />
-                          Remove
-                        </Button>
-                      )}
-                      {m.status !== "inactive" && (
-                        <Button variant="outline" size="sm" aria-label={`Make ${m.name} inactive`} onClick={() => setAsking({ kind: "off", member: m })}>
-                          <Power className="size-4" aria-hidden />
-                          Make inactive
-                        </Button>
-                      )}
-                      {m.status === "inactive" && (
-                        <Button variant="outline" size="sm" aria-label={`Make ${m.name} active`} onClick={() => setAsking({ kind: "on", member: m })}>
-                          <RotateCcw className="size-4" aria-hidden />
-                          Make active
-                        </Button>
-                      )}
                     </div>
                     </div>
                   </td>
@@ -283,46 +239,6 @@ export default function StaffDirectoryPage() {
         </Card>
       )}
 
-      {asking?.kind === "on" && (
-        <ConfirmModal
-          title={`Make ${asking.member.name} active?`}
-          confirmLabel="Make active"
-          icon={RotateCcw}
-          tone="primary"
-          tick={`Yes, make ${asking.member.name} active`}
-          onClose={() => setAsking(null)}
-          onConfirm={async () => {
-            const { member } = asking;
-            setAsking(null);
-            await turn(member, true);
-          }}
-        >
-          <p>
-            {asking.member.login ? "They are on the staff again and can sign in again." : "They are on the staff list again."}
-            {asking.member.isTeacher ? " Classes they had before are not given back by themselves." : ""}
-          </p>
-        </ConfirmModal>
-      )}
-      {asking && asking.kind !== "on" && (
-        <ConfirmModal
-          title={asking.kind === "remove" ? `Remove ${asking.member.name}?` : `Make ${asking.member.name} inactive?`}
-          confirmLabel={asking.kind === "remove" ? "Remove" : "Make inactive"}
-          onClose={() => setAsking(null)}
-          onConfirm={async () => {
-            const { kind, member } = asking;
-            setAsking(null);
-            await (kind === "remove" ? remove(member) : turn(member, false));
-          }}
-        >
-          <p>
-            {asking.kind === "remove"
-              ? `${asking.member.name} has no login. They are taken off the list; you can add them again later.`
-              : asking.member.login
-                ? "Their login is closed at once: they cannot sign in until you make them active again. Nothing they did is lost."
-                : "They stay on the list as inactive. Nothing they did is lost."}
-          </p>
-        </ConfirmModal>
-      )}
       {loginOf && (
         <GiveLoginDialog
           name={loginOf.name}
@@ -341,7 +257,6 @@ export default function StaffDirectoryPage() {
           <DocumentList base={`/staff/members/${documentsOf.id}/documents`} personName={documentsOf.name} mayChange={mayGiveFiles && !readOnly} mayRemove={mayChange && !readOnly} mayOpenFiles={mayGiveFiles} />
         </AppModal>
       )}
-      {result.modal}
     </div>
   );
 }

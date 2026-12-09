@@ -8,6 +8,8 @@ interface StatCardProps {
   icon: LucideIcon;
   tone?: "primary" | "success" | "warning" | "danger" | "info";
   hint?: string;
+  /** Over the card's own (a tinted card, like the reference's green "Scheduled"). */
+  className?: string;
 }
 
 const toneClasses = {
@@ -18,9 +20,9 @@ const toneClasses = {
   info: "bg-info-soft text-info",
 };
 
-export function StatCard({ label, value, icon: Icon, tone = "primary", hint }: StatCardProps) {
+export function StatCard({ label, value, icon: Icon, tone = "primary", hint, className }: StatCardProps) {
   return (
-    <Card className="p-5">
+    <Card className={cn("p-5", className)}>
       <div className="flex items-start justify-between">
         <div>
           <p className="text-body-label">{label}</p>

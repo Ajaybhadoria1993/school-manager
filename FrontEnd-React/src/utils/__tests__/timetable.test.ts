@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GridCell, GridView } from "../../types";
-import { applyMotherTeacher, buildModel, changeLesson, choiceOf, clearCell, dayEnds, isPrePrimaryName, halfOf, placeAcrossWeek, placeHalfDay, placeWholeDay, teacherChoices, teacherOnRange, localProblems, matchChoices, missingPeriods, periodsInARow, placeSubject, placedCounts, sameGrid, subjectChoices, teacherOf, teacherTrouble } from "../timetable";
+import { applyMotherTeacher, buildModel, changeLesson, choiceOf, clearCell, dayEnds, isPrePrimaryName, halfOf, placeAcrossWeek, placeHalfDay, placeWholeDay, teacherAcrossWeek, teacherChoices, weekDatesLabel, weekDayDate, shiftMonth, teacherOnRange, localProblems, matchChoices, missingPeriods, periodsInARow, placeSubject, placedCounts, sameGrid, subjectChoices, teacherOf, teacherTrouble } from "../timetable";
 
 const day = (n: number, name: string) => ({
   day: n,
@@ -501,5 +501,80 @@ describe("a teacher chosen for a subject in a period, a half or a day", () => {
   it("takes the teacher off again with null", () => {
     const given = teacherOnRange(M, grid, 1, 1, "art", "dev", "day");
     expect(teachers(teacherOnRange(M, given, 1, 1, "art", null, "day"))).toEqual(teachers(grid));
+  });
+});
+
+describe("a teacher picked for a subject goes on the same period of every day that has it (2026-12-09)", () => {
+  const free = (id: string, name: string) => ({ subjectId: id, subjectName: name, subjectCode: null, category: "academic", periodsPerWeek: 0, blockSize: 1, teacherId: null, group: null });
+  const VIEW3 = { ...VIEW, days: [day(1, "Monday"), day(2, "Tuesday"), day(3, "Wednesday")], allotments: [free("art", "Art"), free("hindi", "Hindi")] } as unknown as GridView;
+  const M3 = buildModel(VIEW3);
+  const lesson = (d: number, p: number, subjectId: string, teacherId: string | null = null): GridCell => ({ day: d, period: p, lessons: [{ subjectId, teacherId, room: null }] });
+  const who = (cells: GridCell[]) => cells.map((c) => `${c.day}.${c.period}:${c.lessons[0].subjectId}/${c.lessons[0].teacherId ?? "-"}`);
+
+  it("gives the teacher to that subject's period on the other days, so one pick fills the week", () => {
+    const grid = [1, 2, 3].map((d) => lesson(d, 1, "art"));
+    const { cells, note } = teacherAcrossWeek(M3, grid, 1, 1, "art", "dev");
+    expect(who(cells)).toEqual(["1.1:art/dev", "2.1:art/dev", "3.1:art/dev"]);
+    expect(note).toBeNull();
+  });
+
+  it("leaves a day that was given to another teacher on purpose, and other subjects and periods", () => {
+    const grid = [lesson(1, 1, "art"), lesson(2, 1, "art", "anil"), lesson(3, 1, "hindi"), lesson(3, 2, "art")];
+    const { cells } = teacherAcrossWeek(M3, grid, 1, 1, "art", "dev");
+    expect(who(cells)).toEqual(["1.1:art/dev", "2.1:art/anil", "3.1:hindi/-", "3.2:art/-"]);
+  });
+
+  it("a later pick on one period changes that period only: the days that have a teacher keep them", () => {
+    const grid = [1, 2, 3].map((d) => lesson(d, 1, "art", "dev"));
+    const { cells } = teacherAcrossWeek(M3, grid, 2, 1, "art", "meena");
+    expect(who(cells)).toEqual(["1.1:art/dev", "2.1:art/meena", "3.1:art/dev"]);
+  });
+
+  it("says which day a teacher cannot take, and leaves that day as it is", () => {
+    const grid = [1, 2, 3].map((d) => lesson(d, 1, "art"));
+    const { cells, note } = teacherAcrossWeek(M3, grid, 1, 1, "art", "meena");
+    expect(who(cells)).toEqual(["1.1:art/meena", "2.1:art/-", "3.1:art/meena"]);
+    expect(note).toBe("Meena Singh does not come on Tuesday, so Tuesday keeps its teacher.");
+  });
+
+  it("'no teacher' changes the period itself only", () => {
+    const grid = [1, 2, 3].map((d) => lesson(d, 1, "art", "dev"));
+    expect(who(teacherAcrossWeek(M3, grid, 1, 1, "art", null).cells)).toEqual(["1.1:art/-", "2.1:art/dev", "3.1:art/dev"]);
+  });
+});
+
+describe("the dates a week of the month is on now (2026-12-09: the tabs said '8th – 14th', which read as the day, not the Monday)", () => {
+  it("names the real days of the week whose Monday is in 1-7, 8-14 and 15-21 of this month, and where Week 4 starts", () => {
+    // December 2026: the Mondays are 7, 14, 21 and 28.
+    expect([1, 2, 3, 4].map((w) => weekDatesLabel(w, "2026-12-09"))).toEqual(["7 – 13 Dec", "14 – 20 Dec", "21 – 27 Dec", "28 Dec on"]);
+  });
+
+  it("follows the month the day is in, and Week 4 starts at the first Monday from the 22nd", () => {
+    // November 2026: the Mondays are 2, 9, 16, 23 and 30.
+    expect([1, 2, 3, 4].map((w) => weekDatesLabel(w, "2026-11-30"))).toEqual(["2 – 8 Nov", "9 – 15 Nov", "16 – 22 Nov", "23 Nov on"]);
+    // February 2027 starts on a Monday.
+    expect([1, 2, 3, 4].map((w) => weekDatesLabel(w, "2027-02-15"))).toEqual(["1 – 7 Feb", "8 – 14 Feb", "15 – 21 Feb", "22 Feb on"]);
+  });
+});
+
+describe("moving the week tabs to another month (2026-12-09, owner: arrows to look at an earlier month's weeks)", () => {
+  it("moves a day to the first of the month before or after, over a year end too", () => {
+    expect(shiftMonth("2026-12-09", -1)).toBe("2026-11-01");
+    expect(shiftMonth("2026-12-09", 1)).toBe("2027-01-01");
+    expect(shiftMonth("2026-01-31", -1)).toBe("2025-12-01");
+    expect(shiftMonth("2026-03-31", -1)).toBe("2026-02-01");
+  });
+});
+
+describe("the date of each day under a week tab (2026-12-09, owner: dates beside Monday, Tuesday so it is clear)", () => {
+  it("gives the date of a day of the week in the month on show", () => {
+    // December 2026: Week 2 starts on Monday the 14th.
+    expect([1, 2, 6].map((d) => weekDayDate(2, "2026-12-01", d))).toEqual(["14 Dec", "15 Dec", "19 Dec"]);
+    expect(weekDayDate(1, "2026-12-20", 1)).toBe("7 Dec");
+  });
+
+  it("goes over the month end for Week 4", () => {
+    // Week 4 of December starts on the 28th: Saturday is 2 Jan.
+    expect([1, 4, 6, 7].map((d) => weekDayDate(4, "2026-12-01", d))).toEqual(["28 Dec", "31 Dec", "2 Jan", "3 Jan"]);
   });
 });

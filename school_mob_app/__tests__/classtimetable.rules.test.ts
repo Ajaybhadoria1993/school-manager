@@ -1,5 +1,5 @@
 /** A class's week, as the admin reads it: for each day the periods in time order with the subject, the teacher and the time. */
-import { buildClassWeek, dateOfDay, openDay, weekdayNumber, weekOfDate, type ClassGrid } from '@/features/timetable/classModel';
+import { buildClassWeek, dateOfDay, openDay, weekdayNumber, weekOfDate, weekRangeLabel, monthTitle, type ClassGrid } from '@/features/timetable/classModel';
 
 const grid: ClassGrid = {
   unit: { label: 'Class 5 - A' },
@@ -125,5 +125,19 @@ describe('weekdayNumber', () => {
   it('counts Monday as 1 and Sunday as 7, as the timetable does', () => {
     expect(weekdayNumber('2026-12-07')).toBe(1);
     expect(weekdayNumber('2026-12-06')).toBe(7);
+  });
+});
+
+describe('the week stepper words (2026-12-09, owner: month and arrows like the web)', () => {
+  it('names the month of the week and the dates it runs over', () => {
+    expect(monthTitle('2026-12-09')).toBe('December 2026');
+    expect(weekRangeLabel('2026-12-09')).toBe('7 – 13 Dec');
+    expect(weekRangeLabel('2026-12-13')).toBe('7 – 13 Dec');
+  });
+
+  it('says both months when a week crosses the month end, and names the month by its Monday', () => {
+    expect(weekRangeLabel('2026-12-02')).toBe('30 Nov – 6 Dec');
+    expect(monthTitle('2026-12-06')).toBe('November 2026');
+    expect(weekRangeLabel('2026-12-31')).toBe('28 Dec – 3 Jan');
   });
 });

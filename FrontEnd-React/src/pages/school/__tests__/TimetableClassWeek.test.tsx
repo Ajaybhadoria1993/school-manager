@@ -111,7 +111,7 @@ describe("A class's timetable: the page", () => {
     openPage();
     expect(await screen.findByRole("heading", { name: "Class 5 - A", level: 2 })).toBeInTheDocument();
     const table = await screen.findByRole("table", { name: "Weekly timetable" });
-    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Period", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]);
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent?.replace(/\d+ [A-Z][a-z]{2}$/, ""))).toEqual(["Period", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]);
     expect(within(table).getByRole("rowheader", { name: /^Period 1/ })).toHaveTextContent("08:30 to 09:10");
     expect(within(table).getByRole("rowheader", { name: /^Lunch break/ })).toBeInTheDocument();
     expect(within(table).getByText("10:30 to 11:00")).toBeInTheDocument();
@@ -490,7 +490,7 @@ describe("A class's timetable: choosing the teacher in the box of a period", () 
   // Meena teaches Mathematics and English; Dev teaches nothing yet.
   const MEENA_ENGLISH = (view: GridView): GridView => ({ ...view, teachers: view.teachers.map((t) => (t.id === "meena" ? { ...t, subjectIds: ["maths", "english"] } : t)) });
 
-  it("a period with a lesson lists the teachers who teach the subject; one who cannot take it is shown and cannot be picked; a pick is for that period only, and goes with Save", async () => {
+  it("a period with a lesson lists the teachers who teach the subject; one who cannot take it is shown and cannot be picked; a pick goes on that period of the other days too (2026-12-09), and goes with Save", async () => {
     const { calls, user } = openPage(MEENA_ENGLISH(GRID));
     await screen.findByRole("table", { name: "Weekly timetable" });
     await put(user, MON1(), "English");
@@ -508,12 +508,12 @@ describe("A class's timetable: choosing the teacher in the box of a period", () 
     await user.click(all[1]);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(MON1()).toHaveTextContent("Meena Singh");
-    expect(TUE1()).toHaveTextContent("no teacher");
+    expect(TUE1()).toHaveTextContent("Meena Singh");
     await user.click(screen.getByRole("button", { name: "Save the timetable" }));
     await waitFor(() => expect(puts(calls)).toHaveLength(1));
     const sent = (puts(calls)[0].body as { cells: GridCell[] }).cells;
     expect(sent.find((c) => c.day === 1)!.lessons[0].teacherId).toBe("meena");
-    expect(sent.find((c) => c.day === 2)!.lessons[0].teacherId).toBeNull();
+    expect(sent.find((c) => c.day === 2)!.lessons[0].teacherId).toBe("meena");
   });
 
   it("only the teachers who teach the subject are listed (and the usual teacher): the school's others are behind Show all teachers, which can be undone", async () => {

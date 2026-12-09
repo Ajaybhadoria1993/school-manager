@@ -7,7 +7,7 @@ import { User } from "../../users/models/User";
 import { Syllabus } from "../models/ClassWork";
 import { SubjectTarget, type ITargetLine } from "../models/SubjectTarget";
 import type { ProgressQuery, SaveTargetsInput, TargetsQuery } from "../schemas/classroom.schemas";
-import { RUNNER_ROLES, teacherOfUser, unitFilter } from "./access";
+import { RUNNER_ROLES, teacherOfUser, teachesIn, timetableTeaching, unitFilter } from "./access";
 import { fromDay, toDay } from "./calendar.service";
 import type { Caller } from "./leave.service";
 import { ProgressService } from "./progress.service";
@@ -74,7 +74,8 @@ export class TargetService {
     const filter = { ...unitFilter(tenantId, unit), academicYearId: unit.yearId, subjectId: new Types.ObjectId(input.subjectId) };
     if (!RUNNER_ROLES.includes(caller.role)) {
       const teacher = caller.role === "teacher" ? await teacherOfUser(tenantId, caller.userId) : null;
-      if (!teacher || !(await Allotment.exists({ ...filter, teacherId: teacher._id }))) throw NOT_THEIR_TARGET();
+      const named = teacher ? await timetableTeaching(tenantId, teacher._id) : [];
+      if (!teacher || !((await Allotment.exists({ ...filter, teacherId: teacher._id })) || teachesIn(named, unit, input.subjectId))) throw NOT_THEIR_TARGET();
     }
     const earlier = await SubjectTarget.findOne(filter).lean();
     const saved = new Map((earlier?.lines ?? []).map((l) => [l._id.toString(), lineDto(l)]));

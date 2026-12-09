@@ -20,6 +20,8 @@ It builds on the class diary (docs/parent-teacher-flow.md phase 4).
 | Staff | Teacher Daily Report | Only with the permission `progress.view` (Permissions) |
 | Parent | Child's page > Diary | The day's chapter, what was taught, homework; chapters done per subject (not whether they are late) |
 
+**Who is a subject's teacher (2026-12-09):** the usual teacher the class's subject list (the Allotment) names, **and** any teacher a lesson of the class's *published* timetable names (`timetableTeaching` in `classroom/services/access.ts`; any week; a draft gives nothing). A school fills the timetable with teachers and often never sets the usual teacher, so a subject teacher saw no subject in My subjects and could not write the diary, targets or tests. Used by My subjects, the diary writer, class tests, targets, Teacher progress and My classes.
+
 ## CW & Homework and Teacher Daily Report (asked 2026-12-03)
 
 "A section where a teacher writes today's class work and homework, class teachers too; the admin sees in the side bar which teacher taught

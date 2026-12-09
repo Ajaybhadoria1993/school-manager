@@ -34,7 +34,7 @@ and results.** Described after round 1.
   `PATCH /:id/papers/:paperId`, `DELETE /:id/papers/:paperId`. 404 before 400 (`examExists`), tenantScope on the models, isolation test.
   All the models carry `academicYearId`: a new session starts with no exams.
 * **Pages** (menu *Test & Exam*, `/school/exams`): the list (cards, status filter All / Running / Upcoming / Over from the one list read,
-  *Schedule exam*) and one exam (`/school/exams/:id`): about the exam, then the timetable **By class** (classes that write the same
+  *Schedule exam*) (2026-12-09: a card has no page inside it, only the pencil and *Make inactive*; `/school/exams/:id` goes to Timetable > Exam timetable, the text below on the exam page is OLD) and one exam: about the exam, then the timetable **By class** (classes that write the same
   papers on the same days at the same times are **one card**; `groupByTimetable` in `utils/exams.ts`) or **By date** (each day with the
   school's hours, the papers in time order, the classes of each). *Add timetable* = tick classes (or *All classes*), then one row per paper
   (subject, day, starts, minutes, marks, topic); a new row follows the one before (next day, not Sunday, same time and length).
@@ -421,6 +421,13 @@ let marks be entered there as well, so every child's performance is seen by the 
   day and for a teacher who may only read, and **Take away this test** for whoever may write it (`features/classtests`).
 * Tests: backend `classroom/__tests__/classTests.test.ts` (5), web `pages/exams/__tests__/ClassTestsTab.test.tsx` (6) + `utils/__tests__/classTests.test.ts` (3),
   app `exampapers.test.tsx` (11 new: list, form, marks screen).
+
+**Correction the same evening (2026-12-09, the owner: "class test jo teacher apni class ke liye lena chahe wo teacher hi bana sakti hai; admin side dikh jayega ki kal is class me test hai, record rahe; tests to subject teacher hi banati hai; list ban jaye, marks sirf test hone ke baad"):**
+* Setting a test, entering its marks and taking it away are the **teacher of that subject's alone** (the class's list, or the published timetable: `ownSubjects`
+  in `classroom/services/access.ts`). The class teacher (for her other subjects) and the school only read; they get `403 NOT_THEIR_SUBJECT`. `canWrite` and the
+  `classes` a teacher may set a test for follow the same rule. The earlier line "a school admin enters marks" no longer holds.
+* The list of the class's children is there from the day the test is set (**View list**, names only); the marks boxes and Save come once the test day has come
+  (the server still answers `409 TEST_NOT_HELD` before it). Web only so far: the phone app's marks screen still opens the same way.
 
 ## Decisions of mine (the user did not choose: change if asked)
 

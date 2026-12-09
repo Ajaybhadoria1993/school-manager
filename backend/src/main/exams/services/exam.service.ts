@@ -14,6 +14,7 @@ import type { CreateExamInput, ListExamsQuery, UpdateExamInput } from "../schema
 import { EXAM_NOT_FOUND, asId, countPapers, describePapers, factsOf, fromDay, toDay, toExamDto, type ExamDetailDto, type ExamDto } from "./dto";
 import { LIVE } from "./live";
 import { audienceOf, cleanWhom, isInAudience, schoolLayout, type SchoolLayout, type Whom } from "./audience";
+import { eachDay } from "../../attendance/services/schoolDays";
 import { holidayNamesOn } from "./holidays";
 import { sortExams } from "./status";
 import { dayWithYear, shortDay } from "./text";
@@ -77,11 +78,15 @@ export class ExamService {
     const described = await describePapers(tenantId, papers);
     // A holiday declared after a paper was set does not undo it: the paper says so, and the school moves it.
     const holidays = await holidayNamesOn(tenantId, [...new Set(described.map((p) => p.date))]);
+    // The holidays on the days of the exam: the page does not offer them, and the server refuses a paper on one.
+    const range = eachDay(toDay(exam.startDate), toDay(exam.endDate));
+    const dayHolidays = await holidayNamesOn(tenantId, range);
     const marked = await ExamMark.aggregate<{ n: number }>([{ $match: { tenantId: asId(tenantId), examId: exam._id } }, { $group: { _id: "$studentId" } }, { $count: "n" }]);
     return {
       markedStudents: marked[0]?.n ?? 0,
       ...toExamDto(exam, countPapers(papers).get(exam._id.toString()), todayInIndia(), audienceOf(exam, layout)),
       papers: described.map((p) => ({ ...p, holiday: holidays.get(p.date) ?? null })),
+      holidays: [...dayHolidays].map(([date, name]) => ({ date, name })),
     };
   }
 

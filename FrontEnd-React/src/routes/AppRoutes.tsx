@@ -142,7 +142,6 @@ const routes: RouteObject[] = [
               { path: "school/timings", ...lazyRoute(() => import("../pages/school/SchoolTimings")) },
               { path: "school/timetable", ...lazyRoute(() => import("../pages/school/ClassTimetables")) },
               { path: "school/teacher-timetable", ...lazyRoute(() => import("../pages/school/TeacherTimetables")) },
-              { path: "school/exam-timetable", ...lazyRoute(() => import("../pages/school/ExamTimetable")) },
               { path: "school/timetable/timings", ...lazyRoute(() => import("../pages/school/TimetableRedirect")) },
               { path: "school/timetable/subjects", ...lazyRoute(() => import("../pages/school/TimetableSubjects")) },
               { path: "school/timetable/teachers", element: <Navigate to="/teachers" replace /> },
@@ -150,6 +149,11 @@ const routes: RouteObject[] = [
               { path: "school/timetable/class/:classId/:sectionId", ...lazyRoute(() => import("../pages/school/TimetableRedirect")) },
               { path: "school/timetable/teacher/:teacherId", ...lazyRoute(() => import("../pages/school/TimetableTeacherWeek")) },
             ],
+          },
+          // Exam timetable: made by whoever has Test & Exam, looked at by whoever has the timetable (2026-12-09; the Exam page's Exam Time Table tab went here).
+          {
+            element: <PermissionRoute keys={["timetable.edit", "exams.manage"]} />,
+            children: [{ path: "school/exam-timetable", ...lazyRoute(() => import("../pages/school/ExamTimetable")) }],
           },
           // Leave & arrangements: the Arrangements tab is timetable.edit, the teachers' and staff's Leave requests staffleaves.view (2026-11-26).
           // The day's arrangement is for the running year: a year that is over says so (2026-11-22).
@@ -169,7 +173,8 @@ const routes: RouteObject[] = [
             element: <PermissionRoute keys={["exams.manage"]} />,
             children: [
               { path: "school/exams", ...lazyRoute(() => import("../pages/school/Exams")) },
-              { path: "school/exams/:id", ...lazyRoute(() => import("../pages/school/ExamDetail")) },
+              // An exam has no page of its own (2026-12-09): an old link (a notification) lands on its timetable.
+              { path: "school/exams/:id", loader: ({ params }) => redirect(`/school/exam-timetable?exam=${encodeURIComponent(params.id ?? "")}`) },
               { path: "school/results", ...lazyRoute(() => import("../pages/school/Results")) },
             ],
           },

@@ -15,7 +15,7 @@ import { DiaryFile, DIARY_PARTS, type DiaryPart } from "../models/DiaryFile";
 import { DIARY_FILE_NOT_FOUND, diaryBytes, diaryFileName, diaryFilesOf, diaryFileType, diaryKey, MAX_FILES_PER_PART, TOO_MANY } from "./diaryFiles";
 import { CHAPTER_NOT_FOUND, chapterDto, chapterText, numberedChapter, syllabusProgress } from "./chapters";
 import type { AddTestInput, SaveDiaryInput, SaveMarksInput, UnitDayQuery, UnitQuery } from "../schemas/classroom.schemas";
-import { accessTo, classTeacherUnits, NOT_THEIR_SUBJECT, teacherOfUser, unitFilter, worksOnAllClasses } from "./access";
+import { accessTo, classTeacherUnits, NOT_THEIR_SUBJECT, ownSubjects, teacherOfUser, TEST_TEACHER_ONLY, timetableTeaching, unitFilter, worksOnAllClasses } from "./access";
 import { DIARY_LOCKED, HOMEWORK_CLOSED, diaryOpenOn, diaryToday, editsOf, entryDto } from "./diaryRules";
 import { childrenOf } from "./children";
 import { fromDay, toDay } from "./calendar.service";
@@ -168,11 +168,12 @@ export class WorkService {
   /** The class's tests: the coming ones first (soonest first), then the ones held (latest first). */
   static async tests(tenantId: string, caller: Caller, query: UnitQuery) {
     const unit = await resolveUnit(tenantId, query.classId, query.sectionId === "none" ? null : query.sectionId);
-    const access = await accessTo(tenantId, caller, unit);
+    await accessTo(tenantId, caller, unit);
     const tests = await ClassTest.find({ ...unitFilter(tenantId, unit), academicYearId: unit.yearId }).lean();
     const names = await subjectNames(tenantId, tests.map((t) => t.subjectId));
     const today = todayInIndia();
-    const items = tests.map((t) => testDto(t, names, access.subjects.has(t.subjectId.toString())));
+    const own = await ownSubjects(tenantId, caller, unit);
+    const items = tests.map((t) => testDto(t, names, own.has(t.subjectId.toString())));
     const coming = items.filter((t) => t.date >= today && t.marked === 0).sort((a, b) => a.date.localeCompare(b.date));
     const held = items.filter((t) => !coming.includes(t)).sort((a, b) => b.date.localeCompare(a.date));
     return { label: await shownName(tenantId, unit), items: [...coming, ...held] };
@@ -180,8 +181,9 @@ export class WorkService {
 
   /**
    * Every class test the caller may see (2026-12-09, the Class tests tab of the Result pages): the school's all of them; a teacher's those of the
-   * classes they hold or teach in, each saying whether they write its marks (their own subject, or any subject of a class they hold). `classes` are the
-   * classes and subjects a teacher may set a test for; the school sets none here. Coming tests first (soonest first), then the held (latest first).
+   * classes they hold or teach in, each saying whether they write its marks (only the teacher of the subject sets a test and enters its marks: the class
+   * teacher and the school read it). `classes` are the classes and subjects a teacher may set a test for; the school sets none. Coming tests first
+   * (soonest first), then the held (latest first).
    */
   static async allTests(tenantId: string, caller: Caller) {
     const school = new Types.ObjectId(tenantId);
@@ -197,18 +199,22 @@ export class WorkService {
     // What each class (section) has and what the caller may write there.
     const allotted = new Map<string, Set<string>>();
     for (const a of allotments) allotted.set(keyOf(a), (allotted.get(keyOf(a)) ?? new Set()).add(a.subjectId.toString()));
-    let writes = allotted;
+    let sees = allotted;
+    let writes = new Map<string, Set<string>>();
     if (!worksOnAllClasses(caller)) {
       const teacher = caller.role === "teacher" ? await teacherOfUser(tenantId, caller.userId) : null;
       if (!teacher) return none;
       const heads = new Set((await classTeacherUnits(tenantId, teacher._id)).map(keyOf));
       const own = new Map<string, Set<string>>();
       for (const a of allotments) if (a.teacherId?.equals(teacher._id)) own.set(keyOf(a), (own.get(keyOf(a)) ?? new Set()).add(a.subjectId.toString()));
-      writes = new Map();
-      for (const key of new Set([...heads, ...own.keys()])) writes.set(key, heads.has(key) ? (allotted.get(key) ?? new Set()) : (own.get(key) ?? new Set()));
+      // And the subjects the published timetable puts them on (access.ts timetableTeaching).
+      for (const t of await timetableTeaching(tenantId, teacher._id)) own.set(keyOf(t), (own.get(keyOf(t)) ?? new Set()).add(t.subjectId.toString()));
+      writes = own;
+      sees = new Map();
+      for (const key of new Set([...heads, ...own.keys()])) sees.set(key, heads.has(key) ? (allotted.get(key) ?? new Set()) : (own.get(key) ?? new Set()));
     }
     const unitOf = new Map(units.map((u) => [keyOf(u), u]));
-    const shown = tests.filter((t) => writes.has(keyOf(t)) && unitOf.has(keyOf(t)));
+    const shown = tests.filter((t) => sees.has(keyOf(t)) && unitOf.has(keyOf(t)));
     const names = await subjectNames(tenantId, [...shown.map((t) => t.subjectId), ...[...writes.values()].flatMap((set) => [...set])]);
     const sizes = new Map<string, number>();
     for (const key of new Set(shown.map(keyOf))) sizes.set(key, (await childrenOf(tenantId, unitOf.get(key)!)).length);
@@ -234,8 +240,8 @@ export class WorkService {
 
   static async addTest(tenantId: string, caller: Caller, input: AddTestInput) {
     const unit = await resolveUnit(tenantId, input.classId, input.sectionId ?? null);
-    const access = await accessTo(tenantId, caller, unit);
-    if (!access.subjects.has(input.subjectId)) throw NOT_THEIR_SUBJECT();
+    await accessTo(tenantId, caller, unit);
+    if (!(await ownSubjects(tenantId, caller, unit)).has(input.subjectId)) throw TEST_TEACHER_ONLY();
     const user = await User.findById(caller.userId).select("name").lean();
     const made = await ClassTest.create({
       ...unitFilter(tenantId, unit),
@@ -256,8 +262,8 @@ export class WorkService {
     const test = await ClassTest.findOne({ _id: id, tenantId: new Types.ObjectId(tenantId) }).lean();
     if (!test) throw TEST_NOT_FOUND();
     const unit = await resolveUnit(tenantId, test.classId.toString(), test.sectionId?.toString() ?? null);
-    const access = await accessTo(tenantId, caller, unit);
-    return { test, unit, canWrite: access.subjects.has(test.subjectId.toString()) };
+    await accessTo(tenantId, caller, unit);
+    return { test, unit, canWrite: (await ownSubjects(tenantId, caller, unit)).has(test.subjectId.toString()) };
   }
 
   /** One test with each child of the class and their marks (empty until entered). */
@@ -274,7 +280,7 @@ export class WorkService {
 
   static async saveMarks(tenantId: string, caller: Caller, id: string, input: SaveMarksInput) {
     const { test, unit, canWrite } = await WorkService.testWithAccess(tenantId, caller, id);
-    if (!canWrite) throw NOT_THEIR_SUBJECT();
+    if (!canWrite) throw TEST_TEACHER_ONLY();
     if (toDay(test.date) > todayInIndia()) throw ApiError.conflict("The marks are entered once the test is held.", "TEST_NOT_HELD");
     const over = input.marks.find((m) => m.marks !== null && m.marks > test.maxMarks);
     if (over) throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "marks", message: `Marks are out of ${test.maxMarks}` }]);
@@ -307,7 +313,7 @@ export class WorkService {
 
   static async removeTest(tenantId: string, caller: Caller, id: string) {
     const { test, unit, canWrite } = await WorkService.testWithAccess(tenantId, caller, id);
-    if (!canWrite) throw NOT_THEIR_SUBJECT();
+    if (!canWrite) throw TEST_TEACHER_ONLY();
     await ClassTest.deleteOne({ _id: test._id, tenantId: new Types.ObjectId(tenantId) });
     const subjectName = (await subjectNames(tenantId, [test.subjectId])).get(test.subjectId.toString()) ?? "A subject";
     Notify.testRemoved(tenantId, caller.userId, { unit, subjectName, date: toDay(test.date), topic: test.topic });

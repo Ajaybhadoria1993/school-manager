@@ -101,10 +101,10 @@ describe("Staff", () => {
     expect(await screen.findByRole("heading", { name: "Staff", level: 1 })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Add staff" })).toHaveAttribute("href", "/staff/new");
     await waitFor(() => expect(names()).toEqual(["Asha Rao", "Kabir Khan", "Ravi Menon", "Sunita Bose"]));
-    expect(screen.getByRole("tab", { name: "All 4" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Active 1" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "No login 2" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Inactive 1" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^All ?4$/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^Active ?1$/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^No login ?2$/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^Inactive ?1$/ })).toBeInTheDocument();
     expect(rowOf("Asha Rao")).toHaveTextContent("Receptionist");
     expect(rowOf("Asha Rao")).toHaveTextContent("Front desk");
     expect(rowOf("Asha Rao")).toHaveTextContent("asha@school.example");
@@ -121,7 +121,7 @@ describe("Staff", () => {
   it("has no No login tab when everybody has a login (the usual case: a new person is added with one)", async () => {
     openPage([ASHA, KABIR]);
     await screen.findByRole("table", { name: "Staff" });
-    expect(screen.getByRole("tab", { name: "All 2" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^All ?2$/ })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /No login/ })).not.toBeInTheDocument();
   });
 
@@ -129,10 +129,10 @@ describe("Staff", () => {
     const { calls, user } = openPage();
     await screen.findByRole("table", { name: "Staff" });
     expect(lists(calls)).toHaveLength(1);
-    await user.click(screen.getByRole("tab", { name: "No login 2" }));
+    await user.click(screen.getByRole("tab", { name: /^No login ?2$/ }));
     await waitFor(() => expect(names()).toEqual(["Ravi Menon", "Sunita Bose"]));
     expect(new URLSearchParams(lists(calls).at(-1)!.query).get("status")).toBe("invited");
-    expect(screen.getByRole("tab", { name: "All 4" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^All ?4$/ })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /(^|\s)Role$/ }));
     await user.click(await screen.findByRole("option", { name: "Accountant" }));
     await waitFor(() => expect(names()).toEqual(["Sunita Bose"]));
@@ -163,7 +163,7 @@ describe("Staff", () => {
     expect(router.state.location.pathname).toBe("/staff/asha/edit");
   });
 
-  it("gives each person the login button their login needs (none, Pending, Active; nothing for an inactive person), and removes only a person with no login", async () => {
+  it("gives each person the login button their login needs (none, Pending, Active; nothing for an inactive person), and nobody can be removed or made inactive from the list (2026-12-09)", async () => {
     openPage([ASHA, PRIYA, RAVI, KABIR]);
     await screen.findByRole("table", { name: "Staff" });
     expect(within(rowOf("Ravi Menon")).getByRole("button", { name: "Give login access: Ravi Menon" })).toBeInTheDocument();
@@ -171,8 +171,8 @@ describe("Staff", () => {
     expect(rowOf("Priya Nair")).toHaveTextContent("Pending");
     expect(within(rowOf("Asha Rao")).getByRole("button", { name: "Send password link: Asha Rao" })).toBeInTheDocument();
     expect(within(rowOf("Kabir Khan")).queryByRole("button", { name: /Give login access|Resend invitation|Send password link/ })).not.toBeInTheDocument();
-    expect(within(rowOf("Asha Rao")).queryByRole("button", { name: /Remove/ })).not.toBeInTheDocument();
-    expect(within(rowOf("Ravi Menon")).getByRole("button", { name: "Remove Ravi Menon" })).toBeInTheDocument();
+    // Staff are never removed, and making someone inactive or active is on their own page.
+    expect(screen.queryByRole("button", { name: /Remove|inactive|Make .* active/ })).not.toBeInTheDocument();
     // No username or password is made by the school any more.
     expect(screen.queryByRole("button", { name: /New password|Change the username|Make a login/ })).not.toBeInTheDocument();
   });
@@ -260,42 +260,19 @@ describe("Staff", () => {
     expect(within(dialog).queryByRole("region", { name: "Login invitation" })).not.toBeInTheDocument();
   });
 
-  it("removes a person who has no login after asking, and a window says they are gone", async () => {
-    const { calls, user } = openPage([ASHA, RAVI], { "DELETE /staff/members/ravi": () => ({}) });
+  it("a click on a row opens that person's page, where their details and Make inactive / Make active are", async () => {
+    const { router, user } = openPage([ASHA, RAVI]);
     await screen.findByRole("table", { name: "Staff" });
-    await user.click(within(rowOf("Ravi Menon")).getByRole("button", { name: "Remove Ravi Menon" }));
-    const ask = await screen.findByRole("dialog", { name: "Remove Ravi Menon?" });
-    expect(writes(calls)).toHaveLength(0);
-    await user.click(within(ask).getByRole("button", { name: "Remove" }));
-    expect(await screen.findByRole("dialog", { name: "Ravi Menon is removed" })).toBeInTheDocument();
-    expect(writes(calls)).toHaveLength(1);
-    expect(writes(calls)[0]).toMatchObject({ method: "DELETE", path: "/staff/members/ravi" });
+    await user.click(within(rowOf("Asha Rao")).getByText("Receptionist"));
+    expect(router.state.location.pathname).toBe("/staff/asha/edit");
   });
 
-  it("makes a person inactive after asking (their login closes) and active again only after a ticked box", async () => {
-    const { calls, user } = openPage([ASHA, KABIR], {
-      "PATCH /staff/members/asha": () => ({ ...ASHA, status: "inactive" }),
-      "PATCH /staff/members/kabir": () => ({ ...KABIR, status: "active" }),
-    });
+  it("a click on a button in a row does what the button says, it does not open the person", async () => {
+    const { router, user } = openPage([ASHA, RAVI]);
     await screen.findByRole("table", { name: "Staff" });
-    await user.click(within(rowOf("Asha Rao")).getByRole("button", { name: "Make Asha Rao inactive" }));
-    const ask = await screen.findByRole("dialog", { name: "Make Asha Rao inactive?" });
-    expect(ask).toHaveTextContent("cannot sign in");
-    await user.click(within(ask).getByRole("button", { name: "Make inactive" }));
-    expect(await screen.findByRole("dialog", { name: "Asha Rao is inactive" })).toBeInTheDocument();
-    expect(writes(calls)[0]).toMatchObject({ method: "PATCH", path: "/staff/members/asha", body: { isActive: false } });
-    await user.click(within(screen.getByRole("dialog", { name: "Asha Rao is inactive" })).getByRole("button", { name: "OK" }));
-
-    // A click by mistake brings nobody back: the window asks, and its box must be ticked (2026-11-29).
-    await user.click(within(rowOf("Kabir Khan")).getByRole("button", { name: "Make Kabir Khan active" }));
-    const sure = await screen.findByRole("dialog", { name: "Make Kabir Khan active?" });
-    expect(within(sure).getByRole("button", { name: "Make active" })).toBeDisabled();
-    expect(writes(calls)).toHaveLength(1);
-    await user.click(within(sure).getByRole("checkbox", { name: "Yes, make Kabir Khan active" }));
-    await user.click(within(sure).getByRole("button", { name: "Make active" }));
-    const again = await screen.findByRole("dialog", { name: "Kabir Khan is active again" });
-    expect(again).toHaveTextContent("They can sign in again.");
-    expect(writes(calls)[1]).toMatchObject({ path: "/staff/members/kabir", body: { isActive: true } });
+    await user.click(within(rowOf("Ravi Menon")).getByRole("button", { name: "Give login access: Ravi Menon" }));
+    expect(await screen.findByRole("dialog", { name: "Give login access to Ravi Menon" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/staff");
   });
 
   it("says why when the list could not be read, with a way to try again", async () => {

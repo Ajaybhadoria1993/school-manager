@@ -108,6 +108,21 @@ describe("rooms", () => {
     expect((await rooms()).left).toContainEqual({ classId: s.class5.id, className: "Class 5", sectionId: s.a.sectionId, sectionName: "A", place: "Class 5", withoutRoom: 1, withoutRoll: 0 });
   });
 
+  it("the same children in two rooms are refused, and the refusal says which room has them and how many children (2026-12-09)", async () => {
+    const { s, rolls, addRoom, fiveA } = await setUp();
+    await rolls([{ studentId: s.asha.id, rollNumber: 1 }, { studentId: s.kabir.id, rollNumber: 2 }]);
+    expect((await addRoom({ room: "Room 101", ...fiveA, fromRoll: 1, toRoll: 15 })).status).toBe(201);
+    for (const room of ["Room 101", "Room 102"]) {
+      const again = await addRoom({ room, ...fiveA, fromRoll: 1, toRoll: 15 });
+      expect(again.status).toBe(409);
+      expect(again.body).toMatchObject({ code: "ROOM_OVERLAP", message: "Class 5 roll 1 to 15 (2 children) is in Room 101 already" });
+    }
+    // A room with no name is not saved either.
+    const nameless = await addRoom({ room: "  ", ...fiveA, fromRoll: 16, toRoll: 30 });
+    expect(nameless.status).toBe(400);
+    expect(details(nameless)).toContainEqual({ path: "room", message: "Enter the room" });
+  });
+
   it("refuses an overlap with another room, a last roll before the first, a class with sections without its section, and a class the exam is not for", async () => {
     const { s, addRoom, fiveA } = await setUp();
     await addRoom({ room: "Room 101", ...fiveA, fromRoll: 1, toRoll: 30 });

@@ -9,7 +9,7 @@ import { unitKey } from "../../timetable/services/world";
 import { DiaryEntry, Syllabus } from "../models/ClassWork";
 import type { DayDiaryQuery } from "../schemas/classroom.schemas";
 import { diaryFilesOf, diaryKey } from "./diaryFiles";
-import { classTeacherUnits, helperUnits, NO_ACCESS, teacherOfUser, worksOnAllClasses } from "./access";
+import { classTeacherUnits, helperUnits, NO_ACCESS, teacherOfUser, teachesIn, timetableTeaching, worksOnAllClasses } from "./access";
 import { fromDay } from "./calendar.service";
 import { chapterDto } from "./chapters";
 import { diaryOpenOn, editsOf, entryDto } from "./diaryRules";
@@ -42,6 +42,8 @@ export class DayDiaryService {
     if (view !== "school" && !teacher) return empty;
     const me = teacher?._id.toString() ?? null;
     const [heads, helps] = teacher ? await Promise.all([classTeacherUnits(tenantId, teacher._id), helperUnits(tenantId, teacher._id)]) : [[], []];
+    // The subjects the published timetable puts the teacher on count as theirs, as the class's list does (access.ts timetableTeaching).
+    const named = teacher ? await timetableTeaching(tenantId, teacher._id) : [];
     const headOf = new Set(heads.map(keyOf));
     const helperOf = new Set(helps.map(keyOf));
 
@@ -70,6 +72,7 @@ export class DayDiaryService {
       return mark !== "present" && day.leave.has(teacherId) ? "leave" : null;
     };
 
+    const teachesIt = (a: { classId: Types.ObjectId; sectionId?: Types.ObjectId | null; subjectId: Types.ObjectId }) => teachesIn(named, { classId: a.classId, sectionId: a.sectionId ?? null }, a.subjectId);
     const found = allotments.flatMap((a) => {
       const unit = keyOf(a);
       const at = place.get(unit);
@@ -81,8 +84,9 @@ export class DayDiaryService {
       const takers = lessons.flatMap((l) => (l.teacherId ? [l.teacherId] : []));
       // Who takes it that day (a Mother teacher week names the teacher lesson by lesson); else whose subject it is.
       const teacherId = (me && takers.includes(me) ? me : takers[0]) ?? allotted;
-      const canWrite = view === "school" ? false : headOf.has(unit) || allotted === me;
-      if (view === "mine" && !(allotted === me || (teacherId === me && canWrite))) return [];
+      const taught = teachesIt(a);
+      const canWrite = view === "school" ? false : headOf.has(unit) || allotted === me || taught;
+      if (view === "mine" && !(allotted === me || taught || (teacherId === me && canWrite))) return [];
       if (view === "class" && !(headOf.has(unit) || helperOf.has(unit))) return [];
 
       const timetabled = day.world.timetables.get(unit)?.status === "published";

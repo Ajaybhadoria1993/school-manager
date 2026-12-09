@@ -97,9 +97,14 @@ describe("a teacher's marksheets", () => {
     const saved = await save(maths.id, s.tokens.kiran, [got(s.asha.id, 20)]);
     expect(saved.status, JSON.stringify(saved.body)).toBe(200);
     expect((await mine(s.tokens.kiran)).body.data.sheets[0].marked).toBe(1);
-    // Not the class's other subject.
+    // Not the class's other subject: it is not in their Result list and they cannot enter it. (2026-12-09: a teacher the timetable puts in the class
+    // is a teacher of the class like one the subject list names, who may look at the class's other sheets: read only.)
     const english = await addPaper([s.class5.id], s.english, PAST, { startTime: "11:00" });
-    expect((await sheet(english.id, s.tokens.kiran)).status).toBe(403);
+    expect((await mine(s.tokens.kiran)).body.data.sheets.map((x: { paperId: string }) => x.paperId)).toEqual([maths.id]);
+    const other = await sheet(english.id, s.tokens.kiran);
+    expect(other.status).toBe(200);
+    expect(other.body.data.canWrite).toBe(false);
+    expect((await save(english.id, s.tokens.kiran, [got(s.asha.id, 20)])).status).toBe(403);
   });
 });
 

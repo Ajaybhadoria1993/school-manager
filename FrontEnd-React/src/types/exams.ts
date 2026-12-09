@@ -79,6 +79,8 @@ export interface ExamDetail extends Exam {
   papers: ExamPaper[];
   /** How many children have marks in the exam. */
   markedStudents?: number;
+  /** The holidays on the days of the exam: no paper is set on them. */
+  holidays?: { date: string; name: string }[];
 }
 
 export interface ExamInput {

@@ -41,9 +41,9 @@ describe("the list of class tests across classes", () => {
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     // Held (marks in) comes by date: the coming one first, then the held.
     expect(res.body.data.items.map((t: { id: string }) => t.id)).toEqual([later.id, held.id]);
-    expect(res.body.data.items[0]).toMatchObject({ classId: s.a.classId, sectionId: s.a.sectionId, label: "Class 5", subjectName: "English", topic: "Poems", by: "Dev Patel", children: 2, marked: 0, canWrite: true });
+    expect(res.body.data.items[0]).toMatchObject({ classId: s.a.classId, sectionId: s.a.sectionId, label: "Class 5", subjectName: "English", topic: "Poems", by: "Dev Patel", children: 2, marked: 0, canWrite: false });
     expect(res.body.data.items[1]).toMatchObject({ subjectName: "Mathematics", by: "Meena Singh", marked: 1, average: 75 });
-    // The school does not set tests of its own here.
+    // The school reads them (it does not set a test or mark it) and sets none of its own.
     expect(res.body.data.classes).toEqual([]);
   });
 
@@ -60,10 +60,10 @@ describe("the list of class tests across classes", () => {
     ]);
     expect(dev.classes).toEqual([{ classId: s.a.classId, sectionId: s.a.sectionId, label: "Class 5", subjects: [{ id: s.english, name: "English" }] }]);
 
-    // Meena holds the class: every subject of it.
+    // Meena holds the class and teaches its Mathematics: she sees every test, writes (and sets) only Mathematics.
     const meena = (await all(s.tokens.meena)).body.data;
-    expect(meena.items.every((t: { canWrite: boolean }) => t.canWrite)).toBe(true);
-    expect(meena.classes[0].subjects.map((x: { name: string }) => x.name).sort()).toEqual(["English", "Mathematics"]);
+    expect(meena.items.map((t: { subjectName: string; canWrite: boolean }) => [t.subjectName, t.canWrite])).toEqual([["English", false], ["Mathematics", true]]);
+    expect(meena.classes[0].subjects.map((x: { name: string }) => x.name)).toEqual(["Mathematics"]);
 
     // Kiran has no class; nobody sees another class's tests.
     expect((await all(s.tokens.kiran)).body.data).toEqual({ items: [], classes: [] });
@@ -76,16 +76,39 @@ describe("the list of class tests across classes", () => {
     expect((await all(s.tokens.ravi)).status).toBe(403);
   });
 
-  it("lets the school enter the marks of any class test, so everyone reads the same performance", async () => {
+  it("is the subject teacher's alone to set, mark and take away: the school and the class teacher only read", async () => {
     const s = await classroomSchool();
-    const id = (await addTest(s.tokens.dev, s.a, { subjectId: s.english, date: today, topic: "Poems", maxMarks: 20 })).body.data.id;
-    const put = await request(app).put(`${api}/tests/${id}/marks`).set(auth(s.tokens.admin)).send({ marks: [{ studentId: s.asha.id, marks: 18, absent: false }, { studentId: s.kabir.id, marks: null, absent: true }] });
-    expect(put.status, JSON.stringify(put.body)).toBe(200);
-    const sheet = (await request(app).get(`${api}/tests/${id}`).set(auth(s.tokens.meena))).body.data;
-    expect(sheet.students.map((c: { name: string; marks: number | null; absent: boolean }) => [c.name, c.marks, c.absent])).toEqual([
-      ["Asha Verma", 18, false],
-      ["Kabir Rao", null, true],
-    ]);
+    const body = { marks: [{ studentId: s.asha.id, marks: 18, absent: false }, { studentId: s.kabir.id, marks: null, absent: true }] };
+    const mine = { subjectId: s.english, date: today, topic: "Poems", maxMarks: 20 };
+    // The school and the class teacher (Meena teaches Mathematics, not English) cannot set an English test.
+    for (const token of [s.tokens.admin, s.tokens.meena]) {
+      const refused = await addTest(token, s.a, mine);
+      expect([refused.status, refused.body.code]).toEqual([403, "NOT_THEIR_SUBJECT"]);
+    }
+    const id = (await addTest(s.tokens.dev, s.a, mine)).body.data.id;
+    for (const token of [s.tokens.admin, s.tokens.meena]) {
+      expect((await request(app).put(`${api}/tests/${id}/marks`).set(auth(token)).send(body)).status).toBe(403);
+      expect((await request(app).delete(`${api}/tests/${id}`).set(auth(token))).status).toBe(403);
+    }
+    expect((await request(app).put(`${api}/tests/${id}/marks`).set(auth(s.tokens.dev)).send(body)).status).toBe(200);
+    // Everyone reads the same sheet.
+    for (const token of [s.tokens.admin, s.tokens.meena]) {
+      const sheet = (await request(app).get(`${api}/tests/${id}`).set(auth(token))).body.data;
+      expect(sheet.canWrite).toBe(false);
+      expect(sheet.students.map((c: { name: string; marks: number | null; absent: boolean }) => [c.name, c.marks, c.absent])).toEqual([
+        ["Asha Verma", 18, false],
+        ["Kabir Rao", null, true],
+      ]);
+    }
+  });
+
+  it("gives the list of the class's children as soon as the test is set, and takes marks only once the test is held", async () => {
+    const s = await classroomSchool();
+    const id = (await addTest(s.tokens.dev, s.a, { subjectId: s.english, date: shift(today, 1), topic: "Poems", maxMarks: 20 })).body.data.id;
+    const sheet = (await request(app).get(`${api}/tests/${id}`).set(auth(s.tokens.admin))).body.data;
+    expect(sheet.students.map((c: { name: string; marks: number | null }) => [c.name, c.marks])).toEqual([["Asha Verma", null], ["Kabir Rao", null]]);
+    const early = await request(app).put(`${api}/tests/${id}/marks`).set(auth(s.tokens.dev)).send({ marks: [{ studentId: s.asha.id, marks: 5, absent: false }] });
+    expect([early.status, early.body.code]).toEqual([409, "TEST_NOT_HELD"]);
   });
 });
 

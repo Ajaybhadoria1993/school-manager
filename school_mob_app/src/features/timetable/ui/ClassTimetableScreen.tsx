@@ -26,6 +26,7 @@ import {
   type ClassGrid,
   type WeekLine,
 } from '../classModel';
+import { WeekStepper } from './WeekStepper';
 
 function Line({ line, now }: { line: WeekLine; now: boolean }) {
   const time = (
@@ -94,7 +95,8 @@ export function ClassTimetableScreen({
 }) {
   const today = todayInIndia();
   // The school may give Week 2, 3 and 4 a timetable of their own: the one shown is the week this week is.
-  const weekNo = weekOfDate(today);
+  const [shown, setShown] = useState(today);
+  const weekNo = weekOfDate(shown);
   const query = useQuery({
     queryKey: ['timetable', 'grid', classId, sectionId, weekNo],
     queryFn: () =>
@@ -105,10 +107,11 @@ export function ClassTimetableScreen({
     [query.data],
   );
   const [picked, setPicked] = useState<number | null>(null);
-  // Opens on today's day when it has lessons, else on the first day that has some.
-  const open = picked ?? (week ? openDay(week, weekdayNumber(today)) : null);
+  // This week opens on today's day when it has lessons, else on the first day that has some; another week on its first day with lessons.
+  const thisWeek = dateOfDay(shown, 1) === dateOfDay(today, 1);
+  const open = picked ?? (week ? openDay(week, thisWeek ? weekdayNumber(today) : 0) : null);
   const day = week?.days.find(d => d.day === open);
-  const nowMinutes = open === weekdayNumber(today) ? minutesInIndia() : null;
+  const nowMinutes = thisWeek && open === weekdayNumber(today) ? minutesInIndia() : null;
   const grid = query.data;
 
   return (
@@ -139,10 +142,18 @@ export function ClassTimetableScreen({
         <ErrorCard error={query.error} onRetry={() => void query.refetch()} />
       ) : (
         <>
+          <WeekStepper
+            date={shown}
+            today={today}
+            onChange={date => {
+              setShown(date);
+              setPicked(null);
+            }}
+          />
           <ClassChips
             classes={week.days.map(d => ({
               id: String(d.day),
-              name: `${d.short} ${Number(dateOfDay(today, d.day).slice(8))}`,
+              name: `${d.short} ${Number(dateOfDay(shown, d.day).slice(8))}`,
             }))}
             value={open === null ? null : String(open)}
             onChange={id => setPicked(id === null ? null : Number(id))}
@@ -154,7 +165,7 @@ export function ClassTimetableScreen({
             <>
               <View style={styles.summary}>
                 <AppText size={15} weight={800}>
-                  {`${day.name}, ${shortDay(dateOfDay(today, day.day))}`}
+                  {`${day.name}, ${shortDay(dateOfDay(shown, day.day))}`}
                 </AppText>
                 <Pill
                   text={dot(

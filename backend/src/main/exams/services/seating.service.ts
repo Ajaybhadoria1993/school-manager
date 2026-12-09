@@ -347,7 +347,11 @@ export class SeatingService {
       toRoll: { $gte: input.fromRoll },
       ...(ignore ? { _id: { $ne: ignore } } : {}),
     }).lean();
-    if (clash) throw ApiError.conflict(`${place} roll ${clash.fromRoll} to ${clash.toRoll} is in ${clash.room} already`, "ROOM_OVERLAP");
+    if (clash) {
+      // Which room has them and how many children that is (2026-12-09, the user: "already 101 m 1 to 15 bacche h").
+      const n = await SeatingService.count(tenantId, exam, clash as IExamRoom);
+      throw ApiError.conflict(`${place} roll ${clash.fromRoll} to ${clash.toRoll}${n > 0 ? ` (${n} ${n === 1 ? "child" : "children"})` : ""} is in ${clash.room} already`, "ROOM_OVERLAP");
+    }
     return { klass, section, sectionCount: sections.length };
   }
 

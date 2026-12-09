@@ -14,7 +14,8 @@ import {
 } from "../../redux/api/timetableApi";
 import { getApiError } from "../../utils/apiErrors";
 import { unitTag } from "../../redux/api/timetableApi";
-import { PRESET_PREFIX, applyMotherTeacher, buildModel, cellAt, cellKey, changeLesson, choiceOf, clearCell, isPrePrimaryName, localProblems, placeAcrossWeek, placeHalfDay, placeWholeDay, placedCounts, sameGrid, subjectAccents, subjectChoices, subjectColors, teacherChoices, teacherOf, teacherOnRange, teacherTrouble, type Spread, type SubjectChoice } from "../../utils/timetable";
+import { PRESET_PREFIX, applyMotherTeacher, buildModel, cellAt, cellKey, changeLesson, choiceOf, clearCell, isPrePrimaryName, localProblems, placeAcrossWeek, placeHalfDay, placeWholeDay, placedCounts, sameGrid, subjectAccents, subjectChoices, subjectColors, teacherAcrossWeek, teacherChoices, teacherOf, teacherOnRange, teacherTrouble, weekDayDate, type Spread, type SubjectChoice } from "../../utils/timetable";
+import { todayInIndia } from "../../utils/students";
 import { Badge } from "../ui/Badge";
 import type { ClassWeekStatus, GridAllotment, GridCell, GridView, Issue, Lesson, UnitRef } from "../../types";
 import { ConfirmModal } from "../classes/ConfirmModal";
@@ -57,6 +58,8 @@ function Workspace({
   onStatus?: (status: ClassWeekStatus | null) => void;
 }) {
   const { push } = useToast();
+  // The month whose dates the week tabs and the day headings show (the arrows move it; the timetables are the same every month).
+  const [shownDate, setShownDate] = useState(todayInIndia);
   const structure = useGetStructureQuery().data?.data;
   const allSubjects = useGetSubjectsQuery("all").data?.data.items;
   // Week 1 sends nothing about the week (the request it always was); Weeks 2 to 4 say which.
@@ -363,7 +366,7 @@ function Workspace({
         createPortal(
           <>
             {/* Week 1 to 4 (2026-12-06): in this one line, after the class's box. */}
-            {saved.weeks && <WeekTabs week={week} weeks={saved.weeks} onWeek={openWeek} onReset={() => void followWeekOne()} busy={resetting} />}
+            {saved.weeks && <WeekTabs week={week} weeks={saved.weeks} shown={shownDate} onShown={setShownDate} onWeek={openWeek} onReset={() => void followWeekOne()} busy={resetting} />}
             {prePrimary && !noTiming && (
               <div role="radiogroup" aria-label="How this class is taught" className="inline-flex rounded-xl border border-border bg-surface p-1">
                 {([["mother", "Mother teacher"], ["subjects", "Subject teachers"]] as const).map(([value, text]) => (
@@ -456,7 +459,7 @@ function Workspace({
               }}
             />
           ) : (
-            <GridTable view={view} model={model} cells={cells} colors={colors} accents={accents} problems={problems} looks={looks} openKey={picking ? cellKey(picking.day, picking.period) : null} onCell={openPeriod} />
+            <GridTable view={view} dateOf={(day) => weekDayDate(week, shownDate, day)} model={model} cells={cells} colors={colors} accents={accents} problems={problems} looks={looks} openKey={picking ? cellKey(picking.day, picking.period) : null} onCell={openPeriod} />
           )}
 
           {/* Under the week: who sees it, Empty the whole week, Not saved and the one Save (it publishes a draft too: user, 2026-11-13). The line over
@@ -544,7 +547,14 @@ function Workspace({
             if (!pickingLesson) return;
             // A Pre-Primary class has one teacher for what a day (or half of it) is: the one chosen takes all of it.
             const range = prePrimary && spread !== "week" ? spread : "period";
-            edit(teacherOnRange(model, cells, picking.day, picking.period, pickingLesson.subjectId, teacherId, range));
+            if (range === "period") {
+              // Like the subject, the teacher goes on that period of every day that has it (a day that already has a teacher keeps them): one pick fills the week, a click on a period changes it.
+              const placing = teacherAcrossWeek(model, cells, picking.day, picking.period, pickingLesson.subjectId, teacherId);
+              setNote(placing.note);
+              edit(placing.cells);
+            } else {
+              edit(teacherOnRange(model, cells, picking.day, picking.period, pickingLesson.subjectId, teacherId, range));
+            }
             setPicking(null);
           }}
           onEditLesson={

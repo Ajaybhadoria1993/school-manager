@@ -4,7 +4,7 @@ import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool as makeSchool } from "../../../test/classroom";
 import { addColleague } from "../../../test/schools";
-import { auth } from "../../../test/timetable";
+import { addSubject, auth } from "../../../test/timetable";
 import { Notification } from "../models/Notification";
 import { NotificationService } from "../services/notification.service";
 
@@ -157,9 +157,11 @@ describe("a timetable added, a paper changed or taken away", () => {
     await NotificationService.idle();
     await Notification.deleteMany({ tenantId: s.tenantId });
     const days = ["2027-03-10", "2027-03-11", "2027-03-12", "2027-03-13", "2027-03-15", "2027-03-16"];
-    await addPapers(exam.id, [s.class5.id], days.map((d, i) => paper(i % 2 ? s.english : s.maths, d)));
+    // A class writes a subject once in an exam: six days, six subjects.
+    const subjects = [s.maths, s.english, await addSubject(s.token, "Science"), await addSubject(s.token, "Hindi"), await addSubject(s.token, "Art"), await addSubject(s.token, "Music")];
+    await addPapers(exam.id, [s.class5.id], days.map((d, i) => paper(subjects[i], d)));
     const body = (await bell(s.tokens.ravi)).find((i) => i.kind === "exam.timetable")!.body!;
-    expect(body).toBe("Mathematics 10 Mar · English 11 Mar · Mathematics 12 Mar · English 13 Mar · and 2 more");
+    expect(body).toBe("Mathematics 10 Mar · English 11 Mar · Science 12 Mar · Hindi 13 Mar · and 2 more");
   });
 
   it("a refused timetable (a clash) tells nobody", async () => {

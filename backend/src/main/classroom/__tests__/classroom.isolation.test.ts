@@ -6,6 +6,8 @@ import { itKeepsSchoolsApart } from "../../../test/tenantIsolation";
 import { parentOf } from "../../../test/parents";
 import { addClass, addSubject, auth, saveAllotments } from "../../../test/timetable";
 import { Tenant } from "../../tenants/models/Tenant";
+import { AcademicYearService } from "../../academics/services/academicYear.service";
+import { ClassTest } from "../models/ClassWork";
 import { clock, instantAt } from "../../../utils/clock";
 
 const api = "/api/v1/classroom";
@@ -43,7 +45,9 @@ itKeepsSchoolsApart("classroom", {
     const unit = { classId: klass.id, sectionId: klass.sections[0].id };
     const subjectId = await addSubject(a.token, "Mathematics");
     await saveAllotments(a.token, unit, [{ subjectId, periodsPerWeek: 5 }]);
-    const test = (await request(app).post(`${api}/tests`).set(auth(a.token)).send({ ...unit, subjectId, date: "2026-11-02", topic: "Fractions", maxMarks: 20 })).body.data;
+    // A test is a teacher's to set (the school only reads it), so the record is made directly.
+    const made = await ClassTest.create({ tenantId: a.tenantId, academicYearId: await AcademicYearService.activeYearId(a.tenantId), classId: klass.id, sectionId: klass.sections[0].id, subjectId, date: new Date("2026-11-02T00:00:00.000Z"), topic: "Fractions", maxMarks: 20, createdBy: { name: "A teacher", role: "teacher" } });
+    const test = { id: made._id.toString() };
     // The subject's chapters, and a day of its diary.
     await request(app).put(`${api}/syllabus`).set(auth(a.token)).send({ ...unit, subjectId, chapters: [{ name: "Numbers" }] });
     // The subject's target.

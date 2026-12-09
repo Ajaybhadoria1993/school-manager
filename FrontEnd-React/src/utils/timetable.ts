@@ -234,6 +234,36 @@ export function teacherOnRange(model: GridModel, cells: readonly GridCell[], day
 }
 
 /**
+ * A teacher picked for a subject's period (2026-12-09, owner: "subject ek baar select karne se poore week mein aa gaya, teacher bhi waise hi aa jaye,
+ * badalna ho to main click karke badal dunga"): the teacher goes on that period of the other days that have the same subject and **no teacher yet**,
+ * as the subject itself did (`placeAcrossWeek`). A day that already has a teacher keeps them, so a later pick on one period changes that period only. A
+ * day the new teacher cannot take (they do not come that day, or another class has them then) is left as it is, and the note says so. Picking "no
+ * teacher" (`null`) changes the period itself only.
+ */
+export function teacherAcrossWeek(
+  model: GridModel,
+  cells: readonly GridCell[],
+  day: number,
+  period: number,
+  subjectId: string,
+  teacherId: string | null
+): { cells: GridCell[]; note: string | null } {
+  const here = teacherOnRange(model, cells, day, period, subjectId, teacherId, "period");
+  if (teacherId === null) return { cells: here, note: null };
+  const kept: string[] = [];
+  const next = here.map((c) => {
+    if (c.day === day || c.period !== period || !c.lessons.some((l) => l.subjectId === subjectId && l.teacherId === null)) return c;
+    const trouble = teacherTrouble(model, teacherId, c.day, c.period);
+    if (trouble) {
+      kept.push(`${trouble}, so ${DAY_NAMES[c.day]} keeps its teacher.`);
+      return c;
+    }
+    return { ...c, lessons: c.lessons.map((l) => (l.subjectId === subjectId && l.teacherId === null ? { ...l, teacherId } : l)) };
+  });
+  return { cells: next, note: kept.join(" ") || null };
+}
+
+/**
  * A mother teacher chosen for a class (or taken away): she goes on every lesson that has no teacher (none of its own, none usual for the
  * subject) and in place of the mother teacher before; a lesson given to another teacher on purpose keeps them.
  */
@@ -499,4 +529,39 @@ export const unitPath = (unit: { classId: string; sectionId: string | null }) =>
 export function periodNow(today: { date: string; slots: readonly { start: string; end: string; period: number | null }[] }, minutes: number): number | null {
   if (today.date !== todayInIndia()) return null;
   return today.slots.find((s) => s.period !== null && minutes >= (clockToMinutes(s.start) ?? 0) && minutes < (clockToMinutes(s.end) ?? 0))?.period ?? null;
+}
+
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/**
+ * The real days of a week of the month, for the Week 1-4 tabs (2026-12-09, owner: "9 Dec ko Week 2 kyun nahi, label se confusion"). A week is numbered
+ * by the day of the month its Monday falls on (1-7 Week 1, 8-14 Week 2, 15-21 Week 3, 22 on Week 4: the server's `weekOfDate`), so the tab says the
+ * Monday-to-Sunday dates in the month `today` ("2026-12-09") is in: "7 – 13 Dec". Week 4 starts at the first Monday from the 22nd ("28 Dec on").
+ */
+export function weekDatesLabel(week: number, today: string): string {
+  const [year, month] = today.split("-").map(Number);
+  const monday = mondayOfWeek(week, year, month);
+  const name = MONTH_NAMES[month - 1];
+  return week >= 4 ? `${monday} ${name} on` : `${monday} – ${monday + 6} ${name}`;
+}
+
+/** The day of the month the Monday of Week `week` falls on: the first Monday from the 1st, 8th, 15th or 22nd. */
+function mondayOfWeek(week: number, year: number, month: number): number {
+  let monday = [1, 8, 15, 22][week - 1] ?? 1;
+  while (new Date(Date.UTC(year, month - 1, monday)).getUTCDay() !== 1) monday += 1;
+  return monday;
+}
+
+/** The date of a day (1 Monday to 7 Sunday) of Week `week` in the month of `inMonth` ("2026-12-01"): "14 Dec"; Week 4 can run into the next month ("2 Jan"). */
+export function weekDayDate(week: number, inMonth: string, day: number): string {
+  const [year, month] = inMonth.split("-").map(Number);
+  const d = new Date(Date.UTC(year, month - 1, mondayOfWeek(week, year, month) + day - 1));
+  return `${d.getUTCDate()} ${MONTH_NAMES[d.getUTCMonth()]}`;
+}
+
+/** The first day of the month `delta` months from the month of `date` ("2026-12-09", -1 gives "2026-11-01"): the week tabs' month arrows. */
+export function shiftMonth(date: string, delta: number): string {
+  const [year, month] = date.split("-").map(Number);
+  const d = new Date(Date.UTC(year, month - 1 + delta, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-01`;
 }

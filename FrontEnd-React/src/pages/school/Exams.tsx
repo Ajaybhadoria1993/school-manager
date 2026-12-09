@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
-import { CalendarDays, CalendarPlus, ClipboardList, Clock3, UsersRound } from "lucide-react";
-import { useGetExamsQuery } from "../../redux/api/examsApi";
+import { Navigate, useNavigate, useSearchParams } from "react-router";
+import { Archive, ArchiveRestore, CalendarDays, CalendarPlus, ClipboardList, Clock3, Pencil, UsersRound } from "lucide-react";
+import { Button as HeroButton } from "@heroui/react";
+import { useGetExamsQuery, useSetExamActiveMutation } from "../../redux/api/examsApi";
 import type { Exam, ExamStatus } from "../../types";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { getApiError } from "../../utils/apiErrors";
@@ -11,14 +12,16 @@ import { ExamDialog } from "../../components/exams/ExamDialog";
 import { ExamWorkspace } from "../../components/exams/ExamWorkspace";
 import { INACTIVE_LOOK, STATUS_LOOK, classesText, papersText } from "../../components/exams/look";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
+import { AppModal } from "../../components/ui/AppModal";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { PageTabs } from "../../components/ui/PageTabs";
+import { useResultModal } from "../../components/ui/ResultModal";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { TabPanel } from "../../components/ui/TabPanel";
 
-type Tab = "exams" | "timetable" | "students" | "rooms";
+type Tab = "exams" | "students" | "rooms";
 
 type Show = "all" | ExamStatus | "inactive";
 const SHOWS: { value: Show; label: string }[] = [
@@ -30,13 +33,15 @@ const SHOWS: { value: Show; label: string }[] = [
 /** Offered only when the school has made an exam inactive. */
 const INACTIVE: { value: Show; label: string } = { value: "inactive", label: "Inactive" };
 
-function ExamCard({ exam: e }: { exam: Exam }) {
-  const look = e.active === false ? INACTIVE_LOOK : STATUS_LOOK[e.status];
+/**
+ * One exam's card (2026-12-09, the user: no page inside the card, the same things are on the Exam timetable): what it is, whom it is for, the days,
+ * and at the bottom the pencil (change the exam) and Make inactive (an exam is never deleted: its papers and marks stay; Make active brings it back).
+ */
+function ExamCard({ exam: e, editable, onChange, onSwitch }: { exam: Exam; editable: boolean; onChange: (exam: Exam) => void; onSwitch: (exam: Exam) => void }) {
+  const inactive = e.active === false;
+  const look = inactive ? INACTIVE_LOOK : STATUS_LOOK[e.status];
   return (
-    <Link
-      to={`/school/exams/${e.id}`}
-      className="group block rounded-2xl border border-border bg-surface p-5 shadow-card transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-float focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
-    >
+    <article aria-label={e.name} className="flex flex-col rounded-2xl border border-border bg-surface p-5 shadow-card">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs font-bold uppercase tracking-wide text-primary-deep">{e.typeLabel}</p>
@@ -60,20 +65,43 @@ function ExamCard({ exam: e }: { exam: Exam }) {
           School {clock12(e.schoolHours.start)} to {clock12(e.schoolHours.end)}
         </p>
       )}
-      <p className={cn("mt-3 text-sm font-semibold", e.paperCount === 0 ? "text-foreground-muted" : "text-foreground")}>
-        {papersText(e.paperCount)}
-        {e.paperCount > 0 && <span className="font-normal text-foreground-muted"> · {classesText(e.classCount)}</span>}
-      </p>
-    </Link>
+      <div className="mt-3 flex items-center justify-between gap-3">
+        <p className={cn("text-sm font-semibold", e.paperCount === 0 ? "text-foreground-muted" : "text-foreground")}>
+          {papersText(e.paperCount)}
+          {e.paperCount > 0 && <span className="font-normal text-foreground-muted"> · {classesText(e.classCount)}</span>}
+        </p>
+        {editable && (
+          <div className="flex shrink-0 items-center gap-2">
+            {inactive ? (
+              <Button variant="secondary" size="sm" aria-label={`Make ${e.name} active`} onClick={() => onSwitch(e)}>
+                <ArchiveRestore className="size-4" aria-hidden />
+                Make active
+              </Button>
+            ) : (
+              <>
+                <Button variant="secondary" size="sm" aria-label={`Change ${e.name}`} onClick={() => onChange(e)}>
+                  <Pencil className="size-4" aria-hidden />
+                </Button>
+                <Button variant="secondary" size="sm" aria-label={`Make ${e.name} inactive`} onClick={() => onSwitch(e)}>
+                  <Archive className="size-4" aria-hidden />
+                  Make inactive
+                </Button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </article>
   );
 }
 
 /**
- * Exam (`/school/exams`; 2026-11-26 its own row at the top of the menu, it was Test & Exam under Manage school) with two tabs, kept in the
- * address (`?tab=timetable`): **Exams**, the year's exams and tests (Half-Yearly, Annual, Unit, Monthly, Class test), the one that is on first,
- * found by whether they have come, each for the whole school, some departments or some classes, a card opening the exam's own page; and
- * **Exam Time Table**, where the school decides which class writes what on which day at which time. One read of the list serves both tabs and
- * the filter, so choosing a status asks for nothing; the inactive exams (never deleted) are read only when **Inactive** is chosen.
+ * Exam (`/school/exams`; 2026-11-26 its own row at the top of the menu, it was Test & Exam under Manage school) with its tabs, kept in the
+ * address: **Exams**, the year's exams and tests (Half-Yearly, Annual, Unit, Monthly, Class test), the one that is on first,
+ * found by whether they have come, each for the whole school, some departments or some classes, the pencil and Make inactive on each card (2026-12-09: no page inside a card); **Students**
+ * and **Rooms**. Which class writes what on which day at which time is made in Timetable > Exam timetable (the Exam Time Table tab went there,
+ * 2026-12-09). One read of the list serves the tabs and the filter, so choosing a status asks for nothing; the inactive exams (never deleted)
+ * are read only when **Inactive** is chosen.
  */
 export default function ExamsPage() {
   // A year that is over is only looked at: no Schedule exam (the server refuses it too).
@@ -81,10 +109,14 @@ export default function ExamsPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const asked = params.get("tab");
-  const tab: Tab = asked === "timetable" || asked === "students" || asked === "rooms" ? asked : "exams";
+  const tab: Tab = asked === "students" || asked === "rooms" ? asked : "exams";
   const res = useGetExamsQuery();
   const [show, setShow] = useState<Show>("all");
   const [scheduling, setScheduling] = useState(false);
+  const [changing, setChanging] = useState<Exam | null>(null);
+  const [asking, setAsking] = useState<Exam | null>(null);
+  const [setActive, { isLoading: switching }] = useSetExamActiveMutation();
+  const result = useResultModal();
   const items = res.data?.data.items;
   const inactive = res.data?.data.inactive ?? 0;
   // With the last inactive one made active again, the filter that showed it is gone.
@@ -97,6 +129,17 @@ export default function ExamsPage() {
       Schedule exam
     </Button>
   );
+  async function switchTo(exam: Exam, active: boolean) {
+    try {
+      await setActive({ id: exam.id, active }).unwrap();
+      setAsking(null);
+      if (active) result.done("Made active", `${exam.name} is back, with its papers and marks.`);
+      else result.done("Made inactive", `${exam.name} is inactive. Nothing was removed.`);
+    } catch (err) {
+      setAsking(null);
+      result.failed(active ? "Could not make it active" : "Could not make it inactive", getApiError(err)?.message ?? "Please try again.");
+    }
+  }
   const openTab = (next: Tab) =>
     setParams((prev) => {
       const p = new URLSearchParams(prev);
@@ -111,6 +154,13 @@ export default function ExamsPage() {
       return p;
     });
 
+  // The Exam Time Table tab went to Timetable > Exam timetable (2026-12-09): an old link or bookmark lands there, on the same exam and class.
+  if (asked === "timetable") {
+    const same = new URLSearchParams();
+    for (const name of ["exam", "class"]) if (params.get(name)) same.set(name, params.get(name)!);
+    return <Navigate to={`/school/exam-timetable${same.size > 0 ? `?${same}` : ""}`} replace />;
+  }
+
   return (
     <div className="space-y-6">
       <StudentFormHeader title="Exam" crumbs={[{ label: "Dashboard", to: "/dashboard" }]} actions={items && items.length > 0 && !readOnly ? schedule : undefined} />
@@ -119,7 +169,6 @@ export default function ExamsPage() {
         label="Exam"
         tabs={[
           { id: "exams", label: "Exams", count: items?.length },
-          { id: "timetable", label: "Exam Time Table" },
           // 2026-11-27: every child with their roll number, and the rooms they sit in.
           { id: "students", label: "Students" },
           { id: "rooms", label: "Rooms" },
@@ -136,11 +185,43 @@ export default function ExamsPage() {
         ) : tab !== "exams" ? (
           <ExamWorkspace items={items} tab={tab} />
         ) : (
-          <ExamList items={items} inactive={inactive} shown={shown} failed={showing === "inactive" ? getApiError(old.error)?.message : undefined} show={showing} onShow={setShow} schedule={readOnly ? null : schedule} />
+          <ExamList items={items} inactive={inactive} shown={shown} failed={showing === "inactive" ? getApiError(old.error)?.message : undefined} show={showing} onShow={setShow} schedule={readOnly ? null : schedule} editable={!readOnly} onChange={setChanging} onSwitch={(exam) => (exam.active === false ? void switchTo(exam, true) : setAsking(exam))} />
         )}
       </TabPanel>
 
-      {scheduling && <ExamDialog exam={null} onClose={() => setScheduling(false)} onSaved={(made) => navigate(`/school/exams/${made.id}`)} />}
+      {scheduling && <ExamDialog exam={null} onClose={() => setScheduling(false)} onSaved={(made) => navigate(`/school/exam-timetable?exam=${made.id}`)} />}
+      {changing && (
+        <ExamDialog
+          exam={changing}
+          onClose={() => setChanging(null)}
+          onSaved={(saved) => {
+            setChanging(null);
+            result.done("Saved", `${saved.name} is changed.`);
+          }}
+        />
+      )}
+      {asking && (
+        <AppModal
+          title={`Make ${asking.name} inactive?`}
+          icon={Archive}
+          size="sm"
+          busy={switching}
+          onClose={() => setAsking(null)}
+          footer={
+            <>
+              <HeroButton variant="secondary" onPress={() => setAsking(null)} isDisabled={switching}>
+                Cancel
+              </HeroButton>
+              <HeroButton variant="primary" isPending={switching} onPress={() => void switchTo(asking, false)}>
+                Make inactive
+              </HeroButton>
+            </>
+          }
+        >
+          <p className="text-sm text-foreground">{`Its papers and all marks are kept. Teachers and parents do not see it until you make it active again.`}</p>
+        </AppModal>
+      )}
+      {result.modal}
     </div>
   );
 }
@@ -149,7 +230,7 @@ export default function ExamsPage() {
  * The Exams tab: the cards, with the status filter; with none, the offer to schedule the first. `shown` is what the filter leaves (undefined while
  * the inactive ones are being read).
  */
-function ExamList({ items, inactive, shown, failed, show, onShow, schedule }: { items: Exam[]; inactive: number; shown: Exam[] | undefined; failed?: string; show: Show; onShow: (next: Show) => void; schedule: ReactNode }) {
+function ExamList({ items, inactive, shown, failed, show, onShow, schedule, editable, onChange, onSwitch }: { items: Exam[]; inactive: number; shown: Exam[] | undefined; failed?: string; show: Show; onShow: (next: Show) => void; schedule: ReactNode; editable: boolean; onChange: (exam: Exam) => void; onSwitch: (exam: Exam) => void }) {
   const filters = inactive > 0 ? [...SHOWS, INACTIVE] : SHOWS;
   const none = items.length === 0;
   return (
@@ -187,7 +268,7 @@ function ExamList({ items, inactive, shown, failed, show, onShow, schedule }: { 
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {shown.map((e) => (
-            <ExamCard key={e.id} exam={e} />
+            <ExamCard key={e.id} exam={e} editable={editable} onChange={onChange} onSwitch={onSwitch} />
           ))}
         </div>
       )}

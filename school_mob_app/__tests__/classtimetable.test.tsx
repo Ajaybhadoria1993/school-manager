@@ -134,7 +134,23 @@ describe('ClassTimetableScreen', () => {
     expect(asked.filter(a => a.url === '/timetable/grid')).toHaveLength(1);
   });
 
-  it('Back returns to the list', async () => {
+  it("names the month and the dates of the week, and the arrows read the week before or after (2026-12-09)", async () => {
+    await open();
+    expect(words()).toMatch(/(January|February|March|April|May|June|July|August|September|October|November|December) \d{4}/);
+    expect(words()).toMatch(/\d+ – \d+ [A-Z][a-z]{2}|\d+ [A-Z][a-z]{2} – \d+ [A-Z][a-z]{2}/);
+    const before = words();
+    const previous = tree.root.find(n => n.props.accessibilityLabel === "Previous week" && typeof n.props.onPress === "function");
+    await act(async () => previous.props.onPress());
+    await settle();
+    expect(words()).not.toBe(before);
+    expect(asked.filter(a => a.url === "/timetable/grid").length).toBeGreaterThanOrEqual(1);
+    const back = tree.root.find(n => n.props.accessibilityLabel === "Go to this week" && typeof n.props.onPress === "function");
+    await act(async () => back.props.onPress());
+    await settle();
+    expect(words()).toBe(before);
+  });
+
+  it("Back returns to the list", async () => {
     const back = jest.fn();
     await open(back);
     const button = tree.root.find(n => n.props.accessibilityLabel === 'Back' && typeof n.props.onPress === 'function');

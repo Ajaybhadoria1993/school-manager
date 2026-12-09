@@ -40,6 +40,7 @@ export class PaperService {
     PaperService.checkRows(exam, rows, (i, f) => `papers.${i}.${f}`);
     await PaperService.checkHolidays(tenantId, rows);
     await PaperService.checkClashes(exam, input.classIds, classNames, rows);
+    await PaperService.checkSubjectsOnce(exam, input.classIds, classNames, rows);
 
     const made = await ExamPaper.insertMany(
       input.papers.map((p, i) => ({
@@ -83,6 +84,7 @@ export class PaperService {
     // A paper that stays on its day may stay on a holiday declared since: only a move to a day is checked against the holidays.
     if (row.date !== toDay(current.date)) await PaperService.checkHolidays(tenantId, [row]);
     await PaperService.checkClashes(exam, classIds, classNames, [row], current._id);
+    await PaperService.checkSubjectsOnce(exam, classIds, classNames, [row], current._id);
 
     const set: Record<string, unknown> = { classIds: classIds.map(asId), subjectId: asId(row.subjectId), date: fromDay(row.date), start: row.start, duration: row.duration };
     if (input.maxMarks !== undefined) set.maxMarks = input.maxMarks;
@@ -201,14 +203,47 @@ export class PaperService {
     if (problems.length > 0) throw invalid(problems);
   }
 
-  /** Nothing is set on a holiday: the school's own, or a standard one it has not taken off. */
+  /** Nothing is set on a Sunday or on a holiday (2026-12-09, the owner): the school's own holiday, or a standard one it has not taken off. */
   private static async checkHolidays(tenantId: string, rows: Row[]): Promise<void> {
+    const sunday = rows.find((r) => new Date(`${r.date}T00:00:00Z`).getUTCDay() === 0);
+    if (sunday) throw ApiError.conflict(`${shortDay(sunday.date)} is a Sunday: choose another day`, "PAPER_ON_SUNDAY");
     const days = rows.map((r) => r.date).sort();
     const holidays = await CalendarService.holidaysBetween(tenantId, days[0], days[days.length - 1]);
     for (const row of rows) {
       const holiday = holidays.find((h) => h.startDate <= row.date && h.endDate >= row.date);
       if (holiday) throw ApiError.conflict(`${shortDay(row.date)} is a holiday (${holiday.title}): choose another day`, "PAPER_ON_HOLIDAY");
     }
+  }
+
+  /**
+   * A class writes a subject once in an exam (2026-12-09, the owner): not twice among these rows, and not when one of its papers already has it.
+   * Only this exam is looked at (another exam may have the subject again).
+   */
+  private static async checkSubjectsOnce(exam: IExam, classIds: string[], classNames: Map<string, { name: string; order: number }>, rows: Row[], ignore?: Types.ObjectId): Promise<void> {
+    const school = asId(String(exam.tenantId));
+    const twice = rows.find((r, i) => rows.findIndex((x) => x.subjectId === r.subjectId) !== i);
+    const existing = await ExamPaper.find({
+      tenantId: school,
+      examId: exam._id,
+      classIds: { $in: classIds.map(asId) },
+      subjectId: { $in: rows.map((r) => asId(r.subjectId)) },
+      ...(ignore ? { _id: { $ne: ignore } } : {}),
+    }).lean();
+    const subjectId = twice?.subjectId ?? existing[0]?.subjectId.toString();
+    if (!subjectId) return;
+    const subject = await Subject.findOne({ tenantId: school, _id: asId(subjectId) }).select("name").lean();
+    const wanted = new Set(classIds);
+    const className = twice
+      ? null
+      : existing[0].classIds
+          .map((c) => c.toString())
+          .filter((c) => wanted.has(c))
+          .map((c) => classNames.get(c)!)
+          .sort((x, y) => x.order - y.order)[0]?.name;
+    throw ApiError.conflict(
+      twice ? `${subject?.name ?? "A subject"} is in this list twice: a subject has one paper in an exam` : `${className ?? "A class"} already has ${subject?.name ?? "this subject"} in ${exam.name}: a subject has one paper in an exam`,
+      "PAPER_SUBJECT_TWICE"
+    );
   }
 
   /** A class is never in two papers that overlap on one day: not among these rows, and not against any paper of the year (this exam's or another's). */

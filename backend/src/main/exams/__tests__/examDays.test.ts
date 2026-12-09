@@ -5,7 +5,7 @@ import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
 import type { ExamType } from "../constants";
 import { Exam } from "../models/Exam";
-import { auth } from "../../../test/timetable";
+import { addSubject, auth } from "../../../test/timetable";
 
 /**
  * The class timetable gives way on exam days (2026-11-06): in the week of a class (Monday to Sunday) each day on which the class has a
@@ -97,15 +97,15 @@ describe("the exam days of a class's week", () => {
     expect(day.papers).toHaveLength(2);
   });
 
-  it("only this class's papers, only this week's, a Sunday included, in date order", async () => {
+  it("only this class's papers, only this week's, the last day of the week (a Saturday) included, in date order", async () => {
     const { s, make, addPaper, week } = await setUp();
     const exam = await make(FULL);
     await addPaper(exam.id, [s.class5.id], s.maths, "2026-09-14");
-    await addPaper(exam.id, [s.class5.id], s.english, "2026-09-20");
-    await addPaper(exam.id, [s.class5.id], s.maths, "2026-09-21"); // next week
+    await addPaper(exam.id, [s.class5.id], s.english, "2026-09-19");
+    await addPaper(exam.id, [s.class5.id], await addSubject(s.token, "Science"), "2026-09-21"); // next week (a third subject: each is written once)
     await addPaper(exam.id, [s.class1.id], s.maths, "2026-09-16"); // another class
     const days = (await week(s.token, "2026-09-17")).days;
-    expect(days.map((d) => [d.date, d.day])).toEqual([["2026-09-14", 1], ["2026-09-20", 7]]);
+    expect(days.map((d) => [d.date, d.day])).toEqual([["2026-09-14", 1], ["2026-09-19", 6]]);
     expect((await week(s.token, "2026-09-17", s.one)).days.map((d) => d.date)).toEqual(["2026-09-16"]);
   });
 

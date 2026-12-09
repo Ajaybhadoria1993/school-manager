@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useCan } from "../../hooks/useCan";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
 import { useGetClassExamsQuery } from "../../redux/api/examsApi";
 import { getApiError } from "../../utils/apiErrors";
@@ -7,6 +8,7 @@ import { clock12, comeBy, commonTime, examDays, sheetDate, sheetDay, sheetNotes 
 import type { ClassExam } from "../../types";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { DateSheet, sheetTable } from "../../components/exams/DateSheet";
+import { ExamSchedule } from "../../components/exams/ExamSchedule";
 import { Badge } from "../../components/ui/Badge";
 import { Card } from "../../components/ui/Card";
 import { Select } from "../../components/ui/Select";
@@ -95,11 +97,16 @@ function ClassSheets({ classId, sectionId, label }: { classId: string; sectionId
 }
 
 /**
- * Timetable > Exam timetable (`/school/exam-timetable`, 2026-12-07, the reception's): a class's exams, each as the school's date sheet. Only looks: no exam
- * is made or changed here and no marks are shown (those are for whoever has "Test & Exam"). It opens on the first class (the owner: "pehli class selected
- * ho, abhi blank aata hai"), so the page is never empty.
+ * Timetable > Exam timetable (`/school/exam-timetable`): whoever has "Test & Exam" (`exams.manage`) makes the exams' timetables here, as a table of schedules
+ * with an Add exam schedule form (2026-12-09, the owner's reference screenshot; the Exam page's Exam Time Table tab is gone). Anyone else (the reception's, 2026-12-07)
+ * gets the look-only view: a class's exams, each as the school's date sheet, no exam made or changed and no marks. It opens on the first class (the owner:
+ * "pehli class selected ho, abhi blank aata hai"), so the page is never empty.
  */
 export default function ExamTimetablePage() {
+  return useCan()("exams.manage") ? <ExamSchedule /> : <ClassExamSheets />;
+}
+
+function ClassExamSheets() {
   const structure = useGetStructureQuery();
   const [chosen, setChosen] = useState("");
   const classes = structure.data?.data.classes ?? [];

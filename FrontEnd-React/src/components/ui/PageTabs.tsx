@@ -24,6 +24,7 @@ export function PageTabs<T extends string>({
   onChange,
   className,
   variant = "line",
+  accent = "orange",
 }: {
   /** What the tabs choose between, for a screen reader ("Which students to show"). */
   label: string;
@@ -33,6 +34,8 @@ export function PageTabs<T extends string>({
    * My class): side by side in a grey holder, the open one a white pill with the orange bar.
    */
   variant?: "line" | "card" | "pill";
+  /** The colour of the bar under the open `line` tab: the app's orange, or the primary blue (the Exam timetable's reference, 2026-12-09). */
+  accent?: "orange" | "blue";
   tabs: readonly PageTab<T>[];
   value: T;
   onChange: (id: T) => void;
@@ -95,8 +98,9 @@ export function PageTabs<T extends string>({
                       : "text-foreground-muted after:inset-x-4 after:bottom-0.5 after:h-[2.5px] after:scale-x-0 after:bg-primary hover:bg-background hover:text-foreground"
                   )
                 : cn(
-                    "h-11 rounded-t-lg",
-                    open ? "text-foreground after:inset-x-2 after:bottom-0 after:h-[3px] after:scale-x-100 after:bg-orange" : "text-foreground-muted after:inset-x-2 after:bottom-0 after:h-[3px] after:scale-x-0 after:bg-orange hover:text-foreground"
+                    "h-11 rounded-t-lg after:inset-x-2 after:bottom-0 after:h-[3px]",
+                    accent === "blue" ? "after:bg-primary" : "after:bg-orange",
+                    open ? cn(accent === "blue" ? "text-primary-deep" : "text-foreground", "after:scale-x-100") : "text-foreground-muted after:scale-x-0 hover:text-foreground"
                   ),
             )}
           >

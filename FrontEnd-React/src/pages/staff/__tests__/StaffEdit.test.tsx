@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import { RouterProvider, createMemoryRouter } from "react-router";
@@ -216,5 +216,37 @@ describe("Change staff: the role's name and teaching (2026-11-08)", () => {
     openPage({ ...subjects, "GET /staff/members/asha": () => ({ ...ASHA, status: "invited", login: null, alsoTeacher: true, isTeacher: false }) });
     const also = await screen.findByRole("switch", { name: "Also a teacher" });
     expect(also).toBeEnabled();
+  });
+});
+
+describe("Change staff: Make inactive / Make active (2026-12-09: a person is never removed)", () => {
+  it("has no Remove button, and makes the person inactive after asking (the login closes)", async () => {
+    const { calls, user } = openPage();
+    await screen.findByRole("heading", { name: "Change staff" });
+    expect(screen.queryByRole("button", { name: /Remove/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Make Asha Rao inactive" }));
+    const ask = await screen.findByRole("dialog", { name: "Make Asha Rao inactive?" });
+    expect(ask).toHaveTextContent("cannot sign in");
+    expect(writes(calls)).toHaveLength(0);
+    await user.click(within(ask).getByRole("button", { name: "Make inactive" }));
+    expect(await screen.findByRole("dialog", { name: "Asha Rao is inactive" })).toBeInTheDocument();
+    expect(writes(calls)[0]).toMatchObject({ method: "PATCH", path: "/staff/members/asha", body: { isActive: false } });
+  });
+
+  it("an inactive person shows Inactive and can be made active only after a ticked box", async () => {
+    const KABIR: StaffMember = { ...ASHA, name: "Kabir Khan", status: "inactive", login: { username: "kabir.khan_52", email: null, isActive: false, pending: false } };
+    const { calls, user } = openPage({ "GET /staff/members/asha": () => KABIR, "PATCH /staff/members/asha": () => ({ ...KABIR, status: "active" }) });
+    await screen.findByRole("heading", { name: "Change staff" });
+    expect(screen.getByText("Inactive")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /inactive$/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Make Kabir Khan active" }));
+    const sure = await screen.findByRole("dialog", { name: "Make Kabir Khan active?" });
+    expect(within(sure).getByRole("button", { name: "Make active" })).toBeDisabled();
+    expect(writes(calls)).toHaveLength(0);
+    await user.click(within(sure).getByRole("checkbox", { name: "Yes, make Kabir Khan active" }));
+    await user.click(within(sure).getByRole("button", { name: "Make active" }));
+    const again = await screen.findByRole("dialog", { name: "Kabir Khan is active again" });
+    expect(again).toHaveTextContent("They can sign in again.");
+    expect(writes(calls)[0]).toMatchObject({ method: "PATCH", body: { isActive: true } });
   });
 });

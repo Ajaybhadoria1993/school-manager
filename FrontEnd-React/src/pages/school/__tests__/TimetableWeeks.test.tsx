@@ -10,6 +10,9 @@ import { fakeApi } from "../../../test/fakeApi";
 import { ALLOTMENT, ENGLISH, GRID, MATHS, MEENA, OVERVIEW } from "../../../test/timetableFixtures";
 import type { AcademicStructure, GridCell, GridView } from "../../../types";
 import ClassTimetablesPage from "../ClassTimetables";
+import { monthLabel } from "../../../utils/fees";
+import { todayInIndia } from "../../../utils/students";
+import { shiftMonth, weekDatesLabel, weekDayDate } from "../../../utils/timetable";
 
 /** A class's timetable by week (2026-12-06): Week 1 to 4 above the grid; Weeks 2 to 4 follow Week 1 until one is saved of its own. */
 const STRUCTURE: AcademicStructure = {
@@ -54,7 +57,8 @@ describe("A class's timetable by week", () => {
     const { calls } = openPage({ "GET /timetable/grid": () => viewOf(1, [1]) });
     const tabs = await screen.findByRole("tablist", { name: "Week of the month" });
     expect(tabs).toHaveTextContent("Week 1");
-    expect(tabs).toHaveTextContent("22nd on");
+    expect(tabs).toHaveTextContent(/\d+ [A-Z][a-z]{2} on/);
+    expect(tabs).toHaveTextContent(/\d+ – \d+ [A-Z][a-z]{2}/);
     expect(screen.getByRole("tab", { name: /Week 1/ })).toHaveAttribute("aria-selected", "true");
     expect(calls.filter((c) => c.path === "/timetable/grid").every((c) => !c.query.includes("week"))).toBe(true);
   });
@@ -64,7 +68,7 @@ describe("A class's timetable by week", () => {
     await user.click(await screen.findByRole("tab", { name: /Week 2/ }));
     await waitFor(() => expect(calls.some((c) => c.path === "/timetable/grid" && c.query.includes("week=2"))).toBe(true));
     expect(screen.getByRole("tab", { name: /Week 2/ })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: /Week 2/ })).toHaveAttribute("title", "Week 2 is the same as Week 1");
+    expect(screen.getByRole("tab", { name: /Week 2/ })).toHaveAttribute("title", expect.stringContaining("It is the same as Week 1"));
     expect(screen.queryByRole("button", { name: "Same as Week 1" })).not.toBeInTheDocument();
   });
 
@@ -85,7 +89,7 @@ describe("A class's timetable by week", () => {
       "PUT /timetable/grid": (body) => ({ ...viewOf(((body as { week?: number }).week ?? 1), [1, 2]), exists: true }),
     });
     await user.click(await screen.findByRole("tab", { name: /Week 2/ }));
-    await waitFor(() => expect(screen.getByRole("tab", { name: /Week 2/ })).toHaveAttribute("title", "Week 2 is the same as Week 1"));
+    await waitFor(() => expect(screen.getByRole("tab", { name: /Week 2/ })).toHaveAttribute("title", expect.stringContaining("It is the same as Week 1")));
     await user.click(await screen.findByRole("button", { name: /^Monday, Period 1, 08:30 to 09:10/ }));
     await user.click(await screen.findByRole("option", { name: /Mathematics/ }));
     await user.click(screen.getByRole("button", { name: /Save the timetable/ }));
@@ -120,5 +124,32 @@ describe("A class's timetable by week", () => {
     expect(await screen.findByText("Save the timetable first, then open another week.")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Week 1/ })).toHaveAttribute("aria-selected", "true");
     expect(calls.some((c) => c.query.includes("week=3"))).toBe(false);
+  });
+
+  it("shows the month of the week dates, and the arrows read an earlier or a later month without asking the server for anything", async () => {
+    const { calls, user } = openPage({ "GET /timetable/grid": () => viewOf(1, [1]) });
+    const tabs = await screen.findByRole("tablist", { name: "Week of the month" });
+    const now = todayInIndia();
+    expect(screen.getByTestId("week-month")).toHaveTextContent(monthLabel(now.slice(0, 7)));
+    const gridCalls = calls.filter((c) => c.path === "/timetable/grid").length;
+    await user.click(screen.getByRole("button", { name: "Previous month" }));
+    const before = shiftMonth(now, -1);
+    expect(screen.getByTestId("week-month")).toHaveTextContent(monthLabel(before.slice(0, 7)));
+    expect(tabs).toHaveTextContent(weekDatesLabel(1, before));
+    await user.click(screen.getByRole("button", { name: "Next month" }));
+    await user.click(screen.getByRole("button", { name: "Next month" }));
+    const after = shiftMonth(now, 1);
+    expect(screen.getByTestId("week-month")).toHaveTextContent(monthLabel(after.slice(0, 7)));
+    expect(tabs).toHaveTextContent(weekDatesLabel(1, after));
+    expect(calls.filter((c) => c.path === "/timetable/grid").length).toBe(gridCalls);
+  });
+
+  it("writes the date under each day heading for the week and month on show", async () => {
+    const { user } = openPage({ "GET /timetable/grid": () => viewOf(1, [1]) });
+    const now = todayInIndia();
+    const monday = await screen.findByRole("columnheader", { name: /^Monday/ });
+    expect(monday).toHaveTextContent(weekDayDate(1, now, 1));
+    await user.click(screen.getByRole("button", { name: "Previous month" }));
+    expect(screen.getByRole("columnheader", { name: /^Monday/ })).toHaveTextContent(weekDayDate(1, shiftMonth(now, -1), 1));
   });
 });

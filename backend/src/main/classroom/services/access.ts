@@ -3,6 +3,7 @@ import { ApiError } from "../../../utils/ApiError";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { indiaNow } from "../../../utils/clock";
 import { AttendanceCover } from "../../timetable/models/AttendanceCover";
+import { Timetable } from "../../timetable/models/Timetable";
 import { resolveUnit } from "../../timetable/services/unit";
 import { classPostsOf } from "../../permissions/services/classPosts";
 import { PermissionService } from "../../permissions/services/permission.service";
@@ -59,9 +60,26 @@ export async function accessTo(tenantId: string, caller: Caller, unit: Awaited<R
   const teacher = caller.role === "teacher" ? await teacherOfUser(tenantId, caller.userId) : null;
   if (!teacher) throw NO_ACCESS();
   const isClassTeacher = (await classTeacherUnits(tenantId, teacher._id)).some((u) => sameUnit(u, unit));
-  const own = allotments.filter((a) => a.teacherId?.equals(teacher._id)).map((a) => a.subjectId.toString());
+  // The subjects the class's list gives them, and the ones the published timetable puts them on (a lesson that names them).
+  const named = (await timetableTeaching(tenantId, teacher._id)).filter((u) => sameUnit(u, unit)).map((u) => u.subjectId.toString());
+  const own = [...new Set([...allotments.filter((a) => a.teacherId?.equals(teacher._id)).map((a) => a.subjectId.toString()), ...named])];
   if (!isClassTeacher && own.length === 0) throw NO_ACCESS();
   return { all: isClassTeacher, subjects: new Set(isClassTeacher ? allotments.map((a) => a.subjectId.toString()) : own), allotments, school };
+}
+
+export const TEST_TEACHER_ONLY = () => ApiError.forbidden("Only the teacher of this subject sets a class test and enters its marks.", "NOT_THEIR_SUBJECT");
+
+/**
+ * The subjects the caller themselves teach in a class (or section), by the class's list or the published timetable (2026-12-09, owner: "test to subject
+ * teacher hi banati hai"). The class teacher's other subjects and the school are not in it: they read a class test, they do not set it or mark it.
+ */
+export async function ownSubjects(tenantId: string, caller: Caller, unit: Awaited<ReturnType<typeof resolveUnit>>): Promise<Set<string>> {
+  if (caller.role !== "teacher") return new Set();
+  const teacher = await teacherOfUser(tenantId, caller.userId);
+  if (!teacher) return new Set();
+  const allotments = await Allotment.find({ ...unitFilter(tenantId, unit), academicYearId: unit.yearId, teacherId: teacher._id }).select("subjectId").lean();
+  const named = (await timetableTeaching(tenantId, teacher._id)).filter((u) => sameUnit(u, unit)).map((u) => u.subjectId.toString());
+  return new Set([...allotments.map((a) => a.subjectId.toString()), ...named]);
 }
 
 /** The teacher whose login this is (a teacher who left has no say), or null. */
@@ -93,13 +111,47 @@ export async function unitsAllowing(tenantId: string, teacherId: Types.ObjectId,
   return posts.filter((p) => lists[p.post].includes(key)).map(({ classId, sectionId }) => ({ classId, sectionId }));
 }
 
-/** The subjects of classes (or sections) this teacher teaches, this year. */
+/**
+ * The subjects a published timetable puts this teacher on (2026-12-09, owner: "My subjects mein wo subject dikhe jo mere hon"): a lesson that names
+ * them makes the subject theirs in that class, as the class's subject list (the Allotment) does with its usual teacher. A school fills the timetable
+ * and often never sets the usual teacher; a draft timetable gives nothing. Any week's lessons count.
+ */
+export async function timetableTeaching(tenantId: string, teacherId: Types.ObjectId): Promise<(Unit & { subjectId: Types.ObjectId })[]> {
+  const yearId = await AcademicYearService.activeYearId(tenantId);
+  if (!yearId) return [];
+  const school = new Types.ObjectId(tenantId);
+  const named = await Timetable.find({ tenantId: school, academicYearId: yearId, "cells.lessons.teacherId": teacherId }).select("classId sectionId cells").lean();
+  if (named.length === 0) return [];
+  // Whether a class is published is its week 1 document's word (the other weeks only hold lessons).
+  const published = await Timetable.find({ tenantId: school, academicYearId: yearId, week: 1, status: "published", classId: { $in: named.map((t) => t.classId) } }).select("classId sectionId").lean();
+  const open = (t: { classId: Types.ObjectId; sectionId?: Types.ObjectId | null }) => published.some((p) => sameUnit({ classId: p.classId, sectionId: p.sectionId ?? null }, { classId: t.classId, sectionId: t.sectionId ?? null }));
+  const found = new Map<string, Unit & { subjectId: Types.ObjectId }>();
+  for (const t of named.filter(open)) {
+    for (const cell of t.cells) {
+      for (const lesson of cell.lessons) {
+        if (!lesson.teacherId?.equals(teacherId)) continue;
+        found.set(`${t.classId}:${t.sectionId ?? ""}:${lesson.subjectId}`, { classId: t.classId, sectionId: t.sectionId ?? null, subjectId: lesson.subjectId });
+      }
+    }
+  }
+  return [...found.values()];
+}
+
+/** The subjects of classes (or sections) this teacher teaches, this year: the ones the class's list gives them and the ones the published timetable puts them on. */
 export async function teachingUnits(tenantId: string, teacherId: Types.ObjectId): Promise<(Unit & { subjectId: Types.ObjectId })[]> {
   const yearId = await AcademicYearService.activeYearId(tenantId);
   if (!yearId) return [];
   const rows = await Allotment.find({ tenantId: new Types.ObjectId(tenantId), academicYearId: yearId, teacherId }).select("classId sectionId subjectId").lean();
-  return rows.map((r) => ({ classId: r.classId, sectionId: r.sectionId ?? null, subjectId: r.subjectId }));
+  const found = new Map<string, Unit & { subjectId: Types.ObjectId }>();
+  for (const r of [...rows.map((r) => ({ classId: r.classId, sectionId: r.sectionId ?? null, subjectId: r.subjectId })), ...(await timetableTeaching(tenantId, teacherId))]) {
+    found.set(`${r.classId}:${r.sectionId ?? ""}:${r.subjectId}`, r);
+  }
+  return [...found.values()];
 }
+
+/** Whether this teacher teaches this subject in this class (or section), by the class's list or the published timetable. */
+export const teachesIn = (teaching: readonly (Unit & { subjectId: Types.ObjectId })[], unit: { classId: Types.ObjectId | string; sectionId: Types.ObjectId | string | null }, subjectId: Types.ObjectId | string) =>
+  teaching.some((t) => sameUnit(t, unit) && t.subjectId.toString() === subjectId.toString());
 
 /** The classes whose attendance this teacher was given for today (its class teacher is away; 2026-11-24). */
 export async function coveredToday(tenantId: string, teacherId: Types.ObjectId): Promise<Unit[]> {

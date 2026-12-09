@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ClipboardCheck, ClipboardList, Plus, Trash2 } from "lucide-react";
+import { ClipboardCheck, ClipboardList, Eye, Plus, Trash2 } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
 import { useMarksDraft } from "../../hooks/useMarksDraft";
 import { useAddTestMutation, useGetTestQuery, useGetTestsQuery, useRemoveTestMutation, useSaveMarksMutation } from "../../redux/api/classroomApi";
@@ -116,8 +116,11 @@ export function AddTestDialog({ units, onClose, onAdded }: { units: TestUnit[]; 
   );
 }
 
-/** Enter marks: each child's marks out of the test's, or a tick for absent; one Save. */
-export function MarksDialog({ testId, onClose, onSaved, readOnly = false }: { testId: string; onClose: () => void; onSaved: (average: number | null) => void; readOnly?: boolean }) {
+/**
+ * Enter marks: each child's marks out of the test's, or a tick for absent; one Save. `held` false (the test day has not come): only the list of the
+ * class's children, no marks boxes; the marks are entered once the test is held, and only by the teacher of the subject.
+ */
+export function MarksDialog({ testId, onClose, onSaved, readOnly = false, held = true }: { testId: string; onClose: () => void; onSaved: (average: number | null) => void; readOnly?: boolean; held?: boolean }) {
   const res = useGetTestQuery(testId);
   const [save] = useSaveMarksMutation();
   const test = res.data?.data;
@@ -143,7 +146,7 @@ export function MarksDialog({ testId, onClose, onSaved, readOnly = false }: { te
 
   return (
     <AppModal
-      title={test ? `Marks of ${test.subjectName}: ${test.topic}` : "Marks"}
+      title={test ? `${held ? "Marks of" : "Children for"} ${test.subjectName}: ${test.topic}` : "Marks"}
       icon={ClipboardCheck}
       busy={busy}
       onClose={onClose}
@@ -152,7 +155,7 @@ export function MarksDialog({ testId, onClose, onSaved, readOnly = false }: { te
           <HeroButton variant="secondary" onPress={onClose} isDisabled={busy}>
             {readOnly ? "Close" : "Cancel"}
           </HeroButton>
-          {!readOnly && (
+          {!readOnly && held && (
             <HeroButton variant="primary" isPending={busy} isDisabled={!test} onPress={send}>
               Save marks
             </HeroButton>
@@ -164,27 +167,29 @@ export function MarksDialog({ testId, onClose, onSaved, readOnly = false }: { te
         <Skeleton className="h-40 rounded-xl" />
       ) : (
         <>
-          <p className="text-sm text-foreground-muted">Out of {test.maxMarks}</p>
+          <p className="text-sm text-foreground-muted">{held ? `Out of ${test.maxMarks}` : `${shortDay(test.date)} · out of ${test.maxMarks} · ${test.students.length} ${test.students.length === 1 ? "child" : "children"}`}</p>
           <ul className="divide-y divide-border rounded-xl border border-border">
             {test.students.map((s) => {
               const m = marks[s.id] ?? { marks: "", absent: false };
               return (
                 <li key={s.id} className="flex items-center justify-between gap-3 px-3 py-2">
                   <span className="min-w-0 truncate text-sm font-semibold text-foreground">{s.name}</span>
-                  <span className="flex items-center gap-3">
-                    <input
-                      aria-label={`Marks of ${s.name}`}
-                      inputMode="decimal"
-                      disabled={m.absent || readOnly}
-                      value={m.marks}
-                      onChange={(e) => setMarks((all) => ({ ...all, [s.id]: { ...m, marks: markText(e.target.value) } }))}
-                      className="h-9 w-20 rounded-lg border border-border bg-surface px-2 text-right text-sm focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15 disabled:bg-surface-muted"
-                    />
-                    <label className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-foreground-muted">
-                      <input type="checkbox" aria-label={`${s.name} was absent`} disabled={readOnly} checked={m.absent} onChange={(e) => setMarks((all) => ({ ...all, [s.id]: { marks: "", absent: e.target.checked } }))} className="size-4 accent-primary" />
-                      Absent
-                    </label>
-                  </span>
+                  {held && (
+                    <span className="flex items-center gap-3">
+                      <input
+                        aria-label={`Marks of ${s.name}`}
+                        inputMode="decimal"
+                        disabled={m.absent || readOnly}
+                        value={m.marks}
+                        onChange={(e) => setMarks((all) => ({ ...all, [s.id]: { ...m, marks: markText(e.target.value) } }))}
+                        className="h-9 w-20 rounded-lg border border-border bg-surface px-2 text-right text-sm focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15 disabled:bg-surface-muted"
+                      />
+                      <label className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-foreground-muted">
+                        <input type="checkbox" aria-label={`${s.name} was absent`} disabled={readOnly} checked={m.absent} onChange={(e) => setMarks((all) => ({ ...all, [s.id]: { marks: "", absent: e.target.checked } }))} className="size-4 accent-primary" />
+                        Absent
+                      </label>
+                    </span>
+                  )}
                 </li>
               );
             })}
@@ -205,7 +210,7 @@ export function TestsPanel({ classId, sectionId, subjects }: { classId: string; 
   const res = useGetTestsQuery({ classId, sectionId });
   const [remove, { isLoading: removing }] = useRemoveTestMutation();
   const [adding, setAdding] = useState(false);
-  const [marking, setMarking] = useState<string | null>(null);
+  const [marking, setMarking] = useState<{ id: string; held: boolean } | null>(null);
   const [asking, setAsking] = useState<ClassTestItem | null>(null);
   const result = useResultModal();
   const tests = res.data?.data.items;
@@ -251,19 +256,29 @@ export function TestsPanel({ classId, sectionId, subjects }: { classId: string; 
                 </div>
                 {t.date > today ? <Badge tone="info">Coming</Badge> : t.marked > 0 ? <Badge tone="success">{t.average === null ? "Marks in" : `Average ${t.average}%`}</Badge> : <Badge tone="warning">Marks due</Badge>}
               </div>
-              {t.canWrite && (
-                <div className="flex gap-2">
-                  {t.date <= today && (
-                    <Button size="sm" variant={t.marked > 0 ? "outline" : "primary"} onClick={() => setMarking(t.id)}>
-                      <ClipboardCheck className="size-4" aria-hidden />
-                      {t.marked > 0 ? "Change marks" : "Enter marks"}
-                    </Button>
-                  )}
+              <div className="flex gap-2">
+                {t.date > today ? (
+                  <Button size="sm" variant="outline" onClick={() => setMarking({ id: t.id, held: false })}>
+                    <Eye className="size-4" aria-hidden />
+                    View list
+                  </Button>
+                ) : t.canWrite ? (
+                  <Button size="sm" variant={t.marked > 0 ? "outline" : "primary"} onClick={() => setMarking({ id: t.id, held: true })}>
+                    <ClipboardCheck className="size-4" aria-hidden />
+                    {t.marked > 0 ? "Change marks" : "Enter marks"}
+                  </Button>
+                ) : (
+                  <Button size="sm" variant="outline" onClick={() => setMarking({ id: t.id, held: true })}>
+                    <Eye className="size-4" aria-hidden />
+                    View marks
+                  </Button>
+                )}
+                {t.canWrite && (
                   <Button size="sm" variant="ghost" aria-label={`Take away ${t.subjectName}: ${t.topic}`} className="hover:text-danger" onClick={() => setAsking(t)}>
                     <Trash2 className="size-4" aria-hidden />
                   </Button>
-                </div>
-              )}
+                )}
+              </div>
             </article>
           ))}
         </div>
@@ -281,7 +296,9 @@ export function TestsPanel({ classId, sectionId, subjects }: { classId: string; 
       )}
       {marking && (
         <MarksDialog
-          testId={marking}
+          testId={marking.id}
+          held={marking.held}
+          readOnly={!tests?.find((t) => t.id === marking.id)?.canWrite}
           onClose={() => setMarking(null)}
           onSaved={(average) => {
             setMarking(null);

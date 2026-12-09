@@ -324,6 +324,46 @@ describe("Exam > Rooms", () => {
     expect(await screen.findByText("Room 102 is saved.")).toBeInTheDocument();
   });
 
+  it("a run is refused before anything is sent when its children are in a room already: it says which room and how many (2026-12-09)", async () => {
+    const { calls, user } = openPage("rooms");
+    const table = await screen.findByRole("table", { name: "Rooms" });
+    await user.click(screen.getByRole("button", { name: "Add room" }));
+    const editing = within(table).getAllByRole("row")[1];
+    await user.type(within(editing).getByLabelText("Room"), "Room 102");
+    await user.clear(within(editing).getByLabelText("From roll"));
+    await user.type(within(editing).getByLabelText("From roll"), "1");
+    await user.clear(within(editing).getByLabelText("To roll"));
+    await user.type(within(editing).getByLabelText("To roll"), "15");
+    await user.click(within(editing).getByRole("button", { name: "Save" }));
+    expect(await within(table).findByText("Class 1 roll 1 to 30 (1 child) is in Room 101 already")).toBeInTheDocument();
+    // The same room again is refused in the same way.
+    await user.clear(within(editing).getByLabelText("Room"));
+    await user.type(within(editing).getByLabelText("Room"), "Room 101");
+    await user.click(within(editing).getByRole("button", { name: "Save" }));
+    expect(await within(table).findByText("Class 1 roll 1 to 30 (1 child) is in Room 101 already")).toBeInTheDocument();
+    expect(writes(calls)).toHaveLength(0);
+    // Changing the run to the next free numbers lets it through.
+    await user.clear(within(editing).getByLabelText("From roll"));
+    await user.type(within(editing).getByLabelText("From roll"), "31");
+    await user.clear(within(editing).getByLabelText("To roll"));
+    await user.type(within(editing).getByLabelText("To roll"), "60");
+    await user.click(within(editing).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+  });
+
+  it("the room is written on every run, a second run of the same room too (it was left blank and looked like a room with no number)", async () => {
+    openPage("rooms", { "GET /exams/e3/rooms": () => ({ ...ROOMS, items: [...ROOMS.items, { ...ROOMS.items[0], id: "r2", fromRoll: 31, toRoll: 60, students: 0 }] }) });
+    const table = await screen.findByRole("table", { name: "Rooms" });
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(within(row).getAllByRole("cell")[0]).toHaveTextContent("Room 101");
+    // The teachers have no button of their own: the row's pencil changes them.
+    expect(within(table).queryByRole("button", { name: /teacher|duty/i })).not.toBeInTheDocument();
+    expect(within(rows[0]).getAllByRole("cell")[4]).toHaveTextContent("–");
+    expect(within(rows[1]).getAllByRole("cell")[4]).toHaveTextContent("–");
+    expect(within(rows[0]).getAllByRole("button")).toHaveLength(2);
+  });
+
   it("a class with sections asks for its section; the server's refusal (an overlap) is said in the row, which stays open", async () => {
     const { calls, user } = openPage("rooms", { "POST /exams/e3/rooms": refused("Class 2 - A roll 1 to 30 is in Room 101 already", 409, { code: "ROOM_OVERLAP" }) });
     const table = await screen.findByRole("table", { name: "Rooms" });
@@ -396,45 +436,87 @@ describe("Exam > Rooms: who is on duty", () => {
     ],
   };
 
-  it("each room says its teachers; Add teacher picks one or two of the school's teachers (one on duty elsewhere is greyed out) and Save sends them", async () => {
+  const patched = { "PATCH /exams/e3/rooms/r2": (body: unknown) => ({ ...TWO_ROOMS.items[1], ...(body as object) }) };
+
+  it("each room says its teachers, to read only: the one pencil of a row changes the room, class, roll numbers and teachers together (2026-12-09)", async () => {
     const { calls, user } = openPage("rooms", {
       "GET /exams/e3/rooms": () => TWO_ROOMS,
       "GET /exams/e3/teachers": () => TEACHERS,
+      ...patched,
       "PUT /exams/e3/duties": (body) => ({ room: "Room 101", teachers: (body as { teacherIds: string[] }).teacherIds.map((id) => TEACHERS.items.find((t) => t.id === id)) }),
     });
     const table = await screen.findByRole("table", { name: "Rooms" });
     expect(within(table).getByRole("columnheader", { name: "On duty" })).toBeInTheDocument();
     expect(rowOf(table, "Room 102")).toHaveTextContent("Kiran Rao");
-    // The teachers are read only when a duty is written.
+    // No pencil of its own for the teachers, and they are read only when a row is opened.
+    expect(within(table).queryByRole("button", { name: /Add teacher|Change duty/ })).not.toBeInTheDocument();
     expect(calls.map((c) => c.path)).not.toContain("/exams/e3/teachers");
 
-    await user.click(within(rowOf(table, "Room 101")).getByRole("button", { name: "Add teacher to Room 101" }));
+    await user.click(within(rowOf(table, "Room 101")).getByRole("button", { name: "Change Room 101, Class 1" }));
+    const editing = within(table).getAllByRole("row")[1];
+    expect(within(editing).getByLabelText("Room")).toHaveValue("Room 101");
     await user.click(document.getElementById("duty-r1")!);
     expect(await screen.findByRole("option", { name: "Kiran Rao · Room 102" })).toHaveAttribute("aria-disabled", "true");
     await user.click(screen.getByRole("option", { name: "Meena Singh" }));
     await user.click(screen.getByRole("option", { name: "Dev Patel" }));
     await user.keyboard("{Escape}");
-    await user.click(within(table).getByRole("button", { name: "Save duty" }));
-    await waitFor(() => expect(writes(calls)).toHaveLength(1));
-    expect(writes(calls)[0]).toMatchObject({ method: "PUT", path: "/exams/e3/duties", body: { room: "Room 101", teacherIds: ["t2", "t1"] } });
-    expect(await screen.findByText("Duty in Room 101 is saved.")).toBeInTheDocument();
+    expect(writes(calls)).toHaveLength(0);
+    await user.click(within(editing).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(2));
+    expect(writes(calls)[0]).toMatchObject({ method: "PATCH", path: "/exams/e3/rooms/r1", body: { room: "Room 101", classId: "c1", fromRoll: 1, toRoll: 30 } });
+    expect(writes(calls)[1]).toMatchObject({ method: "PUT", path: "/exams/e3/duties", body: { room: "Room 101", teacherIds: ["t2", "t1"] } });
+    expect(await screen.findByText("Room 101 is saved.")).toBeInTheDocument();
   });
 
-  it("a room's teachers are changed from its pencil; none picked takes them off; a refusal is said in the room", async () => {
+  it("every run of a room shows the room's teachers, not the first row only", async () => {
+    openPage("rooms", { "GET /exams/e3/rooms": () => ({ ...TWO_ROOMS, items: [...TWO_ROOMS.items, { ...TWO_ROOMS.items[1], id: "r3", fromRoll: 31, toRoll: 60, students: 0 }] }) });
+    const table = await screen.findByRole("table", { name: "Rooms" });
+    const runs = within(table).getAllByRole("row").filter((r) => /Room 102/.test(r.textContent ?? ""));
+    expect(runs).toHaveLength(2);
+    for (const run of runs) expect(within(run).getAllByRole("cell")[4]).toHaveTextContent("Kiran Rao");
+  });
+
+  it("the teachers are sent only when they were touched; none left picked takes them off", async () => {
     const { calls, user } = openPage("rooms", {
       "GET /exams/e3/rooms": () => TWO_ROOMS,
       "GET /exams/e3/teachers": () => TEACHERS,
-      "PUT /exams/e3/duties": refused("Kiran Rao is on duty in Room 101 already", 409, { code: "DUTY_TAKEN" }),
+      ...patched,
+      "PUT /exams/e3/duties": () => ({ room: "Room 102", teachers: [] }),
     });
     const table = await screen.findByRole("table", { name: "Rooms" });
-    await user.click(within(rowOf(table, "Room 102")).getByRole("button", { name: "Change duty in Room 102" }));
+    await user.click(within(rowOf(table, "Room 102")).getByRole("button", { name: "Change Room 102, Class 2A" }));
+    let editing = within(table).getAllByRole("row")[2];
+    // Kiran Rao, the room's teacher, is already in the box; a change that leaves them alone sends the run only.
+    expect(editing).toHaveTextContent("Kiran Rao");
+    await user.click(within(editing).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0]).toMatchObject({ method: "PATCH", path: "/exams/e3/rooms/r2" });
+    expect(await screen.findByText("Room 102 is saved.")).toBeInTheDocument();
+
+    await user.click(within(rowOf(table, "Room 102")).getByRole("button", { name: "Change Room 102, Class 2A" }));
+    editing = within(table).getAllByRole("row")[2];
     await user.click(document.getElementById("duty-r2")!);
     await user.click(await screen.findByRole("option", { name: "Kiran Rao" }));
     await user.keyboard("{Escape}");
-    await user.click(within(table).getByRole("button", { name: "Save duty" }));
-    await waitFor(() => expect(writes(calls)).toHaveLength(1));
-    expect(writes(calls)[0]).toMatchObject({ body: { room: "Room 102", teacherIds: [] } });
-    expect(await within(table).findByRole("alert")).toHaveTextContent("Kiran Rao is on duty in Room 101 already");
-    expect(within(table).getByRole("button", { name: "Save duty" })).toBeInTheDocument();
+    await user.click(within(editing).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(3));
+    expect(writes(calls)[2]).toMatchObject({ method: "PUT", path: "/exams/e3/duties", body: { room: "Room 102", teacherIds: [] } });
+  });
+
+  it("a refusal of the teachers is said after the room is saved: the room stays saved", async () => {
+    const { calls, user } = openPage("rooms", {
+      "GET /exams/e3/rooms": () => TWO_ROOMS,
+      "GET /exams/e3/teachers": () => TEACHERS,
+      ...patched,
+      "PUT /exams/e3/duties": refused("Meena Singh is on duty in Room 102 already", 409, { code: "DUTY_TAKEN" }),
+    });
+    const table = await screen.findByRole("table", { name: "Rooms" });
+    await user.click(within(rowOf(table, "Room 101")).getByRole("button", { name: "Change Room 101, Class 1" }));
+    await user.click(document.getElementById("duty-r1")!);
+    await user.click(await screen.findByRole("option", { name: "Meena Singh" }));
+    await user.keyboard("{Escape}");
+    await user.click(within(within(table).getAllByRole("row")[1]).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(2));
+    expect(await screen.findByText("Room 101 is saved, but its teachers are not: Meena Singh is on duty in Room 102 already")).toBeInTheDocument();
   });
 });

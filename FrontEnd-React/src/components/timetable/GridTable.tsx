@@ -24,6 +24,7 @@ const shortName = (view: GridView, subjectId: string) => {
  */
 export function GridTable({
   view,
+  dateOf,
   model,
   cells,
   problems,
@@ -32,6 +33,8 @@ export function GridTable({
   onCell,
 }: {
   view: GridView;
+  /** The date of a day under the heading ("14 Dec"), when the page knows it (the class timetable's week tabs). */
+  dateOf?: (day: number) => string;
   model: GridModel;
   cells: GridCell[];
   /** Each subject's colour (the boxes are one soft blue since 2026-11-23; kept for the callers). */
@@ -64,6 +67,7 @@ export function GridTable({
             {view.days.map((d, i) => (
               <th key={d.day} scope="col" className={cn("bg-surface-muted/70 px-3 py-2.5", i === view.days.length - 1 && "rounded-r-lg")}>
                 {d.name}
+                {dateOf && <span className="mt-0.5 block text-xs font-medium text-foreground-muted">{dateOf(d.day)}</span>}
               </th>
             ))}
           </tr>
