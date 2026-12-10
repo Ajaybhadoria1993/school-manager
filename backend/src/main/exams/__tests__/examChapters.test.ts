@@ -3,12 +3,13 @@ import { beforeEach, describe, expect, it } from "vitest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
+import { createSchool } from "../../../test/schools";
 import { auth } from "../../../test/timetable";
 
 /**
  * The teacher's own papers and the chapters of a paper (2026-12-09, the owner; docs/exams.md > Chapters of a paper): the teacher's Exams page
- * lists each paper of a class where they teach the subject (date, time, room); they write its chapters, which wait for the school admin
- * (Requests) and, accepted, show in the timetable; a change goes the same way and, declined, the old chapters stay.
+ * lists each paper of a class where they teach the subject (date, time, room); they write its chapters, which show in the timetable as soon
+ * as they are saved (2026-12-10: "koi cheez send to admin nahi"), and may change them twice.
  */
 
 const api = "/api/v1/exams";
@@ -23,8 +24,19 @@ interface MyPaper {
   startTime: string;
   endTime: string;
   rooms: string[];
-  chapters: { approved: string | null; waiting: string | null; declined: { text: string; note: string | null } | null };
+  chapters: {
+    approved: string | null;
+    approvedFiles: { id: string; name: string }[];
+    changesLeft: number;
+  };
 }
+
+const photo = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from("a page of the syllabus")]);
+const bytes = (res: request.Test) => res.buffer(true).parse((r, done) => {
+  const parts: Buffer[] = [];
+  r.on("data", (c: Buffer) => parts.push(c));
+  r.on("end", () => done(null, Buffer.concat(parts)));
+});
 
 async function setUp() {
   const s = await classroomSchool();
@@ -41,9 +53,15 @@ async function setUp() {
     return res.body.data.exam.myPapers as MyPaper[];
   };
   const write = (token: string, paperId: string, classId: string, text: string) => request(app).put(`${api}/papers/${paperId}/chapters`).set(auth(token)).send({ classId, text });
-  const decide = (requestId: string, approve: boolean, note?: string) => request(app).post(`/api/v1/requests/${requestId}/decide`).set(auth(s.token)).send({ approve, ...(note ? { note } : {}) });
+  /** Sent with photos, as the screens send it: the words as JSON in "data", the new photos in "files"; `keep` the saved ones that stay. */
+  const send = (token: string, paperId: string, classId: string, text: string, photos: { bytes: Buffer; name: string }[], keep: string[] = []) => {
+    const call = request(app).put(`${api}/papers/${paperId}/chapters`).set(auth(token)).field("data", JSON.stringify({ classId, text, keep }));
+    for (const p of photos) call.attach("files", p.bytes, p.name);
+    return call;
+  };
+  const open = (token: string, fileId: string) => bytes(request(app).get(`${api}/chapter-files/${fileId}`).set(auth(token)));
   const waiting = async () => (await request(app).get("/api/v1/requests?status=pending").set(auth(s.token))).body.data.items as { id: string; kind: string; title: string; detail: string }[];
-  return { s, exam, mine, write, decide, waiting };
+  return { s, exam, mine, write, send, open, waiting };
 }
 
 beforeEach(async () => {
@@ -55,33 +73,24 @@ describe("a teacher's own papers", () => {
     const { s, mine } = await setUp();
     const dev = await mine(s.tokens.dev);
     expect(dev.map((p) => [p.subject.name, p.className, p.date, p.startTime, p.endTime, p.rooms])).toEqual([["English", "Class 5", "2027-02-16", "09:00", "10:30", ["Room 12"]]]);
-    expect(dev[0].chapters).toEqual({ approved: null, waiting: null, declined: null });
+    expect(dev[0].chapters).toMatchObject({ approved: null, approvedFiles: [], changesLeft: 2 });
     expect((await mine(s.tokens.meena)).map((p) => p.subject.name)).toEqual(["Mathematics"]);
     expect(await mine(s.tokens.kiran)).toEqual([]);
   });
 });
 
 describe("the chapters of a paper", () => {
-  it("wait for the school admin; accepted, they are the paper's and show in every timetable", async () => {
-    const { s, exam, mine, write, decide, waiting } = await setUp();
+  it("are the paper's as soon as they are saved, with no request, and show in every timetable", async () => {
+    const { s, exam, mine, write, waiting } = await setUp();
     const [paper] = await mine(s.tokens.dev);
     const sent = await write(s.tokens.dev, paper.paperId, paper.classId, "Ch 1 to 4: Poems, Letters");
     expect(sent.status, JSON.stringify(sent.body)).toBe(200);
-    expect(sent.body.data).toEqual({ approved: null, waiting: "Ch 1 to 4: Poems, Letters", declined: null });
-    // Sent once: no second one while it waits.
-    expect((await write(s.tokens.dev, paper.paperId, paper.classId, "Ch 1 to 5")).body.code).toBe("CHAPTERS_WAITING");
+    expect(sent.body.data).toMatchObject({ approved: "Ch 1 to 4: Poems, Letters", changesLeft: 2 });
+    expect(await waiting()).toEqual([]);
+    expect((await mine(s.tokens.dev))[0].chapters).toMatchObject({ approved: "Ch 1 to 4: Poems, Letters" });
 
-    const [asked] = await waiting();
-    expect(asked).toMatchObject({ kind: "exam_chapters", title: "Exam chapters: English, Class 5" });
-    expect(asked.detail).toContain("New: Ch 1 to 4: Poems, Letters");
-    // Not in the timetable before the admin says yes.
-    const before = (await request(app).get(`${api}/${exam.id}`).set(auth(s.token))).body.data.papers.find((p: { id: string }) => p.id === paper.paperId);
-    expect(before.chapters).toEqual([]);
-
-    expect((await decide(asked.id, true)).body.data).toMatchObject({ status: "used" });
-    expect((await mine(s.tokens.dev))[0].chapters).toEqual({ approved: "Ch 1 to 4: Poems, Letters", waiting: null, declined: null });
-    const after = (await request(app).get(`${api}/${exam.id}`).set(auth(s.token))).body.data.papers.find((p: { id: string }) => p.id === paper.paperId);
-    expect(after.chapters).toEqual([{ classId: s.class5.id, text: "Ch 1 to 4: Poems, Letters" }]);
+    const school = (await request(app).get(`${api}/${exam.id}`).set(auth(s.token))).body.data.papers.find((p: { id: string }) => p.id === paper.paperId);
+    expect(school.chapters).toEqual([{ classId: s.class5.id, text: "Ch 1 to 4: Poems, Letters", files: [] }]);
     // The class teacher of Class 5 sees them in her timetable too.
     const meena = (await request(app).get(`${api}/teacher`).set(auth(s.tokens.meena))).body.data.exam.papers.find((p: { id: string }) => p.id === paper.paperId);
     expect(meena.chapters).toHaveLength(1);
@@ -93,37 +102,72 @@ describe("the chapters of a paper", () => {
     ]);
   });
 
-  it("a change waits too: declined, the old chapters stay; accepted, the new ones replace them", async () => {
-    const { s, mine, write, decide, waiting } = await setUp();
+  it("a teacher changes them twice and no more; the same words change nothing; the school writes them as often as needed", async () => {
+    const { s, mine, write } = await setUp();
     const [paper] = await mine(s.tokens.dev);
-    await write(s.tokens.dev, paper.paperId, paper.classId, "Ch 1 to 4");
-    await decide((await waiting())[0].id, true);
-    expect((await write(s.tokens.dev, paper.paperId, paper.classId, "Ch 1 to 4")).body.code).toBe("NOTHING_CHANGED");
-
-    await write(s.tokens.dev, paper.paperId, paper.classId, "Ch 1 to 6");
-    expect((await mine(s.tokens.dev))[0].chapters).toEqual({ approved: "Ch 1 to 4", waiting: "Ch 1 to 6", declined: null });
-    expect((await waiting())[0].detail).toContain("Now: Ch 1 to 4 · New: Ch 1 to 6");
-    await decide((await waiting())[0].id, false, "Ch 6 is after the exam");
-    expect((await mine(s.tokens.dev))[0].chapters).toEqual({ approved: "Ch 1 to 4", waiting: null, declined: { text: "Ch 1 to 6", note: "Ch 6 is after the exam" } });
-
-    await write(s.tokens.dev, paper.paperId, paper.classId, "Ch 1 to 5");
-    await decide((await waiting())[0].id, true);
-    expect((await mine(s.tokens.dev))[0].chapters).toEqual({ approved: "Ch 1 to 5", waiting: null, declined: null });
+    const to = (text: string, token = s.tokens.dev) => write(token, paper.paperId, paper.classId, text);
+    expect((await to("Ch 1")).body.data).toMatchObject({ approved: "Ch 1", changesLeft: 2 });
+    expect((await to("Ch 1")).body.code).toBe("NOTHING_CHANGED");
+    expect((await to("Ch 1 to 2")).body.data).toMatchObject({ approved: "Ch 1 to 2", changesLeft: 1 });
+    expect((await to("Ch 1 to 3")).body.data).toMatchObject({ approved: "Ch 1 to 3", changesLeft: 0 });
+    const third = await to("Ch 1 to 4");
+    expect([third.status, third.body.code]).toEqual([409, "CHAPTERS_LOCKED"]);
+    expect((await mine(s.tokens.dev))[0].chapters).toMatchObject({ approved: "Ch 1 to 3", changesLeft: 0 });
+    expect((await to("Ch 1 to 4", s.token)).body.data).toMatchObject({ approved: "Ch 1 to 4" });
   });
 
-  it("only the subject's teacher in that class sends them; the admin writes them at once; a request cannot be made by hand", async () => {
-    const { s, mine, write, waiting } = await setUp();
+  it("only the subject's teacher in that class (and the school) writes them; there is nothing to ask for", async () => {
+    const { s, mine, write } = await setUp();
     const [paper] = await mine(s.tokens.dev);
     // Meena is Class 5's class teacher but teaches Mathematics; Dev does not teach English in Class 1.
     expect((await write(s.tokens.meena, paper.paperId, paper.classId, "Ch 1")).body.code).toBe("NOT_THEIR_SUBJECT");
     expect((await write(s.tokens.dev, paper.paperId, s.class1.id, "Ch 1")).body.code).toBe("NOT_THEIR_SUBJECT");
     expect((await write(s.tokens.dev, paper.paperId, s.kiran, "Ch 1")).body.code).toBe("CLASS_NOT_IN_PAPER");
     expect((await write(s.tokens.dev, paper.paperId, paper.classId, "  ")).status).toBe(400);
-
-    const admin = await write(s.token, paper.paperId, paper.classId, "Ch 1 to 3");
-    expect(admin.body.data).toEqual({ approved: "Ch 1 to 3", waiting: null, declined: null });
-    expect(await waiting()).toEqual([]);
+    expect((await write(s.token, paper.paperId, paper.classId, "Ch 1 to 3")).body.data).toMatchObject({ approved: "Ch 1 to 3" });
     const byHand = await request(app).post("/api/v1/requests").set(auth(s.tokens.dev)).send({ kind: "exam_chapters", targetId: paper.paperId, part: paper.classId, reason: "Please change it" });
     expect(byHand.body.code).toBe("SEND_FROM_EXAMS");
+  });
+});
+
+describe("photos of the syllabus", () => {
+  it("go with the chapters or alone, and the school's teachers open them", async () => {
+    const { s, exam, mine, write, send, open } = await setUp();
+    const [paper] = await mine(s.tokens.dev);
+    const sent = await send(s.tokens.dev, paper.paperId, paper.classId, "", [{ bytes: photo, name: "syllabus.jpg" }]);
+    expect(sent.status, JSON.stringify(sent.body)).toBe(200);
+    expect(sent.body.data).toMatchObject({ approved: "", approvedFiles: [{ name: "syllabus.jpg" }] });
+    const file = sent.body.data.approvedFiles[0].id as string;
+
+    expect((await open(s.token, file)).body).toEqual(photo);
+    expect((await open(s.tokens.meena, file)).status).toBe(200);
+    // Another school finds nothing.
+    const other = await createSchool("Moonrise Public School");
+    expect((await open(other.token, file)).status).toBe(404);
+
+    const school = (await request(app).get(`${api}/${exam.id}`).set(auth(s.token))).body.data.papers.find((p: { id: string }) => p.id === paper.paperId);
+    expect(school.chapters).toMatchObject([{ text: "", files: [{ id: file, name: "syllabus.jpg" }] }]);
+    const klass = (await request(app).get(`${api}/class?classId=${s.a.classId}&sectionId=${s.a.sectionId ?? "none"}`).set(auth(s.token))).body.data.items[0].papers as { id: string; chapterFiles: { id: string }[] }[];
+    expect(klass.find((p) => p.id === paper.paperId)!.chapterFiles.map((f) => f.id)).toEqual([file]);
+
+    // A plain save (an older app) changes the words and keeps the photo.
+    expect((await write(s.tokens.dev, paper.paperId, paper.classId, "Ch 1 to 4")).body.data).toMatchObject({ approved: "Ch 1 to 4", approvedFiles: [{ id: file }] });
+  });
+
+  it("are taken off by not keeping them, three at most, and only pictures or PDFs", async () => {
+    const { s, mine, send, open } = await setUp();
+    const [paper] = await mine(s.tokens.dev);
+    const to = (text: string, photos: { bytes: Buffer; name: string }[], keep: string[] = []) => send(s.tokens.dev, paper.paperId, paper.classId, text, photos, keep);
+    const page = (n: number) => ({ bytes: photo, name: `page${n}.jpg` });
+    expect((await to("Ch 1", [page(1), page(2), page(3), page(4)])).body.code).toBe("CHAPTER_FILE_LIMIT");
+    expect((await to("Ch 1", [{ bytes: Buffer.from("just words"), name: "a.jpg" }])).body.code).toBe("DIARY_FILE_TYPE");
+    expect((await to("", [])).status).toBe(400);
+
+    const two = (await to("Ch 1", [page(1), page(2)])).body.data.approvedFiles as { id: string }[];
+    expect((await to("Ch 1", [page(3), page(4)], two.map((f) => f.id))).body.code).toBe("CHAPTER_FILE_LIMIT");
+    const left = (await to("Ch 1", [], [two[1].id])).body.data.approvedFiles as { id: string }[];
+    expect(left.map((f) => f.id)).toEqual([two[1].id]);
+    // The one taken off is gone for good.
+    expect((await open(s.token, two[0].id)).status).toBe(404);
   });
 });

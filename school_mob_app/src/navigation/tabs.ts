@@ -39,7 +39,7 @@ export function tabsFor(kind: AppKind, user: AuthUser): BarItem<TabKey>[] {
           { key: 'myclass', label: 'My class', icon: 'users' },
           can(user, 'timetable.view', 'timetable.edit') && {
             key: 'timetable',
-            label: 'Time table',
+            label: 'My periods',
             icon: 'clock',
           },
           CHAT,

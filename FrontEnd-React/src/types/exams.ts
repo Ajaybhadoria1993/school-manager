@@ -65,7 +65,7 @@ export interface ExamPaper {
   durationMinutes: number;
   maxMarks: number | null;
   topic: string | null;
-  /** The chapters accepted for each class of the paper (written by the subject's teacher). */
+  /** The chapters of each class of the paper (written by the subject's teacher). */
   chapters?: PaperChapters[];
   /** How many children have a result in this paper, in all its classes. */
   marked: number;
@@ -124,8 +124,9 @@ interface PaperOfClass {
 }
 
 export interface ClassPaper extends PaperOfClass {
-  /** The chapters accepted for this class (docs/exams.md > Chapters of a paper), or null. */
+  /** The chapters of this class (docs/exams.md > Chapters of a paper), or null. */
   chapters?: string | null;
+  chapterFiles?: ChapterFile[];
   /** The paper's day has come: marks can be entered. */
   held: boolean;
   /** The caller may enter the marks of this paper in this class (its subject's teacher, the class teacher, the school). */
@@ -195,6 +196,7 @@ export interface MarksInput {
 
 export interface ChildPaper extends PaperOfClass {
   chapters?: string | null;
+  chapterFiles?: ChapterFile[];
   /** The child's own result in it; null until the marks are entered. */
   result: { marks: number | null; absent: boolean; percent: number | null } | null;
 }
@@ -325,13 +327,24 @@ export interface TeacherExamPaper extends PaperOfClass {
 export interface PaperChapters {
   classId: string;
   text: string;
+  files?: ChapterFile[];
 }
 
-/** Where one class's chapters of a paper stand: accepted, waiting for the admin, the last change declined (with the admin's words). */
+/** A photo (or PDF) of a syllabus. */
+export interface ChapterFile {
+  id: string;
+  name: string;
+  contentType: string;
+  size: number;
+}
+
+/** One class's chapters of a paper as they stand. */
 export interface ChaptersState {
+  /** The chapters; null while none were written, "" when only photos were. */
   approved: string | null;
-  waiting: string | null;
-  declined: { text: string; note: string | null } | null;
+  approvedFiles?: ChapterFile[];
+  /** How many more times a teacher may change them (the server counts); missing from an older server. */
+  changesLeft?: number;
 }
 
 /** One paper of a class where the teacher teaches its subject (My papers). */
@@ -348,6 +361,8 @@ export interface MyExamPaper {
   /** The rooms the class sits in, when the school set them. */
   rooms: string[];
   chapters: ChaptersState;
+  /** False for a teacher of the subject who is not its main teacher and was not ticked to write them; missing from an older server. */
+  canWriteChapters?: boolean;
 }
 
 export interface TeacherExam extends Exam {

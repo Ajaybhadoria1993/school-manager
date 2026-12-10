@@ -33,7 +33,7 @@ export function TimeTableScreen() {
   const today = todayInIndia();
   const [date, setDate] = useState(today);
   return (
-    <PageScreen title="Time table" sub="My periods" tab>
+    <PageScreen title="My periods" sub="All my classes" tab>
       <View style={styles.days}>
         <Arrow
           icon="back"

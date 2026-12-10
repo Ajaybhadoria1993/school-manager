@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
@@ -80,7 +80,14 @@ const openPP = (view: GridView = GRID) => openPage(view, {}, PP_STRUCTURE);
 // Meena teaches Mathematics and English (the box lists the teachers who teach the subject); Dev teaches nothing yet.
 const MEENA_ENGLISH = (view: GridView): GridView => ({ ...view, teachers: view.teachers.map((t) => (t.id === "meena" ? { ...t, subjectIds: ["maths", "english"] } : t)) });
 
+// A day whose date is over is shut (2026-12-10), so the pages are read on Tuesday 1 December 2026: every day of Week 1 (7 to 13) is to come.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-01T09:00:00+05:30"));
+});
+
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   signOut();
   for (const api of allApiSlices) store.dispatch(api.util.resetApiState());

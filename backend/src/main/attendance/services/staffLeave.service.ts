@@ -170,7 +170,8 @@ export class StaffLeaveService {
   private static async letGoOfSubstitutes(tenantId: string, actorId: string, leave: IStaffLeave): Promise<void> {
     if (leave.kind !== "teacher" || !leave.teacherId) return;
     const school = asId(tenantId);
-    const where = { tenantId: school, absentTeacherId: leave.teacherId, date: { $gte: leave.fromDate, $lte: leave.toDate } };
+    // A period given away for one day (`planned`) was not made for the leave: it stays.
+    const where = { tenantId: school, absentTeacherId: leave.teacherId, date: { $gte: leave.fromDate, $lte: leave.toDate }, planned: { $ne: true } };
     const [made, covers] = await Promise.all([
       Substitution.find(where).select("substituteTeacherId date").lean(),
       // The class's student attendance given to someone else for those days (2026-11-24) goes back to its class teacher too.

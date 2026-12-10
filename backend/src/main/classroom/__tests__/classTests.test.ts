@@ -102,6 +102,20 @@ describe("the list of class tests across classes", () => {
     }
   });
 
+  it("refuses a class test on a day the class writes a full exam, and takes it on any other day", async () => {
+    const s = await classroomSchool();
+    const day = shift(today, 5);
+    const exam = (await request(app).post("/api/v1/exams").set(auth(s.token)).send({ name: "Half-Yearly Exam", type: "half_yearly", startDate: shift(today, 4), endDate: shift(today, 9) })).body.data;
+    expect(exam, "exam").toBeTruthy();
+    const paper = await request(app).post(`/api/v1/exams/${exam.id}/papers`).set(auth(s.token)).send({ classIds: [s.a.classId], papers: [{ subjectId: s.english, date: day, startTime: "09:00", durationMinutes: 180 }] });
+    expect(paper.status, JSON.stringify(paper.body)).toBe(201);
+    const refused = await addTest(s.tokens.dev, s.a, { subjectId: s.english, date: day, topic: "Poems", maxMarks: 20 });
+    expect([refused.status, refused.body.code]).toEqual([409, "EXAM_DAY"]);
+    expect(refused.body.message).toContain("Half-Yearly");
+    // The day before has no paper: the test is taken.
+    expect((await addTest(s.tokens.dev, s.a, { subjectId: s.english, date: shift(today, 4), topic: "Poems", maxMarks: 20 })).status).toBe(201);
+  });
+
   it("gives the list of the class's children as soon as the test is set, and takes marks only once the test is held", async () => {
     const s = await classroomSchool();
     const id = (await addTest(s.tokens.dev, s.a, { subjectId: s.english, date: shift(today, 1), topic: "Poems", maxMarks: 20 })).body.data.id;

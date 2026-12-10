@@ -37,6 +37,7 @@ import type { TeacherMedium,
   TeacherSettings,
   TeacherImportRowInput,
   TeacherPeriodsInput,
+  TeacherChange,
   Teacher,
   TeacherClasses,
   TeacherInput,
@@ -359,7 +360,16 @@ export const timetableApi = createApi({
       providesTags: ["Grid"],
       keepUnusedDataFor: 0,
     }),
-    saveGrid: build.mutation<ApiResponse<GridView>, GridRef & { cells: GridCell[]; style?: GridView["style"] }>({
+    // One period of one date for another teacher, and taking that back (2026-12-10): the week itself is not changed.
+    saveOneDay: build.mutation<ApiResponse<GridView>, UnitRef & { date: string; period: number; subjectId: string; teacherId: string }>({
+      query: (body) => ({ url: "/timetable/one-day", method: "PUT", body }),
+      invalidatesTags: ["Grid", "TeacherWeek"],
+    }),
+    removeOneDay: build.mutation<ApiResponse<GridView>, string>({
+      query: (id) => ({ url: `/timetable/one-day/${id}`, method: "DELETE" }),
+      invalidatesTags: ["Grid", "TeacherWeek"],
+    }),
+    saveGrid: build.mutation<ApiResponse<GridView>, GridRef & { cells: GridCell[]; style?: GridView["style"]; changes?: TeacherChange[] }>({
       query: (body) => ({ url: "/timetable/grid", method: "PUT", body }),
       invalidatesTags: ["Overview", "TeacherWeek", "Teacher"],
       async onQueryStarted(unit, { dispatch, queryFulfilled }) {
@@ -543,6 +553,8 @@ export const {
   useSaveTeacherTimingMutation,
   useRemoveTeacherTimingMutation,
   useSaveGridMutation,
+  useSaveOneDayMutation,
+  useRemoveOneDayMutation,
   useResetGridWeekMutation,
   usePublishGridMutation,
   useUnpublishGridMutation,

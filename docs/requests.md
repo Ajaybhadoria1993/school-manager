@@ -71,14 +71,10 @@ and detail the admin reads (`services/describe.ts`), for example "Student's Aadh
   docs/teaching-progress.md), even after a request is accepted.
 - Not browser-checked or phone-checked yet. The APK has not been built (the owner asked to wait).
 
-## Exam chapters (2026-12-09)
+## Exam chapters (2026-12-09, removed 2026-12-10)
 
-Kind `exam_chapters` covers the chapters of one exam paper for one class (target = the paper, part = the class id).
-* It is made only by `PUT /exams/papers/:paperId/chapters`. `POST /requests` answers `SEND_FROM_EXAMS`.
-* Unlike the other kinds, it carries the new text. Accepting it applies the change and marks the request `used` at once; declining it keeps the
-  old chapters.
-
-Details: docs/exams.md > Round 11.
+Exam chapters no longer go to the admin: they are saved at once (docs/exams.md > Round 11). The kind `exam_chapters` stays only so that old rows
+of the Requests list can be read; `POST /requests` with it answers `SEND_FROM_EXAMS`.
 
 ## Targets (2026-12-08)
 

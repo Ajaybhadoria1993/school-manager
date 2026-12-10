@@ -4,11 +4,12 @@ import { asyncHandler } from "../../../utils/asyncHandler";
 import { sendCreated, sendOk } from "../../../utils/response";
 import { worksOnAllClasses } from "../../classroom/services/access";
 import type { GridQuery, PublishBody } from "../schemas/timetable.schemas";
-import type { ArrangementInput, ArrangementQuery, MyClassWeekQuery, MyDayQuery,AttendanceCoverInput, HandBackInput, AutofillBody, ClassDayInput, CopyBody, CreateScheduleInput, OverviewQuery, ReplaceTeacherBody, SaveGridInput, SchoolDayInput, SpecialDayInput, TeacherPeriodsInput, TeacherTimingInput, UnitBody, UpdateScheduleInput } from "../schemas/timetable.schemas";
+import type { ArrangementInput, ArrangementQuery, MyClassWeekQuery, MyDayQuery,AttendanceCoverInput, HandBackInput, AutofillBody, ClassDayInput, CopyBody, CreateScheduleInput, OverviewQuery, ReplaceTeacherBody, SaveGridInput, OneDayInput, SchoolDayInput, SpecialDayInput, TeacherPeriodsInput, TeacherTimingInput, UnitBody, UpdateScheduleInput } from "../schemas/timetable.schemas";
 import { ArrangementService } from "../services/arrangement.service";
 import { GridService } from "../services/grid.service";
 import { MyClassTimetableService } from "../services/myClassTimetable.service";
 import { MyWeekService } from "../services/myWeek.service";
+import { OneDayService } from "../services/oneDay.service";
 import { TeacherTimingService } from "../services/teacherTiming.service";
 import { OverviewService } from "../services/overview.service";
 import { ScheduleService } from "../services/schedule.service";
@@ -60,6 +61,14 @@ export const resetGridWeek = asyncHandler(async (req: Request, res: Response) =>
 
 export const saveGrid = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(res, await GridService.save(tenantOf(req), req.user!.userId, body<SaveGridInput>(req)), "Timetable saved");
+});
+
+export const saveOneDay = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await OneDayService.set(tenantOf(req), req.user!.userId, body<OneDayInput>(req)), "Teacher saved for that day");
+});
+
+export const removeOneDay = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await OneDayService.remove(tenantOf(req), req.user!.userId, req.params.id as string), "One-day change removed");
 });
 
 /** A teacher is given a subject of a class and its days and periods, in one request (a teacher's page, Assign class). */

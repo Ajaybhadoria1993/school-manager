@@ -1,7 +1,7 @@
 import { NextFunction, Request, Response } from "express";
 import { ApiError } from "../../../utils/ApiError";
 import { asyncHandler } from "../../../utils/asyncHandler";
-import { sendCreated, sendOk } from "../../../utils/response";
+import { sendCreated, sendFile, sendOk } from "../../../utils/response";
 import type { Caller } from "../../classroom/services/leave.service";
 import type {
   ExamChaptersInput,
@@ -105,10 +105,13 @@ const marksPaperIdOf = (req: Request) => (req.validatedParams as { paperId: stri
 
 export const getClassExams = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ClassExamsService.get(tenantOf(req), callerOf(req), req.validatedQuery as ClassExamsQuery)));
 export const getMarksSheet = asyncHandler(async (req: Request, res: Response) => sendOk(res, await MarksService.sheet(tenantOf(req), callerOf(req), marksPaperIdOf(req), req.validatedQuery as MarksSheetQuery)));
-// The chapters of a paper for one class: the subject's teacher sends them, the admin accepts (docs/exams.md > Chapters of a paper).
+// The chapters of a paper for one class, written by the subject's teacher or the school (docs/exams.md > Chapters of a paper).
 export const writeChapters = asyncHandler(async (req: Request, res: Response) => {
   const input = body<ExamChaptersInput>(req);
-  const saved = await ExamChaptersService.write(tenantOf(req), callerOf(req), marksPaperIdOf(req), input.classId, input.text);
-  return sendOk(res, saved, saved.waiting ? "Sent to the school admin" : "Chapters saved");
+  const uploads = (req.files as Express.Multer.File[] | undefined) ?? [];
+  const saved = await ExamChaptersService.write(tenantOf(req), callerOf(req), marksPaperIdOf(req), input, uploads);
+  return sendOk(res, saved, "Chapters saved");
 });
 export const saveMarks = asyncHandler(async (req: Request, res: Response) => sendOk(res, await MarksService.save(tenantOf(req), callerOf(req), marksPaperIdOf(req), body<SaveExamMarksInput>(req)), "Marks saved"));
+
+export const openChapterFile = asyncHandler(async (req: Request, res: Response) => sendFile(res, await ExamChaptersService.file(tenantOf(req), req.params.id)));

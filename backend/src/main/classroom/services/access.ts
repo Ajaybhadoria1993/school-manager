@@ -3,6 +3,7 @@ import { ApiError } from "../../../utils/ApiError";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { indiaNow } from "../../../utils/clock";
 import { AttendanceCover } from "../../timetable/models/AttendanceCover";
+import { Substitution } from "../../timetable/models/Substitution";
 import { Timetable } from "../../timetable/models/Timetable";
 import { resolveUnit } from "../../timetable/services/unit";
 import { classPostsOf } from "../../permissions/services/classPosts";
@@ -52,8 +53,9 @@ export const unitFilter = (tenantId: string, unit: { classId: string; sectionId:
  * Who may do what in a class: the people who run the school everything; a teacher reads a class they are the class teacher of or teach a
  * subject in, and writes the subjects they teach there (the class teacher every subject). Used by the diary, the tests and the exam marks.
  * `schoolKeys`: the permissions that let a teacher who is also on the staff work on every class here (exams.manage for the exams).
+ * `date`: the day of the class work being read or written; a teacher given a period of that one day may write that subject for it.
  */
-export async function accessTo(tenantId: string, caller: Caller, unit: Awaited<ReturnType<typeof resolveUnit>>, schoolKeys: readonly string[] = []) {
+export async function accessTo(tenantId: string, caller: Caller, unit: Awaited<ReturnType<typeof resolveUnit>>, schoolKeys: readonly string[] = [], date?: string) {
   const school = new Types.ObjectId(tenantId);
   const allotments = await Allotment.find({ ...unitFilter(tenantId, unit), academicYearId: unit.yearId }).select("subjectId teacherId").lean();
   if (worksOnAllClasses(caller, ...schoolKeys)) return { all: true, subjects: new Set(allotments.map((a) => a.subjectId.toString())), allotments, school };
@@ -62,7 +64,10 @@ export async function accessTo(tenantId: string, caller: Caller, unit: Awaited<R
   const isClassTeacher = (await classTeacherUnits(tenantId, teacher._id)).some((u) => sameUnit(u, unit));
   // The subjects the class's list gives them, and the ones the published timetable puts them on (a lesson that names them).
   const named = (await timetableTeaching(tenantId, teacher._id)).filter((u) => sameUnit(u, unit)).map((u) => u.subjectId.toString());
-  const own = [...new Set([...allotments.filter((a) => a.teacherId?.equals(teacher._id)).map((a) => a.subjectId.toString()), ...named])];
+  const forTheDay = date
+    ? (await Substitution.find({ ...unitFilter(tenantId, unit), date, planned: true, substituteTeacherId: teacher._id }).select("subjectId").lean()).map((s) => s.subjectId.toString())
+    : [];
+  const own = [...new Set([...allotments.filter((a) => a.teacherId?.equals(teacher._id)).map((a) => a.subjectId.toString()), ...named, ...forTheDay])];
   if (!isClassTeacher && own.length === 0) throw NO_ACCESS();
   return { all: isClassTeacher, subjects: new Set(isClassTeacher ? allotments.map((a) => a.subjectId.toString()) : own), allotments, school };
 }

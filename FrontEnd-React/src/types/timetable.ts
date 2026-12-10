@@ -221,6 +221,29 @@ export interface GridView {
   /** How the week is kept ("mother": a Pre-Primary class's Mother teacher way) and its helper teacher; missing from an older server. */
   style?: "subjects" | "mother";
   helper?: { id: string; name: string } | null;
+  /** The periods given to another teacher for one date, from today (2026-12-10); missing from an older server. */
+  oneDay?: OneDayChange[];
+}
+
+/** One period of one date given to another teacher; the week stays as it is. */
+export interface OneDayChange {
+  id: string;
+  date: string;
+  period: number;
+  subjectId: string;
+  teacher: { id: string; name: string };
+}
+
+/**
+ * What the school answered when it gave a saved lesson to another teacher, sent with Save. `always`: the new teacher is the subject's main
+ * teacher, in every period. `period`: only the periods the cells name; `topics` lets them write the subject's exam chapters too.
+ */
+export interface TeacherChange {
+  subjectId: string;
+  teacherId: string;
+  previousTeacherId: string;
+  scope: "always" | "period";
+  topics: boolean;
 }
 
 /**

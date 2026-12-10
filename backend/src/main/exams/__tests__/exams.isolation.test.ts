@@ -28,7 +28,13 @@ itKeepsSchoolsApart("exams", {
     // Who watches it (2026-11-27).
     const teacherId = await addTeacher(a.token, "Meena Singh");
     await request(app).put(`${api}/${exam.id}/duties`).set(auth(a.token)).send({ room: "Room 101", teacherIds: [teacherId] });
-    return { examId: exam.id as string, paperId: paper.id as string, classId: klass.id as string, subjectId, roomId: room.id as string, teacherId };
+    // A photo of its syllabus (2026-12-10).
+    const chapters = await request(app)
+      .put(`${api}/papers/${paper.id}/chapters`)
+      .set(auth(a.token))
+      .field("data", JSON.stringify({ classId: klass.id, text: "Ch 1 to 4" }))
+      .attach("files", Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from("a page")]), "page.jpg");
+    return { examId: exam.id as string, paperId: paper.id as string, classId: klass.id as string, subjectId, roomId: room.id as string, teacherId, fileId: chapters.body.data.approvedFiles[0].id as string };
   },
 
   snapshot: async (a, c) => ({
@@ -58,6 +64,7 @@ itKeepsSchoolsApart("exams", {
     },
     { name: "changing its paper", method: "patch", path: (c) => `${api}/${c.examId}/papers/${c.paperId}`, body: () => ({ topic: "Hacked" }) },
     { name: "writing the chapters of its paper", method: "put", path: (c) => `${api}/papers/${c.paperId}/chapters`, body: (c) => ({ classId: c.classId, text: "Hacked" }) },
+    { name: "opening a photo of its syllabus", method: "get", path: (c) => `${api}/chapter-files/${c.fileId}` },
     { name: "taking its paper away", method: "delete", path: (c) => `${api}/${c.examId}/papers/${c.paperId}` },
     // The teachers' side: a class's exams, and the marks (2026-11-06).
     { name: "reading the exams of its class", method: "get", path: (c) => `${api}/class?classId=${c.classId}&sectionId=none` },

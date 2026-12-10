@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Pressable,
   ScrollView,
@@ -15,6 +16,7 @@ import { useRootNavigation } from '@/navigation/routes';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
 import { AppTextInput, type TextInputRef } from '@/shared/ui/AppTextInput';
+import { BrandLoader } from '@/shared/ui/BrandLoader';
 import { Gradient } from '@/shared/ui/Gradient';
 import { Note } from '@/shared/ui/kit';
 import { loginProblems } from '../model';
@@ -39,6 +41,7 @@ export function LoginScreen() {
     if (problems.identifier || problems.password || busy) {
       return;
     }
+    Keyboard.dismiss();
     setBusy(true);
     try {
       // On success the app swaps to the signed-in screens by itself.
@@ -119,6 +122,12 @@ export function LoginScreen() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+      {busy && (
+        // Over the whole page until the app swaps to the signed-in screens.
+        <View style={styles.waiting}>
+          <BrandLoader label="Signing in" />
+        </View>
+      )}
     </View>
   );
 }
@@ -141,4 +150,10 @@ const styles = StyleSheet.create({
     ...shadows.logo,
   },
   forgot: { alignSelf: 'flex-end' },
+  waiting: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(10,24,64,0.72)',
+  },
 });

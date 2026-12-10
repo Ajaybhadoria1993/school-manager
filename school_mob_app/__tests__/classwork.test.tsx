@@ -307,12 +307,41 @@ describe('the day', () => {
     const text = words();
     expect(text).toContain('Class 5 · Maths');
     expect(text).toContain('Not written');
-    expect(text).toContain('Roots and stems');
-    expect(text).toContain('Draw a plant');
-    expect(text).toContain('1 photo');
     expect(text).toContain('1 of 2 written');
     expect(text).toContain('Not on this day');
     expect(text).toContain('Class 5 · Art');
+  });
+
+  // 2026-12-10, the owner: "ek preview button do ... jisse cards jyada height me bade na lagen".
+  it('keeps the cards short: the words and photos are behind the Preview button', async () => {
+    await show(<ClassworkScreen />);
+    expect(words()).not.toContain('Roots and stems');
+    expect(words()).not.toContain('Draw a plant');
+    // Nothing written: nothing to preview.
+    const previews = tree.root
+      .findAll(
+        n =>
+          /^Preview /.test(n.props.accessibilityLabel ?? '') &&
+          typeof n.props.onPress === 'function',
+      )
+      .map(n => n.props.accessibilityLabel);
+    expect([...new Set(previews)]).toEqual(['Preview Class 5 Science']);
+    await press('Preview Class 5 Science');
+    for (const line of [
+      'CLASS WORK',
+      'Roots and stems',
+      'HOMEWORK',
+      'Draw a plant',
+    ]) {
+      expect(words()).toContain(line);
+    }
+    expect(
+      tree.root.findAll(
+        n => n.props.accessibilityLabel === 'Open saved homework photo 1',
+      ).length,
+    ).toBeGreaterThan(0);
+    await press('Close');
+    expect(words()).not.toContain('Roots and stems');
   });
 
   it('opens the writing page for a subject', async () => {

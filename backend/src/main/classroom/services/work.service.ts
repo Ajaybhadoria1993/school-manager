@@ -17,6 +17,7 @@ import { CHAPTER_NOT_FOUND, chapterDto, chapterText, numberedChapter, syllabusPr
 import type { AddTestInput, SaveDiaryInput, SaveMarksInput, UnitDayQuery, UnitQuery } from "../schemas/classroom.schemas";
 import { accessTo, classTeacherUnits, NOT_THEIR_SUBJECT, ownSubjects, teacherOfUser, TEST_TEACHER_ONLY, timetableTeaching, unitFilter, worksOnAllClasses } from "./access";
 import { DIARY_LOCKED, HOMEWORK_CLOSED, diaryOpenOn, diaryToday, editsOf, entryDto } from "./diaryRules";
+import { examsOnDay } from "../../exams/services/onDay";
 import { childrenOf } from "./children";
 import { fromDay, toDay } from "./calendar.service";
 import type { Caller } from "./leave.service";
@@ -58,7 +59,7 @@ export class WorkService {
   // ---- Diary -------------------------------------------------------------------------------------------------------------------------
   static async diaryDay(tenantId: string, caller: Caller, query: UnitDayQuery) {
     const unit = await resolveUnit(tenantId, query.classId, query.sectionId === "none" ? null : query.sectionId);
-    const access = await accessTo(tenantId, caller, unit);
+    const access = await accessTo(tenantId, caller, unit, [], query.date);
     const [entries, files, names, plans, openFor] = await Promise.all([
       DiaryEntry.find({ ...unitFilter(tenantId, unit), date: fromDay(query.date) }).lean(),
       diaryFilesOf({ ...unitFilter(tenantId, unit), date: fromDay(query.date) }),
@@ -87,7 +88,7 @@ export class WorkService {
 
   static async saveDiary(tenantId: string, caller: Caller, input: SaveDiaryInput, uploads: DiaryUploads = {}) {
     const unit = await resolveUnit(tenantId, input.classId, input.sectionId ?? null);
-    const access = await accessTo(tenantId, caller, unit);
+    const access = await accessTo(tenantId, caller, unit, [], input.date);
     if (!access.subjects.has(input.subjectId)) throw NOT_THEIR_SUBJECT();
     if (input.date > diaryToday()) throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "date", message: "The diary is written on the day or after it" }]);
     const subjectId = new Types.ObjectId(input.subjectId);
@@ -242,6 +243,9 @@ export class WorkService {
     const unit = await resolveUnit(tenantId, input.classId, input.sectionId ?? null);
     await accessTo(tenantId, caller, unit);
     if (!(await ownSubjects(tenantId, caller, unit)).has(input.subjectId)) throw TEST_TEACHER_ONLY();
+    // A class that writes a full exam that day has no lesson for a test (the exam gives way to nothing; exams/services/onDay.ts).
+    const writing = (await examsOnDay(tenantId, unit.yearId, input.date)).classes.get(unit.classId);
+    if (writing) throw ApiError.conflict(`${await shownName(tenantId, unit)} writes ${writing.names.join(" and ")} that day. Choose another day for the test.`, "EXAM_DAY");
     const user = await User.findById(caller.userId).select("name").lean();
     const made = await ClassTest.create({
       ...unitFilter(tenantId, unit),

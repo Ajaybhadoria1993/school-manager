@@ -1,7 +1,8 @@
 /**
  * My exams > My papers (2026-12-09, the owner: "ek aur tab ... sirf uss teacher ka: english ka exam, ess class ka, etni date, etne bje tak, room
- * number ... apne chapters likh pau ... Request jayegi, admin accept kega"): each of the teacher's papers with its date, time and room, grouped by
- * where its chapters stand; the chapters are written in the opened row and go to the admin. Accepted chapters show in the exam time table.
+ * number ... apne chapters likh pau"; 2026-12-10: "koe cheez send to admin nhi ... wo edit bhi kr paye"): each of the teacher's papers with its
+ * date, time and room, grouped by whether its chapters are written; they are written behind the Syllabus button, saved at once and shown in the
+ * exam time table.
  */
 import React from 'react';
 import { Alert, Text, TextInput } from 'react-native';
@@ -31,7 +32,7 @@ jest.mock('@/navigation/routes', () => ({
   useRootNavigation: () => ({ navigate: jest.fn(), goBack: jest.fn() }),
 }));
 
-const NONE: ChaptersState = { approved: null, waiting: null, declined: null };
+const NONE: ChaptersState = { approved: null };
 const mine = (
   paperId: string,
   subject: string,
@@ -54,40 +55,38 @@ const mine = (
 });
 
 describe('chapters status', () => {
-  it('a waiting change comes first; a declined change over accepted chapters still reads Approved', () => {
+  it('is written or not; photos alone count as written', () => {
     expect(chaptersStatus(NONE)).toBe('none');
-    expect(chaptersStatus({ ...NONE, approved: 'Ch 1', waiting: 'Ch 2' })).toBe(
-      'waiting',
-    );
-    expect(
-      chaptersStatus({
-        ...NONE,
-        approved: 'Ch 1',
-        declined: { text: 'Ch 2', note: null },
-      }),
-    ).toBe('approved');
-    expect(
-      chaptersStatus({ ...NONE, declined: { text: 'Ch 2', note: null } }),
-    ).toBe('declined');
+    expect(chaptersStatus({ approved: 'Ch 1' })).toBe('written');
+    expect(chaptersStatus({ approved: '' })).toBe('written');
   });
 
-  it('groups the papers, the ones that need the teacher first, each group in the order the papers are sat', () => {
+  it('groups the papers, the ones to write first, each group in the order the papers are sat', () => {
     const sections = paperSections([
-      mine('p4', 'Hindi', '2027-02-18', { ...NONE, approved: 'Ch 1' }),
+      mine('p4', 'Hindi', '2027-02-18', { approved: 'Ch 1' }),
       mine('p2', 'Maths', '2027-02-16'),
       mine('p1', 'English', '2027-02-15'),
-      mine('p3', 'Science', '2027-02-17', { ...NONE, waiting: 'Ch 1 to 3' }),
+      mine('p3', 'Science', '2027-02-17', { approved: 'Ch 1 to 3' }),
     ]);
     expect(sections.map(s => [s.title, s.rows.map(r => r.title)])).toEqual([
       ['Not written', ['English · Class 5', 'Maths · Class 5']],
-      ['Waiting for admin', ['Science · Class 5']],
-      ['Approved', ['Hindi · Class 5']],
+      ['Written', ['Science · Class 5', 'Hindi · Class 5']],
     ]);
   });
 });
 
+describe('a paper of a subject the teacher does not write the topics of', () => {
+  it('is listed, its syllabus only to read', () => {
+    const [section] = paperSections([
+      mine('p1', 'English', '2027-02-15', NONE, { canWriteChapters: false }),
+    ]);
+    expect(section.rows[0].title).toBe('English · Class 5');
+    expect(section.rows[0].chapters?.canWrite).toBe(false);
+  });
+});
+
 describe('the exam time table', () => {
-  it('shows the accepted chapters: plain for one class, class by class for several', () => {
+  it('shows the written chapters: plain for one class, class by class for several', () => {
     const days = examDays([
       {
         id: 'p1',
@@ -176,18 +175,19 @@ beforeEach(() => {
   asked.length = 0;
   papers = [
     mine('p1', 'English', '2027-02-15'),
-    mine('p2', 'Maths', '2027-02-16', {
-      approved: 'Ch 1 to 6',
-      waiting: null,
-      declined: { text: 'Ch 1 to 8', note: 'Ch 8 is not taught yet' },
-    }),
+    mine('p2', 'Maths', '2027-02-16', { approved: 'Ch 1 to 6' }),
   ];
   authedApi.defaults.adapter = async config => {
     const url = String(config.url);
     asked.push({
       method: String(config.method),
       url,
-      data: config.data ? JSON.parse(String(config.data)) : undefined,
+      data:
+        config.data instanceof FormData
+          ? config.data
+          : config.data
+          ? JSON.parse(String(config.data))
+          : undefined,
     });
     const data =
       url === '/exams/teacher'
@@ -243,7 +243,7 @@ describe('My exams > My papers', () => {
       'Not written',
       'English · Class 5',
       '9:00 AM – 12:00 PM · Room 101',
-      'Approved',
+      'Written',
       'Maths · Class 5',
     ])
       expect(text).toContain(line);
@@ -252,55 +252,113 @@ describe('My exams > My papers', () => {
     );
   });
 
-  it('opened, a paper shows its chapters and the admin’s answer, and new chapters go to the admin', async () => {
-    await open();
-    await press('My papers');
-    await press('Maths · Class 5');
-    for (const line of [
-      'Come by',
-      '8:30 AM',
-      'Ch 1 to 6',
-      'Change declined',
-      'Ch 1 to 8',
-      'Ch 8 is not taught yet',
-    ])
-      expect(words()).toContain(line);
-
-    await press('English · Class 5');
-    await press('Write chapters');
-    await press('Send to admin');
-    expect(words()).toContain('Write the chapters');
-    const box = tree.root.find(
+  const box = () =>
+    tree.root.find(
       n =>
         n.props.accessibilityLabel === 'Chapters of English · Class 5' &&
         typeof n.props.onChangeText === 'function',
     );
-    await act(async () => box.props.onChangeText('  Ch 1 to 4 '));
-    await press('Send to admin');
+  const buttons = (title: string) =>
+    tree.root.findAll(n => n.props.title === title);
+
+  it('the chapters are behind the Syllabus button; new ones are saved at once', async () => {
+    await open();
+    await press('My papers');
+    await press('Maths · Class 5');
+    expect(words()).toContain('8:30 AM');
+    expect(words()).not.toContain('Ch 1 to 6');
+    await press('Syllabus');
+    expect(words()).toContain('Ch 1 to 6');
+    await press('Close');
+
+    // Nothing written yet: the window opens ready to write. English is listed first.
+    await press('English · Class 5');
+    await press('Syllabus');
+    expect(words()).not.toMatch(/admin/i);
+    await press('Save');
+    expect(words()).toContain('Write the chapters or add a photo');
+    await act(async () => box().props.onChangeText('  Ch 1 to 4 '));
+    await press('Save');
     expect(asked.find(a => a.method === 'put')).toEqual({
       method: 'put',
       url: '/exams/papers/p1/chapters',
       data: { classId: 'c5', text: 'Ch 1 to 4' },
     });
+    // Saved: the window shuts.
+    expect(buttons('Save')).toHaveLength(0);
   });
 
-  it('a waiting change cannot be changed again until the admin answers', async () => {
+  it('saved chapters can be changed, as often as the server says', async () => {
     papers = [
-      mine('p1', 'English', '2027-02-15', { ...NONE, waiting: 'Ch 1 to 4' }),
+      mine('p1', 'English', '2027-02-15', {
+        approved: 'Ch 1 to 4',
+        changesLeft: 2,
+      }),
     ];
     await open();
     await press('My papers');
     await press('English · Class 5');
-    expect(words()).toContain('Waiting for admin');
-    expect(words()).toContain('Sent to admin');
-    expect(words()).toContain('You can change it after the admin answers.');
-    expect(
-      tree.root.findAll(
-        n =>
-          n.props.title === 'Write chapters' ||
-          n.props.title === 'Change chapters',
-      ),
-    ).toHaveLength(0);
+    await press('Syllabus');
+    expect(words()).toContain('Ch 1 to 4');
+    expect(words()).toContain('2 changes left');
+    await press('Change');
+    expect(box().props.value).toBe('Ch 1 to 4');
+    await act(async () => box().props.onChangeText('Ch 1 to 5'));
+    await press('Save');
+    expect(asked.find(a => a.method === 'put')?.data).toEqual({
+      classId: 'c5',
+      text: 'Ch 1 to 5',
+    });
+  });
+
+  it('after the changes are used up it only reads, with the saved photos to open', async () => {
+    papers = [
+      mine('p1', 'English', '2027-02-15', {
+        approved: 'Ch 1 to 6',
+        approvedFiles: [
+          { id: 'f1', name: 'page.jpg', contentType: 'image/jpeg' },
+        ],
+        changesLeft: 0,
+      }),
+    ];
+    await open();
+    await press('My papers');
+    await press('English · Class 5');
+    await press('Syllabus');
+    expect(words()).toContain('Ch 1 to 6');
+    expect(words()).toContain('No more changes');
+    expect(buttons('Change')).toHaveLength(0);
+    await press('Open saved syllabus photo 1');
+    expect(asked.map(a => a.url)).toContain('/exams/chapter-files/f1');
+  });
+
+  it('a photo can be taken for the syllabus and goes with what is kept', async () => {
+    papers = [
+      mine('p1', 'English', '2027-02-15', {
+        approved: 'Ch 1',
+        approvedFiles: [
+          { id: 'f1', name: 'page.jpg', contentType: 'image/jpeg' },
+        ],
+        changesLeft: 2,
+      }),
+    ];
+    const { launchImageLibrary } = jest.requireMock(
+      'react-native-image-picker',
+    );
+    launchImageLibrary.mockResolvedValueOnce({
+      assets: [
+        { uri: 'file:///new.jpg', fileName: 'new.jpg', type: 'image/jpeg' },
+      ],
+    });
+    await open();
+    await press('My papers');
+    await press('English · Class 5');
+    await press('Syllabus');
+    await press('Change');
+    await press('Choose syllabus photo');
+    await press('Save');
+    const sent = asked.find(a => a.method === 'put');
+    expect(sent?.data).toBeInstanceOf(FormData);
   });
 });
 

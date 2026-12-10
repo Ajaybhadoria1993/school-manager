@@ -19,11 +19,14 @@ const FIRST_WEEK = -4;
 const LAST_WEEK = 8;
 
 function WeekBar({
+  label,
   from,
   to,
   week,
   onChange,
 }: {
+  /** Whose week it is: "Class 2". */
+  label: string;
   from: string | null;
   to: string | null;
   week: number;
@@ -51,7 +54,7 @@ function WeekBar({
       </Pressable>
       <View style={styles.weekText}>
         <AppText size={13.5} weight={700}>
-          {name ?? 'Week'}
+          {`${name ?? 'Week'} · ${label}`}
         </AppText>
         {from && to && (
           <AppText size={11.5} color={colors.muted}>
@@ -118,7 +121,13 @@ export function ClassTimeTable({ unit }: { unit: MyClassRef }) {
   const today = todayInIndia();
   return (
     <>
-      <WeekBar from={c.weekFrom} to={c.weekTo} week={week} onChange={setWeek} />
+      <WeekBar
+        label={unit.label}
+        from={c.weekFrom}
+        to={c.weekTo}
+        week={week}
+        onChange={setWeek}
+      />
       <Segments
         items={days.map(d => ({ key: String(d.day), label: DAY(d.name) }))}
         value={String(day)}

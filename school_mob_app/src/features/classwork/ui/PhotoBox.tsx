@@ -1,4 +1,4 @@
-/** The photos of one half of a diary (class work or homework): saved, new, and the buttons to add. */
+/** The photos of one half of a diary (class work or homework), or of an exam's syllabus: saved, new, and the buttons to add. */
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -17,22 +17,40 @@ import { colors, tones } from '@/core/theme/theme';
 import { AppText } from '@/shared/ui/AppText';
 import { Icon } from '@/shared/ui/Icon';
 import { showToast } from '@/shared/ui/toast';
+import { examsApi } from '@/features/exams/api';
 import { classworkApi } from '../api';
 import {
   LONGEST_SIDE,
   MAX_FILES_PER_PART,
   MAX_FILE_BYTES,
   PART_WORD,
-  type DiaryFile,
   type DiaryPart,
   type NewPhoto,
 } from '../model';
 
+/** Whose photos these are: a half of the diary, or a syllabus. */
+type Part = DiaryPart | 'syllabus';
+
+interface SavedPhoto {
+  id: string;
+  name: string;
+  contentType: string;
+}
+
 /** A saved photo, opened full size. */
-function Viewer({ file, onClose }: { file: DiaryFile; onClose: () => void }) {
+function Viewer({
+  part,
+  file,
+  onClose,
+}: {
+  part: Part;
+  file: SavedPhoto;
+  onClose: () => void;
+}) {
+  const source = part === 'syllabus' ? examsApi : classworkApi;
   const photo = useQuery({
-    queryKey: ['classwork', 'photo', file.id],
-    queryFn: () => classworkApi.photo(file.id, file.contentType),
+    queryKey: [part === 'syllabus' ? 'syllabus' : 'classwork', 'photo', file.id],
+    queryFn: () => source.photo(file.id, file.contentType),
     enabled: file.contentType !== 'application/pdf',
   });
   return (
@@ -69,7 +87,7 @@ function Viewer({ file, onClose }: { file: DiaryFile; onClose: () => void }) {
   );
 }
 
-export function PhotoBox({
+export function PhotoBox<T extends SavedPhoto>({
   part,
   saved,
   added,
@@ -79,20 +97,20 @@ export function PhotoBox({
   lockedIds = [],
   closed = false,
 }: {
-  part: DiaryPart;
-  saved: DiaryFile[];
+  part: Part;
+  saved: T[];
   added: NewPhoto[];
   onAdd: (photos: NewPhoto[]) => void;
-  onRemoveSaved: (file: DiaryFile) => void;
+  onRemoveSaved: (file: T) => void;
   onRemoveAdded: (photo: NewPhoto) => void;
   /** Saved photos that are locked (docs/requests.md): a lock in place of the cross, which asks the school admin. */
   lockedIds?: string[];
   /** Nothing added or taken off any more (the homework of a day that is over): the photos only open. */
   closed?: boolean;
 }) {
-  const [viewing, setViewing] = useState<DiaryFile | null>(null);
+  const [viewing, setViewing] = useState<T | null>(null);
   const left = MAX_FILES_PER_PART - saved.length - added.length;
-  const word = PART_WORD[part].toLowerCase();
+  const word = part === 'syllabus' ? part : PART_WORD[part].toLowerCase();
 
   const pick = async (source: 'camera' | 'gallery') => {
     if (source === 'camera' && !(await askCamera())) {
@@ -240,7 +258,9 @@ export function PhotoBox({
           </AppText>
         </View>
       )}
-      {viewing && <Viewer file={viewing} onClose={() => setViewing(null)} />}
+      {viewing && (
+        <Viewer part={part} file={viewing} onClose={() => setViewing(null)} />
+      )}
     </View>
   );
 }

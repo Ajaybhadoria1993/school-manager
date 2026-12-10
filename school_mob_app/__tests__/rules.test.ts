@@ -21,6 +21,13 @@ const titles = (u: AuthUser) =>
 const tabKeys = (u: AuthUser) => tabsFor(appKindOf(u), u).map(t => t.key);
 
 describe('who gets what', () => {
+  it('names the teacher’s own periods apart from the class’s time table', () => {
+    const teacher = user({ permissions: ['timetable.view'] });
+    const labels = tabsFor(appKindOf(teacher), teacher).map(t => t.label);
+    expect(labels).toContain('My periods');
+    expect(labels).not.toContain('Time table');
+  });
+
   it('gives a teacher the teacher app, without school-wide pages', () => {
     const teacher = user({ permissions: ['timetable.view', 'students.view'] });
     expect(appKindOf(teacher)).toBe('teacher');

@@ -20,7 +20,7 @@ import { queryKeys } from '@/core/query/keys';
 import { useSession } from '@/core/session/sessionStore';
 import { can } from '@/core/utils/permissions';
 import { colors, font, tones } from '@/core/theme/theme';
-import { initialsOf, todayInIndia } from '@/core/utils/dates';
+import { initialsOf, todayInIndia, weekdayDay } from '@/core/utils/dates';
 import {
   isSunday,
   leaveWords,
@@ -179,6 +179,8 @@ function Attendance({ unit, canMark }: { unit: MyClassRef; canMark: boolean }) {
   const [date, setDate] = useState(today);
   const [marks, setMarks] = useState<Marks>({});
   const [reasons, setReasons] = useState<Record<string, string>>({});
+  // A day already saved is only read until the teacher says they want to change it (2026-12-10, the owner).
+  const [editing, setEditing] = useState(false);
   // The day sheet, or the register of some days (looked at by everyone who may see this class).
   const [mode, setMode] = useState<'day' | 'register'>('day');
   // Leave tapped for a child with no leave written yet: the window asks for the days and the reason first.
@@ -199,8 +201,12 @@ function Attendance({ unit, canMark }: { unit: MyClassRef; canMark: boolean }) {
       showToast(
         `${saved.label}: ${c.present} present, ${c.absent} absent, ${c.late} late, ${c.leave} on leave.`,
       );
-      setMarks({});
-      setReasons({});
+      // The saved day at once, so the page does not stand open while it is read again.
+      client.setQueryData(
+        queryKeys.classDay(unitKey(unit), saved.date, canMark),
+        saved,
+      );
+      stopEditing();
       void client.invalidateQueries({ queryKey: ['attendance'] });
       void client.invalidateQueries({ queryKey: ['dashboard'] });
     },
@@ -208,6 +214,23 @@ function Attendance({ unit, canMark }: { unit: MyClassRef; canMark: boolean }) {
   });
 
   const day = query.data;
+  const marking = canMark && (!day?.saved || editing);
+  const stopEditing = () => {
+    setEditing(false);
+    setMarks({});
+    setReasons({});
+  };
+  const askChange = () =>
+    Alert.alert(
+      'Change attendance?',
+      `${unit.label}, ${weekdayDay(
+        date,
+      )}: the attendance is already saved. Do you want to change it?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Change', onPress: () => setEditing(true) },
+      ],
+    );
   const pick = (s: SheetStudent, mark: Mark) => {
     if (mark === 'leave' && day?.canRecordLeave && !s.leave) {
       setLeaving({ id: s.id, name: s.name });
@@ -234,13 +257,24 @@ function Attendance({ unit, canMark }: { unit: MyClassRef; canMark: boolean }) {
         },
       },
     ]);
+  // The whole class is saved at once, so it is asked first, with the day and the counts to check.
+  const askSave = (sheet: ClassDay) =>
+    Alert.alert(
+      'Are you sure?',
+      `${unit.label}, ${weekdayDay(date)}: ${counts.present} present, ${
+        counts.absent
+      } absent, ${counts.late} late, ${counts.leave} on leave.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Save', onPress: () => save.mutate(sheet) },
+      ],
+    );
   const changeDay = (next: string) => {
     setDate(next);
-    setMarks({});
-    setReasons({});
+    stopEditing();
   };
   const statusOf = (s: SheetStudent): Mark | null =>
-    marks[s.id] ?? (s.unmarked && !canMark ? null : s.status);
+    marks[s.id] ?? (s.unmarked && !marking ? null : s.status);
   const taken = canMark || !!day?.saved;
   const counts: MarkCounts = { present: 0, absent: 0, late: 0, leave: 0 };
   if (day && taken) {
@@ -319,7 +353,15 @@ function Attendance({ unit, canMark }: { unit: MyClassRef; canMark: boolean }) {
               {!taken && (
                 <Note text="Attendance not taken for this day." tone="amber" />
               )}
-              {canMark && (
+              {canMark && !marking && (
+                <AppButton
+                  title="Change attendance"
+                  icon="pencil"
+                  ghost
+                  onPress={askChange}
+                />
+              )}
+              {marking && (
                 <View style={styles.tools}>
                   <View style={styles.flex}>
                     <AppButton
@@ -380,7 +422,7 @@ function Attendance({ unit, canMark }: { unit: MyClassRef; canMark: boolean }) {
                             {s.admissionNumber}
                           </AppText>
                         </View>
-                        {canMark ? (
+                        {marking ? (
                           <MarkButtons
                             student={s.name}
                             status={status}
@@ -396,6 +438,15 @@ function Attendance({ unit, canMark }: { unit: MyClassRef; canMark: boolean }) {
                           </View>
                         )}
                       </View>
+                      {!marking && !!s.reason && status !== 'leave' && (
+                        <AppText
+                          size={12}
+                          color={colors.muted}
+                          style={styles.leaveLine}
+                        >
+                          {s.reason}
+                        </AppText>
+                      )}
                       {status === 'leave' && s.leave && (
                         <View style={styles.leaveLine}>
                           <AppText size={12} weight={700} color={tones.sky[0]}>
@@ -406,7 +457,7 @@ function Attendance({ unit, canMark }: { unit: MyClassRef; canMark: boolean }) {
                               .filter(Boolean)
                               .join(' · ')}
                           </AppText>
-                          {canMark && s.leave.removable && (
+                          {marking && s.leave.removable && (
                             <Pressable
                               onPress={() => takeLeaveAway(s)}
                               accessibilityRole="button"
@@ -424,7 +475,7 @@ function Attendance({ unit, canMark }: { unit: MyClassRef; canMark: boolean }) {
                           )}
                         </View>
                       )}
-                      {canMark &&
+                      {marking &&
                         (status === 'absent' || status === 'late') && (
                           <>
                             <TextInput
@@ -471,11 +522,19 @@ function Attendance({ unit, canMark }: { unit: MyClassRef; canMark: boolean }) {
                   );
                 })}
               </Card>
-              {canMark && (
+              {marking && (
                 <AppButton
                   title="Save attendance"
                   loading={save.isPending}
-                  onPress={() => save.mutate(day)}
+                  onPress={() => askSave(day)}
+                />
+              )}
+              {marking && day.saved && (
+                <AppButton
+                  title="Cancel"
+                  ghost
+                  disabled={save.isPending}
+                  onPress={stopEditing}
                 />
               )}
             </>

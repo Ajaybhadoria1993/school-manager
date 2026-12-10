@@ -34,6 +34,8 @@ import {
   saveClassDay,
   replaceTeacher,
   saveGrid,
+  saveOneDay,
+  removeOneDay,
   resetGridWeek,
   saveSchoolDay,
   scheduleExists,
@@ -58,6 +60,7 @@ import {
   overviewQuerySchema,
   replaceTeacherSchema,
   saveGridSchema,
+  oneDaySchema,
   gridQuerySchema,
   weekResetQuerySchema,
   publishSchema,
@@ -107,6 +110,9 @@ router.put("/teacher-timings/:id", validate(idParamSchema, "params"), department
 router.delete("/teacher-timings/:id", validate(idParamSchema, "params"), departmentExists, removeTeacherTiming);
 
 router.put("/grid", validate(saveGridSchema), saveGrid);
+// One period of one date is given to another teacher; the week stays as it is (2026-12-10).
+router.put("/one-day", validate(oneDaySchema), saveOneDay);
+router.delete("/one-day/:id", validate(idParamSchema, "params"), removeOneDay);
 // A week (2 to 4) goes back to following Week 1: its own timetable is taken away (2026-12-06).
 router.delete("/grid/week", validate(weekResetQuerySchema, "query"), resetGridWeek);
 // A teacher is given a subject of a class and its days and periods in one request: the subject's teacher and the lessons, all or nothing.

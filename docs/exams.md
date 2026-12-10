@@ -334,42 +334,40 @@ cannot be edited again; every class the teacher teaches that subject in is liste
 
 The owner: the school decides its exams later in the year, and they reach every teacher's Exams page at once (that already happened). A second tab
 for the teacher with only their own papers: "your English exam of this class, this date, from this time to this time, and the room if one is set".
-There the teacher writes the chapters of the paper. They go to the admin as a request; once accepted, they show in the time table, so nobody
-writes chapters into the time table by hand. The teacher never deletes them. A change is a new request: if accepted, the new chapters replace the
-old; if declined, the old ones stay. The UI should be simple, with clear statuses and a filter, on the website and the phone.
+There the teacher writes the chapters of the paper, and they show in the time table, so nobody writes chapters into the time table by hand. The UI
+should be simple, with clear statuses and a filter, on the website and the phone.
+
+**Changed 2026-12-10** (owner: "2 baar aur edit kar paye; show mat karo, ek button do syllabus; photo bhi", then "koi cheez send to admin nahi").
+On 2026-12-09 a teacher's chapters waited for the school admin to accept them; they are now saved at once, with no request.
 
 * **Model** `ExamChapters` (`models/ExamChapters.ts`, tenantScope, academicYearId): one per paper and class (unique index), with
-  `approved`, `pending` (with its `requestId`) and `declined` (the text and the admin's note). The text is at most 500 letters.
+  `approved` (what stands: text of at most 500 letters, photos, who and when; the name is from the time of the requests) and `sends` (how
+  many times teachers have saved it).
 * **`PUT /exams/papers/:paperId/chapters`** `{ classId, text }` (teacher, school_admin, principal; `services/chapters.service.ts`).
-  * A teacher must teach the paper's subject in that class (an Allotment), otherwise the answer is `403 NOT_THEIR_SUBJECT`.
-  * A class that does not write the paper gets `404 CLASS_NOT_IN_PAPER`.
-  * While a change waits, the answer is `409 CHAPTERS_WAITING`. The same text as the accepted chapters gets `NOTHING_CHANGED`.
-  * Otherwise a request of kind `exam_chapters` is made, titled "Exam chapters: English, Class 5" (docs/requests.md).
-  * Whoever answers requests (the school admin, or a principal if allowed) saves the chapters at once, with no request.
-* **Answer**: `ChangeRequestService.decide` calls `ExamChaptersService.decided`.
-  * Accepted: the waiting chapters become the approved ones, and the request is marked `used` straight away. The notification says
-    "Accepted: Exam chapters: …".
-  * Declined: the approved chapters stay, and `declined` keeps the text and the admin's note for the teacher to read.
-  * A request of this kind cannot be made by hand (`SEND_FROM_EXAMS`).
+  * A teacher must be the main teacher of the paper's subject in that class (the Allotment; none set: the published timetable's teacher with the
+    most periods, docs/timetable.md), or one the school ticked to write them (`chapterWriterIds`, docs/timetable.md > A period's teacher
+    changed), otherwise the answer is `403 NOT_THEIR_SUBJECT`.
+  * A class that does not write the paper gets `404 CLASS_NOT_IN_PAPER`; the same words and photos again get `409 NOTHING_CHANGED`.
+  * A teacher saves the chapters once and may change them **twice** (`MAX_CHAPTER_CHANGES`), then `409 CHAPTERS_LOCKED`. The school (admin,
+    principal) writes them as often as needed. `changesLeft` comes from the server; the screens only show it.
+  * **Photos of the syllabus**: up to 3 (JPG, PNG, WebP, PDF, 2 MB), with the words or alone (`ExamChapterFile`, `services/chapterFiles.ts`).
+    The same `PUT` as a form: `data` = `{ classId, text, keep }`, `files`. A JSON save keeps the photos. Replaced photos are removed.
+* **`GET /exams/chapter-files/:id`**: a photo, for the school's teachers, admin and principal.
 * **Where they show**:
   * `GET /exams/teacher` → `exam.myPapers`: one line per paper and class where the reader teaches the subject, with date, time, come-by
-    time, holiday, the class's `rooms` (from the exam's rooms) and `chapters` `{approved, waiting, declined}`.
-  * The papers of `GET /exams/:id` and `/exams/teacher` carry `chapters: [{classId, text}]` (approved only).
-  * The papers of `GET /exams/class` and the parent's `/parent/.../exams` carry `chapters: string | null` for their class.
+    time, holiday, the class's `rooms` (from the exam's rooms), `chapters` `{approved, approvedFiles, changesLeft}` and `canWriteChapters`
+    (false: the website and the app show no button to write them). `waiting` and `declined` are sent as null for an app built earlier.
+  * The papers of `GET /exams/:id` and `/exams/teacher` carry `chapters: [{classId, text, files}]`.
+  * The papers of `GET /exams/class` and the parent's `/parent/.../exams` carry `chapters: string | null` (and `chapterFiles`) for their class.
+* The words are behind a **Syllabus** button everywhere (My papers on web and phone, the web time tables); the phone's time table keeps its
+  **Topic** button, which shows the photos too.
 * **Website** (`/my-exams`): a **My papers** tab (`?tab=mine`, shown only when the teacher has a paper), built by `components/exams/MyPapers.tsx`.
-  * Each paper is a card with the subject · class, the day and date, the time, the come-by time, the room(s), and the status:
-    Not written / Waiting for admin / Approved / Declined. A declined change over approved chapters reads Approved, with a red
-    "Change declined" box and the admin's words.
-  * **Write chapters** / **Change chapters** opens a text box with **Send to admin**. The admin's button says **Save**. While a change
-    waits, there is no button.
-  * A status filter sits above the cards (All papers, or one status).
-  * Approved chapters show under the subject (`PaperChaptersList`) on the Time table and My class exams sheets, in the admin's exam
-    timetable views (PaperViews, the class's exam table) and in the class's ExamTimetable, CW & HW Exams.
+  * Each paper is a card with the subject · class, the day and date, the time, the come-by time, the room(s), and Written / Not written.
+  * **Syllabus** opens the window that shows, writes and changes the chapters and takes the photos (`SyllabusDialog.tsx`), with **Save**.
+  * A filter sits above the cards (All papers, Not written, Written).
 * **Phone** (My exams): two tabs, **Time table** (the sheet row and the duty, as before) and **My papers**.
-  * My papers groups the papers as Not written, Declined, Waiting for admin and Approved (`features/exams/chaptersModel.ts`). These groups
-    are its filter.
-  * An opened row shows the date, time, come-by time, room, chapters and the admin's answer, with the chapter box
-    (`features/exams/ui/ChaptersEditor.tsx`).
+  * My papers groups the papers as Not written and Written (`features/exams/chaptersModel.ts`). These groups are its filter.
+  * An opened row shows the date, time, come-by time, room and the **Syllabus** button (`features/exams/ui/ChaptersEditor.tsx`).
   * The exam time table screen shows "Chapters: …" under a paper.
 * Not built: chapters per section (a paper is for whole classes); a reminder to teachers who have not written them; the parent app's own
   screen showing them (the API sends them; the owner, 2026-12-09: the parent app comes later, leave its screens till then).
@@ -427,7 +425,9 @@ let marks be entered there as well, so every child's performance is seen by the 
   in `classroom/services/access.ts`). The class teacher (for her other subjects) and the school only read; they get `403 NOT_THEIR_SUBJECT`. `canWrite` and the
   `classes` a teacher may set a test for follow the same rule. The earlier line "a school admin enters marks" no longer holds.
 * The list of the class's children is there from the day the test is set (**View list**, names only); the marks boxes and Save come once the test day has come
-  (the server still answers `409 TEST_NOT_HELD` before it). Web only so far: the phone app's marks screen still opens the same way.
+  (the server still answers `409 TEST_NOT_HELD` before it). Web only so far: the phone app's marks screen still opens the same way (checked on the emulator 2026-12-10: coming test shows the list with shut boxes and a banner).
+* **No test on a day the class writes a full exam** (2026-12-10): `addTest` asks `examsOnDay` and refuses with `409 EXAM_DAY` ("Class 1 writes Half-Yearly Exam that day. Choose another day for the test."); any other day is fine. The phone app shows this message under the form.
+* **Phone fixes found on the emulator (2026-12-10)**: `PageAction.teacherOwn` shows "Add a test" for a teacher even without a school permission (`canOnSchool` only counts school permissions for teachers); `PageDef.choiceTab` hides the exam chips on the Class tests tab.
 
 ## Decisions of mine (the user did not choose: change if asked)
 

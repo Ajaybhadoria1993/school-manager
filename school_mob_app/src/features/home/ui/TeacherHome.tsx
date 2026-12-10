@@ -67,7 +67,7 @@ export function TeacherHome({
         <>
           <SectionTitle
             title="Today's periods"
-            link="Time table"
+            link="My periods"
             onPress={onTimeTable}
           />
           <Periods date={todayInIndia()} />

@@ -1,5 +1,6 @@
 /** An exam's time table as the school reads it: the days it has papers, and on each day the papers with their time, subject and classes. */
 import { clock12 } from '@/core/utils/dates';
+import type { ChapterFile } from './chaptersModel';
 import { dot, plural } from '@/features/pages/format';
 
 export interface ExamPaper {
@@ -13,7 +14,7 @@ export interface ExamPaper {
   topic?: string | null;
   maxMarks?: number | null;
   /** The chapters accepted for each class (written by the subject teacher, docs/exams.md > Chapters of a paper). */
-  chapters?: { classId: string; text: string }[];
+  chapters?: { classId: string; text: string; files?: ChapterFile[] }[];
 }
 
 export interface PaperLine {
@@ -21,10 +22,14 @@ export interface PaperLine {
   subject: string;
   time: string;
   classes: string;
-  /** Topic, marks and a holiday warning, in one line. */
+  /** Marks and a holiday warning, in one line. */
   more: string;
-  /** The accepted chapters: "Chapters: Ch 1 to 4" for one class, else a line per class under "Chapters" ("Class 5: Ch 1 to 4"); "" when none. */
+  /** What the paper asks; it can be long, so the screen keeps it off the card (a Topic button opens it). */
+  topic: string;
+  /** The chapters: "Chapters: Ch 1 to 4" for one class, else a line per class under "Chapters" ("Class 5: Ch 1 to 4"); "" when none. */
   chapters: string;
+  /** The accepted photos of the syllabus, shown with the chapters. */
+  photos: ChapterFile[];
 }
 
 export interface ExamDay {
@@ -41,6 +46,7 @@ export function examDays(papers: ExamPaper[]): ExamDay[] {
       paper: ExamPaper;
       classes: { name: string; order: number }[];
       chapters: { name: string; order: number; text: string }[];
+      photos: ChapterFile[];
     }
   >();
   papers.forEach((p, i) => {
@@ -57,13 +63,16 @@ export function examDays(papers: ExamPaper[]): ExamDay[] {
       paper: { ...p, id: p.id ?? String(i) },
       classes: [],
       chapters: [],
+      photos: [],
     };
     for (const c of p.classes) {
       found.classes.push({
         name: c.name ?? c.label ?? '',
         order: c.order ?? 0,
       });
-      const text = p.chapters?.find(x => x.classId === c.id)?.text;
+      const syllabus = p.chapters?.find(x => x.classId === c.id);
+      found.photos.push(...(syllabus?.files ?? []));
+      const text = syllabus?.text;
       if (text) {
         found.chapters.push({
           name: c.name ?? c.label ?? '',
@@ -79,7 +88,7 @@ export function examDays(papers: ExamPaper[]): ExamDay[] {
       `${b.paper.date} ${b.paper.startTime}`,
     ),
   );
-  for (const { paper: p, classes, chapters } of sorted) {
+  for (const { paper: p, classes, chapters, photos } of sorted) {
     const date = p.date.slice(0, 10);
     const day = days.get(date) ?? { date, papers: [] };
     day.papers.push({
@@ -91,8 +100,9 @@ export function examDays(papers: ExamPaper[]): ExamDay[] {
         .sort((x, y) => x.order - y.order)
         .map(c => c.name)
         .join(', '),
+      topic: p.topic ?? '',
+      photos,
       more: dot(
-        p.topic,
         p.maxMarks ? `${p.maxMarks} marks` : '',
         p.holiday ? `holiday: ${p.holiday}` : '',
       ),

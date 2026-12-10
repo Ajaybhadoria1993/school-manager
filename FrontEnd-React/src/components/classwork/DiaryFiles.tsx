@@ -1,14 +1,17 @@
 import { useEffect, useState } from "react";
 import { FileText, Image } from "lucide-react";
 import { useOpenDiaryFileMutation } from "../../redux/api/classroomApi";
+import { useOpenChapterFileMutation } from "../../redux/api/examsApi";
 import type { DiaryFile, DiaryPart } from "../../types";
 import { chipClass, fileWord, PART_WORD } from "../../utils/diaryFiles";
 import { AppModal } from "../ui/AppModal";
 import { Skeleton } from "../ui/Skeleton";
 
-/** One saved photo or PDF, asked for when it is opened. */
-export function DiaryFileView({ file }: { file: DiaryFile }) {
-  const [open] = useOpenDiaryFileMutation();
+/** One saved photo or PDF, asked for when it is opened: of the diary, or of an exam's syllabus. */
+export function DiaryFileView({ file, from = "diary" }: { file: Pick<DiaryFile, "id" | "name" | "contentType">; from?: "diary" | "syllabus" }) {
+  const [openDiary] = useOpenDiaryFileMutation();
+  const [openSyllabus] = useOpenChapterFileMutation();
+  const open = from === "syllabus" ? openSyllabus : openDiary;
   const [url, setUrl] = useState("");
   const [failed, setFailed] = useState(false);
 

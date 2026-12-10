@@ -21,6 +21,7 @@ export function MotherWeek({
   view,
   model,
   cells,
+  isPast,
   subjects,
   mother,
   helper,
@@ -32,6 +33,8 @@ export function MotherWeek({
   view: GridView;
   model: GridModel;
   cells: GridCell[];
+  /** A day whose date is over: its boxes are shut. */
+  isPast?: (day: number) => boolean;
   /** The subjects a day can be given. */
   subjects: SelectOption[];
   mother: { id: string; name: string } | null;
@@ -90,6 +93,7 @@ export function MotherWeek({
                   aria-label={`${DAY_NAMES[day]} subject`}
                   value={row.first || (row.mixed ? "" : NONE)}
                   placeholder="Several subjects"
+                  disabled={isPast?.(day)}
                   onChange={(v) => change(day, v === NONE ? "" : v, row.second)}
                   options={[{ value: NONE, label: "No subject" }, ...subjects]}
                 />
@@ -99,6 +103,7 @@ export function MotherWeek({
                   <Select
                     aria-label={`${DAY_NAMES[day]} after lunch`}
                     value={row.second || NONE}
+                    disabled={isPast?.(day)}
                     onChange={(v) => change(day, row.first, v === NONE ? "" : v)}
                     options={[{ value: NONE, label: "Same all day" }, ...subjects.filter((s) => s.value !== row.first)]}
                   />

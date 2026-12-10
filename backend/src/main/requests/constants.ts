@@ -10,8 +10,7 @@ import { ApiError } from "../../utils/ApiError";
  * - `inquiry_resume`: the resume of a person who came to the desk (target = the inquiry, part "resume").
  * - `diary_photo`: one CW/HW photo (target = the photo, part "photo").
  * - `marks`: one child's marks in one exam paper (target = the paper, part = the student).
- * - `exam_chapters`: the chapters a teacher sends for one paper of an exam in one class (target = the paper, part = the class). Unlike the
- *   others it carries the change itself: accepted, the chapters are the paper's at once; declined, the old ones stay (exams chapters.service).
+ * - `exam_chapters`: no longer made (2026-12-10: exam chapters need no approval); kept so that answered ones still read.
  * - `subject_target`: the targets of one subject of a class (target = its SubjectTarget, part "targets"): how many chapters by which date.
  */
 export const CHANGE_KINDS = ["student_document", "person_document", "person_resume", "inquiry_resume", "diary_photo", "marks", "subject_target", "exam_chapters"] as const;

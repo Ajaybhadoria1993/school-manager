@@ -1,16 +1,25 @@
 /**
  * The teacher's own papers and their chapters (docs/exams.md > Chapters of a paper; mirrors FrontEnd-React/src/utils/examChapters.ts):
- * where each stands, and the rows of My exams > My papers grouped by it, the ones that need the teacher first.
+ * written or not, and the rows of My exams > My papers grouped by that, the ones to write first.
  */
 import type { Tone } from '@/core/theme/theme';
 import { clock12 } from '@/core/utils/dates';
 import { dot, fullDay } from '@/features/pages/format';
 import type { PRow, PSection } from '@/features/pages/types';
 
+/** A saved photo (or PDF) of a syllabus. */
+export interface ChapterFile {
+  id: string;
+  name: string;
+  contentType: string;
+}
+
 export interface ChaptersState {
+  /** The chapters; null while none were written, "" when only photos were. */
   approved: string | null;
-  waiting: string | null;
-  declined: { text: string; note: string | null } | null;
+  approvedFiles?: ChapterFile[];
+  /** How many more times a teacher may change them (the server counts); missing from an older server. */
+  changesLeft?: number;
 }
 
 export interface MyExamPaper {
@@ -25,26 +34,23 @@ export interface MyExamPaper {
   holiday: string | null;
   rooms: string[];
   chapters: ChaptersState;
+  /** False for a teacher of the subject who is not its main teacher and was not ticked to write them; missing from an older server. */
+  canWriteChapters?: boolean;
 }
 
-export type ChaptersStatus = 'none' | 'waiting' | 'approved' | 'declined';
+export type ChaptersStatus = 'none' | 'written';
 
 export const CHAPTERS_STATUS: Record<
   ChaptersStatus,
   { label: string; tone: Tone }
 > = {
   none: { label: 'Not written', tone: 'grey' },
-  declined: { label: 'Declined', tone: 'red' },
-  waiting: { label: 'Waiting for admin', tone: 'amber' },
-  approved: { label: 'Approved', tone: 'green' },
+  written: { label: 'Written', tone: 'green' },
 };
 
-/** A waiting change comes first; a declined change over accepted chapters still reads Approved (the old chapters stand). */
-export function chaptersStatus(c: ChaptersState): ChaptersStatus {
-  if (c.waiting !== null) return 'waiting';
-  if (c.approved !== null) return 'approved';
-  return c.declined ? 'declined' : 'none';
-}
+/** Photos alone count too: the words are then ''. */
+export const chaptersStatus = (c: ChaptersState): ChaptersStatus =>
+  c.approved === null ? 'none' : 'written';
 
 const byTime = (a: MyExamPaper, b: MyExamPaper) =>
   a.date.localeCompare(b.date) ||
@@ -71,31 +77,21 @@ export function paperRow(p: MyExamPaper): PRow {
       ['Come by', p.reportTime ? clock12(p.reportTime) : ''],
       ['Room', p.rooms.join(', ')],
       ['Holiday', p.holiday ?? ''],
-      ['Chapters', c.approved ?? ''],
-      ['Sent to admin', c.waiting ?? ''],
-      [
-        c.approved !== null ? 'Change declined' : 'Declined',
-        c.waiting === null && c.declined ? c.declined.text : '',
-      ],
-      [
-        'Admin said',
-        c.waiting === null && c.declined?.note ? c.declined.note : '',
-      ],
     ].filter(([, v]) => v) as [string, string][],
+    // The chapters themselves are behind the row's Syllabus button.
     chapters: {
       paperId: p.paperId,
       classId: p.classId,
       name,
-      start: c.approved ?? c.declined?.text ?? '',
-      hasApproved: c.approved !== null,
-      waiting: c.waiting !== null,
+      state: c,
+      canWrite: p.canWriteChapters !== false,
     },
   };
 }
 
-/** My papers in four groups (Not written, Declined, Waiting for admin, Approved), each in the order the papers are sat; empty groups left out. */
+/** My papers in two groups (Not written, Written), each in the order the papers are sat; an empty group is left out. */
 export function paperSections(papers: MyExamPaper[]): PSection[] {
-  const order: ChaptersStatus[] = ['none', 'declined', 'waiting', 'approved'];
+  const order: ChaptersStatus[] = ['none', 'written'];
   return order
     .map(status => ({
       title: CHAPTERS_STATUS[status].label,

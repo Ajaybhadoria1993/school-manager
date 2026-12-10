@@ -384,13 +384,15 @@ export const myResults: PageDef = {
       ? {
           label: 'Add a test',
           icon: 'plus',
-          needs: ['classwork.manage'],
+          needs: [],
+          teacherOwn: true,
           notHeads: true,
           route: 'AddClassTest',
         }
       : null,
   choices: teacherChoices,
   choiceName: 'Exam',
+  choiceTab: 'exams',
   async load({ choice, tab }) {
     if (tab === 'tests') {
       return classTestsView();
@@ -466,6 +468,7 @@ export const schoolResults: PageDef = {
   ],
   choices: examChoices,
   choiceName: 'Exam',
+  choiceTab: 'exams',
   search: 'Search classes',
   async load({ choice, tab }) {
     if (tab === 'tests') {

@@ -119,8 +119,8 @@ export async function describe(tenantId: string, target: ChangeTarget): Promise<
       };
     }
     case "exam_chapters":
-      // Sent from the Exams page with the chapters themselves (exams chapters.service), never asked for here.
-      throw ApiError.conflict("Send the chapters from the Exams page.", "SEND_FROM_EXAMS");
+      // Exam chapters need no approval: they are written on the Exams page (exams chapters.service).
+      throw ApiError.conflict("Write the chapters on the Exams page.", "SEND_FROM_EXAMS");
     case "subject_target": {
       const target = await SubjectTarget.findOne({ tenantId: school, _id: id }).select("classId sectionId subjectId lines").lean();
       if (!target) throw NOT_FOUND();

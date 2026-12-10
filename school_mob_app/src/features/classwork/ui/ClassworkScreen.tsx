@@ -14,21 +14,62 @@ import { Segments } from '@/shared/ui/filters';
 import { Icon } from '@/shared/ui/Icon';
 import { Card, Note, Pill, SectionTitle } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
+import { SheetWindow } from '@/shared/ui/SheetWindow';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { TargetsView } from '@/features/targets/ui/TargetsView';
 import { classworkApi } from '../api';
-import { itemKey, mayChange, type DiaryItem, type DiaryView } from '../model';
+import {
+  itemKey,
+  mayChange,
+  PART_WORD,
+  type DiaryItem,
+  type DiaryPart,
+  type DiaryView,
+} from '../model';
+import { PhotoBox } from './PhotoBox';
 
-function Block({ label, text }: { label: string; text: string }) {
+const nothing = () => {};
+
+/** What was written, with its photos to open: behind the card's Preview button, so the cards stay short (2026-12-10, the owner). */
+function Preview({ item, onClose }: { item: DiaryItem; onClose: () => void }) {
+  const part = (name: DiaryPart) => {
+    const text = item.entry?.[name];
+    const files = (item.entry?.files ?? []).filter(file => file.part === name);
+    if (!text && files.length === 0) {
+      return null;
+    }
+    return (
+      <View style={styles.block}>
+        <AppText size={11} weight={700} color={colors.muted}>
+          {PART_WORD[name].toUpperCase()}
+        </AppText>
+        {!!text && (
+          <AppText size={14} selectable>
+            {text}
+          </AppText>
+        )}
+        {files.length > 0 && (
+          <PhotoBox
+            part={name}
+            saved={files}
+            added={[]}
+            onAdd={nothing}
+            onRemoveSaved={nothing}
+            onRemoveAdded={nothing}
+            closed
+          />
+        )}
+      </View>
+    );
+  };
   return (
-    <View style={styles.block}>
-      <AppText size={11} weight={700} color={colors.muted}>
-        {label.toUpperCase()}
-      </AppText>
-      <AppText size={13.5} selectable>
-        {text}
-      </AppText>
-    </View>
+    <SheetWindow
+      title={`${item.classLabel} · ${item.subjectName}`}
+      onClose={onClose}
+    >
+      {part('taught')}
+      {part('homework')}
+    </SheetWindow>
   );
 }
 
@@ -42,8 +83,10 @@ function SubjectCard({
   who: boolean;
   onWrite?: () => void;
 }) {
-  const photos = item.entry?.files?.length ?? 0;
+  const [previewing, setPreviewing] = useState(false);
   const first = item.times[0];
+  const { entry } = item;
+  const written = !!(entry?.taught || entry?.homework || entry?.files?.length);
   return (
     <Card style={styles.card}>
       <View style={styles.head}>
@@ -66,22 +109,6 @@ function SubjectCard({
           tone={item.entry ? 'green' : item.due ? 'amber' : 'grey'}
         />
       </View>
-      {item.entry &&
-      (item.entry.taught || item.entry.homework || photos > 0) ? (
-        <>
-          {item.entry.taught ? (
-            <Block label="Class work" text={item.entry.taught} />
-          ) : null}
-          {item.entry.homework ? (
-            <Block label="Homework" text={item.entry.homework} />
-          ) : null}
-          {photos > 0 && (
-            <AppText size={12} weight={600} color={colors.link}>
-              {`${photos} ${photos === 1 ? 'photo' : 'photos'}`}
-            </AppText>
-          )}
-        </>
-      ) : null}
       {item.entry && (
         <View style={styles.stamp}>
           <AppText size={11.5} color={colors.muted}>
@@ -107,28 +134,48 @@ function SubjectCard({
           ) : null}
         </View>
       )}
-      {onWrite && (
-        <Pressable
-          onPress={onWrite}
-          accessibilityRole="button"
-          accessibilityLabel={`${item.entry ? 'Change' : 'Write'} ${
-            item.classLabel
-          } ${item.subjectName}`}
-          style={[styles.write, item.entry && styles.writeQuiet]}
-        >
-          <Icon
-            name={item.entry ? 'pencil' : 'plus'}
-            size={17}
-            color={item.entry ? colors.link : colors.white}
-          />
-          <AppText
-            size={13}
-            weight={700}
-            color={item.entry ? colors.link : colors.white}
-          >
-            {item.entry ? 'Change' : 'Write CW / HW'}
-          </AppText>
-        </Pressable>
+      {(written || onWrite) && (
+        <View style={styles.actions}>
+          {written && (
+            <Pressable
+              onPress={() => setPreviewing(true)}
+              accessibilityRole="button"
+              accessibilityLabel={`Preview ${item.classLabel} ${item.subjectName}`}
+              style={[styles.write, styles.writeQuiet]}
+            >
+              <Icon name="eye" size={17} color={colors.link} />
+              <AppText size={13} weight={700} color={colors.link}>
+                Preview
+              </AppText>
+            </Pressable>
+          )}
+          {onWrite && (
+            <Pressable
+              onPress={onWrite}
+              accessibilityRole="button"
+              accessibilityLabel={`${item.entry ? 'Change' : 'Write'} ${
+                item.classLabel
+              } ${item.subjectName}`}
+              style={[styles.write, item.entry && styles.writeQuiet]}
+            >
+              <Icon
+                name={item.entry ? 'pencil' : 'plus'}
+                size={17}
+                color={item.entry ? colors.link : colors.white}
+              />
+              <AppText
+                size={13}
+                weight={700}
+                color={item.entry ? colors.link : colors.white}
+              >
+                {item.entry ? 'Change' : 'Write CW / HW'}
+              </AppText>
+            </Pressable>
+          )}
+        </View>
+      )}
+      {previewing && (
+        <Preview item={item} onClose={() => setPreviewing(false)} />
       )}
     </Card>
   );
@@ -289,9 +336,11 @@ const styles = StyleSheet.create({
   card: { gap: 10 },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   headText: { flex: 1, gap: 2 },
-  block: { gap: 2 },
+  block: { gap: 6 },
   stamp: { gap: 1 },
+  actions: { flexDirection: 'row', gap: 10 },
   write: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

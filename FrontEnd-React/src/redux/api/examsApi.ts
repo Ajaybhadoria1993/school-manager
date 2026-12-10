@@ -125,10 +125,27 @@ export const examsApi = createApi({
       providesTags: ["TeacherExams"],
     }),
 
-    /** The chapters of a paper for one class: the teacher's go to the admin (Requests), the admin's are saved at once. */
-    writeExamChapters: build.mutation<ApiResponse<ChaptersState>, { paperId: string; classId: string; text: string }>({
-      query: ({ paperId, ...body }) => ({ url: `/exams/papers/${paperId}/chapters`, method: "PUT", body }),
+    /** The chapters of a paper for one class, saved at once; a teacher's changes are counted by the server. */
+    writeExamChapters: build.mutation<ApiResponse<ChaptersState>, { paperId: string; classId: string; text: string; keep?: string[]; files?: File[] }>({
+      query: ({ paperId, files = [], ...words }) => {
+        const url = `/exams/papers/${paperId}/chapters`;
+        if (files.length === 0) return { url, method: "PUT", body: words };
+        // With photos: the words as JSON in "data", the photos in "files" (backend: middleware/uploadDiary.ts).
+        const body = new FormData();
+        body.append("data", JSON.stringify(words));
+        for (const file of files) body.append("files", file, file.name);
+        return { url, method: "PUT", body };
+      },
       invalidatesTags: ["TeacherExams", "Exam"],
+    }),
+    openChapterFile: build.mutation<string, string>({
+      async queryFn(id, _api, _extra, baseQuery) {
+        const result = await baseQuery({
+          url: `/exams/chapter-files/${id}`,
+          responseHandler: async (response) => (response.ok ? URL.createObjectURL(await response.blob()) : response.json().catch(() => null)),
+        });
+        return result.error ? { error: result.error } : { data: result.data as string };
+      },
     }),
 
     // ---- A class's exams, and the marks (the teachers of the class and the school) ----------------------------------------------------
@@ -176,6 +193,7 @@ export const examsApi = createApi({
 
 export const {
   useWriteExamChaptersMutation,
+  useOpenChapterFileMutation,
   useGetExamsQuery,
   useGetExamQuery,
   useCreateExamMutation,

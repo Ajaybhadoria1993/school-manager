@@ -115,6 +115,7 @@ export class TeacherTimetableService {
     const newId = new Types.ObjectId(input.withTeacherId);
     // The new teacher is never also their own backup.
     await Allotment.updateMany({ tenantId: school, academicYearId: { $in: years }, teacherId: oldId }, { $pull: { backupTeacherIds: newId } });
+    await Allotment.updateMany({ tenantId: school, academicYearId: { $in: years }, chapterWriterIds: oldId }, { $pull: { chapterWriterIds: oldId } });
     const changedAllotments = await Allotment.updateMany({ tenantId: school, academicYearId: { $in: years }, teacherId: oldId }, { $set: { teacherId: newId } });
     const named = await Timetable.find({ tenantId: school, academicYearId: { $in: years }, "cells.lessons.teacherId": oldId }).select("cells").lean();
     const lessons = named.reduce((sum, t) => sum + t.cells.reduce((s, c) => s + c.lessons.filter((l) => l.teacherId?.equals(oldId)).length, 0), 0);

@@ -219,7 +219,10 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     await user.click(screen.getByRole("combobox", { name: "Class" }));
     await user.click(await screen.findByRole("option", { name: /^Class 2/ }));
     const t2 = await table("Class 2");
-    expect(within(rowOf(t2, "10.11.2026")).getAllByRole("cell")[5]).toHaveTextContent("FractionsChapters: Ch 1 to 3");
+    const cell = within(rowOf(t2, "10.11.2026")).getAllByRole("cell")[5];
+    expect(cell).toHaveTextContent("FractionsSyllabus");
+    await user.click(within(cell).getByRole("button", { name: "Syllabus" }));
+    expect(await screen.findByRole("dialog", { name: /Syllabus/ })).toHaveTextContent("Ch 1 to 3");
   });
 
   it("the marks box takes digits only, four at most", async () => {

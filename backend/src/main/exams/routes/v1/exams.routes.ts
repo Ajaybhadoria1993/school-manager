@@ -2,6 +2,7 @@ import { Router } from "express";
 import { requireAuth, requireRole } from "../../../../middleware/auth";
 import { requirePermission, requireSchoolPermission } from "../../../../middleware/permission";
 import { yearView } from "../../../../middleware/yearView";
+import { chapterFiles } from "../../../../middleware/uploadDiary";
 import { validate } from "../../../../middleware/validate";
 import { EXAM_READERS, EXAM_WRITERS } from "../../constants";
 import {
@@ -31,6 +32,7 @@ import {
   saveDuty,
   saveMarks,
   writeChapters,
+  openChapterFile,
   saveRollNumbers,
   updateExam,
   updatePaper,
@@ -90,8 +92,10 @@ router.get("/teacher/results", requireRole("teacher"), classReaders, validate(te
 router.get("/teacher/class-results", requireRole("teacher"), classReaders, validate(teacherResultsQuerySchema, "query"), getTeacherClassResults);
 router.get("/my-duties", listMyDuties);
 router.get("/papers/:paperId/marks", classReaders, validate(paperIdParamSchema, "params"), validate(marksSheetQuerySchema, "query"), getMarksSheet);
-// The chapters of a paper for one class: the subject's teacher (or the school) writes them; they wait for the admin (2026-12-09).
-router.put("/papers/:paperId/chapters", requireRole("teacher", "school_admin", "principal"), validate(paperIdParamSchema, "params"), validate(examChaptersSchema), writeChapters);
+// The chapters of a paper for one class: the subject's teacher (or the school) writes them (2026-12-09); no admin approval (2026-12-10).
+router.put("/papers/:paperId/chapters", requireRole("teacher", "school_admin", "principal"), validate(paperIdParamSchema, "params"), chapterFiles, validate(examChaptersSchema), writeChapters);
+// The photos of a syllabus (2026-12-10).
+router.get("/chapter-files/:id", requireRole("teacher", "school_admin", "principal"), openChapterFile);
 router.put("/papers/:paperId/marks", markers, validate(paperIdParamSchema, "params"), validate(saveExamMarksSchema), saveMarks);
 
 router.get("/", readers, validate(listExamsQuerySchema, "query"), listExams);

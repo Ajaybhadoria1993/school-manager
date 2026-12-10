@@ -25,6 +25,7 @@ const shortName = (view: GridView, subjectId: string) => {
 export function GridTable({
   view,
   dateOf,
+  isPast,
   model,
   cells,
   problems,
@@ -35,6 +36,8 @@ export function GridTable({
   view: GridView;
   /** The date of a day under the heading ("14 Dec"), when the page knows it (the class timetable's week tabs). */
   dateOf?: (day: number) => string;
+  /** A day whose date is over: its periods are shut. */
+  isPast?: (day: number) => boolean;
   model: GridModel;
   cells: GridCell[];
   /** Each subject's colour (the boxes are one soft blue since 2026-11-23; kept for the callers). */
@@ -65,7 +68,7 @@ export function GridTable({
           <tr className="text-left text-sm font-bold text-foreground">
             <th scope="col" className="w-32 rounded-l-lg bg-surface-muted/70 px-3 py-2.5">Period</th>
             {view.days.map((d, i) => (
-              <th key={d.day} scope="col" className={cn("bg-surface-muted/70 px-3 py-2.5", i === view.days.length - 1 && "rounded-r-lg")}>
+              <th key={d.day} scope="col" className={cn("bg-surface-muted/70 px-3 py-2.5", i === view.days.length - 1 && "rounded-r-lg", isPast?.(d.day) && "text-foreground-muted")}>
                 {d.name}
                 {dateOf && <span className="mt-0.5 block text-xs font-medium text-foreground-muted">{dateOf(d.day)}</span>}
               </th>
@@ -133,16 +136,18 @@ export function GridTable({
                       <button
                         type="button"
                         onClick={(e) => onCell(d.day, slot.period!, e.currentTarget)}
+                        disabled={isPast?.(d.day)}
                         aria-haspopup="dialog"
                         aria-expanded={openKey === key}
                         aria-label={cell ? `${where}: ${cell.lessons.map((l) => shortName(view, l.subjectId)).join(" and ")}` : `${where}: empty`}
-                        title={wrong?.join("\n")}
+                        title={wrong?.join("\n") ?? (isPast?.(d.day) ? "This day is over" : undefined)}
                         className={cn(
                           "group relative flex min-h-16 w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-center transition-all hover:shadow-sm focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25",
                           cell ? "border-primary/10 bg-primary-soft/45 text-foreground hover:border-primary/40" : "border-border bg-surface hover:border-primary/60 hover:bg-primary-soft/40",
                           wrong && "border-danger bg-danger-soft/70 ring-2 ring-danger/60",
                           !wrong && looks.has(key) && "ring-2 ring-warning/60",
-                          openKey === key && "border-primary ring-2 ring-primary/50"
+                          openKey === key && "border-primary ring-2 ring-primary/50",
+                          "disabled:pointer-events-none disabled:opacity-45 disabled:grayscale print:disabled:opacity-100 print:disabled:grayscale-0"
                         )}
                       >
                         {cell ? (

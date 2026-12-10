@@ -15,6 +15,9 @@ import { resolveSchedule, type Slot } from "./scheduleRules";
 import { resolveUnit, type Unit } from "./unit";
 import { busyFrom, checksOf, loadWorld, unitDays, unitKey, type World } from "./world";
 import { assertPrePrimary } from "./prePrimary";
+import { oneDayList, type OneDayDto } from "./oneDay";
+import { applySubjectPlans, otherWeekIssues, planChanges } from "./teacherChange";
+import { adoptMainTeachers } from "./mainTeacher";
 
 export interface GridDay {
   day: number;
@@ -50,6 +53,8 @@ export interface GridView {
   /** How the week is kept, and the helper teacher of a Pre-Primary class. */
   style: TimetableStyle;
   helper: { id: string; name: string } | null;
+  /** The periods given to another teacher for one date, from today (2026-12-10). */
+  oneDay: OneDayDto[];
 }
 
 /** The rows of a day as a class lives them: its periods numbered from 1, the lunch and the other breaks. */
@@ -143,6 +148,7 @@ export function buildView(world: World, unit: Unit, cells?: CellIn[]): GridView 
     classTeacher: null,
     style: stored?.style ?? "subjects",
     helper: helper ? { id: helper.id, name: helper.name } : null,
+    oneDay: [],
   };
 }
 
@@ -154,7 +160,7 @@ export function clashError(errors: Issue[]): ApiError {
 }
 
 /** What is stored of a class's timetable that the view cannot say (when it was changed and published), and the unit's class teacher. */
-async function stamps(tenantId: string, unit: Unit, world: World): Promise<{ publishedAt: string | null; updatedAt: string | null; classTeacher: GridView["classTeacher"] }> {
+async function stamps(tenantId: string, unit: Unit, world: World): Promise<{ publishedAt: string | null; updatedAt: string | null; classTeacher: GridView["classTeacher"]; oneDay: OneDayDto[] }> {
   const doc = await Timetable.findOne({ tenantId: new Types.ObjectId(tenantId), academicYearId: unit.yearId, classId: new Types.ObjectId(unit.classId), sectionId: unit.sectionId ? new Types.ObjectId(unit.sectionId) : null, week: BASE_WEEK })
     .select("publishedAt updatedAt")
     .lean();
@@ -162,7 +168,7 @@ async function stamps(tenantId: string, unit: Unit, world: World): Promise<{ pub
     .select("teacherId")
     .lean();
   const teacher = head ? world.teachers.get(head.teacherId.toString()) : undefined;
-  return { publishedAt: doc?.publishedAt ? doc.publishedAt.toISOString() : null, updatedAt: doc ? doc.updatedAt.toISOString() : null, classTeacher: teacher ? { id: teacher.id, name: teacher.name } : null };
+  return { publishedAt: doc?.publishedAt ? doc.publishedAt.toISOString() : null, updatedAt: doc ? doc.updatedAt.toISOString() : null, classTeacher: teacher ? { id: teacher.id, name: teacher.name } : null, oneDay: await oneDayList(tenantId, unit, world) };
 }
 
 export class GridService {
@@ -204,6 +210,9 @@ export class GridService {
       allotments.set(subjectId, { subjectId, subjectName: subject.name, periodsPerWeek: Math.min(count, MAX_PERIODS_PER_WEEK), blockSize: 1, teacherId: null, group: null });
     }
 
+    // What the school answered about a new teacher: the main teachers it changes are used for everything below.
+    const plans = planChanges(world, allotments, input, world.timetables.get(key)?.cells ?? []);
+
     // A lesson names a teacher only when it is not the one the class's subject list names, so a later change of that teacher follows.
     const cells: CellIn[] = [...input.cells]
       .sort((a, b) => a.day - b.day || a.period - b.period)
@@ -214,6 +223,7 @@ export class GridService {
       }));
 
     const errors = (await GridService.clashesIn(tenantId, unit, key, week, cells, allotments, style, world)).filter((i) => i.level === "error");
+    errors.push(...(await otherWeekIssues(tenantId, unit, week, world, plans, allotments, style)));
     if (errors.length > 0) throw clashError(errors);
 
     const filter = { tenantId: new Types.ObjectId(tenantId), academicYearId: unit.yearId, classId: new Types.ObjectId(unit.classId), sectionId: unit.sectionId ? new Types.ObjectId(unit.sectionId) : null };
@@ -259,6 +269,8 @@ export class GridService {
       else await Timetable.deleteOne(where);
       throw clashError(raced);
     }
+    await applySubjectPlans(tenantId, unit, week, plans);
+    await adoptMainTeachers(tenantId, unit);
     return GridService.reload(tenantId, unit, week);
   }
 
@@ -351,6 +363,7 @@ export class GridService {
       { tenantId: new Types.ObjectId(tenantId), _id: new Types.ObjectId(stored.baseId ?? stored.id) },
       { $set: { status: "published", publishedAt: new Date(), publishedBy: new Types.ObjectId(userId) } }
     );
+    await adoptMainTeachers(tenantId, unit);
     Notify.timetablePublished(tenantId, userId, unit);
     return GridService.reload(tenantId, unit, week);
   }

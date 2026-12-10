@@ -109,6 +109,8 @@ export interface PageAction {
   icon: IconName;
   /** The school permissions that show it (the server checks again). */
   needs: string[];
+  /** A teacher's own work (a class test of their subject): every teacher login sees it, with no school permission; the server checks their subject. */
+  teacherOwn?: boolean;
   /** The school admin and the principal only read this (inquiries): the button is for the people who write them. */
   notHeads?: boolean;
   route?:
@@ -134,6 +136,8 @@ export interface PageDef {
   /** The choices (exams), read first; the newest comes first. */
   choices?: () => Promise<PChoice[]>;
   choiceName?: string;
+  /** The tab the choices belong to; on the other tabs they are not shown (the class tests are not tied to an exam). */
+  choiceTab?: string;
   /** A box that filters what is read, by words in a row. */
   search?: string;
   load: (ctx: PCtx) => Promise<PView>;

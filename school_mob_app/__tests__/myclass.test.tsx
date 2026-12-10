@@ -52,6 +52,8 @@ const rows = [
 
 /** The leave written down for Rohit (s2), when there is one. */
 let leaveOfRohit: object | null = null;
+/** Whether the day's attendance is saved already. */
+let daySaved = false;
 
 const sheet = (date: string) => ({
   classId: 'c1',
@@ -59,7 +61,7 @@ const sheet = (date: string) => ({
   label: 'Class 1',
   date,
   holiday: null,
-  saved: false,
+  saved: daySaved,
   markedBy: null,
   classTeacher: { id: 't', name: 'Poonam Jain' },
   counts: { present: 2, absent: 0, late: 0, leave: 0 },
@@ -293,6 +295,7 @@ function serve() {
     } else if (url === '/classroom/attendance' && method === 'get') {
       data = sheet(String(params.date));
     } else if (url === '/classroom/attendance' && method === 'put') {
+      daySaved = true;
       data = {
         ...sheet(body.date),
         saved: true,
@@ -442,7 +445,14 @@ async function show() {
 beforeEach(() => {
   asked.length = 0;
   leaveOfRohit = null;
+  daySaved = false;
   serve();
+  // "Are you sure?" before attendance is saved: the teacher says Save, unless a test says otherwise.
+  jest
+    .spyOn(Alert, 'alert')
+    .mockImplementation((_title, _message, buttons) => {
+      buttons?.find(b => b.text === 'Save')?.onPress?.();
+    });
   useSession.setState({
     user: {
       id: 'u',
@@ -499,6 +509,65 @@ describe('taking attendance', () => {
         { studentId: 's2', status: 'absent', reason: 'Fever' },
       ],
     });
+  });
+
+  it('asks "Are you sure?" with the counts, and saves nothing until the teacher says Save', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    await show();
+    await press('Attendance');
+    await press('Absent of Rohit Jain');
+    await press('Save attendance');
+    expect(alert).toHaveBeenLastCalledWith(
+      'Are you sure?',
+      expect.stringContaining('1 present, 1 absent, 0 late, 0 on leave'),
+      expect.any(Array),
+    );
+    expect(asked.some(a => a.method === 'put')).toBe(false);
+    const buttons = alert.mock.calls.at(-1)?.[2] ?? [];
+    expect(buttons.map(b => b.text)).toEqual(['Cancel', 'Save']);
+    await act(async () => buttons[1].onPress?.());
+    await settle();
+    expect(asked.filter(a => a.method === 'put')).toHaveLength(1);
+  });
+
+  // 2026-12-10, the owner: once taken, the page asks "do you want to change the attendance?" first.
+  it('a saved day is only read, until the teacher says to change it', async () => {
+    daySaved = true;
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    await show();
+    await press('Attendance');
+    expect(has('Absent of Rohit Jain')).toBe(false);
+    expect(has('Mark all present')).toBe(false);
+    expect(has('Save attendance')).toBe(false);
+    await press('Change attendance');
+    expect(alert).toHaveBeenLastCalledWith(
+      'Change attendance?',
+      expect.stringContaining('already saved'),
+      expect.any(Array),
+    );
+    // Not until the teacher says Change.
+    expect(has('Save attendance')).toBe(false);
+    const buttons = alert.mock.calls.at(-1)?.[2] ?? [];
+    expect(buttons.map(b => b.text)).toEqual(['Cancel', 'Change']);
+    await act(async () => buttons[1].onPress?.());
+    await settle();
+    expect(has('Absent of Rohit Jain')).toBe(true);
+    expect(has('Save attendance')).toBe(true);
+    // Cancel drops what was tapped and goes back to reading.
+    await press('Absent of Rohit Jain');
+    await press('Cancel');
+    expect(has('Save attendance')).toBe(false);
+    expect(words()).toContain('2\nPresent');
+    expect(asked.some(a => a.method === 'put')).toBe(false);
+  });
+
+  it('once saved, the day is closed again to taps', async () => {
+    await show();
+    await press('Attendance');
+    await press('Save attendance');
+    expect(asked.filter(a => a.method === 'put')).toHaveLength(1);
+    expect(has('Save attendance')).toBe(false);
+    expect(has('Change attendance')).toBe(true);
   });
 
   it('marks everyone present again', async () => {
@@ -590,6 +659,8 @@ describe('the class week', () => {
     await press('Time table');
     expect(words()).toContain('This week');
     expect(words()).toContain('7 Dec – 13 Dec');
+    // Whose week this is.
+    expect(words()).toContain('This week · Class 1');
     await press('Next week');
     const call = asked.filter(a => a.url === '/timetable/my-class').at(-1);
     expect(call?.params).toEqual({ week: 1 });

@@ -220,7 +220,8 @@ All under `/api/v1`. Writers: school admin, principal. Readers add teachers (pub
 | `PUT /timetable/class-day` | a class's own days: `{ classId, days: [{ day, slots }], removeLessons? }` (see above). Answers every timing |
 | `DELETE /timetable/school-day/:departmentId` | the department follows the school's timing again (refused while a lesson would lose its period) |
 | `GET /timetable/grid?classId&sectionId` | one unit's week: its days and rows, lessons, subjects, teachers, what other classes take, the checks |
-| `PUT /timetable/grid` | save the whole grid (409 `TIMETABLE_CLASHES` with `dXpY` paths when it cannot be) |
+| `PUT /timetable/grid` | save the whole grid (409 `TIMETABLE_CLASHES` with `dXpY` paths when it cannot be); `changes` says what a new teacher of a period means (see "A period's teacher changed") |
+| `PUT /timetable/one-day`, `DELETE /timetable/one-day/:id` | (2026-12-10, `timetable.edit`) one period of one date is given to another teacher, or that is taken back |
 | `PUT /timetable/teacher-periods` | (2026-11-13, `timetable.edit`) a teacher is given a subject of a class AND its days and periods in one request: `{ classId, sectionId, subjectId, teacherId, periodsPerWeek?, slots: [{day, period}] }` (`periodsPerWeek` only for a subject the class does not study yet; left out, the slots say it). Everything is checked first and a refusal changes nothing: 400 `teacherId` (not the school's / left), 400 `periodsPerWeek`, 400 `slots` (more periods than the subject has a week, counting those already in the timetable; the same period twice), 409 `PERIOD_TAKEN` (the class has another subject there: "Monday period 3 already has Mathematics"), 409 `TIMETABLE_CLASHES` (the teacher is teaching another class then, does not come that day, the class has no such period). Then the subject goes to the teacher (`AllotmentService.assignTeacher`) and the lessons are kept (`GridService.save`); the lessons name nobody, they follow the subject's teacher. Answers the class's grid. `services/teacherPeriods.service.ts` |
 | `POST /timetable/grid/publish`, `/unpublish` | publish / take back |
 | `POST /timetable/grid/autofill` | the program's proposal for the empty periods (not saved) |
@@ -462,6 +463,42 @@ A class's timetable was one week repeated for ever. Now a class has a timetable 
   opened while the grid has unsaved changes.
 - **Not done**: Copy to other sections copies Week 1 only; Fill / Copy for Weeks 2-4 as a whole; the class-timetables list (overview) counts Week 1 only; a teacher
   leaving only empties the lessons that named them in Weeks 2-4 (they follow the subject's teacher).
+
+## A period's teacher changed (2026-12-10)
+
+Owner: "Social Science Ritu padhati hai aur maine Arvind ko assign kar diya, to puche: ek din ke liye ya har week? Subject ka main teacher kaun hai, exam
+kaun banayega?" When a **saved** lesson is given to someone else in the web's class timetable, a window asks **How long will <teacher> teach?** and names the
+subject's main teacher. A lesson put in just now, "No teacher" and the main teacher are not asked about.
+
+| Answer | Timetable | Main teacher, exam chapters | Class work, homework, class tests |
+| :--- | :--- | :--- | :--- |
+| **From now on** | every period of the subject in the class, in every week | the new teacher | the new teacher |
+| **Only this period, every week** | that period | unchanged; the new teacher writes the chapters only when ticked | both |
+| **Only on <date>** | unchanged; that date only | unchanged | the new teacher, class work and homework of that date only (no class test) |
+
+- A subject with **no main teacher** has the one the published timetable gives it to (the owner: "jo pehle assign kiya wahi main teacher"): with two or
+  more, the one with **more periods** (as many each: the one first in the week; Week 1's lessons decide, `services/mainTeacher.ts`). They write its
+  exam chapters from that moment, and **Save** or **Publish** of a published timetable keeps them as the main teacher; their lessons then follow the
+  subject's list. Not kept when that would put them in two places, and never for the class teacher of a Pre-Primary class (their periods go to the next
+  class teacher). A draft keeps nobody; there an "every week" answer keeps the one with the most periods, else the previous teacher.
+- "That date" is the day's date in the week on screen, or the next such weekday when it is over. The timetable must be published.
+- **Server**: the first two go with Save as `changes: [{ subjectId, teacherId, previousTeacherId, scope: "always"|"period", topics }]`
+  (`services/teacherChange.ts`; the other weeks are checked for clashes before anything is written). The week saved is kept as the cells sent it.
+  Chapter writers besides the main teacher are `Allotment.chapterWriterIds`.
+- **One day** is a `Substitution` marked `planned` (`services/oneDay.service.ts`; 409 `NO_LESSON`, `NO_TEACHER`, `SAME_TEACHER`, `TEACHER_NOT_FREE`).
+  It is not taken off when the usual teacher checks in or takes a leave back, and the grid lists it (`oneDay`, from today) with Remove. The teacher gets
+  the arrangement bell.
+- With a Week 2, 3 or 4 on screen the second answer is that week's only, and the window says so.
+- Not done: the mobile app has no screen to change a timetable (website only); in a Pre-Primary class a subject put on a whole or half day, and the
+  Mother teacher way, are not asked about; subjects side by side in one period are not asked about.
+
+## Days that are over are shut (2026-12-10)
+
+Owner: "jo date nikal gayi hai wahan koi change nahi kar sake, disable rahe". In the web's class timetable a day whose date (in the week and month on
+screen) is before today is greyed and cannot be clicked; the Mother teacher way's boxes of that day too. Putting a subject or teacher on one day does not
+spread to those days, and Empty the whole week keeps them. A week that is over altogether opens on next month's dates, all open. The timetable is one
+repeating week, so this is not a record of the past: **From now on** and the class teacher still reach every day, and a change made on a later date shows
+under the earlier dates as well. The server does not refuse (the app cannot change timetables). `openingDate` in `utils/timetable.ts`.
 
 ## "Fill the empty periods" taken away (2026-12-07)
 

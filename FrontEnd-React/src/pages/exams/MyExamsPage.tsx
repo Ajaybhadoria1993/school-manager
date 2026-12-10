@@ -25,7 +25,7 @@ type Tab = "timetable" | "mine" | "class" | "rooms";
  * ("class teacher ko ek aur tab; sab time table view mein"; "school ka time table poora, aur jo subject wo padhata hai uss class ka highlight"):
  * **Time table** is the date sheet of the whole exam with the subjects they teach highlighted, **My class exams** (a class they hold) every paper of
  * that class, **Rooms** which roll numbers sit where and who is on duty. 2026-12-09: **My papers** the teacher's own papers (date, time, room) with
- * the chapters they send to the admin (components/exams/MyPapers.tsx); accepted chapters show in the time tables. Marks are written on the Result page.
+ * the chapters they write (components/exams/MyPapers.tsx), which show in the time tables. Marks are written on the Result page.
  */
 export default function MyExamsPage() {
   const [params, setParams] = useSearchParams();

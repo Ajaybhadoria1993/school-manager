@@ -72,6 +72,9 @@ export class DayDiaryService {
       return mark !== "present" && day.leave.has(teacherId) ? "leave" : null;
     };
 
+    /** The subjects given to someone for this one date from the class timetable: "unit:subject" to the teacher. */
+    const forTheDay = new Map(day.subs.filter((s) => s.planned).map((s) => [`${keyOf(s)}:${s.subjectId.toString()}`, s.substituteTeacherId.toString()]));
+
     const teachesIt = (a: { classId: Types.ObjectId; sectionId?: Types.ObjectId | null; subjectId: Types.ObjectId }) => teachesIn(named, { classId: a.classId, sectionId: a.sectionId ?? null }, a.subjectId);
     const found = allotments.flatMap((a) => {
       const unit = keyOf(a);
@@ -83,8 +86,9 @@ export class DayDiaryService {
       const allotted = a.teacherId?.toString() ?? null;
       const takers = lessons.flatMap((l) => (l.teacherId ? [l.teacherId] : []));
       // Who takes it that day (a Mother teacher week names the teacher lesson by lesson); else whose subject it is.
-      const teacherId = (me && takers.includes(me) ? me : takers[0]) ?? allotted;
-      const taught = teachesIt(a);
+      const mineToday = !!me && forTheDay.get(`${unit}:${subjectId}`) === me;
+      const teacherId = mineToday ? me : ((me && takers.includes(me) ? me : takers[0]) ?? allotted);
+      const taught = teachesIt(a) || mineToday;
       const canWrite = view === "school" ? false : headOf.has(unit) || allotted === me || taught;
       if (view === "mine" && !(allotted === me || taught || (teacherId === me && canWrite))) return [];
       if (view === "class" && !(headOf.has(unit) || helperOf.has(unit))) return [];

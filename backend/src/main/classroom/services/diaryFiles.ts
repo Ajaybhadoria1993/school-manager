@@ -6,6 +6,7 @@ import { resolveUnit } from "../../timetable/services/unit";
 import { DiaryFile, DIARY_PARTS, type DiaryPart } from "../models/DiaryFile";
 import { accessTo, helperUnits, sameUnit, teacherOfUser, worksOnAllClasses } from "./access";
 import type { Caller } from "./leave.service";
+import { toDay } from "./calendar.service";
 
 /** A picture is made smaller in the browser before it is sent, so this is roomy for one and holds a worksheet PDF. */
 export const MAX_DIARY_FILE_BYTES = 2 * 1024 * 1024;
@@ -67,7 +68,7 @@ export async function diaryFile(tenantId: string, caller: Caller, id: string) {
     const teacher = caller.role === "teacher" ? await teacherOfUser(tenantId, caller.userId) : null;
     const helps = teacher ? (await helperUnits(tenantId, teacher._id)).some((u) => sameUnit(u, found)) : false;
     // Throws NOT_YOUR_CLASS for anyone who neither holds the class nor teaches there.
-    if (!helps) await accessTo(tenantId, caller, await resolveUnit(tenantId, found.classId.toString(), found.sectionId?.toString() ?? null));
+    if (!helps) await accessTo(tenantId, caller, await resolveUnit(tenantId, found.classId.toString(), found.sectionId?.toString() ?? null), [], toDay(found.date));
   }
   return { buffer: diaryBytes(found.data), fileName: found.fileName, contentType: found.contentType };
 }

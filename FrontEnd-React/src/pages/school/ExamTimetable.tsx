@@ -9,6 +9,7 @@ import type { ClassExam } from "../../types";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { DateSheet, sheetTable } from "../../components/exams/DateSheet";
 import { ExamSchedule } from "../../components/exams/ExamSchedule";
+import { SyllabusButton } from "../../components/exams/Syllabus";
 import { Badge } from "../../components/ui/Badge";
 import { Card } from "../../components/ui/Card";
 import { Select } from "../../components/ui/Select";
@@ -56,7 +57,7 @@ function ExamSheet({ exam, forText }: { exam: ClassExam; forText: string }) {
                 <td>
                   <span className="font-semibold">{p.subject.name}</span>
                   {p.topic && <span className="block text-xs text-foreground-muted">{p.topic}</span>}
-                  {p.chapters && <span className="block whitespace-pre-line text-xs text-foreground"><span className="text-foreground-muted">Chapters: </span>{p.chapters}</span>}
+                  {(p.chapters || (p.chapterFiles?.length ?? 0) > 0) && <SyllabusButton name={p.subject.name} parts={[{ key: p.id, text: p.chapters ?? "", files: p.chapterFiles }]} />}
                   {p.holiday && (
                     <span className="mt-1 block">
                       <Badge tone="warning">Holiday: {p.holiday}</Badge>

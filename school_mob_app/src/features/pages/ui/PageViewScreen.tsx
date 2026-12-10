@@ -309,7 +309,9 @@ function ActionButton({ action }: { action: PageAction }) {
   });
   if (
     !user ||
-    !canOnSchool(user, ...action.needs) ||
+    !(action.teacherOwn
+      ? user.role === 'teacher'
+      : canOnSchool(user, ...action.needs)) ||
     (action.notHeads && FULL_ACCESS_ROLES.includes(user.role))
   ) {
     return null;
@@ -418,11 +420,15 @@ export function PageViewScreen({
   const loading = !view && !failed.isError;
   const act = def.action?.({ tab, date, choice, page: 1 }) ?? null;
   // Something above the first list that keeps its title clear of the header.
+  const showChoices =
+    !!def.choices &&
+    (choices.data?.length ?? 0) > 0 &&
+    (!def.choiceTab || def.choiceTab === tab);
   const hasTop =
     (def.tabs?.length ?? 0) > 1 ||
     !!def.day ||
     !!def.search ||
-    (def.choices && (choices.data?.length ?? 0) > 0) ||
+    showChoices ||
     !!view?.note ||
     !!view?.stats;
 
@@ -447,7 +453,7 @@ export function PageViewScreen({
       {def.tabs && def.tabs.length > 1 && (
         <Segments items={def.tabs} value={tab} onChange={setTab} />
       )}
-      {def.choices && (choices.data?.length ?? 0) > 0 && (
+      {showChoices && (
         <ClassChips
           classes={choices.data ?? []}
           value={choice}

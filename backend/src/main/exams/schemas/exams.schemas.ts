@@ -1,5 +1,5 @@
 import { listedOnce } from "../../../utils/listedOnce";
-import { MAX_EXAM_CHAPTERS } from "../models/ExamChapters";
+import { MAX_CHAPTER_FILES, MAX_EXAM_CHAPTERS } from "../models/ExamChapters";
 import { z } from "zod";
 import { clockToMinutes } from "../../timetable/time";
 import { MAX_ROLL_NUMBER } from "../../students/constants";
@@ -233,10 +233,9 @@ export type SaveExamMarksInput = z.infer<typeof saveExamMarksSchema>;
 /** The chapters of a paper for one class (docs/exams.md > Chapters of a paper): written by the subject's teacher, accepted by the admin. */
 export const examChaptersSchema = z.object({
   classId: z.string({ required_error: "Choose the class" }).regex(OBJECT_ID, "Invalid id"),
-  text: z
-    .string({ required_error: "Write the chapters", invalid_type_error: "Write the chapters" })
-    .trim()
-    .min(1, "Write the chapters")
-    .max(MAX_EXAM_CHAPTERS, `Up to ${MAX_EXAM_CHAPTERS} letters`),
+  /** May be left empty when there is a photo (checked by the service). */
+  text: z.string({ invalid_type_error: "Write the chapters" }).trim().max(MAX_EXAM_CHAPTERS, `Up to ${MAX_EXAM_CHAPTERS} letters`).default(""),
+  /** The saved photos that stay; left out (a plain save), they all stay. */
+  keep: z.array(z.string().regex(OBJECT_ID, "Invalid id")).max(MAX_CHAPTER_FILES * 2).optional(),
 });
 export type ExamChaptersInput = z.infer<typeof examChaptersSchema>;

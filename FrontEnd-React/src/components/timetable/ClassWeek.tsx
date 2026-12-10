@@ -9,15 +9,19 @@ import {
   useGetSubjectsQuery,
   usePublishGridMutation,
   useQuickAddSubjectsMutation,
+  useRemoveOneDayMutation,
   useResetGridWeekMutation,
   useSaveGridMutation,
+  useSaveOneDayMutation,
 } from "../../redux/api/timetableApi";
 import { getApiError } from "../../utils/apiErrors";
 import { unitTag } from "../../redux/api/timetableApi";
-import { PRESET_PREFIX, applyMotherTeacher, buildModel, cellAt, cellKey, changeLesson, choiceOf, clearCell, isPrePrimaryName, localProblems, placeAcrossWeek, placeHalfDay, placeWholeDay, placedCounts, sameGrid, subjectAccents, subjectChoices, subjectColors, teacherAcrossWeek, teacherChoices, teacherOf, teacherOnRange, teacherTrouble, weekDayDate, type Spread, type SubjectChoice } from "../../utils/timetable";
+import { PRESET_PREFIX, applyMotherTeacher, buildModel, cellAt, cellKey, changeLesson, choiceOf, clearCell, isPrePrimaryName, localProblems, placeAcrossWeek, placeHalfDay, placeWholeDay, openingDate, placedCounts, sameGrid, subjectAccents, subjectChoices, subjectColors, teacherAcrossWeek, teacherChoices, teacherOf, teacherOnRange, teacherTrouble, weekDayDate, weekDayIso, type Spread, type SubjectChoice } from "../../utils/timetable";
 import { todayInIndia } from "../../utils/students";
 import { Badge } from "../ui/Badge";
-import type { ClassWeekStatus, GridAllotment, GridCell, GridView, Issue, Lesson, UnitRef } from "../../types";
+import type { ClassWeekStatus, GridAllotment, GridCell, GridView, Issue, Lesson, TeacherChange, UnitRef } from "../../types";
+import { dayAndMonth, giveEveryPeriod, oneDayDate, savedTeacherOf, standingChanges, teacherQuestion, type TeacherAsk } from "../../utils/teacherChange";
+import { TeacherChangeDialog, type TeacherScope } from "./TeacherChangeDialog";
 import { ConfirmModal } from "../classes/ConfirmModal";
 import { ClassTeacherButton } from "../schoolClass/ClassTeacherButton";
 import { Button } from "../ui/Button";
@@ -59,7 +63,9 @@ function Workspace({
 }) {
   const { push } = useToast();
   // The month whose dates the week tabs and the day headings show (the arrows move it; the timetables are the same every month).
-  const [shownDate, setShownDate] = useState(todayInIndia);
+  const [shownDate, setShownDate] = useState(() => openingDate(week, todayInIndia()));
+  // A day whose date is over is shut: nothing of it is changed from here (2026-12-10).
+  const isPast = (day: number) => weekDayIso(week, shownDate, day) < todayInIndia();
   const structure = useGetStructureQuery().data?.data;
   const allSubjects = useGetSubjectsQuery("all").data?.data.items;
   // Week 1 sends nothing about the week (the request it always was); Weeks 2 to 4 say which.
@@ -68,6 +74,8 @@ function Workspace({
   const [save, { isLoading: saving }] = useSaveGridMutation();
   const [publish, { isLoading: publishing }] = usePublishGridMutation();
   const [quickAdd] = useQuickAddSubjectsMutation();
+  const [saveOneDay, { isLoading: givingDay }] = useSaveOneDayMutation();
+  const [removeOneDay, { isLoading: takingDay }] = useRemoveOneDayMutation();
 
   // Subjects picked here that the class does not study yet: they work in the grid at once, and the server adds them to the class's list
   // when the timetable is saved (with the periods they were given).
@@ -78,6 +86,10 @@ function Workspace({
   );
 
   const [cells, setCells] = useState<GridCell[]>(saved.cells);
+  // A saved lesson given to another teacher: the question "for how long?" being asked, and the answers that go with the next Save.
+  const [asking, setAsking] = useState<TeacherAsk | null>(null);
+  const [askError, setAskError] = useState<string | null>(null);
+  const [changes, setChanges] = useState<TeacherChange[]>([]);
   const [seen, setSeen] = useState(saved);
   // The period whose subject box is open (and the button it opens beside), and the period whose lesson window (teacher, room) is open.
   const [picking, setPicking] = useState<{ day: number; period: number } | null>(null);
@@ -111,6 +123,8 @@ function Workspace({
     if (!(unsaved && sameWeek)) {
       setCells(saved.cells);
       setExtras([]);
+      setChanges([]);
+      setAsking(null);
             setClashes(new Map());
       setPicking(null);
       setStyle(saved.style ?? "subjects");
@@ -160,9 +174,12 @@ function Workspace({
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  /** A change by hand: it is the new grid, and what was said before about the old one is no longer true. */
-  function edit(next: GridCell[]) {
-    setCells(next);
+  /**
+   * A change by hand: it is the new grid, and what was said before about the old one is no longer true. The days that are over keep what they
+   * have, whatever the change reaches; `everyDay` is "From now on", which is about the weeks to come.
+   */
+  function edit(next: GridCell[], everyDay = false) {
+    setCells(everyDay ? next : [...next.filter((c) => !isPast(c.day)), ...cells.filter((c) => isPast(c.day))].sort((a, b) => a.day - b.day || a.period - b.period));
         setClashes(new Map());
     setFailure(null);
   }
@@ -206,7 +223,12 @@ function Workspace({
     setFailure(null);
     if (dirty) {
       try {
-        await save({ ...unit, ...weekRef, cells: motherWay && mother ? allToMother(cells, mother) : cells, ...(prePrimary ? { style } : {}) }).unwrap();
+        const sent = motherWay && mother ? allToMother(cells, mother) : cells;
+        const answers = motherWay ? [] : standingChanges(changes, sent);
+        const res = await save({ ...unit, ...weekRef, cells: sent, ...(prePrimary ? { style } : {}), ...(answers.length > 0 ? { changes: answers } : {}) }).unwrap();
+        // The week as it was kept: a lesson of the main teacher no longer names them.
+        setCells(res.data.cells);
+        setChanges([]);
       } catch (err) {
         const e = getApiError(err);
         const found = new Map<string, string[]>();
@@ -305,6 +327,46 @@ function Workspace({
     }
   }
 
+  /** A saved lesson is given to someone else: the school is asked for how long before anything changes. */
+  function ask(question: TeacherAsk) {
+    setAskError(null);
+    setNote(null);
+    setAsking(question);
+  }
+
+  /** The answer: one day is kept at once (the week is not changed); the others change the week and go with Save. */
+  async function answer(scope: TeacherScope, topics: boolean) {
+    if (!asking) return;
+    const { day, period, subjectId, teacherId, previousTeacherId } = asking;
+    if (scope === "day") {
+      setAskError(null);
+      const date = oneDayDate(week, shownDate, day, todayInIndia());
+      try {
+        await saveOneDay({ classId: unit.classId, sectionId: unit.sectionId, date, period, subjectId, teacherId }).unwrap();
+        push("success", `${model.teachers.get(teacherId)?.name ?? "The teacher"} takes it on ${dayAndMonth(date)}`);
+        setAsking(null);
+      } catch (err) {
+        setAskError(getApiError(err)?.message ?? "Could not do this. Please try again.");
+      }
+      return;
+    }
+    const change: TeacherChange = { subjectId, teacherId, previousTeacherId, scope, topics: scope === "period" && topics };
+    // "From now on" replaces what was answered about this subject before.
+    setChanges((all) => [...(scope === "always" ? all.filter((c) => c.subjectId !== subjectId) : all), change]);
+    edit(scope === "always" ? giveEveryPeriod(cells, subjectId, teacherId) : changeLesson(cells, day, period, subjectId, { teacherId }), scope === "always");
+    setAsking(null);
+  }
+
+  async function takeBackOneDay(id: string) {
+    setFailure(null);
+    try {
+      await removeOneDay(id).unwrap();
+      push("success", "Removed");
+    } catch (err) {
+      setFailure(getApiError(err)?.message ?? "Could not do this. Please try again.");
+    }
+  }
+
   /** Another week: not while this one has changes that are not saved (they would be lost). */
   function openWeek(next: number) {
     if (next === week) return;
@@ -339,7 +401,7 @@ function Workspace({
   const pickingSlot = picking ? view.days.find((d) => d.day === picking.day)?.slots.find((x) => x.period === picking.period) : undefined;
   const pickingCell = picking ? cellAt(cells, picking.day, picking.period) : undefined;
   // The lessons nobody teaches yet (no teacher of their own, none usual for the subject).
-  const untaught = cells.reduce((n, c) => n + c.lessons.filter((l) => !teacherOf(model, l)).length, 0);
+  const untaught = cells.reduce((n, c) => n + (isPast(c.day) ? 0 : c.lessons.filter((l) => !teacherOf(model, l)).length), 0);
   // One lesson: its teacher is picked in the box. Several (a choice): each has a teacher, so that stays in the window.
   const pickingLesson = pickingCell?.lessons.length === 1 ? pickingCell.lessons[0] : undefined;
   // No teacher in the school at all: said under the count of periods.
@@ -366,7 +428,7 @@ function Workspace({
         createPortal(
           <>
             {/* Week 1 to 4 (2026-12-06): in this one line, after the class's box. */}
-            {saved.weeks && <WeekTabs week={week} weeks={saved.weeks} shown={shownDate} onShown={setShownDate} onWeek={openWeek} onReset={() => void followWeekOne()} busy={resetting} />}
+            {saved.weeks && <WeekTabs week={week} weeks={saved.weeks} shown={shownDate} onShown={(date) => (setShownDate(date), setPicking(null))} onWeek={openWeek} onReset={() => void followWeekOne()} busy={resetting} />}
             {prePrimary && !noTiming && (
               <div role="radiogroup" aria-label="How this class is taught" className="inline-flex rounded-xl border border-border bg-surface p-1">
                 {([["mother", "Mother teacher"], ["subjects", "Subject teachers"]] as const).map(([value, text]) => (
@@ -438,6 +500,7 @@ function Workspace({
 
           {motherWay ? (
             <MotherWeek
+              isPast={isPast}
               unit={unit}
               view={view}
               model={model}
@@ -459,7 +522,7 @@ function Workspace({
               }}
             />
           ) : (
-            <GridTable view={view} dateOf={(day) => weekDayDate(week, shownDate, day)} model={model} cells={cells} colors={colors} accents={accents} problems={problems} looks={looks} openKey={picking ? cellKey(picking.day, picking.period) : null} onCell={openPeriod} />
+            <GridTable view={view} dateOf={(day) => weekDayDate(week, shownDate, day)} isPast={isPast} model={model} cells={cells} colors={colors} accents={accents} problems={problems} looks={looks} openKey={picking ? cellKey(picking.day, picking.period) : null} onCell={openPeriod} />
           )}
 
           {/* Under the week: who sees it, Empty the whole week, Not saved and the one Save (it publishes a draft too: user, 2026-11-13). The line over
@@ -478,7 +541,7 @@ function Workspace({
                   Put {motherName} on {untaught} period{untaught === 1 ? "" : "s"} with no teacher
                 </Button>
               )}
-              {cells.length > 0 && (
+              {cells.some((c) => !isPast(c.day)) && (
                 <Button variant="outline" onClick={() => setClearing(true)}>
                   <RotateCcw className="size-4" aria-hidden />
                   Empty the whole week
@@ -491,6 +554,25 @@ function Workspace({
               </Button>
             </div>
           </div>
+
+          {!!saved.oneDay?.length && (
+            <Card className="space-y-2 p-4 print:hidden">
+              <h3 className="text-sm font-bold text-foreground">Only for one day</h3>
+              <ul className="space-y-1.5" aria-label="Only for one day">
+                {saved.oneDay.map((o) => {
+                  const text = `${dayAndMonth(o.date)} · Period ${o.period} · ${model.allotments.get(o.subjectId)?.subjectName ?? "A subject"} · ${o.teacher.name}`;
+                  return (
+                    <li key={o.id} className="flex flex-wrap items-center justify-between gap-2 text-sm text-foreground">
+                      <span>{text}</span>
+                      <Button variant="ghost" size="sm" disabled={takingDay} aria-label={`Remove ${text}`} onClick={() => void takeBackOneDay(o.id)}>
+                        Remove
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Card>
+          )}
 
           {(dirty || errors.length > 0 || warnings.length > 0) && (
             <Card className="space-y-2 p-4 print:hidden" aria-label="Checks">
@@ -547,7 +629,13 @@ function Workspace({
             if (!pickingLesson) return;
             // A Pre-Primary class has one teacher for what a day (or half of it) is: the one chosen takes all of it.
             const range = prePrimary && spread !== "week" ? spread : "period";
-            if (range === "period") {
+            const savedTeacher = range === "period" ? savedTeacherOf(model, saved.cells, picking.day, picking.period, pickingLesson.subjectId) : null;
+            const question = range === "period" ? teacherQuestion(model, saved.cells, changes, picking.day, picking.period, pickingLesson.subjectId, teacherId) : null;
+            if (question) ask(question);
+            else if (savedTeacher) {
+              // A saved lesson that has a teacher is changed by itself.
+              edit(teacherOnRange(model, cells, picking.day, picking.period, pickingLesson.subjectId, teacherId, "period"));
+            } else if (range === "period") {
               // Like the subject, the teacher goes on that period of every day that has it (a day that already has a teacher keeps them): one pick fills the week, a click on a period changes it.
               const placing = teacherAcrossWeek(model, cells, picking.day, picking.period, pickingLesson.subjectId, teacherId);
               setNote(placing.note);
@@ -589,11 +677,29 @@ function Workspace({
             setOpen(null);
           }}
           onDone={(lessons: Lesson[]) => {
+            // One lesson given to another teacher is asked about (the room is changed either way); subjects side by side are simply changed.
+            const only = lessons.length === 1 ? lessons[0] : undefined;
+            const question = only && only.teacherId !== openCell.lessons[0]?.teacherId ? teacherQuestion(model, saved.cells, changes, open.day, open.period, only.subjectId, only.teacherId) : null;
             let next = cells;
-            for (const l of lessons) next = changeLesson(next, open.day, open.period, l.subjectId, { teacherId: l.teacherId, room: l.room });
+            for (const l of lessons) next = changeLesson(next, open.day, open.period, l.subjectId, { ...(question ? {} : { teacherId: l.teacherId }), room: l.room });
             edit(next);
             setOpen(null);
+            if (question) ask(question);
           }}
+        />
+      )}
+      {asking && (
+        <TeacherChangeDialog
+          teacherName={model.teachers.get(asking.teacherId)?.name ?? "This teacher"}
+          subjectName={model.allotments.get(asking.subjectId)?.subjectName ?? "this subject"}
+          mainName={model.teachers.get(asking.mainTeacherId)?.name ?? null}
+          periodText={`${DAY_NAMES[asking.day]}, ${view.days.find((d) => d.day === asking.day)?.slots.find((s) => s.period === asking.period)?.label ?? `Period ${asking.period}`}`}
+          everyWeekText={week === 1 && !saved.weeks?.some((w) => w.week > 1 && w.own) ? "every week" : `in Week ${week}`}
+          date={view.status === "published" ? oneDayDate(week, shownDate, asking.day, todayInIndia()) : null}
+          busy={givingDay}
+          error={askError}
+          onChoose={(scope, topics) => void answer(scope, topics)}
+          onClose={() => setAsking(null)}
         />
       )}
       {editingPeriods && (
@@ -612,7 +718,7 @@ function Workspace({
       {copying && <CopyDialog unit={unit} siblings={siblings} onClose={() => setCopying(false)} />}
       {clearing && (
         <ConfirmModal title="Empty the whole week?" confirmLabel="Empty it" onClose={() => setClearing(false)} onConfirm={async () => edit([])}>
-          <p>Every lesson is taken out of the grid. Nothing is saved until you press Save, so you can still throw this away.</p>
+          <p>Every lesson is taken out of the grid, except on days that are over. Nothing is saved until you press Save, so you can still throw this away.</p>
         </ConfirmModal>
       )}
       {blocker.state === "blocked" && (

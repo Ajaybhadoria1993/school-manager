@@ -1,5 +1,4 @@
 import { Types } from "mongoose";
-import { ExamChaptersService } from "../../exams/services/chapters.service";
 import { ApiError } from "../../../utils/ApiError";
 import { NotificationService } from "../../notifications/services/notification.service";
 import { Tenant } from "../../tenants/models/Tenant";
@@ -214,17 +213,12 @@ export class ChangeRequestService {
       { new: true }
     ).lean();
     if (!decided) throw ApiError.conflict("This request was already answered.", "REQUEST_DECIDED");
-    // A request that carries its change (a paper's chapters) is applied, or let go, now.
-    const carries = decided.kind === "exam_chapters";
-    if (carries) {
-      await ExamChaptersService.decided(tenantId, decided._id.toString(), approve, decided.note ?? null);
-    }
-    const dto = toRequestDto(carries && approve ? { ...decided, status: "used" as const, usedAt: new Date() } : decided);
+    const dto = toRequestDto(decided);
     NotificationService.later(tenantId, decider.userId, async () => [
       {
         to: [dto.requestedBy.id],
         kind: "request.decided",
-        title: approve ? (carries ? `Accepted: ${dto.title}` : `Accepted: you can change ${dto.title} once`) : `Declined: ${dto.title}`,
+        title: approve ? `Accepted: you can change ${dto.title} once` : `Declined: ${dto.title}`,
         body: dto.note,
         link: null,
       },

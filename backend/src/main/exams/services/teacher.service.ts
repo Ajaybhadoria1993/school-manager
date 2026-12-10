@@ -1,5 +1,6 @@
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { myClassesOf } from "../../classroom/services/myClass.service";
+import { chapterSubjects } from "../../timetable/services/mainTeacher";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { Exam } from "../models/Exam";
 import { roomKeyOf } from "../models/ExamDuty";
@@ -55,6 +56,8 @@ export interface MyPaperDto {
   /** The rooms the class sits in for this exam, when the school set them. */
   rooms: string[];
   chapters: ChaptersDto;
+  /** The reader is the subject's main teacher in this class, or ticked to write the chapters (another teacher of the subject only reads). */
+  canWriteChapters: boolean;
 }
 
 export interface TeacherExamDto extends ExamDto {
@@ -105,6 +108,8 @@ export class TeacherExamsService {
         return classes.length > 0 ? [{ ...p, classes, classIds: [classId], myClassIds: p.myClassIds.filter((id) => id === classId) }] : [];
       });
     const chapters = await ExamChaptersService.of(tenantId, all.filter((p) => p.myClassIds.length > 0).map((p) => asId(p.id)));
+    const writes = mine ? await chapterSubjects(tenantId, yearId, mine.teacher._id) : new Set<string>();
+    const photos = await ExamChaptersService.filesOf(tenantId, chapters.values());
     const roomsOf = (classId: string) => [...new Set(seating.items.filter((r) => r.classId === classId).map((r) => r.room))];
     const myPapers: MyPaperDto[] = all.flatMap((p) =>
       p.classes
@@ -120,7 +125,8 @@ export class TeacherExamsService {
           reportTime: p.reportTime,
           holiday: p.holiday,
           rooms: roomsOf(c.id),
-          chapters: chaptersDto(chapters.get(ExamChaptersService.keyOf(p.id, c.id))),
+          chapters: chaptersDto(chapters.get(ExamChaptersService.keyOf(p.id, c.id)), photos),
+          canWriteChapters: writes.has(`${c.id}:${p.subject.id}`),
         }))
     );
     const myClasses = layout.classes.filter((c) => held.has(c._id.toString())).map((c) => ({ id: c._id.toString(), name: c.name, papers: ofClass(c._id.toString()) }));

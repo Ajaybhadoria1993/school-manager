@@ -1,19 +1,19 @@
 import React from 'react';
-import { ActivityIndicator, StatusBar, StyleSheet, View } from 'react-native';
+import { StatusBar, StyleSheet, View } from 'react-native';
 import { colors } from '@/core/theme/theme';
 import { AppText } from '@/shared/ui/AppText';
+import { BrandLoader } from '@/shared/ui/BrandLoader';
 import { Gradient } from '@/shared/ui/Gradient';
-import { BrandName, Logo } from './Brand';
+import { BrandName } from './Brand';
 
 export function SplashScreen() {
   return (
     <View style={styles.page}>
       <StatusBar barStyle="light-content" />
       <Gradient kind="header" />
-      <Logo size={104} />
+      <BrandLoader />
       <BrandName size={36} />
       <AppText color={colors.onHeader}>Your school, in your pocket</AppText>
-      <ActivityIndicator color={colors.white} style={styles.wait} />
     </View>
   );
 }
@@ -25,5 +25,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 16,
   },
-  wait: { marginTop: 12 },
 });

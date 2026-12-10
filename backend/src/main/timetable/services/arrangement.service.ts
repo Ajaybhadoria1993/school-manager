@@ -227,7 +227,8 @@ function awayTeachers(day: Day, isToday: boolean): { id: string; status: AwaySta
   }
   // A teacher who came after a substitute was put in for her stays on the page with those lessons (2026-11-24): the school sees who had the class, and can
   // let her take the rest of a period.
-  const put = new Set(day.subs.map((s) => s.absentTeacherId.toString()));
+  // A period given away for one day (`planned`) was not arranged because they were away.
+  const put = new Set(day.subs.filter((s) => !s.planned).map((s) => s.absentTeacherId.toString()));
   for (const t of day.world.teachers.values()) if (day.mark.get(t.id) === "present" && put.has(t.id) && !found.some((f) => f.id === t.id)) found.push({ id: t.id, status: "arrived" });
   return found;
 }
@@ -236,7 +237,7 @@ function awayTeachers(day: Day, isToday: boolean): { id: string; status: AwaySta
  * The teachers free for a lesson: everyone who comes that weekday, is not marked Absent or Leave and has nothing else at that time (`exceptSub`: this
  * lesson's own substitute). One who has not checked in yet is offered too (`in` false, after the ones who are in): they may only have forgotten.
  */
-function freeFor(day: Day, lesson: DayLesson, exceptSub: string | null): FreeTeacher[] {
+export function freeFor(day: Day, lesson: DayLesson, exceptSub: string | null): FreeTeacher[] {
   const subSpans = day.subs
     .filter((s) => s._id.toString() !== exceptSub && !day.exams.has(s.classId.toString()))
     .map((s) => {
@@ -307,7 +308,7 @@ function build(day: Day, date: string, isToday: boolean, editable: boolean): Arr
         status,
         arrivedAt: status === "arrived" && day.arrivedAt.has(id) ? minutesToClock(day.arrivedAt.get(id)!) : null,
         lessons: day.lessons
-          .filter((l) => l.teacherId === id && (status !== "arrived" || subOf.has(lessonKey(l.classId, l.sectionId, l.period, id))))
+          .filter((l) => l.teacherId === id && (status !== "arrived" || subOf.get(lessonKey(l.classId, l.sectionId, l.period, id))?.planned === false))
           .map((l) => {
             const sub = subOf.get(lessonKey(l.classId, l.sectionId, l.period, id));
             const substituteId = sub ? sub.substituteTeacherId.toString() : null;
@@ -468,7 +469,8 @@ export class ArrangementService {
     const school = new Types.ObjectId(tenantId);
     const teacher = new Types.ObjectId(teacherId);
     const [subs, covers] = await Promise.all([
-      Substitution.find({ tenantId: school, date, absentTeacherId: teacher }).lean(),
+      // A period given away for that one day stays.
+      Substitution.find({ tenantId: school, date, absentTeacherId: teacher, planned: { $ne: true } }).lean(),
       AttendanceCover.find({ tenantId: school, date, absentTeacherId: teacher }).lean(),
     ]);
     if (subs.length === 0 && covers.length === 0) return;

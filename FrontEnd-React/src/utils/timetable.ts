@@ -552,10 +552,21 @@ function mondayOfWeek(week: number, year: number, month: number): number {
   return monday;
 }
 
+/** The same day as "2026-12-14". */
+export function weekDayIso(week: number, inMonth: string, day: number): string {
+  const [year, month] = inMonth.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, mondayOfWeek(week, year, month) + day - 1)).toISOString().slice(0, 10);
+}
+
+/**
+ * The month a week opens on: this one, or, when the whole week (to its Sunday) is over, the next, so that its dates are ones that can still be
+ * changed (2026-12-10).
+ */
+export const openingDate = (week: number, today: string): string => (weekDayIso(week, today, 7) < today ? shiftMonth(today, 1) : today);
+
 /** The date of a day (1 Monday to 7 Sunday) of Week `week` in the month of `inMonth` ("2026-12-01"): "14 Dec"; Week 4 can run into the next month ("2 Jan"). */
 export function weekDayDate(week: number, inMonth: string, day: number): string {
-  const [year, month] = inMonth.split("-").map(Number);
-  const d = new Date(Date.UTC(year, month - 1, mondayOfWeek(week, year, month) + day - 1));
+  const d = new Date(`${weekDayIso(week, inMonth, day)}T00:00:00Z`);
   return `${d.getUTCDate()} ${MONTH_NAMES[d.getUTCMonth()]}`;
 }
 

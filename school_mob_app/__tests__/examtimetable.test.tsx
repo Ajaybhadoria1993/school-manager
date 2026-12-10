@@ -9,7 +9,7 @@ import type { AuthUser } from '@/core/session/types';
 import { examDays, examSummary } from '@/features/exams/timetableModel';
 import { ExamTimetableScreen } from '@/features/exams/ui/ExamTimetableScreen';
 
-const paper = (id: string, subject: string, date: string, start: string, end: string, classes: { name: string; order: number }[], extra = {}) => ({
+const paper = (id: string, subject: string, date: string, start: string, end: string, classes: { id?: string; name: string; order: number }[], extra = {}) => ({
   id,
   subject: { name: subject },
   date,
@@ -115,6 +115,31 @@ describe('ExamTimetableScreen', () => {
     expect(text).toContain('Class 5, Class 6');
     expect(text).toContain('9:00 AM – 11:00 AM');
     expect(text.indexOf('English')).toBeLessThan(text.indexOf('Maths'));
+  });
+
+  it('keeps a long topic off the card: a Topic button opens it in a window, and Close puts it away', async () => {
+    detail = {
+      papers: [
+        paper('p1', 'Economics', '2027-02-23', '09:00', '12:00', [{ id: 'c1', name: 'Class 1', order: 1 }], {
+          topic: 'Demand, supply, money, banking',
+          chapters: [{ classId: 'c1', text: 'Ch 1 to 4' }],
+          maxMarks: 100,
+        }),
+        paper('p2', 'Science', '2027-03-01', '09:00', '12:00', [{ name: 'Class 1', order: 1 }]),
+      ],
+    };
+    await open();
+    expect(words()).toContain('100 marks');
+    expect(words()).not.toContain('Demand, supply');
+    expect(words()).not.toContain('Ch 1 to 4');
+    const buttons = (label: string) => tree.root.findAll(n => n.props.accessibilityLabel === label && typeof n.props.onPress === 'function');
+    // Only a paper with something to read has the button.
+    expect(buttons('Topic of Science')).toHaveLength(0);
+    await act(async () => buttons('Topic of Economics')[0].props.onPress());
+    expect(words()).toContain('Demand, supply, money, banking');
+    expect(words()).toContain('Chapters: Ch 1 to 4');
+    await act(async () => buttons('Close')[0].props.onPress());
+    expect(words()).not.toContain('Demand, supply');
   });
 
   it('a teacher reads the whole exam through the teacher route, not the office one', async () => {

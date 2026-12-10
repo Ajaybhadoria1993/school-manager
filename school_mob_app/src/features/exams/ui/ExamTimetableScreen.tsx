@@ -1,20 +1,70 @@
 /** One exam's time table on its own screen: each day with its papers, their time, subject and classes. */
-import React, { useMemo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { colors } from '@/core/theme/theme';
 import { dot, fullDay } from '@/features/pages/format';
 import { read } from '@/features/pages/http';
 import { AppText } from '@/shared/ui/AppText';
+import { Icon } from '@/shared/ui/Icon';
 import { Card, Note, Pill, SectionTitle } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
-import { examDays, examSummary, type ExamPaper } from '../timetableModel';
+import { SyllabusPhotos } from './Syllabus';
+import {
+  examDays,
+  examSummary,
+  type ExamPaper,
+  type PaperLine,
+} from '../timetableModel';
 
 interface ExamDetail {
   papers: ExamPaper[];
   reportBefore?: number | null;
   note?: string | null;
+}
+
+/** A paper's topics and chapters, in a window that scrolls however long they are. */
+function TopicWindow({
+  paper,
+  onClose,
+}: {
+  paper: PaperLine;
+  onClose: () => void;
+}) {
+  return (
+    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable style={styles.scrim} onPress={onClose} />
+      <View style={styles.sheet}>
+        <View style={styles.sheetHead}>
+          <View style={styles.words}>
+            <AppText size={16} weight={700}>
+              {paper.subject}
+            </AppText>
+            {!!paper.classes && (
+              <AppText size={12} color={colors.muted}>
+                {paper.classes}
+              </AppText>
+            )}
+          </View>
+          <Pressable
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            hitSlop={8}
+            style={styles.close}
+          >
+            <Icon name="close" size={16} color={colors.navy} stroke={2.2} />
+          </Pressable>
+        </View>
+        <ScrollView contentContainerStyle={styles.sheetBody}>
+          {!!paper.topic && <AppText size={14}>{paper.topic}</AppText>}
+          {!!paper.chapters && <AppText size={14}>{paper.chapters}</AppText>}
+          <SyllabusPhotos files={paper.photos} />
+        </ScrollView>
+      </View>
+    </Modal>
+  );
 }
 
 export function ExamTimetableScreen({
@@ -43,6 +93,7 @@ export function ExamTimetableScreen({
         : read<ExamDetail>(`/exams/${id}`),
   });
   const days = useMemo(() => examDays(query.data?.papers ?? []), [query.data]);
+  const [reading, setReading] = useState<PaperLine | null>(null);
 
   return (
     <PageScreen
@@ -63,7 +114,7 @@ export function ExamTimetableScreen({
         <EmptyCard icon="cal" text="The time table is not made yet." />
       ) : (
         <>
-          {!!(query.data.reportBefore || query.data.note) && (
+          {query.data.reportBefore || query.data.note ? (
             <Note
               text={dot(
                 query.data.reportBefore
@@ -72,6 +123,9 @@ export function ExamTimetableScreen({
                 query.data.note,
               )}
             />
+          ) : (
+            // Keeps the first day's title clear of the header.
+            <View style={styles.top} />
           )}
           {days.map(d => (
             <View key={d.date}>
@@ -92,14 +146,32 @@ export function ExamTimetableScreen({
                         {p.more}
                       </AppText>
                     )}
-                    {!!p.chapters && <AppText size={12}>{p.chapters}</AppText>}
                   </View>
-                  <Pill text={p.time} tone="blue" />
+                  <View style={styles.side}>
+                    <Pill text={p.time} tone="blue" />
+                    {!!(p.topic || p.chapters || p.photos.length) && (
+                      <Pressable
+                        onPress={() => setReading(p)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Topic of ${p.subject}`}
+                        hitSlop={6}
+                        style={styles.topic}
+                      >
+                        <Icon name="book" size={14} color={colors.link} />
+                        <AppText size={12} weight={700} color={colors.link}>
+                          Topic
+                        </AppText>
+                      </Pressable>
+                    )}
+                  </View>
                 </Card>
               ))}
             </View>
           ))}
         </>
+      )}
+      {reading && (
+        <TopicWindow paper={reading} onClose={() => setReading(null)} />
       )}
     </PageScreen>
   );
@@ -113,4 +185,36 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   words: { flex: 1, gap: 2 },
+  top: { height: 34 },
+  side: { alignItems: 'flex-end', gap: 8 },
+  topic: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.white,
+  },
+  scrim: { flex: 1, backgroundColor: 'rgba(11,26,61,0.45)' },
+  sheet: {
+    maxHeight: '70%',
+    backgroundColor: colors.white,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 18,
+    gap: 12,
+  },
+  sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  sheetBody: { gap: 12, paddingBottom: 12 },
+  close: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#e6eeff',
+  },
 });

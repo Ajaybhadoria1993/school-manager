@@ -30,7 +30,11 @@ itKeepsSchoolsApart("timetable", {
     // A department with a teacher timing of its own (2026-12-04).
     const departmentId = (await request(app).post("/api/v1/academics/departments/assign").set(auth(a.token)).send({ name: "Primary", classIds: [klass.id] })).body.data.department.id as string;
     await request(app).put(`${api}/teacher-timings/${departmentId}`).set(auth(a.token)).send({ start: "08:30", end: "12:00", days: [1, 2] });
-    return { ...unit, otherSectionId: klass.sections[1].id, timingId, teacherId, other, specialId, departmentId };
+    // One period of a Monday to come given to the other teacher for that day (2026-12-10).
+    await request(app).post(`${api}/grid/publish`).set(auth(a.token)).send(unit);
+    const given = await request(app).put(`${api}/one-day`).set(auth(a.token)).send({ ...unit, date: "2027-03-08", period: 1, subjectId: maths, teacherId: other });
+    const oneDayId = given.body.data.oneDay[0].id as string;
+    return { ...unit, otherSectionId: klass.sections[1].id, timingId, teacherId, other, specialId, departmentId, maths, oneDayId };
   },
 
   snapshot: async (a, c) => ({
@@ -64,6 +68,8 @@ itKeepsSchoolsApart("timetable", {
     { name: "reading its teacher's week", method: "get", path: (c) => `${api}/teachers/${c.teacherId}` },
     { name: "changing its special day", method: "patch", path: (c) => `${api}/special-days/${c.specialId}`, body: () => ({ date: "2027-03-01", title: "Hacked", slots: [] }) },
     { name: "taking its special day off", method: "delete", path: (c) => `${api}/special-days/${c.specialId}` },
+    { name: "giving a period of its class away for a day", method: "put", path: () => `${api}/one-day`, body: (c) => ({ classId: c.classId, sectionId: c.sectionId, date: "2027-03-08", period: 1, subjectId: c.maths, teacherId: c.other }) },
+    { name: "taking its one-day change off", method: "delete", path: (c) => `${api}/one-day/${c.oneDayId}` },
     { name: "giving its teacher's classes away", method: "post", path: (c) => `${api}/teachers/${c.teacherId}/replace`, body: (c) => ({ withTeacherId: c.other }) },
   ],
 });

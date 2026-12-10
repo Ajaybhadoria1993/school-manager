@@ -12,6 +12,9 @@ import { resolveUnit, shownName } from "../../timetable/services/unit";
 import { minutesToClock } from "../../timetable/time";
 import { Exam, type IExam } from "../models/Exam";
 import { ExamChapters } from "../models/ExamChapters";
+import { chapterFileInfos, pickFiles, type ChapterFileInfo } from "./chapterFiles";
+
+type Chapters = Map<string, { text: string; files: ChapterFileInfo[] }>;
 import { ExamMark } from "../models/ExamMark";
 import { ExamPaper, type IExamPaper } from "../models/ExamPaper";
 import { ExamRoom } from "../models/ExamRoom";
@@ -37,6 +40,8 @@ interface PaperBase {
   topic: string | null;
   /** The chapters of the paper accepted for this class (written by its subject teacher, docs/exams.md > Chapters of a paper), or null. */
   chapters: string | null;
+  /** The accepted photos of that syllabus. */
+  chapterFiles: ChapterFileInfo[];
   maxMarks: number | null;
 }
 
@@ -76,14 +81,15 @@ async function subjectNames(school: Types.ObjectId, ids: Types.ObjectId[]) {
   return new Map(subjects.map((s) => [s._id.toString(), s.name]));
 }
 
-/** The accepted chapters of these papers for one class, by paper. */
-async function chaptersFor(school: Types.ObjectId, paperIds: Types.ObjectId[], classId: string | null): Promise<Map<string, string>> {
+/** The accepted chapters of these papers for one class, with their photos, by paper. */
+async function chaptersFor(school: Types.ObjectId, paperIds: Types.ObjectId[], classId: string | null): Promise<Chapters> {
   if (!classId || paperIds.length === 0) return new Map();
-  const rows = await ExamChapters.find({ tenantId: school, paperId: { $in: paperIds }, classId: asId(classId), approved: { $ne: null } }).select("paperId approved.text").lean();
-  return new Map(rows.map((r) => [r.paperId.toString(), r.approved!.text]));
+  const rows = await ExamChapters.find({ tenantId: school, paperId: { $in: paperIds }, classId: asId(classId), approved: { $ne: null } }).select("paperId approved.text approved.files").lean();
+  const photos = await chapterFileInfos(school, rows.flatMap((r) => r.approved!.files ?? []));
+  return new Map(rows.map((r) => [r.paperId.toString(), { text: r.approved!.text, files: pickFiles(photos, r.approved!.files) }]));
 }
 
-const baseOf = (p: IExamPaper, names: Map<string, string>, reportBefore: Map<string, number | null>, chapters: Map<string, string>): PaperBase => ({
+const baseOf = (p: IExamPaper, names: Map<string, string>, reportBefore: Map<string, number | null>, chapters: Chapters): PaperBase => ({
   id: p._id.toString(),
   subject: { id: p.subjectId.toString(), name: names.get(p.subjectId.toString()) ?? "A subject" },
   date: toDay(p.date),
@@ -92,7 +98,8 @@ const baseOf = (p: IExamPaper, names: Map<string, string>, reportBefore: Map<str
   reportTime: reportTimeOf(p.start, reportBefore.get(p.examId.toString())),
   durationMinutes: p.duration,
   topic: p.topic ?? null,
-  chapters: chapters.get(p._id.toString()) ?? null,
+  chapters: chapters.get(p._id.toString())?.text ?? null,
+  chapterFiles: chapters.get(p._id.toString())?.files ?? [],
   maxMarks: p.maxMarks ?? null,
 });
 

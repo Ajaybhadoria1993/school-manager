@@ -193,8 +193,34 @@ export const saveGridSchema = z.object({
   cells: z.array(cellSchema).max(7 * MAX_PERIODS, "Too many periods"),
   /** Left out: the week stays the way it was kept. */
   style: z.enum(TIMETABLE_STYLES, { errorMap: () => ({ message: "Choose how the week is kept" }) }).optional(),
+  /**
+   * What the school answered when it gave a period to another teacher (2026-12-10). `always`: the new teacher is the subject's main teacher, in
+   * every period. `period`: only the periods the cells name; `topics` lets them write the subject's exam chapters too.
+   */
+  changes: z
+    .array(
+      z.object({
+        subjectId: objectId,
+        teacherId: objectId,
+        previousTeacherId: objectId,
+        scope: z.enum(["always", "period"], { errorMap: () => ({ message: "Choose how long the new teacher teaches" }) }),
+        topics: z.boolean().default(false),
+      })
+    )
+    .max(100, "Too many changes")
+    .optional(),
 });
 export type SaveGridInput = z.infer<typeof saveGridSchema>;
+
+/** `PUT /timetable/one-day`: one period of one date is given to another teacher; the week stays as it is. */
+export const oneDaySchema = z.object({
+  ...unit,
+  date: z.string({ required_error: "Choose the date" }).regex(/^\d{4}-\d{2}-\d{2}$/, "Choose the date"),
+  period: z.number({ invalid_type_error: "Choose the period" }).int("Choose the period").min(1, "Choose the period").max(MAX_PERIODS, "Choose the period"),
+  subjectId: objectId,
+  teacherId: objectId,
+});
+export type OneDayInput = z.infer<typeof oneDaySchema>;
 
 /**
  * `PUT /timetable/teacher-periods`: a teacher is given a subject of a class and its periods, in one request. `slots` are the days (1 = Monday)
