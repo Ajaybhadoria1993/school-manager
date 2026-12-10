@@ -9,7 +9,7 @@ import type { ClassExam } from "../../types";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { DateSheet, sheetTable } from "../../components/exams/DateSheet";
 import { ExamSchedule } from "../../components/exams/ExamSchedule";
-import { SyllabusButton } from "../../components/exams/Syllabus";
+import { TopicButton } from "../../components/exams/Syllabus";
 import { Badge } from "../../components/ui/Badge";
 import { Card } from "../../components/ui/Card";
 import { Select } from "../../components/ui/Select";
@@ -17,7 +17,7 @@ import { Skeleton } from "../../components/ui/Skeleton";
 
 const byTime = (a: { date: string; startTime: string }, b: { date: string; startTime: string }) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime);
 
-/** One exam of the class as a printed date sheet: No., Day, Date, Subject (and topic), a Time column only while the papers' times differ, Marks. */
+/** One exam of the class as a printed date sheet: No., Day, Date, Subject (and its Topic button), a Time column only while the papers' times differ, Marks. */
 function ExamSheet({ exam, forText }: { exam: ClassExam; forText: string }) {
   if (exam.papers.length === 0) {
     return (
@@ -56,8 +56,7 @@ function ExamSheet({ exam, forText }: { exam: ClassExam; forText: string }) {
                 <td className="whitespace-nowrap">{sheetDate(p.date)}</td>
                 <td>
                   <span className="font-semibold">{p.subject.name}</span>
-                  {p.topic && <span className="block text-xs text-foreground-muted">{p.topic}</span>}
-                  {(p.chapters || (p.chapterFiles?.length ?? 0) > 0) && <SyllabusButton name={p.subject.name} parts={[{ key: p.id, text: p.chapters ?? "", files: p.chapterFiles }]} />}
+                  <TopicButton name={p.subject.name} topic={p.topic} parts={p.chapters || (p.chapterFiles?.length ?? 0) > 0 ? [{ key: p.id, text: p.chapters ?? "", files: p.chapterFiles }] : []} />
                   {p.holiday && (
                     <span className="mt-1 block">
                       <Badge tone="warning">Holiday: {p.holiday}</Badge>

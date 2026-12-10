@@ -143,7 +143,7 @@ describe("a teacher's Exams page", () => {
     for (const words of ["Sunrise Public School", "Half-Yearly Exam", "Examination Schedule", "Time: 9:00 AM to 12:00 PM · Come by 8:30 AM"]) expect(sheet("All classes")).toHaveTextContent(words);
     expect(rowsOf("All classes")).toEqual([
       ["No.", "Day", "Date", "Subject", "Class", "Marks"],
-      ["1", "MondayToday", "15.02.2027", "EnglishYou teachChapters 1 to 4", "Class 5, Class 8", "50"],
+      ["1", "MondayToday", "15.02.2027", "EnglishYou teachTopic", "Class 5, Class 8", "50"],
       ["2", "Tuesday", "16.02.2027", "Mathematics", "Class 5", "50"],
       ["3", "Wednesday", "17.02.2027", "Science", "Class 8", "50"],
     ]);
@@ -171,7 +171,7 @@ describe("a teacher's Exams page", () => {
     expect(router.state.location.search).toBe("?tab=class");
     expect(rowsOf("Class 5")).toEqual([
       ["No.", "Day", "Date", "Subject", "Marks"],
-      ["1", "MondayToday", "15.02.2027", "EnglishYou teachChapters 1 to 4", "50"],
+      ["1", "MondayToday", "15.02.2027", "EnglishYou teachTopic", "50"],
       ["2", "Tuesday", "16.02.2027", "Mathematics", "50"],
     ]);
     const english = within(sheet("Class 5")).getByRole("row", { name: /English/ });
@@ -318,14 +318,16 @@ describe("My papers: the teacher's own papers and their chapters", () => {
     await vi.waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toBe("(a file)"));
   });
 
-  it("the time tables have a Syllabus button for written chapters", async () => {
+  it("the time tables have a Topic button: the topic and the written chapters are behind it", async () => {
     const english = { ...ENGLISH, chapters: [{ classId: "c5", text: "Ch 1 to 4" }] };
     const { user } = openPage({ extra: { "GET /exams/teacher": () => ({ items: ITEMS, exam: { ...HALF, papers: [english, MATHS], myClasses: [{ id: "c5", name: "Class 5", papers: [{ ...english, classIds: ["c5"], classes: [C5] }, MATHS] }] } }) } });
     await screen.findByRole("region", { name: "Date sheet: All classes" });
-    expect(rowsOf("All classes")[1][3]).toBe("EnglishYou teachChapters 1 to 4Syllabus");
+    expect(rowsOf("All classes")[1][3]).toBe("EnglishYou teachTopic");
     await user.click(screen.getByRole("tab", { name: "My class exams" }));
-    await user.click(within(sheet("Class 5")).getByRole("button", { name: "Syllabus" }));
-    expect(await screen.findByRole("dialog", { name: "Syllabus: English" })).toHaveTextContent("Ch 1 to 4");
+    await user.click(within(sheet("Class 5")).getByRole("button", { name: "Topic" }));
+    const window = await screen.findByRole("dialog", { name: "Topic: English" });
+    expect(window).toHaveTextContent("Chapters 1 to 4");
+    expect(window).toHaveTextContent("Ch 1 to 4");
   });
 
   it("a teacher with no paper of theirs has no My papers tab", async () => {

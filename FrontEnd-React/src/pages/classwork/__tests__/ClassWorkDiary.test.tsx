@@ -94,14 +94,16 @@ const writes = (calls: Call[]) => calls.filter((c) => c.method !== "GET");
 
 describe("the diary of a class", () => {
   it("a subject teacher opens on the Diary: every subject of the day, theirs with Write", async () => {
-    openPage("/class-work/c5?section=c5-A");
+    const { user } = openPage("/class-work/c5?section=c5-A");
     const english = await screen.findByRole("article", { name: "English" });
-    expect(english).toHaveTextContent("Poem: The Kite");
+    expect(english).not.toHaveTextContent("Poem: The Kite");
     expect(english).toHaveTextContent("Dev Patel");
-    expect(within(english).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(english).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Preview English"]);
     expect(within(screen.getByRole("article", { name: "Mathematics" })).getByRole("button", { name: "Write Mathematics" })).toBeInTheDocument();
     // Not the class teacher: no attendance tab.
     expect(screen.queryByRole("tab", { name: "Attendance" })).not.toBeInTheDocument();
+    await user.click(within(english).getByRole("button", { name: "Preview English" }));
+    expect(await screen.findByRole("dialog", { name: "Class 5 - A · English" })).toHaveTextContent("Poem: The Kite");
   });
 
   it("a page written before shows when it was written, and one with no change left has no Change button", async () => {
@@ -151,8 +153,8 @@ describe("the diary of a class", () => {
 describe("the chapters of a subject", () => {
   const withChapters = { "GET /classroom/diary": () => CHAPTERS_DAY, "PUT /classroom/syllabus": () => ({ chapters: [] }) };
 
-  it("a card says how far the subject is, and a day's entry names its chapter", async () => {
-    openPage("/class-work/c5?section=c5-A", {
+  it("a card says how far the subject is, and Preview names the day's chapter", async () => {
+    const { user } = openPage("/class-work/c5?section=c5-A", {
       "GET /classroom/diary": () => ({
         ...CHAPTERS_DAY,
         subjects: [DAY.subjects[0], { ...CHAPTERS_DAY.subjects[1], entry: { taught: "Adding", homework: "", chapterId: "ch2", writtenBy: { name: "Meena Singh", role: "teacher" }, writtenAt: "2026-12-06T05:02:00.000Z", editedAt: "2026-12-06T05:02:00.000Z" } }],
@@ -160,8 +162,9 @@ describe("the chapters of a subject", () => {
     });
     const maths = await screen.findByRole("article", { name: "Mathematics" });
     expect(maths).toHaveTextContent("1 of 2 chapters done");
-    expect(maths).toHaveTextContent("2. Fractions");
     expect(maths).toHaveTextContent("1 late");
+    await user.click(within(maths).getByRole("button", { name: "Preview Mathematics" }));
+    expect(await screen.findByRole("dialog", { name: "Class 5 - A · Mathematics" })).toHaveTextContent("Class work2. FractionsAdding");
   });
 
   it("Write: choose the chapter taught and tick it finished", async () => {

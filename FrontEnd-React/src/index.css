@@ -200,6 +200,23 @@ body {
     transform: none;
   }
 }
+/* The waiting picture breathes (BrandLoader). */
+@keyframes brand-beat {
+  from {
+    transform: scale(0.88);
+  }
+  to {
+    transform: scale(1.06);
+  }
+}
+.brand-beat {
+  animation: brand-beat 0.65s ease-in-out infinite alternate;
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-beat {
+    animation: none;
+  }
+}
 .rise-in {
   /* backwards, not both: once it has played, no animation is left holding the page in a transform. */
   animation: rise-in 0.35s ease-out backwards;

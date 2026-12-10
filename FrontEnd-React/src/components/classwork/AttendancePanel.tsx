@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { CalendarOff, CalendarPlus, CheckCheck, RotateCcw, Save, Search, Trash2 } from "lucide-react";
+import { CalendarOff, CalendarPlus, CheckCheck, Pencil, RotateCcw, Save, Search, Trash2 } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
-import { useGetAttendanceQuery, useRemoveLeaveMutation, useSaveAttendanceMutation } from "../../redux/api/classroomApi";
+import { classroomApi, useGetAttendanceQuery, useRemoveLeaveMutation, useSaveAttendanceMutation } from "../../redux/api/classroomApi";
+import { useAppDispatch } from "../../redux/hooks";
 import { dayRange, daysWord, shortDay } from "../../utils/calendar";
 import { getApiError } from "../../utils/apiErrors";
 import { cn } from "../../utils/helpers";
@@ -66,6 +67,9 @@ function LeaveLine({ name, leave, answer, onRemove }: { name: string; leave: She
  * A holiday says so and has nothing to save. Everything here is of the whole class: the search and the filters only decide which children are
  * on screen.
  *
+ * Since 2026-12-10 (as in the app): **Save attendance** asks "Are you sure?" with the counts first, and a saved day is only read, with
+ * **Change attendance** (which asks too) to take it again and **Cancel** to leave it as it was.
+ *
  * Since 2026-12-03: chips All / Present / Absent / Late / Leave show only those; the reason of an absence or a late coming is picked from a
  * dropdown or written; a child's leave says from which day to which and why; with `canRecordLeave` a leave can be entered (**Add leave**)
  * or one the school entered taken away; under the ring are the absent, late and leave children and the leave still to come. What was marked
@@ -98,18 +102,25 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
   const [adding, setAdding] = useState<string | null>(null);
   const [taking, setTaking] = useState<{ studentId: string; name: string; leave: SheetLeave } | null>(null);
   const result = useResultModal();
+  const dispatch = useAppDispatch();
+  // A day already saved is only read until the class teacher says they want to change it (2026-12-10, the owner; as in the app).
+  const [editing, setEditing] = useState(false);
+  const [asking, setAsking] = useState<"change" | "save" | null>(null);
   useEffect(() => {
     setMarks({});
     setReasons({});
     setShow("all");
+    setEditing(false);
+    setAsking(null);
   }, [classId, sectionId, date]);
+  const marking = canMark && (!sheet?.saved || editing);
 
   // The class teacher has the marks to change (a day not saved starts as Present); the school sees only a day that was taken.
   const taken = canMark || !!sheet?.saved;
   const statusOf = (studentId: string, saved: AttendanceStatus) => marks[studentId] ?? saved;
   const reasonOf = (s: { id: string; reason: string | null }) => reasons[s.id] ?? s.reason ?? "";
-  // A child with no mark on a saved day (they joined after it): to whoever only looks there is nothing to show; whoever marks starts them as the sheet does.
-  const blank = (s: { unmarked?: true }) => !canMark && !!s.unmarked;
+  // A child with no mark on a saved day (they joined after it): to whoever only reads there is nothing to show; whoever marks starts them as the sheet does.
+  const blank = (s: { unmarked?: true }) => !marking && !!s.unmarked;
 
   /** A child's line of the save: a reason goes only with an absence or a late coming, and only when one was given. */
   const markOf = (s: { id: string; status: AttendanceStatus; reason: string | null }) => {
@@ -122,6 +133,9 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
     if (!sheet) return;
     try {
       const saved = (await save({ classId, sectionId, date: sheet.date, marks: sheet.students.map(markOf) }).unwrap()).data;
+      // The saved day at once, so the page does not stand open while it is read again.
+      dispatch(classroomApi.util.updateQueryData("getAttendance", { classId, sectionId, date: date || today }, () => ({ success: true, data: saved })));
+      stopEditing();
       const c = saved.counts;
       result.done("Attendance saved", `${saved.label}, ${shortDay(saved.date)}: ${c.present} present, ${c.absent} absent, ${c.late} late, ${c.leave} on leave.`);
     } catch (err) {
@@ -134,6 +148,12 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
     if (!sheet) return;
     setMarks(Object.fromEntries(sheet.students.map((s) => [s.id, statusOf(s.id, s.status) === "leave" ? "leave" : "present"])));
     setReasons(Object.fromEntries(sheet.students.map((s) => [s.id, ""])));
+  }
+
+  /** Out of changing a saved day: what was tapped and not saved is dropped. */
+  function stopEditing() {
+    setEditing(false);
+    reset();
   }
 
   /** Back to what the day was when it was opened: the saved marks and notes, or Present with an approved leave as Leave. */
@@ -216,7 +236,7 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
                 <div className="w-full min-w-[12rem] sm:w-56">
                   <Input aria-label="Search the children" icon={Search} placeholder="Search student" maxLength={60} value={find} onChange={(e) => setFind(e.target.value)} />
                 </div>
-                {canMark && (
+                {marking && (
                   <>
                     <Button variant="outline" onClick={markAllPresent}>
                       <CheckCheck className="size-4" aria-hidden />
@@ -228,7 +248,7 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
                     </Button>
                   </>
                 )}
-                {mayRecord && (
+                {mayRecord && marking && (
                   <Button variant="outline" onClick={() => setAdding("")}>
                     <CalendarPlus className="size-4" aria-hidden />
                     Add leave
@@ -267,7 +287,7 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
                   // A child with no roll number is shown under the place in the CLASS (the server says it): a search's short list never renumbers them.
                   const roll = s.rollNumber ?? s.position ?? everyone.indexOf(s) + 1;
                   // The note, in a column of its own: the class teacher picks or writes it for an absence or a late coming; the school reads it.
-                  const note = canMark ? (
+                  const note = marking ? (
                     status === "absent" || status === "late" ? (
                       <ReasonPicker of={s.name} blank options={status === "late" ? LATE_REASONS : ABSENT_REASONS} maxLength={200} value={reasons[s.id] ?? s.reason ?? ""} onChange={(reason) => setReasons((all) => ({ ...all, [s.id]: reason }))} />
                     ) : status === "leave" && !s.leave && mayRecord ? (
@@ -301,11 +321,11 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
                             title={m.label}
                             className={cn(
                               "inline-flex h-9 min-w-9 items-center justify-center rounded-lg border px-2 text-xs font-bold transition-colors has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-primary/20",
-                              canMark ? "cursor-pointer" : "cursor-default",
-                              status === m.value ? m.on : cn("border-border bg-surface text-foreground-muted", canMark && "hover:bg-surface-muted hover:text-foreground")
+                              marking ? "cursor-pointer" : "cursor-default",
+                              status === m.value ? m.on : cn("border-border bg-surface text-foreground-muted", marking && "hover:bg-surface-muted hover:text-foreground")
                             )}
                           >
-                            <input type="radio" className="sr-only" name={`mark-${s.id}`} disabled={!canMark} checked={status === m.value} onChange={() => setMarks((all) => ({ ...all, [s.id]: m.value }))} />
+                            <input type="radio" className="sr-only" name={`mark-${s.id}`} disabled={!marking} checked={status === m.value} onChange={() => setMarks((all) => ({ ...all, [s.id]: m.value }))} />
                             <span aria-hidden>{m.letter}</span>
                             <span className="sr-only">{m.label}</span>
                           </label>
@@ -313,7 +333,7 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
                       </span>
                       {/* On a phone a line with no note has no empty space for one; on a wide screen the column stays, so the notes line up. */}
                       <span className={cn("min-w-0 basis-full items-center sm:flex sm:min-h-9 sm:flex-1 sm:basis-64", note ? "flex" : "hidden")}>{note}</span>
-                      {s.leave && <LeaveLine name={s.name} leave={s.leave} answer={mayRecord} onRemove={() => setTaking({ studentId: s.id, name: s.name, leave: s.leave! })} />}
+                      {s.leave && <LeaveLine name={s.name} leave={canMark && !marking ? { ...s.leave, removable: false } : s.leave} answer={mayRecord} onRemove={() => setTaking({ studentId: s.id, name: s.name, leave: s.leave! })} />}
                     </li>
                   );
                 })}
@@ -348,10 +368,21 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
               {/* The class teacher's day starts as everyone Present: this says it is not kept until Save is pressed. */}
               {!sheet.saved && canMark && <p className="mt-4 text-xs font-semibold text-warning">Not saved yet</p>}
               {sheet.saved && canMark && unmarked > 0 && <p className="mt-1 text-xs font-semibold text-warning">{`${unmarked} ${unmarked === 1 ? "student is" : "students are"} not marked yet`}</p>}
-              {canMark && (
-                <Button variant="accent" size="lg" className="mt-5 w-full" loading={saving} onClick={() => void send()}>
+              {marking && (
+                <Button variant="accent" size="lg" className="mt-5 w-full" loading={saving} onClick={() => setAsking("save")}>
                   {!saving && <Save className="size-4" aria-hidden />}
                   Save attendance
+                </Button>
+              )}
+              {marking && sheet.saved && (
+                <Button variant="outline" className="mt-2 w-full" onClick={stopEditing}>
+                  Cancel
+                </Button>
+              )}
+              {canMark && !marking && (
+                <Button variant="outline" size="lg" className="mt-5 w-full" onClick={() => setAsking("change")}>
+                  <Pencil className="size-4" aria-hidden />
+                  Change attendance
                 </Button>
               )}
             </section>
@@ -372,6 +403,38 @@ export function AttendancePanel({ classId, sectionId, canMark = false, date: giv
             if (leave.fromDate <= sheet.date && sheet.date <= leave.toDate) setMarks((all) => ({ ...all, [leave.studentId]: "leave" }));
           }}
         />
+      )}
+      {asking && sheet && (
+        <AppModal
+          title={asking === "save" ? "Are you sure?" : "Change attendance?"}
+          icon={asking === "save" ? Save : Pencil}
+          size="sm"
+          onClose={() => setAsking(null)}
+          footer={
+            <>
+              <HeroButton variant="secondary" onPress={() => setAsking(null)}>
+                Cancel
+              </HeroButton>
+              <HeroButton
+                variant="primary"
+                onPress={() => {
+                  setAsking(null);
+                  if (asking === "save") void send();
+                  else setEditing(true);
+                }}
+              >
+                {asking === "save" ? "Save" : "Change"}
+              </HeroButton>
+            </>
+          }
+        >
+          <p className="text-sm text-foreground">
+            {`${title ?? sheet.label}, ${shortDay(sheet.date)}: `}
+            {asking === "save"
+              ? `${counts.present} present, ${counts.absent} absent, ${counts.late} late, ${counts.leave} on leave.`
+              : "the attendance is already saved. Do you want to change it?"}
+          </p>
+        </AppModal>
       )}
       {taking && (
         <AppModal

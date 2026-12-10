@@ -148,6 +148,8 @@ describe("the class's timetable", () => {
 
   it("shows the week and every subject with its teacher, periods and days", async () => {
     openPage();
+    // Which class's week it is, beside "This week" (as in the app).
+    expect(await screen.findByRole("heading", { name: "This week · Class 5 - A" })).toBeTruthy();
     const week = within(await screen.findByRole("table", { name: "Weekly timetable of Class 5 - A" }));
     expect(week.getAllByText("English")).toHaveLength(2);
     expect(week.getAllByText("Dev Patel")).toHaveLength(2);

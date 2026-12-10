@@ -359,8 +359,8 @@ On 2026-12-09 a teacher's chapters waited for the school admin to accept them; t
     (false: the website and the app show no button to write them). `waiting` and `declined` are sent as null for an app built earlier.
   * The papers of `GET /exams/:id` and `/exams/teacher` carry `chapters: [{classId, text, files}]`.
   * The papers of `GET /exams/class` and the parent's `/parent/.../exams` carry `chapters: string | null` (and `chapterFiles`) for their class.
-* The words are behind a **Syllabus** button everywhere (My papers on web and phone, the web time tables); the phone's time table keeps its
-  **Topic** button, which shows the photos too.
+* The words are behind a button everywhere: **Syllabus** on My papers (web and phone), and **Topic** on the time tables (web and phone),
+  whose window has the topic, the chapters and the photos.
 * **Website** (`/my-exams`): a **My papers** tab (`?tab=mine`, shown only when the teacher has a paper), built by `components/exams/MyPapers.tsx`.
   * Each paper is a card with the subject · class, the day and date, the time, the come-by time, the room(s), and Written / Not written.
   * **Syllabus** opens the window that shows, writes and changes the chapters and takes the photos (`SyllabusDialog.tsx`), with **Save**.

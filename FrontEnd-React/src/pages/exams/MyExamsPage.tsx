@@ -159,7 +159,6 @@ function ExamSheet({ exam, forText, classId, papers, withClass = false, empty }:
                       <Badge tone="warning">You teach</Badge>
                     </span>
                   )}
-                  {p.topic && <span className="block text-xs text-foreground-muted">{p.topic}</span>}
                   <PaperChaptersList paper={p} classIds={classId ? [classId] : undefined} />
                   {p.holiday && (
                     <span className="mt-1 block">

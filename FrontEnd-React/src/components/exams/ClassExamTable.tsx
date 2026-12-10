@@ -442,13 +442,10 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
                       </td>
                     )}
                     <td>{p.maxMarks ?? <span className="text-foreground-muted">–</span>}</td>
-                    {/* A long topic goes to the next line inside its box (a word with no space too): the table never needs a scroll bar. */}
-                    <td className="min-w-64 [overflow-wrap:anywhere]">
+                    {/* The topic is behind its button, so a long one never makes the row tall. */}
+                    <td className="min-w-32">
                       {p.topic || p.chapters?.some((c) => c.classId === klass.id) ? (
-                        <>
-                          {p.topic && <span className="block text-sm">{p.topic}</span>}
-                          <PaperChaptersList paper={p} classIds={[klass.id]} />
-                        </>
+                        <PaperChaptersList paper={p} classIds={[klass.id]} />
                       ) : (
                         <span className="text-foreground-muted">–</span>
                       )}

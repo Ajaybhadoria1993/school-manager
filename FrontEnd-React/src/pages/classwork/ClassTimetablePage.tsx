@@ -56,7 +56,7 @@ function ClassWeekTab() {
             <>
               <TodayLessons today={today} exam={exam} minutes={minutes} away={awayById} />
               <section aria-label="Week" className="space-y-3">
-                <h2 className="text-section-heading">This week</h2>
+                <h2 className="text-section-heading">{`This week · ${open.label}`}</h2>
                 <ClassWeekView view={open.week} label={open.label} examDays={open.examDays} now={today.off ? undefined : { day: today.day, period: periodNow(today, minutes) }} />
               </section>
               <ClassSubjects subjects={open.subjects} />

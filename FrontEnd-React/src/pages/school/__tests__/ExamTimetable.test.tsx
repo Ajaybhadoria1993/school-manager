@@ -69,7 +69,7 @@ describe("Exam timetable: choose a class, look at its exams", () => {
     expect(within(sheet).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["No.", "Day", "Date", "Subject", "Marks"]);
     const rows = within(sheet).getAllByRole("row").slice(1);
     expect(rows.map((r) => within(r).getAllByRole("cell").map((c) => c.textContent))).toEqual([
-      ["1", "Tuesday", "15.09.2026", "MathematicsFractions", "50"],
+      ["1", "Tuesday", "15.09.2026", "MathematicsTopic", "50"],
       ["2", "Wednesday", "16.09.2026", "Hindi", "25"],
     ]);
     const exam = screen.getByRole("region", { name: "Half-Yearly Exam" });
@@ -79,14 +79,17 @@ describe("Exam timetable: choose a class, look at its exams", () => {
     expect(within(screen.getByRole("region", { name: "Annual Exam" })).getByText("Timetable not made yet")).toBeInTheDocument();
   });
 
-  it("another class is read when chosen; nothing on the sheet is a button (no marks for the desk)", async () => {
+  it("another class is read when chosen; the only button on the sheet is Topic (no marks for the desk)", async () => {
     const { calls, user } = openPage();
     await screen.findByRole("table", { name: "Exams of Class 5A" });
     await user.click(screen.getByRole("button", { name: /class 5a/i }));
     await user.click(await screen.findByRole("option", { name: "Class 6" }));
     const sheet = await screen.findByRole("table", { name: "Exams of Class 6" });
     expect(calls.filter((c) => c.path === "/exams/class").map((c) => c.query)).toEqual(["?classId=c5&sectionId=c5a", "?classId=c6&sectionId=c6a"]);
-    expect(within(screen.getByRole("region", { name: "Half-Yearly Exam" })).queryByRole("button")).toBeNull();
+    const buttons = within(screen.getByRole("region", { name: "Half-Yearly Exam" })).getAllByRole("button");
+    expect(buttons.map((b) => b.textContent)).toEqual(["Topic"]);
+    await user.click(buttons[0]);
+    expect(await screen.findByRole("dialog", { name: "Topic: Mathematics" })).toHaveTextContent("Fractions");
     expect(within(sheet).getByText("Mathematics")).toBeInTheDocument();
   });
 });

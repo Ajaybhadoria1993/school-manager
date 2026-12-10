@@ -156,8 +156,8 @@ describe("a photo of the class work or homework", () => {
     const card = await screen.findByRole("article", { name: "Mathematics" });
     // Not asked for until opened.
     expect(calls.some((c) => c.path.includes("/files/"))).toBe(false);
-    await user.click(within(card).getByRole("button", { name: "Open homework photo 1" }));
-    const viewer = await screen.findByRole("dialog", { name: "page.jpg" });
+    await user.click(within(card).getByRole("button", { name: "Preview Mathematics" }));
+    const viewer = await screen.findByRole("dialog", { name: "Class 5 - A · Mathematics" });
     expect(await within(viewer).findByRole("img", { name: "page.jpg" })).toBeInTheDocument();
     await user.click(within(viewer).getByRole("button", { name: /close/i }));
 

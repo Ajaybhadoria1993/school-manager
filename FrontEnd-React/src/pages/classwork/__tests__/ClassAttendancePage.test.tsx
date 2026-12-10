@@ -86,6 +86,7 @@ describe("the Attendance tab", () => {
     expect(screen.getByText("Nobody matches")).toBeInTheDocument();
     // The Save is of the whole class, whatever is shown.
     await user.click(screen.getByRole("button", { name: "Save attendance" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Are you sure?" })).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect((writes(calls)[0].body as { marks: object[] }).marks).toHaveLength(3);
   });
@@ -102,6 +103,7 @@ describe("the Attendance tab", () => {
     expect(await screen.findByRole("option", { name: "School bus late" })).toBeInTheDocument();
     await user.click(screen.getByRole("option", { name: "Not informed" }));
     await user.click(screen.getByRole("button", { name: "Save attendance" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Are you sure?" })).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect((writes(calls)[0].body as { marks: object[] }).marks).toEqual([
       { studentId: "p1", status: "absent", reason: "Sick / fever" },
@@ -268,10 +270,13 @@ describe("a child with no mark on a saved day", () => {
     upcomingLeaves: [],
   };
 
-  it("is pointed out to the class teacher, who saves to mark them", async () => {
-    openPage({ "GET /classroom/attendance": () => SAVED });
+  it("is pointed out to the class teacher, who changes the day to mark them", async () => {
+    const { user } = openPage({ "GET /classroom/attendance": () => SAVED });
     await sheetList();
     expect(screen.getByText("1 student is not marked yet")).toBeInTheDocument();
+    expect(line("Zoya Khan").getByText("Not marked")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Change attendance" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Change attendance?" })).getByRole("button", { name: "Change" }));
     expect(line("Zoya Khan").getByRole("radio", { name: "Present" })).toBeChecked();
   });
 
@@ -291,5 +296,73 @@ describe("a child with no mark on a saved day", () => {
     expect(line("Aarav Mishra").getByRole("radio", { name: "Present" })).toBeChecked();
     expect(chip("Present (1)")).toBeInTheDocument();
     expect(chip("All (2)")).toBeInTheDocument();
+  });
+});
+
+/** As in the app (2026-12-10, the owner): the whole class is saved after one more look, and a saved day is changed only after saying so. */
+describe("saving and changing the day", () => {
+  const SAVED: AttendanceSheet = { ...SHEET, saved: true, markedBy: { name: "Vivek Jain", role: "teacher" }, students: [child("p1", "Aarav Mishra", 1, { status: "absent", reason: "Fever" }), ...SHEET.students.slice(1)] };
+  const radio = (name: string, mark: string) => line(name).getByRole("radio", { name: mark });
+  const press = (name: string) => screen.getByRole("button", { name });
+
+  it("Save attendance asks with the counts; Cancel sends nothing", async () => {
+    const { user, calls } = openPage();
+    await sheetList();
+    await user.click(radio("Aarav Mishra", "Absent"));
+    await user.click(press("Save attendance"));
+    const ask = await screen.findByRole("dialog", { name: "Are you sure?" });
+    expect(ask).toHaveTextContent("1 present, 1 absent, 0 late, 1 on leave");
+    await user.click(within(ask).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(writes(calls)).toHaveLength(0);
+    expect(radio("Aarav Mishra", "Absent")).toBeChecked();
+  });
+
+  it("a saved day is only read: no mark to tap and nothing to save", async () => {
+    openPage({ "GET /classroom/attendance": () => SAVED });
+    await sheetList();
+    expect(radio("Aarav Mishra", "Absent")).toBeChecked();
+    expect(radio("Aarav Mishra", "Present")).toBeDisabled();
+    expect(line("Aarav Mishra").getByText("Fever")).toBeInTheDocument();
+    for (const name of ["Save attendance", "Mark all present", "Reset", "Add leave", "Remove leave of Diya Jain"]) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    expect(press("Change attendance")).toBeInTheDocument();
+  });
+
+  it("Change attendance asks first; Cancel while changing drops the taps", async () => {
+    const { user, calls } = openPage({ "GET /classroom/attendance": () => SAVED });
+    await sheetList();
+    await user.click(press("Change attendance"));
+    const ask = await screen.findByRole("dialog", { name: "Change attendance?" });
+    expect(ask).toHaveTextContent("already saved");
+    await user.click(within(ask).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(radio("Aarav Mishra", "Present")).toBeDisabled();
+
+    await user.click(press("Change attendance"));
+    await user.click(within(await screen.findByRole("dialog", { name: "Change attendance?" })).getByRole("button", { name: "Change" }));
+    await user.click(radio("Aarav Mishra", "Present"));
+    await user.click(press("Cancel"));
+    expect(radio("Aarav Mishra", "Absent")).toBeChecked();
+    expect(radio("Aarav Mishra", "Present")).toBeDisabled();
+    expect(writes(calls)).toHaveLength(0);
+  });
+
+  it("after the change is saved the day is read only again", async () => {
+    const changed = { ...SAVED, students: [child("p1", "Aarav Mishra", 1), ...SHEET.students.slice(1)] };
+    let kept: AttendanceSheet = SAVED;
+    const { user, calls } = openPage({ "GET /classroom/attendance": () => kept, "PUT /classroom/attendance": () => (kept = changed) });
+    await sheetList();
+    await user.click(press("Change attendance"));
+    await user.click(within(await screen.findByRole("dialog", { name: "Change attendance?" })).getByRole("button", { name: "Change" }));
+    await user.click(radio("Aarav Mishra", "Present"));
+    await user.click(press("Save attendance"));
+    await user.click(within(await screen.findByRole("dialog", { name: "Are you sure?" })).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    const done = await screen.findByRole("dialog", { name: "Attendance saved" });
+    await user.click(within(done).getAllByRole("button").at(-1)!);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(radio("Aarav Mishra", "Present")).toBeChecked());
+    expect(radio("Aarav Mishra", "Absent")).toBeDisabled();
+    expect(press("Change attendance")).toBeInTheDocument();
   });
 });

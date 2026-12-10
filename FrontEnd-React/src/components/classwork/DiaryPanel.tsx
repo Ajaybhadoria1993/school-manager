@@ -25,8 +25,9 @@ import { Skeleton } from "../ui/Skeleton";
 import { ChaptersDialog } from "./ChaptersDialog";
 import { DiaryAttachments } from "./DiaryAttachments";
 import { DiaryStamp } from "./DiaryStamp";
-import { DiaryFileList, DiaryFileView } from "./DiaryFiles";
+import { DiaryFileView } from "./DiaryFiles";
 import { DiaryPhotoPicker } from "./DiaryPhotoPicker";
+import { DiaryPreview } from "./DiaryPreview";
 
 const areaClass =
   "w-full rounded-lg border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground placeholder:text-[#94a3b8] focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15";
@@ -35,11 +36,6 @@ type Subject = DiaryDay["subjects"][number];
 
 /** The "no chapter" row of the Chapter list. */
 const NO_CHAPTER = "none";
-/** "2. Fractions", or nothing for a chapter that is not in the list. */
-function chapterLine(subject: Subject, id: string | null | undefined): string | null {
-  const at = subject.chapters.findIndex((c) => c.id === id);
-  return at < 0 ? null : `${at + 1}. ${subject.chapters[at].name}`;
-}
 
 /** Write one subject's day: the chapter, the class work and the homework (the class's Diary tab, and CW & Homework). */
 export function DiaryWriteDialog({ day, subject, classId, sectionId, onClose, onSaved }: { day: Pick<DiaryDay, "label" | "date">; subject: Omit<Subject, "canWrite">; classId: string; sectionId: string | null; onClose: () => void; onSaved: () => void }) {
@@ -263,12 +259,15 @@ export function DiaryPanel({ classId, sectionId }: { classId: string; sectionId:
                   <BookOpenText className="size-4 text-primary" aria-hidden />
                   {s.subjectName}
                 </h3>
-                {s.canWrite && !s.locked && (
-                  <Button variant="outline" size="sm" aria-label={`Write ${s.subjectName}`} onClick={() => setWriting(s)}>
-                    <NotebookPen className="size-4" aria-hidden />
-                    {s.entry ? "Change" : "Write"}
-                  </Button>
-                )}
+                <div className="flex shrink-0 flex-wrap justify-end gap-2">
+                  <DiaryPreview item={s} classLabel={day.label} name={s.subjectName} />
+                  {s.canWrite && !s.locked && (
+                    <Button variant="outline" size="sm" aria-label={`Write ${s.subjectName}`} onClick={() => setWriting(s)}>
+                      <NotebookPen className="size-4" aria-hidden />
+                      {s.entry ? "Change" : "Write"}
+                    </Button>
+                  )}
+                </div>
               </div>
               {(s.chapters.length > 0 || s.canWrite) && (
                 <div className="flex items-center justify-between gap-3">
@@ -282,37 +281,7 @@ export function DiaryPanel({ classId, sectionId }: { classId: string; sectionId:
                   )}
                 </div>
               )}
-              {s.entry ? (
-                <dl className="space-y-1 text-sm">
-                  {chapterLine(s, s.entry.chapterId) && (
-                    <div>
-                      <dt className="text-xs font-semibold uppercase tracking-wide text-foreground-muted">Chapter</dt>
-                      <dd className="font-semibold text-foreground">{chapterLine(s, s.entry.chapterId)}</dd>
-                    </div>
-                  )}
-                  {(s.entry.taught || s.entry.files?.some((f) => f.part === "taught")) && (
-                    <div>
-                      <dt className="text-xs font-semibold uppercase tracking-wide text-foreground-muted">Class work</dt>
-                      <dd className="text-foreground">
-                        {s.entry.taught}
-                        <DiaryFileList files={s.entry.files} part="taught" />
-                      </dd>
-                    </div>
-                  )}
-                  {(s.entry.homework || s.entry.files?.some((f) => f.part === "homework")) && (
-                    <div>
-                      <dt className="text-xs font-semibold uppercase tracking-wide text-foreground-muted">Homework</dt>
-                      <dd className="text-foreground">
-                        {s.entry.homework}
-                        <DiaryFileList files={s.entry.files} part="homework" />
-                      </dd>
-                    </div>
-                  )}
-                  <DiaryStamp item={s} />
-                </dl>
-              ) : (
-                <p className="text-sm text-foreground-muted">Nothing written yet</p>
-              )}
+              {s.entry ? <DiaryStamp item={s} /> : <p className="text-sm text-foreground-muted">Nothing written yet</p>}
             </article>
           ))}
         </div>

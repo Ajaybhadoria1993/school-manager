@@ -126,7 +126,7 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     expect(prev).toBeDisabled();
     await user.click(next);
     const t = await table("Class 2");
-    expect(rowOf(t, "10.11.2026")).toHaveTextContent("Fractions");
+    expect(within(rowOf(t, "10.11.2026")).getByRole("button", { name: "Topic" })).toBeInTheDocument();
     expect(router.state.location.search).toBe("?class=c2");
     expect(screen.getByRole("combobox", { name: "Class" })).toHaveValue("Class 2");
     expect(screen.getByRole("button", { name: "Next class" })).toBeDisabled();
@@ -141,7 +141,7 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     await user.click(screen.getByRole("combobox", { name: "Class" }));
     await user.click(await screen.findByRole("option", { name: /^Class 2/ }));
     const t = await table("Class 2");
-    expect(rowOf(t, "10.11.2026")).toHaveTextContent("Fractions");
+    expect(within(rowOf(t, "10.11.2026")).getByRole("button", { name: "Topic" })).toBeInTheDocument();
     expect(router.state.location.search).toBe("?class=c2");
   });
 
@@ -220,9 +220,11 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     await user.click(await screen.findByRole("option", { name: /^Class 2/ }));
     const t2 = await table("Class 2");
     const cell = within(rowOf(t2, "10.11.2026")).getAllByRole("cell")[5];
-    expect(cell).toHaveTextContent("FractionsSyllabus");
-    await user.click(within(cell).getByRole("button", { name: "Syllabus" }));
-    expect(await screen.findByRole("dialog", { name: /Syllabus/ })).toHaveTextContent("Ch 1 to 3");
+    expect(cell.textContent).toBe("Topic");
+    await user.click(within(cell).getByRole("button", { name: "Topic" }));
+    const window = await screen.findByRole("dialog", { name: "Topic: Mathematics" });
+    expect(window).toHaveTextContent("Fractions");
+    expect(window).toHaveTextContent("Ch 1 to 3");
   });
 
   it("the marks box takes digits only, four at most", async () => {

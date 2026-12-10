@@ -191,7 +191,7 @@ export function DayPeriods({
       icon={<BookOpen className="size-4" />}
       aside={
         <Link to="/class-timetable" className="text-primary hover:text-primary-deep">
-          Time table →
+          My periods →
         </Link>
       }
     >

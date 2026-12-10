@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { ArrowRight, GraduationCap, Mail } from "lucide-react";
 import { useAuth } from "../../hooks/useAuth";
 import { getApiError } from "../../utils/apiErrors";
+import { BrandLoader } from "../../components/shared/BrandLoader";
 import { PageSpinner } from "../../components/shared/PageSpinner";
 import { postLoginPath } from "../../utils/postLoginPath";
 import { isEmail, isUsername } from "../../utils/validators";
@@ -82,6 +84,15 @@ export default function Login() {
         </>
       }
     >
+      {/* As the app: the cap and book over the page until the answer comes. */}
+      {submitting &&
+        // In the body: the round card would keep a fixed box inside its own circle.
+        createPortal(
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/70">
+            <BrandLoader label="Signing in" />
+          </div>,
+          document.body
+        )}
       {notice && (
         <p role="status" className="login-notice mb-[var(--lp-gap)] rounded-xl bg-info-soft px-3.5 py-2 text-center text-sm text-info">
           {notice}

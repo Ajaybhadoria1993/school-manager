@@ -86,8 +86,11 @@ describe("CW & Homework", () => {
     expect(hindi).toHaveTextContent("09:10 to 09:50");
     expect(hindi).toHaveTextContent("Not written yet");
     const arts = screen.getByRole("article", { name: "Class 11 Arts, Hindi" });
-    expect(arts).toHaveTextContent("Kabir ke dohe");
-    expect(arts).toHaveTextContent("Learn two dohe");
+    // The words are not on the card: they are behind Preview, so the cards stay short.
+    expect(arts).not.toHaveTextContent("Kabir ke dohe");
+    expect(arts).not.toHaveTextContent("Learn two dohe");
+    expect(arts).toHaveTextContent("Written");
+    expect(within(hindi).queryByRole("button", { name: /Preview/ })).not.toBeInTheDocument();
     expect(within(arts).getByRole("button", { name: "Change Class 11 Arts Hindi" })).toBeInTheDocument();
     expect(screen.getByText("1 of 2 written")).toBeInTheDocument();
     // A subject that is not on the day's timetable stands apart.
@@ -110,6 +113,14 @@ describe("CW & Homework", () => {
     expect(await screen.findByRole("dialog", { name: "Diary saved" })).toBeInTheDocument();
     // Read again after the save.
     await waitFor(() => expect(asked(calls)).toHaveLength(2));
+  });
+
+  it("Preview opens what was written: the class work and the homework", async () => {
+    const { user } = openPage();
+    await user.click(within(await screen.findByRole("article", { name: "Class 11 Arts, Hindi" })).getByRole("button", { name: "Preview Class 11 Arts Hindi" }));
+    const window = await screen.findByRole("dialog", { name: "Class 11 Arts · Hindi" });
+    expect(window).toHaveTextContent("Class workKabir ke dohe");
+    expect(window).toHaveTextContent("HomeworkLearn two dohe");
   });
 
   it("opens an earlier day from the arrow, never a day to come", async () => {
@@ -144,7 +155,12 @@ describe("CW & Homework", () => {
     expect(rows[0]).toHaveTextContent("Poonam Verma");
     expect(rows[0]).toHaveTextContent("Not written yet");
     expect(rows[1]).toHaveTextContent("Dev Patel");
-    expect(rows[1]).toHaveTextContent("Poem");
+    expect(rows[1]).not.toHaveTextContent("Poem");
+    await user.click(within(rows[1]).getByRole("button", { name: "Preview Class 1 - A English" }));
+    const window = await screen.findByRole("dialog", { name: "Class 1 - A · English" });
+    expect(window).toHaveTextContent("Poem");
+    await user.click(within(window).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     // The class teacher may write any subject of the class.
     expect(within(rows[0]).getByRole("button", { name: "Write Class 1 - A Mathematics" })).toBeInTheDocument();
     expect(asked(calls)).toContain(`/classroom/day-diary?view=class&date=${today}`);

@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router";
 import { BookOpenText, CalendarOff, NotebookPen } from "lucide-react";
 import { DayDiaryTable } from "../../components/classwork/DayDiaryTable";
 import { DiaryWriteDialog } from "../../components/classwork/DiaryPanel";
-import { DiaryText } from "../../components/classwork/DiaryText";
+import { DiaryPreview } from "../../components/classwork/DiaryPreview";
 import { MyTargets } from "../../components/classwork/MyTargets";
 import { MyTopics } from "../../components/classwork/MyTopics";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
@@ -25,8 +25,6 @@ import { classKey, joinedTimes, subjectKey } from "../../utils/teachingProgress"
 import { todayInIndia } from "../../utils/students";
 import { DiaryStamp } from "../../components/classwork/DiaryStamp";
 
-const label = "text-xs font-semibold uppercase tracking-wide text-foreground-muted";
-
 /** One subject of mine on the day: when it is, what I wrote, and Write. */
 function MineCard({ item, onWrite }: { item: DayDiaryItem; onWrite?: () => void }) {
   const name = `${item.classLabel}, ${item.subjectName}`;
@@ -40,29 +38,17 @@ function MineCard({ item, onWrite }: { item: DayDiaryItem; onWrite?: () => void 
           </h3>
           {item.times.length > 0 && <p className="mt-0.5 text-xs text-foreground-muted">{joinedTimes(item.times).map((t) => `${t.start} to ${t.end}`).join(", ")}</p>}
         </div>
-        {onWrite && (
-          <Button variant={item.entry ? "outline" : "primary"} size="sm" aria-label={`${item.entry ? "Change" : "Write"} ${item.classLabel} ${item.subjectName}`} onClick={onWrite}>
-            <NotebookPen className="size-4" aria-hidden />
-            {item.entry ? "Change" : "Write"}
-          </Button>
-        )}
+        <div className="flex shrink-0 flex-wrap justify-end gap-2">
+          <DiaryPreview item={item} classLabel={item.classLabel} name={`${item.classLabel} ${item.subjectName}`} />
+          {onWrite && (
+            <Button variant={item.entry ? "outline" : "primary"} size="sm" aria-label={`${item.entry ? "Change" : "Write"} ${item.classLabel} ${item.subjectName}`} onClick={onWrite}>
+              <NotebookPen className="size-4" aria-hidden />
+              {item.entry ? "Change" : "Write"}
+            </Button>
+          )}
+        </div>
       </div>
-      {item.entry ? (
-        <dl className="grid gap-3 text-sm text-foreground sm:grid-cols-2">
-          <div>
-            <dt className={label}>Class work</dt>
-            <dd>
-              <DiaryText item={item} part="work" />
-            </dd>
-          </div>
-          <div>
-            <dt className={label}>Homework</dt>
-            <dd>
-              <DiaryText item={item} part="homework" />
-            </dd>
-          </div>
-        </dl>
-      ) : (
+      {!item.entry && (
         <p>
           <Badge tone={item.due ? "warning" : "neutral"}>Not written yet</Badge>
         </p>

@@ -167,6 +167,8 @@ describe("A teacher's home", () => {
   it("shows the day's periods with class, subject, who they stand in for, the free ones and the breaks, and whether class work is written", async () => {
     openHome();
     const periods = await region("Periods");
+    // Their own periods are "My periods" (as in the app), so the link is not mistaken for the class's Time table.
+    expect(within(periods).getByRole("link", { name: "My periods →" })).toHaveAttribute("href", "/class-timetable");
     const first = await within(periods).findByRole("listitem", { name: "Period 1" });
     expect(first).toHaveTextContent("Class 5 - A");
     expect(first).toHaveTextContent("Mathematics");

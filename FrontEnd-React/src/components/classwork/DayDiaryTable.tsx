@@ -4,7 +4,7 @@ import { joinedTimes, subjectKey } from "../../utils/teachingProgress";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { DiaryStamp } from "./DiaryStamp";
-import { DiaryText } from "./DiaryText";
+import { DiaryPreview } from "./DiaryPreview";
 
 /** "Absent" or "On leave" beside a teacher who was away that day; nothing for one who was not. */
 export function AwayBadge({ away }: { away: DayDiaryItem["teacherAway"] }) {
@@ -22,7 +22,7 @@ export function DayDiaryTable({ label, items, by, onWrite }: { label: string; it
   const writes = !!onWrite && items.some((i) => i.canWrite);
   return (
     <div className="overflow-x-auto">
-      <table aria-label={label} className="w-full min-w-[44rem] table-fixed text-sm">
+      <table aria-label={label} className="w-full min-w-[40rem] table-fixed text-sm">
         <thead>
           <tr className="bg-surface-muted text-left text-xs font-bold uppercase tracking-wider text-foreground-muted">
             <th scope="col" className={`${head} w-32`}>
@@ -35,10 +35,7 @@ export function DayDiaryTable({ label, items, by, onWrite }: { label: string; it
               {by === "teacher" ? "Teacher" : "Subject"}
             </th>
             <th scope="col" className={head}>
-              Class work
-            </th>
-            <th scope="col" className={head}>
-              Homework
+              CW &amp; Homework
             </th>
             {writes && (
               <th scope="col" className={`${head} w-36`}>
@@ -65,21 +62,14 @@ export function DayDiaryTable({ label, items, by, onWrite }: { label: string; it
                 )}
               </td>
               {i.entry ? (
-                <>
-                  <td className={`${cell} text-foreground`}>
-                    <DiaryText item={i} part="work" />
-                    <span className="mt-1 block">
-                      <DiaryStamp item={i} />
-                    </span>
-                  </td>
-                  <td className={`${cell} whitespace-pre-line break-words text-foreground`}>
-                    <DiaryText item={i} part="homework" />
-                  </td>
-                </>
-              ) : (
-                <td colSpan={2} className={`${cell} font-semibold text-warning`}>
-                  Not written yet
+                <td className={cell}>
+                  <div className="flex flex-wrap items-start gap-3">
+                    <DiaryPreview item={i} classLabel={i.classLabel} name={`${i.classLabel} ${i.subjectName}`} />
+                    <DiaryStamp item={i} />
+                  </div>
                 </td>
+              ) : (
+                <td className={`${cell} font-semibold text-warning`}>Not written yet</td>
               )}
               {writes && (
                 <td className={`${cell} text-right`}>

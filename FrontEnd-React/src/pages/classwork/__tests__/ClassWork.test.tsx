@@ -79,6 +79,12 @@ afterEach(() => {
 
 const puts = (calls: Call[]) => calls.filter((c) => c.method === "PUT");
 
+/** Press Change attendance on a saved day and say yes. */
+async function changeSaved(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole("button", { name: "Change attendance" }));
+  await user.click(within(await screen.findByRole("dialog", { name: "Change attendance?" })).getByRole("button", { name: "Change" }));
+}
+
 describe("a teacher's home", () => {
   it("lists My classes: each class, whether they are its class teacher, and their subjects; a class opens its work", async () => {
     const { user, router } = openPage("/dashboard");
@@ -159,6 +165,7 @@ describe("a class's attendance", () => {
     const list = await screen.findByRole("list", { name: "Attendance" });
     await user.click(within(within(list).getByRole("listitem", { name: "Asha Verma" })).getByRole("radio", { name: "Absent" }));
     await user.click(screen.getByRole("button", { name: "Save attendance" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Are you sure?" })).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(puts(calls)).toHaveLength(1));
     expect(puts(calls)[0].body).toEqual({
       classId: "c5",
@@ -209,6 +216,7 @@ describe("the reason of an absence (2026-11-06)", () => {
     await user.click(asha().getByRole("radio", { name: "Absent" }));
     await user.type(asha().getByRole("textbox", { name: "Reason for Asha Verma" }), "  Fever, doctor's advice ");
     await user.click(screen.getByRole("button", { name: "Save attendance" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Are you sure?" })).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(puts(calls)).toHaveLength(1));
     expect(puts(calls)[0].body).toEqual({
       classId: "c5",
@@ -225,9 +233,11 @@ describe("the reason of an absence (2026-11-06)", () => {
     const withReason = { ...SHEET, saved: true, students: [{ ...SHEET.students[0], status: "absent" as const, reason: "Wedding" }, SHEET.students[1]] };
     const { calls, user } = openPage("/class-work/c5?section=c5-A", "teacher", { "GET /classroom/attendance": () => withReason });
     await screen.findByRole("list", { name: "Attendance" });
+    await changeSaved(user);
     await waitFor(() => expect(asha().getByRole("textbox", { name: "Reason for Asha Verma" })).toHaveValue("Wedding"));
     await user.click(asha().getByRole("radio", { name: "Present" }));
     await user.click(screen.getByRole("button", { name: "Save attendance" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Are you sure?" })).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(puts(calls)).toHaveLength(1));
     expect((puts(calls)[0].body as { marks: object[] }).marks[0]).toEqual({ studentId: "s1", status: "present" });
   });
@@ -239,6 +249,7 @@ describe("the reason of an absence (2026-11-06)", () => {
     await user.type(asha().getByRole("textbox", { name: "Reason for Asha Verma" }), "Bus");
     await user.click(asha().getByRole("radio", { name: "Late" }));
     await user.click(screen.getByRole("button", { name: "Save attendance" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Are you sure?" })).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(puts(calls)).toHaveLength(1));
     expect((puts(calls)[0].body as { marks: object[] }).marks[0]).toEqual({ studentId: "s1", status: "late", reason: "Bus" });
   });
@@ -286,6 +297,7 @@ describe("the marking sheet in the look of the reference pictures (2026-11-22)",
     expect(row("Asha Verma").queryByRole("textbox", { name: "Reason for Asha Verma" })).not.toBeInTheDocument();
     expect(row("Kabir Rao").getByRole("radio", { name: "Leave" })).toBeChecked();
     await user.click(screen.getByRole("button", { name: "Save attendance" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Are you sure?" })).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(puts(calls)).toHaveLength(1));
     expect((puts(calls)[0].body as { marks: object[] }).marks).toEqual([
       { studentId: "s1", status: "present" },
@@ -296,6 +308,7 @@ describe("the marking sheet in the look of the reference pictures (2026-11-22)",
   it("Reset goes back to what the day was when it was opened (the saved marks and reasons)", async () => {
     const saved = { ...SHEET, saved: true, students: [{ ...SHEET.students[0], status: "absent" as const, reason: "Wedding" }, SHEET.students[1]] };
     const { user } = await open({ "GET /classroom/attendance": () => saved });
+    await changeSaved(user);
     await waitFor(() => expect(row("Asha Verma").getByRole("textbox", { name: "Reason for Asha Verma" })).toHaveValue("Wedding"));
     await user.click(row("Asha Verma").getByRole("radio", { name: "Present" }));
     await user.click(row("Kabir Rao").getByRole("radio", { name: "Absent" }));
@@ -321,6 +334,7 @@ describe("the marking sheet in the look of the reference pictures (2026-11-22)",
     expect(screen.queryByRole("listitem", { name: "Kabir Rao" })).not.toBeInTheDocument();
     // Saved while only Asha is on screen: both children are sent.
     await user.click(screen.getByRole("button", { name: "Save attendance" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Are you sure?" })).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(puts(calls)).toHaveLength(1));
     expect((puts(calls)[0].body as { marks: object[] }).marks).toHaveLength(2);
   });
@@ -361,6 +375,7 @@ describe("the teacher given today's attendance of a class (2026-11-24)", () => {
     expect(calls.find((c) => c.path === "/classroom/attendance")?.query).toBe(`?classId=c5&sectionId=c5-A&date=${today}`);
     await user.click(within(within(list).getByRole("listitem", { name: "Asha Verma" })).getByRole("radio", { name: "Absent" }));
     await user.click(screen.getByRole("button", { name: "Save attendance" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Are you sure?" })).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(puts(calls)).toHaveLength(1));
     expect(puts(calls)[0].body).toMatchObject({ classId: "c5", sectionId: "c5-A", date: today });
   });
@@ -398,6 +413,7 @@ describe("the helper teacher of a Pre-Primary class (2026-12-03)", () => {
     // Any day, not only today (a teacher covering for one day gets today alone).
     expect(screen.getByRole("button", { name: "Previous day" })).toBeEnabled();
     await user.click(screen.getByRole("button", { name: /^Save/ }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Are you sure?" })).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(puts(calls).map((c) => c.path)).toEqual(["/classroom/attendance"]));
   });
 });
