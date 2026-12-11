@@ -2,6 +2,7 @@
  * Add teacher on the phone: the boxes, the school's rules for them, the checks (the server's words) and the one request it sends.
  * The same rules as the website (FrontEnd-React: constants/teacherFields.ts, utils/teachers.ts, utils/teacherOwn.ts).
  */
+import { isPersonName, nameLettersMessage } from '@/shared/rules/personName';
 import { todayInIndia } from '@/core/utils/dates';
 import type {
   CustomFieldDef,
@@ -264,6 +265,8 @@ export function check(
   const today = todayInIndia();
   if (!v.name.trim()) {
     problems.name = "Enter the teacher's name";
+  } else if (!isPersonName(v.name)) {
+    problems.name = nameLettersMessage("teacher's name");
   }
   if (!v.gender) {
     problems.gender = 'Choose the gender';

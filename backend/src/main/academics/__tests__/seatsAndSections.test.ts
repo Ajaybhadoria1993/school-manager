@@ -7,6 +7,7 @@ import { Tenant } from "../../tenants/models/Tenant";
 import { Enrolment } from "../../students/models/Enrolment";
 import { Section } from "../models/Section";
 import { SchoolClass } from "../models/SchoolClass";
+import { letters } from "../../../test/names";
 
 /**
  * Two ways a class's students could be left in a wrong place by the Classes & Sections screen, with real students:
@@ -41,7 +42,7 @@ const admit = (token: string, classId: string, sectionId: string | null = null, 
     .set(auth(token))
     .send({
       firstName: "Asha",
-      lastName: `Verma ${counter}`,
+      lastName: `Verma ${letters(counter)}`,
       gender: "Female",
       dateOfBirth: "2018-05-14",
       address: { line1: "12 MG Road", city: "Bhopal", state: "Madhya Pradesh", pincode: "462001" },

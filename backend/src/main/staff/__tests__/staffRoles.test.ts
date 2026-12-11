@@ -11,6 +11,7 @@ import { nameKeyOf } from "../../tenants/services/tenantFactory";
 import { User } from "../../users/models/User";
 import { StaffMember } from "../models/StaffMember";
 import { Teacher } from "../models/Teacher";
+import { letters } from "../../../test/names";
 
 /**
  * The kinds of staff a school has besides teachers (2026-11-08): many roles, **Other** with a name of the school's own, what each signs
@@ -60,7 +61,7 @@ describe("the kinds of staff", () => {
     };
     let n = 0;
     for (const [role, label] of Object.entries(labels)) {
-      const res = await add(s.token, { name: `Person ${++n}`, role });
+      const res = await add(s.token, { name: `Person ${letters(++n)}`, role });
       expect(res.status, role).toBe(201);
       expect(res.body.data, role).toMatchObject({ role, roleLabel: label, roleOther: null, alsoTeacher: false });
     }
@@ -115,7 +116,7 @@ describe("what each kind of staff signs in as", () => {
     ];
     let n = 0;
     for (const [role, extra, loginRole, label] of expected) {
-      const made = await add(s.token, { name: `Kind ${++n}`, role, ...extra });
+      const made = await add(s.token, { name: `Kind ${letters(++n)}`, role, ...extra });
       expect(made.status, role).toBe(201);
       const signed = await login(signInOf(made));
       expect(signed.body.data.user, role).toMatchObject({ role: loginRole, roleLabel: label });

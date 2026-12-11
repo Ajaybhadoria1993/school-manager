@@ -1,3 +1,5 @@
+import { isPersonName, nameLettersMessage } from "../../utils/personName";
+import { nationalNumber } from "../../utils/teachers";
 import { useMemo, useState } from "react";
 import { useChangeLock } from "../../hooks/useChangeLock";
 import { mayChangeNow } from "../../utils/changeRequests";
@@ -64,10 +66,11 @@ export function PersonInquiryDialog({ kind, person, onClose }: { kind: PersonKin
     setProblem(null);
     const local: Record<string, string> = {};
     if (!form.name.trim()) local.name = "Write the name";
-    if (!isIndianMobile(form.mobile.trim())) local.mobile = INQUIRY_MOBILE_MESSAGE;
+    else if (!isPersonName(form.name)) local.name = nameLettersMessage("name");
+    if (!isIndianMobile(nationalNumber(form.mobile))) local.mobile = INQUIRY_MOBILE_MESSAGE;
     setErrors(local);
     if (Object.keys(local).length > 0) return;
-    const body = { ...form, name: form.name.trim(), mobile: form.mobile.trim() };
+    const body = { ...form, name: form.name.trim(), mobile: nationalNumber(form.mobile) };
     try {
       if (person) {
         const changed: Partial<PersonBody> = {};

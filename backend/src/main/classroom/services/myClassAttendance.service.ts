@@ -57,7 +57,7 @@ export class MyClassAttendanceService {
     await assertLookBack(tenantId, mine.yearId, query.date);
     const school = new Types.ObjectId(tenantId);
     const [children, taken, [schoolDay]] = await Promise.all([
-      childrenOf(tenantId, { classId: here.classId, sectionId: here.sectionId, yearId: mine.yearId }),
+      childrenOf(tenantId, { classId: here.classId, sectionId: here.sectionId, yearId: mine.yearId }, query.date),
       AttendanceDay.findOne({ tenantId: school, classId: new Types.ObjectId(here.classId), sectionId: here.sectionId ? new Types.ObjectId(here.sectionId) : null, date: fromDay(query.date) })
         .select("marks partial")
         .lean(),

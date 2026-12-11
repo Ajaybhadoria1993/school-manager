@@ -72,7 +72,7 @@ export function AddPersonScreen({
   const set = (key: keyof PersonValues, value: string) => {
     setValues(v => ({
       ...v,
-      [key]: key === 'mobile' ? value.replace(/\D/g, '') : value,
+      [key]: key === 'mobile' ? value.replace(/[^\d+ -]/g, '') : value,
     }));
     setFormError(null);
     setProblems(({ [key]: _gone, ...rest }) => rest);
@@ -175,7 +175,7 @@ export function AddPersonScreen({
             {text('Name *', 'name', { autoCapitalize: 'words', maxLength: 80 })}
             {text('Mobile number *', 'mobile', {
               keyboardType: 'number-pad',
-              maxLength: 10,
+              maxLength: 16,
             })}
             {text(words.wants, 'wants', {
               placeholder: words.wantsExample,

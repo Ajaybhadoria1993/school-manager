@@ -8,6 +8,7 @@ import { AttendanceDay, type AttendanceStatus } from "../../classroom/models/Att
 import { CalendarService } from "../../classroom/services/calendar.service";
 import { childrenOf } from "../../classroom/services/children";
 import { Enrolment } from "../../students/models/Enrolment";
+import { Student } from "../../students/models/Student";
 import { activeUnits, resolveUnit, sectionedName } from "../../timetable/services/unit";
 import type { StudentsQuery } from "../schemas/attendance.schemas";
 import { SpecialDayService } from "../../timetable/services/specialDay.service";
@@ -102,6 +103,12 @@ export class StudentAttendanceService {
       taken: takenOn.has(date),
     }));
 
+    // A child's marks count from the day they joined, and never on a holiday or a day without classes.
+    const joinedOn = new Map(
+      (await Student.find({ tenantId: school, _id: { $in: childIds } }).select("admissionDate").lean()).map((s) => [s._id.toString(), dayOf(s.admissionDate)])
+    );
+    const closed = new Set(days.filter((d) => d.holiday).map((d) => d.date));
+
     const students = places.flatMap((place, i) =>
       lists[i].map((c) => {
         // One mark a day: if two days' records name the child (a move on the same day), the one saved last is the child's.
@@ -109,6 +116,7 @@ export class StudentAttendanceService {
         for (const d of childDocs) {
           const mark = d.marks.find((m) => m.studentId.toString() === c.id);
           const date = dayOf(d.date);
+          if (closed.has(date) || date < (joinedOn.get(c.id) ?? "")) continue;
           if (mark && (byDate.get(date)?.saved ?? 0) <= d.updatedAt.getTime()) byDate.set(date, { status: mark.status, reason: mark.reason ?? null, saved: d.updatedAt.getTime() });
         }
         const records = [...byDate.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, m]) => ({ date, status: m.status, reason: m.reason }));

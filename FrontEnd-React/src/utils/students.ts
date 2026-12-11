@@ -1,3 +1,4 @@
+import { isPersonName, nameLettersMessage } from "./personName";
 import { MAX_AGE, MAX_ROLL_NUMBER, MESSAGES, MIN_AGE } from "../constants/students";
 import { DEFAULT_FIELD_RULES, MAX_CUSTOM_TEXT, STUDENT_FORM_FIELDS, type CustomFieldDef, type FieldRules, type FormFieldKey } from "../constants/studentFields";
 import type { Tone } from "../constants/tones";
@@ -249,6 +250,7 @@ function nameProblem(value: string, what: string, max: number): string | undefin
   if (t.length < 2 || t.length > max) return MESSAGES.length(what, max);
   if (ANGLE.test(t)) return MESSAGES.brackets(what);
   if (!HAS_A_LETTER.test(t)) return MESSAGES.noLetter(what);
+  if (!isPersonName(t)) return nameLettersMessage(what);
 }
 
 /** A student's own first or last name, as the server holds it: both are needed, and an initial is fine. */
@@ -258,6 +260,7 @@ function studentNameProblem(value: string, what: string, max: number): string | 
   if (t.length > max) return MESSAGES.tooLong(what, max);
   if (ANGLE.test(t)) return MESSAGES.brackets(what);
   if (!HAS_A_LETTER.test(t)) return MESSAGES.noLetter(what);
+  if (!isPersonName(t)) return nameLettersMessage(what);
 }
 
 function textProblem(value: string, what: string, max: number, required?: { empty: string; min: number }): string | undefined {

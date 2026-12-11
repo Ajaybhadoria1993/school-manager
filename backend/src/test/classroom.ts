@@ -20,6 +20,8 @@ export function admit(token: string, classId: string, sectionId: string | null, 
       lastName,
       gender: "Female",
       dateOfBirth: "2018-05-14",
+      // In the school since the year began: attendance of any day of it is theirs (it counts from the day a child joins).
+      admissionDate: "2026-04-01",
       address: { line1: "12 MG Road", city: "Bhopal", state: "Madhya Pradesh", pincode: "462001" },
       previousSchool: { name: "Little Flower School" },
       classId,

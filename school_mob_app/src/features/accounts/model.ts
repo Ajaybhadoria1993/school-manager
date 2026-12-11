@@ -40,7 +40,8 @@ export function amountOf(text: string): number | null {
   return text.trim() !== '' &&
     Number.isFinite(n) &&
     n > 0 &&
-    Math.round(n * 100) === n * 100
+    // With a tolerance: 19.99 * 100 is 1998.9999999999998 to a computer.
+    Math.abs(n * 100 - Math.round(n * 100)) < 1e-6
     ? n
     : null;
 }

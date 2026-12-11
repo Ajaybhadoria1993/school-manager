@@ -1,3 +1,4 @@
+import { isPersonName, nameLettersMessage } from "../../../utils/personName";
 import { z } from "zod";
 import { INDIAN_MOBILE, nationalNumber } from "../../../utils/formFields";
 import { idParamSchema, label, objectId } from "../../subjects/schemas/subjects.schemas";
@@ -141,8 +142,11 @@ const address = z.object({
  */
 const customAnswers = z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]), { invalid_type_error: "Answer your school's own fields" });
 
+/** A person's name: letters only (utils/personName.ts). */
+const named = (what: string) => label(what, MAX_TEACHER_NAME).refine((v) => v === "" || isPersonName(v), nameLettersMessage(what));
+
 export const fields = {
-  name: label("teacher's name", MAX_TEACHER_NAME),
+  name: named("teacher's name"),
   mobile,
   email,
   employeeCode,
@@ -374,7 +378,7 @@ export const ROLE_OTHER_MESSAGE = "Enter the role's name";
  */
 export const createStaffMemberSchema = z
   .object({
-    name: label("name", MAX_TEACHER_NAME),
+    name: named("name"),
     role: staffRole,
     roleOther: roleOther.optional(),
     email: fields.email.optional(),
@@ -405,7 +409,7 @@ export type CreateStaffMemberInput = z.infer<typeof createStaffMemberSchema>;
  */
 export const updateStaffMemberSchema = z
   .object({
-    name: label("name", MAX_TEACHER_NAME),
+    name: named("name"),
     role: staffRole,
     roleOther,
     email: fields.email,

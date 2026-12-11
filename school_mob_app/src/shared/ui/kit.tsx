@@ -180,8 +180,17 @@ export interface Shortcut {
   onPress: () => void;
 }
 
-/** Shortcuts, four across. */
-export function Tiles({ items }: { items: Shortcut[] }) {
+/**
+ * Shortcuts, four across. `stacked`: a name of two words is written one word under the other (a menu where some names ran on one line and
+ * some on two looked untidy); every tile starts its name right under its icon, so the icons and names line up.
+ */
+export function Tiles({
+  items,
+  stacked = false,
+}: {
+  items: Shortcut[];
+  stacked?: boolean;
+}) {
   return (
     <View style={styles.tiles}>
       {items.map(item => (
@@ -194,7 +203,7 @@ export function Tiles({ items }: { items: Shortcut[] }) {
           >
             <IconTile icon={item.icon} tone={item.tone} size={44} />
             <AppText size={11} weight={700} style={styles.tileText}>
-              {item.label}
+              {stacked ? item.label.replace(' ', '\n') : item.label}
             </AppText>
           </Pressable>
         </View>

@@ -27,6 +27,7 @@ const PATHS = {
   file: 'M6 3h8l5 5v13H6zM14 3v5h5M9 13h7M9 17h5',
   back: 'M15 5l-7 7 7 7',
   next: 'M9 5l7 7-7 7',
+  arrow: 'M4 12h16M14 6l6 6-6 6',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l4.5 4.5',
   check: 'M5 12.5l4.5 4.5L19 7',
   rupee: 'M7 5h11M7 9h11M7 5h3a4 4 0 0 1 0 8H7l8 7',

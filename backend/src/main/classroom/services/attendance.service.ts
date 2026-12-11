@@ -25,6 +25,7 @@ import type { AttendanceQuery, ChildAttendanceQuery, MarkStudentInput, SaveAtten
 import { sameUnit, teacherOfUser, unitsAllowing, worksOnAllClasses } from "./access";
 import { CalendarService, fromDay, toDay } from "./calendar.service";
 import { childrenOf } from "./children";
+import { closedDays } from "./closedDays";
 import { sheetLeaves, type SheetLeaveDto } from "./sheetLeaves";
 import type { Caller } from "./leave.service";
 
@@ -164,7 +165,7 @@ export class AttendanceService {
     const school = new Types.ObjectId(tenantId);
     const day = fromDay(query.date);
     const [children, holidays, saved, post, motherWeek] = await Promise.all([
-      childrenOf(tenantId, unit),
+      childrenOf(tenantId, unit, query.date),
       CalendarService.holidaysBetween(school, query.date, query.date),
       AttendanceDay.findOne({ tenantId: school, classId: new Types.ObjectId(unit.classId), sectionId: unit.sectionId ? new Types.ObjectId(unit.sectionId) : null, date: day }).lean(),
       ClassTeacher.findOne({ tenantId: school, academicYearId: unit.yearId, classId: new Types.ObjectId(unit.classId), sectionId: unit.sectionId ? new Types.ObjectId(unit.sectionId) : null }).select("teacherId").lean(),
@@ -233,9 +234,13 @@ export class AttendanceService {
     const holiday = (await CalendarService.holidaysBetween(school, input.date, input.date))[0];
     if (holiday) throw ApiError.conflict(`${input.date} is a holiday (${holiday.title}): attendance is not taken.`, "HOLIDAY");
     await assertSchoolDay(tenantId, input.date, unit.classId);
-    const children = await childrenOf(tenantId, unit);
+    const everyone = await childrenOf(tenantId, unit);
+    const children = await childrenOf(tenantId, unit, input.date);
+    const inClass = new Set(everyone.map((c) => c.id));
+    if (input.marks.some((m) => !inClass.has(m.studentId))) throw ApiError.badRequest("A child in this list is not in this class.", "NOT_IN_CLASS");
     const known = new Set(children.map((c) => c.id));
-    if (input.marks.some((m) => !known.has(m.studentId))) throw ApiError.badRequest("A child in this list is not in this class.", "NOT_IN_CLASS");
+    if (input.marks.some((m) => !known.has(m.studentId))) throw ApiError.badRequest("A child in this list had not joined the school on that day.", "NOT_JOINED");
+    if (everyone.length > 0 && children.length === 0) throw ApiError.badRequest("No child of this class had joined the school on that day.", "NOT_JOINED");
     const given = new Map(input.marks.map((m) => [m.studentId, m]));
     const user = await User.findById(caller.userId).select("name").lean();
     const where = { tenantId: school, classId: new Types.ObjectId(unit.classId), sectionId: unit.sectionId ? new Types.ObjectId(unit.sectionId) : null, date: fromDay(input.date) };
@@ -287,6 +292,9 @@ export class AttendanceService {
     const holiday = (await CalendarService.holidaysBetween(school, input.date, input.date))[0];
     if (holiday) throw ApiError.conflict(`${input.date} is a holiday (${holiday.title}): attendance is not taken.`, "HOLIDAY");
     await assertSchoolDay(tenantId, input.date, unit.classId);
+    if (!(await childrenOf(tenantId, unit, input.date)).some((c) => c.id === input.studentId)) {
+      throw ApiError.badRequest("This child had not joined the school on that day.", "NOT_JOINED");
+    }
 
     const user = await User.findById(caller.userId).select("name").lean();
     const markedBy = { name: user?.name ?? "The school", role: caller.role };
@@ -316,7 +324,7 @@ export class AttendanceService {
     const day = await AttendanceDay.findOne(where).select("marks partial").lean();
     if (day?.partial) {
       const marked = new Set(day.marks.map((m) => m.studentId.toString()));
-      if ((await childrenOf(tenantId, unit)).every((c) => marked.has(c.id))) await AttendanceDay.updateOne({ ...where, partial: true }, { $set: { partial: false } });
+      if ((await childrenOf(tenantId, unit, input.date)).every((c) => marked.has(c.id))) await AttendanceDay.updateOne({ ...where, partial: true }, { $set: { partial: false } });
     }
 
     if (input.status === "absent" && was !== "absent") {
@@ -335,10 +343,17 @@ export class AttendanceService {
     const next = new Date(first);
     next.setUTCMonth(next.getUTCMonth() + 1);
     const yearId = await AcademicYearService.activeYearId(school);
-    const [monthDays, yearDays] = await Promise.all([
+    const [allMonthDays, allYearDays] = await Promise.all([
       AttendanceDay.find({ tenantId: school, "marks.studentId": student._id, date: { $gte: first, $lt: next } }).sort({ date: 1 }).lean(),
-      yearId ? AttendanceDay.find({ tenantId: school, academicYearId: yearId, "marks.studentId": student._id }).select("marks").lean() : Promise.resolve([]),
+      yearId ? AttendanceDay.find({ tenantId: school, academicYearId: yearId, "marks.studentId": student._id }).select("classId date marks").lean() : Promise.resolve([]),
     ]);
+    // A day before the child joined, a holiday or a day without classes counts for nothing (see closedDays).
+    const all = [...allMonthDays, ...allYearDays].map((d) => toDay(d.date)).sort();
+    const closed = all.length ? await closedDays(tenantId, all[0], all[all.length - 1]) : () => false;
+    const joinedOn = toDay((await Student.findOne({ tenantId: school, _id: student._id }).select("admissionDate").lean())!.admissionDate);
+    const counts = (d: { classId: Types.ObjectId; date: Date }) => toDay(d.date) >= joinedOn && !closed(d.classId.toString(), toDay(d.date));
+    const monthDays = allMonthDays.filter(counts);
+    const yearDays = allYearDays.filter(counts);
     const statusIn = (d: { marks: { studentId: Types.ObjectId; status: AttendanceStatus }[] }) => d.marks.find((m) => m.studentId.equals(student._id))?.status ?? "present";
     const days = monthDays.map((d) => ({ date: toDay(d.date), status: statusIn(d), reason: d.marks.find((m) => m.studentId.equals(student._id))?.reason ?? null }));
     return { month, days, monthTally: tally(days.map((d) => d.status)), year: tally(yearDays.map(statusIn)) };

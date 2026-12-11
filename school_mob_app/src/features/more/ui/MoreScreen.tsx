@@ -81,6 +81,7 @@ export function MoreScreen() {
         <React.Fragment key={group}>
           <SectionTitle title={group} />
           <Tiles
+            stacked
             items={entries.map(item => ({
               label: item.label,
               icon: item.icon,

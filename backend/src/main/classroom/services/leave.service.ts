@@ -74,7 +74,7 @@ async function toDtos(tenantId: string, leaves: ILeaveRequest[]): Promise<LeaveD
 type YearDays = { startDate: Date; endDate: Date };
 
 /** A leave is for days of the running year: not 2020, not 2099. */
-function assertInYear(year: YearDays | null, from: string, to: string) {
+export function assertInYear(year: YearDays | null, from: string, to: string) {
   if (!year) return;
   if (from >= calendarDayOf(year.startDate) && to <= calendarDayOf(year.endDate)) return;
   const say = (d: Date) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(d);

@@ -9,6 +9,7 @@ import { Tenant } from "../../tenants/models/Tenant";
 import { Department } from "../models/Department";
 import { SchoolClass } from "../models/SchoolClass";
 import { Section } from "../models/Section";
+import { letters } from "../../../test/names";
 
 /**
  * A class and a department are never deleted: once a school has made one, it can only be made inactive (and active again). A class
@@ -38,7 +39,7 @@ const admit = (token: string, classId: string, sectionId: string | null, mobile:
     .set(auth(token))
     .send({
       firstName: "Asha",
-      lastName: `Verma ${mobile.slice(-2)}`,
+      lastName: `Verma ${letters(Number(mobile.slice(-2)))}`,
       gender: "Female",
       dateOfBirth: "2018-05-14",
       address: { line1: "12 MG Road", city: "Bhopal", state: "Madhya Pradesh", pincode: "462001" },

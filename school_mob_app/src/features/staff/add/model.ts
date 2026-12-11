@@ -3,6 +3,7 @@
  * (FrontEnd-React/src/utils/staffMembers.ts). The name, the role and the mobile number are needed, the email too when "Give login access"
  * is on (it is their login, and an invitation goes to it); what else is filled must be right. The server says the same and has the last word.
  */
+import { isPersonName, nameLettersMessage } from '@/shared/rules/personName';
 import { nationalNumber } from '@/features/teachers/add/model';
 
 /** The roles of the website's list (FrontEnd-React/src/constants/staffMembers.ts STAFF_ROLES), Other last. */
@@ -101,6 +102,8 @@ export function check(v: StaffValues): StaffProblems {
   const problems: StaffProblems = {};
   if (!v.name.trim()) {
     problems.name = 'Enter the name';
+  } else if (!isPersonName(v.name)) {
+    problems.name = nameLettersMessage('name');
   }
   if (!v.role) {
     problems.role = 'Choose the role';

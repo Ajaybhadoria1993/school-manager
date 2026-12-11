@@ -93,7 +93,7 @@ export function AddInquiryScreen({ onBack }: { onBack: () => void }) {
       onChangeText={t =>
         set(
           {
-            [key]: key === 'mobile' ? t.replace(/\D/g, '') : t,
+            [key]: key === 'mobile' ? t.replace(/[^\d+ -]/g, '') : t,
           } as Partial<InquiryValues>,
           key,
         )
@@ -143,7 +143,7 @@ export function AddInquiryScreen({ onBack }: { onBack: () => void }) {
             })}
             {text('Mobile number *', 'mobile', {
               keyboardType: 'number-pad',
-              maxLength: 10,
+              maxLength: 16,
             })}
             {text('Email', 'email', {
               keyboardType: 'email-address',

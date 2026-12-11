@@ -431,7 +431,7 @@ describe("Bulk upload of teachers: the upload", () => {
   });
 
   it("sends a long file in parts of 10 rows, one after the other, and then goes to the teachers", async () => {
-    const rows = Array.from({ length: 23 }, (_, i) => ({ row: i + 3, cells: [`Teacher ${i}`, `98765${String(10000 + i)}`, "", ""] }));
+    const rows = Array.from({ length: 23 }, (_, i) => ({ row: i + 3, cells: [`Teacher ${String.fromCharCode(65 + i)}`, `98765${String(10000 + i)}`, "", ""] }));
     const calls = fakeApi({ "POST /staff/teachers/import/read": () => ({ ...SHEET, rows }) });
     stubDownloads();
     const { router, user } = openPage();
@@ -530,7 +530,7 @@ describe("Bulk upload of teachers: the upload", () => {
   it("says when a part did not go through and keeps what was made", async () => {
     let tries = 0;
     fakeApi({
-      "POST /staff/teachers/import/read": () => ({ ...SHEET, rows: Array.from({ length: 12 }, (_, i) => ({ row: i + 3, cells: [`Teacher ${i}`, `98765${String(10000 + i)}`, "", ""] })) }),
+      "POST /staff/teachers/import/read": () => ({ ...SHEET, rows: Array.from({ length: 12 }, (_, i) => ({ row: i + 3, cells: [`Teacher ${String.fromCharCode(65 + i)}`, `98765${String(10000 + i)}`, "", ""] })) }),
       "POST /staff/teachers/import": (body) => {
         tries += 1;
         return tries === 1 ? madeAll(body) : new Response(JSON.stringify({ success: false, message: "The server is busy" }), { status: 503, headers: { "Content-Type": "application/json" } });

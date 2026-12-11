@@ -7,6 +7,7 @@ import { Payslip } from "../../payroll/models/Payslip";
 import { SchoolClass } from "../../academics/models/SchoolClass";
 import { NOT_INACTIVE } from "../../academics/models/status";
 import { seatedIn } from "../../academics/services/viewedYear";
+import { closedDays } from "../../classroom/services/closedDays";
 import { AttendanceDay } from "../../classroom/models/AttendanceDay";
 import { LeaveRequest } from "../../classroom/models/LeaveRequest";
 import { CalendarService } from "../../classroom/services/calendar.service";
@@ -321,15 +322,18 @@ export class SchoolDashboardService {
 
   /** Every child's mark of some days, by status and by class. */
   private static async marksBetween(school: Types.ObjectId, from: string, to: string): Promise<Marks> {
-    const rows = await AttendanceDay.aggregate<{ _id: { classId: Types.ObjectId; status: string }; n: number }>([
+    const closed = await closedDays(school.toString(), from, to);
+    const rows = await AttendanceDay.aggregate<{ _id: { classId: Types.ObjectId; status: string; date: Date }; n: number }>([
       { $match: { tenantId: school, date: { $gte: fromDay(from), $lte: fromDay(to) } } },
       { $unwind: "$marks" },
-      { $group: { _id: { classId: "$classId", status: "$marks.status" }, n: { $sum: 1 } } },
+      { $group: { _id: { classId: "$classId", status: "$marks.status", date: "$date" }, n: { $sum: 1 } } },
     ]);
     const marks: Marks = { present: 0, late: 0, absent: 0, leave: 0, byClass: new Map() };
     for (const row of rows) {
       const status = row._id.status as "present" | "late" | "absent" | "leave";
       if (!(status in marks)) continue;
+      // A holiday declared after the day was taken: its marks count for nothing.
+      if (closed(row._id.classId.toString(), row._id.date.toISOString().slice(0, 10))) continue;
       marks[status] += row.n;
       const key = row._id.classId.toString();
       const c = marks.byClass.get(key) ?? { absent: 0, marks: 0 };

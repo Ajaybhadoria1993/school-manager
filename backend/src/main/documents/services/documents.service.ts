@@ -6,6 +6,7 @@ import { Section } from "../../academics/models/Section";
 import { NOT_INACTIVE } from "../../academics/models/status";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { AttendanceDay } from "../../classroom/models/AttendanceDay";
+import { closedDays } from "../../classroom/services/closedDays";
 import { Exam } from "../../exams/models/Exam";
 import { ExamMark } from "../../exams/models/ExamMark";
 import { ExamPaper } from "../../exams/models/ExamPaper";
@@ -116,8 +117,8 @@ const ADMIT_INSTRUCTIONS = [
 ];
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-type StudentRow = Pick<IStudent, "_id" | "firstName" | "lastName" | "admissionNumber" | "gender" | "dateOfBirth" | "bloodGroup" | "address" | "guardians">;
-const STUDENT_FIELDS = "firstName lastName admissionNumber gender dateOfBirth bloodGroup address guardians";
+type StudentRow = Pick<IStudent, "_id" | "firstName" | "lastName" | "admissionNumber" | "admissionDate" | "gender" | "dateOfBirth" | "bloodGroup" | "address" | "guardians">;
+const STUDENT_FIELDS = "firstName lastName admissionNumber admissionDate gender dateOfBirth bloodGroup address guardians";
 
 /**
  * Documents (2026-11-19): the ID card and the exam report card of a student, built from what the app keeps (the student, the school's profile and
@@ -143,7 +144,7 @@ export class DocumentsService {
   }
 
   private static async runningYear(school: Types.ObjectId) {
-    const year = await AcademicYear.findOne({ tenantId: school, status: "active" }).select("name endDate").lean();
+    const year = await AcademicYear.findOne({ tenantId: school, status: "active" }).select("name startDate endDate").lean();
     if (!year) throw NO_YEAR();
     return year;
   }
@@ -287,9 +288,11 @@ export class DocumentsService {
       PhotoService.manyOf(school, ids),
       ExamMark.find({ tenantId: school, examId: exam._id, studentId: { $in: ids } }).lean(),
       ExamPaper.find({ tenantId: school, examId: exam._id }).lean(),
-      AttendanceDay.find({ tenantId: school, academicYearId: year._id, "marks.studentId": { $in: ids } }).select("marks").lean(),
+      AttendanceDay.find({ tenantId: school, academicYearId: year._id, "marks.studentId": { $in: ids } }).select("classId date marks").lean(),
     ]);
     const remarkOf = new Map(remarks.map((r) => [r.studentId.toString(), r.remark]));
+    // A holiday (or a day without classes) declared after attendance was taken counts for nobody.
+    const closed = await closedDays(school.toString(), dayOf(year.startDate), dayOf(year.endDate));
     const standing = settings.showRank ? await DocumentsService.standings(school, exam._id, [...new Set([...places.values()].map((p) => p.classId))], papers) : new Map<string, { position: number; of: number }>();
     const subjects = await Subject.find({ tenantId: school, _id: { $in: papers.map((p) => p.subjectId) } }).select("name").lean();
     const subjectName = new Map(subjects.map((s) => [s._id.toString(), s.name]));
@@ -353,6 +356,8 @@ export class DocumentsService {
 
       const tally = { present: 0, absent: 0, late: 0, leave: 0 };
       for (const day of attendance) {
+        const date = dayOf(day.date);
+        if (date < dayOf(s.admissionDate) || closed(day.classId.toString(), date)) continue;
         const mark = day.marks.find((m) => m.studentId.equals(s._id));
         if (mark) tally[mark.status as keyof typeof tally] += 1;
       }

@@ -1,3 +1,4 @@
+import { isPersonName, nameLettersMessage } from "../../../utils/personName";
 import { z } from "zod";
 import { isRealDay } from "../../../utils/calendarDay";
 import { CREW_ROLES, MAX_NAME, MAX_NOTES, MAX_SEATS, MAX_STOPS, VEHICLE_TYPES } from "../constants";
@@ -90,7 +91,7 @@ export type VehicleUpdate = z.infer<typeof updateVehicleSchema>;
 
 // ---- drivers and attendants
 export const crewBody = z.object({
-  name: label("name"),
+  name: label("name").refine((v) => v === "" || isPersonName(v), nameLettersMessage("name")),
   role: z.enum(CREW_ROLES, { errorMap: () => ({ message: "Choose driver or attendant" }) }).default("driver"),
   mobile: mobile("mobile number"),
   emergencyMobile: optionalMobile("emergency number"),

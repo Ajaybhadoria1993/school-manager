@@ -158,7 +158,7 @@ export const MENU: MenuEntry[] = [
   entry(
     'Academics',
     'Class timetables',
-    'Timetables',
+    'Class timetable',
     'grid',
     'blue',
     HEADS,
@@ -167,7 +167,7 @@ export const MENU: MenuEntry[] = [
   entry(
     'Academics',
     'Teacher timetable',
-    'Teachers',
+    'Teacher timetable',
     'users',
     'violet',
     HEADS,
@@ -176,7 +176,7 @@ export const MENU: MenuEntry[] = [
   entry(
     'Academics',
     'Exam timetable',
-    'Exam days',
+    'Exam timetable',
     'file',
     'amber',
     HEADS,
@@ -184,20 +184,8 @@ export const MENU: MenuEntry[] = [
   ),
   entry(
     'Academics',
-    'Teacher Daily Report',
-    'Daily report',
-    'book',
-    'violet',
-    HEADS,
-    { permission: ['progress.view'] },
-  ),
-  entry('Academics', 'Teacher targets', 'Targets', 'chart', 'green', HEADS, {
-    permission: ['progress.view'],
-  }),
-  entry(
-    'Academics',
     'Exam',
-    'Exam',
+    'Exams',
     'file',
     'amber',
     HEADS,
@@ -220,6 +208,18 @@ export const MENU: MenuEntry[] = [
     HEADS,
     school('exams.manage'),
   ),
+  entry(
+    'Academics',
+    'Teacher Daily Report',
+    'Daily report',
+    'book',
+    'violet',
+    HEADS,
+    { permission: ['progress.view'] },
+  ),
+  entry('Academics', 'Teacher targets', 'Targets', 'chart', 'green', HEADS, {
+    permission: ['progress.view'],
+  }),
 
   entry(
     'Attendance and leave',

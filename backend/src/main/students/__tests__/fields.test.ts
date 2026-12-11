@@ -7,6 +7,7 @@ import { addColleague, createSchool } from "../../../test/schools";
 import { DEFAULT_FIELD_RULES, EXPORT_COLUMNS } from "../constants";
 import { Student } from "../models/Student";
 import { StudentSettings } from "../models/StudentSettings";
+import { letters } from "../../../test/names";
 
 const api = "/api/v1/students";
 const academics = "/api/v1/academics";
@@ -384,7 +385,7 @@ describe("the student's records", () => {
     const numbers = ["999900000003", "123456789012", "023456789012", "000000000000", "234567890120", "596001338908", "9999 0000 0004"];
     for (const [i, aadhaarNumber] of numbers.entries()) {
       const father = { name: "Ravi Verma", relation: "Father", isPrimary: true, mobile: `9111111${100 + i}`, occupation: "Farmer" };
-      const res = await post(s.token, "", complete(s.class5, { firstName: `Child${i}`, aadhaarNumber, guardians: [father, { name: "Sita Verma", relation: "Mother", isPrimary: false, occupation: "Teacher" }] }));
+      const res = await post(s.token, "", complete(s.class5, { firstName: `Child${letters(i)}`, aadhaarNumber, guardians: [father, { name: "Sita Verma", relation: "Mother", isPrimary: false, occupation: "Teacher" }] }));
       expect(res.status, `${aadhaarNumber}: ${JSON.stringify(res.body)}`).toBe(201);
       expect(res.body.data.aadhaarNumber).toBe(aadhaarNumber.replace(/\s/g, ""));
     }

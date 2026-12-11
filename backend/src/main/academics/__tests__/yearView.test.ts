@@ -33,6 +33,8 @@ const admit = (token: string, classId: string, sectionId: string, firstName: str
     dateOfBirth: "2012-05-14",
     address: { line1: "12 MG Road", city: "Bhopal", state: "Madhya Pradesh", pincode: "462001" },
     previousSchool: { name: "Little Flower School" },
+    // Joined when the old year began: marks of a day before a child joined count for nothing.
+    admissionDate: "2026-04-01",
     classId,
     sectionId,
     guardians: [{ name: `Father of ${firstName}`, relation: "Father", isPrimary: true, mobile }],

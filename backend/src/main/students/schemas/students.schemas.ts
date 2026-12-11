@@ -1,3 +1,4 @@
+import { nameLettersMessage, PERSON_NAME } from "../../../utils/personName";
 import { z } from "zod";
 import { MAX_AMOUNT, MAX_REFERENCE, PAYMENT_MODES, STUDENT_TYPES } from "../../fees/constants";
 import { INDIAN_STATES } from "../../tenants/constants";
@@ -117,7 +118,9 @@ const personName = (what: string, max: number) =>
             ? `The ${what} cannot contain < or >`
             : !HAS_A_LETTER.test(tidy)
               ? `The ${what} must have at least one letter`
-              : null;
+              : !PERSON_NAME.test(tidy)
+                ? nameLettersMessage(what)
+                : null;
       if (!problem) return tidy;
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem });
       return z.NEVER;
@@ -141,7 +144,9 @@ const studentName = (what: string, max: number) =>
               ? `The ${what} cannot contain < or >`
               : !HAS_A_LETTER.test(tidy)
                 ? `The ${what} must have at least one letter`
-                : null;
+                : !PERSON_NAME.test(tidy)
+                  ? nameLettersMessage(what)
+                  : null;
       if (!problem) return tidy;
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem });
       return z.NEVER;

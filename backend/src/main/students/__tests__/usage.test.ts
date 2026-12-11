@@ -8,6 +8,7 @@ import { SchoolClass } from "../../academics/models/SchoolClass";
 import { Section } from "../../academics/models/Section";
 import { studentCountsBySection } from "../../academics/services/usage";
 import { Enrolment } from "../models/Enrolment";
+import { letters } from "../../../test/names";
 
 /**
  * The class and section guards of Classes & Sections, with real students (academics.test.ts checks the section guard with the counts
@@ -39,7 +40,7 @@ const admit = (token: string, classId: string, sectionId: string | null, mobile:
     .set(as(token))
     .send({
       firstName: "Asha",
-      lastName: `Verma ${mobile.slice(-2)}`,
+      lastName: `Verma ${letters(Number(mobile.slice(-2)))}`,
       gender: "Female",
       dateOfBirth: "2018-05-14",
       address: { line1: "12 MG Road", city: "Bhopal", state: "Madhya Pradesh", pincode: "462001" },

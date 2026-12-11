@@ -21,11 +21,14 @@ const api = "/api/v1/attendance/staff";
 const THU = "2026-11-05";
 const at = (day: string, hhmm: string) => vi.spyOn(clock, "now").mockReturnValue(new Date(`${day}T${hhmm}:00+05:30`));
 
+// Each staff member has their own mobile number: two of one school cannot share one.
+let joined = 0;
+
 async function setUp() {
   const s = await classroomSchool();
   await addTiming(s.token);
   const add = async (name: string, role: string, username: string, over: object = {}) => {
-    const res = await postStaff(s.token, { name, role, mobile: `98765${String(43210 + username.length + name.length).padStart(5, "0")}`, login: { username, password: LOGIN_PASSWORD }, ...over });
+    const res = await postStaff(s.token, { name, role, mobile: `98765${String(43210 + ++joined).padStart(5, "0")}`, login: { username, password: LOGIN_PASSWORD }, ...over });
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     return res.body.data.id as string;
   };

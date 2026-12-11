@@ -1,3 +1,5 @@
+import { isPersonName, nameLettersMessage } from "../../utils/personName";
+import { nationalNumber } from "../../utils/teachers";
 import { useMemo, useState } from "react";
 import { MessageSquarePlus } from "lucide-react";
 import { INQUIRY_GENDER_OPTIONS, INQUIRY_MOBILE_MESSAGE, INQUIRY_SOURCE_OPTIONS } from "../../constants/inquiries";
@@ -76,13 +78,15 @@ export function InquiryDialog({ inquiry, onClose, onSaved }: { inquiry?: Inquiry
     setProblem(null);
     const local: Record<string, string> = {};
     if (!form.parentName.trim()) local.parentName = "Write the parent's name";
-    if (!isIndianMobile(form.mobile.trim())) local.mobile = INQUIRY_MOBILE_MESSAGE;
+    else if (!isPersonName(form.parentName)) local.parentName = nameLettersMessage("parent's name");
+    if (!isIndianMobile(nationalNumber(form.mobile))) local.mobile = INQUIRY_MOBILE_MESSAGE;
     if (!form.childName.trim()) local.childName = "Write the child's name";
+    else if (!isPersonName(form.childName)) local.childName = nameLettersMessage("child's name");
     if (form.nextFollowUp && form.nextFollowUp < today && form.nextFollowUp !== first.nextFollowUp) local.nextFollowUp = "The follow-up day cannot be before today";
     setErrors(local);
     if (Object.keys(local).length > 0) return;
     try {
-      const body = { ...form, mobile: form.mobile.trim() };
+      const body = { ...form, mobile: nationalNumber(form.mobile) };
       const saved = inquiry
         ? (await update({ id: inquiry.id, body: changesOf(first, body) }).unwrap()).data
         : (await create(body).unwrap()).data;

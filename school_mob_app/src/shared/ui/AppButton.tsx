@@ -9,6 +9,7 @@ export function AppButton({
   title,
   onPress,
   icon,
+  iconAfter,
   ghost,
   loading,
   disabled,
@@ -17,6 +18,8 @@ export function AppButton({
   title: string;
   onPress: () => void;
   icon?: IconName;
+  /** An icon after the title (the arrow of Sign in). */
+  iconAfter?: IconName;
   /** The quiet white button beside a main one. */
   ghost?: boolean;
   loading?: boolean;
@@ -53,6 +56,7 @@ export function AppButton({
           <AppText size={15} weight={700} color={ink} numberOfLines={1}>
             {title}
           </AppText>
+          {iconAfter && <Icon name={iconAfter} size={18} color={ink} />}
         </>
       )}
     </Pressable>

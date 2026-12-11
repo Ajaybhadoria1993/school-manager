@@ -101,7 +101,8 @@ export class StudentDayService {
     const mother = new Set(motherWeeks.map((t) => keyOf(t.classId, t.sectionId)));
     const studentIds = enrolments.map((e) => e.studentId);
     const [students, leaves, teachers] = await Promise.all([
-      Student.find({ tenantId: school, _id: { $in: studentIds }, ...seatedIn(yearId) }).select("firstName lastName admissionNumber").lean(),
+      // Only the children who had joined by this day.
+      Student.find({ tenantId: school, _id: { $in: studentIds }, admissionDate: { $lte: new Date(`${query.date}T23:59:59.999Z`) }, ...seatedIn(yearId) }).select("firstName lastName admissionNumber").lean(),
       studentIds.length === 0
         ? Promise.resolve([])
         : LeaveRequest.find({ tenantId: school, studentId: { $in: studentIds }, status: "approved", fromDate: { $lte: day }, toDate: { $gte: day } }).select("studentId reason fromDate toDate").lean(),

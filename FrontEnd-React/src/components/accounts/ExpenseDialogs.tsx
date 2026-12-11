@@ -1,3 +1,5 @@
+import { nationalNumber } from "../../utils/teachers";
+import { atMostTwoDecimals } from "../../utils/money";
 import { useState } from "react";
 import { Ban, Building2, ReceiptIndianRupee } from "lucide-react";
 import { EXPENSE_MODE_NAMES, MODES_NEEDING_NUMBER, NEEDS_NUMBER_MESSAGE } from "../../constants/accounts";
@@ -46,7 +48,7 @@ export function ExpenseDialog({ onClose, onSaved }: { onClose: () => void; onSav
     if (!form.title.trim()) local.title = "Write the details";
     const amount = Number(form.amount);
     if (!form.amount || !(amount > 0)) local.amount = "Enter an amount above 0";
-    else if (Math.round(amount * 100) !== amount * 100) local.amount = "Use at most 2 decimals";
+    else if (!atMostTwoDecimals(amount)) local.amount = "Use at most 2 decimals";
     if (needsNumber && !form.reference.trim()) local.reference = NEEDS_NUMBER_MESSAGE;
     setErrors(local);
     if (Object.keys(local).length > 0) return;
@@ -184,11 +186,11 @@ export function VendorDialog({ vendor, onClose }: { vendor?: Vendor; onClose: ()
     setProblem(null);
     const local: Record<string, string> = {};
     if (!form.name.trim()) local.name = "Write the vendor's name";
-    if (form.mobile.trim() && !isIndianMobile(form.mobile.trim())) local.mobile = "Enter a 10-digit mobile number";
+    if (form.mobile.trim() && !isIndianMobile(nationalNumber(form.mobile))) local.mobile = "Enter a 10-digit mobile number";
     if (form.gstin.trim() && !/^[0-9A-Za-z]{15}$/.test(form.gstin.trim())) local.gstin = "Enter the 15-character GST number";
     setErrors(local);
     if (Object.keys(local).length > 0) return;
-    const body: VendorBody = { name: form.name.trim(), mobile: form.mobile.trim(), gstin: form.gstin.trim().toUpperCase(), address: form.address.trim(), note: form.note.trim() };
+    const body: VendorBody = { name: form.name.trim(), mobile: nationalNumber(form.mobile), gstin: form.gstin.trim().toUpperCase(), address: form.address.trim(), note: form.note.trim() };
     try {
       if (vendor) await update({ id: vendor.id, body }).unwrap();
       else await create(body).unwrap();

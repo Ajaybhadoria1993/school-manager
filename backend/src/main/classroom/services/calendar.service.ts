@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import { Notify } from "../../notifications/services/events";
+import { todayInIndia } from "../../students/schemas/students.schemas";
 import { CalendarEvent, type CalendarKind, type ICalendarEvent } from "../models/CalendarEvent";
 import { HiddenHoliday } from "../models/HiddenHoliday";
 import { standardHolidayByKey, standardHolidaysBetween, type StandardHoliday } from "../data/standardHolidays";
@@ -36,6 +37,38 @@ const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().t
 const standardIsOn = () => process.env.STANDARD_HOLIDAYS !== "off";
 
 /** The school's holidays and events (docs/parent-teacher-flow.md, phase 1), on top of the standard holidays every calendar starts with. */
+/** One holiday or event is up to three months (the longest vacation), and within two years of today: more is a wrong month or year typed. */
+const MAX_ENTRY_DAYS = 90;
+const MAX_YEARS_AHEAD = 2;
+
+function assertSensibleDays(start: string, end: string) {
+  const bad = (path: string, message: string) => ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path, message }]);
+  const furthest = new Date(`${todayInIndia()}T00:00:00.000Z`);
+  furthest.setUTCFullYear(furthest.getUTCFullYear() + MAX_YEARS_AHEAD);
+  if (fromDay(start) > furthest) throw bad("startDate", "That day is more than two years away. Check the year.");
+  if ((fromDay(end).getTime() - fromDay(start).getTime()) / 86_400_000 + 1 > MAX_ENTRY_DAYS) {
+    throw bad("endDate", `One entry is up to ${MAX_ENTRY_DAYS} days. Check the last day.`);
+  }
+}
+
+const plainName = (title: string) => title.trim().replace(/\s+/g, " ").toLowerCase();
+
+/** The same name, kind and days twice is the same entry saved again. */
+async function assertNotOnYet(tenantId: string, entry: { title: string; kind: string; start: string; end: string }, exceptId?: string) {
+  const same = await CalendarEvent.find({
+    tenantId: new Types.ObjectId(tenantId),
+    kind: entry.kind,
+    startDate: fromDay(entry.start),
+    endDate: fromDay(entry.end),
+    ...(exceptId ? { _id: { $ne: new Types.ObjectId(exceptId) } } : {}),
+  })
+    .select("title")
+    .lean();
+  if (same.some((e) => plainName(e.title) === plainName(entry.title))) {
+    throw ApiError.conflict(`"${entry.title.trim()}" is already on the calendar for these days.`, "ALREADY_ON_CALENDAR", [{ path: "title", message: "This is already on the calendar for these days" }]);
+  }
+}
+
 export class CalendarService {
   /**
    * In date order; with `from` / `to`, the ones that touch those days. With both days given the standard holidays come too (`items`
@@ -85,6 +118,9 @@ export class CalendarService {
 
   /** Everyone of the school hears of it (but `actorId`, who put it there). */
   static async create(tenantId: string, input: CreateEventInput, actorId: string | null = null): Promise<CalendarEventDto> {
+    const end = input.endDate ?? input.startDate;
+    assertSensibleDays(input.startDate, end);
+    await assertNotOnYet(tenantId, { title: input.title, kind: input.kind, start: input.startDate, end });
     const made = await CalendarEvent.create({
       tenantId: new Types.ObjectId(tenantId),
       title: input.title,
@@ -105,6 +141,9 @@ export class CalendarService {
     const start = input.startDate ?? toDay(current.startDate);
     const end = input.endDate ?? (input.startDate && input.startDate > toDay(current.endDate) ? input.startDate : toDay(current.endDate));
     if (end < start) throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "endDate", message: "The last day cannot be before the first day" }]);
+    // An entry already there is only checked on what is being changed (renaming an old long one is fine).
+    if (input.startDate !== undefined || input.endDate !== undefined) assertSensibleDays(start, end);
+    await assertNotOnYet(tenantId, { title: input.title ?? current.title, kind: input.kind ?? current.kind, start, end }, id);
     const set: Record<string, unknown> = { startDate: fromDay(start), endDate: fromDay(end) };
     if (input.title !== undefined) set.title = input.title;
     if (input.kind !== undefined) set.kind = input.kind;

@@ -10,6 +10,7 @@ import { Guardian } from "../models/Guardian";
 import { Student } from "../models/Student";
 import { todayInIndia } from "../schemas/students.schemas";
 import { parseCsv } from "../services/sheetReader";
+import { letters } from "../../../test/names";
 
 const api = "/api/v1/students";
 const academics = "/api/v1/academics";
@@ -264,7 +265,7 @@ describe("checking the rows (dry run)", () => {
 
   it("refuses a row that gives a child two fathers or two mothers, naming the second one, and admits the same family written right", async () => {
     const s = await school();
-    const parents = (...relations: string[]) => ({ guardians: relations.map((relation, i) => ({ name: `Parent ${i}`, relation, isPrimary: i === 0, mobile: `98000000${i}0` })) });
+    const parents = (...relations: string[]) => ({ guardians: relations.map((relation, i) => ({ name: `Parent ${letters(i)}`, relation, isPrimary: i === 0, mobile: `98000000${i}0` })) });
     const res = await importRows(s.token, {
       dryRun: false,
       rows: [
@@ -333,7 +334,7 @@ describe("importing the rows", () => {
   it("admits rows whose Aadhaar numbers are any 12 digits (a file of made-up or old numbers is not stopped); only a wrong number of digits is refused", async () => {
     const s = await school();
     const numbers = ["999900000003", "999900000004", "123456789012", "000000000000", "9999 0000 0008"];
-    const rows = numbers.map((aadhaarNumber, i) => row(i + 3, studentBody(s.class5, s.a, { firstName: `Kid${String.fromCharCode(65 + i)}`, aadhaarNumber, ...family(`Parent ${i}`, `91000000${10 + i}`) })));
+    const rows = numbers.map((aadhaarNumber, i) => row(i + 3, studentBody(s.class5, s.a, { firstName: `Kid${String.fromCharCode(65 + i)}`, aadhaarNumber, ...family(`Parent ${letters(i)}`, `91000000${10 + i}`) })));
     const bad = row(10, studentBody(s.class5, s.a, { firstName: "Short", aadhaarNumber: "99990000", ...family("Parent X", "9100000099") }));
     const res = await importRows(s.token, { dryRun: false, rows: [...rows, bad] });
     expect(res.status).toBe(200);
@@ -345,7 +346,7 @@ describe("importing the rows", () => {
 
   it("keeps a full section full unless the person said to go over, and then goes over", async () => {
     const s = await school();
-    const rows = [1, 2, 3].map((i) => row(i + 2, studentBody(s.class5, s.b, { firstName: `Kid${String.fromCharCode(64 + i)}`, ...family(`Parent ${i}`, `900000000${i}`) })));
+    const rows = [1, 2, 3].map((i) => row(i + 2, studentBody(s.class5, s.b, { firstName: `Kid${String.fromCharCode(64 + i)}`, ...family(`Parent ${letters(i)}`, `900000000${i}`) })));
     const strict = await importRows(s.token, { dryRun: false, rows });
     expect(strict.body.data.results.map((r: { ok: boolean }) => r.ok)).toEqual([true, false, false]);
     expect(strict.body.data.results[1].errors).toEqual([{ path: "sectionId", message: "Class 5B is full (1 of 1 seats taken)" }]);
@@ -363,7 +364,7 @@ describe("importing the rows", () => {
   const kids = (classId: string, sectionId: string, count: number, from = 0) =>
     Array.from({ length: count }, (_, k) => {
       const i = from + k;
-      return row(i + 2, studentBody(classId, sectionId, { firstName: `Kid${String.fromCharCode(65 + i)}`, ...family(`Parent ${i}`, `90000001${String(i).padStart(2, "0")}`) }));
+      return row(i + 2, studentBody(classId, sectionId, { firstName: `Kid${String.fromCharCode(65 + i)}`, ...family(`Parent ${letters(i)}`, `90000001${String(i).padStart(2, "0")}`) }));
     });
 
   it("students past the last seat are admitted and the section's seats grow to hold them; the answer says what was raised", async () => {

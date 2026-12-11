@@ -8,6 +8,7 @@ import { SchoolClass } from "../../academics/models/SchoolClass";
 import { Section } from "../../academics/models/Section";
 import { Enrolment } from "../models/Enrolment";
 import { Student } from "../models/Student";
+import { letters } from "../../../test/names";
 
 /**
  * A class that has no sections holds its students itself, so its own seats are the limit. A full class does not take another student
@@ -45,7 +46,7 @@ const body = (classId: string, sectionId: string | null, over: Record<string, un
   counter += 1;
   return {
     firstName: "Asha",
-    lastName: `Verma ${counter}`,
+    lastName: `Verma ${letters(counter)}`,
     gender: "Female",
     dateOfBirth: "2018-05-14",
     address: { line1: "12 MG Road", city: "Bhopal", state: "Madhya Pradesh", pincode: "462001" },

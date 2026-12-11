@@ -1,3 +1,5 @@
+import { isPersonName, nameLettersMessage } from "../../../utils/personName";
+import { isRealDay as isDay } from "../../../utils/calendarDay";
 import { z } from "zod";
 import { INDIAN_MOBILE, optional, phoneNumber } from "../../../utils/formFields";
 import { MOBILE_MESSAGE, todayInIndia } from "../../students/schemas/students.schemas";
@@ -8,7 +10,6 @@ const objectId = z.string().regex(OBJECT_ID, "Invalid id");
 export const idParamSchema = z.object({ id: objectId });
 
 const NO_ANGLES = /^[^<>]*$/;
-const isDay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
 
 const text = (what: string, max: number) =>
   z
@@ -21,12 +22,15 @@ const text = (what: string, max: number) =>
 const maybe = (what: string, max: number) => optional(text(what, max));
 const day = (what: string) => z.string({ invalid_type_error: `Choose the ${what}` }).trim().refine(isDay, `Choose the ${what}`);
 
+/** A person's name: letters only (utils/personName.ts). */
+const named = (what: string) => text(what, MAX_NAME).refine((v) => v === "" || isPersonName(v), nameLettersMessage(what));
+
 const base = {
-  parentName: text("parent's name", MAX_NAME),
+  parentName: named("parent's name"),
   // A missing number says what to enter, not "Required".
   mobile: z.preprocess((v) => (v === undefined || v === null ? "" : v), phoneNumber(MOBILE_MESSAGE, INDIAN_MOBILE)),
   email: optional(z.string().trim().toLowerCase().email("Enter a valid email").max(120)),
-  childName: text("child's name", MAX_NAME),
+  childName: named("child's name"),
   childDob: optional(day("date of birth").refine((v) => v < todayInIndia(), "The date of birth must be before today")),
   childGender: optional(z.enum(["male", "female", "other"])),
   classId: optional(objectId),
@@ -84,7 +88,7 @@ export type ListQuery = z.infer<typeof listQuerySchema>;
 
 /** A teacher, a staff member or anyone else who came (constants.ts PERSON_KINDS): the name and the mobile number are needed, nothing else. */
 const person = {
-  name: text("name", MAX_NAME),
+  name: named("name"),
   mobile: base.mobile,
   email: base.email,
   wants: maybe("what they came for", MAX_SHORT),

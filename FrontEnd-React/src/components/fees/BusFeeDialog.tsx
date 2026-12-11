@@ -1,3 +1,4 @@
+import { atMostTwoDecimals } from "../../utils/money";
 import { useState } from "react";
 import { Bus, Lock } from "lucide-react";
 import { useSetBusMutation } from "../../redux/api/feesApi";
@@ -28,7 +29,7 @@ function money(text: string): { value: number | null; problem?: string } {
   if (!t) return { value: null, problem: "Enter the amount" };
   const n = Number(t);
   if (!Number.isFinite(n) || n <= 0 || !fitsRupees(t)) return { value: null, problem: "Enter an amount above 0" };
-  if (Math.round(n * 100) !== n * 100) return { value: null, problem: "Use at most two decimals (paise)" };
+  if (!atMostTwoDecimals(n)) return { value: null, problem: "Use at most two decimals (paise)" };
   return { value: n };
 }
 

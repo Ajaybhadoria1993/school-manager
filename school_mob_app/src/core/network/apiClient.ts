@@ -225,7 +225,18 @@ export function apiErrorMessage(e: unknown): string {
     const message = (e.response?.data as { message?: unknown } | undefined)
       ?.message;
     if (typeof message === 'string' && message.trim()) {
-      return message.trim();
+      // The general line for a refused box says nothing: the box's own reason does.
+      const details = (e.response?.data as { details?: unknown } | undefined)
+        ?.details;
+      const reason = Array.isArray(details)
+        ? (details[0] as { message?: unknown } | undefined)?.message
+        : undefined;
+      const general = /^(Invalid request data|Validation failed)$/.test(
+        message.trim(),
+      );
+      return general && typeof reason === 'string' && reason
+        ? reason
+        : message.trim();
     }
     if (e.code === 'ECONNABORTED' || e.code === 'ETIMEDOUT') {
       return 'Connection timed out. Please try again.';

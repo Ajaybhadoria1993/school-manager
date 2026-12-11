@@ -323,6 +323,11 @@ export class TeacherAttendanceService {
     if (!teacher.isActive) throw ApiError.conflict("This teacher has left: their attendance is not marked.", "TEACHER_INACTIVE");
     const now = indiaNow();
     if (input.date > now.date) throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "date", message: "Attendance cannot be marked for a day still to come" }]);
+    // An AM / PM slip (20:30 for 8:30): today nobody has come at a time still ahead.
+    if (input.status === "present" && input.date === now.date && input.time && clockToMinutes(input.time)! > now.minutes) {
+      const message = "That time has not come yet today";
+      throw ApiError.badRequest(message, "VALIDATION_ERROR", [{ path: "time", message }]);
+    }
     const [school] = await schoolDays(tenantId, input.date, input.date);
     // A teacher who came on a holiday can be marked Present; Absent and Leave need a day they were asked to come.
     if (input.status !== "present" && (school.holiday || !school.working || (teacher.offDays ?? []).includes(school.weekday))) {

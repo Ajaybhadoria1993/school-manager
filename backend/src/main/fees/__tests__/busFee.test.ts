@@ -62,6 +62,8 @@ describe("the bus fee", () => {
     a = books((await pay(s.token, asha.id, a.totals.dueNow)).body.data.account);
     const paidMonth = bus(a).find((l) => l.name === nameOf(months[0]))!;
     expect(paidMonth.status).toBe("paid");
+    // This month is paid with it once its 10th has passed, so what stays below depends on the day of the month.
+    const paid = bus(a).filter((l) => l.status === "paid").map((l) => l.name);
 
     // The school's own fees, written without the bus fee, and back to the class's fees: the bus fee stays.
     const own = a.lines.filter((l) => l.kind !== "bus").map((l) => ({ id: l.id, name: l.name, dueDate: l.dueDate, amount: l.amount }));
@@ -70,7 +72,7 @@ describe("the bus fee", () => {
 
     // Off: the month paid stays as it is, the rest go.
     a = books((await put(s.token, `/students/${asha.id}/bus`, { bus: null })).body.data);
-    expect(bus(a).map((l) => l.name)).toEqual([nameOf(months[0])]);
+    expect(bus(a).map((l) => l.name)).toEqual(paid);
     expect((await view(s.token, asha.id)).bus).toBeNull();
   });
 

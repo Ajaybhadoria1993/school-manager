@@ -3,6 +3,7 @@
  * sends. The same rules as the website (FrontEnd-React: constants/studentFields.ts, utils/students.ts, utils/admitSteps.ts); the server
  * checks everything again and its answer is shown under the boxes.
  */
+import { isPersonName, nameLettersMessage } from '@/shared/rules/personName';
 import { todayInIndia } from '@/core/utils/dates';
 
 export type FieldMode = 'required' | 'optional' | 'hidden';
@@ -553,6 +554,9 @@ function nameProblem(
   }
   if (!HAS_LETTER.test(t)) {
     return `The ${what} must have at least one letter`;
+  }
+  if (!isPersonName(t)) {
+    return nameLettersMessage(what);
   }
 }
 

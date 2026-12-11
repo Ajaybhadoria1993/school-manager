@@ -48,6 +48,15 @@ const NOT_FOUND = () => ApiError.notFound("Staff member not found", "STAFF_NOT_F
 const BAD_STATE = (message: string) => ApiError.conflict(message, "INVALID_STATE");
 const EMAIL_IN_USE = () =>
   ApiError.conflict("This email already belongs to a login or to another staff member. Use another email, or leave it empty.", "EMAIL_IN_USE", [{ path: "email", message: "This email already belongs to a login or to another staff member" }]);
+/** One mobile number is one staff member, as for teachers: the school rings them on it. */
+async function assertMobileFree(tenantId: string, mobile: string | null, except?: Types.ObjectId) {
+  if (!mobile) return;
+  const clash = await StaffMember.findOne({ tenantId, mobile, ...(except ? { _id: { $ne: except } } : {}) }).select("name").lean();
+  if (clash) {
+    const message = `${clash.name} already has this mobile number`;
+    throw ApiError.conflict(`${message}.`, "STAFF_MOBILE_EXISTS", [{ path: "mobile", message }]);
+  }
+}
 const CODE_IN_USE = () => ApiError.conflict("Another staff member already has this employee code.", "STAFF_CODE_EXISTS", [{ path: "employeeCode", message: "Another staff member already has this employee code" }]);
 const HAS_LOGIN = (name: string) => ApiError.conflict(`${name} already has a login.`, "STAFF_HAS_LOGIN");
 
@@ -166,6 +175,7 @@ export class StaffMemberService {
     const giveLogin = input.giveLogin === true;
     if (email && (await StaffMember.exists({ tenantId, email }))) throw EMAIL_IN_USE();
     if (input.employeeCode && (await StaffMember.exists({ tenantId, employeeCode: input.employeeCode }))) throw CODE_IN_USE();
+    await assertMobileFree(tenantId, input.mobile ?? null);
     if (giveLogin) await TeacherLogin.assertFree(email);
     const alsoTeacher = input.alsoTeacher === true;
     const subjectIds = alsoTeacher ? (input.subjectIds ?? []) : [];
@@ -289,6 +299,8 @@ export class StaffMemberService {
     const subjectIds = alsoTeacher ? (input.subjectIds ?? current.subjectIds.map(String)) : [];
     const mobile = input.mobile !== undefined ? input.mobile : (current.mobile ?? null);
     const employeeCode = input.employeeCode !== undefined ? input.employeeCode : (current.employeeCode ?? null);
+    // Only a number being changed is checked: saving another detail is never refused for the number they already have.
+    if (input.mobile !== undefined && input.mobile !== (current.mobile ?? null)) await assertMobileFree(tenantId, input.mobile, current._id);
     // Everything that could refuse them as a teacher is checked before anything is changed.
     const teacherId = current.teacherId ? String(current.teacherId) : null;
     if (alsoTeacher && (!current.teacherId || !current.alsoTeacher || input.mobile !== undefined || input.employeeCode !== undefined || input.subjectIds !== undefined)) {

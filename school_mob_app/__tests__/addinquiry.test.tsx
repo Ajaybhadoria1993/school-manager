@@ -89,11 +89,11 @@ describe('the rules', () => {
 });
 
 describe('the screen', () => {
-  it('keeps only 10 digits in the mobile box', async () => {
+  it('takes a number pasted with +91, spaces or dashes, and no letters', async () => {
     await open();
-    expect(box('Mobile number *').props.maxLength).toBe(10);
-    await typeIn('Mobile number *', '98-765');
-    expect(box('Mobile number *').props.value).toBe('98765');
+    expect(box('Mobile number *').props.maxLength).toBe(16);
+    await typeIn('Mobile number *', '+91 98a-765');
+    expect(box('Mobile number *').props.value).toBe('+91 98-765');
   });
 
   it('saves one inquiry, then another, then another', async () => {
@@ -103,7 +103,7 @@ describe('the screen', () => {
         await press('Add another inquiry');
         expect(box("Child's name *").props.value).toBe('');
       }
-      await typeIn("Parent's name *", `Parent ${n + 1}`);
+      await typeIn("Parent's name *", `Parent ${child}`);
       await typeIn('Mobile number *', `987654321${n}`);
       await typeIn("Child's name *", child);
       await press('Save inquiry');

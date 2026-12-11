@@ -3,6 +3,8 @@
  * boxes and checks as the website's New inquiry (FrontEnd-React/src/components/inquiries/InquiryDialog.tsx); the server has the last word.
  * The school admin and the principal only read inquiries.
  */
+import { nationalNumber } from '@/features/teachers/add/model';
+import { isPersonName, nameLettersMessage } from '@/shared/rules/personName';
 
 export const SOURCES = [
   { id: 'walk_in', label: 'Walk-in' },
@@ -69,13 +71,17 @@ export function check(
   const problems: InquiryProblems = {};
   if (!v.parentName.trim()) {
     problems.parentName = "Write the parent's name";
+  } else if (!isPersonName(v.parentName)) {
+    problems.parentName = nameLettersMessage("parent's name");
   }
-  if (!/^[6-9]\d{9}$/.test(v.mobile)) {
+  if (!/^[6-9]\d{9}$/.test(nationalNumber(v.mobile))) {
     problems.mobile =
       'Enter a 10-digit mobile number starting with 6, 7, 8 or 9';
   }
   if (!v.childName.trim()) {
     problems.childName = "Write the child's name";
+  } else if (!isPersonName(v.childName)) {
+    problems.childName = nameLettersMessage("child's name");
   }
   if (v.email.trim() && !isEmail(v.email)) {
     problems.email = 'Enter a valid email';
@@ -93,7 +99,13 @@ export function check(
 export function toInput(v: InquiryValues): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(v)) {
-    const text = key === 'email' ? value.trim().toLowerCase() : value.trim();
+    // A mobile typed with spaces, +91 or a 0 in front is sent as its 10 digits.
+    const text =
+      key === 'email'
+        ? value.trim().toLowerCase()
+        : key === 'mobile'
+        ? nationalNumber(value)
+        : value.trim();
     if (text) {
       out[key] = text;
     }
@@ -156,8 +168,10 @@ export function checkPerson(v: PersonValues): PersonProblems {
   const problems: PersonProblems = {};
   if (!v.name.trim()) {
     problems.name = 'Write the name';
+  } else if (!isPersonName(v.name)) {
+    problems.name = nameLettersMessage('name');
   }
-  if (!/^[6-9]\d{9}$/.test(v.mobile)) {
+  if (!/^[6-9]\d{9}$/.test(nationalNumber(v.mobile))) {
     problems.mobile =
       'Enter a 10-digit mobile number starting with 6, 7, 8 or 9';
   }
@@ -174,7 +188,13 @@ export function personInput(
 ): Record<string, string> {
   const out: Record<string, string> = { kind };
   for (const [key, value] of Object.entries(v)) {
-    const text = key === 'email' ? value.trim().toLowerCase() : value.trim();
+    // A mobile typed with spaces, +91 or a 0 in front is sent as its 10 digits.
+    const text =
+      key === 'email'
+        ? value.trim().toLowerCase()
+        : key === 'mobile'
+        ? nationalNumber(value)
+        : value.trim();
     if (text) {
       out[key] = text;
     }

@@ -33,9 +33,11 @@ export const teacherExists = asyncHandler(async (req: Request, _res: Response, n
 });
 
 export const listTeachers = asyncHandler(async (req: Request, res: Response) => {
-  // A teacher looking at the list sees their colleagues' names and what they take, not their birthdays or logins.
+  // A teacher looking at the list sees their colleagues' names and what they take, not their birthdays or logins, and (2026-12-11) not
+  // their mobile or email: only their own.
   const colleague = !(STAFF_WRITERS as readonly string[]).includes(req.user?.role ?? "");
-  return sendOk(res, await TeacherService.list(tenantOf(req), req.validatedQuery as ListTeachersQuery, colleague));
+  const ownOnly = req.user?.role === "teacher" ? req.user.userId : undefined;
+  return sendOk(res, await TeacherService.list(tenantOf(req), req.validatedQuery as ListTeachersQuery, colleague, ownOnly));
 });
 
 export const getTeacherSummary = asyncHandler(async (req: Request, res: Response) => {

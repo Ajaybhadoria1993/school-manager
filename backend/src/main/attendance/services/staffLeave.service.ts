@@ -1,7 +1,9 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import { indiaNow } from "../../../utils/clock";
+import { AcademicYear } from "../../academics/models/AcademicYear";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
+import { assertInYear } from "../../classroom/services/leave.service";
 import { Notify, dayRange } from "../../notifications/services/events";
 import { StaffMember } from "../../staff/models/StaffMember";
 import { Teacher } from "../../staff/models/Teacher";
@@ -100,6 +102,8 @@ export class StaffLeaveService {
     if (input.fromDate < today) throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "fromDate", message: "Choose today or a day to come" }]);
     const yearId = await AcademicYearService.activeYearId(tenantId);
     if (!yearId) throw ApiError.conflict("Your school has no running academic year yet.", "NO_ACTIVE_YEAR");
+    // A leave is for days of the running year, like a student's: 2099 is a wrong year picked.
+    assertInYear(await AcademicYear.findOne({ _id: yearId, tenantId: asId(tenantId) }).select("startDate endDate").lean(), input.fromDate, toDate);
     const clash = await StaffLeave.findOne({
       tenantId: asId(tenantId),
       userId: asId(caller.userId),

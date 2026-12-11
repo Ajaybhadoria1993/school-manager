@@ -15,7 +15,7 @@ const PASSWORD = "Staff@Desk1";
 const signIn = async (email: string) => (await request(app).post("/api/v1/auth/login").send({ identifier: email, password: PASSWORD })).body.data.accessToken as string;
 
 async function staffLogin(token: string, role: string, username: string) {
-  const made = await postStaff(token, { name: `The ${role}`, role, login: { username, password: PASSWORD } });
+  const made = await postStaff(token, { name: `The ${role.replace("_", " ")}`, role, login: { username, password: PASSWORD } });
   expect(made.status, JSON.stringify(made.body)).toBe(201);
   return signIn(emailOf(username));
 }

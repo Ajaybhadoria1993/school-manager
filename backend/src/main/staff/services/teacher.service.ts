@@ -246,14 +246,15 @@ export class TeacherService {
    * employee code, the email and the username. `colleague`: the reader is a teacher, who sees less of each person (see ColleagueDto) and
    * cannot look for a login.
    */
-  static async list(tenantId: string, query: ListTeachersQuery, colleague = false): Promise<{ items: (TeacherDto | ColleagueDto)[] }> {
+  static async list(tenantId: string, query: ListTeachersQuery, colleague = false, contactsOnlyOf?: string): Promise<{ items: (TeacherDto | ColleagueDto)[] }> {
     const school = new Types.ObjectId(tenantId);
     const filter: Record<string, unknown> = { tenantId: school };
     const and: Record<string, unknown>[] = [];
     if (query.status !== "all") filter.isActive = query.status === "active";
     if (query.search) {
       const pattern = new RegExp(escapeRegex(query.search.trim().toLowerCase().replace(/\s+/g, " ")), "i");
-      const either: Record<string, unknown>[] = [{ nameKey: pattern }, { mobile: pattern }, { employeeCode: pattern }, { email: pattern }];
+      // Someone who may not see a colleague's number or email cannot search by it either.
+      const either: Record<string, unknown>[] = [{ nameKey: pattern }, { employeeCode: pattern }, ...(contactsOnlyOf ? [] : [{ mobile: pattern }, { email: pattern }])];
       if (!colleague) {
         // A teacher who also works on another medium has their login there.
         const users = await User.find({ tenantId: { $in: await recordsOfSchool(school) }, role: "teacher", username: pattern }).select("_id").lean();
@@ -299,7 +300,10 @@ export class TeacherService {
       // A login that works, one whose invitation is still pending, or one that is switched off: told by the login itself.
       .filter((t) => colleague || !query.login || query.login === "without" || (t.login !== null && loginState(t.login) === query.login))
       .sort(byName);
-    return { items: colleague ? items.map(toColleagueDto) : items };
+    if (!colleague) return { items };
+    const own = contactsOnlyOf ? teachers.find((t) => t.userId?.toString() === contactsOnlyOf)?._id.toString() : undefined;
+    const hidden = (dto: ColleagueDto): ColleagueDto => (contactsOnlyOf && dto.id !== own ? { ...dto, mobile: null, email: null } : dto);
+    return { items: items.map((t) => hidden(toColleagueDto(t))) };
   }
 
   /**

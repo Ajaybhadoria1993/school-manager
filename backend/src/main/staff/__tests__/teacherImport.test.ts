@@ -7,6 +7,7 @@ import { addColleague, createSchool } from "../../../test/schools";
 import { Subject } from "../../subjects/models/Subject";
 import { User } from "../../users/models/User";
 import { Teacher } from "../models/Teacher";
+import { letters } from "../../../test/names";
 
 const api = "/api/v1/staff/teachers";
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
@@ -313,7 +314,7 @@ describe("bringing the teachers in", () => {
 
   it("takes up to 10 rows in one request (each teacher's password is hashed, which is slow on purpose) and at least one", async () => {
     const s = await createSchool("Sunrise Public School");
-    const many = Array.from({ length: 11 }, (_, i) => row(i + 3, { name: `Teacher ${i}`, mobile: `98765${String(10000 + i)}` }));
+    const many = Array.from({ length: 11 }, (_, i) => row(i + 3, { name: `Teacher ${letters(i)}`, mobile: `98765${String(10000 + i)}` }));
     const tooMany = await importRows(s.token, many);
     expect(tooMany.status).toBe(400);
     expect((await importRows(s.token, [])).status).toBe(400);

@@ -1,3 +1,5 @@
+import { atMostTwoDecimals } from "../../../utils/money";
+import { isRealDay as isDay } from "../../../utils/calendarDay";
 import { z } from "zod";
 import { INDIAN_MOBILE, optional, phoneNumber } from "../../../utils/formFields";
 import { MOBILE_MESSAGE, todayInIndia } from "../../students/schemas/students.schemas";
@@ -6,7 +8,6 @@ import { EXPENSE_HEADS, EXPENSE_MODES, MAX_AMOUNT, MAX_NOTE, MAX_REFERENCE, MAX_
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, "Invalid id");
 export const idParamSchema = z.object({ id: objectId });
 const NO_ANGLES = /^[^<>]*$/;
-const isDay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
 
 const text = (what: string, max: number) =>
   z.string({ required_error: `Write the ${what}`, invalid_type_error: `The ${what} must be text` }).trim().min(1, `Write the ${what}`).max(max, `Keep the ${what} under ${max} characters`).regex(NO_ANGLES, `The ${what} cannot contain < or >`);
@@ -20,7 +21,7 @@ const expenseBase = z.object({
   head: z.enum(EXPENSE_HEADS, { errorMap: () => ({ message: "Choose what it was for" }) }),
   title: text("details", MAX_TITLE),
   vendorId: optional(objectId),
-  amount: z.number({ required_error: "Enter the amount", invalid_type_error: "Enter the amount" }).positive("Enter an amount above 0").max(MAX_AMOUNT, "That amount is too large").refine((v) => Math.round(v * 100) === v * 100, "Use at most 2 decimals"),
+  amount: z.number({ required_error: "Enter the amount", invalid_type_error: "Enter the amount" }).positive("Enter an amount above 0").max(MAX_AMOUNT, "That amount is too large").refine((v) => atMostTwoDecimals(v), "Use at most 2 decimals"),
   mode: z.enum(EXPENSE_MODES, { errorMap: () => ({ message: "Choose how it was paid" }) }),
   reference: maybe("number", MAX_REFERENCE),
   billNumber: maybe("bill number", MAX_REFERENCE),
