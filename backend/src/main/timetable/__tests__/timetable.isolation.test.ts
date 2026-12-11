@@ -59,7 +59,6 @@ itKeepsSchoolsApart("timetable", {
     { name: "reading its class's timetable", method: "get", path: (c) => `${api}/grid?classId=${c.classId}&sectionId=${c.sectionId}` },
     { name: "saving its class's timetable", method: "put", path: () => `${api}/grid`, body: (c) => ({ classId: c.classId, sectionId: c.sectionId, cells: [] }) },
     { name: "publishing its class's timetable", method: "post", path: () => `${api}/grid/publish`, body: (c) => ({ classId: c.classId, sectionId: c.sectionId }) },
-    { name: "taking its class's timetable back", method: "post", path: () => `${api}/grid/unpublish`, body: (c) => ({ classId: c.classId, sectionId: c.sectionId }) },
     { name: "filling its class's timetable", method: "post", path: () => `${api}/grid/autofill`, body: (c) => ({ classId: c.classId, sectionId: c.sectionId, cells: [] }) },
     { name: "copying its class's timetable", method: "post", path: () => `${api}/grid/copy`, body: (c) => ({ classId: c.classId, sectionId: c.sectionId, toSections: [c.otherSectionId] }) },
     { name: "changing its timing", method: "patch", path: (c) => `${api}/schedules/${c.timingId}`, body: () => ({ name: "Hacked" }) },

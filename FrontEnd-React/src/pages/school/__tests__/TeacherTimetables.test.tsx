@@ -56,7 +56,7 @@ describe("Teacher timetable: type a name, see the classes and the hours", () => 
     expect(within(week).getByText("08:00 to 08:40")).toBeInTheDocument();
     expect(within(week).getByText("Class 5 - A · Mathematics")).toBeInTheDocument();
     expect(within(week).getByText("Room 4")).toBeInTheDocument();
-    expect(within(week).getByText("Draft")).toBeInTheDocument();
+    expect(within(week).queryByText("Draft")).not.toBeInTheDocument();
     expect(within(week).getByText("Does not come")).toBeInTheDocument();
     expect(calls.filter((c) => c.path === "/timetable/teachers/meena")).toHaveLength(1);
   });

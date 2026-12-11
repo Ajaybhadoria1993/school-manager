@@ -371,9 +371,10 @@ export interface TeacherChoice {
 /**
  * The teachers a period can be given, for the box of the period: the subject's usual teacher (or No teacher) first, then the school's
  * other teachers, those who teach this subject before the rest. Who cannot take the period is listed with the reason and cannot be picked,
- * unless the period has them already. Empty when the school has no teacher at all, which the box says.
+ * unless the period has them already. Empty when the school has no teacher at all, which the box says. A teacher the class is being
+ * assigned to (`giving`, Assign class on their page) comes before everyone, the usual teacher too.
  */
-export function teacherChoices(model: GridModel, subjectId: string, day: number, period: number, current: string | null, mother: string | null = null): TeacherChoice[] {
+export function teacherChoices(model: GridModel, subjectId: string, day: number, period: number, current: string | null, mother: string | null = null, giving: string | null = null): TeacherChoice[] {
   const usualId = model.allotments.get(subjectId)?.teacherId ?? null;
   const usual = usualId ? model.teachers.get(usualId) : undefined;
   const others = [...model.teachers.values()].filter((t) => t.id !== usualId && (t.isActive || t.id === current));
@@ -391,7 +392,7 @@ export function teacherChoices(model: GridModel, subjectId: string, day: number,
   const teachesIt = (t: GridTeacher) => t.subjectIds.includes(subjectId);
   const rest = others.filter((t) => t.id !== mother);
   const ordered = [...others.filter((t) => t.id === mother), ...rest.filter(teachesIt), ...rest.filter((t) => !teachesIt(t))];
-  return [
+  const list = [
     first,
     ...ordered.map((t): TeacherChoice => {
       const trouble = teacherTrouble(model, t.id, day, period);
@@ -406,6 +407,8 @@ export function teacherChoices(model: GridModel, subjectId: string, day: number,
       };
     }),
   ];
+  const given = list.find((c) => c.value !== null && c.value === giving);
+  return given ? [{ ...given, note: given.bad ? given.note : "Assigning", teaches: true }, ...list.filter((c) => c !== given)] : list;
 }
 
 /** A subject that can be put in a period, with what the class wants of it. */

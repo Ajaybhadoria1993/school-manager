@@ -21,7 +21,7 @@ const keyOf = (c: MyClassTimetable) => `${c.classId}:${c.sectionId ?? ""}`;
 
 /**
  * The class's week, for its class teacher, Mother teacher or helper: who is taking each period today, the week with its times, and every
- * subject with its teacher. Only a published timetable is shown, as to every teacher. On top, who of the class's teachers is away. Tabs
+ * subject with its teacher. Only a saved timetable is shown, as to every teacher. On top, who of the class's teachers is away. Tabs
  * choose when they have more than one class.
  */
 function ClassWeekTab() {
@@ -51,7 +51,7 @@ function ClassWeekTab() {
           <ClassTitleCard label={open.label} classTeacher={open.classTeacher} helper={open.helper} motherWay={open.motherWay} />
           {awayHere && <TeachersAway classes={[awayHere]} />}
           {!open.week || !today ? (
-            <Card className="px-5 py-10 text-center text-sm text-foreground-muted">{`The school has not published the timetable of ${open.label} yet`}</Card>
+            <Card className="px-5 py-10 text-center text-sm text-foreground-muted">{`The school has not made the timetable of ${open.label} yet`}</Card>
           ) : (
             <>
               <TodayLessons today={today} exam={exam} minutes={minutes} away={awayById} />

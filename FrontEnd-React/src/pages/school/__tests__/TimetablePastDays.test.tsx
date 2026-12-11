@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import { RouterProvider, createMemoryRouter } from "react-router";
@@ -75,22 +75,11 @@ describe("a day that is over", () => {
     for (const day of ["Monday", "Tuesday", "Wednesday"]) expect(slot(day, 2)).toHaveAccessibleName(/empty$/);
   });
 
-  it("keeps its lessons when the week is emptied", async () => {
-    const { user } = openPage("2026-12-10");
-    await table();
-    await user.click(screen.getByRole("button", { name: "Empty the whole week" }));
-    await user.click(within(await screen.findByRole("dialog", { name: "Empty the whole week?" })).getByRole("button", { name: "Empty it" }));
-    expect(await screen.findByText("Not saved")).toBeInTheDocument();
-    expect(slot("Monday")).toHaveAccessibleName(/Mathematics$/);
-    expect(slot("Thursday")).toHaveAccessibleName(/empty$/);
-  });
-
   it("is shut for a whole month gone by", async () => {
     const { user } = openPage("2026-12-10");
     await table();
     await user.click(screen.getByRole("button", { name: "Previous month" }));
     for (const day of ["Monday", "Thursday", "Friday"]) expect(slot(day)).toBeDisabled();
-    expect(screen.queryByRole("button", { name: "Empty the whole week" })).not.toBeInTheDocument();
   });
 
   it("a week that is over altogether opens on its next dates, all open to change", async () => {

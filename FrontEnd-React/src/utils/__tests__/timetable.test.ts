@@ -324,6 +324,14 @@ describe("the teachers a period can be given", () => {
     expect(list[0].selected).toBe(true);
   });
 
+  it("the teacher a class is being assigned to comes first, shown with the subject's own teachers", () => {
+    const list = teacherChoices(m, "maths", 1, 1, null, null, "dev");
+    expect(brief(list)).toEqual([["dev", "Dev Patel", false], [null, "Meena Singh", false]]);
+    expect(list[0]).toMatchObject({ note: "Assigning", teaches: true });
+    // Already the usual teacher: they are first as they are.
+    expect(teacherChoices(m, "maths", 1, 1, null, null, "meena")).toEqual(teacherChoices(m, "maths", 1, 1, null));
+  });
+
   it("a subject with a usual teacher: they come first and are not repeated", () => {
     const list = rows("maths", 1, 1);
     expect(brief(list)).toEqual([[null, "Meena Singh", false], ["dev", "Dev Patel", false]]);

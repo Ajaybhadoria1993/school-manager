@@ -110,12 +110,7 @@ School timings, `/class-subjects` and `/class/:classId/:sectionId` to Class time
    the teacher was already on every filled period. Tests: `TimetableDayTeacher.test.tsx`, `utils/__tests__/timetable.test.ts`.
    **One Save button, and a two-step box (2026-11-14,** user, with a class's timetable open: "save the time table upar hi rakho aur save kar di to publish ho jaye, alag alag
    button zaruri nahi"; "subject assign karun to wahi teacher dikhe jo wo subject padha leta hai"; "ui accha karo, subject click karun to select ho jaye, niche teacher select kar pau"):
-   **(1) Save is one button at the top** of the class's toolbar (right group, with Print / Add a teacher / Copy), no longer under the week. **Save the timetable keeps the
-   week and, for a draft that has lessons, publishes it too** (`PUT /timetable/grid` then `POST /timetable/grid/publish`; "Timetable saved and published"); a published
-   timetable stays published (a change is live at once, one request); a week with nothing in it is saved and not published. A draft that was saved earlier and never published is
-   published by the same button, which then says **Publish the timetable**. If the week is saved but the checks refuse to publish it, the page says "The timetable is saved, but it
-   could not be published: ..." (the week is kept). **Take back to a draft** is the one thing left of the old Publish toggle (beside the button, only while published). There is
-   no Publish button and no Save under the week; **Throw away my changes** is at the top beside Save, **Empty the whole week** alone under the week. (`ClassWeek.submit`.)
+   **(1) One Save button**: it keeps the week, and that is what everyone sees (see "No drafts" at the end). (`ClassWeek.submit`.)
    **(2) The box of a period has two steps** (`PeriodPicker`): **the subject** (search + list, the one the period has is outlined and ticked, the keys' highlight is a grey row so it
    no longer looks like the chosen one), and **the teacher**: a click on a subject puts it in the period and the box shows it on top ("Subject  English  Change") with the teachers
    under it; a period that already has a lesson opens on the teacher step, **Change** goes to the list and **Keep {subject}** comes back. **Only the teachers who teach the
@@ -223,7 +218,7 @@ All under `/api/v1`. Writers: school admin, principal. Readers add teachers (pub
 | `PUT /timetable/grid` | save the whole grid (409 `TIMETABLE_CLASHES` with `dXpY` paths when it cannot be); `changes` says what a new teacher of a period means (see "A period's teacher changed") |
 | `PUT /timetable/one-day`, `DELETE /timetable/one-day/:id` | (2026-12-10, `timetable.edit`) one period of one date is given to another teacher, or that is taken back |
 | `PUT /timetable/teacher-periods` | (2026-11-13, `timetable.edit`) a teacher is given a subject of a class AND its days and periods in one request: `{ classId, sectionId, subjectId, teacherId, periodsPerWeek?, slots: [{day, period}] }` (`periodsPerWeek` only for a subject the class does not study yet; left out, the slots say it). Everything is checked first and a refusal changes nothing: 400 `teacherId` (not the school's / left), 400 `periodsPerWeek`, 400 `slots` (more periods than the subject has a week, counting those already in the timetable; the same period twice), 409 `PERIOD_TAKEN` (the class has another subject there: "Monday period 3 already has Mathematics"), 409 `TIMETABLE_CLASHES` (the teacher is teaching another class then, does not come that day, the class has no such period). Then the subject goes to the teacher (`AllotmentService.assignTeacher`) and the lessons are kept (`GridService.save`); the lessons name nobody, they follow the subject's teacher. Answers the class's grid. `services/teacherPeriods.service.ts` |
-| `POST /timetable/grid/publish`, `/unpublish` | publish / take back |
+| `POST /timetable/grid/publish` | not used by any screen: saving makes a week live |
 | `POST /timetable/grid/autofill` | the program's proposal for the empty periods (not saved) |
 | `POST /timetable/grid/copy` | give a saved timetable to the class's other sections |
 | `GET /timetable/teachers/:id` | one teacher's lessons across the school |
@@ -505,3 +500,32 @@ under the earlier dates as well. The server does not refuse (the app cannot chan
 Owner: "yaha ye fill the empty periods button hatao". The class timetable has no Fill the empty periods, Try another arrangement or Undo the fill buttons; periods are put in by hand.
 The "periods a week and teachers" window that only opened from that button is gone from this page too: a subject's periods a week are set from the teacher's Assign class or the class page's teachers.
 The server's `POST /timetable/grid/autofill` is still there, but nothing calls it.
+
+## No drafts: Save is all there is (2026-12-11)
+
+Owner: "time table ka draft ka system mt rkho, direct save bss aur y empty the whole week wala button hatao". **This replaces every mention of draft,
+Publish and "published only" above.**
+
+- A saved week (any of Weeks 1 to 4) is what the class's teachers and parents see at once. `GridService.save` calls `goLive`; Copy to other sections
+  does too, and a new year's copied timetables are made live.
+- The first time a class's week goes live its teachers are told ("Time table of X is ready"); later saves do not tell them again.
+- `Timetable.status` stays in the database (`published` = has been saved with lessons). Drafts kept from before are made live when the server starts
+  (`services/drafts.ts`). `POST /grid/unpublish` is removed; `POST /grid/publish` is still there, but no screen calls it.
+- Web and app show no Draft/Published label (the app's list says **Made** / **Not made**).
+- **Empty the whole week** is removed (web; the app never had it).
+- Leaving the web's class timetable with changes that are not saved asks **Save the timetable?**: Save (then goes on; a refusal keeps the page and says
+  why), Leave without saving, Cancel (`SaveLeaveDialog.tsx`).
+
+## Assign class is on the class's timetable (2026-12-11)
+
+The owner found the separate Assign class screen confusing: it showed the class's week again, beside a form. It is gone.
+
+* **Assign class** on a teacher's page (needs `teachers.edit` and `timetable.edit`) opens `/school/timetable?teacher=<id>`. The links
+  **Open timetable** and **Put in timetable** of a class card carry the teacher too, with that class picked.
+* A line above the week says *Assigning <name>*, with **Done**. That teacher comes first among the teachers of whatever period is clicked.
+  Nothing else differs: the same boxes, checks, "for how long?" question and Save. The class teacher is set by the toolbar's button.
+* **Give classes** (all of a teacher's classes to another in one go) is gone from the teacher's page too; **Has left** still offers it.
+* The old addresses `/teachers/:id/assign-class` redirect there.
+* What no longer has a screen: giving a subject of a class to a teacher without placing it in a period, and the list of the hours the
+  teacher already teaches beside the form (it is on Teacher timetable; a clash is still refused and shown on the teacher's row).
+  `PUT /timetable/teacher-periods` is still on the server; the web no longer calls it.

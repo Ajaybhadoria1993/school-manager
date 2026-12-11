@@ -91,6 +91,10 @@ export const MENU: MenuEntry[] = [
     permission: ['exams.view'],
     teachersOnly: true,
   }),
+  entry('Teaching', 'Class tests', 'Class tests', 'pencil', 'sky', [], {
+    permission: ['classwork.view'],
+    teachersOnly: true,
+  }),
 
   entry(
     'People',
@@ -198,6 +202,14 @@ export const MENU: MenuEntry[] = [
     'amber',
     HEADS,
     school('exams.manage'),
+  ),
+  entry(
+    'Academics',
+    'School class tests',
+    'Class tests',
+    'pencil',
+    'sky',
+    HEADS,
   ),
   entry(
     'Academics',

@@ -467,12 +467,12 @@ export const Notify = {
     ]);
   },
 
-  /** A class's timetable was published: its class teacher and subject teachers can open it now. */
+  /** A class's timetable was saved for the first time: its class teacher and subject teachers can open it now. */
   timetablePublished(tenantId: string, actorId: string, unit: UnitWithYear) {
     NotificationService.later(tenantId, actorId, async () => {
       const teachers = await Audience.teachersOfClasses(tenantId, unit.yearId, [unit.classId]);
       const to = [...teachers.entries()].filter(([, units]) => units.some((u) => u.sectionId === unit.sectionId)).map(([login]) => login);
-      return [{ kind: "timetable.published" as const, title: `Time table of ${unit.label} is published`, link: classWorkLink(unit), to }];
+      return [{ kind: "timetable.published" as const, title: `Time table of ${unit.label} is ready`, link: classWorkLink(unit), to }];
     });
   },
 

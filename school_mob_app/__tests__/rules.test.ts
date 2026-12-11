@@ -45,6 +45,24 @@ describe('who gets what', () => {
     expect(titles(user({ holdsClass: true }))).toContain('Class attendance');
   });
 
+  it('puts a teacher’s Class tests beside Result, and the school’s under Exam', () => {
+    const group = (u: AuthUser, name: string) =>
+      (menuFor(u).find(g => g.group === name)?.entries ?? []).map(e => e.title);
+    const teaching = group(
+      user({ permissions: ['exams.view', 'classwork.view'] }),
+      'Teaching',
+    );
+    expect(teaching.indexOf('Class tests')).toBe(
+      teaching.indexOf('Result') + 1,
+    );
+    const head = user({ role: 'school_admin' });
+    const academics = group(head, 'Academics');
+    expect(academics.indexOf('School class tests')).toBe(
+      academics.indexOf('Exam') + 1,
+    );
+    expect(titles(head)).not.toContain('Class tests');
+  });
+
   it('gives the head every school page', () => {
     const head = user({ role: 'school_admin' });
     expect(appKindOf(head)).toBe('admin');

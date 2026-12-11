@@ -177,6 +177,16 @@ export const NAV_ITEMS: NavItem[] = [
     group: "Main",
   },
   {
+    // A teacher's class tests (2026-12-11; they were a tab of Result): their own, apart from the school's exams.
+    label: "Class tests",
+    href: "/class-tests",
+    icon: ClipboardCheck,
+    roles: [],
+    permission: ["classwork.view"],
+    teachersOnly: true,
+    group: "Main",
+  },
+  {
     // The school's holidays and events (2026-11-04): the school adds them, everyone of the school (teachers, parents) sees them.
     label: "Calendar",
     href: "/calendar",
@@ -327,6 +337,14 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ["school_admin", "principal"],
     permission: ["exams.manage"],
     schoolWide: true,
+    group: "Academics",
+  },
+  {
+    // The class tests the teachers set, and their marks (2026-12-11): the school reads them. Under Exam.
+    label: "Class tests",
+    href: "/school/class-tests",
+    icon: ClipboardCheck,
+    roles: ["school_admin", "principal"],
     group: "Academics",
   },
   {

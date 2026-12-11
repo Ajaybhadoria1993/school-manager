@@ -7,7 +7,14 @@ import {
   type MyExamPaper,
 } from '@/features/exams/chaptersModel';
 import { read } from '../http';
-import type { PageDef, PChoice, PRow, PSection, PView } from '../types';
+import type {
+  PageDef,
+  PChoice,
+  PFilter,
+  PRow,
+  PSection,
+  PView,
+} from '../types';
 
 interface Exam {
   id: string;
@@ -283,6 +290,8 @@ export function classSheetSections(classes: ClassResult[]): PSection[] {
 
 interface ClassTestRow {
   id: string;
+  classId: string;
+  sectionId: string | null;
   subjectName: string;
   date: string;
   topic: string;
@@ -307,6 +316,33 @@ const TEST_GROUP: Record<TestState, string> = {
   in: 'Marks in',
 };
 
+/** One class or section, as the website's class filter knows it. */
+const unitKey = (t: Pick<ClassTestRow, 'classId' | 'sectionId'>) =>
+  `${t.classId}:${t.sectionId ?? 'none'}`;
+
+/** The website's two filters of the list: the class (when there is more than one) and where the test stands. */
+export function classTestFilters(items: ClassTestRow[]): PFilter[] {
+  if (items.length === 0) {
+    return [];
+  }
+  const classes = [...new Map(items.map(t => [unitKey(t), t.label]))].map(
+    ([id, name]) => ({ id, name }),
+  );
+  return [
+    ...(classes.length > 1
+      ? [{ key: 'class', all: 'All classes', choices: classes }]
+      : []),
+    {
+      key: 'status',
+      all: 'All',
+      choices: (['coming', 'due', 'in'] as TestState[]).map(id => ({
+        id,
+        name: TEST_GROUP[id],
+      })),
+    },
+  ];
+}
+
 /** Where a class test stands: not held yet, held and no marks, or marks in (the website's testStatus). */
 export function classTestState(
   t: Pick<ClassTestRow, 'date' | 'marked'>,
@@ -316,7 +352,7 @@ export function classTestState(
 }
 
 /**
- * The class tests of the Result page (2026-12-09), grouped by where they stand (the ones that need marks first): the class, the day and who set it.
+ * The class tests (2026-12-09; their own page since 2026-12-11), grouped by where they stand (the ones that need marks first): the class, the day and who set it.
  * A row opens the test: its marks are entered or read there, and it can be taken away (features/classtests).
  */
 export function classTestSections(
@@ -341,6 +377,7 @@ export function classTestSections(
           tag: t.average != null ? `${t.average}% avg` : undefined,
           tone: TEST_TONE[state],
           classTest: { id: t.id, title: `${t.subjectName}: ${t.topic}` },
+          only: { class: unitKey(t), status: state },
         }),
       ),
   }));
@@ -352,7 +389,11 @@ export function classTestSections(
 
 const classTestsView = async (): Promise<PView> => {
   const r = await read<{ items: ClassTestRow[] }>('/classroom/tests/all');
-  return { sections: classTestSections(r.items, todayInIndia()) };
+  return {
+    sections: classTestSections(r.items, todayInIndia()),
+    filters: classTestFilters(r.items),
+    none: 'No test here',
+  };
 };
 
 interface TeacherResults {
@@ -371,32 +412,34 @@ interface TeacherResults {
   }[];
 }
 
+/** A teacher's class tests (2026-12-11; they were a tab of Result): set here, marked and read by opening one. */
+export const classTests: PageDef = {
+  title: 'Class tests',
+  area: 'classroom',
+  action: () => ({
+    label: 'Add a test',
+    icon: 'plus',
+    needs: [],
+    teacherOwn: true,
+    notHeads: true,
+    route: 'AddClassTest',
+  }),
+  load: classTestsView,
+};
+
+/** The school only reads the class tests and their marks. */
+export const schoolClassTests: PageDef = {
+  title: 'Class tests',
+  area: 'classroom',
+  load: classTestsView,
+};
+
 export const myResults: PageDef = {
   title: 'Result',
   area: 'exams',
-  tabs: [
-    { key: 'exams', label: 'Exam results' },
-    { key: 'tests', label: 'Class tests' },
-  ],
-  // A teacher sets a class test here; the school only reads and enters marks.
-  action: ({ tab }) =>
-    tab === 'tests'
-      ? {
-          label: 'Add a test',
-          icon: 'plus',
-          needs: [],
-          teacherOwn: true,
-          notHeads: true,
-          route: 'AddClassTest',
-        }
-      : null,
   choices: teacherChoices,
   choiceName: 'Exam',
-  choiceTab: 'exams',
-  async load({ choice, tab }) {
-    if (tab === 'tests') {
-      return classTestsView();
-    }
+  async load({ choice }) {
     if (!choice) {
       return { sections: [{ rows: [], empty: 'No exam yet.' }] };
     }
@@ -462,18 +505,10 @@ interface ClassSummary {
 export const schoolResults: PageDef = {
   title: 'School results',
   area: 'exams',
-  tabs: [
-    { key: 'exams', label: 'Exam results' },
-    { key: 'tests', label: 'Class tests' },
-  ],
   choices: examChoices,
   choiceName: 'Exam',
-  choiceTab: 'exams',
   search: 'Search classes',
-  async load({ choice, tab }) {
-    if (tab === 'tests') {
-      return classTestsView();
-    }
+  async load({ choice }) {
     if (!choice) {
       return { sections: [{ rows: [], empty: 'No exam yet.' }] };
     }

@@ -124,7 +124,6 @@ export function ClassTimetableScreen({
                 ? `Class teacher ${grid.classTeacher.name}`
                 : '',
               `Week ${weekNo}`,
-              grid.status === 'published' ? 'Published' : 'Draft',
             )
           : undefined
       }

@@ -7,6 +7,7 @@ import { addColleague } from "../../../test/schools";
 import { addClass, addSubject, addTeacher, addTiming, auth, saveAllotments, timetableSchool } from "../../../test/timetable";
 import { BellSchedule } from "../models/BellSchedule";
 import { Timetable } from "../models/Timetable";
+import { makeDraftsLive } from "../services/drafts";
 
 const api = "/api/v1/timetable/grid";
 const get = (token: string, classId: string, sectionId: string | null) => request(app).get(`${api}?classId=${classId}&sectionId=${sectionId ?? "none"}`).set(auth(token));
@@ -50,17 +51,15 @@ beforeEach(async () => {
 });
 
 describe("a class's timetable: who may see and change it", () => {
-  it("needs a signed-in user; a teacher sees only what is published; the accountant sees nothing; a teacher cannot change it", async () => {
+  it("needs a signed-in user; a teacher sees a timetable as soon as it is saved; the accountant sees nothing; a teacher cannot change it", async () => {
     const r = await ready();
     expect((await request(app).get(`${api}?classId=${r.a.classId}&sectionId=${r.a.sectionId}`)).status).toBe(401);
     const teacher = await addColleague(r.tenantId, "teacher");
     const accountant = await addColleague(r.tenantId, "accountant");
+    const none = await get(teacher, r.a.classId, r.a.sectionId);
+    expect(none.status).toBe(404);
+    expect(none.body.code).toBe("TIMETABLE_NOT_PUBLISHED");
     await put(r.token, r.a, [cell(1, 1, lesson(r.maths))]);
-
-    const draft = await get(teacher, r.a.classId, r.a.sectionId);
-    expect(draft.status).toBe(404);
-    expect(draft.body.code).toBe("TIMETABLE_NOT_PUBLISHED");
-    await post(r.token, "/publish", r.a);
     expect((await get(teacher, r.a.classId, r.a.sectionId)).status).toBe(200);
 
     expect((await get(accountant, r.a.classId, r.a.sectionId)).status).toBe(403);
@@ -135,7 +134,7 @@ describe("saving a timetable", () => {
     const res = await put(r.token, r.a, [cell(2, 1, lesson(r.english)), cell(1, 2, lesson(r.maths)), cell(1, 1, lesson(r.english))]);
     expect(res.status).toBe(200);
     expect(res.body.data.cells.map((c: { day: number; period: number }) => `${c.day}.${c.period}`)).toEqual(["1.1", "1.2", "2.1"]);
-    expect(res.body.data).toMatchObject({ exists: true, status: "draft", stats: { filled: 3, free: 37 } });
+    expect(res.body.data).toMatchObject({ exists: true, status: "published", publishedAt: expect.any(String), stats: { filled: 3, free: 37 } });
     expect(res.body.data.stats.placed).toEqual({ [r.english]: 2, [r.maths]: 1 });
     expect(res.body.data.updatedAt).toEqual(expect.any(String));
     expect((await get(r.token, r.a.classId, r.a.sectionId)).body.data.cells).toHaveLength(3);
@@ -295,20 +294,35 @@ describe("rooms, choices and double periods", () => {
 });
 
 describe("publishing", () => {
-  it("makes a draft published (with who and when), and takes it back", async () => {
+  it("a save is live at once (with when): there is no draft to publish and no taking it back", async () => {
+    const r = await ready();
+    const saved = await put(r.token, r.a, [cell(1, 1, lesson(r.maths))]);
+    expect(saved.body.data).toMatchObject({ status: "published", publishedAt: expect.any(String) });
+    expect((await post(r.token, "/unpublish", r.a)).status).toBe(404);
+  });
+
+  it("a later week saved first makes the class's timetable live too", async () => {
+    const r = await ready();
+    const res = await request(app).put(api).set(auth(r.token)).send({ ...r.a, week: 2, cells: [cell(1, 1, lesson(r.maths))] });
+    expect(res.status).toBe(200);
+    expect(res.body.data.status).toBe("published");
+  });
+
+  it("a draft kept from before goes live when the server starts, an empty one is left", async () => {
     const r = await ready();
     await put(r.token, r.a, [cell(1, 1, lesson(r.maths))]);
-    const published = await post(r.token, "/publish", r.a);
-    expect(published.status).toBe(200);
-    expect(published.body.data).toMatchObject({ status: "published", publishedAt: expect.any(String) });
-    const back = await post(r.token, "/unpublish", r.a);
-    expect(back.body.data).toMatchObject({ status: "draft", publishedAt: null });
+    await put(r.token, r.one, []);
+    await Timetable.updateMany({ tenantId: r.tenantId }, { $set: { status: "draft", publishedAt: null } });
+    expect(await makeDraftsLive()).toBe(1);
+    expect((await get(r.token, r.a.classId, r.a.sectionId)).body.data.status).toBe("published");
+    expect((await get(r.token, r.one.classId, null)).body.data.status).toBe("draft");
+    expect(await makeDraftsLive()).toBe(0);
   });
 
   it("a published timetable stays published when it is changed (live at once), and keeps its stamp", async () => {
     const r = await ready();
     await put(r.token, r.a, [cell(1, 1, lesson(r.maths))]);
-    const first = (await post(r.token, "/publish", r.a)).body.data.publishedAt;
+    const first = (await get(r.token, r.a.classId, r.a.sectionId)).body.data.publishedAt;
     const changed = await put(r.token, r.a, [cell(1, 1, lesson(r.maths)), cell(2, 1, lesson(r.english))]);
     expect(changed.body.data).toMatchObject({ status: "published", publishedAt: first });
   });

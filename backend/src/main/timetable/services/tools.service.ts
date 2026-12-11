@@ -126,8 +126,9 @@ export class ToolsService {
         results.push({ sectionId: target.sectionId!, label: target.label, status: "skipped", copied: 0, reason: "A teacher was given to another class at the same moment. Copy again.", left: [] });
         continue;
       }
+      if (cells.length > 0) await GridService.goLive(tenantId, userId, target);
       // The next section is checked against this one as it now is.
-      world.timetables.set(key, { id: existing?.id ?? "new", classId: target.classId, sectionId: target.sectionId, cells, status: existing?.status ?? "draft", style });
+      world.timetables.set(key, { id: existing?.id ?? "new", classId: target.classId, sectionId: target.sectionId, cells, status: cells.length > 0 ? "published" : (existing?.status ?? "draft"), style });
       results.push({ sectionId: target.sectionId!, label: target.label, status: "copied", copied: cells.length, left });
     }
     return { results };

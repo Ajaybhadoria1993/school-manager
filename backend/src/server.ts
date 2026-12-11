@@ -12,11 +12,18 @@ import { startYearRollover } from "./main/students/services/yearRollover.service
 import { startRealtime, stopRealtime } from "./realtime/socket";
 import { logger, reportError } from "./utils/logger";
 import { seedSuperAdmin } from "./seed/superAdmin.seed";
+import { makeDraftsLive } from "./main/timetable/services/drafts";
 
 async function main() {
   await connectDB();
   // Make sure unique/TTL indexes exist before taking traffic.
   await mongoose.connection.syncIndexes();
+  // Timetables have no drafts: one saved before that is shown from now on.
+  await makeDraftsLive()
+    .then((n) => {
+      if (n > 0) logger.info(`Draft timetables made live: ${n}`);
+    })
+    .catch((err) => reportError(err, { source: "makeDraftsLive" }));
   // Hosts without a shell (Render's free plan) cannot run `npm run seed:superadmin`: create the super admin here when its
   // credentials are set. An existing one is left alone; changing its password still needs the seed's --reset-password.
   if (process.env.SUPER_ADMIN_EMAIL && process.env.SUPER_ADMIN_PASSWORD) {

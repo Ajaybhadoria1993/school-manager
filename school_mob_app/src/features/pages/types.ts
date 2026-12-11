@@ -33,8 +33,10 @@ export interface PRow {
   lead?: string;
   /** Lines shown when the row is opened. */
   details?: [label: string, value: string][];
-  /** Opens a class test: its marks to enter or read (Result > Class tests). */
+  /** Opens a class test: its marks to enter or read (Class tests). */
   classTest?: { id: string; title: string };
+  /** What this row is under each of the page's filters (`PView.filters`). */
+  only?: Record<string, string>;
   /** Opens the marks of a paper for a class (a teacher’s Result) instead of the lines. */
   marks?: { sheet: SheetRef; title: string };
   /** Lines read only when the row is opened (an exam's time table), so the list costs one request. */
@@ -79,7 +81,18 @@ export interface PSection {
   empty?: string;
 }
 
+/** A line of chips that narrows what is already read: all of it, or the rows of one choice. */
+export interface PFilter {
+  key: string;
+  /** The first chip ("All classes"). */
+  all: string;
+  choices: PChoice[];
+}
+
 export interface PView {
+  filters?: PFilter[];
+  /** Said when the filters leave no row. */
+  none?: string;
   stats?: { value: string | number; label: string; tone?: Tone }[];
   /** A line of plain words above the lists. */
   note?: string;
@@ -136,8 +149,6 @@ export interface PageDef {
   /** The choices (exams), read first; the newest comes first. */
   choices?: () => Promise<PChoice[]>;
   choiceName?: string;
-  /** The tab the choices belong to; on the other tabs they are not shown (the class tests are not tied to an exam). */
-  choiceTab?: string;
   /** A box that filters what is read, by words in a row. */
   search?: string;
   load: (ctx: PCtx) => Promise<PView>;

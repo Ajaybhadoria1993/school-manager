@@ -113,7 +113,7 @@ export function ClassTimeTable({ unit }: { unit: MyClassRef }) {
     return (
       <EmptyCard
         icon="clock"
-        text={`The school has not published the timetable of ${unit.label} yet.`}
+        text={`The school has not made the timetable of ${unit.label} yet.`}
       />
     );
   }

@@ -97,6 +97,12 @@ describe('Class timetables list', () => {
     await act(async () => row?.props.onPress());
     expect(mockNavigate).toHaveBeenCalledWith('ClassTimetable', { classId: 'c5', sectionId: 'sA', label: 'Class 5 - A' });
   });
+
+  it('has no drafts: a class with a week is Made, and nothing says Published or Draft (2026-12-11)', async () => {
+    await render(<PageViewScreen title="Class timetables" />);
+    expect(words()).toContain('Made');
+    expect(words()).not.toMatch(/Published|Draft/);
+  });
 });
 
 describe('ClassTimetableScreen', () => {
@@ -119,6 +125,7 @@ describe('ClassTimetableScreen', () => {
     // A period with no lesson is free.
     expect(text).toContain('Free period');
     expect(text).toContain('1 free');
+    expect(text).not.toMatch(/Published|Draft/);
   });
 
   it('lists the subjects with their teachers and periods a week, and shows another day without asking again', async () => {

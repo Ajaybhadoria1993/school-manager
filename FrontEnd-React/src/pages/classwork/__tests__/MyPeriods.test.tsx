@@ -84,7 +84,7 @@ describe("Time table of a teacher who only teaches subjects", () => {
     expect(screen.queryByRole("tab")).toBeNull();
   });
 
-  it("shows the week with free periods, names a class whose timetable is not published, and has no list of classes under it", async () => {
+  it("shows the week with free periods, names a class with no timetable, and has no list of classes under it", async () => {
     openPage();
     const table = within(await screen.findByRole("table", { name: "My weekly periods" }));
     const first = within(table.getByRole("row", { name: /Period 1/ }));
@@ -92,7 +92,7 @@ describe("Time table of a teacher who only teaches subjects", () => {
     expect(first.getAllByText("Free")).toHaveLength(1);
     expect(first.getByText("Day off")).toBeTruthy();
     // The list under the week was taken away (2026-12-04): which class is still waiting is said above Today.
-    expect(screen.getByText("Timetable not published yet: Class 1. Its periods are not shown.")).toBeTruthy();
+    expect(screen.getByText("No timetable yet: Class 1. Its periods are not shown.")).toBeTruthy();
     expect(screen.queryByRole("region", { name: "My classes and subjects" })).toBeNull();
     expect(screen.queryByRole("heading", { name: /Classes and subjects/ })).toBeNull();
   });
@@ -170,7 +170,7 @@ describe("Time table of a class teacher", () => {
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["My periods", "Class time table"]);
     expect(calls.map((c) => c.path)).toEqual(["/timetable/my-week"]);
     await user.click(screen.getByRole("tab", { name: "Class time table" }));
-    expect(await screen.findByText("The school has not published the timetable of Class 5 - A yet")).toBeTruthy();
+    expect(await screen.findByText("The school has not made the timetable of Class 5 - A yet")).toBeTruthy();
   });
 
   it("opens straight on the class's tab from the bell's link, without reading their own periods", async () => {

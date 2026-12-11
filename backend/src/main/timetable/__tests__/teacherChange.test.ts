@@ -204,10 +204,9 @@ describe("a subject with no main teacher gets the one the timetable gives it to"
     expect(lessons(view)).toEqual([`2.2 ${s.dev}`, "3.1 main", "4.1 main"]);
   });
 
-  it("when a published timetable is saved, and not while it is a draft", async () => {
+  it("at once on a save, and again on a later one when the subject has lost its main teacher", async () => {
     const { s, cells } = await noMain(false);
-    expect(mainOf(await readGrid(s), s.english)).toBeNull();
-    expect((await request(app).post(`${API}/timetable/grid/publish`).set(auth(s.token)).send(s.a)).status).toBe(200);
+    expect(mainOf(await readGrid(s), s.english)).toBe(s.kiran);
     await Allotment.updateOne({ tenantId: s.tenantId, classId: s.a.classId, subjectId: s.english }, { $set: { teacherId: null } });
     expect((await grid(s, { cells })).status).toBe(200);
     expect(mainOf(await readGrid(s), s.english)).toBe(s.kiran);
@@ -215,6 +214,7 @@ describe("a subject with no main teacher gets the one the timetable gives it to"
 
   it("not when that would put them in two places: a lesson naming nobody would follow them", async () => {
     const { s, cells } = await noMain(false);
+    await Allotment.updateOne({ tenantId: s.tenantId, classId: s.a.classId, subjectId: s.english }, { $set: { teacherId: null } });
     await request(app).put(`${API}/timetable/grid`).set(auth(s.token)).send({ ...s.one, cells: [{ day: 5, period: 1, lessons: [{ subjectId: s.maths, teacherId: s.kiran }] }] });
     const withNobody = [...cells, { day: 5, period: 1, lessons: [{ subjectId: s.english, teacherId: null }] }];
     expect((await grid(s, { cells: withNobody })).status).toBe(200);

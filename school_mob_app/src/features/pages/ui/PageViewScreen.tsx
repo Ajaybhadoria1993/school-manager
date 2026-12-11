@@ -339,13 +339,35 @@ function ActionButton({ action }: { action: PageAction }) {
   );
 }
 
-function Body({ view, words }: { view: PView; words: string }) {
+function Body({
+  view,
+  words,
+  only,
+}: {
+  view: PView;
+  words: string;
+  only: Record<string, string | null>;
+}) {
+  const picked = Object.entries(only).filter(([, v]) => v !== null);
+  const sections = view.sections.map(section => ({
+    ...section,
+    rows: section.rows.filter(
+      r => matches(r, words) && picked.every(([key, v]) => r.only?.[key] === v),
+    ),
+  }));
+  // With a filter on, a group with nothing left in it is not named.
+  const shown = picked.length
+    ? sections.filter(s => s.rows.length > 0)
+    : sections;
   return (
     <>
       {view.note ? <Note text={view.note} tone="sky" icon="file" /> : null}
       {view.stats ? <Stats items={view.stats} /> : null}
-      {view.sections.map((section, i) => {
-        const rows = section.rows.filter(r => matches(r, words));
+      {shown.length === 0 ? (
+        <EmptyCard icon="file" text={view.none ?? 'Nothing matches.'} />
+      ) : null}
+      {shown.map((section, i) => {
+        const { rows } = section;
         return (
           <React.Fragment key={section.title ?? i}>
             {section.title ? <SectionTitle title={section.title} /> : null}
@@ -381,6 +403,7 @@ export function PageViewScreen({
   const [date, setDate] = useState(today);
   const [find, setFind] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
+  const [only, setOnly] = useState<Record<string, string | null>>({});
 
   const choices = useQuery({
     queryKey: ['page', title, 'choices'],
@@ -422,12 +445,12 @@ export function PageViewScreen({
   const loading = !view && !failed.isError;
   const act = def.action?.({ tab, date, choice, page: 1 }) ?? null;
   // Something above the first list that keeps its title clear of the header.
-  const showChoices =
-    !!def.choices &&
-    (choices.data?.length ?? 0) > 0 &&
-    (!def.choiceTab || def.choiceTab === tab);
+  const showChoices = !!def.choices && (choices.data?.length ?? 0) > 0;
+  const filters = view?.filters ?? [];
+  const hasTabs = (def.tabs?.length ?? 0) > 1;
   const hasTop =
-    (def.tabs?.length ?? 0) > 1 ||
+    hasTabs ||
+    filters.length > 0 ||
     !!def.day ||
     !!def.search ||
     showChoices ||
@@ -451,7 +474,10 @@ export function PageViewScreen({
         }
       }}
     >
-      {!hasTop && <View style={styles.top} />}
+      {/* Chips first on the page would touch the header: they get the same room as a bare list. */}
+      {(!hasTop || (!hasTabs && (showChoices || filters.length > 0))) && (
+        <View style={styles.top} />
+      )}
       {def.tabs && def.tabs.length > 1 && (
         <Segments items={def.tabs} value={tab} onChange={setTab} />
       )}
@@ -463,6 +489,15 @@ export function PageViewScreen({
           allLabel={null}
         />
       )}
+      {filters.map(f => (
+        <ClassChips
+          key={f.key}
+          classes={f.choices}
+          value={only[f.key] ?? null}
+          allLabel={f.all}
+          onChange={id => setOnly(now => ({ ...now, [f.key]: id }))}
+        />
+      ))}
       {def.day && (
         <DayStepper
           date={date}
@@ -490,7 +525,7 @@ export function PageViewScreen({
           }}
         />
       ) : view ? (
-        <Body view={view} words={find.trim().toLowerCase()} />
+        <Body view={view} words={find.trim().toLowerCase()} only={only} />
       ) : null}
       {query.isFetchingNextPage && <Skeleton />}
     </PageScreen>
@@ -498,7 +533,7 @@ export function PageViewScreen({
 }
 
 const styles = StyleSheet.create({
-  top: { height: 34 },
+  top: { height: 44 },
   rowBox: { gap: 6 },
   decide: { flexDirection: 'row', gap: 8 },
   half: { flex: 1 },

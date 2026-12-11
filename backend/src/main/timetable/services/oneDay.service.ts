@@ -23,7 +23,7 @@ export class OneDayService {
     const unit = await resolveUnit(tenantId, input.classId, input.sectionId);
     const day = await readDay(tenantId, input.date, unit.yearId);
     const lesson = day.lessons.find((l) => l.classId === unit.classId && l.sectionId === unit.sectionId && l.period === input.period && l.subjectId === input.subjectId);
-    if (!lesson) throw ApiError.conflict(`${unit.label} has no such lesson on that day. The timetable must be published and the day must have school.`, "NO_LESSON");
+    if (!lesson) throw ApiError.conflict(`${unit.label} has no such lesson on that day. The timetable must be saved and the day must have school.`, "NO_LESSON");
     if (!lesson.teacherId) throw ApiError.conflict("This lesson has no teacher yet. Choose the teacher of the period itself.", "NO_TEACHER");
     if (input.teacherId === lesson.teacherId) throw ApiError.conflict("This is already the teacher of the lesson.", "SAME_TEACHER");
 

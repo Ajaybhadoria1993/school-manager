@@ -107,16 +107,17 @@ describe("what the school's people do", () => {
     expect(await bell(s.token)).toEqual([]);
   });
 
-  it("a publish of a class's timetable reaches the school and the teachers of that class", async () => {
+  it("the first save of a class's timetable reaches the school and the teachers of that class; a later one does not tell the teachers again", async () => {
     const { s } = await setUp();
     const principal = await addColleague(s.tenantId, "principal");
     const cells = [{ day: 1, period: 1, lessons: [{ subjectId: s.maths, teacherId: s.meena }] }];
-    expect((await request(app).put(`${api}/timetable/grid`).set(auth(s.token)).send({ ...s.a, cells })).status).toBe(200);
     await empty(s.tenantId);
-    const res = await request(app).post(`${api}/timetable/grid/publish`).set(auth(principal)).send(s.a);
+    const res = await request(app).put(`${api}/timetable/grid`).set(auth(principal)).send({ ...s.a, cells });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect((await bell(s.token))[0]).toMatchObject({ kind: "school.activity", title: "Colleague published a class timetable" });
-    expect((await bell(s.tokens.meena))[0]).toMatchObject({ kind: "timetable.published", title: "Time table of Class 5 is published" });
+    expect((await bell(s.token))[0]).toMatchObject({ kind: "school.activity" });
+    expect((await bell(s.tokens.meena))[0]).toMatchObject({ kind: "timetable.published", title: "Time table of Class 5 is ready" });
+    await request(app).put(`${api}/timetable/grid`).set(auth(principal)).send({ ...s.a, cells });
+    expect((await bell(s.tokens.meena)).filter((n: { kind: string }) => n.kind === "timetable.published")).toHaveLength(1);
     expect((await bell(s.tokens.kiran))).toEqual([]);
   });
 });

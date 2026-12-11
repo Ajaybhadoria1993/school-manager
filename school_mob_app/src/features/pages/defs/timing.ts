@@ -101,8 +101,7 @@ export const timetables: PageDef = {
   area: 'timetable',
   tabs: [
     { key: 'all', label: 'All' },
-    { key: 'published', label: 'Published' },
-    { key: 'draft', label: 'Draft' },
+    { key: 'published', label: 'Made' },
     { key: 'none', label: 'Not made' },
   ],
   search: 'Search classes',
@@ -111,8 +110,7 @@ export const timetables: PageDef = {
     return {
       note: o.academicYear ? `Academic year ${o.academicYear.name}` : undefined,
       stats: [
-        { value: o.summary.published, label: 'Published', tone: 'green' },
-        { value: o.summary.draft, label: 'Draft', tone: 'amber' },
+        { value: o.summary.published, label: 'Made', tone: 'green' },
         { value: o.summary.none, label: 'Not made', tone: 'grey' },
       ],
       sections: [
@@ -133,18 +131,8 @@ export const timetables: PageDef = {
               sectionId: u.sectionId,
               label: u.label,
             },
-            tag:
-              u.status === 'published'
-                ? 'Published'
-                : u.status === 'draft'
-                ? 'Draft'
-                : 'Not made',
-            tone:
-              u.status === 'published'
-                ? 'green'
-                : u.status === 'draft'
-                ? 'amber'
-                : 'grey',
+            tag: u.status === 'published' ? 'Made' : 'Not made',
+            tone: u.status === 'published' ? 'green' : 'grey',
           })),
         },
       ],
@@ -293,7 +281,6 @@ export async function teacherWeekLines(
               l.subjectName,
               `until ${clock12(l.end)}`,
               l.room,
-              l.published ? '' : 'draft',
             ),
           ] as [string, string],
       ),

@@ -36,7 +36,6 @@ import type { TeacherMedium,
   TeacherImportResult,
   TeacherSettings,
   TeacherImportRowInput,
-  TeacherPeriodsInput,
   TeacherChange,
   Teacher,
   TeacherClasses,
@@ -179,11 +178,6 @@ export const timetableApi = createApi({
     // One subject's teacher in one unit, the rest of its list as it is: the timetable reads the same list.
     assignTeacher: build.mutation<ApiResponse<AllotmentView>, AssignTeacherInput>({
       query: (body) => ({ url: "/subjects/allotments/teacher", method: "PUT", body }),
-      invalidatesTags: ["Teacher", "Allotment", "Overview", "Subject", "TeacherWeek", "Grid"],
-    }),
-    // A teacher given a subject of a class AND its days and periods in one request (Assign class): the answer is the class's timetable as it is now.
-    placeTeacherPeriods: build.mutation<ApiResponse<GridView>, TeacherPeriodsInput>({
-      query: (body) => ({ url: "/timetable/teacher-periods", method: "PUT", body }),
       invalidatesTags: ["Teacher", "Allotment", "Overview", "Subject", "TeacherWeek", "Grid"],
     }),
     // The school's own fields for its teachers (one read, kept until they are changed).
@@ -394,30 +388,6 @@ export const timetableApi = createApi({
         }
       },
     }),
-    publishGrid: build.mutation<ApiResponse<GridView>, GridRef>({
-      query: (body) => ({ url: "/timetable/grid/publish", method: "POST", body }),
-      invalidatesTags: ["Overview", "TeacherWeek"],
-      async onQueryStarted(unit, { dispatch, queryFulfilled }) {
-        try {
-          const { data } = await queryFulfilled;
-          dispatch(timetableApi.util.updateQueryData("getGrid", { classId: unit.classId, sectionId: unit.sectionId, ...weekParam(unit) }, () => data));
-        } catch {
-          // The page shows the reason.
-        }
-      },
-    }),
-    unpublishGrid: build.mutation<ApiResponse<GridView>, GridRef>({
-      query: (body) => ({ url: "/timetable/grid/unpublish", method: "POST", body }),
-      invalidatesTags: ["Overview", "TeacherWeek"],
-      async onQueryStarted(unit, { dispatch, queryFulfilled }) {
-        try {
-          const { data } = await queryFulfilled;
-          dispatch(timetableApi.util.updateQueryData("getGrid", { classId: unit.classId, sectionId: unit.sectionId, ...weekParam(unit) }, () => data));
-        } catch {
-          // The page shows the reason.
-        }
-      },
-    }),
     /** The program's proposal for the empty periods; nothing is stored, so nothing is invalidated. */
     autofillGrid: build.mutation<ApiResponse<AutofillAnswer>, UnitRef & { cells: GridCell[]; seed?: number }>({
       query: (body) => ({ url: "/timetable/grid/autofill", method: "POST", body }),
@@ -527,7 +497,6 @@ export const {
   useSetHelperTeacherMutation,
   useSetClassTeacherMutation,
   useAssignTeacherMutation,
-  usePlaceTeacherPeriodsMutation,
   useSaveUnitTeachersMutation,
   useReadTeacherFileMutation,
   useGetTeacherSettingsQuery,
@@ -556,8 +525,6 @@ export const {
   useSaveOneDayMutation,
   useRemoveOneDayMutation,
   useResetGridWeekMutation,
-  usePublishGridMutation,
-  useUnpublishGridMutation,
   useAutofillGridMutation,
   useCopyGridMutation,
   useGetTeacherWeekQuery,

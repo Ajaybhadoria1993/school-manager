@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { FilePen, BookOpen, Briefcase, KeyRound, ListPlus, LogOut, Pencil, Repeat2, RotateCcw, Send, UserRound, RefreshCw } from "lucide-react";
+import { FilePen, BookOpen, Briefcase, KeyRound, ListPlus, LogOut, Pencil, RotateCcw, Send, UserRound, RefreshCw } from "lucide-react";
 import { employmentLabel } from "../../constants/teachers";
 import { useMedium } from "../../hooks/useMedium";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
@@ -22,7 +22,6 @@ import { TeacherMediumsBlock } from "../../components/teachers/TeacherMediumsBlo
 import { GiveLoginDialog } from "../../components/logins/GiveLoginDialog";
 import { LOGIN_ACTION_LABELS, canResetLogin, emailLocked, loginActionOf } from "../../utils/loginAccess";
 import { LoginStatusBadge } from "../../components/logins/LoginStatusBadge";
-import { ReplaceTeacherDialog } from "../../components/teachers/ReplaceTeacherDialog";
 import { PersonPhotoField } from "../../components/profile/PersonPhotoField";
 import { TeacherProfileCard } from "../../components/teachers/TeacherProfileCard";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
@@ -48,7 +47,7 @@ type TeacherTab = "overview" | "classes" | "timetable";
  * never sees or sets a password.
  */
 export default function TeacherDetailPage() {
-  // A year that is over is only looked at: no Change, Give classes, Has left, login changes (the server refuses them too).
+  // A year that is over is only looked at: no Change, Has left, login changes (the server refuses them too).
   const readOnly = useReadOnlyYear();
   // Changing a teacher, their classes and their login is a permission of its own (the school's Permissions page).
   const can = useCan();
@@ -68,7 +67,7 @@ export default function TeacherDetailPage() {
   // The school's own fields the school asks (Teacher > Fields): a card of their answers.
   const own = askedFields(useGetTeacherSettingsQuery().data?.data.customFields);
   const navigate = useNavigate();
-  const [dialog, setDialog] = useState<"login" | "restart" | "leave" | "replace" | "back" | null>(null);
+  const [dialog, setDialog] = useState<"login" | "restart" | "leave" | "back" | null>(null);
   const t = res.data?.data;
   const crumbs = [{ label, to: base }];
   const askedTab = params.get("tab");
@@ -132,12 +131,6 @@ export default function TeacherDetailPage() {
                       <Pencil className="size-4" aria-hidden />
                       Change
                     </Link>
-                    {t.load.sections > 0 && (
-                      <Button variant="outline" onClick={() => setDialog("replace")}>
-                        <Repeat2 className="size-4" aria-hidden />
-                        Give classes
-                      </Button>
-                    )}
                     {/* Never stopped by their classes: the question offers to give them to someone, or not. */}
                     <Button variant="outline" onClick={() => setDialog("leave")}>
                       <LogOut className="size-4" aria-hidden />
@@ -171,7 +164,7 @@ export default function TeacherDetailPage() {
 
       <TabPanel tab={activeTab} className="space-y-6">
       {activeTab === "classes" ? (
-        <TeacherClassesBlock teacher={t} onAssign={() => navigate(`${base}/${t.id}/assign-class`)} canChange={mayChange} />
+        <TeacherClassesBlock teacher={t} onAssign={() => navigate(`/school/timetable?teacher=${t.id}`)} canChange={mayChange} />
       ) : activeTab === "timetable" ? (
         weekRes.isLoading ? (
           <Skeleton className="h-96 rounded-2xl" aria-busy="true" />
@@ -286,7 +279,6 @@ export default function TeacherDetailPage() {
       )}
       {dialog === "leave" && <LeaveTeacherModal teacher={t} onClose={() => setDialog(null)} />}
       {dialog === "back" && <BringBackTeacherModal teacher={t} onClose={() => setDialog(null)} />}
-      {dialog === "replace" && <ReplaceTeacherDialog teacher={t} onClose={() => setDialog(null)} />}
     </div>
   );
 }

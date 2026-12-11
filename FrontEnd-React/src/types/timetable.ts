@@ -246,17 +246,6 @@ export interface TeacherChange {
   topics: boolean;
 }
 
-/**
- * `PUT /timetable/teacher-periods`: a teacher is given a subject of a class and its periods in one request (Assign class). `slots` are the days
- * (1 = Monday) and period numbers the subject goes in; `periodsPerWeek` is for a subject the class does not study yet (the slots say it when left out).
- */
-export interface TeacherPeriodsInput extends UnitRef {
-  subjectId: string;
-  teacherId: string;
-  periodsPerWeek?: number;
-  slots: { day: number; period: number }[];
-}
-
 export interface AutofillAnswer {
   cells: GridCell[];
   issues: Issue[];

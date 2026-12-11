@@ -17,8 +17,8 @@ const API = "/api/v1";
 const mine = (token: string) => request(app).get(`${API}/timetable/my-class`).set(auth(token));
 const publish = (token: string, unit: object) => request(app).post(`${API}/timetable/grid/publish`).set(auth(token)).send(unit);
 
-/** Class 5 - A with a week: Mathematics (Meena) in period 1 and English (Dev) in period 2 on Tuesday. Not published unless asked. */
-async function ready(options: { published?: boolean } = { published: true }) {
+/** Class 5 - A with a week: Mathematics (Meena) in period 1 and English (Dev) in period 2 on Tuesday. `saved: false`: no week yet. */
+async function ready(options: { saved?: boolean } = { saved: true }) {
   const s = await classroomSchool();
   await addTiming(s.token);
   const cells = [
@@ -26,9 +26,10 @@ async function ready(options: { published?: boolean } = { published: true }) {
     { day: TUESDAY, period: 2, lessons: [{ subjectId: s.english }] },
     { day: 3, period: 1, lessons: [{ subjectId: s.english }] },
   ];
-  const saved = await request(app).put(`${API}/timetable/grid`).set(auth(s.token)).send({ ...s.a, cells });
-  expect(saved.status, JSON.stringify(saved.body)).toBe(200);
-  if (options.published) expect((await publish(s.token, s.a)).status).toBe(200);
+  if (options.saved) {
+    const saved = await request(app).put(`${API}/timetable/grid`).set(auth(s.token)).send({ ...s.a, cells });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+  }
   return s;
 }
 
@@ -66,8 +67,8 @@ describe("My class's timetable", () => {
     expect(item.week.teachers.map((t: { name: string }) => t.name).sort()).toEqual(["Dev Patel", "Meena Singh"]);
   });
 
-  it("gives nothing of the week until the school has published it", async () => {
-    const s = await ready({ published: false });
+  it("gives nothing of the week until the school has saved one", async () => {
+    const s = await ready({ saved: false });
     const [item] = (await mine(s.tokens.meena)).body.data.items;
     expect(item).toMatchObject({ label: "Class 5", week: null, subjects: [], today: null });
   });

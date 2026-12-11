@@ -182,7 +182,8 @@ function ClassHeader({ week, live }: { week: GridView | undefined; live: ClassWe
  * Class timetables (its own page, `/school/timetable`). 2026-11-23, the second reference picture: the class is chosen in the box on top (the list opens
  * under it, searched by the server) under four cards of its week; in the same line the class's buttons (2026-12-04, no tabs any more: the class teacher,
  * periods & time, copy to other sections, and a Pre-Primary class's way), then the week, the whole width. The class picked is kept in the address
- * (`?class=&section=`); with no class, the first opens.
+ * (`?class=&section=`); with no class, the first opens. **Assign class** on a teacher's page lands here too (`?teacher=`, 2026-12-11: it was a
+ * screen of its own, which the owner found confusing): a line says who is being assigned, and they come first among a period's teachers.
  * While another class's week is read, the one shown stays (faded) and is swapped when the new one is there: no empty page between two classes.
  */
 export function ClassTimetables({ onGoTimings }: { onGoTimings: () => void }) {
@@ -280,6 +281,18 @@ export function ClassTimetables({ onGoTimings }: { onGoTimings: () => void }) {
     return departmentId ? (structure?.departments.find((d) => d.id === departmentId)?.name ?? null) : null;
   }
 
+  const giving = readOnly ? null : (week?.teachers.find((t) => t.id === params.get("teacher")) ?? null);
+  function done() {
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("teacher");
+        return next;
+      },
+      { replace: true }
+    );
+  }
+
   function pick(unit: OverviewUnit) {
     setParams((prev) => {
       const next = new URLSearchParams(prev);
@@ -302,6 +315,17 @@ export function ClassTimetables({ onGoTimings }: { onGoTimings: () => void }) {
         <div ref={setTools} className={cn("flex min-w-0 flex-1 flex-wrap items-center gap-2 transition-opacity duration-200", switching && "pointer-events-none opacity-60")} />
       </div>
 
+      {giving && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary-soft px-4 py-2 print:hidden">
+          <p role="status" aria-label="Assigning a class" className="text-sm text-primary-deep">
+            Assigning <strong>{giving.name}</strong>: click a period and pick them.
+          </p>
+          <Button variant="outline" size="sm" onClick={done}>
+            Done
+          </Button>
+        </div>
+      )}
+
       {/* The week, the whole width (2026-11-23). */}
       <div className="min-w-0">
         {picked && readOnly ? (
@@ -319,7 +343,7 @@ export function ClassTimetables({ onGoTimings }: { onGoTimings: () => void }) {
           )
         ) : picked && shownUnit ? (
           <div aria-busy={switching || undefined} className={cn("transition-opacity duration-200", switching && "pointer-events-none opacity-60")}>
-            <ClassWeek key={keyOf(shownUnit)} unit={shownUnit} tools={tools} onGoTimings={onGoTimings} onStatus={setLive} />
+            <ClassWeek key={keyOf(shownUnit)} unit={shownUnit} tools={tools} onGoTimings={onGoTimings} onStatus={setLive} giving={giving?.id ?? null} />
           </div>
         ) : (
           <Card className="px-6 py-16 text-center text-sm font-semibold text-foreground">No class matches.</Card>

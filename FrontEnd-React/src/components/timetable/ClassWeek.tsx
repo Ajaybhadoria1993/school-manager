@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useBlocker } from "react-router";
-import { CircleAlert, CircleCheck, Clock3, Copy, ListOrdered, RotateCcw, Save, Send, TriangleAlert } from "lucide-react";
+import { CircleAlert, CircleCheck, Clock3, Copy, ListOrdered, Save, TriangleAlert } from "lucide-react";
 import { DAY_NAMES, SUBJECT_PRESETS } from "../../constants/timetable";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
 import {
   useGetGridQuery,
   useGetSubjectsQuery,
-  usePublishGridMutation,
   useQuickAddSubjectsMutation,
   useRemoveOneDayMutation,
   useResetGridWeekMutation,
@@ -22,7 +21,7 @@ import { Badge } from "../ui/Badge";
 import type { ClassWeekStatus, GridAllotment, GridCell, GridView, Issue, Lesson, TeacherChange, UnitRef } from "../../types";
 import { dayAndMonth, giveEveryPeriod, oneDayDate, savedTeacherOf, standingChanges, teacherQuestion, type TeacherAsk } from "../../utils/teacherChange";
 import { TeacherChangeDialog, type TeacherScope } from "./TeacherChangeDialog";
-import { ConfirmModal } from "../classes/ConfirmModal";
+import { SaveLeaveDialog } from "./SaveLeaveDialog";
 import { ClassTeacherButton } from "../schoolClass/ClassTeacherButton";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
@@ -40,6 +39,13 @@ import { cn } from "../../utils/helpers";
 /** Where an issue is, in words: "Monday period 3", or nothing for one about the whole week. */
 const placeOf = (i: Issue) => (i.day && i.period ? `${DAY_NAMES[i.day]} period ${i.period}` : i.day ? DAY_NAMES[i.day] : "");
 
+/** A page of the app without the teacher being assigned: ending that (Done) leaves nothing behind. */
+const pageOf = ({ pathname, search }: { pathname: string; search: string }) => {
+  const query = new URLSearchParams(search);
+  query.delete("teacher");
+  return `${pathname}?${query.toString()}`;
+};
+
 /** The grid of one class, with its tools. Mounted again for every class (`key`), so nothing of one class is ever shown under another. */
 function Workspace({
   view: saved,
@@ -50,6 +56,7 @@ function Workspace({
   onReload,
   onGoTimings,
   onStatus,
+  giving,
 }: {
   view: GridView;
   unit: UnitRef;
@@ -60,6 +67,7 @@ function Workspace({
   onReload: () => void;
   onGoTimings: () => void;
   onStatus?: (status: ClassWeekStatus | null) => void;
+  giving: string | null;
 }) {
   const { push } = useToast();
   // The month whose dates the week tabs and the day headings show (the arrows move it; the timetables are the same every month).
@@ -72,7 +80,6 @@ function Workspace({
   const weekRef = week > 1 ? { week } : {};
   const [resetWeek, { isLoading: resetting }] = useResetGridWeekMutation();
   const [save, { isLoading: saving }] = useSaveGridMutation();
-  const [publish, { isLoading: publishing }] = usePublishGridMutation();
   const [quickAdd] = useQuickAddSubjectsMutation();
   const [saveOneDay, { isLoading: givingDay }] = useSaveOneDayMutation();
   const [removeOneDay, { isLoading: takingDay }] = useRemoveOneDayMutation();
@@ -96,7 +103,6 @@ function Workspace({
   const anchor = useRef<HTMLElement | null>(null);
   const [open, setOpen] = useState<{ day: number; period: number } | null>(null);
   const [copying, setCopying] = useState(false);
-  const [clearing, setClearing] = useState(false);
   const [editingPeriods, setEditingPeriods] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [clashes, setClashes] = useState<Map<string, string[]>>(new Map());
@@ -166,7 +172,7 @@ function Workspace({
   const warnings = issues.filter((i) => i.level === "warning");
 
   // Leaving with changes that were not saved asks first: another page, another class.
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search));
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && pageOf(currentLocation) !== pageOf(nextLocation));
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -214,12 +220,10 @@ function Workspace({
   }
 
   /**
-   * The one button at the top (2026-11-13: "save kar di to publish ho jaye, alag alag button zaruri nahi"): **Save the timetable** keeps the week and,
-   * for a draft that has lessons, publishes it too (a published timetable stays published: a change is live at once). A saved draft that was never
-   * published (older ones) is published by the same button, which then says **Publish the timetable**. A refusal to publish (a clash the checks found)
-   * is said after "saved": the week is kept either way.
+   * The one Save button (2026-12-11: no drafts): the week as it is on screen is kept, and that is what students and teachers see. A refusal (a
+   * clash the checks found) says why and keeps the changes on screen. Answers whether it was saved.
    */
-  async function submit() {
+  async function submit(): Promise<boolean> {
     setFailure(null);
     if (dirty) {
       try {
@@ -238,16 +242,17 @@ function Workspace({
         }
         setClashes(found);
         setFailure(e?.message ?? "Could not save. Please try again.");
-        return;
+        return false;
       }
     }
-    if (view.status === "published" || (dirty ? cells.length : view.cells.length) === 0) return void push("success", "Timetable saved");
-    try {
-      await publish({ ...unit, ...weekRef }).unwrap();
-      push("success", dirty ? "Timetable saved and published" : "Timetable published");
-    } catch (err) {
-      setFailure(`${dirty ? "The timetable is saved, but it" : "It"} could not be published: ${getApiError(err)?.message ?? "please try again."}`);
-    }
+    push("success", "Timetable saved");
+    return true;
+  }
+
+  /** Save in the question asked on leaving: the page is left only when it worked; otherwise it stays and says why. */
+  async function saveAndLeave() {
+    if (await submit()) blocker.proceed?.();
+    else blocker.reset?.();
   }
 
   /**
@@ -387,9 +392,6 @@ function Workspace({
 
   const openCell = open ? cells.find((c) => c.day === open.day && c.period === open.period) : undefined;
   const noTiming = view.days.length === 0;
-  // The one Save button: changes to keep, or a saved draft with lessons that was never published.
-  const publishSaved = !dirty && view.exists && view.status !== "published" && view.cells.length > 0;
-  const saveLabel = publishSaved ? "Publish the timetable" : "Save the timetable";
   // What the box of a period offers: the class's subjects first, then the school's other subjects, then the usual ones the school does not
   // have yet (added when picked).
   const choices = useMemo(() => subjectChoices({ allotments: view.allotments, school: allSubjects ?? [], presets: SUBJECT_PRESETS, placed: counts }), [view.allotments, allSubjects, counts]);
@@ -525,13 +527,13 @@ function Workspace({
             <GridTable view={view} dateOf={(day) => weekDayDate(week, shownDate, day)} isPast={isPast} model={model} cells={cells} colors={colors} accents={accents} problems={problems} looks={looks} openKey={picking ? cellKey(picking.day, picking.period) : null} onCell={openPeriod} />
           )}
 
-          {/* Under the week: who sees it, Empty the whole week, Not saved and the one Save (it publishes a draft too: user, 2026-11-13). The line over
+          {/* Under the week: who sees it, Not saved and the one Save. "Empty the whole week" was taken away 2026-12-11. The line over
               the week was taken away (2026-11-23). "Fill the empty periods" was taken away 2026-12-07 (owner: "ye button hatao"): periods are put in by hand. */}
           <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
             <div className="min-w-0 space-y-1">
               <p className="flex items-center gap-1.5 text-sm font-medium text-success">
                 <CircleCheck className="size-4 shrink-0" aria-hidden />
-                {view.status === "published" ? "Published: students and teachers see a change once you save it." : "Students and teachers see the timetable once you save it."}
+                Students and teachers see the timetable once you save it.
               </p>
               {noTeacher && <p className="text-xs font-medium text-warning">No teacher available in your school</p>}
             </div>
@@ -541,16 +543,10 @@ function Workspace({
                   Put {motherName} on {untaught} period{untaught === 1 ? "" : "s"} with no teacher
                 </Button>
               )}
-              {cells.some((c) => !isPast(c.day)) && (
-                <Button variant="outline" onClick={() => setClearing(true)}>
-                  <RotateCcw className="size-4" aria-hidden />
-                  Empty the whole week
-                </Button>
-              )}
               {dirty && <Badge tone="warning">Not saved</Badge>}
-              <Button onClick={() => void submit()} loading={saving || publishing} disabled={!dirty && !publishSaved} title={!dirty && !publishSaved ? "Everything is saved" : undefined}>
-                {!(saving || publishing) && (publishSaved ? <Send className="size-4" aria-hidden /> : <Save className="size-4" aria-hidden />)}
-                {saveLabel}
+              <Button onClick={() => void submit()} loading={saving} disabled={!dirty} title={!dirty ? "Everything is saved" : undefined}>
+                {!saving && <Save className="size-4" aria-hidden />}
+                Save the timetable
               </Button>
             </div>
           </div>
@@ -624,7 +620,7 @@ function Workspace({
           onChoose={choose}
           onCreate={createSubject}
           spread={prePrimary ? { value: spread, dayName: DAY_NAMES[picking.day], onChange: setSpread } : undefined}
-          teachers={pickingLesson ? { subjectName: model.allotments.get(pickingLesson.subjectId)?.subjectName ?? "this subject", choices: teacherChoices(model, pickingLesson.subjectId, picking.day, picking.period, pickingLesson.teacherId, mother) } : undefined}
+          teachers={pickingLesson ? { subjectName: model.allotments.get(pickingLesson.subjectId)?.subjectName ?? "this subject", choices: teacherChoices(model, pickingLesson.subjectId, picking.day, picking.period, pickingLesson.teacherId, mother, giving) } : undefined}
           onTeacher={(teacherId) => {
             if (!pickingLesson) return;
             // A Pre-Primary class has one teacher for what a day (or half of it) is: the one chosen takes all of it.
@@ -716,16 +712,7 @@ function Workspace({
         />
       )}
       {copying && <CopyDialog unit={unit} siblings={siblings} onClose={() => setCopying(false)} />}
-      {clearing && (
-        <ConfirmModal title="Empty the whole week?" confirmLabel="Empty it" onClose={() => setClearing(false)} onConfirm={async () => edit([])}>
-          <p>Every lesson is taken out of the grid, except on days that are over. Nothing is saved until you press Save, so you can still throw this away.</p>
-        </ConfirmModal>
-      )}
-      {blocker.state === "blocked" && (
-        <ConfirmModal title="Leave without saving?" confirmLabel="Leave without saving" onClose={() => blocker.reset()} onConfirm={async () => blocker.proceed()}>
-          <p>You have changed this timetable and not saved it. If you leave now, the changes are lost.</p>
-        </ConfirmModal>
-      )}
+      {blocker.state === "blocked" && <SaveLeaveDialog label={view.unit.label} busy={saving} onSave={() => void saveAndLeave()} onLeave={() => blocker.proceed()} onClose={() => blocker.reset()} />}
     </div>
   );
 }
@@ -734,7 +721,7 @@ const subjectsOf = (week: { allotments: { subjectId: string }[] }) => week.allot
 
 /**
  * One class's (or section's) week inside Timetable > Class timetables: what it studies (edited here), the week as a table with the
- * subjects to put in it, the program's help in filling it, the checks, Save (which publishes a draft too, one button at the top). Everything done in the grid stays on the screen
+ * subjects to put in it, the program's help in filling it, the checks, Save. Everything done in the grid stays on the screen
  * until "Save the timetable" (one request); the server checks it again and refuses a clash.
  */
 export function ClassWeek({
@@ -742,12 +729,15 @@ export function ClassWeek({
   tools,
   onGoTimings,
   onStatus,
+  giving = null,
 }: {
   unit: UnitRef;
   /** The place in the page's line of tools where the class's buttons go (2026-12-04). */
   tools: HTMLElement | null;
   onGoTimings: () => void;
   onStatus?: (status: ClassWeekStatus | null) => void;
+  /** The teacher a class is being assigned to (Assign class on their page): offered first for every period. */
+  giving?: string | null;
 }) {
   // The week of the month being edited (2026-12-06); another class starts on Week 1 again.
   const [picked, setPicked] = useState({ unit: unitTag(unit), week: 1 });
@@ -779,7 +769,7 @@ export function ClassWeek({
   }
   return (
     <div className={cn("transition-opacity duration-150", changing && "pointer-events-none opacity-50")} aria-busy={changing || undefined}>
-      <Workspace key={view.week ?? 1} view={view} unit={unit} week={week} onWeek={(next) => setPicked({ unit: unitTag(unit), week: next })} tools={tools} onReload={() => void res.refetch()} onGoTimings={onGoTimings} onStatus={onStatus} />
+      <Workspace key={view.week ?? 1} view={view} unit={unit} week={week} onWeek={(next) => setPicked({ unit: unitTag(unit), week: next })} tools={tools} onReload={() => void res.refetch()} onGoTimings={onGoTimings} onStatus={onStatus} giving={giving} />
     </div>
   );
 }

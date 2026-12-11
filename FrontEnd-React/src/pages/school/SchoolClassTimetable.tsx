@@ -158,7 +158,7 @@ export default function SchoolClassTimetablePage() {
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5">
                 <h2 className="text-section-heading">Week</h2>
-                {grid.exists ? <Badge tone={grid.status === "published" ? "success" : "warning"}>{grid.status === "published" ? "Published" : "Draft"}</Badge> : <Badge>Not made yet</Badge>}
+                {!grid.exists && <Badge>Not made yet</Badge>}
               </div>
               {!readOnly && (
                 <Link to={unitPath(unit)} className={outlineLink}>

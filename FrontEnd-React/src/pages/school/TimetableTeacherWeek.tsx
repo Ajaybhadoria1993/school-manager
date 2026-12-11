@@ -13,7 +13,7 @@ import { Skeleton } from "../../components/ui/Skeleton";
 
 /**
  * Manage school > Timetable > Teachers > one teacher's week (`/school/timetable/teacher/:teacherId`): every lesson they have in every
- * class, by day and time, and what they were given. A lesson of a timetable that is not published yet is marked as a draft.
+ * class, by day and time, and what they were given.
  */
 export default function TimetableTeacherWeekPage() {
   const { teacherId = "" } = useParams();
@@ -76,11 +76,10 @@ export default function TimetableTeacherWeekPage() {
               ) : (
                 <ul className="space-y-1.5">
                   {lessons.map((l) => (
-                    <li key={`${l.classId}:${l.sectionId}:${l.day}:${l.period}`} className={cn("rounded-lg border px-2 py-1.5 text-xs", l.published ? "border-border bg-surface" : "border-dashed border-warning-line bg-warning-soft/50")}>
+                    <li key={`${l.classId}:${l.sectionId}:${l.day}:${l.period}`} className="rounded-lg border border-border bg-surface px-2 py-1.5 text-xs">
                       <p className="font-bold text-foreground">{l.start} to {l.end}</p>
                       <p className="text-foreground">{l.label} · {l.subjectName}</p>
                       {l.room && <p className="text-foreground-muted">{l.room}</p>}
-                      {!l.published && <p className="font-semibold text-warning">Draft</p>}
                     </li>
                   ))}
                 </ul>

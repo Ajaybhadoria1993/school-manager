@@ -466,3 +466,17 @@ The owner: "annual ya half year par click karun to upar saare class dikhein, jis
 (`ExamTimetableScreen`, school and teacher) and the web's **Exams > Time table** of a teacher (`MyExamsPage`) have a button for every class
 with a paper, the first one open, and **All classes** (the whole school in one, as before). One class alone has no buttons. The reading is the
 same; only what is shown changes. The web's school page (Exam timetable) already chose a class.
+
+## Class tests apart from Result (2026-12-11)
+
+The owner: "class test teacher par depend karta hai, exam mein confusing rahega; Result ke right side alag banao, wahin test doon, number likhoon aur dekhoon;
+admin side Exam ke niche Class tests". The **Class tests** tab of the Result pages (Round 13) is gone; the list itself and who may do what are unchanged.
+
+* **Web**: `ClassTestsPage` at `/class-tests` (a teacher's row of the menu after Result, follows `classwork.view`) and `/school/class-tests` (school admin and
+  principal, under Exam; read only). Result has no tabs.
+* **App**: More > Teaching has a **Class tests** tile after Result (Add a test, marks); the head's More > Academics has Class tests after Exam. Result and
+  School results show exam results only.
+* **A test has its own page** (2026-12-11, "click karun to next page par student aur unke marks daal paun"): web `ClassTestPage` at `/class-tests/:testId` and
+  `/school/class-tests/:testId` (a card or its button opens it; the app already opened `ClassTestMarksScreen`). The subject's teacher enters marks there once
+  the day has come; the class teacher and the admin only read (the owner, asked: "admin sirf dekhe"). The app's list has the website's two filters too (class, and Coming / Marks due / Marks in), worked on what is
+  already read.

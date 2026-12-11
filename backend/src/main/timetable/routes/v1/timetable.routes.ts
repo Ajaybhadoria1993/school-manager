@@ -40,7 +40,6 @@ import {
   saveSchoolDay,
   scheduleExists,
   specialDayExists,
-  unpublishGrid,
   updateSchedule,
   updateSpecialDay,
 } from "../../controllers/timetable.controller";
@@ -118,7 +117,6 @@ router.delete("/grid/week", validate(weekResetQuerySchema, "query"), resetGridWe
 // A teacher is given a subject of a class and its days and periods in one request: the subject's teacher and the lessons, all or nothing.
 router.put("/teacher-periods", validate(teacherPeriodsSchema), placeTeacherPeriods);
 router.post("/grid/publish", validate(publishSchema), publishGrid);
-router.post("/grid/unpublish", validate(publishSchema), unpublishGrid);
 // The program fills the empty periods (nothing is saved); one section's timetable is given to the class's other sections.
 router.post("/grid/autofill", validate(autofillSchema), autofillGrid);
 router.post("/grid/copy", validate(copySchema), copyGrid);

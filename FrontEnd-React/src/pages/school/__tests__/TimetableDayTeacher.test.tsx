@@ -321,16 +321,14 @@ describe("The class's page: one line of tools, then the week", () => {
     expect(save.parentElement).toContainElement(await screen.findByText("Not saved"));
   });
 
-  it("Save and Empty the whole week are under the week, side by side", async () => {
+  it("Save is under the week, and there is no Empty the whole week beside it", async () => {
     const { user } = openPage();
     await ready();
     await put(user, MON1(), "English");
     const table = screen.getByRole("table", { name: "Weekly timetable" });
     const save = screen.getByRole("button", { name: "Save the timetable" });
-    const empty = await screen.findByRole("button", { name: "Empty the whole week" });
     expect(table.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(table.compareDocumentPosition(empty) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(save.parentElement).toContainElement(empty);
+    expect(screen.queryByRole("button", { name: "Empty the whole week" })).not.toBeInTheDocument();
   });
 
   // 2026-11-23, user: "Subjects this week hata do"; the Subjects card on top counts the subjects of the week on screen instead (it read 0 while three were in the grid).

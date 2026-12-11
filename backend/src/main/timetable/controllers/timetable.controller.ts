@@ -81,11 +81,6 @@ export const publishGrid = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(res, await GridService.publish(tenantOf(req), req.user!.userId, classId, sectionId, week), "Timetable published");
 });
 
-export const unpublishGrid = asyncHandler(async (req: Request, res: Response) => {
-  const { classId, sectionId, week } = body<PublishBody>(req);
-  return sendOk(res, await GridService.unpublish(tenantOf(req), classId, sectionId, week), "Timetable taken back to a draft");
-});
-
 export const autofillGrid = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(res, await ToolsService.autofill(tenantOf(req), body<AutofillBody>(req)));
 });

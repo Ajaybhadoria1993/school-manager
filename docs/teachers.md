@@ -113,9 +113,9 @@ teacher, the section above is what holds now.
    The last step makes the teacher and the login in **one request** and shows the username and the password once, with **Copy login details**
    (a message: where to sign in, username, password) and *Add another teacher* / *View teacher*. The password is kept only as a hash: it cannot be read again.
 3. **A teacher's page** (`/school/teachers/:id`, or `/teachers/:id` from Teacher): first a **Classes** card (*Class teacher of* chips and
-   *Teaches* rows "Class 5 - A · Mathematics · 6 periods a week", each with a cross that takes it away in one click; **Assign class** opens a
-   window: Class, Section (when the class has sections), Subject (the subjects the section studies first, then the school's others; a subject it
-   does not study yet asks its **Periods a week** and is added to it) and a tick **Class teacher of Class 5 - A**). Then four cards (Personal, Job, Teaching, Login).
+   *Teaches* rows "Class 5 - A · Mathematics · 6 periods a week", each with a cross that takes it away in one click; **Assign class** opens
+   **Class timetables** with this teacher (since 2026-12-11 there is no screen of its own; the notes further down about the Assign class
+   page are history; see `docs/timetable.md`, "Assign class is on the class's timetable"). Then four cards (Personal, Job, Teaching, Login).
    The Login card has **Change username** (checked free on the whole platform as it is typed, like Add teacher, with free ones when taken; the
    password and the sessions stay) and **New password**: the school types the password it wants (or makes one), it is shown once to hand over
    and the old one stops working at once. The password itself is never shown (only a hash is kept; the user agreed on 2026-11-03). The Login card shows the username and Active / Closed,

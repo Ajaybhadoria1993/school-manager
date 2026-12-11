@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { ClipboardCheck, ClipboardList, Eye, Plus, Trash2 } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
-import { useMarksDraft } from "../../hooks/useMarksDraft";
-import { useAddTestMutation, useGetTestQuery, useGetTestsQuery, useRemoveTestMutation, useSaveMarksMutation } from "../../redux/api/classroomApi";
+import { useAddTestMutation, useGetTestsQuery, useRemoveTestMutation } from "../../redux/api/classroomApi";
 import { addDays, shortDay } from "../../utils/calendar";
 import { getApiError } from "../../utils/apiErrors";
 import { onlyDigits } from "../../utils/teachers";
@@ -19,9 +18,9 @@ import { Input } from "../ui/Input";
 import { useResultModal } from "../ui/ResultModal";
 import { Select } from "../ui/Select";
 import { Skeleton } from "../ui/Skeleton";
+import { markText, useTestMarks } from "./useTestMarks";
 
 const fourDigits = onlyDigits(4);
-const markText = (v: string) => v.replace(/[^\d.]/g, "").slice(0, 6);
 
 const unitKey = (u: { classId: string; sectionId: string | null }) => `${u.classId}:${u.sectionId ?? "none"}`;
 
@@ -121,28 +120,7 @@ export function AddTestDialog({ units, onClose, onAdded }: { units: TestUnit[]; 
  * class's children, no marks boxes; the marks are entered once the test is held, and only by the teacher of the subject.
  */
 export function MarksDialog({ testId, onClose, onSaved, readOnly = false, held = true }: { testId: string; onClose: () => void; onSaved: (average: number | null) => void; readOnly?: boolean; held?: boolean }) {
-  const res = useGetTestQuery(testId);
-  const [save] = useSaveMarksMutation();
-  const test = res.data?.data;
-  const [marks, setMarks] = useMarksDraft(test?.students);
-  const { busy, error, run } = useSave(() => undefined);
-  const over = test ? Object.values(marks).some((m) => !m.absent && m.marks !== "" && Number(m.marks) > test.maxMarks) : false;
-
-  function send() {
-    if (!test || over) return;
-    void run(async () => {
-      const saved = (
-        await save({
-          id: testId,
-          marks: test.students.map((s) => {
-            const m = marks[s.id] ?? { marks: "", absent: false };
-            return { studentId: s.id, marks: m.absent || m.marks === "" ? null : Number(m.marks), absent: m.absent };
-          }),
-        }).unwrap()
-      ).data;
-      onSaved(saved.average);
-    });
-  }
+  const { test, marks, setMarks, over, send, busy, error } = useTestMarks(testId);
 
   return (
     <AppModal
@@ -156,7 +134,7 @@ export function MarksDialog({ testId, onClose, onSaved, readOnly = false, held =
             {readOnly ? "Close" : "Cancel"}
           </HeroButton>
           {!readOnly && held && (
-            <HeroButton variant="primary" isPending={busy} isDisabled={!test} onPress={send}>
+            <HeroButton variant="primary" isPending={busy} isDisabled={!test} onPress={() => send(onSaved)}>
               Save marks
             </HeroButton>
           )}

@@ -43,7 +43,7 @@ function TeacherWeek({ teacherId }: { teacherId: string }) {
               ) : (
                 <ul className="space-y-1.5">
                   {lessons.map((l) => (
-                    <li key={`${l.classId}:${l.sectionId}:${l.day}:${l.period}`} className={cn("rounded-lg border px-2 py-1.5 text-xs", l.published ? "border-border bg-surface" : "border-dashed border-warning-line bg-warning-soft/50")}>
+                    <li key={`${l.classId}:${l.sectionId}:${l.day}:${l.period}`} className="rounded-lg border border-border bg-surface px-2 py-1.5 text-xs">
                       <p className="font-bold text-foreground">
                         {l.start} to {l.end}
                       </p>
@@ -51,7 +51,6 @@ function TeacherWeek({ teacherId }: { teacherId: string }) {
                         {l.label} · {l.subjectName}
                       </p>
                       {l.room && <p className="text-foreground-muted">{l.room}</p>}
-                      {!l.published && <p className="font-semibold text-warning">Draft</p>}
                     </li>
                   ))}
                 </ul>

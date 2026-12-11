@@ -39,7 +39,7 @@ const lines = (rows: Row[]) =>
 
 /**
  * Class 5, published: Maths (Meena) Tuesday period 1; English (Dev) Tuesday period 2 and Wednesday period 1. Dev is also given Class 1's
- * English, whose timetable is not published.
+ * English, whose timetable is not made yet.
  */
 async function ready() {
   const s = await classroomSchool();
@@ -52,7 +52,6 @@ async function ready() {
   expect((await publish(s.token, s.a)).status).toBe(200);
   const given = await request(app).put(`${API}/subjects/allotments`).set(auth(s.token)).send({ ...s.one, rows: [{ subjectId: s.english, periodsPerWeek: 4, teacherId: s.dev }] });
   expect(given.status, JSON.stringify(given.body)).toBe(200);
-  await grid(s.token, s.one, [{ day: TUESDAY, period: 3, lessons: [{ subjectId: s.english }] }]);
   return s;
 }
 
@@ -66,7 +65,7 @@ afterEach(() => {
 });
 
 describe("a teacher's own periods", () => {
-  it("gives each day's periods with the class and subject they teach then, and the free ones; a draft class is only named", async () => {
+  it("gives each day's periods with the class and subject they teach then, and the free ones; a class with no timetable is only named", async () => {
     const s = await ready();
     const res = await week(s.tokens.dev);
     expect(res.status, JSON.stringify(res.body)).toBe(200);

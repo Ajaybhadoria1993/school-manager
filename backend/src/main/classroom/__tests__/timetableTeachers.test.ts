@@ -29,7 +29,7 @@ beforeEach(async () => {
 });
 
 /** Class 5 - A with no usual teacher for any subject; Tuesday period 1 is Maths with Meena, period 2 English with Kiran. */
-async function schoolWithLessonTeachers(publish: boolean): Promise<School> {
+async function schoolWithLessonTeachers(save: boolean): Promise<School> {
   const s = await classroomSchool();
   await addTiming(s.token);
   const none = await saveAllotments(s.token, s.a, [
@@ -41,9 +41,10 @@ async function schoolWithLessonTeachers(publish: boolean): Promise<School> {
     { day: 2, period: 1, lessons: [{ subjectId: s.maths, teacherId: s.meena }] },
     { day: 2, period: 2, lessons: [{ subjectId: s.english, teacherId: s.kiran }] },
   ];
-  const saved = await request(app).put(`${API}/timetable/grid`).set(auth(s.token)).send({ ...s.a, cells });
-  expect(saved.status, JSON.stringify(saved.body)).toBe(200);
-  if (publish) expect((await request(app).post(`${API}/timetable/grid/publish`).set(auth(s.token)).send(s.a)).status).toBe(200);
+  if (save) {
+    const saved = await request(app).put(`${API}/timetable/grid`).set(auth(s.token)).send({ ...s.a, cells });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+  }
   return s;
 }
 
@@ -61,7 +62,7 @@ const write = async (s: School, token: string, subjectId: string) => {
   }
 };
 
-describe("a subject named by the published timetable is that teacher's", () => {
+describe("a subject named by the saved timetable is that teacher's", () => {
   it("is in My subjects on the days the teacher has no lesson, as well as on the days they have", async () => {
     const s = await schoolWithLessonTeachers(true);
     expect(await mine(s.tokens.kiran, TUE)).toEqual(["English"]);
@@ -91,7 +92,7 @@ describe("a subject named by the published timetable is that teacher's", () => {
     expect((await request(app).put(`${API}/classroom/targets`).set(auth(s.tokens.kiran)).send({ ...s.a, subjectId: s.maths, lines: [line] })).status).toBe(403);
   });
 
-  it("gives nothing while the timetable is a draft", async () => {
+  it("gives nothing before a timetable is saved", async () => {
     const s = await schoolWithLessonTeachers(false);
     expect(await mine(s.tokens.kiran, TUE)).toEqual([]);
     expect((await write(s, s.tokens.kiran, s.english)).status).toBe(403);

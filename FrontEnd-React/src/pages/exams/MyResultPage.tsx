@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { useSearchParams } from "react-router";
-import { ClassTestsBoard } from "../../components/classwork/ClassTestsBoard";
 import { TeacherClassSheet } from "../../components/exams/TeacherClassSheet";
 import { TeacherResults } from "../../components/exams/TeacherResults";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
@@ -14,7 +13,7 @@ import { getApiError } from "../../utils/apiErrors";
 
 /**
  * A teacher's Result (`/my-results`; 2026-12-04, the row of the menu under Exams): the exam on the line with the marksheet (the first that has papers
- * opens, kept in the address), then the marksheets of the subjects they teach.
+ * opens, kept in the address), then the marksheets of the subjects they teach. Class tests are a page of their own (2026-12-11).
  */
 export default function MyResultPage() {
   const [params, setParams] = useSearchParams();
@@ -34,25 +33,10 @@ export default function MyResultPage() {
       { replace: true }
     );
 
-  const view = params.get("view") === "tests" ? "tests" : "exams";
-  const chooseView = (next: "exams" | "tests") =>
-    setParams(
-      (prev) => {
-        const p = new URLSearchParams(prev);
-        if (next === "tests") p.set("view", "tests");
-        else p.delete("view");
-        return p;
-      },
-      { replace: true }
-    );
-
   return (
     <div className="space-y-6">
       <StudentFormHeader title="Result" crumbs={[{ label: "Dashboard", to: "/dashboard" }]} />
-      <PageTabs label="Result" tabs={[{ id: "exams", label: "Exam results" }, { id: "tests", label: "Class tests" }]} value={view} onChange={chooseView} />
-      {view === "tests" ? (
-        <ClassTestsBoard />
-      ) : res.isLoading ? (
+      {res.isLoading ? (
         <Skeleton className="h-64 rounded-2xl" />
       ) : !items ? (
         <Card className="px-5 py-10 text-center text-sm text-danger">{getApiError(res.error)?.message ?? "Could not load the exams."}</Card>

@@ -73,6 +73,9 @@ const routes: RouteObject[] = [
           { path: "my-exams", ...lazyRoute(() => import("../pages/exams/MyExamsPage")) },
           // A teacher's marksheets (2026-12-04; the API lists and takes only the subjects they teach).
           { path: "my-results", ...lazyRoute(() => import("../pages/exams/MyResultPage")) },
+          // A teacher's class tests: set, marked and read here (2026-12-11; the API says who).
+          { path: "class-tests", ...lazyRoute(() => import("../pages/exams/ClassTestsPage")) },
+          { path: "class-tests/:testId", ...lazyRoute(() => import("../pages/exams/ClassTestPage")) },
           { path: "modules/:slug", ...lazyRoute(() => import("../pages/modules/ModulePreview")) },
           { path: "school", ...lazyRoute(() => import("../pages/school/School")) },
           // The pages of the school's work. The school admin and the principal open them all; anyone else opens the ones the school
@@ -94,7 +97,7 @@ const routes: RouteObject[] = [
                   { path: "school/teachers/import", ...lazyRoute(() => import("../pages/school/TeacherImport")) },
                   { path: "school/teachers/fields", ...lazyRoute(() => import("../pages/school/TeacherFields")) },
                   { path: "school/teachers/:id/edit", ...lazyRoute(() => import("../pages/school/TeacherEdit")) },
-                  { path: "school/teachers/:id/assign-class", ...lazyRoute(() => import("../pages/school/TeacherAssignClass")) },
+                  { path: "school/teachers/:id/assign-class", loader: ({ params }) => redirect(`/school/timetable?teacher=${params.id}`) },
                 ],
               },
             ],
@@ -176,6 +179,8 @@ const routes: RouteObject[] = [
               // An exam has no page of its own (2026-12-09): an old link (a notification) lands on its timetable.
               { path: "school/exams/:id", loader: ({ params }) => redirect(`/school/exam-timetable?exam=${encodeURIComponent(params.id ?? "")}`) },
               { path: "school/results", ...lazyRoute(() => import("../pages/school/Results")) },
+              { path: "school/class-tests", ...lazyRoute(() => import("../pages/exams/ClassTestsPage")) },
+              { path: "school/class-tests/:testId", ...lazyRoute(() => import("../pages/exams/ClassTestPage")) },
             ],
           },
           // Teachers: one directory for active and inactive teachers, their school-wide management actions, and teacher details/forms.
@@ -212,8 +217,8 @@ const routes: RouteObject[] = [
                 ...lazyRoute(() => import("./RunningYearRoute")),
                 children: [
                   { path: "teachers/:id/edit", ...lazyRoute(() => import("../pages/school/TeacherEdit")) },
-                  // Assign class: a page of its own (it was a window), the same permission as Change teacher.
-                  { path: "teachers/:id/assign-class", ...lazyRoute(() => import("../pages/school/TeacherAssignClass")) },
+                  // Assign class is on the class timetables now; an old link leads there.
+                  { path: "teachers/:id/assign-class", loader: ({ params }) => redirect(`/school/timetable?teacher=${params.id}`) },
                 ],
               },
             ],

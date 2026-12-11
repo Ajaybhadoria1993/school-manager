@@ -161,7 +161,7 @@ function Week({ days, todayDay }: { days: MyWeek["days"]; todayDay: number }) {
 
 /**
  * My periods (2026-12-03): for any teacher, which class and subject they teach at what time, today and through the week, and where they are
- * free. A class whose timetable is not published is named, so its time is not read as free. (The list of classes with their subjects under the week
+ * free. A class with no timetable yet is named, so its time is not read as free. (The list of classes with their subjects under the week
  * was taken away on 2026-12-04, and Today's cards made low.)
  */
 export function MyPeriods() {
@@ -186,7 +186,7 @@ export function MyPeriods() {
       {week.classes.length === 0 && <Card className="px-5 py-4 text-center text-sm text-foreground-muted">No class is given to you to teach yet</Card>}
       {waiting.length > 0 && (
         <p className="rounded-xl border border-warning-line bg-warning-soft px-4 py-2 text-sm font-semibold text-warning">
-          {`Timetable not published yet: ${waiting.join(", ")}. ${waiting.length === 1 ? "Its" : "Their"} periods are not shown.`}
+          {`No timetable yet: ${waiting.join(", ")}. ${waiting.length === 1 ? "Its" : "Their"} periods are not shown.`}
         </p>
       )}
       <Today today={week.today} minutes={minutes} />

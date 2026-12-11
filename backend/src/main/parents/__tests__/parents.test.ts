@@ -131,21 +131,20 @@ describe("what a signed-in parent sees", () => {
     expect((await request(app).get(`/api/v1/parent/children/${s.mira.id}/timetable`).set(auth(parent))).status).toBe(404);
   });
 
-  it("the child's timetable only once the school publishes it: subjects, teachers' names, rooms and times, nothing else", async () => {
+  it("the child's timetable as soon as the school saves it: subjects, teachers' names, rooms and times, nothing else", async () => {
     const s = await family();
     await addTiming(s.token);
     const maths = await addSubject(s.token, "Mathematics");
     const meena = await addTeacher(s.token, "Meena Singh", { mobile: "9876543210" });
     await saveAllotments(s.token, s.unitA, [{ subjectId: maths, periodsPerWeek: 6, teacherId: meena }]);
-    await request(app).put("/api/v1/timetable/grid").set(auth(s.token)).send({ ...s.unitA, cells: [{ day: 1, period: 1, lessons: [{ subjectId: maths, room: "Room 5A" }] }] });
     const parent = await parentToken(s);
     const url = `/api/v1/parent/children/${s.asha.id}/timetable`;
 
-    const draft = await request(app).get(url).set(auth(parent));
-    expect(draft.status).toBe(200);
-    expect(draft.body.data).toBeNull();
+    const none = await request(app).get(url).set(auth(parent));
+    expect(none.status).toBe(200);
+    expect(none.body.data).toBeNull();
 
-    await request(app).post("/api/v1/timetable/grid/publish").set(auth(s.token)).send(s.unitA);
+    await request(app).put("/api/v1/timetable/grid").set(auth(s.token)).send({ ...s.unitA, cells: [{ day: 1, period: 1, lessons: [{ subjectId: maths, room: "Room 5A" }] }] });
     const week = (await request(app).get(url).set(auth(parent))).body.data;
     expect(week.status).toBe("published");
     expect(week.days.map((d: { name: string }) => d.name)).toEqual(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]);

@@ -28,7 +28,7 @@ afterEach(() => {
 });
 
 describe("A teacher's week", () => {
-  it("shows every lesson by day with its time, class, subject and room, and marks the ones of a timetable not published yet", async () => {
+  it("shows every lesson by day with its time, class, subject and room, and marks none as a draft", async () => {
     openPage();
     expect(await screen.findByRole("heading", { name: "Meena Singh's week", level: 1 })).toBeInTheDocument();
     expect(screen.getByText("2 periods this week (the most is 30)")).toBeInTheDocument();
@@ -37,7 +37,7 @@ describe("A teacher's week", () => {
     expect(monday).toHaveTextContent("Class 5 - A · Mathematics");
     expect(monday).toHaveTextContent("11:00 to 11:40");
     expect(monday).toHaveTextContent("Room 5B");
-    expect(within(monday).getAllByText("Draft")).toHaveLength(1);
+    expect(within(monday).queryByText("Draft")).not.toBeInTheDocument();
     // A free day says so.
     expect(screen.getByRole("heading", { name: /^Tuesday/ }).closest("div")).toHaveTextContent("Free");
   });

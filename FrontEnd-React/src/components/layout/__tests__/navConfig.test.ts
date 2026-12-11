@@ -25,7 +25,7 @@ describe("the headings of the menu and the order under them (2026-11-29)", () =>
     expect(headingsOf(person("school_admin"))).toEqual([
       ["Main", ["Dashboard", "Calendar"]],
       ["People", ["Students", "Teachers", "Staff", "Inquiries", "Requests"]],
-      ["Academics", ["Classes", "Timetable (School timings, Class timetables, Teacher timetable, Exam timetable)", "Teacher Daily Report", "Exam", "Result"]],
+      ["Academics", ["Classes", "Timetable (School timings, Class timetables, Teacher timetable, Exam timetable)", "Teacher Daily Report", "Exam", "Class tests", "Result"]],
       ["Attendance & leave", ["Attendance (Student, Teacher, Staff, QR code)", "Leave & arrangements", "Student pickup", "Student leave"]],
       ["Finance & transport", ["Fees (Fee structure, Student fees)", "Events & functions", "Transport (Vehicles, Drivers, Routes)", "Accounts (Expenses, Payroll, Day book)"]],
       ["Office", ["Letters", "Documents"]],
@@ -36,7 +36,7 @@ describe("the headings of the menu and the order under them (2026-11-29)", () =>
 
   it("a teacher's own leave and letters stand together under My work, above Account", () => {
     expect(headingsOf(person("teacher"))).toEqual([
-      ["Main", ["Dashboard", "My class", "Time table", "CW & Homework", "Exams", "Result", "Calendar"]],
+      ["Main", ["Dashboard", "My class", "Time table", "CW & Homework", "Exams", "Result", "Class tests", "Calendar"]],
       ["Attendance & leave", ["Student leave"]],
       ["My work", ["My leave", "My letters", "My documents", "My salary"]],
       ["Account", ["Settings"]],
@@ -74,6 +74,21 @@ describe("one run of each heading (found in the real app, 2026-11-22)", () => {
       const runs = headingsOf(who).map(([name]) => name);
       expect(new Set(runs).size, runs.join(" > ")).toBe(runs.length);
     }
+  });
+});
+
+describe("Class tests has a row of its own (2026-12-11)", () => {
+  it("a teacher's stands after Result, the school's under Exam, and neither sees the other's", () => {
+    const teacher = menuOf(person("teacher", ["exams.view", "classwork.view"])).map((i) => i.href);
+    expect(teacher.indexOf("/class-tests")).toBe(teacher.indexOf("/my-results") + 1);
+    expect(teacher).not.toContain("/school/class-tests");
+    for (const role of ["school_admin", "principal"] as const) {
+      const head = menuOf(person(role)).map((i) => i.href);
+      expect(head.indexOf("/school/class-tests")).toBe(head.indexOf("/school/exams") + 1);
+      expect(head).not.toContain("/class-tests");
+    }
+    expect(activeNavItem("/class-tests")).toMatchObject({ label: "Class tests", href: "/class-tests" });
+    expect(activeNavItem("/school/class-tests")).toMatchObject({ label: "Class tests", group: "Academics" });
   });
 });
 
@@ -129,6 +144,7 @@ describe("the menu of the people who run a school", () => {
       ["Exam timetable", "/school/exam-timetable"],
       ["Teacher Daily Report", "/teacher-activity"],
       ["Exam", "/school/exams"],
+      ["Class tests", "/school/class-tests"],
       ["Result", "/school/results"],
       ["Student", "/attendance/students"],
       ["Teacher", "/attendance/teachers"],
@@ -158,7 +174,7 @@ describe("the menu of the people who run a school", () => {
   });
 
   it("gives teachers the Calendar and the leave requests, parents the Calendar (2026-11-04), and nothing of the school's setup, until the school says otherwise", () => {
-    expect(labelsOf(person("teacher"))).toEqual(["Dashboard", "My class", "Time table", "CW & Homework", "Exams", "Result", "Calendar", "Student leave", "My leave", "My letters", "My documents", "My salary", "Settings"]);
+    expect(labelsOf(person("teacher"))).toEqual(["Dashboard", "My class", "Time table", "CW & Homework", "Exams", "Result", "Class tests", "Calendar", "Student leave", "My leave", "My letters", "My documents", "My salary", "Settings"]);
     expect(labelsOf(person("parent"))).toEqual(["Dashboard", "Calendar", "Settings"]);
   });
 

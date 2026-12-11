@@ -21,6 +21,8 @@ const PAGES: readonly [prefix: string, label: string, areas: readonly string[]][
   ["/school/exam-timetable", "Test & Exam", ["exams"]],
   ["/school/exams", "Test & Exam", ["exams"]],
   ["/school/results", "Results", ["exams"]],
+  ["/school/class-tests", "Class tests", ["classroom"]],
+  ["/class-tests", "Class tests", ["classroom"]],
   ["/attendance", "Attendance", ["attendance", "classroom"]],
   ["/class-attendance", "Attendance", ["attendance", "classroom"]],
   ["/class-diary", "Diary", ["classroom"]],
@@ -53,6 +55,7 @@ const ONE: Readonly<Record<string, string>> = {
   "Class work": "class",
   Timetable: "class",
   "Test & Exam": "exam",
+  "Class tests": "test",
   Events: "event",
   "Admission inquiries": "inquiry",
 };

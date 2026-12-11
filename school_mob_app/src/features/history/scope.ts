@@ -72,6 +72,8 @@ const PAGE_AREAS: Record<string, HistoryScope | null> = {
   'My exams': list('Exams', 'exams'),
   Result: list('Results', 'exams'),
   'School results': list('Results', 'exams'),
+  'Class tests': list('Class tests', 'classroom'),
+  'School class tests': list('Class tests', 'classroom'),
   'Teacher attendance': list('Teacher attendance', 'attendance'),
   'Staff attendance': list('Staff attendance', 'attendance'),
   'QR attendance': list('QR attendance', 'attendance'),

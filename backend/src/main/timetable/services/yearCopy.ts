@@ -4,7 +4,7 @@ import { Timetable } from "../models/Timetable";
 
 /**
  * A new session starts from the old one's arrangement: what each class studies and its weekly timetable are copied into the next year's
- * sections (as drafts, to look at and publish), because a school's timetable changes little from one year to the next. The old year's
+ * sections (live like any saved timetable), because a school's timetable changes little from one year to the next. The old year's
  * records are not touched. `sectionMap` is old section id -> its copy in the new year; a class that has no sections is the same unit in
  * both years.
  */
@@ -47,7 +47,7 @@ export async function copyTimetableToYear(
   const newTimetables = timetables.flatMap((t) => {
     const sectionId = target(t.sectionId);
     if (sectionId === undefined || t.cells.length === 0) return [];
-    return [{ tenantId: school, academicYearId: toYearId, classId: t.classId, sectionId, cells: t.cells, week: t.week ?? 1, style: t.style ?? "subjects", status: "draft" as const }];
+    return [{ tenantId: school, academicYearId: toYearId, classId: t.classId, sectionId, cells: t.cells, week: t.week ?? 1, style: t.style ?? "subjects", status: "published" as const }];
   });
   if (newTimetables.length > 0) await Timetable.insertMany(newTimetables);
 

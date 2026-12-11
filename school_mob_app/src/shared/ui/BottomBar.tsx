@@ -98,7 +98,8 @@ export function BottomBar<K extends string>({
             >
               {item.label}
             </AppText>
-            <View style={[styles.dot, on && styles.dotOn]} />
+            {/* Made anew when it shows: a colour put on later left Android drawing a square. */}
+            <View key={on ? 'on' : 'off'} style={on ? styles.dot : styles.noDot} />
           </Pressable>
         );
       })}
@@ -146,6 +147,6 @@ const styles = StyleSheet.create({
   },
   icon: { height: 24, alignItems: 'center', justifyContent: 'center' },
   // Always painted (clear), so Android keeps it round when it turns orange.
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'transparent' },
-  dotOn: { backgroundColor: colors.orange },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.orange },
+  noDot: { width: 6, height: 6 },
 });

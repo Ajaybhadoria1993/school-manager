@@ -446,7 +446,7 @@ describe('My class marksheet (Result)', () => {
   });
 });
 
-describe('Class tests (Result)', () => {
+describe('Class tests', () => {
   const test = (
     id: string,
     date: string,
@@ -454,6 +454,8 @@ describe('Class tests (Result)', () => {
     over: Record<string, unknown> = {},
   ) => ({
     id,
+    classId: 'c5',
+    sectionId: null,
     subjectName: 'English',
     date,
     topic: 'Poems',
@@ -505,6 +507,105 @@ describe('Class tests (Result)', () => {
     expect(classTestSections([], '2026-12-10')).toEqual([
       { rows: [], empty: 'No class test yet.' },
     ]);
+  });
+});
+
+describe('Class tests page filters, as on the website', () => {
+  const row = (id: string, classId: string, label: string, date: string) => ({
+    id,
+    classId,
+    sectionId: null,
+    label,
+    subjectName: 'English',
+    topic: `Topic ${id}`,
+    date,
+    maxMarks: 20,
+    marked: 0,
+    average: null,
+    by: 'Dev Patel',
+    children: 2,
+  });
+  let queries: QueryClient;
+  let page: ReactTestRenderer.ReactTestRenderer;
+
+  const wait = async () => {
+    for (let i = 0; i < 6; i += 1) {
+      await act(async () => {
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+      });
+    }
+  };
+  const onPage = () =>
+    page.root
+      .findAllByType(Text)
+      .map(n => [n.props.children].flat().join(''))
+      .join('\n');
+  const tapChip = async (label: string) => {
+    const chip = page.root
+      .findAll(
+        n =>
+          n.props.accessibilityLabel === label &&
+          typeof n.props.onPress === 'function',
+      )
+      .at(0)!;
+    await act(async () => chip.props.onPress());
+  };
+
+  beforeEach(async () => {
+    authedApi.defaults.adapter = async config => ({
+      status: 200,
+      statusText: '',
+      headers: {},
+      config,
+      data: {
+        success: true,
+        data: {
+          items: [
+            row('a', 'c1', 'Class 1', '2099-01-10'),
+            row('b', 'c2', 'Class 2', '2020-01-10'),
+          ],
+          classes: [],
+        },
+      },
+    });
+    queries = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+    });
+    await act(async () => {
+      page = ReactTestRenderer.create(
+        <QueryClientProvider client={queries}>
+          <PageViewScreen title="School class tests" />
+        </QueryClientProvider>,
+      );
+    });
+    await wait();
+  });
+
+  afterEach(async () => {
+    await act(async () => page.unmount());
+    queries.clear();
+  });
+
+  it('shows one class’s tests, or one status, from the list already read', async () => {
+    expect(onPage()).toContain('Topic a');
+    expect(onPage()).toContain('Topic b');
+    await tapChip('Class 2');
+    expect(onPage()).not.toContain('Topic a');
+    expect(onPage()).toContain('Topic b');
+    // A group with nothing left in it is not named.
+    expect(onPage()).not.toContain('Coming\nEnglish');
+    await tapChip('All classes');
+    await tapChip('Coming');
+    expect(onPage()).toContain('Topic a');
+    expect(onPage()).not.toContain('Topic b');
+  });
+
+  it('says so when the filters leave nothing', async () => {
+    await tapChip('Class 2');
+    await tapChip('Marks in');
+    expect(onPage()).toContain('No test here');
+    await tapChip('All');
+    expect(onPage()).toContain('Topic b');
   });
 });
 

@@ -84,7 +84,7 @@ describe("a class's Timetable & teachers page", () => {
     const week = await screen.findByRole("region", { name: "Week" });
     const link = within(week).getByRole("link", { name: "Edit timetable" });
     expect(link).toHaveAttribute("href", "/school/timetable?class=c5&section=c5-A");
-    // The same line as the heading and its Published badge, the link last (right edge).
+    // The same line as the heading, the link last (right edge).
     const line = within(week).getByRole("heading", { name: "Week" }).parentElement!.parentElement!;
     expect(line).toContainElement(link);
     expect(line.lastElementChild).toBe(link);
@@ -110,7 +110,7 @@ describe("a class's Timetable & teachers page", () => {
     expect(within(week).getByRole("cell", { name: /English.*No teacher.*Room 5A/ })).toBeInTheDocument();
     expect(within(week).getByText("Lunch")).toBeInTheDocument();
     expect(within(week).queryAllByRole("button")).toHaveLength(0);
-    expect(screen.getByText("Published")).toBeInTheDocument();
+    expect(screen.queryByText(/^(Published|Draft)$/)).not.toBeInTheDocument();
   });
 
   it("says the school timing of each kind of day", async () => {

@@ -258,6 +258,23 @@ const answers: Record<string, unknown> = {
       },
     ],
   },
+  '/classroom/tests/all': {
+    items: [
+      {
+        id: 't1',
+        subjectName: 'English',
+        date: '2026-01-10',
+        topic: 'Poems',
+        maxMarks: 20,
+        marked: 0,
+        average: null,
+        label: 'Class 5',
+        by: 'Meena Rao',
+        children: 30,
+      },
+    ],
+    classes: [],
+  },
   '/exams/teacher/results': {
     sheets: [
       {
@@ -639,12 +656,14 @@ const EXPECT: Record<string, string> = {
   Promotion: 'Karan Singh',
   // The class's department, and what the classes of it keep: "Primary · 1 class", then Class 5 with its days and times.
   'School timings': 'Primary · 1 class',
-  'Class timetables': 'Published',
+  'Class timetables': 'Made',
   'Teacher Daily Report': 'Class 5 · Maths',
   Exam: 'Half Yearly',
   'My exams': 'Exam time table',
   Result: 'Class 5 · English',
   'School results': 'Class 8',
+  'Class tests': 'English: Poems',
+  'School class tests': 'English: Poems',
   'Teacher attendance': 'Meena Rao',
   'Staff attendance': 'Suresh Yadav',
   'QR attendance': 'Sunrise School',

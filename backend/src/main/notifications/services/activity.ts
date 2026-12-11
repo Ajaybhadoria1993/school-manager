@@ -104,8 +104,8 @@ const RULES: Rule[] = [
   at("(POST|PUT|DELETE)", "/fees/(structure|reminder|sections)(/.*)?", "changed the fee structure", "/fees/structure"),
   at("POST", "/fees/collection/import", "entered fee payments from a file", "/fees/students"),
   // The rest of the school
+  at("PUT", "/timetable/grid", "saved a class timetable", "/school/timetable"),
   at("POST", "/timetable/grid/publish", "published a class timetable", "/school/timetable"),
-  at("POST", "/timetable/grid/unpublish", "took a class timetable back", "/school/timetable"),
   at("(POST|PATCH|DELETE)", "/academics/(departments|classes|sections)(/.*)?", "changed the classes and sections", "/school-class"),
   at("(POST|PATCH)", "/subjects(/quick-add|/:id)?", "changed the subjects", "/school/timetable/subjects"),
   at("(POST|PATCH|DELETE)", "/transport/(vehicles|drivers|routes)(/.*)?", "changed transport", "/transport/vehicles"),

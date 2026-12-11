@@ -172,13 +172,13 @@ async function stamps(tenantId: string, unit: Unit, world: World): Promise<{ pub
 }
 
 export class GridService {
-  /** A class's timetable as it stands. `drafts`: the caller makes timetables; anyone else (a teacher, a parent) sees only published ones. */
+  /** A class's timetable as it stands. `drafts`: the caller makes timetables; anyone else (a teacher, a parent) sees only one that has been saved. */
   static async get(tenantId: string, drafts: boolean, classId: string, sectionId: string | null, week = 1): Promise<GridView> {
     const unit = await resolveUnit(tenantId, classId, sectionId);
     const world = await loadWorld(tenantId, unit.yearId, { week });
     const stored = world.timetables.get(unitKey(unit.classId, unit.sectionId));
     if (!drafts && stored?.status !== "published") {
-      throw ApiError.notFound("This timetable has not been published yet.", "TIMETABLE_NOT_PUBLISHED");
+      throw ApiError.notFound("This timetable has not been made yet.", "TIMETABLE_NOT_PUBLISHED");
     }
     return { ...buildView(world, unit), ...(await stamps(tenantId, unit, world)) };
   }
@@ -187,7 +187,7 @@ export class GridService {
    * Keeps a class's timetable as the person made it: every lesson in a period the class has, with a teacher who is free and comes that
    * day. Any subject of the school that is in use may be put in: one the class did not study yet joins its list (with the periods it was
    * given here, no teacher, single periods), once the whole grid has passed the checks. One request, the whole grid; what is not sent is
-   * not kept (an empty grid clears it). A draft stays a draft and a published timetable stays published (a change is live at once).
+   * not kept (an empty grid clears it). There are no drafts: what is saved is what the class's teachers and parents see at once.
    */
   static async save(tenantId: string, userId: string, input: SaveGridInput): Promise<GridView> {
     const unit = await resolveUnit(tenantId, input.classId, input.sectionId);
@@ -257,7 +257,7 @@ export class GridService {
     const hadOwn = !!stored?.ownWeeks?.includes(week);
     const previous = hadOwn ? stored!.cells : null;
     if (week > 1) {
-      // The class's Week 1 document must exist (it holds the status and the style); made empty and as a draft when there is none yet.
+      // The class's Week 1 document must exist (it holds the status and the style); made empty when there is none yet.
       await GridService.upsert({ ...filter, week: BASE_WEEK }, { $setOnInsert: { cells: [], style: stored?.style ?? "subjects" } });
       if (input.style) await Timetable.updateOne({ ...filter, week: BASE_WEEK }, { $set: { style: input.style } });
     }
@@ -269,6 +269,7 @@ export class GridService {
       else await Timetable.deleteOne(where);
       throw clashError(raced);
     }
+    if (cells.length > 0) await GridService.goLive(tenantId, userId, unit);
     await applySubjectPlans(tenantId, unit, week, plans);
     await adoptMainTeachers(tenantId, unit);
     return GridService.reload(tenantId, unit, week);
@@ -332,8 +333,17 @@ export class GridService {
     }));
   }
 
+  /** Makes a class's saved week the one teachers and parents see; the first time, the class's teachers are told. */
+  static async goLive(tenantId: string, userId: string, unit: Unit): Promise<void> {
+    const res = await Timetable.updateOne(
+      { tenantId: new Types.ObjectId(tenantId), academicYearId: unit.yearId, classId: new Types.ObjectId(unit.classId), sectionId: unit.sectionId ? new Types.ObjectId(unit.sectionId) : null, week: BASE_WEEK, status: { $ne: "published" } },
+      { $set: { status: "published", publishedAt: new Date(), publishedBy: new Types.ObjectId(userId) } }
+    );
+    if (res.modifiedCount > 0) Notify.timetablePublished(tenantId, userId, unit);
+  }
+
   /**
-   * Publishes a class's timetable: it is then what teachers see. Refused for an empty timetable and for one that has clashes (a timing
+   * The checks of every week of a saved timetable, and live if they pass (no screen asks for this since 2026-12-11: saving does it). Refused for an empty timetable and for one that has clashes (a timing
    * changed under it, a teacher given two places since it was saved).
    */
   static async publish(tenantId: string, userId: string, classId: string, sectionId: string | null, week = 1): Promise<GridView> {
@@ -359,22 +369,8 @@ export class GridService {
     }
     if (errors.length > 0) throw clashError(errors);
 
-    await Timetable.updateOne(
-      { tenantId: new Types.ObjectId(tenantId), _id: new Types.ObjectId(stored.baseId ?? stored.id) },
-      { $set: { status: "published", publishedAt: new Date(), publishedBy: new Types.ObjectId(userId) } }
-    );
+    await GridService.goLive(tenantId, userId, unit);
     await adoptMainTeachers(tenantId, unit);
-    Notify.timetablePublished(tenantId, userId, unit);
-    return GridService.reload(tenantId, unit, week);
-  }
-
-  /** Takes a published timetable back to a draft: teachers no longer see it. */
-  static async unpublish(tenantId: string, classId: string, sectionId: string | null, week = 1): Promise<GridView> {
-    const unit = await resolveUnit(tenantId, classId, sectionId);
-    await Timetable.updateOne(
-      { tenantId: new Types.ObjectId(tenantId), academicYearId: unit.yearId, classId: new Types.ObjectId(unit.classId), sectionId: unit.sectionId ? new Types.ObjectId(unit.sectionId) : null, week: BASE_WEEK },
-      { $set: { status: "draft", publishedAt: null, publishedBy: null } }
-    );
     return GridService.reload(tenantId, unit, week);
   }
 

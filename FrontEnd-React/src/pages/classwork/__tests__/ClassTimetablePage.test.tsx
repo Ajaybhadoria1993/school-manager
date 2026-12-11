@@ -163,14 +163,14 @@ describe("the class's timetable", () => {
     expect(art.getByText("Not in the week yet")).toBeTruthy();
   });
 
-  it("says why there are no classes today, and when the week is not published yet", async () => {
+  it("says why there are no classes today, and when there is no week yet", async () => {
     openPage([
       { ...FIVE, today: { ...FIVE.today!, off: "Diwali", slots: [], lessons: [] } },
       { ...FIVE, classId: "c1", sectionId: null, label: "Class 1", week: null, subjects: [], today: null },
     ]);
     expect((await today()).getByText("No classes today: Diwali")).toBeTruthy();
     await userEvent.setup().click(screen.getByRole("tab", { name: "Class 1" }));
-    expect(await screen.findByText("The school has not published the timetable of Class 1 yet")).toBeTruthy();
+    expect(await screen.findByText("The school has not made the timetable of Class 1 yet")).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.queryByRole("region", { name: "Today" })).toBeNull();
   });

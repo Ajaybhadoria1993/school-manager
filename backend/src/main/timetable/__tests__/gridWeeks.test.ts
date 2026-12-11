@@ -139,14 +139,12 @@ describe("a class's timetable by week", () => {
     expect(subjectsOf(await get(r.token, r.a, 1))).toEqual([]);
   });
 
-  it("publishing is one thing for the class and a teacher reads the week asked for", async () => {
+  it("is live for the class as soon as it is saved, and a teacher reads the week asked for", async () => {
     const r = await ready();
-    await put(r.token, r.a, [cell(1, 1, r.maths)]);
-    await put(r.token, r.a, [cell(1, 1, r.english)], 2);
     const teacher = await addColleague(r.tenantId, "teacher");
     expect((await get(teacher, r.a, 2)).status).toBe(404);
-    const published = await request(app).post(`${api}/publish`).set(auth(r.token)).send(r.a);
-    expect(published.status).toBe(200);
+    await put(r.token, r.a, [cell(1, 1, r.maths)]);
+    await put(r.token, r.a, [cell(1, 1, r.english)], 2);
     expect(subjectsOf(await get(teacher, r.a, 2))).toEqual([`1-1-${r.english}`]);
     expect(subjectsOf(await get(teacher, r.a, 1))).toEqual([`1-1-${r.maths}`]);
     expect(await Timetable.countDocuments({ tenantId: r.tenantId, week: 2 })).toBe(1);

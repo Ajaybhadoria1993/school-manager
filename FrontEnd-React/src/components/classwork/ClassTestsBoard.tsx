@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link, useNavigate } from "react-router";
 import { ClipboardCheck, Eye, Plus, Trash2 } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
 import { useGetAllTestsQuery, useRemoveTestMutation } from "../../redux/api/classroomApi";
@@ -16,7 +17,7 @@ import { Field } from "../ui/Field";
 import { useResultModal } from "../ui/ResultModal";
 import { SearchSelect } from "../ui/SearchSelect";
 import { Skeleton } from "../ui/Skeleton";
-import { AddTestDialog, MarksDialog } from "./TestsPanel";
+import { AddTestDialog } from "./TestsPanel";
 
 const TONE: Record<TestStatus, "info" | "warning" | "success"> = { coming: "info", due: "warning", in: "success" };
 const ALL = "all";
@@ -24,11 +25,12 @@ const ALL = "all";
 /**
  * Class tests (2026-12-09, the owner: "exam management decide karti hai, lekin class test / unit test teacher par: 18 Dec ko apni class mein test lena
  * ho to bana saku; class teacher, admin aur jo teacher le raha hai sabko pata ho; admin side bhi ek tab, wahan bhi number daal paye; bacche ka performance
- * har koi dekh paye"): the tab of the Result pages (a teacher's and the school's). A teacher **Adds a test** for a class and subject of theirs; the class
+ * har koi dekh paye"): the Class tests page (a teacher's and the school's; a tab of Result until 2026-12-11). A teacher **Adds a test** for a class and subject of theirs; the class
  * teacher, the school and the class's parents are told. Every test of the classes the person holds or teaches in (all of them for the school) is here with
  * its class, who set it, its day and where its marks stand. Only the teacher of the subject sets a test, enters its marks and takes it away (2026-12-09,
  * the owner: "test to subject teacher hi banati hai"); the class teacher and the school read it. The list of the class's children is there from the day the test
  * is set (View list); the marks boxes come once the test is held. A filter by class and by status (Coming / Marks due / Marks in).
+ * A click on a test opens its own page (2026-12-11, `ClassTestPage`).
  */
 export function ClassTestsBoard() {
   const res = useGetAllTestsQuery(undefined, { refetchOnMountOrArgChange: true });
@@ -36,7 +38,8 @@ export function ClassTestsBoard() {
   const [classKey, setClassKey] = useState(ALL);
   const [status, setStatus] = useState(ALL);
   const [adding, setAdding] = useState(false);
-  const [marking, setMarking] = useState<{ id: string; readOnly: boolean; held: boolean } | null>(null);
+  // A test opens on a page of its own (2026-12-11), under this one.
+  const navigate = useNavigate();
   const [asking, setAsking] = useState<ClassTestRow | null>(null);
   const result = useResultModal();
   const today = todayInIndia();
@@ -93,11 +96,14 @@ export function ClassTestsBoard() {
           {shown.map((t) => {
             const state = testStatus(t, today);
             return (
-              <article key={t.id} aria-label={`${t.subjectName}: ${t.topic}, ${t.label}`} className="space-y-3 rounded-[var(--radius-card)] border border-border bg-surface p-4 shadow-card">
+              <article key={t.id} aria-label={`${t.subjectName}: ${t.topic}, ${t.label}`} className="relative space-y-3 rounded-[var(--radius-card)] border border-border bg-surface p-4 shadow-card transition-colors hover:border-primary">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="font-bold text-foreground">
-                      {t.subjectName}: {t.topic}
+                      {/* The whole card opens the test: the link covers it, and the buttons stand above the cover. */}
+                      <Link to={t.id} className="after:absolute after:inset-0 after:content-['']">
+                        {t.subjectName}: {t.topic}
+                      </Link>
                     </p>
                     <p className="text-sm text-foreground-muted">
                       {t.label} · {shortDay(t.date)} · out of {t.maxMarks}
@@ -107,19 +113,19 @@ export function ClassTestsBoard() {
                   <Badge tone={TONE[state]}>{state === "in" && t.average !== null ? `Average ${t.average}%` : TEST_STATUS_LABEL[state]}</Badge>
                 </div>
                 {state !== "coming" && <p className="text-sm text-foreground-muted">{`${t.marked} of ${t.children} marked`}</p>}
-                <div className="flex flex-wrap gap-2">
+                <div className="relative z-10 flex w-fit flex-wrap gap-2">
                   {state === "coming" ? (
-                    <Button size="sm" variant="outline" onClick={() => setMarking({ id: t.id, readOnly: true, held: false })}>
+                    <Button size="sm" variant="outline" onClick={() => void navigate(t.id)}>
                       <Eye className="size-4" aria-hidden />
                       View list
                     </Button>
                   ) : t.canWrite ? (
-                    <Button size="sm" variant={state === "in" ? "outline" : "primary"} onClick={() => setMarking({ id: t.id, readOnly: false, held: true })}>
+                    <Button size="sm" variant={state === "in" ? "outline" : "primary"} onClick={() => void navigate(t.id)}>
                       <ClipboardCheck className="size-4" aria-hidden />
                       {state === "in" ? "Change marks" : "Enter marks"}
                     </Button>
                   ) : (
-                    <Button size="sm" variant="outline" onClick={() => setMarking({ id: t.id, readOnly: true, held: true })}>
+                    <Button size="sm" variant="outline" onClick={() => void navigate(t.id)}>
                       <Eye className="size-4" aria-hidden />
                       View marks
                     </Button>
@@ -143,18 +149,6 @@ export function ClassTestsBoard() {
           onAdded={(t) => {
             setAdding(false);
             result.done("Test added", `${t.subjectName}: ${t.topic} on ${shortDay(t.date)}. The class teacher, the school and the parents of the class are told.`);
-          }}
-        />
-      )}
-      {marking && (
-        <MarksDialog
-          testId={marking.id}
-          readOnly={marking.readOnly}
-          held={marking.held}
-          onClose={() => setMarking(null)}
-          onSaved={(average) => {
-            setMarking(null);
-            result.done("Marks saved", average === null ? "Parents see their child's marks." : `The class average is ${average}%. Parents see their child's marks.`);
           }}
         />
       )}

@@ -181,7 +181,7 @@ describe("a teacher's week", () => {
     expect(res.status).toBe(200);
     expect(res.body.data.teacher).toMatchObject({ name: "Meena Singh", isActive: true });
     expect(res.body.data.lessons).toEqual([
-      expect.objectContaining({ day: 1, period: 2, start: "09:10", end: "09:50", label: "Class 5B", subjectName: "English", published: false }),
+      expect.objectContaining({ day: 1, period: 2, start: "09:10", end: "09:50", label: "Class 5B", subjectName: "English", published: true }),
       expect.objectContaining({ day: 1, period: 4, start: "11:00", end: "11:40", label: "Class 5A", subjectName: "Mathematics" }),
       expect.objectContaining({ day: 2, period: 1, start: "08:30", end: "09:10", label: "Class 5A", subjectName: "Mathematics" }),
     ]);
@@ -190,18 +190,15 @@ describe("a teacher's week", () => {
     expect(res.body.data.teaches.map((t: { label: string; subjectName: string }) => `${t.label} ${t.subjectName}`)).toEqual(["Class 5A Mathematics", "Class 5B English", "Class 5C Mathematics"]);
   });
 
-  it("shows a teacher only the published lessons, and the one who made the timetable the drafts as well", async () => {
+  it("shows a teacher every saved lesson: there are no drafts", async () => {
     const r = await ready();
     await put(r.token, r.a, [cell(1, 1, lesson(r.maths))]);
     await put(r.token, r.b, [cell(1, 2, lesson(r.english))]);
-    await post(r.token, "/grid/publish", r.a);
     const teacher = await addColleague(r.tenantId, "teacher");
     const seen = await request(app).get(`${base}/teachers/${r.meena}`).set(auth(teacher));
-    expect(seen.body.data.lessons.map((l: { label: string }) => l.label)).toEqual(["Class 5A"]);
-    const all = await request(app).get(`${base}/teachers/${r.meena}`).set(auth(r.token));
-    expect(all.body.data.lessons).toHaveLength(2);
+    expect(seen.body.data.lessons).toHaveLength(2);
     const list = await request(app).get(`${base}/published`).set(auth(teacher));
-    expect(list.body.data.units).toEqual([{ classId: r.class5.id, sectionId: r.a.sectionId, label: "Class 5A" }]);
+    expect((list.body.data.units as { label: string }[]).map((u) => u.label)).toEqual(["Class 5A", "Class 5B"]);
   });
 
   it("is a 404 for a teacher of another school", async () => {
@@ -264,7 +261,7 @@ describe("the set-up at a glance", () => {
     expect(d.timings).toEqual([{ id: expect.any(String), name: "Regular", days: [1, 2, 3, 4, 5], scope: "all", classNames: [], periods: 8, start: "08:30", end: "14:20", lunch: { start: "10:30", end: "11:00" } }]);
     expect(d.units.map((u: { label: string }) => u.label)).toEqual(["Class 5A", "Class 5B", "Class 5C"]);
     const [a, b, c] = d.units;
-    expect(a).toMatchObject({ hasTiming: true, subjects: 3, periodsToPlace: 16, periodsAvailable: 40, withoutTeacher: 0, status: "draft", filled: 2, total: 40 });
+    expect(a).toMatchObject({ hasTiming: true, subjects: 3, periodsToPlace: 16, periodsAvailable: 40, withoutTeacher: 0, status: "published", filled: 2, total: 40 });
     expect(b).toMatchObject({ status: "published", filled: 1 });
     expect(c).toMatchObject({ status: "none", withoutTeacher: 1, filled: 0, errors: 0 });
     expect(a.warnings).toBeGreaterThan(0);
@@ -274,12 +271,11 @@ describe("the set-up at a glance", () => {
     const r = await ready();
     await put(r.token, r.a, [cell(1, 1, lesson(r.maths))]);
     await put(r.token, r.b, [cell(1, 2, lesson(r.english))]);
-    await post(r.token, "/grid/publish", r.b);
     const labels = async (query: string) => ((await request(app).get(`${base}/overview${query}`).set(auth(r.token))).body.data.units as { label: string }[]).map((u) => u.label);
 
     expect(await labels("")).toEqual(["Class 5A", "Class 5B", "Class 5C"]);
-    expect(await labels("?status=draft")).toEqual(["Class 5A"]);
-    expect(await labels("?status=published")).toEqual(["Class 5B"]);
+    expect(await labels("?status=draft")).toEqual([]);
+    expect(await labels("?status=published")).toEqual(["Class 5A", "Class 5B"]);
     expect(await labels("?status=none")).toEqual(["Class 5C"]);
     expect(await labels("?search=5 b")).toEqual(["Class 5B"]);
     expect(await labels("?search=5-B")).toEqual(["Class 5B"]);
@@ -287,7 +283,7 @@ describe("the set-up at a glance", () => {
     expect(await labels("?search=nothing")).toEqual([]);
     // The summary is the whole school's, whatever is asked for.
     const filtered = await request(app).get(`${base}/overview?status=published`).set(auth(r.token));
-    expect(filtered.body.data.summary).toEqual({ units: 3, withSubjects: 3, withTiming: 3, none: 1, draft: 1, published: 1 });
+    expect(filtered.body.data.summary).toEqual({ units: 3, withSubjects: 3, withTiming: 3, none: 1, draft: 0, published: 2 });
     expect((await request(app).get(`${base}/overview?status=wrong`).set(auth(r.token))).status).toBe(400);
   });
 

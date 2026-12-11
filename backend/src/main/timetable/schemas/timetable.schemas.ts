@@ -257,7 +257,7 @@ export type TeacherPeriodsInput = z.infer<typeof teacherPeriodsSchema>;
 
 export const unitBodySchema = z.object(unit);
 
-/** `POST /timetable/grid/publish` and `/unpublish`: the class is published as a whole; `week` is the week whose timetable the answer shows (Week 1 when left out). */
+/** `POST /timetable/grid/publish`: the class is made live as a whole; `week` is the week whose timetable the answer shows (Week 1 when left out). */
 export const publishSchema = z.object({ ...unit, week: week.default(1) });
 export type PublishBody = z.infer<typeof publishSchema>;
 export type UnitBody = z.infer<typeof unitBodySchema>;

@@ -44,10 +44,10 @@ describe("the next year starts from this year's subjects and timetables, when as
     expect(await Timetable.countDocuments({ tenantId: r.tenantId, academicYearId: r.yearId })).toBe(2);
     expect((await Timetable.findOne({ tenantId: r.tenantId, academicYearId: r.yearId, sectionId: r.a.sectionId }))!.status).toBe("published");
 
-    // Next year: copies on the copied sections, drafts.
+    // Next year: copies on the copied sections, live like any saved timetable (there are no drafts).
     const next = await Timetable.find({ tenantId: r.tenantId, academicYearId: { $ne: r.yearId } }).lean();
     expect(next).toHaveLength(2);
-    expect(next.every((t) => t.status === "draft" && t.publishedAt === null)).toBe(true);
+    expect(next.every((t) => t.status === "published")).toBe(true);
     expect(next.map((t) => t.cells.length)).toEqual([1, 1]);
     const copiedSection = next.find((t) => t.sectionId)!;
     expect(copiedSection.sectionId!.toString()).not.toBe(r.a.sectionId);
@@ -75,7 +75,7 @@ describe("the next year starts from this year's subjects and timetables, when as
     const section = structure.classes.find((c: { name: string }) => c.name === "Class 5").sections[0];
     const view = await request(app).get(`${grid}?classId=${section.classId}&sectionId=${section.id}`).set(auth(r.token));
     expect(view.status).toBe(200);
-    expect(view.body.data).toMatchObject({ status: "draft", unit: { academicYear: { name: "2027-2028" } } });
+    expect(view.body.data).toMatchObject({ status: "published", unit: { academicYear: { name: "2027-2028" } } });
     expect(view.body.data.cells).toHaveLength(1);
     expect(view.body.data.allotments.map((x: { subjectName: string }) => x.subjectName)).toEqual(["Mathematics", "English"]);
     // The class that has no sections too.

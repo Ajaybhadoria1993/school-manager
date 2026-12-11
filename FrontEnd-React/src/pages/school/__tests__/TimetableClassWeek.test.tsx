@@ -38,7 +38,7 @@ const saved = (view: GridView) => (body: unknown): GridView => {
   return { ...view, exists: true, cells, updatedAt: "2026-10-31T10:00:00.000Z", issues: [], stats: { ...view.stats, filled: cells.length, free: view.stats.total - cells.length } };
 };
 
-function openPage(view: GridView = GRID, extra: Record<string, Handler> = {}) {
+function openPage(view: GridView = GRID, extra: Record<string, Handler> = {}, address = "/school/timetable?class=c5&section=c5-A") {
   const calls = fakeApi({
     "GET /timetable/overview": () => OVERVIEW,
     "GET /timetable/grid": () => view,
@@ -56,7 +56,7 @@ function openPage(view: GridView = GRID, extra: Record<string, Handler> = {}) {
       { path: "/school/timings", element: <p>The school timings</p> },
       { path: "/dashboard", element: <p>The dashboard</p> },
     ],
-    { initialEntries: ["/school/timetable?class=c5&section=c5-A"] }
+    { initialEntries: [address] }
   );
   render(
     <Provider store={store}>
@@ -277,14 +277,10 @@ describe("A class's timetable: the page", () => {
     expect(save).toBeEnabled();
   });
 
-  it("empties the whole week after a question, still only on the screen", async () => {
-    const { calls, user } = openPage({ ...GRID, exists: true, cells: [{ day: 1, period: 1, lessons: [lesson("maths")] }, { day: 2, period: 1, lessons: [lesson("maths")] }], stats: { ...GRID.stats, filled: 2, free: 38, placed: { maths: 2 } } });
+  it("has no Empty the whole week (2026-12-11: \"y empty the whole week waal button hatao\")", async () => {
+    openPage({ ...GRID, exists: true, cells: [{ day: 1, period: 1, lessons: [lesson("maths")] }], stats: { ...GRID.stats, filled: 1, free: 39, placed: { maths: 1 } } });
     await screen.findByRole("table", { name: "Weekly timetable" });
-    await user.click(screen.getByRole("button", { name: "Empty the whole week" }));
-    await user.click(await screen.findByRole("button", { name: "Empty it" }));
-    expect(MON1()).toHaveAccessibleName(/empty$/);
-    expect(puts(calls)).toHaveLength(0);
-    expect(screen.getByText("Not saved")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Empty the whole week" })).not.toBeInTheDocument();
   });
 
   it("asks before leaving with changes that are not saved, and lets the person stay", async () => {
@@ -292,12 +288,12 @@ describe("A class's timetable: the page", () => {
     await screen.findByRole("table", { name: "Weekly timetable" });
     await put(user, MON1(), "Mathematics");
     await user.click(screen.getByRole("link", { name: "Dashboard" }));
-    const d = await screen.findByRole("dialog", { name: "Leave without saving?" });
+    const d = await screen.findByRole("dialog", { name: "Save the timetable?" });
     await user.click(within(d).getByRole("button", { name: "Cancel" }));
     expect(router.state.location.pathname).toBe("/school/timetable");
     expect(MON1()).toHaveAccessibleName(/Mathematics$/);
     await user.click(screen.getByRole("link", { name: "Dashboard" }));
-    await user.click(within(await screen.findByRole("dialog", { name: "Leave without saving?" })).getByRole("button", { name: "Leave without saving" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Save the timetable?" })).getByRole("button", { name: "Leave without saving" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/dashboard"));
   });
 
@@ -308,11 +304,11 @@ describe("A class's timetable: the page", () => {
     // The classes are in the box on top (2026-11-23).
     await user.click(screen.getByRole("button", { name: "Choose the class" }));
     await user.click(within(await screen.findByRole("list", { name: "Classes" })).getByRole("button", { name: /Class 5 - B/ }));
-    const d = await screen.findByRole("dialog", { name: "Leave without saving?" });
+    const d = await screen.findByRole("dialog", { name: "Save the timetable?" });
     await user.click(within(d).getByRole("button", { name: "Cancel" }));
     expect(router.state.location.search).toBe("?class=c5&section=c5-A");
     await act(async () => void router.navigate("/school/timings"));
-    expect(await screen.findByRole("dialog", { name: "Leave without saving?" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Save the timetable?" })).toBeInTheDocument();
   });
 
   it("leaves without asking when everything is saved", async () => {
@@ -323,43 +319,69 @@ describe("A class's timetable: the page", () => {
   });
 });
 
-describe("A class's timetable: publishing and copying", () => {
-  const draft: GridView = { ...GRID, exists: true, cells: [{ day: 1, period: 1, lessons: [lesson("maths")] }], stats: { ...GRID.stats, filled: 1, free: 39, placed: { maths: 1 } } };
+describe("A class's timetable: leaving the page asks to save", () => {
+  const kept: GridView = { ...GRID, exists: true, status: "published", cells: [{ day: 1, period: 1, lessons: [lesson("maths")] }], stats: { ...GRID.stats, filled: 1, free: 39, placed: { maths: 1 } } };
+  const leave = async (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole("link", { name: "Dashboard" }));
+  const asked = () => screen.findByRole("dialog", { name: "Save the timetable?" });
 
-  it("a saved draft that was never published is published by the same button (it says Publish the timetable); once published there is nothing more to press", async () => {
-    const { calls, user } = openPage(draft, {
-      "POST /timetable/grid/publish": () => ({ ...draft, status: "published", publishedAt: "2026-10-31T10:00:00.000Z" }),
-    });
-    // Where the timetable stands is said in the card on top (2026-11-23).
-    // Where it stands is said under the week (2026-11-23: no status on top any more).
-    expect(await screen.findByText("Students and teachers see the timetable once you save it.")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Publish the timetable" }));
-    expect(await screen.findByText("Published: students and teachers see a change once you save it.")).toBeInTheDocument();
-    expect(posts(calls, "/timetable/grid/publish")[0].body).toEqual({ classId: "c5", sectionId: "c5-A" });
-    // Published and saved: the button has nothing to do. The way back to a draft is not in the toolbar any more (2026-11-17).
-    expect(await screen.findByRole("button", { name: "Save the timetable" })).toBeDisabled();
-    expect(screen.queryByRole("button", { name: "Take back to a draft" })).not.toBeInTheDocument();
+  it("Save keeps the changes and goes on", async () => {
+    const { router, calls, user } = openPage();
+    await screen.findByRole("table", { name: "Weekly timetable" });
+    await put(user, MON1(), "Mathematics");
+    await leave(user);
+    const d = await asked();
+    expect(d).toHaveTextContent("Class 5 - A: your changes are not saved. If you leave without saving, they are lost.");
+    await user.click(within(d).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/dashboard"));
+    expect(puts(calls)).toHaveLength(1);
+    expect(posts(calls, "/timetable/grid/publish")).toHaveLength(0);
   });
 
-  it("with changes that are not saved the button is Save the timetable, and copying waits for it", async () => {
+  it("stays and says why when the save is refused", async () => {
+    const { router, user } = openPage(GRID, { "PUT /timetable/grid": server(409, "Meena Singh is teaching Class 6 then", "TIMETABLE_CLASHES") });
+    await screen.findByRole("table", { name: "Weekly timetable" });
+    await put(user, MON1(), "Mathematics");
+    await leave(user);
+    await user.click(within(await asked()).getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Meena Singh is teaching Class 6 then");
+    expect(router.state.location.pathname).toBe("/school/timetable");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Save the timetable?" })).not.toBeInTheDocument());
+  });
+
+  it("does not ask about a saved timetable with nothing changed", async () => {
+    const { router, user } = openPage(kept);
+    await screen.findByRole("table", { name: "Weekly timetable" });
+    await leave(user);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/dashboard"));
+  });
+});
+
+describe("A class's timetable: saving and copying", () => {
+  const draft: GridView = { ...GRID, exists: true, cells: [{ day: 1, period: 1, lessons: [lesson("maths")] }], stats: { ...GRID.stats, filled: 1, free: 39, placed: { maths: 1 } } };
+
+  it("one Save keeps the week and that is all: nothing is published separately, and no button says publish (2026-12-11, no drafts)", async () => {
+    const { calls, user } = openPage(draft);
+    await screen.findByRole("table", { name: "Weekly timetable" });
+    expect(screen.getByRole("button", { name: "Save the timetable" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /publish/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/publish|draft/i)).not.toBeInTheDocument();
+    await put(user, TUE1(), "English");
+    await user.click(screen.getByRole("button", { name: "Save the timetable" }));
+    expect(await screen.findByText("Timetable saved")).toBeInTheDocument();
+    expect(puts(calls)).toHaveLength(1);
+    expect(posts(calls, "/timetable/grid/publish")).toHaveLength(0);
+  });
+
+  it("copying waits for the changes to be saved", async () => {
     const { user } = openPage(draft);
     await screen.findByRole("table", { name: "Weekly timetable" });
-    expect(screen.getByRole("button", { name: "Publish the timetable" })).toBeEnabled();
     await put(user, TUE1(), "English");
-    expect(screen.getByRole("button", { name: "Save the timetable" })).toBeEnabled();
-    expect(screen.queryByRole("button", { name: "Publish the timetable" })).not.toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Copy to other sections" })).toBeDisabled();
   });
 
-  it("a week with nothing in it has nothing to save or publish", async () => {
+  it("a week with nothing in it has nothing to save", async () => {
     openPage(GRID);
     expect(await screen.findByRole("button", { name: "Save the timetable" })).toBeDisabled();
-  });
-
-  it("says why when publishing a saved draft is refused", async () => {
-    const { user } = openPage(draft, { "POST /timetable/grid/publish": server(409, "Monday has no period 9 in this class's timing", "TIMETABLE_CLASHES") });
-    await user.click(await screen.findByRole("button", { name: "Publish the timetable" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("It could not be published: Monday has no period 9 in this class's timing");
   });
 
   it("copies to the other sections of the class and says, for each, what was copied and what was left out and why", async () => {
@@ -770,5 +792,41 @@ describe("A Pre-Primary class: its class teacher takes the periods with no teach
     expect(MON1()).toHaveTextContent("no teacher");
     expect(ctPuts(calls)).toHaveLength(1);
     expect(await headBox("Add class teacher")).toBeInTheDocument();
+  });
+});
+
+describe("Assign class: a teacher given periods on the class's own timetable", () => {
+  const ASSIGN = "/school/timetable?class=c5&section=c5-A&teacher=dev";
+
+  it("says who is being assigned, and offers them first for the period clicked", async () => {
+    const { calls, user } = openPage(GRID, {}, ASSIGN);
+    await screen.findByRole("table", { name: "Weekly timetable" });
+    expect(screen.getByRole("status", { name: "Assigning a class" })).toHaveTextContent("Assigning Dev Patel");
+    await put(user, TUE1(), "Mathematics");
+    const teachers = await screen.findByRole("radiogroup", { name: "Teacher for Mathematics" });
+    const first = within(teachers).getAllByRole("radio")[0];
+    expect(first).toHaveTextContent("Dev Patel");
+    await user.click(first);
+    await user.click(screen.getByRole("button", { name: "Save the timetable" }));
+    await waitFor(() => expect(puts(calls)).toHaveLength(1));
+    expect((puts(calls)[0].body as { cells: GridCell[] }).cells.find((c) => c.day === 2 && c.period === 1)?.lessons[0]).toMatchObject({ subjectId: "maths", teacherId: "dev" });
+  });
+
+  it("Done ends it without leaving the class, even with changes not saved", async () => {
+    const { router, user } = openPage(GRID, {}, ASSIGN);
+    await screen.findByRole("table", { name: "Weekly timetable" });
+    await put(user, MON1(), "Mathematics");
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("status", { name: "Assigning a class" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Save the timetable?" })).not.toBeInTheDocument();
+    expect(router.state.location.search).toBe("?class=c5&section=c5-A");
+    expect(screen.getByText("Not saved")).toBeInTheDocument();
+  });
+
+  it("says nothing of it when the page is opened as usual", async () => {
+    openPage();
+    await screen.findByRole("table", { name: "Weekly timetable" });
+    expect(screen.queryByRole("status", { name: "Assigning a class" })).not.toBeInTheDocument();
   });
 });
