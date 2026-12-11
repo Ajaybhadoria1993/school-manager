@@ -28,6 +28,11 @@ export interface ChaptersDto {
   approvedFiles: ChapterFileInfo[];
   /** How many more times a teacher may change them; 0: no more (the school still can). */
   changesLeft: number;
+  /** When they were first written, and when they were last saved again (null: not since); null while none were written. */
+  writtenAt: string | null;
+  changedAt: string | null;
+  /** Who saved them last. */
+  writtenBy: string | null;
   /** Always null: nothing waits for the admin now. Kept for an app built before that, which reads a missing value as waiting. */
   waiting: null;
   declined: null;
@@ -40,7 +45,7 @@ const LOCKED = () => ApiError.conflict(`You have changed these chapters ${MAX_CH
 const EMPTY = () => ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "text", message: "Write the chapters or add a photo" }]);
 const FILE_NOT_FOUND = () => ApiError.notFound("This photo is not there any more", "CHAPTER_FILE_NOT_FOUND");
 
-type Doc = Pick<IExamChapters, "approved" | "sends">;
+type Doc = Pick<IExamChapters, "approved" | "sends" | "createdAt" | "changedAt">;
 /** How many times teachers have saved them; chapters made before this was counted were saved once. */
 const savedTimes = (doc: Doc | null | undefined) => (doc ? (doc.sends ?? (doc.approved ? 1 : 0)) : 0);
 const changesLeft = (doc: Doc | undefined) => Math.max(0, MAX_CHAPTER_CHANGES - Math.max(0, savedTimes(doc) - 1));
@@ -49,6 +54,9 @@ export const chaptersDto = (doc: Doc | undefined, files: Map<string, ChapterFile
   approved: doc?.approved?.text ?? null,
   approvedFiles: pickFiles(files, doc?.approved?.files),
   changesLeft: changesLeft(doc),
+  writtenAt: doc?.approved ? doc.createdAt.toISOString() : null,
+  changedAt: doc?.changedAt?.toISOString() ?? null,
+  writtenBy: doc?.approved?.by.name ?? null,
   waiting: null,
   declined: null,
 });
@@ -66,7 +74,7 @@ export class ExamChaptersService {
   static keyOf = key;
 
   /** The photos these chapters name, by id. */
-  static filesOf(tenantId: string | Types.ObjectId, docs: Iterable<Doc>): Promise<Map<string, ChapterFileInfo>> {
+  static filesOf(tenantId: string | Types.ObjectId, docs: Iterable<Pick<IExamChapters, "approved">>): Promise<Map<string, ChapterFileInfo>> {
     return chapterFileInfos(asId(tenantId), [...docs].flatMap((d) => d.approved?.files ?? []));
   }
 
@@ -103,7 +111,7 @@ export class ExamChaptersService {
     try {
       const user = await User.findById(caller.userId).select("name").lean();
       const version = { text, files: [...kept, ...added.map((a) => a._id)], by: { userId: asId(caller.userId), name: user?.name ?? "The school" }, at: new Date() };
-      const set = { academicYearId: paper.academicYearId, examId: paper.examId, subjectId: paper.subjectId, approved: version, ...(runs ? {} : { sends: savedTimes(doc) + 1 }) };
+      const set = { academicYearId: paper.academicYearId, examId: paper.examId, subjectId: paper.subjectId, approved: version, ...(previous ? { changedAt: version.at } : {}), ...(runs ? {} : { sends: savedTimes(doc) + 1 }) };
       const saved = await ExamChapters.findOneAndUpdate(filter, { $set: set }, { upsert: true, new: true }).lean();
       await dropFiles(school, named, saved!.approved?.files ?? []);
       return chaptersDto(saved!, await ExamChaptersService.filesOf(school, [saved!]));

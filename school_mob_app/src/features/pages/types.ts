@@ -3,7 +3,7 @@
  * (a list, some figures, a few lines under each row). One screen draws them
  * all; a page is a `PageDef` that says what to read and how to show it.
  */
-import type { ChaptersRef } from '@/features/exams/ui/ChaptersEditor';
+import type { ChaptersRef } from '@/features/exams/ui/PaperCard';
 import type { Tone } from '@/core/theme/theme';
 import type { IconName } from '@/shared/ui/Icon';
 import type { DiaryFile } from '@/features/classwork/model';

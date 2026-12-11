@@ -1,4 +1,7 @@
-/** One exam's time table on its own screen: each day with its papers, their time, subject and classes. */
+/**
+ * One exam's time table on its own screen: each day with its papers, their time and subject. With more than one class writing it, a button for
+ * each class on top shows that class's own time table (the first open), and All classes the whole school's (2026-12-10).
+ */
 import React, { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
@@ -6,17 +9,23 @@ import { colors } from '@/core/theme/theme';
 import { dot, fullDay } from '@/features/pages/format';
 import { read } from '@/features/pages/http';
 import { AppText } from '@/shared/ui/AppText';
+import { ClassChips } from '@/shared/ui/filters';
 import { Icon } from '@/shared/ui/Icon';
+import { KeyboardRoom } from '@/shared/ui/KeyboardRoom';
 import { Card, Note, Pill, SectionTitle } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { SyllabusPhotos } from './Syllabus';
 import {
+  examClasses,
   examDays,
   examSummary,
+  papersOfClass,
   type ExamPaper,
   type PaperLine,
 } from '../timetableModel';
+
+const ALL = 'all';
 
 interface ExamDetail {
   papers: ExamPaper[];
@@ -34,35 +43,37 @@ function TopicWindow({
 }) {
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.scrim} onPress={onClose} />
-      <View style={styles.sheet}>
-        <View style={styles.sheetHead}>
-          <View style={styles.words}>
-            <AppText size={16} weight={700}>
-              {paper.subject}
-            </AppText>
-            {!!paper.classes && (
-              <AppText size={12} color={colors.muted}>
-                {paper.classes}
+      <KeyboardRoom>
+        <Pressable style={styles.scrim} onPress={onClose} />
+        <View style={styles.sheet}>
+          <View style={styles.sheetHead}>
+            <View style={styles.words}>
+              <AppText size={16} weight={700}>
+                {paper.subject}
               </AppText>
-            )}
+              {!!paper.classes && (
+                <AppText size={12} color={colors.muted}>
+                  {paper.classes}
+                </AppText>
+              )}
+            </View>
+            <Pressable
+              onPress={onClose}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              hitSlop={8}
+              style={styles.close}
+            >
+              <Icon name="close" size={16} color={colors.navy} stroke={2.2} />
+            </Pressable>
           </View>
-          <Pressable
-            onPress={onClose}
-            accessibilityRole="button"
-            accessibilityLabel="Close"
-            hitSlop={8}
-            style={styles.close}
-          >
-            <Icon name="close" size={16} color={colors.navy} stroke={2.2} />
-          </Pressable>
+          <ScrollView contentContainerStyle={styles.sheetBody}>
+            {!!paper.topic && <AppText size={14}>{paper.topic}</AppText>}
+            {!!paper.chapters && <AppText size={14}>{paper.chapters}</AppText>}
+            <SyllabusPhotos files={paper.photos} />
+          </ScrollView>
         </View>
-        <ScrollView contentContainerStyle={styles.sheetBody}>
-          {!!paper.topic && <AppText size={14}>{paper.topic}</AppText>}
-          {!!paper.chapters && <AppText size={14}>{paper.chapters}</AppText>}
-          <SyllabusPhotos files={paper.photos} />
-        </ScrollView>
-      </View>
+      </KeyboardRoom>
     </Modal>
   );
 }
@@ -92,7 +103,14 @@ export function ExamTimetableScreen({
           ).exam ?? { papers: [] }
         : read<ExamDetail>(`/exams/${id}`),
   });
-  const days = useMemo(() => examDays(query.data?.papers ?? []), [query.data]);
+  const papers = useMemo(() => query.data?.papers ?? [], [query.data]);
+  const classes = useMemo(() => examClasses(papers), [papers]);
+  const [picked, setPicked] = useState<string | null>(null);
+  const shown = classes.length > 1 ? picked ?? classes[0].id : ALL;
+  const days = useMemo(
+    () => examDays(shown === ALL ? papers : papersOfClass(papers, shown)),
+    [papers, shown],
+  );
   const [reading, setReading] = useState<PaperLine | null>(null);
 
   return (
@@ -114,6 +132,17 @@ export function ExamTimetableScreen({
         <EmptyCard icon="cal" text="The time table is not made yet." />
       ) : (
         <>
+          {classes.length > 1 && (
+            <>
+              <View style={styles.aboveChips} />
+              <ClassChips
+                classes={[...classes, { id: ALL, name: 'All classes' }]}
+                value={shown}
+                onChange={setPicked}
+                allLabel={null}
+              />
+            </>
+          )}
           {query.data.reportBefore || query.data.note ? (
             <Note
               text={dot(
@@ -123,7 +152,7 @@ export function ExamTimetableScreen({
                 query.data.note,
               )}
             />
-          ) : (
+          ) : classes.length > 1 ? null : (
             // Keeps the first day's title clear of the header.
             <View style={styles.top} />
           )}
@@ -136,7 +165,7 @@ export function ExamTimetableScreen({
                     <AppText size={14.5} weight={700} numberOfLines={2}>
                       {p.subject}
                     </AppText>
-                    {!!p.classes && (
+                    {shown === ALL && !!p.classes && (
                       <AppText size={12} color={colors.muted}>
                         {p.classes}
                       </AppText>
@@ -186,6 +215,7 @@ const styles = StyleSheet.create({
   },
   words: { flex: 1, gap: 2 },
   top: { height: 34 },
+  aboveChips: { height: 42 },
   side: { alignItems: 'flex-end', gap: 8 },
   topic: {
     flexDirection: 'row',

@@ -38,7 +38,7 @@ export const worksOnAllClasses = (caller: Pick<Caller, "role" | "schoolPermissio
 export const sameUnit = (a: { classId: Types.ObjectId | string | null; sectionId: Types.ObjectId | string | null }, b: { classId: Types.ObjectId | string | null; sectionId: Types.ObjectId | string | null }) =>
   String(a.classId) === String(b.classId) && String(a.sectionId ?? "") === String(b.sectionId ?? "");
 
-export const NOT_THEIR_SUBJECT = () => ApiError.forbidden("Only this subject's teacher, the class teacher or the school writes it.", "NOT_THEIR_SUBJECT");
+export const NOT_THEIR_SUBJECT = () => ApiError.forbidden("Only this subject's teacher or the school writes it.", "NOT_THEIR_SUBJECT");
 
 export const NO_ACCESS = () => ApiError.forbidden("This is not one of your classes.", "NOT_YOUR_CLASS");
 
@@ -51,7 +51,9 @@ export const unitFilter = (tenantId: string, unit: { classId: string; sectionId:
 
 /**
  * Who may do what in a class: the people who run the school everything; a teacher reads a class they are the class teacher of or teach a
- * subject in, and writes the subjects they teach there (the class teacher every subject). Used by the diary, the tests and the exam marks.
+ * subject in. `subjects`: the ones whose class work, homework, chapters and exam marks the caller writes — the school every one (`all`), a
+ * teacher only the ones they teach there; the class teacher only reads the others' (2026-12-10, owner: "class teacher bas dekh sakta hai",
+ * "exam marks mein bhi sirf subject teacher hi bhare").
  * `schoolKeys`: the permissions that let a teacher who is also on the staff work on every class here (exams.manage for the exams).
  * `date`: the day of the class work being read or written; a teacher given a period of that one day may write that subject for it.
  */
@@ -69,7 +71,7 @@ export async function accessTo(tenantId: string, caller: Caller, unit: Awaited<R
     : [];
   const own = [...new Set([...allotments.filter((a) => a.teacherId?.equals(teacher._id)).map((a) => a.subjectId.toString()), ...named, ...forTheDay])];
   if (!isClassTeacher && own.length === 0) throw NO_ACCESS();
-  return { all: isClassTeacher, subjects: new Set(isClassTeacher ? allotments.map((a) => a.subjectId.toString()) : own), allotments, school };
+  return { all: false, subjects: new Set(own), allotments, school };
 }
 
 export const TEST_TEACHER_ONLY = () => ApiError.forbidden("Only the teacher of this subject sets a class test and enters its marks.", "NOT_THEIR_SUBJECT");

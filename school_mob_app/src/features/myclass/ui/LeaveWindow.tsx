@@ -17,6 +17,7 @@ import { DayStepper } from '@/shared/ui/DayStepper';
 import { showToast } from '@/shared/ui/toast';
 import { myClassApi } from '../api';
 import { LEAVE_REASONS } from '../model';
+import { KeyboardRoom } from '@/shared/ui/KeyboardRoom';
 
 export function LeaveWindow({
   student,
@@ -73,82 +74,84 @@ export function LeaveWindow({
 
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View style={styles.card}>
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.body}
-          >
-            <AppText size={17} weight={800} accessibilityRole="header">
-              {`Leave of ${student}`}
-            </AppText>
-            <AppText size={12.5} color={colors.muted}>
-              Write the days the child will not come and why. It is saved at
-              once, and those days start as Leave.
-            </AppText>
-            <DayStepper
-              name="From"
-              date={fromDate}
-              today={today}
-              future
-              onChange={changeFrom}
-            />
-            <DayStepper
-              name="To"
-              date={toDate}
-              today={today}
-              future
-              min={fromDate}
-              onChange={setToDate}
-            />
-            <AppText size={12.5} weight={700} color={colors.link}>
-              {`${days} ${days === 1 ? 'day' : 'days'}`}
-            </AppText>
-            <TextInput
-              value={reason}
-              onChangeText={setReason}
-              placeholder="Why will the child not come?"
-              placeholderTextColor={colors.chevron}
-              accessibilityLabel="Reason for the leave"
-              maxLength={300}
-              maxFontSizeMultiplier={1.3}
-              style={styles.input}
-            />
-            {tried && reason.trim() === '' && (
-              <AppText size={12.5} weight={600} color={colors.danger}>
-                Write why the child will not come.
+      <KeyboardRoom>
+        <View style={styles.backdrop}>
+          <View style={styles.card}>
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.body}
+            >
+              <AppText size={17} weight={800} accessibilityRole="header">
+                {`Leave of ${student}`}
               </AppText>
-            )}
-            <View style={styles.chips}>
-              {LEAVE_REASONS.map(word => (
-                <Pressable
-                  key={word}
-                  onPress={() => setReason(word)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${word} for ${student}`}
-                  style={styles.chip}
-                >
-                  <AppText size={11.5} weight={600} color={colors.muted}>
-                    {word}
-                  </AppText>
-                </Pressable>
-              ))}
-            </View>
-            <View style={styles.buttons}>
-              <View style={styles.flex}>
-                <AppButton title="Cancel" ghost onPress={onClose} />
+              <AppText size={12.5} color={colors.muted}>
+                Write the days the child will not come and why. It is saved at
+                once, and those days start as Leave.
+              </AppText>
+              <DayStepper
+                name="From"
+                date={fromDate}
+                today={today}
+                future
+                onChange={changeFrom}
+              />
+              <DayStepper
+                name="To"
+                date={toDate}
+                today={today}
+                future
+                min={fromDate}
+                onChange={setToDate}
+              />
+              <AppText size={12.5} weight={700} color={colors.link}>
+                {`${days} ${days === 1 ? 'day' : 'days'}`}
+              </AppText>
+              <TextInput
+                value={reason}
+                onChangeText={setReason}
+                placeholder="Why will the child not come?"
+                placeholderTextColor={colors.chevron}
+                accessibilityLabel="Reason for the leave"
+                maxLength={300}
+                maxFontSizeMultiplier={1.3}
+                style={styles.input}
+              />
+              {tried && reason.trim() === '' && (
+                <AppText size={12.5} weight={600} color={colors.danger}>
+                  Write why the child will not come.
+                </AppText>
+              )}
+              <View style={styles.chips}>
+                {LEAVE_REASONS.map(word => (
+                  <Pressable
+                    key={word}
+                    onPress={() => setReason(word)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${word} for ${student}`}
+                    style={styles.chip}
+                  >
+                    <AppText size={11.5} weight={600} color={colors.muted}>
+                      {word}
+                    </AppText>
+                  </Pressable>
+                ))}
               </View>
-              <View style={styles.flex}>
-                <AppButton
-                  title="Save leave"
-                  loading={save.isPending}
-                  onPress={submit}
-                />
+              <View style={styles.buttons}>
+                <View style={styles.flex}>
+                  <AppButton title="Cancel" ghost onPress={onClose} />
+                </View>
+                <View style={styles.flex}>
+                  <AppButton
+                    title="Save leave"
+                    loading={save.isPending}
+                    onPress={submit}
+                  />
+                </View>
               </View>
-            </View>
-          </ScrollView>
+            </ScrollView>
+          </View>
         </View>
-      </View>
+      </KeyboardRoom>
     </Modal>
   );
 }

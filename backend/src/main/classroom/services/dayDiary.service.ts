@@ -89,7 +89,8 @@ export class DayDiaryService {
       const mineToday = !!me && forTheDay.get(`${unit}:${subjectId}`) === me;
       const teacherId = mineToday ? me : ((me && takers.includes(me) ? me : takers[0]) ?? allotted);
       const taught = teachesIt(a) || mineToday;
-      const canWrite = view === "school" ? false : headOf.has(unit) || allotted === me || taught;
+      // The class teacher only reads the subjects of others (2026-12-10).
+      const canWrite = view !== "school" && (allotted === me || taught);
       if (view === "mine" && !(allotted === me || taught || (teacherId === me && canWrite))) return [];
       if (view === "class" && !(headOf.has(unit) || helperOf.has(unit))) return [];
 

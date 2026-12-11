@@ -15,6 +15,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiErrorMessage } from '@/core/network/apiClient';
 import { colors, tones } from '@/core/theme/theme';
 import { AppText } from '@/shared/ui/AppText';
+import { KeyboardRoom } from '@/shared/ui/KeyboardRoom';
 import { Icon } from '@/shared/ui/Icon';
 import { showToast } from '@/shared/ui/toast';
 import { examsApi } from '@/features/exams/api';
@@ -55,34 +56,36 @@ function Viewer({
   });
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.viewer}>
-        {file.contentType === 'application/pdf' ? (
-          <AppText color={colors.white} weight={600}>
-            A PDF opens on the website.
-          </AppText>
-        ) : photo.isError ? (
-          <AppText color={colors.white} weight={600}>
-            {apiErrorMessage(photo.error)}
-          </AppText>
-        ) : photo.data ? (
-          <Image
-            source={{ uri: photo.data }}
-            style={styles.full}
-            resizeMode="contain"
-            accessibilityLabel={file.name}
-          />
-        ) : (
-          <ActivityIndicator color={colors.white} />
-        )}
-        <Pressable
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel="Close photo"
-          style={styles.close}
-        >
-          <Icon name="close" size={22} color={colors.white} />
-        </Pressable>
-      </View>
+      <KeyboardRoom>
+        <View style={styles.viewer}>
+          {file.contentType === 'application/pdf' ? (
+            <AppText color={colors.white} weight={600}>
+              A PDF opens on the website.
+            </AppText>
+          ) : photo.isError ? (
+            <AppText color={colors.white} weight={600}>
+              {apiErrorMessage(photo.error)}
+            </AppText>
+          ) : photo.data ? (
+            <Image
+              source={{ uri: photo.data }}
+              style={styles.full}
+              resizeMode="contain"
+              accessibilityLabel={file.name}
+            />
+          ) : (
+            <ActivityIndicator color={colors.white} />
+          )}
+          <Pressable
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Close photo"
+            style={styles.close}
+          >
+            <Icon name="close" size={22} color={colors.white} />
+          </Pressable>
+        </View>
+      </KeyboardRoom>
     </Modal>
   );
 }

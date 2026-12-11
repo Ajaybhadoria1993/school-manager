@@ -1,9 +1,19 @@
-/** The floating bar: the open tab is a navy box with an orange dash. */
-import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+/**
+ * The blue bar at the foot (2026-12-10, owner's reference): the open tab's icon stands in a white circle above the bar, with an orange dot under
+ * its name; the circle slides to the tab that is tapped. It stands above Android's own buttons, whose strip the page draws (Screen.tsx).
+ */
+import React, { useEffect, useState } from 'react';
+import {
+  Animated,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, layout, shadows } from '@/core/theme/theme';
 import { AppText } from './AppText';
+import { Gradient } from './Gradient';
 import { Icon, type IconName } from './Icon';
 
 export interface BarItem<K extends string = string> {
@@ -11,6 +21,9 @@ export interface BarItem<K extends string = string> {
   label: string;
   icon: IconName;
 }
+
+const CIRCLE = 54;
+const SIDE = 6;
 
 export function BottomBar<K extends string>({
   items,
@@ -22,14 +35,47 @@ export function BottomBar<K extends string>({
   onSelect: (key: K) => void;
 }) {
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const index = Math.max(
+    0,
+    items.findIndex(item => item.key === active),
+  );
+  const [place] = useState(() => new Animated.Value(index));
+  useEffect(() => {
+    Animated.spring(place, {
+      toValue: index,
+      speed: 14,
+      bounciness: 7,
+      useNativeDriver: true,
+    }).start();
+  }, [index, place]);
+  const each = (width - SIDE * 2) / items.length;
+
   return (
     <View
-      style={[styles.bar, { bottom: insets.bottom + layout.barMargin }]}
+      testID="bottom-bar"
+      style={[styles.bar, { bottom: insets.bottom }]}
       accessibilityRole="tablist"
     >
+      <View style={styles.fill}>
+        <Gradient kind="button" />
+      </View>
+      <Animated.View
+        testID="bar-circle"
+        pointerEvents="none"
+        style={[
+          styles.circle,
+          {
+            left: SIDE + (each - CIRCLE) / 2,
+            transform: [{ translateX: Animated.multiply(place, each) }],
+          },
+        ]}
+      >
+        <Icon name={items[index].icon} size={24} color={colors.navy} />
+      </Animated.View>
       {items.map(item => {
         const on = item.key === active;
-        const ink = on ? colors.white : colors.muted;
+        const ink = on ? colors.white : colors.onHeader;
         return (
           <Pressable
             key={item.key}
@@ -37,19 +83,22 @@ export function BottomBar<K extends string>({
             accessibilityRole="tab"
             accessibilityLabel={item.label}
             accessibilityState={{ selected: on }}
-            style={[styles.item, on && styles.on]}
+            style={styles.item}
           >
-            <Icon name={item.icon} size={21} color={ink} />
+            {/* The open tab's icon is up in the circle. */}
+            <View style={styles.icon}>
+              {!on && <Icon name={item.icon} size={22} color={ink} />}
+            </View>
             <AppText
-              size={10.5}
-              weight={700}
+              size={11}
+              weight={on ? 800 : 600}
               color={ink}
               numberOfLines={1}
               maxFontSizeMultiplier={1}
             >
               {item.label}
             </AppText>
-            {on && <View style={styles.dash} />}
+            <View style={[styles.dot, on && styles.dotOn]} />
           </Pressable>
         );
       })}
@@ -60,31 +109,43 @@ export function BottomBar<K extends string>({
 const styles = StyleSheet.create({
   bar: {
     position: 'absolute',
-    left: layout.barMargin,
-    right: layout.barMargin,
+    left: 0,
+    right: 0,
     height: layout.barHeight,
     flexDirection: 'row',
-    gap: 2,
-    paddingVertical: 7,
-    paddingHorizontal: 8,
-    borderRadius: 28,
-    backgroundColor: 'rgba(255,255,255,0.96)',
-    borderWidth: 1,
-    borderColor: colors.white,
+    paddingHorizontal: SIDE,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
     ...shadows.bar,
+  },
+  // The colour is clipped to the round corners; the circle above stands outside it.
+  fill: {
+    ...StyleSheet.absoluteFill,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    overflow: 'hidden',
+  },
+  circle: {
+    position: 'absolute',
+    top: -layout.barLift,
+    width: CIRCLE,
+    height: CIRCLE,
+    borderRadius: CIRCLE / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.white,
+    borderWidth: 4,
+    borderColor: '#cfdcff',
+    ...shadows.barItem,
   },
   item: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
-    borderRadius: 19,
   },
-  on: { backgroundColor: colors.navy, ...shadows.barItem },
-  dash: {
-    width: 16,
-    height: 3,
-    borderRadius: 99,
-    backgroundColor: colors.orange,
-  },
+  icon: { height: 24, alignItems: 'center', justifyContent: 'center' },
+  // Always painted (clear), so Android keeps it round when it turns orange.
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'transparent' },
+  dotOn: { backgroundColor: colors.orange },
 });

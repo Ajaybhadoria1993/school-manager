@@ -475,3 +475,25 @@ export const eventDays = (item: CalendarItem, short: (d: string) => string) =>
   item.startDate === item.endDate
     ? short(item.startDate)
     : `${short(item.startDate)} – ${short(item.endDate)}`;
+
+/** A class the teacher holds or teaches (`GET /classroom/my-classes`). */
+export interface MyClassLine {
+  label: string;
+  isClassTeacher: boolean;
+  isMotherTeacher?: boolean;
+}
+
+/** "Class Teacher · 5A": the class or classes held, a section without the word Class; "" when none (2026-12-10). */
+export function classPostLine(classes: readonly MyClassLine[]): string {
+  const held = classes.filter(c => c.isClassTeacher);
+  if (held.length === 0) {
+    return '';
+  }
+  const post = held.every(c => c.isMotherTeacher)
+    ? 'Mother Teacher'
+    : 'Class Teacher';
+  const names = held.map(c =>
+    c.label.replace(/^Class (?=\d+\s*-?\s*[A-Za-z])/, ''),
+  );
+  return `${post} · ${names.join(', ')}`;
+}

@@ -116,6 +116,22 @@ describe("the chapters of a paper", () => {
     expect((await to("Ch 1 to 4", s.token)).body.data).toMatchObject({ approved: "Ch 1 to 4" });
   });
 
+  it("say who wrote them and when, and when they were last changed, for the teacher's card", async () => {
+    const { s, mine, write } = await setUp();
+    const [paper] = await mine(s.tokens.dev);
+    expect(paper.chapters).toMatchObject({ writtenAt: null, writtenBy: null, changedAt: null });
+
+    const first = (await write(s.tokens.dev, paper.paperId, paper.classId, "Ch 1")).body.data;
+    expect(first).toMatchObject({ writtenBy: expect.any(String), changedAt: null });
+    expect(Date.parse(first.writtenAt)).toBeGreaterThan(0);
+
+    const changed = (await write(s.token, paper.paperId, paper.classId, "Ch 1 to 2")).body.data;
+    expect(changed.writtenAt).toBe(first.writtenAt);
+    expect(Date.parse(changed.changedAt)).toBeGreaterThanOrEqual(Date.parse(first.writtenAt));
+    expect(changed.writtenBy).not.toBe(first.writtenBy);
+    expect((await mine(s.tokens.dev))[0].chapters).toMatchObject({ writtenAt: first.writtenAt, changedAt: changed.changedAt, writtenBy: changed.writtenBy });
+  });
+
   it("only the subject's teacher in that class (and the school) writes them; there is nothing to ask for", async () => {
     const { s, mine, write } = await setUp();
     const [paper] = await mine(s.tokens.dev);

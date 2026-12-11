@@ -21,6 +21,7 @@ import { colors, tones } from '@/core/theme/theme';
 import { dot, fullDay } from '@/features/pages/format';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
+import { KeyboardRoom } from '@/shared/ui/KeyboardRoom';
 import { Icon } from '@/shared/ui/Icon';
 import { Card, ListRow, Note, Pill, Stats } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
@@ -77,34 +78,36 @@ function Viewer({
   });
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.viewer}>
-        {!doc.file || !isPhoto(doc.file.contentType) ? (
-          <AppText color={colors.white} weight={600}>
-            A PDF opens on the website.
-          </AppText>
-        ) : photo.isError ? (
-          <AppText color={colors.white} weight={600}>
-            {apiErrorMessage(photo.error)}
-          </AppText>
-        ) : photo.data ? (
-          <Image
-            source={{ uri: photo.data }}
-            style={styles.full}
-            resizeMode="contain"
-            accessibilityLabel={doc.label}
-          />
-        ) : (
-          <ActivityIndicator color={colors.white} />
-        )}
-        <Pressable
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel="Close document"
-          style={styles.close}
-        >
-          <Icon name="close" size={22} color={colors.white} />
-        </Pressable>
-      </View>
+      <KeyboardRoom>
+        <View style={styles.viewer}>
+          {!doc.file || !isPhoto(doc.file.contentType) ? (
+            <AppText color={colors.white} weight={600}>
+              A PDF opens on the website.
+            </AppText>
+          ) : photo.isError ? (
+            <AppText color={colors.white} weight={600}>
+              {apiErrorMessage(photo.error)}
+            </AppText>
+          ) : photo.data ? (
+            <Image
+              source={{ uri: photo.data }}
+              style={styles.full}
+              resizeMode="contain"
+              accessibilityLabel={doc.label}
+            />
+          ) : (
+            <ActivityIndicator color={colors.white} />
+          )}
+          <Pressable
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Close document"
+            style={styles.close}
+          >
+            <Icon name="close" size={22} color={colors.white} />
+          </Pressable>
+        </View>
+      </KeyboardRoom>
     </Modal>
   );
 }

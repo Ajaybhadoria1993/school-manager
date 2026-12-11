@@ -60,7 +60,7 @@ export const font = (weight: FontWeight): TextStyle => ({
 export const shadows = {
   card: { boxShadow: '0px 8px 22px rgba(23,52,112,0.09)' },
   button: { boxShadow: '0px 8px 18px rgba(37,99,235,0.35)' },
-  bar: { boxShadow: '0px 12px 30px rgba(11,42,111,0.16)' },
+  bar: { boxShadow: '0px -6px 20px rgba(11,42,111,0.22)' },
   barItem: { boxShadow: '0px 8px 16px rgba(11,42,111,0.35)' },
   logo: { boxShadow: '0px 14px 30px rgba(4,14,48,0.35)' },
 } satisfies Record<string, ViewStyle>;
@@ -80,6 +80,7 @@ export const layout = {
   pageHeader: 136,
   /** Where the content starts, over the header's edge. */
   contentTop: 90,
-  barHeight: 72,
-  barMargin: 12,
+  barHeight: 66,
+  /** How far the open tab's circle stands above the bar. */
+  barLift: 22,
 } as const;

@@ -1,6 +1,7 @@
 package com.edushiksha.school
 
 import android.app.Application
+import androidx.appcompat.app.AppCompatDelegate
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
 import com.facebook.react.ReactHost
@@ -23,6 +24,9 @@ class MainApplication : Application(), ReactApplication {
 
   override fun onCreate() {
     super.onCreate()
+    // The app is always light (styles.xml). On a phone in dark mode React Native would otherwise draw Android's
+    // Back / Home / Recents buttons white, which cannot be seen on the light pages.
+    AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
     loadReactNative(this)
   }
 }

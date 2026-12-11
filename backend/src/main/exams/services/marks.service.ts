@@ -19,7 +19,7 @@ import { writesMarks } from "./markers";
 import { ChangeRequestService } from "../../requests/services/changeRequest.service";
 import { OUT_OF_LOCKED, changesNothing, changesResult, savesOf } from "./marksRules";
 
-const NOT_THEIRS = () => ApiError.forbidden("Only this subject's teacher, the class teacher or the school enters these marks.", "NOT_THEIR_SUBJECT");
+const NOT_THEIRS = () => ApiError.forbidden("Only this subject's teacher or the school enters these marks.", "NOT_THEIR_SUBJECT");
 
 const percentOf = (marks: number, max: number) => Math.round((marks / max) * 100);
 const averageOf = (values: number[]) => (values.length === 0 ? null : Math.round(values.reduce((a, b) => a + b, 0) / values.length));

@@ -95,7 +95,44 @@ afterEach(async () => {
   client?.clear();
 });
 
+const labelled = (label: string) => tree.root.find(n => n.props.accessibilityLabel === label && typeof n.props.onPress === 'function');
+
 describe('ExamTimetableScreen', () => {
+  it('has a button for every class with a paper, the first one open: a tap shows that class only, All classes the whole school', async () => {
+    const five = { id: 'c5', name: 'Class 5', order: 5 };
+    const six = { id: 'c6', name: 'Class 6', order: 6 };
+    detail = {
+      papers: [
+        paper('p2', 'Maths', '2026-12-04', '09:00', '11:00', [six]),
+        paper('p1', 'English', '2026-12-03', '09:00', '11:00', [five, six]),
+        paper('p3', 'Hindi', '2026-12-05', '09:00', '11:00', [five]),
+      ],
+    };
+    await open();
+    expect(labelled('Class 5').props.accessibilityState).toEqual({ selected: true });
+    expect(words().indexOf('Class 5')).toBeLessThan(words().indexOf('Class 6'));
+    expect(words()).toContain('Hindi');
+    expect(words()).not.toContain('Maths');
+    expect(words()).toContain('2 papers · 2 days');
+    // The button above says the class: the cards do not repeat it.
+    expect(words()).not.toContain('Class 5, Class 6');
+
+    await act(async () => labelled('Class 6').props.onPress());
+    expect(words()).toContain('Maths');
+    expect(words()).not.toContain('Hindi');
+
+    await act(async () => labelled('All classes').props.onPress());
+    for (const word of ['English', 'Maths', 'Hindi', 'Class 5, Class 6', '3 papers · 3 days']) expect(words()).toContain(word);
+    expect(asked).toEqual(['/exams/e1']);
+  });
+
+  it('has no buttons when only one class writes the exam', async () => {
+    detail = { papers: [paper('p1', 'English', '2026-12-03', '09:00', '11:00', [{ id: 'c5', name: 'Class 5', order: 5 }])] };
+    await open();
+    expect(words()).not.toContain('All classes');
+    expect(words()).toContain('Class 5');
+  });
+
   it('reads the exam once and shows each day with its papers', async () => {
     detail = {
       reportBefore: 15,
@@ -107,6 +144,7 @@ describe('ExamTimetableScreen', () => {
     };
     await open();
     expect(asked).toEqual(['/exams/e1']);
+    await act(async () => labelled('All classes').props.onPress());
     const text = words();
     expect(text).toContain('Half Yearly');
     expect(text).toContain('2 papers · 2 days');

@@ -10,6 +10,7 @@ import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
 import { Icon } from '@/shared/ui/Icon';
 import type { MyDay } from '../model';
+import { KeyboardRoom } from '@/shared/ui/KeyboardRoom';
 
 /** The school's clock time of an ISO moment ("8:40 AM"). */
 export function indiaClock(iso: string): string {
@@ -59,14 +60,16 @@ function Window({
 }) {
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View style={styles.card}>
-          <AppText size={17} weight={800} accessibilityRole="header">
-            {title}
-          </AppText>
-          {children}
+      <KeyboardRoom>
+        <View style={styles.backdrop}>
+          <View style={styles.card}>
+            <AppText size={17} weight={800} accessibilityRole="header">
+              {title}
+            </AppText>
+            {children}
+          </View>
         </View>
-      </View>
+      </KeyboardRoom>
     </Modal>
   );
 }

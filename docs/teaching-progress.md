@@ -15,7 +15,7 @@ It builds on the class diary (docs/parent-teacher-flow.md phase 4).
 | Who | Where | What |
 | --- | --- | --- |
 | Subject teacher | **CW & Homework**, or Class work > Diary | **Add chapters** (total, names, finish by, finished; or **Copy from another section or year**) in the class's Diary; **Write**: chapter, "Chapter finished", class work, homework |
-| Class teacher | CW & Homework (**My class**), Diary | Everything above for every subject of their class |
+| Class teacher | CW & Homework (**My class**), Diary | **Reads** every subject of their class; does the above only for the subjects they teach there (2026-12-10, owner: "class teacher bas dekh sakta hai") |
 | School admin, principal | **Teacher Daily Report** | Every teacher's day; **Reminder** (on or off, and the time) |
 | Staff | Teacher Daily Report | Only with the permission `progress.view` (Permissions) |
 | Parent | Child's page > Diary | The day's chapter, what was taught, homework; chapters done per subject (not whether they are late) |
@@ -30,7 +30,7 @@ what today; the class teacher sees which teacher taught what in their class." Bo
 | Page | Menu | Who | What |
 | --- | --- | --- | --- |
 | **CW & Homework** (`/class-diary`) | teacher, Main (`classwork.view`) | every teacher | **My subjects**: every class and subject they teach, the day's periods first with their times, "n of m written", **Write / Change** (the diary window). Subjects not on that day's timetable stand apart |
-| same, tab **My class** | | class / Mother teacher, helper | every subject of their class that day: time, subject, teacher (Absent / On leave), class work, homework, or "Not written yet". The class teacher may write any; the helper looks |
+| same, tab **My class** | | class / Mother teacher, helper | every subject of their class that day: time, subject, teacher (Absent / On leave), class work, homework, or "Not written yet". The class teacher writes only the subjects they teach, and reads the rest; the helper looks |
 | **Teacher Daily Report** (`/teacher-activity`) | school, Academics (`progress.view` for staff) | school admin, principal, allowed staff | one day, teacher by teacher (who has written first; 10 a page): figures (teachers who wrote, written, not written), filters teacher, class, written or not. Looks only. The admin and the principal also have **Reminder**. With no subject given to any class it says so (**Assign subjects**) |
 
 * Any day up to today (arrows). The address keeps the day, tab and filters.
@@ -58,7 +58,7 @@ The owner’s rule, **kept by the server** (`classroom/services/diaryRules.ts`) 
   with a function (activity). Saturday's homework can be given on Sunday morning; on Monday it is closed (`409 HOMEWORK_CLOSED`), even
   with an accepted photo request (docs/requests.md). A break longer than 62 days closes it. Reads carry `homeworkOpen`; the write window
   greys the Homework box and its photos then. `diaryOpenOn` in `diaryRules.ts`; "today" is the school's clock (`utils/clock.ts`).
-* The rule is the same for every writer (the subject’s teacher, the class teacher, the school). An entry saved before this rule has no
+* The rule is the same for every writer (the subject’s teacher, the school). An entry saved before this rule has no
   `editCount` and counts as 0.
 * `DiaryEntry.editCount`; `createdAt` is when it was first written, `updatedAt` when it was last changed. Both are returned as
   `entry.writtenAt` and `entry.editedAt` by `GET /diary` and `GET /day-diary`, so the admin sees when it was entered (Teacher Daily Report,

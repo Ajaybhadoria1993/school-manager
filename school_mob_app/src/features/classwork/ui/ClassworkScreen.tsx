@@ -1,17 +1,17 @@
 /** CW & Homework: a teacher's day. My subjects (class work and homework to write) and, for a class teacher, mother teacher or helper, My class. */
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { queryClient } from '@/core/query/queryClient';
 import { useUser } from '@/core/session/sessionStore';
 import { can } from '@/core/utils/permissions';
-import { colors, tones } from '@/core/theme/theme';
+import { colors } from '@/core/theme/theme';
 import { clock12, stamp, todayInIndia } from '@/core/utils/dates';
 import { useRootNavigation } from '@/navigation/routes';
 import { AppText } from '@/shared/ui/AppText';
 import { DayStepper } from '@/shared/ui/DayStepper';
 import { Segments } from '@/shared/ui/filters';
-import { Icon } from '@/shared/ui/Icon';
+import { CardAction, CardActions } from '@/shared/ui/CardAction';
 import { Card, Note, Pill, SectionTitle } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
 import { SheetWindow } from '@/shared/ui/SheetWindow';
@@ -135,44 +135,28 @@ function SubjectCard({
         </View>
       )}
       {(written || onWrite) && (
-        <View style={styles.actions}>
+        <CardActions>
           {written && (
-            <Pressable
+            <CardAction
+              icon="eye"
+              title="Preview"
+              label={`Preview ${item.classLabel} ${item.subjectName}`}
+              quiet
               onPress={() => setPreviewing(true)}
-              accessibilityRole="button"
-              accessibilityLabel={`Preview ${item.classLabel} ${item.subjectName}`}
-              style={[styles.write, styles.writeQuiet]}
-            >
-              <Icon name="eye" size={17} color={colors.link} />
-              <AppText size={13} weight={700} color={colors.link}>
-                Preview
-              </AppText>
-            </Pressable>
+            />
           )}
           {onWrite && (
-            <Pressable
+            <CardAction
+              icon={item.entry ? 'pencil' : 'plus'}
+              title={item.entry ? 'Change' : 'Write CW / HW'}
+              label={`${item.entry ? 'Change' : 'Write'} ${item.classLabel} ${
+                item.subjectName
+              }`}
+              quiet={!!item.entry}
               onPress={onWrite}
-              accessibilityRole="button"
-              accessibilityLabel={`${item.entry ? 'Change' : 'Write'} ${
-                item.classLabel
-              } ${item.subjectName}`}
-              style={[styles.write, item.entry && styles.writeQuiet]}
-            >
-              <Icon
-                name={item.entry ? 'pencil' : 'plus'}
-                size={17}
-                color={item.entry ? colors.link : colors.white}
-              />
-              <AppText
-                size={13}
-                weight={700}
-                color={item.entry ? colors.link : colors.white}
-              >
-                {item.entry ? 'Change' : 'Write CW / HW'}
-              </AppText>
-            </Pressable>
+            />
           )}
-        </View>
+        </CardActions>
       )}
       {previewing && (
         <Preview item={item} onClose={() => setPreviewing(false)} />
@@ -338,16 +322,4 @@ const styles = StyleSheet.create({
   headText: { flex: 1, gap: 2 },
   block: { gap: 6 },
   stamp: { gap: 1 },
-  actions: { flexDirection: 'row', gap: 10 },
-  write: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    minHeight: 46,
-    borderRadius: 16,
-    backgroundColor: tones.blue[0],
-  },
-  writeQuiet: { backgroundColor: tones.blue[1] },
 });

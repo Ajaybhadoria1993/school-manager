@@ -15,7 +15,7 @@ import { todayInIndia } from '@/core/utils/dates';
 import { canOnSchool, FULL_ACCESS_ROLES } from '@/core/utils/permissions';
 import { useRootNavigation } from '@/navigation/routes';
 import { FeeAccountBlock } from '@/features/accounts/ui/FeeAccountParts';
-import { ChaptersEditor } from '@/features/exams/ui/ChaptersEditor';
+import { PaperCard } from '@/features/exams/ui/PaperCard';
 import { PaperButtons } from '@/features/accounts/ui/PaperButtons';
 import { Avatar } from '@/features/students/ui/Avatar';
 import { AppButton } from '@/shared/ui/AppButton';
@@ -163,6 +163,10 @@ function Row({ row }: { row: PRow }) {
   ) {
     return <MarksRow row={row} />;
   }
+  // A teacher's own paper is a card with its buttons on it, nothing to open first.
+  if (row.chapters) {
+    return <PaperCard row={row} chapters={row.chapters} />;
+  }
   const details = [...(row.details ?? []), ...(lazy.data ?? [])];
   const letters =
     row.makeLetter?.kinds.length && user && canOnSchool(user, 'letters.manage')
@@ -204,8 +208,7 @@ function Row({ row }: { row: PRow }) {
           row.paper ||
           collects ||
           pays ||
-          history ||
-          row.chapters
+          history
             ? () => setOpen(!open)
             : undefined
         }
@@ -252,7 +255,6 @@ function Row({ row }: { row: PRow }) {
             />
           ))}
           {row.paper && <PaperButtons paper={row.paper} />}
-          {row.chapters && <ChaptersEditor chapters={row.chapters} />}
           {pays && (
             <AppButton
               title={`Pay ${rupees(pays.net)}`}

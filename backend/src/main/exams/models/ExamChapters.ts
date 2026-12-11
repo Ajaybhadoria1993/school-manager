@@ -32,6 +32,8 @@ export interface IExamChapters {
   approved: Version | null;
   /** How many times teachers have saved them. Missing on chapters made before it was counted. */
   sends?: number;
+  /** When saved chapters were last saved again; missing while they are as first written. */
+  changedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -48,6 +50,7 @@ const examChaptersSchema = new Schema<IExamChapters>(
     subjectId: { type: Schema.Types.ObjectId, ref: "Subject", required: true },
     approved: { type: new Schema(version, { _id: false }), default: null },
     sends: { type: Number },
+    changedAt: { type: Date },
   },
   { timestamps: true }
 );

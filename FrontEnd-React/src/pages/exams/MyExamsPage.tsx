@@ -6,6 +6,7 @@ import { PaperChaptersList } from "../../components/exams/PaperChaptersList";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { Badge } from "../../components/ui/Badge";
 import { Card } from "../../components/ui/Card";
+import { ChipPicker } from "../../components/ui/ChipPicker";
 import { Field } from "../../components/ui/Field";
 import { PageTabs } from "../../components/ui/PageTabs";
 import { Select } from "../../components/ui/Select";
@@ -19,11 +20,14 @@ import { todayInIndia } from "../../utils/students";
 
 type Tab = "timetable" | "mine" | "class" | "rooms";
 
+const ALL = "all";
+
 /**
  * Exams (`/my-exams`, 2026-12-03, user: "teacher, class teacher, mother teacher, helper sab login par exam ka tab, jisse har teacher time table dekh
  * paye; aur ek tab room ka"): every teacher's. The exam is chosen at the top (the one that is on, else the next) and kept in the address. 2026-12-04
  * ("class teacher ko ek aur tab; sab time table view mein"; "school ka time table poora, aur jo subject wo padhata hai uss class ka highlight"):
- * **Time table** is the date sheet of the whole exam with the subjects they teach highlighted, **My class exams** (a class they hold) every paper of
+ * **Time table** is the date sheet class by class (2026-12-10, user: "upar saare class, jis par click karun uska time table"; All classes is the
+ * whole exam in one) with the subjects they teach highlighted, **My class exams** (a class they hold) every paper of
  * that class, **Rooms** which roll numbers sit where and who is on duty. 2026-12-09: **My papers** the teacher's own papers (date, time, room) with
  * the chapters they write (components/exams/MyPapers.tsx), which show in the time tables. Marks are written on the Result page.
  */
@@ -84,11 +88,33 @@ export default function MyExamsPage() {
                   ))}
                 </div>
               ) : (
-                <ExamSheet exam={exam} forText="All classes" papers={exam.papers} withClass empty="No paper has been set yet" />
+                <TimeTable exam={exam} asked={params.get("class")} onPick={(id) => keep("class", id)} />
               )}
             </>
           )}
         </>
+      )}
+    </div>
+  );
+}
+
+/** A button for each class with a paper (the first open) and the class's own date sheet under it; All classes is the whole school's sheet. */
+function TimeTable({ exam, asked, onPick }: { exam: TeacherExam; asked: string | null; onPick: (id: string) => void }) {
+  const classes = [...new Map(exam.papers.flatMap((p) => p.classes).map((c) => [c.id, c])).values()].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+  const picked = classes.length < 2 || asked === ALL ? undefined : (classes.find((c) => c.id === asked) ?? classes[0]);
+  const ofClass = (id: string) =>
+    exam.papers.flatMap((p) => {
+      const own = p.classes.filter((c) => c.id === id);
+      return own.length > 0 ? [{ ...p, classes: own, classIds: [id], myClassIds: p.myClassIds.filter((mine) => mine === id) }] : [];
+    });
+
+  return (
+    <div className="space-y-4">
+      {classes.length > 1 && <ChipPicker label="Class" value={picked?.id ?? ALL} options={[...classes.map((c) => ({ value: c.id, label: c.name })), { value: ALL, label: "All classes" }]} onChange={onPick} />}
+      {picked ? (
+        <ExamSheet key={picked.id} exam={exam} forText={picked.name} classId={picked.id} papers={ofClass(picked.id)} empty={`No paper has been set for ${picked.name} yet`} />
+      ) : (
+        <ExamSheet exam={exam} forText="All classes" papers={exam.papers} withClass empty="No paper has been set yet" />
       )}
     </div>
   );

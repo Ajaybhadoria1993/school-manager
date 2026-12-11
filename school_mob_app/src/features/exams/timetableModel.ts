@@ -134,3 +134,32 @@ export const examSummary = (days: ExamDay[]): string =>
         ),
         plural(days.length, 'day'),
       );
+
+const classKey = (c: ExamPaper['classes'][number]) =>
+  c.id ?? c.name ?? c.label ?? '';
+
+/** The classes that write a paper of the exam, in the school's order. */
+export function examClasses(
+  papers: ExamPaper[],
+): { id: string; name: string }[] {
+  const found = new Map<string, { name: string; order: number }>();
+  for (const c of papers.flatMap(p => p.classes)) {
+    found.set(classKey(c), {
+      name: c.name ?? c.label ?? '',
+      order: c.order ?? 0,
+    });
+  }
+  return [...found]
+    .sort(([, a], [, b]) => a.order - b.order || a.name.localeCompare(b.name))
+    .map(([id, c]) => ({ id, name: c.name }));
+}
+
+/** The papers one class writes, each cut down to that class. */
+export const papersOfClass = (
+  papers: ExamPaper[],
+  classId: string,
+): ExamPaper[] =>
+  papers.flatMap(p => {
+    const classes = p.classes.filter(c => classKey(c) === classId);
+    return classes.length > 0 ? [{ ...p, classes }] : [];
+  });

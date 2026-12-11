@@ -1,9 +1,11 @@
 /** What every home page shares: the greeting header, the bell and pull to refresh. */
 import React, { useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSession, useUser } from '@/core/session/sessionStore';
 import { roleName } from '@/core/utils/permissions';
+import { classPostLine, type MyClassLine } from '@/features/home/model';
 import { useUnread } from '@/features/notifications/api';
+import { read } from '@/features/pages/http';
 import { useRootNavigation } from '@/navigation/routes';
 import { HomeScreen } from '@/shared/ui/Screen';
 
@@ -21,6 +23,14 @@ export function HomeShell({
   const unread = useUnread();
   const [refreshing, setRefreshing] = useState(false);
 
+  // A class teacher is told whose they are, under their name.
+  const held = useQuery({
+    queryKey: ['home', 'my-classes'],
+    queryFn: () => read<{ items: MyClassLine[] }>('/classroom/my-classes'),
+    enabled: user.role === 'teacher' && !!user.holdsClass,
+  });
+  const post = classPostLine(held.data?.items ?? []);
+
   const refresh = async () => {
     setRefreshing(true);
     await client.refetchQueries({ type: 'active' });
@@ -30,7 +40,8 @@ export function HomeShell({
   return (
     <HomeScreen
       name={user.name}
-      sub={[roleName(user), school].filter(Boolean).join(' · ')}
+      post={post}
+      sub={[post ? '' : roleName(user), school].filter(Boolean).join(' · ')}
       unread={unread}
       onProfile={onProfile}
       onNotifications={() => navigation.navigate('Notifications')}

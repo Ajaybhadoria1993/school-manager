@@ -6,8 +6,8 @@ import { EXAMS_SCHOOL_WIDE } from "./dto";
 
 /**
  * Whether the caller writes the marks of this subject in this class (section); a caller with no part in the class at all is refused. The class's
- * own rule (access.ts: the school, the class teacher, the subject's teacher in the subject list), and since 2026-12-04 a teacher the published
- * class timetable gives the subject to (a second teacher): their Result tab lists the sheet, so they must be able to fill it.
+ * own rule (access.ts: the school, the subject's teacher; the class teacher only reads another teacher's), and since 2026-12-04 a teacher the
+ * published class timetable gives the subject to (a second teacher): their Result tab lists the sheet, so they must be able to fill it.
  */
 export async function writesMarks(tenantId: string, caller: Caller, unit: Awaited<ReturnType<typeof resolveUnit>>, subject: { id: string; name: string }): Promise<boolean> {
   const timetabled = async () => {

@@ -15,7 +15,7 @@ const head = "px-3 py-2.5 first:px-4 last:px-4";
 const cell = "px-3 py-3 align-top first:px-4 last:px-4";
 
 /**
- * A day's class work as a table. `by="teacher"`: rows of one class (the subject and who takes it), for the class teacher, who may write.
+ * A day's class work as a table. `by="teacher"`: rows of one class (the subject and who takes it), for the class teacher, who writes their own only.
  * `by="class"`: rows of one teacher (the class and the subject), for the school to look at.
  */
 export function DayDiaryTable({ label, items, by, onWrite }: { label: string; items: DayDiaryItem[]; by: "teacher" | "class"; onWrite?: (item: DayDiaryItem) => void }) {

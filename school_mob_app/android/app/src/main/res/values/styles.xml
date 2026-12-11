@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Launch theme (androidx.core-splashscreen): the brand blue until the JS splash draws. -->
     <style name="LaunchTheme" parent="Theme.SplashScreen">
@@ -11,6 +11,8 @@
     <style name="AppTheme" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="android:editTextBackground">@drawable/rn_edit_text_material</item>
         <item name="android:windowBackground">@color/splash_background</item>
+        <!-- Android's Back / Home / Recents drawn dark, to be seen on the white strip at the foot of every page. -->
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
     </style>
 
 </resources>

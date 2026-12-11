@@ -3,6 +3,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { colors } from '@/core/theme/theme';
 import { AppText } from '@/shared/ui/AppText';
 import { Icon } from '@/shared/ui/Icon';
+import { KeyboardRoom } from '@/shared/ui/KeyboardRoom';
 
 /** A window from the bottom that scrolls however long its words are. */
 export function SheetWindow({
@@ -18,36 +19,38 @@ export function SheetWindow({
 }) {
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.scrim} onPress={onClose} />
-      <View style={styles.sheet}>
-        <View style={styles.head}>
-          <View style={styles.words}>
-            <AppText size={16} weight={700}>
-              {title}
-            </AppText>
-            {!!sub && (
-              <AppText size={12} color={colors.muted}>
-                {sub}
+      <KeyboardRoom>
+        <Pressable style={styles.scrim} onPress={onClose} />
+        <View style={styles.sheet}>
+          <View style={styles.head}>
+            <View style={styles.words}>
+              <AppText size={16} weight={700}>
+                {title}
               </AppText>
-            )}
+              {!!sub && (
+                <AppText size={12} color={colors.muted}>
+                  {sub}
+                </AppText>
+              )}
+            </View>
+            <Pressable
+              onPress={onClose}
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              hitSlop={8}
+              style={styles.close}
+            >
+              <Icon name="close" size={16} color={colors.navy} stroke={2.2} />
+            </Pressable>
           </View>
-          <Pressable
-            onPress={onClose}
-            accessibilityRole="button"
-            accessibilityLabel="Close"
-            hitSlop={8}
-            style={styles.close}
+          <ScrollView
+            contentContainerStyle={styles.body}
+            keyboardShouldPersistTaps="handled"
           >
-            <Icon name="close" size={16} color={colors.navy} stroke={2.2} />
-          </Pressable>
+            {children}
+          </ScrollView>
         </View>
-        <ScrollView
-          contentContainerStyle={styles.body}
-          keyboardShouldPersistTaps="handled"
-        >
-          {children}
-        </ScrollView>
-      </View>
+      </KeyboardRoom>
     </Modal>
   );
 }

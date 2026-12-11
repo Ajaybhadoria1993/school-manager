@@ -14,6 +14,7 @@ import { showToast } from '@/shared/ui/toast';
 import { requestsApi } from '../api';
 import type { ChangeTarget, LockState } from '../model';
 import { MY_REQUESTS } from '../useChangeLock';
+import { KeyboardRoom } from '@/shared/ui/KeyboardRoom';
 
 const MIN_REASON = 3;
 
@@ -47,44 +48,46 @@ export function RequestWindow({
   };
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View style={styles.card}>
-          <AppText size={17} weight={800} accessibilityRole="header">
-            Send request to admin
-          </AppText>
-          <AppText size={12.5} color={colors.muted}>
-            {`${label} is locked. Once the school admin accepts, you can change it once.`}
-          </AppText>
-          <TextInput
-            value={reason}
-            onChangeText={setReason}
-            placeholder="Why must it be changed?"
-            placeholderTextColor={colors.chevron}
-            accessibilityLabel="Reason"
-            multiline
-            maxLength={300}
-            maxFontSizeMultiplier={1.3}
-            style={styles.input}
-          />
-          {tried && short && (
-            <AppText size={12.5} weight={600} color={colors.danger}>
-              Write the reason.
+      <KeyboardRoom>
+        <View style={styles.backdrop}>
+          <View style={styles.card}>
+            <AppText size={17} weight={800} accessibilityRole="header">
+              Send request to admin
             </AppText>
-          )}
-          <View style={styles.buttons}>
-            <View style={styles.flex}>
-              <AppButton title="Cancel" ghost onPress={onClose} />
-            </View>
-            <View style={styles.flex}>
-              <AppButton
-                title="Send request"
-                loading={send.isPending}
-                onPress={submit}
-              />
+            <AppText size={12.5} color={colors.muted}>
+              {`${label} is locked. Once the school admin accepts, you can change it once.`}
+            </AppText>
+            <TextInput
+              value={reason}
+              onChangeText={setReason}
+              placeholder="Why must it be changed?"
+              placeholderTextColor={colors.chevron}
+              accessibilityLabel="Reason"
+              multiline
+              maxLength={300}
+              maxFontSizeMultiplier={1.3}
+              style={styles.input}
+            />
+            {tried && short && (
+              <AppText size={12.5} weight={600} color={colors.danger}>
+                Write the reason.
+              </AppText>
+            )}
+            <View style={styles.buttons}>
+              <View style={styles.flex}>
+                <AppButton title="Cancel" ghost onPress={onClose} />
+              </View>
+              <View style={styles.flex}>
+                <AppButton
+                  title="Send request"
+                  loading={send.isPending}
+                  onPress={submit}
+                />
+              </View>
             </View>
           </View>
         </View>
-      </View>
+      </KeyboardRoom>
     </Modal>
   );
 }

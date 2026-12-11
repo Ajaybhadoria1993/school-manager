@@ -179,8 +179,8 @@ function PaperAction({ paper, onOpen }: { paper: ClassPaper; onOpen: (paper: Cla
 /**
  * A class's exams (2026-11-06, the Exams tab of its work): each exam of the year with its days and the school's hours and, under it,
  * this class's own papers in date order (the subject, the day and time, the topic, what it is out of). After a paper is held, the
- * teacher of its subject, the class teacher and the school **enter the marks** (a window with every child); other teachers of the class
- * can look. A day that became a holiday after the paper was set is said, so the school can move it. One read for the whole tab.
+ * teacher of its subject and the school **enter the marks** (a window with every child); the class teacher and other teachers of the
+ * class can look. A day that became a holiday after the paper was set is said, so the school can move it. One read for the whole tab.
  */
 export function ExamsPanel({ classId, sectionId }: { classId: string; sectionId: string | null }) {
   const res = useGetClassExamsQuery({ classId, sectionId });

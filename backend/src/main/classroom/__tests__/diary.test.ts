@@ -40,13 +40,17 @@ describe("the diary", () => {
       ["English", true, "Poem: The Kite", "", "Dev Patel"],
       ["Mathematics", false, "Fractions: adding", "Page 42, sums 1 to 10", "Meena Singh"],
     ]);
-    // The class teacher may write for any subject of the class; writing again changes it.
-    expect((await dayOf(s.tokens.meena, s.a)).body.data.subjects.every((x: { canWrite: boolean }) => x.canWrite)).toBe(true);
+    // The class teacher writes their own subject only (2026-12-10, "class teacher bas dekh sakta hai"); writing again changes it.
+    expect((await dayOf(s.tokens.meena, s.a)).body.data.subjects.map((x: { subjectName: string; canWrite: boolean }) => [x.subjectName, x.canWrite])).toEqual([
+      ["English", false],
+      ["Mathematics", true],
+    ]);
+    expect((await writeDiary(s.tokens.meena, s.a, { subjectId: s.english, taught: "Over their head", homework: "" })).body.code).toBe("NOT_THEIR_SUBJECT");
     await writeDiary(s.tokens.meena, s.a, { subjectId: s.maths, taught: "Fractions: subtracting", homework: "Page 43" });
     expect((await dayOf(s.token, s.a)).body.data.subjects.find((x: { subjectName: string }) => x.subjectName === "Mathematics").entry).toMatchObject({ taught: "Fractions: subtracting", homework: "Page 43" });
   });
 
-  it("is written only by the subject's teacher, the class teacher or the school, never ahead of the day, and not empty", async () => {
+  it("is written only by the subject's teacher or the school, never ahead of the day, and not empty", async () => {
     const s = await classroomSchool();
     const notHis = await writeDiary(s.tokens.dev, s.a, { subjectId: s.maths, taught: "x", homework: "" });
     expect(notHis.status).toBe(403);

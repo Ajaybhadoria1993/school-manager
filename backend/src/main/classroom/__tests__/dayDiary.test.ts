@@ -151,7 +151,10 @@ describe("the class teacher's look at their class", () => {
     await write(s.tokens.dev, s.a, { subjectId: s.english, date: TUE, taught: "Poem", homework: "Learn it" });
     const data = await read(s.tokens.meena, "class");
     expect(lines(data.items)).toEqual(["Class 5 / Mathematics / Meena Singh", "Class 5 / English / Dev Patel"]);
-    expect(data.items[1]).toMatchObject({ canWrite: true, entry: { taught: "Poem", homework: "Learn it", writtenBy: { name: "Dev Patel" } } });
+    // They only read another teacher's subject, and write their own.
+    expect(data.items.map((i) => i.canWrite)).toEqual([true, false]);
+    expect((await write(s.tokens.meena, s.a, { subjectId: s.english, date: TUE, taught: "Mine", homework: "" })).body.code).toBe("NOT_THEIR_SUBJECT");
+    expect(data.items[1]).toMatchObject({ canWrite: false, entry: { taught: "Poem", homework: "Learn it", writtenBy: { name: "Dev Patel" } } });
     // A teacher with no class of their own has nothing here.
     expect((await read(s.tokens.dev, "class")).items).toEqual([]);
   });

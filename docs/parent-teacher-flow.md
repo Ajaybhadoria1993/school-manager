@@ -101,7 +101,7 @@ Progress is written at the end of this file.
   Where the class's week is kept the Mother teacher way the sheet says `motherWay` and "My classes" `isMotherTeacher`, so the teacher is
   called the Mother teacher there.
 * **Phase 4 done**: `DiaryEntry` (one per class/section/day/subject: `taught`, `homework`, `writtenBy`). `GET|PUT /classroom/diary`
-  (a subject's teacher writes their subject, the class teacher and the school every subject: `NOT_THEIR_SUBJECT`; not ahead), parent
+  (a subject's teacher writes their subject, the school every subject; the class teacher only reads the others': `NOT_THEIR_SUBJECT`; the same for the chapters; not ahead), parent
   `GET /parent/children/:id/diary?date`. Frontend: Diary tab (`components/classwork/DiaryPanel.tsx`: a card per subject, Write ->
   window "Class work (CW)" / "Homework (HW)" -> "Diary saved"); parent `ChildDiary` (day arrows).
 * **Phase 5 done**: `ClassTest` (subject, day, topic, out of, marks per child or absent). `GET|POST /classroom/tests`,

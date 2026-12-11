@@ -62,8 +62,9 @@ The user: "delete ki jagah inactive kar do, jab active karna ho kar sakein ... e
 
 * **`ExamMark`** (one row per child per paper, unique on paper + child; carries `academicYearId`, `examId`, and the class and section the
   child was in when it was entered): `marks` (or null) and `absent`. Marks are entered **class by class (section by section)**, after the
-  paper's day has come, by **the teacher of the paper's subject in that class, the class teacher, or the school** (`access.ts accessTo`,
-  the same rule as the diary and the class tests). Other teachers of the class may read the sheet.
+  paper's day has come, by **the teacher of the paper's subject in that class, or the school** (`access.ts accessTo`,
+  the same rule as the diary and the class tests). The class teacher and other teachers of the class may read the sheet (2026-12-10,
+  owner: "exam marks mein bhi sirf subject teacher hi bhare"; the class teacher writes only the subjects they teach).
 * `GET /exams/papers/:paperId/marks?classId&sectionId` returns the **marks sheet** (every active child of that class or section with their
   marks, `held`, `canWrite`, `marked`, `average`); `PUT /exams/papers/:paperId/marks { classId, sectionId, marks: [{ studentId, marks,
   absent }] }` saves it. A child left out keeps what they had; marks and no absence (`marks: null, absent: false`) **clears** a child's
@@ -85,7 +86,7 @@ The user: "delete ki jagah inactive kar do, jab active karna ho kar sakein ... e
 ### What teachers and the school see of a class
 
 `GET /exams/class?classId&sectionId&date?` (school admin, principal, and the teachers of that class: `NOT_YOUR_CLASS` for others): every exam
-of the year (running first) with **this class's papers only**, each with `held`, `canWrite` (the subject's teacher, the class teacher, the
+of the year (running first) with **this class's papers only**, each with `held`, `canWrite` (the subject's teacher, the
 school), `marked` / `children` counts, and `holiday`; an exam with no paper for the class still shows (its days and the school's hours, "Timetable
 not made yet"). The page is the **Exams tab of a class's work** (`/class-work/:classId?section=&tab=exams`, `components/classwork/ExamsPanel.tsx`):
 the papers in date order, *Enter marks* / *Change marks* / *View marks* (a window with every child, marks out of the paper's and an *Absent* tick,
@@ -355,19 +356,23 @@ On 2026-12-09 a teacher's chapters waited for the school admin to accept them; t
 * **`GET /exams/chapter-files/:id`**: a photo, for the school's teachers, admin and principal.
 * **Where they show**:
   * `GET /exams/teacher` → `exam.myPapers`: one line per paper and class where the reader teaches the subject, with date, time, come-by
-    time, holiday, the class's `rooms` (from the exam's rooms), `chapters` `{approved, approvedFiles, changesLeft}` and `canWriteChapters`
+    time, holiday, the class's `rooms` (from the exam's rooms), `chapters` `{approved, approvedFiles, changesLeft, writtenAt, changedAt, writtenBy}` and `canWriteChapters`
     (false: the website and the app show no button to write them). `waiting` and `declined` are sent as null for an app built earlier.
   * The papers of `GET /exams/:id` and `/exams/teacher` carry `chapters: [{classId, text, files}]`.
   * The papers of `GET /exams/class` and the parent's `/parent/.../exams` carry `chapters: string | null` (and `chapterFiles`) for their class.
-* The words are behind a button everywhere: **Syllabus** on My papers (web and phone), and **Topic** on the time tables (web and phone),
+* The words are behind a button everywhere: **Preview** on My papers (web and phone), and **Topic** on the time tables (web and phone),
   whose window has the topic, the chapters and the photos.
 * **Website** (`/my-exams`): a **My papers** tab (`?tab=mine`, shown only when the teacher has a paper), built by `components/exams/MyPapers.tsx`.
   * Each paper is a card with the subject · class, the day and date, the time, the come-by time, the room(s), and Written / Not written.
-  * **Syllabus** opens the window that shows, writes and changes the chapters and takes the photos (`SyllabusDialog.tsx`), with **Save**.
+  * Like a CW & Homework card (2026-12-10): once written it says who wrote it and when, **Last changed**, and the changes left, with
+    **Preview** (the words and photos) and **Change**; unwritten it has **Write syllabus**. **Write syllabus** / **Change** open the window
+    that writes the chapters and takes the photos (`SyllabusDialog.tsx`), with **Save**. After two changes only **Preview** stays.
   * A filter sits above the cards (All papers, Not written, Written).
 * **Phone** (My exams): two tabs, **Time table** (the sheet row and the duty, as before) and **My papers**.
   * My papers groups the papers as Not written and Written (`features/exams/chaptersModel.ts`). These groups are its filter.
-  * An opened row shows the date, time, come-by time, room and the **Syllabus** button (`features/exams/ui/ChaptersEditor.tsx`).
+  * The same card as the website's, with nothing to open first (`features/exams/ui/PaperCard.tsx`); its buttons are CW & Homework's
+    (`shared/ui/CardAction.tsx`).
+  * Every window with a text box keeps the keyboard's height free (`shared/ui/KeyboardRoom.tsx`): a Modal is not resized for it.
   * The exam time table screen shows "Chapters: …" under a paper.
 * Not built: chapters per section (a paper is for whole classes); a reminder to teachers who have not written them; the parent app's own
   screen showing them (the API sends them; the owner, 2026-12-09: the parent app comes later, leave its screens till then).
@@ -454,3 +459,10 @@ Tests: `backend/src/main/exams/__tests__/` (`exams`, `examPapers`, `examMarks`, 
 `pages/school/__tests__/Exams.test.tsx`, `ExamDetail.test.tsx`, `SchoolClassTimetable.test.tsx`, `pages/classwork/__tests__/ClassWorkExams.test.tsx`,
 `pages/parent/__tests__/ChildExams.test.tsx`, `ChildPageExams.test.tsx`, `components/schoolClass/__tests__/ClassWeekView.test.tsx`,
 `components/layout/__tests__/NotificationsBell.test.tsx`.
+
+## Time table class by class (2026-12-10)
+
+The owner: "annual ya half year par click karun to upar saare class dikhein, jis par click karun uska time table". The app's exam time table
+(`ExamTimetableScreen`, school and teacher) and the web's **Exams > Time table** of a teacher (`MyExamsPage`) have a button for every class
+with a paper, the first one open, and **All classes** (the whole school in one, as before). One class alone has no buttons. The reading is the
+same; only what is shown changes. The web's school page (Exam timetable) already chose a class.

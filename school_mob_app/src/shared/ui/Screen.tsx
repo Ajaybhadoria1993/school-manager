@@ -20,10 +20,11 @@ import { Backdrop, Gradient } from './Gradient';
 import { Icon, type IconName } from './Icon';
 import { FocusChain } from './focusChain';
 import { GlassButton } from './GlassButton';
+import { NavArea } from './NavArea';
 import { HistoryButton } from '@/features/history/ui/HistoryButton';
 
-/** Room the floating bottom bar takes at the foot of a tab page. */
-export const BAR_SPACE = layout.barHeight + layout.barMargin * 2;
+/** Room the bottom bar and its raised circle take at the foot of a tab page. */
+export const BAR_SPACE = layout.barHeight + layout.barLift;
 
 export { GlassButton };
 
@@ -181,6 +182,8 @@ function Frame({
         <View style={{ paddingBottom: insets.bottom }}>{footer}</View>
       ) : null}
       </KeyboardAvoidingView>
+      {/* The page never runs under Android's buttons. */}
+      <NavArea />
     </View>
   );
 }
@@ -188,6 +191,7 @@ function Frame({
 export function HomeScreen({
   name,
   sub,
+  post,
   unread,
   onProfile,
   onNotifications,
@@ -195,6 +199,8 @@ export function HomeScreen({
 }: BodyProps & {
   name: string;
   sub: string;
+  /** "Class Teacher · 5A", shown as a badge before the school. */
+  post?: string;
   unread: number;
   onProfile: () => void;
   onNotifications: () => void;
@@ -226,9 +232,30 @@ export function HomeScreen({
             >
               {name}
             </AppText>
-            <AppText size={12} color={colors.onHeader} numberOfLines={1}>
-              {sub}
-            </AppText>
+            <View style={styles.subRow}>
+              {!!post && (
+                <View style={styles.post}>
+                  <Icon name="school" size={12} color={colors.navy} />
+                  <AppText
+                    size={11}
+                    weight={700}
+                    color={colors.navy}
+                    numberOfLines={1}
+                    style={styles.postText}
+                  >
+                    {post}
+                  </AppText>
+                </View>
+              )}
+              <AppText
+                size={12}
+                color={colors.onHeader}
+                numberOfLines={1}
+                style={styles.subText}
+              >
+                {sub}
+              </AppText>
+            </View>
           </View>
           {/* Who changed what in the school (docs/history.md): for whom the school lets see it. */}
           <HistoryButton />
@@ -319,6 +346,19 @@ const styles = StyleSheet.create({
     zIndex: 1,
   },
   headText: { flex: 1 },
+  subRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
+  post: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    maxWidth: '78%',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: colors.orange,
+  },
+  postText: { flexShrink: 1 },
+  subText: { flexShrink: 1 },
   body: {
     paddingHorizontal: layout.side,
     paddingTop: 8,

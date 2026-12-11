@@ -50,14 +50,24 @@ describe("the marks sheet of a paper", () => {
     expect(res.body.data.students[0]).toMatchObject({ marks: null, absent: false });
   });
 
-  it("is writable by the subject's teacher, the class teacher and the school; read only for another subject's teacher", async () => {
-    const { s, addPaper, sheet } = await setUp();
+  it("is writable by the subject's teacher and the school only; the class teacher reads another teacher's subject", async () => {
+    const { s, addPaper, sheet, save } = await setUp();
     const paper = await addPaper([s.class5.id], s.english, PAST);
-    expect((await sheet(paper.id, s.tokens.dev)).body.data.canWrite).toBe(true);
-    expect((await sheet(paper.id, s.tokens.meena)).body.data.canWrite).toBe(true); // class teacher: every subject
-    expect((await sheet(paper.id, s.token)).body.data.canWrite).toBe(true);
     const maths = await addPaper([s.class5.id], s.maths, PAST, { startTime: "11:00" });
+    expect((await sheet(paper.id, s.tokens.dev)).body.data.canWrite).toBe(true);
+    expect((await sheet(paper.id, s.token)).body.data.canWrite).toBe(true);
     expect((await sheet(maths.id, s.tokens.dev)).body.data.canWrite).toBe(false);
+    // Meena is Class 5's class teacher and teaches Mathematics (2026-12-10, "class teacher bas dekh sakta hai").
+    expect((await sheet(maths.id, s.tokens.meena)).body.data.canWrite).toBe(true);
+    const read = await sheet(paper.id, s.tokens.meena);
+    expect([read.status, read.body.data.canWrite]).toEqual([200, false]);
+    expect((await save(paper.id, s.tokens.meena, [{ studentId: s.asha.id, marks: 10, absent: false }])).body.code).toBe("NOT_THEIR_SUBJECT");
+    // The class page says the same, paper by paper.
+    const view = await request(app).get(`${api}/class?classId=${s.a.classId}&sectionId=${s.a.sectionId ?? "none"}`).set(auth(s.tokens.meena));
+    expect(view.body.data.items[0].papers.map((p: { subject: { name: string }; canWrite: boolean }) => [p.subject.name, p.canWrite]).sort()).toEqual([
+      ["English", false],
+      ["Mathematics", true],
+    ]);
   });
 
   it("is not for a teacher with no part in the class, nor for a parent", async () => {
@@ -166,7 +176,7 @@ describe("entering marks", () => {
     expect((await sheet(later.id, s.token)).body.data.held).toBe(false);
 
     const plain = await addPaper([s.class5.id], s.english, PAST, { maxMarks: null });
-    const none = await save(plain.id, s.tokens.meena, [{ studentId: s.asha.id, marks: 10, absent: false }]);
+    const none = await save(plain.id, s.tokens.dev, [{ studentId: s.asha.id, marks: 10, absent: false }]);
     expect(none.status).toBe(409);
     expect(none.body.code).toBe("NO_MAX_MARKS");
   });

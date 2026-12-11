@@ -13,6 +13,7 @@ import { colors, font } from '@/core/theme/theme';
 import { AppText } from './AppText';
 import { Icon } from './Icon';
 import { useChainLink } from './focusChain';
+import { KeyboardRoom } from './KeyboardRoom';
 
 export interface Choice {
   id: string;
@@ -81,67 +82,69 @@ export function ChoiceField({
         animationType="slide"
         onRequestClose={close}
       >
-        <Pressable style={styles.scrim} onPress={close} />
-        <View style={styles.sheet}>
-          <AppText size={15} weight={700}>
-            {label}
-          </AppText>
-          {options.length > 12 && (
-            <TextInput
-              value={find}
-              onChangeText={setFind}
-              placeholder="Search"
-              placeholderTextColor={colors.chevron}
-              accessibilityLabel={`Search ${label}`}
-              style={styles.search}
-            />
-          )}
-          <FlatList
-            data={shown}
-            keyExtractor={o => o.id}
-            keyboardShouldPersistTaps="handled"
-            ListHeaderComponent={
-              clearable && value ? (
+        <KeyboardRoom>
+          <Pressable style={styles.scrim} onPress={close} />
+          <View style={styles.sheet}>
+            <AppText size={15} weight={700}>
+              {label}
+            </AppText>
+            {options.length > 12 && (
+              <TextInput
+                value={find}
+                onChangeText={setFind}
+                placeholder="Search"
+                placeholderTextColor={colors.chevron}
+                accessibilityLabel={`Search ${label}`}
+                style={styles.search}
+              />
+            )}
+            <FlatList
+              data={shown}
+              keyExtractor={o => o.id}
+              keyboardShouldPersistTaps="handled"
+              ListHeaderComponent={
+                clearable && value ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      onChange('');
+                      close();
+                    }}
+                    style={styles.line}
+                  >
+                    <AppText size={14} color={colors.muted}>
+                      None
+                    </AppText>
+                  </Pressable>
+                ) : undefined
+              }
+              renderItem={({ item }) => (
                 <Pressable
                   accessibilityRole="button"
+                  accessibilityLabel={item.label}
+                  accessibilityState={{ selected: item.id === value }}
                   onPress={() => {
-                    onChange('');
+                    onChange(item.id);
                     close();
                   }}
                   style={styles.line}
                 >
-                  <AppText size={14} color={colors.muted}>
-                    None
+                  <AppText
+                    size={14}
+                    weight={item.id === value ? 700 : 400}
+                    color={item.id === value ? colors.link : colors.ink}
+                    style={styles.flex}
+                  >
+                    {item.label}
                   </AppText>
+                  {item.id === value && (
+                    <Icon name="check" size={16} color={colors.link} />
+                  )}
                 </Pressable>
-              ) : undefined
-            }
-            renderItem={({ item }) => (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={item.label}
-                accessibilityState={{ selected: item.id === value }}
-                onPress={() => {
-                  onChange(item.id);
-                  close();
-                }}
-                style={styles.line}
-              >
-                <AppText
-                  size={14}
-                  weight={item.id === value ? 700 : 400}
-                  color={item.id === value ? colors.link : colors.ink}
-                  style={styles.flex}
-                >
-                  {item.label}
-                </AppText>
-                {item.id === value && (
-                  <Icon name="check" size={16} color={colors.link} />
-                )}
-              </Pressable>
-            )}
-          />
-        </View>
+              )}
+            />
+          </View>
+        </KeyboardRoom>
       </Modal>
     </View>
   );

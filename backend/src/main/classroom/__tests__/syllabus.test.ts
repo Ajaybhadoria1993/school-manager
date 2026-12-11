@@ -50,14 +50,16 @@ describe("the chapters of a subject", () => {
     ]);
   });
 
-  it("only the subject's teacher, the class teacher or the school writes them", async () => {
+  it("only the subject's teacher or the school writes them, not the class teacher of another subject", async () => {
     const s = await classroomSchool();
     const notHis = await saveChapters(s.tokens.dev, s.a, s.maths, names("Numbers"));
     expect(notHis.status).toBe(403);
     expect(notHis.body.code).toBe("NOT_THEIR_SUBJECT");
     expect((await saveChapters(s.tokens.kiran, s.a, s.maths, names("Numbers"))).status).toBe(403);
     expect((await saveChapters(s.tokens.ravi, s.a, s.maths, names("Numbers"))).status).toBe(403);
-    expect((await saveChapters(s.tokens.meena, s.a, s.english, names("The Kite"))).status).toBe(200);
+    // Meena is Class 5's class teacher; English is Dev's.
+    expect((await saveChapters(s.tokens.meena, s.a, s.english, names("The Kite"))).body.code).toBe("NOT_THEIR_SUBJECT");
+    expect((await saveChapters(s.tokens.dev, s.a, s.english, names("The Kite"))).status).toBe(200);
     expect((await saveChapters(s.token, s.a, s.maths, names("Numbers"))).status).toBe(200);
   });
 

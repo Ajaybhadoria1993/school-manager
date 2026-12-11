@@ -261,47 +261,67 @@ describe('My exams > My papers', () => {
   const buttons = (title: string) =>
     tree.root.findAll(n => n.props.title === title);
 
-  it('the chapters are behind the Syllabus button; new ones are saved at once', async () => {
+  const labels = () =>
+    tree.root
+      .findAll(
+        n =>
+          typeof n.props.onPress === 'function' &&
+          /^(Preview|Change|Write syllabus)/.test(
+            n.props.accessibilityLabel ?? '',
+          ),
+      )
+      .map(n => n.props.accessibilityLabel as string)
+      .filter((label, i, all) => all.indexOf(label) === i);
+  const written: ChaptersState = {
+    approved: 'Ch 1 to 4',
+    changesLeft: 2,
+    writtenAt: '2026-12-10T09:56:00.000Z',
+    changedAt: null,
+    writtenBy: 'Anjali Gupta',
+  };
+
+  it('a card has its buttons on it, like CW & Homework; once written it has Preview and Change at once', async () => {
     await open();
     await press('My papers');
-    await press('Maths · Class 5');
-    expect(words()).toContain('8:30 AM');
+    expect(words()).toContain('Come by 8:30 AM');
     expect(words()).not.toContain('Ch 1 to 6');
-    await press('Syllabus');
+    expect(labels()).toEqual([
+      'Write syllabus of English · Class 5',
+      'Preview Maths · Class 5',
+      'Change Maths · Class 5',
+    ]);
+    await press('Preview Maths · Class 5');
     expect(words()).toContain('Ch 1 to 6');
     await press('Close');
 
-    // Nothing written yet: the window opens ready to write. English is listed first.
-    await press('English · Class 5');
-    await press('Syllabus');
+    await press('Write syllabus of English · Class 5');
     expect(words()).not.toMatch(/admin/i);
     await press('Save');
     expect(words()).toContain('Write the chapters or add a photo');
     await act(async () => box().props.onChangeText('  Ch 1 to 4 '));
+    // What the server will say once it is saved.
+    papers = [mine('p1', 'English', '2027-02-15', written)];
     await press('Save');
     expect(asked.find(a => a.method === 'put')).toEqual({
       method: 'put',
       url: '/exams/papers/p1/chapters',
       data: { classId: 'c5', text: 'Ch 1 to 4' },
     });
-    // Saved: the window shuts.
     expect(buttons('Save')).toHaveLength(0);
+    expect(labels()).toEqual([
+      'Preview English · Class 5',
+      'Change English · Class 5',
+    ]);
   });
 
-  it('saved chapters can be changed, as often as the server says', async () => {
-    papers = [
-      mine('p1', 'English', '2027-02-15', {
-        approved: 'Ch 1 to 4',
-        changesLeft: 2,
-      }),
-    ];
+  it('a written one says when, by whom and how many changes are left; Change opens ready to write', async () => {
+    papers = [mine('p1', 'English', '2027-02-15', written)];
     await open();
     await press('My papers');
-    await press('English · Class 5');
-    await press('Syllabus');
-    expect(words()).toContain('Ch 1 to 4');
+    expect(words()).toMatch(/Written .*10 Dec.* by Anjali Gupta/);
     expect(words()).toContain('2 changes left');
-    await press('Change');
+    expect(words()).not.toContain('Last changed');
+    await press('Change English · Class 5');
     expect(box().props.value).toBe('Ch 1 to 4');
     await act(async () => box().props.onChangeText('Ch 1 to 5'));
     await press('Save');
@@ -311,25 +331,36 @@ describe('My exams > My papers', () => {
     });
   });
 
-  it('after the changes are used up it only reads, with the saved photos to open', async () => {
+  it('after the changes are used up there is only Preview, with the saved photos to open', async () => {
     papers = [
       mine('p1', 'English', '2027-02-15', {
-        approved: 'Ch 1 to 6',
+        ...written,
         approvedFiles: [
           { id: 'f1', name: 'page.jpg', contentType: 'image/jpeg' },
         ],
+        changedAt: '2026-12-10T11:02:00.000Z',
         changesLeft: 0,
       }),
     ];
     await open();
     await press('My papers');
-    await press('English · Class 5');
-    await press('Syllabus');
-    expect(words()).toContain('Ch 1 to 6');
-    expect(words()).toContain('No more changes');
-    expect(buttons('Change')).toHaveLength(0);
+    expect(words()).toMatch(/Last changed .*10 Dec.* by Anjali Gupta/);
+    expect(words()).toContain('Cannot be changed now');
+    expect(labels()).toEqual(['Preview English · Class 5']);
+    await press('Preview English · Class 5');
     await press('Open saved syllabus photo 1');
     expect(asked.map(a => a.url)).toContain('/exams/chapter-files/f1');
+  });
+
+  it('a subject whose syllabus another teacher writes is only previewed, and has nothing while unwritten', async () => {
+    papers = [
+      mine('p1', 'English', '2027-02-15', written, { canWriteChapters: false }),
+      mine('p2', 'Maths', '2027-02-16', NONE, { canWriteChapters: false }),
+    ];
+    await open();
+    await press('My papers');
+    expect(labels()).toEqual(['Preview English · Class 5']);
+    expect(words()).not.toContain('changes left');
   });
 
   it('a photo can be taken for the syllabus and goes with what is kept', async () => {
@@ -352,9 +383,7 @@ describe('My exams > My papers', () => {
     });
     await open();
     await press('My papers');
-    await press('English · Class 5');
-    await press('Syllabus');
-    await press('Change');
+    await press('Change English · Class 5');
     await press('Choose syllabus photo');
     await press('Save');
     const sent = asked.find(a => a.method === 'put');

@@ -216,7 +216,7 @@ export function DiaryWriteDialog({ day, subject, classId, sectionId, onClose, on
 
 /**
  * A class's diary of a day (docs/parent-teacher-flow.md phase 4): every subject of the class with what was taught and the homework (and
- * who wrote it); the teacher's own subjects (every one for the class teacher) have **Write**, a window; saved, a window says parents see it.
+ * who wrote it); the teacher's own subjects (the class teacher too: their own only) have **Write**, a window; saved, a window says parents see it.
  */
 export function DiaryPanel({ classId, sectionId }: { classId: string; sectionId: string | null }) {
   const today = todayInIndia();

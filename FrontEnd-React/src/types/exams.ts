@@ -345,6 +345,10 @@ export interface ChaptersState {
   approvedFiles?: ChapterFile[];
   /** How many more times a teacher may change them (the server counts); missing from an older server. */
   changesLeft?: number;
+  /** When they were first written and last saved again (null: not since), and who saved them last; missing from an older server. */
+  writtenAt?: string | null;
+  changedAt?: string | null;
+  writtenBy?: string | null;
 }
 
 /** One paper of a class where the teacher teaches its subject (My papers). */
