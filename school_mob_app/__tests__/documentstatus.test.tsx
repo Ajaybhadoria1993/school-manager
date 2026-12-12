@@ -111,7 +111,7 @@ describe('Document status', () => {
   });
 
   it('the teachers’ list reads its own route and gives a Documents button', async () => {
-    const view = await papers.load({ tab: 'missing', date: '', choice: 'teachers', page: 1 });
+    const view = await papers.load({ tab: 'missing', date: '', from: '', to: '', picked: {}, choice: 'teachers', page: 1 });
     expect(asked.map(a => a.url)).toEqual(['/documents/status/teachers']);
     const row = view.sections[0].rows[0];
     expect(row.details).toEqual([['Still to come', 'PAN card']]);

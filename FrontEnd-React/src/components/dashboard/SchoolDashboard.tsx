@@ -50,11 +50,6 @@ export function SchoolDashboard() {
   // What the figures are compared with: a day stepped away from today is "the day before", not "yesterday".
   const versus = tab === "today" && !isToday ? "day before" : comparisonLabel(tab);
 
-  const choose = (next: Exclude<RangeTab, "custom">) => {
-    setTab(next);
-    setDays(rangeFor(next, today));
-  };
-
   const p = d?.period;
   const money = office?.money ?? null;
   const vs = `vs ${versus}`;
@@ -74,10 +69,8 @@ export function SchoolDashboard() {
           <p className="mt-0.5 text-sm text-foreground-muted">{isToday ? `Here's what's happening at ${tenant?.name ?? "your school"} today.` : `School performance · ${rangeLabel(days)}`}</p>
         </div>
         <DateFilter
-          tab={tab}
           days={days}
           today={today}
-          onTab={choose}
           onDays={(next, nextTab) => {
             setTab(nextTab);
             setDays(next);
@@ -113,7 +106,7 @@ export function SchoolDashboard() {
 
       {isLoading && (
         <div aria-hidden className="space-y-5">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             {Array.from({ length: 5 }).map((_, i) => (
               <Card key={i} className="h-24 animate-pulse" />
             ))}
@@ -127,7 +120,7 @@ export function SchoolDashboard() {
 
       {d && p && (
         <>
-          <div className={`grid grid-cols-2 gap-3 ${money ? "sm:grid-cols-3 lg:grid-cols-5" : ""} ${isFetching ? "opacity-80 transition-opacity" : ""}`}>
+          <div className={`grid grid-cols-2 gap-3 ${money ? "lg:grid-cols-4" : ""} ${isFetching ? "opacity-80 transition-opacity" : ""}`}>
             <MetricCard
               icon={<CalendarCheck2 className="size-[18px]" />}
               iconClass="bg-primary-soft text-primary"
@@ -175,11 +168,12 @@ export function SchoolDashboard() {
                 />
                 <MetricCard
                   icon={<Scale className="size-[18px]" />}
-                  iconClass={money.totals.net < 0 ? "bg-danger-soft text-danger" : "bg-primary-soft text-primary"}
+                  iconClass={money.totals.net < 0 ? "bg-surface text-danger" : "bg-surface text-success"}
+                  pill={money.totals.net < 0 ? { text: "Overspent", good: false } : { text: "In Balance", good: true }}
                   label="Balance"
                   value={rupees(money.totals.net)}
                   href={link("/accounts/day-book")}
-                  className="col-span-2 sm:col-span-1"
+                  className="col-span-full"
                 />
               </>
             )}

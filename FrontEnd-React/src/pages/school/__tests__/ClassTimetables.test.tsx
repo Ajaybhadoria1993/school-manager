@@ -239,9 +239,9 @@ describe("Class timetables: the class's box on top, in one line with the class's
     // How many have a lesson, from the week on screen (the line over the week was taken away, 2026-11-23).
     expect(header).toHaveTextContent("Total periods400 filled · 40 empty");
     expect(header).toHaveTextContent("Subjects21 without a teacher");
-    expect(header).toHaveTextContent("School time08:30 – 14:20Mon to Fri");
+    expect(header).toHaveTextContent("School time8:30 AM – 2:20 PMMon to Fri");
     // Class time takes the place of Lunch break (2026-11-23, user: "lunch break hata do, yahan class time rakho"); with no arrival or assembly it starts with school.
-    expect(header).toHaveTextContent("Class time08:30 – 14:20From when school starts");
+    expect(header).toHaveTextContent("Class time8:30 AM – 2:20 PMFrom when school starts");
     expect(header).not.toHaveTextContent("Lunch break");
     for (const word of ["Not started", "Draft", "Published", "2026-2027"]) expect(within(header).queryByText(word)).not.toBeInTheDocument();
     // 2026-12-04, user: "ek hi line mein filter rakho, Periods & time aur class teacher alag tab mein mat rakho": one line of them.
@@ -293,8 +293,8 @@ describe("Class timetables: the class's box on top, in one line with the class's
     openPage(OVERVIEW, "/school/timetable", { "GET /timetable/grid": early });
     const header = await headerOf();
     await within(header).findByRole("heading", { name: "Class 5 - A", level: 2 });
-    expect(header).toHaveTextContent("School time08:10 – 14:20Mon to Fri");
-    expect(header).toHaveTextContent("Class time08:30 – 14:20Arrival 08:10–08:15 · Assembly 08:15–08:30");
+    expect(header).toHaveTextContent("School time8:10 AM – 2:20 PMMon to Fri");
+    expect(header).toHaveTextContent("Class time8:30 AM – 2:20 PMArrival 8:10 AM–8:15 AM · Assembly 8:15 AM–8:30 AM");
   });
 
   it("the card follows the class picked from the list", async () => {

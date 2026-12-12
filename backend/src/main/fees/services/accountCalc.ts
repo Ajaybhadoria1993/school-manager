@@ -88,7 +88,7 @@ const toP = (rupees: number) => Math.round(rupees * 100);
 const toR = (paise: number) => paise / 100;
 const sumP = (rows: readonly { amount: number }[]) => rows.reduce((total, r) => total + toP(r.amount), 0);
 export const sumOf = (rows: readonly { amount: number }[]) => toR(sumP(rows));
-export const rupees = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+export const rupees = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: n % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })}`;
 export const nameKeyOf = (name: string) => name.toLowerCase().replace(/\s+/g, " ").trim();
 const clamp = (day: string, startDate: string, endDate: string) => (day < startDate ? startDate : day > endDate ? endDate : day);
 

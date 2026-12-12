@@ -7,17 +7,18 @@ import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSession } from '@/core/session/sessionStore';
-import { colors, tones } from '@/core/theme/theme';
+import { colors } from '@/core/theme/theme';
 import { canOnSchool } from '@/core/utils/permissions';
 import { refusalOf } from '@/features/students/admit/api';
 import { fullDay, rupees } from '@/features/pages/format';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
 import { AppTextInput } from '@/shared/ui/AppTextInput';
+import { AskWindow, type AskSpec } from '@/shared/ui/AskWindow';
 import { showToast } from '@/shared/ui/toast';
 import { accountsApi } from '../api';
 import type { AuthUser } from '@/core/session/types';
-import { Card, Note } from '@/shared/ui/kit';
+import { Card, Note, Stats } from '@/shared/ui/kit';
 import { Skeleton } from '@/shared/ui/states';
 import {
   amountOf,
@@ -29,6 +30,7 @@ import {
   type FeeLine,
   type FeePayment,
 } from '../model';
+import { askCancelReceipt } from '../feeAsks';
 import { PaperButtons } from './PaperButtons';
 
 /**
@@ -39,16 +41,18 @@ export const seesFees = (user: AuthUser | null) =>
   !!user && canOnSchool(user, 'fees.view', 'fees.collect', 'fees.manage');
 
 /** Under 'page', so every save that refreshes the pages refreshes it too. */
-export const feeAccountKey = (studentId: string) => [
+export const feeAccountKey = (studentId: string, yearId?: string) => [
   'page',
   'fee-account',
   studentId,
+  ...(yearId ? [yearId] : []),
 ];
 
-export const useFeeAccount = (studentId: string) =>
+/** Of the running year, or of an earlier one (a family may still pay it). */
+export const useFeeAccount = (studentId: string, yearId?: string) =>
   useQuery({
-    queryKey: feeAccountKey(studentId),
-    queryFn: () => accountsApi.account(studentId),
+    queryKey: feeAccountKey(studentId, yearId),
+    queryFn: () => accountsApi.account(studentId, yearId),
   });
 
 /** The fees asked now, one line each: what is left of it, and when it was due. */
@@ -85,81 +89,60 @@ export function NowLines({ account }: { account: FeeAccount }) {
   );
 }
 
-function Figure({
-  label,
-  value,
-  hint,
-  tone,
-}: {
-  label: string;
-  value: string;
-  hint?: string;
-  tone?: 'green' | 'amber' | 'violet';
-}) {
-  const [ink, soft] = tone ? tones[tone] : [colors.ink, colors.white];
-  return (
-    <View style={[styles.figure, { backgroundColor: soft }]}>
-      <AppText size={11.5} weight={600} color={colors.muted}>
-        {label}
-      </AppText>
-      <AppText size={16} weight={800} color={ink}>
-        {value}
-      </AppText>
-      {hint ? (
-        <AppText size={11} weight={600} color={colors.muted}>
-          {hint}
-        </AppText>
-      ) : null}
-    </View>
-  );
-}
-
 /** The year's fees in four figures: the total, what is paid, what is left (and due now), and the next fee with its day. */
 export function FeeFigures({ account }: { account: FeeAccount }) {
   const t = account.totals;
   const next = nextFee(account.lines);
   return (
-    <View style={styles.figures}>
-      <Figure
-        label="Total fee"
-        value={rupees(t.total)}
-        hint={t.discount > 0 ? `${rupees(t.discount)} discount` : undefined}
-      />
-      <Figure
-        label="Paid"
-        value={rupees(t.paid)}
-        tone="green"
-        hint={
-          t.pending > 0
-            ? `${rupees(t.pending)} by cheque, not cleared`
-            : undefined
-        }
-      />
-      <Figure
-        label="Still to pay"
-        value={rupees(t.due)}
-        tone="amber"
-        hint={
-          t.dueNow > 0
-            ? `${rupees(t.dueNow)} to pay now${
-                t.late > 0 ? `, ${rupees(t.late)} late` : ''
-              }`
-            : undefined
-        }
-      />
-      <Figure
-        label="Next fee"
-        value={next ? rupees(next.amount) : t.due > 0 ? 'Due now' : 'All paid'}
-        tone="violet"
-        hint={
-          next
+    <Stats
+      items={[
+        {
+          label: 'Total fee',
+          value: rupees(t.total),
+          note:
+            t.discount > 0 ? `${rupees(t.discount)} discount` : undefined,
+          icon: 'file',
+          tone: 'blue',
+        },
+        {
+          label: 'Paid',
+          value: rupees(t.paid),
+          note:
+            t.pending > 0
+              ? `${rupees(t.pending)} by cheque, not cleared`
+              : undefined,
+          icon: 'check',
+          tone: 'green',
+        },
+        {
+          label: 'Still to pay',
+          value: rupees(t.due),
+          note:
+            t.dueNow > 0
+              ? `${rupees(t.dueNow)} to pay now${
+                  t.late > 0 ? `, ${rupees(t.late)} late` : ''
+                }`
+              : undefined,
+          icon: 'clock',
+          tone: 'amber',
+        },
+        {
+          label: 'Next fee',
+          value: next
+            ? rupees(next.amount)
+            : t.due > 0
+            ? 'Due now'
+            : 'All paid',
+          note: next
             ? `Due on ${fullDay(next.dueDate)}`
             : t.due > 0
             ? 'Nothing more later this year'
-            : undefined
-        }
-      />
-    </View>
+            : undefined,
+          icon: 'cal',
+          tone: 'violet',
+        },
+      ]}
+    />
   );
 }
 
@@ -301,15 +284,18 @@ export function FeeAccountBlock({
   studentId,
   name,
   mobile,
+  yearId,
 }: {
   studentId: string;
   name: string;
   mobile: string | null;
+  yearId?: string;
 }) {
   const client = useQueryClient();
   const user = useSession(s => s.user);
   const manage = !!user && canOnSchool(user, 'fees.manage');
-  const account = useFeeAccount(studentId);
+  const account = useFeeAccount(studentId, yearId);
+  const [cancelling, setCancelling] = useState<AskSpec | null>(null);
   const [asking, setAsking] = useState<Asking>(null);
   const [refused, setRefused] = useState<string | null>(null);
 
@@ -437,11 +423,24 @@ export function FeeAccountBlock({
                   p.amount,
                 )}`,
               }}
-            />
+            >
+              {manage && p.source !== 'carried' ? (
+                <AppButton
+                  title="Cancel"
+                  icon="close"
+                  ghost
+                  accessibilityLabel={`Cancel receipt ${p.number}`}
+                  onPress={() => setCancelling(askCancelReceipt(a, p))}
+                />
+              ) : null}
+            </PaperButtons>
           )}
         </View>
       ))}
       {refused && <Note text={refused} tone="red" />}
+      {cancelling && (
+        <AskWindow spec={cancelling} onClose={() => setCancelling(null)} />
+      )}
     </View>
   );
 }
@@ -461,13 +460,4 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   card: { gap: 12 },
-  figures: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  figure: {
-    width: '48%',
-    flexGrow: 1,
-    gap: 2,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 14,
-  },
 });

@@ -49,10 +49,10 @@ describe("Payroll while salary slips are paused", () => {
   it("opens on the salaries with what the school pays a month (teachers, staff, all, and a year), and nothing about slips", async () => {
     const { calls } = openPage();
     expect(await screen.findByText("Teachers a month")).toBeInTheDocument();
-    expect(screen.getByText("₹3,60,000")).toBeInTheDocument();
+    expect(screen.getByText("₹3,60,000.00")).toBeInTheDocument();
     expect(screen.getByText("12 teachers")).toBeInTheDocument();
-    expect(screen.getByText("₹62,500")).toBeInTheDocument();
-    expect(screen.getByText("₹4,22,500")).toBeInTheDocument();
+    expect(screen.getByText("₹62,500.00")).toBeInTheDocument();
+    expect(screen.getByText("₹4,22,500.00")).toBeInTheDocument();
     expect(screen.getByText("₹50,70,000 a year")).toBeInTheDocument();
     expect(screen.getByText(/1 working person has no salary set yet and is not in the total/)).toBeInTheDocument();
     for (const name of [/salary slips/i, /make slips/i, /work out again/i, /pay all/i]) {

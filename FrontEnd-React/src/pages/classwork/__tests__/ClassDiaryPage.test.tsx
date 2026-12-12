@@ -27,6 +27,7 @@ const ITEM: DayDiaryItem = {
   teacherAway: null,
   times: [{ start: "09:10", end: "09:50" }],
   due: true,
+  over: true,
   canWrite: true,
   chapters: [],
   editsLeft: 2,
@@ -83,7 +84,7 @@ describe("CW & Homework", () => {
   it("lists today's classes of the teacher with the time, what is written and what is not, in one request", async () => {
     const { calls } = openPage();
     const hindi = await screen.findByRole("article", { name: "Class 8, Hindi" });
-    expect(hindi).toHaveTextContent("09:10 to 09:50");
+    expect(hindi).toHaveTextContent("9:10 AM to 9:50 AM");
     expect(hindi).toHaveTextContent("Not written yet");
     const arts = screen.getByRole("article", { name: "Class 11 Arts, Hindi" });
     // The words are not on the card: they are behind Preview, so the cards stay short.
@@ -98,6 +99,14 @@ describe("CW & Homework", () => {
     // No class of their own: no My class tab (My subjects and Topics only), nothing else read.
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["My subjects", "Topics", "Target"]);
     expect(asked(calls)).toEqual([`/classroom/day-diary?view=mine&date=${today}`]);
+  });
+
+  it("a day the teacher was absent says so and has no Write button (QA 2026-12-12)", async () => {
+    openPage({ extra: { "GET /classroom/day-diary": () => ({ date: today, holiday: null, items: [{ ...ITEM, teacherAway: "absent", canWrite: false }, { ...WRITTEN, teacherAway: "leave", canWrite: false }] }) } });
+    const hindi = await screen.findByRole("article", { name: "Class 8, Hindi" });
+    expect(hindi).toHaveTextContent("You were absent on this day, so its class work cannot be written");
+    expect(within(hindi).queryByRole("button", { name: /Write/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("article", { name: "Class 11 Arts, Hindi" })).toHaveTextContent("You were on leave on this day");
   });
 
   it("Write: class work and homework in a window, saved into the class's diary", async () => {
@@ -177,12 +186,12 @@ describe("CW & Homework", () => {
     const evs = { ...ITEM, classId: "n", classLabel: "Nursery", subjectId: "evs", subjectName: "EVS", times: day };
     const { user } = openPage({ holdsClass: true, extra: { "GET /classroom/day-diary": () => ({ date: today, holiday: null, items: [evs] }) } });
     const card = await screen.findByRole("article", { name: "Nursery, EVS" });
-    expect(within(card).getByText("08:30 to 10:30, 11:00 to 12:20")).toBeInTheDocument();
+    expect(within(card).getByText("8:30 AM to 10:30 AM, 11:00 AM to 12:20 PM")).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "My class" }));
     const table = await screen.findByRole("table", { name: "Nursery" });
-    expect(within(table).getByText("08:30 to 10:30")).toBeInTheDocument();
-    expect(within(table).getByText("11:00 to 12:20")).toBeInTheDocument();
-    expect(within(table).queryByText("09:10 to 09:50")).not.toBeInTheDocument();
+    expect(within(table).getByText("8:30 AM to 10:30 AM")).toBeInTheDocument();
+    expect(within(table).getByText("11:00 AM to 12:20 PM")).toBeInTheDocument();
+    expect(within(table).queryByText("9:10 AM to 9:50 AM")).not.toBeInTheDocument();
   });
 
   it("opens on My class for a helper or class teacher who teaches no subject of their own; My subjects stays when it is chosen", async () => {

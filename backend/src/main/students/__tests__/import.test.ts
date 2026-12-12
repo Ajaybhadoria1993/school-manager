@@ -587,7 +587,8 @@ describe("the export", () => {
     const searched = await workbookOf((await download(s.token, "/export?q=kabir")).body);
     expect(searched.getWorksheet("Students")!.getRow(2).getCell(2).value).toBe("Kabir Verma");
 
-    expect((await download(await addColleague(s.tenantId, "accountant"), "/export")).status).toBe(200);
+    // The accountant reads no Aadhaar, so the sheet that holds it is not theirs (QA 2026-12-12).
+    expect((await download(await addColleague(s.tenantId, "accountant"), "/export")).status).toBe(403);
     expect((await download(await addColleague(s.tenantId, "teacher"), "/export")).status).toBe(403);
   });
 

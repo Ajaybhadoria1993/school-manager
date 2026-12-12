@@ -54,6 +54,12 @@ export async function openPaper(paper: PaperRef): Promise<void> {
   await Linking.openURL(link.url);
 }
 
+/** The day book of some days as a PDF, opened the same way (its link works for one day). */
+export async function openDayBook(from: string, to: string): Promise<void> {
+  const res = await authedApi.post('/accounts/day-book/share', { from, to });
+  await Linking.openURL(unwrap<SharedPaper>(res.data).url);
+}
+
 /** WhatsApp, on the parent's number, with the link in the message. */
 export async function whatsappPaper(paper: PaperRef): Promise<void> {
   const link = await sharePaper(paper);
@@ -91,9 +97,12 @@ export const accountsApi = {
     );
     return unwrap<{ receiptId: string }>(res.data);
   },
-  /** The student's fee account for the running year. */
-  async account(studentId: string) {
-    const res = await authedApi.get(`/fees/students/${studentId}`);
+  /** The student's fee account: of the running year, or of an earlier one. */
+  async account(studentId: string, yearId?: string) {
+    const res = await authedApi.get(
+      `/fees/students/${studentId}`,
+      yearId ? { params: { yearId } } : undefined,
+    );
     return unwrap<FeeAccount>(res.data);
   },
   /** A cheque or a demand draft the bank paid: its money goes on the fees. */

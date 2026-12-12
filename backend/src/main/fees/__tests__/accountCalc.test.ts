@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  rupees,
   fineFor,
   withFines,
   allocate,
@@ -446,5 +447,14 @@ describe("a late fine (2026-12-07, owner: by the day, the month or the year)", (
     // The fine switched off: a fine with no money goes, one with money stays at its money.
     const off = withFines(fined, { ...ctx(new Map([...paid, [fineB.id, { paid: 30, off: 0 }]])), rule: null });
     expect(off.filter((l) => l.kind === "fine").map((l) => [l.itemId, l.amount])).toEqual([["b", 30]]);
+  });
+});
+
+describe("rupees in a message (QA 2026-12-12)", () => {
+  it("shows paise as two digits, and whole rupees without them", () => {
+    expect(rupees(14600.5)).toBe("₹14,600.50");
+    expect(rupees(12100.05)).toBe("₹12,100.05");
+    expect(rupees(8000)).toBe("₹8,000");
+    expect(rupees(0)).toBe("₹0");
   });
 });

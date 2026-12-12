@@ -72,9 +72,9 @@ export const homeApi = {
     return unwrap<SchoolOffice>(res.data);
   },
   /** The front desk's day (the receptionist's home). */
-  async reception(): Promise<ReceptionDashboard> {
+  async reception(date: string): Promise<ReceptionDashboard> {
     return unwrap<ReceptionDashboard>(
-      (await authedApi.get('/dashboard/reception')).data,
+      (await authedApi.get('/dashboard/reception', { params: { date } })).data,
     );
   },
 };

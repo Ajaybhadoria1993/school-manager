@@ -4,6 +4,11 @@ import Svg, { Path } from 'react-native-svg';
 import { colors } from '@/core/theme/theme';
 
 const PATHS = {
+  wallet:
+    'M5 5h12v3M5 5a2 2 0 0 0 0 4h15v10H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M16.5 14h.01',
+  banknote:
+    'M3 6h18v12H3zM12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM6.5 12h.01M17.5 12h.01',
+  scale: 'M12 4v16M8 20h8M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z',
   phone:
     'M5 4h4l2 5-3 2a11 11 0 0 0 5 5l2-3 5 2v4a2 2 0 0 1-2 2A15 15 0 0 1 3 6a2 2 0 0 1 2-2',
   home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',

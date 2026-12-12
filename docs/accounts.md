@@ -82,10 +82,27 @@ month by month, by mode. Cancelled receipts, expenses and reopened slips are not
 
 - **Website**: Finance & transport > **Accounts** (Expenses, Payroll, Day book); My work > **My salary**; a fee receipt and fee bill window on a student's fees
   have **PDF / WhatsApp / Send to app / Copy link**.
-- **Phone** (More > Money and transport): **Expenses** (this month / last / this year; Add expense; voucher), **Payroll** (three months and Set-up read only; Make slips;
-  Pay; slip PDF), **Day book** (today / yesterday / this month, each line's paper), **My salary**; on **Student fees** a student's row has **Collect fee**
+- **Phone** (More > Money and transport; since 2026-12-12 it does what the website does, owner: "jo web se kar sakte hain wo mobile se bhi kare"):
+  **Expenses** (any days, by head, cancelled ones; Add, Cancel; voucher; **Vendors** tab: add, change, stop using), **Payroll** (set or change a salary),
+  **Day book** (any days, by way of paying, **Summary** tab, PDF), **Fee structure** (a class's fees added, changed, removed; the instalments; the discount for
+  paying at once; copy to other classes; late fine, reminder, sections), **My salary**; on **Student fees** a class filter, and a student's row has **Collect fee**
   (amount, day, how, number) and then the receipt as **Open PDF / WhatsApp / Send to app**, and the student's earlier receipts to send again. The phone has no PDF
   or share library: *Open PDF* opens the 30-day link in the phone's browser, where it is saved or shared.
+
+### Open all fees (phone, 2026-12-12)
+
+`StudentFeesScreen`: every fee of the year with its own Collect, an earlier year, the receipts (cancel, cleared, bounced), money given back, the fee bill, and
+**Change**: discount, how it is paid, their own fees, optional and bus fees, new or old student; for one who left the final fee and giving money back. The
+windows are `features/accounts/feeAsks.ts` (boxes, checks, what is sent) on one form window, `shared/ui/AskWindow.tsx`.
+
+### The date line (web and phone, 2026-12-12)
+
+‹ Today, 12 Dec › · This Week · This Month · This Year · Custom, on every page that looks at some days. The open one has the arrows (a day, a week, a month or a
+school year April to March); Custom opens a calendar. Web: `components/ui/DateTabs.tsx` (used by `DateRangeControl` and the dashboard's `DateFilter`); phone:
+`shared/ui/DateFilter.tsx` + `CalendarWindow.tsx`, rules in `core/utils/dateRange.ts`. A page about one day has `DayStepper`; a tap on the day opens the calendar.
+Money pages count a week Monday to Sunday, the web's attendance sheets Monday to Saturday.
+
+`POST /accounts/day-book/share` `{ from, to }` (accounts.reports) gives the phone a link to the day book's PDF; like a resume's link it works for **one day**.
 
 ## On the dashboard (2026-12-07)
 
@@ -107,7 +124,7 @@ and students saves; payroll and inquiries also refresh the attention card.
 ## Not built
 
 - **Late fine** on fees and separate **scholarship** types (the existing Discount covers a concession); a petty-cash book; GST or TDS filing.
-- Phone: setting a person's salary and cancelling an expense (website only). Website: no bulk "send all receipts".
+- Phone: **Upload paid fees** (the Excel upload) is website only. Website: no bulk "send all receipts".
 - PDFs are not checked on a phone or printed; their look was only checked as text.
 
 ## Live check as the accountant (2026-12-07, Testing School, headless Chrome + API)

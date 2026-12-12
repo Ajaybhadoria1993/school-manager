@@ -65,6 +65,11 @@ export class ExpensesService {
     if (input.date > todayInIndia()) throw invalid("date", "The date cannot be in the future");
     if (vendor && !vendor.active) throw invalid("vendorId", "This vendor is not in use. Make it active first");
     const vendorName = vendor?.name ?? null;
+    // The same bill of the same vendor typed twice is a slip (QA 2026-12-12); a cancelled one may be typed again.
+    if (vendor && input.billNumber) {
+      const twin = await Expense.findOne({ tenantId: school, vendorId: vendor._id, billNumber: new RegExp(`^${input.billNumber.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"), cancelled: null }).select("number billNumber").lean<{ number: string; billNumber: string }>();
+      if (twin) throw ApiError.conflict(`Bill ${twin.billNumber} of ${vendor.name} is already entered (${twin.number})`, "EXPENSE_BILL_EXISTS");
+    }
     const { seq, number } = await nextNumber(school, year);
     const made = await Expense.create({
       tenantId: school,

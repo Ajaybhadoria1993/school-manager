@@ -1,3 +1,4 @@
+import { clock12 } from "../../../utils/clock";
 import { useState } from "react";
 import { Link } from "react-router";
 import { ArrowRight, PhoneCall, UserX, Users } from "lucide-react";
@@ -131,7 +132,7 @@ export function PeopleTodayCard({ teachers, staff, links }: { teachers: PeopleTo
                 {p.post && <p className="truncate text-xs text-foreground-muted">{p.post}</p>}
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                {p.time && <span className="text-xs tabular-nums text-foreground-muted">{p.lateBy ? `${p.time} · ${p.lateBy} min late` : p.time}</span>}
+                {p.time && <span className="text-xs tabular-nums text-foreground-muted">{p.lateBy ? `${clock12(p.time)} · ${p.lateBy} min late` : clock12(p.time)}</span>}
                 <Badge tone={STATUS[p.status].tone}>{STATUS[p.status].label}</Badge>
               </div>
             </li>

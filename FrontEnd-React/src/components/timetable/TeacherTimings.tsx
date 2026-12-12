@@ -1,3 +1,5 @@
+import { TimeBox } from "../ui/TimeBox";
+import { clock12 } from "../../utils/clock";
 import { useState } from "react";
 import { Clock3, Presentation } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
@@ -14,7 +16,6 @@ import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { Field } from "../ui/Field";
-import { Input } from "../ui/Input";
 import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
 
@@ -48,7 +49,7 @@ export function TeacherTimingsCard({ classes }: { classes: ClassItem[] }) {
         </span>
         <div className="min-w-0">
           <h2 className="text-section-heading">Teacher timings</h2>
-          <p className="text-sm text-foreground-muted">{`School time ${school.start} to ${school.end}`}</p>
+          <p className="text-sm text-foreground-muted">{`School time ${clock12(school.start)} to ${clock12(school.end)}`}</p>
         </div>
       </div>
       {data.departments.length === 0 ? (
@@ -70,7 +71,7 @@ export function TeacherTimingsCard({ classes }: { classes: ClassItem[] }) {
                 </div>
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                   <Badge tone={d.timing ? "warning" : "neutral"}>{d.timing ? "Own timing" : "Same as school"}</Badge>
-                  <p className="text-sm tabular-nums text-foreground">{d.timing ? `${d.timing.start} to ${d.timing.end} · ${dayRange(d.timing.days)}` : `${school.start} to ${school.end}`}</p>
+                  <p className="text-sm tabular-nums text-foreground">{d.timing ? `${clock12(d.timing.start)} to ${clock12(d.timing.end)} · ${dayRange(d.timing.days)}` : `${clock12(school.start)} to ${clock12(school.end)}`}</p>
                 </div>
               </section>
             </li>
@@ -116,7 +117,7 @@ function TeacherTimingDialog({ department, school, schoolDays, onClose }: { depa
             onPress={() =>
               void run(async () => {
                 await save({ departmentId: department.departmentId, ...form }).unwrap();
-                push("success", `${department.name} teachers: ${form.start} to ${form.end}`);
+                push("success", `${department.name} teachers: ${clock12(form.start)} to ${clock12(form.end)}`);
               })
             }
           >
@@ -128,10 +129,10 @@ function TeacherTimingDialog({ department, school, schoolDays, onClose }: { depa
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-3">
           <Field quiet id="teacher-timing-start" label="Comes at">
-            <Input id="teacher-timing-start" type="time" value={form.start} onChange={(e) => edit({ start: e.target.value })} />
+            <TimeBox id="teacher-timing-start" label="Comes at" value={form.start} onChange={(start) => edit({ start })} />
           </Field>
           <Field quiet id="teacher-timing-end" label="Leaves at">
-            <Input id="teacher-timing-end" type="time" value={form.end} onChange={(e) => edit({ end: e.target.value })} />
+            <TimeBox id="teacher-timing-end" label="Leaves at" value={form.end} onChange={(end) => edit({ end })} />
           </Field>
         </div>
         <fieldset className="flex flex-wrap gap-x-4 gap-y-2">

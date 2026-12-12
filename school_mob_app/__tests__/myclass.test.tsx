@@ -557,7 +557,7 @@ describe('taking attendance', () => {
     await press('Absent of Rohit Jain');
     await press('Cancel');
     expect(has('Save attendance')).toBe(false);
-    expect(words()).toContain('2\nPresent');
+    expect(words()).toContain('Present\n2');
     expect(asked.some(a => a.method === 'put')).toBe(false);
   });
 
@@ -603,7 +603,7 @@ describe("the class's teachers", () => {
     expect(call?.params).toMatchObject({ classId: 'c1', sectionId: 'none' });
     const text = words();
     expect(text).toContain('Poonam Jain');
-    expect(text).toContain('Class teacher · Hindi · Came 08:05');
+    expect(text).toContain('Class teacher · Hindi · Came 8:05 AM');
     expect(text).toContain('Present');
     expect(text).toContain('Ravi Kumar');
     expect(text).toContain('Maths, Science');

@@ -610,6 +610,9 @@ export function OptionalDialog({ account, view, onClose }: Props) {
   );
 }
 
+/** Why a receipt is cancelled, one click each; the app offers the same. */
+const RECEIPT_REASONS = ["Wrong amount", "Wrong student", "Made twice", "Money not received"];
+
 /** A receipt or a return cancelled: why, and it stays on the record. */
 export function CancelDialog({ view, onClose, payment, refund }: Omit<Props, "account"> & { payment?: FeePayment; refund?: FeeRefund }) {
   const [reason, setReason] = useState("");
@@ -636,6 +639,21 @@ export function CancelDialog({ view, onClose, payment, refund }: Omit<Props, "ac
       <Field id="cancel-reason" label="Reason" error={form.errors.reason}>
         <Input id="cancel-reason" value={reason} maxLength={200} autoComplete="off" aria-invalid={!!form.errors.reason} onChange={(e) => setReason(e.target.value)} />
       </Field>
+      {payment && (
+        <div className="flex flex-wrap gap-2">
+          {RECEIPT_REASONS.map((words) => (
+            <button
+              key={words}
+              type="button"
+              aria-pressed={reason === words}
+              onClick={() => setReason(words)}
+              className={cn("rounded-xl border border-border px-3 py-1.5 text-sm font-semibold", reason === words && "border-primary! bg-primary-soft text-primary-deep")}
+            >
+              {words}
+            </button>
+          ))}
+        </div>
+      )}
     </Shell>
   );
 }

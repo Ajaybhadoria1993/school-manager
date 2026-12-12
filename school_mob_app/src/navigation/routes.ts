@@ -31,7 +31,7 @@ export type RootRoutes = {
   MyClass: { view?: 'students' | 'attendance' } | undefined;
   Student: { id: string };
   /** Add student: the form in steps (features/students/admit). */
-  AdmitStudent: undefined;
+  AdmitStudent: { inquiryId?: string } | undefined;
   /** Add teacher: the form in steps (features/teachers/add). */
   AddTeacher: undefined;
   /** Add staff: a person who works for the school without teaching (features/staff/add). */
@@ -44,9 +44,15 @@ export type RootRoutes = {
     name: string;
     dueNow: number;
     mobile: string | null;
+    /** What to start with, when one fee was chosen. */
+    amount?: number;
+    /** An earlier year, when its fees are being paid. */
+    yearId?: string;
   };
   /** One student's fees: what is paid and left, the next fee, the receipts (features/accounts). */
   StudentFees: { studentId: string; name: string };
+  /** One class's fees: each fee, how the yearly fee is paid, the discount for paying at once (features/accounts). */
+  ClassFees: { id: string; name: string };
   /** Write an expense (features/accounts). */
   AddExpense: undefined;
   /** Pay one salary slip (features/accounts). */

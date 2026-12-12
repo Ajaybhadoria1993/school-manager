@@ -1,6 +1,11 @@
 import axios from 'axios';
 import { apiErrorMessage, authedApi, unwrap } from '@/core/network/apiClient';
-import type { AdmitSettings, GuardianMatch, PlaceClass } from './model';
+import type {
+  AdmitSettings,
+  FromInquiry,
+  GuardianMatch,
+  PlaceClass,
+} from './model';
 
 async function get<T>(url: string): Promise<T> {
   return unwrap<T>((await authedApi.get(url)).data);
@@ -15,19 +20,23 @@ export interface AdmitSetup {
   year: string | null;
   classes: PlaceClass[];
   settings: AdmitSettings;
+  /** The inquiry the admission starts from, when there is one. */
+  inquiry?: FromInquiry;
 }
 
 export const admitApi = {
-  async setup(): Promise<AdmitSetup> {
-    const [capacity, structure, settings] = await Promise.all([
+  async setup(inquiryId?: string): Promise<AdmitSetup> {
+    const [capacity, structure, settings, inquiry] = await Promise.all([
       get<{ academicYear: { name: string } | null }>('/students/capacity'),
       get<{ classes: PlaceClass[] }>('/academics/structure'),
       get<AdmitSettings>('/students/settings'),
+      inquiryId ? get<FromInquiry>(`/inquiries/${inquiryId}`) : undefined,
     ]);
     return {
       year: capacity.academicYear?.name ?? null,
       classes: structure.classes,
       settings,
+      inquiry,
     };
   },
   lookup: async (mobile: string) =>

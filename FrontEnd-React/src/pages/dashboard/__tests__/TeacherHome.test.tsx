@@ -151,7 +151,7 @@ describe("A teacher's home", () => {
     const special = [{ id: "s1", date: today, endDate: today, title: "PTM", classIds: ["c5"], classNames: ["Class 5"], slots: [], activity: { name: "Meeting", start: "09:00", end: "11:00" }, note: null }];
     const { calls } = openHome({ "GET /classroom/calendar": () => ({ items: [], hidden: [], special }) });
     const line = await screen.findByRole("link", { name: /Today: PTM/ });
-    expect(line).toHaveTextContent("Class 5 · No classes · Meeting 09:00 to 11:00");
+    expect(line).toHaveTextContent("Class 5 · No classes · Meeting 9:00 AM to 11:00 AM");
     expect(await region("Coming up")).toHaveTextContent("Special day");
     expect(queriesOf(calls, "/classroom/calendar")).toHaveLength(1);
   });
@@ -174,7 +174,7 @@ describe("A teacher's home", () => {
     expect(first).toHaveTextContent("Mathematics");
     // A small card like the Time table's Today (2026-12-04): the period's name and its time on one line.
     expect(first).toHaveTextContent("Period 1");
-    expect(first).toHaveTextContent("08:30 to 09:10");
+    expect(first).toHaveTextContent("8:30 AM to 9:10 AM");
     await within(first).findByText("Written");
     expect(within(periods).getByRole("listitem", { name: "Period 2" })).toHaveTextContent("Free");
     expect(within(periods).getByRole("listitem", { name: "Lunch" })).toBeInTheDocument();
@@ -189,7 +189,7 @@ describe("A teacher's home", () => {
     const periods = await region("Periods");
     const now = await within(periods).findByRole("group", { name: "Now and next" });
     expect(now).toHaveTextContent("Lunch now");
-    expect(now).toHaveTextContent("Next: Period 3, Class 6 English at 11:00 (in 27 min)");
+    expect(now).toHaveTextContent("Next: Period 3, Class 6 English at 11:00 AM (in 27 min)");
     expect(within(periods).getByRole("listitem", { name: "Period 1" })).toHaveTextContent("Done");
     expect(within(periods).getByRole("listitem", { name: "Period 2" })).not.toHaveTextContent("Done");
     expect(within(periods).getByRole("listitem", { name: "Lunch" })).toHaveTextContent("Now");
@@ -231,7 +231,7 @@ describe("A teacher's home", () => {
     });
     const periods = await region("Periods");
     const rest = await within(periods).findByRole("listitem", { name: "Period 4 to 6" });
-    expect(rest).toHaveTextContent("11:40 to 13:40");
+    expect(rest).toHaveTextContent("11:40 AM to 1:40 PM");
     expect(rest).toHaveTextContent("No class assigned");
     for (const name of ["Period 4", "Period 5", "Period 6"]) expect(within(periods).queryByRole("listitem", { name }), name).not.toBeInTheDocument();
     expect(within(periods).getByRole("listitem", { name: "Period 2" })).toHaveTextContent("Free");

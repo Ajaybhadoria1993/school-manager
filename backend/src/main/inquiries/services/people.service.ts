@@ -10,6 +10,8 @@ import { PersonInquiry, type IPersonInquiry } from "../models/PersonInquiry";
 import type { CreatePersonInput, PersonListQuery, UpdatePersonInput } from "../schemas/inquiries.schemas";
 
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(id.toString());
+/** Added on these days, in India (the days a person came to the school). */
+export const cameBetween = (from: string, to: string) => ({ $gte: new Date(`${from}T00:00:00.000+05:30`), $lte: new Date(`${to}T23:59:59.999+05:30`) });
 const NOT_FOUND = () => ApiError.notFound("Inquiry not found", "INQUIRY_NOT_FOUND");
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const bad = (code: string, message: string) => ApiError.badRequest(message, code, [{ path: "resume", message }]);
@@ -69,6 +71,7 @@ export class PeopleInquiryService {
 
   static async list(school: string, q: PersonListQuery): Promise<{ items: PersonInquiryDto[]; total: number; page: number; hasMore: boolean; counts: KindCounts }> {
     const filter: Record<string, unknown> = { tenantId: asId(school), kind: q.kind };
+    if (q.from && q.to) filter.createdAt = cameBetween(q.from, q.to);
     if (q.search) {
       const rx = new RegExp(escape(q.search), "i");
       filter.$or = [{ name: rx }, { mobile: rx }, { wants: rx }];

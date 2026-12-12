@@ -1,3 +1,4 @@
+import { clock12 } from "../../utils/clock";
 import { BookOpen, Plus, TriangleAlert, UtensilsCrossed } from "lucide-react";
 import { cellAt, cellKey, dayEnds, teacherOf, type GridModel } from "../../utils/timetable";
 import { cn } from "../../utils/helpers";
@@ -91,7 +92,7 @@ export function GridTable({
                         <span>
                           <span className="block">{lunch ? "Lunch break" : slot.label}</span>
                           <span className="block text-xs font-semibold tabular-nums opacity-80">
-                            {slot.start}–{slot.end}
+                            {clock12(slot.start)}–{clock12(slot.end)}
                           </span>
                         </span>
                       </span>
@@ -101,7 +102,7 @@ export function GridTable({
                         {lunch && <UtensilsCrossed className="size-4" aria-hidden />}
                         <span>{lunch ? "Lunch break" : slot.label}</span>
                         <span className="tabular-nums">
-                          {slot.start} to {slot.end}
+                          {clock12(slot.start)} to {clock12(slot.end)}
                         </span>
                       </span>
                     </td>
@@ -113,7 +114,7 @@ export function GridTable({
                 <th scope="row" className="px-2 py-1 text-left align-middle">
                   <span className="block whitespace-nowrap text-sm font-bold text-foreground">{slot.label}</span>
                   <span className="block whitespace-nowrap text-xs font-normal text-foreground-muted">
-                    {slot.start} to {slot.end}
+                    {clock12(slot.start)} to {clock12(slot.end)}
                   </span>
                 </th>
                 {view.days.map((d) => {
@@ -130,7 +131,7 @@ export function GridTable({
                   const cell = cellAt(cells, d.day, slot.period!);
                   const key = cellKey(d.day, slot.period!);
                   const wrong = problems.get(key);
-                  const where = `${d.name}, ${here.label}, ${here.start} to ${here.end}`;
+                  const where = `${d.name}, ${here.label}, ${clock12(here.start)} to ${clock12(here.end)}`;
                   return (
                     <td key={d.day} className="align-top">
                       <button
@@ -195,7 +196,7 @@ export function GridTable({
           <tr>
             <th scope="row" className="rounded-l-lg bg-surface-muted/70 px-3 py-2.5 text-left text-[13.5px] font-semibold text-foreground">
               Class ends
-              {sameEnd && lastEnd && <span className="block text-xs font-semibold tabular-nums text-foreground-muted">{lastEnd}</span>}
+              {sameEnd && lastEnd && <span className="block text-xs font-semibold tabular-nums text-foreground-muted">{clock12(lastEnd)}</span>}
             </th>
             {sameEnd ? (
               <td colSpan={view.days.length} className="rounded-r-lg bg-primary-soft/60 px-3 py-2.5 text-center text-sm font-bold text-primary-deep">
@@ -204,7 +205,7 @@ export function GridTable({
             ) : (
               view.days.map((d, i) => (
                 <td key={d.day} className={cn("bg-primary-soft/60 px-3 py-2.5 text-sm font-semibold tabular-nums text-primary-deep", i === view.days.length - 1 && "rounded-r-lg")}>
-                  {ends.get(d.day) ?? <span className="font-normal text-foreground-muted">–</span>}
+                  {ends.get(d.day) ? clock12(ends.get(d.day)!) : <span className="font-normal text-foreground-muted">–</span>}
                 </td>
               ))
             )}

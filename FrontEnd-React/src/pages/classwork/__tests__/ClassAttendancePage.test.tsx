@@ -237,10 +237,10 @@ describe("the Attendance page: the class's teachers", () => {
     await user.click(screen.getByRole("tab", { name: "Teachers" }));
     const table = within(await screen.findByRole("table", { name: "Teachers of the class" }));
     const savita = table.getByRole("row", { name: /Savita Pandey/ });
-    for (const text of ["Helper teacher", "Late", "08:40", "10 min late"]) expect(savita).toHaveTextContent(text);
+    for (const text of ["Helper teacher", "Late", "8:40 AM", "10 min late"]) expect(savita).toHaveTextContent(text);
     expect(table.getByRole("row", { name: /Hemant Soni/ })).toHaveTextContent("Art, Hindi");
     expect(table.getByRole("row", { name: /Hemant Soni/ })).toHaveTextContent("Absent");
-    expect(table.getByRole("row", { name: /Neha Jain/ })).toHaveTextContent("08:05");
+    expect(table.getByRole("row", { name: /Neha Jain/ })).toHaveTextContent("8:05 AM");
     expect(calls.at(-1)).toMatchObject({ path: "/classroom/my-class/teachers-attendance", query: `?classId=c1&sectionId=s1&date=${today}` });
     // Looking only.
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();

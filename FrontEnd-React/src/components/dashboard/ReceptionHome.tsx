@@ -1,3 +1,5 @@
+import { clock12 } from "../../utils/clock";
+import { useState } from "react";
 import { AlertTriangle, CalendarCheck2, IndianRupee, MessageSquarePlus, RefreshCw, UserCheck, Users } from "lucide-react";
 import { useAuth } from "../../hooks/useAuth";
 import { useGetReceptionDashboardQuery } from "../../redux/api/dashboardApi";
@@ -5,7 +7,9 @@ import { opensForDashboard } from "../../utils/dashboardLinks";
 import { rangeLabel } from "../../utils/dashboardRange";
 import { rupees } from "../../utils/fees";
 import type { PeopleToday } from "../../types";
+import { todayInIndia } from "../../utils/students";
 import { Card } from "../ui/Card";
+import { DayStepper } from "../ui/DayStepper";
 import { MyAttendanceCard } from "./MyAttendanceCard";
 import { AbsentChildrenCard, FollowUpsCard, PeopleTodayCard } from "./reception/ReceptionCards";
 import { ComingUpCard } from "./school/ComingUpCard";
@@ -17,34 +21,43 @@ const peopleHint = (d: PeopleToday) =>
 
 /**
  * The receptionist's home (2026-12-07, owner: "reception ke dashboard me batao kaun se bachche aaye, teacher staff sab ka dikhe, aur reception ki jo
- * important cheezein hain wo dikhao"). Today only, in one request: who came (children, teachers, staff), the absent children with the parent to
+ * important cheezein hain wo dikhao"). One day, today to start with (any day since 2026-12-12), in one request: who came (children, teachers, staff), the absent children with the parent to
  * call, the classes not marked yet, the follow-up calls due, the fees taken today and what is coming up. A part she may not open is not shown.
  * Live: any attendance, inquiry or fee saved anywhere reads it again.
  */
 export function ReceptionHome() {
   const { user, tenant } = useAuth();
-  const { data, isLoading, isError, isFetching, refetch } = useGetReceptionDashboardQuery();
+  const today = todayInIndia();
+  const [date, setDate] = useState(today);
+  const isToday = date === today;
+  // Today is asked without a day, so the server's own day counts.
+  const { currentData: data, isLoading: first, isError, isFetching, refetch } = useGetReceptionDashboardQuery(isToday ? undefined : date);
+  const isLoading = first || (isFetching && !data);
   if (!user) return null;
   const opens = opensForDashboard(user);
   const link = (to: string) => (opens(to) ? to : null);
   const d = data?.data;
   const s = d?.students;
+  const noSchool = isToday ? "No school today" : "No school on this day";
   const counted = s ? s.counts.present + s.counts.late + s.counts.absent + s.counts.leave : 0;
   const figures = d ? [s, d.teachers, d.staff, d.fees, d.inquiries].filter(Boolean).length : 0;
 
   return (
     <div className="space-y-4">
-      <header className="min-w-0">
+      <header className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div className="min-w-0">
         <h1 className="text-page-heading">
           Hello {user.name.split(" ")[0]} <span aria-hidden>👋</span>
         </h1>
         <p className="mt-0.5 text-sm text-foreground-muted">
           {d
-            ? [rangeLabel({ from: d.date, to: d.date }), d.day.holiday ? `Holiday: ${d.day.holiday}` : !d.day.working ? "No school today" : d.day.start && d.day.end ? `School ${d.day.start} – ${d.day.end}` : null]
+            ? [rangeLabel({ from: d.date, to: d.date }), d.day.holiday ? `Holiday: ${d.day.holiday}` : !d.day.working ? noSchool : d.day.start && d.day.end ? `School ${clock12(d.day.start)} – ${clock12(d.day.end)}` : null]
                 .filter(Boolean)
                 .join(" · ")
             : `The front desk of ${tenant?.name ?? "your school"}`}
         </p>
+        </div>
+        <DayStepper id="reception-day" label="Date" value={date} onChange={setDate} max={today} jump={{ label: "Today", value: today }} />
       </header>
 
       <MyAttendanceCard who="staff" />
@@ -94,7 +107,7 @@ export function ReceptionHome() {
                   counted === 0
                     ? d.day.working
                       ? "Not marked yet"
-                      : "No school today"
+                      : noSchool
                     : [`${s.counts.absent} absent`, s.notTaken.length > 0 && `${s.notTaken.length} not marked`].filter(Boolean).join(" · ")
                 }
                 href={link("/attendance/students")}
@@ -106,7 +119,7 @@ export function ReceptionHome() {
                 iconClass="bg-info-soft text-info"
                 label="Teachers in"
                 value={d.teachers.total === 0 ? null : `${d.teachers.counts.present + d.teachers.counts.late} / ${d.teachers.total}`}
-                hint={d.teachers.total === 0 ? "No school today" : peopleHint(d.teachers)}
+                hint={d.teachers.total === 0 ? noSchool : peopleHint(d.teachers)}
                 href={link("/attendance/teachers")}
               />
             )}
@@ -116,7 +129,7 @@ export function ReceptionHome() {
                 iconClass="bg-warning-soft text-warning"
                 label="Staff in"
                 value={d.staff.total === 0 ? null : `${d.staff.counts.present + d.staff.counts.late} / ${d.staff.total}`}
-                hint={d.staff.total === 0 ? "No school today" : peopleHint(d.staff)}
+                hint={d.staff.total === 0 ? noSchool : peopleHint(d.staff)}
                 href={link("/attendance/staff")}
               />
             )}
@@ -124,7 +137,7 @@ export function ReceptionHome() {
               <MetricCard
                 icon={<IndianRupee className="size-[18px]" />}
                 iconClass="bg-success-soft text-success"
-                label="Fees today"
+                label={isToday ? "Fees today" : "Fees taken"}
                 value={rupees(d.fees.collected)}
                 hint={`${d.fees.receipts} receipt${d.fees.receipts === 1 ? "" : "s"}`}
                 href={link("/fees/students")}

@@ -1,23 +1,22 @@
 /**
  * The receptionist's home on the phone, the same as the website's (2026-12-07, owner: "reception ke dashboard me batao kaun se bachche aaye, teacher
- * staff sab ka dikhe"): today only, in one read. Who came (children, teachers, staff), the absent children with the parent to call, the classes
+ * staff sab ka dikhe"): one day (today to start with; any day since 2026-12-12), in one read. Who came (children, teachers, staff), the absent children with the parent to call, the classes
  * not marked yet, the follow-up calls due, the fees taken today and what is coming up. A part she may not open is not there (the server sends null).
  */
-import React from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import React, { useState } from 'react';
+import { Linking } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
-import { colors } from '@/core/theme/theme';
-import { shortDay } from '@/core/utils/dates';
-import { dot, rupees } from '@/features/pages/format';
+import { clock12, shortDay, todayInIndia } from '@/core/utils/dates';
+import { dot, plural, rupees } from '@/features/pages/format';
 import { openPage, useRootNavigation } from '@/navigation/routes';
-import { AppText } from '@/shared/ui/AppText';
+import { DayStepper } from '@/shared/ui/DayStepper';
 import {
-  Card,
   IconTile,
   ListRow,
   Note,
   Pill,
   SectionTitle,
+  Stats,
   Tiles,
   type Shortcut,
 } from '@/shared/ui/kit';
@@ -30,32 +29,6 @@ import { MyDayCard } from './MyDayCard';
 
 const call = (mobile: string) =>
   void Linking.openURL(`tel:${mobile.replace(/\D/g, '').slice(-10)}`);
-
-function Figure({
-  label,
-  value,
-  sub,
-}: {
-  label: string;
-  value: string;
-  sub?: string;
-}) {
-  return (
-    <Card style={styles.figure}>
-      <AppText size={11.5} color={colors.muted}>
-        {label}
-      </AppText>
-      <AppText size={18} weight={700}>
-        {value}
-      </AppText>
-      {sub ? (
-        <AppText size={11} color={colors.muted} numberOfLines={1}>
-          {sub}
-        </AppText>
-      ) : null}
-    </Card>
-  );
-}
 
 /** Teachers or staff today: who is not in first. */
 function People({ title, d }: { title: string; d: PeopleToday }) {
@@ -81,7 +54,7 @@ function People({ title, d }: { title: string; d: PeopleToday }) {
             title={person.name}
             sub={dot(
               person.post,
-              person.time,
+              person.time && clock12(person.time),
               person.lateBy ? `${person.lateBy} min late` : null,
             )}
             right={<Pill text={look.label} tone={look.tone} />}
@@ -101,9 +74,12 @@ export function ReceptionHome({
 }) {
   const navigation = useRootNavigation();
   const open = (title: string) => () => openPage(navigation, title);
+  const today = todayInIndia();
+  const [date, setDate] = useState(today);
+  const isToday = date === today;
   const query = useQuery({
-    queryKey: ['dashboard', 'reception'],
-    queryFn: homeApi.reception,
+    queryKey: ['dashboard', 'reception', date],
+    queryFn: () => homeApi.reception(date),
   });
   const d = query.data;
 
@@ -133,6 +109,7 @@ export function ReceptionHome({
     <HomeShell onProfile={onProfile}>
       <MyDayCard who="staff" />
       <Tiles items={tiles} />
+      <DayStepper date={date} today={today} onChange={setDate} />
       {query.isPending ? (
         <Skeleton height={140} />
       ) : !d ? (
@@ -142,53 +119,79 @@ export function ReceptionHome({
           {(d.day.holiday || !d.day.working) && (
             <Note
               text={
-                d.day.holiday ? `Holiday: ${d.day.holiday}` : 'No school today.'
+                d.day.holiday
+                  ? `Holiday: ${d.day.holiday}`
+                  : isToday
+                  ? 'No school today.'
+                  : 'No school on this day.'
               }
               tone="violet"
               icon="cal"
             />
           )}
-          <View style={styles.figures}>
-            {d.students && (
-              <Figure
-                label="Students present"
-                value={`${
-                  d.students.counts.present + d.students.counts.late
-                } / ${d.students.total}`}
-                sub={`${d.students.counts.absent} absent`}
-              />
-            )}
-            {d.teachers && (
-              <Figure
-                label="Teachers in"
-                value={`${
-                  d.teachers.counts.present + d.teachers.counts.late
-                } / ${d.teachers.total}`}
-                sub={peopleHint(d.teachers)}
-              />
-            )}
-          </View>
-          <View style={styles.figures}>
-            {d.staff && (
-              <Figure
-                label="Staff in"
-                value={`${d.staff.counts.present + d.staff.counts.late} / ${
-                  d.staff.total
-                }`}
-                sub={peopleHint(d.staff)}
-              />
-            )}
-            {d.fees && (
-              <Figure
-                label="Fees today"
-                value={rupees(d.fees.collected)}
-                sub={`${d.fees.receipts} receipts`}
-              />
-            )}
-            {d.inquiries && (
-              <Figure label="New inquiries" value={String(d.inquiries.today)} />
-            )}
-          </View>
+          <Stats
+            items={[
+              ...(d.students
+                ? [
+                    {
+                      label: 'Students present',
+                      value: `${
+                        d.students.counts.present + d.students.counts.late
+                      } / ${d.students.total}`,
+                      note: `${d.students.counts.absent} absent`,
+                      icon: 'usercheck' as const,
+                    },
+                  ]
+                : []),
+              ...(d.teachers
+                ? [
+                    {
+                      label: 'Teachers in',
+                      value: `${
+                        d.teachers.counts.present + d.teachers.counts.late
+                      } / ${d.teachers.total}`,
+                      note: peopleHint(d.teachers),
+                      icon: 'users' as const,
+                      tone: 'violet' as const,
+                    },
+                  ]
+                : []),
+              ...(d.staff
+                ? [
+                    {
+                      label: 'Staff in',
+                      value: `${d.staff.counts.present + d.staff.counts.late} / ${
+                        d.staff.total
+                      }`,
+                      note: peopleHint(d.staff),
+                      icon: 'users' as const,
+                      tone: 'sky' as const,
+                    },
+                  ]
+                : []),
+              ...(d.fees
+                ? [
+                    {
+                      label: isToday ? 'Fees today' : 'Fees taken',
+                      value: rupees(d.fees.collected),
+                      note: plural(d.fees.receipts, 'receipt'),
+                      icon: 'wallet' as const,
+                      tone: 'green' as const,
+                    },
+                  ]
+                : []),
+              ...(d.inquiries
+                ? [
+                    {
+                      label: 'New inquiries',
+                      value: String(d.inquiries.today),
+                      icon: 'chat' as const,
+                      tone: 'amber' as const,
+                    },
+                  ]
+                : []),
+            ]}
+          />
           {d.students && d.students.notTaken.length > 0 && (
             <Note
               text={`Not marked yet: ${d.students.notTaken.join(', ')}`}
@@ -257,10 +260,10 @@ export function ReceptionHome({
             </>
           )}
           {d.teachers && d.teachers.total > 0 && (
-            <People title="Teachers today" d={d.teachers} />
+            <People title={isToday ? 'Teachers today' : 'Teachers'} d={d.teachers} />
           )}
           {d.staff && d.staff.total > 0 && (
-            <People title="Staff today" d={d.staff} />
+            <People title={isToday ? 'Staff today' : 'Staff'} d={d.staff} />
           )}
           {d.upcoming && d.upcoming.length > 0 && (
             <>
@@ -279,8 +282,3 @@ export function ReceptionHome({
     </HomeShell>
   );
 }
-
-const styles = StyleSheet.create({
-  figures: { flexDirection: 'row', gap: 10 },
-  figure: { flex: 1, gap: 3, paddingVertical: 12 },
-});

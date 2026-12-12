@@ -244,8 +244,8 @@ describe('Payroll while salary slips are paused (2026-12-07)', () => {
     try {
       await showPage('Payroll');
       expect(words()).toContain('Ramesh Peon');
-      expect(tree.root.findAll(n => n.props.accessibilityLabel === 'Total a month: ₹4,22,500').length).toBeGreaterThan(0);
-      expect(tree.root.findAll(n => n.props.accessibilityLabel === 'Teachers: ₹3,60,000').length).toBeGreaterThan(0);
+      expect(tree.root.findAll(n => n.props.accessibilityLabel === 'Total a month: ₹4,22,500.00').length).toBeGreaterThan(0);
+      expect(tree.root.findAll(n => n.props.accessibilityLabel === 'Teachers: ₹3,60,000.00').length).toBeGreaterThan(0);
       expect(words()).toContain('1 not set yet, not in the total');
       expect(words()).not.toContain('This month');
       expect(tree.root.findAll(n => String(n.props.accessibilityLabel ?? '').startsWith('Make slips'))).toHaveLength(0);
@@ -268,17 +268,17 @@ describe('Payroll', () => {
     await showPage('Payroll');
     expect(words()).toContain('Kavita Rao');
     expect(words()).toContain('Not paid');
-    expect(words()).toContain('₹30,271');
+    expect(words()).toContain('₹30,270.97');
     await openRow();
     expect(words()).toContain('Provident fund');
     expect(words()).toContain('Open PDF');
-    expect(words()).toContain('Pay ₹30,271');
+    expect(words()).toContain('Pay ₹30,270.97');
   });
 
   it('Pay opens the pay screen for that slip', async () => {
     await showPage('Payroll');
     await openRow();
-    await press('Pay ₹30,271');
+    await press('Pay ₹30,270.97');
     expect(mockNavigate).toHaveBeenCalledWith('PaySalary', { slipId: 's1', name: 'Kavita Rao', net: 30270.97 });
   });
 
@@ -291,12 +291,11 @@ describe('Payroll', () => {
     expect(posts.map(p => p.url)).toEqual([`/payroll/months/${month}/generate`]);
   });
 
-  it('the Set-up tab lists who has no salary, read only', async () => {
+  it('the Set-up tab lists who has no salary', async () => {
     await showPage('Payroll');
     await press('Set-up');
     expect(words()).toContain('Ramesh Peon');
     expect(words()).toContain('Not set');
-    expect(words()).toContain('Salaries are set on the website.');
   });
 
   it('a person who may only look has no Pay button and no Make slips', async () => {
@@ -328,11 +327,125 @@ describe('Day book and My salary', () => {
   });
 });
 
+describe('what the accountant does on the phone as on the website (2026-12-12)', () => {
+  const sent = () => asked.filter(a => a.method !== 'get');
+
+  it('a person’s salary is set: the basic and the allowances, with what it comes to', async () => {
+    answers['/payroll/people/staff/f1'] = { salary: null };
+    await showPage('Payroll');
+    await openRow();
+    await press('Set salary');
+    await press('Save salary');
+    expect(words()).toContain('Enter the basic pay');
+    expect(sent()).toHaveLength(0);
+    await type('Basic pay a month (₹)', '12000');
+    await press('Add allowance');
+    await type('Name 1', 'House rent');
+    await type('Amount (₹) 1', '3000');
+    expect(words()).toContain('₹15,000');
+    await press('Save salary');
+    expect(sent()).toEqual([
+      expect.objectContaining({
+        method: 'put',
+        url: '/payroll/people/staff/f1',
+        body: { basic: 12000, allowances: [{ name: 'House rent', amount: 3000 }], deductions: [], paidLeaves: 1 },
+      }),
+    ]);
+  });
+
+  it('a saved salary keeps the deductions and paid leaves it does not show', async () => {
+    const deductions = [{ name: 'Provident fund', kind: 'percent', value: 12 }];
+    answers['/payroll/people/staff/f1'] = { salary: { basic: 9000, allowances: [], deductions, paidLeaves: 2 } };
+    await showPage('Payroll');
+    await openRow();
+    await press('Set salary');
+    await type('Basic pay a month (₹)', '9500');
+    await press('Save salary');
+    expect(sent()[0].body).toEqual({ basic: 9500, allowances: [], deductions, paidLeaves: 2 });
+  });
+
+  it('an expense is cancelled with a reason; who may only look has no button', async () => {
+    await showPage('Expenses');
+    await openRow();
+    await press('Cancel expense');
+    // The window's own button has the same words as the row's.
+    await press('Cancel expense');
+    expect(words()).toContain('Write the reason');
+    await type('Why', 'Written twice');
+    await press('Cancel expense');
+    expect(sent()).toEqual([expect.objectContaining({ url: '/expenses/e1/cancel', body: { reason: 'Written twice' } })]);
+    await act(async () => tree.unmount());
+    signIn('accountant', ['expenses.view']);
+    await showPage('Expenses');
+    await openRow();
+    expect(words()).toContain('TXN9981');
+    expect(words()).not.toContain('Cancel expense');
+  });
+
+  it('expenses of any days, of one head', async () => {
+    answers['/expenses/options'] = { heads: ['Electricity', 'Rent'], modes: [], vendors: [] };
+    await showPage('Expenses');
+    await press('Today');
+    const today = todayInIndia();
+    expect(asked.filter(a => a.url === '/expenses').at(-1)?.params).toMatchObject({ from: today, to: today });
+    await press('Rent');
+    expect(asked.filter(a => a.url === '/expenses').at(-1)?.params).toMatchObject({ head: 'Rent' });
+  });
+
+  it('vendors are listed, added and stopped', async () => {
+    answers['/expenses/vendors'] = { items: [{ id: 'v1', name: 'City Power', mobile: '9876500001', address: null, gstin: null, note: null, active: true, bills: 3, paid: 9000 }] };
+    await showPage('Expenses');
+    await press('Vendors');
+    expect(words()).toContain('City Power');
+    await press('Add vendor');
+    await type('Mobile', '12');
+    await press('Save');
+    expect(words()).toContain("Write the vendor's name");
+    expect(words()).toContain('Enter a 10-digit mobile number');
+    await type('Name *', 'Book House');
+    await type('Mobile', '9876500002');
+    await press('Save');
+    expect(sent()[0]).toMatchObject({ method: 'post', url: '/expenses/vendors', body: { name: 'Book House', mobile: '9876500002' } });
+    await openRow();
+    await press('Stop using');
+    await press('Stop using');
+    expect(sent()[1]).toMatchObject({ url: '/expenses/vendors/v1/deactivate' });
+  });
+
+  it('the day book has the Summary of the same days, and its PDF opens by a link', async () => {
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true as never);
+    answers['/accounts/summary'] = {
+      totals: { in: 5000, out: 1200, net: 3800, fees: 5000, expenses: 1200, salary: 0 },
+      collectedBy: [{ name: 'Meena', amount: 5000 }],
+      expensesByHead: [{ head: 'Rent', amount: 1200, count: 1 }],
+      byMode: [{ mode: 'cash', label: 'Cash', in: 5000, out: 1200 }],
+      months: [{ month, in: 5000, out: 1200, net: 3800 }],
+    };
+    await showPage('Day book');
+    await press('This Month');
+    await press('Summary');
+    expect(words()).toContain('Fees taken, by who took them');
+    expect(words()).toContain('In ₹5,000, out ₹1,200');
+    await press('PDF');
+    const today = todayInIndia();
+    expect(sent()).toEqual([expect.objectContaining({ url: '/accounts/day-book/share', body: { from: `${month}-01`, to: today } })]);
+    expect(open).toHaveBeenCalledWith('https://school.example/api/v1/shared/tok');
+  });
+});
+
 describe('money with a minus', () => {
   it('writes the minus before the rupee sign', () => {
     const { rupees } = require('@/features/pages/format');
-    expect(rupees(-45545.16)).toBe('-₹45,545');
+    expect(rupees(-45545.16)).toBe('-₹45,545.16');
     expect(rupees(8450)).toBe('₹8,450');
+  });
+
+  // QA 2026-12-12: a due of ₹14,500.50 read ₹14,501 on the phone, ₹14,500.50 on the website.
+  it('shows paise when there are some, like the website', () => {
+    const { rupees } = require('@/features/pages/format');
+    expect(rupees(14500.5)).toBe('₹14,500.50');
+    expect(rupees(0.05)).toBe('₹0.05');
+    expect(rupees(null)).toBe('₹0');
   });
 });
 
@@ -600,6 +713,18 @@ describe("a student's fees from their page", () => {
     expect(said).toContain('Let go');
     await press('Collect fee');
     expect(onCollect).toHaveBeenCalledWith({ studentId: 'st1', name: 'Riya Sharma', dueNow: 2500, mobile: '9876500000' });
+  });
+
+  it('a receipt is cancelled with a ready reason tapped, not typed', async () => {
+    await render(<StudentFeesScreen studentId="st1" name="Riya Sharma" onBack={jest.fn()} onCollect={jest.fn()} />);
+    await press('Cancel receipt REC/2026-27/0009');
+    for (const reason of ['Wrong amount', 'Wrong student', 'Made twice', 'Money not received']) {
+      expect(words()).toContain(reason);
+    }
+    await press('Wrong student');
+    await press('Cancel receipt');
+    const sent = asked.filter(a => a.method === 'post' && a.url.endsWith('/cancel'));
+    expect(sent.map(a => a.body)).toEqual([{ reason: 'Wrong student' }]);
   });
 
   it('the vice principal, who may only look, sees the fees but cannot collect, clear or let go', async () => {

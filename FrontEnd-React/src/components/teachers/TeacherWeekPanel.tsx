@@ -1,3 +1,4 @@
+import { clock12 } from "../../utils/clock";
 import { CalendarDays, Clock3 } from "lucide-react";
 import { Link } from "react-router";
 import { DAY_NAMES } from "../../constants/timetable";
@@ -46,7 +47,7 @@ export function TeacherWeekPanel({ week }: { week: TeacherWeek }) {
                   <ul className="mt-2 space-y-1.5">
                     {lessons.map((lesson) => (
                       <li key={`${lesson.classId}:${lesson.sectionId}:${lesson.day}:${lesson.period}`} className="rounded-lg border border-border bg-background px-2 py-1.5 text-xs">
-                        <p className="flex items-center gap-1 font-bold text-foreground"><Clock3 className="size-3" aria-hidden /> {lesson.start} – {lesson.end}</p>
+                        <p className="flex items-center gap-1 font-bold text-foreground"><Clock3 className="size-3" aria-hidden /> {clock12(lesson.start)} – {clock12(lesson.end)}</p>
                         <p className="mt-0.5 text-foreground">{lesson.label}</p>
                         <p className="text-foreground-muted">{lesson.subjectName}</p>
                         {lesson.room && <p className="text-foreground-muted">{lesson.room}</p>}

@@ -104,7 +104,7 @@ describe("Time table of a teacher who only teaches subjects", () => {
 
   it("says when they come and leave, only when their department keeps a teacher timing of its own", async () => {
     openPage({ week: { ...WEEK, today: { ...WEEK.today, hours: { start: "08:15", end: "11:40" } } } });
-    expect((await today()).getByText("Your time 08:15 to 11:40")).toBeTruthy();
+    expect((await today()).getByText("Your time 8:15 AM to 11:40 AM")).toBeTruthy();
     cleanup();
     for (const slice of allApiSlices) store.dispatch(slice.util.resetApiState());
     openPage();

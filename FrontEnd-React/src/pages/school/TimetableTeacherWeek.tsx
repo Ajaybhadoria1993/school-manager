@@ -1,3 +1,4 @@
+import { clock12 } from "../../utils/clock";
 import { Link, useParams } from "react-router";
 import { Printer } from "lucide-react";
 import { DAY_NAMES } from "../../constants/timetable";
@@ -77,7 +78,7 @@ export default function TimetableTeacherWeekPage() {
                 <ul className="space-y-1.5">
                   {lessons.map((l) => (
                     <li key={`${l.classId}:${l.sectionId}:${l.day}:${l.period}`} className="rounded-lg border border-border bg-surface px-2 py-1.5 text-xs">
-                      <p className="font-bold text-foreground">{l.start} to {l.end}</p>
+                      <p className="font-bold text-foreground">{clock12(l.start)} to {clock12(l.end)}</p>
                       <p className="text-foreground">{l.label} · {l.subjectName}</p>
                       {l.room && <p className="text-foreground-muted">{l.room}</p>}
                     </li>

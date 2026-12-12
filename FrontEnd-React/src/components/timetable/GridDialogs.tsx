@@ -1,3 +1,4 @@
+import { clock12 } from "../../utils/clock";
 import { useState } from "react";
 import { Copy, PencilLine } from "lucide-react";
 import { Button } from "@heroui/react";
@@ -63,7 +64,7 @@ export function LessonDialog({
         </>
       }
     >
-      <p className="text-sm text-foreground-muted">{slot ? `${slot.start} to ${slot.end}` : ""}</p>
+      <p className="text-sm text-foreground-muted">{slot ? `${clock12(slot.start)} to ${clock12(slot.end)}` : ""}</p>
       {lessons.map((lesson) => {
         const allotment = model.allotments.get(lesson.subjectId);
         const usual = allotment?.teacherId ? model.teachers.get(allotment.teacherId)?.name : null;

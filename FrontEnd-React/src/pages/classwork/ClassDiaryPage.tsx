@@ -1,3 +1,4 @@
+import { clock12 } from "../../utils/clock";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { BookOpenText, CalendarOff, NotebookPen } from "lucide-react";
@@ -36,7 +37,7 @@ function MineCard({ item, onWrite }: { item: DayDiaryItem; onWrite?: () => void 
             <BookOpenText className="size-4 shrink-0 text-primary" aria-hidden />
             {name}
           </h3>
-          {item.times.length > 0 && <p className="mt-0.5 text-xs text-foreground-muted">{joinedTimes(item.times).map((t) => `${t.start} to ${t.end}`).join(", ")}</p>}
+          {item.times.length > 0 && <p className="mt-0.5 text-xs text-foreground-muted">{joinedTimes(item.times).map((t) => `${clock12(t.start)} to ${clock12(t.end)}`).join(", ")}</p>}
         </div>
         <div className="flex shrink-0 flex-wrap justify-end gap-2">
           <DiaryPreview item={item} classLabel={item.classLabel} name={`${item.classLabel} ${item.subjectName}`} />
@@ -48,7 +49,8 @@ function MineCard({ item, onWrite }: { item: DayDiaryItem; onWrite?: () => void 
           )}
         </div>
       </div>
-      {!item.entry && (
+      {item.teacherAway && <p className="text-sm font-semibold text-warning">{`You were ${item.teacherAway === "leave" ? "on leave" : "absent"} on this day, so its class work cannot be written.`}</p>}
+      {!item.entry && !item.teacherAway && (
         <p>
           <Badge tone={item.due ? "warning" : "neutral"}>Not written yet</Badge>
         </p>

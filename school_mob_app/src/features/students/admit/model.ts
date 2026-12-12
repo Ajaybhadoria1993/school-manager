@@ -305,6 +305,53 @@ export function emptyValues(rules: Record<string, FieldMode>): Values {
   };
 }
 
+/** What a family said when they inquired (the website's Admit): the child, the class when the school still has it, and the parent who came. */
+export interface FromInquiry {
+  id: string;
+  parentName: string;
+  mobile: string;
+  email: string | null;
+  childName: string;
+  childDob: string | null;
+  childGender: 'male' | 'female' | 'other' | null;
+  classId: string | null;
+  previousSchool: string | null;
+}
+
+export function valuesFromInquiry(
+  empty: Values,
+  i: FromInquiry,
+  classes: PlaceClass[],
+): Values {
+  const words = i.childName.trim().split(/\s+/);
+  const klass = classes.find(c => c.id === i.classId);
+  return {
+    ...empty,
+    firstName: words.length > 1 ? words.slice(0, -1).join(' ') : words[0] ?? '',
+    lastName: words.length > 1 ? words[words.length - 1] : '',
+    gender: i.childGender
+      ? { male: 'Male', female: 'Female', other: 'Other' }[i.childGender]
+      : empty.gender,
+    dateOfBirth: i.childDob ?? '',
+    classId: klass?.id ?? '',
+    sectionId: klass?.sections.length === 1 ? klass.sections[0].id : '',
+    // The parent who came: the father until the desk says otherwise.
+    guardians: [
+      {
+        ...empty.guardians[0],
+        name: i.parentName,
+        mobile: i.mobile,
+        email: i.email ?? '',
+      },
+      ...empty.guardians.slice(1),
+    ],
+    previousSchool: {
+      ...empty.previousSchool,
+      name: i.previousSchool ?? '',
+    },
+  };
+}
+
 // ---------------------------------------------------------------------------------------------------------------------------
 // Classes and the rules of one admission.
 // ---------------------------------------------------------------------------------------------------------------------------

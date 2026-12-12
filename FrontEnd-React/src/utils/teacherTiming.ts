@@ -1,3 +1,4 @@
+import { clock12 } from "./clock";
 import { clockToMinutes } from "./timings";
 
 /** How far from the school's time a teacher's time is taken to be a slip (a wrong AM / PM, a wrong hour). */
@@ -17,17 +18,17 @@ export function teacherTimingWarnings(form: Span & { days: number[] }, departmen
   if (comes !== null) {
     const first = [...here].sort((a, b) => a.start.localeCompare(b.start))[0];
     const schoolStarts = at(school.start)!;
-    if (schoolStarts - comes > FAR_MINUTES) found.push(`Comes at ${form.start}, far before the school starts (${school.start}). Check the time.`);
-    else if (first && comes > at(first.start)!) found.push(`Comes at ${form.start}, but ${department} classes start at ${first.start}.`);
-    else if (!first && comes - schoolStarts > FAR_MINUTES) found.push(`Comes at ${form.start}, far after the school starts (${school.start}). Check the time.`);
+    if (schoolStarts - comes > FAR_MINUTES) found.push(`Comes at ${clock12(form.start)}, far before the school starts (${clock12(school.start)}). Check the time.`);
+    else if (first && comes > at(first.start)!) found.push(`Comes at ${clock12(form.start)}, but ${department} classes start at ${clock12(first.start)}.`);
+    else if (!first && comes - schoolStarts > FAR_MINUTES) found.push(`Comes at ${clock12(form.start)}, far after the school starts (${clock12(school.start)}). Check the time.`);
   }
   const leaves = at(form.end);
   if (leaves !== null) {
     const last = [...here].sort((a, b) => b.end.localeCompare(a.end))[0];
     const schoolEnds = at(school.end)!;
-    if (leaves - schoolEnds > FAR_MINUTES) found.push(`Leaves at ${form.end}, far after the school ends (${school.end}). Check the time.`);
-    else if (last && leaves < at(last.end)!) found.push(`Leaves at ${form.end}, but ${department} classes run till ${last.end}.`);
-    else if (!last && schoolEnds - leaves > FAR_MINUTES) found.push(`Leaves at ${form.end}, far before the school ends (${school.end}). Check the time.`);
+    if (leaves - schoolEnds > FAR_MINUTES) found.push(`Leaves at ${clock12(form.end)}, far after the school ends (${clock12(school.end)}). Check the time.`);
+    else if (last && leaves < at(last.end)!) found.push(`Leaves at ${clock12(form.end)}, but ${department} classes run till ${clock12(last.end)}.`);
+    else if (!last && schoolEnds - leaves > FAR_MINUTES) found.push(`Leaves at ${clock12(form.end)}, far before the school ends (${clock12(school.end)}). Check the time.`);
   }
   return found;
 }

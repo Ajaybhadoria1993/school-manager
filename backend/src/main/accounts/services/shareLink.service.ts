@@ -1,12 +1,15 @@
 import jwt from "jsonwebtoken";
 import { env } from "../../../config/env";
 import { ApiError } from "../../../utils/ApiError";
-import { PAPER_KINDS, SHARE_DAYS, type PaperKind } from "../constants";
+import { LINK_KINDS, SHARE_DAYS, type LinkKind } from "../constants";
 
-/** What a link to a paper names: the school, the kind of paper and which one (`sub` is a second id some papers need: a bill's year). */
+/**
+ * What a link to a paper names: the school, the kind of paper and which one (`sub` is a second id some papers need: a bill's year). The day
+ * book's `id` and `sub` are its first and last day.
+ */
 export interface PaperRef {
   school: string;
-  kind: PaperKind;
+  kind: LinkKind;
   id: string;
   sub?: string;
 }
@@ -23,8 +26,8 @@ export function signPaper(ref: PaperRef, days = SHARE_DAYS): { token: string; ex
 export function readPaper(token: string): PaperRef {
   try {
     const p = jwt.verify(token, env.jwtSecret) as { typ?: string; t?: string; k?: string; i?: string; s?: string };
-    if (p.typ !== "paper" || !p.t || !p.i || !PAPER_KINDS.includes(p.k as PaperKind)) throw LINK_INVALID();
-    return { school: p.t, kind: p.k as PaperKind, id: p.i, ...(p.s ? { sub: p.s } : {}) };
+    if (p.typ !== "paper" || !p.t || !p.i || !LINK_KINDS.includes(p.k as LinkKind)) throw LINK_INVALID();
+    return { school: p.t, kind: p.k as LinkKind, id: p.i, ...(p.s ? { sub: p.s } : {}) };
   } catch {
     throw LINK_INVALID();
   }

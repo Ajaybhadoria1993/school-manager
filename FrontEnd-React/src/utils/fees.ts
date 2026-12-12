@@ -32,6 +32,9 @@ export function rupees(amount: number): string {
   return `${amount < 0 ? "-" : ""}₹${Math.abs(amount).toLocaleString("en-IN", { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 })}`;
 }
 
+/** An amount in a card is written in full, with the paise (2026-12-12, owner's picture); any other word stays as it is. The app does the same. */
+export const fullAmount = (text: string): string => (/^-?₹[\d,]+$/.test(text) ? `${text}.00` : text);
+
 /**
  * An amount split into `count` instalments: equal whole rupees, the last one taking what is left over (21,001 in four is 5,250, 5,250, 5,250 and
  * 5,251). The server splits the same way (fees/constants.ts).

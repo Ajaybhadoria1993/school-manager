@@ -6,7 +6,7 @@ const p = (start: string, end: string, label = ""): Slot => ({ kind: "period", l
 const lunch = (start: string, end: string): Slot => ({ kind: "lunch", label: "Lunch", start, end });
 const brk = (start: string, end: string): Slot => ({ kind: "break", label: "Short break", start, end });
 
-/** Eight periods of 40 minutes from 08:30, the lunch 10:30 to 11:00 after the third. */
+/** Eight periods of 40 minutes from 8:30 AM, the lunch 10:30 AM to 11:00 AM after the third. */
 const EIGHT: Slot[] = [p("08:30", "09:10"), p("09:10", "09:50"), p("09:50", "10:30"), lunch("10:30", "11:00"), p("11:00", "11:40"), p("11:40", "12:20"), p("12:20", "13:00"), p("13:00", "13:40"), p("13:40", "14:20")];
 const FIVE = EIGHT.slice(0, 6);
 const FOUR: Slot[] = [p("09:00", "09:40"), p("09:40", "10:20"), p("10:20", "11:00"), p("11:00", "11:40")];
@@ -179,8 +179,8 @@ describe("the hours a class has now", () => {
 
 describe("a day in words", () => {
   it("the first and last time, the periods and the lunch; no school for a day with no rows", () => {
-    expect(daySummaryOf(FIVE)).toBe("08:30 to 12:20 · lunch 10:30 to 11:00");
-    expect(daySummaryOf(FOUR)).toBe("09:00 to 11:40");
+    expect(daySummaryOf(FIVE)).toBe("8:30 AM to 12:20 PM · lunch 10:30 AM to 11:00 AM");
+    expect(daySummaryOf(FOUR)).toBe("9:00 AM to 11:40 AM");
     expect(daySummaryOf([])).toBe("No school");
   });
 });

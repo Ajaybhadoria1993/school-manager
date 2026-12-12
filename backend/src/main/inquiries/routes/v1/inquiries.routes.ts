@@ -19,6 +19,7 @@ import {
   personExists,
   removePersonResume,
   savePersonResume,
+  sharePersonResume,
   updateInquiry,
   updatePerson,
 } from "../../controllers/inquiries.controller";
@@ -55,6 +56,7 @@ router.get("/people", see, validate(personListSchema, "query"), listPeople);
 router.post("/people", manage, validate(createPersonSchema), createPerson);
 router.put("/people/:id", manage, ...person, validate(updatePersonSchema), updatePerson);
 router.get("/people/:id/resume/file", see, ...person, downloadPersonResume);
+router.post("/people/:id/resume/share", see, ...person, sharePersonResume);
 router.put("/people/:id/resume", manage, ...person, resumeFile, savePersonResume);
 router.delete("/people/:id/resume", manage, ...person, removePersonResume);
 

@@ -1,3 +1,4 @@
+import { clock12 } from "./clock";
 import type { Paper } from "../types";
 import { formatDay } from "./academicYear";
 
@@ -18,9 +19,5 @@ export function fieldErrorsOf(err: unknown, get: (e: unknown) => { details?: unk
   return out;
 }
 
-/** "07:10" as "7:10 am". */
-export function clock(time: string | null): string {
-  if (!time) return "";
-  const [h, m] = time.split(":").map(Number);
-  return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
-}
+/** "07:10" as "7:10 AM"; "" for none. */
+export const clock = (time: string | null): string => (time ? clock12(time) : "");

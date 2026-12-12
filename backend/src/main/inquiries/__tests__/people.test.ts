@@ -71,7 +71,33 @@ describe("a teacher, a staff member or anyone else who came", () => {
   });
 });
 
+describe("the days they came on", () => {
+  const day = (n: number) => new Date(Date.now() + n * 86_400_000 + 5.5 * 3_600_000).toISOString().slice(0, 10);
+  it("lists only who came on those days, and needs both days in order", async () => {
+    await add();
+    const of = async (from: string, to: string) => (await get(desk, `?kind=teacher&from=${from}&to=${to}`)).body.data.total;
+    expect(await of(day(0), day(0))).toBe(1);
+    expect(await of(day(-7), day(-1))).toBe(0);
+    expect((await get(desk, `?kind=teacher&from=${day(0)}`)).status).toBe(400);
+    expect((await get(desk, `?kind=teacher&from=${day(0)}&to=${day(-1)}`)).status).toBe(400);
+  });
+});
+
 describe("the resume (optional)", () => {
+  it("opens by a link for the phone app, for this school's desk only", async () => {
+    const made = await add();
+    const share = (token: string) => request(app).post(`${api}/${made.id}/resume/share`).set(auth(token)).send({});
+    expect((await share(desk)).body.code).toBe("RESUME_NOT_FOUND");
+    await request(app).put(`${api}/${made.id}/resume`).set(auth(desk)).attach("resume", PDF, "kavita cv.pdf");
+    const link = await share(desk);
+    expect(link.status).toBe(200);
+    const opened = await request(app).get(new URL(link.body.data.url).pathname);
+    expect(opened.status).toBe(200);
+    expect(opened.headers["content-type"]).toContain("application/pdf");
+    expect((await share(await addColleague(school.tenantId, "accountant"))).status).toBe(403);
+    expect((await share((await classroomSchool("Moonrise Public School", "moon.")).token)).status).toBe(404);
+  });
+
   it("a PDF or Word file is kept, shown on the row and downloaded as it was; another file is refused; it can be taken away", async () => {
     const made = await add();
     const up = await request(app).put(`${api}/${made.id}/resume`).set(auth(desk)).attach("resume", PDF, "kavita cv.pdf");

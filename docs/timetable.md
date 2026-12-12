@@ -4,6 +4,10 @@ Built 2026-10-31. Three backend modules (`backend/src/main/staff`, `subjects`, `
 (`FrontEnd-React/src/pages/school/Timetable*.tsx`). This file says what it does, the rules the server holds, the real-life cases it covers
 and the ones it does not, and how to test it.
 
+**Times are said with AM / PM everywhere (2026-12-12, owner).** They are saved and sent as "13:00"; what a person reads goes through `clock12` / `span12`
+(web `utils/clock.ts`, app `core/utils/dates.ts`, server `timetable/time.ts`: `clock12`, `clockWords`, `spanWords`), and a typed time on the website through
+`TimeBox` (never `<input type="time">`: the browser shows 24 hours on some computers). Times written "08:30" below are what is saved.
+
 ## The flow a school follows
 
 **Two pages, nested under one *Timetable* row of the menu since 2026-11-10 (`NavItem.submenu`, `SUBMENUS`), no tabs** (2026-11-09, user: "sidebar ke Timetable par click karun to 2 tab khulte hain, ek hi component me tab se handle

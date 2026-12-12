@@ -1,34 +1,44 @@
 /** Fee structure and student fees (Money menu). */
 import { initialsOf } from '@/core/utils/dates';
-import { dot, fullDay, plural, rupees } from '../format';
+import {
+  askLateFine,
+  askReminder,
+  askSections,
+  type FeeStructure,
+} from '@/features/accounts/feeAsks';
+import { dot, plural, rupees } from '../format';
 import { read } from '../http';
 import type { PageDef } from '../types';
 
-interface Structure {
-  year: { name: string } | null;
-  classes: {
-    id: string;
-    name: string;
-    department: string | null;
-    items: {
-      id: string;
-      name: string;
-      group: string;
-      amount: number;
-      oldAmount: number;
-      dueDate: string | null;
-      optional: boolean;
-    }[];
-    totals: { yearly: number; newStudent: number; existingStudent: number };
-  }[];
-}
+const structure = () => read<FeeStructure>('/fees/structure');
 
 export const feeStructure: PageDef = {
   title: 'Fee structure',
   area: 'fees',
   search: 'Search classes',
+  // The school's own rules for every class; a class's fees are changed on its own screen.
+  action: () => [
+    {
+      label: 'Late fine',
+      icon: 'clock',
+      needs: ['fees.manage'],
+      ask: async () => askLateFine((await structure()).lateFine),
+    },
+    {
+      label: 'Fee reminder',
+      icon: 'bell',
+      needs: ['fees.manage'],
+      ask: async () => askReminder((await structure()).reminder),
+    },
+    {
+      label: 'Edit sections',
+      icon: 'folder',
+      needs: ['fees.manage'],
+      ask: async () => askSections((await structure()).sections),
+    },
+  ],
   async load() {
-    const s = await read<Structure>('/fees/structure');
+    const s = await structure();
     return {
       note: s.year ? `Academic year ${s.year.name}` : undefined,
       sections: [
@@ -45,16 +55,7 @@ export const feeStructure: PageDef = {
               : 'No fee set',
             tag: c.items.length ? rupees(c.totals.yearly) : undefined,
             tone: 'green',
-            details: c.items.map(
-              i =>
-                [
-                  `${i.name}${i.optional ? ' (optional)' : ''}`,
-                  dot(
-                    rupees(i.amount),
-                    i.dueDate ? `due ${fullDay(i.dueDate)}` : '',
-                  ),
-                ] as [string, string],
-            ),
+            classFees: { id: c.id, name: c.name },
           })),
         },
       ],
@@ -114,8 +115,25 @@ export const studentFees: PageDef = {
     { key: 'left', label: 'Left' },
   ],
   search: 'Search students',
-  async load({ tab, page }) {
-    const f = await read<FeeList>('/fees/students', { show: tab, page });
+  serverSearch: true,
+  picks: () => [
+    {
+      key: 'classId',
+      all: 'All classes',
+      load: async () =>
+        (await read<FeeList>('/fees/students')).classes.map(c => ({
+          id: c.id,
+          name: c.name,
+        })),
+    },
+  ],
+  async load({ tab, page, search, picked }) {
+    const f = await read<FeeList>('/fees/students', {
+      show: tab,
+      page,
+      classId: picked.classId,
+      q: search || undefined,
+    });
     const students = f.items;
     return {
       note: f.year ? `Academic year ${f.year.name}` : undefined,
@@ -137,13 +155,17 @@ export const studentFees: PageDef = {
                 tag:
                   s.due > 0 || s.previousDue > 0
                     ? `${rupees(s.due + s.previousDue)} due`
-                    : 'Paid',
+                    : s.total > 0
+                    ? 'Paid'
+                    : 'No fees set',
                 tone:
                   s.late > 0
                     ? 'red'
                     : s.due > 0 || s.previousDue > 0
                     ? 'amber'
-                    : 'green',
+                    : s.total > 0
+                    ? 'green'
+                    : 'grey',
                 collect: {
                   studentId: s.studentId,
                   name: s.name,
@@ -174,8 +196,21 @@ export const studentFees: PageDef = {
                   plural(c.students, 'student'),
                   `Collected ${rupees(c.paid)}`,
                 ),
-                tag: c.due > 0 ? `${rupees(c.due)} due` : 'Paid',
-                tone: c.dueNow > 0 ? 'amber' : 'green',
+                // A class with nobody in it has paid nothing.
+                tag:
+                  c.students === 0
+                    ? undefined
+                    : c.due > 0
+                    ? `${rupees(c.due)} due`
+                    : c.total > 0
+                    ? 'Paid'
+                    : 'No fees set',
+                tone:
+                  c.dueNow > 0 || c.due > 0
+                    ? 'amber'
+                    : c.total > 0
+                    ? 'green'
+                    : 'grey',
                 details: [
                   ['Total', rupees(c.total)],
                   ['Due now', rupees(c.dueNow)],

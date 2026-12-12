@@ -70,6 +70,27 @@ describe("the day book", () => {
   });
 });
 
+describe("a link to the day book (the phone app opens the PDF with it)", () => {
+  const share = (token: string, body: object) => request(app).post(`${api}/day-book/share`).set(auth(token)).send(body);
+
+  it("opens the PDF of those days without signing in, for this school", async () => {
+    const made = await share(school.token, { from: day(-1), to: day(0) });
+    expect(made.status).toBe(200);
+    expect(Date.parse(made.body.data.expiresAt) - Date.now()).toBeLessThanOrEqual(86_400_000);
+    const res = await request(app).get(new URL(made.body.data.url).pathname);
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toContain("application/pdf");
+    expect(res.headers["content-disposition"]).toContain(`Day-book-${day(-1)}-to-${day(0)}.pdf`);
+  });
+
+  it("is only for whoever may see the reports, and only for good days", async () => {
+    expect((await share(await addColleague(school.tenantId, "accountant"), { from: day(0), to: day(0) })).status).toBe(200);
+    expect((await share(await addColleague(school.tenantId, "receptionist"), { from: day(0), to: day(0) })).status).toBe(403);
+    expect((await share(school.token, { from: day(0), to: day(-3) })).status).toBe(400);
+    expect((await share(school.token, {})).status).toBe(400);
+  });
+});
+
 describe("the summary", () => {
   it("says who took the fees, what the expenses were for, and the months", async () => {
     const s = (await get(school.token, `/summary${RANGE()}`)).body.data;

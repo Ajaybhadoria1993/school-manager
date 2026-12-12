@@ -355,21 +355,6 @@ export const peopleHint = (d: PeopleToday) =>
     .filter(Boolean)
     .join(' · ') || 'Everyone is in';
 
-/** The dashboard's day chips: today, the last 7 days, this month (all up to today). */
-export type DashRange = 'today' | 'week' | 'month';
-export function rangeDays(
-  range: DashRange,
-  today: string,
-): { from: string; to: string } {
-  if (range === 'month') return { from: `${today.slice(0, 8)}01`, to: today };
-  if (range === 'week') {
-    const d = new Date(`${today}T00:00:00Z`);
-    d.setUTCDate(d.getUTCDate() - 6);
-    return { from: d.toISOString().slice(0, 10), to: today };
-  }
-  return { from: today, to: today };
-}
-
 /** "+12%" / "-3%" against the days before, or null when there is nothing to compare. */
 export function changeWords(
   now: number | null,

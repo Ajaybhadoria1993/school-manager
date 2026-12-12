@@ -1,34 +1,27 @@
 /** The accountant's pages (docs/accounts.md): expenses, salary slips, the day book, and a person's own salary slips. */
 import type { Tone } from '@/core/theme/theme';
-import { accountsApi, type PaperKind } from '@/features/accounts/api';
+import {
+  accountsApi,
+  openDayBook,
+  type PaperKind,
+} from '@/features/accounts/api';
+import {
+  askCancelExpense,
+  askSalary,
+  askVendor,
+  askVendorUse,
+  type Vendor,
+} from '@/features/accounts/asks';
 import { SALARY_SLIPS } from '@/features/accounts/salarySlips';
-import { addDays, initialsOf, todayInIndia } from '@/core/utils/dates';
+import { MONTH_NAMES, shiftMonth } from '@/core/utils/dateRange';
+import { initialsOf, todayInIndia } from '@/core/utils/dates';
 import { dot, fullDay, plural, rupees, sentence } from '../format';
 import { read } from '../http';
-import type { PageDef, PRow } from '../types';
+import type { PageDef, PRow, PView } from '../types';
 
 const monthOf = (day: string) => day.slice(0, 7);
-const shiftMonth = (month: string, by: number) => {
-  const [y, m] = month.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1 + by, 1)).toISOString().slice(0, 7);
-};
-const monthEnd = (month: string) => addDays(`${shiftMonth(month, 1)}-01`, -1);
-const MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
 export const monthName = (month: string) =>
-  `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
+  `${MONTH_NAMES[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
 
 // ---- Expenses -----------------------------------------------------------------------------------------------------------------------------
 interface Expense {
@@ -78,49 +71,141 @@ const expenseRow = (e: Expense): PRow => ({
     ] as [string, string][]
   ).filter(([, v]) => v),
   paper: { kind: 'expense-voucher', id: e.id },
+  actions:
+    e.status === 'valid'
+      ? [
+          {
+            label: 'Cancel expense',
+            icon: 'close',
+            needs: ['expenses.manage'],
+            ask: () => askCancelExpense(e),
+          },
+        ]
+      : undefined,
+});
+
+const vendorRow = (v: Vendor): PRow => ({
+  id: v.id,
+  title: v.name,
+  lead: initialsOf(v.name),
+  sub: dot(plural(v.bills ?? 0, 'bill'), v.mobile),
+  tag: rupees(v.paid ?? 0),
+  tone: v.active ? 'green' : 'grey',
+  details: (
+    [
+      ['Paid so far', rupees(v.paid ?? 0)],
+      ['GST number', v.gstin ?? ''],
+      ['Address', v.address ?? ''],
+      ['Note', v.note ?? ''],
+    ] as [string, string][]
+  ).filter(([, value]) => value),
+  call: v.mobile ?? undefined,
+  actions: [
+    {
+      label: 'Change',
+      icon: 'pencil',
+      needs: ['expenses.manage'],
+      ask: () => askVendor(v),
+    },
+    {
+      label: v.active ? 'Stop using' : 'Use again',
+      needs: ['expenses.manage'],
+      ask: () => askVendorUse(v),
+    },
+  ],
 });
 
 export const expenses: PageDef = {
   title: 'Expenses',
   area: 'expenses',
   tabs: [
-    { key: 'month', label: 'This month' },
-    { key: 'last', label: 'Last month' },
-    { key: 'year', label: 'This year' },
+    { key: 'spent', label: 'Expenses' },
+    { key: 'vendors', label: 'Vendors' },
   ],
+  range: { start: 'month', noFuture: true, on: tab => tab === 'spent' },
+  picks: tab =>
+    tab === 'spent'
+      ? [
+          {
+            key: 'head',
+            all: 'All heads',
+            load: async () =>
+              (await accountsApi.options()).heads.map(h => ({
+                id: h,
+                name: h,
+              })),
+          },
+          {
+            key: 'show',
+            all: 'Not cancelled',
+            load: async () => [{ id: 'cancelled', name: 'Cancelled' }],
+          },
+        ]
+      : [
+          {
+            key: 'vendors',
+            all: 'In use',
+            load: async () => [{ id: 'inactive', name: 'Not in use' }],
+          },
+        ],
   search: 'Search by details or vendor',
-  action: () => ({
-    label: 'Add expense',
-    icon: 'plus',
-    needs: ['expenses.manage'],
-    route: 'AddExpense',
-  }),
-  async load({ tab, page }) {
-    const month = monthOf(todayInIndia());
-    const range =
-      tab === 'month'
-        ? { from: `${month}-01`, to: monthEnd(month) }
-        : tab === 'last'
-        ? {
-            from: `${shiftMonth(month, -1)}-01`,
-            to: monthEnd(shiftMonth(month, -1)),
-          }
-        : {};
+  serverSearch: true,
+  action: ({ tab }) =>
+    tab === 'vendors'
+      ? {
+          label: 'Add vendor',
+          icon: 'plus',
+          needs: ['expenses.manage'],
+          ask: () => askVendor(),
+        }
+      : {
+          label: 'Add expense',
+          icon: 'plus',
+          needs: ['expenses.manage'],
+          route: 'AddExpense',
+        },
+  async load({ tab, page, from, to, picked, search }) {
+    if (tab === 'vendors') {
+      const { items } = await read<{ items: Vendor[] }>('/expenses/vendors', {
+        show: picked.vendors ?? 'active',
+      });
+      const words = (search ?? '').toLowerCase();
+      return {
+        sections: [
+          {
+            empty: words ? 'Nothing matches.' : 'No vendor here.',
+            rows: items
+              .filter(v =>
+                `${v.name} ${v.mobile ?? ''}`.toLowerCase().includes(words),
+              )
+              .map(vendorRow),
+          },
+        ],
+      };
+    }
     const r = await read<ExpenseList>('/expenses', {
-      ...range,
+      from,
+      to,
       page,
-      show: 'valid',
+      head: picked.head,
+      q: search,
+      show: picked.show ?? 'valid',
     });
     const top = r.byHead[0];
     return {
-      note: r.year ? `Academic year ${r.year.name}` : undefined,
       stats: [
         { value: rupees(r.spent), label: 'Spent', tone: 'red' },
-        { value: r.count, label: plural(r.count, 'bill'), tone: 'amber' },
         {
-          value: top ? top.head : '-',
-          label: top ? rupees(top.amount) : 'Top head',
+          value: r.count,
+          label: r.count === 1 ? 'Bill' : 'Bills',
           tone: 'blue',
+          icon: 'file',
+        },
+        {
+          label: 'Biggest head',
+          value: top ? rupees(top.amount) : '-',
+          note: top?.head,
+          tone: 'amber',
         },
       ],
       hasMore: r.hasMore,
@@ -277,8 +362,8 @@ export const payroll: PageDef = {
       return {
         note:
           p.totals && p.without > 0
-            ? `Salaries are set on the website. ${p.without} not set yet, not in the total.`
-            : 'Salaries are set on the website.',
+            ? `${p.without} not set yet, not in the total.`
+            : undefined,
         stats: p.totals
           ? [
               {
@@ -325,6 +410,14 @@ export const payroll: PageDef = {
                     ['Gross a month', rupees(i.salary.gross)],
                   ] as [string, string][])
                 : [],
+              actions: [
+                {
+                  label: i.salary ? 'Change salary' : 'Set salary',
+                  icon: 'pencil',
+                  needs: ['payroll.manage'],
+                  ask: () => askSalary(i),
+                },
+              ],
             })),
           },
         ],
@@ -369,12 +462,14 @@ export const mySalary: PageDef = {
 interface DayBook {
   totals: {
     fees: number;
+    events?: number;
     expenses: number;
     salary: number;
     in: number;
     out: number;
     net: number;
   };
+  byMode?: { mode: string; label: string; in: number; out: number }[];
   cashInHand: number;
   entries: {
     date: string;
@@ -400,36 +495,130 @@ const TYPE: Record<string, { label: string; tone: Tone }> = {
   event: { label: 'Event', tone: 'violet' },
 };
 
+/** Who took the fees, what was spent on, month by month and by way of paying: the website's Summary of the same days. */
+interface Summary {
+  totals: DayBook['totals'];
+  collectedBy: { name: string; amount: number }[];
+  expensesByHead: { head: string; amount: number; count: number }[];
+  byMode: { mode: string; label: string; in: number; out: number }[];
+  months: { month: string; in: number; out: number; net: number }[];
+}
+
+const totalsOf = (t: DayBook['totals']): NonNullable<PView['stats']> => [
+  { value: rupees(t.in), label: 'Money in', tone: 'green' },
+  { value: rupees(t.out), label: 'Money out', tone: 'red' },
+  {
+    value: rupees(t.net),
+    label: 'Net',
+    tone: t.net < 0 ? 'red' : 'green',
+    icon: 'scale',
+    pill:
+      t.net < 0
+        ? { text: 'Overspent', good: false }
+        : { text: 'In Balance', good: true },
+  },
+];
+const inOut = (r: { in: number; out: number }) =>
+  `In ${rupees(r.in)}, out ${rupees(r.out)}`;
+const NOTHING = 'Nothing in these days.';
+
+async function moneySummary(from: string, to: string): Promise<PView> {
+  const s = await read<Summary>('/accounts/summary', { from, to });
+  return {
+    stats: totalsOf(s.totals),
+    sections: [
+      {
+        title: 'Fees taken, by who took them',
+        empty: NOTHING,
+        rows: s.collectedBy.map(c => ({
+          id: `by-${c.name}`,
+          title: c.name,
+          tag: rupees(c.amount),
+          tone: 'green',
+        })),
+      },
+      {
+        title: 'Expenses, by head',
+        empty: NOTHING,
+        rows: s.expensesByHead.map(h => ({
+          id: `head-${h.head}`,
+          title: h.head,
+          sub: plural(h.count, 'bill'),
+          tag: rupees(h.amount),
+          tone: 'red',
+        })),
+      },
+      {
+        title: 'Month by month',
+        empty: NOTHING,
+        rows: s.months.map(m => ({
+          id: `month-${m.month}`,
+          title: monthName(m.month),
+          sub: inOut(m),
+          tag: rupees(m.net),
+          tone: m.net < 0 ? 'red' : 'blue',
+        })),
+      },
+      {
+        title: 'By how it was paid',
+        empty: NOTHING,
+        rows: s.byMode.map(m => ({
+          id: `mode-${m.mode}`,
+          title: m.label,
+          sub: inOut(m),
+          tag: rupees(m.in - m.out),
+          tone: 'sky',
+        })),
+      },
+    ],
+  };
+}
+
 export const dayBook: PageDef = {
   title: 'Day book',
   area: 'accounts',
   tabs: [
-    { key: 'today', label: 'Today' },
-    { key: 'yesterday', label: 'Yesterday' },
-    { key: 'month', label: 'This month' },
+    { key: 'book', label: 'Day book' },
+    { key: 'summary', label: 'Summary' },
   ],
-  async load({ tab }) {
-    const today = todayInIndia();
-    const range =
-      tab === 'today'
-        ? { from: today, to: today }
-        : tab === 'yesterday'
-        ? { from: addDays(today, -1), to: addDays(today, -1) }
-        : { from: `${monthOf(today)}-01`, to: today };
-    const b = await read<DayBook>('/accounts/day-book', range);
+  range: { start: 'day', noFuture: true },
+  action: ({ from, to }) => ({
+    label: 'PDF',
+    icon: 'file',
+    beside: true,
+    needs: ['accounts.reports'],
+    run: async () => {
+      await openDayBook(from, to);
+      return 'Day book opened';
+    },
+  }),
+  async load({ tab, from, to }) {
+    if (tab === 'summary') {
+      return moneySummary(from, to);
+    }
+    const b = await read<DayBook>('/accounts/day-book', { from, to });
     return {
       note: `Cash in hand ${rupees(b.cashInHand)}${
         b.truncated
           ? '. Only the first lines are shown: choose fewer days.'
           : ''
       }`,
-      stats: [
-        { value: rupees(b.totals.in), label: 'Money in', tone: 'green' },
-        { value: rupees(b.totals.out), label: 'Money out', tone: 'red' },
-        { value: rupees(b.totals.net), label: 'Net', tone: 'blue' },
-      ],
+      stats: totalsOf(b.totals),
       sections: [
+        ...(b.byMode?.length
+          ? [
+              {
+                title: 'By how it was paid',
+                rows: b.byMode.map(m => ({
+                  id: `mode-${m.mode}`,
+                  title: m.label,
+                  sub: inOut(m),
+                })),
+              },
+              ]
+          : []),
         {
+          title: b.byMode?.length ? 'Entries' : undefined,
           empty: 'No money moved in these days.',
           rows: b.entries.map((e, i) => ({
             id: `${e.number}-${i}`,

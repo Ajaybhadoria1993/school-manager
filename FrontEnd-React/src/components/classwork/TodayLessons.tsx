@@ -42,7 +42,7 @@ export function TodayLessons({ today, exam, minutes, away }: { today: MyClassTod
         // A strip in the order of the day: the periods share the row, a break stays narrow.
         <ul aria-label="Today's periods" className="flex flex-wrap items-stretch gap-2">
           {withoutArrival(today.slots).map((slot) => {
-            const time = `${slot.start} to ${slot.end}`;
+            const time = `${clock12(slot.start)} to ${clock12(slot.end)}`;
             if (slot.period === null) {
               return (
                 <li key={slot.start} className="flex w-24 shrink-0 flex-col justify-center rounded-[var(--radius-card)] border border-dashed border-border bg-surface-muted/60 px-2.5 py-3 text-sm text-foreground-muted">
@@ -82,7 +82,7 @@ export function TodayLessons({ today, exam, minutes, away }: { today: MyClassTod
                       )}
                       {l.substitute && (
                         <p className="text-xs font-semibold text-warning">
-                          {l.substitute.until ? `until ${l.substitute.until}, then ${l.teacherName}` : `in place of ${l.teacherName}`}
+                          {l.substitute.until ? `until ${clock12(l.substitute.until)}, then ${l.teacherName}` : `in place of ${l.teacherName}`}
                         </p>
                       )}
                     </div>

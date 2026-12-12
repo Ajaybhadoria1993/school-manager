@@ -96,12 +96,12 @@ afterEach(() => {
 
 type User = ReturnType<typeof userEvent.setup>;
 const slot = (day: string, period: number, times: string) => screen.getByRole("button", { name: new RegExp(`^${day}, Period ${period}, ${times}:`) });
-const MON1 = () => slot("Monday", 1, "08:30 to 09:10");
-const MON3 = () => slot("Monday", 3, "09:50 to 10:30");
-const MON4 = () => slot("Monday", 4, "11:00 to 11:40");
-const MON5 = () => slot("Monday", 5, "11:40 to 12:20");
-const MON8 = () => slot("Monday", 8, "13:40 to 14:20");
-const TUE1 = () => slot("Tuesday", 1, "08:30 to 09:10");
+const MON1 = () => slot("Monday", 1, "8:30 AM to 9:10 AM");
+const MON3 = () => slot("Monday", 3, "9:50 AM to 10:30 AM");
+const MON4 = () => slot("Monday", 4, "11:00 AM to 11:40 AM");
+const MON5 = () => slot("Monday", 5, "11:40 AM to 12:20 PM");
+const MON8 = () => slot("Monday", 8, "1:40 PM to 2:20 PM");
+const TUE1 = () => slot("Tuesday", 1, "8:30 AM to 9:10 AM");
 /** A period that has a lesson opens on its teacher (the box has two steps): Change goes to the list of subjects. */
 const subjectsOf = async (user: User, period: HTMLElement) => {
   await user.click(period);
@@ -203,8 +203,8 @@ describe("The teachers of the school, in the box that picks the subject", () => 
     await ready();
     await put(user, MON1(), "English");
     await teacherBox("English");
-    await put(user, slot("Monday", 2, "09:10 to 09:50"), "Mathematics");
-    expect(slot("Monday", 2, "09:10 to 09:50")).toHaveAccessibleName(/Mathematics$/);
+    await put(user, slot("Monday", 2, "9:10 AM to 9:50 AM"), "Mathematics");
+    expect(slot("Monday", 2, "9:10 AM to 9:50 AM")).toHaveAccessibleName(/Mathematics$/);
     expect(await screen.findByRole("dialog", { name: "Monday, Period 2: choose the subject" })).toBeInTheDocument();
   });
 
@@ -303,8 +303,8 @@ describe("The class's page: one line of tools, then the week", () => {
     const card = screen.getByRole("region", { name: "The class" });
     expect(within(card).getByRole("heading", { name: "Class 5 - A", level: 2 })).toBeInTheDocument();
     expect(card).toHaveTextContent("Total periods40");
-    expect(card).toHaveTextContent("School time08:30 – 14:20");
-    expect(card).toHaveTextContent("Class time08:30 – 14:20");
+    expect(card).toHaveTextContent("School time8:30 AM – 2:20 PM");
+    expect(card).toHaveTextContent("Class time8:30 AM – 2:20 PM");
   });
 
   // 2026-11-23: the line over the week was taken away; its count is the first card's line, as the week is changed.

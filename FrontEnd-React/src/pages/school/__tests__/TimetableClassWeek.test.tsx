@@ -108,9 +108,9 @@ async function put(user: User, period: HTMLElement, name: string) {
   await user.click(await screen.findByRole("option", { name }));
 }
 const slot = (day: string, period: number, times: string) => screen.getByRole("button", { name: new RegExp(`^${day}, Period ${period}, ${times}:`) });
-const MON1 = () => slot("Monday", 1, "08:30 to 09:10");
-const MON2 = () => slot("Monday", 2, "09:10 to 09:50");
-const TUE1 = () => slot("Tuesday", 1, "08:30 to 09:10");
+const MON1 = () => slot("Monday", 1, "8:30 AM to 9:10 AM");
+const MON2 = () => slot("Monday", 2, "9:10 AM to 9:50 AM");
+const TUE1 = () => slot("Tuesday", 1, "8:30 AM to 9:10 AM");
 const lesson = (subjectId: string) => ({ subjectId, teacherId: null, room: null });
 
 describe("A class's timetable: the page", () => {
@@ -119,11 +119,11 @@ describe("A class's timetable: the page", () => {
     expect(await screen.findByRole("heading", { name: "Class 5 - A", level: 2 })).toBeInTheDocument();
     const table = await screen.findByRole("table", { name: "Weekly timetable" });
     expect(within(table).getAllByRole("columnheader").map((h) => h.textContent?.replace(/\d+ [A-Z][a-z]{2}$/, ""))).toEqual(["Period", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]);
-    expect(within(table).getByRole("rowheader", { name: /^Period 1/ })).toHaveTextContent("08:30 to 09:10");
+    expect(within(table).getByRole("rowheader", { name: /^Period 1/ })).toHaveTextContent("8:30 AM to 9:10 AM");
     expect(within(table).getByRole("rowheader", { name: /^Lunch break/ })).toBeInTheDocument();
-    expect(within(table).getByText("10:30 to 11:00")).toBeInTheDocument();
-    expect(within(table).getByRole("rowheader", { name: /^Period 8/ })).toHaveTextContent("13:40 to 14:20");
-    expect(MON1()).toHaveAccessibleName("Monday, Period 1, 08:30 to 09:10: empty");
+    expect(within(table).getByText("10:30 AM to 11:00 AM")).toBeInTheDocument();
+    expect(within(table).getByRole("rowheader", { name: /^Period 8/ })).toHaveTextContent("1:40 PM to 2:20 PM");
+    expect(MON1()).toHaveAccessibleName("Monday, Period 1, 8:30 AM to 9:10 AM: empty");
     expect(screen.getByText("0 filled · 40 empty")).toBeInTheDocument();
     // Nothing is placed: the server's checks say what is missing.
     expect(screen.getByText("Mathematics has none of its 6 periods")).toBeInTheDocument();
@@ -137,7 +137,7 @@ describe("A class's timetable: the page", () => {
     await screen.findByRole("table", { name: "Weekly timetable" });
     await user.click(MON1());
     expect(await screen.findByRole("dialog", { name: "Monday, Period 1: choose the subject" })).toBeInTheDocument();
-    expect(box()).toHaveTextContent("08:30 to 09:10");
+    expect(box()).toHaveTextContent("8:30 AM to 9:10 AM");
     expect(search()).toHaveFocus();
     expect(MON1()).toHaveAttribute("aria-expanded", "true");
     expect(MON1()).toHaveAccessibleName(/empty$/);
@@ -200,7 +200,7 @@ describe("A class's timetable: the page", () => {
     const { calls, user } = openPage({ ...GRID, allotments: [] });
     await screen.findByRole("table", { name: "Weekly timetable" });
     await put(user, MON1(), "Mathematics");
-    expect(MON1()).toHaveAccessibleName("Monday, Period 1, 08:30 to 09:10: Mathematics");
+    expect(MON1()).toHaveAccessibleName("Monday, Period 1, 8:30 AM to 9:10 AM: Mathematics");
     await user.click(screen.getByRole("button", { name: "Save the timetable" }));
     await waitFor(() => expect(puts(calls)).toHaveLength(1));
     expect(puts(calls)[0].body).toMatchObject({ cells: [1, 2, 3, 4, 5].map((day) => ({ day, period: 1, lessons: [lesson("maths")] })) });
@@ -214,7 +214,7 @@ describe("A class's timetable: the page", () => {
     expect(posts(calls, "/subjects/quick-add")[0].body).toEqual({ names: ["Hindi"] });
     expect(await screen.findByText("Hindi is added to your school's subjects")).toBeInTheDocument();
     // It goes into the period that was clicked, and the box stays to ask for the teacher.
-    await waitFor(() => expect(MON1()).toHaveAccessibleName("Monday, Period 1, 08:30 to 09:10: Hindi"));
+    await waitFor(() => expect(MON1()).toHaveAccessibleName("Monday, Period 1, 8:30 AM to 9:10 AM: Hindi"));
     expect(await screen.findByRole("radiogroup", { name: "Teacher for Hindi" })).toBeInTheDocument();
   });
 
@@ -225,7 +225,7 @@ describe("A class's timetable: the page", () => {
     await user.type(search(), "Robotics");
     await user.click(await screen.findByRole("option", { name: /Add “Robotics” as a new subject/ }));
     await waitFor(() => expect(posts(calls, "/subjects/quick-add")[0]?.body).toEqual({ names: ["Robotics"] }));
-    await waitFor(() => expect(MON1()).toHaveAccessibleName("Monday, Period 1, 08:30 to 09:10: Robotics"));
+    await waitFor(() => expect(MON1()).toHaveAccessibleName("Monday, Period 1, 8:30 AM to 9:10 AM: Robotics"));
   });
 
   it("a subject typed that is in no list is added with Enter too (it is the only row)", async () => {
@@ -453,7 +453,7 @@ describe("A class's timetable: when its day ends", () => {
   it("says for each day when the class ends: the end of the last period that has a lesson, with nothing to set; a day with no lesson has none", async () => {
     openPage({ ...GRID, cells: [{ day: 1, period: 3, lessons: [lesson("maths")] }, { day: 2, period: 5, lessons: [lesson("english")] }] });
     await screen.findByRole("table", { name: "Weekly timetable" });
-    expect(endsOf()).toEqual(["10:30", "12:20", "–", "–", "–"]);
+    expect(endsOf()).toEqual(["10:30 AM", "12:20 PM", "–", "–", "–"]);
   });
 
   it("follows the lessons as they are put in, before anything is saved", async () => {
@@ -461,20 +461,20 @@ describe("A class's timetable: when its day ends", () => {
     await screen.findByRole("table", { name: "Weekly timetable" });
     expect(endsOf()).toEqual(["–", "–", "–", "–", "–"]);
     await put(user, MON1(), "Mathematics");
-    expect(endsOf()[0]).toBe("09:10");
+    expect(endsOf()[0]).toBe("9:10 AM");
     await put(user, MON2(), "English");
-    expect(endsOf()[0]).toBe("09:50");
+    expect(endsOf()[0]).toBe("9:50 AM");
     // Period 2 went on every day too; a day whose lessons are taken out ends earlier.
-    expect(endsOf().slice(0, 2)).toEqual(["09:50", "09:50"]);
+    expect(endsOf().slice(0, 2)).toEqual(["9:50 AM", "9:50 AM"]);
     await user.click(MON2());
     await user.click(await screen.findByRole("button", { name: "Take it out" }));
-    expect(endsOf().slice(0, 2)).toEqual(["09:10", "09:50"]);
+    expect(endsOf().slice(0, 2)).toEqual(["9:10 AM", "9:50 AM"]);
   });
 });
 
 describe("A class's timetable: a subject goes on every day", () => {
   const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
-  const firsts = () => DAYS.map((d) => slot(d, 1, "08:30 to 09:10").getAttribute("aria-label")!.split(": ")[1]);
+  const firsts = () => DAYS.map((d) => slot(d, 1, "8:30 AM to 9:10 AM").getAttribute("aria-label")!.split(": ")[1]);
   const games = { subjectId: "games", subjectName: "Karate", subjectCode: null, category: "activity" as const, periodsPerWeek: 0, blockSize: 1, teacherId: "dev", group: null };
 
   it("put in an empty period, it is in that period of every day, not saved yet; nothing else moves", async () => {
@@ -723,7 +723,7 @@ describe("A Pre-Primary class: its class teacher takes the periods with no teach
     await user.click(MON1());
     await user.click(within(await screen.findByRole("radiogroup", { name: "Put the subject in" })).getByRole("radio", { name: "This period" }));
     await user.click(await screen.findByRole("option", { name: "English" }));
-    for (const d of ["Monday", "Tuesday", "Friday"]) expect(slot(d, 1, "08:30 to 09:10")).toHaveTextContent("Meena Singh");
+    for (const d of ["Monday", "Tuesday", "Friday"]) expect(slot(d, 1, "8:30 AM to 9:10 AM")).toHaveTextContent("Meena Singh");
   });
 
   it("the box puts a subject in the whole day by default: every period of that day, the other days left as they are", async () => {
@@ -735,9 +735,9 @@ describe("A Pre-Primary class: its class teacher takes the periods with no teach
     expect(within(how).getByRole("radio", { name: "Whole Monday" })).toBeChecked();
     await user.click(within(how).getByRole("radio", { name: "Whole Monday" }));
     await user.click(screen.getByRole("option", { name: "English" }));
-    expect(slot("Monday", 1, "08:30 to 09:10")).toHaveAccessibleName(/ENG$/);
-    expect(slot("Monday", 8, "13:40 to 14:20")).toHaveAccessibleName(/ENG$/);
-    expect(slot("Monday", 8, "13:40 to 14:20")).toHaveTextContent("Meena Singh");
+    expect(slot("Monday", 1, "8:30 AM to 9:10 AM")).toHaveAccessibleName(/ENG$/);
+    expect(slot("Monday", 8, "1:40 PM to 2:20 PM")).toHaveAccessibleName(/ENG$/);
+    expect(slot("Monday", 8, "1:40 PM to 2:20 PM")).toHaveTextContent("Meena Singh");
     expect(TUE1()).toHaveAccessibleName(/empty$/);
     expect(screen.getByText("8 filled · 32 empty")).toBeInTheDocument();
   });

@@ -27,6 +27,7 @@ const item = (classId: string, subjectName: string, teacher: [string, string] | 
   teacherAway: null,
   times: [{ start: "09:10", end: "09:50" }],
   due: true,
+  over: true,
   canWrite: false,
   chapters: [],
   editsLeft: 2,
@@ -80,7 +81,7 @@ describe("Teacher Daily Report", () => {
     const rows = within(amit).getAllByRole("listitem");
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent("Class 8");
-    expect(rows[0]).toHaveTextContent("09:10 – 09:50");
+    expect(rows[0]).toHaveTextContent("9:10 AM – 9:50 AM");
     expect(rows[0]).toHaveTextContent("Written");
     // Closed until pressed: nothing of the page is read yet.
     expect(rows[0]).not.toHaveTextContent("Kabir ke dohe");
@@ -94,6 +95,26 @@ describe("Teacher Daily Report", () => {
     const figures = screen.getByRole("region", { name: "About this day" });
     expect(figures).toHaveTextContent("Written");
     expect(figures).toHaveTextContent("Not written");
+  });
+
+  it("a period not over yet is \"Not yet\", not \"Not written\", and is not counted in Not written (QA 2026-12-12)", async () => {
+    openPage({ date: today, holiday: null, items: [item("8", "Hindi", AMIT, { over: false }), item("9", "Hindi", AMIT)] });
+    const amit = await screen.findByRole("region", { name: "Teacher Amit Pandey" });
+    const rows = within(amit).getAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent("Not yet");
+    expect(rows[0]).not.toHaveTextContent("Not written");
+    expect(rows[1]).toHaveTextContent("Not written");
+    await waitFor(() => expect(screen.getByRole("region", { name: "About this day" })).toHaveTextContent("Not written1"));
+  });
+
+  it("an absent teacher's lessons are Away, counted apart, not as Not written (QA 2026-12-12)", async () => {
+    openPage({ date: today, holiday: null, items: [item("5", "English", DEV, { teacherAway: "absent" }), item("9", "Hindi", AMIT)] });
+    const dev = await screen.findByRole("region", { name: "Teacher Dev Patel" });
+    expect(within(dev).getAllByRole("listitem")[0]).toHaveTextContent("Away");
+    expect(within(dev).getAllByRole("listitem")[0]).not.toHaveTextContent("Not written");
+    const figures = screen.getByRole("region", { name: "About this day" });
+    await waitFor(() => expect(figures).toHaveTextContent("Not written1"));
+    expect(figures).toHaveTextContent("Away1");
   });
 
   it("a written subject opens on a press to the class work and the homework apart, with no name or date; a press again closes it", async () => {

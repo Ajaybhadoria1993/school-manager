@@ -119,6 +119,14 @@ describe("the school's look at a day", () => {
 });
 
 describe("a teacher's own day", () => {
+  it("cannot be written on a day the teacher was absent: the card says so (QA 2026-12-12)", async () => {
+    const s = await ready();
+    const marked = await request(app).put(`${API}/attendance/teachers/${s.meena}/day`).set(auth(s.token)).send({ date: TUE, status: "absent" });
+    expect(marked.status, JSON.stringify(marked.body)).toBe(200);
+    const mine = (await read(s.tokens.meena, "mine", TUE)).items;
+    expect(mine.map((i) => [i.subjectName, i.teacherAway, i.canWrite])).toEqual([["Mathematics", "absent", false]]);
+  });
+
   it("is the subjects they teach, wherever they are, ready to write", async () => {
     const s = await ready();
     await saveAllotments(s.token, s.one, [{ subjectId: s.english, periodsPerWeek: 4, teacherId: s.dev }]);
@@ -190,5 +198,36 @@ describe("who may look", () => {
     expect((await read(other.token, "school")).items.map((i) => i.entry)).toEqual([null, null]);
     expect((await request(app).get(`${API}/classroom/day-diary`).query({ view: "all", date: TUE }).set(auth(s.token))).status).toBe(400);
     expect((await request(app).get(`${API}/classroom/day-diary`).query({ view: "school" }).set(auth(s.token))).status).toBe(400);
+  });
+});
+
+describe("a lesson not over yet is not 'not written' yet (QA 2026-12-12)", () => {
+  const at = (date: string, minutes: number) => vi.spyOn(clock, "now").mockReturnValue(instantAt(date, minutes));
+  const minutesOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
+
+  it("`over` is false while the subject's last period of the day has not ended, true after it, and for any day gone by", async () => {
+    const s = await ready();
+    const first = (await read(s.token, "school", TUE)).items.filter((i) => i.due).sort((a, b) => a.times[0].start.localeCompare(b.times[0].start));
+    const [early, late] = first;
+    expect(early.times.length, "two lessons expected: Maths and English").toBeGreaterThan(0);
+
+    try {
+      at(TUE, minutesOf(early.times[0].start) + 5);
+      const during = (await read(s.token, "school", TUE)).items.filter((i) => i.due) as (Item & { over: boolean })[];
+      expect(during.map((i) => i.over)).toEqual([false, false]);
+
+      at(TUE, minutesOf(early.times.at(-1)!.end) + 1);
+      const between = (await read(s.token, "school", TUE)).items.filter((i) => i.due) as (Item & { over: boolean })[];
+      expect(between.find((i) => i.subjectName === early.subjectName)!.over).toBe(true);
+      expect(between.find((i) => i.subjectName === late.subjectName)!.over).toBe(false);
+
+      at(TUE, 23 * 60);
+      expect(((await read(s.token, "school", TUE)).items.filter((i) => i.due) as (Item & { over: boolean })[]).every((i) => i.over)).toBe(true);
+
+      at(WED, 8 * 60);
+      expect(((await read(s.token, "school", TUE)).items.filter((i) => i.due) as (Item & { over: boolean })[]).every((i) => i.over)).toBe(true);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });

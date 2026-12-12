@@ -102,7 +102,7 @@ describe("the day's arrangement: who is away and who is free", () => {
     await put(r.token, { date: TODAY, classId: r.five, sectionId: null, period: 3, absentTeacherId: r.meena, substituteTeacherId: r.asha });
     await NotificationService.idle();
     const titles = (await Notification.find({ tenantId: r.tenantId, kind: "timetable.substitute" }).sort({ createdAt: 1 }).lean()).map((n) => `${n.title} | ${n.body}`);
-    expect(titles).toEqual(["Arrangement today: Class 5, Period 3 | 09:50 to 10:30 · Mathematics · in place of Meena Singh", "Arrangement taken off today: Class 5, Period 3 | 09:50 to 10:30 · Mathematics · in place of Meena Singh"]);
+    expect(titles).toEqual(["Arrangement today: Class 5, Period 3 | 9:50 AM to 10:30 AM · Mathematics · in place of Meena Singh", "Arrangement taken off today: Class 5, Period 3 | 9:50 AM to 10:30 AM · Mathematics · in place of Meena Singh"]);
   });
 
   it("refuses a teacher who is not free then, a lesson whose teacher is not away (also on a day to come), and a day that is over", async () => {

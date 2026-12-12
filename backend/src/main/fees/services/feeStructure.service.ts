@@ -19,7 +19,7 @@ const asId = (id: string | Types.ObjectId) => new Types.ObjectId(id.toString());
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const dayOf = (d: Date) => d.toISOString().slice(0, 10);
 const toDate = (day: string) => new Date(`${day}T00:00:00.000Z`);
-const rupees = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+const rupees = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: n % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })}`;
 const keyOf = (text: string) => text.toLowerCase().replace(/\s+/g, " ").trim();
 const validation = (details: { path: string; message: string }[]) => ApiError.badRequest("Validation failed", "VALIDATION_ERROR", details);
 

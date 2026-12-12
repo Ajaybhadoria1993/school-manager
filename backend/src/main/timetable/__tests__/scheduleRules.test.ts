@@ -172,7 +172,7 @@ describe("the rows of a day's timing", () => {
   });
 
   it("refuse a row that starts before the row above ends, naming the time", () => {
-    expect(problems([period("08:30", "09:10"), period("09:00", "09:40")])).toEqual(["slots.1.start: Starts before the row above ends (09:10)"]);
+    expect(problems([period("08:30", "09:10"), period("09:00", "09:40")])).toEqual(["slots.1.start: Starts before the row above ends (9:10 AM)"]);
   });
 
   it("allow one lunch only", () => {

@@ -1,6 +1,6 @@
 /** Every data page of the More menu reads the school's API and shows what comes back. */
 import React from 'react';
-import { Text } from 'react-native';
+import { Text, TextInput } from 'react-native';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { authedApi } from '@/core/network/apiClient';
@@ -178,6 +178,7 @@ const answers: Record<string, unknown> = {
         teacherAway: null,
         times: [{ start: '08:00', end: '08:40' }],
         due: true,
+        over: true,
         chapters: [],
         entry: {
           taught: 'Fractions',
@@ -187,6 +188,65 @@ const answers: Record<string, unknown> = {
           writtenAt: '2026-12-06T05:02:00.000Z',
           editedAt: '2026-12-06T05:02:00.000Z',
         },
+      },
+      // A subject the class has, with no period today and nothing written: not a lesson of the day.
+      {
+        classId: 'c1',
+        sectionId: null,
+        classLabel: 'Class 5',
+        subjectId: 'sub2',
+        subjectName: 'Art',
+        teacherName: 'Meena Rao',
+        teacherAway: null,
+        times: [],
+        due: false,
+        over: true,
+        chapters: [],
+        entry: null,
+      },
+      // Periods over, nothing written: Not written. A period still to come: Not yet.
+      {
+        classId: 'c1',
+        sectionId: null,
+        classLabel: 'Class 5',
+        subjectId: 'sub3',
+        subjectName: 'Science',
+        teacherName: 'Meena Rao',
+        teacherAway: null,
+        times: [{ start: '09:00', end: '09:40' }],
+        due: true,
+        over: true,
+        chapters: [],
+        entry: null,
+      },
+      // Its teacher is away: counted as Away, not as Not written.
+      {
+        classId: 'c1',
+        sectionId: null,
+        classLabel: 'Class 5',
+        subjectId: 'sub5',
+        subjectName: 'Hindi',
+        teacherName: 'Ravi Kumar',
+        teacherAway: 'absent',
+        times: [{ start: '10:00', end: '10:40' }],
+        due: true,
+        over: true,
+        chapters: [],
+        entry: null,
+      },
+      {
+        classId: 'c1',
+        sectionId: null,
+        classLabel: 'Class 5',
+        subjectId: 'sub4',
+        subjectName: 'Drawing',
+        teacherName: 'Meena Rao',
+        teacherAway: null,
+        times: [{ start: '15:00', end: '15:40' }],
+        due: true,
+        over: false,
+        chapters: [],
+        entry: null,
       },
     ],
   },
@@ -700,8 +760,15 @@ function serve() {
       data: {
         success: true,
         data:
-          url === '/fees/students' && config.params?.show === 'due'
-            ? { ...(answers[url] as object), items: [feeStudent], count: 1 }
+          url === '/fees/students' && (config.params?.show === 'due' || config.params?.q)
+            ? {
+                ...(answers[url] as object),
+                items:
+                  config.params?.q === 'nofee'
+                    ? [{ ...feeStudent, name: 'Kabir Rao', total: 0, paid: 0, due: 0, dueNow: 0 }]
+                    : [feeStudent],
+                count: 1,
+              }
             : answers[url] ?? { items: [] },
       },
     };
@@ -957,5 +1024,44 @@ describe('the Add button beside the title (2026-12-07)', () => {
     as('receptionist', ['staff.view']);
     await show('Staff');
     expect(button('Add staff')).toHaveLength(0);
+  });
+});
+
+describe('the Teacher Daily Report (QA 2026-12-12)', () => {
+  it('lists the lessons that have a period or a note that day, like the website, and counts only those', async () => {
+    await show('Teacher Daily Report');
+    expect(words()).toContain('Class 5 · Maths');
+    expect(words()).not.toContain('Class 5 · Art');
+    expect(words()).toMatch(/Lessons\n4/);
+  });
+
+  it('a lesson whose period is not over is Not yet, and only the over ones count as Not written', async () => {
+    await show('Teacher Daily Report');
+    expect(words()).toContain('Not yet');
+    expect(words()).toMatch(/1\nNot written/);
+    expect(words()).toMatch(/1\nAway/);
+  });
+});
+
+describe('Student fees search (QA 2026-12-12)', () => {
+  it('on the Classes tab a typed name is asked of the server and the students found are listed', async () => {
+    await show('Student fees');
+    expect(words()).toContain('Class 5');
+    asked.length = 0;
+    const box = tree.root.findByType(TextInput);
+    await act(async () => box.props.onChangeText('riya'));
+    await act(async () => {
+      await new Promise<void>(resolve => setTimeout(resolve, 700));
+    });
+    await settle();
+    expect(asked.some(a => a.url === '/fees/students' && a.params.q === 'riya')).toBe(true);
+    expect(words()).toContain('Riya Sharma');
+  });
+
+  it('a student whose class has no fees yet is not told Paid', async () => {
+    const view = await PAGES['Student fees'].load({ tab: 'all', date: '', from: '', to: '', picked: {}, choice: null, page: 1, search: 'nofee' });
+    const row = view.sections[0].rows[0];
+    expect(row.title).toBe('Kabir Rao');
+    expect(row.tag).toBe('No fees set');
   });
 });

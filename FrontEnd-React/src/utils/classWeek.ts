@@ -1,3 +1,4 @@
+import { clock12 } from "./clock";
 import { MAX_PERIODS, MIN_PERIOD_MINUTES } from "../constants/timetable";
 import type { ClassDayInput, Schedule, Slot } from "../types";
 import { DEFAULT_SETUP, clockToMinutes, generateDay, setupFromSlots, withArrival, type DaySetup } from "./timings";
@@ -236,5 +237,5 @@ export function usualRows(days: readonly ClassDay[]): Slot[] {
 export function daySummaryOf(rows: readonly Slot[]): string {
   if (rows.length === 0) return "No school";
   const lunch = rows.find((s) => s.kind === "lunch");
-  return [`${rows[0].start} to ${rows[rows.length - 1].end}`, lunch ? `lunch ${lunch.start} to ${lunch.end}` : null].filter(Boolean).join(" · ");
+  return [`${clock12(rows[0].start)} to ${clock12(rows[rows.length - 1].end)}`, lunch ? `lunch ${clock12(lunch.start)} to ${clock12(lunch.end)}` : null].filter(Boolean).join(" · ");
 }

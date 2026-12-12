@@ -8,6 +8,7 @@ import { StudentsNotice } from "../../components/students/StudentsNotice";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
+import { DateTabs } from "../../components/ui/DateTabs";
 import { Input } from "../../components/ui/Input";
 import { PageTabs } from "../../components/ui/PageTabs";
 import { Skeleton } from "../../components/ui/Skeleton";
@@ -17,10 +18,12 @@ import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { useGetInquiriesQuery, useGetPeopleQuery } from "../../redux/api/inquiriesApi";
 import { useDownloadSheetMutation } from "../../redux/api/studentsApi";
-import type { InquiryKind, InquiryKindCounts, InquirySummary, PersonInquiry, PersonKind } from "../../types";
+import type { DateRange, InquiryKind, InquiryKindCounts, InquirySummary, PersonInquiry, PersonKind } from "../../types";
 import { formatDay } from "../../utils/academicYear";
 import { getApiError } from "../../utils/apiErrors";
+import { dashboardPresets } from "../../utils/dashboardRange";
 import { cn } from "../../utils/helpers";
+import { todayInIndia } from "../../utils/students";
 
 /** The tab is the address's `?tab=`: a reload and the Back button keep it. */
 const KINDS: InquiryKind[] = ["student", "teacher", "staff", "other"];
@@ -151,9 +154,13 @@ export default function InquiriesPage() {
   const [page, setPage] = useState(1);
   const [writing, setWriting] = useState(false);
   const [editing, setEditing] = useState<PersonInquiry | null>(null);
+  // The days they came on (2026-12-12); every day until some are chosen.
+  const today = todayInIndia();
+  const [days, setDays] = useState<DateRange | null>(null);
+  const came = days ? { from: days.from, to: days.to > today ? today : days.to } : {};
   const word = useDebouncedValue(search.trim(), 300);
-  const families = useGetInquiriesQuery({ search: word || undefined, page }, { skip: !!person, refetchOnMountOrArgChange: true });
-  const people = useGetPeopleQuery({ kind: person ?? "teacher", search: word || undefined, page }, { skip: !person, refetchOnMountOrArgChange: true });
+  const families = useGetInquiriesQuery({ search: word || undefined, ...came, page }, { skip: !!person, refetchOnMountOrArgChange: true });
+  const people = useGetPeopleQuery({ kind: person ?? "teacher", search: word || undefined, ...came, page }, { skip: !person, refetchOnMountOrArgChange: true });
   const res = person ? people : families;
   const familyData = families.data?.data;
   const peopleData = people.data?.data;
@@ -194,7 +201,23 @@ export default function InquiriesPage() {
         ]}
       />
 
-      <div className="relative min-w-56 max-w-sm">
+      <div className="flex flex-wrap items-center gap-3">
+        <DateTabs
+          label="Days they came"
+          range={days}
+          today={today}
+          presets={dashboardPresets(today)}
+          noFuture
+          onChange={(next) => {
+            setDays(next);
+            setPage(1);
+          }}
+          onAll={() => {
+            setDays(null);
+            setPage(1);
+          }}
+        />
+      <div className="relative min-w-56 max-w-sm flex-1">
         <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-foreground-muted" aria-hidden />
         <Input
           aria-label="Search inquiries"
@@ -206,6 +229,7 @@ export default function InquiriesPage() {
             setPage(1);
           }}
         />
+      </div>
       </div>
 
       {res.isLoading || (res.isFetching && !data) ? (
@@ -221,7 +245,7 @@ export default function InquiriesPage() {
         <StudentsNotice
           icon={MessagesSquare}
           tone="primary"
-          title={word ? "Nobody matches" : none ? (text ? text.empty : "No inquiry yet") : "Nothing here"}
+          title={word ? "Nobody matches" : days && !none ? "Nobody came in these days" : none ? (text ? text.empty : "No inquiry yet") : "Nothing here"}
           actions={!word && none && mayWrite ? <Button onClick={() => setWriting(true)}>New inquiry</Button> : undefined}
         >
           {!word && none && !text && <p>Write down each family that asks about admission, so the school can ring them back.</p>}

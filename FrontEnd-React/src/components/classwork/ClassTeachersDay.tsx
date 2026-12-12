@@ -1,3 +1,4 @@
+import { clock12 } from "../../utils/clock";
 import { useState } from "react";
 import { CalendarOff } from "lucide-react";
 import { POST_WORDS } from "../../constants/classPosts";
@@ -70,7 +71,7 @@ export function ClassTeachersDay({ classId, sectionId }: { classId: string; sect
                         <span className={cn("inline-flex rounded-full px-3 py-1 text-xs font-bold", look.tone)}>{look.label}</span>
                       </td>
                       <td className="px-4 py-2.5">
-                        <span className="font-semibold text-foreground">{t.checkedInTime ?? "–"}</span>
+                        <span className="font-semibold text-foreground">{t.checkedInTime ? clock12(t.checkedInTime) : "–"}</span>
                         {!!t.lateByMinutes && <span className="ml-2 text-xs font-semibold text-warning">{`${t.lateByMinutes} min late`}</span>}
                       </td>
                     </tr>

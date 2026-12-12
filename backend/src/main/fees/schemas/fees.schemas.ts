@@ -300,6 +300,8 @@ export const lateFineSchema = z.object({
       graceDays: z.number({ invalid_type_error: "Enter the days" }).int("Enter whole days").min(0, "Enter 0 or more").max(365, "At most 365 days").default(0),
       max: amountOrNone("Enter 0 or more").nullable().default(null),
     })
+    // A most below one fine would charge nothing, ever.
+    .refine((r) => r.max == null || r.max >= r.amount, (r) => ({ path: ["max"], message: `The most cannot be less than one fine (${"₹" + r.amount.toLocaleString("en-IN", { maximumFractionDigits: 2 })})` }))
     .nullable(),
 });
 export type LateFineInput = z.output<typeof lateFineSchema>;

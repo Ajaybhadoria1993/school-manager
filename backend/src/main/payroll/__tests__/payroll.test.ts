@@ -72,6 +72,14 @@ describe("a person's salary", () => {
     expect(same.status).toBe(400);
   });
 
+  it("deductions that come to more than the pay are refused (QA 2026-12-12)", async () => {
+    const over = await put(school.token, `/people/teacher/${meena}`, { basic: 30000, deductions: [{ name: "Loan", kind: "amount", value: 50000 }] });
+    expect(over.status).toBe(400);
+    expect(over.body.details[0]).toMatchObject({ path: "deductions", message: "The deductions (₹50,000) are more than the pay (₹30,000)" });
+    // A percentage is of the basic pay, as the slip takes it.
+    expect((await put(school.token, `/people/teacher/${meena}`, { basic: 30000, deductions: [{ name: "PF", kind: "percent", value: 12 }, { name: "Loan", kind: "amount", value: 20000 }] })).status).toBe(200);
+  });
+
   it("is listed for everyone who works here, with who has none yet", async () => {
     await put(school.token, `/people/teacher/${meena}`, SALARY);
     const list = (await get(school.token, "/people")).body.data;

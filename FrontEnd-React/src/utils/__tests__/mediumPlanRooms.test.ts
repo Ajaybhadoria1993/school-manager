@@ -109,7 +109,7 @@ describe("what the review says about a medium", () => {
 
   it("says the days and the timing of the usual day, and Saturday's own when it has one", () => {
     const facts = planFacts(saved() as never);
-    expect(facts).toMatchObject({ days: "Mon to Sat", timing: "08:30 to 14:20", saturday: "08:30 to 12:00" });
+    expect(facts).toMatchObject({ days: "Mon to Sat", timing: "8:30 AM to 2:20 PM", saturday: "8:30 AM to 12:00 PM" });
   });
 
   it("forgets Saturday's own timing when Saturday is not a school day, and lists the streams", () => {

@@ -6,7 +6,7 @@ import { todayInIndia } from "../../students/schemas/students.schemas";
 import { personOf } from "../../users/services/personOf";
 import { INQUIRY_SOURCE_LABEL, INQUIRY_STATUS_LABEL, INQUIRY_STATUSES, MAX_FOLLOW_UPS, OPEN_STATUSES, type InquirySource, type InquiryStatus } from "../constants";
 import { Inquiry, type IInquiry } from "../models/Inquiry";
-import { PeopleInquiryService, type KindCounts } from "./people.service";
+import { cameBetween, PeopleInquiryService, type KindCounts } from "./people.service";
 import type { CreateInquiryInput, FollowUpInput, ListQuery, UpdateInquiryInput } from "../schemas/inquiries.schemas";
 
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(id.toString());
@@ -125,6 +125,7 @@ export class InquiryService {
       filter.status = { $in: OPEN_STATUSES };
       filter.nextFollowUp = q.due === "today" ? today : q.due === "overdue" ? { $lt: today } : { $gt: today };
     }
+    if (q.from && q.to) filter.createdAt = cameBetween(q.from, q.to);
     if (q.search) {
       const rx = new RegExp(escape(q.search), "i");
       filter.$or = [{ parentName: rx }, { childName: rx }, { mobile: rx }, { number: rx }];

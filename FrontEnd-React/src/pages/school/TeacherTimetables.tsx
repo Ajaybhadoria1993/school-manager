@@ -1,3 +1,4 @@
+import { clock12 } from "../../utils/clock";
 import { useState } from "react";
 import { Link } from "react-router";
 import { Search } from "lucide-react";
@@ -45,7 +46,7 @@ function TeacherWeek({ teacherId }: { teacherId: string }) {
                   {lessons.map((l) => (
                     <li key={`${l.classId}:${l.sectionId}:${l.day}:${l.period}`} className="rounded-lg border border-border bg-surface px-2 py-1.5 text-xs">
                       <p className="font-bold text-foreground">
-                        {l.start} to {l.end}
+                        {clock12(l.start)} to {clock12(l.end)}
                       </p>
                       <p className="text-foreground">
                         {l.label} · {l.subjectName}

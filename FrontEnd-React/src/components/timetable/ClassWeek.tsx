@@ -1,3 +1,4 @@
+import { clock12 } from "../../utils/clock";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useBlocker } from "react-router";
@@ -611,7 +612,7 @@ function Workspace({
           key={cellKey(picking.day, picking.period)}
           anchor={anchor}
           title={`${DAY_NAMES[picking.day]}, ${pickingSlot.label}`}
-          times={`${pickingSlot.start} to ${pickingSlot.end}`}
+          times={`${clock12(pickingSlot.start)} to ${clock12(pickingSlot.end)}`}
           choices={choices}
           dotOf={(subjectId) => accents.get(subjectId)?.dot}
           current={pickingCell?.lessons.map((l) => l.subjectId) ?? []}

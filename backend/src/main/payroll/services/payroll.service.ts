@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
+import { rupees } from "../../fees/services/accountCalc";
 import { dayDate, dayText, runningYearOf, type MoneyYear } from "../../accounts/services/yearOf";
 import { eachDay, schoolDays, type SchoolDay } from "../../attendance/services/schoolDays";
 import { dayStatus } from "../../attendance/services/teacher.service";
@@ -147,6 +148,9 @@ export class PayrollService {
     const person = await PayrollService.person(school, type, id);
     const gross = input.basic + input.allowances.reduce((s, a) => s + a.amount, 0);
     if (gross <= 0) throw invalid("basic", "Enter the basic pay");
+    // What is taken off cannot be more than the pay (a percentage is of the basic pay, as the slip takes it).
+    const taken = input.deductions.reduce((s, d) => s + (d.kind === "percent" ? (input.basic * d.value) / 100 : d.value), 0);
+    if (taken > gross) throw invalid("deductions", `The deductions (${rupees(taken)}) are more than the pay (${rupees(gross)})`);
     if (input.allowances.length + input.deductions.length > MAX_LINES * 2) throw invalid("allowances", "Too many lines");
     const names = [...input.allowances, ...input.deductions].map((l) => l.name.toLowerCase());
     if (new Set(names).size !== names.length) throw invalid("allowances", "Each allowance and deduction needs its own name");

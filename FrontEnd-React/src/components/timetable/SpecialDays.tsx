@@ -1,3 +1,5 @@
+import { TimeBox } from "../ui/TimeBox";
+import { clock12 } from "../../utils/clock";
 import { useState } from "react";
 import { CalendarClock, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
@@ -38,7 +40,7 @@ export const daysWords = (from: string, to: string) => (to && to !== from ? `${d
 const isPreset = (title: string) => (SPECIAL_DAY_TITLES as readonly string[]).includes(title);
 
 /** "09:00 to 12:00", or "No classes" for a day without rows. */
-const hoursOf = (day: Pick<SpecialDay, "slots">) => (day.slots.length === 0 ? "No classes" : `${day.slots[0].start} to ${day.slots[day.slots.length - 1].end}`);
+const hoursOf = (day: Pick<SpecialDay, "slots">) => (day.slots.length === 0 ? "No classes" : `${clock12(day.slots[0].start)} to ${clock12(day.slots[day.slots.length - 1].end)}`);
 const classesOf = (day: Pick<SpecialDay, "classIds" | "classNames">) => (day.classIds.length === 0 ? "Whole school" : day.classNames.join(", "));
 
 /**
@@ -201,10 +203,10 @@ export function SpecialDayDialog({ day, usual, classes, initialDate, onClose }: 
               <Input id="program-name" placeholder="Dance practice" maxLength={MAX_PROGRAM_NAME} value={program.name} onChange={(e) => edit(setProgram)({ ...program, name: e.target.value })} />
             </Field>
             <Field id="program-start" label="Program from">
-              <Input id="program-start" type="time" aria-label="Program from" value={program.start} onChange={(e) => edit(setProgram)({ ...program, start: e.target.value })} />
+              <TimeBox id="program-start" label="Program from" value={program.start} onChange={(start) => edit(setProgram)({ ...program, start })} />
             </Field>
             <Field id="program-end" label="Program to">
-              <Input id="program-end" type="time" aria-label="Program to" value={program.end} onChange={(e) => edit(setProgram)({ ...program, end: e.target.value })} />
+              <TimeBox id="program-end" label="Program to" value={program.end} onChange={(end) => edit(setProgram)({ ...program, end })} />
             </Field>
           </div>
         </ToggleRow>
@@ -262,7 +264,7 @@ export function SpecialDaysCard({ days, onChange, onAdd }: { days: SpecialDay[];
                 </p>
                 <p className="text-xs text-foreground-muted">
                   {classesOf(d)} · {hoursOf(d)}
-                  {d.activity && ` · ${d.activity.name} ${d.activity.start} to ${d.activity.end}`}
+                  {d.activity && ` · ${d.activity.name} ${clock12(d.activity.start)} to ${clock12(d.activity.end)}`}
                 </p>
               </div>
               <div className="flex items-center gap-1">

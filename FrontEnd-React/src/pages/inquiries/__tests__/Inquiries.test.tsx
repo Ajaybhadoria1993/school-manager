@@ -66,6 +66,15 @@ describe("the school admin", () => {
 });
 
 describe("the Inquiries list", () => {
+  it("is of every day until a day, a week or a month is chosen (2026-12-12)", async () => {
+    const { calls } = openPage();
+    await screen.findByText("Aarav Sharma");
+    expect(screen.getByRole("button", { name: "All days" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.setup().click(screen.getByRole("button", { name: "Today" }));
+    await waitFor(() => expect(calls.filter((c) => c.path === "/inquiries")).toHaveLength(2));
+    expect(screen.getByRole("button", { name: "All days" })).toHaveAttribute("aria-pressed", "false");
+  });
+
   it("has four tabs, Student, Teacher, Staff and Others, each with its number, from one request", async () => {
     const { calls } = openPage();
     const row = (await screen.findByText("Aarav Sharma")).closest("tr")!;

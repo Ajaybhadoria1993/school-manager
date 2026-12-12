@@ -53,7 +53,7 @@ describe("Teacher timetable: type a name, see the classes and the hours", () => 
 
     await user.click(within(list).getByRole("button", { name: "Meena Singh" }));
     const week = await screen.findByLabelText("The week of Meena Singh");
-    expect(within(week).getByText("08:00 to 08:40")).toBeInTheDocument();
+    expect(within(week).getByText("8:00 AM to 8:40 AM")).toBeInTheDocument();
     expect(within(week).getByText("Class 5 - A · Mathematics")).toBeInTheDocument();
     expect(within(week).getByText("Room 4")).toBeInTheDocument();
     expect(within(week).queryByText("Draft")).not.toBeInTheDocument();

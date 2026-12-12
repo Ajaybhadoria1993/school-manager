@@ -98,7 +98,7 @@ function SubjectCard({
             {[
               who ? item.teacherName : null,
               first ? clock12(first.start) : null,
-              item.teacherAway ? 'Teacher away' : null,
+              item.teacherAway && who ? 'Teacher away' : null,
             ]
               .filter(Boolean)
               .join(' · ')}
@@ -109,6 +109,13 @@ function SubjectCard({
           tone={item.entry ? 'green' : item.due ? 'amber' : 'grey'}
         />
       </View>
+      {item.teacherAway && !who && (
+        <AppText size={12.5} weight={700} color={colors.orange}>
+          {`You were ${
+            item.teacherAway === 'leave' ? 'on leave' : 'absent'
+          } on this day, so its class work cannot be written.`}
+        </AppText>
+      )}
       {item.entry && (
         <View style={styles.stamp}>
           <AppText size={11.5} color={colors.muted}>

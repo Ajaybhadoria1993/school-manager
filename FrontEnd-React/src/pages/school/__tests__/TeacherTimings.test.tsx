@@ -69,13 +69,13 @@ describe("teacher timings", () => {
   it("shows the school's time for everyone, and the departments that keep their own", async () => {
     openPage();
     expect(await screen.findByRole("tab", { name: "Teacher Timings" })).toHaveAttribute("aria-selected", "true");
-    expect(await screen.findByText("School time 08:15 to 14:20")).toBeInTheDocument();
+    expect(await screen.findByText("School time 8:15 AM to 2:20 PM")).toBeInTheDocument();
     const pre = await department("Pre-Primary");
     expect(pre.getByText("Same as school")).toBeInTheDocument();
-    expect(pre.getByText("08:15 to 14:20")).toBeInTheDocument();
+    expect(pre.getByText("8:15 AM to 2:20 PM")).toBeInTheDocument();
     const secondary = await department("Secondary");
     expect(secondary.getByText("Own timing")).toBeInTheDocument();
-    expect(secondary.getByText("08:15 to 15:00 · Monday to Friday")).toBeInTheDocument();
+    expect(secondary.getByText("8:15 AM to 3:00 PM · Monday to Friday")).toBeInTheDocument();
   });
 
   it("says which classes each department has", async () => {
@@ -88,8 +88,8 @@ describe("teacher timings", () => {
     const { calls, user } = openPage();
     await user.click((await department("Pre-Primary")).getByRole("button", { name: "Change" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Pre-Primary teacher timing" }));
-    expect(dialog.getByLabelText("Comes at")).toHaveValue("08:15");
-    expect(dialog.getByLabelText("Leaves at")).toHaveValue("14:20");
+    expect(dialog.getByLabelText("Comes at")).toHaveValue("8:15 AM");
+    expect(dialog.getByLabelText("Leaves at")).toHaveValue("2:20 PM");
     expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
     expect(dialog.queryByRole("button", { name: "Same as school" })).not.toBeInTheDocument();
     fireEvent.change(dialog.getByLabelText("Leaves at"), { target: { value: "12:30" } });
@@ -109,9 +109,9 @@ describe("teacher timings", () => {
     const dialog = within(await screen.findByRole("dialog"));
     expect(dialog.queryByRole("status")).not.toBeInTheDocument();
     fireEvent.change(dialog.getByLabelText("Leaves at"), { target: { value: "12:00" } });
-    expect(dialog.getByRole("status")).toHaveTextContent("Leaves at 12:00, but Pre-Primary classes run till 12:20.");
+    expect(dialog.getByRole("status")).toHaveTextContent("Leaves at 12:00 PM, but Pre-Primary classes run till 12:20 PM.");
     fireEvent.change(dialog.getByLabelText("Comes at"), { target: { value: "05:00" } });
-    expect(dialog.getByRole("status")).toHaveTextContent("far before the school starts (08:15)");
+    expect(dialog.getByRole("status")).toHaveTextContent("far before the school starts (8:15 AM)");
     await user.click(dialog.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
   });

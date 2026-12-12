@@ -1,3 +1,4 @@
+import { clock12 } from "../../utils/clock";
 import { Link, useParams, useSearchParams } from "react-router";
 import { BookOpen, CalendarClock, Clock3, FolderTree, ListOrdered, Pencil, UserRound } from "lucide-react";
 import { useGetClassExamsQuery } from "../../redux/api/examsApi";
@@ -121,7 +122,7 @@ export default function SchoolClassTimetablePage() {
         <StatTile label="Class teacher" value={headTeacher?.name ?? "N/A"} icon={UserRound} tone={headTeacher ? "primary" : "navy"} />
         <StatTile label="Subjects" value={grid ? grid.allotments.length : null} icon={BookOpen} tone="success" />
         <StatTile label="Periods a week" value={periodsAWeek} icon={ListOrdered} tone="info" />
-        <StatTile label="School day" value={grid ? (main ? `${main.start} to ${main.end}` : "Not set") : null} icon={Clock3} tone="warning" />
+        <StatTile label="School day" value={grid ? (main ? `${clock12(main.start)} to ${clock12(main.end)}` : "Not set") : null} icon={Clock3} tone="warning" />
       </section>
 
       {readOnly ? (
@@ -180,7 +181,7 @@ export default function SchoolClassTimetablePage() {
                 <li key={g.days} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2 text-sm">
                   <span className="min-w-40 font-semibold text-foreground">{g.days}</span>
                   <span className="text-foreground">
-                    {g.start} to {g.end}
+                    {clock12(g.start)} to {clock12(g.end)}
                   </span>
                   <span className="text-foreground-muted">{`${g.periods} period${g.periods === 1 ? "" : "s"}`}</span>
                   {g.breaks.map((b) => (

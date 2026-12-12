@@ -325,6 +325,8 @@ export interface DayDiaryItem {
   times: { start: string; end: string }[];
   /** The class has this subject that day, so its class work is expected. */
   due: boolean;
+  /** The subject's last period of the day has ended (a past day: always). Until then, nothing written is "Not yet", not "Not written". */
+  over: boolean;
   canWrite: boolean;
   chapters: Chapter[];
   editsLeft: number;

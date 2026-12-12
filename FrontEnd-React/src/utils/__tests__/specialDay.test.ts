@@ -16,13 +16,13 @@ const day: SpecialDay = {
 
 describe("a special day in words", () => {
   it("says for whom, the classes, the program and the note (money is an event's since 2026-12-07)", () => {
-    expect(specialDetails(day)).toEqual(["Whole school · No classes", "Annual function 09:00 to 12:00", "Come in white dress"]);
+    expect(specialDetails(day)).toEqual(["Whole school · No classes", "Annual function 9:00 AM to 12:00 PM", "Come in white dress"]);
   });
 
   it("says only what there is", () => {
     const plain = { ...day, classIds: ["c5"], classNames: ["Class 5"], slots: [{ kind: "period" as const, label: "", start: "08:30", end: "11:00" }], activity: null, note: null };
-    expect(specialDetails(plain)).toEqual(["Class 5 · Classes 08:30 to 11:00"]);
-    expect(specialSummary(plain)).toBe("Classes 08:30 to 11:00");
+    expect(specialDetails(plain)).toEqual(["Class 5 · Classes 8:30 AM to 11:00 AM"]);
+    expect(specialSummary(plain)).toBe("Classes 8:30 AM to 11:00 AM");
   });
 
   it("goes on the calendar as an entry of its own kind", () => {

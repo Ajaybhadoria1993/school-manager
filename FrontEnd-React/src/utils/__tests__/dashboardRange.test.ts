@@ -68,10 +68,10 @@ describe("school's day, as the line under the figures says it", () => {
   const at = (h: number, m: number) => h * 60 + m;
 
   it("before school: not open yet and when it opens; during it: open, with how long is left and how much has gone; after: closed", () => {
-    expect(dayState(school, at(7, 0))).toEqual({ label: "Not open yet", open: false, hours: "08:30 – 14:20", readout: "Opens 08:30", percent: 0 });
+    expect(dayState(school, at(7, 0))).toEqual({ label: "Not open yet", open: false, hours: "8:30 AM – 2:20 PM", readout: "Opens 8:30 AM", percent: 0 });
     expect(dayState(school, at(11, 0))).toMatchObject({ label: "Open now", open: true, readout: "3h 20m left", percent: 43 });
     expect(dayState(school, at(14, 0))).toMatchObject({ label: "Open now", open: true, readout: "20m left" });
-    expect(dayState(school, at(15, 0))).toEqual({ label: "Closed now", open: false, hours: "08:30 – 14:20", readout: "Closed at 14:20", percent: 100 });
+    expect(dayState(school, at(15, 0))).toEqual({ label: "Closed now", open: false, hours: "8:30 AM – 2:20 PM", readout: "Closed at 2:20 PM", percent: 100 });
   });
 
   it("a holiday and a day without school say so, with no hours", () => {

@@ -4,7 +4,7 @@ import { indiaNow } from "../../../utils/clock";
 import { Notify } from "../../notifications/services/events";
 import { Substitution } from "../models/Substitution";
 import type { OneDayInput } from "../schemas/timetable.schemas";
-import { minutesToClock, weekOfDate } from "../time";
+import { spanWords, weekOfDate } from "../time";
 import { freeFor, readDay } from "./arrangement.service";
 import { GridService, type GridView } from "./grid.service";
 import { adoptMainTeachers } from "./mainTeacher";
@@ -30,7 +30,7 @@ export class OneDayService {
     const sub = day.subs.find((s) => s.classId.toString() === unit.classId && (s.sectionId?.toString() ?? null) === unit.sectionId && s.period === input.period && s.absentTeacherId.toString() === lesson.teacherId);
     const before = sub?.substituteTeacherId.toString() ?? null;
     if (before !== input.teacherId && !freeFor(day, lesson, sub ? sub._id.toString() : null).some((t) => t.id === input.teacherId)) {
-      throw ApiError.conflict(`${day.world.teachers.get(input.teacherId)?.name ?? "This teacher"} is not free from ${minutesToClock(lesson.start)} to ${minutesToClock(lesson.end)} that day.`, "TEACHER_NOT_FREE");
+      throw ApiError.conflict(`${day.world.teachers.get(input.teacherId)?.name ?? "This teacher"} is not free from ${spanWords(lesson)} that day.`, "TEACHER_NOT_FREE");
     }
     await Substitution.findOneAndUpdate(
       {
@@ -51,7 +51,7 @@ export class OneDayService {
         today: input.date === today,
         label: lesson.label,
         period: lesson.period,
-        hours: `${minutesToClock(lesson.start)} to ${minutesToClock(lesson.end)}`,
+        hours: spanWords(lesson),
         subjectName: lesson.subjectName,
         absentName: day.world.teachers.get(lesson.teacherId)?.name ?? "the teacher",
       };
@@ -78,7 +78,7 @@ export class OneDayService {
       today: sub.date === today,
       label: labelOf(day.world, unit.classId, unit.sectionId),
       period: sub.period,
-      hours: span ? `${minutesToClock(span.start)} to ${minutesToClock(span.end)}` : "",
+      hours: span ? spanWords(span) : "",
       subjectName: day.world.subjects.get(sub.subjectId.toString())?.name ?? "A subject",
       absentName: day.world.teachers.get(sub.absentTeacherId.toString())?.name ?? "the teacher",
     });

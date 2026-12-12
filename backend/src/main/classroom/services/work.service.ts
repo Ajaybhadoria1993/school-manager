@@ -1,7 +1,8 @@
 import { Types } from "mongoose";
 import { ChangeRequestService } from "../../requests/services/changeRequest.service";
 import { ApiError } from "../../../utils/ApiError";
-import { AcademicYearService } from "../../academics/services/academicYear.service";
+import { AcademicYear } from "../../academics/models/AcademicYear";
+import { AcademicYearService, calendarDayOf } from "../../academics/services/academicYear.service";
 import { ParentService } from "../../parents/services/parent.service";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { placesOf } from "../../students/services/shared";
@@ -15,6 +16,7 @@ import { DiaryFile, DIARY_PARTS, type DiaryPart } from "../models/DiaryFile";
 import { DIARY_FILE_NOT_FOUND, diaryBytes, diaryFileName, diaryFilesOf, diaryFileType, diaryKey, MAX_FILES_PER_PART, TOO_MANY } from "./diaryFiles";
 import { CHAPTER_NOT_FOUND, chapterDto, chapterText, numberedChapter, syllabusProgress } from "./chapters";
 import type { AddTestInput, SaveDiaryInput, SaveMarksInput, UnitDayQuery, UnitQuery } from "../schemas/classroom.schemas";
+import { readDay } from "../../timetable/services/arrangement.service";
 import { accessTo, classTeacherUnits, NOT_THEIR_SUBJECT, ownSubjects, teacherOfUser, TEST_TEACHER_ONLY, timetableTeaching, unitFilter, worksOnAllClasses } from "./access";
 import { DIARY_LOCKED, HOMEWORK_CLOSED, diaryOpenOn, diaryToday, editsOf, entryDto } from "./diaryRules";
 import { examsOnDay } from "../../exams/services/onDay";
@@ -49,6 +51,17 @@ function testDto(t: IClassTest, names: Map<string, string>, canWrite: boolean) {
     average: averageOf(entered.filter((m) => !m.absent).map((m) => percentOf(m.marks, t.maxMarks))),
     canWrite,
   };
+}
+
+/** Whether the teacher whose login this is was marked absent, or is on leave, on the day (the school's own staff are never away). */
+async function ownAwayOn(tenantId: string, caller: Caller, yearId: Types.ObjectId, date: string): Promise<"absent" | "leave" | null> {
+  if (caller.role !== "teacher") return null;
+  const teacher = await teacherOfUser(tenantId, caller.userId);
+  if (!teacher) return null;
+  const day = await readDay(tenantId, date, yearId);
+  const mark = day.mark.get(teacher._id.toString());
+  if (mark === "absent" || mark === "leave") return mark;
+  return mark !== "present" && day.leave.has(teacher._id.toString()) ? "leave" : null;
 }
 
 /** The files sent with a diary save (middleware/uploadDiary.ts). */
@@ -91,6 +104,14 @@ export class WorkService {
     const access = await accessTo(tenantId, caller, unit, [], input.date);
     if (!access.subjects.has(input.subjectId)) throw NOT_THEIR_SUBJECT();
     if (input.date > diaryToday()) throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "date", message: "The diary is written on the day or after it" }]);
+    // A day of the school year the class is in: 2020 or next year is a wrong date, not a day of this class (QA 2026-12-12).
+    const year = await AcademicYear.findOne({ _id: unit.yearId, tenantId: new Types.ObjectId(tenantId) }).select("startDate endDate").lean();
+    if (year && (input.date < calendarDayOf(year.startDate) || input.date > calendarDayOf(year.endDate))) {
+      throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "date", message: "That day is not in the school year" }]);
+    }
+    // A teacher who was absent, or on leave, that day does not write that day's class work (QA 2026-12-12).
+    const away = await ownAwayOn(tenantId, caller, unit.yearId, input.date);
+    if (away) throw ApiError.badRequest(`You were ${away === "leave" ? "on leave" : "absent"} on this day, so you cannot write its class work or homework.`, "TEACHER_AWAY");
     const subjectId = new Types.ObjectId(input.subjectId);
     const plan = await Syllabus.findOne({ ...unitFilter(tenantId, unit), academicYearId: unit.yearId, subjectId }).lean();
     // Checked before anything is written (no transactions).

@@ -92,7 +92,7 @@ describe("a special day's program and note", () => {
     await NotificationService.idle();
     const heard = await Notification.find({ tenantId: s.tenantId, kind: "timetable.special_day" }).lean();
     expect(heard.length).toBeGreaterThan(0);
-    for (const words of ["No classes", "Annual function 09:00 to 12:00", "Come in white dress"]) expect(heard[0].body).toContain(words);
+    for (const words of ["No classes", "Annual function 9:00 AM to 12:00 PM", "Come in white dress"]) expect(heard[0].body).toContain(words);
     expect(heard[0].body).not.toContain("Pay Rs");
   });
 });
@@ -146,7 +146,7 @@ describe("where a special day is seen", () => {
     const { s, post } = await ready();
     await post({ date: TODAY, title: "Annual day", slots: [], activity: FUNCTION });
     const upcoming = (await request(app).get(`${API}/dashboard/school`).set(auth(s.token))).body.data.upcoming as { kind: string; title: string; detail?: string }[];
-    expect(upcoming.find((u) => u.kind === "special")).toMatchObject({ title: "Annual day", detail: "Whole school · No classes · Annual function 09:00 to 12:00" });
+    expect(upcoming.find((u) => u.kind === "special")).toMatchObject({ title: "Annual day", detail: "Whole school · No classes · Annual function 9:00 AM to 12:00 PM" });
   });
 
   it("in the parents' app: the school's own and their child's class; not another class's", async () => {

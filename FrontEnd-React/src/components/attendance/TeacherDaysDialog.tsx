@@ -1,3 +1,4 @@
+import { TimeBox } from "../ui/TimeBox";
 import { useState } from "react";
 import { Pencil, UserRoundCheck } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
@@ -73,9 +74,9 @@ function ChangeDayForm({ teacher, record, onDone, onCancel }: { teacher: Teacher
           </label>
         ))}
       </div>
-      <div className="grid gap-2 sm:grid-cols-[8rem_minmax(0,1fr)]">
+      <div className="grid gap-2 sm:grid-cols-[9rem_minmax(0,1fr)]">
         {status === "present" && (
-          <input type="time" aria-label="Time" value={time} onChange={(e) => setTime(e.target.value)} className="h-9 rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15" />
+          <TimeBox label="Time" value={time} onChange={setTime} inputClassName="h-9" />
         )}
         <input
           aria-label="Note"

@@ -31,7 +31,7 @@ const base = {
   mobile: z.preprocess((v) => (v === undefined || v === null ? "" : v), phoneNumber(MOBILE_MESSAGE, INDIAN_MOBILE)),
   email: optional(z.string().trim().toLowerCase().email("Enter a valid email").max(120)),
   childName: named("child's name"),
-  childDob: optional(day("date of birth").refine((v) => v < todayInIndia(), "The date of birth must be before today")),
+  childDob: optional(day("date of birth").refine((v) => v < todayInIndia(), "The date of birth must be before today").refine((v) => v >= years(-25), "The child cannot be more than 25 years old")),
   childGender: optional(z.enum(["male", "female", "other"])),
   classId: optional(objectId),
   className: maybe("class", MAX_SHORT),
@@ -39,13 +39,15 @@ const base = {
   previousSchool: maybe("previous school", 120),
   source: z.enum(INQUIRY_SOURCES, { errorMap: () => ({ message: "Choose where the family heard of the school" }) }),
   notes: maybe("note", MAX_NOTE),
-  nextFollowUp: optional(day("follow-up day").refine((v) => v >= todayInIndia(), "The follow-up day cannot be before today")),
+  nextFollowUp: optional(day("follow-up day").refine((v) => v >= todayInIndia(), "The follow-up day cannot be before today").refine((v) => v <= years(1), "The follow-up day cannot be more than a year away")),
 };
 
 export const createInquirySchema = z.object({ ...base, source: base.source.default("walk_in") });
 export type CreateInquiryInput = z.infer<typeof createInquirySchema>;
 
 /** A change: only what is sent changes. Clearing a box sends null (the follow-up day or the class can be taken away). */
+/** A child inquiring is at most 25 years old; a follow-up is at most a year away (a typed 1990 or 2062 is a slip). */
+const years = (n: number) => `${Number(todayInIndia().slice(0, 4)) + n}${todayInIndia().slice(4)}`;
 const clearable = <T extends z.ZodTypeAny>(schema: T) => z.union([z.null(), z.literal("").transform(() => null), schema]).optional();
 export const updateInquirySchema = z
   .object({
@@ -53,7 +55,7 @@ export const updateInquirySchema = z
     mobile: base.mobile.optional(),
     email: clearable(z.string().trim().toLowerCase().email("Enter a valid email").max(120)),
     childName: base.childName.optional(),
-    childDob: clearable(day("date of birth").refine((v) => v < todayInIndia(), "The date of birth must be before today")),
+    childDob: clearable(day("date of birth").refine((v) => v < todayInIndia(), "The date of birth must be before today").refine((v) => v >= years(-25), "The child cannot be more than 25 years old")),
     childGender: clearable(z.enum(["male", "female", "other"])),
     classId: clearable(objectId),
     className: clearable(text("class", MAX_SHORT)),
@@ -62,7 +64,7 @@ export const updateInquirySchema = z
     source: base.source.optional(),
     notes: clearable(text("note", MAX_NOTE)),
     status: z.enum(INQUIRY_STATUSES).optional(),
-    nextFollowUp: clearable(day("follow-up day").refine((v) => v >= todayInIndia(), "The follow-up day cannot be before today")),
+    nextFollowUp: clearable(day("follow-up day").refine((v) => v >= todayInIndia(), "The follow-up day cannot be before today").refine((v) => v <= years(1), "The follow-up day cannot be more than a year away")),
   })
   .refine((v) => Object.keys(v).length > 0, "Nothing to change");
 export type UpdateInquiryInput = z.infer<typeof updateInquirySchema>;
@@ -70,20 +72,28 @@ export type UpdateInquiryInput = z.infer<typeof updateInquirySchema>;
 export const followUpSchema = z.object({
   note: text("note", MAX_NOTE),
   status: z.enum(INQUIRY_STATUSES).optional(),
-  nextFollowUp: clearable(day("follow-up day").refine((v) => v >= todayInIndia(), "The follow-up day cannot be before today")),
+  nextFollowUp: clearable(day("follow-up day").refine((v) => v >= todayInIndia(), "The follow-up day cannot be before today").refine((v) => v <= years(1), "The follow-up day cannot be more than a year away")),
 });
 export type FollowUpInput = z.infer<typeof followUpSchema>;
 
 export const admittedSchema = z.object({ studentId: objectId });
 
+/** The days they came on (2026-12-12): both or neither. */
+const came = { from: day("first day").optional(), to: day("last day").optional() };
+const bothDays = (v: { from?: string; to?: string }, ctx: z.RefinementCtx) => {
+  if (!v.from !== !v.to) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [v.from ? "to" : "from"], message: "Choose the first and the last day" });
+  else if (v.from && v.to && v.from > v.to) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["to"], message: "The last day cannot be before the first day" });
+};
+
 export const listQuerySchema = z.object({
   /** "open" is every inquiry still being worked on. */
   status: z.enum([...INQUIRY_STATUSES, "open"]).optional(),
   due: z.enum(["today", "overdue", "upcoming"]).optional(),
+  ...came,
   search: z.string().trim().max(60).optional(),
   page: z.coerce.number().int().min(1).max(1000).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(20),
-});
+}).superRefine(bothDays);
 export type ListQuery = z.infer<typeof listQuerySchema>;
 
 /** A teacher, a staff member or anyone else who came (constants.ts PERSON_KINDS): the name and the mobile number are needed, nothing else. */
@@ -113,8 +123,9 @@ export type UpdatePersonInput = z.infer<typeof updatePersonSchema>;
 
 export const personListSchema = z.object({
   kind: z.enum(PERSON_KINDS, { errorMap: () => ({ message: "Choose teacher, staff or other" }) }),
+  ...came,
   search: z.string().trim().max(60).optional(),
   page: z.coerce.number().int().min(1).max(1000).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(20),
-});
+}).superRefine(bothDays);
 export type PersonListQuery = z.infer<typeof personListSchema>;

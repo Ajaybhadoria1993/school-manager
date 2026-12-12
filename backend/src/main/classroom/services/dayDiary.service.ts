@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
+import { indiaNow } from "../../../utils/clock";
 import { Allotment } from "../../subjects/models/Allotment";
 import { readDay } from "../../timetable/services/arrangement.service";
 import { SpecialDayService } from "../../timetable/services/specialDay.service";
@@ -90,7 +91,8 @@ export class DayDiaryService {
       const teacherId = mineToday ? me : ((me && takers.includes(me) ? me : takers[0]) ?? allotted);
       const taught = teachesIt(a) || mineToday;
       // The class teacher only reads the subjects of others (2026-12-10).
-      const canWrite = view !== "school" && (allotted === me || taught);
+      // Not on a day the teacher was absent or on leave: the diary refuses it (work.service.ts).
+      const canWrite = view !== "school" && (allotted === me || taught) && !away(me);
       if (view === "mine" && !(allotted === me || taught || (teacherId === me && canWrite))) return [];
       if (view === "class" && !(headOf.has(unit) || helperOf.has(unit))) return [];
 
@@ -113,6 +115,7 @@ export class DayDiaryService {
     const chaptersOf = new Map(plans.map((p) => [`${keyOf(p)}:${p.subjectId.toString()}`, p.chapters]));
     const subjectName = (id: string) => day.world.subjects.get(id)?.name ?? "A subject";
 
+    const now = indiaNow();
     const items = found
       .map((f) => {
         const key = `${f.unit}:${f.subjectId}`;
@@ -130,6 +133,8 @@ export class DayDiaryService {
           teacherAway: away(f.teacherId),
           times,
           due: f.due,
+          // Not written yet is a mistake only once the subject's last period of the day has ended (QA 2026-12-12): before that it is just not yet.
+          over: date < now.date || (date === now.date && f.lessons.length > 0 && f.lessons.every((l) => l.end <= now.minutes)),
           canWrite: f.canWrite,
           chapters: (chaptersOf.get(key) ?? []).map(chapterDto),
           entry: e ? entryDto(e, files.get(diaryKey(e)) ?? []) : null,

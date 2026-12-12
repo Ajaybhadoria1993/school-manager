@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { BellRing, CalendarOff, CircleAlert, NotebookPen, UsersRound } from "lucide-react";
+import { BellRing, CalendarOff, CircleAlert, NotebookPen, UserX, UsersRound } from "lucide-react";
 import { AwayBadge } from "../../components/classwork/DayDiaryTable";
 import { StatTile } from "../../components/dashboard/school/StatTile";
 import { ClassTargets } from "../../components/progress/ClassTargets";
@@ -33,6 +33,7 @@ const NOBODY = "none";
 const STATUSES = [
   { value: "written", label: "Written" },
   { value: "missing", label: "Not written" },
+  { value: "notyet", label: "Not yet" },
 ];
 
 /**
@@ -87,7 +88,7 @@ export default function TeacherActivityPage() {
   const wrote = new Set(rows.filter((i) => i.teacherId && i.entry).map(teacherOf));
 
   const narrowed = rows.filter((i) => (!teacher || teacherOf(i) === teacher) && (!ofClass || classKey(i) === ofClass));
-  const matches = (i: DayDiaryItem) => (status === "written" ? !!i.entry : status === "missing" ? !i.entry : true);
+  const matches = (i: DayDiaryItem) => (status === "written" ? !!i.entry : status === "missing" ? !i.entry && i.over && !i.teacherAway : status === "notyet" ? !i.entry && !i.over : true);
   const groups = [...new Map(narrowed.filter(matches).map((i) => [teacherOf(i), i])).values()]
     // Who has written stands first (that is what the day is opened for), then the rest by name; subjects with no teacher last.
     .sort((a, b) => Number(teacherOf(a) === NOBODY) - Number(teacherOf(b) === NOBODY) || Number(wrote.has(teacherOf(b))) - Number(wrote.has(teacherOf(a))) || nameOf(a).localeCompare(nameOf(b)))
@@ -170,10 +171,11 @@ export default function TeacherActivityPage() {
                   {`Holiday: ${data.holiday}`}
                 </Card>
               )}
-              <section aria-label="About this day" className="grid gap-3 sm:grid-cols-3">
+              <section aria-label="About this day" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <StatTile label="Teachers who wrote" value={`${wrote.size} of ${everyone.size}`} icon={UsersRound} tone="primary" />
                 <StatTile label="Written" value={written} icon={NotebookPen} tone="success" />
-                <StatTile label="Not written" value={rows.length - written} icon={CircleAlert} tone="warning" />
+                <StatTile label="Not written" value={rows.filter((i) => !i.entry && i.over && !i.teacherAway).length} icon={CircleAlert} tone="warning" />
+                <StatTile label="Away" value={rows.filter((i) => !i.entry && i.teacherAway).length} icon={UserX} tone="info" />
               </section>
               {groups.length === 0 ? (
                 <Card className="px-5 py-10 text-center text-sm text-foreground-muted">{rows.length === 0 ? "No class work for this day" : "Nothing matches these filters"}</Card>

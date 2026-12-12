@@ -1,3 +1,4 @@
+import { clock12 } from "../../utils/clock";
 import { useRef, useState, type ReactNode } from "react";
 import { skipToken } from "@reduxjs/toolkit/query";
 import { Link, useSearchParams } from "react-router";
@@ -152,7 +153,7 @@ function ClassHeader({ week, live }: { week: GridView | undefined; live: ClassWe
   const firstPeriod = first?.slots.find((x) => x.period !== null);
   const classStart = days.map((d) => d.slots.find((x) => x.period !== null)?.start).filter((x): x is string => Boolean(x)).sort()[0];
   const before = first && firstPeriod ? first.slots.slice(0, first.slots.indexOf(firstPeriod)) : [];
-  const between = before.map((x) => `${isArrival(x) ? "Arrival" : x.label || "Break"} ${x.start}–${x.end}`).join(" · ");
+  const between = before.map((x) => `${isArrival(x) ? "Arrival" : x.label || "Break"} ${clock12(x.start)}–${clock12(x.end)}`).join(" · ");
   const perDay = Math.max(0, ...days.map((d) => d.slots.filter((x) => x.period !== null).length));
   // The subjects of the week on screen when it says them (with the ones put in, not saved yet), else the class's saved list.
   const subjects = live?.subjects ?? week?.allotments.length ?? 0;
@@ -172,8 +173,8 @@ function ClassHeader({ week, live }: { week: GridView | undefined; live: ClassWe
         tone="primary"
       />
       <FigureTile label="Subjects" value={week ? String(subjects) : null} hint={!week ? "" : subjects === 0 ? "None set yet" : untaught === 0 ? "All have a teacher" : `${untaught} without a teacher`} icon={BookOpen} tone="success" />
-      <FigureTile label="School time" value={starts.length > 0 ? `${starts[0]} – ${ends[ends.length - 1]}` : null} hint={starts.length > 0 ? dayRange : ""} icon={Clock3} tone="info" />
-      <FigureTile label="Class time" value={classStart ? `${classStart} – ${ends[ends.length - 1]}` : null} hint={classStart ? between || "From when school starts" : ""} icon={UsersRound} tone="primary" />
+      <FigureTile label="School time" value={starts.length > 0 ? `${clock12(starts[0])} – ${clock12(ends[ends.length - 1])}` : null} hint={starts.length > 0 ? dayRange : ""} icon={Clock3} tone="info" />
+      <FigureTile label="Class time" value={classStart ? `${clock12(classStart)} – ${clock12(ends[ends.length - 1])}` : null} hint={classStart ? between || "From when school starts" : ""} icon={UsersRound} tone="primary" />
     </section>
   );
 }

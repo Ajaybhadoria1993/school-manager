@@ -13,7 +13,7 @@ import { Teacher } from "../../staff/models/Teacher";
 import { AttendanceCover } from "../models/AttendanceCover";
 import { Substitution } from "../models/Substitution";
 import type { ArrangementInput, AttendanceCoverInput, HandBackInput } from "../schemas/timetable.schemas";
-import { minutesToClock, weekOfDate } from "../time";
+import { spanWords, clockWords, minutesToClock, weekOfDate } from "../time";
 import { periodsOf, resolveSchedule } from "./scheduleRules";
 import { SpecialDayService } from "./specialDay.service";
 import { labelOf, loadWorld, unitKey } from "./world";
@@ -393,7 +393,7 @@ export class ArrangementService {
     const school = new Types.ObjectId(tenantId);
     const where = { tenantId: school, date: input.date, classId: new Types.ObjectId(input.classId), sectionId: input.sectionId ? new Types.ObjectId(input.sectionId) : null, period: input.period, absentTeacherId: new Types.ObjectId(input.absentTeacherId) };
     const before = lesson.substitute?.id ?? null;
-    const facts = { date: input.date, today: input.date === today, label: lesson.label, period: lesson.period, hours: `${lesson.start} to ${lesson.end}`, subjectName: lesson.subjectName, absentName: day.world.teachers.get(input.absentTeacherId)?.name ?? "the teacher" };
+    const facts = { date: input.date, today: input.date === today, label: lesson.label, period: lesson.period, hours: `${clockWords(lesson.start)} to ${clockWords(lesson.end)}`, subjectName: lesson.subjectName, absentName: day.world.teachers.get(input.absentTeacherId)?.name ?? "the teacher" };
 
     if (input.substituteTeacherId === null) {
       await Substitution.deleteOne(where);
@@ -401,7 +401,7 @@ export class ArrangementService {
     } else {
       const chosen = input.substituteTeacherId;
       if (chosen !== before && !lesson.free.some((t) => t.id === chosen)) {
-        throw ApiError.conflict(`${day.world.teachers.get(chosen)?.name ?? "This teacher"} is not free from ${lesson.start} to ${lesson.end} that day.`, "TEACHER_NOT_FREE");
+        throw ApiError.conflict(`${day.world.teachers.get(chosen)?.name ?? "This teacher"} is not free from ${clockWords(lesson.start)} to ${clockWords(lesson.end)} that day.`, "TEACHER_NOT_FREE");
       }
       await Substitution.findOneAndUpdate(where, { $set: { substituteTeacherId: new Types.ObjectId(chosen), subjectId: new Types.ObjectId(lesson.subjectId) }, $setOnInsert: { academicYearId: yearId } }, { upsert: true });
       if (chosen !== before) {
@@ -488,7 +488,7 @@ export class ArrangementService {
         today: true,
         label: labelOf(day.world, sub.classId.toString(), sub.sectionId ? sub.sectionId.toString() : null),
         period: sub.period,
-        hours: `${minutesToClock(span.start)} to ${minutesToClock(span.end)}`,
+        hours: spanWords(span),
         subjectName: day.world.subjects.get(sub.subjectId.toString())?.name ?? "A subject",
         absentName,
         back: true,

@@ -14,6 +14,8 @@ import { AppText } from './AppText';
 import { Icon } from './Icon';
 import { useChainLink } from './focusChain';
 import { KeyboardRoom } from './KeyboardRoom';
+import { CalendarWindow } from './CalendarWindow';
+import { todayInIndia } from '@/core/utils/dates';
 
 export interface Choice {
   id: string;
@@ -214,8 +216,8 @@ function dayFrom(d: string, m: string, y: string): string {
 }
 
 /**
- * A day typed as three boxes (day, month, year): a child's birthday is years back, which a stepper
- * cannot reach. The value is "2026-04-23", or '' while the boxes are not a real day.
+ * A day typed as three boxes (day, month, year), or picked on the calendar beside them (2026-12-12): a child's birthday is years
+ * back, which a stepper cannot reach. The value is "2026-04-23", or '' while the boxes are not a real day.
  */
 export function DateField({
   label,
@@ -232,6 +234,7 @@ export function DateField({
   const [d, setD] = useState(d0);
   const [m, setM] = useState(m0);
   const [y, setY] = useState(y0);
+  const [choosing, setChoosing] = useState(false);
   const dayBox = useRef<React.ComponentRef<typeof TextInput>>(null);
   const monthBox = useRef<React.ComponentRef<typeof TextInput>>(null);
   const yearBox = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -308,7 +311,29 @@ export function DateField({
           accessibilityLabel={`${label} year`}
           style={[styles.dateBox, styles.year, !!error && styles.wrong]}
         />
+        <Pressable
+          onPress={() => setChoosing(true)}
+          accessibilityRole="button"
+          accessibilityLabel={`${label} calendar`}
+          hitSlop={6}
+          style={styles.calendar}
+        >
+          <Icon name="cal" size={20} color={colors.link} />
+        </Pressable>
       </View>
+      {choosing && (
+        <CalendarWindow
+          title={label.replace(/ \*$/, '')}
+          days={{ from: value, to: value }}
+          today={todayInIndia()}
+          single
+          onPick={days => {
+            setChoosing(false);
+            onChange(days.from);
+          }}
+          onClose={() => setChoosing(false)}
+        />
+      )}
       {error ? (
         <AppText size={12} weight={600} color={colors.danger}>
           {error}
@@ -413,6 +438,12 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   year: { width: 90 },
+  calendar: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   toggle: {
     flexDirection: 'row',
     alignItems: 'center',

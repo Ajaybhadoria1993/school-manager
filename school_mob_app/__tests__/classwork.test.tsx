@@ -288,6 +288,21 @@ describe('the day', () => {
     expect(text).toContain('Cannot be changed now');
   });
 
+  it('a day the teacher was absent says so and has no Write button (QA 2026-12-12)', async () => {
+    mineItems = [item({ teacherAway: 'absent', canWrite: false })];
+    await show(<ClassworkScreen />);
+    expect(words()).toContain(
+      'You were absent on this day, so its class work cannot be written.',
+    );
+    const buttons = tree.root.findAll(
+      n =>
+        typeof n.props.accessibilityLabel === 'string' &&
+        /^(Write|Change) /.test(n.props.accessibilityLabel) &&
+        typeof n.props.onPress === 'function',
+    );
+    expect(buttons).toHaveLength(0);
+  });
+
   it('has no Change button on a locked page', async () => {
     mineItems = [mine[1], closed];
     await show(<ClassworkScreen />);

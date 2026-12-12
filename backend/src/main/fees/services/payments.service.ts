@@ -5,6 +5,7 @@ import { personOf } from "../../users/services/personOf";
 import { CLEARED_LATER, PAY_DAYS_BEFORE_SESSION, type PaymentMode } from "../constants";
 import { FeeAccount, type IFeeAccount, type IFeePayment, type Person } from "../models/FeeAccount";
 import { FeeCounter } from "../models/FeeCounter";
+import { FeeStructure } from "../models/FeeStructure";
 import type { PaymentInput, RefundInput, SettleInput } from "../schemas/fees.schemas";
 import { allocate, allocateOnce, rupees, settleLines, sumOf, type Allocation } from "./accountCalc";
 import { dayOf, lineOf, moneyFor, newId, storedLine, toDate } from "./accountSync";
@@ -84,6 +85,21 @@ export interface NewPayment {
   advance?: boolean;
 }
 
+/**
+ * The caution money (a refundable fee of the class) that was paid and has not gone back: what receipts put on those fees, less what returns took
+ * from the money paid (the part not from the advance). A fee the class no longer lists is not caution money.
+ */
+async function cautionLeft(school: Types.ObjectId, account: IFeeAccount): Promise<number> {
+  const itemIds = account.lines.filter((l) => l.kind === "admission" && l.itemId).map((l) => l.itemId!);
+  if (itemIds.length === 0) return 0;
+  const classes = await FeeStructure.find({ tenantId: school, "items._id": { $in: itemIds } }).select("items").lean();
+  const refundable = new Set(classes.flatMap((c) => c.items.filter((i) => i.refundable).map((i) => i._id.toString())));
+  const lineIds = new Set(account.lines.filter((l) => l.itemId && refundable.has(l.itemId.toString())).map((l) => l._id.toString()));
+  const paid = sumOf(account.payments.filter((p) => !p.cancelled).flatMap((p) => p.allocations).filter((a) => lineIds.has(a.lineId.toString())).map((a) => ({ amount: a.amount })));
+  const taken = sumOf(account.refunds.filter((r) => !r.cancelled).map((r) => ({ amount: r.amount - (r.fromAdvance ?? 0) })));
+  return Math.max(0, sumOf([{ amount: paid }, { amount: -taken }]));
+}
+
 export class FeePaymentsService {
   /** Records money received and gives its receipt. `source` says whether it was typed or came from an uploaded file. */
   static async record(school: Types.ObjectId, by: Person, studentId: string, input: NewPayment, anyDay: boolean, source: IFeePayment["source"] = "entry") {
@@ -100,6 +116,10 @@ export class FeePaymentsService {
           return;
         }
         checkDay(input.paidOn, now.year, anyDay);
+        // The same cheque (or draft) typed twice is a slip: one that was cancelled or came back may be typed again (QA 2026-12-12).
+        const number = input.reference?.trim().toLowerCase();
+        const entered = number && CLEARED_LATER.includes(input.mode as PaymentMode) ? now.doc.payments.find((p) => !p.cancelled && p.mode === input.mode && p.reference?.trim().toLowerCase() === number) : undefined;
+        if (entered) throw ApiError.conflict(`${input.mode === "dd" ? "Demand draft" : "Cheque"} ${entered.reference} is already entered for this student`, "FEE_CHEQUE_ALREADY_ENTERED");
         // A cheque or a demand draft typed in waits to be cleared: checked now, put on the fees when it is cleared.
         const waits = source === "entry" && CLEARED_LATER.includes(input.mode as PaymentMode);
         const allocations = await allocationsFor(school, now, input);
@@ -236,12 +256,13 @@ export class FeePaymentsService {
     const by = await personOf(userId);
     const held = await changeAccount(
       () => accountOf(school, studentId, input.yearId),
-      (now) => {
+      async (now) => {
         checkDay(input.paidOn, now.year, anyDay);
         settleAdvance(now.doc, now.student);
         const purse = purseOfAccount(plain(now));
-        const free = sumOf([{ amount: purse.received }, { amount: -purse.refunded }]);
-        if (input.amount > free) throw problem("amount", `Only ${rupees(free)} of the paid money can be given back`);
+        // Only caution money and an advance go back by a return (QA 2026-12-12, owner): the caution money paid that has not gone back yet, and the advance.
+        const free = sumOf([{ amount: purse.advance }, { amount: await cautionLeft(school, plain(now)) }]);
+        if (input.amount > free) throw problem("amount", `Only ${rupees(free)} can be given back: the caution money paid and any advance`);
         now.doc.refunds.push({
           _id: new Types.ObjectId(),
           paidOn: toDate(input.paidOn),

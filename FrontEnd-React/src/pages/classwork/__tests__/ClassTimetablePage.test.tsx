@@ -122,7 +122,7 @@ describe("the class's timetable", () => {
     const first = await period("Period 1");
     expect(first.getByText("Mathematics")).toBeTruthy();
     expect(first.getByText("Meena Singh")).toBeTruthy();
-    expect(first.getByText("08:30 to 09:10")).toBeTruthy();
+    expect(first.getByText("8:30 AM to 9:10 AM")).toBeTruthy();
     expect(first.queryByText("Now")).toBeNull();
     const second = await period("Period 2");
     expect(second.getByText("Now")).toBeTruthy();
@@ -139,8 +139,8 @@ describe("the class's timetable", () => {
     const box = within(await screen.findByRole("region", { name: "Teachers away" }));
     const dev = within(box.getByRole("listitem", { name: "Dev Patel" }));
     expect(dev.getByText("Absent")).toBeTruthy();
-    expect(dev.getByText("Period 2 (09:10) English: Kiran Rao takes it")).toBeTruthy();
-    expect(dev.getByText("Period 3 (10:20) English: no substitute yet")).toBeTruthy();
+    expect(dev.getByText("Period 2 (9:10 AM) English: Kiran Rao takes it")).toBeTruthy();
+    expect(dev.getByText("Period 3 (10:20 AM) English: no substitute yet")).toBeTruthy();
     expect(dev.getByText("Leave 12 Nov to 13 Nov: asked")).toBeTruthy();
     expect((await period("Period 2")).getByText("Absent")).toBeTruthy();
     expect((await period("Period 1")).queryByText("Absent")).toBeNull();

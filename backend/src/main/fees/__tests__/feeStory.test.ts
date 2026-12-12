@@ -83,7 +83,7 @@ describe("a student's year of fees, to the paisa", () => {
     expect(message(await pay(s.token, asha.id, 1))).toBe("The amount is more than the ₹0 still to pay");
 
     // 8. Caution money given back; never more than was paid.
-    expect(message(await post(s.token, `/students/${asha.id}/refunds`, { amount: NEW_TOTAL, paidOn: day(0), mode: "cash", note: "Too much" }))).toBe(`Only ₹${(NEW_TOTAL - 1650).toLocaleString("en-IN")} of the paid money can be given back`);
+    expect(message(await post(s.token, `/students/${asha.id}/refunds`, { amount: NEW_TOTAL, paidOn: day(0), mode: "cash", note: "Too much" }))).toBe("Only ₹2,000 can be given back: the caution money paid and any advance");
     a = books((await post(s.token, `/students/${asha.id}/refunds`, { amount: 2000, paidOn: day(0), mode: "cash", note: "Caution money" })).body.data);
     expect(a.totals).toMatchObject({ paid: NEW_TOTAL - 1650, due: 0, refunded: 2000 });
   });

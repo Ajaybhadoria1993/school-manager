@@ -3,7 +3,7 @@ import { requireAuth } from "../../../../middleware/auth";
 import { yearView } from "../../../../middleware/yearView";
 import { validate } from "../../../../middleware/validate";
 import { requireSchoolPermission } from "../../../../middleware/permission";
-import { downloadDayBook, downloadPaper, getDayBook, getSummary, paperAllowed, sharePaper } from "../../controllers/accounts.controller";
+import { downloadDayBook, downloadPaper, getDayBook, getSummary, paperAllowed, shareDayBook, sharePaper } from "../../controllers/accounts.controller";
 import { paperParamsSchema, paperQuerySchema, rangeQuerySchema, shareSchema } from "../../schemas/accounts.schemas";
 
 /**
@@ -20,6 +20,7 @@ router.post("/papers/:kind/:id/share", validate(paperParamsSchema, "params"), pa
 const reports = requireSchoolPermission("accounts.reports");
 router.get("/day-book", reports, validate(rangeQuerySchema, "query"), getDayBook);
 router.get("/day-book.pdf", reports, validate(rangeQuerySchema, "query"), downloadDayBook);
+router.post("/day-book/share", reports, validate(rangeQuerySchema), shareDayBook);
 router.get("/summary", reports, validate(rangeQuerySchema, "query"), getSummary);
 
 export default router;

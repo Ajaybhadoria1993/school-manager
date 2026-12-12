@@ -26,7 +26,6 @@ const USUAL: Partial<Record<UserRole, readonly string[]>> = {
   accountant: [
     'dashboard.view',
     'students.view',
-    'students.export',
     'calendar.view',
     'fees.view',
     'fees.collect',

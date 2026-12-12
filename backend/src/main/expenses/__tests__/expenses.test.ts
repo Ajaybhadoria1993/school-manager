@@ -137,3 +137,20 @@ describe("the voucher", () => {
     expect((await request(app).get(`/api/v1/accounts/papers/expense-voucher/${made.id}`).set(auth(reception))).status).toBe(403);
   });
 });
+
+describe("the same bill typed twice (QA 2026-12-12)", () => {
+  it("is refused for the same vendor, while another vendor, no vendor, or a cancelled bill may use the number", async () => {
+    const a = (await post(school.token, "/vendors", { name: "Sharma Electricals" })).body.data;
+    const b = (await post(school.token, "/vendors", { name: "Verma Stationers" })).body.data;
+    const first = await post(school.token, "", { ...EXPENSE, vendorId: a.id, billNumber: "B-77" });
+    expect(first.status).toBe(201);
+    const again = await post(school.token, "", { ...EXPENSE, vendorId: a.id, billNumber: " b-77 " });
+    expect(again.status).toBe(409);
+    expect(again.body.code).toBe("EXPENSE_BILL_EXISTS");
+    expect(again.body.message).toBe(`Bill B-77 of Sharma Electricals is already entered (${first.body.data.number})`);
+    expect((await post(school.token, "", { ...EXPENSE, vendorId: b.id, billNumber: "B-77" })).status).toBe(201);
+    expect((await post(school.token, "", { ...EXPENSE, billNumber: "B-77" })).status).toBe(201);
+    expect((await post(school.token, `/${first.body.data.id}/cancel`, { reason: "Typed twice" })).status).toBe(200);
+    expect((await post(school.token, "", { ...EXPENSE, vendorId: a.id, billNumber: "B-77" })).status).toBe(201);
+  });
+});

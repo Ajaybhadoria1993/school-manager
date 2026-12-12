@@ -318,7 +318,8 @@ describe("My class: the class's teachers' attendance", () => {
 
   async function marked() {
     const s = await preSchool();
-    atEight();
+    // A check-in at 08:40 is marked once 08:40 has come (a time still ahead today is refused).
+    vi.spyOn(clock, "now").mockReturnValue(new Date(`${TODAY}T09:00:00+05:30`));
     expect((await mark(s.token, s.dev, "present", { time: "08:40" })).status).toBe(200);
     expect((await mark(s.token, s.kiran, "absent", { note: "Family matter" })).status).toBe(200);
     return s;

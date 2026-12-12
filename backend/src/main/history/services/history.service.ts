@@ -1,3 +1,4 @@
+import { clockWords } from "../../timetable/time";
 import mongoose, { Types } from "mongoose";
 import { Student } from "../../students/models/Student";
 import { fullName } from "../../students/services/shared";
@@ -143,11 +144,11 @@ async function namesOf(tenantId: Types.ObjectId, ids: string[]): Promise<Map<str
   return names;
 }
 
-const MIDNIGHT = /^d{4}-d{2}-d{2}T00:00:00(.000)?Z$/;
-const INSTANT = /^d{4}-d{2}-d{2}Td{2}:d{2}/;
+const MIDNIGHT = /^\d{4}-\d{2}-\d{2}T00:00:00(\.000)?Z$/;
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 
 /** A value of a record as a person reads it: a name for an id, a day for a date, "Yes" / "No". */
-function readable(value: unknown, names: Map<string, string>): string | null {
+export function readable(value: unknown, names: Map<string, string>): string | null {
   if (value === null || value === undefined || value === "") return null;
   if (typeof value === "string") {
     if (isId(value)) return names.get(value) ?? "(another record)";
@@ -155,7 +156,8 @@ function readable(value: unknown, names: Map<string, string>): string | null {
     if (INSTANT.test(value) && !Number.isNaN(Date.parse(value))) {
       return new Date(value).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" });
     }
-    return short(value);
+    // A time of the day ("13:00") with AM / PM, as everywhere.
+    return short(clockWords(value));
   }
   if (typeof value === "number") return String(value);
   if (typeof value === "boolean") return value ? "Yes" : "No";

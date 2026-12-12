@@ -17,6 +17,11 @@ describe("money in the papers", () => {
     expect(rupeesInWords(5000)).toBe("Five Thousand Rupees Only");
     expect(rupeesInWords(125000)).toBe("One Lakh Twenty Five Thousand Rupees Only");
     expect(rupeesInWords(21)).toBe("Twenty One Rupees Only");
+    // One rupee, one paisa (QA 2026-12-12): not "One Rupees".
+    expect(rupeesInWords(1)).toBe("One Rupee Only");
+    expect(rupeesInWords(1.01)).toBe("One Rupee and One Paisa Only");
+    expect(rupeesInWords(0.01)).toBe("One Paisa Only");
+    expect(rupeesInWords(101)).toBe("One Hundred One Rupees Only");
     expect(rupeesInWords(100)).toBe("One Hundred Rupees Only");
     expect(rupeesInWords(10000000)).toBe("One Crore Rupees Only");
     expect(rupeesInWords(1500.5)).toBe("One Thousand Five Hundred Rupees and Fifty Paise Only");

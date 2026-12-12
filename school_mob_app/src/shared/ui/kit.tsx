@@ -136,40 +136,135 @@ export function SectionTitle({
   );
 }
 
-export function Stats({
-  items,
-}: {
-  items: { value: string | number; label: string; tone?: Tone }[];
-}) {
+/** A figure: what it is, how much, and how it moved. */
+export interface StatItem {
+  label: string;
+  value: string | number;
+  tone?: Tone;
+  /** Left out: one that suits the tone, a wallet or a note for money. */
+  icon?: IconName;
+  /** "↑ 12% vs last week": which way it went, by how much, and whether that is welcome. */
+  change?: { up?: boolean; by: string; good?: boolean; versus: string } | null;
+  /** A line under the figure ("Due on 10 Jan 2027"). */
+  note?: string;
+  /** A tinted card across the line with a pill at its right ("In Balance"). */
+  pill?: { text: string; good: boolean };
+}
+
+/** An amount in a card is written in full, with the paise (2026-12-12, owner's picture); anything else stays as it is. */
+export const fullAmount = (value: string | number): string => {
+  const text = String(value);
+  return /^-?₹[\d,]+$/.test(text) ? `${text}.00` : text;
+};
+
+const MONEY_ICON: Record<Tone, IconName> = {
+  blue: 'wallet',
+  green: 'wallet',
+  amber: 'banknote',
+  red: 'banknote',
+  sky: 'wallet',
+  violet: 'cal',
+  grey: 'wallet',
+};
+const COUNT_ICON: Record<Tone, IconName> = {
+  blue: 'chart',
+  green: 'check',
+  amber: 'clock',
+  red: 'userx',
+  sky: 'users',
+  violet: 'cal',
+  grey: 'users',
+};
+
+function StatCard({ item, wide }: { item: StatItem; wide: boolean }) {
+  const shown = fullAmount(item.value);
+  const money = /^-?₹/.test(shown);
+  const tone = item.tone ?? 'blue';
+  const icon = item.icon ?? (money ? MONEY_ICON : COUNT_ICON)[tone];
+  const tint = item.pill ? tones[item.pill.good ? 'green' : 'red'] : null;
+  const change = item.change;
   return (
-    <Card style={styles.stats}>
-      {items.map((item, i) => (
-        <View
-          key={item.label}
-          accessible
-          accessibilityLabel={`${item.label}: ${item.value}`}
-          style={[styles.stat, i > 0 && styles.statDivider]}
+    <View
+      accessible
+      accessibilityLabel={`${item.label}: ${shown}`}
+      style={[
+        styles.stat,
+        wide ? styles.statWide : styles.statHalf,
+        tint && { backgroundColor: tint[1] },
+      ]}
+    >
+      <IconTile icon={icon} tone={tone} size={wide ? 44 : 36} />
+      <View style={styles.flex}>
+        <AppText size={11.5} color={colors.muted}>
+          {item.label}
+        </AppText>
+        <AppText
+          size={wide ? 22 : 17}
+          weight={800}
+          color={tint ? tint[0] : colors.ink}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.6}
         >
-          <AppText
-            size={21}
-            weight={800}
-            color={tones[item.tone ?? 'blue'][0]}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-          >
-            {item.value}
+          {shown}
+        </AppText>
+        {change ? (
+          <View style={styles.change}>
+            <AppText
+              size={11}
+              weight={700}
+              color={
+                change.good === undefined
+                  ? colors.muted
+                  : change.good
+                  ? tones.green[0]
+                  : tones.amber[0]
+              }
+            >
+              {change.up === undefined
+                ? change.by
+                : `${change.up ? '↑' : '↓'} ${change.by}`}
+            </AppText>
+            <AppText size={11} color={colors.muted}>
+              {change.versus}
+            </AppText>
+          </View>
+        ) : null}
+        {item.note ? (
+          <AppText size={11} color={colors.muted}>
+            {item.note}
           </AppText>
-          <AppText
-            size={11}
-            weight={600}
-            color={colors.muted}
-            numberOfLines={1}
-          >
-            {item.label}
+        ) : null}
+      </View>
+      {item.pill && tint ? (
+        <View style={styles.statPill}>
+          <Icon
+            name={item.pill.good ? 'check' : 'close'}
+            size={14}
+            stroke={2.6}
+            color={tint[0]}
+          />
+          <AppText size={12} weight={700} color={tint[0]}>
+            {item.pill.text}
           </AppText>
         </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** Figures as cards, two on a line; one left over at the end takes the whole line. */
+export function Stats({ items }: { items: StatItem[] }) {
+  return (
+    <View style={styles.stats}>
+      {items.map((item, i) => (
+        <StatCard
+          key={item.label}
+          item={item}
+          wide={i === items.length - 1 && items.length % 2 === 1}
+        />
       ))}
-    </Card>
+    </View>
   );
 }
 
@@ -298,9 +393,28 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
     paddingTop: 2,
   },
-  stats: { flexDirection: 'row', paddingHorizontal: 6 },
-  stat: { flex: 1, alignItems: 'center', gap: 2, paddingHorizontal: 2 },
-  statDivider: { borderLeftWidth: 1, borderLeftColor: 'rgba(15,23,42,0.08)' },
+  stats: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  stat: {
+    ...glass,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    borderRadius: 18,
+  },
+  statHalf: { width: '47%', flexGrow: 1 },
+  statWide: { width: '100%' },
+  statPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingVertical: 7,
+    paddingHorizontal: 11,
+    borderRadius: 999,
+    backgroundColor: colors.white,
+  },
+  change: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 4 },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', margin: -5 },
   tileCell: { width: '25%', padding: 5 },
   tile: {

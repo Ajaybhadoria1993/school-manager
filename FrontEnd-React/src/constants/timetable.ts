@@ -50,7 +50,7 @@ export const MAX_PERIODS_PER_WEEK = 20;
 /** Teachers after the main one (priority 2, 3...) a subject of a class can have; the server refuses more. */
 export const MAX_BACKUP_TEACHERS = 4;
 export const MAX_SAME_SUBJECT_PER_DAY = 2;
-export const TIME_MESSAGE = "Enter a time like 08:30";
+export const TIME_MESSAGE = "Enter a time like 8:30 AM";
 
 /** What a subject looks like in the grid: a soft colour per subject, in a fixed order, so a subject keeps its colour as the page changes. */
 /**

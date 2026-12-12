@@ -71,8 +71,8 @@ export function rupeesInWords(amount: number): string {
   if (lakh) parts.push(`${below1000(lakh)} Lakh`);
   if (thousand) parts.push(`${below1000(thousand)} Thousand`);
   if (rest) parts.push(below1000(rest));
-  const rupees = parts.length ? `${parts.join(" ")} Rupees` : "";
-  const paiseText = paise ? `${below1000(paise)} Paise` : "";
+  const rupees = parts.length ? `${parts.join(" ")} ${whole === 1 ? "Rupee" : "Rupees"}` : "";
+  const paiseText = paise ? `${below1000(paise)} ${paise === 1 ? "Paisa" : "Paise"}` : "";
   return `${[rupees, paiseText].filter(Boolean).join(" and ")} Only`;
 }
 

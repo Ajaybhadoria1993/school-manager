@@ -100,6 +100,11 @@ describe("the late fine", () => {
     expect(message(await put(s.token, "/late-fine", { lateFine: { ...RULE, per: "week" } }))).toBe("Choose day, month or year");
     expect(message(await put(s.token, "/late-fine", { lateFine: { ...RULE, amount: 0 } }))).toBe("Enter an amount above 0");
     expect(message(await put(s.token, "/late-fine", { lateFine: { ...RULE, graceDays: 400 } }))).toBe("At most 365 days");
+    // A most below one fine would charge nothing, ever (QA 2026-12-12).
+    expect(message(await put(s.token, "/late-fine", { lateFine: { ...RULE, max: 5 } }))).toBe("The most cannot be less than one fine (₹10)");
+    expect(message(await put(s.token, "/late-fine", { lateFine: { ...RULE, max: 0 } }))).toBe("The most cannot be less than one fine (₹10)");
+    expect((await put(s.token, "/late-fine", { lateFine: { ...RULE, max: 10 } })).status).toBe(200);
+    expect((await put(s.token, "/late-fine", { lateFine: { ...RULE, max: null } })).status).toBe(200);
     const teacher = await addColleague(s.tenantId, "teacher");
     expect((await put(teacher, "/late-fine", { lateFine: RULE })).status).toBe(403);
   });

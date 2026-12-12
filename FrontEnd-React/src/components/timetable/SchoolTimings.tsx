@@ -162,7 +162,7 @@ function WeekDays({ plan, problemOf, setMode, setOwn }: { plan: WeekPlan; proble
           const on = mode !== "off";
           const setup = setupOf(plan, d);
           const slots = setup ? generateDay(setup).slots : [];
-          const hours = on && slots.length > 0 ? `${slots[0].start}–${slots[slots.length - 1].end}` : "Holiday";
+          const hours = on && slots.length > 0 ? `${clock12(slots[0].start)}–${clock12(slots[slots.length - 1].end)}` : "Holiday";
           return (
             <button
               key={d}
@@ -718,12 +718,12 @@ function MoveTooBox({ shift, groups, ticked, onToggle }: { shift: number; groups
                 <input type="checkbox" aria-label={`Move ${g.name} too`} className="size-4 accent-[var(--color-primary)]" checked={on} onChange={() => onToggle(g.key)} />
                 <span className="font-semibold text-foreground">{g.name}</span>
                 <span className="tabular-nums text-foreground-muted">
-                  {from}–{to}
+                  {from && to ? `${clock12(from)}–${clock12(to)}` : "–"}
                   {/* Where it would go, always said (2026-11-22, user: "aage likho, 1 ghante aage ka time"): bold when ticked. */}
                   {moved && moved.length > 0 && (
                     <span className={cn(on ? "font-semibold text-primary-deep" : "text-foreground-muted")}>
                       {" "}
-                      → {moved[0].start}–{moved[moved.length - 1].end}
+                      → {clock12(moved[0].start)}–{clock12(moved[moved.length - 1].end)}
                     </span>
                   )}
                 </span>

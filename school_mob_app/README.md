@@ -62,8 +62,9 @@ Pages that work like the website: Students (list, search, detail), Attendance (a
 attendance sheet), My leave, Chat.
 
 Every other More page shows the school's data (list, figures, details on tap) through one screen, `src/features/pages`: a page is a
-`PageDef` in `defs/` (endpoint + how to show it) added to `registry.ts`. They only look: saving, approving, printing and bulk upload
-stay on the website (bulk upload is not in the app on purpose).
+`PageDef` in `defs/` (endpoint + how to show it) added to `registry.ts`. Since 2026-12-12 a row or a page can also change things: an action gives an
+`AskSpec` (boxes, checks, what is sent) and `shared/ui/AskWindow.tsx` draws the window. The accountant's and the receptionist's work is done that way
+(docs/accounts.md, docs/inquiries.md). `range` puts the date line on a page. Bulk upload is not in the app on purpose.
 
 ## Before a release (not done)
 

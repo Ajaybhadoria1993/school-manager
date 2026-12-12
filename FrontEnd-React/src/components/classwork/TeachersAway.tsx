@@ -1,3 +1,4 @@
+import { clock12 } from "../../utils/clock";
 import { UserCheck, UserX } from "lucide-react";
 import { AWAY_WORDS } from "../../constants/teachersAway";
 import type { AwayClass, AwayTeacher } from "../../types";
@@ -20,7 +21,7 @@ function Teacher({ teacher, classLabel, framed }: { teacher: AwayTeacher; classL
         <ul className="mt-2 space-y-1 text-sm text-foreground">
           {teacher.today.periods.map((p) => (
             <li key={`${p.period}:${p.subjectName}`} className={p.substitute ? undefined : "font-semibold text-warning"}>
-              {`Period ${p.period} (${p.start}) ${p.subjectName}: ${p.substitute ? `${p.substitute} takes it` : "no substitute yet"}`}
+              {`Period ${p.period} (${clock12(p.start)}) ${p.subjectName}: ${p.substitute ? `${p.substitute} takes it` : "no substitute yet"}`}
             </li>
           ))}
         </ul>

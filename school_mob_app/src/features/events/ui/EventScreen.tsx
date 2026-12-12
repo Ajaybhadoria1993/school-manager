@@ -6,14 +6,16 @@
 import React, { useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiErrorMessage } from '@/core/network/apiClient';
-import { useUser } from '@/core/session/sessionStore';
+import { apiErrorMessage, authedApi } from '@/core/network/apiClient';
+import { useSession, useUser } from '@/core/session/sessionStore';
 import { colors } from '@/core/theme/theme';
 import { canOnSchool } from '@/core/utils/permissions';
 import { openPaper } from '@/features/accounts/api';
+import { askReason } from '@/features/accounts/asks';
 import { dot, fullDay, rupees } from '@/features/pages/format';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
+import { AskWindow, type AskSpec } from '@/shared/ui/AskWindow';
 import { ClassChips, SearchBox, Segments } from '@/shared/ui/filters';
 import { Card, IconTile, ListRow, Pill, Stats } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
@@ -371,7 +373,12 @@ function ChildRow({
   );
 }
 
+/** The receipts of an event: a tap opens its PDF; one written wrongly is cancelled with a reason (events.manage), as on the website. */
 function Receipts({ id }: { id: string }) {
+  const user = useSession(s => s.user);
+  const manages = !!user && canOnSchool(user, 'events.manage');
+  const client = useQueryClient();
+  const [asking, setAsking] = useState<AskSpec | null>(null);
   const receipts = useQuery({
     queryKey: eventKeys.receipts(id),
     queryFn: () => eventsApi.receipts(id),
@@ -389,43 +396,81 @@ function Receipts({ id }: { id: string }) {
   return (
     <>
       {receipts.data.map(r => (
-        <ListRow
-          key={r.id}
-          lead={
-            <IconTile
-              icon="file"
-              tone={r.status === 'cancelled' ? 'grey' : 'green'}
-            />
-          }
-          title={`${r.number} · ${rupees(r.amount)}`}
-          sub={
-            r.cancelled
-              ? dot(r.studentName, `Cancelled: ${r.cancelled.reason}`)
-              : dot(
-                  r.studentName,
-                  fullDay(r.paidOn),
-                  modeName(r.mode),
-                  r.reference,
+        <View key={r.id} style={styles.receipt}>
+          <ListRow
+            lead={
+              <IconTile
+                icon="file"
+                tone={r.status === 'cancelled' ? 'grey' : 'green'}
+              />
+            }
+            title={`${r.number} · ${rupees(r.amount)}`}
+            sub={
+              r.cancelled
+                ? dot(r.studentName, `Cancelled: ${r.cancelled.reason}`)
+                : dot(
+                    r.studentName,
+                    fullDay(r.paidOn),
+                    modeName(r.mode),
+                    r.reference,
+                  )
+            }
+            right={
+              r.status === 'cancelled' ? (
+                <Pill text="Cancelled" tone="grey" />
+              ) : undefined
+            }
+            onPress={() =>
+              void openPaper({ kind: 'event-receipt', id: r.id }).catch(err =>
+                showToast(apiErrorMessage(err), true),
+              )
+            }
+          />
+          {manages && r.status !== 'cancelled' && (
+            <AppButton
+              title="Cancel receipt"
+              ghost
+              accessibilityLabel={`Cancel receipt ${r.number}`}
+              onPress={() =>
+                setAsking(
+                  askReason({
+                    title: `Cancel receipt ${r.number}?`,
+                    note: `${rupees(r.amount)} of ${
+                      r.studentName
+                    } is to be paid again. The receipt stays, marked cancelled.`,
+                    label: 'Why',
+                    missing: 'Write the reason',
+                    save: 'Cancel receipt',
+                    keep: 'Keep it',
+                    done: 'Receipt cancelled',
+                    send: reason =>
+                      authedApi.post(
+                        `/school-events/${id}/receipts/${r.id}/cancel`,
+                        {
+                          reason,
+                        },
+                      ),
+                  }),
                 )
-          }
-          right={
-            r.status === 'cancelled' ? (
-              <Pill text="Cancelled" tone="grey" />
-            ) : undefined
-          }
-          onPress={() =>
-            void openPaper({ kind: 'event-receipt', id: r.id }).catch(err =>
-              showToast(apiErrorMessage(err), true),
-            )
-          }
-        />
+              }
+            />
+          )}
+        </View>
       ))}
+      {asking && (
+        <AskWindow
+          spec={asking}
+          onClose={() => setAsking(null)}
+          onDone={() => void client.invalidateQueries({ queryKey: ['events'] })}
+        />
+      )}
     </>
   );
 }
 
 const styles = StyleSheet.create({
   card: { gap: 8 },
+  receipt: { gap: 6 },
   row: { gap: 10 },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   flex: { flex: 1, gap: 2 },

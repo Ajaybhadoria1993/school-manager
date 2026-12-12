@@ -164,3 +164,56 @@ describe("an advance at the end of the year", () => {
     expect((await post(s.token, `/students/${asha.id}/refunds/${old.refunds[0].id}/cancel`, { reason: "x y z" })).body.code).toBe("FEE_ADVANCE_MOVED");
   });
 });
+
+describe("the same cheque typed twice (QA 2026-12-12)", () => {
+  it("is refused for the same student, while a cancelled or bounced one may be typed again", async () => {
+    const s = await feeSchool();
+    const asha = await admit(s.token, s.c1, "Asha");
+    const first = await pay(s.token, asha.id, 3000, { mode: "cheque", reference: "CHQ-0001" });
+    expect(first.status, JSON.stringify(first.body)).toBe(201);
+    const again = await pay(s.token, asha.id, 3000, { mode: "cheque", reference: "chq-0001" });
+    expect(again.status).toBe(409);
+    expect(again.body.code).toBe("FEE_CHEQUE_ALREADY_ENTERED");
+    expect(message(again)).toBe("Cheque CHQ-0001 is already entered for this student");
+    // A different number, and a cheque of another student, are fine.
+    expect((await pay(s.token, asha.id, 1000, { mode: "cheque", reference: "CHQ-0002" })).status).toBe(201);
+    const ravi = await admit(s.token, s.c1, "Ravi");
+    expect((await pay(s.token, ravi.id, 1000, { mode: "cheque", reference: "CHQ-0001" })).status).toBe(201);
+    // Bounced: the family brings the cheque again with the same number once the bank pays.
+    const id = first.body.data.account.payments[0].id;
+    expect((await post(s.token, `/students/${asha.id}/payments/${id}/bounce`, { reason: "Not enough money" })).status).toBe(200);
+    expect((await pay(s.token, asha.id, 3000, { mode: "cheque", reference: "CHQ-0001" })).status).toBe(201);
+  });
+});
+
+describe("what may be given back (QA 2026-12-12, owner: only caution money and an advance)", () => {
+  it("is the caution money paid and the advance, never the tuition or the rest of what was paid; the caution is not paid, nothing goes back", async () => {
+    const s = await feeSchool();
+    const asha = await admit(s.token, s.c1, "Asha");
+    const back = (amount: number) => post(s.token, `/students/${asha.id}/refunds`, { amount, paidOn: day(0), mode: "cash", note: "Back" });
+    // Nothing paid yet: nothing to give back.
+    expect(message(await back(100))).toBe("Only ₹0 can be given back: the caution money paid and any advance");
+    // The whole fee paid: the caution money (2,000) can go back, not a rupee more.
+    expect((await pay(s.token, asha.id, NEW_TOTAL)).status).toBe(201);
+    expect(message(await back(2001))).toBe("Only ₹2,000 can be given back: the caution money paid and any advance");
+    expect((await back(1500)).status).toBe(201);
+    expect(message(await back(501))).toBe("Only ₹500 can be given back: the caution money paid and any advance");
+    expect((await back(500)).status).toBe(201);
+    expect(message(await back(1))).toBe("Only ₹0 can be given back: the caution money paid and any advance");
+    // A return cancelled gives its caution money back to be returned again.
+    const a = await account(s.token, asha.id);
+    expect((await post(s.token, `/students/${asha.id}/refunds/${a.refunds[0].id}/cancel`, { reason: "Not given" })).status).toBe(200);
+    expect((await back(1500)).status).toBe(201);
+  });
+
+  it("an advance goes back with the caution money, and the advance first", async () => {
+    const s = await feeSchool();
+    const asha = await admit(s.token, s.c1, "Asha");
+    expect((await pay(s.token, asha.id, NEW_TOTAL + 1000, { advance: true })).status).toBe(201);
+    const back = (amount: number) => post(s.token, `/students/${asha.id}/refunds`, { amount, paidOn: day(0), mode: "cash", note: "Back" });
+    expect(message(await back(3001))).toBe("Only ₹3,000 can be given back: the caution money paid and any advance");
+    const done = await back(3000);
+    expect(done.status, JSON.stringify(done.body)).toBe(201);
+    expect(done.body.data.totals).toMatchObject({ advance: 0, refunded: 3000 });
+  });
+});

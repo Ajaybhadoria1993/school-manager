@@ -306,17 +306,45 @@ describe("the school's home", () => {
     await show(<AdminHome onProfile={jest.fn()} onAttendance={jest.fn()} />);
     const text = words();
     expect(text).toContain('88%');
-    expect(text).toContain('+3 pts');
+    expect(text).toContain('↑ 3 pts');
+    expect(text).toContain('vs yesterday');
+    expect(text).toContain('In Balance');
     expect(text).toContain('9 / 10');
-    expect(text).toContain('₹12,000');
-    expect(text).toContain('₹9,500');
+    expect(text).toContain('₹12,000.00');
+    expect(text).toContain('₹9,500.00');
     expect(text).toContain('3 students have late fees · ₹4,500');
     expect(text).toContain('2 admission inquiries need a follow-up call');
     expect(text).toContain('Class 5');
     expect(text).toContain('Electricity');
-    await press('This month');
+    await press('This Month');
     const month = asked.filter(a => a.url === '/dashboard/school').at(-1);
     expect(month?.params).toEqual({ from: `${today.slice(0, 8)}01`, to: today });
+  });
+
+  it('says New when nothing came in or went out on the days before, as the website does', async () => {
+    signIn('accountant', ['accounts.reports']);
+    const none = { ...MONEY, fees: 0, out: 0, net: 0 };
+    answers['/dashboard/school'] = DASHBOARD;
+    answers['/dashboard/school/office'] = { from: today, to: today, money: { totals: MONEY, before: none, spentOn: [] } };
+    await show(<AdminHome onProfile={jest.fn()} onAttendance={jest.fn()} />);
+    expect(words().match(/^New$/gm)).toHaveLength(2);
+  });
+
+  it('gives the accountant the day arrows and the money pages in one line', async () => {
+    signIn('accountant', ['fees.view', 'fees.collect', 'fees.manage', 'expenses.view', 'expenses.manage', 'accounts.reports', 'events.view']);
+    answers['/dashboard/school'] = DASHBOARD;
+    answers['/dashboard/school/office'] = { from: today, to: today, money: { totals: MONEY, before: MONEY, spentOn: [] } };
+    await show(<AdminHome onProfile={jest.fn()} onAttendance={jest.fn()} />);
+    const shown = tree.root.findAll(n => typeof n.props.onPress === 'function').map(n => String(n.props.accessibilityLabel));
+    expect(shown).toContain('Previous day');
+    const at = ['Collect fee', 'Events', 'Fees', 'Expenses'].map(l => shown.indexOf(l));
+    expect(at.every(i => i >= 0)).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(shown).not.toContain('Fee structure');
+    await press('Previous day');
+    const day = asked.filter(a => a.url === '/dashboard/school').at(-1);
+    expect(day?.params?.from).not.toBe(today);
+    expect(day?.params?.to).toBe(day?.params?.from);
   });
 });
 

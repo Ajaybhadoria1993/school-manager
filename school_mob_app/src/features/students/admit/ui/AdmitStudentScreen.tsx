@@ -21,6 +21,7 @@ import { Card, SectionTitle } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
+import { inquiryApi } from '@/features/inquiries/api';
 import { admitApi, refusalOf, type AdmitSetup } from '../api';
 import {
   afterParents,
@@ -43,6 +44,7 @@ import {
   stepOfPath,
   stepsOf,
   toAdmission,
+  valuesFromInquiry,
   type CustomFieldDef,
   type Draft,
   type Errors,
@@ -89,15 +91,18 @@ const LENGTH: Record<string, number> = {
 };
 
 export function AdmitStudentScreen({
+  inquiryId,
   onBack,
   onDone,
 }: {
+  /** Admit on an inquiry: the form starts with what the family said, and the inquiry is closed once the child is admitted. */
+  inquiryId?: string;
   onBack: () => void;
   onDone: (id: string) => void;
 }) {
   const setup = useQuery({
-    queryKey: ['students', 'admit-setup'],
-    queryFn: admitApi.setup,
+    queryKey: ['students', 'admit-setup', inquiryId ?? ''],
+    queryFn: () => admitApi.setup(inquiryId),
     staleTime: 60_000,
   });
   return (
@@ -138,10 +143,11 @@ function Form({
   onDone: (id: string) => void;
 }) {
   const client = useQueryClient();
-  const { settings, classes } = setup;
-  const [values, setValues] = useState<Values>(() =>
-    emptyValues(settings.fields),
-  );
+  const { settings, classes, inquiry } = setup;
+  const [values, setValues] = useState<Values>(() => {
+    const empty = emptyValues(settings.fields);
+    return inquiry ? valuesFromInquiry(empty, inquiry, classes) : empty;
+  });
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [at, setAt] = useState(0);
@@ -234,6 +240,21 @@ function Form({
     try {
       const body = toAdmission(values, flags, custom);
       const done = await admitApi.admit(body);
+      if (inquiry) {
+        // The child is admitted whatever happens here: an inquiry left open is closed by hand.
+        try {
+          await inquiryApi.admitted(inquiry.id, done.id);
+        } catch {
+          showToast(
+            `${done.name} admitted, but the inquiry is still open: close it under Inquiries.`,
+            true,
+          );
+          void client.invalidateQueries({ queryKey: ['students'] });
+          onDone(done.id);
+          return;
+        }
+        void client.invalidateQueries({ queryKey: ['page'] });
+      }
       showToast(`${done.name} admitted`);
       void client.invalidateQueries({ queryKey: ['students'] });
       void client.invalidateQueries({ queryKey: ['dashboard'] });

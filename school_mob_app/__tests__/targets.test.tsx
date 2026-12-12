@@ -261,6 +261,9 @@ describe('Teacher targets (the school)', () => {
     const view = await teacherTargets.load({
       tab: '',
       date: '',
+      from: '',
+      to: '',
+      picked: {},
       choice: null,
       page: 1,
     });

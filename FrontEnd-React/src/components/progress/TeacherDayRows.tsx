@@ -1,3 +1,4 @@
+import { clock12 } from "../../utils/clock";
 import { useId, useState, type ReactNode } from "react";
 import { BookOpenText, ChevronDown, NotebookPen } from "lucide-react";
 import type { DayDiaryItem } from "../../types";
@@ -15,7 +16,7 @@ function TimeCell({ item }: { item: DayDiaryItem }) {
     return (
       <span className="text-xs text-foreground-muted">
         {joinedTimes(item.times).map((t) => (
-          <span key={t.start} className="block whitespace-nowrap">{`${t.start} – ${t.end}`}</span>
+          <span key={t.start} className="block whitespace-nowrap">{`${clock12(t.start)} – ${clock12(t.end)}`}</span>
         ))}
       </span>
     );
@@ -51,7 +52,7 @@ function Row({ item }: { item: DayDiaryItem }) {
       <span className="truncate font-semibold text-foreground">{item.classLabel}</span>
       <span className="truncate text-foreground">{item.subjectName}</span>
       <span className="justify-self-start">
-        <Badge tone={item.entry ? "success" : "warning"}>{item.entry ? "Written" : "Not written"}</Badge>
+        <Badge tone={item.entry ? "success" : item.teacherAway ? "neutral" : item.over ? "warning" : "neutral"}>{item.entry ? "Written" : item.teacherAway ? "Away" : item.over ? "Not written" : "Not yet"}</Badge>
       </span>
     </>
   );

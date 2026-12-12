@@ -7,7 +7,7 @@ import { AcademicYearService } from "../../academics/services/academicYear.servi
 import { Notify, shortDay } from "../../notifications/services/events";
 import { SpecialDay, type ISpecialDay } from "../models/SpecialDay";
 import type { SpecialDayInput } from "../schemas/timetable.schemas";
-import { minutesToClock } from "../time";
+import { clockWords, minutesToClock, spanWords } from "../time";
 import { slotProblems } from "./scheduleRules";
 
 /**
@@ -45,17 +45,17 @@ const lastDay = (day: Pick<ISpecialDay, "date" | "endDate">) => day.endDate ?? d
 /** "on 28 Nov", "from 3 Dec to 6 Dec". */
 export const whenWords = (from: string, to: string) => (to === from ? `on ${shortDay(from)}` : `from ${shortDay(from)} to ${shortDay(to)}`);
 
-/** "09:00 to 12:00" for a day with rows, null for no classes. */
-const hoursOf = (slots: readonly { start: number; end: number }[]) => (slots.length === 0 ? null : `${minutesToClock(slots[0].start)} to ${minutesToClock(slots[slots.length - 1].end)}`);
+/** "9:00 AM to 12:00 PM" for a day with rows, null for no classes. */
+const hoursOf = (slots: readonly { start: number; end: number }[]) => (slots.length === 0 ? null : spanWords({ start: slots[0].start, end: slots[slots.length - 1].end }));
 
-const programWords = (a: ISpecialDay["activity"]) => (a ? `${a.name} ${minutesToClock(a.start)} to ${minutesToClock(a.end)}` : null);
+const programWords = (a: ISpecialDay["activity"]) => (a ? `${a.name} ${spanWords(a)}` : null);
 const dayBefore = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 
-/** "Whole school · Classes 08:30 to 11:00 · Dance practice 11:00 to 14:00": one line of a special day (the dashboard). */
+/** "Whole school · Classes 8:30 AM to 11:00 AM · Dance practice 11:00 AM to 2:00 PM": one line of a special day (the dashboard). */
 export function specialLine(day: SpecialDayDto): string {
   const classes = day.classIds.length === 0 ? "Whole school" : day.classNames.join(", ");
-  const hours = day.slots.length === 0 ? "No classes" : `Classes ${day.slots[0].start} to ${day.slots[day.slots.length - 1].end}`;
-  return [classes, hours, day.activity ? `${day.activity.name} ${day.activity.start} to ${day.activity.end}` : null].filter(Boolean).join(" · ");
+  const hours = day.slots.length === 0 ? "No classes" : `Classes ${clockWords(day.slots[0].start)} to ${clockWords(day.slots[day.slots.length - 1].end)}`;
+  return [classes, hours, day.activity ? `${day.activity.name} ${clockWords(day.activity.start)} to ${clockWords(day.activity.end)}` : null].filter(Boolean).join(" · ");
 }
 
 /** What is kept of what was asked, besides the days. */

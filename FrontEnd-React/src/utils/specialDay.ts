@@ -1,8 +1,9 @@
+import { clock12 } from "./clock";
 import type { CalendarEvent, SpecialDay } from "../types";
 
 /** "Classes 08:30 to 11:00", or "No classes". */
-const classHours = (day: Pick<SpecialDay, "slots">) => (day.slots.length === 0 ? "No classes" : `Classes ${day.slots[0].start} to ${day.slots[day.slots.length - 1].end}`);
-const programWords = (day: Pick<SpecialDay, "activity">) => (day.activity ? `${day.activity.name} ${day.activity.start} to ${day.activity.end}` : null);
+const classHours = (day: Pick<SpecialDay, "slots">) => (day.slots.length === 0 ? "No classes" : `Classes ${clock12(day.slots[0].start)} to ${clock12(day.slots[day.slots.length - 1].end)}`);
+const programWords = (day: Pick<SpecialDay, "activity">) => (day.activity ? `${day.activity.name} ${clock12(day.activity.start)} to ${clock12(day.activity.end)}` : null);
 
 /** The classes and the program in one line: "No classes · Annual function 09:00 to 12:00". */
 export const specialSummary = (day: Pick<SpecialDay, "slots" | "activity">) => [classHours(day), programWords(day)].filter(Boolean).join(" · ");

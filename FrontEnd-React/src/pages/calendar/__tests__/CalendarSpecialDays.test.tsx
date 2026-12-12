@@ -77,7 +77,7 @@ describe("special days on the calendar", () => {
     expect(await theDay()).toBeInTheDocument();
     expect(screen.getByText("1 Special day")).toBeInTheDocument();
     const list = screen.getByRole("region", { name: "Holidays and events" });
-    for (const line of ["Whole school · No classes", "Annual function 09:00 to 12:00", "Come in white dress"]) expect(list).toHaveTextContent(line);
+    for (const line of ["Whole school · No classes", "Annual function 9:00 AM to 12:00 PM", "Come in white dress"]) expect(list).toHaveTextContent(line);
     // Read with the calendar: nothing asked for the window until it is opened.
     expect(calls.filter((c) => c.path === "/timetable/schedules")).toHaveLength(0);
   });
@@ -86,7 +86,7 @@ describe("special days on the calendar", () => {
     const { user } = openPage("teacher");
     await user.click(await theDay());
     const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent("Annual function 09:00 to 12:00");
+    expect(dialog).toHaveTextContent("Annual function 9:00 AM to 12:00 PM");
     expect(within(dialog).queryByRole("button", { name: /Change Annual day|Remove Annual day/ })).not.toBeInTheDocument();
   });
 
@@ -121,7 +121,7 @@ describe("special days on the calendar", () => {
     await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Change Annual day" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Change Annual day" }));
     expect(dialog.getByLabelText(/^Program name/)).toHaveValue("Annual function");
-    expect(dialog.getByLabelText("Program from")).toHaveValue("09:00");
+    expect(dialog.getByLabelText("Program from")).toHaveValue("9:00 AM");
     expect(dialog.getByLabelText(/^Note for parents/)).toHaveValue("Come in white dress");
     expect(dialog.queryByRole("checkbox", { name: "Money to bring" })).toBeNull();
     expect(dialog.queryByLabelText(/^Amount/)).toBeNull();

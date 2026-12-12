@@ -75,8 +75,8 @@ export const setTeacherDaySchema = z.object({
   date: dayText("day"),
   status: z.enum(TEACHER_MARKS, { errorMap: () => ({ message: "Present, absent or leave" }) }),
   time: z
-    .string({ invalid_type_error: "Enter the time as 09:30" })
-    .refine((v) => clockToMinutes(v) !== null, "Enter the time as 09:30")
+    .string({ invalid_type_error: "Enter a time like 9:30 AM" })
+    .refine((v) => clockToMinutes(v) !== null, "Enter a time like 9:30 AM")
     .nullable()
     .optional()
     .transform((v) => v ?? undefined),

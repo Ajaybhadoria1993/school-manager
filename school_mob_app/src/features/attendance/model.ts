@@ -1,4 +1,4 @@
-import { addDays, shortDay } from '@/core/utils/dates';
+import { shortDay } from '@/core/utils/dates';
 /** The day of every class, as `GET /attendance/students/day` sends it. */
 
 export type Mark = 'present' | 'absent' | 'late' | 'leave';
@@ -125,27 +125,4 @@ export interface Register {
   }[];
   students: RegisterStudent[];
   summary: MarkCounts & { students: number; percent: number | null };
-}
-
-export type RegisterSpan = 'week' | 'month' | 'last';
-
-export const SPAN_WORD: Record<RegisterSpan, string> = {
-  week: 'This week',
-  month: 'This month',
-  last: 'Last month',
-};
-
-/** The first and last day a span covers (a week starts on Monday; never past today). */
-export function spanDays(span: RegisterSpan, today: string) {
-  const [y, m] = today.split('-').map(Number);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  if (span === 'week') {
-    const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
-    return { from: addDays(today, -((weekday + 6) % 7)), to: today };
-  }
-  if (span === 'month') {
-    return { from: `${y}-${pad(m)}-01`, to: today };
-  }
-  const first = m === 1 ? `${y - 1}-12-01` : `${y}-${pad(m - 1)}-01`;
-  return { from: first, to: addDays(`${y}-${pad(m)}-01`, -1) };
 }

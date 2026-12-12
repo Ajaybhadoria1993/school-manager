@@ -97,7 +97,7 @@ describe("A class's timetable by week", () => {
     });
     await user.click(await screen.findByRole("tab", { name: /Week 2/ }));
     await waitFor(() => expect(screen.getByRole("tab", { name: /Week 2/ })).toHaveAttribute("title", expect.stringContaining("It is the same as Week 1")));
-    await user.click(await screen.findByRole("button", { name: /^Monday, Period 1, 08:30 to 09:10/ }));
+    await user.click(await screen.findByRole("button", { name: /^Monday, Period 1, 8:30 AM to 9:10 AM/ }));
     await user.click(await screen.findByRole("option", { name: /Mathematics/ }));
     await user.click(screen.getByRole("button", { name: /Save the timetable/ }));
     await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
@@ -125,7 +125,7 @@ describe("A class's timetable by week", () => {
 
   it("another week is not opened while this one has changes that are not saved", async () => {
     const { calls, user } = openPage({ "GET /timetable/grid": () => viewOf(1, [1]) });
-    await user.click(await screen.findByRole("button", { name: /^Monday, Period 1, 08:30 to 09:10/ }));
+    await user.click(await screen.findByRole("button", { name: /^Monday, Period 1, 8:30 AM to 9:10 AM/ }));
     await user.click(await screen.findByRole("option", { name: /Mathematics/ }));
     await user.click(screen.getByRole("tab", { name: /Week 3/ }));
     expect(await screen.findByText("Save the timetable first, then open another week.")).toBeInTheDocument();

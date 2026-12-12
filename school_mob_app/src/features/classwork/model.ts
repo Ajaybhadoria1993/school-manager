@@ -1,4 +1,5 @@
 /** CW & Homework: what a teacher teaches and gives to a class, with photos (docs/teaching-progress.md). */
+import { clock12 } from '@/core/utils/dates';
 import type { AuthUser } from '@/core/session/types';
 import { can } from '@/core/utils/permissions';
 
@@ -159,6 +160,6 @@ export const nothingToSave = (
 ) =>
   taught.trim() === '' && homework.trim() === '' && !chapterId && photos === 0;
 
-/** "08:00" times of the subject that day, joined. */
+/** "8:00 AM – 8:40 AM": the times of the subject that day. */
 export const dayTimes = (times: DiaryItem['times']) =>
-  times.map(t => `${t.start} – ${t.end}`);
+  times.map(t => `${clock12(t.start)} – ${clock12(t.end)}`);

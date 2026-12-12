@@ -16,7 +16,7 @@ import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
 import { AppTextInput } from '@/shared/ui/AppTextInput';
 import { ChoiceField, DateField, ToggleRow } from '@/shared/ui/forms';
-import { Card, Note } from '@/shared/ui/kit';
+import { Card, Note, Stats } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
@@ -31,6 +31,7 @@ import {
   receiptWords,
   type FeeAccount,
   type Problems,
+  nowLines,
 } from '../model';
 import { FeeFacts, NowLines, useFeeAccount } from './FeeAccountParts';
 import { PaperButtons } from './PaperButtons';
@@ -48,15 +49,19 @@ export function CollectFeeScreen({
   name,
   dueNow,
   mobile,
+  amount,
+  yearId,
   onBack,
 }: {
   studentId: string;
   name: string;
   dueNow: number;
   mobile: string | null;
+  amount?: number;
+  yearId?: string;
   onBack: () => void;
 }) {
-  const account = useFeeAccount(studentId);
+  const account = useFeeAccount(studentId, yearId);
   const [saved, setSaved] = useState<{
     id: string;
     amount: number;
@@ -109,6 +114,7 @@ export function CollectFeeScreen({
           studentId={studentId}
           account={account.data}
           dueNow={dueNow}
+          asked={amount}
           onSaved={setSaved}
         />
       ) : (
@@ -125,18 +131,21 @@ function PaymentForm({
   studentId,
   account,
   dueNow,
+  asked,
   onSaved,
 }: {
   studentId: string;
   account: FeeAccount;
   dueNow: number;
+  /** What one fee of the list comes to (with what is owed before it); else all that is due now. */
+  asked?: number;
   onSaved: (s: { id: string; amount: number; waits: boolean }) => void;
 }) {
   const client = useQueryClient();
   const user = useSession(s => s.user);
   const anyDay = !!user && FULL_ACCESS_ROLES.includes(user.role);
   const today = account.today;
-  const start = account.totals.dueNow || dueNow;
+  const start = asked ?? (account.totals.dueNow || dueNow);
   const [amount, setAmount] = useState(start > 0 ? String(start) : '');
   const [day, setDay] = useState(today);
   const [mode, setMode] = useState('cash');
@@ -200,15 +209,38 @@ function PaymentForm({
   const { totals } = account;
   return (
     <>
-      <Card style={styles.card}>
-        <View style={styles.sums}>
-          <Sum label="Total fee" value={totals.total} />
-          <Sum label="Paid so far" value={totals.paid} />
-          <Sum label="Still to pay" value={totals.due} />
-          <Sum label="To pay now" value={totals.dueNow} />
-        </View>
-        <NowLines account={account} />
-      </Card>
+      <Stats
+        items={[
+          {
+            label: 'Total fee',
+            value: rupees(totals.total),
+            icon: 'file',
+          },
+          {
+            label: 'Paid so far',
+            value: rupees(totals.paid),
+            icon: 'check',
+            tone: 'green',
+          },
+          {
+            label: 'Still to pay',
+            value: rupees(totals.due),
+            icon: 'clock',
+            tone: 'amber',
+          },
+          {
+            label: 'To pay now',
+            value: rupees(totals.dueNow),
+            icon: 'banknote',
+            tone: 'red',
+          },
+        ]}
+      />
+      {nowLines(account).length > 0 && (
+        <Card style={styles.card}>
+          <NowLines account={account} />
+        </Card>
+      )}
       <FeeFacts account={account} />
       {plan.offer && (
         <ToggleRow
@@ -307,22 +339,7 @@ function PaymentForm({
   );
 }
 
-function Sum({ label, value }: { label: string; value: number }) {
-  return (
-    <View style={styles.sum}>
-      <AppText size={11.5} color={colors.muted}>
-        {label}
-      </AppText>
-      <AppText size={15} weight={700}>
-        {rupees(value)}
-      </AppText>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   card: { gap: 12 },
-  sums: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 10 },
-  sum: { width: '50%', gap: 2 },
   today: { gap: 5 },
 });

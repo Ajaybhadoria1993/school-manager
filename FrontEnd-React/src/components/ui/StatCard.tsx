@@ -1,4 +1,5 @@
 import { LucideIcon } from "lucide-react";
+import { fullAmount } from "../../utils/fees";
 import { cn } from "../../utils/helpers";
 import { Card } from "./Card";
 
@@ -26,7 +27,7 @@ export function StatCard({ label, value, icon: Icon, tone = "primary", hint, cla
       <div className="flex items-start justify-between">
         <div>
           <p className="text-body-label">{label}</p>
-          <p className="mt-1.5 text-stat-value">{value}</p>
+          <p className="mt-1.5 text-stat-value">{typeof value === "string" ? fullAmount(value) : value}</p>
           {hint && <p className="mt-1 text-caption-subtle">{hint}</p>}
         </div>
         <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", toneClasses[tone])}>

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import { RouterProvider, createMemoryRouter } from "react-router";
@@ -84,6 +84,17 @@ const paths = (calls: Call[]) => calls.map((c) => `${c.method} ${c.path}`).sort(
 const figure = (label: string) => screen.findByRole("group", { name: label });
 
 describe("the front desk's home", () => {
+  it("opens another day with the arrow, and then says Fees taken, not today (2026-12-12)", async () => {
+    const calls = openPage();
+    await figure("Fees today");
+    const asked = () => calls.filter((c) => c.path.endsWith("/dashboard/reception"));
+    const before = asked().length;
+    fireEvent.click(screen.getByRole("button", { name: "Previous day" }));
+    expect(await figure("Fees taken")).toBeInTheDocument();
+    expect(asked()).toHaveLength(before + 1);
+    expect(screen.getByRole("button", { name: "Next day" })).toBeEnabled();
+  });
+
   it("asks for today in one request (and her own attendance), and shows who came: children, teachers, staff, the fees and the inquiries", async () => {
     const calls = openPage();
     expect(await figure("Students present")).toHaveTextContent("98 / 102");
@@ -94,7 +105,7 @@ describe("the front desk's home", () => {
     expect(await figure("Staff in")).toHaveTextContent("Everyone is in");
     expect(await figure("Fees today")).toHaveTextContent("3 receipts");
     expect(await figure("New inquiries")).toHaveTextContent("2 calls due");
-    expect(screen.getByText(/School 08:00 – 14:00/)).toBeInTheDocument();
+    expect(screen.getByText(/School 8:00 AM – 2:00 PM/)).toBeInTheDocument();
     await waitFor(() => expect(paths(calls)).toEqual(["GET /attendance/staff/me", "GET /dashboard/reception"]));
     // Not the staff home, not the school's dashboard.
     expect(screen.queryByRole("region", { name: "About you" })).not.toBeInTheDocument();
@@ -117,7 +128,7 @@ describe("the front desk's home", () => {
     openPage();
     const card = await screen.findByRole("region", { name: "Teachers & staff today" });
     expect(within(card).getAllByRole("listitem").map((li) => li.getAttribute("aria-label"))).toEqual(["Alok Soni: Not in yet", "Kiran Rao: Absent", "Dev Patel: Late", "Meena Singh: In"]);
-    expect(within(card).getByRole("listitem", { name: "Dev Patel: Late" })).toHaveTextContent("08:20 · 20 min late");
+    expect(within(card).getByRole("listitem", { name: "Dev Patel: Late" })).toHaveTextContent("8:20 AM · 20 min late");
     await user.click(within(card).getByRole("button", { name: "Absent 1" }));
     expect(within(card).getAllByRole("listitem").map((li) => li.getAttribute("aria-label"))).toEqual(["Kiran Rao: Absent"]);
     await user.click(within(card).getByRole("tab", { name: "Staff 1/1" }));

@@ -4,19 +4,17 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@/core/query/keys';
 import { colors, tones } from '@/core/theme/theme';
+import { periodOf, upTo, type Period } from '@/core/utils/dateRange';
 import { shortDay, todayInIndia } from '@/core/utils/dates';
 import { AppText } from '@/shared/ui/AppText';
-import { Segments } from '@/shared/ui/filters';
+import { DateFilter } from '@/shared/ui/DateFilter';
 import { Card, Note } from '@/shared/ui/kit';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { attendanceApi } from '../api';
 import {
   MARK_LETTER,
   MARK_WORD,
-  SPAN_WORD,
-  spanDays,
   type Mark,
-  type RegisterSpan,
   type RegisterStudent,
 } from '../model';
 
@@ -121,8 +119,9 @@ export function RegisterView({
   /** A teacher looks through My class; the school through Attendance. */
   teacher: boolean;
 }) {
-  const [span, setSpan] = useState<RegisterSpan>('week');
-  const { from, to } = spanDays(span, todayInIndia());
+  const today = todayInIndia();
+  const [period, setPeriod] = useState<Period>(() => periodOf('week', today));
+  const { from, to } = upTo(period, today);
   const query = useQuery({
     queryKey: queryKeys.register(
       `${classId}:${sectionId ?? ''}`,
@@ -138,13 +137,11 @@ export function RegisterView({
   const taken = data?.days.filter(d => d.taken).length ?? 0;
   return (
     <>
-      <Segments
-        items={(['week', 'month', 'last'] as const).map(key => ({
-          key,
-          label: SPAN_WORD[key],
-        }))}
-        value={span}
-        onChange={setSpan}
+      <DateFilter
+        value={period}
+        today={today}
+        noFuture
+        onChange={setPeriod}
       />
       {query.isPending ? (
         <>

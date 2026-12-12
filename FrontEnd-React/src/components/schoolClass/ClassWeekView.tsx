@@ -75,7 +75,7 @@ export function ClassWeekView({ view, label, examDays = [], now }: { view: WeekT
                     ) : null
                   ) : (
                     <td key={at} colSpan={run.length} className="px-2 py-1.5 text-center text-xs text-foreground-muted">
-                      {slot.start} to {slot.end}
+                      {clock12(slot.start)} to {clock12(slot.end)}
                     </td>
                   )
                 )}
@@ -85,7 +85,7 @@ export function ClassWeekView({ view, label, examDays = [], now }: { view: WeekT
                 <th scope="row" className="px-3 py-1.5 text-left align-middle">
                   <span className="block whitespace-nowrap text-sm font-bold text-foreground">{slot.label}</span>
                   <span className="block whitespace-nowrap text-xs font-normal text-foreground-muted">
-                    {slot.start} to {slot.end}
+                    {clock12(slot.start)} to {clock12(slot.end)}
                   </span>
                 </th>
                 {view.days.map((d) => {

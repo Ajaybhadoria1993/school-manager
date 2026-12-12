@@ -1,4 +1,5 @@
 /** A teacher's classes, as `/classroom/my-class` and `/classroom/attendance` send them. */
+import { clock12 } from '@/core/utils/dates';
 import type { LeaveInfo, Mark, MarkCounts } from '@/features/attendance/model';
 
 export type ClassPost = 'class_teacher' | 'mother_teacher' | 'helper_teacher';
@@ -71,7 +72,7 @@ export const teacherLine = (t: ClassTeacherDay['teachers'][number]): string =>
   [
     t.post ? POST_WORDS[t.post] : null,
     t.subjects.length ? t.subjects.join(', ') : null,
-    t.checkedInTime ? `Came ${t.checkedInTime}` : null,
+    t.checkedInTime ? `Came ${clock12(t.checkedInTime)}` : null,
     t.lateByMinutes ? `${t.lateByMinutes} min late` : null,
   ]
     .filter(Boolean)

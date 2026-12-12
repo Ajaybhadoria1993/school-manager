@@ -8,6 +8,13 @@ import { dot, fullDay } from '../format';
 import { read } from '../http';
 import type { PageDef, PRow } from '../types';
 import type { Tone } from '@/core/theme/theme';
+import { resumeProblem, pickResume } from '@/core/device/resume';
+import { inquiryApi } from '@/features/inquiries/api';
+import {
+  askFollowUp,
+  askInquiryChange,
+  askPersonChange,
+} from '@/features/inquiries/asks';
 import {
   isPersonKind,
   PERSON_TEXT,
@@ -61,8 +68,28 @@ const TONE: Record<Status, Tone> = {
   not_interested: 'grey',
 };
 
+const closed = (i: Inquiry) =>
+  i.status === 'admitted' || i.status === 'not_interested';
+const DESK = { needs: ['inquiries.manage'], notHeads: true };
+
 const familyRow = (i: Inquiry): PRow => ({
   id: i.id,
+  call: i.mobile,
+  admit: closed(i) ? undefined : { inquiryId: i.id },
+  actions: [
+    {
+      ...DESK,
+      label: 'Add follow-up',
+      icon: 'chat',
+      ask: () => askFollowUp(i),
+    },
+    {
+      ...DESK,
+      label: 'Change',
+      icon: 'pencil',
+      ask: () => askInquiryChange(i.id),
+    },
+  ],
   title: i.childName,
   lead: initialsOf(i.childName),
   sub: dot(i.className, i.parentName, i.mobile),
@@ -99,8 +126,47 @@ const familyRow = (i: Inquiry): PRow => ({
     : undefined,
 });
 
+/** A resume from the phone's files for someone saved without one. */
+async function addResume(p: Person): Promise<string> {
+  const file = await pickResume();
+  if (!file) {
+    return '';
+  }
+  const wrong = resumeProblem(file);
+  if (wrong) {
+    throw new Error(wrong);
+  }
+  await inquiryApi.saveResume(p.id, file);
+  return 'Resume saved';
+}
+
 const personRow = (p: Person): PRow => ({
   id: p.id,
+  call: p.mobile,
+  actions: [
+    p.resume
+      ? {
+          label: 'Open resume',
+          icon: 'file',
+          needs: ['inquiries.view'],
+          run: async () => {
+            await inquiryApi.openResume(p.id);
+            return 'Resume opened';
+          },
+        }
+      : {
+          ...DESK,
+          label: 'Add resume',
+          icon: 'file',
+          run: () => addResume(p),
+        },
+    {
+      ...DESK,
+      label: 'Change',
+      icon: 'pencil',
+      ask: () => askPersonChange(p.kind, p),
+    },
+  ],
   title: p.name,
   lead: initialsOf(p.name),
   sub: dot(p.wants, p.mobile),
@@ -112,7 +178,7 @@ const personRow = (p: Person): PRow => ({
       [PERSON_TEXT[p.kind].wants, p.wants ?? ''],
       ['Email', p.email ?? ''],
       ['Came on', fullDay(p.createdAt)],
-      ['Resume', p.resume ? `${p.resume.name} (open it on the website)` : ''],
+      ['Resume', p.resume ? p.resume.name : ''],
       ['Note', p.notes ?? ''],
     ] as [string, string][]
   ).filter(([, v]) => v),
@@ -135,6 +201,8 @@ export const inquiries: PageDef = {
     { key: 'other', label: 'Others' },
   ],
   search: 'Search by name or mobile',
+  serverSearch: true,
+  range: { start: 'all', noFuture: true },
   action: ({ tab }) => ({
     label: 'Add inquiry',
     icon: 'plus',
@@ -143,19 +211,23 @@ export const inquiries: PageDef = {
     route: 'AddInquiry',
     params: isPersonKind(tab) ? { kind: tab } : undefined,
   }),
-  async load({ tab, page }) {
+  async load({ tab, page, from, to, search }) {
+    const asked = { from, to, search, page, limit: 30 };
+    const none = search || from ? 'Nothing matches.' : null;
     if (isPersonKind(tab)) {
       const r = await read<{
         items: Person[];
         hasMore: boolean;
         counts: Kinds;
-      }>('/inquiries/people', { kind: tab, page, limit: 30 });
+      }>('/inquiries/people', { kind: tab, ...asked });
       return {
         stats: statsOf(r.counts),
         hasMore: r.hasMore,
         sections: [
           {
-            empty: `No ${PERSON_TEXT[tab].tab.toLowerCase()} inquiry yet.`,
+            empty:
+              none ??
+              `No ${PERSON_TEXT[tab].tab.toLowerCase()} inquiry yet.`,
             rows: r.items.map(personRow),
           },
         ],
@@ -165,11 +237,11 @@ export const inquiries: PageDef = {
       items: Inquiry[];
       hasMore: boolean;
       counts: { kinds: Kinds };
-    }>('/inquiries', { page, limit: 30 });
+    }>('/inquiries', asked);
     return {
       stats: statsOf(r.counts.kinds),
       hasMore: r.hasMore,
-      sections: [{ empty: 'No inquiry yet.', rows: r.items.map(familyRow) }],
+      sections: [{ empty: none ?? 'No inquiry yet.', rows: r.items.map(familyRow) }],
     };
   },
 };

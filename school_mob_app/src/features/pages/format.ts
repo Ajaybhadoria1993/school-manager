@@ -7,10 +7,15 @@ export const day = (iso: string) => shortDay(iso.slice(0, 10));
 export const fullDay = (iso: string | null | undefined) =>
   iso ? longDay(iso.slice(0, 10)) : '';
 
-/** ₹12,500 (Indian grouping). */
+/** ₹12,500 or ₹12,500.50 (Indian grouping; paise only when there are some, as the website writes it). */
 export const rupees = (n: number | null | undefined) => {
-  const whole = Math.round(n ?? 0);
-  return `${whole < 0 ? '-' : ''}₹${Math.abs(whole).toLocaleString('en-IN')}`;
+  const paise = Math.round((n ?? 0) * 100);
+  const amount = Math.abs(paise) / 100;
+  const text = amount.toLocaleString('en-IN', {
+    minimumFractionDigits: paise % 100 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  });
+  return `${paise < 0 ? '-' : ''}₹${text}`;
 };
 
 /** "5 Dec" or "5 Dec – 8 Dec". */
@@ -45,4 +50,8 @@ export const plural = (n: number, one: string, many = `${one}s`) =>
 
 /** "half_yearly" → "Half yearly". */
 export const sentence = (key: string | null | undefined) =>
-  key ? key.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()) : '';
+  key === 'upi' || key === 'dd'
+    ? key.toUpperCase()
+    : key
+    ? key.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())
+    : '';

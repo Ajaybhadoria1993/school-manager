@@ -42,7 +42,7 @@ const time = (what: string) =>
     .string({ invalid_type_error: `Write the ${what} as a time` })
     .trim()
     .nullish()
-    .refine((v) => !v || /^([01]\d|2[0-3]):[0-5]\d$/.test(v), `Write the ${what} as a time, like 07:30`)
+    .refine((v) => !v || /^([01]\d|2[0-3]):[0-5]\d$/.test(v), `Write the ${what} as a time, like 7:30 AM`)
     .transform((v) => v || null);
 
 const mobile = (what: string) =>

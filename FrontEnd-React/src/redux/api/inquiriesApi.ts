@@ -30,8 +30,8 @@ export const inquiriesApi = createApi({
         invalidatesTags: (result) => keep(result),
       }),
       // Teachers, staff and anyone else who came: their own list per tab. A save also changes the numbers on the families' tab row.
-      getPeople: build.query<ApiResponse<PersonInquiryList>, { kind: PersonKind; search?: string; page?: number }>({
-        query: (q) => ({ url: "/inquiries/people", params: { kind: q.kind, search: q.search || undefined, page: q.page && q.page > 1 ? q.page : undefined } }),
+      getPeople: build.query<ApiResponse<PersonInquiryList>, { kind: PersonKind; search?: string; from?: string; to?: string; page?: number }>({
+        query: (q) => ({ url: "/inquiries/people", params: { kind: q.kind, search: q.search || undefined, from: q.from, to: q.to, page: q.page && q.page > 1 ? q.page : undefined } }),
         providesTags: ["Inquiries"],
       }),
       createPerson: build.mutation<ApiResponse<PersonInquiry>, Partial<PersonBody>>({ query: (body) => ({ url: "/inquiries/people", method: "POST", body }), invalidatesTags: ["Inquiries"] }),

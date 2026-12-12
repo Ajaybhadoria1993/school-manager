@@ -87,10 +87,20 @@ same as the server's default.
   gender, class, present school and the parent's name, mobile and email already in it (the parent is the Father until changed), and closes
   the inquiry as Admitted once the student is made.
 
+## The desk on the phone as on the website (2026-12-12)
+
+- **Inquiries**: Call, **Add follow-up** (what was said, the status, the next day to ring), **Change**, **Admit** (Add student opens with what the family said and the
+  inquiry is closed once the child is admitted); a teacher, staff member or other: Change, Open resume, Add resume. The school admin and the principal still only read.
+- **Any days**: `GET /inquiries` and `/inquiries/people` take `from` and `to` (the days they came; both or neither). The list starts with All, on both sides.
+- `POST /inquiries/people/:id/resume/share` (inquiries.view): a link that opens the resume, for one day.
+- **Home**: any day, not only today (`GET /dashboard/reception?date=`), on both sides.
+- **Leave & arrangements**: **Put in teachers** gives a free teacher to each period of an away teacher and to the class's attendance. The page used to fail for a
+  receptionist without `staffleaves.view`, because the leave list was asked for too; it is now asked only of who may see it.
+
 ## Not built
 
-- The mobile Inquiries page only reads: the reception writes inquiries on the website.
-- Mobile Add student and Add teacher have no photo / resume picker, no sibling or inquiry prefill, no "add your own field" and no other boards or branches (website only).
+- Mobile Add student and Add teacher have no photo / resume picker, no sibling prefill, no "add your own field" and no other boards or branches (website only).
+- On the phone the school timings, class timetables and special days are only looked at (website only).
 - The website has no "Document status" page (mobile only).
 - No bell or dashboard card for "ring today" yet (the Ring today tab has it).
 - No import of inquiries from the school's website form or a spreadsheet.

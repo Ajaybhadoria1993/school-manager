@@ -7,7 +7,7 @@ import { idParamSchema, label, objectId } from "../../subjects/schemas/subjects.
 
 export { idParamSchema, objectId };
 
-export const TIME_MESSAGE = "Enter a time like 08:30";
+export const TIME_MESSAGE = "Enter a time like 8:30 AM";
 
 /** "08:30" -> 510. */
 const clock = z

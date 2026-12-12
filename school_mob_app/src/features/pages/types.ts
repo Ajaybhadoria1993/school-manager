@@ -5,10 +5,13 @@
  */
 import type { ChaptersRef } from '@/features/exams/ui/PaperCard';
 import type { Tone } from '@/core/theme/theme';
+import type { StatItem } from '@/shared/ui/kit';
 import type { IconName } from '@/shared/ui/Icon';
+import type { AskSpec } from '@/shared/ui/AskWindow';
 import type { DiaryFile } from '@/features/classwork/model';
 import type { PaperRef } from '@/features/accounts/api';
 import type { SheetRef } from '@/features/exams/model';
+import type { PeriodKind } from '@/core/utils/dateRange';
 
 /** One subject's class work and homework, read in full on its own screen (features/pages/ui/DiaryReadScreen). */
 export interface DiaryReading {
@@ -20,6 +23,20 @@ export interface DiaryReading {
   taught: string;
   homework: string;
   files: DiaryFile[];
+}
+
+/** A button in an opened row (Cancel expense, Set salary, Add follow-up): a window that asks what is needed and saves it. */
+export interface RowAction {
+  label: string;
+  /** Does one thing at once and says what happened ('' says nothing: the person changed their mind). */
+  run?: () => Promise<string>;
+  icon?: IconName;
+  /** The school permissions that show it (the server checks again). */
+  needs: string[];
+  /** The school admin and the principal only read this (inquiries). */
+  notHeads?: boolean;
+  /** The window's boxes; read first when they need something from the server (a person's salary). */
+  ask?: () => AskSpec | Promise<AskSpec>;
 }
 
 export interface PRow {
@@ -68,6 +85,16 @@ export interface PRow {
   };
   /** A Pay button in the opened row of an unpaid salary slip (whoever may pay salary). */
   pay?: { slipId: string; name: string; net: number };
+  /** Buttons that change this record, in the opened row. */
+  actions?: RowAction[];
+  /** Rings this number (a Call button in the opened row). */
+  call?: string;
+  /** Opens the student's whole fee page (Student fees). */
+  fees?: { studentId: string; name: string };
+  /** Opens one class's fees, where they are changed (Fee structure). */
+  classFees?: { id: string; name: string };
+  /** Opens Add student with what the family said already in it (Inquiries > Admit). */
+  admit?: { inquiryId: string };
   /** Approve and Decline under the row (a parent's leave the signed-in person may answer). */
   decide?: { id: string };
   /** Write or change the chapters of one of the teacher's exam papers, in the opened row (My exams > My papers). */
@@ -93,7 +120,7 @@ export interface PView {
   filters?: PFilter[];
   /** Said when the filters leave no row. */
   none?: string;
-  stats?: { value: string | number; label: string; tone?: Tone }[];
+  stats?: StatItem[];
   /** A line of plain words above the lists. */
   note?: string;
   sections: PSection[];
@@ -111,9 +138,16 @@ export interface PCtx {
   tab: string;
   /** The day, when the page has a day. */
   date: string;
+  /** The first and last day, when the page has the date filter (`range`); never after today with `noFuture`. */
+  from: string;
+  to: string;
   /** The open choice (an exam), when the page has them. */
   choice: string | null;
   page: number;
+  /** What is chosen in each of the page's server filters (`picks`); null: all. */
+  picked: Record<string, string | null>;
+  /** The words typed in the search box, once the typing has stopped (only for a page with `serverSearch`). */
+  search?: string;
 }
 
 /** A button at the top of a page, beside its title (Add teacher, Add expense, Make slips): it opens a screen, or does one thing and says what happened. */
@@ -136,6 +170,18 @@ export interface PageAction {
   /** What the screen is opened with (Add inquiry: which kind of person). */
   params?: Record<string, string>;
   run?: () => Promise<string>;
+  /** A short `run` that sits beside the title (PDF); the others stay above the list, where their words fit. */
+  beside?: boolean;
+  /** Opens a window that asks and saves (Add vendor, Late fine). */
+  ask?: () => AskSpec | Promise<AskSpec>;
+}
+
+/** A line of chips the server narrows the list by (the head of an expense, the class of a student). */
+export interface PPick {
+  key: string;
+  /** The first chip ("All heads"). */
+  all: string;
+  load: () => Promise<PChoice[]>;
 }
 
 export interface PageDef {
@@ -146,12 +192,23 @@ export interface PageDef {
   tabs?: { key: string; label: string }[];
   /** A day with arrows; `future` lets days to come be chosen. */
   day?: { future?: boolean };
+  /** The date filter (a day, a week, a month, a year, any days): what it starts on, and whether days to come have anything to show. */
+  range?: {
+    /** "all": every day until one is chosen (`from` and `to` are then empty). */
+    start: Exclude<PeriodKind, 'custom'> | 'all';
+    noFuture?: boolean;
+    /** Only on some of the tabs (Expenses has it, Vendors does not). */
+    on?: (tab: string) => boolean;
+  };
+  picks?: (tab: string) => PPick[];
   /** The choices (exams), read first; the newest comes first. */
   choices?: () => Promise<PChoice[]>;
   choiceName?: string;
   /** A box that filters what is read, by words in a row. */
   search?: string;
+  /** The server finds the rows for the words typed (the whole list, not only the pages read), and the box does not filter them again. */
+  serverSearch?: boolean;
   load: (ctx: PCtx) => Promise<PView>;
-  /** A button above the list, for what the open tab can do. */
-  action?: (ctx: PCtx) => PageAction | null;
+  /** The buttons of the open tab: the first beside the title, the rest above the list. */
+  action?: (ctx: PCtx) => PageAction | PageAction[] | null;
 }

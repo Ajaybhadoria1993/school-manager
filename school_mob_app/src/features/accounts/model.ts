@@ -97,6 +97,9 @@ export interface FeeLine {
   kind: string;
   name: string;
   dueDate: string;
+  /** Before the discount; `off` is what the once-a-year discount took of it. */
+  amount: number;
+  off: number;
   net: number;
   paid: number;
   due: number;
@@ -112,6 +115,21 @@ export interface FeePayment {
   amount: number;
   /** pending: a cheque or a demand draft not cleared yet (counts nowhere). */
   status: 'valid' | 'pending' | 'bounced' | 'cancelled';
+  /** "carried": an earlier year's advance brought into this year (not cancelled here). */
+  source?: 'entry' | 'upload' | 'carried';
+  receivedBy?: string;
+  cancelled?: { reason: string; by: string } | null;
+}
+
+/** Money given back to the family. */
+export interface FeeRefund {
+  id: string;
+  paidOn: string;
+  mode: string;
+  amount: number;
+  note: string;
+  moved?: boolean;
+  cancelled: { reason: string; by: string } | null;
 }
 
 export interface FeeAccount {
@@ -119,9 +137,33 @@ export interface FeeAccount {
     id: string;
     name: string;
     classLabel: string | null;
+    /** "inactive": they have left. */
+    status?: 'active' | 'inactive';
     guardians: { name: string; mobile: string | null }[];
   };
-  year: { id: string; name: string };
+  year: {
+    id: string;
+    name: string;
+    startDate: string;
+    endDate: string;
+    /** "closed": a year that is over only takes payments. */
+    status?: 'active' | 'closed' | 'pending';
+  };
+  /** Every year this student has fees in, with what is still unpaid. */
+  years?: { id: string; name: string; due: number }[];
+  type: 'new' | 'old';
+  /** They have fees of their own: a change of the class fees does not touch them. */
+  custom: boolean;
+  optional: {
+    itemId: string;
+    name: string;
+    amount: number;
+    chosen: boolean;
+    locked: boolean;
+  }[];
+  refunds?: FeeRefund[];
+  settlement?: { total: number; note: string; by: string } | null;
+  busStop?: { route: string; stop: string | null; fee: number | null } | null;
   today: string;
   totals: {
     total: number;
@@ -132,12 +174,15 @@ export interface FeeAccount {
     late: number;
     advance: number;
     pending: number;
+    received?: number;
+    refunded?: number;
   };
   lines: FeeLine[];
   payments: FeePayment[];
   discount: {
     mode: 'percent' | 'amount';
     value: number;
+    on?: 'total' | 'left';
     reason: string;
     amount: number;
   } | null;
@@ -147,7 +192,12 @@ export interface FeeAccount {
     off: number;
     pay: number;
   } | null;
-  bus?: { way: 'months' | 'year'; amount: number; months: string[] } | null;
+  bus?: {
+    way: 'months' | 'year';
+    amount: number;
+    months: string[];
+    dueDate?: string | null;
+  } | null;
   siblings?: { id: string; name: string; classLabel: string | null }[];
   staffWard?: {
     name: string;

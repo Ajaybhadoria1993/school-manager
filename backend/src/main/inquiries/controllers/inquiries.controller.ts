@@ -1,3 +1,5 @@
+import { OWN_LINK_DAYS } from "../../accounts/constants";
+import { signPaper } from "../../accounts/services/shareLink.service";
 import type { Request, Response } from "express";
 import { ApiError } from "../../../utils/ApiError";
 import { asyncHandler } from "../../../utils/asyncHandler";
@@ -40,4 +42,10 @@ export const createPerson = asyncHandler(async (req: Request, res: Response) => 
 export const updatePerson = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PeopleInquiryService.update(school(req), idOf(req), req.validatedBody as UpdatePersonInput), "Saved"));
 export const savePersonResume = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PeopleInquiryService.saveResume(school(req), callerOf(req), idOf(req), req.file), "Resume saved"));
 export const downloadPersonResume = asyncHandler(async (req: Request, res: Response) => sendFile(res, await PeopleInquiryService.resumeFile(school(req), idOf(req))));
+/** A link that opens the resume without signing in, for the phone app (its browser shows or saves it); it works for one day. */
+export const sharePersonResume = asyncHandler(async (req: Request, res: Response) => {
+  const file = await PeopleInquiryService.resumeFile(school(req), idOf(req));
+  const { token, expiresAt } = signPaper({ school: school(req), kind: "inquiry-resume", id: idOf(req) }, OWN_LINK_DAYS);
+  return sendOk(res, { url: `${req.protocol}://${req.get("host")}/api/v1/shared/${token}`, expiresAt: expiresAt.toISOString(), fileName: file.fileName });
+});
 export const removePersonResume = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PeopleInquiryService.removeResume(school(req), callerOf(req), idOf(req)), "Resume removed"));

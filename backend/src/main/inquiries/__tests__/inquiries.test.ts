@@ -48,6 +48,18 @@ describe("who may use the inquiries", () => {
   });
 });
 
+describe("the days the families came on", () => {
+  it("lists only the inquiries written on those days; the numbers of the tabs stay the whole", async () => {
+    await write(reception);
+    const day = (n: number) => new Date(Date.now() + n * 86_400_000 + 5.5 * 3_600_000).toISOString().slice(0, 10);
+    expect((await get(reception, `?from=${day(0)}&to=${day(0)}`)).body.data.total).toBe(1);
+    const before = (await get(reception, `?from=${day(-30)}&to=${day(-1)}`)).body.data;
+    expect(before.total).toBe(0);
+    expect(before.counts.kinds.student).toBe(1);
+    expect((await get(reception, `?from=${day(0)}`)).status).toBe(400);
+  });
+});
+
 describe("the admin only reads", () => {
   it("the school admin and the principal see every inquiry and its talks but can write, change, follow up or admit none (403)", async () => {
     const made = await write(reception);
@@ -204,5 +216,30 @@ describe("changing an inquiry and following it up", () => {
     expect((await post(reception, `/${none}/follow-ups`, {})).status).toBe(404);
     expect((await post(reception, `/${none}/admitted`, {})).status).toBe(404);
     expect((await get(reception, `/${none}`)).status).toBe(404);
+  });
+});
+
+describe("far-off days (QA 2026-12-12)", () => {
+  const yearsFromToday = (years: number) => `${Number(todayInIndia().slice(0, 4)) + years}${todayInIndia().slice(4)}`;
+
+  it("a child's date of birth more than 25 years back is refused (a typed 1990), on writing and on changing", async () => {
+    const res = await post(reception, "", { ...family, childDob: "1990-01-01" });
+    expect(res.status).toBe(400);
+    expect(res.body.details[0]).toMatchObject({ path: "childDob", message: "The child cannot be more than 25 years old" });
+    const made = await write(reception);
+    const changed = await put(reception, `/${made.id}`, { childDob: "1990-01-01" });
+    expect(changed.status).toBe(400);
+    expect((await put(reception, `/${made.id}`, { childDob: "2021-05-10" })).status).toBe(200);
+  });
+
+  it("a follow-up day more than a year ahead is refused, on writing, changing and a follow-up", async () => {
+    const far = yearsFromToday(2);
+    const res = await post(reception, "", { ...family, nextFollowUp: far });
+    expect(res.status).toBe(400);
+    expect(res.body.details[0]).toMatchObject({ path: "nextFollowUp", message: "The follow-up day cannot be more than a year away" });
+    const made = await write(reception);
+    expect((await put(reception, `/${made.id}`, { nextFollowUp: far })).status).toBe(400);
+    expect((await post(reception, `/${made.id}/follow-ups`, { note: "Called", nextFollowUp: far })).status).toBe(400);
+    expect((await post(reception, `/${made.id}/follow-ups`, { note: "Called", nextFollowUp: tomorrow() })).status).toBe(201);
   });
 });

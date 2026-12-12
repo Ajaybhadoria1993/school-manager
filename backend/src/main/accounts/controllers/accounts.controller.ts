@@ -8,10 +8,11 @@ import { loadAccess } from "../../../middleware/permission";
 import { FULL_ACCESS_ROLES } from "../../permissions/constants";
 import { makerOf } from "../services/papers.service";
 import { readPaper, signPaper } from "../services/shareLink.service";
-import type { PaperKind } from "../constants";
+import { OWN_LINK_DAYS, type PaperKind } from "../constants";
 import type { RangeQuery, ShareInput } from "../schemas/accounts.schemas";
 import { dayBookPdf } from "../services/dayBookPdf.service";
 import { dayBook, summary } from "../services/reports.service";
+import { PeopleInquiryService } from "../../inquiries/services/people.service";
 
 const school = (req: Request): string => {
   if (!req.user?.tenantId) throw ApiError.forbidden("You do not belong to a school", "FORBIDDEN");
@@ -56,7 +57,13 @@ export const sharePaper = asyncHandler(async (req: Request, res: Response) => {
 /** What a link opens: the PDF, for whoever holds the link (no sign-in), of the school the link was made for. */
 export const openShared = asyncHandler(async (req: Request, res: Response) => {
   const ref = readPaper((req.validatedParams as { token: string }).token);
-  const file = await makerOf(ref.kind).make(new Types.ObjectId(ref.school), ref.id, ref.sub);
+  if (ref.kind === "inquiry-resume") {
+    // A PDF or a Word file (checked when it was uploaded): given to be saved, never run as a page.
+    const resume = await PeopleInquiryService.resumeFile(ref.school, ref.id);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    return sendFile(res, resume);
+  }
+  const file = ref.kind === "day-book" ? await dayBookPdf(ref.school, ref.id, ref.sub ?? ref.id) : await makerOf(ref.kind).make(new Types.ObjectId(ref.school), ref.id, ref.sub);
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader("Content-Disposition", `inline; filename="${file.filename.replace(/[^\w.-]+/g, "-")}"`);
   res.setHeader("Cache-Control", "private, no-store");
@@ -68,6 +75,15 @@ export const openShared = asyncHandler(async (req: Request, res: Response) => {
 const range = (req: Request) => req.validatedQuery as RangeQuery;
 export const getDayBook = asyncHandler(async (req: Request, res: Response) => sendOk(res, await dayBook(school(req), range(req).from, range(req).to)));
 export const getSummary = asyncHandler(async (req: Request, res: Response) => sendOk(res, await summary(school(req), range(req).from, range(req).to)));
+/** A link that opens the day book's PDF without signing in, for the phone app (its browser shows and saves it). */
+export const shareDayBook = asyncHandler(async (req: Request, res: Response) => {
+  const { from, to } = req.validatedBody as RangeQuery;
+  const tenantId = school(req);
+  // The days are checked (and the PDF made once) before a link is given.
+  const file = await dayBookPdf(tenantId, from, to);
+  const { token, expiresAt } = signPaper({ school: tenantId, kind: "day-book", id: from, sub: to }, OWN_LINK_DAYS);
+  return sendOk(res, { url: `${req.protocol}://${req.get("host")}/api/v1/shared/${token}`, expiresAt: expiresAt.toISOString(), fileName: file.filename, told: 0 });
+});
 export const downloadDayBook = asyncHandler(async (req: Request, res: Response) => {
   const file = await dayBookPdf(school(req), range(req).from, range(req).to);
   return sendFile(res, { buffer: file.pdf, fileName: file.filename, contentType: "application/pdf" });

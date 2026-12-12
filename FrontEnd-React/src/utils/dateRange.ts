@@ -5,6 +5,7 @@ import { addDays, monthBounds, shiftMonth } from "./calendar";
 /**
  * The rules of the date filter of the whole app (2026-11-17), laid out like Infinity Medisetu's: a box that says the days ("17 Nov 26 — 17 Nov 26"),
  * an arrow each side that moves to the period before or after, and a window (click the box) with ready-made ranges and a calendar of two months.
+ * Since 2026-12-12 the box is a line of tabs (components/ui/DateTabs): the day, This Week, This Month, This Year and Custom.
  * Days are "2026-11-17", months "2026-11".
  */
 
@@ -55,16 +56,41 @@ export function pickerPresets(today: string): PickerPreset[] {
   ];
 }
 
+export type PeriodKind = "day" | "week" | "month" | "year" | "custom";
+
+const MONTH_WORDS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/** "2026-12-01" -> "December 2026". */
+export const monthYear = (day: string): string => `${MONTH_WORDS[Number(day.slice(5, 7)) - 1]} ${day.slice(0, 4)}`;
+
+/** The school year a day is in, April to March (the phone app's This Year is the same). */
+export function yearOf(day: string): DateRange {
+  const [year, month] = day.split("-").map(Number);
+  const first = month >= 4 ? year : year - 1;
+  return { from: `${first}-04-01`, to: `${first + 1}-03-31` };
+}
+
+/** Which tab of the date line a range belongs to: one day, a whole week (to Saturday or to Sunday), a whole month, a school year, or other days. */
+export function periodKind(range: DateRange): PeriodKind {
+  if (range.from === range.to) return "day";
+  const days = dayCount(range.from, range.to);
+  if ((days === 6 || days === 7) && weekdayOf(range.from) === 1) return "week";
+  const month = monthBounds(range.from.slice(0, 7));
+  if (range.from === month.from && range.to === month.to) return "month";
+  const year = yearOf(range.from);
+  return range.from === year.from && range.to === year.to ? "year" : "custom";
+}
+
 const weekdayOf = (day: string) => new Date(`${day}T00:00:00.000Z`).getUTCDay(); // 0 is Sunday
 
 /**
  * The range an arrow moves to: a whole month goes to the month before or after; a Monday-to-Saturday week goes a whole week (so the next one
- * is Monday to Saturday again); any other range goes by its own number of days.
+ * is Monday to Saturday again); a school year goes to the year before or after; any other range goes by its own number of days.
  */
 export function stepRange(range: DateRange, dir: -1 | 1): DateRange {
   const month = range.from.slice(0, 7);
   const bounds = monthBounds(month);
   if (range.from === bounds.from && range.to === bounds.to) return monthBounds(shiftMonth(month, dir));
+  if (periodKind(range) === "year") return yearOf(dir === 1 ? addDays(range.to, 1) : addDays(range.from, -1));
   let n = dayCount(range.from, range.to);
   if (n === 6 && weekdayOf(range.from) === 1) n = 7;
   return { from: addDays(range.from, n * dir), to: addDays(range.to, n * dir) };

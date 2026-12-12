@@ -1,3 +1,4 @@
+import { clock12 } from "../../../utils/clock";
 import { useState } from "react";
 import { Link } from "react-router";
 import { BookOpen, Check, Clock3, NotebookPen } from "lucide-react";
@@ -104,7 +105,7 @@ export function DayPeriods({
     if (r.lessons.length > 0) return `${r.label} now`;
     return dutyIn(r, day?.duties) ? "Exam duty now" : "Free now";
   };
-  const nextWords = live?.next ? `Next: ${live.next.label}, ${lessonWords(live.next)} at ${live.next.start} (${inWords(live.inMinutes ?? 0)})` : live?.over ? "No more classes today" : null;
+  const nextWords = live?.next ? `Next: ${live.next.label}, ${lessonWords(live.next)} at ${clock12(live.next.start)} (${inWords(live.inMinutes ?? 0)})` : live?.over ? "No more classes today" : null;
   const said = [nowWords(), nextWords].filter((w): w is string => !!w);
 
   const state = (lesson: MyLesson, main: boolean) => {
@@ -124,7 +125,7 @@ export function DayPeriods({
   const restTo = rest ? rows.indexOf(rest.last) : rows.length;
 
   const card = (r: (typeof rows)[number]) => {
-    const time = `${r.start} to ${r.end}`;
+    const time = `${clock12(r.start)} to ${clock12(r.end)}`;
     if (r.kind !== "period") {
       const now = live?.now === r;
       return (
@@ -178,7 +179,7 @@ export function DayPeriods({
     const mark: Mark = live?.now && tail.includes(live.now) ? "now" : null;
     return (
       <li aria-label={label} className={cn(CARD, "border-success-line! bg-success-soft", mark && FOCUS_CARD)}>
-        <CardHead label={label} time={`${rest.first.start} to ${rest.last.end}`} mark={mark} />
+        <CardHead label={label} time={`${clock12(rest.first.start)} to ${clock12(rest.last.end)}`} mark={mark} />
         <p className="mt-2 flex flex-1 items-center text-base font-bold text-success">No class assigned</p>
       </li>
     );

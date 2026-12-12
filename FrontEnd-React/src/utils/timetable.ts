@@ -1,3 +1,4 @@
+import { clock12 } from "./clock";
 import { DAY_NAMES, SUBJECT_ACCENTS, SUBJECT_COLORS } from "../constants/timetable";
 import { todayInIndia } from "./students";
 import { clockToMinutes } from "./timings";
@@ -521,7 +522,7 @@ export function timingGroups(days: readonly GridDay[]): TimingGroup[] {
     start: g.slots[0].start,
     end: g.slots[g.slots.length - 1].end,
     periods: g.slots.filter((s) => s.period !== null).length,
-    breaks: g.slots.filter((s) => s.period === null).map((s) => `${s.label} ${s.start} to ${s.end}`),
+    breaks: g.slots.filter((s) => s.period === null).map((s) => `${s.label} ${clock12(s.start)} to ${clock12(s.end)}`),
   }));
 }
 

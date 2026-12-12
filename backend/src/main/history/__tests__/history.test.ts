@@ -7,7 +7,7 @@ import { parentOf } from "../../../test/parents";
 import { addColleague } from "../../../test/schools";
 import { addClass, auth, timetableSchool } from "../../../test/timetable";
 import { User } from "../../users/models/User";
-import { HistoryService, fieldsOf, plainWords, recordIdsOf } from "../services/history.service";
+import { HistoryService, fieldsOf, plainWords, readable, recordIdsOf } from "../services/history.service";
 
 /**
  * "Kis role ke kisne kya change kiya, time date naam role ke saath, taaki pata chale reception ne change kiya ya admin ne" (2026-12-08):
@@ -117,6 +117,14 @@ describe("history: before and after (2026-12-08, owner: pehle kya tha, ab kya ha
     // A new record has no "before": what was sent is in its fields.
     expect(admitted.changes).toEqual([]);
     expect(admitted.fields).toContainEqual({ key: "firstName", value: "Neha" });
+  });
+
+  it("a day reads as a day, a moment and a time of day with AM / PM (2026-12-12: 12-hour times everywhere)", () => {
+    const none = new Map<string, string>();
+    expect(readable("2018-05-14T00:00:00.000Z", none)).toBe("2018-05-14");
+    expect(readable("2026-12-12T08:00:00.000Z", none)).toMatch(/12 Dec 2026.*1:30\s?pm/i);
+    expect(readable("13:00", none)).toBe("1:00 PM");
+    expect(readable("Room 12", none)).toBe("Room 12");
   });
 
   it("a student moved to another class names both classes, not their ids", async () => {

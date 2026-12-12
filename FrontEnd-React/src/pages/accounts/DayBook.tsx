@@ -16,6 +16,7 @@ import { useDownloadDayBookMutation, useDownloadPaperMutation, useGetDayBookQuer
 import type { DateRange, DayBookEntry } from "../../types";
 import { formatDay } from "../../utils/academicYear";
 import { getApiError } from "../../utils/apiErrors";
+import { dashboardPresets } from "../../utils/dashboardRange";
 import { rupees } from "../../utils/fees";
 import { todayInIndia } from "../../utils/students";
 
@@ -65,7 +66,7 @@ export default function DayBook() {
             { id: "summary", label: "Summary" },
           ]}
         />
-        <DateRangeControl range={range} onChange={setRange} noFuture today={today} className="ml-auto" />
+        <DateRangeControl range={range} onChange={setRange} noFuture today={today} presets={dashboardPresets(today)} className="ml-auto" />
       </div>
       {tab === "summary" ? <SummaryTab range={range} /> : <BookTab range={range} />}
     </div>

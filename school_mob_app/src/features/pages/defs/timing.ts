@@ -152,6 +152,7 @@ interface DayDiary {
     teacherAway: 'absent' | 'leave' | null;
     times: { start: string; end: string }[];
     due: boolean;
+    over: boolean;
     chapters: { id: string; name: string }[];
     entry: {
       taught: string;
@@ -177,9 +178,16 @@ const diary = (
   search: 'Search class or subject',
   async load({ date }) {
     const d = await read<DayDiary>('/classroom/day-diary', { view, date });
-    const written = d.items.filter(i => i.entry).length;
-    const due = d.items.filter(i => i.due && !i.entry).length;
-    const rows: PRow[] = d.items.map(i => {
+    // The lessons of the day: a subject with a period that day, or one with a note written (the website lists the same).
+    const lessons = d.items.filter(i => i.due || i.entry);
+    const written = lessons.filter(i => i.entry).length;
+    // Only a subject whose periods are over counts as not written; the rest is "Not yet".
+    const due = lessons.filter(
+      i => i.due && i.over && !i.entry && !i.teacherAway,
+    ).length;
+    // A lesson of an absent teacher is Away, counted apart.
+    const away = lessons.filter(i => i.teacherAway && !i.entry).length;
+    const rows: PRow[] = lessons.map(i => {
       const chapter = i.chapters.find(c => c.id === i.entry?.chapterId);
       const { entry } = i;
       const name = `${i.classLabel} · ${i.subjectName}`;
@@ -201,9 +209,12 @@ const diary = (
           : i.teacherAway
           ? 'Away'
           : i.due
-          ? 'Not written'
+          ? i.over
+            ? 'Not written'
+            : 'Not yet'
           : undefined,
-        tone: entry ? 'green' : i.teacherAway ? 'grey' : 'amber',
+        tone:
+          entry ? 'green' : i.teacherAway || !i.over ? 'grey' : 'amber',
         diary: entry
           ? {
               title: name,
@@ -226,7 +237,8 @@ const diary = (
       stats: [
         { value: written, label: 'Written', tone: 'green' },
         { value: due, label: 'Not written', tone: 'amber' },
-        { value: d.items.length, label: 'Lessons', tone: 'blue' },
+        { value: away, label: 'Away', tone: 'grey' },
+        { value: lessons.length, label: 'Lessons', tone: 'blue' },
       ],
       sections: [{ rows, empty: 'No class work for this day.' }],
     };

@@ -557,6 +557,17 @@ describe("a student's fee account", () => {
     expect(sent("POST", "/fees/students/s1/payments/p1/cancel")[0].body).toEqual({ reason: "Wrong student" });
   });
 
+  it("fills the reason of a cancelled receipt with one click", async () => {
+    const { user } = open("/fees/students/s1", { "POST /fees/students/s1/payments/p1/cancel": answer(ACCOUNT) });
+    await user.click(await screen.findByRole("button", { name: "Cancel receipt 2026-2027/0001" }));
+    const dialog = await dialogNamed("Cancel receipt 2026-2027/0001?");
+    for (const reason of ["Wrong amount", "Wrong student", "Made twice", "Money not received"]) expect(dialog.getByRole("button", { name: reason })).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Made twice" }));
+    expect(dialog.getByLabelText("Reason*")).toHaveValue("Made twice");
+    await user.click(dialog.getByRole("button", { name: "Cancel receipt" }));
+    await waitFor(() => expect(sent("POST", "/fees/students/s1/payments/p1/cancel")[0]?.body).toEqual({ reason: "Made twice" }));
+  });
+
   it("gives a discount with a reason", async () => {
     const { user } = open("/fees/students/s1", { "PUT /fees/students/s1/discount": answer(ACCOUNT) });
     await user.click(await screen.findByRole("button", { name: "Discount" }));

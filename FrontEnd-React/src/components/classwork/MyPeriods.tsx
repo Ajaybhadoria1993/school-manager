@@ -1,3 +1,4 @@
+import { clock12 } from "../../utils/clock";
 import { BookOpen, CalendarRange, Coffee } from "lucide-react";
 import { useMinutesNow } from "../../hooks/useMinutesNow";
 import { useGetMyWeekQuery } from "../../redux/api/timetableApi";
@@ -43,7 +44,7 @@ function Today({ today, minutes }: { today: MyWeek["today"]; minutes: number }) 
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-section-heading">Today</h2>
         <span className="text-sm text-foreground-muted">{weekdayDay(today.date)}</span>
-        {today.hours && <Badge tone="info">{`Your time ${today.hours.start} to ${today.hours.end}`}</Badge>}
+        {today.hours && <Badge tone="info">{`Your time ${clock12(today.hours.start)} to ${clock12(today.hours.end)}`}</Badge>}
       </div>
       <DayExams exams={today.exams} duties={today.duties} />
       {nothing ? (
@@ -51,7 +52,7 @@ function Today({ today, minutes }: { today: MyWeek["today"]; minutes: number }) 
       ) : (
         <ul aria-label="Today's periods" className="flex flex-wrap items-stretch gap-2">
           {withoutArrival(today.rows).map((row) => {
-            const time = `${row.start} to ${row.end}`;
+            const time = `${clock12(row.start)} to ${clock12(row.end)}`;
             if (row.kind !== "period") {
               return (
                 <li key={`${row.start}-${row.kind}`} className="flex shrink-0 flex-col justify-center rounded-lg border border-dashed border-border bg-surface-muted/60 px-2.5 py-1.5 text-foreground-muted">
@@ -118,13 +119,13 @@ function Week({ days, todayDay }: { days: MyWeek["days"]; todayDay: number }) {
                   <th scope="row" className="px-3 py-1.5 text-left text-xs font-semibold text-foreground-muted">
                     {row.label}
                   </th>
-                  <td colSpan={days.length} className="px-2 py-1.5 text-center text-xs text-foreground-muted">{`${row.start} to ${row.end}`}</td>
+                  <td colSpan={days.length} className="px-2 py-1.5 text-center text-xs text-foreground-muted">{`${clock12(row.start)} to ${clock12(row.end)}`}</td>
                 </tr>
               ) : (
                 <tr key={key} className="border-t border-border">
                   <th scope="row" className="px-3 py-1.5 text-left align-middle">
                     <span className="block whitespace-nowrap text-sm font-bold text-foreground">{row.label}</span>
-                    <span className="block whitespace-nowrap text-xs font-normal text-foreground-muted">{`${row.start} to ${row.end}`}</span>
+                    <span className="block whitespace-nowrap text-xs font-normal text-foreground-muted">{`${clock12(row.start)} to ${clock12(row.end)}`}</span>
                   </th>
                   {days.map((d) => {
                     const here = d.rows.find((r) => r.kind === "period" && r.start === row.start);

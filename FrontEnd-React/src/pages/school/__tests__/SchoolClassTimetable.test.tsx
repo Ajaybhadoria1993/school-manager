@@ -95,7 +95,7 @@ describe("a class's Timetable & teachers page", () => {
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce"), media: query, addEventListener: () => {}, removeEventListener: () => {} }));
     openPage("/school-class/c5/timetable?section=c5-A");
     const tiles = await screen.findByRole("region", { name: "About Class 5A" });
-    await waitFor(() => expect(tiles).toHaveTextContent(/Class teacher\s*Meena Singh.*Subjects\s*2.*Periods a week\s*11.*School day\s*08:30 to 14:20/));
+    await waitFor(() => expect(tiles).toHaveTextContent(/Class teacher\s*Meena Singh.*Subjects\s*2.*Periods a week\s*11.*School day\s*8:30 AM to 2:20 PM/));
     cleanup();
     for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
     openPage("/school-class/c5/timetable?section=c5-B");
@@ -117,9 +117,9 @@ describe("a class's Timetable & teachers page", () => {
     openPage("/school-class/c5/timetable?section=c5-A");
     const timing = await screen.findByRole("region", { name: "Timing" });
     expect(timing).toHaveTextContent("Monday to Friday");
-    expect(timing).toHaveTextContent("08:30 to 14:20");
+    expect(timing).toHaveTextContent("8:30 AM to 2:20 PM");
     expect(timing).toHaveTextContent("8 periods");
-    expect(timing).toHaveTextContent("Lunch 10:30 to 11:00");
+    expect(timing).toHaveTextContent("Lunch 10:30 AM to 11:00 AM");
   });
 
   it("a class with sections can switch section; each is its own week", async () => {

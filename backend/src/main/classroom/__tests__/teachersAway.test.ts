@@ -21,7 +21,7 @@ const at = (time: string) => vi.spyOn(clock, "now").mockReturnValue(new Date(`${
 
 const away = (token: string) => request(app).get(`${API}/classroom/my-class/teachers-away`).set(auth(token));
 const mark = (token: string, teacherId: string, status: "absent" | "leave" | "present") =>
-  request(app).put(`${API}/attendance/teachers/${teacherId}/day`).set(auth(token)).send({ date: TODAY, status, ...(status === "present" ? { time: "08:20" } : {}) });
+  request(app).put(`${API}/attendance/teachers/${teacherId}/day`).set(auth(token)).send({ date: TODAY, status, ...(status === "present" ? { time: "07:55" } : {}) });
 const apply = (token: string, fromDate: string, toDate: string) => request(app).post(`${API}/attendance/leaves/mine`).set(auth(token)).send({ fromDate, toDate, reason: "Family function" });
 const decide = (token: string, id: string, status: "approved" | "declined") => request(app).post(`${API}/attendance/leaves/${id}/decide`).set(auth(token)).send({ status });
 

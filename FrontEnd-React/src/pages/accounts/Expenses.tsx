@@ -25,6 +25,7 @@ import type { DateRange, Expense, Vendor } from "../../types";
 import { formatDay } from "../../utils/academicYear";
 import { getApiError } from "../../utils/apiErrors";
 import { monthBounds } from "../../utils/calendar";
+import { dashboardPresets } from "../../utils/dashboardRange";
 import { rupees } from "../../utils/fees";
 import { todayInIndia } from "../../utils/students";
 
@@ -83,6 +84,7 @@ function ExpensesTab({ mayWrite }: { mayWrite: boolean }) {
             reset();
           }}
           noFuture
+          presets={dashboardPresets(today)}
         />
         <Select
           aria-label="Spent on"

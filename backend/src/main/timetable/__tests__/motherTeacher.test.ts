@@ -21,12 +21,12 @@ const day = (d: number, subjectId: string, teacherId: string) => Array.from({ le
 const one = (d: number, period: number, subjectId: string, teacherId: string) => ({ day: d, period, lessons: [{ subjectId, teacherId }] });
 
 /** classroomSchool with Class 5 put in a Pre-Primary department: Meena is its class (mother) teacher, Dev and Kiran are free. */
-async function nursery(name?: string, prefix?: string) {
+async function nursery(name?: string, prefix?: string, days = [1, 2, 3, 4, 5]) {
   const s = await classroomSchool(name, prefix);
   const department = (await request(app).post("/api/v1/academics/departments").set(auth(s.token)).send({ name: "Pre-Primary" })).body.data;
   const moved = await request(app).patch(`/api/v1/academics/classes/${s.class5.id}`).set(auth(s.token)).send({ departmentId: department.id });
   expect(moved.status, JSON.stringify(moved.body)).toBe(200);
-  await addTiming(s.token);
+  await addTiming(s.token, { days });
   return s;
 }
 
@@ -146,7 +146,8 @@ describe("the helper and the class's attendance", () => {
   const mark = (token: string, unit: Unit, marks: object[]) => request(app).put("/api/v1/classroom/attendance").set(auth(token)).send({ ...unit, date: today, marks });
 
   it("is taken by the helper too, and the class is among their classes", async () => {
-    const s = await nursery();
+    // Today may be a Saturday, so this school runs six days.
+    const s = await nursery(undefined, undefined, [1, 2, 3, 4, 5, 6]);
     expect((await sheet(s.tokens.kiran, s.a)).status).toBe(403);
     await helper(s.token, s.a, s.kiran);
     expect((await sheet(s.tokens.kiran, s.a)).status).toBe(200);

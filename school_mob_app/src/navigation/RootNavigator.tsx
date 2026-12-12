@@ -25,6 +25,7 @@ import { ChatThreadScreen } from '@/features/chat/ui/ChatThreadScreen';
 import { MyLeaveScreen } from '@/features/leave/ui/MyLeaveScreen';
 import { LetterScreen } from '@/features/office/ui/LetterScreen';
 import { AddExpenseScreen } from '@/features/accounts/ui/AddExpenseScreen';
+import { ClassFeesScreen } from '@/features/accounts/ui/ClassFeesScreen';
 import { CollectFeeScreen } from '@/features/accounts/ui/CollectFeeScreen';
 import { StudentFeesScreen } from '@/features/accounts/ui/StudentFeesScreen';
 import { PaySalaryScreen } from '@/features/accounts/ui/PaySalaryScreen';
@@ -155,6 +156,14 @@ export function RootNavigator() {
                 />
               )}
             </Stack.Screen>
+            <Stack.Screen name="ClassFees">
+              {({ navigation, route }) => (
+                <ClassFeesScreen
+                  {...route.params}
+                  onBack={() => navigation.goBack()}
+                />
+              )}
+            </Stack.Screen>
             <Stack.Screen name="StudentFees">
               {({ navigation, route }) => (
                 <StudentFeesScreen
@@ -267,8 +276,9 @@ export function RootNavigator() {
               )}
             </Stack.Screen>
             <Stack.Screen name="AdmitStudent">
-              {({ navigation }) => (
+              {({ navigation, route }) => (
                 <AdmitStudentScreen
+                  inquiryId={route.params?.inquiryId}
                   onBack={() => navigation.goBack()}
                   onDone={id => navigation.replace('Student', { id })}
                 />

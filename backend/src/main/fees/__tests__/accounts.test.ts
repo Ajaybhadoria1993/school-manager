@@ -363,12 +363,13 @@ describe("a student who leaves", () => {
     expect(settled.body.data).toMatchObject({ settlement: { total: 14000, note: "Left in July" }, totals: expect.objectContaining({ total: 14000, paid: 12000, due: 2000 }) });
     expect(lineNames(settled.body.data)).toContain("Final settlement");
     // Caution money back.
-    expect(message(await post(s.token, `${url}/refunds`, { amount: 13000, paidOn: day(0), mode: "cash", note: "Caution money" }))).toBe("Only ₹12,000 of the paid money can be given back");
+    expect(message(await post(s.token, `${url}/refunds`, { amount: 13000, paidOn: day(0), mode: "cash", note: "Caution money" }))).toBe("Only ₹2,000 can be given back: the caution money paid and any advance");
     const refunded = await post(s.token, `${url}/refunds`, { amount: 2000, paidOn: day(0), mode: "cash", note: "Caution money" });
     expect(refunded.status, JSON.stringify(refunded.body)).toBe(201);
     expect(refunded.body.data.totals).toMatchObject({ refunded: 2000, paid: 12000 });
     // The receipt that money came from cannot be cancelled while it is given back.
-    await post(s.token, `${url}/refunds`, { amount: 10000, paidOn: day(0), mode: "cash", note: "Rest" });
+    // Only caution money and an advance go back by a return (QA 2026-12-12): the tuition and the rest of what was paid do not.
+    expect(message(await post(s.token, `${url}/refunds`, { amount: 1, paidOn: day(0), mode: "cash", note: "Rest" }))).toBe("Only ₹0 can be given back: the caution money paid and any advance");
     const receipt = refunded.body.data.payments[0].id;
     expect((await post(s.token, `${url}/payments/${receipt}/cancel`, { reason: "Wrong" })).body.code).toBe("REFUNDS_NEED_THIS_MONEY");
     const refunds = (await account(s.token, asha.id)).refunds;
@@ -442,7 +443,8 @@ describe("an earlier day (2026-12-07, owner: the accountant enters only today, t
     const asha = await admit(s.token, s.c1, "Asha");
     expect((await pay(s.token, asha.id, 100, { paidOn: day(-10) })).status).toBe(201);
     const principal = await addColleague(s.tenantId, "principal");
-    expect((await pay(principal, asha.id, 100, { paidOn: day(-5) })).status).toBe(201);
+    // (A return is of an advance or caution money only.)
+    expect((await pay(principal, asha.id, 27600, { paidOn: day(-5), advance: true })).status).toBe(201);
     expect((await post(s.token, `/students/${asha.id}/refunds`, { amount: 10, paidOn: day(-1), mode: "cash", note: "Back" })).status).toBe(201);
   });
 });

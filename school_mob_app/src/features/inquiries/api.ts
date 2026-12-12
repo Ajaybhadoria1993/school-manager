@@ -1,3 +1,4 @@
+import { Linking } from 'react-native';
 import { authedApi, unwrap } from '@/core/network/apiClient';
 import { ApiEndpoints } from '@/core/network/endpoints';
 import type { PickedResume } from '@/core/device/resume';
@@ -26,6 +27,15 @@ export const inquiryApi = {
     unwrap<{ id: string; name: string }>(
       (await authedApi.post('/inquiries/people', body)).data,
     ),
+  /** Opens a saved resume in the phone's browser, by a link that works for one day. */
+  openResume: async (id: string) => {
+    const r = await authedApi.post(`/inquiries/people/${id}/resume/share`, {});
+    await Linking.openURL(unwrap<{ url: string }>(r.data).url);
+  },
+  /** Closes the inquiry as admitted and points it at the student. */
+  admitted: async (id: string, studentId: string) => {
+    await authedApi.post(`/inquiries/${id}/admitted`, { studentId });
+  },
   /** Their resume (optional), sent once they are saved. */
   saveResume: async (id: string, file: PickedResume) => {
     const form = new FormData();

@@ -96,7 +96,7 @@ describe("making a timing", () => {
     const by = Object.fromEntries(details(res).map((d) => [d.path, d.message]));
     expect(by.name).toBe("Enter the name of the timing");
     expect(by.days).toBe("Choose the days this timing runs on");
-    expect(by["slots.0.start"]).toBe("Enter a time like 08:30");
+    expect(by["slots.0.start"]).toBe("Enter a time like 8:30 AM");
     expect(by["slots.2.kind"]).toBe("Choose period, lunch or break");
   });
 
@@ -105,7 +105,7 @@ describe("making a timing", () => {
     const noTime = await post(token, regular({ slots: [{ kind: "period", start: "09:00", end: "09:00" }] }));
     expect(details(noTime)).toEqual([{ path: "slots.0.end", message: "The end must be after the start" }]);
     const overlap = await post(token, regular({ slots: [{ kind: "period", start: "09:00", end: "09:40" }, { kind: "period", start: "09:30", end: "10:10" }] }));
-    expect(details(overlap)).toEqual([{ path: "slots.1.start", message: "Starts before the row above ends (09:40)" }]);
+    expect(details(overlap)).toEqual([{ path: "slots.1.start", message: "Starts before the row above ends (9:40 AM)" }]);
     const twoLunches = await post(token, regular({ slots: [...REGULAR_DAY, { kind: "lunch", start: "14:20", end: "14:40" }] }));
     expect(details(twoLunches)).toEqual([{ path: "slots.9.kind", message: "A day has one lunch break" }]);
     const none = await post(token, regular({ slots: [{ kind: "lunch", start: "10:00", end: "10:30" }] }));

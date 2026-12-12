@@ -29,9 +29,9 @@ export const dashboardApi = createApi({
       query: (days) => ({ url: "/dashboard/school/office", params: days }),
       providesTags: ["Office"],
     }),
-    // The front desk's day (2026-12-07): today only. It changes when the school's dashboard does (attendance, inquiries, fees), so it shares its tag.
-    getReceptionDashboard: build.query<ApiResponse<ReceptionDashboard>, void>({
-      query: () => ({ url: "/dashboard/reception" }),
+    // The front desk's day (2026-12-07): today, or the day asked (2026-12-12). It changes when the school's dashboard does (attendance, inquiries, fees), so it shares its tag.
+    getReceptionDashboard: build.query<ApiResponse<ReceptionDashboard>, string | void>({
+      query: (date) => ({ url: "/dashboard/reception", params: date ? { date } : {} }),
       providesTags: ["Dashboard"],
     }),
   }),

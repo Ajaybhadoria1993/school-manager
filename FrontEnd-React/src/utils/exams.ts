@@ -1,3 +1,4 @@
+import { clock12 } from "./clock";
 import type { Chip } from "../components/ui/ChipPicker";
 import type { ChildPaper, Exam, ExamClassRef, ExamDetail, ExamPaper, ExamType } from "../types";
 import { addDays, shortDay } from "./calendar";
@@ -43,14 +44,7 @@ export function minutesOf(clock: string): number {
 
 const clockOf = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 
-/** "15:45" -> "3:45 PM", "00:05" -> "12:05 AM", "24:00" -> "12:00 AM": the way a school writes a time. */
-export function clock12(clock: string): string {
-  const total = minutesOf(clock);
-  if (Number.isNaN(total)) return clock;
-  const h = Math.floor(total / 60) % 24;
-  const m = total % 60;
-  return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
-}
+export { clock12 };
 
 /** When a paper that starts at `start` and lasts `minutes` ends, "12:00" ("" while the start or the time is not a number). */
 export function endClock(start: string, minutes: number): string {

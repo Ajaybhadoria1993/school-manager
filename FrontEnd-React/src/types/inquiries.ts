@@ -70,6 +70,9 @@ export interface InquiryQuery {
   status?: InquiryStatus | "open";
   due?: "today" | "overdue" | "upcoming";
   search?: string;
+  /** The days they came on: both or neither. */
+  from?: string;
+  to?: string;
   page?: number;
 }
 

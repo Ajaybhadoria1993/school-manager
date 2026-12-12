@@ -206,14 +206,14 @@ describe("the top of the page", () => {
     openDashboard();
     const filter = await screen.findByRole("group", { name: "Days" });
     expect(within(filter).getByRole("button", { name: "Today, 10 Nov" })).toHaveAttribute("aria-pressed", "true");
-    for (const name of ["This Week", "This Month", "Custom"]) expect(within(filter).getByRole("button", { name })).toHaveAttribute("aria-pressed", "false");
+    for (const name of ["This Week", "This Month", "This Year", "Custom"]) expect(within(filter).getByRole("button", { name })).toHaveAttribute("aria-pressed", "false");
   });
 });
 
 describe("the days to look at: every figure and card follows them", () => {
   it("opens on today and asks for today only: ONE request for the school, ONE for the money", async () => {
     const calls = openDashboard(dashboard(), "school_admin", trend(), withOffice());
-    await within(await tileWhenThere("Fees collected")).findByText("₹7,000");
+    await within(await tileWhenThere("Fees collected")).findByText("₹7,000.00");
     expect(days(calls)).toEqual([`${TODAY} to ${TODAY}`]);
     expect(asked(calls, "/dashboard/school/office").map((c) => c.query)).toEqual([`?from=${TODAY}&to=${TODAY}`]);
     // One day has no chart to draw: its marks are in the attendance card, so the trend is not asked for.
@@ -264,7 +264,7 @@ describe("the days to look at: every figure and card follows them", () => {
     await user.click(within(dialog).getByRole("button", { name: "Last Month" }));
     await user.click(within(dialog).getByRole("button", { name: "Apply" }));
     await waitFor(() => expect(days(calls).at(-1)).toBe("2026-10-01 to 2026-10-31"));
-    expect(await screen.findByRole("button", { name: "1 Oct – 31 Oct" })).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByRole("button", { name: "October 2026" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByRole("dialog", { name: WINDOW })).not.toBeInTheDocument();
   });
 
@@ -295,8 +295,24 @@ describe("the days to look at: every figure and card follows them", () => {
     await waitFor(() => expect(days(calls)).toHaveLength(2));
     await user.click(screen.getByRole("button", { name: "Custom" }));
     await user.click(within(await screen.findByRole("dialog", { name: WINDOW })).getByRole("button", { name: "Cancel" }));
-    expect(screen.getByRole("button", { name: "This Week" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "9 Nov – 15 Nov" })).toHaveAttribute("aria-pressed", "true");
     expect(days(calls)).toHaveLength(2);
+  });
+
+  it("a week, a month and a year have arrows of their own (2026-12-12)", async () => {
+    const calls = openDashboard();
+    await within(await tileWhenThere("Students present")).findByText("81%");
+    fireEvent.click(screen.getByRole("button", { name: "This Week" }));
+    fireEvent.click(screen.getByRole("button", { name: "Previous week" }));
+    await waitFor(() => expect(days(calls).at(-1)).toBe("2026-11-02 to 2026-11-08"));
+    fireEvent.click(screen.getByRole("button", { name: "This Month" }));
+    fireEvent.click(screen.getByRole("button", { name: "Previous month" }));
+    await waitFor(() => expect(days(calls).at(-1)).toBe("2026-10-01 to 2026-10-31"));
+    fireEvent.click(screen.getByRole("button", { name: "This Year" }));
+    await waitFor(() => expect(days(calls).at(-1)).toBe("2026-04-01 to 2027-03-31"));
+    expect(screen.getByRole("button", { name: "2026-27" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Previous year" }));
+    await waitFor(() => expect(days(calls).at(-1)).toBe("2025-04-01 to 2026-03-31"));
   });
 });
 
@@ -321,13 +337,15 @@ describe("the figures on top", () => {
   it("the money: fees collected, money spent (expenses, salary, fees given back) and the balance, each against the days before", async () => {
     openDashboard(dashboard(), "school_admin", trend(), withOffice());
     const fees = await tileWhenThere("Fees collected");
-    expect(await within(fees).findByText("₹7,000")).toBeInTheDocument();
+    expect(await within(fees).findByText("₹7,000.00")).toBeInTheDocument();
     expect(within(fees).getByText("↑ +100%")).toBeInTheDocument();
     const spent = tile("Money spent");
-    expect(within(spent).getByText("₹11,750")).toBeInTheDocument();
+    expect(within(spent).getByText("₹11,750.00")).toBeInTheDocument();
     // More spent is the bad direction.
     expect(within(spent).getByText("↑ +488%").className).toContain("text-danger");
-    expect(within(tile("Balance")).getByText("-₹4,750")).toBeInTheDocument();
+    expect(within(tile("Balance")).getByText("-₹4,750.00")).toBeInTheDocument();
+    // Money out beyond what came in is not "in balance".
+    expect(within(tile("Balance")).getByText("Overspent")).toBeInTheDocument();
   });
 
   it("a person who may not see the money has no money figures, and the page does not ask for it", async () => {
@@ -357,7 +375,7 @@ describe("the figures on top", () => {
 
   it("leads to the pages for the people who run the school; anyone else only to the pages their permissions open", async () => {
     openDashboard(dashboard(), "school_admin", trend(), withOffice());
-    await within(await tileWhenThere("Fees collected")).findByText("₹7,000");
+    await within(await tileWhenThere("Fees collected")).findByText("₹7,000.00");
     expect(tile("Students present").closest("a")).toHaveAttribute("href", "/attendance/students");
     expect(tile("Teachers present").closest("a")).toHaveAttribute("href", "/attendance/teachers");
     expect(tile("Fees collected").closest("a")).toHaveAttribute("href", "/fees/students");
@@ -365,7 +383,7 @@ describe("the figures on top", () => {
     cleanup();
     // The accountant's usual list has the money, and not the attendance.
     openDashboard(dashboard(), "accountant", trend(), withOffice(office({ inquiries: null })));
-    await within(await tileWhenThere("Fees collected")).findByText("₹7,000");
+    await within(await tileWhenThere("Fees collected")).findByText("₹7,000.00");
     expect(tile("Fees collected").closest("a")).toHaveAttribute("href", "/fees/students");
     for (const name of ["Students present", "Teachers present"]) expect(tile(name).closest("a")).toBeNull();
   });
@@ -374,7 +392,7 @@ describe("the figures on top", () => {
 describe("one request each, and nothing made up", () => {
   it("asks for nothing the old page read (the student seats, the classes, the school's profile)", async () => {
     const calls = openDashboard(dashboard(), "school_admin", trend(), withOffice());
-    await within(await tileWhenThere("Fees collected")).findByText("₹7,000");
+    await within(await tileWhenThere("Fees collected")).findByText("₹7,000.00");
     expect(asked(calls, "/dashboard/school")).toHaveLength(1);
     for (const path of ["/students/capacity", "/academics/structure", "/onboarding"]) expect(asked(calls, path)).toHaveLength(0);
   });

@@ -122,7 +122,7 @@ describe("how a paper is said", () => {
     expect(paperWords({ status: "soon", expiry: "2026-11-10", daysLeft: 0 })).toBe("Ends today");
     expect(paperWords({ status: "expired", expiry: "2026-11-07", daysLeft: -3 })).toBe("Ended 3 days ago");
     expect(paperWords({ status: "missing", expiry: null, daysLeft: null })).toBe("Not given");
-    expect([clock("07:10"), clock("12:00"), clock("00:05"), clock("14:30"), clock(null)]).toEqual(["7:10 am", "12:00 pm", "12:05 am", "2:30 pm", ""]);
+    expect([clock("07:10"), clock("12:00"), clock("00:05"), clock("14:30"), clock(null)]).toEqual(["7:10 AM", "12:00 PM", "12:05 AM", "2:30 PM", ""]);
   });
 });
 
@@ -301,13 +301,13 @@ describe("Transport > Routes", () => {
   it("shows each route as a card: its vehicle, driver and attendant, when it leaves, and its stops in order with times and fee", async () => {
     open("routes");
     const card = await screen.findByRole("group", { name: "Route 1 - Arera Colony" });
-    expect(within(card).getByText("Morning 7:00 am")).toBeInTheDocument();
-    expect(within(card).getByText("Afternoon 2:30 pm")).toBeInTheDocument();
+    expect(within(card).getByText("Morning 7:00 AM")).toBeInTheDocument();
+    expect(within(card).getByText("Afternoon 2:30 PM")).toBeInTheDocument();
     expect(within(card).getByText("Bus 1 · MP09 AB 1234")).toBeInTheDocument();
     expect(within(card).getByText("Ramesh Yadav · 9876543210")).toBeInTheDocument();
     expect(within(card).getByText("None yet")).toBeInTheDocument();
     const stops = within(within(card).getByRole("list", { name: "Stops of Route 1 - Arera Colony" })).getAllByRole("listitem");
-    expect(stops.map((s) => s.textContent)).toEqual(["1Arera Colony7:10 am · back 2:40 pm · ₹800/month", "2Shahpura7:25 am"]);
+    expect(stops.map((s) => s.textContent)).toEqual(["1Arera Colony7:10 AM · back 2:40 PM · ₹800/month", "2Shahpura7:25 AM"]);
   });
 
   it("Add route: the name is needed; with it, a stop typed and an empty one left out, one request carries the stops in order", async () => {
@@ -340,7 +340,7 @@ describe("Transport > Routes", () => {
     await user.click(screen.getByRole("button", { name: "Change Route 1 - Arera Colony" }));
     const dialog = await screen.findByRole("dialog", { name: "Change Route 1 - Arera Colony" });
     expect(within(dialog).getByLabelText("Stop 1 name")).toHaveValue("Arera Colony");
-    expect(within(dialog).getByLabelText("Stop 2 pick-up time")).toHaveValue("07:25");
+    expect(within(dialog).getByLabelText("Stop 2 pick-up time")).toHaveValue("7:25 AM");
     await user.click(within(dialog).getByRole("button", { name: "Remove stop 2" }));
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     await screen.findByText("Route saved");
