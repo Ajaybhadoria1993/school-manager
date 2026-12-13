@@ -1,6 +1,6 @@
 import { Schema, model, Types } from "mongoose";
 import { tenantScope } from "../../tenants/plugins/tenantScope";
-import { LINE_KINDS, MAX_NOTE, MAX_REFERENCE, PAYMENT_MODES, STUDENT_TYPES, type PaymentMode, type StudentType } from "../constants";
+import { LINE_KINDS, MAX_NOTE, MAX_REFERENCE, STORED_MODES, STUDENT_TYPES, type StoredMode, type StudentType } from "../constants";
 import type { LineKind } from "../services/accountCalc";
 
 /** One fee a student owes (services/accountCalc.ts). Days are kept as midnight UTC of that day. */
@@ -36,6 +36,19 @@ export interface IAllocation {
   amount: number;
   /** Discount given for paying at once, settled on this fee by this receipt. */
   off: number;
+  /** Placed later from the receipt's advance (a fee that came after the money), not when it was paid. */
+  fromAdvance?: boolean;
+}
+
+/**
+ * A cheque or a demand draft (2026-12-07, owner): "pending" until the school marks it cleared; it puts nothing on the fees until then. Cleared,
+ * its money goes on the fees of that day (any over is advance). Bounced, the receipt is cancelled. Null: counted at once (cash, UPI, an upload).
+ */
+export interface IClearance {
+  status: "pending" | "cleared" | "bounced";
+  /** The day it was cleared or bounced. */
+  on: Date | null;
+  by: Person | null;
 }
 
 /** Money received: one receipt. Never deleted; a wrong one is cancelled with a reason. */
@@ -44,13 +57,19 @@ export interface IFeePayment {
   seq: number;
   number: string;
   paidOn: Date;
-  mode: PaymentMode;
+  mode: StoredMode;
   reference: string | null;
   amount: number;
   note: string | null;
+  /** Where its money went. What is not on a fee is the student's advance (services/accountCalc.ts purseOf). */
   allocations: IAllocation[];
-  /** "upload": entered from an Excel file (so the same file uploaded twice adds nothing twice). */
-  source: "entry" | "upload";
+  clearance: IClearance | null;
+  /** A cheque for the whole yearly fee at once: placed with that discount when it is cleared. */
+  once: boolean;
+  /** "upload": entered from an Excel file (so the same file uploaded twice adds nothing twice). "carried": an earlier year's advance. */
+  source: "entry" | "upload" | "carried";
+  /** The page that sent it: sent again, the same receipt comes back (null for an uploaded row and older receipts). */
+  key: string | null;
   receivedBy: Person;
   createdAt: Date;
   cancelled: ICancel | null;
@@ -60,10 +79,14 @@ export interface IFeePayment {
 export interface IFeeRefund {
   _id: Types.ObjectId;
   paidOn: Date;
-  mode: PaymentMode;
+  mode: StoredMode;
   reference: string | null;
   amount: number;
   note: string;
+  /** The part of it taken from the advance (money given back is taken from the advance first). */
+  fromAdvance: number;
+  /** The advance moved into this later year's account: no money left the school. */
+  movedTo: Types.ObjectId | null;
   by: Person;
   createdAt: Date;
   cancelled: ICancel | null;
@@ -84,10 +107,17 @@ export interface IFeeAccount {
   type: StudentType;
   /** The school wrote this student's fees: a change of the class's fees leaves them alone. */
   custom: boolean;
-  discount: { mode: "percent" | "amount"; value: number; reason: string; by: Person; at: Date } | null;
+  /** `on`/`of`: a percent of the whole yearly fee, or of what was left of it on the day it was given (services/accountCalc.ts Discount). */
+  discount: { mode: "percent" | "amount"; value: number; on: "total" | "left"; of: number | null; reason: string; by: Person; at: Date } | null;
   lines: IFeeLine[];
   payments: IFeePayment[];
   refunds: IFeeRefund[];
+  /** Late fines the school let go: the fee whose fine is waived, why, and who (services/fines.ts). */
+  waivedFines: { lineId: Types.ObjectId; reason: string; by: Person; at: Date }[];
+  /** The bus fee chosen for this student (lines of kind "bus"): so much a month for some months, or once for the year (2026-12-07, owner). */
+  bus: { way: "months" | "year"; amount: number; months: string[]; dueDate: Date | null; by: Person; at: Date } | null;
+  /** Money paid and on no fee yet, less what was given back of it: used on the next fee by itself (kept here so a list can find it). */
+  advance: number;
   /** The final figure the school decided for a student who left. */
   settlement: { total: number; note: string; by: Person; at: Date } | null;
   createdAt: Date;
@@ -113,7 +143,13 @@ const allocationSchema = new Schema<IAllocation>(
     name: { type: String, required: true },
     amount: { type: Number, required: true, min: 0 },
     off: { type: Number, default: 0, min: 0 },
+    fromAdvance: { type: Boolean, default: undefined },
   },
+  { _id: false }
+);
+
+const clearanceSchema = new Schema<IClearance>(
+  { status: { type: String, enum: ["pending", "cleared", "bounced"], required: true }, on: { type: Date, default: null }, by: { type: person, default: null } },
   { _id: false }
 );
 
@@ -121,12 +157,15 @@ const paymentSchema = new Schema<IFeePayment>({
   seq: { type: Number, required: true },
   number: { type: String, required: true },
   paidOn: { type: Date, required: true },
-  mode: { type: String, enum: PAYMENT_MODES, required: true },
+  mode: { type: String, enum: STORED_MODES, required: true },
   reference: { type: String, default: null, maxlength: MAX_REFERENCE },
   amount: { type: Number, required: true, min: 0.01 },
   note: { type: String, default: null, maxlength: MAX_NOTE },
-  allocations: { type: [allocationSchema], required: true },
-  source: { type: String, enum: ["entry", "upload"], default: "entry" },
+  allocations: { type: [allocationSchema], default: [] },
+  clearance: { type: clearanceSchema, default: null },
+  once: { type: Boolean, default: false },
+  source: { type: String, enum: ["entry", "upload", "carried"], default: "entry" },
+  key: { type: String, default: null, maxlength: 64 },
   receivedBy: { type: person, required: true },
   createdAt: { type: Date, required: true },
   cancelled: { type: cancel, default: null },
@@ -134,10 +173,12 @@ const paymentSchema = new Schema<IFeePayment>({
 
 const refundSchema = new Schema<IFeeRefund>({
   paidOn: { type: Date, required: true },
-  mode: { type: String, enum: PAYMENT_MODES, required: true },
+  mode: { type: String, enum: STORED_MODES, required: true },
   reference: { type: String, default: null, maxlength: MAX_REFERENCE },
   amount: { type: Number, required: true, min: 0.01 },
   note: { type: String, required: true, maxlength: MAX_NOTE },
+  fromAdvance: { type: Number, default: 0, min: 0 },
+  movedTo: { type: Schema.Types.ObjectId, default: null },
   by: { type: person, required: true },
   createdAt: { type: Date, required: true },
   cancelled: { type: cancel, default: null },
@@ -155,6 +196,8 @@ const accountSchema = new Schema<IFeeAccount>(
         {
           mode: { type: String, enum: ["percent", "amount"], required: true },
           value: { type: Number, required: true, min: 0.01 },
+          on: { type: String, enum: ["total", "left"], default: "total" },
+          of: { type: Number, default: null, min: 0 },
           reason: { type: String, required: true, maxlength: MAX_NOTE },
           by: { type: person, required: true },
           at: { type: Date, required: true },
@@ -166,6 +209,25 @@ const accountSchema = new Schema<IFeeAccount>(
     lines: { type: [lineSchema], default: [] },
     payments: { type: [paymentSchema], default: [] },
     refunds: { type: [refundSchema], default: [] },
+    advance: { type: Number, default: 0, min: 0 },
+    bus: {
+      type: new Schema(
+        {
+          way: { type: String, enum: ["months", "year"], required: true },
+          amount: { type: Number, required: true, min: 0 },
+          months: { type: [String], default: [] },
+          dueDate: { type: Date, default: null },
+          by: { type: person, required: true },
+          at: { type: Date, required: true },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
+    waivedFines: {
+      type: [new Schema({ lineId: { type: Schema.Types.ObjectId, required: true }, reason: { type: String, required: true, maxlength: MAX_NOTE }, by: { type: person, required: true }, at: { type: Date, required: true } }, { _id: false })],
+      default: [],
+    },
     settlement: {
       type: new Schema(
         { total: { type: Number, required: true, min: 0 }, note: { type: String, required: true, maxlength: MAX_NOTE }, by: { type: person, required: true }, at: { type: Date, required: true } },
@@ -184,6 +246,8 @@ accountSchema.index({ tenantId: 1, academicYearId: 1, studentId: 1 }, { unique: 
 accountSchema.index({ tenantId: 1, academicYearId: 1, classId: 1 });
 // "What came in today?"
 accountSchema.index({ tenantId: 1, "payments.paidOn": 1 });
+// Accounts with advance to bring into the next year.
+accountSchema.index({ tenantId: 1, advance: 1 });
 // A student's accounts across the years (earlier dues).
 accountSchema.index({ tenantId: 1, studentId: 1 });
 

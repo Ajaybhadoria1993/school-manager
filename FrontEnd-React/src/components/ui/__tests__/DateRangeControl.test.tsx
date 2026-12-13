@@ -24,9 +24,32 @@ const openWindow = async (user: ReturnType<typeof userEvent.setup>) => {
 };
 
 describe("the box and its arrows", () => {
-  it("says the days like the reference: 17 Nov 26 — 17 Nov 26", () => {
+  it("is one line (2026-12-12): the day with arrows, This Week, This Month, This Year and Custom", async () => {
+    const { onChange, user } = show();
+    const line = within(screen.getByRole("group", { name: "Dates" }));
+    expect(line.getAllByRole("button").map((b) => b.textContent || b.getAttribute("aria-label"))).toEqual(["Previous period", "Today, 17 Nov", "Next period", "This Week", "This Month", "This Year", "Custom"]);
+    await user.click(line.getByRole("button", { name: "This Month" }));
+    expect(onChange).toHaveBeenLastCalledWith({ from: "2026-11-01", to: "2026-11-30" });
+    await user.click(line.getByRole("button", { name: "This Year" }));
+    expect(onChange).toHaveBeenLastCalledWith({ from: "2026-04-01", to: "2027-03-31" });
+  });
+
+  it("the open tab says its days: a week, a month, a school year, or the days picked", async () => {
+    const says = (range: { from: string; to: string }) => {
+      cleanup();
+      show(range);
+      return screen.getAllByRole("button", { pressed: true }).map((b) => b.textContent);
+    };
+    expect(says({ from: "2026-11-11", to: "2026-11-11" })).toEqual(["Wed, 11 Nov"]);
+    expect(says({ from: "2026-11-16", to: "2026-11-21" })).toEqual(["16 Nov – 21 Nov"]);
+    expect(says({ from: "2026-11-01", to: "2026-11-30" })).toEqual(["November 2026"]);
+    expect(says({ from: "2026-04-01", to: "2027-03-31" })).toEqual(["2026-27"]);
+    expect(says({ from: "2026-11-03", to: "2026-11-12" })).toEqual(["3 Nov – 12 Nov"]);
+  });
+
+  it("the name of Custom says the days: 17 Nov 26 — 17 Nov 26", () => {
     show();
-    expect(screen.getByRole("button", { name: "17 Nov 26 — 17 Nov 26" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Custom: 17 Nov 26 — 17 Nov 26" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Previous period" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Next period" })).toBeInTheDocument();
   });
@@ -41,6 +64,10 @@ describe("the box and its arrows", () => {
     const month = show({ from: "2026-10-01", to: "2026-10-31" });
     await month.user.click(screen.getByRole("button", { name: "Previous period" }));
     expect(month.onChange).toHaveBeenLastCalledWith({ from: "2026-09-01", to: "2026-09-30" });
+    cleanup();
+    const year = show({ from: "2026-04-01", to: "2027-03-31" });
+    await year.user.click(screen.getByRole("button", { name: "Previous period" }));
+    expect(year.onChange).toHaveBeenLastCalledWith({ from: "2025-04-01", to: "2026-03-31" });
   });
 
   it("with noFuture the later arrow stops once the range reaches today", () => {

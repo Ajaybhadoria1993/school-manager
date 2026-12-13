@@ -1,40 +1,21 @@
 import { MAX_CHAPTERS } from "../constants/classwork";
-import type { ChapterDraft, ChapterSource, ProgressRow } from "../types";
+import type { ChapterDraft, ChapterSource } from "../types";
 import { clock12 } from "./exams";
 
 /** The query of a class chosen in the filter, written "classId:sectionId" ("classId:none" for a class without sections). */
 export const classKey = (c: { classId: string; sectionId: string | null }) => `${c.classId}:${c.sectionId ?? "none"}`;
+/** The key of one subject of one class (a row of a day's class work). */
+export const subjectKey = (c: { classId: string; sectionId: string | null; subjectId: string }) => `${classKey(c)}:${c.subjectId}`;
 
-/** What one teacher did: their class subjects together. */
-export interface TeacherTotals {
-  teacherId: string;
-  name: string;
-  subjects: number;
-  updates: number;
-  homework: number;
-  chaptersDone: number;
-  chaptersTotal: number;
-  /** Chapters past their planned day. */
-  late: number;
-  withoutUpdate: number;
-}
-
-/** The rows added up by teacher, by name; a subject with no teacher belongs to nobody. */
-export function byTeacher(rows: ProgressRow[]): TeacherTotals[] {
-  const totals = new Map<string, TeacherTotals>();
-  for (const r of rows) {
-    if (!r.teacherId || !r.teacherName) continue;
-    const t = totals.get(r.teacherId) ?? { teacherId: r.teacherId, name: r.teacherName, subjects: 0, updates: 0, homework: 0, chaptersDone: 0, chaptersTotal: 0, late: 0, withoutUpdate: 0 };
-    t.subjects += 1;
-    t.updates += r.updates;
-    t.homework += r.homework;
-    t.chaptersDone += r.chapters.filter((c) => c.done).length;
-    t.chaptersTotal += r.chapters.length;
-    t.late += r.late;
-    t.withoutUpdate += r.updates === 0 ? 1 : 0;
-    totals.set(r.teacherId, t);
+/** A subject's periods of a day as stretches of the clock: periods that follow each other are one (a Mother teacher's day is one subject). */
+export function joinedTimes(times: { start: string; end: string }[]) {
+  const out: { start: string; end: string }[] = [];
+  for (const t of [...times].sort((a, b) => a.start.localeCompare(b.start))) {
+    const last = out.at(-1);
+    if (last && last.end === t.start) last.end = t.end;
+    else out.push({ ...t });
   }
-  return [...totals.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return out;
 }
 
 /**

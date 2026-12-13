@@ -169,6 +169,7 @@ describe("a student who leaves: the fee window", () => {
     expect(pay.getByLabelText("Amount*")).toHaveValue(11600);
     await user.click(pay.getByRole("button", { name: "Save payment" }));
     const receipt = await dialog("Receipt 2026-2027/0009");
+    expect(receipt.getByRole("button", { name: "Download PDF" })).toBeInTheDocument();
     await user.click(receipt.getByRole("button", { name: "Done" }));
     await waitFor(async () => expect((await fees()).getByText("Still due").closest("div")).toHaveTextContent("₹0"));
     expect(posts().filter((c) => c.path === "/students/deactivate")).toHaveLength(0);

@@ -121,6 +121,17 @@ describe("the school marks a teacher's day", () => {
     expect((await set(s.token, s.meena, { date: SAT, status: "present", time: "10:00", note: "Came for the sports day" })).body.data.status).toBe("present");
   });
 
+  it("a time that has not come yet today is refused (an AM / PM slip) and nothing is saved; a day gone by takes any time", async () => {
+    const { s, set, record } = await setUp();
+    at(FRI, "10:00");
+    const res = await set(s.token, s.meena, { date: FRI, status: "present", time: "20:30" });
+    expect(res.status).toBe(400);
+    expect(res.body.details).toEqual([{ path: "time", message: "That time has not come yet today" }]);
+    expect((await record(s.meena, FRI)).records[0].checkedInTime).toBeNull();
+    expect((await set(s.token, s.meena, { date: FRI, status: "present", time: "10:00" })).status).toBe(200);
+    expect((await set(s.token, s.meena, { date: THU, status: "present", time: "20:30" })).status).toBe(200);
+  });
+
   it("is refused for a day to come, a time that is not a time, a note that is too long, a status that is not one, a day that is not a day", async () => {
     const { s, set } = await setUp();
     at(FRI, "10:00");

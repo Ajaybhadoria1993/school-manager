@@ -39,7 +39,7 @@ beforeEach(async () => {
 describe("a teacher's resume on the school's pages", () => {
   it("none to begin with; uploaded, it says its name and size, and is downloaded as it was sent", async () => {
     const s = await classroomSchool();
-    expect((await get(of(s.meena), s.token)).body.data).toEqual({ resume: null });
+    expect((await get(of(s.meena), s.token)).body.data).toMatchObject({ resume: null });
     const saved = await put(of(s.meena), s.token);
     expect(saved.status).toBe(200);
     expect(saved.body.data.resume).toEqual({ name: "meena-resume.pdf", size: PDF.length, uploadedAt: expect.any(String) });
@@ -84,7 +84,7 @@ describe("a teacher's resume on the school's pages", () => {
     await put(of(s.meena), s.token, DOCX, "new.docx");
     expect(await TeacherResume.countDocuments({ tenantId: s.tenantId })).toBe(1);
     expect((await get(of(s.meena), s.token)).body.data.resume.name).toBe("new.docx");
-    expect((await del(of(s.meena), s.token)).body.data).toEqual({ resume: null });
+    expect((await del(of(s.meena), s.token)).body.data).toMatchObject({ resume: null });
     expect((await download(of(s.meena), s.token)).status).toBe(404);
   });
 
@@ -102,7 +102,8 @@ describe("a teacher's resume on the school's pages", () => {
     await request(app).put("/api/v1/permissions/receptionist").set(auth(s.token)).send({ permissions: ["teachers.view", "teachers.add"] });
     const rita = await signInAs(emailOf("sun.rita"));
     expect((await put(of(s.dev), rita)).status).toBe(200);
-    expect((await put(of(s.dev), rita)).status).toBe(403);
+    // Given once, it is locked (docs/requests.md).
+    expect((await put(of(s.dev), rita)).body.code).toBe("CHANGE_NEEDS_REQUEST");
     expect((await del(of(s.dev), rita)).status).toBe(403);
     expect((await download(of(s.dev), rita)).status).toBe(200);
     expect((await put(of(s.kiran), await addColleague(s.tenantId, "principal"))).status).toBe(200);
@@ -119,13 +120,15 @@ describe("a teacher's resume on the school's pages", () => {
 describe("a teacher's own resume", () => {
   it("is the one the school sees: either replaces it", async () => {
     const s = await classroomSchool();
-    expect((await get(MINE, s.tokens.meena)).body.data).toEqual({ resume: null });
+    expect((await get(MINE, s.tokens.meena)).body.data).toMatchObject({ resume: null });
     await put(MINE, s.tokens.meena);
     expect((await get(of(s.meena), s.token)).body.data.resume.name).toBe("meena-resume.pdf");
     await put(of(s.meena), s.token, DOCX, "from-school.docx");
     expect((await get(MINE, s.tokens.meena)).body.data.resume.name).toBe("from-school.docx");
     expect((await download(MINE, s.tokens.meena)).status).toBe(200);
-    await del(MINE, s.tokens.meena);
+    // Taking it away is locked for the teacher (docs/requests.md); the school admin may.
+    expect((await del(MINE, s.tokens.meena)).body.code).toBe("CHANGE_NEEDS_REQUEST");
+    await del(of(s.meena), s.token);
     expect((await get(of(s.meena), s.token)).body.data.resume).toBeNull();
   });
 

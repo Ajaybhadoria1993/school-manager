@@ -18,6 +18,7 @@ export function CalendarToolbar({
   title,
   holidays,
   events,
+  special = 0,
   onView,
   onStep,
   onToday,
@@ -26,6 +27,8 @@ export function CalendarToolbar({
   title: string;
   holidays: number;
   events: number;
+  /** The special days in it; said only when there are some. */
+  special?: number;
   onView: (view: CalendarView) => void;
   onStep: (direction: -1 | 1) => void;
   onToday: () => void;
@@ -55,6 +58,12 @@ export function CalendarToolbar({
           <span aria-hidden className={cn("size-2.5 rounded-full", KIND_LOOK.event.dot)} />
           {countText("event", events)}
         </span>
+        {special > 0 && (
+          <span className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+            <span aria-hidden className={cn("size-2.5 rounded-full", KIND_LOOK.special.dot)} />
+            {countText("special", special)}
+          </span>
+        )}
         <div role="radiogroup" aria-label="View" className="inline-flex rounded-lg bg-surface-muted p-1">
           {VIEWS.map((v) => (
             <label

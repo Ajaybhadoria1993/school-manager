@@ -57,7 +57,7 @@ describe("the question: the same teacher in a second class at the same time", ()
     expect((await put(r.token, r.a, [cell(1, 1, lesson(r.hindi, { teacherId: r.asha }))])).status).toBe(200);
     const clash = await put(r.token, r.b, [cell(1, 1, lesson(r.english, { teacherId: r.asha })), cell(2, 1, lesson(r.maths))]);
     expect(clash.status).toBe(409);
-    expect(clash.body.message).toBe("Asha Rao is teaching Class 5 - A (Hindi) at the same time");
+    expect(clash.body.message).toBe("Asha Rao is teaching Class 5A (Hindi) at the same time");
     expect(codesOf(clash)).toEqual(["TEACHER_BUSY"]);
     // All or nothing: the good lesson in the same request was not kept either, and the first class is as it was.
     expect(await savedCells(r.token, r.b)).toEqual([]);
@@ -69,7 +69,7 @@ describe("the question: the same teacher in a second class at the same time", ()
     expect((await put(r.token, r.a, [cell(3, 4, lesson(r.maths))])).status).toBe(200);
     const clash = await put(r.token, r.one, [cell(3, 4, lesson(r.maths))]);
     expect(clash.status).toBe(409);
-    expect(clash.body.message).toBe("Meena Singh is teaching Class 5 - A (Mathematics) at the same time");
+    expect(clash.body.message).toBe("Meena Singh is teaching Class 5A (Mathematics) at the same time");
   });
 
   it("is refused in the other direction too, and for any pair of units: a section and a class with no sections, two sections", async () => {
@@ -148,7 +148,7 @@ describe("the other doors that put a teacher in a period", () => {
     // Class 1's period 1 (08:50-09:30) overlaps it by 20 minutes.
     const res = await request(app).put(`${base}/teacher-periods`).set(auth(r.token)).send({ ...r.one, teacherId: r.meena, subjectId: r.hindi, periodsPerWeek: 2, slots: [{ day: 1, period: 1 }] });
     expect(res.status).toBe(409);
-    expect(res.body.message).toContain("Meena Singh is teaching Class 5 - A (Mathematics) at the same time");
+    expect(res.body.message).toContain("Meena Singh is teaching Class 5A (Mathematics) at the same time");
     expect(await savedCells(r.token, r.one)).toEqual([]);
     const list = (await request(app).get(`/api/v1/subjects/allotments?classId=${r.one.classId}&sectionId=none`).set(auth(r.token))).body.data.rows as { subjectId: string; teacherId: string | null }[];
     expect(list.find((x) => x.subjectId === r.hindi)?.teacherId ?? null).toBeNull();

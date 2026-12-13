@@ -25,15 +25,19 @@ import { PersonPhoto } from "../main/profile/models/PersonPhoto";
 import { TeacherResume } from "../main/profile/models/TeacherResume";
 import { Exam } from "../main/exams/models/Exam";
 import { ExamMark } from "../main/exams/models/ExamMark";
+import { ClassTest } from "../main/classroom/models/ClassWork";
 import { ExamPaper } from "../main/exams/models/ExamPaper";
 import { Notification } from "../main/notifications/models/Notification";
 import { NotificationService } from "../main/notifications/services/notification.service";
+import { HistoryService } from "../main/history/services/history.service";
 import { FeeStructure } from "../main/fees/models/FeeStructure";
 import { FeeReminder } from "../main/fees/models/FeeReminder";
 import { FeeLayout } from "../main/fees/models/FeeLayout";
 import { FeeAccount } from "../main/fees/models/FeeAccount";
 import { FeeCounter } from "../main/fees/models/FeeCounter";
 import { ParentOtp } from "../main/parents/models/ParentOtp";
+import { PricingPlan } from "../main/subscription/models/PricingPlan";
+import { SchoolSubscription } from "../main/subscription/models/SchoolSubscription";
 
 beforeAll(async () => {
   // Safety net: this setup wipes and drops the database, so it must only ever be a local test database.
@@ -64,6 +68,7 @@ beforeAll(async () => {
     Exam.syncIndexes(),
     ExamPaper.syncIndexes(),
     ExamMark.syncIndexes(),
+    ClassTest.syncIndexes(),
     TeacherAttendance.syncIndexes(),
     ClassworkReminder.syncIndexes(),
     PersonPhoto.syncIndexes(),
@@ -75,12 +80,15 @@ beforeAll(async () => {
     FeeAccount.syncIndexes(),
     FeeCounter.syncIndexes(),
     ParentOtp.syncIndexes(),
+    PricingPlan.syncIndexes(),
+    SchoolSubscription.syncIndexes(),
   ]);
 });
 
 afterEach(async () => {
   // Notifications still being sent after a test answered must not land in the next test.
   await NotificationService.idle();
+  await HistoryService.idle();
   // Isolate cases from each other: wipe every collection's documents (indexes stay).
   await Promise.all(Object.values(mongoose.connection.collections).map((c) => c.deleteMany({})));
 });

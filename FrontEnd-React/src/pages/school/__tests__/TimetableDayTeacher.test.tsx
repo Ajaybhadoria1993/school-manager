@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import { RouterProvider, createMemoryRouter } from "react-router";
@@ -80,7 +80,14 @@ const openPP = (view: GridView = GRID) => openPage(view, {}, PP_STRUCTURE);
 // Meena teaches Mathematics and English (the box lists the teachers who teach the subject); Dev teaches nothing yet.
 const MEENA_ENGLISH = (view: GridView): GridView => ({ ...view, teachers: view.teachers.map((t) => (t.id === "meena" ? { ...t, subjectIds: ["maths", "english"] } : t)) });
 
+// A day whose date is over is shut (2026-12-10), so the pages are read on Tuesday 1 December 2026: every day of Week 1 (7 to 13) is to come.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-01T09:00:00+05:30"));
+});
+
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   signOut();
   for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
@@ -89,17 +96,12 @@ afterEach(() => {
 
 type User = ReturnType<typeof userEvent.setup>;
 const slot = (day: string, period: number, times: string) => screen.getByRole("button", { name: new RegExp(`^${day}, Period ${period}, ${times}:`) });
-const MON1 = () => slot("Monday", 1, "08:30 to 09:10");
-/** Opens a tab over the class's week (2026-11-23, the reference picture: Class Timetable / Class Settings). */
-async function classTab(name: "Class Timetable" | "Class Settings") {
-  const tab = await screen.findByRole("tab", { name });
-  if (tab.getAttribute("aria-selected") !== "true") fireEvent.click(tab);
-}
-const MON3 = () => slot("Monday", 3, "09:50 to 10:30");
-const MON4 = () => slot("Monday", 4, "11:00 to 11:40");
-const MON5 = () => slot("Monday", 5, "11:40 to 12:20");
-const MON8 = () => slot("Monday", 8, "13:40 to 14:20");
-const TUE1 = () => slot("Tuesday", 1, "08:30 to 09:10");
+const MON1 = () => slot("Monday", 1, "8:30 AM to 9:10 AM");
+const MON3 = () => slot("Monday", 3, "9:50 AM to 10:30 AM");
+const MON4 = () => slot("Monday", 4, "11:00 AM to 11:40 AM");
+const MON5 = () => slot("Monday", 5, "11:40 AM to 12:20 PM");
+const MON8 = () => slot("Monday", 8, "1:40 PM to 2:20 PM");
+const TUE1 = () => slot("Tuesday", 1, "8:30 AM to 9:10 AM");
 /** A period that has a lesson opens on its teacher (the box has two steps): Change goes to the list of subjects. */
 const subjectsOf = async (user: User, period: HTMLElement) => {
   await user.click(period);
@@ -201,18 +203,23 @@ describe("The teachers of the school, in the box that picks the subject", () => 
     await ready();
     await put(user, MON1(), "English");
     await teacherBox("English");
-    await put(user, slot("Monday", 2, "09:10 to 09:50"), "Mathematics");
-    expect(slot("Monday", 2, "09:10 to 09:50")).toHaveAccessibleName(/Mathematics$/);
+    await put(user, slot("Monday", 2, "9:10 AM to 9:50 AM"), "Mathematics");
+    expect(slot("Monday", 2, "9:10 AM to 9:50 AM")).toHaveAccessibleName(/Mathematics$/);
     expect(await screen.findByRole("dialog", { name: "Monday, Period 2: choose the subject" })).toBeInTheDocument();
   });
 
-  it("in a class that puts a subject on that period of every day, the teacher chosen is for that period only", async () => {
+  it("in a class that puts a subject on that period of every day, the teacher chosen goes on that period of the other days too (2026-12-09), and a day can be changed by hand", async () => {
     const { user } = openPage(MEENA_ENGLISH(GRID));
     await ready();
     await put(user, MON1(), "English");
     await user.click(within(await teacherBox("English")).getByRole("radio", { name: "Meena Singh" }));
     expect(MON1()).toHaveTextContent("Meena Singh");
+    expect(TUE1()).toHaveTextContent("Meena Singh");
+    // Tuesday is changed on its own: Monday keeps Meena.
+    await user.click(TUE1());
+    await user.click(within(await teacherBox("English")).getByRole("radio", { name: "No teacher" }));
     expect(TUE1()).toHaveTextContent("no teacher");
+    expect(MON1()).toHaveTextContent("Meena Singh");
   });
 
   it("with no teacher in the school the box only says so (the way to add one is the button in the header)", async () => {
@@ -264,18 +271,29 @@ describe("The teachers of the school, in the box that picks the subject", () => 
   });
 });
 
-/** 2026-11-23, the reference picture: the class in a card on top, then the tabs Class Timetable / Class Settings. */
-describe("The class's tabs: the week, its subjects and teachers, its settings", () => {
-  it("the week's tab has Fill and Save under the week; Periods & time and the class teacher are on Class Settings; Print, Add a teacher and Take back to a draft are not there", async () => {
-    const { user } = openPage();
+/** The class in a card on top, then one line of its box and buttons, then the week (2026-12-04: no Class Settings tab, as the user asked). */
+describe("The class's page: one line of tools, then the week", () => {
+  it("Save is under the week (no Fill the empty periods since 2026-12-07); Periods & time and the class teacher are above it, with no tab to open; Print, Add a teacher and Take back to a draft are not there", async () => {
+    openPage();
     await ready();
-    expect(screen.getByRole("button", { name: "Save the timetable" }).parentElement).toContainElement(screen.getByRole("button", { name: "Fill the empty periods" }));
-    for (const name of ["Periods & time", "Add class teacher"]) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save the timetable" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Fill the empty periods" })).not.toBeInTheDocument();
+    const table = screen.getByRole("table", { name: "Weekly timetable" });
+    for (const name of ["Periods & time", "Add class teacher"]) {
+      const button = await screen.findByRole("button", { name });
+      expect(button.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
     for (const name of ["Print", "Take back to a draft"]) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Add a teacher" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("tab", { name: "Class Settings" }));
-    for (const name of ["Periods & time", "Add class teacher"]) expect(await screen.findByRole("button", { name })).toBeInTheDocument();
-    expect(screen.queryByRole("table", { name: "Weekly timetable" })).not.toBeInTheDocument();
+  });
+
+  it("a Pre-Primary class's way (Mother teacher or Subject teachers) is in the same line", async () => {
+    openPP();
+    await ready();
+    const line = screen.getByRole("group", { name: "Class tools" });
+    expect(line).toContainElement(await screen.findByRole("radiogroup", { name: "How this class is taught" }));
+    expect(line).toContainElement(screen.getByRole("button", { name: "Periods & time" }));
   });
 
   it("the class is named once, in the card on top, with its year and figures of its week", async () => {
@@ -285,8 +303,8 @@ describe("The class's tabs: the week, its subjects and teachers, its settings", 
     const card = screen.getByRole("region", { name: "The class" });
     expect(within(card).getByRole("heading", { name: "Class 5 - A", level: 2 })).toBeInTheDocument();
     expect(card).toHaveTextContent("Total periods40");
-    expect(card).toHaveTextContent("School time08:30 – 14:20");
-    expect(card).toHaveTextContent("Class time08:30 – 14:20");
+    expect(card).toHaveTextContent("School time8:30 AM – 2:20 PM");
+    expect(card).toHaveTextContent("Class time8:30 AM – 2:20 PM");
   });
 
   // 2026-11-23: the line over the week was taken away; its count is the first card's line, as the week is changed.
@@ -303,27 +321,14 @@ describe("The class's tabs: the week, its subjects and teachers, its settings", 
     expect(save.parentElement).toContainElement(await screen.findByText("Not saved"));
   });
 
-  it("another tab keeps the changes not saved yet: nothing is asked, and they are there on coming back", async () => {
-    const { user } = openPage();
-    await ready();
-    await put(user, MON1(), "English");
-    await user.click(screen.getByRole("tab", { name: "Class Settings" }));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("tab", { name: "Class Timetable" }));
-    expect(await screen.findByText("Not saved")).toBeInTheDocument();
-    expect(MON1()).toHaveAccessibleName(/: ENG$/);
-  });
-
-  it("Save and Empty the whole week are under the week, side by side", async () => {
+  it("Save is under the week, and there is no Empty the whole week beside it", async () => {
     const { user } = openPage();
     await ready();
     await put(user, MON1(), "English");
     const table = screen.getByRole("table", { name: "Weekly timetable" });
     const save = screen.getByRole("button", { name: "Save the timetable" });
-    const empty = await screen.findByRole("button", { name: "Empty the whole week" });
     expect(table.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(table.compareDocumentPosition(empty) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(save.parentElement).toContainElement(empty);
+    expect(screen.queryByRole("button", { name: "Empty the whole week" })).not.toBeInTheDocument();
   });
 
   // 2026-11-23, user: "Subjects this week hata do"; the Subjects card on top counts the subjects of the week on screen instead (it read 0 while three were in the grid).
@@ -352,13 +357,11 @@ describe("The class teacher, in the toolbar in place of Add a teacher (2026-11-1
   it("a class with no class teacher has the button Add class teacher, and one with a class teacher says who", async () => {
     open();
     await ready();
-    await classTab("Class Settings");
     expect(await screen.findByRole("button", { name: "Add class teacher" })).toBeInTheDocument();
     cleanup();
     for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
     open(withMeena(GRID));
     await ready();
-    await classTab("Class Settings");
     expect(await screen.findByRole("button", { name: "Class teacher: Meena Singh" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add class teacher" })).not.toBeInTheDocument();
   });
@@ -366,7 +369,6 @@ describe("The class teacher, in the toolbar in place of Add a teacher (2026-11-1
   it("choosing a teacher where there is none keeps them at once (one request), and the button says who", async () => {
     const { calls, user } = open();
     await ready();
-    await classTab("Class Settings");
     await user.click(await screen.findByRole("button", { name: "Add class teacher" }));
     await user.click(await screen.findByRole("option", { name: "Meena Singh" }));
     await waitFor(() => expect(ctPuts(calls)).toHaveLength(1));
@@ -377,7 +379,6 @@ describe("The class teacher, in the toolbar in place of Add a teacher (2026-11-1
   it("changing the class teacher opens a window that asks first: Cancel sends nothing; Make class teacher sends it, and the button says the new one", async () => {
     const { calls, user } = open(withMeena(GRID));
     await ready();
-    await classTab("Class Settings");
     await user.click(await screen.findByRole("button", { name: "Class teacher: Meena Singh" }));
     await user.click(await screen.findByRole("option", { name: "Dev Patel" }));
     const ask = await screen.findByRole("dialog", { name: "Make Dev Patel the class teacher of Class 5 - A?" });
@@ -400,7 +401,6 @@ describe("The class teacher, in the toolbar in place of Add a teacher (2026-11-1
     const { calls, user } = open(withMeena(GRID));
     await ready();
     await put(user, MON1(), "English");
-    await classTab("Class Settings");
     await user.click(await screen.findByRole("button", { name: "Class teacher: Meena Singh" }));
     await user.click(await screen.findByRole("button", { name: "No class teacher" }));
     const ask = await screen.findByRole("dialog", { name: "Take Meena Singh off as the class teacher of Class 5 - A?" });
@@ -410,7 +410,6 @@ describe("The class teacher, in the toolbar in place of Add a teacher (2026-11-1
     await waitFor(() => expect(ctPuts(calls)).toHaveLength(1));
     expect(ctPuts(calls)[0].body).toEqual({ classId: "c5", sectionId: "c5-A", teacherId: null });
     expect(await screen.findByRole("button", { name: "Add class teacher" })).toBeInTheDocument();
-    await classTab("Class Timetable");
     expect(MON1()).toHaveAccessibleName(/: ENG$/);
     expect(screen.getByText("Not saved")).toBeInTheDocument();
     expect(calls.filter((c) => c.method === "GET" && c.path === "/timetable/grid")).toHaveLength(1);
@@ -421,12 +420,10 @@ describe("The class teacher, in the toolbar in place of Add a teacher (2026-11-1
     await ready();
     await put(user, MON1(), "English");
     expect(await screen.findByText("Not saved")).toBeInTheDocument();
-    await classTab("Class Settings");
     await user.click(await screen.findByRole("button", { name: "Add class teacher" }));
     await user.click(await screen.findByRole("option", { name: "Meena Singh" }));
     expect(await screen.findByRole("button", { name: "Class teacher: Meena Singh" })).toBeInTheDocument();
     // The lesson is still there (a period shows the subject's short name).
-    await classTab("Class Timetable");
     expect(MON1()).toHaveAccessibleName(/: ENG$/);
     expect(screen.getByText("Not saved")).toBeInTheDocument();
     expect(calls.filter((c) => c.method === "GET" && c.path === "/timetable/grid")).toHaveLength(1);
@@ -437,13 +434,11 @@ describe("The class teacher, in the toolbar in place of Add a teacher (2026-11-1
     const { user } = open(withMeena({ ...GRID, exists: true, cells }), PP_STRUCTURE);
     await ready();
     expect(screen.queryByRole("button", { name: /Mother teacher/ })).not.toBeInTheDocument();
-    await classTab("Class Settings");
     await user.click(await screen.findByRole("button", { name: "Class teacher: Meena Singh" }));
     await user.click(await screen.findByRole("option", { name: "Dev Patel" }));
     await user.click(within(await screen.findByRole("dialog", { name: "Make Dev Patel the class teacher of Class 5 - A?" })).getByRole("button", { name: "Make class teacher" }));
     // The week changed (the new class teacher is on the periods with no teacher): it is shown at once.
     await waitFor(() => expect(MON1()).toHaveTextContent("Dev Patel"));
-    await classTab("Class Settings");
     expect(await screen.findByRole("button", { name: "Class teacher: Dev Patel" })).toBeInTheDocument();
   });
 

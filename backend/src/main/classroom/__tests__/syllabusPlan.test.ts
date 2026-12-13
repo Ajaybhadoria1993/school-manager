@@ -116,7 +116,7 @@ describe("copying chapters", () => {
     expect(res.body.data).toEqual([
       {
         id: expect.any(String),
-        label: "Class 5 - A",
+        label: "Class 5A",
         chapters: [
           { name: "Numbers", plannedOn: coming },
           { name: "Fractions", plannedOn: null },
@@ -134,13 +134,13 @@ describe("copying chapters", () => {
     const old = await AcademicYear.create({ tenantId: s.tenantId, name: "2025-2026", nameKey: "2025-2026", startDate: new Date("2025-04-01"), endDate: new Date("2026-03-31"), status: "closed", source: "school" });
     await Syllabus.create({ ...mine!, _id: undefined, academicYearId: old._id });
     const found = (await sources(s.token, b, s.maths)).body.data as { label: string; chapters: { name: string; plannedOn: string | null }[] }[];
-    expect(found.map((f) => f.label)).toEqual(["Class 5 - A", "Class 5 - A, 2025-2026"]);
+    expect(found.map((f) => f.label)).toEqual(["Class 5A", "Class 5, 2025-2026"]);
     expect(found[1].chapters).toEqual([
       { name: "Numbers", plannedOn: null },
       { name: "Fractions", plannedOn: null },
     ]);
     // For the section it was copied from, last year's list is there to bring back.
-    expect(((await sources(s.token, s.a, s.maths)).body.data as { label: string }[]).map((f) => f.label)).toEqual(["Class 5 - A, 2025-2026"]);
+    expect(((await sources(s.token, s.a, s.maths)).body.data as { label: string }[]).map((f) => f.label)).toEqual(["Class 5, 2025-2026"]);
   });
 
   it("only for someone who may write that subject there", async () => {

@@ -1,10 +1,11 @@
 import { ArrowRight, LogOut } from "lucide-react";
 import { formatDay } from "../../../utils/academicYear";
+import { sectionedName } from "../../../utils/academics";
 import { istDay } from "../../../utils/students";
 import type { PlaceSnapshot, StudentMove } from "../../../types";
 
-/** "Class 6 - A (roll 9)": a class, its section and the roll number, as they were written down then. */
-const placeText = (p: PlaceSnapshot | null) => (p ? `${p.className}${p.sectionName ? ` - ${p.sectionName}` : ""}${p.rollNumber != null ? ` (roll ${p.rollNumber})` : ""}` : "");
+/** "Class 6 (roll 9)" or "Class 6A (roll 9)": the class, its section when it has more than one (`sectionedName`), and the roll number. */
+const placeText = (p: PlaceSnapshot | null) => (p ? `${sectionedName(p.className, p.sectionName, p.sectionCount)}${p.rollNumber != null ? ` (roll ${p.rollNumber})` : ""}` : "");
 
 /**
  * The movements of a student, newest first: moved to another class, section or roll number, or transferred to another school. Each says

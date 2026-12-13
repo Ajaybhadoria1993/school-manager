@@ -10,10 +10,12 @@ import { todayInIndia } from "../../students/schemas/students.schemas";
 import { personOf } from "../../users/services/personOf";
 import { STUDENTS_PER_PAGE, type StudentType } from "../constants";
 import { FeeAccount, type IFeeAccount } from "../models/FeeAccount";
-import type { DiscountInput, OwnLinesInput, StudentListQuery } from "../schemas/fees.schemas";
-import { customLines, discountShares, mergeLines, rupees, sortLines, sumOf, wantedLines, type Line } from "./accountCalc";
+import type { BusInput, DiscountInput, OwnLinesInput, PlanInput, StudentListQuery } from "../schemas/fees.schemas";
+import { busLines, customLines, isSystemLine, monthsOf, discountShares, mergeLines, planLines, rupees, sortLines, sumOf, wantedLines, type Line } from "./accountCalc";
 import { dayOf, lineOf, moneyFor, newId, runningYear, storedLine, structureCalc, syncAccounts, type FeeYear } from "./accountSync";
 import { accountDto, classLabels, figureOf, offeredTo, STUDENT_FIELDS, structureOf, type StudentLean } from "./accountView";
+import { settleAdvance } from "./advance";
+import { FINE_NOT_FOUND, lateFineRule, settleFines } from "./fines";
 
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(id.toString());
 export const invalid = (details: { path: string; message: string }[]) => ApiError.badRequest("Validation failed", "VALIDATION_ERROR", details);
@@ -74,11 +76,21 @@ export async function accountOf(school: Types.ObjectId, studentId: string, yearI
   return { doc, year, student };
 }
 
-/** Reads the account, applies the change and saves it; again on the fresh record when someone else saved first. */
+/** Money that came in today: a cheque on the day it was cleared, never an earlier year's advance brought in. */
+const countedToday = (p: IFeeAccount["payments"][number], today: string) =>
+  !p.cancelled && p.source !== "carried" && p.clearance?.status !== "pending" && dayOf(p.clearance?.on ?? p.paidOn) === today;
+
+/**
+ * Reads the account, applies the change and saves it; again on the fresh record when someone else saved first. Any advance goes on the fees
+ * still unpaid before saving (services/advance.ts).
+ */
 export async function changeAccount(find: () => Promise<Held>, apply: (held: Held) => void | Promise<void>): Promise<Held> {
   for (let attempt = 0; attempt < 8; attempt++) {
     const held = await find();
     await apply(held);
+    // Late fines of today first (they may add to what is owed), then the advance on what is owed.
+    settleFines(held.doc, held.student, await lateFineRule(held.doc.tenantId));
+    settleAdvance(held.doc, held.student);
     try {
       await held.doc.save();
       return held;
@@ -194,10 +206,59 @@ export class StudentFeesService {
         const base = yearly.length > 0 ? yearly : lines;
         if (base.length === 0) throw problem("value", "There are no fees to give a discount on yet");
         const room = sumOf(base.map((l) => ({ amount: Math.max(0, l.amount - (money.get(l.id)?.paid ?? 0) - (money.get(l.id)?.off ?? 0)) })));
-        const asked = input.mode === "percent" ? Math.round((sumOf(base) * input.value) / 100) : input.value;
+        // A percent of what is left is fixed on this day: paying more later does not make it smaller.
+        const given = { ...input, of: input.mode === "percent" && input.on === "left" ? room : null };
+        const asked = input.mode === "percent" ? Math.round(((given.of ?? sumOf(base)) * input.value) / 100) : input.value;
         if (asked > room) throw problem("value", `Discount cannot be more than the ${rupees(room)} still to pay`);
-        if (sumOf([...discountShares(lines, money, input).values()].map((amount) => ({ amount }))) <= 0) throw problem("value", "That discount is less than a rupee");
-        now.doc.set("discount", { ...input, by, at: new Date() });
+        if (sumOf([...discountShares(lines, money, given).values()].map((amount) => ({ amount }))) <= 0) throw problem("value", "That discount is less than a rupee");
+        now.doc.set("discount", { ...given, by, at: new Date() });
+      }
+    );
+    return answer(school, held);
+  }
+
+  /** A late fine the school lets go: it becomes what was paid of it (nothing, when nothing was), and does not grow again. */
+  static async waiveFine(tenantId: string, userId: string, studentId: string, fineId: string, reason: string) {
+    const school = asId(tenantId);
+    const by = await personOf(userId);
+    const held = await changeAccount(
+      () => editable(school, studentId),
+      (now) => {
+        const fine = now.doc.lines.find((l) => l._id.toString() === fineId && l.kind === "fine");
+        if (!fine?.itemId) throw FINE_NOT_FOUND();
+        if (now.doc.waivedFines.some((w) => w.lineId.equals(fine.itemId!))) throw ApiError.conflict("This fine is already let go", "FEE_FINE_WAIVED");
+        now.doc.waivedFines.push({ lineId: fine.itemId, reason, by, at: new Date() });
+      }
+    );
+    return answer(school, held);
+  }
+
+  /**
+   * The bus fee (2026-12-07, owner): off, so much a month for the months chosen, or once for the whole year. What is paid of it stays; it is
+   * not the class's fee, so the class's changes and Change fees leave it alone, and a discount never falls on it.
+   */
+  static async setBus(tenantId: string, userId: string, studentId: string, input: BusInput) {
+    const school = asId(tenantId);
+    const by = await personOf(userId);
+    const held = await changeAccount(
+      () => editable(school, studentId),
+      (now) => {
+        const session = { startDate: dayOf(now.year.startDate), endDate: dayOf(now.year.endDate) };
+        const choice = input.bus;
+        if (choice?.way === "months") {
+          const months = monthsOf(session);
+          const outside = choice.months!.flatMap((m, i) => (months.includes(m) ? [] : [{ path: `bus.months.${i}`, message: `Choose a month of ${now.year.name}` }]));
+          if (outside.length > 0) throw invalid(outside);
+        }
+        if (choice?.way === "year" && (choice.dueDate! < session.startDate || choice.dueDate! > session.endDate)) throw problem("bus.dueDate", `Choose a day in ${now.year.name}`);
+        const picked = choice ? (choice.way === "months" ? { way: "months" as const, amount: choice.amount, months: [...new Set(choice.months!)].sort() } : { way: "year" as const, amount: choice.amount, dueDate: choice.dueDate! }) : null;
+        const result = busLines(plain(now).lines.map(lineOf), moneyFor(plain(now).payments), picked, session, todayInIndia(), newId);
+        if (result.problems.length > 0) throw invalid(result.problems);
+        setLines(now, result.lines);
+        now.doc.set(
+          "bus",
+          picked ? { way: picked.way, amount: picked.amount, months: picked.way === "months" ? picked.months : [], dueDate: picked.way === "year" ? new Date(`${picked.dueDate}T00:00:00.000Z`) : null, by, at: new Date() } : null
+        );
       }
     );
     return answer(school, held);
@@ -236,6 +297,28 @@ export class StudentFeesService {
     return answer(school, held);
   }
 
+  /**
+   * How this student pays the yearly fee: at once, in instalments or on days of the school's own (2026-12-07, owner). Instalments with money on
+   * them stay; what is left of the yearly fee goes on the days given. Like the student's own fees, a change of the class's fees leaves it alone.
+   */
+  static async setPlan(tenantId: string, studentId: string, input: PlanInput) {
+    const school = asId(tenantId);
+    const held = await changeAccount(
+      () => editable(school, studentId),
+      (now) => {
+        const [start, end] = [dayOf(now.year.startDate), dayOf(now.year.endDate)];
+        const outside = input.instalments.flatMap((row, i) => (row.dueDate >= start && row.dueDate <= end ? [] : [{ path: `instalments.${i}.dueDate`, message: `Choose a day in ${now.year.name}` }]));
+        if (outside.length > 0) throw invalid(outside);
+        const result = planLines(plain(now).lines.map(lineOf), moneyFor(plain(now).payments), input.instalments, todayInIndia(), newId);
+        if (result.problems.length > 0) throw invalid(result.problems);
+        setLines(now, result.lines);
+        now.doc.custom = true;
+        now.doc.set("settlement", null);
+      }
+    );
+    return answer(school, held);
+  }
+
   /** Back to the class's fees: what is paid stays. */
   static async resetLines(tenantId: string, studentId: string) {
     const school = asId(tenantId);
@@ -249,7 +332,8 @@ export class StudentFeesService {
         if (own) {
           throw ApiError.conflict(`Money is paid on ${own.name}, a fee written for this student, so the class's fees cannot be brought back. Change the fees by hand.`, "FEE_OWN_LINE_PAID");
         }
-        const kept = lines.filter(paid);
+        // The bus fee and late fines are not the class's: they stay as they are.
+        const kept = lines.filter((l) => paid(l) || isSystemLine(l));
         now.doc.custom = false;
         now.doc.set("settlement", null);
         setLines(now, sortLines(await merged(school, now, now.doc.type, kept, kept.filter((l) => l.optional))));
@@ -294,7 +378,7 @@ export class StudentFeesService {
     }
 
     const paidToday = (accounts: IFeeAccount[]) =>
-      sumOf(accounts.flatMap((a) => a.payments.filter((p) => !p.cancelled && dayOf(p.paidOn) === today)));
+      sumOf(accounts.flatMap((a) => a.payments.filter((p) => countedToday(p, today))));
     let collected = 0;
     const rows = students.flatMap((student) => {
       const id = student._id.toString();

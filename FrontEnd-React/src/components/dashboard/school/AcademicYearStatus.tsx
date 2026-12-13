@@ -4,6 +4,7 @@ import { useAuth } from "../../../hooks/useAuth";
 import { useGetCurrentAcademicYearQuery, useSetUpFirstAcademicYearMutation } from "../../../redux/api/academicsApi";
 import { checkAcademicYear, formatDayRange } from "../../../utils/academicYear";
 import { getApiError } from "../../../utils/apiErrors";
+import { canOnSchool } from "../../../utils/permissions";
 import { AcademicYearFields, type AcademicYearValues } from "../../onboarding/AcademicYearFields";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
@@ -81,7 +82,7 @@ export function AcademicYearSetUp() {
   const [errors, setErrors] = useState<Partial<Record<keyof AcademicYearValues | "_form", string>>>({});
 
   if (!data?.data.needsSetUp || data.data.year) return null;
-  const canSetUp = user?.role === "school_admin" || user?.role === "principal";
+  const canSetUp = canOnSchool(user, "years.manage");
 
   function change(field: keyof AcademicYearValues, value: string) {
     latest.current = { ...latest.current, [field]: value };

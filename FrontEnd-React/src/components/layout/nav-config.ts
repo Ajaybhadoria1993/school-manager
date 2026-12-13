@@ -1,12 +1,15 @@
 import {
+  Users,
+  FolderOpen,
   ArrowLeftRight,
+  Award,
   Backpack,
   FileText,
-  ChartColumn,
   Building2,
   CalendarCheck2,
   CalendarClock,
   CalendarMinus,
+  ClipboardCheck,
   Clock3,
   CalendarDays,
   Bus,
@@ -15,24 +18,34 @@ import {
   LayoutDashboard,
   Mail,
   MailCheck,
+  MessagesSquare,
+  FileLock2,
   MailOpen,
+  NotebookPen,
   Rocket,
   School,
   Settings2,
   UserCog,
   ShieldCheck,
   Route,
-  MapPinned,
   UserRoundCog,
   UserCheck,
   UsersRound,
   IndianRupee,
   Wallet,
+  Landmark,
+  BadgeIndianRupee,
+  ReceiptIndianRupee,
+  BookOpenCheck,
   type LucideIcon,
   ReceiptText,
+  QrCode,
+  CreditCard,
+  PartyPopper,
 } from "lucide-react";
 import type { AuthUser, UserRole } from "../../types";
 import { FULL_ACCESS_ROLES, can, canOnSchool } from "../../utils/permissions";
+import { decidesRequests } from "../../utils/changeRequests";
 
 /**
  * The headings of the menu, in the order they stand (2026-11-29): the daily start, the people, what is taught, who came and who is away, the
@@ -65,6 +78,12 @@ export interface NavItem {
    * the staff (a Coordinator who takes a class) is given it by what their staff role's list has (`schoolPermissions`, 2026-11-26).
    */
   schoolWide?: boolean;
+  /** Only for a person who holds a post in a class (`holdsClass`): their class's Attendance. */
+  ofClass?: boolean;
+  /** Only for a teacher's sign-in (a page the server gives to nobody else, whatever their permissions say). */
+  teachersOnly?: boolean;
+  /** Only for whoever answers change requests: the school admin, and the principal when the admin allows it (docs/requests.md). */
+  decidersOnly?: boolean;
   /** The menu heading this item sits under (also the small words above the page's name in the top bar). Items of one group are kept next to each other. */
   group: MenuHeading;
   /** What the top bar calls the page, when the menu's short word would not say it ("Teacher attendance", where the menu says "Teacher"). */
@@ -103,6 +122,71 @@ export const NAV_ITEMS: NavItem[] = [
     group: "Main",
   },
   {
+    // Every teacher's (2026-12-03): the classes they hold or teach, with their students and who came.
+    label: "My class",
+    href: "/my-class",
+    icon: Users,
+    roles: ["teacher"],
+    group: "Main",
+  },
+  {
+    // The day's attendance of that class (2026-12-03).
+    label: "Attendance",
+    href: "/class-attendance",
+    icon: ClipboardCheck,
+    roles: ["teacher"],
+    ofClass: true,
+    group: "Main",
+  },
+  {
+    // Their own periods, and for a post holder their class's week (2026-12-03). Follows "See timetables" (Permissions).
+    label: "Time table",
+    href: "/class-timetable",
+    icon: CalendarClock,
+    roles: [],
+    permission: ["timetable.view"],
+    group: "Main",
+  },
+  {
+    // A teacher's day of class work and homework (2026-12-03): theirs to write, and for a class teacher their class's.
+    label: "CW & Homework",
+    href: "/class-diary",
+    icon: NotebookPen,
+    roles: [],
+    permission: ["classwork.view"],
+    group: "Main",
+  },
+  {
+    // Every teacher's (2026-12-03): the exam time table, and the rooms with who is on duty. Follows "See exams" (Permissions).
+    label: "Exams",
+    href: "/my-exams",
+    icon: ClipboardList,
+    roles: [],
+    permission: ["exams.view"],
+    teachersOnly: true,
+    group: "Main",
+  },
+  {
+    // A teacher's marksheets (2026-12-04): the marks of the subjects they teach, written here.
+    label: "Result",
+    href: "/my-results",
+    icon: Award,
+    roles: [],
+    permission: ["exams.view"],
+    teachersOnly: true,
+    group: "Main",
+  },
+  {
+    // A teacher's class tests (2026-12-11; they were a tab of Result): their own, apart from the school's exams.
+    label: "Class tests",
+    href: "/class-tests",
+    icon: ClipboardCheck,
+    roles: [],
+    permission: ["classwork.view"],
+    teachersOnly: true,
+    group: "Main",
+  },
+  {
     // The school's holidays and events (2026-11-04): the school adds them, everyone of the school (teachers, parents) sees them.
     label: "Calendar",
     href: "/calendar",
@@ -118,6 +202,14 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ["super_admin"],
     group: "Main",
     showPendingBadge: true,
+  },
+  {
+    // The price per student and where each school's subscription stands (docs/subscription.md).
+    label: "Plan",
+    href: "/super-admin/plans",
+    icon: IndianRupee,
+    roles: ["super_admin"],
+    group: "Main",
   },
   // People
   {
@@ -149,6 +241,26 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ["school_admin", "principal"],
     permission: ["staff.view"],
     schoolWide: true,
+    group: "People",
+  },
+  {
+    // Admission inquiries (2026-12-06, docs/inquiries.md): the receptionist writes down each family that asks, the admin sees them all.
+    label: "Inquiries",
+    href: "/inquiries",
+    icon: MessagesSquare,
+    roles: ["school_admin", "principal"],
+    permission: ["inquiries.view"],
+    schoolWide: true,
+    group: "People",
+  },
+  {
+    // Change requests (2026-12-08, docs/requests.md): what was given once (a document, a resume, a CW/HW photo, marks) is changed again only
+    // when the school admin accepts a request; the newest on top.
+    label: "Requests",
+    href: "/requests",
+    icon: FileLock2,
+    roles: ["school_admin", "principal"],
+    decidersOnly: true,
     group: "People",
   },
   // Academics
@@ -185,21 +297,61 @@ export const NAV_ITEMS: NavItem[] = [
     submenu: "Timetable",
   },
   {
-    // Teaching progress (docs/teaching-progress.md): who taught what, the chapters and the homework. The school sees every class, a teacher
-    // their own (as class teacher every subject of the class), staff every class when the school allowed it. Not `schoolWide`: it is a teacher's page too.
-    label: "Teaching progress",
-    href: "/teaching-progress",
-    icon: ChartColumn,
+    // Type a teacher's name: every class they teach and the hours (2026-12-07).
+    label: "Teacher timetable",
+    href: "/school/teacher-timetable",
+    icon: Users,
     roles: ["school_admin", "principal"],
-    permission: ["progress.view", "classwork.view"],
+    permission: ["timetable.edit"],
+    schoolWide: true,
+    group: "Academics",
+    submenu: "Timetable",
+  },
+  {
+    // The exams' timetables (2026-12-09): made here by whoever has Test & Exam (a table of schedules and an Add exam schedule form, the Exam page's
+    // Exam Time Table tab went here), and looked at day by day by whoever has the timetable (2026-12-07, the reception's).
+    label: "Exam timetable",
+    href: "/school/exam-timetable",
+    icon: ClipboardList,
+    roles: ["school_admin", "principal"],
+    permission: ["timetable.edit", "exams.manage"],
+    schoolWide: true,
+    group: "Academics",
+    submenu: "Timetable",
+  },
+  {
+    // The day, teacher by teacher (2026-12-03): what each taught, the homework, and who has not written.
+    label: "Teacher Daily Report",
+    href: "/teacher-activity",
+    icon: NotebookPen,
+    roles: ["school_admin", "principal"],
+    permission: ["progress.view"],
     group: "Academics",
   },
   {
     // Exams and tests of the year (2026-11-06): Half-Yearly, Annual, Unit, Monthly, Class test. A row of its own (2026-11-26, the user:
-    // "Exam ka alag tab"; it was Test & Exam under Manage school): the page has the tabs Exams and Exam Time Table.
+    // "Exam ka alag tab"; it was Test & Exam under Manage school): the page has the tabs Exams, Students and Rooms (the timetable is under Timetable > Exam timetable).
     label: "Exam",
     href: "/school/exams",
     icon: ClipboardList,
+    roles: ["school_admin", "principal"],
+    permission: ["exams.manage"],
+    schoolWide: true,
+    group: "Academics",
+  },
+  {
+    // The class tests the teachers set, and their marks (2026-12-11): the school reads them. Under Exam.
+    label: "Class tests",
+    href: "/school/class-tests",
+    icon: ClipboardCheck,
+    roles: ["school_admin", "principal"],
+    group: "Academics",
+  },
+  {
+    // How each class did in an exam, and its children's marks (2026-12-04): its own row under Exam.
+    label: "Result",
+    href: "/school/results",
+    icon: Award,
     roles: ["school_admin", "principal"],
     permission: ["exams.manage"],
     schoolWide: true,
@@ -237,6 +389,18 @@ export const NAV_ITEMS: NavItem[] = [
     icon: UserRoundCog,
     roles: ["school_admin", "principal"],
     permission: ["attendance.staff"],
+    schoolWide: true,
+    group: "Attendance & leave",
+    submenu: "Attendance",
+  },
+  {
+    // The QR the school prints; teachers and staff scan it with the app (2026-12-05).
+    label: "QR code",
+    title: "QR attendance",
+    href: "/attendance/qr",
+    icon: QrCode,
+    roles: ["school_admin", "principal"],
+    permission: ["attendance.qr"],
     schoolWide: true,
     group: "Attendance & leave",
     submenu: "Attendance",
@@ -297,6 +461,16 @@ export const NAV_ITEMS: NavItem[] = [
     submenu: "Fees",
   },
   {
+    // Events and functions (2026-12-07, owner: "Event & Function ka tab banao... ise school fees se alag rakhna"): a program and the money it asks.
+    label: "Events & functions",
+    href: "/events",
+    icon: PartyPopper,
+    roles: ["school_admin", "principal"],
+    permission: ["events.view", "events.collect", "events.manage"],
+    schoolWide: true,
+    group: "Finance & transport",
+  },
+  {
     // Transport (2026-11-10): the school's vehicles, the drivers and attendants, and the routes with their stops: one row of the menu that opens
     // Vehicles, Drivers and Routes. For the people the school allowed (transport.view / transport.manage).
     label: "Vehicles",
@@ -329,15 +503,35 @@ export const NAV_ITEMS: NavItem[] = [
     submenu: "Transport",
   },
   {
-    // Live tracking (2026-11-19): where each vehicle is now, from the driver's phone, on a map.
-    label: "Live tracking",
-    href: "/transport/tracking",
-    icon: MapPinned,
+    // The accountant's desk (2026-12-07, docs/accounts.md): what the school spends, the salary it pays, and every rupee of a day.
+    label: "Expenses",
+    href: "/accounts/expenses",
+    icon: ReceiptIndianRupee,
     roles: ["school_admin", "principal"],
-    permission: ["transport.view"],
+    permission: ["expenses.view", "expenses.manage"],
     schoolWide: true,
     group: "Finance & transport",
-    submenu: "Transport",
+    submenu: "Accounts",
+  },
+  {
+    label: "Payroll",
+    href: "/accounts/payroll",
+    icon: BadgeIndianRupee,
+    roles: ["school_admin", "principal"],
+    permission: ["payroll.view", "payroll.manage"],
+    schoolWide: true,
+    group: "Finance & transport",
+    submenu: "Accounts",
+  },
+  {
+    label: "Day book",
+    href: "/accounts/day-book",
+    icon: BookOpenCheck,
+    roles: ["school_admin", "principal"],
+    permission: ["accounts.reports"],
+    schoolWide: true,
+    group: "Finance & transport",
+    submenu: "Accounts",
   },
   // Office
   {
@@ -405,7 +599,31 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ["teacher", "principal", "accountant", "receptionist", "management", "staff"],
     group: "My work",
   },
+  {
+    // Their own joining documents: what the school has, and upload the rest (docs/profiles.md, 2026-12-05).
+    label: "My documents",
+    href: "/my-documents",
+    icon: FolderOpen,
+    roles: ["teacher", "principal", "accountant", "receptionist", "management", "staff"],
+    group: "My work",
+  },
+  {
+    // Their own paid salary slips, each a PDF (docs/accounts.md, 2026-12-07).
+    label: "My salary",
+    href: "/my-salary",
+    icon: BadgeIndianRupee,
+    roles: ["teacher", "accountant", "receptionist", "management", "staff"],
+    group: "My work",
+  },
   // Account
+  {
+    // What the school pays for the software; its administrator alone.
+    label: "Subscription",
+    href: "/subscription",
+    icon: CreditCard,
+    roles: ["school_admin"],
+    group: "Account",
+  },
   {
     label: "Settings",
     href: "/settings",
@@ -417,6 +635,9 @@ export const NAV_ITEMS: NavItem[] = [
 
 /** Whether this person's menu has the entry: by their role, or (for anyone but the people who run the school and the platform team) by a permission. */
 export function navVisible(item: NavItem, user: AuthUser): boolean {
+  if (item.ofClass && !user.holdsClass) return false;
+  if (item.teachersOnly && user.role !== "teacher") return false;
+  if (item.decidersOnly && !decidesRequests(user)) return false;
   if (item.roles.includes(user.role)) return true;
   if (!item.permission || user.role === "super_admin" || FULL_ACCESS_ROLES.includes(user.role)) return false;
   return item.schoolWide ? canOnSchool(user, ...item.permission) : can(user, ...item.permission);
@@ -480,6 +701,7 @@ export const SUBMENUS: Record<string, { icon: LucideIcon }> = {
   Attendance: { icon: CalendarCheck2 },
   Transport: { icon: Bus },
   Fees: { icon: Wallet },
+  Accounts: { icon: Landmark },
 };
 
 /**

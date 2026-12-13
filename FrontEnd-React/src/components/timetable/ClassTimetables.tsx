@@ -1,8 +1,9 @@
+import { clock12 } from "../../utils/clock";
 import { useRef, useState, type ReactNode } from "react";
 import { skipToken } from "@reduxjs/toolkit/query";
 import { Link, useSearchParams } from "react-router";
 import { Popover } from "@heroui/react";
-import { BookOpen, CalendarClock, CalendarDays, Check, ChevronDown, Clock3, FolderTree, GraduationCap, Search, Settings, UsersRound } from "lucide-react";
+import { BookOpen, CalendarClock, CalendarDays, Check, ChevronDown, Clock3, FolderTree, GraduationCap, Search, UsersRound } from "lucide-react";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
 import { useGetGridQuery, useGetOverviewQuery } from "../../redux/api/timetableApi";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
@@ -10,15 +11,13 @@ import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { getApiError } from "../../utils/apiErrors";
 import { isArrival } from "../../utils/timings";
 import { cn } from "../../utils/helpers";
-import type { ClassWeekStatus, ClassWeekTab, GridView, OverviewUnit, UnitRef } from "../../types";
+import type { ClassWeekStatus, GridView, OverviewUnit, UnitRef } from "../../types";
 import { StudentFormHeader } from "../students/StudentFormHeader";
 import { StudentsNotice } from "../students/StudentsNotice";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { ControlIcon, Input, controlClass, controlHeight, iconPadding, useControlStyle } from "../ui/Input";
-import { PageTabs } from "../ui/PageTabs";
-import { TabPanel } from "../ui/TabPanel";
 import { Skeleton } from "../ui/Skeleton";
 import { ClassWeekView } from "../schoolClass/ClassWeekView";
 import { FigureTile } from "./TimingParts";
@@ -26,12 +25,6 @@ import { ClassWeek } from "./ClassWeek";
 
 const plainLink =
   "inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
-
-/** The tabs over the class's week (2026-11-23, the reference picture; Subject Teachers was taken away the same day). */
-const WEEK_TABS: { id: ClassWeekTab; label: string; icon: typeof Clock3 }[] = [
-  { id: "timetable", label: "Class Timetable", icon: CalendarDays },
-  { id: "settings", label: "Class Settings", icon: Settings },
-];
 
 const keyOf = (u: { classId: string; sectionId: string | null }) => `${u.classId}:${u.sectionId ?? "none"}`;
 
@@ -160,15 +153,15 @@ function ClassHeader({ week, live }: { week: GridView | undefined; live: ClassWe
   const firstPeriod = first?.slots.find((x) => x.period !== null);
   const classStart = days.map((d) => d.slots.find((x) => x.period !== null)?.start).filter((x): x is string => Boolean(x)).sort()[0];
   const before = first && firstPeriod ? first.slots.slice(0, first.slots.indexOf(firstPeriod)) : [];
-  const between = before.map((x) => `${isArrival(x) ? "Arrival" : x.label || "Break"} ${x.start}–${x.end}`).join(" · ");
+  const between = before.map((x) => `${isArrival(x) ? "Arrival" : x.label || "Break"} ${clock12(x.start)}–${clock12(x.end)}`).join(" · ");
   const perDay = Math.max(0, ...days.map((d) => d.slots.filter((x) => x.period !== null).length));
   // The subjects of the week on screen when it says them (with the ones put in, not saved yet), else the class's saved list.
   const subjects = live?.subjects ?? week?.allotments.length ?? 0;
   const untaught = live?.withoutTeacher ?? (week ? week.allotments.filter((a) => !a.teacherId).length : 0);
   const dayRange = days.length === 0 ? "No school day" : days.length === 1 ? SHORT_DAYS[days[0].day] : `${SHORT_DAYS[days[0].day]} to ${SHORT_DAYS[days[days.length - 1].day]}`;
   return (
-    <section aria-label="The class" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1.5fr)]">
-      {/* The class's name is the heading of the page's work (the box in the line of the tabs shows it, and opens the list). */}
+    <section aria-label="The class" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,1.35fr)_minmax(0,1.45fr)]">
+      {/* The class's name is the heading of the page's work (the box under the cards shows it, and opens the list). */}
       {week && <h2 className="sr-only">{week.unit.label}</h2>}
       {/* Words, not numbers: a card counts a number up, and these change with each class. */}
       {/* How many have a lesson (2026-11-23: it was the line over the week), as the week is changed: from the week on screen. */}
@@ -180,17 +173,18 @@ function ClassHeader({ week, live }: { week: GridView | undefined; live: ClassWe
         tone="primary"
       />
       <FigureTile label="Subjects" value={week ? String(subjects) : null} hint={!week ? "" : subjects === 0 ? "None set yet" : untaught === 0 ? "All have a teacher" : `${untaught} without a teacher`} icon={BookOpen} tone="success" />
-      <FigureTile label="School time" value={starts.length > 0 ? `${starts[0]} – ${ends[ends.length - 1]}` : null} hint={starts.length > 0 ? dayRange : ""} icon={Clock3} tone="info" />
-      <FigureTile label="Class time" value={classStart ? `${classStart} – ${ends[ends.length - 1]}` : null} hint={classStart ? between || "From when school starts" : ""} icon={UsersRound} tone="primary" />
+      <FigureTile label="School time" value={starts.length > 0 ? `${clock12(starts[0])} – ${clock12(ends[ends.length - 1])}` : null} hint={starts.length > 0 ? dayRange : ""} icon={Clock3} tone="info" />
+      <FigureTile label="Class time" value={classStart ? `${clock12(classStart)} – ${clock12(ends[ends.length - 1])}` : null} hint={classStart ? between || "From when school starts" : ""} icon={UsersRound} tone="primary" />
     </section>
   );
 }
 
 /**
  * Class timetables (its own page, `/school/timetable`). 2026-11-23, the second reference picture: the class is chosen in the box on top (the list opens
- * under it, searched by the server), beside it three cards of its week; then the tabs **Class Timetable** (the week, made right there) and **Class
- * Settings** (periods & time, the class teacher, copy to other sections), with the filter of the classes (where their timetables stand) at their right;
- * the week takes the whole width. The class picked and the tab are kept in the address (`?class=&section=&tab=`); with no class, the first opens.
+ * under it, searched by the server) under four cards of its week; in the same line the class's buttons (2026-12-04, no tabs any more: the class teacher,
+ * periods & time, copy to other sections, and a Pre-Primary class's way), then the week, the whole width. The class picked is kept in the address
+ * (`?class=&section=`); with no class, the first opens. **Assign class** on a teacher's page lands here too (`?teacher=`, 2026-12-11: it was a
+ * screen of its own, which the owner found confusing): a line says who is being assigned, and they come first among a period's teachers.
  * While another class's week is read, the one shown stays (faded) and is swapped when the new one is there: no empty page between two classes.
  */
 export function ClassTimetables({ onGoTimings }: { onGoTimings: () => void }) {
@@ -218,19 +212,11 @@ export function ClassTimetables({ onGoTimings }: { onGoTimings: () => void }) {
   const gridRes = useGetGridQuery(picked ?? skipToken);
   // What the week on screen has now (ClassWeek says it), for the first card.
   const [live, setLive] = useState<ClassWeekStatus | null>(null);
+  // Where the week puts the class's buttons: in the line of the class's box.
+  const [tools, setTools] = useState<HTMLDivElement | null>(null);
   const week = gridRes.data?.data;
   const switching = !!picked && !gridRes.currentData && gridRes.isFetching && !!week;
   const shownUnit: UnitRef | null = week ? { classId: week.unit.classId, sectionId: week.unit.sectionId } : picked;
-  const tab: ClassWeekTab = WEEK_TABS.some((t) => t.id === params.get("tab")) ? (params.get("tab") as ClassWeekTab) : "timetable";
-  const openTab = (next: ClassWeekTab) =>
-    setParams((prev) => {
-      const p = new URLSearchParams(prev);
-      if (next === "timetable") p.delete("tab");
-      else p.set("tab", next);
-      return p;
-    });
-
-
   /** The page: its title and trail, then what the page has to show. */
   const frame = (body: ReactNode) => (
     <div className="space-y-5">
@@ -296,6 +282,18 @@ export function ClassTimetables({ onGoTimings }: { onGoTimings: () => void }) {
     return departmentId ? (structure?.departments.find((d) => d.id === departmentId)?.name ?? null) : null;
   }
 
+  const giving = readOnly ? null : (week?.teachers.find((t) => t.id === params.get("teacher")) ?? null);
+  function done() {
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("teacher");
+        return next;
+      },
+      { replace: true }
+    );
+  }
+
   function pick(unit: OverviewUnit) {
     setParams((prev) => {
       const next = new URLSearchParams(prev);
@@ -310,17 +308,27 @@ export function ClassTimetables({ onGoTimings }: { onGoTimings: () => void }) {
       <div className={cn("transition-opacity duration-200", switching && "opacity-70")}>
         <ClassHeader week={week} live={readOnly ? null : live} />
       </div>
-      {/* The tabs of the class picked, as on the Students page (not while a year that is over is open: it is only read); at the right of their line
-          the box that chooses the class, a dropdown like the app's others (2026-11-23). */}
-      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-border">
-        {picked && !readOnly ? <PageTabs label="What to manage" tabs={WEEK_TABS} value={tab} onChange={openTab} className="border-b-0" /> : <span />}
-        <div className="w-full pb-2 sm:w-72">
+      {/* One line (2026-12-04): the box that chooses the class, then the buttons of the class picked (not while a year that is over is open: it is only read). */}
+      <div role="group" aria-label="Class tools" className="flex flex-wrap items-center gap-2 print:hidden">
+        <div className="w-full sm:w-64">
           <ClassPicker week={week} units={overview.units} picked={picked} search={search} onSearch={setSearch} departmentOf={departmentOf} onPick={pick} />
         </div>
+        <div ref={setTools} className={cn("flex min-w-0 flex-1 flex-wrap items-center gap-2 transition-opacity duration-200", switching && "pointer-events-none opacity-60")} />
       </div>
 
-      {/* The week, the whole width (2026-11-23); a change of tab fades it in. */}
-      <TabPanel tab={tab} className="min-w-0">
+      {giving && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary-soft px-4 py-2 print:hidden">
+          <p role="status" aria-label="Assigning a class" className="text-sm text-primary-deep">
+            Assigning <strong>{giving.name}</strong>: click a period and pick them.
+          </p>
+          <Button variant="outline" size="sm" onClick={done}>
+            Done
+          </Button>
+        </div>
+      )}
+
+      {/* The week, the whole width (2026-11-23). */}
+      <div className="min-w-0">
         {picked && readOnly ? (
           // A year that is over is only looked at (2026-11-22): its week as it was, nothing to change (the editor, Fill and Save are not offered).
           week ? (
@@ -336,12 +344,12 @@ export function ClassTimetables({ onGoTimings }: { onGoTimings: () => void }) {
           )
         ) : picked && shownUnit ? (
           <div aria-busy={switching || undefined} className={cn("transition-opacity duration-200", switching && "pointer-events-none opacity-60")}>
-            <ClassWeek key={keyOf(shownUnit)} unit={shownUnit} tab={tab} onTab={openTab} onGoTimings={onGoTimings} onStatus={setLive} />
+            <ClassWeek key={keyOf(shownUnit)} unit={shownUnit} tools={tools} onGoTimings={onGoTimings} onStatus={setLive} giving={giving?.id ?? null} />
           </div>
         ) : (
           <Card className="px-6 py-16 text-center text-sm font-semibold text-foreground">No class matches.</Card>
         )}
-      </TabPanel>
+      </div>
     </>
   );
 }

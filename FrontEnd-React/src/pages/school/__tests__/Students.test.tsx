@@ -24,7 +24,7 @@ const ASHA: StudentRow = {
   dateOfBirth: "2016-05-14",
   admissionDate: "2026-06-01",
   status: "active",
-  place: { enrolmentId: "e1", classId: "c1", className: "Class 1", sectionId: null, sectionName: null, rollNumber: null },
+  place: { enrolmentId: "e1", classId: "c1", className: "Class 1", sectionId: null, sectionName: null, sectionCount: 0, rollNumber: null },
   primaryGuardian: { id: "g1", name: "Ravi Verma", relation: "Father", mobile: "9876543210" },
 };
 
@@ -168,13 +168,8 @@ describe("Students, active and inactive", () => {
     expect(screen.queryByRole("option", { name: /Class 6 \(/ })).not.toBeInTheDocument();
     await user.keyboard("{Escape}");
 
-    const sectionPicker = screen.getByLabelText("Show a section of the class");
-    expect(sectionPicker).toHaveTextContent("All sections");
-    expect(sectionPicker).not.toHaveTextContent("(6)");
-    await user.click(sectionPicker);
-    expect(await screen.findByRole("option", { name: "All sections" })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "Section A" })).toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: /Section A \(/ })).not.toBeInTheDocument();
+    // Class 6 has one section: there is nothing to choose, so no section box.
+    expect(screen.queryByLabelText("Show a section of the class")).not.toBeInTheDocument();
   });
 
   it("ticking rows says how many are chosen; the box at the top chooses (or clears) the whole page", async () => {
@@ -259,6 +254,7 @@ const LEFT: InactiveStudent = {
   dateOfBirth: "2015-01-01",
   className: "Class 5",
   sectionName: "A",
+  sectionCount: 1,
   rollNumber: 4,
   parentName: "Raj Patel",
   parentMobile: "9222222222",

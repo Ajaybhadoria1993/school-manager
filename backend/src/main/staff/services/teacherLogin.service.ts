@@ -7,6 +7,7 @@ import { isDuplicateKey } from "../../academics/services/shared";
 import { LoginInviteService } from "../../auth/services/loginInvite.service";
 import { TokenService } from "../../auth/services/token.service";
 import { User, type UserRole } from "../../users/models/User";
+import { emailIsLeftBehind, freeLeftEmail } from "./oneSchool";
 
 /**
  * A teacher's (or staff member's) login as the list and their page show it. The password is never part of it. Since 2026-11-26 a new login is
@@ -52,9 +53,19 @@ export interface LoginOptions {
  * that (name, phone, email, and switched off when a teacher has left). Only a hash of the password is kept.
  */
 export class TeacherLogin {
-  /** The email is nobody else's login (on the whole platform). `except` is the login being changed. */
-  static async assertFree(email: string | null, except: Types.ObjectId | null = null): Promise<void> {
-    if (email && (await User.exists({ email, ...(except ? { _id: { $ne: except } } : {}) }))) throw emailTaken();
+  /**
+   * The email is nobody else's login (on the whole platform). `except` is the login being changed. `newFor` is the school making a new login:
+   * an email left behind on the closed login of somebody who left another school is free for it (oneSchool.ts).
+   */
+  static async assertFree(email: string | null, except: Types.ObjectId | null = null, newFor: string | null = null): Promise<void> {
+    if (!email || !(await User.exists({ email, ...(except ? { _id: { $ne: except } } : {}) }))) return;
+    if (newFor && (await emailIsLeftBehind(newFor, email))) return;
+    throw emailTaken();
+  }
+
+  /** A login whose email was taken by the person's next school (oneSchool.ts) has none: it is written again before an invitation goes. */
+  static async hasNoEmail(userId: Types.ObjectId): Promise<boolean> {
+    return !!(await User.exists({ _id: userId, email: null }));
   }
 
   /**
@@ -68,6 +79,7 @@ export class TeacherLogin {
   ): Promise<Types.ObjectId> {
     // A random password nobody knows stands in until they choose theirs (the field is required, and the login refuses a pending invite anyway).
     const passwordHash = await hashUnusablePassword();
+    await freeLeftEmail(tenantId, person.email);
     try {
       const user = await User.create({
         name: person.name,

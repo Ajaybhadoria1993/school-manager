@@ -1,13 +1,15 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
+import { SpecialDayService } from "../../timetable/services/specialDay.service";
 import { seatedIn } from "../../academics/services/viewedYear";
 import { AttendanceDay, type AttendanceStatus } from "../../classroom/models/AttendanceDay";
 import { LeaveRequest } from "../../classroom/models/LeaveRequest";
-import { CalendarService } from "../../classroom/services/calendar.service";
+import { CalendarService, toDay } from "../../classroom/services/calendar.service";
 import { ClassTeacher } from "../../staff/models/ClassTeacher";
 import { Teacher } from "../../staff/models/Teacher";
 import { Enrolment } from "../../students/models/Enrolment";
 import { Student } from "../../students/models/Student";
+import { Timetable } from "../../timetable/models/Timetable";
 import { fullName } from "../../students/services/shared";
 import { sectionedName, shownUnits } from "../../timetable/services/unit";
 import type { DayQuery } from "../schemas/attendance.schemas";
@@ -31,6 +33,10 @@ export interface DayLine {
   position: number;
   status: AttendanceStatus;
   reason: string | null;
+  /** The day was saved and has no mark for this child (they joined after it): not Present, and in no count. */
+  unmarked?: true;
+  /** A child on Leave: from which day to which, how many days and why. Said only to a caller who may see the children's leave. */
+  leave?: { fromDate: string; toDate: string; days: number; reason: string };
 }
 
 export interface DayGroup {
@@ -39,6 +45,8 @@ export interface DayGroup {
   /** "Class 5" (one section, or none), "Class 5A" (two or more). */
   label: string;
   classTeacher: { id: string; name: string } | null;
+  /** Left out unless the week is kept the Mother teacher way: `classTeacher` is then the class's Mother teacher. */
+  motherWay?: true;
   /** The class teacher saved the day's sheet (a day the school marked one child at a time is not). */
   saved: boolean;
   /** Every child of the class or section, and their counts: a search narrows `students`, never these. */
@@ -53,10 +61,10 @@ export interface DayGroup {
  * that was saved, else Leave for an approved leave, else Present where a day starts (the page shows a day nobody took as not taken). A class
  * picked is only that class (a section, only that section). A search keeps the children whose name, admission number or roll number holds the
  * words, as plain text, and leaves out a class with nobody found; the classes' numbers and the summary stay whole. A handful of reads for the
- * whole school, not one per class.
+ * whole school, not one per class. Why a child is on an approved leave is said only to a caller who may see the children's leave.
  */
 export class StudentDayService {
-  static async day(tenantId: string, query: DayQuery) {
+  static async day(tenantId: string, query: DayQuery, may: { seesLeave: boolean }) {
     const school = asId(tenantId);
     const all = await shownUnits(tenantId);
     // How many sections each class has: a class with one is named as the class alone.
@@ -75,28 +83,35 @@ export class StudentDayService {
     }
 
     const holidays = await CalendarService.holidaysBetween(school, query.date, query.date);
-    const holiday = holidays[0] ? { title: holidays[0].title } : null;
+    // A special day without classes for every class shown reads like a holiday.
+    const noClasses = await SpecialDayService.noClasses(school, query.date);
+    const closed = units.length > 0 && units.every((u) => noClasses(u.classId)) ? noClasses(units[0].classId) : null;
+    const holiday = holidays[0] ? { title: holidays[0].title } : closed ? { title: closed } : null;
     if (units.length === 0) return { date: query.date, holiday, groups: [] as DayGroup[], summary: { students: 0, classes: 0, taken: 0, counts: none() } };
 
     const yearId = units[0].yearId;
     const day = new Date(`${query.date}T00:00:00.000Z`);
     const classIds = [...new Set(units.map((u) => u.classId))].map(asId);
-    const [enrolments, docs, heads] = await Promise.all([
+    const [enrolments, docs, heads, motherWeeks] = await Promise.all([
       Enrolment.find({ tenantId: school, academicYearId: yearId, classId: { $in: classIds }, ...seatedIn(yearId) }).select("studentId classId sectionId rollNumber").lean(),
       AttendanceDay.find({ tenantId: school, classId: { $in: classIds }, date: day }).select("classId sectionId marks partial").lean(),
       ClassTeacher.find({ tenantId: school, academicYearId: yearId, classId: { $in: classIds } }).select("classId sectionId teacherId").lean(),
+      Timetable.find({ tenantId: school, academicYearId: yearId, classId: { $in: classIds }, style: "mother" }).select("classId sectionId").lean(),
     ]);
+    const mother = new Set(motherWeeks.map((t) => keyOf(t.classId, t.sectionId)));
     const studentIds = enrolments.map((e) => e.studentId);
     const [students, leaves, teachers] = await Promise.all([
-      Student.find({ tenantId: school, _id: { $in: studentIds }, ...seatedIn(yearId) }).select("firstName lastName admissionNumber").lean(),
+      // Only the children who had joined by this day.
+      Student.find({ tenantId: school, _id: { $in: studentIds }, admissionDate: { $lte: new Date(`${query.date}T23:59:59.999Z`) }, ...seatedIn(yearId) }).select("firstName lastName admissionNumber").lean(),
       studentIds.length === 0
         ? Promise.resolve([])
-        : LeaveRequest.find({ tenantId: school, studentId: { $in: studentIds }, status: "approved", fromDate: { $lte: day }, toDate: { $gte: day } }).select("studentId").lean(),
+        : LeaveRequest.find({ tenantId: school, studentId: { $in: studentIds }, status: "approved", fromDate: { $lte: day }, toDate: { $gte: day } }).select("studentId reason fromDate toDate").lean(),
       Teacher.find({ tenantId: school, _id: { $in: heads.map((h) => h.teacherId) } }).select("name").lean(),
     ]);
 
     const studentOf = new Map(students.map((s) => [s._id.toString(), s]));
-    const onLeave = new Set(leaves.map((l) => l.studentId.toString()));
+    const onLeave = new Map(leaves.map((l) => [l.studentId.toString(), l.reason]));
+    const leaveOf = new Map(leaves.map((l) => [l.studentId.toString(), { fromDate: toDay(l.fromDate), toDate: toDay(l.toDate), days: Math.round((l.toDate.getTime() - l.fromDate.getTime()) / 86_400_000) + 1, reason: l.reason }]));
     const docOf = new Map(docs.map((d) => [keyOf(d.classId, d.sectionId), d]));
     const teacherName = new Map(teachers.map((t) => [t._id.toString(), t.name]));
     const headOf = new Map(heads.map((h) => [keyOf(h.classId, h.sectionId), h.teacherId.toString()]));
@@ -122,14 +137,21 @@ export class StudentDayService {
       if (children.length === 0) continue;
       const doc = docOf.get(key);
       const marks = new Map((doc?.marks ?? []).map((m) => [m.studentId.toString(), m]));
-      const lines: DayLine[] = children.map((c, index) => ({
-        ...c,
-        position: index + 1,
-        status: marks.get(c.id)?.status ?? (onLeave.has(c.id) ? "leave" : "present"),
-        reason: marks.get(c.id)?.reason ?? null,
-      }));
-      const own = countOf(lines.map((l) => l.status));
       const saved = !!doc && !doc.partial;
+      const lines: DayLine[] = children.map((c, index) => {
+        const mark = marks.get(c.id);
+        const status = mark?.status ?? (onLeave.has(c.id) ? "leave" : "present");
+        return {
+          ...c,
+          position: index + 1,
+          status,
+          // What was written on the day; for a child on leave with nothing written, the leave's own reason.
+          reason: mark?.reason ?? (status === "leave" && may.seesLeave ? (onLeave.get(c.id) ?? null) : null),
+          ...(saved && !mark && !onLeave.has(c.id) ? { unmarked: true as const } : {}),
+          ...(status === "leave" && may.seesLeave && leaveOf.has(c.id) ? { leave: leaveOf.get(c.id) } : {}),
+        };
+      });
+      const own = countOf(lines.flatMap((l) => (l.unmarked ? [] : [l.status])));
       everyone += lines.length;
       classes += 1;
       // The summary counts the classes that were taken: a day nobody took is not everyone Present.
@@ -145,6 +167,7 @@ export class StudentDayService {
         sectionId: u.sectionId,
         label: sectionedName(u.className, u.sectionName, sectionsOf.get(u.classId) ?? 0),
         classTeacher: head && teacherName.has(head) ? { id: head, name: teacherName.get(head)! } : null,
+        ...(head && teacherName.has(head) && mother.has(key) ? { motherWay: true as const } : {}),
         saved,
         total: lines.length,
         counts: own,

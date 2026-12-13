@@ -48,6 +48,8 @@ function needed(rows: Row[]): number {
 const toRows = (view: AllotmentView): Row[] =>
   view.rows.map((r) => ({ key: newKey(), subjectId: r.subjectId, periods: String(r.periodsPerWeek), block: String(r.blockSize), teacherId: r.teacherId ?? "", group: r.group ?? "" }));
 
+const sameRows = (a: Row[], b: Row[]) => JSON.stringify(a.map(({ key: _key, ...r }) => r)) === JSON.stringify(b.map(({ key: _key, ...r }) => r));
+
 /** What the server said about one row's box: "rows.2.periodsPerWeek" becomes the row 2. */
 function rowProblems(details: unknown): Map<number, string[]> {
   const found = new Map<number, string[]>();
@@ -76,17 +78,21 @@ export function ClassSubjectsEditor({ unit, onSaved, onCancel }: { unit: UnitRef
   const [alsoSections, setAlsoSections] = useState<string[]>([]);
   const [withTeachers, setWithTeachers] = useState(false);
   const [failure, setFailure] = useState<{ message: string; details?: unknown } | null>(null);
-  const [loadedFor, setLoadedFor] = useState<unknown>(null);
+  const [loadedFor, setLoadedFor] = useState<AllotmentView | null>(null);
 
-  // The rows start from what the server has, once per read (not again while the person is typing).
+  // The rows start from what the server has. It is read again whenever the school saves something (the live screens): rows being edited
+  // stay as typed unless this class's own list of subjects is what changed.
   useEffect(() => {
-    if (data && loadedFor !== data) {
-      setRows(toRows(data));
-      setAlsoSections([]);
-      setFailure(null);
+    if (!data || loadedFor === data) return;
+    if (loadedFor && !sameRows(rows, toRows(loadedFor)) && sameRows(toRows(loadedFor), toRows(data))) {
       setLoadedFor(data);
+      return;
     }
-  }, [data, loadedFor]);
+    setRows(toRows(data));
+    setAlsoSections([]);
+    setFailure(null);
+    setLoadedFor(data);
+  }, [data, loadedFor, rows]);
 
   if (!data) {
     return view.error ? (
@@ -109,7 +115,7 @@ export function ClassSubjectsEditor({ unit, onSaved, onCancel }: { unit: UnitRef
   const problems = rowProblems(failure?.details);
   const change = (key: string, patch: Partial<Row>) => setRows((all) => all.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const subjectName = (id: string) => subjects.find((s) => s.id === id)?.name ?? data.rows.find((r) => r.subjectId === id)?.subjectName ?? "A subject";
-  const dirty = JSON.stringify(rows.map(({ key: _key, ...r }) => r)) !== JSON.stringify(toRows(data).map(({ key: _key, ...r }) => r));
+  const dirty = !sameRows(rows, toRows(data));
 
   const body = (): AllotmentInput[] =>
     rows.map((r) => ({ subjectId: r.subjectId, periodsPerWeek: Math.round(Number(r.periods)) || 0, blockSize: Number(r.block) || 1, teacherId: r.teacherId || null, group: r.group.trim() || null }));

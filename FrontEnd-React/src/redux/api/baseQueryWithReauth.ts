@@ -10,6 +10,7 @@ import type { ApiResponse, SessionEndReason } from "../../types";
 import { sessionEnded } from "../slices/authSlice";
 import { mediumChanged } from "../slices/mediumSlice";
 import { yearViewChanged } from "../slices/yearViewSlice";
+import { getSocketId } from "../../realtime/ownWrites";
 
 /** "/api/v1" in development (the Vite dev server forwards it to the backend); a full URL in production. */
 export const API_URL: string = (import.meta.env.VITE_API_BASE_URL ?? "/api/v1").replace(/\/+$/, "");
@@ -111,6 +112,9 @@ const rawBaseQuery = fetchBaseQuery({
     // The side of the school that is open (redux/slices/mediumSlice.ts); nothing for the first one.
     const mediumId = (getState() as { medium?: { mediumId: string | null } }).medium?.mediumId;
     if (mediumId) headers.set("X-School-Medium", mediumId);
+    // Which tab this is, so the "something changed" that comes back after a save is known as its own (realtime/ownWrites.ts).
+    const socketId = getSocketId();
+    if (socketId) headers.set("X-Socket-Id", socketId);
     return headers;
   },
 });

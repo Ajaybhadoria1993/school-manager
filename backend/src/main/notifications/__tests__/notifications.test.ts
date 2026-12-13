@@ -59,7 +59,7 @@ describe("a parent's leave", () => {
     expect(meena.items).toHaveLength(1);
     expect(meena.unread).toBe(1);
     expect(meena.items[0]).toMatchObject({ kind: "leave.applied", title: "Leave request: Asha Verma", link: "/leaves", readAt: null });
-    expect(meena.items[0].body).toContain("Class 5 - A");
+    expect(meena.items[0].body).toContain("Class 5");
     expect(meena.items[0].body).toContain("12 Nov to 13 Nov");
     expect(meena.items[0].body).toContain("Family wedding");
     expect(await kinds(s.tokens.admin)).toEqual(["leave.applied"]);
@@ -115,7 +115,7 @@ describe("attendance", () => {
     expect((await save("absent")).status).toBe(200);
 
     const admin = await bell(s.tokens.admin);
-    expect(admin.items[0]).toMatchObject({ kind: "attendance.saved", title: "Attendance of Class 5 - A", link: `/class-work/${s.a.classId}?section=${s.a.sectionId}&tab=attendance` });
+    expect(admin.items[0]).toMatchObject({ kind: "attendance.saved", title: "Attendance of Class 5", link: `/class-work/${s.a.classId}?section=${s.a.sectionId}&tab=attendance` });
     expect(admin.items[0].body).toContain("1 present, 1 absent, 0 late, 0 on leave");
     expect(admin.items[0].body).toContain("Meena Singh");
     const ravi = await bell(s.tokens.ravi);
@@ -145,10 +145,10 @@ describe("the diary", () => {
       expect(items[0]).toMatchObject({ kind: "diary.saved", title: "Homework in English", body: "Learn the poem" });
     }
     expect((await bell(s.tokens.ravi)).items[0].link).toBe(`/my-children/${s.asha.id}`);
-    expect((await bell(s.tokens.admin)).items[0]).toMatchObject({ kind: "diary.saved", title: "English diary of Class 5 - A" });
+    expect((await bell(s.tokens.admin)).items[0]).toMatchObject({ kind: "diary.saved", title: "English diary of Class 5" });
     expect(await kinds(s.tokens.anil)).toEqual([]);
     // The class teacher follows their class (docs/teaching-progress.md): another teacher's diary reaches them too.
-    expect((await bell(s.tokens.meena)).items[0]).toMatchObject({ kind: "diary.saved", title: "English diary of Class 5 - A", link: `/class-work/${s.a.classId}?section=${s.a.sectionId}&tab=diary` });
+    expect((await bell(s.tokens.meena)).items[0]).toMatchObject({ kind: "diary.saved", title: "English diary of Class 5", link: `/class-work/${s.a.classId}?section=${s.a.sectionId}&tab=diary` });
     expect(await kinds(s.tokens.kiran)).toEqual([]);
 
     await write("Learn the poem");
@@ -161,14 +161,14 @@ describe("the diary", () => {
 describe("tests and marks", () => {
   it("a new test, its marks and taking it off reach the parents and the school", async () => {
     const s = await classroomSchool();
-    const today = todayInIndia();
+    const today = schoolDayOnOrBefore(todayInIndia());
     const test = (await request(app).post(`${api}/classroom/tests`).set(auth(s.tokens.meena)).send({ ...s.a, subjectId: s.maths, date: today, topic: "Fractions", maxMarks: 20 })).body.data;
     const ravi = await bell(s.tokens.ravi);
     expect(ravi.items[0].kind).toBe("test.added");
     expect(ravi.items[0].title).toMatch(/^Mathematics test on \d{1,2} [A-Z][a-z]{2}$/);
     expect(ravi.items[0].body).toBe("Fractions · out of 20");
     expect(await kinds(s.tokens.sita)).toEqual(["test.added"]);
-    expect((await bell(s.tokens.admin)).items[0]).toMatchObject({ kind: "test.added", title: "Mathematics test for Class 5 - A", link: `/class-work/${s.a.classId}?section=${s.a.sectionId}&tab=tests` });
+    expect((await bell(s.tokens.admin)).items[0]).toMatchObject({ kind: "test.added", title: "Mathematics test for Class 5", link: `/class-work/${s.a.classId}?section=${s.a.sectionId}&tab=tests` });
 
     const marks = await request(app).put(`${api}/classroom/tests/${test.id}/marks`).set(auth(s.tokens.meena)).send({ marks: [{ studentId: s.asha.id, marks: 15, absent: false }] });
     expect(marks.status).toBe(200);
@@ -176,6 +176,8 @@ describe("tests and marks", () => {
     expect(await kinds(s.tokens.sita)).toEqual(["test.added"]); // Kabir's marks are not in yet
     expect((await bell(s.tokens.admin)).items[0]).toMatchObject({ kind: "marks.saved", title: "Marks of Mathematics: Fractions" });
 
+    // A test with marks stays: they are cleared before it is taken away.
+    await request(app).put(`${api}/classroom/tests/${test.id}/marks`).set(auth(s.tokens.meena)).send({ marks: [{ studentId: s.asha.id, marks: null }] });
     await request(app).delete(`${api}/classroom/tests/${test.id}`).set(auth(s.tokens.meena));
     expect((await bell(s.tokens.sita)).items[0]).toMatchObject({ kind: "test.removed" });
     expect(await kinds(s.tokens.anil)).toEqual([]);
@@ -228,8 +230,8 @@ describe("a teacher given a class or a subject", () => {
     const s = await classroomSchool();
     const set = await request(app).put(`${api}/staff/class-teachers`).set(auth(s.tokens.admin)).send({ ...s.a, teacherId: s.dev });
     expect(set.status).toBe(200);
-    expect((await bell(s.tokens.dev)).items[0]).toMatchObject({ kind: "class.assigned", title: "You are the class teacher of Class 5 - A", link: `/class-work/${s.a.classId}?section=${s.a.sectionId}` });
-    expect((await bell(s.tokens.meena)).items[0]).toMatchObject({ kind: "class.assigned", title: "You are no longer the class teacher of Class 5 - A" });
+    expect((await bell(s.tokens.dev)).items[0]).toMatchObject({ kind: "class.assigned", title: "You are the class teacher of Class 5", link: `/class-work/${s.a.classId}?section=${s.a.sectionId}` });
+    expect((await bell(s.tokens.meena)).items[0]).toMatchObject({ kind: "class.assigned", title: "You are no longer the class teacher of Class 5" });
     expect(await kinds(s.tokens.kiran)).toEqual([]);
     expect(await kinds(s.tokens.admin)).toEqual([]);
   });
@@ -238,8 +240,8 @@ describe("a teacher given a class or a subject", () => {
     const s = await classroomSchool();
     const given = await request(app).put(`${api}/subjects/allotments/teacher`).set(auth(s.tokens.admin)).send({ ...s.a, subjectId: s.english, teacherId: s.kiran });
     expect(given.status).toBe(200);
-    expect((await bell(s.tokens.kiran)).items[0]).toMatchObject({ kind: "subject.assigned", title: "You teach English in Class 5 - A" });
-    expect((await bell(s.tokens.dev)).items[0]).toMatchObject({ kind: "subject.assigned", title: "You no longer teach English in Class 5 - A" });
+    expect((await bell(s.tokens.kiran)).items[0]).toMatchObject({ kind: "subject.assigned", title: "You teach English in Class 5" });
+    expect((await bell(s.tokens.dev)).items[0]).toMatchObject({ kind: "subject.assigned", title: "You no longer teach English in Class 5" });
     expect(await kinds(s.tokens.meena)).toEqual([]);
   });
 });

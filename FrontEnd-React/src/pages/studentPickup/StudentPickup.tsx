@@ -20,6 +20,7 @@ import { PageTabs, type PageTab } from "../../components/ui/PageTabs";
 import { Select } from "../../components/ui/Select";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { TabPanel } from "../../components/ui/TabPanel";
+import { sectionedName } from "../../utils/academics";
 
 const PAGE_SIZE = 25;
 type Tab = "students" | "register";
@@ -76,7 +77,7 @@ function Pager({ page, totalPages, onPage }: { page: number; totalPages: number;
 
 function placeLabel(student: PickupStudent) {
   if (!student.place) return "Class not assigned";
-  return `${student.place.className}${student.place.sectionName ? ` · ${student.place.sectionName}` : ""}${student.place.rollNumber ? ` · Roll ${student.place.rollNumber}` : ""}`;
+  return `${sectionedName(student.place.className, student.place.sectionName, student.place.sectionCount)}${student.place.rollNumber ? ` · Roll ${student.place.rollNumber}` : ""}`;
 }
 
 function timeOnly(value: string) {
@@ -112,9 +113,11 @@ function Filters({
         <Field id="pickup-class" label="Class" optional>
           <Select id="pickup-class" value={classId} onChange={onClass} placeholder="All classes" options={classOptions} />
         </Field>
-        <Field id="pickup-section" label="Section" optional>
-          <Select id="pickup-section" value={sectionId} onChange={onSection} placeholder={classId ? "All sections" : "Choose a class"} options={sectionOptions} disabled={!classId} />
-        </Field>
+        {(pickedClass?.sections.length ?? 0) > 1 && (
+          <Field id="pickup-section" label="Section" optional>
+            <Select id="pickup-section" value={sectionId} onChange={onSection} placeholder="All sections" options={sectionOptions} />
+          </Field>
+        )}
       </>}
       {hasFilter && <Button variant="ghost" size="sm" className="mb-0.5" onClick={onClear}><X className="size-4" /> Clear</Button>}
     </div>
@@ -261,7 +264,7 @@ function PickupRegisterRow({ row, onPhoto }: { row: StudentPickupRecord; onPhoto
         <p className="font-semibold text-foreground">{row.studentName}</p>
         <p className="mt-0.5 text-xs text-foreground-muted">{row.admissionNumber} · {row.academicYearName}</p>
       </td>
-      <td className="px-5 py-3.5 text-sm text-foreground-muted">{row.className}{row.sectionName ? ` · ${row.sectionName}` : ""}{row.rollNumber ? ` · Roll ${row.rollNumber}` : ""}</td>
+      <td className="px-5 py-3.5 text-sm text-foreground-muted">{sectionedName(row.className, row.sectionName, row.sectionCount)}{row.rollNumber ? ` · Roll ${row.rollNumber}` : ""}</td>
       <td className="px-5 py-3.5">
         <p className="font-medium text-foreground">{row.pickedUpByName}</p>
         <p className="mt-0.5 text-xs text-foreground-muted">{row.relation}{row.mobile ? ` · ${row.mobile}` : ""}</p>

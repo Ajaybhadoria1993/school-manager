@@ -38,6 +38,7 @@ async function ready(name = "Sunrise Public School", sixSeats = 40) {
   const a5 = await section(c5, "A", 40);
   const b5 = await section(c5, "B", 40);
   const a6 = await section(c6, "A", sixSeats);
+  // A child is active in one school only, so another school's children have other parents' numbers.
   const admit = async (firstName: string, classId: string, sectionId: string, mobile: string, rollNumber: number) => {
     const res = await post(s.token, "", {
       firstName,
@@ -49,7 +50,7 @@ async function ready(name = "Sunrise Public School", sixSeats = 40) {
       classId,
       sectionId,
       rollNumber,
-      guardians: [{ name: `Father of ${firstName}`, relation: "Father", isPrimary: true, mobile }],
+      guardians: [{ name: `Father of ${firstName}`, relation: "Father", isPrimary: true, mobile: name === "Sunrise Public School" ? mobile : `8${mobile.slice(1)}` }],
     });
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     return res.body.data.id as string;
@@ -184,10 +185,13 @@ describe("the school admin's approval", () => {
     expect(page.place.className).toBe("Class 5");
   });
 
-  it("a list must be sent for approval before it can be approved or rejected", async () => {
+  it("the school admin may approve a draft in one step (2026-12-04); only a list that was sent can be sent back", async () => {
+    const one = await ready("Moonrise Public School");
+    const draft = await start(one);
+    expect((await post(one.token, `/promotions/${draft.id}/approve`)).body.data.status).toBe("approved");
+    expect((await post(one.token, `/promotions/${draft.id}/approve`)).status).toBe(409);
     const s = await ready();
     const p = await start(s);
-    expect((await post(s.token, `/promotions/${p.id}/approve`)).status).toBe(409);
     expect((await post(s.token, `/promotions/${p.id}/reject`, { note: "x" })).status).toBe(409);
     expect((await post(s.token, `/promotions/${p.id}/submit`)).status).toBe(200);
     expect((await post(s.token, `/promotions/${p.id}/submit`)).status).toBe(409);
@@ -212,7 +216,7 @@ describe("the school admin's approval", () => {
     const full = await post(s.token, `/promotions/${p.id}/approve`);
     expect(full.status).toBe(409);
     expect(full.body.code).toBe("SECTION_FULL");
-    expect(full.body.message).toContain("Class 6 - A");
+    expect(full.body.message).toContain("Class 6");
     expect(await Enrolment.countDocuments({ tenantId: s.tenantId, academicYearId: s.nextId })).toBe(0);
     expect((await post(s.token, `/promotions/${p.id}/approve`, { allowOverCapacity: true })).status).toBe(200);
     expect(await Enrolment.countDocuments({ tenantId: s.tenantId, academicYearId: s.nextId })).toBe(2);

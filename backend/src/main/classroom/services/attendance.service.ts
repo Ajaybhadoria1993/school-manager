@@ -10,19 +10,23 @@ import { Enrolment } from "../../students/models/Enrolment";
 import { Student } from "../../students/models/Student";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { fullName } from "../../students/services/shared";
+import { FULL_ACCESS_ROLES } from "../../permissions/constants";
 import { AttendanceCover } from "../../timetable/models/AttendanceCover";
-import { resolveUnit } from "../../timetable/services/unit";
+import { Timetable } from "../../timetable/models/Timetable";
+import { resolveUnit, shownName } from "../../timetable/services/unit";
 import { Notify } from "../../notifications/services/events";
 import { User } from "../../users/models/User";
 import { AttendanceDay, type AttendanceStatus } from "../models/AttendanceDay";
-import { LeaveRequest } from "../models/LeaveRequest";
 import { StudentAttendanceService } from "../../attendance/services/student.service";
 import { schoolDays } from "../../attendance/services/schoolDays";
+import { SpecialDayService } from "../../timetable/services/specialDay.service";
 import type { StudentsQuery } from "../../attendance/schemas/attendance.schemas";
 import type { AttendanceQuery, ChildAttendanceQuery, MarkStudentInput, SaveAttendanceInput } from "../schemas/classroom.schemas";
-import { classTeacherUnits, sameUnit, teacherOfUser, worksOnAllClasses } from "./access";
+import { sameUnit, teacherOfUser, unitsAllowing, worksOnAllClasses } from "./access";
 import { CalendarService, fromDay, toDay } from "./calendar.service";
 import { childrenOf } from "./children";
+import { closedDays } from "./closedDays";
+import { sheetLeaves, type SheetLeaveDto } from "./sheetLeaves";
 import type { Caller } from "./leave.service";
 
 export interface AttendanceSheetDto {
@@ -35,17 +39,24 @@ export interface AttendanceSheetDto {
   markedBy: { name: string; role: string } | null;
   /** The class teacher of this class or section this year (2026-11-23: the school's page says whose class it is); null when nobody is. */
   classTeacher: { id: string; name: string } | null;
+  /** Left out unless the week is kept the Mother teacher way: `classTeacher` is then the class's Mother teacher. */
+  motherWay?: true;
   /** The class's own numbers: of EVERY child of the class or section, whatever a search left in `students`. */
   counts: Record<AttendanceStatus, number>;
   /** How many children the class or section has (a search narrows `students`, never this). */
   total: number;
   /** `position` is the child's place in the whole class (1 is the first), the number a child with no roll number is shown under. */
-  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; position: number; status: AttendanceStatus; reason: string | null }[];
+  /** `unmarked`: the day was saved and has no mark for this child (they joined after it); `status` is then only where the sheet starts them. */
+  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; position: number; status: AttendanceStatus; reason: string | null; unmarked?: true; leave?: SheetLeaveDto }[];
+  /** Leave that starts after today, for whoever may see leave; left out when there is none. */
+  upcomingLeaves?: (SheetLeaveDto & { studentId: string; name: string })[];
+  /** Left out unless this caller may write down a leave for a child of the class. */
+  canRecordLeave?: true;
 }
 
 export type AttendanceTally = Record<AttendanceStatus, number> & { days: number; percent: number | null };
 
-const countOf = (statuses: AttendanceStatus[]): Record<AttendanceStatus, number> => ({
+export const countOf = (statuses: AttendanceStatus[]): Record<AttendanceStatus, number> => ({
   present: statuses.filter((s) => s === "present").length,
   absent: statuses.filter((s) => s === "absent").length,
   late: statuses.filter((s) => s === "late").length,
@@ -57,11 +68,24 @@ const tally = (statuses: AttendanceStatus[]): AttendanceTally => {
   return { ...c, days: statuses.length, percent: statuses.length === 0 ? null : Math.round(((c.present + c.late) / statuses.length) * 100) };
 };
 
-/** Whether this caller is the class teacher of the class or section (a teacher who left, or one who teaches only a subject there, is not). */
-async function isClassTeacherOf(tenantId: string, caller: Caller, unit: { classId: string; sectionId: string | null }) {
+/**
+ * Whether this caller's post in the class or section (its class teacher or Mother teacher, or its helper teacher) may do `key`, by the
+ * school's Permissions list for that post. A teacher who left, or one who teaches only a subject there, holds no post.
+ */
+async function postAllows(tenantId: string, caller: Caller, unit: { classId: string; sectionId: string | null }, key: string) {
   const teacher = caller.role === "teacher" ? await teacherOfUser(tenantId, caller.userId) : null;
-  const units = teacher ? await classTeacherUnits(tenantId, teacher._id) : [];
+  const units = teacher ? await unitsAllowing(tenantId, teacher._id, key) : [];
   return units.some((u) => sameUnit(u, unit));
+}
+
+/**
+ * What this caller may do with the LEAVE of a class's children: the school and the staff by their permissions, a teacher by the post they
+ * hold there. Writing one down needs seeing them too.
+ */
+async function leaveRights(tenantId: string, caller: Caller, unit: { classId: string; sectionId: string | null }) {
+  const holds = async (key: string) => FULL_ACCESS_ROLES.includes(caller.role) || !!caller.schoolPermissions?.includes(key) || (await postAllows(tenantId, caller, unit, key));
+  const sees = await holds("leaves.view");
+  return { sees, records: sees && (await holds("leaves.decide")) };
 }
 
 /**
@@ -88,7 +112,7 @@ async function coversOn(tenantId: string, caller: Caller, unit: { classId: strin
  */
 async function assertSees(tenantId: string, caller: Caller, unit: { classId: string; sectionId: string | null }, date?: string) {
   if (worksOnAllClasses(caller, "attendance.view")) return;
-  if (await isClassTeacherOf(tenantId, caller, unit)) return;
+  if (await postAllows(tenantId, caller, unit, "attendance.view")) return;
   if (await coversOn(tenantId, caller, unit, date)) return;
   throw ApiError.forbidden("Only the class teacher of this class or the school sees its attendance.", "NOT_CLASS_TEACHER");
 }
@@ -98,7 +122,7 @@ async function assertSees(tenantId: string, caller: Caller, unit: { classId: str
  * school (admin, principal, any staff) looks and never marks, whatever permission it was given; a teacher who teaches only a subject there does not mark either.
  */
 async function assertMarks(tenantId: string, caller: Caller, unit: { classId: string; sectionId: string | null }, date: string) {
-  if (await isClassTeacherOf(tenantId, caller, unit)) return;
+  if (await postAllows(tenantId, caller, unit, "attendance.mark")) return;
   // Its class teacher is away that day and the school gave the day to this teacher (2026-11-24).
   if (await coversOn(tenantId, caller, unit, date)) return;
   throw ApiError.forbidden("Only the class teacher of this class takes its attendance.", "NOT_CLASS_TEACHER");
@@ -109,7 +133,7 @@ async function assertMarks(tenantId: string, caller: Caller, unit: { classId: st
  * A day of the school's running year (and not ahead): attendance for 2020, or for the day before the year began, would be written into this year
  * and counted in every child's tally and percentage.
  */
-async function assertInYear(tenantId: string, yearId: Types.ObjectId | string | null, date: string) {
+export async function assertInYear(tenantId: string, yearId: Types.ObjectId | string | null, date: string) {
   const year = yearId ? await AcademicYear.findOne({ _id: yearId, tenantId: new Types.ObjectId(tenantId) }).select("startDate endDate").lean() : null;
   if (!year) return;
   if (date < calendarDayOf(year.startDate) || date > calendarDayOf(year.endDate)) {
@@ -121,11 +145,13 @@ async function assertInYear(tenantId: string, yearId: Types.ObjectId | string | 
 }
 
 /** A day the school runs (its timings have the weekday, or a special day is held), not a holiday: a Sunday taken as a day would count in every child's percentage. */
-async function assertSchoolDay(tenantId: string, date: string) {
+async function assertSchoolDay(tenantId: string, date: string, classId: string) {
   const [day] = await schoolDays(tenantId, date, date);
   if (day && !day.working) {
     throw ApiError.conflict(`${date} is a day the school does not run: attendance is not taken.`, "NOT_A_SCHOOL_DAY");
   }
+  const off = (await SpecialDayService.noClasses(tenantId, date))(classId);
+  if (off) throw ApiError.conflict(`No classes on ${date} (${off}): attendance is not taken.`, "NO_CLASSES");
 }
 
 /**
@@ -138,24 +164,27 @@ export class AttendanceService {
     await assertSees(tenantId, caller, unit, query.date);
     const school = new Types.ObjectId(tenantId);
     const day = fromDay(query.date);
-    const [children, holidays, saved, post] = await Promise.all([
-      childrenOf(tenantId, unit),
+    const [children, holidays, saved, post, motherWeek] = await Promise.all([
+      childrenOf(tenantId, unit, query.date),
       CalendarService.holidaysBetween(school, query.date, query.date),
       AttendanceDay.findOne({ tenantId: school, classId: new Types.ObjectId(unit.classId), sectionId: unit.sectionId ? new Types.ObjectId(unit.sectionId) : null, date: day }).lean(),
       ClassTeacher.findOne({ tenantId: school, academicYearId: unit.yearId, classId: new Types.ObjectId(unit.classId), sectionId: unit.sectionId ? new Types.ObjectId(unit.sectionId) : null }).select("teacherId").lean(),
+      Timetable.exists({ tenantId: school, academicYearId: unit.yearId, classId: new Types.ObjectId(unit.classId), sectionId: unit.sectionId ? new Types.ObjectId(unit.sectionId) : null, style: "mother" }),
     ]);
+    // A special day without classes for this class reads like a holiday on its sheet.
+    const noClasses = (await SpecialDayService.noClasses(tenantId, query.date))(unit.classId);
     const head = post ? await Teacher.findOne({ _id: post.teacherId, tenantId: school }).select("name").lean() : null;
-    const onLeave = new Set(
-      (await LeaveRequest.find({ tenantId: school, studentId: { $in: children.map((c) => new Types.ObjectId(c.id)) }, status: "approved", fromDate: { $lte: day }, toDate: { $gte: day } }).select("studentId").lean()).map((l) =>
-        l.studentId.toString()
-      )
-    );
+    const rights = await leaveRights(tenantId, caller, unit);
+    const leave = await sheetLeaves(tenantId, children, query.date, rights.records);
     const marks = new Map((saved?.marks ?? []).map((m) => [m.studentId.toString(), m]));
+    const taken = !!saved && !saved.partial;
     const students = children.map((c, index) => ({
       ...c,
       position: index + 1,
-      status: marks.get(c.id)?.status ?? (onLeave.has(c.id) ? ("leave" as const) : ("present" as const)),
+      status: marks.get(c.id)?.status ?? (leave.onLeave.has(c.id) ? ("leave" as const) : ("present" as const)),
       reason: marks.get(c.id)?.reason ?? null,
+      ...(taken && !marks.has(c.id) && !leave.onLeave.has(c.id) ? { unmarked: true as const } : {}),
+      ...(rights.sees && leave.of.has(c.id) ? { leave: leave.of.get(c.id)! } : {}),
     }));
     // The school's search box (2026-11-22): the words are plain text (no pattern), found in the name, the admission number or the roll number.
     const word = (query.search ?? "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -165,17 +194,21 @@ export class AttendanceService {
     return {
       classId: unit.classId,
       sectionId: unit.sectionId,
-      label: unit.label,
+      label: await shownName(tenantId, unit),
       date: query.date,
-      holiday: holidays[0] ? { title: holidays[0].title } : null,
+      holiday: holidays[0] ? { title: holidays[0].title } : noClasses ? { title: noClasses } : null,
       // A day the school only partly marked (one child at a time) is not a day that was saved: the sheet opens unsaved, with those marks in it.
-      saved: !!saved && !saved.partial,
+      saved: taken,
       markedBy: saved ? { name: saved.markedBy.name, role: saved.markedBy.role } : null,
       classTeacher: head ? { id: head._id.toString(), name: head.name } : null,
+      ...(head && motherWeek ? { motherWay: true as const } : {}),
       // The class's numbers, not the search's: the ring and the counts of the page do not shrink to the children shown.
-      counts: countOf(students.map((s) => s.status)),
+      // A child with no mark on a saved day is in no count.
+      counts: countOf(students.flatMap((s) => (s.unmarked ? [] : [s.status]))),
       total: students.length,
       students: shown,
+      ...(rights.sees && leave.upcoming.length > 0 ? { upcomingLeaves: leave.upcoming } : {}),
+      ...(rights.records ? { canRecordLeave: true as const } : {}),
     };
   }
 
@@ -200,10 +233,14 @@ export class AttendanceService {
     const school = new Types.ObjectId(tenantId);
     const holiday = (await CalendarService.holidaysBetween(school, input.date, input.date))[0];
     if (holiday) throw ApiError.conflict(`${input.date} is a holiday (${holiday.title}): attendance is not taken.`, "HOLIDAY");
-    await assertSchoolDay(tenantId, input.date);
-    const children = await childrenOf(tenantId, unit);
+    await assertSchoolDay(tenantId, input.date, unit.classId);
+    const everyone = await childrenOf(tenantId, unit);
+    const children = await childrenOf(tenantId, unit, input.date);
+    const inClass = new Set(everyone.map((c) => c.id));
+    if (input.marks.some((m) => !inClass.has(m.studentId))) throw ApiError.badRequest("A child in this list is not in this class.", "NOT_IN_CLASS");
     const known = new Set(children.map((c) => c.id));
-    if (input.marks.some((m) => !known.has(m.studentId))) throw ApiError.badRequest("A child in this list is not in this class.", "NOT_IN_CLASS");
+    if (input.marks.some((m) => !known.has(m.studentId))) throw ApiError.badRequest("A child in this list had not joined the school on that day.", "NOT_JOINED");
+    if (everyone.length > 0 && children.length === 0) throw ApiError.badRequest("No child of this class had joined the school on that day.", "NOT_JOINED");
     const given = new Map(input.marks.map((m) => [m.studentId, m]));
     const user = await User.findById(caller.userId).select("name").lean();
     const where = { tenantId: school, classId: new Types.ObjectId(unit.classId), sectionId: unit.sectionId ? new Types.ObjectId(unit.sectionId) : null, date: fromDay(input.date) };
@@ -254,7 +291,10 @@ export class AttendanceService {
     }
     const holiday = (await CalendarService.holidaysBetween(school, input.date, input.date))[0];
     if (holiday) throw ApiError.conflict(`${input.date} is a holiday (${holiday.title}): attendance is not taken.`, "HOLIDAY");
-    await assertSchoolDay(tenantId, input.date);
+    await assertSchoolDay(tenantId, input.date, unit.classId);
+    if (!(await childrenOf(tenantId, unit, input.date)).some((c) => c.id === input.studentId)) {
+      throw ApiError.badRequest("This child had not joined the school on that day.", "NOT_JOINED");
+    }
 
     const user = await User.findById(caller.userId).select("name").lean();
     const markedBy = { name: user?.name ?? "The school", role: caller.role };
@@ -284,7 +324,7 @@ export class AttendanceService {
     const day = await AttendanceDay.findOne(where).select("marks partial").lean();
     if (day?.partial) {
       const marked = new Set(day.marks.map((m) => m.studentId.toString()));
-      if ((await childrenOf(tenantId, unit)).every((c) => marked.has(c.id))) await AttendanceDay.updateOne({ ...where, partial: true }, { $set: { partial: false } });
+      if ((await childrenOf(tenantId, unit, input.date)).every((c) => marked.has(c.id))) await AttendanceDay.updateOne({ ...where, partial: true }, { $set: { partial: false } });
     }
 
     if (input.status === "absent" && was !== "absent") {
@@ -303,10 +343,17 @@ export class AttendanceService {
     const next = new Date(first);
     next.setUTCMonth(next.getUTCMonth() + 1);
     const yearId = await AcademicYearService.activeYearId(school);
-    const [monthDays, yearDays] = await Promise.all([
+    const [allMonthDays, allYearDays] = await Promise.all([
       AttendanceDay.find({ tenantId: school, "marks.studentId": student._id, date: { $gte: first, $lt: next } }).sort({ date: 1 }).lean(),
-      yearId ? AttendanceDay.find({ tenantId: school, academicYearId: yearId, "marks.studentId": student._id }).select("marks").lean() : Promise.resolve([]),
+      yearId ? AttendanceDay.find({ tenantId: school, academicYearId: yearId, "marks.studentId": student._id }).select("classId date marks").lean() : Promise.resolve([]),
     ]);
+    // A day before the child joined, a holiday or a day without classes counts for nothing (see closedDays).
+    const all = [...allMonthDays, ...allYearDays].map((d) => toDay(d.date)).sort();
+    const closed = all.length ? await closedDays(tenantId, all[0], all[all.length - 1]) : () => false;
+    const joinedOn = toDay((await Student.findOne({ tenantId: school, _id: student._id }).select("admissionDate").lean())!.admissionDate);
+    const counts = (d: { classId: Types.ObjectId; date: Date }) => toDay(d.date) >= joinedOn && !closed(d.classId.toString(), toDay(d.date));
+    const monthDays = allMonthDays.filter(counts);
+    const yearDays = allYearDays.filter(counts);
     const statusIn = (d: { marks: { studentId: Types.ObjectId; status: AttendanceStatus }[] }) => d.marks.find((m) => m.studentId.equals(student._id))?.status ?? "present";
     const days = monthDays.map((d) => ({ date: toDay(d.date), status: statusIn(d), reason: d.marks.find((m) => m.studentId.equals(student._id))?.reason ?? null }));
     return { month, days, monthTally: tally(days.map((d) => d.status)), year: tally(yearDays.map(statusIn)) };

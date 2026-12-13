@@ -36,6 +36,7 @@ export function DateBox({
   onBlur,
   min,
   max,
+  unavailable,
   invalid,
   shortcuts,
   compact = false,
@@ -53,6 +54,8 @@ export function DateBox({
   onBlur?: () => void;
   min?: string;
   max?: string;
+  /** Days that cannot be picked, shown struck out in the calendar. */
+  unavailable?: (day: string) => boolean;
   invalid?: boolean;
   shortcuts?: readonly DateShortcut[];
 }) {
@@ -79,6 +82,7 @@ export function DateBox({
           onChange={(day) => onChange(day ? day.toString() : "")}
           minValue={toCalendarDate(min) ?? undefined}
           maxValue={toCalendarDate(max) ?? undefined}
+          isDateUnavailable={unavailable ? (date) => unavailable(date.toString()) : undefined}
           isInvalid={invalid}
           granularity="day"
           shouldForceLeadingZeros

@@ -12,6 +12,8 @@ export interface StudentPlace {
   className: string;
   sectionId: string | null;
   sectionName: string | null;
+  /** How many sections the class has that year: with one (or none) the section is not named (`sectionedName`). */
+  sectionCount: number;
   rollNumber: number | null;
 }
 
@@ -88,6 +90,8 @@ export interface Sibling {
   admissionNumber: string;
   className: string | null;
   sectionName: string | null;
+  /** How many sections the class has that year: with one (or none) the section is not named (`sectionedName`). */
+  sectionCount: number;
 }
 
 /** One academic year of the student's history. */
@@ -98,13 +102,32 @@ export interface Enrolment {
   className: string;
   sectionId: string | null;
   sectionName: string | null;
+  /** How many sections the class has that year: with one (or none) the section is not named (`sectionedName`). */
+  sectionCount: number;
   rollNumber: number | null;
   status: string;
   enrolledAt: string;
   current: boolean;
 }
 
+/** A child or relative of the school's own teacher or staff member (2026-12-07, owner): shown on the fees. */
+export interface StaffWard {
+  personId: string;
+  kind: "teacher" | "staff";
+  name: string;
+  relation: "child" | "relative";
+}
+/** A teacher or staff member to choose from (GET /students/staff-choices). */
+export interface StaffChoice {
+  personId: string;
+  kind: "teacher" | "staff";
+  name: string;
+  post: string;
+}
+export type StaffWardInput = Omit<StaffWard, "name">;
+
 export interface StudentDetail extends Omit<StudentRow, "primaryGuardian">, StudentRecords {
+  staffWard?: StaffWard | null;
   address: StudentAddress;
   bloodGroup: string | null;
   category: string | null;
@@ -221,6 +244,7 @@ export interface AdmitStudentInput extends RecordsInput {
   bloodGroup?: string;
   category?: string;
   previousSchool?: { name?: string; lastClass?: string; tcNumber?: string; tcDate?: string };
+  staffWard?: StaffWardInput;
   classId: string;
   sectionId: string | null;
   rollNumber?: number | null;
@@ -246,6 +270,7 @@ export interface UpdateStudentInput extends RecordsInput {
   bloodGroup?: string | null;
   category?: string | null;
   previousSchool?: AdmitStudentInput["previousSchool"] | null;
+  staffWard?: StaffWardInput | null;
   /** Only the answers that changed; null takes one away. */
   custom?: Record<string, string | number | boolean | null>;
 }
@@ -276,6 +301,8 @@ export interface PlaceSnapshot {
   className: string;
   sectionId: string | null;
   sectionName: string | null;
+  /** How many sections the class has that year: with one (or none) the section is not named (`sectionedName`). */
+  sectionCount: number;
   rollNumber: number | null;
 }
 
@@ -343,6 +370,8 @@ export interface SeatsRaised {
   className: string;
   sectionId: string | null;
   sectionName: string | null;
+  /** How many sections the class has that year: with one (or none) the section is not named (`sectionedName`). */
+  sectionCount: number;
   from: number;
   to: number;
   /** The class's seats before and after; null when the class was not changed. */
@@ -412,6 +441,8 @@ export interface ImportMatch {
     dateOfBirth: string;
     className: string | null;
     sectionName: string | null;
+    /** How many sections the class has that year: with one (or none) the section is not named (`sectionedName`). */
+    sectionCount: number;
     inactive: boolean;
   };
 }
@@ -480,6 +511,8 @@ export interface InactiveStudent {
   dateOfBirth: string;
   className: string | null;
   sectionName: string | null;
+  /** How many sections the class has that year: with one (or none) the section is not named (`sectionedName`). */
+  sectionCount: number;
   rollNumber: number | null;
   parentName: string | null;
   parentMobile: string | null;
@@ -517,13 +550,47 @@ export interface ReactivatePlacement {
 }
 
 export type PromotionStatus = "draft" | "submitted" | "approved" | "applied" | "cancelled";
-export type PromotionOutcome = "promote" | "retain" | "leave";
+/** "pending": the result has not come; they stay in the same class until it is entered. */
+export type PromotionOutcome = "promote" | "retain" | "pending" | "leave";
+
+export interface PromotionResult {
+  percent: number | null;
+  /** The subjects under the pass percent. */
+  failed: string[];
+  /** A subject has no marks in the exam yet. */
+  incomplete: boolean;
+  from: "exam" | "manual";
+}
+
+/** A student who was placed in the running year while their result had not come. */
+export interface PendingResult {
+  batchId: string;
+  studentId: string;
+  name: string;
+  admissionNumber: string;
+  classId: string;
+  className: string;
+  sectionName: string | null;
+  /** How many sections the class has that year: with one (or none) the section is not named (`sectionedName`). */
+  sectionCount: number;
+  nextClassName: string | null;
+  /** The streams to choose from when they pass; empty when the next class is the only one. */
+  choices?: { classId: string; className: string }[];
+  percent: number | null;
+}
+
+export interface PendingResults {
+  year: { id: string; name: string } | null;
+  items: PendingResult[];
+}
 
 export interface PromotionPlace {
   classId: string;
   className: string;
   sectionId: string | null;
   sectionName: string | null;
+  /** How many sections the class has that year: with one (or none) the section is not named (`sectionedName`). */
+  sectionCount: number;
 }
 
 export interface PromotionEntry {
@@ -533,6 +600,7 @@ export interface PromotionEntry {
   from: PromotionPlace;
   outcome: PromotionOutcome;
   to: PromotionPlace | null;
+  result?: PromotionResult | null;
 }
 
 /** The classes of the next year with the sections they have: where a student of the list can be put. */
@@ -550,7 +618,11 @@ export interface Promotion {
   status: PromotionStatus;
   fromYear: { id: string; name: string };
   toYear: { id: string; name: string };
-  summary: { total: number; promote: number; retain: number; leave: number };
+  summary: { total: number; promote: number; retain: number; pending?: number; leave: number };
+  /** The running year's exams, the one the results were read from, and the percent a subject needs. */
+  exams?: { id: string; name: string }[];
+  resultExam?: { id: string; name: string } | null;
+  passPercent?: number;
   createdBy: Person;
   createdAt: string;
   submitted: { by: Person; at: string } | null;
@@ -566,6 +638,8 @@ export interface PromotionChange {
   outcome: PromotionOutcome;
   classId?: string;
   sectionId?: string | null;
+  /** A percent written by hand; null takes it away. */
+  percent?: number | null;
 }
 
 export interface InactiveQuery {
@@ -643,6 +717,7 @@ export interface StudentFileInfo {
 /** How complete a student's record is: the documents asked of them and the details of their record. */
 export interface StudentProfile {
   photo: boolean;
-  documents: { key: string; label: string; file: StudentFileInfo | null }[];
+  /** `back`: the optional back side of the paper (2026-12-08). */
+  documents: { key: string; label: string; file: StudentFileInfo | null; back?: StudentFileInfo | null }[];
   details: { key: string; label: string; done: boolean }[];
 }

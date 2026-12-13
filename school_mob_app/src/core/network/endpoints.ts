@@ -1,0 +1,72 @@
+/** Every address the app calls, in one place. Paths are relative to `baseUrl`. */
+import { env } from '@/core/config/env';
+
+export const ApiEndpoints = {
+  baseUrl: `${env.origin}/api/v1`,
+  socketOrigin: env.origin,
+
+  login: '/auth/login',
+  refreshToken: '/auth/refresh',
+  logout: '/auth/logout',
+  me: '/auth/me',
+  forgotPassword: '/auth/forgot-password',
+
+  notifications: '/notifications',
+  readAllNotifications: '/notifications/read-all',
+  readNotification: (id: string) => `/notifications/${id}/read`,
+  /** Who changed what and when (the History screen, docs/history.md). */
+  history: '/history',
+
+  myTeacherDay: '/attendance/teachers/me',
+  markTeacherPresent: '/attendance/teachers/me/present',
+  myStaffDay: '/attendance/staff/me',
+  markStaffPresent: '/attendance/staff/me/present',
+  undoTeacherPresent: '/attendance/teachers/me/undo',
+  undoStaffPresent: '/attendance/staff/me/undo',
+  scanQr: '/attendance/qr/scan',
+
+  myTeacher: '/staff/teachers/me',
+  myDayPeriods: '/timetable/my-day',
+  calendar: '/classroom/calendar',
+
+  schoolDashboard: '/dashboard/school',
+
+  chatPeople: '/chat/people',
+  chatMessages: (id: string) => `/chat/${id}/messages`,
+  chatRead: (id: string) => `/chat/${id}/read`,
+  myLeaves: '/attendance/leaves/mine',
+  cancelMyLeave: (id: string) => `/attendance/leaves/mine/${id}/cancel`,
+  dayDiary: '/classroom/day-diary',
+  diary: '/classroom/diary',
+  targets: '/classroom/targets',
+  examChapters: (paperId: string) => `/exams/papers/${paperId}/chapters`,
+  chapterFile: (id: string) => `/exams/chapter-files/${id}`,
+  diaryFile: (id: string) => `/classroom/diary/files/${id}`,
+  myClass: '/classroom/my-class',
+  myClassDay: '/classroom/my-class/attendance',
+  classSheet: '/classroom/attendance',
+  recordLeave: '/classroom/leaves/record',
+  removeLeave: (id: string) => `/classroom/leaves/${id}/remove`,
+  myLetter: (id: string) => `/letters/me/${id}`,
+  myDocuments: '/profile/documents',
+  teacherDocuments: (id: string) => `/staff/teachers/${id}/documents`,
+  staffDocuments: (id: string) => `/staff/members/${id}/documents`,
+  decideLeave: (id: string) => `/classroom/leaves/${id}/decide`,
+  examMarks: (paperId: string) => `/exams/papers/${paperId}/marks`,
+  classRegister: '/classroom/attendance/register',
+  myClassTimetable: '/timetable/my-class',
+  myClassAway: '/classroom/my-class/teachers-away',
+  myClassTeachers: '/classroom/my-class/teachers-attendance',
+  myClassRegister: '/classroom/my-class/register',
+  studentsDay: '/attendance/students/day',
+  students: '/students',
+  studentCounts: '/students/capacity',
+  inactiveStudents: '/students/inactive',
+  student: (id: string) => `/students/${id}`,
+  studentProfile: (id: string) => `/students/${id}/profile`,
+  classStructure: '/academics/structure',
+  /** Change requests (docs/requests.md). */
+  requests: '/requests',
+  myRequests: '/requests/mine',
+  decideRequest: (id: string) => `/requests/${id}/decide`,
+} as const;

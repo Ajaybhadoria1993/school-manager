@@ -16,7 +16,7 @@ import StudentAdmitPage from "../StudentAdmit";
 vi.setConfig({ testTimeout: 60_000 });
 
 /**
- * A class that is full (Class 1: 40 seats, 40 students, no sections) and a section that is full (Class 6 - A: 30 of 30). The page asks what
+ * A class that is full (Class 1: 40 seats, 40 students, no sections) and a section that is full (Class 6: 30 of 30). The page asks what
  * to do: add seats, or (for a class with no sections) make sections. It never puts a student over the seats without raising them.
  */
 
@@ -368,7 +368,7 @@ describe("a section that is full", () => {
   /** Class 6 has one section (A, full), picked with the class; the previous school is typed and Next opens the window. */
   async function pickAndNext(user: User) {
     await personal(user);
-    await user.click(await screen.findByRole("radio", { name: /Class 6/ }));
+    await user.click(await screen.findByRole("radio", { name: "Class 6" }));
     await user.type(box("previousSchool.name")!, "Little Flower School");
     await next(user);
     return screen.findByRole("dialog");
@@ -381,12 +381,12 @@ describe("a section that is full", () => {
     const dialog = await pickAndNext(user);
     expect(within(dialog).getByText(/30 of 30 seats/)).toBeInTheDocument();
     expect(within(dialog).queryByRole("radio", { name: /Make sections/ })).toBeNull();
-    expect(within(dialog).getByRole("textbox", { name: "New seats of Class 6 - A" })).toHaveValue("31");
-    expect(within(dialog).getByText("Class 6 - A will have 31 seats, 1 more than now.")).toBeInTheDocument();
+    expect(within(dialog).getByRole("textbox", { name: "New seats of Class 6" })).toHaveValue("31");
+    expect(within(dialog).getByText("Class 6 will have 31 seats, 1 more than now.")).toBeInTheDocument();
     // Cancel: the section stays picked (it is the only one), the step is the same, and nothing was decided.
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByRole("radio", { name: /^A/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /^(A|Class 6.)/ })).toBeChecked();
     expect(box("guardians.0.mobile")).toBeNull();
   });
 
@@ -423,12 +423,12 @@ describe("a full place the page was opened on is asked about in the Academic ste
     const calls = school({ "POST /students": () => ADMITTED });
     const { user } = openPage("school_admin", undefined, "/school/students/new?class=c6&section=c6-A");
     await atAcademicOf(user);
-    expect(screen.getByRole("radio", { name: /^A/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /^(A|Class 6.)/ })).toBeChecked();
     expect(screen.queryByRole("dialog")).toBeNull();
 
     await next(user);
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Class 6 - A is full")).toBeInTheDocument();
+    expect(within(dialog).getByText("Class 6 is full")).toBeInTheDocument();
     expect(within(dialog).getByText(/30 of 30 seats/)).toBeInTheDocument();
     // It is still the Academic step: nothing moved on, nothing was sent.
     expect(box("previousSchool.name")).not.toBeNull();
@@ -518,7 +518,7 @@ describe("a full place the page was opened on is asked about in the Academic ste
     school({ "POST /students": () => ADMITTED });
     const { user } = openPage();
     await personal(user);
-    await user.click(await screen.findByRole("radio", { name: /Class 6/ }));
+    await user.click(await screen.findByRole("radio", { name: "Class 6" }));
     await user.type(box("previousSchool.name")!, "Little Flower School");
     await next(user);
     await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Add seats" }));
@@ -545,7 +545,7 @@ describe("a full place the page was opened on is asked about in the Academic ste
     await user.click(screen.getByRole("button", { name: "Previous step" }));
     await user.click(await screen.findByRole("radio", { name: /^B/ }));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
-    expect(within(screen.getByRole("dialog")).getByText("Class 6 - B is full")).toBeInTheDocument();
+    expect(within(screen.getByRole("dialog")).getByText("Class 6B is full")).toBeInTheDocument();
   });
 });
 
@@ -562,13 +562,13 @@ describe("a class with one section has it picked at once", () => {
     school();
     const { user } = openPage();
     await personal(user);
-    await user.click(await screen.findByRole("radio", { name: /Class 6/ }));
-    expect(screen.getByRole("radio", { name: /^A/ })).toBeChecked();
+    await user.click(await screen.findByRole("radio", { name: "Class 6" }));
+    expect(screen.getByRole("radio", { name: /^(A|Class 6.)/ })).toBeChecked();
     expect(screen.queryByRole("dialog")).toBeNull();
     await user.type(box("previousSchool.name")!, "Little Flower School");
     await next(user);
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Class 6 - A is full")).toBeInTheDocument();
+    expect(within(dialog).getByText("Class 6 is full")).toBeInTheDocument();
     expect(box("guardians.0.mobile")).toBeNull();
   });
 
@@ -576,15 +576,15 @@ describe("a class with one section has it picked at once", () => {
     school();
     const { user } = openPage("school_admin", undefined, "/school/students/new?class=c6");
     await personal(user);
-    expect(await screen.findByRole("radio", { name: /^A/ })).toBeChecked();
+    expect(await screen.findByRole("radio", { name: /^(A|Class 6.)/ })).toBeChecked();
   });
 
   it("a class with several sections is not picked for the person: they choose", async () => {
     school({}, TWO_SECTIONS, TWO_SECTIONS_CAPACITY);
     const { user } = openPage();
     await personal(user);
-    await user.click(await screen.findByRole("radio", { name: /Class 6/ }));
-    expect(screen.getByRole("radio", { name: /^A/ })).not.toBeChecked();
+    await user.click(await screen.findByRole("radio", { name: "Class 6" }));
+    expect(screen.getByRole("radio", { name: /^(A|Class 6.)/ })).not.toBeChecked();
     expect(screen.getByRole("radio", { name: /^B/ })).not.toBeChecked();
     expect(screen.getByText("2 sections this year. Pick one.")).toBeInTheDocument();
     cleanup();
@@ -594,8 +594,8 @@ describe("a class with one section has it picked at once", () => {
     school({}, TWO_SECTIONS, TWO_SECTIONS_CAPACITY);
     const { user } = openPage("school_admin", undefined, "/school/students/new?class=c6");
     await personal(user);
-    await screen.findByRole("radio", { name: /^A/ });
-    expect(screen.getByRole("radio", { name: /^A/ })).not.toBeChecked();
+    await screen.findByRole("radio", { name: /^(A|Class 6.)/ });
+    expect(screen.getByRole("radio", { name: /^(A|Class 6.)/ })).not.toBeChecked();
   });
 });
 
@@ -604,7 +604,7 @@ describe("the seats added show on the page", () => {
     school();
     const { user } = openPage();
     await personal(user);
-    await user.click(await screen.findByRole("radio", { name: /Class 6/ }));
+    await user.click(await screen.findByRole("radio", { name: "Class 6" }));
     expect(screen.getByText("30 of 30 seats filled")).toBeInTheDocument();
     await user.type(box("previousSchool.name")!, "Little Flower School");
     await next(user);
@@ -613,7 +613,7 @@ describe("the seats added show on the page", () => {
     await user.click(screen.getByRole("button", { name: "Previous step" }));
     expect(await screen.findByText("30 of 31 seats filled")).toBeInTheDocument();
     expect(screen.queryByText("30 of 30 seats filled")).toBeNull();
-    expect(screen.getByText("Class 6 - A: 30 of 31 seats taken, 1 left. Its seats become 31 when you admit.")).toBeInTheDocument();
+    expect(screen.getByText("Class 6: 30 of 31 seats taken, 1 left. Its seats become 31 when you admit.")).toBeInTheDocument();
   });
 
   it("a class with no sections: the box says the new seats too", async () => {
@@ -637,7 +637,7 @@ describe("a full section can also get a new section", () => {
   async function fullSectionDialog(user: User, role: "school_admin" | "teacher" = "school_admin") {
     void role;
     await personal(user);
-    await user.click(await screen.findByRole("radio", { name: /Class 6/ }));
+    await user.click(await screen.findByRole("radio", { name: "Class 6" }));
     await user.type(box("previousSchool.name")!, "Little Flower School");
     await next(user);
     return screen.findByRole("dialog");
@@ -658,7 +658,7 @@ describe("a full section can also get a new section", () => {
     const { user } = openPage("teacher", ["students.add", "students.view", "classes.view"]);
     const dialog = await fullSectionDialog(user);
     expect(within(dialog).queryByRole("radio")).toBeNull();
-    expect(within(dialog).getByRole("textbox", { name: "New seats of Class 6 - A" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("textbox", { name: "New seats of Class 6" })).toBeInTheDocument();
   });
 
   it("asks for the name (the next letter), the seats (the full section's) and says how the class's seats grow", async () => {
@@ -735,7 +735,7 @@ describe("a full section can also get a new section", () => {
             return new Response(
               JSON.stringify({
                 success: false,
-                message: "Class 6 - A is full",
+                message: "Class 6 is full",
                 code: "SECTION_FULL",
                 details: [{ path: "sectionId", message: "full", capacity: 30, enrolled: 30, seatsLeft: 0, classId: "c6", sectionId: "c6-A" }],
               }),
@@ -750,7 +750,7 @@ describe("a full section can also get a new section", () => {
     );
     const { router, user } = openPage();
     await personal(user);
-    await user.click(await screen.findByRole("radio", { name: /Class 6/ }));
+    await user.click(await screen.findByRole("radio", { name: "Class 6" }));
     await user.type(box("previousSchool.name")!, "Little Flower School");
     await next(user);
     await parents(user);

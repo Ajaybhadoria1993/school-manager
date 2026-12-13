@@ -29,7 +29,7 @@ describe("a break that starts inside a period (2026-11-22: every period is the s
   it("names the period it would cut, that period at its full length, and where the break goes (keeping its length)", () => {
     const clash = breakClash({ ...SETUP, assemblyMinutes: 15 });
     expect(clash).toEqual({ kind: "lunch", what: "lunch", period: 3, periodStart: "10:05", periodEnd: "10:45", periodMinutes: 40, breakStart: "10:30", moveTo: { start: "10:45", end: "11:15" }, earlier: { start: "10:05", end: "10:35" } });
-    expect(clashMessage(clash!)).toBe("Lunch starts at 10:30, in the middle of Period 3 (10:05 to 10:45). Move it 25 min earlier (to 10:05) or 15 min later (to 10:45) so that every period is 40 min.");
+    expect(clashMessage(clash!)).toBe("Lunch starts at 10:30 AM, in the middle of Period 3 (10:05 AM to 10:45 AM). Move it 25 min earlier (to 10:05 AM) or 15 min later (to 10:45 AM) so that every period is 40 min.");
     // Moved there, the day fits.
     expect(breakClash({ ...SETUP, assemblyMinutes: 15, lunchStart: "10:45", lunchEnd: "11:15" })).toBeNull();
   });
@@ -37,7 +37,7 @@ describe("a break that starts inside a period (2026-11-22: every period is the s
   it("the short break too", () => {
     const clash = breakClash({ ...SETUP, lunchStart: null, lunchEnd: null, breakStart: "09:00", breakEnd: "09:10" });
     expect(clash).toMatchObject({ kind: "break", period: 1, moveTo: { start: "09:10", end: "09:20" } });
-    expect(clashMessage(clash!)).toBe("The short break starts at 09:00, in the middle of Period 1 (08:30 to 09:10). Move it 10 min later (to 09:10) so that every period is 40 min.");
+    expect(clashMessage(clash!)).toBe("The short break starts at 9:00 AM, in the middle of Period 1 (8:30 AM to 9:10 AM). Move it 10 min later (to 9:10 AM) so that every period is 40 min.");
   });
 
   it("is not said while the break times themselves are wrong (an overlap is said first)", () => {
@@ -48,7 +48,7 @@ describe("a break that starts inside a period (2026-11-22: every period is the s
 });
 
 describe("making a day from what the head tells: start, period length, number of periods, lunch", () => {
-  it("fits the periods round the lunch: the school's own example (08:30, 40 minutes, lunch 10:30 to 11:00, eight periods)", () => {
+  it("fits the periods round the lunch: the school's own example (08:30, 40 minutes, lunch 10:30 AM to 11:00 AM, eight periods)", () => {
     const { slots, notes } = generateDay(SETUP);
     expect(rows(slots)).toEqual([
       "P 08:30-09:10",
@@ -64,7 +64,7 @@ describe("making a day from what the head tells: start, period length, number of
     expect(notes).toEqual([]);
   });
 
-  it("puts an assembly first and a short break at the time asked (from 09:35 to 09:45)", () => {
+  it("puts an assembly first and a short break at the time asked (from 9:35 AM to 9:45 AM)", () => {
     const { slots, notes } = generateDay({ ...SETUP, start: "08:00", assemblyMinutes: 15, periods: 4, lunchStart: null, lunchEnd: null, breakStart: "09:35", breakEnd: "09:45" });
     expect(rows(slots)).toEqual(["B 08:00-08:15 Assembly", "P 08:15-08:55", "P 08:55-09:35", "B 09:35-09:45 Short break", "P 09:45-10:25", "P 10:25-11:05"]);
     expect(notes).toEqual([]);
@@ -73,7 +73,7 @@ describe("making a day from what the head tells: start, period length, number of
   it("cuts the period that would run into the short break, as it does for the lunch, and says so", () => {
     const { slots, notes } = generateDay({ ...SETUP, periods: 3, lunchStart: null, lunchEnd: null, breakStart: "09:30", breakEnd: "09:45" });
     expect(rows(slots)).toEqual(["P 08:30-09:10", "P 09:10-09:30", "B 09:30-09:45 Short break", "P 09:45-10:25"]);
-    expect(notes).toEqual(["Period 2 is cut to 20 minutes so that the short break starts at 09:30."]);
+    expect(notes).toEqual(["Period 2 is cut to 20 minutes so that the short break starts at 9:30 AM."]);
   });
 
   it("puts the short break and the lunch in the order of their times, whichever is filled first", () => {
@@ -86,7 +86,7 @@ describe("making a day from what the head tells: start, period length, number of
   it("leaves the short break out, and says so, when the last period ends before it", () => {
     const { slots, notes } = generateDay({ ...SETUP, periods: 2, lunchStart: null, lunchEnd: null, breakStart: "12:00", breakEnd: "12:10" });
     expect(rows(slots)).toEqual(["P 08:30-09:10", "P 09:10-09:50"]);
-    expect(notes).toEqual(["The short break (12:00 to 12:10) comes after the last period, so no short break row was added."]);
+    expect(notes).toEqual(["The short break (12:00 PM to 12:10 PM) comes after the last period, so no short break row was added."]);
   });
 
   it("is a day without lunch when none is given", () => {
@@ -95,10 +95,10 @@ describe("making a day from what the head tells: start, period length, number of
   });
 
   it("cuts the period that would run into the lunch short, and says so", () => {
-    // 08:30 + 40 x 3 = 10:30, but lunch is at 10:20.
+    // 08:30 + 40 x 3 = 10:30, but lunch is at 10:20 AM.
     const { slots, notes } = generateDay({ ...SETUP, lunchStart: "10:20", lunchEnd: "10:50", periods: 4 });
     expect(rows(slots)).toEqual(["P 08:30-09:10", "P 09:10-09:50", "P 09:50-10:20", "L 10:20-10:50 Lunch", "P 10:50-11:30"]);
-    expect(notes).toEqual(["Period 3 is cut to 30 minutes so that lunch starts at 10:20."]);
+    expect(notes).toEqual(["Period 3 is cut to 30 minutes so that lunch starts at 10:20 AM."]);
   });
 
   it("turns a gap too small for a period into a short break before the lunch", () => {
@@ -111,7 +111,7 @@ describe("making a day from what the head tells: start, period length, number of
   it("leaves the lunch out, and says so, when the last period ends before it", () => {
     const { slots, notes } = generateDay({ ...SETUP, periods: 2 });
     expect(rows(slots)).toEqual(["P 08:30-09:10", "P 09:10-09:50"]);
-    expect(notes).toEqual(["The lunch (10:30 to 11:00) comes after the last period, so no lunch row was added."]);
+    expect(notes).toEqual(["The lunch (10:30 AM to 11:00 AM) comes after the last period, so no lunch row was added."]);
   });
 
   it("always makes a day the server accepts", () => {
@@ -166,8 +166,8 @@ describe("school starts before classes (2026-11-22: school at 8:00, classes from
   });
 
   it("classes cannot start before school does (and its assembly): the earliest time is said", () => {
-    expect(setupProblems({ ...SETUP, arrivalMinutes: -10 })).toEqual(["Classes can start at 08:30 at the earliest, when school starts"]);
-    expect(setupProblems({ ...SETUP, arrivalMinutes: -10, assemblyMinutes: 15 })).toEqual(["Classes can start at 08:45 at the earliest: school starts at 08:30, then the 15 min assembly"]);
+    expect(setupProblems({ ...SETUP, arrivalMinutes: -10 })).toEqual(["Classes can start at 8:30 AM at the earliest, when school starts"]);
+    expect(setupProblems({ ...SETUP, arrivalMinutes: -10, assemblyMinutes: 15 })).toEqual(["Classes can start at 8:45 AM at the earliest: school starts at 8:30 AM, then the 15 min assembly"]);
   });
 });
 
@@ -235,13 +235,13 @@ describe("the rows of a day, checked before they are sent (the server's own word
 
   it("need a period, and a time that is a time", () => {
     expect(problems([])).toEqual(["slots: Add at least one period"]);
-    expect(problems([p("9:00", "09:40")])).toEqual(["slots.0.start: Enter a time like 08:30"]);
+    expect(problems([p("9:00", "09:40")])).toEqual(["slots.0.start: Enter a time like 8:30 AM"]);
   });
 
   it("say what is wrong with a row's length and its place", () => {
     expect(problems([p("09:10", "08:30")])).toEqual(["slots.0.end: The end must be after the start"]);
     expect(problems([p("08:30", "08:35")])).toEqual(["slots.0.end: A period lasts 10 to 120 minutes"]);
-    expect(problems([p("08:30", "09:10"), p("09:00", "09:40")])).toEqual(["slots.1.start: Starts before the row above ends (09:10)"]);
+    expect(problems([p("08:30", "09:10"), p("09:00", "09:40")])).toEqual(["slots.1.start: Starts before the row above ends (9:10 AM)"]);
     expect(problems([p("08:30", "09:10"), { kind: "break", label: "Break", start: "09:10", end: "12:30" }])).toEqual(["slots.1.end: A break lasts up to 180 minutes"]);
   });
 

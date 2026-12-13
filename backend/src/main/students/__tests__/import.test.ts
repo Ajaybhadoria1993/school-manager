@@ -10,6 +10,7 @@ import { Guardian } from "../models/Guardian";
 import { Student } from "../models/Student";
 import { todayInIndia } from "../schemas/students.schemas";
 import { parseCsv } from "../services/sheetReader";
+import { letters } from "../../../test/names";
 
 const api = "/api/v1/students";
 const academics = "/api/v1/academics";
@@ -264,7 +265,7 @@ describe("checking the rows (dry run)", () => {
 
   it("refuses a row that gives a child two fathers or two mothers, naming the second one, and admits the same family written right", async () => {
     const s = await school();
-    const parents = (...relations: string[]) => ({ guardians: relations.map((relation, i) => ({ name: `Parent ${i}`, relation, isPrimary: i === 0, mobile: `98000000${i}0` })) });
+    const parents = (...relations: string[]) => ({ guardians: relations.map((relation, i) => ({ name: `Parent ${letters(i)}`, relation, isPrimary: i === 0, mobile: `98000000${i}0` })) });
     const res = await importRows(s.token, {
       dryRun: false,
       rows: [
@@ -333,7 +334,7 @@ describe("importing the rows", () => {
   it("admits rows whose Aadhaar numbers are any 12 digits (a file of made-up or old numbers is not stopped); only a wrong number of digits is refused", async () => {
     const s = await school();
     const numbers = ["999900000003", "999900000004", "123456789012", "000000000000", "9999 0000 0008"];
-    const rows = numbers.map((aadhaarNumber, i) => row(i + 3, studentBody(s.class5, s.a, { firstName: `Kid${String.fromCharCode(65 + i)}`, aadhaarNumber, ...family(`Parent ${i}`, `91000000${10 + i}`) })));
+    const rows = numbers.map((aadhaarNumber, i) => row(i + 3, studentBody(s.class5, s.a, { firstName: `Kid${String.fromCharCode(65 + i)}`, aadhaarNumber, ...family(`Parent ${letters(i)}`, `91000000${10 + i}`) })));
     const bad = row(10, studentBody(s.class5, s.a, { firstName: "Short", aadhaarNumber: "99990000", ...family("Parent X", "9100000099") }));
     const res = await importRows(s.token, { dryRun: false, rows: [...rows, bad] });
     expect(res.status).toBe(200);
@@ -345,10 +346,10 @@ describe("importing the rows", () => {
 
   it("keeps a full section full unless the person said to go over, and then goes over", async () => {
     const s = await school();
-    const rows = [1, 2, 3].map((i) => row(i + 2, studentBody(s.class5, s.b, { firstName: `Kid${String.fromCharCode(64 + i)}`, ...family(`Parent ${i}`, `900000000${i}`) })));
+    const rows = [1, 2, 3].map((i) => row(i + 2, studentBody(s.class5, s.b, { firstName: `Kid${String.fromCharCode(64 + i)}`, ...family(`Parent ${letters(i)}`, `900000000${i}`) })));
     const strict = await importRows(s.token, { dryRun: false, rows });
     expect(strict.body.data.results.map((r: { ok: boolean }) => r.ok)).toEqual([true, false, false]);
-    expect(strict.body.data.results[1].errors).toEqual([{ path: "sectionId", message: "Class 5 - B is full (1 of 1 seats taken)" }]);
+    expect(strict.body.data.results[1].errors).toEqual([{ path: "sectionId", message: "Class 5B is full (1 of 1 seats taken)" }]);
     // The refusal's code, so the screen can offer "admit them anyway" for exactly these rows.
     expect(strict.body.data.results[1].code).toBe("SECTION_FULL");
 
@@ -363,7 +364,7 @@ describe("importing the rows", () => {
   const kids = (classId: string, sectionId: string, count: number, from = 0) =>
     Array.from({ length: count }, (_, k) => {
       const i = from + k;
-      return row(i + 2, studentBody(classId, sectionId, { firstName: `Kid${String.fromCharCode(65 + i)}`, ...family(`Parent ${i}`, `90000001${String(i).padStart(2, "0")}`) }));
+      return row(i + 2, studentBody(classId, sectionId, { firstName: `Kid${String.fromCharCode(65 + i)}`, ...family(`Parent ${letters(i)}`, `90000001${String(i).padStart(2, "0")}`) }));
     });
 
   it("students past the last seat are admitted and the section's seats grow to hold them; the answer says what was raised", async () => {
@@ -372,7 +373,7 @@ describe("importing the rows", () => {
     const res = await importRows(s.token, { dryRun: false, allowOverCapacity: true, rows: kids(s.class5, s.b, 3) });
     expect(res.body.data).toMatchObject({ ok: 3, failed: 0 });
     expect(res.body.data.seatsRaised).toEqual([
-      { classId: s.class5, className: "Class 5", sectionId: s.b, sectionName: "B", from: 1, to: 3, classFrom: 41, classTo: 43 },
+      { classId: s.class5, className: "Class 5", sectionId: s.b, sectionName: "B", sectionCount: 2, from: 1, to: 3, classFrom: 41, classTo: 43 },
     ]);
     expect(await seatsOf(s.tenantId, s.b)).toBe(3);
     expect(await classSeatsOf(s.tenantId, s.class5)).toBe(43);
@@ -387,7 +388,7 @@ describe("importing the rows", () => {
     const res = await importRows(s.token, { dryRun: false, allowOverCapacity: true, rows: kids(six.id, a.id, 3) });
     expect(res.body.data.ok).toBe(3);
     expect(res.body.data.seatsRaised).toEqual([
-      { classId: six.id, className: "Class 6", sectionId: a.id, sectionName: "A", from: 2, to: 3, classFrom: 3, classTo: 4 },
+      { classId: six.id, className: "Class 6", sectionId: a.id, sectionName: "A", sectionCount: 2, from: 2, to: 3, classFrom: 3, classTo: 4 },
     ]);
     expect(await seatsOf(s.tenantId, a.id)).toBe(3);
     expect(await classSeatsOf(s.tenantId, six.id)).toBe(4);
@@ -586,7 +587,8 @@ describe("the export", () => {
     const searched = await workbookOf((await download(s.token, "/export?q=kabir")).body);
     expect(searched.getWorksheet("Students")!.getRow(2).getCell(2).value).toBe("Kabir Verma");
 
-    expect((await download(await addColleague(s.tenantId, "accountant"), "/export")).status).toBe(200);
+    // The accountant reads no Aadhaar, so the sheet that holds it is not theirs (QA 2026-12-12).
+    expect((await download(await addColleague(s.tenantId, "accountant"), "/export")).status).toBe(403);
     expect((await download(await addColleague(s.tenantId, "teacher"), "/export")).status).toBe(403);
   });
 

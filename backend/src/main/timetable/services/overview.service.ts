@@ -9,7 +9,7 @@ import { minutesToClock } from "../time";
 import { analyse } from "./checker";
 import { periodsOf, type ScheduleRule } from "./scheduleRules";
 import { shownUnits } from "./unit";
-import { busyFrom, loadWorld, unitDays, unitKey, type World } from "./world";
+import { busyFrom, checksOf, loadWorld, unitDays, unitKey, type World } from "./world";
 
 export interface OverviewUnit {
   classId: string;
@@ -103,8 +103,10 @@ export class OverviewService {
       draft: all.filter((u) => u.status === "draft").length,
       published: all.filter((u) => u.status === "published").length,
     };
-    const search = filter.search?.trim().toLowerCase();
-    const units = all.filter((u) => (!filter.status || filter.status === "all" || u.status === filter.status) && (!search || u.label.toLowerCase().includes(search)));
+    // Spaces and dashes do not count, so "5b", "5 b" and "5-b" all find "Class 5B".
+    const squash = (text: string) => text.toLowerCase().replace(/[\s-]+/g, "");
+    const search = filter.search ? squash(filter.search) : "";
+    const units = all.filter((u) => (!filter.status || filter.status === "all" || u.status === filter.status) && (!search || squash(u.label).includes(search)));
     return { academicYear: { id: year._id.toString(), name: year.name }, counts: { subjects, teachers, timings: schedules.length }, summary, timings, units };
   }
 
@@ -127,7 +129,7 @@ export class OverviewService {
     const days = unitDays(world, unit.classId);
     const stored = world.timetables.get(key);
     const available = days.length === 0 ? null : days.reduce((sum, d) => sum + d.periods.length, 0);
-    const result = stored && stored.cells.length > 0 ? analyse({ days, cells: stored.cells, allotments, teachers: world.teachers, busy: busyFrom(world, key) }) : null;
+    const result = stored && stored.cells.length > 0 ? analyse({ days, cells: stored.cells, allotments, teachers: world.teachers, busy: busyFrom(world, key), ...checksOf(world, key) }) : null;
     return {
       classId: unit.classId,
       sectionId: unit.sectionId,

@@ -1,6 +1,6 @@
 import { Schema, model, Types } from "mongoose";
 import { tenantScope } from "../../tenants/plugins/tenantScope";
-import { MAX_SPECIAL_TITLE } from "../constants";
+import { MAX_PAY_PURPOSE, MAX_PROGRAM_NAME, MAX_SPECIAL_NOTE, MAX_SPECIAL_TITLE } from "../constants";
 import { slotSchema, type IScheduleSlot } from "./BellSchedule";
 
 /**
@@ -23,6 +23,12 @@ export interface ISpecialDay {
   classIds: Types.ObjectId[];
   /** The rows of the day; empty: no classes that day for these classes. */
   slots: IScheduleSlot[];
+  /** What happens that day besides (or instead of) the classes (2026-12-04): a function, a practice; minutes after midnight. */
+  activity?: { name: string; start: number; end: number } | null;
+  /** What the parents should know: the dress, what to bring. */
+  note?: string | null;
+  /** Money to give for the day, only to tell the parents (nothing in Fees); `dueDate` "2026-11-27": by when. */
+  payment?: { amount: number; purpose: string; dueDate?: string | null } | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -35,6 +41,9 @@ const specialDaySchema = new Schema<ISpecialDay>(
     title: { type: String, required: true, trim: true, maxlength: MAX_SPECIAL_TITLE },
     classIds: { type: [{ type: Schema.Types.ObjectId, ref: "SchoolClass" }], default: [] },
     slots: { type: [slotSchema], default: [] },
+    activity: { type: new Schema({ name: { type: String, required: true, maxlength: MAX_PROGRAM_NAME }, start: { type: Number, required: true }, end: { type: Number, required: true } }, { _id: false }), default: null },
+    note: { type: String, maxlength: MAX_SPECIAL_NOTE, default: null },
+    payment: { type: new Schema({ amount: { type: Number, required: true, min: 1 }, purpose: { type: String, required: true, maxlength: MAX_PAY_PURPOSE }, dueDate: { type: String, default: null } }, { _id: false }), default: null },
   },
   { timestamps: true }
 );

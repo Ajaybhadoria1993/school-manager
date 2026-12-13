@@ -4,7 +4,7 @@ import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool as makeSchool } from "../../../test/classroom";
 import { addColleague } from "../../../test/schools";
-import { auth } from "../../../test/timetable";
+import { addSubject, auth } from "../../../test/timetable";
 import { Notification } from "../models/Notification";
 import { NotificationService } from "../services/notification.service";
 
@@ -69,7 +69,7 @@ describe("an exam scheduled, changed or taken off", () => {
 
   it("a one-day test says the day only, and no school hours", async () => {
     const { s, schedule } = await setUp();
-    await schedule({ name: "Class test", type: "class_test", startDate: "2026-11-20", endDate: "2026-11-20", schoolStart: null, schoolEnd: null });
+    await schedule({ name: "Class test", type: "unit_test", startDate: "2026-11-20", endDate: "2026-11-20", schoolStart: null, schoolEnd: null });
     const item = (await bell(s.tokens.ravi)).find((i) => i.kind === "exam.scheduled")!;
     expect(item.title).toBe("Class test is scheduled");
     expect(item.body).toBe("20 Nov");
@@ -99,10 +99,12 @@ describe("an exam scheduled, changed or taken off", () => {
     expect((await bell(s.tokens.ravi))[0].title).toBe("Mid-term Exam changed");
   });
 
-  it("taking the exam away tells everyone", async () => {
+  it("making the exam inactive tells everyone it is off, once", async () => {
     const { s, schedule } = await setUp();
     const exam = (await schedule({ startDate: "2026-09-15", endDate: "2026-09-26" })).body.data;
-    expect((await request(app).delete(`${api}/${exam.id}`).set(auth(s.token))).status).toBe(200);
+    expect((await request(app).post(`${api}/${exam.id}/deactivate`).set(auth(s.token))).status).toBe(200);
+    expect((await request(app).post(`${api}/${exam.id}/deactivate`).set(auth(s.token))).status).toBe(200);
+    expect((await examKinds(s.tokens.sita)).filter((k) => k === "exam.removed")).toHaveLength(1);
     const item = (await bell(s.tokens.sita)).find((i) => i.kind === "exam.removed")!;
     expect(item.title).toBe("Half-Yearly Exam is taken off");
     expect(await examKinds(s.tokens.dev)).toContain("exam.removed");
@@ -155,9 +157,11 @@ describe("a timetable added, a paper changed or taken away", () => {
     await NotificationService.idle();
     await Notification.deleteMany({ tenantId: s.tenantId });
     const days = ["2027-03-10", "2027-03-11", "2027-03-12", "2027-03-13", "2027-03-15", "2027-03-16"];
-    await addPapers(exam.id, [s.class5.id], days.map((d, i) => paper(i % 2 ? s.english : s.maths, d)));
+    // A class writes a subject once in an exam: six days, six subjects.
+    const subjects = [s.maths, s.english, await addSubject(s.token, "Science"), await addSubject(s.token, "Hindi"), await addSubject(s.token, "Art"), await addSubject(s.token, "Music")];
+    await addPapers(exam.id, [s.class5.id], days.map((d, i) => paper(subjects[i], d)));
     const body = (await bell(s.tokens.ravi)).find((i) => i.kind === "exam.timetable")!.body!;
-    expect(body).toBe("Mathematics 10 Mar · English 11 Mar · Mathematics 12 Mar · English 13 Mar · and 2 more");
+    expect(body).toBe("Mathematics 10 Mar · English 11 Mar · Science 12 Mar · Hindi 13 Mar · and 2 more");
   });
 
   it("a refused timetable (a clash) tells nobody", async () => {
@@ -249,7 +253,7 @@ describe("marks", () => {
     expect((await bell(s.tokens.sita)).find((i) => i.kind === "exam.marks")!.title).toBe("Kabir Rao: 30 / 50 in Mathematics");
     const admin = (await bell(s.token)).find((i) => i.kind === "exam.marks")!;
     expect(admin.title).toBe("Marks of Mathematics: Half-Yearly Exam");
-    expect(admin.body).toContain("Class 5 - A");
+    expect(admin.body).toContain("Class 5");
     expect(admin.body).toContain("average 72%");
     expect(admin.body).toContain("Meena Singh");
     expect(await examKinds(s.tokens.meena)).toEqual([]);
@@ -265,7 +269,9 @@ describe("marks", () => {
     await put([{ studentId: s.asha.id, marks: null, absent: true }, { studentId: s.kabir.id, marks: 30, absent: false }]);
     expect(await examKinds(s.tokens.ravi)).toEqual([]);
     expect(await examKinds(s.tokens.sita)).toEqual([]);
-    await put([{ studentId: s.kabir.id, marks: 35, absent: false }]);
+    // An entered mark is locked for the teacher; the school changes it, and only that child's parent hears.
+    expect((await put([{ studentId: s.kabir.id, marks: 35, absent: false }])).body.code).toBe("CHANGE_NEEDS_REQUEST");
+    expect((await put([{ studentId: s.kabir.id, marks: 35, absent: false }], s.token)).status).toBe(200);
     expect(await examKinds(s.tokens.sita)).toEqual(["exam.marks"]);
     expect(await examKinds(s.tokens.ravi)).toEqual([]);
   });

@@ -130,19 +130,53 @@ describe("Teacher (the menu entry on top)", () => {
     const rows = rowsOf(table);
     expect(rows.map((r) => within(r).getAllByRole("link")[0].textContent)).toEqual(["Asha Rao", "Dev Patel", "Meena Singh"]);
     expect(rows[0]).toHaveTextContent("PGT (Post graduate teacher)");
-    expect(rows[0]).toHaveTextContent("T-7");
     expect(rows[0]).toHaveTextContent("90000 00011");
     expect(rows[0]).toHaveTextContent("asha@school.example");
     expect(rows[0]).toHaveTextContent("Class 5 - A");
     // The table is who, contact, what they teach and their classes, and the pencil: nothing wider than the screen.
-    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Teacher", "Contact", "Can teach", "Classes & subjects", "Change"]);
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Teacher", "Contact", "Can teach", "Classes & subjects", "Action"]);
     expect(rows[0]).not.toHaveTextContent("asha.rao_12");
     expect(rows[0]).not.toHaveTextContent("Teaching");
     expect(rows[0]).not.toHaveTextContent("Comes every day");
     expect(rows[2]).toHaveTextContent("Mathematics");
-    expect(rows[2]).toHaveTextContent("12 periods a week");
     expect(rows[1]).toHaveTextContent("Nothing assigned yet");
-    expect(screen.getByText("3 teachers")).toBeInTheDocument();
+    expect(screen.getByText("Showing 1 to 3 of 3 teachers")).toBeInTheDocument();
+  });
+
+  it("shows the classes side by side in one line: four, then how many more (2026-12-13, the owner's reference)", async () => {
+    const given = (label: string, subjectNames: string[]) => ({ academicYear: { id: "y", name: "2026-2027" }, classId: label, sectionId: null, label, subjectNames });
+    const busy = { ...ASHA, classTeacherOf: [], assignments: [given("Class 1", ["EVS"]), given("Class 2 - C", ["EVS", "Maths"]), given("Class 3", ["EVS"]), given("Class 4", ["EVS"]), given("Class 5", ["EVS"]), given("Class 6", ["EVS"])] };
+    openPage("/teachers", { "GET /staff/teachers": () => ({ items: [busy] }) });
+    const row = rowsOf(await screen.findByRole("table", { name: "Teachers" }))[0];
+    const chips = within(row).getByRole("list", { name: "Classes of Asha Rao" });
+    expect(within(chips).getAllByRole("listitem").map((c) => c.textContent)).toEqual(["Class 1 - EVS", "Class 2 - C - EVS +1", "Class 3 - EVS", "Class 4 - EVS", "+2 more"]);
+    expect(chips.className).not.toContain("flex-col");
+    expect(within(chips).getByText("+2 more")).toHaveAttribute("title", "Class 5 - EVS, Class 6 - EVS");
+  });
+
+  it("shows who is a class teacher on a line of its own, above the classes; one class alone names its subjects (2026-12-13)", async () => {
+    const one = { ...ASHA, classTeacherOf: ["Nursery - A"], assignments: [{ academicYear: { id: "y", name: "2026-2027" }, classId: "n", sectionId: null, label: "Nursery - A", subjectNames: ["Art", "English", "Hindi", "Maths", "Music"] }] };
+    openPage("/teachers", { "GET /staff/teachers": () => ({ items: [one, DEV] }) });
+    const [asha, dev] = rowsOf(await screen.findByRole("table", { name: "Teachers" }));
+    const badge = within(asha).getByText("Class teacher - Nursery - A");
+    const chips = within(asha).getByRole("list", { name: "Classes of Asha Rao" });
+    expect(badge.compareDocumentPosition(chips) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(chips).not.toContainElement(badge);
+    expect(within(chips).getAllByRole("listitem").map((c) => c.textContent)).toEqual(["Nursery - A - Art, English, Hindi +2"]);
+    expect(dev).not.toHaveTextContent("Class teacher");
+  });
+
+  it("shows twelve teachers a page (like the students' list), with the page numbers under them; a filter starts again at the first", async () => {
+    const many = Array.from({ length: 30 }, (_, i) => ({ ...ASHA, id: `t${i}`, name: `Teacher ${String(i + 1).padStart(2, "0")}` }));
+    const { user, router } = openPage("/teachers", { "GET /staff/teachers": () => ({ items: many }) });
+    const table = await screen.findByRole("table", { name: "Teachers" });
+    expect(rowsOf(table)).toHaveLength(12);
+    expect(screen.getByText("Showing 1 to 12 of 30 teachers")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Page 3" }));
+    expect(rowsOf(await screen.findByRole("table", { name: "Teachers" }))).toHaveLength(6);
+    expect(router.state.location.search).toContain("page=3");
+    await pick(user, "Subject", "Mathematics");
+    await waitFor(() => expect(router.state.location.search).not.toContain("page="));
   });
 
   it("opens a teacher from the name or anywhere on the row, and changes one from the pencil", async () => {
@@ -152,7 +186,7 @@ describe("Teacher (the menu entry on top)", () => {
     expect(router.state.location.pathname).toBe("/teachers/asha");
 
     await router.navigate("/teachers");
-    await user.click(within(await screen.findByRole("table", { name: "Teachers" })).getByText("Class 5 - A"));
+    await user.click(within(await screen.findByRole("table", { name: "Teachers" })).getByText("asha@school.example"));
     expect(router.state.location.pathname).toBe("/teachers/asha");
 
     await router.navigate("/teachers");

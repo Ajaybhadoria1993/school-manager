@@ -110,7 +110,7 @@ describe("the principal runs the exams like the school admin", () => {
   it("schedules an exam, adds a timetable, reads a class's exams and enters marks", async () => {
     const { s, addPaper } = await setUp();
     const principal = await addColleague(s.tenantId, "principal");
-    const made = await request(app).post(api).set(auth(principal)).send({ ...EXAM, name: "Annual Exam", type: "annual" });
+    const made = await request(app).post(api).set(auth(principal)).send({ ...EXAM, name: "Annual Exam", type: "annual", startDate: "2027-03-22", endDate: "2027-03-26" });
     expect(made.status, JSON.stringify(made.body)).toBe(201);
     const paper = await addPaper([s.class5.id], s.maths, PAST);
     expect((await request(app).get(`${api}/class?${`classId=${s.a.classId}&sectionId=${s.a.sectionId}`}`).set(auth(principal))).status).toBe(200);
@@ -172,7 +172,7 @@ describe("a class with sections", () => {
     expect((await marks(paper.id, [], s.tokens.meena, unitB)).status).toBe(403);
     const admin = await sheet(paper.id, s.token, unitB);
     expect(admin.status).toBe(200);
-    expect(admin.body.data).toMatchObject({ label: "Class 5 - B", students: [], marked: 0 });
+    expect(admin.body.data).toMatchObject({ label: "Class 5B", students: [], marked: 0 });
   });
 
   it("the class without a section named is refused when the class has sections", async () => {
@@ -220,11 +220,13 @@ describe("the whole journey, as the people of a school live it", () => {
     expect(asha.summary).toEqual({ marks: 125, outOf: 150, percent: 83, papers: 2 });
     const kabir = (await request(app).get(`/api/v1/parent/children/${s.kabir.id}/exams`).set(auth(s.tokens.sita))).body.data.items[0];
     expect(kabir.papers[0].result).toEqual({ marks: null, absent: true, percent: null });
-    expect(kabir.summary).toEqual({ marks: 60, outOf: 100, percent: 60, papers: 1 });
+    // His Maths absence is 0 of 50.
+    expect(kabir.summary).toEqual({ marks: 60, outOf: 150, percent: 40, papers: 2 });
     expect((await bell(s.tokens.ravi)).some((i) => i.kind === "exam.marks")).toBe(true);
 
-    // 6. A correction: Asha's Maths was 47. Her parent hears; Kabir's does not hear again.
-    await marks(maths5.id, [{ studentId: s.asha.id, marks: 47, absent: false }, { studentId: s.kabir.id, marks: null, absent: true }]);
+    // 6. A correction by the school admin (a teacher's marks are locked once entered): Asha's Maths was 47. Her parent hears; Kabir's does not hear again.
+    expect((await marks(maths5.id, [{ studentId: s.asha.id, marks: 47, absent: false }])).body.code).toBe("CHANGE_NEEDS_REQUEST");
+    await marks(maths5.id, [{ studentId: s.asha.id, marks: 47, absent: false }, { studentId: s.kabir.id, marks: null, absent: true }], s.token);
     expect((await bell(s.tokens.ravi)).filter((i) => i.kind === "exam.marks")).toHaveLength(3);
     expect((await bell(s.tokens.sita)).filter((i) => i.kind === "exam.marks")).toHaveLength(2);
 

@@ -16,6 +16,9 @@ import type { TeacherMedium,
   ExportPreview,
   GridCell,
   GridView,
+  MyClassTimetable,
+  MyWeek,
+  TeacherTimings,
   ImportSheet,
   OverviewQuery,
   PublishedUnits,
@@ -33,7 +36,7 @@ import type { TeacherMedium,
   TeacherImportResult,
   TeacherSettings,
   TeacherImportRowInput,
-  TeacherPeriodsInput,
+  TeacherChange,
   Teacher,
   TeacherClasses,
   TeacherInput,
@@ -46,8 +49,13 @@ import type { TeacherMedium,
 } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 import { studentsApi } from "./studentsApi";
+import { classroomApi } from "./classroomApi";
+import { dashboardApi } from "./dashboardApi";
 
 const sectionOf = (unit: UnitRef) => unit.sectionId ?? "none";
+/** A class and the week of its timetable (2026-12-06). Week 1 is left out, so the request and its cache key are the ones there always were. */
+export type GridRef = UnitRef & { week?: number };
+const weekParam = (ref: GridRef) => (ref.week && ref.week > 1 ? { week: ref.week } : {});
 export const unitTag = (unit: UnitRef) => `${unit.classId}:${sectionOf(unit)}`;
 
 /**
@@ -62,10 +70,16 @@ export const unitTag = (unit: UnitRef) => `${unit.classId}:${sectionOf(unit)}`;
  * (`keepUnusedDataFor: 0`), so opening another class never shows a copy that other classes' changes have made out of date. Saving a
  * timetable puts the server's answer into that read, so saving asks for nothing again.
  */
+/** The calendar and the dashboard show the special days: read again when one changes. */
+const refreshSpecial = (dispatch: (action: ReturnType<typeof classroomApi.util.invalidateTags> | ReturnType<typeof dashboardApi.util.invalidateTags>) => unknown) => {
+  dispatch(classroomApi.util.invalidateTags(["Calendar"]));
+  dispatch(dashboardApi.util.invalidateTags(["Dashboard"]));
+};
+
 export const timetableApi = createApi({
   reducerPath: "timetableApi",
   baseQuery: baseQueryWithReauth,
-  tagTypes: ["TeacherMediums", "Subject", "Teacher", "Schedule", "Allotment", "Overview", "TeacherWeek", "Grid", "TeacherSettings", "SpecialDays", "Arrangement"],
+  tagTypes: ["TeacherMediums", "Subject", "Teacher", "Schedule", "Allotment", "Overview", "TeacherWeek", "Grid", "TeacherSettings", "SpecialDays", "Arrangement", "TeacherTimings"],
   refetchOnMountOrArgChange: 60,
   refetchOnReconnect: true,
   endpoints: (build) => ({
@@ -145,6 +159,10 @@ export const timetableApi = createApi({
       providesTags: ["Teacher", "Allotment"],
     }),
     // The class teacher of a section (a class's page or a teacher's page); the class pages (School Class) read it too.
+    setHelperTeacher: build.mutation<ApiResponse<{ helper: { id: string; name: string } | null }>, UnitRef & { teacherId: string | null }>({
+      query: (body) => ({ url: "/staff/class-teachers/helper", method: "PUT", body }),
+      invalidatesTags: ["Teacher"],
+    }),
     setClassTeacher: build.mutation<ApiResponse<ClassTeacherAnswer>, ClassTeacherInput>({
       query: (body) => ({ url: "/staff/class-teachers", method: "PUT", body }),
       invalidatesTags: ["Teacher"],
@@ -160,11 +178,6 @@ export const timetableApi = createApi({
     // One subject's teacher in one unit, the rest of its list as it is: the timetable reads the same list.
     assignTeacher: build.mutation<ApiResponse<AllotmentView>, AssignTeacherInput>({
       query: (body) => ({ url: "/subjects/allotments/teacher", method: "PUT", body }),
-      invalidatesTags: ["Teacher", "Allotment", "Overview", "Subject", "TeacherWeek", "Grid"],
-    }),
-    // A teacher given a subject of a class AND its days and periods in one request (Assign class): the answer is the class's timetable as it is now.
-    placeTeacherPeriods: build.mutation<ApiResponse<GridView>, TeacherPeriodsInput>({
-      query: (body) => ({ url: "/timetable/teacher-periods", method: "PUT", body }),
       invalidatesTags: ["Teacher", "Allotment", "Overview", "Subject", "TeacherWeek", "Grid"],
     }),
     // The school's own fields for its teachers (one read, kept until they are changed).
@@ -291,43 +304,85 @@ export const timetableApi = createApi({
     }),
 
     // ---- A class's weekly timetable -------------------------------------------------------------------------------------------------
-    getGrid: build.query<ApiResponse<GridView>, UnitRef>({
-      query: (unit) => ({ url: "/timetable/grid", params: { classId: unit.classId, sectionId: sectionOf(unit) } }),
+    // My class's Time table: the published week of the classes the teacher holds a post in, with today's lessons.
+    getMyClassTimetable: build.query<ApiResponse<{ items: MyClassTimetable[] }>, void>({
+      query: () => ({ url: "/timetable/my-class" }),
+      providesTags: ["Grid"],
+    }),
+    // Teacher timings: when each department's teachers come and leave. A save answers with the list as it is now, put into the read.
+    getTeacherTimings: build.query<ApiResponse<TeacherTimings>, void>({
+      query: () => "/timetable/teacher-timings",
+      providesTags: ["TeacherTimings"],
+    }),
+    saveTeacherTiming: build.mutation<ApiResponse<TeacherTimings>, { departmentId: string; start: string; end: string; days: number[] }>({
+      query: ({ departmentId, ...body }) => ({ url: `/timetable/teacher-timings/${departmentId}`, method: "PUT", body }),
+      invalidatesTags: ["TeacherWeek"],
+      async onQueryStarted(_input, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(timetableApi.util.updateQueryData("getTeacherTimings", undefined, () => data));
+        } catch {
+          // The window shows the reason.
+        }
+      },
+    }),
+    removeTeacherTiming: build.mutation<ApiResponse<TeacherTimings>, string>({
+      query: (departmentId) => ({ url: `/timetable/teacher-timings/${departmentId}`, method: "DELETE" }),
+      invalidatesTags: ["TeacherWeek"],
+      async onQueryStarted(_id, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(timetableApi.util.updateQueryData("getTeacherTimings", undefined, () => data));
+        } catch {
+          // The window shows the reason.
+        }
+      },
+    }),
+    // A teacher's own periods: what they teach when, and where they are free.
+    getMyWeek: build.query<ApiResponse<MyWeek>, void>({
+      query: () => ({ url: "/timetable/my-week" }),
+      providesTags: ["TeacherWeek"],
+    }),
+    // One day of those periods, any date, with that day's arrangement (the date arrows on a teacher's home).
+    getMyDay: build.query<ApiResponse<MyWeek["today"]>, string>({
+      query: (date) => ({ url: "/timetable/my-day", params: { date } }),
+      providesTags: ["TeacherWeek"],
+    }),
+    getGrid: build.query<ApiResponse<GridView>, GridRef>({
+      query: (unit) => ({ url: "/timetable/grid", params: { classId: unit.classId, sectionId: sectionOf(unit), ...weekParam(unit) } }),
       // Only a change of who teaches (a class's Save, one subject's teacher, a teacher replaced) asks for the week again.
       providesTags: ["Grid"],
       keepUnusedDataFor: 0,
     }),
-    saveGrid: build.mutation<ApiResponse<GridView>, UnitRef & { cells: GridCell[] }>({
+    // One period of one date for another teacher, and taking that back (2026-12-10): the week itself is not changed.
+    saveOneDay: build.mutation<ApiResponse<GridView>, UnitRef & { date: string; period: number; subjectId: string; teacherId: string }>({
+      query: (body) => ({ url: "/timetable/one-day", method: "PUT", body }),
+      invalidatesTags: ["Grid", "TeacherWeek"],
+    }),
+    removeOneDay: build.mutation<ApiResponse<GridView>, string>({
+      query: (id) => ({ url: `/timetable/one-day/${id}`, method: "DELETE" }),
+      invalidatesTags: ["Grid", "TeacherWeek"],
+    }),
+    saveGrid: build.mutation<ApiResponse<GridView>, GridRef & { cells: GridCell[]; style?: GridView["style"]; changes?: TeacherChange[] }>({
       query: (body) => ({ url: "/timetable/grid", method: "PUT", body }),
       invalidatesTags: ["Overview", "TeacherWeek", "Teacher"],
       async onQueryStarted(unit, { dispatch, queryFulfilled }) {
         try {
           const { data } = await queryFulfilled;
-          dispatch(timetableApi.util.updateQueryData("getGrid", { classId: unit.classId, sectionId: unit.sectionId }, () => data));
+          dispatch(timetableApi.util.updateQueryData("getGrid", { classId: unit.classId, sectionId: unit.sectionId, ...weekParam(unit) }, () => data));
         } catch {
           // The page shows the reason.
         }
       },
     }),
-    publishGrid: build.mutation<ApiResponse<GridView>, UnitRef>({
-      query: (body) => ({ url: "/timetable/grid/publish", method: "POST", body }),
-      invalidatesTags: ["Overview", "TeacherWeek"],
+    /** A week (2 to 4) goes back to following Week 1: its own timetable is taken away. */
+    resetGridWeek: build.mutation<ApiResponse<GridView>, GridRef & { week: number }>({
+      query: (unit) => ({ url: "/timetable/grid/week", method: "DELETE", params: { classId: unit.classId, sectionId: sectionOf(unit), week: unit.week } }),
+      invalidatesTags: ["Overview", "TeacherWeek", "Teacher"],
       async onQueryStarted(unit, { dispatch, queryFulfilled }) {
         try {
           const { data } = await queryFulfilled;
-          dispatch(timetableApi.util.updateQueryData("getGrid", { classId: unit.classId, sectionId: unit.sectionId }, () => data));
-        } catch {
-          // The page shows the reason.
-        }
-      },
-    }),
-    unpublishGrid: build.mutation<ApiResponse<GridView>, UnitRef>({
-      query: (body) => ({ url: "/timetable/grid/unpublish", method: "POST", body }),
-      invalidatesTags: ["Overview", "TeacherWeek"],
-      async onQueryStarted(unit, { dispatch, queryFulfilled }) {
-        try {
-          const { data } = await queryFulfilled;
-          dispatch(timetableApi.util.updateQueryData("getGrid", { classId: unit.classId, sectionId: unit.sectionId }, () => data));
+          dispatch(timetableApi.util.updateQueryData("getGrid", { classId: unit.classId, sectionId: unit.sectionId, ...weekParam(unit) }, () => data));
         } catch {
           // The page shows the reason.
         }
@@ -360,10 +415,17 @@ export const timetableApi = createApi({
     saveSpecialDay: build.mutation<ApiResponse<SpecialDay>, SpecialDayInput & { id?: string }>({
       query: ({ id, ...body }) => (id ? { url: `/timetable/special-days/${id}`, method: "PATCH", body } : { url: "/timetable/special-days", method: "POST", body }),
       invalidatesTags: ["SpecialDays", "Arrangement"],
+      // The calendar and the dashboard show special days too.
+      async onQueryStarted(_input, { dispatch, queryFulfilled }) {
+        await queryFulfilled.then(() => refreshSpecial(dispatch), () => undefined);
+      },
     }),
     removeSpecialDay: build.mutation<ApiResponse<null>, string>({
       query: (id) => ({ url: `/timetable/special-days/${id}`, method: "DELETE" }),
       invalidatesTags: ["SpecialDays", "Arrangement"],
+      async onQueryStarted(_id, { dispatch, queryFulfilled }) {
+        await queryFulfilled.then(() => refreshSpecial(dispatch), () => undefined);
+      },
     }),
     /** One day's arrangement: who is away, their periods, the teachers free then (2026-11-22). */
     getArrangement: build.query<ApiResponse<ArrangementDay>, string>({
@@ -432,9 +494,9 @@ export const {
   useGetTeacherMediumsQuery,
   useAddTeacherToMediumMutation,
   useGetTeacherClassesQuery,
+  useSetHelperTeacherMutation,
   useSetClassTeacherMutation,
   useAssignTeacherMutation,
-  usePlaceTeacherPeriodsMutation,
   useSaveUnitTeachersMutation,
   useReadTeacherFileMutation,
   useGetTeacherSettingsQuery,
@@ -453,9 +515,16 @@ export const {
   useGetAllotmentsQuery,
   useSaveAllotmentsMutation,
   useGetGridQuery,
+  useGetMyClassTimetableQuery,
+  useGetMyWeekQuery,
+  useGetMyDayQuery,
+  useGetTeacherTimingsQuery,
+  useSaveTeacherTimingMutation,
+  useRemoveTeacherTimingMutation,
   useSaveGridMutation,
-  usePublishGridMutation,
-  useUnpublishGridMutation,
+  useSaveOneDayMutation,
+  useRemoveOneDayMutation,
+  useResetGridWeekMutation,
   useAutofillGridMutation,
   useCopyGridMutation,
   useGetTeacherWeekQuery,

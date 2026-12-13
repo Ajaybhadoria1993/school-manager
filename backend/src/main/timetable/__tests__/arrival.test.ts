@@ -86,7 +86,7 @@ describe("a teacher who was away comes: what has not begun is taken off", () => 
     const s = await ready();
     await mark(s, s.meena, "absent");
     await put(s, 3, s.kiran);
-    const fixed = await mark(s, s.meena, "present", "08:50");
+    const fixed = await mark(s, s.meena, "present", "08:40");
     expect(fixed.status, JSON.stringify(fixed.body)).toBe(200);
     expect(await awayOf(s, s.meena)).toBeUndefined();
     await NotificationService.idle();

@@ -5,7 +5,7 @@ import { MAX_CLASS_CAPACITY, MAX_SECTION_CAPACITY } from "../../../constants/aca
 import { useDivideForm } from "../../../hooks/useDivideForm";
 import { useCreateSectionMutation, useDivideClassMutation } from "../../../redux/api/academicsApi";
 import { getApiError } from "../../../utils/apiErrors";
-import { nextSectionName, plural } from "../../../utils/academics";
+import { nextSectionName, plural, sectionedName } from "../../../utils/academics";
 import { cn } from "../../../utils/helpers";
 import type { AcademicStructure, DivideClassResult } from "../../../types";
 import { DivideFields } from "../../classes/DivideFields";
@@ -18,6 +18,8 @@ export interface SeatsUnit {
   className: string;
   sectionId: string | null;
   sectionName: string | null;
+  /** How many sections the class has: with one, the section is not named (`sectionedName`). */
+  sectionCount: number;
   enrolled: number;
   capacity: number;
 }
@@ -66,7 +68,7 @@ export function SeatsFullDialog({
   onClose: () => void;
 }) {
   const klass = structure.classes.find((c) => c.id === unit.classId);
-  const title = unit.sectionName ? `${unit.className} - ${unit.sectionName}` : unit.className;
+  const title = sectionedName(unit.className, unit.sectionName, unit.sectionCount);
   const canDivide = unit.sectionId === null && canMakeSections && (klass?.sections.length ?? 0) === 0;
   // A full section: the class already has sections, so a new one can be added beside it.
   const canAddSection = unit.sectionId !== null && canMakeSections;
@@ -307,7 +309,7 @@ export function SeatsFullDialog({
           </div>
           <p className={cn("text-xs", nameProblem ? "font-medium text-danger" : "text-foreground-muted")}>
             {nameProblem ??
-              `${unit.className} - ${sectionName.trim() || "the new section"} is made and this student goes there.${classGrowsFor ? ` ${unit.className} has ${klass?.capacity} seats and its sections share them, so its seats grow to ${classGrowsFor}.` : ""}`}
+              `${sectionName.trim() ? sectionedName(unit.className, sectionName.trim(), 2) : "The new section"} is made and this student goes there.${classGrowsFor ? ` ${unit.className} has ${klass?.capacity} seats and its sections share them, so its seats grow to ${classGrowsFor}.` : ""}`}
           </p>
         </div>
       ) : useFree ? (

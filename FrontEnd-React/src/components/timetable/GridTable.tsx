@@ -1,3 +1,4 @@
+import { clock12 } from "../../utils/clock";
 import { BookOpen, Plus, TriangleAlert, UtensilsCrossed } from "lucide-react";
 import { cellAt, cellKey, dayEnds, teacherOf, type GridModel } from "../../utils/timetable";
 import { cn } from "../../utils/helpers";
@@ -24,6 +25,8 @@ const shortName = (view: GridView, subjectId: string) => {
  */
 export function GridTable({
   view,
+  dateOf,
+  isPast,
   model,
   cells,
   problems,
@@ -32,6 +35,10 @@ export function GridTable({
   onCell,
 }: {
   view: GridView;
+  /** The date of a day under the heading ("14 Dec"), when the page knows it (the class timetable's week tabs). */
+  dateOf?: (day: number) => string;
+  /** A day whose date is over: its periods are shut. */
+  isPast?: (day: number) => boolean;
   model: GridModel;
   cells: GridCell[];
   /** Each subject's colour (the boxes are one soft blue since 2026-11-23; kept for the callers). */
@@ -62,8 +69,9 @@ export function GridTable({
           <tr className="text-left text-sm font-bold text-foreground">
             <th scope="col" className="w-32 rounded-l-lg bg-surface-muted/70 px-3 py-2.5">Period</th>
             {view.days.map((d, i) => (
-              <th key={d.day} scope="col" className={cn("bg-surface-muted/70 px-3 py-2.5", i === view.days.length - 1 && "rounded-r-lg")}>
+              <th key={d.day} scope="col" className={cn("bg-surface-muted/70 px-3 py-2.5", i === view.days.length - 1 && "rounded-r-lg", isPast?.(d.day) && "text-foreground-muted")}>
                 {d.name}
+                {dateOf && <span className="mt-0.5 block text-xs font-medium text-foreground-muted">{dateOf(d.day)}</span>}
               </th>
             ))}
           </tr>
@@ -84,7 +92,7 @@ export function GridTable({
                         <span>
                           <span className="block">{lunch ? "Lunch break" : slot.label}</span>
                           <span className="block text-xs font-semibold tabular-nums opacity-80">
-                            {slot.start}–{slot.end}
+                            {clock12(slot.start)}–{clock12(slot.end)}
                           </span>
                         </span>
                       </span>
@@ -94,7 +102,7 @@ export function GridTable({
                         {lunch && <UtensilsCrossed className="size-4" aria-hidden />}
                         <span>{lunch ? "Lunch break" : slot.label}</span>
                         <span className="tabular-nums">
-                          {slot.start} to {slot.end}
+                          {clock12(slot.start)} to {clock12(slot.end)}
                         </span>
                       </span>
                     </td>
@@ -106,7 +114,7 @@ export function GridTable({
                 <th scope="row" className="px-2 py-1 text-left align-middle">
                   <span className="block whitespace-nowrap text-sm font-bold text-foreground">{slot.label}</span>
                   <span className="block whitespace-nowrap text-xs font-normal text-foreground-muted">
-                    {slot.start} to {slot.end}
+                    {clock12(slot.start)} to {clock12(slot.end)}
                   </span>
                 </th>
                 {view.days.map((d) => {
@@ -123,22 +131,24 @@ export function GridTable({
                   const cell = cellAt(cells, d.day, slot.period!);
                   const key = cellKey(d.day, slot.period!);
                   const wrong = problems.get(key);
-                  const where = `${d.name}, ${here.label}, ${here.start} to ${here.end}`;
+                  const where = `${d.name}, ${here.label}, ${clock12(here.start)} to ${clock12(here.end)}`;
                   return (
                     <td key={d.day} className="align-top">
                       <button
                         type="button"
                         onClick={(e) => onCell(d.day, slot.period!, e.currentTarget)}
+                        disabled={isPast?.(d.day)}
                         aria-haspopup="dialog"
                         aria-expanded={openKey === key}
                         aria-label={cell ? `${where}: ${cell.lessons.map((l) => shortName(view, l.subjectId)).join(" and ")}` : `${where}: empty`}
-                        title={wrong?.join("\n")}
+                        title={wrong?.join("\n") ?? (isPast?.(d.day) ? "This day is over" : undefined)}
                         className={cn(
                           "group relative flex min-h-16 w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-center transition-all hover:shadow-sm focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25",
                           cell ? "border-primary/10 bg-primary-soft/45 text-foreground hover:border-primary/40" : "border-border bg-surface hover:border-primary/60 hover:bg-primary-soft/40",
                           wrong && "border-danger bg-danger-soft/70 ring-2 ring-danger/60",
                           !wrong && looks.has(key) && "ring-2 ring-warning/60",
-                          openKey === key && "border-primary ring-2 ring-primary/50"
+                          openKey === key && "border-primary ring-2 ring-primary/50",
+                          "disabled:pointer-events-none disabled:opacity-45 disabled:grayscale print:disabled:opacity-100 print:disabled:grayscale-0"
                         )}
                       >
                         {cell ? (
@@ -186,7 +196,7 @@ export function GridTable({
           <tr>
             <th scope="row" className="rounded-l-lg bg-surface-muted/70 px-3 py-2.5 text-left text-[13.5px] font-semibold text-foreground">
               Class ends
-              {sameEnd && lastEnd && <span className="block text-xs font-semibold tabular-nums text-foreground-muted">{lastEnd}</span>}
+              {sameEnd && lastEnd && <span className="block text-xs font-semibold tabular-nums text-foreground-muted">{clock12(lastEnd)}</span>}
             </th>
             {sameEnd ? (
               <td colSpan={view.days.length} className="rounded-r-lg bg-primary-soft/60 px-3 py-2.5 text-center text-sm font-bold text-primary-deep">
@@ -195,7 +205,7 @@ export function GridTable({
             ) : (
               view.days.map((d, i) => (
                 <td key={d.day} className={cn("bg-primary-soft/60 px-3 py-2.5 text-sm font-semibold tabular-nums text-primary-deep", i === view.days.length - 1 && "rounded-r-lg")}>
-                  {ends.get(d.day) ?? <span className="font-normal text-foreground-muted">–</span>}
+                  {ends.get(d.day) ? clock12(ends.get(d.day)!) : <span className="font-normal text-foreground-muted">–</span>}
                 </td>
               ))
             )}

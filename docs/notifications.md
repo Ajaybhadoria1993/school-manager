@@ -12,7 +12,9 @@ Rule: the people who run the school (school admin, principal) hear of **everythi
 | Parent takes a leave back | | Class teacher | Yes |
 | Leave approved / declined | Child's parents: "Leave approved: Asha Verma" (with the note) | Class teacher (when the school answered) | Yes (when the class teacher answered) |
 | Attendance saved | Only when their child was marked **absent** or **late**, once per change | Class teacher (when the school saved it) | Yes, with the counts |
-| Teacher marks themselves present | | | Every open sheet of the school's admins refreshes (a quiet `attendance:teacher` push: **no bell line**, fifty teachers a day would flood it) |
+| A teacher or staff member comes or leaves (their own button, or the school's QR; 2026-12-05, `person.came` / `person.left`) | | | "Meena Singh came at 8:40 AM" (post, "late by 10 min") and "Meena Singh left at 2:25 PM"; a later scan out says nothing more. The open sheets also refresh |
+| A class's timetable published (`timetable.published`) | | The class teacher and subject teachers of that class | Yes (as activity) |
+| A student admitted or moved into a class (`class.student`) | | That class's class teacher: "New student in your class: ..." | Yes (as activity) |
 | The school marks or corrects a teacher's day | | The teacher (if they have a login): "Your attendance of 5 Nov is marked Leave", the note, by whom | |
 | Diary written / changed | All parents of the class: "Homework in English" | The class teacher, when someone else wrote it | Yes |
 | Today's diary not written (at the school's reminder time, docs/teaching-progress.md) | | Each teacher: "Write today's diary", their classes and subjects | |
@@ -29,27 +31,49 @@ Rule: the people who run the school (school admin, principal) hear of **everythi
 | Fee due in a few days, or still unpaid (the school's fee reminder, once a day, `fees.due` / `fees.pending`; docs/fees.md) | The child's parents, one line per child: "Fee pending for Asha Verma: ₹17,000"; opens the child's page | | |
 | Class teacher changed | | The new one ("You are the class teacher of Class 5 - A") and the one before | Yes |
 | Subject teacher changed | | The new one ("You teach English in Class 5 - A") and the one before | Yes |
+| A teacher of the class asks for leave, takes it back, is answered, or is marked Absent / Leave today (`class.teacher_away`) | | The class teacher and helper of each class that teacher takes: "Neha Patel asked for leave", the days and the classes (never the reason); opens *Time table > Class time table* | |
+
+A staff member whose role may answer leave (Permissions) hears it on the bell too (2026-12-05): `leaves.decide` for a parent's request, its being
+taken back and its answer; `staffleaves.decide` for a teacher's or staff member's request and its being taken back. Seeing only (`.view`) rings nothing.
 
 A child marked absent or late with a **reason** (2026-11-06) tells the parent the reason too. Saving the same thing again (attendance, diary, marks, an exam, a paper) tells nobody twice. Exams (2026-11-06): `Notify.exam*` in `events.ts`, the audiences `Audience.childrenOfClasses` and `Audience.teachersOfClasses`; a teacher's message names their classes and opens that class's Exams tab (`/class-work/:classId?section=&tab=exams`). Only open logins are told: a parent whose children have all left, or a teacher who left, hears nothing.
 
+## Activity
+
+2026-12-05 ("admin level par sab notification: school ke logon ne kya activity ki"). A save that has no message of its own gets one line for the people who run the school (`school.activity`): "Colleague admitted a student", with a name, count or amount under it. The one who did it hears nothing; a refused save says nothing.
+
+The list is `RULES` in `backend/src/main/notifications/services/activity.ts` (mounted once in `app.ts`): students, teachers, staff, logins, fees, timetable publish, classes, subjects, transport, certificates, student pick up, permissions. **A new kind of save that the school should hear of is one more row there.** Not listed on purpose: settings and look-and-feel changes, documents' settings, letters, photos.
+
 ## How it works
 
-- **Server**: `backend/src/realtime/socket.ts`. Socket.IO runs on the API's own port at `/socket.io`. The handshake carries the access token (`auth: { token }`). The socket is refused exactly when a request with that token would be, and the refusal's message is the error code (`TOKEN_INVALID`, `ACCOUNT_DISABLED`, ...). Each socket joins only `user:<id>`.
+- **Server**: `backend/src/realtime/socket.ts`. Socket.IO runs on the API's own port at `/socket.io`. The handshake carries the access token (`auth: { token }`). The socket is refused exactly when a request with that token would be, and the refusal's message is the error code (`TOKEN_INVALID`, `ACCOUNT_DISABLED`, ...). Each socket joins `user:<id>`, and its school's room for the live screens (below).
 - **Model**: `Notification` (school-owned, tenantScope), one document per person. It is deleted after 90 days (TTL index).
 - **Sending**: `backend/src/main/notifications/services/events.ts` (`Notify.*`) is called by the services after the action is saved. The people are looked up and told **after** the answer has gone (`NotificationService.later`), so a class of forty parents does not slow a Save. A failure is logged and never fails the action.
 - **API** (`/api/v1/notifications`, any signed-in person):
   - `GET ?limit=&before=` returns `{ items, unread, hasMore }`, newest first.
   - `POST /:id/read` and `POST /read-all` return `{ unread }`. Every open tab of that person hears `notifications:unread`.
 - **App**:
-  - `hooks/useLiveNotifications.ts` runs in `MainLayout`. It puts a new notification on top of the bell's cache, shows a toast, and refreshes only the part of an open page it concerns (a parent's leave list, diary, tests, attendance, exams; a teacher's leave requests, classes, a class's exams and marks sheets; the school's exam list and page). A page being filled in (attendance) is not reset.
+  - `hooks/useLiveNotifications.ts` runs in `MainLayout`. It puts a new notification on top of the bell's cache, shows a toast, and reads again what is open of the module it concerns (through the same queue as the live screens).
   - `realtime/notificationSocket.ts`: when the token is old it refreshes it like a request does and connects again; a closed account is not retried.
   - The Vite dev server forwards `/socket.io` (with `ws`).
   - The bell reads the server once when the app opens, then never polls.
 
+## Live screens
+
+Nobody has to reload: whatever anyone saves reaches every open screen of the school.
+
+- **Server** (`realtime/dataChanges.ts`, mounted once in `app.ts`): after a POST, PUT, PATCH or DELETE that succeeded, the school's room hears `data:changed` `{ areas: ["<module>"], by }`. The module is the first part of the address. The signal carries no data; every screen reads through the API, with its own permissions. All mediums of a school are one room, the super admin has the platform's room, parents are in neither. POSTs that only read are listed there (`QUIET_PATHS`): add a new one.
+- **App**: `realtime/liveData.ts` says which cached reads a module makes stale; only what is on screen is asked for again. `realtime/refreshQueue.ts` gathers signals for 0.3 s, reads at most every 5 s, and waits while the tab is hidden. The tab that saved is not told again for the slice it saved with (`X-Socket-Id`, `realtime/ownWrites.ts`). After a break in the line everything on screen is read once more.
+- **A new module**: add its address to `BY_AREA` in `liveData.ts`, and give every query a `providesTags`.
+- **A form that copies server data into its own boxes** must keep what was typed when the data is read again (`hooks/useMarksDraft.ts`, `ClassSubjectsEditor`, `ClassWeek`).
+
 ## Not built yet
+
+- **A school waiting for approval** has no live line (the socket refuses it), so its status page does not change by itself.
+- **Two people editing the same thing**: in a marks box the typed value is kept and the one who saves last wins. In a class timetable or subject list, when someone else's save changes that same one, your unsaved edits are replaced by theirs.
 
 - **Several API instances**: they need the Socket.IO Redis adapter, so a push reaches sockets held by another process. One instance needs nothing.
 - **Phone push (mobile app)**: needs FCM / APNs. The same `Notify.*` calls are the place to add it.
 - **Platform super admin**: has no bell.
 - **Saving a whole allotment list** (the timetable's bulk save) tells nobody. Only the one-subject change and the teachers box's Save on Timetable & teachers do (a new main teacher: `subject.assigned` "You teach ..."; a new backup teacher: `subject.assigned` "You are the backup teacher of ...").
-- **Not notified yet**: a published timetable, and a student admitted or moved.
+- **Choosing what to hear**: there is no switch to turn a kind of notification off. The app shows at most four toasts at a time.

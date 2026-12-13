@@ -1,5 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { ApiResponse, StaffMember, StaffMemberInput, StaffMemberList, StaffMemberQuery } from "../../types";
+import type { ApiResponse, StaffMember, StaffMemberInput, StaffMemberList, StaffMemberQuery, TeacherMedium } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
 /**
@@ -10,7 +10,7 @@ import { baseQueryWithReauth } from "./baseQueryWithReauth";
 export const staffApi = createApi({
   reducerPath: "staffApi",
   baseQuery: baseQueryWithReauth,
-  tagTypes: ["StaffMember"],
+  tagTypes: ["StaffMember", "StaffMediums"],
   refetchOnMountOrArgChange: 60,
   refetchOnReconnect: true,
   endpoints: (build) => ({
@@ -30,6 +30,15 @@ export const staffApi = createApi({
     updateStaffMember: build.mutation<ApiResponse<StaffMember>, { id: string } & Partial<Omit<StaffMemberInput, "giveLogin">> & { isActive?: boolean }>({
       query: ({ id, ...body }) => ({ url: `/staff/members/${id}`, method: "PATCH", body }),
       invalidatesTags: ["StaffMember"],
+    }),
+    // Where a staff member works, in a school with more than one medium, and adding them to another with the login they have.
+    getStaffMediums: build.query<ApiResponse<{ items: TeacherMedium[] }>, string>({
+      query: (id) => `/staff/members/${id}/mediums`,
+      providesTags: ["StaffMediums"],
+    }),
+    addStaffToMedium: build.mutation<ApiResponse<{ items: TeacherMedium[] }>, { id: string; mediumId: string }>({
+      query: ({ id, mediumId }) => ({ url: `/staff/members/${id}/mediums`, method: "POST", body: { mediumId } }),
+      invalidatesTags: ["StaffMediums"],
     }),
     /** Give login access (as for a teacher): a login with an invitation, the invitation again, or a link to choose a new password. */
     giveStaffLogin: build.mutation<ApiResponse<StaffMember>, { id: string; email?: string }>({
@@ -53,6 +62,8 @@ export const {
   useGetStaffMembersQuery,
   useGetStaffMemberQuery,
   useCreateStaffMemberMutation,
+  useGetStaffMediumsQuery,
+  useAddStaffToMediumMutation,
   useUpdateStaffMemberMutation,
   useGiveStaffLoginMutation,
   useResetStaffLoginMutation,

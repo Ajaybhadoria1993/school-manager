@@ -27,6 +27,9 @@ export const payment = (id: string, number: string, amount: number, over: Partia
   off: 0,
   note: null,
   status: "valid",
+  clearance: null,
+  source: "entry",
+  advance: 0,
   receivedBy: "Asha Verma",
   createdAt: "2026-11-02T05:00:00.000Z",
   lines: [{ name: "Admission fee", amount, off: 0 }],
@@ -58,11 +61,14 @@ export const ACCOUNT: FeeAccount = {
     line("l2", "Instalment 1 of 2", "2026-04-10", 10000, { status: "late" }),
     line("l3", "Instalment 2 of 2", "2027-01-10", 5000, { status: "upcoming" }),
   ],
-  totals: { total: 20000, discount: 0, paid: 5000, due: 15000, dueNow: 10000, late: 10000, refunded: 0 },
+  totals: { total: 20000, discount: 0, paid: 5000, due: 15000, dueNow: 10000, late: 10000, refunded: 0, received: 5000, advance: 0, pending: 0 },
   onceOffer: null,
   payments: [payment("p1", "2026-2027/0001", 5000)],
   refunds: [],
   settlement: null,
+  waivedFines: [],
+  bus: null,
+  busStop: null,
 };
 
 export const row = (studentId: string, name: string, over: Partial<StudentFeeRow> = {}): StudentFeeRow => ({

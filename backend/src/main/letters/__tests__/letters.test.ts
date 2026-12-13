@@ -238,7 +238,7 @@ describe("a person's own letters", () => {
 
   it("is there for a person whose login is given after the letter", async () => {
     const s = await school();
-    const asha = (await request(app).post("/api/v1/staff/members").set(auth(s.token)).send({ name: "Asha Rao", role: "librarian" })).body.data.id as string;
+    const asha = (await request(app).post("/api/v1/staff/members").set(auth(s.token)).send({ name: "Asha Rao", role: "librarian", mobile: "9876500042" })).body.data.id as string;
     await post(s.token, `/people/staff/${asha}`, joining({ body: "Dear Asha," }));
     const given = await request(app).post(`/api/v1/staff/members/${asha}/login`).set(auth(s.token)).send({ email: "asha.new@mail.test" });
     const token = new URL(given.body.data.invite.devInviteLink).searchParams.get("token");
@@ -271,13 +271,15 @@ describe("a year that is over", () => {
 describe("who may", () => {
   it("only the school admin and the principal until the school allows it: seeing is one permission, making another", async () => {
     const s = await school();
-    const reception = await addColleague(s.tenantId, "receptionist");
+    const reception = await addColleague(s.tenantId, "management");
     const principal = await addColleague(s.tenantId, "principal");
     expect((await get(principal)).status).toBe(200);
+    // The receptionist has the letters from the start (2026-12-07).
+    expect((await get(await addColleague(s.tenantId, "receptionist"))).status).toBe(200);
     expect((await get(reception)).status).toBe(403);
     expect((await get(reception, "/templates")).status).toBe(403);
 
-    const tell = (permissions: string[]) => request(app).put("/api/v1/permissions/receptionist").set(auth(s.token)).send({ permissions });
+    const tell = (permissions: string[]) => request(app).put("/api/v1/permissions/management").set(auth(s.token)).send({ permissions });
     await tell(["letters.view"]);
     expect((await get(reception)).status).toBe(200);
     expect((await get(reception, "/templates")).status).toBe(200);

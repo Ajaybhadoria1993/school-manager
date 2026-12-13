@@ -1,3 +1,4 @@
+import { clock12 } from "./clock";
 import type { SchoolDashboard } from "../types";
 import type { PickerPreset } from "./dateRange";
 
@@ -6,7 +7,7 @@ import type { PickerPreset } from "./dateRange";
  * figure compared with the same number of days just before. Days are "2026-11-10"; a week is Monday to Sunday, the way a school counts it.
  */
 
-export type RangeTab = "today" | "week" | "month" | "custom";
+export type RangeTab = "today" | "week" | "month" | "year" | "custom";
 export interface Days {
   from: string;
   to: string;
@@ -28,6 +29,11 @@ export function rangeFor(tab: Exclude<RangeTab, "custom">, today: string): Days 
     const weekday = new Date(`${today}T00:00:00Z`).getUTCDay() || 7;
     const from = addDays(today, 1 - weekday);
     return { from, to: addDays(from, 6) };
+  }
+  if (tab === "year") {
+    // The school year, April to March.
+    const first = Number(today.slice(0, 4)) - (today.slice(5, 7) < "04" ? 1 : 0);
+    return { from: `${first}-04-01`, to: `${first + 1}-03-31` };
   }
   const month = today.slice(0, 7);
   const [year, m] = month.split("-").map(Number);
@@ -80,7 +86,7 @@ export function rangeLabel(r: Days): string {
 }
 
 /** What the figures are compared with, in words ("vs yesterday"). */
-export const comparisonLabel = (tab: RangeTab): string => (tab === "today" ? "yesterday" : tab === "week" ? "last week" : tab === "month" ? "last month" : "previous period");
+export const comparisonLabel = (tab: RangeTab): string => (tab === "today" ? "yesterday" : tab === "week" ? "last week" : tab === "month" ? "last month" : tab === "year" ? "last year" : "previous period");
 
 /** How much more or less than before, in percent; "new" when there was nothing before; null when neither has anything to say. */
 export function percentChange(now: number, before: number): number | "new" | null {
@@ -120,9 +126,9 @@ export function dayState(day: SchoolDashboard["day"], now: number): DayState {
   if (!day.working || !day.start || !day.end) return { label: "No school today", open: false, hours: null, readout: null, percent: null };
   const start = minutesOf(day.start);
   const end = minutesOf(day.end);
-  const hours = `${day.start} – ${day.end}`;
-  if (now < start) return { label: "Not open yet", open: false, hours, readout: `Opens ${day.start}`, percent: 0 };
-  if (now >= end) return { label: "Closed now", open: false, hours, readout: `Closed at ${day.end}`, percent: 100 };
+  const hours = `${clock12(day.start)} – ${clock12(day.end)}`;
+  if (now < start) return { label: "Not open yet", open: false, hours, readout: `Opens ${clock12(day.start)}`, percent: 0 };
+  if (now >= end) return { label: "Closed now", open: false, hours, readout: `Closed at ${clock12(day.end)}`, percent: 100 };
   const left = end - now;
   const h = Math.floor(left / 60);
   return { label: "Open now", open: true, hours, readout: h > 0 ? `${h}h ${left % 60}m left` : `${left}m left`, percent: Math.round(((now - start) / (end - start)) * 100) };

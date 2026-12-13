@@ -1,10 +1,8 @@
 import { Router } from "express";
 import { requireAuth } from "../../../../middleware/auth";
-import { trackingPingLimiter } from "../../../../middleware/rateLimit";
 import { requireSchoolPermission } from "../../../../middleware/permission";
 import { validate } from "../../../../middleware/validate";
 import { addRider, listRiders, removeRider, searchStudents } from "../../controllers/riders.controller";
-import { driverPing, driverSession, driverStop, getLive, issueKey, revokeKey } from "../../controllers/tracking.controller";
 import {
   createCrew,
   createRoute,
@@ -29,7 +27,6 @@ import {
   listCrewQuerySchema,
   listRoutesQuerySchema,
   listVehiclesQuerySchema,
-  pingSchema,
   riderParamsSchema,
   searchStudentsQuerySchema,
   updateCrewSchema,
@@ -43,11 +40,6 @@ import {
  */
 const router = Router();
 
-// The driver's phone has no sign-in: its private link (the X-Tracking-Link header) is checked inside, so these come BEFORE requireAuth.
-router.post("/tracking/session", trackingPingLimiter, driverSession);
-router.post("/tracking/ping", trackingPingLimiter, validate(pingSchema), driverPing);
-router.post("/tracking/stop", trackingPingLimiter, driverStop);
-
 router.use(requireAuth);
 
 const see = requireSchoolPermission("transport.view");
@@ -59,10 +51,6 @@ router.get("/vehicles", see, validate(listVehiclesQuerySchema, "query"), listVeh
 router.post("/vehicles", change, validate(createVehicleSchema), createVehicle);
 router.patch("/vehicles/:id", change, validate(idParamSchema, "params"), validate(updateVehicleSchema), updateVehicle);
 router.delete("/vehicles/:id", change, validate(idParamSchema, "params"), deleteVehicle);
-
-router.post("/vehicles/:id/tracking-key", change, validate(idParamSchema, "params"), issueKey);
-router.delete("/vehicles/:id/tracking-key", change, validate(idParamSchema, "params"), revokeKey);
-router.get("/tracking/live", see, getLive);
 
 router.get("/drivers", see, validate(listCrewQuerySchema, "query"), listCrew);
 router.post("/drivers", change, validate(createCrewSchema), createCrew);

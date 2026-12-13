@@ -31,6 +31,9 @@ export const env = {
   nodeEnv,
   isProduction,
   appName: process.env.APP_NAME ?? "EduShiksha",
+  // Subscription payments have no gateway yet: "Pay" marks the order paid with no money. On by itself only in development and tests; a live
+  // server must ask for it, or any school could cover itself for free.
+  paymentTestMode: !isProduction || process.env.PAYMENT_TEST_MODE === "true",
   // First entry is the public URL of the web app, used to build links in emails (the React app: 5173 in development).
   clientUrls: (process.env.CLIENT_URL ?? "http://localhost:5173")
     .split(",")

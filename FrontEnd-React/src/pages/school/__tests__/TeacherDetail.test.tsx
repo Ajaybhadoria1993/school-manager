@@ -106,7 +106,7 @@ describe("A teacher's page", () => {
     const { calls } = openPage(FULL);
     await screen.findByRole("heading", { name: "Meena Singh" });
     await screen.findByText("Mathematics");
-    expect(calls.filter((c) => c.method === "GET").map((c) => c.path).sort()).toEqual(["/staff/teachers/meena", "/staff/teachers/meena/photo", "/staff/teachers/meena/resume", "/staff/teachers/settings", "/subjects"]);
+    expect(calls.filter((c) => c.method === "GET").map((c) => c.path).sort()).toEqual(["/staff/teachers/meena", "/staff/teachers/meena/documents", "/staff/teachers/meena/photo", "/staff/teachers/meena/resume", "/staff/teachers/settings", "/subjects"]);
   });
 
   it("asks for the classes once when the Classes & subjects tab is opened", async () => {
@@ -264,7 +264,7 @@ describe("A teacher's login (2026-11-26: their email and an invitation; the scho
   });
 
   it("keeps the photo and the resume of a teacher who left as they are: the buttons are off", async () => {
-    const kept = { "GET /staff/teachers/meena/resume": () => ({ resume: null }), "GET /staff/teachers/meena/photo": () => ({ photo: null }) };
+    const kept = { "GET /staff/teachers/meena/resume": () => ({ resume: null }), "GET /staff/teachers/meena/photo": () => ({ photo: null }), "GET /staff/teachers/meena/documents": () => ({ documents: [] }) };
     openPage({ ...FULL, isActive: false }, kept);
     expect(await screen.findByRole("button", { name: "Upload resume" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Add photo" })).toBeDisabled();
@@ -335,11 +335,11 @@ describe("A teacher who leaves, from their page", () => {
     expect(writes(calls)[0]).toMatchObject({ path: "/staff/teachers/dev", body: { isActive: false } });
   });
 
-  it("can be marked as left, or give the classes over, when there are some", async () => {
+  it("with classes too has no Give classes button: classes are given on the class's timetable (2026-12-11)", async () => {
     openPage(FULL);
     await screen.findByRole("heading", { name: "Meena Singh" });
     expect(screen.getByRole("button", { name: "Has left" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Give classes" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Give classes" })).not.toBeInTheDocument();
   });
 });
 
@@ -425,14 +425,15 @@ describe("a teacher's page for a person the school allowed (Permissions)", () =>
     }
   });
 
-  it("allowed to change them, they get Change, Give classes or Has left, Assign class, and the login's buttons", async () => {
+  it("allowed to change them, they get Change, Has left, Assign class, and the login's buttons", async () => {
     openPage(FULL, {}, reception(["teachers.view", "teachers.edit"]));
     expect(await screen.findByRole("link", { name: "Change" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Send password link" })).toBeInTheDocument();
     // The week is the timetable's: its own permission, so there is no Timetable tab. Assign class is in the Classes & subjects tab.
     expect(screen.queryByRole("tab", { name: /Timetable/ })).not.toBeInTheDocument();
     cleanup();
-    openPage(FULL, {}, reception(["teachers.view", "teachers.edit"]), "?tab=classes");
+    // Assign class is done on the class's timetable, so it needs that permission too.
+    openPage(FULL, {}, reception(["teachers.view", "teachers.edit", "timetable.edit"]), "?tab=classes");
     expect(await screen.findByRole("button", { name: "Assign class" })).toBeInTheDocument();
   });
 

@@ -19,6 +19,7 @@ const ASHA: InactiveStudent = {
   dateOfBirth: "2016-05-14",
   className: "Class 5",
   sectionName: "A",
+  sectionCount: 1,
   rollNumber: 7,
   parentName: "Ravi Verma",
   parentMobile: "9876543210",
@@ -85,7 +86,7 @@ describe("the inactive students", () => {
     expect(await screen.findByText("Asha Verma")).toBeInTheDocument();
     const row = screen.getByText("Asha Verma").closest("tr")!;
     expect(row).toHaveTextContent("ADM-2026-0001");
-    expect(row).toHaveTextContent("Class 5 - A");
+    expect(row).toHaveTextContent("Class 5");
     expect(row).toHaveTextContent("25 Oct 2026, 4:00 pm");
     expect(row).toHaveTextContent("by Meena Singh · Left the school");
     expect(screen.queryByRole("navigation", { name: "Students by status" })).not.toBeInTheDocument();

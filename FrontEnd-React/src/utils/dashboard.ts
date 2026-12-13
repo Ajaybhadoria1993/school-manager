@@ -1,4 +1,5 @@
-import { Armchair, CalendarClock, ClipboardCheck, UserRoundPlus, UserRoundX, type LucideIcon } from "lucide-react";
+import { Armchair, Banknote, CalendarClock, CalendarMinus, ClipboardCheck, IndianRupee, Landmark, PhoneCall, UserRoundPlus, UserRoundX, type LucideIcon } from "lucide-react";
+import { rupees } from "./fees";
 import type { AttentionKind } from "../types";
 
 /** The words and links of the school's dashboard, kept here so they can be tested one by one. */
@@ -16,17 +17,28 @@ interface Attention {
 
 /**
  * One line of "Needs your attention". Only the people who run the school (`manages`) can open the attendance and class pages; the leaves
- * are open to the accountant too (the API decides what they may do there).
+ * are open to the accountant too (the API decides what they may do there). The teachers' and staff's leave is counted by the API only for
+ * whoever may see it, so its line always leads to its tab.
  */
-export function attentionItem(kind: AttentionKind, count: number, manages: boolean): Attention {
+export function attentionItem(kind: AttentionKind, count: number, manages: boolean, amount = 0): Attention {
   const one = count === 1;
   switch (kind) {
+    case "fees_late":
+      return { text: `${count} ${one ? "student has" : "students have"} late fees · ${rupees(amount)}`, to: "/fees/students?show=late", tone: "danger" };
+    case "cheques_pending":
+      return { text: `${count} ${one ? "cheque is" : "cheques are"} waiting to clear · ${rupees(amount)}`, to: "/fees/students", tone: "warning" };
+    case "followups_due":
+      return { text: `${count} admission ${one ? "inquiry needs" : "inquiries need"} a follow-up call`, to: "/inquiries", tone: "info" };
+    case "salary_pending":
+      return { text: `${count} salary ${one ? "slip is" : "slips are"} not paid yet · ${rupees(amount)}`, to: "/accounts/payroll", tone: "warning" };
     case "teachers_absent":
       return { text: `${count} ${one ? "teacher is" : "teachers are"} absent today`, to: manages ? "/attendance/teachers" : null, tone: "danger" };
     case "attendance_pending":
       return { text: `${count} ${one ? "class has" : "classes have"} not taken today's attendance`, to: manages ? "/attendance/students" : null, tone: "warning" };
+    case "staff_leave_pending":
+      return { text: `${count} teacher or staff leave ${one ? "request is" : "requests are"} waiting for an answer`, to: "/school/arrangements?view=leave", tone: "warning" };
     case "leave_pending":
-      return { text: `${count} leave ${one ? "request is" : "requests are"} waiting for an answer`, to: "/leaves", tone: "info" };
+      return { text: `${count} student leave ${one ? "request is" : "requests are"} waiting for an answer`, to: "/leaves", tone: "info" };
     case "no_class_teacher":
       return { text: `${count} ${one ? "class has" : "classes have"} no class teacher`, to: manages ? "/school-class" : null, tone: "warning" };
     case "full_sections":
@@ -67,9 +79,14 @@ export interface AttentionRow extends Attention {
 const ICONS: Record<AttentionKind, LucideIcon> = {
   teachers_absent: UserRoundX,
   attendance_pending: ClipboardCheck,
+  staff_leave_pending: CalendarMinus,
   leave_pending: CalendarClock,
   no_class_teacher: UserRoundPlus,
   full_sections: Armchair,
+  fees_late: IndianRupee,
+  cheques_pending: Landmark,
+  followups_due: PhoneCall,
+  salary_pending: Banknote,
 };
 
 /**
@@ -77,11 +94,18 @@ const ICONS: Record<AttentionKind, LucideIcon> = {
  * student, no teacher). Every line is a sentence with its icon, so it never depends on colour alone.
  */
 export function attentionRows(
-  attention: { kind: AttentionKind; count: number }[],
-  { students, teachers, manages }: { students: number; teachers: number; manages: boolean },
+  attention: { kind: AttentionKind; count: number; amount?: number }[],
+  { students, teachers, opens }: { students: number; teachers: number; opens: (to: string) => boolean },
 ): AttentionRow[] {
+  const linked = (to: string | null) => (to && opens(to) ? to : null);
   const starters: AttentionRow[] = [];
-  if (students === 0) starters.push({ key: "first-student", text: "Add your first student", to: manages ? "/school/students/new" : null, tone: "info", icon: UserRoundPlus });
-  if (teachers === 0) starters.push({ key: "first-teacher", text: "Add your teachers", to: manages ? "/teachers" : null, tone: "info", icon: UserRoundPlus });
-  return [...starters, ...attention.map((a) => ({ key: a.kind, ...attentionItem(a.kind, a.count, manages), icon: ICONS[a.kind] }))];
+  if (students === 0) starters.push({ key: "first-student", text: "Add your first student", to: linked("/school/students/new"), tone: "info", icon: UserRoundPlus });
+  if (teachers === 0) starters.push({ key: "first-teacher", text: "Add your teachers", to: linked("/teachers"), tone: "info", icon: UserRoundPlus });
+  return [
+    ...starters,
+    ...attention.map((a) => {
+      const item = attentionItem(a.kind, a.count, true, a.amount);
+      return { key: a.kind, ...item, to: linked(item.to), icon: ICONS[a.kind] };
+    }),
+  ];
 }

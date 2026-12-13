@@ -1,6 +1,8 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
 import type {
   ApiResponse,
+  AttendanceMethod,
+  AttendanceQr,
   DateRange,
   MyDay,
   StaffLeave,
@@ -34,7 +36,7 @@ import { timetableApi } from "./timetableApi";
 export const attendanceApi = createApi({
   reducerPath: "attendanceApi",
   baseQuery: baseQueryWithReauth,
-  tagTypes: ["StudentAttendance", "TeacherAttendance", "MyAttendance", "StaffAttendance", "MyStaffAttendance", "StaffLeaves", "MyLeaves"],
+  tagTypes: ["StudentAttendance", "TeacherAttendance", "MyAttendance", "StaffAttendance", "MyStaffAttendance", "StaffLeaves", "MyLeaves", "AttendanceQr"],
   refetchOnMountOrArgChange: true,
   refetchOnReconnect: true,
   endpoints: (build) => ({
@@ -59,8 +61,13 @@ export const attendanceApi = createApi({
       providesTags: ["MyStaffAttendance"],
     }),
     /** The signed-in staff member marks themselves present now. */
-    markMeStaffPresent: build.mutation<ApiResponse<MyDay>, void>({
-      query: () => ({ url: "/attendance/staff/me/present", method: "POST" }),
+    markMeStaffPresent: build.mutation<ApiResponse<MyDay>, { evenOnLeave?: boolean } | void>({
+      query: (body) => ({ url: "/attendance/staff/me/present", method: "POST", body: body ?? {} }),
+      invalidatesTags: ["MyStaffAttendance"],
+    }),
+    /** Takes back the staff member's own present mark, within 30 minutes, with why (2026-12-08). */
+    undoMeStaffPresent: build.mutation<ApiResponse<MyDay>, { reason: string }>({
+      query: (body) => ({ url: "/attendance/staff/me/undo", method: "POST", body }),
       invalidatesTags: ["MyStaffAttendance"],
     }),
     /** The signed-in staff member's own month (this month, or "2026-10"). */
@@ -78,6 +85,21 @@ export const attendanceApi = createApi({
         params: { date, ...(classId ? { classId } : {}), ...(classId && sectionId ? { sectionId } : {}), ...(search ? { search } : {}) },
       }),
       providesTags: ["StudentAttendance"],
+    }),
+    /** The school's attendance QR, which its teachers and staff scan with the app (2026-12-05). */
+    getAttendanceQr: build.query<ApiResponse<AttendanceQr>, void>({
+      query: () => "/attendance/qr",
+      providesTags: ["AttendanceQr"],
+    }),
+    /** Makes it, or a new one in its place. */
+    /** The school's way of marking: the button or the QR, and a scan on the way out (2026-12-08). */
+    setAttendanceRule: build.mutation<ApiResponse<AttendanceQr>, { method: AttendanceMethod; scanOut: boolean }>({
+      query: (body) => ({ url: "/attendance/qr/settings", method: "PUT", body }),
+      invalidatesTags: ["AttendanceQr", "MyAttendance", "MyStaffAttendance"],
+    }),
+    makeAttendanceQr: build.mutation<ApiResponse<AttendanceQr>, void>({
+      query: () => ({ url: "/attendance/qr", method: "POST" }),
+      invalidatesTags: ["AttendanceQr"],
     }),
     /** The classes that have not taken today's attendance. */
     getStudentsToday: build.query<ApiResponse<StudentsToday>, void>({
@@ -130,8 +152,13 @@ export const attendanceApi = createApi({
       },
     }),
     /** The signed-in teacher marks themselves present now. */
-    markMePresent: build.mutation<ApiResponse<MyDay>, void>({
-      query: () => ({ url: "/attendance/teachers/me/present", method: "POST" }),
+    markMePresent: build.mutation<ApiResponse<MyDay>, { evenOnLeave?: boolean } | void>({
+      query: (body) => ({ url: "/attendance/teachers/me/present", method: "POST", body: body ?? {} }),
+      invalidatesTags: ["MyAttendance"],
+    }),
+    /** Takes back the teacher's own present mark, within 30 minutes, with why (2026-12-08). */
+    undoMePresent: build.mutation<ApiResponse<MyDay>, { reason: string }>({
+      query: (body) => ({ url: "/attendance/teachers/me/undo", method: "POST", body }),
       invalidatesTags: ["MyAttendance"],
     }),
   }),
@@ -146,6 +173,11 @@ export const {
   useGetMyStaffMonthQuery,
   useGetStudentsDayQuery,
   useGetStudentsTodayQuery,
+  useGetAttendanceQrQuery,
+  useMakeAttendanceQrMutation,
+  useSetAttendanceRuleMutation,
+  useUndoMePresentMutation,
+  useUndoMeStaffPresentMutation,
   useGetMyMonthQuery,
   useSetTeacherDayMutation,
   useGetMyAttendanceQuery,

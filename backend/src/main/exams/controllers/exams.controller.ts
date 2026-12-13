@@ -1,27 +1,35 @@
 import { NextFunction, Request, Response } from "express";
 import { ApiError } from "../../../utils/ApiError";
 import { asyncHandler } from "../../../utils/asyncHandler";
-import { sendCreated, sendOk } from "../../../utils/response";
+import { sendCreated, sendFile, sendOk } from "../../../utils/response";
 import type { Caller } from "../../classroom/services/leave.service";
 import type {
+  ExamChaptersInput,
   AddPapersInput,
   ClassExamsQuery,
   CreateExamInput,
   DutyInput,
   ListExamsQuery,
   MarksSheetQuery,
+  ResultSearchQuery,
   RollNumbersInput,
   RoomInput,
   RosterQuery,
   SaveExamMarksInput,
+  TeacherExamsQuery,
+  TeacherResultsQuery,
   UpdateExamInput,
   UpdatePaperInput,
 } from "../schemas/exams.schemas";
 import { DutyService } from "../services/duty.service";
+import { ExamChaptersService } from "../services/chapters.service";
 import { ExamService } from "../services/exam.service";
 import { MarksService } from "../services/marks.service";
 import { PaperService } from "../services/paper.service";
+import { ResultsService } from "../services/results.service";
+import { EXAM_INACTIVE } from "../services/live";
 import { SeatingService } from "../services/seating.service";
+import { TeacherExamsService } from "../services/teacher.service";
 import { ClassExamsService } from "../services/view.service";
 
 function tenantOf(req: Request): string {
@@ -44,9 +52,14 @@ export const listExams = asyncHandler(async (req: Request, res: Response) => sen
 export const getExam = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ExamService.get(tenantOf(req), idOf(req))));
 export const createExam = asyncHandler(async (req: Request, res: Response) => sendCreated(res, await ExamService.create(tenantOf(req), body<CreateExamInput>(req), actorOf(req)), "Exam scheduled"));
 export const updateExam = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ExamService.update(tenantOf(req), idOf(req), body<UpdateExamInput>(req), actorOf(req)), "Saved"));
-export const deleteExam = asyncHandler(async (req: Request, res: Response) => {
-  await ExamService.remove(tenantOf(req), idOf(req), actorOf(req));
-  return sendOk(res, { id: idOf(req) }, "Exam taken away");
+export const deactivateExam = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ExamService.setActive(tenantOf(req), idOf(req), false, actorOf(req)), "Exam made inactive"));
+export const reactivateExam = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ExamService.setActive(tenantOf(req), idOf(req), true, actorOf(req)), "Exam made active"));
+
+/** What an inactive exam does not allow: any change to it, its papers, roll numbers, rooms or duties. */
+export const examIsActive = asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
+  const exam = await ExamService.find(tenantOf(req), idOf(req));
+  if (exam.inactiveAt) throw EXAM_INACTIVE();
+  next();
 });
 
 export const addPapers = asyncHandler(async (req: Request, res: Response) => sendCreated(res, await PaperService.add(tenantOf(req), idOf(req), body<AddPapersInput>(req), actorOf(req)), "Timetable added"));
@@ -73,6 +86,16 @@ export const listDutyTeachers = asyncHandler(async (req: Request, res: Response)
 export const saveDuty = asyncHandler(async (req: Request, res: Response) => sendOk(res, await DutyService.save(tenantOf(req), idOf(req), body<DutyInput>(req), actorOf(req)), "Duty saved"));
 export const listMyDuties = asyncHandler(async (req: Request, res: Response) => sendOk(res, await DutyService.mine(tenantOf(req), req.user!.userId)));
 
+// ---- The teacher's Exams page (2026-12-03) ---------------------------------------------------------------------------------------------
+export const getTeacherExams = asyncHandler(async (req: Request, res: Response) => sendOk(res, await TeacherExamsService.get(tenantOf(req), req.user!.userId, req.validatedQuery as TeacherExamsQuery)));
+
+// ---- Result (2026-12-04): a teacher's marksheets, and how each class did ---------------------------------------------------------------
+export const getTeacherResults = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResultsService.teacher(tenantOf(req), req.user!.userId, (req.validatedQuery as TeacherResultsQuery).examId)));
+export const getTeacherClassResults = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResultsService.teacherClasses(tenantOf(req), req.user!.userId, (req.validatedQuery as TeacherResultsQuery).examId)));
+export const getExamResults = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResultsService.school(tenantOf(req), String(req.params.id))));
+export const getClassResult = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResultsService.ofClass(tenantOf(req), String(req.params.id), req.validatedQuery as MarksSheetQuery)));
+export const searchResults = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResultsService.search(tenantOf(req), String(req.params.id), (req.validatedQuery as ResultSearchQuery).q)));
+
 // ---- A class, its marks, and a child (2026-11-06) --------------------------------------------------------------------------------------
 const callerOf = (req: Request): Caller => {
   if (!req.user) throw ApiError.unauthorized("Please sign in", "UNAUTHORIZED");
@@ -82,4 +105,13 @@ const marksPaperIdOf = (req: Request) => (req.validatedParams as { paperId: stri
 
 export const getClassExams = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ClassExamsService.get(tenantOf(req), callerOf(req), req.validatedQuery as ClassExamsQuery)));
 export const getMarksSheet = asyncHandler(async (req: Request, res: Response) => sendOk(res, await MarksService.sheet(tenantOf(req), callerOf(req), marksPaperIdOf(req), req.validatedQuery as MarksSheetQuery)));
+// The chapters of a paper for one class, written by the subject's teacher or the school (docs/exams.md > Chapters of a paper).
+export const writeChapters = asyncHandler(async (req: Request, res: Response) => {
+  const input = body<ExamChaptersInput>(req);
+  const uploads = (req.files as Express.Multer.File[] | undefined) ?? [];
+  const saved = await ExamChaptersService.write(tenantOf(req), callerOf(req), marksPaperIdOf(req), input, uploads);
+  return sendOk(res, saved, "Chapters saved");
+});
 export const saveMarks = asyncHandler(async (req: Request, res: Response) => sendOk(res, await MarksService.save(tenantOf(req), callerOf(req), marksPaperIdOf(req), body<SaveExamMarksInput>(req)), "Marks saved"));
+
+export const openChapterFile = asyncHandler(async (req: Request, res: Response) => sendFile(res, await ExamChaptersService.file(tenantOf(req), req.params.id)));

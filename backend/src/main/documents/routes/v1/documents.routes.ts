@@ -3,8 +3,8 @@ import { requireAuth } from "../../../../middleware/auth";
 import { requireSchoolPermission } from "../../../../middleware/permission";
 import { photoFile } from "../../../../middleware/uploadPhoto";
 import { validate } from "../../../../middleware/validate";
-import { cancelCertificate, getAdmitCard, getCertificate, getClassAdmitCards, getClassIdCards, getClassReportCards, getIdCard, getOptions, getPhoto, getReportCard, getSettings, issueCertificate, listCertificates, removePhoto, resetSettings, searchStudents, saveRemark, savePhoto, saveSettings } from "../../controllers/documents.controller";
-import { cancelCertificateSchema, certificatesQuerySchema, classCardsQuerySchema, classReportQuerySchema, idParamSchema, issueCertificateSchema, remarkSchema, reportQuerySchema, settingsSchema, studentSearchQuerySchema } from "../../schemas/documents.schemas";
+import { cancelCertificate, getAdmitCard, getCertificate, getClassAdmitCards, getClassIdCards, getClassReportCards, getIdCard, getOptions, getPhoto, getReportCard, getSettings, getStaffDocumentStatus, getStudentsDocumentStatus, getTeachersDocumentStatus, issueCertificate, listCertificates, removePhoto, resetSettings, searchStudents, saveRemark, savePhoto, saveSettings } from "../../controllers/documents.controller";
+import { cancelCertificateSchema, certificatesQuerySchema, classCardsQuerySchema, classReportQuerySchema, documentStatusQuerySchema, idParamSchema, issueCertificateSchema, remarkSchema, reportQuerySchema, settingsSchema, studentSearchQuerySchema } from "../../schemas/documents.schemas";
 
 /**
  * `/api/v1/documents`: what the school prints for a student: the ID card and the exam report card (one student, or a whole class or section), and the
@@ -34,6 +34,11 @@ router.delete("/students/:id/photo", editPhoto, validate(idParamSchema, "params"
 router.get("/students/:id/admit-card", see, validate(idParamSchema, "params"), validate(reportQuerySchema, "query"), getAdmitCard);
 router.get("/classes/:id/admit-cards", see, validate(idParamSchema, "params"), validate(classReportQuerySchema, "query"), getClassAdmitCards);
 router.put("/remarks", manage, validate(remarkSchema), saveRemark);
+
+// Whose papers have come (2026-12-06): the admission documents of students, the joining papers of teachers and of staff. Whoever may see that kind of person.
+router.get("/status/students", requireSchoolPermission("students.view"), validate(documentStatusQuerySchema, "query"), getStudentsDocumentStatus);
+router.get("/status/teachers", requireSchoolPermission("teachers.view"), validate(documentStatusQuerySchema, "query"), getTeachersDocumentStatus);
+router.get("/status/staff", requireSchoolPermission("staff.view"), validate(documentStatusQuerySchema, "query"), getStaffDocumentStatus);
 
 router.get("/settings", see, getSettings);
 router.put("/settings", manage, validate(settingsSchema), saveSettings);

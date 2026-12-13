@@ -10,6 +10,7 @@ import {
   admitStudent,
   approvePromotion,
   getDocumentList,
+  getStaffChoices,
   saveDocumentList,
   getStudentProfile,
   saveStudentFile,
@@ -17,6 +18,9 @@ import {
   removeStudentFile,
   cancelPromotion,
   capacity,
+  checkResults,
+  getPendingResults,
+  resolveResult, promoteWaiting,
   classOverview,
   deactivateStudents,
   exportPreview,
@@ -49,6 +53,9 @@ import {
 import {
   admitSchemaFor,
   approvePromotionSchema,
+  checkResultsSchema,
+  pendingResultParamSchema,
+  resolveResultSchema, promoteWaitingSchema,
   classOverviewQuerySchema,
   deactivateStudentsSchema,
   exportStudentsQuerySchema,
@@ -61,6 +68,7 @@ import {
   lookupGuardianSchema,
   moveStudentSchema,
   documentKeyParamSchema,
+  fileSideQuerySchema,
   documentListSchema,
   promotionQuerySchema,
   reactivateStudentsSchema,
@@ -93,7 +101,8 @@ const approvers = requireRole(...STUDENT_APPROVERS);
 
 // Fixed paths before "/:id".
 router.get("/", readers, validate(listStudentsQuerySchema, "query"), listStudents);
-router.get("/capacity", readers, capacity);
+// Seat counts only (no student is named): See classes needs them too.
+router.get("/capacity", requirePermission("students.view", "classes.view"), capacity);
 // The classes at a glance (students, sections, seats), filtered by the server: a department, one class, part of a class name.
 router.get("/class-overview", requireSchoolPermission("students.view", "attendance.view", "classes.view"), validate(classOverviewQuerySchema, "query"), classOverview);
 // The students as a spreadsheet (with the list's filters).
@@ -104,6 +113,8 @@ router.get("/settings", readers, getSettings);
 router.put("/settings", settingsMakers, validate(updateStudentSettingsSchema), updateSettings);
 // The admission documents the school asks for (switched on or off, and its own).
 router.get("/document-list", readers, getDocumentList);
+// Teachers and staff, to name a student as the child or relative of one (Add student, Edit).
+router.get("/staff-choices", requirePermission("students.add", "students.edit"), getStaffChoices);
 router.put("/document-list", settingsMakers, validate(documentListSchema), saveDocumentList);
 // Active and inactive students: a student who leaves is made inactive (never deleted) and is active again with one click.
 router.post("/deactivate", leavers, validate(deactivateStudentsSchema), deactivateStudents);
@@ -113,6 +124,12 @@ router.post("/reactivate", leavers, validate(reactivateStudentsSchema), reactiva
 router.get("/promotions", promoters, validate(promotionQuerySchema, "query"), getPromotion);
 router.post("/promotions", promoters, validate(startPromotionSchema), startPromotion);
 router.patch("/promotions/:id", promoters, validate(idParamSchema, "params"), validate(updatePromotionSchema), updatePromotion);
+// Results (2026-12-04): read from an exam into the draft; the students whose result had not come, and entering it (moves them up when
+// they passed, so it is the school admin's like the approval).
+router.get("/promotions/pending", promoters, getPendingResults);
+router.post("/promotions/pending/promote", approvers, validate(promoteWaitingSchema), promoteWaiting);
+router.post("/promotions/:id/results", promoters, validate(idParamSchema, "params"), validate(checkResultsSchema), checkResults);
+router.post("/promotions/:id/pending/:studentId", approvers, validate(pendingResultParamSchema, "params"), validate(resolveResultSchema), resolveResult);
 router.post("/promotions/:id/submit", promoters, validate(idParamSchema, "params"), submitPromotion);
 router.post("/promotions/:id/reject", approvers, validate(idParamSchema, "params"), validate(rejectPromotionSchema), rejectPromotion);
 router.post("/promotions/:id/approve", approvers, validate(idParamSchema, "params"), validate(approvePromotionSchema), approvePromotion);
@@ -134,9 +151,11 @@ router.patch("/:id", editors, validate(idParamSchema, "params"), studentExists, 
 router.get("/:id/leaving", leavers, validate(idParamSchema, "params"), studentExists, validate(leavingQuerySchema, "query"), getLeaving);
 // A student's documents and how complete their record is. One file a document; PDF or picture, up to 2 MB.
 router.get("/:id/profile", readers, validate(idParamSchema, "params"), getStudentProfile);
-router.put("/:id/files/:key", editors, validate(documentKeyParamSchema, "params"), studentExists, documentFile, saveStudentFile);
-router.get("/:id/files/:key", readers, validate(documentKeyParamSchema, "params"), getStudentFile);
-router.delete("/:id/files/:key", editors, validate(documentKeyParamSchema, "params"), studentExists, removeStudentFile);
+// A first paper is part of adding a student (students.add, 2026-12-07: the reception takes the papers); replacing one takes students.edit.
+const side = validate(fileSideQuerySchema, "query");
+router.put("/:id/files/:key", requirePermission("students.add", "students.edit"), validate(documentKeyParamSchema, "params"), side, studentExists, documentFile, saveStudentFile);
+router.get("/:id/files/:key", readers, validate(documentKeyParamSchema, "params"), side, getStudentFile);
+router.delete("/:id/files/:key", editors, validate(documentKeyParamSchema, "params"), side, studentExists, removeStudentFile);
 // Leaving for another school: inactive, with the transfer certificate kept (nothing is deleted).
 router.post("/:id/transfer-out", leavers, validate(idParamSchema, "params"), studentExists, validate(transferOutSchema), transferOutStudent);
 router.patch("/:id/enrolment", editors, validate(idParamSchema, "params"), studentExists, validate(moveStudentSchema), moveStudent);

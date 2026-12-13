@@ -1,27 +1,35 @@
-import { useState } from "react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactElement, type Ref } from "react";
+import { Pencil, Plus, Trash2, X } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
 import { useAddPapersMutation, useDeletePaperMutation, useUpdatePaperMutation } from "../../redux/api/examsApi";
-import { useGetSubjectsQuery } from "../../redux/api/timetableApi";
-import type { ExamClassRef, ExamDetail, ExamPaper } from "../../types";
+import { useGetStructureQuery } from "../../redux/api/academicsApi";
+import { useCreateSubjectMutation, useGetAllotmentsQuery, useGetSubjectsQuery } from "../../redux/api/timetableApi";
+import type { ExamClassRef, ExamDetail, ExamPaper, TestOnDay } from "../../types";
+import { PaperChaptersList } from "./PaperChaptersList";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { getApiError } from "../../utils/apiErrors";
-import { classDayDefaults, clock12, durationText, examDates, minutesOf, weekdayDay } from "../../utils/exams";
+import { shortDay, addDays, DAY_PASSED, dayPassed } from "../../utils/calendar";
+import { todayInIndia } from "../../utils/students";
+import { classDayDefaults, classesOfExam, clock12, comeBy, commonTime, examDates, examDays, minutesOf, sheetDate, sheetDay, sheetNotes, weekdayDay } from "../../utils/exams";
 import { cn } from "../../utils/helpers";
 import { AppModal } from "../ui/AppModal";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
-import { Input } from "../ui/Input";
-import { Select } from "../ui/Select";
+import { DateIconPicker } from "../ui/DateIconPicker";
+import { Input, Textarea } from "../ui/Input";
+import { SearchSelect } from "../ui/SearchSelect";
 import { useToast } from "../ui/toast-context";
+import { DateSheet, scheduleTable } from "./DateSheet";
+import { InstructionsEdit } from "./InstructionsEdit";
 
-/** A day of the timetable being written: a new paper on `date`, or `paper` being changed. */
-interface Editing {
-  date: string;
-  paper: ExamPaper | null;
+/** What the page above the sheet can ask of it. */
+export interface ClassExamHandle {
+  addSubject: () => void;
 }
 
 interface Draft {
+  /** The day of the paper: the row it was opened on, changeable from the exam's first day to its last. */
+  date: string;
   subjectId: string;
   startTime: string;
   endTime: string;
@@ -29,8 +37,23 @@ interface Draft {
   topic: string;
 }
 
+/** A row being written: a new paper (`paperId` null) or a paper of the class being changed. Nothing is sent until the Save under the table. */
+interface Row {
+  key: string;
+  /** Opened by Add another subject: its day can only come after the days above it (2026-12-09, the user: "aage ka hi select ho, peeche ka nahi"). */
+  later?: boolean;
+  /** The day the row sits under: where it was opened. Changing the day in its box does not move it (typing a date would lose the box); the saved paper is under its new day. */
+  at: string;
+  paperId: string | null;
+  draft: Draft;
+}
+
+/** The longest topic the server keeps. */
+const MAX_TOPIC = 200;
+/** The round, tinted icon buttons of a row (the reference's blue pencil and red bin). */
+const roundButton = "inline-flex size-8 cursor-pointer items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
 const isSunday = (day: string) => new Date(`${day}T00:00:00.000Z`).getUTCDay() === 0;
-/** "Fri, 6 Nov": the day as the table's first column says it. */
+/** "Fri, 6 Nov": the day as the buttons and messages say it. */
 const dayLabel = (day: string) => weekdayDay(day);
 
 /** The first thing the server said is wrong (a box's message, else the whole answer's). */
@@ -41,86 +64,194 @@ function serverMessage(err: unknown): string {
 }
 
 /**
- * One class's exam timetable as a table (2026-11-27, the user: "upar class rahegi, wahan se select karunga, niche table form mein time table, time
- * date sab rahe, fir click karke wahan subject dun"): a row for every day of the exam (a Sunday says so), each paper of the class that day with its
- * subject, time, marks and topic. A click on a day writes a paper right in its row (the subject, from when to when: the school's time for the class
- * that day, the marks and the topic) with an explicit Save; a paper's pencil changes it, its bin takes it off the class (a paper shared with other
- * classes only loses this one). The subjects are read the first time a day is clicked. A year that is over is only looked at.
+ * One class's exam timetable as a date sheet (2026-11-27, the user: "upar class rahegi, wahan se select karunga, niche table form mein time table,
+ * time date sab rahe, fir click karke wahan subject dun"; 2026-12-04, with a printed schedule as the reference: short rows, No., Day, Date, Subject,
+ * the one time said on top): a row for every day of the exam, each paper of the class that day with its subject, marks and topic (with the chapters
+ * when the subject's teacher gave them); a Time column only while the papers' times differ or a row is being written. A click on a day, or Add another
+ * subject, opens a row to write (the subject, from when to when: the school's time for the class that day, the marks and the topic); as many rows as
+ * wanted can be open, and the one Save under the table (2026-12-09, the user: "niche ek Save button do jisse y time table save ho jaye") sends them all.
+ * A paper's pencil changes it the same way, its bin takes it off the class (a paper shared with other classes only loses this one). The subjects are
+ * read the first time a row is opened. A year that is over is only looked at.
  */
-export function ClassExamTable({ exam, klass }: { exam: ExamDetail; klass: ExamClassRef }) {
+export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDetail; klass: ExamClassRef; /** Tells the page when no day is left for another subject. */ onFull?: (full: boolean) => void; /** "Add another subject" of the page above the sheet: opens a row at the day after the class's last paper (the exam's first day when it has none). */ handle?: Ref<ClassExamHandle> }) {
   const readOnly = useReadOnlyYear();
   const toast = useToast();
-  const [editing, setEditing] = useState<Editing | null>(null);
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [rows, setRows] = useState<Row[]>([]);
+  const counter = useRef(0);
   const [tried, setTried] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const [asking, setAsking] = useState<ExamPaper | null>(null);
   const [opened, setOpened] = useState(false);
+  const [editingNotes, setEditingNotes] = useState(false);
   const subjects = useGetSubjectsQuery("active", { skip: !opened });
+  // What the class studies (its list of subjects): a row's subject list shows these, and a name typed that is not there offers "Add" (a practical, say).
+  // The unit is its first section, or the class itself when it has none; read when a row is first opened.
+  const structure = useGetStructureQuery(undefined, { skip: !opened });
+  const sectionId = structure.data?.data.classes.find((c) => c.id === klass.id)?.sections[0]?.id ?? null;
+  const studied = useGetAllotmentsQuery({ classId: klass.id, sectionId }, { skip: !opened || !structure.data });
+  const [makeSubject] = useCreateSubjectMutation();
+  // Subjects made from the dropdown in this session (the list is read again, but the name must show at once).
+  const [made, setMade] = useState<{ id: string; name: string }[]>([]);
   const [add, adding] = useAddPapersMutation();
   const [change, changing] = useUpdatePaperMutation();
   const [remove, removing] = useDeletePaperMutation();
   const busy = adding.isLoading || changing.isLoading;
   const papers = exam.papers.filter((p) => p.classIds.includes(klass.id));
-  const subjectOptions = [...(subjects.data?.data.items ?? [])].sort((a, b) => a.name.localeCompare(b.name)).map((s) => ({ value: s.id, label: s.name }));
-
-  function open(next: Editing) {
-    const times = next.paper ? { startTime: next.paper.startTime, endTime: next.paper.endTime } : classDayDefaults(exam, papers, next.date);
-    setOpened(true);
-    setEditing(next);
-    setDraft({ subjectId: next.paper?.subject.id ?? "", ...times, marks: next.paper?.maxMarks == null ? "" : String(next.paper.maxMarks), topic: next.paper?.topic ?? "" });
-    setTried(false);
-    setFailed(null);
-  }
-  const close = () => {
-    setEditing(null);
-    setDraft(null);
+  const school = subjects.data?.data.items ?? [];
+  const known = [...school, ...made.filter((m) => !school.some((s) => s.id === m.id))];
+  const subjectOptions = known.sort((a, b) => a.name.localeCompare(b.name)).map((s) => ({ value: s.id, label: s.name }));
+  const studiedIds = new Set((studied.data?.data.rows ?? []).filter((r) => r.subjectActive).map((r) => r.subjectId));
+  const ofClass = subjectOptions.filter((o) => studiedIds.has(o.value));
+  // The list is the class's subjects (every subject while the class has no list yet), plus the paper's own subject when the class does not study it.
+  // A name typed that is not in it offers "Add this": a subject the school already has is just picked, a new one is made.
+  // A subject is written once in an exam (2026-12-09, the owner): the ones the class already has (saved, or in another open row) are not offered again.
+  const usedElsewhere = (key: string) => new Set([...papers.filter((p) => !rows.some((r) => r.paperId === p.id)).map((p) => p.subject.id), ...rows.filter((r) => r.key !== key && r.draft.subjectId !== "").map((r) => r.draft.subjectId)]);
+  const listedFor = (subjectId: string, key: string) => {
+    const used = usedElsewhere(key);
+    const list = ofClass.length > 0 ? ofClass.concat(subjectOptions.filter((o) => o.value === subjectId && !studiedIds.has(o.value))) : subjectOptions;
+    return list.filter((o) => !used.has(o.value));
   };
+  // Nothing is set on a day without school: the server lists them for the days of the exam, the whole school's and this class's own.
+  const holidayOf = new Map([...(exam.holidays ?? []), ...(exam.classHolidays ?? []).filter((h) => h.classId === klass.id)].map((h) => [h.date, h.name]));
+  // No exam on a Sunday or a holiday (2026-12-09, the user).
+  const isOffDay = (day: string) => isSunday(day) || holidayOf.has(day);
+  // Nor on a day that has passed (2026-12-13): a paper already there keeps its day.
+  const today = todayInIndia();
 
-  const minutes = draft ? minutesOf(draft.endTime) - minutesOf(draft.startTime) : NaN;
-  const problems = draft
-    ? {
-        subject: draft.subjectId === "" ? "Choose the subject" : undefined,
-        time: Number.isNaN(minutesOf(draft.startTime))
-          ? "Enter the start time"
-          : Number.isNaN(minutesOf(draft.endTime))
-            ? "Enter the end time"
-            : minutes <= 0
-              ? "The paper must end after it starts"
-              : minutes < 5 || minutes > 600
-                ? "The time is 5 minutes to 10 hours"
-                : undefined,
-        marks: draft.marks.trim() !== "" && (!Number.isInteger(Number(draft.marks)) || Number(draft.marks) < 1 || Number(draft.marks) > 1000) ? "The marks are 1 to 1000" : undefined,
-      }
-    : {};
-  const shown = (key: keyof typeof problems) => (tried ? problems[key] : undefined);
+  const setDraft = (key: string, next: Partial<Draft>) => setRows((now) => now.map((r) => (r.key === key ? { ...r, draft: { ...r.draft, ...next } } : r)));
 
-  async function save() {
-    if (!editing || !draft) return;
-    setTried(true);
-    setFailed(null);
-    if (Object.values(problems).some(Boolean)) return;
-    const body = {
-      subjectId: draft.subjectId,
-      date: editing.date,
-      startTime: draft.startTime,
-      durationMinutes: minutes,
-      maxMarks: draft.marks.trim() === "" ? null : Number(draft.marks),
-      topic: draft.topic.trim() || null,
-    };
-    const subjectName = subjectOptions.find((s) => s.value === draft.subjectId)?.label ?? editing.paper?.subject.name ?? "The paper";
+  async function addSubject(key: string, text: string) {
+    const wanted = text.trim().replace(/\s+/g, " ");
+    if (wanted === "") return;
+    const same = subjectOptions.find((o) => o.label.toLowerCase() === wanted.toLowerCase());
+    if (same && usedElsewhere(key).has(same.value)) return setFailed(`${same.label} is already in this timetable: a subject is written once`);
+    if (same) return setDraft(key, { subjectId: same.value });
+    if (wanted.length > 40) return setFailed("Keep the subject name under 40 characters");
     try {
-      if (editing.paper) {
-        await change({ examId: exam.id, paperId: editing.paper.id, ...body }).unwrap();
-        toast.push("success", `${subjectName} is saved.`);
-      } else {
-        await add({ examId: exam.id, classIds: [klass.id], papers: [body] }).unwrap();
-        toast.push("success", `${subjectName} is on ${dayLabel(editing.date)} for ${klass.name}.`);
-      }
-      close();
+      const created = await makeSubject({ name: wanted }).unwrap();
+      setMade((now) => [...now, { id: created.data.id, name: created.data.name }]);
+      setFailed(null);
+      setDraft(key, { subjectId: created.data.id });
     } catch (err) {
       setFailed(serverMessage(err));
     }
+  }
+
+  const newKey = () => `new-${++counter.current}`;
+  /** A new row on `date`, with the time the class's papers have around that day (or the row just before, when it is the next one). */
+  function openNew(date: string, times?: { startTime: string; endTime: string }, later = false) {
+    setOpened(true);
+    setFailed(null);
+    setRows((now) => [...now, { key: newKey(), at: date, paperId: null, later, draft: { date, subjectId: "", ...(times ?? classDayDefaults(exam, papers, date)), marks: "", topic: "" } }]);
+  }
+  function openPaper(p: ExamPaper) {
+    setOpened(true);
+    setFailed(null);
+    setRows((now) =>
+      now.some((r) => r.paperId === p.id)
+        ? now
+        : [...now, { key: p.id, at: p.date, paperId: p.id, draft: { date: p.date, subjectId: p.subject.id, startTime: p.startTime, endTime: p.endTime, marks: p.maxMarks == null ? "" : String(p.maxMarks), topic: p.topic ?? "" } }]
+    );
+  }
+  const discard = (key: string) => setRows((now) => now.filter((r) => r.key !== key));
+  const cancelAll = () => {
+    setRows([]);
+    setTried(false);
+    setFailed(null);
+  };
+
+  /** The next working day after the latest paper of the class, counting the rows open (the exam's first day when there is none): null when the exam's last day is passed. */
+  const nextFree = () => {
+    const all = [
+      ...papers.filter((p) => !rows.some((r) => r.paperId === p.id)).map((p) => ({ date: p.date, startTime: p.startTime, endTime: p.endTime })),
+      ...rows.filter((r) => r.draft.date !== "" && !Number.isNaN(minutesOf(r.draft.startTime)) && !Number.isNaN(minutesOf(r.draft.endTime))).map((r) => ({ date: r.draft.date, startTime: r.draft.startTime, endTime: r.draft.endTime })),
+    ].sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
+    const last = all.at(-1);
+    let date = last ? addDays(last.date, 1) : exam.startDate;
+    if (date < today) date = today;
+    while (date <= exam.endDate && isOffDay(date)) date = addDays(date, 1);
+    return date > exam.endDate ? null : { date, times: last ? { startTime: last.startTime, endTime: last.endTime } : undefined };
+  };
+  const full = nextFree() === null;
+  // The page's "Add another subject" button is off once the exam's last day is reached (2026-12-09, the user).
+  useEffect(() => {
+    onFull?.(full);
+  }, [full, onFull]);
+  useImperativeHandle(handle, () => ({
+    addSubject() {
+      if (readOnly) return;
+      const next = nextFree();
+      if (next) openNew(next.date, next.times, true);
+    },
+  }));
+  // A row that opens is brought into view (a long exam: the day after the last paper can be far down).
+  const reveal = useCallback((row: HTMLElement | null) => row?.scrollIntoView?.({ block: "nearest" }), []);
+
+  const minutesOfDraft = (d: Draft) => minutesOf(d.endTime) - minutesOf(d.startTime);
+  // A day that already has a paper of the class (saved, or in another open row) cannot be picked again, and a row opened by Add another subject takes only days after the
+  // ones above it (2026-12-09, the user).
+  const takenDays = (key: string) => new Set([...papers.filter((p) => !rows.some((r) => r.paperId === p.id)).map((p) => p.date), ...rows.filter((r) => r.key !== key && r.draft.date !== "").map((r) => r.draft.date)]);
+  const earliestFor = (key: string) => {
+    const at = rows.findIndex((r) => r.key === key);
+    if (at < 0 || !rows[at].later) return exam.startDate;
+    const above = [...papers.filter((p) => !rows.some((r) => r.paperId === p.id)).map((p) => p.date), ...rows.slice(0, at).filter((r) => r.draft.date !== "").map((r) => r.draft.date)].sort();
+    const last = above.at(-1);
+    return last ? addDays(last, 1) : exam.startDate;
+  };
+  const problemsOf = (d: Draft, key: string) => {
+    const minutes = minutesOfDraft(d);
+    const original = papers.find((p) => p.id === rows.find((r) => r.key === key)?.paperId)?.date;
+    const twice = d.subjectId !== "" && usedElsewhere(key).has(d.subjectId) ? subjectOptions.find((o) => o.value === d.subjectId)?.label ?? "This subject" : null;
+    return {
+      subject: d.subjectId === "" ? "Choose the subject" : twice ? `${twice} is already in this timetable` : undefined,
+      date: d.date === "" ? "Choose the day" : d.date < exam.startDate || d.date > exam.endDate ? "The day is outside the exam" : dayPassed(d.date, today, original) ? DAY_PASSED : isSunday(d.date) ? "Sunday is a weekly off: choose another day" : holidayOf.has(d.date) ? `That day is a holiday (${holidayOf.get(d.date)})` : d.date !== original && takenDays(key).has(d.date) ? "A subject is already on that day: choose another day" : d.date < earliestFor(key) ? "Choose a day after the ones above" : undefined,
+      time: Number.isNaN(minutesOf(d.startTime))
+        ? "Enter the start time"
+        : Number.isNaN(minutesOf(d.endTime))
+          ? "Enter the end time"
+          : minutes <= 0
+            ? "The paper must end after it starts"
+            : minutes < 5 || minutes > 600
+              ? "The time is 5 minutes to 10 hours"
+              : undefined,
+      marks: d.marks.trim() !== "" && (!Number.isInteger(Number(d.marks)) || Number(d.marks) < 1 || Number(d.marks) > 1000) ? "The marks are 1 to 1000" : undefined,
+    };
+  };
+  const bodyOf = (d: Draft) => ({
+    subjectId: d.subjectId,
+    date: d.date,
+    startTime: d.startTime,
+    durationMinutes: minutesOfDraft(d),
+    maxMarks: d.marks.trim() === "" ? null : Number(d.marks),
+    topic: d.topic.trim() || null,
+  });
+
+  /** The one Save: the new rows go in one request, each changed paper in its own. What is saved leaves the open rows; what is not stays, with the reason. */
+  async function saveAll() {
+    if (rows.length === 0) return;
+    setTried(true);
+    setFailed(null);
+    if (rows.some((r) => Object.values(problemsOf(r.draft, r.key)).some(Boolean))) return;
+    // Class tests standing on the days saved: said once the save is done, also when a later row failed.
+    const tests: TestOnDay[] = [];
+    try {
+      const fresh = rows.filter((r) => r.paperId === null);
+      if (fresh.length > 0) {
+        const made = await add({ examId: exam.id, classIds: [klass.id], papers: fresh.map((r) => bodyOf(r.draft)) }).unwrap();
+        tests.push(...(made.data.testsThatDay ?? []));
+        setRows((now) => now.filter((r) => r.paperId !== null));
+      }
+      for (const r of rows.filter((x) => x.paperId !== null)) {
+        const changed = await change({ examId: exam.id, paperId: r.paperId as string, ...bodyOf(r.draft) }).unwrap();
+        tests.push(...(changed.data.testsThatDay ?? []));
+        setRows((now) => now.filter((x) => x.key !== r.key));
+      }
+      setTried(false);
+      toast.push("success", `The time table of ${klass.name} is saved.`);
+    } catch (err) {
+      setFailed(serverMessage(err));
+    }
+    for (const t of tests) toast.push("info", `${t.label} has a ${t.subjectName} class test on ${shortDay(t.date)}. Its teacher is told to move it.`);
   }
 
   async function takeOff() {
@@ -137,147 +268,242 @@ export function ClassExamTable({ exam, klass }: { exam: ExamDetail; klass: ExamC
     setAsking(null);
   }
 
-  const dateCell = (date: string) => (
-    <td className="whitespace-nowrap px-4 py-3 align-top">
-      <span className="block font-semibold text-foreground">{dayLabel(date)}</span>
-      {isSunday(date) && <span className="block text-xs font-semibold text-foreground-muted">Sunday</span>}
-    </td>
+  const time = commonTime(papers);
+  // One time for every paper is said on top; the column is there only while the times differ.
+  const showTime = papers.length > 0 && !time;
+  const others = classesOfExam(exam).length - 1;
+  let paperNumber = 0;
+
+  /** "Also Class 2", or in a few words when it is shared with many. */
+  const alsoWith = (p: ExamPaper) => {
+    const shared = p.classes.filter((c) => c.id !== klass.id);
+    if (shared.length === 0) return null;
+    const names = shared.map((c) => c.name).join(", ");
+    const words = shared.length > 1 && shared.length === others ? "all other classes" : shared.length > 3 ? `${shared.length} other classes` : names;
+    return (
+      <span title={names} className="block text-xs text-foreground-muted">{`Also ${words}`}</span>
+    );
+  };
+
+  const dayCells = (date: string, number: number | string) => (
+    <>
+      <td>{number}</td>
+      <td className="whitespace-nowrap">{sheetDay(date)}</td>
+      <td className="whitespace-nowrap">{sheetDate(date)}</td>
+    </>
   );
 
-  const editorRow = (date: string, key: string) =>
-    draft && (
-      <tr key={key} className="bg-primary-soft/30 align-top">
-        {dateCell(date)}
-        <td className="px-3 py-2.5">
-          <Select id={`cell-subject-${date}`} aria-label="Subject" placeholder="Pick a subject" value={draft.subjectId} options={subjectOptions} invalid={!!shown("subject")} onChange={(v) => setDraft({ ...draft, subjectId: v })} />
-          {shown("subject") && <p className="mt-1 text-xs font-medium text-danger">{shown("subject")}</p>}
-          {failed && (
-            <p role="alert" className="mt-1 text-xs font-medium text-danger">
-              {failed}
-            </p>
-          )}
+  const editorRow = (row: Row, number: number | string) => {
+    const draft = row.draft;
+    const problems = problemsOf(draft, row.key);
+    const original = papers.find((p) => p.id === row.paperId)?.date;
+    const shown = (key: keyof typeof problems) => (tried ? problems[key] : undefined);
+    // The row keeps the look of a saved one: the day and date as text (the date changes behind its small calendar icon), the subject in a dropdown, the marks
+    // and topic in their boxes. The time is not changed here (2026-12-09, the user: "time change ki zarurat nahi"): a new paper takes the class's time.
+    return (
+      <tr key={row.key} ref={reveal} className="bg-primary-soft/30">
+        <td>{number}</td>
+        <td className="whitespace-nowrap">{draft.date ? sheetDay(draft.date) : "–"}</td>
+        <td>
+          <span className="flex items-center gap-1 whitespace-nowrap">
+            {draft.date ? sheetDate(draft.date) : "–"}
+            <DateIconPicker label="Change the day" value={draft.date} onChange={(v) => setDraft(row.key, { date: v })} min={earliestFor(row.key) > exam.endDate ? exam.endDate : earliestFor(row.key)} max={exam.endDate} invalid={!!shown("date")} unavailable={(d) => d > exam.endDate || d < earliestFor(row.key) || dayPassed(d, today, original) || isOffDay(d) || (d !== original && takenDays(row.key).has(d))} />
+          </span>
+          {shown("date") && <p className="mt-1 text-xs font-medium text-danger">{shown("date")}</p>}
         </td>
-        <td className="px-3 py-2.5">
-          <div className="flex items-center gap-1.5">
-            <Input type="time" aria-label="Starts" value={draft.startTime} aria-invalid={shown("time") ? true : undefined} onChange={(e) => setDraft({ ...draft, startTime: e.target.value })} />
-            <span className="text-foreground-muted">to</span>
-            <Input type="time" aria-label="Ends" value={draft.endTime} aria-invalid={shown("time") ? true : undefined} onChange={(e) => setDraft({ ...draft, endTime: e.target.value })} />
+        <td className="space-y-1.5">
+          <div className="flex items-center gap-1">
+            <div className="min-w-0 flex-1">
+              <SearchSelect
+                id={`cell-subject-${row.key}`}
+                aria-label="Subject"
+                placeholder="Pick a subject"
+                value={draft.subjectId}
+                options={listedFor(draft.subjectId, row.key)}
+                create={{ idle: "", typed: (t) => `Add “${t}”`, onCreate: (t) => addSubject(row.key, t), inPlace: true }}
+                onChange={(v) => setDraft(row.key, { subjectId: v })}
+              />
+            </div>
           </div>
-          {shown("time") ? <p className="mt-1 text-xs font-medium text-danger">{shown("time")}</p> : minutes >= 5 && <p className="mt-1 text-xs text-foreground-muted">{durationText(minutes)}</p>}
+          {shown("subject") && <p className="text-xs font-medium text-danger">{shown("subject")}</p>}
+          {shown("time") && <p className="text-xs font-medium text-danger">{shown("time")}</p>}
         </td>
-        <td className="px-3 py-2.5">
-          <Input type="number" aria-label="Marks" min={1} max={1000} placeholder="Out of" value={draft.marks} aria-invalid={shown("marks") ? true : undefined} onChange={(e) => setDraft({ ...draft, marks: e.target.value })} />
+        {showTime && (
+          <td className="whitespace-nowrap">
+            {clock12(draft.startTime)} to {clock12(draft.endTime)}
+          </td>
+        )}
+        <td className="w-24">
+          <Input inputMode="numeric" aria-label="Marks" maxLength={4} placeholder="Out of" value={draft.marks} aria-invalid={shown("marks") ? true : undefined} onChange={(e) => setDraft(row.key, { marks: e.target.value.replace(/\D/g, "").slice(0, 4) })} />
           {shown("marks") && <p className="mt-1 text-xs font-medium text-danger">{shown("marks")}</p>}
         </td>
-        <td className="px-3 py-2.5">
-          <Input aria-label="Topic" maxLength={200} placeholder="Optional" value={draft.topic} onChange={(e) => setDraft({ ...draft, topic: e.target.value })} />
+        {/* The topic is written in the box it is read in; the box grows with the words, which wrap (the server keeps up to 200 letters). */}
+        <td className="min-w-64">
+          <Textarea aria-label="Topic" rows={1} maxLength={MAX_TOPIC} placeholder="Topic (optional)" value={draft.topic} onChange={(e) => setDraft(row.key, { topic: e.target.value })} className="field-sizing-content min-h-10 w-full resize-none [overflow-wrap:anywhere]" />
         </td>
-        <td className="px-3 py-2.5">
-          <div className="flex justify-end gap-1.5">
-            <Button size="sm" onClick={() => void save()} disabled={busy}>
-              Save
-            </Button>
-            <Button size="sm" variant="ghost" onClick={close} disabled={busy}>
-              Cancel
-            </Button>
-          </div>
+        <td>
+          <span className="flex justify-end">
+            <button type="button" aria-label={row.paperId ? "Stop changing this paper" : "Discard this row"} title={row.paperId ? "Stop changing" : "Discard this row"} className={cn(roundButton, "bg-surface-muted text-foreground-muted hover:bg-border/60 hover:text-foreground")} onClick={() => discard(row.key)} disabled={busy}>
+              <X className="size-4" aria-hidden />
+            </button>
+          </span>
         </td>
       </tr>
     );
+  };
+
+  // Only the days that have something are rows (2026-12-09, the user: "default sare date mat do"): the days with a paper, the days a row was opened on,
+  // and a day left out between the first and the last paper (not a Sunday, not a holiday), which says Gap once it is saved.
+  const paperDays = papers.map((p) => p.date).sort();
+  const firstPaper = paperDays[0];
+  const lastPaper = paperDays.at(-1);
+  const gapDays = firstPaper === undefined ? [] : examDates(firstPaper, lastPaper ?? firstPaper).filter((d) => !paperDays.includes(d) && !isOffDay(d));
+  const shownDays = [...new Set([...paperDays, ...rows.map((r) => r.at), ...gapDays])].sort();
 
   return (
-    <div className="overflow-x-auto rounded-2xl border border-border bg-surface shadow-card">
-      <table aria-label={`Timetable of ${klass.name}`} className="w-full min-w-[56rem] text-left text-sm">
-        <colgroup>
-          <col className="w-36" />
-          <col className="w-64" />
-          <col className="w-80" />
-          <col className="w-28" />
-          <col />
-          <col className="w-40" />
-        </colgroup>
-        <thead className="border-b border-border bg-surface-muted/50">
-          <tr className="text-xs font-bold uppercase tracking-wide text-foreground-muted">
-            <th scope="col" className="px-4 py-3">Date</th>
-            <th scope="col" className="px-4 py-3">Subject</th>
-            <th scope="col" className="px-4 py-3">Time</th>
-            <th scope="col" className="px-4 py-3">Marks</th>
-            <th scope="col" className="px-4 py-3">Topic</th>
-            <th scope="col" className="px-4 py-3">
-              <span className="sr-only">Change</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border">
-          {examDates(exam.startDate, exam.endDate).flatMap((date) => {
-            const ofDay = papers.filter((p) => p.date === date);
-            const newHere = editing?.paper === null && editing.date === date;
-            const rows = ofDay.map((p, i) =>
-              editing?.paper?.id === p.id ? (
-                editorRow(date, p.id)
-              ) : (
-                <tr key={p.id} className="align-top transition-colors hover:bg-surface-muted/40">
-                  {dateCell(date)}
-                  <td className="px-4 py-3">
-                    <span className="font-semibold text-foreground">{p.subject.name}</span>
-                    {p.classIds.length > 1 && <span className="mt-0.5 block text-xs text-foreground-muted">Also {p.classes.filter((c) => c.id !== klass.id).map((c) => c.name).join(", ")}</span>}
-                    {p.holiday && (
-                      <span className="mt-1 block">
-                        <Badge tone="warning">Holiday: {p.holiday}</Badge>
-                      </span>
-                    )}
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-foreground">
-                    {clock12(p.startTime)} to {clock12(p.endTime)}
-                    <span className="block text-xs text-foreground-muted">{durationText(p.durationMinutes)}</span>
-                  </td>
-                  <td className="px-4 py-3 text-foreground">{p.maxMarks ?? <span className="text-foreground-muted">–</span>}</td>
-                  <td className="px-4 py-3 text-foreground">{p.topic ?? <span className="text-foreground-muted">–</span>}</td>
-                  <td className="px-3 py-2">
-                    {!readOnly && (
-                      <span className="flex justify-end gap-1">
-                        {i === ofDay.length - 1 && !newHere && (
-                          <Button variant="ghost" size="sm" aria-label={`Add another subject on ${dayLabel(date)}`} onClick={() => open({ date, paper: null })}>
-                            <Plus className="size-4" aria-hidden />
-                          </Button>
-                        )}
-                        <Button variant="ghost" size="sm" aria-label={`Change ${p.subject.name}`} onClick={() => open({ date, paper: p })}>
-                          <Pencil className="size-4" aria-hidden />
-                        </Button>
-                        <Button variant="ghost" size="sm" aria-label={`Take ${p.subject.name} off ${klass.name}`} className="hover:text-danger" onClick={() => setAsking(p)}>
-                          <Trash2 className="size-4" aria-hidden />
-                        </Button>
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              )
-            );
-            if (newHere) rows.push(editorRow(date, `new-${date}`));
-            if (rows.length > 0) return rows;
-            return [
-              <tr key={date} className={cn("align-top", isSunday(date) && "bg-surface-muted/40")}>
-                {dateCell(date)}
-                <td colSpan={5} className="px-4 py-2.5">
-                  {readOnly ? (
-                    <span className="text-foreground-muted">–</span>
-                  ) : (
-                    <button
-                      type="button"
-                      aria-label={`Add subject on ${dayLabel(date)}`}
-                      onClick={() => open({ date, paper: null })}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-dashed border-border px-3 text-sm font-semibold text-foreground-muted transition-colors hover:border-primary/60 hover:bg-primary-soft/40 hover:text-primary-deep focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
-                    >
-                      <Plus className="size-4" aria-hidden />
-                      Add subject
-                    </button>
-                  )}
+    <>
+      <DateSheet
+        plain
+        title={`${exam.name} · ${examDays(exam.startDate, exam.endDate)}`}
+        forText={klass.name}
+        time={time}
+        notes={sheetNotes(exam)}
+        notesAction={
+          readOnly ? undefined : (
+            <button type="button" aria-label="Edit instructions" title="Edit instructions" className={cn(roundButton, "bg-primary-soft text-primary hover:bg-primary/15")} onClick={() => setEditingNotes(true)}>
+              <Pencil className="size-4" aria-hidden />
+            </button>
+          )
+        }
+        notesEditor={editingNotes ? <InstructionsEdit exam={exam} onClose={() => setEditingNotes(false)} /> : undefined}
+        footer={
+          readOnly ? undefined : (
+            <>
+              {failed && (
+                <p role="alert" className="mr-auto text-sm font-medium text-danger">
+                  {failed}
+                </p>
+              )}
+              {rows.length > 0 && (
+                <Button variant="ghost" onClick={cancelAll} disabled={busy}>
+                  Cancel
+                </Button>
+              )}
+              <Button onClick={() => void saveAll()} disabled={busy || rows.length === 0}>
+                Save
+              </Button>
+            </>
+          )
+        }
+      >
+        <div className="overflow-hidden rounded-xl border border-border">
+        <table aria-label={`Timetable of ${klass.name}`} className={scheduleTable}>
+          <thead>
+            <tr>
+              <th scope="col" className="w-12">No.</th>
+              <th scope="col" className="w-28">Day</th>
+              <th scope="col" className="w-36">Date</th>
+              <th scope="col" className="w-60">Subject</th>
+              {showTime && <th scope="col">Time</th>}
+              <th scope="col" className="w-20">Marks</th>
+              <th scope="col">Topic</th>
+              <th scope="col" className="w-24">
+                <span className="sr-only">Change</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {shownDays.length === 0 && (
+              <tr>
+                <td colSpan={showTime ? 7 : 6} className="py-6 text-center text-foreground-muted">
+                  No subject yet{readOnly ? "" : ": Add subject puts the first one"}
                 </td>
-              </tr>,
-            ];
-          })}
-        </tbody>
-      </table>
+              </tr>
+            )}
+            {shownDays.flatMap((date) => {
+              const out: ReactElement[] = [];
+              const shownKeys = new Set<string>();
+              // The papers of the day in their order; a paper being changed is its open row, in the same place while its day is the same.
+              for (const p of papers.filter((x) => x.date === date)) {
+                const open = rows.find((r) => r.paperId === p.id);
+                if (open) {
+                  shownKeys.add(open.key);
+                  out.push(editorRow(open, ++paperNumber));
+                  continue;
+                }
+                const number = ++paperNumber;
+                out.push(
+                  <tr key={p.id} className="transition-colors hover:bg-surface-muted/40">
+                    {dayCells(date, number)}
+                    <td>
+                      <span className="font-semibold">{p.subject.name}</span>
+                      {alsoWith(p)}
+                      {p.holiday && (
+                        <span className="mt-1 block">
+                          <Badge tone="warning">Holiday: {p.holiday}</Badge>
+                        </span>
+                      )}
+                    </td>
+                    {showTime && (
+                      <td className="whitespace-nowrap">
+                        {clock12(p.startTime)} to {clock12(p.endTime)}
+                        {!time && p.reportTime && <span className="block text-xs font-semibold text-primary-deep">{comeBy(p.reportTime)}</span>}
+                      </td>
+                    )}
+                    <td>{p.maxMarks ?? <span className="text-foreground-muted">–</span>}</td>
+                    {/* The topic is behind its button, so a long one never makes the row tall. */}
+                    <td className="min-w-32">
+                      {p.topic || p.chapters?.some((c) => c.classId === klass.id) ? (
+                        <PaperChaptersList paper={p} classIds={[klass.id]} />
+                      ) : (
+                        <span className="text-foreground-muted">–</span>
+                      )}
+                    </td>
+                    <td>
+                      {!readOnly && (
+                        <span className="flex justify-end gap-1">
+                          <button type="button" aria-label={`Change ${p.subject.name}`} title="Edit" className={cn(roundButton, "bg-primary-soft text-primary hover:bg-primary/15")} onClick={() => openPaper(p)}>
+                            <Pencil className="size-4" aria-hidden />
+                          </button>
+                          <button type="button" aria-label={`Take ${p.subject.name} off ${klass.name}`} title="Remove" className={cn(roundButton, "bg-danger-soft text-danger hover:bg-danger/15")} onClick={() => setAsking(p)}>
+                            <Trash2 className="size-4" aria-hidden />
+                          </button>
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              }
+              // The new rows opened on this day: numbered at once, in order (2026-12-09, the user: not a dash that turns into 3 after Save).
+              for (const r of rows) if (r.at === date && !shownKeys.has(r.key)) out.push(editorRow(r, ++paperNumber));
+              if (out.length > 0) return out;
+              // A day with nothing on it that is shown: a gap between papers.
+              return [
+                <tr key={date}>
+                  {dayCells(date, "–")}
+                  <td colSpan={showTime ? 5 : 4}>
+                    <span className="inline-flex items-center gap-2">
+                      <span className="rounded-md bg-danger-soft px-2 py-0.5 text-xs font-bold text-danger">Gap</span>
+                      {!readOnly && date >= today && (
+                        <button
+                          type="button"
+                          aria-label={`Add subject on ${dayLabel(date)}`}
+                          onClick={() => openNew(date)}
+                          className="inline-flex items-center gap-1.5 rounded-lg px-1.5 text-sm font-semibold text-foreground-muted transition-colors hover:bg-primary-soft/40 hover:text-primary-deep focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
+                        >
+                          <Plus className="size-4" aria-hidden />
+                          Add subject
+                        </button>
+                      )}
+                    </span>
+                  </td>
+                </tr>,
+              ];
+            })}
+          </tbody>
+        </table>
+        </div>
+      </DateSheet>
 
       {asking && (
         <AppModal
@@ -304,6 +530,6 @@ export function ClassExamTable({ exam, klass }: { exam: ExamDetail; klass: ExamC
           </p>
         </AppModal>
       )}
-    </div>
+    </>
   );
 }

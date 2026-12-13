@@ -68,19 +68,6 @@ export interface AcademicYearInput {
   endDate: string;
 }
 
-/** The next session: the same, and whether the sections of the running year are copied into it (they are by default). */
-export interface NextAcademicYearInput extends AcademicYearInput {
-  copySections: boolean;
-  /** Also copy what each class studies and its timetable (as drafts). */
-  copyTimetable: boolean;
-}
-
-/** What the server says when the next year is made: the year, and how many sections, class lists and timetables it copied. */
-export type NextAcademicYear = AcademicYear & { sectionsCopied: number; allotmentsCopied: number; timetablesCopied: number };
-
-/** What the server says when a year is switched on: the year, and how many students left (inactive) with the promotion list. */
-export type ActivatedAcademicYear = AcademicYear & { leftSchool: number };
-
 /** The school's switches for its academic data. */
 export interface AcademicSettings {
   /** A section must have its seats and its room (on until the school makes them optional). */

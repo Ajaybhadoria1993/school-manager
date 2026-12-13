@@ -8,14 +8,22 @@ import { PasswordService } from "./main/auth/services/password.service";
 import { NotificationService } from "./main/notifications/services/notification.service";
 import { startReminders } from "./main/classroom/services/reminders.service";
 import { startFeeReminders } from "./main/fees/services/feeReminders.job";
+import { startYearRollover } from "./main/students/services/yearRollover.service";
 import { startRealtime, stopRealtime } from "./realtime/socket";
 import { logger, reportError } from "./utils/logger";
 import { seedSuperAdmin } from "./seed/superAdmin.seed";
+import { makeDraftsLive } from "./main/timetable/services/drafts";
 
 async function main() {
   await connectDB();
   // Make sure unique/TTL indexes exist before taking traffic.
   await mongoose.connection.syncIndexes();
+  // Timetables have no drafts: one saved before that is shown from now on.
+  await makeDraftsLive()
+    .then((n) => {
+      if (n > 0) logger.info(`Draft timetables made live: ${n}`);
+    })
+    .catch((err) => reportError(err, { source: "makeDraftsLive" }));
   // Hosts without a shell (Render's free plan) cannot run `npm run seed:superadmin`: create the super admin here when its
   // credentials are set. An existing one is left alone; changing its password still needs the seed's --reset-password.
   if (process.env.SUPER_ADMIN_EMAIL && process.env.SUPER_ADMIN_PASSWORD) {
@@ -44,11 +52,14 @@ async function main() {
   const stopReminders = startReminders();
   // The fee reminders to parents, once a day (docs/fees.md).
   const stopFeeReminders = startFeeReminders();
+  // The next academic year starts by itself when the running one is over (docs/academic-years.md). Also only while the server runs.
+  const stopYearRollover = startYearRollover();
 
   async function shutdown(signal: string) {
     logger.info("Shutting down", { signal });
     stopReminders();
     stopFeeReminders();
+    stopYearRollover();
     await stopRealtime(); // closes the sockets, and the HTTP server with them
     httpServer.close();
     await PasswordService.idle(); // reset emails still being prepared after their response was sent

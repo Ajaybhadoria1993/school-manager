@@ -3,7 +3,7 @@ import { DoorOpen, Plus, Users } from "lucide-react";
 import { Button } from "@heroui/react";
 import { MAX_SECTION_CAPACITY } from "../../../constants/academics";
 import { useCreateSectionMutation } from "../../../redux/api/academicsApi";
-import { capitalizeFirst } from "../../../utils/academics";
+import { capitalizeFirst, sectionedName } from "../../../utils/academics";
 import { getApiError } from "../../../utils/apiErrors";
 import { AppModal, ModalError } from "../../ui/AppModal";
 import { Field } from "../../ui/Field";
@@ -79,7 +79,7 @@ export function AddSectionModal({
     setBusy(true);
     try {
       await create({ classId, name, capacity: seats, room: room || null }).unwrap();
-      push("success", `${className} - ${name} added`);
+      push("success", `${sectionedName(className, name, 2)} added`);
       onClose();
     } catch (err) {
       const apiError = getApiError(err);

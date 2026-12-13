@@ -2,12 +2,12 @@ import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import { reportError } from "../../../utils/logger";
 import { isDuplicateKey } from "../../academics/services/shared";
-import { sidesOfSchool, type SchoolSide } from "../../tenants/services/schoolSides";
+import { joinedSide } from "../../attendance/services/sharedPerson";
+import { sidesOfSchool } from "../../tenants/services/schoolSides";
 import { nameKeyOf } from "../../tenants/services/tenantFactory";
-import { User } from "../../users/models/User";
 import { MAX_TEACHERS } from "../constants";
 import { Teacher } from "../models/Teacher";
-import { TeacherLogin } from "./teacherLogin.service";
+import { loginFollows } from "./personSides";
 
 /** A medium of the school, as a teacher's page lists it. */
 export interface TeacherMediumDto {
@@ -56,10 +56,15 @@ export class TeacherMediumService {
     if (!teacher.isActive) throw ApiError.conflict(`${teacher.name} has left. Bring them back first.`, "TEACHER_HAS_LEFT");
 
     const side = target.id;
+    const joined = async () => {
+      const there = await Teacher.findOne({ tenantId: side, userId: teacher.userId }).select("_id").lean();
+      if (there) await joinedSide("teacher", { tenantId, personId: teacher._id }, { tenantId: side.toString(), personId: there._id });
+      return TeacherMediumService.list(tenantId, teacherId);
+    };
     const already = await Teacher.findOne({ tenantId: side, userId: teacher.userId }).select("isActive").lean();
     if (already) {
       if (!already.isActive) await Teacher.updateOne({ _id: already._id, tenantId: side }, { $set: { isActive: true } });
-      return TeacherMediumService.list(tenantId, teacherId);
+      return joined();
     }
 
     const sameMobile = teacher.mobile ? await Teacher.findOne({ tenantId: side, mobile: teacher.mobile }).select("name userId").lean() : null;
@@ -69,7 +74,7 @@ export class TeacherMediumService {
         throw ApiError.conflict(`${message}.`, "TEACHER_MOBILE_EXISTS", [{ path: "mobile", message }]);
       }
       await Teacher.updateOne({ _id: sameMobile._id, tenantId: side }, { $set: { userId: teacher.userId, isActive: true } });
-      return TeacherMediumService.list(tenantId, teacherId);
+      return joined();
     }
 
     if ((await Teacher.countDocuments({ tenantId: side })) >= MAX_TEACHERS) throw ApiError.conflict(`${target.label} has reached the limit of ${MAX_TEACHERS} teachers.`, "LIMIT_REACHED");
@@ -96,25 +101,12 @@ export class TeacherMediumService {
       if (!isDuplicateKey(err)) throw err;
       // Two clicks at once: the other one made it.
     }
-    return TeacherMediumService.list(tenantId, teacherId);
+    return joined();
   }
 
-  /**
-   * After a teacher leaves or comes back on one side. Coming back opens the login. Leaving closes it only when they teach on no other side;
-   * if they still do, the login stays open, and if it belonged to the side they left it moves to one where they still teach.
-   */
+  /** After a teacher leaves or comes back on one side (personSides.ts: the login stays while they work anywhere). */
   static async loginFollows(tenantId: string, userId: Types.ObjectId, isActive: boolean): Promise<void> {
-    if (isActive) return TeacherLogin.setActive(userId, true);
-    const remaining = await TeacherMediumService.otherSidesOf(tenantId, userId);
-    if (remaining.length === 0) return TeacherLogin.setActive(userId, false);
-    await User.updateOne({ _id: userId, tenantId: new Types.ObjectId(tenantId) }, { $set: { tenantId: remaining[0].id } });
-  }
-
-  /** The other sides where this login still teaches. */
-  private static async otherSidesOf(tenantId: string, userId: Types.ObjectId): Promise<SchoolSide[]> {
-    const others = (await sidesOfSchool(tenantId)).filter((side) => side.id.toString() !== tenantId);
-    const found = await Promise.all(others.map(async (side) => ((await Teacher.exists({ tenantId: side.id, userId, isActive: true })) ? side : null)));
-    return found.filter((side): side is SchoolSide => side !== null);
+    return loginFollows(tenantId, userId, isActive);
   }
 
   /** The name, mobile and email are the person's, and the login repeats them: changed on one side, they change on the others. */

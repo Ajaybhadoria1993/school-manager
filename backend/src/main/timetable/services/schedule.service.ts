@@ -13,6 +13,7 @@ import type { ClassDayInput, CreateScheduleInput, SchoolDayInput, UpdateSchedule
 import { minutesToClock } from "../time";
 import { rememberTimings } from "./scheduleHistory";
 import { assertNoNewClashes } from "./timingClashes";
+import { unitLabel } from "./unit";
 import { FUTURE_CLASS, clashes, periodsOf, resolveSchedule, slotProblems, type Clash, type ScheduleRule, type Slot } from "./scheduleRules";
 
 /** One row of a day as it leaves the API: times as "08:30". */
@@ -237,9 +238,10 @@ export class ScheduleService {
     const example = { ...found[0], ...found[0].cells[0] };
     const [klass, section] = await Promise.all([
       SchoolClass.findOne({ _id: example.classId, tenantId: school }).select("name").lean(),
-      example.sectionId ? Section.findOne({ _id: example.sectionId, tenantId: school }).select("name").lean() : Promise.resolve(null),
+      example.sectionId ? Section.findOne({ _id: example.sectionId, tenantId: school }).select("name academicYearId").lean() : Promise.resolve(null),
     ]);
-    const label = [klass?.name ?? "A class", section?.name].filter(Boolean).join(" - ");
+    const sections = section ? await Section.countDocuments({ tenantId: school, classId: example.classId, academicYearId: section.academicYearId }) : 0;
+    const label = unitLabel(klass?.name ?? "A class", section?.name ?? null, sections);
     return ApiError.conflict(
       `This change would leave ${periods} period${periods === 1 ? "" : "s"} with lessons in ${units.size} class${units.size === 1 ? "" : "es"} without a place in the day (for example ${label}, ${DAY_NAMES[example.day]} period ${example.period}). Take those lessons out of the timetable first.`,
       "SCHEDULE_IN_USE"

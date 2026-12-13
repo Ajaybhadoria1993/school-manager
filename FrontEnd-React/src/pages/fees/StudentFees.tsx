@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { CalendarX2, ChevronLeft, ChevronRight, CircleCheck, IndianRupee, MessageCircle, RotateCcw, Search, Upload, Users, Wallet } from "lucide-react";
+import { CalendarX2, ChevronLeft, ChevronRight, CircleCheck, IndianRupee, MessageCircle, RotateCcw, Search, Users, Wallet } from "lucide-react";
+import { ClassMoneyCards } from "../../components/fees/ClassMoneyCards";
 import { SummaryCard } from "../../components/fees/FeeSummary";
 import { StudentsNotice } from "../../components/students/StudentsNotice";
 import { Badge } from "../../components/ui/Badge";
@@ -17,7 +18,7 @@ import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { useYearView } from "../../hooks/useYearView";
 import { useGetStudentFeesQuery, useSetStudentTypeMutation } from "../../redux/api/feesApi";
 import { useAppSelector } from "../../redux/hooks";
-import type { FeeShow, StudentFeeList, StudentFeeRow, StudentType } from "../../types";
+import type { FeeShow, StudentFeeRow, StudentType } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { countWords, rupees, whatsappLink } from "../../utils/fees";
 import { cn } from "../../utils/helpers";
@@ -33,50 +34,13 @@ const SHOW: { value: FeeShow; label: string }[] = [
 const TH = "whitespace-nowrap px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-foreground-muted";
 const NUM = "whitespace-nowrap px-4 py-2.5 text-right tabular-nums";
 
-/** Every class with what it should pay, has paid and still owes. */
-function ByClass({ classes, open }: { classes: StudentFeeList["classes"]; open: (id: string) => void }) {
-  return (
-    <Card className="overflow-x-auto">
-      <table aria-label="Fees by class" className="w-full min-w-[40rem] border-collapse text-sm">
-        <thead>
-          <tr className="border-b border-border bg-background">
-            <th scope="col" className={TH}>Class</th>
-            <th scope="col" className={cn(TH, "text-right")}>Students</th>
-            <th scope="col" className={cn(TH, "text-right")}>Total fee</th>
-            <th scope="col" className={cn(TH, "text-right")}>Paid</th>
-            <th scope="col" className={cn(TH, "text-right")}>Still to pay</th>
-            <th scope="col" className={cn(TH, "text-right")}>To pay now</th>
-            <th scope="col" className="w-24"><span className="sr-only">Open</span></th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-surface-muted">
-          {classes.map((c) => (
-            <tr key={c.id} className="hover:bg-surface-muted/40">
-              <th scope="row" className="px-4 py-2.5 text-left font-bold">{c.name}</th>
-              <td className={NUM}>{c.students}</td>
-              <td className={NUM}>{rupees(c.total)}</td>
-              <td className={cn(NUM, "text-success")}>{rupees(c.paid)}</td>
-              <td className={cn(NUM, "font-bold")}>{rupees(c.due)}</td>
-              <td className={cn(NUM, c.dueNow > 0 && "font-bold text-danger")}>{rupees(c.dueNow)}</td>
-              <td className="px-3 py-1.5 text-right">
-                <Button variant="outline" size="sm" aria-label={`View ${c.name}`} onClick={() => open(c.id)}>
-                  View
-                </Button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </Card>
-  );
-}
-
 /** The students: who owes what, their parent, and (for the school) which are new or old. */
 function Students({
   rows,
   picked,
   pick,
   mayPick,
+  mayCollect,
   open,
   schoolName,
 }: {
@@ -84,7 +48,8 @@ function Students({
   picked: string[];
   pick: (ids: string[]) => void;
   mayPick: boolean;
-  open: (id: string) => void;
+  mayCollect: boolean;
+  open: (id: string, pay?: boolean) => void;
   schoolName: string;
 }) {
   const choosable = rows.filter((r) => r.type !== null).map((r) => r.studentId);
@@ -113,7 +78,14 @@ function Students({
             const owed = r.dueNow + r.previousDue;
             const message = `Dear ${r.guardian?.name ?? "Parent"}, school fee of ${rupees(owed)} is pending for ${r.name} (${r.classLabel}). Please pay it at the school. - ${schoolName}`;
             return (
-              <tr key={r.studentId} className="hover:bg-surface-muted/40">
+              // 2026-12-07, owner: the row opens the student's account (no Open button); a click on its tick, WhatsApp or Collect fee does only that.
+              <tr
+                key={r.studentId}
+                className="cursor-pointer hover:bg-surface-muted/40"
+                onClick={(e) => {
+                  if (!(e.target as HTMLElement).closest("a, button, input, label")) open(r.studentId);
+                }}
+              >
                 {mayPick && (
                   <td className="px-4">
                     {r.type !== null && (
@@ -129,7 +101,9 @@ function Students({
                 )}
                 <th scope="row" className="px-4 py-2.5 text-left">
                   <span className="flex flex-wrap items-center gap-1.5 font-bold">
-                    {r.name}
+                    <Link to={`/fees/students/${r.studentId}`} className="hover:text-primary-deep hover:underline">
+                      {r.name}
+                    </Link>
                     {r.type === "old" && <Badge tone="neutral">Old</Badge>}
                     {r.type === "new" && <Badge tone="primary">New</Badge>}
                     {r.custom && <Badge tone="info">Own fees</Badge>}
@@ -168,9 +142,12 @@ function Students({
                         <MessageCircle className="size-4" aria-hidden />
                       </a>
                     )}
-                    <Button variant="outline" size="sm" aria-label={`Open ${r.name}`} onClick={() => open(r.studentId)}>
-                      Open
-                    </Button>
+                    {mayCollect && r.due + r.previousDue > 0 && (
+                      <Button size="sm" aria-label={`Collect fee of ${r.name}`} onClick={() => open(r.studentId, true)}>
+                        <IndianRupee className="size-4" aria-hidden />
+                        Collect fee
+                      </Button>
+                    )}
                   </span>
                 </td>
               </tr>
@@ -184,7 +161,7 @@ function Students({
 
 /**
  * Fees > Student fees (`/fees/students?class=&show=&q=&page=`): what the school should get, has got and is still owed, and today's collection;
- * every class in one table, or the students of a class, a search or a filter. Students are marked new or old here (many at once), and a
+ * every class as a card, or the students of a class, a search or a filter. Students are marked new or old here (many at once), and a
  * parent is reminded on WhatsApp with the message written.
  */
 export default function StudentFeesPage() {
@@ -278,7 +255,8 @@ export default function StudentFeesPage() {
   const at = Math.max(0, steps.indexOf(klass?.id ?? ""));
   const yearOptions = years.offered.length > 0 ? years.offered.map((y) => ({ value: y.id, label: y.name })) : [{ value: year.id, label: year.name }];
   const pages = Math.max(1, Math.ceil(data.count / data.pageSize));
-  const open = (id: string) => void navigate(`/fees/students/${id}`);
+  // Collect fee opens the student's fees with the payment window open (2026-12-07).
+  const open = (id: string, pay = false) => void navigate(`/fees/students/${id}${pay ? "?pay=1" : ""}`);
 
   async function mark(type: StudentType) {
     try {
@@ -349,12 +327,12 @@ export default function StudentFeesPage() {
       )}
 
       {data.items === null ? (
-        <ByClass classes={data.classes} open={(id) => filter({ class: id })} />
+        <ClassMoneyCards label="Fees by class" classes={data.classes} open={(id) => filter({ class: id })} />
       ) : data.items.length === 0 ? (
         <Card className="px-5 py-10 text-center text-sm text-foreground-muted">No student here</Card>
       ) : (
         <div className={cn("space-y-3", res.isFetching && "opacity-70")}>
-          <Students rows={data.items} picked={picked} pick={setPicked} mayPick={mayPick} open={open} schoolName={schoolName} />
+          <Students rows={data.items} picked={picked} pick={setPicked} mayPick={mayPick} mayCollect={can("fees.collect") && !readOnly} open={open} schoolName={schoolName} />
           {pages > 1 && (
             <nav aria-label="Pages" className="flex items-center justify-end gap-2 text-sm">
               <span className="text-foreground-muted">{`Page ${data.page} of ${pages} · ${countWords(data.count, "student")}`}</span>
@@ -368,12 +346,6 @@ export default function StudentFeesPage() {
           )}
         </div>
       )}
-    </>,
-    can("fees.collect") && !readOnly ? (
-      <Link to="/fees/students/upload" className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold shadow-sm hover:bg-background">
-        <Upload className="size-4" aria-hidden />
-        Upload paid fees
-      </Link>
-    ) : undefined
+    </>
   );
 }

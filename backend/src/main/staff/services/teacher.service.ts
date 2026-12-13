@@ -7,13 +7,14 @@ import { Allotment } from "../../subjects/models/Allotment";
 import { Subject } from "../../subjects/models/Subject";
 import { openYearIds } from "../../subjects/services/subject.service";
 import { nameKeyOf } from "../../tenants/services/tenantFactory";
-import { Timetable } from "../../timetable/models/Timetable";
+import { BASE_WEEK, Timetable } from "../../timetable/models/Timetable";
 import { MAX_TEACHERS, type EmploymentType } from "../constants";
 import { StaffMember } from "../models/StaffMember";
 import { Teacher, type ITeacher } from "../models/Teacher";
 import { User } from "../../users/models/User";
 import { LoginInviteService, type LoginInviteDelivery } from "../../auth/services/loginInvite.service";
 import { NEEDS_EMAIL_MESSAGE, type CreateTeacherInput, type GiveLoginInput, type ListTeachersQuery, type UpdateTeacherInput } from "../schemas/staff.schemas";
+import { assertOneSchool, freeLeftEmail } from "./oneSchool";
 import { ClassTeacherService, describeUnits, type UnitRefDto } from "./classTeacher.service";
 import { TeacherLeaving } from "./teacherLeaving.service";
 import { TeacherLogin, type TeacherLoginDto } from "./teacherLogin.service";
@@ -167,9 +168,11 @@ const LIMIT = () => ApiError.conflict(`A school can have up to ${MAX_TEACHERS} t
 export async function teacherLoads(tenantId: string): Promise<Map<string, TeacherLoad>> {
   const years = await openYearIds(tenantId);
   if (years.length === 0) return new Map();
+  // An allotment is one subject of one section: first brought together by section, so three subjects in a class count it once.
   const rows = await Allotment.aggregate<{ _id: Types.ObjectId; sections: number; periods: number }>([
     { $match: { tenantId: new Types.ObjectId(tenantId), academicYearId: { $in: years }, teacherId: { $ne: null } } },
-    { $group: { _id: "$teacherId", sections: { $sum: 1 }, periods: { $sum: "$periodsPerWeek" } } },
+    { $group: { _id: { teacherId: "$teacherId", classId: "$classId", sectionId: "$sectionId" }, periods: { $sum: "$periodsPerWeek" } } },
+    { $group: { _id: "$_id.teacherId", sections: { $sum: 1 }, periods: { $sum: "$periods" } } },
   ]);
   return new Map(rows.map((r) => [r._id.toString(), { sections: r.sections, periodsAllotted: r.periods }]));
 }
@@ -244,14 +247,15 @@ export class TeacherService {
    * employee code, the email and the username. `colleague`: the reader is a teacher, who sees less of each person (see ColleagueDto) and
    * cannot look for a login.
    */
-  static async list(tenantId: string, query: ListTeachersQuery, colleague = false): Promise<{ items: (TeacherDto | ColleagueDto)[] }> {
+  static async list(tenantId: string, query: ListTeachersQuery, colleague = false, contactsOnlyOf?: string): Promise<{ items: (TeacherDto | ColleagueDto)[] }> {
     const school = new Types.ObjectId(tenantId);
     const filter: Record<string, unknown> = { tenantId: school };
     const and: Record<string, unknown>[] = [];
     if (query.status !== "all") filter.isActive = query.status === "active";
     if (query.search) {
       const pattern = new RegExp(escapeRegex(query.search.trim().toLowerCase().replace(/\s+/g, " ")), "i");
-      const either: Record<string, unknown>[] = [{ nameKey: pattern }, { mobile: pattern }, { employeeCode: pattern }, { email: pattern }];
+      // Someone who may not see a colleague's number or email cannot search by it either.
+      const either: Record<string, unknown>[] = [{ nameKey: pattern }, { employeeCode: pattern }, ...(contactsOnlyOf ? [] : [{ mobile: pattern }, { email: pattern }])];
       if (!colleague) {
         // A teacher who also works on another medium has their login there.
         const users = await User.find({ tenantId: { $in: await recordsOfSchool(school) }, role: "teacher", username: pattern }).select("_id").lean();
@@ -297,7 +301,10 @@ export class TeacherService {
       // A login that works, one whose invitation is still pending, or one that is switched off: told by the login itself.
       .filter((t) => colleague || !query.login || query.login === "without" || (t.login !== null && loginState(t.login) === query.login))
       .sort(byName);
-    return { items: colleague ? items.map(toColleagueDto) : items };
+    if (!colleague) return { items };
+    const own = contactsOnlyOf ? teachers.find((t) => t.userId?.toString() === contactsOnlyOf)?._id.toString() : undefined;
+    const hidden = (dto: ColleagueDto): ColleagueDto => (contactsOnlyOf && dto.id !== own ? { ...dto, mobile: null, email: null } : dto);
+    return { items: items.map((t) => hidden(toColleagueDto(t))) };
   }
 
   /**
@@ -354,7 +361,7 @@ export class TeacherService {
     // How many periods of each subject a lesson has been placed in, in the timetable of its class or section.
     const placed = new Map<string, number>();
     if (rows.length > 0) {
-      const timetables = await Timetable.find({ tenantId: school, academicYearId: { $in: years }, classId: { $in: [...new Set(rows.map((r) => r.classId.toString()))].map((c) => new Types.ObjectId(c)) } })
+      const timetables = await Timetable.find({ tenantId: school, academicYearId: { $in: years }, week: BASE_WEEK, classId: { $in: [...new Set(rows.map((r) => r.classId.toString()))].map((c) => new Types.ObjectId(c)) } })
         .select("academicYearId classId sectionId cells")
         .lean();
       for (const t of timetables) {
@@ -409,9 +416,10 @@ export class TeacherService {
     const answers = await TeacherSettingsService.check(tenantId, input.custom, options.custom ?? "admit");
     await TeacherService.assertSubjects(tenantId, input.subjectIds);
     await TeacherService.assertFree(tenantId, input.mobile ?? null, input.employeeCode ?? null, null, input.email ?? null);
+    await assertOneSchool(tenantId, { mobile: input.mobile, email: input.email, active: true });
     // Everything that can be checked is checked before anything is made: a refusal leaves nothing behind.
     if (input.giveLogin) {
-      await TeacherLogin.assertFree(input.email ?? null);
+      await TeacherLogin.assertFree(input.email ?? null, null, tenantId);
       await TeacherMediumService.assertNoLoginElsewhere(tenantId, input.mobile);
     }
 
@@ -474,7 +482,13 @@ export class TeacherService {
     await TeacherLogin.assertKeepsEmail(current.userId, input.email);
     await TeacherLogin.assertEmailCanChange(current.userId, input.email, current.email);
     await TeacherService.assertFree(tenantId, input.mobile ?? null, input.employeeCode ?? null, id, input.email ?? null);
-    if (current.userId && input.email) await TeacherLogin.assertFree(input.email, current.userId);
+    const newEmail = input.email !== undefined && (input.email ?? null) !== (current.email ?? null);
+    if (current.userId && input.email && newEmail) await TeacherLogin.assertFree(input.email, current.userId);
+    await assertOneSchool(
+      tenantId,
+      { mobile: input.mobile === undefined ? current.mobile : input.mobile, email: input.email === undefined ? current.email : input.email, active: input.isActive ?? current.isActive },
+      { mobile: current.mobile, email: current.email, active: current.isActive }
+    );
 
     const changes = detailsOf(input);
     if (input.isActive !== undefined) changes.isActive = input.isActive;
@@ -495,7 +509,7 @@ export class TeacherService {
       await TeacherLogin.sync(current.userId, {
         ...(input.name !== undefined ? { name: input.name } : {}),
         ...(input.mobile !== undefined ? { phone: input.mobile } : {}),
-        ...(input.email !== undefined ? { email: input.email } : {}),
+        ...(newEmail ? { email: input.email } : {}),
       });
       await TeacherMediumService.mirror(tenantId, current.userId, { name: input.name, mobile: input.mobile, email: input.email });
       if (input.isActive !== undefined) await TeacherMediumService.loginFollows(tenantId, current.userId, input.isActive);
@@ -532,7 +546,10 @@ export class TeacherService {
     await TeacherLogin.assertEmailCanChange(teacher.userId, input.email, teacher.email);
     const changed = email !== (teacher.email ?? null);
     if (changed) await TeacherService.assertFree(tenantId, null, null, id, email);
-    if (changed || !teacher.userId) await TeacherLogin.assertFree(email, teacher.userId ?? null);
+    // Somebody back from another school: their login's email went with them there, and is written again.
+    const emptied = !!teacher.userId && (await TeacherLogin.hasNoEmail(teacher.userId));
+    await assertOneSchool(tenantId, { mobile: teacher.mobile, email, active: true }, { mobile: teacher.mobile, email: teacher.email, active: true });
+    if (changed || !teacher.userId || emptied) await TeacherLogin.assertFree(email, teacher.userId ?? null, tenantId);
     if (!teacher.userId) await TeacherMediumService.assertNoLoginElsewhere(tenantId, teacher.mobile);
 
     let userId = teacher.userId ?? null;
@@ -544,7 +561,8 @@ export class TeacherService {
         throw ApiError.conflict(`${teacher.name} already has a login.`, "TEACHER_HAS_LOGIN");
       }
       userId = made;
-    } else if (changed) {
+    } else if (changed || emptied) {
+      if (emptied) await freeLeftEmail(tenantId, email);
       await Teacher.updateOne({ _id: id, tenantId }, { $set: { email } });
       // The invitation is sent once, below.
       await TeacherLogin.sync(userId, { email }, { resend: false });

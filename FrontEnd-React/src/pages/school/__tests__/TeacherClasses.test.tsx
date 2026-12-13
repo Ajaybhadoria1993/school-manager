@@ -11,7 +11,6 @@ import { signInAs, signOut } from "../../../test/session";
 import { STRUCTURE } from "../../../test/schoolClass";
 import { ALLOTMENT, ART, DEV, ENGLISH, MATHS, MEENA } from "../../../test/timetableFixtures";
 import type { Teacher } from "../../../types";
-import TeacherAssignClassPage from "../TeacherAssignClass";
 import TeacherDetailPage from "../TeacherDetail";
 
 /** A teacher's page opened from Teacher (the menu entry on top): the classes they are given, and their username. */
@@ -45,7 +44,7 @@ function openPage(teacher: Teacher, extra: Record<string, Handler> = {}) {
   const router = createMemoryRouter(
     [
       { path: "/teachers/:id", element: <TeacherDetailPage /> },
-      { path: "/teachers/:id/assign-class", element: <TeacherAssignClassPage /> },
+      { path: "/school/timetable", element: <p>Class timetables</p> },
       { path: "/teachers/:id/edit", element: <p>Change a teacher</p> },
       { path: "/teachers", element: <p>The teachers</p> },
       { path: "/school/timetable/teacher/:teacherId", element: <p>The week</p> },
@@ -70,25 +69,6 @@ afterEach(() => {
 });
 
 const writes = (calls: Call[]) => calls.filter((c) => c.method !== "GET");
-const server = (status: number, message: string, code?: string, details?: object[]) => () =>
-  new Response(JSON.stringify({ success: false, message, code, details }), { status, headers: { "Content-Type": "application/json" } });
-
-type U = ReturnType<typeof userEvent.setup>;
-/** Opens a dropdown of the window (named by its label) and picks a row. */
-async function choose(user: U, scope: HTMLElement, label: string, option: string) {
-  await user.click(within(scope).getByRole("button", { name: new RegExp(`(^|\\s)${label}$`) }));
-  await user.click(await screen.findByRole("option", { name: option }));
-}
-/** Opens the searchable Subject box of the window and picks a row of its list. */
-async function pickSubject(user: U, scope: HTMLElement, option: string, box = /^Subject$/) {
-  await user.click(within(scope).getByRole("combobox", { name: box }));
-  await user.click(await screen.findByRole("option", { name: option }));
-}
-const assignWindow = async (user: U) => {
-  await user.click(await screen.findByRole("button", { name: "Assign class" }));
-  // Assign class is a page of its own: its form is what the tests work in.
-  return screen.findByRole("form", { name: "Assign a class to Meena Singh" });
-};
 
 describe("A teacher opened from Teacher", () => {
   it("keeps its links under Teacher", async () => {
@@ -108,7 +88,7 @@ describe("A teacher opened from Teacher", () => {
     expect(within(a).getByText("Class teacher")).toBeInTheDocument();
     // 2 of its periods have no lesson yet: a plain line says what that means and leads to the class's timetable (no second link in the header).
     expect(within(a).getByText("2 periods are not in the timetable yet, so they are not in Meena Singh's week.")).toBeInTheDocument();
-    expect(within(a).getByRole("link", { name: "Put in timetable" })).toHaveAttribute("href", "/school/timetable/class/c5/c5-A");
+    expect(within(a).getByRole("link", { name: "Put in timetable" })).toHaveAttribute("href", "/school/timetable?class=c5&section=c5-A&teacher=meena");
     expect(within(a).queryByRole("link", { name: "Open timetable" })).not.toBeInTheDocument();
     const b = within(region).getByRole("listitem", { name: "Class 5 - B" });
     expect(within(b).getByText("English")).toBeInTheDocument();
@@ -117,7 +97,7 @@ describe("A teacher opened from Teacher", () => {
     // Everything is in: no warning, only the way to the timetable.
     expect(within(b).queryByText(/not in the timetable yet/)).not.toBeInTheDocument();
     expect(within(b).queryByRole("link", { name: "Put in timetable" })).not.toBeInTheDocument();
-    expect(within(b).getByRole("link", { name: "Open timetable" })).toHaveAttribute("href", "/school/timetable/class/c5/c5-B");
+    expect(within(b).getByRole("link", { name: "Open timetable" })).toHaveAttribute("href", "/school/timetable?class=c5&section=c5-B&teacher=meena");
   });
 
   it("the way to take a subject away is a button with a word on it, not a bare cross", async () => {
@@ -170,56 +150,11 @@ describe("A teacher opened from Teacher", () => {
     expect(await within(ask).findByText("Could not save the class teacher")).toBeInTheDocument();
   });
 
-  it("assigns a subject of a class from Assign class", async () => {
-    const { calls, user } = openPage(FULL);
-    const d = await assignWindow(user);
-    await choose(user, d, "Class", "Class 5");
-    await choose(user, d, "Section", "A");
-    await pickSubject(user, d, "Mathematics");
-    expect(within(d).queryByLabelText(/^Periods a week/)).not.toBeInTheDocument();
-    await user.click(within(d).getByRole("button", { name: "Assign" }));
-    await waitFor(() => expect(writes(calls)).toHaveLength(1));
-    expect(writes(calls)[0]).toMatchObject({ path: "/subjects/allotments/teacher", body: { classId: "c5", sectionId: "c5-A", subjectId: "maths", teacherId: "meena" } });
-  });
-
-  it("asks the periods a week of a subject the class does not study yet", async () => {
-    const { calls, user } = openPage(FULL);
-    const d = await assignWindow(user);
-    await choose(user, d, "Class", "Class 5");
-    await choose(user, d, "Section", "A");
-    // Art & Craft is the school's, not Class 5 - A's: it is under Other subject.
-    await pickSubject(user, d, "Other subject…");
-    await pickSubject(user, d, "Art & Craft", /^Other subject$/);
-    await user.type(within(d).getByLabelText(/^Periods a week/), "2");
-    await user.click(within(d).getByRole("button", { name: "Assign" }));
-    await waitFor(() => expect(writes(calls)).toHaveLength(1));
-    expect(writes(calls)[0].body).toEqual({ classId: "c5", sectionId: "c5-A", subjectId: "art", teacherId: "meena", periodsPerWeek: 2 });
-  });
-
-  it("makes them the class teacher from the same window, of a class without sections too", async () => {
-    const { calls, user } = openPage(FULL);
-    const d = await assignWindow(user);
-    await choose(user, d, "Class", "Class 1");
-    expect(within(d).queryByRole("button", { name: /(^|\s)Section$/ })).not.toBeInTheDocument();
-    await user.click(within(d).getByRole("checkbox", { name: "Class teacher of Class 1" }));
-    await user.click(within(d).getByRole("button", { name: "Assign" }));
-    await waitFor(() => expect(writes(calls)).toHaveLength(1));
-    expect(writes(calls)[0]).toMatchObject({ path: "/staff/class-teachers", body: { classId: "c1", sectionId: null, teacherId: "meena" } });
-  });
-
-  it("says what is missing when nothing is chosen, and the server's reason when it refuses", async () => {
-    const message = "Meena Singh is teaching Class 5 - B (Mathematics) at the same time";
-    const { calls, user } = openPage(FULL, { "PUT /subjects/allotments/teacher": server(409, message, "TIMETABLE_CLASHES") });
-    const d = await assignWindow(user);
-    await user.click(within(d).getByRole("button", { name: "Assign" }));
-    expect(await within(d).findByText("Choose a class")).toBeInTheDocument();
-    await choose(user, d, "Class", "Class 5");
-    await choose(user, d, "Section", "A");
-    await user.click(within(d).getByRole("button", { name: "Assign" }));
-    expect(await within(d).findByText("Choose a subject, or make them the class teacher")).toBeInTheDocument();
+  it("Assign class opens the class timetables with this teacher: no screen of its own", async () => {
+    const { router, user, calls } = openPage(FULL);
+    await user.click(await screen.findByRole("button", { name: "Assign class" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/school/timetable"));
+    expect(router.state.location.search).toBe("?teacher=meena");
     expect(writes(calls)).toHaveLength(0);
-    await pickSubject(user, d, "Mathematics");
-    await user.click(within(d).getByRole("button", { name: "Assign" }));
-    expect(await within(d).findByText(message)).toBeInTheDocument();
   });
 });

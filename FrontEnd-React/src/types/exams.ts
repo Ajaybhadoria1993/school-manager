@@ -39,6 +39,10 @@ export interface Exam {
   status: ExamStatus;
   paperCount: number;
   classCount: number;
+  /** False: made inactive. It keeps its papers and marks, and nobody but the school's Exam page reads it (an exam is never deleted). */
+  active?: boolean;
+  /** How many minutes before a paper the children come (2026-12-03); null (or left out): the school gave none. */
+  reportBefore?: number | null;
 }
 
 export interface ExamClassRef {
@@ -61,14 +65,24 @@ export interface ExamPaper {
   durationMinutes: number;
   maxMarks: number | null;
   topic: string | null;
+  /** The chapters of each class of the paper (written by the subject's teacher). */
+  chapters?: PaperChapters[];
   /** How many children have a result in this paper, in all its classes. */
   marked: number;
   /** The holiday that is on this paper's day now (declared after the paper was set), or null: the school moves the paper. */
   holiday: string | null;
+  /** The time to come by for this paper, or null. */
+  reportTime?: string | null;
 }
 
 export interface ExamDetail extends Exam {
   papers: ExamPaper[];
+  /** How many children have marks in the exam. */
+  markedStudents?: number;
+  /** The days of the exam the whole school has off (Sundays aside): no paper is set on them. */
+  holidays?: { date: string; name: string }[];
+  /** Days only some of its classes have off (their weekly off, a special day of theirs). */
+  classHolidays?: { classId: string; date: string; name: string }[];
 }
 
 export interface ExamInput {
@@ -82,6 +96,15 @@ export interface ExamInput {
   departmentIds?: string[];
   classIds?: string[];
   note?: string | null;
+  /** Minutes before a paper to come: 5 to 180, null for none. */
+  reportBefore?: number | null;
+}
+
+/** A class test on a day an exam paper was just put: its teacher is asked to move it. */
+export interface TestOnDay {
+  label: string;
+  subjectName: string;
+  date: string;
 }
 
 export interface PaperInput {
@@ -105,9 +128,14 @@ interface PaperOfClass {
   durationMinutes: number;
   topic: string | null;
   maxMarks: number | null;
+  /** The time to come by, or null. */
+  reportTime?: string | null;
 }
 
 export interface ClassPaper extends PaperOfClass {
+  /** The chapters of this class (docs/exams.md > Chapters of a paper), or null. */
+  chapters?: string | null;
+  chapterFiles?: ChapterFile[];
   /** The paper's day has come: marks can be entered. */
   held: boolean;
   /** The caller may enter the marks of this paper in this class (its subject's teacher, the class teacher, the school). */
@@ -130,6 +158,8 @@ export interface ExamDay {
   /** A full exam is on: that day's lessons are off. A test only goes on top of them. */
   replacesLessons: boolean;
   schoolHours: { start: string; end: string } | null;
+  /** The time to come by that day (before its first paper), or null. */
+  reportTime?: string | null;
   exams: { id: string; name: string; typeLabel: string; full: boolean }[];
   papers: PaperOfClass[];
 }
@@ -160,16 +190,22 @@ export interface MarksSheet {
   canWrite: boolean;
   marked: number;
   average: number | null;
-  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; marks: number | null; absent: boolean }[];
+  /** Held to the rule (docs/requests.md): a child's marks entered are `locked`, changed only with a request the school admin accepts. */
+  limited?: boolean;
+  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; marks: number | null; absent: boolean; locked?: boolean }[];
 }
 
 export interface MarksInput {
+  /** What this class's sheet is out of; left out, it stays what it was. */
+  maxMarks?: number;
   classId: string;
   sectionId: string | null;
   marks: { studentId: string; marks: number | null; absent: boolean }[];
 }
 
 export interface ChildPaper extends PaperOfClass {
+  chapters?: string | null;
+  chapterFiles?: ChapterFile[];
   /** The child's own result in it; null until the marks are entered. */
   result: { marks: number | null; absent: boolean; percent: number | null } | null;
 }
@@ -195,13 +231,18 @@ export interface RosterRow {
   rollNumber: number | null;
   /** The room whose run holds their roll number, or null. */
   room: string | null;
-}
-
-export interface ExamRoster {
   classId: string;
   className: string;
+}
+
+/** The children of an exam (all its classes), or of one class when it was asked for. */
+export interface ExamRoster {
+  classId: string | null;
+  className: string | null;
   sectionId: string | null;
   sections: { id: string; name: string }[];
+  /** The classes read, in the school's order, each with its sections. */
+  classes: { id: string; name: string; sections: { id: string; name: string }[] }[];
   items: RosterRow[];
   counts: { students: number; withoutRoll: number; withoutRoom: number };
 }
@@ -215,6 +256,8 @@ export interface ExamRoom {
   className: string;
   sectionId: string | null;
   sectionName: string | null;
+  /** What the class or section is called: a class with one section is just "Class 5". */
+  place: string;
   fromRoll: number;
   toRoll: number;
   students: number;
@@ -226,6 +269,7 @@ export interface ExamRoomsLeft {
   className: string;
   sectionId: string | null;
   sectionName: string | null;
+  place: string;
   withoutRoom: number;
   withoutRoll: number;
 }
@@ -265,7 +309,89 @@ export interface MyExamDuty {
   with: string[];
   seats: { place: string; fromRoll: number; toRoll: number; students: number }[];
   students: number;
-  days: { date: string; startTime: string; endTime: string; papers: { subject: string; classes: string[]; startTime: string; endTime: string }[] }[];
+  days: { date: string; startTime: string; endTime: string; reportTime?: string | null; papers: { subject: string; classes: string[]; startTime: string; endTime: string }[] }[];
+}
+
+// ---- The teacher's Exams page (2026-12-03) ---------------------------------------------------------------------------------------------
+
+/** A room of an exam with who watches it and which roll numbers sit there; `mine`: the reader is on duty in it. */
+export interface TeacherExamRoom {
+  room: string;
+  mine: boolean;
+  teachers: DutyTeacher[];
+  seats: { place: string; fromRoll: number; toRoll: number; students: number }[];
+  students: number;
+}
+
+export interface TeacherExamPaper extends PaperOfClass {
+  classIds: string[];
+  classes: ExamClassRef[];
+  /** The classes of the paper in which the reader teaches its subject: highlighted. */
+  myClassIds: string[];
+  holiday: string | null;
+  chapters?: PaperChapters[];
+}
+
+/** The chapters of a paper accepted for one class. */
+export interface PaperChapters {
+  classId: string;
+  text: string;
+  files?: ChapterFile[];
+}
+
+/** A photo (or PDF) of a syllabus. */
+export interface ChapterFile {
+  id: string;
+  name: string;
+  contentType: string;
+  size: number;
+}
+
+/** One class's chapters of a paper as they stand. */
+export interface ChaptersState {
+  /** The chapters; null while none were written, "" when only photos were. */
+  approved: string | null;
+  approvedFiles?: ChapterFile[];
+  /** How many more times a teacher may change them (the server counts); missing from an older server. */
+  changesLeft?: number;
+  /** When they were first written and last saved again (null: not since), and who saved them last; missing from an older server. */
+  writtenAt?: string | null;
+  changedAt?: string | null;
+  writtenBy?: string | null;
+}
+
+/** One paper of a class where the teacher teaches its subject (My papers). */
+export interface MyExamPaper {
+  paperId: string;
+  classId: string;
+  className: string;
+  subject: { id: string; name: string };
+  date: string;
+  startTime: string;
+  endTime: string;
+  reportTime: string | null;
+  holiday: string | null;
+  /** The rooms the class sits in, when the school set them. */
+  rooms: string[];
+  chapters: ChaptersState;
+  /** False for a teacher of the subject who is not its main teacher and was not ticked to write them; missing from an older server. */
+  canWriteChapters?: boolean;
+}
+
+export interface TeacherExam extends Exam {
+  /** Every paper of the exam. */
+  papers: TeacherExamPaper[];
+  /** The classes the teacher holds (class teacher, mother teacher, helper), each with every paper of it. */
+  myClasses: { id: string; name: string; papers: TeacherExamPaper[] }[];
+  rooms: TeacherExamRoom[];
+  /** The teacher's own papers, one line per class. */
+  myPapers: MyExamPaper[];
+}
+
+export interface TeacherExams {
+  items: Exam[];
+  /** The one asked for (else the one that is on, else the next); null while the school has none. */
+  exam: TeacherExam | null;
 }
 
 export interface ExamRoomInput {
@@ -279,4 +405,73 @@ export interface ExamRoomInput {
 export interface ChildExams {
   items: ChildExam[];
   week: ExamWeek;
+}
+
+// ---- Result (2026-12-04) ----------------------------------------------------------------------------------------------------------------
+/** One marksheet of the signed-in teacher: a paper in a class (section) of a subject they teach. */
+export interface TeacherMarksheet {
+  paperId: string;
+  classId: string;
+  sectionId: string | null;
+  label: string;
+  subject: { id: string; name: string };
+  date: string;
+  startTime: string;
+  topic: string | null;
+  held: boolean;
+  /** What this class's sheet is out of (the teacher's own, else the paper's). */
+  maxMarks: number | null;
+  children: number;
+  marked: number;
+}
+
+export interface TeacherResults {
+  exam: { id: string; name: string };
+  sheets: TeacherMarksheet[];
+  /** How many classes the teacher holds (class teacher, mother teacher): more than 0 gives the My class marksheet. */
+  heldClasses: number;
+}
+
+/** The marksheets of the classes a teacher holds. */
+export interface TeacherClassResults {
+  exam: { id: string; name: string };
+  classes: ClassResult[];
+}
+
+/** How one class (section) did in an exam. */
+export interface ClassSummary {
+  classId: string;
+  sectionId: string | null;
+  label: string;
+  students: number;
+  subjects: number;
+  /** The subjects with a result for every child. */
+  done: number;
+  average: number | null;
+  highest: number | null;
+}
+
+/** One class (section) child by child; `results` are in the papers' order. */
+export interface ClassResult {
+  classId: string;
+  sectionId: string | null;
+  label: string;
+  papers: { id: string; subject: { id: string; name: string }; date: string; held: boolean; maxMarks: number | null; marked: number }[];
+  students: {
+    id: string;
+    name: string;
+    admissionNumber: string;
+    rollNumber: number | null;
+    results: ({ marks: number | null; absent: boolean; outOf: number | null } | null)[];
+    total: number | null;
+    outOf: number;
+    percent: number | null;
+  }[];
+}
+
+/** The students a name search of the Result found, under their own class. */
+export interface ResultSearch {
+  classes: ClassResult[];
+  /** There were more than the answer holds. */
+  more: boolean;
 }

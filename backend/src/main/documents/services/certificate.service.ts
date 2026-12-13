@@ -75,12 +75,13 @@ export class CertificateService {
     let classLabel: string | null = null;
     if (student.status === "active") {
       const place = (await placesOf(school, yearId, [student._id])).get(student._id.toString());
-      classLabel = place ? placeTitle(place.className, place.sectionName) : null;
+      classLabel = place ? placeTitle(place.className, place.sectionName, place.sectionCount) : null;
     } else {
       const last = await Enrolment.findOne({ tenantId: school, studentId: student._id }).sort({ enrolledAt: -1 }).lean();
       if (last) {
         const [klass, section] = await Promise.all([SchoolClass.findOne({ _id: last.classId, tenantId: school }).select("name").lean(), last.sectionId ? Section.findOne({ _id: last.sectionId, tenantId: school }).select("name").lean() : null]);
-        classLabel = klass ? placeTitle(klass.name, section?.name ?? null) : null;
+        const sections = last.sectionId ? await Section.countDocuments({ tenantId: school, classId: last.classId, academicYearId: last.academicYearId }) : 0;
+        classLabel = klass ? placeTitle(klass.name, section?.name ?? null, sections) : null;
       }
     }
     return {

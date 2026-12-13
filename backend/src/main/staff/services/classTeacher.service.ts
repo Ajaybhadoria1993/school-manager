@@ -6,16 +6,19 @@ import { SchoolClass } from "../../academics/models/SchoolClass";
 import { Section } from "../../academics/models/Section";
 import { isDuplicateKey } from "../../academics/services/shared";
 import { openYearIds } from "../../subjects/services/subject.service";
-import { resolveUnit, unitLabel } from "../../timetable/services/unit";
+import { resolveUnit, sectionedName, shownName } from "../../timetable/services/unit";
+import { analyse } from "../../timetable/services/checker";
+import { assertPrePrimary } from "../../timetable/services/prePrimary";
+import { busyFrom, loadWorld, unitDays, unitKey } from "../../timetable/services/world";
 import { ClassTeacher } from "../models/ClassTeacher";
 import { Teacher } from "../models/Teacher";
-import type { SetClassTeacherInput } from "../schemas/staff.schemas";
+import type { SetClassTeacherInput, SetHelperTeacherInput } from "../schemas/staff.schemas";
 
 /** A unit (a section, or a class without sections) as a teacher's page lists it. */
 export interface UnitRefDto {
   classId: string;
   sectionId: string | null;
-  /** "Class 5 - A", or "Class 1" for a class without sections. */
+  /** As the lists name it (`sectionedName`): "Class 5" with one section or none, "Class 5A" with two or more. */
   label: string;
   academicYear: { id: string; name: string };
 }
@@ -25,7 +28,7 @@ export interface ClassTeacherDto {
   sectionId: string | null;
   label: string;
   teacher: { id: string; name: string } | null;
-  /** Only when `releaseOthers` was asked: the classes the teacher left to come here ("Class 5 - A"), in teaching order. */
+  /** Only when `releaseOthers` was asked: the classes the teacher left to come here ("Class 5A"), in teaching order. */
   released?: string[];
 }
 
@@ -35,8 +38,8 @@ export const unitKeyOf = (classId: Types.ObjectId | string, sectionId: Types.Obj
 const byText = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
 
 /**
- * Names units for a screen: "Class 5 - A" with the year, in teaching order (the class's place, then the section's name). One read each of
- * the classes, sections and years named.
+ * Names units for a screen: "Class 5" (one section, or none), "Class 5A" (two or more), with the year, in teaching order (the class's place,
+ * then the section's name). One read each of the classes, their sections and the years named.
  */
 export async function describeUnits<T extends { classId: Types.ObjectId; sectionId: Types.ObjectId | null; academicYearId: Types.ObjectId }>(
   tenantId: string,
@@ -46,11 +49,14 @@ export async function describeUnits<T extends { classId: Types.ObjectId; section
   const school = new Types.ObjectId(tenantId);
   const [classes, sections, years] = await Promise.all([
     SchoolClass.find({ tenantId: school, _id: { $in: rows.map((r) => r.classId) } }).select("name order").lean(),
-    Section.find({ tenantId: school, _id: { $in: rows.flatMap((r) => (r.sectionId ? [r.sectionId] : [])) } }).select("name").lean(),
+    Section.find({ tenantId: school, classId: { $in: rows.map((r) => r.classId) } }).select("name classId academicYearId").lean(),
     AcademicYear.find({ tenantId: school, _id: { $in: rows.map((r) => r.academicYearId) } }).select("name").lean(),
   ]);
   const classById = new Map(classes.map((c) => [c._id.toString(), c]));
   const sectionName = new Map(sections.map((s) => [s._id.toString(), s.name]));
+  // How many sections the class has in the year of the section being named.
+  const yearOf = new Map(sections.map((s) => [s._id.toString(), String(s.academicYearId)]));
+  const countOf = (classId: string, sectionId: string) => sections.filter((s) => s.classId.toString() === classId && String(s.academicYearId) === yearOf.get(sectionId)).length;
   const yearName = new Map(years.map((y) => [y._id.toString(), y.name]));
   return rows
     .flatMap((row) => {
@@ -66,7 +72,7 @@ export async function describeUnits<T extends { classId: Types.ObjectId; section
           ref: {
             classId: row.classId.toString(),
             sectionId: row.sectionId ? row.sectionId.toString() : null,
-            label: unitLabel(klass.name, section),
+            label: sectionedName(klass.name, section, row.sectionId ? countOf(row.classId.toString(), row.sectionId.toString()) : 0),
             academicYear: { id: row.academicYearId.toString(), name: yearName.get(row.academicYearId.toString()) ?? "" },
           },
         },
@@ -90,7 +96,7 @@ export class ClassTeacherService {
       classId: new Types.ObjectId(unit.classId),
       sectionId: unit.sectionId ? new Types.ObjectId(unit.sectionId) : null,
     };
-    const base = { classId: unit.classId, sectionId: unit.sectionId, label: unit.label };
+    const base = { classId: unit.classId, sectionId: unit.sectionId, label: await shownName(tenantId, unit) };
     const before = (await ClassTeacher.findOne(where).select("teacherId").lean())?.teacherId.toString() ?? null;
     if (!input.teacherId) {
       await ClassTeacher.deleteOne(where);
@@ -117,6 +123,8 @@ export class ClassTeacherService {
       if (!isDuplicateKey(err)) throw err;
       await write();
     }
+    // The helper who is now the class teacher is no longer the helper too.
+    await ClassTeacher.updateOne({ ...where, helperTeacherId: teacher._id }, { $set: { helperTeacherId: null } });
     const now = { id: teacher._id.toString(), name: teacher.name };
     if (actorId) Notify.classTeacherChanged(tenantId, actorId, unit, now, before);
 
@@ -135,6 +143,42 @@ export class ClassTeacherService {
       }
     }
     return { ...base, teacher: now, ...(released ? { released } : {}) };
+  }
+
+  /**
+   * The helper teacher of a Pre-Primary class (null takes them away). The class has its class (mother) teacher first. In a week kept the
+   * Mother teacher way the helper is with the class whenever it has a lesson, so a teacher busy then is refused.
+   */
+  static async setHelper(tenantId: string, input: SetHelperTeacherInput): Promise<{ classId: string; sectionId: string | null; label: string; helper: { id: string; name: string } | null }> {
+    const unit = await resolveUnit(tenantId, input.classId, input.sectionId);
+    await assertPrePrimary(tenantId, unit.classId);
+    const school = new Types.ObjectId(tenantId);
+    const where = { tenantId: school, academicYearId: unit.yearId, classId: new Types.ObjectId(unit.classId), sectionId: unit.sectionId ? new Types.ObjectId(unit.sectionId) : null };
+    const base = { classId: unit.classId, sectionId: unit.sectionId, label: await shownName(tenantId, unit) };
+    if (!input.teacherId) {
+      await ClassTeacher.updateOne(where, { $set: { helperTeacherId: null } });
+      return { ...base, helper: null };
+    }
+    const refuse = (message: string) => ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "teacherId", message }]);
+    const post = await ClassTeacher.findOne(where).select("teacherId").lean();
+    if (!post) throw ApiError.conflict(`Choose the class teacher of ${base.label} first.`, "NO_CLASS_TEACHER");
+    const teacher = await Teacher.findOne({ _id: input.teacherId, tenantId: school }).select("name isActive").lean();
+    if (!teacher) throw refuse("Choose a teacher from your school's list");
+    if (!teacher.isActive) throw refuse(`${teacher.name} is no longer teaching here`);
+    if (post.teacherId.equals(teacher._id)) throw refuse(`${teacher.name} is the class teacher of this class already`);
+
+    const world = await loadWorld(tenantId, unit.yearId);
+    const key = unitKey(unit.classId, unit.sectionId);
+    const week = world.timetables.get(key);
+    const asHelper = world.teachers.get(teacher._id.toString());
+    if (week?.style === "mother" && asHelper) {
+      const clash = analyse({ days: unitDays(world, unit.classId), cells: week.cells, allotments: world.allotments.get(key) ?? new Map(), teachers: world.teachers, busy: busyFrom(world, key), wholeDays: true, helper: asHelper }).issues.find(
+        (i) => i.code === "TEACHER_BUSY" && i.teacherId === asHelper.id
+      );
+      if (clash) throw ApiError.conflict(clash.message, "TEACHER_BUSY");
+    }
+    await ClassTeacher.updateOne(where, { $set: { helperTeacherId: teacher._id } });
+    return { ...base, helper: { id: teacher._id.toString(), name: teacher.name } };
   }
 
   /** Every class teacher of a year, by unit key (for the class pages). */
@@ -186,11 +230,16 @@ export class ClassTeacherService {
     const years = await openYearIds(tenantId);
     if (years.length === 0) return;
     await ClassTeacher.deleteMany({ tenantId: new Types.ObjectId(tenantId), academicYearId: { $in: years }, teacherId: new Types.ObjectId(teacherId) });
+    await ClassTeacher.updateMany({ tenantId: new Types.ObjectId(tenantId), academicYearId: { $in: years }, helperTeacherId: new Types.ObjectId(teacherId) }, { $set: { helperTeacherId: null } });
   }
 
   /** The classes of one teacher go to another (Give classes): their class teacher posts too. */
   static async handOver(tenantId: string, years: Types.ObjectId[], fromId: Types.ObjectId, toId: Types.ObjectId): Promise<void> {
     if (years.length === 0) return;
     await ClassTeacher.updateMany({ tenantId: new Types.ObjectId(tenantId), academicYearId: { $in: years }, teacherId: fromId }, { $set: { teacherId: toId } });
+    const school = new Types.ObjectId(tenantId);
+    await ClassTeacher.updateMany({ tenantId: school, academicYearId: { $in: years }, helperTeacherId: fromId }, { $set: { helperTeacherId: toId } });
+    // Nobody helps the class they are the class teacher of.
+    await ClassTeacher.updateMany({ tenantId: school, academicYearId: { $in: years }, teacherId: toId, helperTeacherId: toId }, { $set: { helperTeacherId: null } });
   }
 }

@@ -25,6 +25,11 @@ export interface IAllotment {
   teacherId: Types.ObjectId | null;
   /** The teachers who manage when the main teacher does not come, in order (priority 2, 3...). Never the main teacher; none without one. */
   backupTeacherIds: Types.ObjectId[];
+  /**
+   * The other teachers who may write the exam chapters of this subject here, besides `teacherId` (2026-12-10): ticked when a period was given to
+   * them every week.
+   */
+  chapterWriterIds: Types.ObjectId[];
   /** The choice this subject is one of ("Third language"), shown as typed; null for a subject everyone studies. */
   group: string | null;
   /** Lower-cased group: "third language" and "Third  Language" are one choice. */
@@ -45,6 +50,7 @@ const allotmentSchema = new Schema<IAllotment>(
     blockSize: { type: Number, required: true, default: 1, min: 1, max: MAX_BLOCK_SIZE },
     teacherId: { type: Schema.Types.ObjectId, ref: "Teacher", default: null },
     backupTeacherIds: { type: [{ type: Schema.Types.ObjectId, ref: "Teacher" }], default: [], validate: (v: unknown[]) => v.length <= MAX_BACKUP_TEACHERS },
+    chapterWriterIds: { type: [{ type: Schema.Types.ObjectId, ref: "Teacher" }], default: [] },
     group: { type: String, default: null, trim: true, maxlength: MAX_GROUP_NAME },
     groupKey: { type: String, default: null },
     position: { type: Number, required: true, default: 0 },

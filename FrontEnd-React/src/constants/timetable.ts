@@ -50,7 +50,7 @@ export const MAX_PERIODS_PER_WEEK = 20;
 /** Teachers after the main one (priority 2, 3...) a subject of a class can have; the server refuses more. */
 export const MAX_BACKUP_TEACHERS = 4;
 export const MAX_SAME_SUBJECT_PER_DAY = 2;
-export const TIME_MESSAGE = "Enter a time like 08:30";
+export const TIME_MESSAGE = "Enter a time like 8:30 AM";
 
 /** What a subject looks like in the grid: a soft colour per subject, in a fixed order, so a subject keeps its colour as the page changes. */
 /**
@@ -87,5 +87,8 @@ export const SUBJECT_COLORS = [
  * What a special day usually is (2026-11-23, user: "What is the day par dropdown do, special jo bhi days hote hain, aur Other jisse alag likh paun"):
  * the list of the Special day window; "Other" opens a box to type another name.
  */
-export const SPECIAL_DAY_TITLES = ["PTM", "Half day", "Annual day", "Sports day", "Exam day", "Picnic / Trip", "Festival celebration", "Early closing"] as const;
+export const SPECIAL_DAY_TITLES = ["PTM", "Half day", "Annual day", "Sports day", "Independence Day", "Republic Day", "Exam day", "Picnic / Trip", "Festival celebration", "Early closing"] as const;
 export const OTHER_SPECIAL_DAY = "Other";
+/** The longest words and the most money of a special day (the server keeps to the same). */
+export const MAX_PROGRAM_NAME = 60;
+export const MAX_SPECIAL_NOTE = 300;

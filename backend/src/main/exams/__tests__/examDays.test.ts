@@ -3,7 +3,9 @@ import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
-import { auth } from "../../../test/timetable";
+import type { ExamType } from "../constants";
+import { Exam } from "../models/Exam";
+import { addSubject, auth } from "../../../test/timetable";
 
 /**
  * The class timetable gives way on exam days (2026-11-06): in the week of a class (Monday to Sunday) each day on which the class has a
@@ -13,7 +15,7 @@ import { auth } from "../../../test/timetable";
 
 const api = "/api/v1/exams";
 const FULL = { name: "Half-Yearly Exam", type: "half_yearly", startDate: "2026-09-14", endDate: "2026-09-30", schoolStart: "08:00", schoolEnd: "12:30" };
-const TEST = { name: "Class test 1", type: "class_test", startDate: "2026-09-14", endDate: "2026-09-30" };
+const TEST = { name: "Class test 1", type: "unit_test", startDate: "2026-09-14", endDate: "2026-09-30" };
 
 interface Day {
   date: string;
@@ -40,6 +42,13 @@ async function setUp() {
     return res.body.data.week as { from: string; to: string; days: Day[] };
   };
   return { s, make, addPaper, week };
+}
+
+/** A second exam on the days of the first: refused since 2026-12-04 (examClash.test), but a school may hold such a pair from before. */
+async function madeBefore(firstId: string, name: string, type: ExamType) {
+  const { _id, ...copy } = (await Exam.findById(firstId).setOptions({ allTenants: true }).lean())!;
+  const made = await Exam.create({ ...copy, name, nameKey: name.toLowerCase(), type, schoolStart: null, schoolEnd: null });
+  return { id: made._id.toString() };
 }
 
 beforeEach(async () => {
@@ -75,10 +84,10 @@ describe("the exam days of a class's week", () => {
     expect(w.days[0]).toMatchObject({ date: "2026-09-15", day: 2, replacesLessons: false, schoolHours: null });
   });
 
-  it("a test on the day of a full exam: the day is still the exam's, with both listed", async () => {
+  it("a test on the day of a full exam (a pair from before one exam at a time): the day is still the exam's, with both listed", async () => {
     const { s, make, addPaper, week } = await setUp();
     const full = await make(FULL);
-    const test = await make(TEST);
+    const test = await madeBefore(full.id, TEST.name, "class_test");
     await addPaper(full.id, [s.class5.id], s.maths, "2026-09-16", { startTime: "09:00" });
     await addPaper(test.id, [s.class5.id], s.english, "2026-09-16", { startTime: "11:00" });
     const day = (await week(s.token, "2026-09-16")).days[0];
@@ -88,15 +97,15 @@ describe("the exam days of a class's week", () => {
     expect(day.papers).toHaveLength(2);
   });
 
-  it("only this class's papers, only this week's, a Sunday included, in date order", async () => {
+  it("only this class's papers, only this week's, the last day of the week (a Saturday) included, in date order", async () => {
     const { s, make, addPaper, week } = await setUp();
     const exam = await make(FULL);
     await addPaper(exam.id, [s.class5.id], s.maths, "2026-09-14");
-    await addPaper(exam.id, [s.class5.id], s.english, "2026-09-20");
-    await addPaper(exam.id, [s.class5.id], s.maths, "2026-09-21"); // next week
+    await addPaper(exam.id, [s.class5.id], s.english, "2026-09-19");
+    await addPaper(exam.id, [s.class5.id], await addSubject(s.token, "Science"), "2026-09-21"); // next week (a third subject: each is written once)
     await addPaper(exam.id, [s.class1.id], s.maths, "2026-09-16"); // another class
     const days = (await week(s.token, "2026-09-17")).days;
-    expect(days.map((d) => [d.date, d.day])).toEqual([["2026-09-14", 1], ["2026-09-20", 7]]);
+    expect(days.map((d) => [d.date, d.day])).toEqual([["2026-09-14", 1], ["2026-09-19", 6]]);
     expect((await week(s.token, "2026-09-17", s.one)).days.map((d) => d.date)).toEqual(["2026-09-16"]);
   });
 

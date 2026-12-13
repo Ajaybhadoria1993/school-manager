@@ -1,5 +1,6 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { ApiResponse, AttendanceSheet, AttendanceStatus, CalendarDays, CalendarEvent, CalendarEventInput, Chapter, ChapterSource, ClassTestDetail, ClassworkReminder, ClassTestItem, DiaryDay, Leave, MyClass, ProgressFilter, TeachingLog, TeachingProgress } from "../../types";
+import type { ApiResponse, AttendanceSheet, AwayClass, AttendanceStatus, CalendarDays, CalendarEvent, CalendarEventInput, Chapter, ChapterSource, ClassTestDetail, ClassworkReminder, ClassTestItem, ClassTestRow, TestUnit, DayDiary, DayDiaryView, DiaryDay, Leave, MyClass, MyClassAttendance, MyClassData, MyClassStudent, MyClassTeachersAttendance, MyFoundStudent, RecordLeaveInput, SubjectProgress, TargetsList, TargetWhen } from "../../types";
+import { diaryForm } from "../../utils/diaryFiles";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
 /**
@@ -9,7 +10,7 @@ import { baseQueryWithReauth } from "./baseQueryWithReauth";
 export const classroomApi = createApi({
   reducerPath: "classroomApi",
   baseQuery: baseQueryWithReauth,
-  tagTypes: ["Calendar", "Leaves", "MyClasses", "Attendance", "Diary", "Tests", "Progress", "Reminder"],
+  tagTypes: ["Calendar", "Leaves", "MyClasses", "Attendance", "Diary", "Tests", "Progress", "Reminder", "ClassAway", "Targets"],
   refetchOnMountOrArgChange: 60,
   refetchOnReconnect: true,
   endpoints: (build) => ({
@@ -46,6 +47,44 @@ export const classroomApi = createApi({
     }),
 
     // ---- A teacher's own classes, and a class's attendance -----------------------------------------------------------------------------
+    // My class: every class I hold or teach, and the students of the one named (my own when none is).
+    getMyClassRoster: build.query<ApiResponse<MyClassData>, { classId: string; sectionId: string | null } | void>({
+      query: (unit) => ({ url: "/classroom/my-class", params: unit ? { classId: unit.classId, sectionId: unit.sectionId ?? "none" } : {} }),
+      providesTags: ["MyClasses"],
+    }),
+    // Who came on a day, to look at: the students of one of my classes, and (a class I hold) its teachers.
+    getMyClassAttendance: build.query<ApiResponse<MyClassAttendance>, { classId: string; sectionId: string | null; date: string }>({
+      query: ({ classId, sectionId, date }) => ({ url: "/classroom/my-class/attendance", params: { classId, sectionId: sectionId ?? "none", date } }),
+      providesTags: ["Attendance"],
+    }),
+    getMyClassTeachersAttendance: build.query<ApiResponse<MyClassTeachersAttendance>, { classId: string; sectionId: string | null; date: string }>({
+      query: ({ classId, sectionId, date }) => ({ url: "/classroom/my-class/teachers-attendance", params: { classId, sectionId: sectionId ?? "none", date } }),
+      providesTags: ["ClassAway"],
+    }),
+    // The teachers of my class who are away today or have leave ahead.
+    getTeachersAway: build.query<ApiResponse<{ items: AwayClass[] }>, void>({
+      query: () => "/classroom/my-class/teachers-away",
+      providesTags: ["ClassAway"],
+    }),
+    getMyClassStudent: build.query<ApiResponse<MyClassStudent>, string>({
+      query: (studentId) => `/classroom/my-class/students/${studentId}`,
+      providesTags: ["MyClasses"],
+    }),
+    // A leave the class teacher or the school enters for a child, and taking such a one away again.
+    recordLeave: build.mutation<ApiResponse<Leave>, RecordLeaveInput>({
+      query: (body) => ({ url: "/classroom/leaves/record", method: "POST", body }),
+      invalidatesTags: ["Leaves", "Attendance"],
+    }),
+    removeLeave: build.mutation<ApiResponse<Leave>, string>({
+      query: (id) => ({ url: `/classroom/leaves/${id}/remove`, method: "POST" }),
+      invalidatesTags: ["Leaves", "Attendance"],
+    }),
+    // The search on a teacher's home: a student of any of their classes.
+    searchMyStudents: build.query<ApiResponse<{ items: MyFoundStudent[]; more: boolean }>, string>({
+      query: (search) => ({ url: "/classroom/my-class/search", params: { search } }),
+      providesTags: ["MyClasses"],
+      keepUnusedDataFor: 30,
+    }),
     getMyClasses: build.query<ApiResponse<{ items: MyClass[] }>, void>({
       query: () => "/classroom/my-classes",
       providesTags: ["MyClasses"],
@@ -66,24 +105,70 @@ export const classroomApi = createApi({
       query: ({ classId, sectionId, date }) => ({ url: "/classroom/diary", params: { classId, sectionId: sectionId ?? "none", date } }),
       providesTags: ["Diary"],
     }),
+    // One day's class work: the teacher's own, their class's, or the school's (CW & Homework, Teacher activity).
+    getDayDiary: build.query<ApiResponse<DayDiary>, { view: DayDiaryView; date: string }>({
+      query: (params) => ({ url: "/classroom/day-diary", params }),
+      providesTags: ["Diary"],
+    }),
     saveDiary: build.mutation<
       ApiResponse<DiaryDay>,
-      { classId: string; sectionId: string | null; date: string; subjectId: string; taught: string; homework: string; chapterId?: string | null; chapterDone?: boolean }
+      {
+        classId: string;
+        sectionId: string | null;
+        date: string;
+        subjectId: string;
+        taught: string;
+        homework: string;
+        chapterId?: string | null;
+        chapterDone?: boolean;
+        /** New photos, and saved ones to take off: with either, the save goes as a form. */
+        files?: { taught: File[]; homework: File[] };
+        removeFileIds?: string[];
+      }
     >({
-      query: (body) => ({ url: "/classroom/diary", method: "PUT", body }),
+      query: ({ files, removeFileIds = [], ...words }) => {
+        const photos = !!files && files.taught.length + files.homework.length > 0;
+        const body = photos || removeFileIds.length > 0 ? diaryForm(words, files ?? { taught: [], homework: [] }, removeFileIds) : words;
+        return { url: "/classroom/diary", method: "PUT", body };
+      },
       invalidatesTags: ["Diary", "Progress"],
+    }),
+    /** A temporary object address (a string the store can hold) for one photo of the diary. */
+    openDiaryFile: build.mutation<string, string>({
+      async queryFn(id, _api, _extra, baseQuery) {
+        const result = await baseQuery({
+          url: `/classroom/diary/files/${id}`,
+          responseHandler: async (response) => (response.ok ? URL.createObjectURL(await response.blob()) : response.json().catch(() => null)),
+        });
+        return result.error ? { error: result.error } : { data: result.data as string };
+      },
     }),
     // The chapters of one subject of a class, saved as one list (a chapter without an id is a new one).
     saveSyllabus: build.mutation<
       ApiResponse<{ chapters: Chapter[] }>,
-      { classId: string; sectionId: string | null; subjectId: string; chapters: { id?: string; name: string; done: boolean; plannedOn: string | null }[] }
+      { classId: string; sectionId: string | null; subjectId: string; chapters: { id?: string; name: string; done: boolean; plannedOn?: string | null }[] }
     >({
       query: (body) => ({ url: "/classroom/syllabus", method: "PUT", body }),
-      invalidatesTags: ["Diary", "Progress"],
+      invalidatesTags: ["Diary", "Progress", "Targets"],
+    }),
+    // Every class subject the caller may see with its chapters (the Topics tabs). The days asked only matter to counts not shown here.
+    getTeachingProgress: build.query<ApiResponse<{ rows: SubjectProgress[] }>, string>({
+      query: (day) => ({ url: "/classroom/progress", params: { from: day, to: day } }),
+      providesTags: ["Progress"],
+    }),
+    // Subject targets: the teacher writes their own (CW & Homework > Target), the class teacher and the school read them (Teacher Daily Report > Targets).
+    getTargets: build.query<ApiResponse<TargetsList>, { classId?: string; sectionId?: string } | void>({
+      query: (params) => ({ url: "/classroom/targets", params: params ?? {} }),
+      providesTags: ["Targets"],
+    }),
+    saveTargets: build.mutation<ApiResponse<{ saved: boolean }>, { classId: string; sectionId: string | null; subjectId: string; lines: { id?: string; chapters: number; by: string; when: TargetWhen }[] }>({
+      query: (body) => ({ url: "/classroom/targets", method: "PUT", body }),
+      invalidatesTags: ["Targets"],
     }),
     // The lists a subject's chapters can be copied from, asked when wanted (never kept: another section may have changed).
     getChapterSources: build.query<ApiResponse<ChapterSource[]>, { classId: string; sectionId: string | null; subjectId: string }>({
       query: ({ classId, sectionId, subjectId }) => ({ url: "/classroom/syllabus/sources", params: { classId, sectionId: sectionId ?? "none", subjectId } }),
+      providesTags: ["Progress"],
       keepUnusedDataFor: 0,
     }),
     // The school's daily diary reminder to teachers.
@@ -95,21 +180,27 @@ export const classroomApi = createApi({
       query: (body) => ({ url: "/classroom/reminder", method: "PUT", body }),
       invalidatesTags: ["Reminder"],
     }),
-    // Teaching progress: each class's subjects, and the day by day list in pages.
-    getTeachingProgress: build.query<ApiResponse<TeachingProgress>, ProgressFilter>({
-      query: (params) => ({ url: "/classroom/progress", params }),
-      providesTags: ["Progress"],
-    }),
-    getTeachingLog: build.query<ApiResponse<TeachingLog>, ProgressFilter & { page: number }>({
-      query: (params) => ({ url: "/classroom/progress/log", params }),
-      providesTags: ["Progress"],
-    }),
     getTests: build.query<ApiResponse<{ label: string; items: ClassTestItem[] }>, { classId: string; sectionId: string | null }>({
       query: ({ classId, sectionId }) => ({ url: "/classroom/tests", params: { classId, sectionId: sectionId ?? "none" } }),
       providesTags: ["Tests"],
     }),
+    /** The days without school from today, for the calendar of a form: a class's, or the whole school's. */
+    getDaysOff: build.query<ApiResponse<{ items: { date: string; reason: string }[] }>, { classId?: string }>({
+      query: (params) => ({ url: "/classroom/days-off", params }),
+      providesTags: ["Calendar"],
+    }),
+    /** Every class test the caller may see, and what a teacher may set one for. */
+    getAllTests: build.query<ApiResponse<{ items: ClassTestRow[]; classes: TestUnit[] }>, void>({
+      query: () => "/classroom/tests/all",
+      providesTags: ["Tests"],
+    }),
     addTest: build.mutation<ApiResponse<ClassTestItem>, { classId: string; sectionId: string | null; subjectId: string; date: string; topic: string; maxMarks: number }>({
       query: (body) => ({ url: "/classroom/tests", method: "POST", body }),
+      invalidatesTags: ["Tests"],
+    }),
+    /** The subject's teacher moves a test or rewrites it; the class and the subject stay. */
+    updateTest: build.mutation<ApiResponse<ClassTestItem>, { id: string; date: string; topic: string; maxMarks: number }>({
+      query: ({ id, ...body }) => ({ url: `/classroom/tests/${id}`, method: "PATCH", body }),
       invalidatesTags: ["Tests"],
     }),
     getTest: build.query<ApiResponse<ClassTestDetail>, string>({
@@ -136,20 +227,34 @@ export const {
   useSetStandardHolidayMutation,
   useGetLeavesQuery,
   useDecideLeaveMutation,
+  useGetMyClassRosterQuery,
+  useGetMyClassAttendanceQuery,
+  useGetMyClassTeachersAttendanceQuery,
   useGetMyClassesQuery,
+  useGetMyClassStudentQuery,
+  useSearchMyStudentsQuery,
+  useGetTeachersAwayQuery,
+  useRecordLeaveMutation,
+  useRemoveLeaveMutation,
   useGetAttendanceQuery,
   useSaveAttendanceMutation,
   useGetDiaryQuery,
+  useGetDayDiaryQuery,
   useSaveDiaryMutation,
+  useOpenDiaryFileMutation,
   useSaveSyllabusMutation,
+  useGetTargetsQuery,
+  useSaveTargetsMutation,
+  useGetTeachingProgressQuery,
   useLazyGetChapterSourcesQuery,
   useGetReminderQuery,
   useSaveReminderMutation,
-  useGetTeachingProgressQuery,
-  useGetTeachingLogQuery,
   useGetTestsQuery,
+  useGetAllTestsQuery,
+  useGetDaysOffQuery,
   useAddTestMutation,
   useGetTestQuery,
   useSaveMarksMutation,
   useRemoveTestMutation,
+  useUpdateTestMutation,
 } = classroomApi;

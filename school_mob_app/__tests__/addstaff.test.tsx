@@ -1,0 +1,138 @@
+/** Add staff on the phone (2026-12-07): the boxes the website asks, its checks, one request, and the next person at once. */
+import React from 'react';
+import { Text } from 'react-native';
+import ReactTestRenderer, { act } from 'react-test-renderer';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { authedApi } from '@/core/network/apiClient';
+import { useSession } from '@/core/session/sessionStore';
+import type { AuthUser } from '@/core/session/types';
+import { AddStaffScreen } from '@/features/staff/add/ui/AddStaffScreen';
+import { check, emptyStaff, toInput } from '@/features/staff/add/model';
+
+let tree: ReactTestRenderer.ReactTestRenderer;
+let client: QueryClient;
+let posted: Record<string, unknown>[] = [];
+
+const settle = async () => {
+  for (let i = 0; i < 6; i += 1) {
+    await act(async () => {
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+    });
+  }
+};
+const words = () =>
+  tree.root
+    .findAllByType(Text)
+    .map(node => [node.props.children].flat().join(''))
+    .join('\n');
+const box = (label: string) =>
+  tree.root.find(n => n.props.accessibilityLabel === label && typeof n.props.onChangeText === 'function');
+const typeIn = async (label: string, text: string) => {
+  await act(async () => box(label).props.onChangeText(text));
+};
+const press = async (label: string) => {
+  const all = tree.root.findAll(n => n.props.accessibilityLabel === label && typeof n.props.onPress === 'function');
+  await act(async () => all[all.length - 1].props.onPress());
+};
+const toggle = async (label: string, on: boolean) => {
+  const sw = tree.root.find(n => n.props.accessibilityLabel === label && typeof n.props.onValueChange === 'function');
+  await act(async () => sw.props.onValueChange(on));
+};
+/** A long list draws its first lines only: the search box finds the rest. */
+const pick = async (label: string, option: string) => {
+  await press(label);
+  await typeIn(`Search ${label}`, option.slice(0, 4));
+  await press(option);
+};
+
+async function open() {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  await act(async () => {
+    tree = ReactTestRenderer.create(
+      <QueryClientProvider client={client}>
+        <AddStaffScreen onBack={jest.fn()} />
+      </QueryClientProvider>,
+    );
+  });
+  await settle();
+}
+
+beforeEach(() => {
+  posted = [];
+  authedApi.defaults.adapter = async config => {
+    const url = String(config.url);
+    let data: unknown;
+    if (String(config.method) === 'get') {
+      data = url === '/permissions/roles' ? { items: [{ key: 'other:lab technician', label: 'Lab technician' }] } : { items: [{ id: 'sub1', name: 'Maths' }] };
+    } else {
+      const body = JSON.parse(String(config.data));
+      posted.push(body);
+      data = { id: `s${posted.length}`, name: body.name, invite: body.giveLogin ? { email: body.email } : null };
+    }
+    return { status: 200, statusText: '', headers: {}, config, data: { success: true, data } };
+  };
+  useSession.setState({ user: { id: 'me', name: 'Priya', role: 'receptionist', tenantId: 's1' } as AuthUser });
+});
+
+afterEach(async () => {
+  await act(async () => tree?.unmount());
+  client?.clear();
+});
+
+describe('the rules', () => {
+  it('needs the name, the role, a 10-digit mobile, and the email while login access is on', () => {
+    expect(check(emptyStaff())).toEqual({
+      name: 'Enter the name',
+      role: 'Choose the role',
+      mobile: 'Enter the mobile number',
+      email: 'Enter the email: it is their login',
+    });
+    const v = { ...emptyStaff(), name: 'Ram', role: 'peon', mobile: '12345', giveLogin: false };
+    expect(check(v)).toEqual({ mobile: 'Enter a 10-digit mobile number starting with 6, 7, 8 or 9' });
+  });
+
+  it('sends a role the school named as Other with its name', () => {
+    const v = { ...emptyStaff(), name: 'Ram', role: 'other:lab technician', mobile: '9876543210', giveLogin: false };
+    expect(toInput(v, [{ key: 'other:lab technician', label: 'Lab technician' }])).toMatchObject({ role: 'other', roleOther: 'Lab technician' });
+  });
+});
+
+describe('the screen', () => {
+  it('keeps only 10 digits in the mobile box', async () => {
+    await open();
+    expect(box('Mobile number *').props.maxLength).toBe(10);
+    await typeIn('Mobile number *', '+91 98765');
+    expect(box('Mobile number *').props.value).toBe('9198765');
+  });
+
+  it('refuses an empty form without a request', async () => {
+    await open();
+    await press('Add staff');
+    expect(posted).toHaveLength(0);
+    expect(words()).toContain('Choose the role');
+  });
+
+  it('adds one person, then the next one at once', async () => {
+    await open();
+    await typeIn('Name *', 'Ram Lal');
+    await typeIn('Mobile number *', '9876543210');
+    await toggle('Give login access', false);
+    await pick('Role *', 'Peon / attendant');
+    await press('Add staff');
+    await settle();
+    expect(posted).toHaveLength(1);
+    expect(posted[0]).toMatchObject({ name: 'Ram Lal', role: 'peon', mobile: '9876543210' });
+    expect(words()).toContain('Ram Lal is added');
+
+    await press('Add another staff member');
+    expect(box('Name *').props.value).toBe('');
+    await typeIn('Name *', 'Sita Devi');
+    await typeIn('Mobile number *', '9876500000');
+    await typeIn('Email *', 'sita@school.test');
+    await pick('Role *', 'Lab technician');
+    await press('Add staff');
+    await settle();
+    expect(posted).toHaveLength(2);
+    expect(posted[1]).toMatchObject({ name: 'Sita Devi', role: 'other', roleOther: 'Lab technician', giveLogin: true });
+  });
+});

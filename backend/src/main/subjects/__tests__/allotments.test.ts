@@ -65,7 +65,7 @@ describe("saving what a section studies", () => {
     ]);
     // Maths 6 + English 5 + the choice once (4) = 15 periods of the 40 the week has.
     expect(res.body.data.totals).toEqual({ periods: 15, available: 40 });
-    expect(res.body.data.unit).toMatchObject({ label: "Class 5 - A", className: "Class 5", sectionName: "A" });
+    expect(res.body.data.unit).toMatchObject({ label: "Class 5A", className: "Class 5", sectionName: "A" });
     expect(res.body.data.siblings).toEqual([{ id: r.class5.sections[1].id, name: "B" }]);
     expect(rowsOf(await get(r.token, r.class5.id, r.a.sectionId))).toHaveLength(4);
   });
@@ -230,7 +230,7 @@ describe("what the rows must be", () => {
     ]);
     expect(over.status).toBe(400);
     expect(over.body.code).toBe("PERIODS_DO_NOT_FIT");
-    expect(over.body.message).toBe("Class 5 - A has 41 periods a week to place but its timing has only 40.");
+    expect(over.body.message).toBe("Class 5A has 41 periods a week to place but its timing has only 40.");
     // The list that was there before is kept.
     expect(rowsOf(await get(r.token, r.class5.id, r.a.sectionId))).toHaveLength(2);
     // A choice shares its periods: three subjects of 10 are 10 periods, not 30.

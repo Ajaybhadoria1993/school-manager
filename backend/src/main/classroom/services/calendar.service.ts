@@ -1,13 +1,16 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
+import { testsOnDaysOff } from "../../exams/services/testsOnDay";
 import { Notify } from "../../notifications/services/events";
+import { todayInIndia } from "../../students/schemas/students.schemas";
 import { CalendarEvent, type CalendarKind, type ICalendarEvent } from "../models/CalendarEvent";
 import { HiddenHoliday } from "../models/HiddenHoliday";
 import { standardHolidayByKey, standardHolidaysBetween, type StandardHoliday } from "../data/standardHolidays";
 import type { CalendarQuery, CreateEventInput, UpdateEventInput } from "../schemas/classroom.schemas";
+import { SchoolEventsService } from "../../schoolEvents/services/schoolEvents.service";
 
 /** Who put it on the calendar: the school, or the standard list (national: stays; festival: the school may take it off). */
-export type CalendarSource = "school" | "national" | "festival";
+export type CalendarSource = "school" | "national" | "festival" | "function";
 
 export interface CalendarEventDto {
   /** The school's own: a record id. A standard holiday: its key ("2026-11-08-diwali"). */
@@ -35,6 +38,38 @@ const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().t
 const standardIsOn = () => process.env.STANDARD_HOLIDAYS !== "off";
 
 /** The school's holidays and events (docs/parent-teacher-flow.md, phase 1), on top of the standard holidays every calendar starts with. */
+/** One holiday or event is up to three months (the longest vacation), and within two years of today: more is a wrong month or year typed. */
+const MAX_ENTRY_DAYS = 90;
+const MAX_YEARS_AHEAD = 2;
+
+function assertSensibleDays(start: string, end: string) {
+  const bad = (path: string, message: string) => ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path, message }]);
+  const furthest = new Date(`${todayInIndia()}T00:00:00.000Z`);
+  furthest.setUTCFullYear(furthest.getUTCFullYear() + MAX_YEARS_AHEAD);
+  if (fromDay(start) > furthest) throw bad("startDate", "That day is more than two years away. Check the year.");
+  if ((fromDay(end).getTime() - fromDay(start).getTime()) / 86_400_000 + 1 > MAX_ENTRY_DAYS) {
+    throw bad("endDate", `One entry is up to ${MAX_ENTRY_DAYS} days. Check the last day.`);
+  }
+}
+
+const plainName = (title: string) => title.trim().replace(/\s+/g, " ").toLowerCase();
+
+/** The same name, kind and days twice is the same entry saved again. */
+async function assertNotOnYet(tenantId: string, entry: { title: string; kind: string; start: string; end: string }, exceptId?: string) {
+  const same = await CalendarEvent.find({
+    tenantId: new Types.ObjectId(tenantId),
+    kind: entry.kind,
+    startDate: fromDay(entry.start),
+    endDate: fromDay(entry.end),
+    ...(exceptId ? { _id: { $ne: new Types.ObjectId(exceptId) } } : {}),
+  })
+    .select("title")
+    .lean();
+  if (same.some((e) => plainName(e.title) === plainName(entry.title))) {
+    throw ApiError.conflict(`"${entry.title.trim()}" is already on the calendar for these days.`, "ALREADY_ON_CALENDAR", [{ path: "title", message: "This is already on the calendar for these days" }]);
+  }
+}
+
 export class CalendarService {
   /**
    * In date order; with `from` / `to`, the ones that touch those days. With both days given the standard holidays come too (`items`
@@ -45,7 +80,9 @@ export class CalendarService {
     const filter: Record<string, unknown> = { tenantId: new Types.ObjectId(tenantId) };
     if (query.to) filter.startDate = { $lte: fromDay(query.to) };
     if (query.from) filter.endDate = { $gte: fromDay(query.from) };
-    const events = (await CalendarEvent.find(filter).sort({ startDate: 1, title: 1 }).lean()).map(toDto);
+    // The Events tab's functions (2026-12-07) are on the calendar too, changed only there.
+    const functions = await SchoolEventsService.calendarItems(tenantId, query.from, query.to);
+    const events = [...(await CalendarEvent.find(filter).sort({ startDate: 1, title: 1 }).lean()).map(toDto), ...functions].sort((a, b) => a.startDate.localeCompare(b.startDate) || a.title.localeCompare(b.title));
     if (!query.from || !query.to) return { items: events, hidden: [] };
 
     const { shown, hidden } = await CalendarService.standardBetween(tenantId, query.from, query.to);
@@ -76,12 +113,18 @@ export class CalendarService {
     const changed = shown
       ? (await HiddenHoliday.deleteOne({ tenantId: school, key })).deletedCount > 0
       : (await HiddenHoliday.updateOne({ tenantId: school, key }, { $setOnInsert: { day: fromDay(holiday.day) } }, { upsert: true })).upsertedCount > 0;
-    if (changed && actorId) Notify.calendar(tenantId, actorId, shown ? "added" : "removed", standardDto(holiday));
+    if (changed && actorId) {
+      Notify.calendar(tenantId, actorId, shown ? "added" : "removed", standardDto(holiday));
+      if (shown) testsOnDaysOff(tenantId, actorId, holiday.day, holiday.day);
+    }
     return { key, title: holiday.title, shown };
   }
 
   /** Everyone of the school hears of it (but `actorId`, who put it there). */
   static async create(tenantId: string, input: CreateEventInput, actorId: string | null = null): Promise<CalendarEventDto> {
+    const end = input.endDate ?? input.startDate;
+    assertSensibleDays(input.startDate, end);
+    await assertNotOnYet(tenantId, { title: input.title, kind: input.kind, start: input.startDate, end });
     const made = await CalendarEvent.create({
       tenantId: new Types.ObjectId(tenantId),
       title: input.title,
@@ -91,7 +134,10 @@ export class CalendarService {
       note: input.note ?? null,
     });
     const dto = toDto(made.toObject());
-    if (actorId) Notify.calendar(tenantId, actorId, "added", dto);
+    if (actorId) {
+      Notify.calendar(tenantId, actorId, "added", dto);
+      if (dto.kind === "holiday") testsOnDaysOff(tenantId, actorId, dto.startDate, dto.endDate);
+    }
     return dto;
   }
 
@@ -102,6 +148,9 @@ export class CalendarService {
     const start = input.startDate ?? toDay(current.startDate);
     const end = input.endDate ?? (input.startDate && input.startDate > toDay(current.endDate) ? input.startDate : toDay(current.endDate));
     if (end < start) throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "endDate", message: "The last day cannot be before the first day" }]);
+    // An entry already there is only checked on what is being changed (renaming an old long one is fine).
+    if (input.startDate !== undefined || input.endDate !== undefined) assertSensibleDays(start, end);
+    await assertNotOnYet(tenantId, { title: input.title ?? current.title, kind: input.kind ?? current.kind, start, end }, id);
     const set: Record<string, unknown> = { startDate: fromDay(start), endDate: fromDay(end) };
     if (input.title !== undefined) set.title = input.title;
     if (input.kind !== undefined) set.kind = input.kind;
@@ -109,7 +158,11 @@ export class CalendarService {
     const updated = await CalendarEvent.findOneAndUpdate({ _id: id, tenantId: school }, { $set: set }, { new: true }).lean();
     if (!updated) throw NOT_FOUND();
     const dto = toDto(updated);
-    if (actorId) Notify.calendar(tenantId, actorId, "changed", dto);
+    if (actorId) {
+      Notify.calendar(tenantId, actorId, "changed", dto);
+      const wasOff = (day: string) => current.kind === "holiday" && toDay(current.startDate) <= day && toDay(current.endDate) >= day;
+      if (dto.kind === "holiday") testsOnDaysOff(tenantId, actorId, dto.startDate, dto.endDate, wasOff);
+    }
     return dto;
   }
 

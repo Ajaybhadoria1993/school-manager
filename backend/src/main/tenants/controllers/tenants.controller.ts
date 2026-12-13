@@ -43,8 +43,8 @@ function reviewer(req: Request): string {
 
 export const approveSchool = asyncHandler(async (req: Request, res: Response) => {
   const { id } = req.validatedParams as { id: string };
-  const { note } = req.validatedBody as { note?: string };
-  return sendOk(res, { tenant: await ReviewService.approve(id, reviewer(req), note) }, "School approved");
+  const { note, freeMonths } = req.validatedBody as { note?: string; freeMonths?: number };
+  return sendOk(res, { tenant: await ReviewService.approve(id, reviewer(req), note, freeMonths) }, "School approved");
 });
 
 export const rejectSchool = asyncHandler(async (req: Request, res: Response) => {

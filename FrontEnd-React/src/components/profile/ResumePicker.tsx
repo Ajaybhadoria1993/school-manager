@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Download, FileText, Trash2, Upload } from "lucide-react";
 import { getApiError } from "../../utils/apiErrors";
 import { RESUME_ACCEPT, fileSizeText, resumeProblem } from "../../utils/resume";
@@ -18,6 +18,9 @@ export function ResumePicker({
   removing = false,
   downloading = false,
   locked = false,
+  changeOpen = true,
+  lockSlot,
+  confirmPick,
   className,
 }: {
   optional?: boolean;
@@ -31,6 +34,11 @@ export function ResumePicker({
   downloading?: boolean;
   /** The upload button is shown but off (a teacher who left): the resume can only be downloaded. */
   locked?: boolean;
+  /** A resume given is locked (docs/requests.md): false hides Replace and Remove, and `lockSlot` (the Request button) stands there. */
+  changeOpen?: boolean;
+  lockSlot?: ReactNode;
+  /** "Are you sure?" before the file is sent: calls `go` once the person says yes. */
+  confirmPick?: (go: () => void) => void;
   className?: string;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -51,7 +59,10 @@ export function ResumePicker({
     if (!chosen || !onPick) return;
     const wrong = resumeProblem(chosen);
     setProblem(wrong);
-    if (!wrong) await run(() => onPick(chosen), "The resume could not be saved. Please try again.");
+    if (wrong) return;
+    const go = () => void run(() => onPick(chosen), "The resume could not be saved. Please try again.");
+    if (confirmPick) confirmPick(go);
+    else go();
   }
 
   return (
@@ -80,7 +91,8 @@ export function ResumePicker({
               Download
             </Button>
           )}
-          {(onPick || locked) && (
+          {file && lockSlot}
+          {(onPick || locked) && (!file || changeOpen) && (
             <>
               <input ref={input} type="file" accept={RESUME_ACCEPT} aria-label="Choose a resume" className="sr-only" onChange={(e) => void choose(e.target.files?.[0])} />
               <Button type="button" variant="outline" size="sm" loading={saving} disabled={busy || locked} onClick={() => input.current?.click()}>
@@ -89,7 +101,7 @@ export function ResumePicker({
               </Button>
             </>
           )}
-          {file && onRemove && (
+          {file && onRemove && changeOpen && (
             <Button type="button" variant="ghost" size="sm" aria-label="Remove the resume" loading={removing} disabled={busy} onClick={() => void run(onRemove, "The resume could not be removed.")}>
               <Trash2 className="size-4" aria-hidden />
             </Button>

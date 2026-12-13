@@ -213,7 +213,7 @@ describe("the class's teachers saved in one request", () => {
     const hindi = await addSubject(r.token, "Hindi");
     const unknown = await saveTeachers(r.token, { ...r.a, subjects: [{ subjectId: hindi, teacherId: r.t.dev, backupTeacherIds: [] }] });
     expect(unknown.status).toBe(400);
-    expect(details(unknown).map((d) => d.message)).toContain("Class 5 - A does not study this subject");
+    expect(details(unknown).map((d) => d.message)).toContain("Class 5A does not study this subject");
     const twice = await saveTeachers(r.token, { ...r.a, subjects: [{ subjectId: r.maths, teacherId: r.t.dev, backupTeacherIds: [] }, { subjectId: r.maths, teacherId: r.t.kiran, backupTeacherIds: [] }] });
     expect(twice.status).toBe(400);
     const other = await timetableSchool("Moonrise Public School");
@@ -253,9 +253,9 @@ describe("who is told", () => {
     await Notification.deleteMany({ tenantId: r.tenantId });
     const body = { ...r.a, classTeacherId: r.t.dev, subjects: [{ subjectId: r.english, teacherId: r.t.anita, backupTeacherIds: [r.t.kiran] }] };
     expect((await saveTeachers(r.token, body)).status).toBe(200);
-    expect(await bell(await login("dev"))).toEqual(["You are the class teacher of Class 5 - A"]);
-    expect(await bell(await login("anita"))).toEqual(["You teach English in Class 5 - A"]);
-    expect(await bell(await login("kiran"))).toEqual(["You are the backup teacher of English in Class 5 - A"]);
+    expect(await bell(await login("dev"))).toEqual(["You are the class teacher of Class 5A"]);
+    expect(await bell(await login("anita"))).toEqual(["You teach English in Class 5A"]);
+    expect(await bell(await login("kiran"))).toEqual(["You are the backup teacher of English in Class 5A"]);
     expect(await bell(await login("rajesh"))).toEqual([]);
 
     await Notification.deleteMany({ tenantId: r.tenantId });

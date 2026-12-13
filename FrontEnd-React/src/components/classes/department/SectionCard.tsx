@@ -1,7 +1,7 @@
 import { DoorOpen, Trash2 } from "lucide-react";
 import { TONES, type Tone } from "../../../constants/tones";
 import type { SectionField, SectionProblems, SectionValues } from "../../../hooks/useClassDraft";
-import { capitalizeFirst, classMark } from "../../../utils/academics";
+import { capitalizeFirst, classMark, sectionedName } from "../../../utils/academics";
 import { cn } from "../../../utils/helpers";
 import type { SectionItem } from "../../../types";
 import { InfoTip, TipButton } from "../../ui/Hint";
@@ -45,7 +45,7 @@ export function SectionCard({
   onRevert: () => void;
   onDelete: () => void;
 }) {
-  const label = `${className} - ${section.name}`;
+  const label = alone ? className : sectionedName(className, section.name, 2);
   // Saved without what the school now requires (made in bulk with its class, or before the rule): said so until it is completed.
   const incomplete = required && (section.capacity == null || !section.room);
   const star = (

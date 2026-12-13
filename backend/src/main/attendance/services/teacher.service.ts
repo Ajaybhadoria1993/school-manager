@@ -5,7 +5,7 @@ import { indiaNow, instantAt } from "../../../utils/clock";
 import { SchoolClass } from "../../academics/models/SchoolClass";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { RUNNER_ROLES } from "../../classroom/services/access";
-import { Notify } from "../../notifications/services/events";
+import { Notify, shortDay } from "../../notifications/services/events";
 import { ClassTeacher } from "../../staff/models/ClassTeacher";
 import { Teacher } from "../../staff/models/Teacher";
 import { Allotment } from "../../subjects/models/Allotment";
@@ -14,16 +14,20 @@ import { clockToMinutes, minutesToClock } from "../../timetable/time";
 import { User } from "../../users/models/User";
 import type { TeacherDayStatus } from "../constants";
 import { TeacherAttendance, type ITeacherAttendance } from "../models/TeacherAttendance";
-import type { MonthQuery, MyDayQuery, RangeQuery, SetTeacherDayInput, TeacherSheetQuery } from "../schemas/attendance.schemas";
+import type { MarkPresentInput, MonthQuery, MyDayQuery, RangeQuery, SetTeacherDayInput, TeacherSheetQuery } from "../schemas/attendance.schemas";
 import { schoolDays, type SchoolDay } from "./schoolDays";
 import { StaffLeaveService } from "./staffLeave.service";
+import { mirrorDay, unmirrorDay } from "./sharedPerson";
+import { leftUpdate, secondScan, type ScanMark } from "./leaving";
+import { attendanceRule } from "./rule";
+import { ON_LEAVE_MESSAGE, USUAL_RULE, mayUndo, onlyThisWay, undoUntil, type AttendanceRule } from "./selfMark";
 
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(String(id));
 const dayOf = (d: Date) => d.toISOString().slice(0, 10);
 const fromDay = (day: string) => new Date(`${day}T00:00:00.000Z`);
 /** The Indian calendar day a moment falls on. */
 const indianDay = (at: Date) => new Date(at.getTime() + (5 * 60 + 30) * 60_000).toISOString().slice(0, 10);
-const indiaMinutes = (at: Date) => {
+export const indiaMinutes = (at: Date) => {
   const local = new Date(at.getTime() + (5 * 60 + 30) * 60_000);
   return local.getUTCHours() * 60 + local.getUTCMinutes();
 };
@@ -41,7 +45,7 @@ export const finds = (word: string, person: { name: string; employeeCode?: strin
 export interface LogLineDto {
   time: string;
   at: string;
-  action: "checked_in" | "marked_by_school";
+  action: "checked_in" | "checked_out" | "marked_by_school";
   /** What the line set the day to. */
   status: "present" | "absent" | "leave";
   by: { name: string; role: string };
@@ -52,6 +56,7 @@ export interface TeacherRecordDto {
   date: string;
   status: TeacherDayStatus;
   checkedInTime: string | null;
+  checkedOutTime: string | null;
   lateByMinutes: number | null;
   /** The school's latest note on the day, and who made the mark (null when there is no mark). */
   note: string | null;
@@ -65,6 +70,23 @@ export interface MyDayDto extends TeacherRecordDto {
   canCheckIn: boolean;
   /** Why not, in words ("Holiday: Diwali"), when they cannot and it is today. */
   why: string | null;
+  /** The day is inside an approved leave: they can still mark (they came anyway), after ticking that they did (2026-12-08). */
+  onLeave: boolean;
+  /** How the school marks: the button, or its QR (then the button is refused); with the QR, whether a later scan is leaving. */
+  method: AttendanceRule["method"];
+  scanOut: boolean;
+  /** Until when their own present mark can be taken back (ISO), or null. */
+  undoUntil: string | null;
+}
+
+/**
+ * Whether today can still be marked: not yet marked and school is on, or (2026-12-08) a day of approved leave on which school is on, since
+ * a person on leave may come anyway. The day of a person on leave reads as Pending without the leave to tell.
+ */
+export function mayMarkToday(args: Parameters<typeof dayStatus>[0], status: TeacherDayStatus): boolean {
+  if (args.date !== args.today || args.record) return false;
+  if (status === "pending") return true;
+  return status === "leave" && dayStatus({ ...args, onLeave: false }) === "pending";
 }
 
 export interface TeacherTally {
@@ -94,7 +116,7 @@ const startOf = (t: TeacherLike) => {
 };
 
 /** A day's mark as the sheets need it: a teacher's or a staff member's record (the same fields). */
-export type DayRecord = Pick<ITeacherAttendance, "checkedInAt" | "lateByMinutes" | "mark" | "note" | "source" | "log">;
+export type DayRecord = Pick<ITeacherAttendance, "checkedInAt" | "checkedOutAt" | "lateByMinutes" | "mark" | "note" | "source" | "log">;
 
 const logOf = (record: DayRecord): LogLineDto[] =>
   record.log.map((l) => ({ time: minutesToClock(indiaMinutes(l.at)), at: l.at.toISOString(), action: l.action, status: l.status ?? "present", by: { name: l.by.name, role: l.by.role }, note: l.note ?? null }));
@@ -135,6 +157,7 @@ export function dayDto(date: string, status: TeacherDayStatus, record: DayRecord
     date,
     status,
     checkedInTime: record && record.checkedInAt ? minutesToClock(indiaMinutes(record.checkedInAt)) : null,
+    checkedOutTime: record && record.checkedOutAt ? minutesToClock(indiaMinutes(record.checkedOutAt)) : null,
     lateByMinutes: record ? record.lateByMinutes : null,
     note: record ? (record.note ?? null) : null,
     source: record ? record.source : null,
@@ -184,8 +207,10 @@ export class TeacherAttendanceService {
     const [school] = await schoolDays(tenantId, date, date);
     const record = await TeacherAttendanceService.recordOf(tenantId, teacher._id, date);
     const onLeave = (await StaffLeaveService.leaveDays(tenantId, "teacher", [teacher._id], date, date)).get(teacher._id.toString())?.has(date) ?? false;
-    const status = dayStatus({ date, today: now.date, nowMinutes: now.minutes, school, teacher, record, onLeave });
+    const args = { date, today: now.date, nowMinutes: now.minutes, school, teacher, record, onLeave };
+    const status = dayStatus(args);
     const isToday = date === now.date;
+    const rule = isToday ? await attendanceRule(tenantId) : USUAL_RULE;
     const marked = record ? (record.note ? `: ${record.note}` : "") : "";
     const why =
       record && record.source === "school" && record.mark === "leave"
@@ -203,12 +228,22 @@ export class TeacherAttendanceService {
                 : status === "absent"
                   ? "School time is over"
                   : null;
-    return { ...dayDto(date, status, record), school: { start: clockOf(school.start), end: clockOf(school.end) }, canCheckIn: isToday && status === "pending", why };
+    return {
+      ...dayDto(date, status, record),
+      school: { start: clockOf(school.start), end: clockOf(school.end) },
+      canCheckIn: mayMarkToday(args, status),
+      why,
+      onLeave,
+      ...rule,
+      undoUntil: isToday ? undoUntil(record, now.at) : null,
+    };
   }
 
   /** The teacher marks themselves present now. A second mark is the first one (even the school's: they ask the school to change it). */
-  static async checkIn(tenantId: string, userId: string): Promise<MyDayDto & { alreadyMarked: boolean }> {
+  static async checkIn(tenantId: string, userId: string, input: MarkPresentInput & { via?: AttendanceRule["method"] } = { evenOnLeave: false }): Promise<MyDayDto & { alreadyMarked: boolean }> {
     const teacher = await TeacherAttendanceService.teacherOf(tenantId, userId);
+    // A scan has already been checked against the school's way of marking.
+    if (input.via !== "qr") onlyThisWay(await attendanceRule(tenantId), "button");
     const now = indiaNow();
     const [school] = await schoolDays(tenantId, now.date, now.date);
     const existing = await TeacherAttendanceService.recordOf(tenantId, teacher._id, now.date);
@@ -219,6 +254,8 @@ export class TeacherAttendanceService {
     if (school.end !== null && now.minutes >= school.end) throw ApiError.conflict("School time is over for today: you are marked absent.", "SCHOOL_TIME_OVER");
     const yearId = await AcademicYearService.activeYearId(tenantId);
     if (!yearId) throw ApiError.conflict("Your school has no running academic year yet.", "NO_ACADEMIC_YEAR");
+    const onLeave = (await StaffLeaveService.leaveDays(tenantId, "teacher", [teacher._id], now.date, now.date)).get(teacher._id.toString())?.has(now.date) ?? false;
+    if (onLeave && !input.evenOnLeave) throw ApiError.conflict(ON_LEAVE_MESSAGE, "ON_LEAVE");
 
     const user = await User.findById(userId).select("name").lean();
     const by = { name: user?.name ?? teacher.name, role: "teacher" };
@@ -232,9 +269,51 @@ export class TeacherAttendanceService {
     const alreadyMarked = made.lastErrorObject?.updatedExisting === true;
     if (!alreadyMarked) {
       void TeacherAttendanceService.tellTheSchool(tenantId, now.date, teacher._id.toString(), userId);
+      Notify.personMoved(tenantId, userId, { move: "came", name: teacher.name, roleLabel: "Teacher", time: minutesToClock(now.minutes), lateByMinutes: late ?? 0, link: "/attendance/teachers" });
       await TeacherAttendanceService.cancelWhatWasArranged(tenantId, userId, teacher._id.toString(), now.date, now.minutes);
+      for (const other of await mirrorDay("teacher", tenantId, teacher._id, fromDay(now.date))) {
+        await TeacherAttendanceService.cancelWhatWasArranged(other.tenantId, userId, other.personId.toString(), now.date, now.minutes);
+      }
     }
     return { ...(await TeacherAttendanceService.myDay(tenantId, userId, {})), alreadyMarked };
+  }
+
+  /** A scan of the school's QR: the day's first is coming (the rules of `checkIn`), a later one is leaving. */
+  static async scan(tenantId: string, userId: string, rule: AttendanceRule): Promise<ScanMark> {
+    const teacher = await TeacherAttendanceService.teacherOf(tenantId, userId);
+    const now = indiaNow();
+    const record = await TeacherAttendanceService.recordOf(tenantId, teacher._id, now.date);
+    if (!record) {
+      // At the gate on a day of leave: they came.
+      const day = await TeacherAttendanceService.checkIn(tenantId, userId, { evenOnLeave: true, via: "qr" });
+      return { action: day.alreadyMarked ? "already_in" : "in", date: day.date, time: day.checkedInTime!, lateByMinutes: day.lateByMinutes ?? 0, name: teacher.name };
+    }
+    const action = secondScan(record, now.at, rule.scanOut);
+    if (action === "out") {
+      await TeacherAttendance.updateOne({ tenantId: asId(tenantId), _id: record._id }, leftUpdate(now.at, { name: teacher.name, role: "teacher" }));
+      await mirrorDay("teacher", tenantId, teacher._id, fromDay(now.date));
+      void TeacherAttendanceService.tellTheSchool(tenantId, now.date, teacher._id.toString(), userId);
+      // A later scan only moves the time: the bell said "left" once.
+      if (!record.checkedOutAt) Notify.personMoved(tenantId, userId, { move: "left", name: teacher.name, roleLabel: "Teacher", time: minutesToClock(now.minutes), lateByMinutes: 0, link: "/attendance/teachers" });
+    }
+    const at = action === "out" ? now.at : record.checkedInAt!;
+    return { action, date: now.date, time: minutesToClock(indiaMinutes(at)), lateByMinutes: record.lateByMinutes ?? 0, name: teacher.name };
+  }
+
+  /**
+   * The teacher takes back their own present mark (2026-12-08): pressed or scanned by mistake. Within 30 minutes, with a reason; the day is as
+   * if never marked (on every side they work on), the school's bell says so with the reason, and the History panel keeps the request.
+   */
+  static async undo(tenantId: string, userId: string, reason: string): Promise<MyDayDto> {
+    const teacher = await TeacherAttendanceService.teacherOf(tenantId, userId);
+    const now = indiaNow();
+    const record = await TeacherAttendanceService.recordOf(tenantId, teacher._id, now.date);
+    mayUndo(record, now.at);
+    await TeacherAttendance.deleteOne({ tenantId: asId(tenantId), _id: (record as ITeacherAttendance)._id });
+    await unmirrorDay("teacher", tenantId, teacher._id, fromDay(now.date));
+    void TeacherAttendanceService.tellTheSchool(tenantId, now.date, teacher._id.toString(), userId);
+    Notify.personMoved(tenantId, userId, { move: "undid", name: teacher.name, roleLabel: "Teacher", time: minutesToClock(indiaMinutes(record.checkedInAt!)), lateByMinutes: 0, link: "/attendance/teachers", note: reason });
+    return TeacherAttendanceService.myDay(tenantId, userId, {});
   }
 
   /** The school marks or corrects a teacher's day: Present (with the time), Absent or Leave, with a note; the teacher is told. */
@@ -244,6 +323,11 @@ export class TeacherAttendanceService {
     if (!teacher.isActive) throw ApiError.conflict("This teacher has left: their attendance is not marked.", "TEACHER_INACTIVE");
     const now = indiaNow();
     if (input.date > now.date) throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "date", message: "Attendance cannot be marked for a day still to come" }]);
+    // An AM / PM slip (20:30 for 8:30): today nobody has come at a time still ahead.
+    if (input.status === "present" && input.date === now.date && input.time && clockToMinutes(input.time)! > now.minutes) {
+      const message = "That time has not come yet today";
+      throw ApiError.badRequest(message, "VALIDATION_ERROR", [{ path: "time", message }]);
+    }
     const [school] = await schoolDays(tenantId, input.date, input.date);
     // A teacher who came on a holiday can be marked Present; Absent and Leave need a day they were asked to come.
     if (input.status !== "present" && (school.holiday || !school.working || (teacher.offDays ?? []).includes(school.weekday))) {
@@ -259,22 +343,33 @@ export class TeacherAttendanceService {
       checkedInAt = input.time || input.date !== now.date ? instantAt(input.date, minutes) : now.at;
       late = school.start === null ? null : Math.max(0, minutes - school.start);
     }
+    const before = await TeacherAttendance.findOne({ tenantId: asId(tenantId), teacherId: teacher._id, date: fromDay(input.date) }).select("mark").lean();
     const user = await User.findById(actor.userId).select("name").lean();
     const by = { name: user?.name ?? "The school", role: actor.role };
     const note = input.note ?? null;
     const saved = await TeacherAttendance.findOneAndUpdate(
       { tenantId: asId(tenantId), teacherId: teacher._id, date: fromDay(input.date) },
       {
-        $set: { academicYearId: yearId, mark: input.status, checkedInAt, lateByMinutes: late, source: "school", note },
+        // A day put as Absent or Leave has no leaving time either.
+        $set: { academicYearId: yearId, mark: input.status, checkedInAt, ...(input.status === "present" ? {} : { checkedOutAt: null }), lateByMinutes: late, source: "school", note },
         $push: { log: { at: now.at, action: "marked_by_school", status: input.status, by, note } },
       },
       { upsert: true, new: true }
     ).lean();
     const dto = dayDto(input.date, dayStatus({ date: input.date, today: now.date, nowMinutes: now.minutes, school, teacher, record: saved }), saved as ITeacherAttendance);
+    const others = await mirrorDay("teacher", tenantId, teacher._id, fromDay(input.date));
     Notify.teacherAttendanceChanged(tenantId, actor.userId, { teacherId: teacher._id.toString(), date: input.date, status: input.status, note, by: by.name });
+    // The class teachers of the classes they take hear that they are not here today (once for each change of the mark).
+    if (input.date === now.date && input.status !== "present" && before?.mark !== input.status) {
+      const title = `${teacher.name} is ${input.status === "absent" ? "absent" : "on leave"} today`;
+      Notify.teacherAway(tenantId, actor.userId, { teacherId: teacher._id.toString(), title, when: shortDay(input.date) });
+      for (const other of others) Notify.teacherAway(other.tenantId, actor.userId, { teacherId: other.personId.toString(), title, when: shortDay(input.date) });
+    }
     void TeacherAttendanceService.tellTheSchool(tenantId, input.date, teacher._id.toString(), actor.userId);
     if (input.status === "present") {
-      await TeacherAttendanceService.cancelWhatWasArranged(tenantId, actor.userId, teacher._id.toString(), input.date, checkedInAt ? indiaMinutes(checkedInAt) : now.minutes);
+      const arrived = checkedInAt ? indiaMinutes(checkedInAt) : now.minutes;
+      await TeacherAttendanceService.cancelWhatWasArranged(tenantId, actor.userId, teacher._id.toString(), input.date, arrived);
+      for (const other of others) await TeacherAttendanceService.cancelWhatWasArranged(other.tenantId, actor.userId, other.personId.toString(), input.date, arrived);
     }
     return dto;
   }

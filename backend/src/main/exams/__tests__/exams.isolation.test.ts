@@ -28,16 +28,25 @@ itKeepsSchoolsApart("exams", {
     // Who watches it (2026-11-27).
     const teacherId = await addTeacher(a.token, "Meena Singh");
     await request(app).put(`${api}/${exam.id}/duties`).set(auth(a.token)).send({ room: "Room 101", teacherIds: [teacherId] });
-    return { examId: exam.id as string, paperId: paper.id as string, classId: klass.id as string, subjectId, roomId: room.id as string, teacherId };
+    // A photo of its syllabus (2026-12-10).
+    const chapters = await request(app)
+      .put(`${api}/papers/${paper.id}/chapters`)
+      .set(auth(a.token))
+      .field("data", JSON.stringify({ classId: klass.id, text: "Ch 1 to 4" }))
+      .attach("files", Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from("a page")]), "page.jpg");
+    return { examId: exam.id as string, paperId: paper.id as string, classId: klass.id as string, subjectId, roomId: room.id as string, teacherId, fileId: chapters.body.data.approvedFiles[0].id as string };
   },
 
   snapshot: async (a, c) => ({
     list: (await request(app).get(api).set(auth(a.token))).body.data,
     exam: (await request(app).get(`${api}/${c.examId}`).set(auth(a.token))).body.data,
+    results: (await request(app).get(`${api}/${c.examId}/results`).set(auth(a.token))).body.data,
     classExams: (await request(app).get(`${api}/class?classId=${c.classId}&sectionId=none`).set(auth(a.token))).body.data,
     sheet: (await request(app).get(`${api}/papers/${c.paperId}/marks?classId=${c.classId}&sectionId=none`).set(auth(a.token))).body.data,
     rooms: (await request(app).get(`${api}/${c.examId}/rooms`).set(auth(a.token))).body.data,
     roster: (await request(app).get(`${api}/${c.examId}/students?classId=${c.classId}`).set(auth(a.token))).body.data,
+    // Every child of the exam, and the classes to filter by (2026-12-03).
+    everyone: (await request(app).get(`${api}/${c.examId}/students`).set(auth(a.token))).body.data,
   }),
 
   lists: [{ name: "the exams", path: api, showsRecords: (body) => body.data.items.length > 0 }],
@@ -45,7 +54,8 @@ itKeepsSchoolsApart("exams", {
   probes: [
     { name: "reading its exam", method: "get", path: (c) => `${api}/${c.examId}` },
     { name: "changing its exam", method: "patch", path: (c) => `${api}/${c.examId}`, body: () => ({ name: "Hacked" }) },
-    { name: "taking its exam away", method: "delete", path: (c) => `${api}/${c.examId}` },
+    { name: "making its exam inactive", method: "post", path: (c) => `${api}/${c.examId}/deactivate` },
+    { name: "making its exam active", method: "post", path: (c) => `${api}/${c.examId}/reactivate` },
     {
       name: "adding a paper to its exam",
       method: "post",
@@ -53,6 +63,8 @@ itKeepsSchoolsApart("exams", {
       body: (c) => ({ classIds: [c.classId], papers: [{ subjectId: c.subjectId, date: "2026-09-16", startTime: "09:00", durationMinutes: 60 }] }),
     },
     { name: "changing its paper", method: "patch", path: (c) => `${api}/${c.examId}/papers/${c.paperId}`, body: () => ({ topic: "Hacked" }) },
+    { name: "writing the chapters of its paper", method: "put", path: (c) => `${api}/papers/${c.paperId}/chapters`, body: (c) => ({ classId: c.classId, text: "Hacked" }) },
+    { name: "opening a photo of its syllabus", method: "get", path: (c) => `${api}/chapter-files/${c.fileId}` },
     { name: "taking its paper away", method: "delete", path: (c) => `${api}/${c.examId}/papers/${c.paperId}` },
     // The teachers' side: a class's exams, and the marks (2026-11-06).
     { name: "reading the exams of its class", method: "get", path: (c) => `${api}/class?classId=${c.classId}&sectionId=none` },
@@ -65,8 +77,13 @@ itKeepsSchoolsApart("exams", {
     },
     // The children of an exam, their roll numbers and rooms (2026-11-27).
     { name: "reading the children of its exam", method: "get", path: (c) => `${api}/${c.examId}/students?classId=${c.classId}` },
+    { name: "reading all the children of its exam", method: "get", path: (c) => `${api}/${c.examId}/students` },
     { name: "giving roll numbers in its exam", method: "put", path: (c) => `${api}/${c.examId}/roll-numbers`, body: () => ({ rows: [{ studentId: "6af2b7c87fdf3025aeb6d521", rollNumber: 1 }] }) },
     { name: "reading the rooms of its exam", method: "get", path: (c) => `${api}/${c.examId}/rooms` },
+    // Result (2026-12-04).
+    { name: "reading the result of its exam", method: "get", path: (c) => `${api}/${c.examId}/results` },
+    { name: "reading the result of its class", method: "get", path: (c) => `${api}/${c.examId}/results/class?classId=${c.classId}&sectionId=none` },
+    { name: "searching the students of its result", method: "get", path: (c) => `${api}/${c.examId}/results/students?q=as` },
     { name: "adding a room to its exam", method: "post", path: (c) => `${api}/${c.examId}/rooms`, body: (c) => ({ room: "Hacked", classId: c.classId, sectionId: null, fromRoll: 31, toRoll: 40 }) },
     { name: "changing its room", method: "patch", path: (c) => `${api}/${c.examId}/rooms/${c.roomId}`, body: (c) => ({ room: "Hacked", classId: c.classId, sectionId: null, fromRoll: 1, toRoll: 30 }) },
     { name: "taking its room away", method: "delete", path: (c) => `${api}/${c.examId}/rooms/${c.roomId}` },

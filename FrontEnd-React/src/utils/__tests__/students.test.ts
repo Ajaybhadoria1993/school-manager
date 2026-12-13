@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_FIELD_RULES } from "../../constants/studentFields";
 import type { Relation } from "../../types";
-import { checkStudentForm, emptyGuardian, emptyStudentForm, admitLink, importLink, manageStudentsLink, formatMoment, istDay, freeRelation, namesPreview, takenRelations, type StudentFormValues } from "../students";
+import { checkStudentForm, profileChanges, toAdmission, emptyGuardian, emptyStudentForm, admitLink, importLink, manageStudentsLink, formatMoment, istDay, freeRelation, namesPreview, takenRelations, type StudentFormValues } from "../students";
 
 /** An admission with every detail a new school needs by default, and these parents. */
 function admission(parents: { relation: Relation | ""; mobile?: string; name?: string; isPrimary?: boolean }[]): StudentFormValues {
@@ -180,5 +180,24 @@ describe("a name has a letter in it", () => {
     expect(problems({ lastName: "- -" }).lastName).toBe("The last name must have at least one letter");
     expect(problems({}, "1234")["guardians.0.name"]).toBe("The guardian's name must have at least one letter");
     for (const ok of ["R", "K.", "आशा", "O'Neil"]) expect(problems({ firstName: ok }).firstName, ok).toBeUndefined();
+  });
+});
+
+describe("a child or relative of the school's staff (2026-12-07, owner)", () => {
+  const filled = (over: Partial<StudentFormValues> = {}): StudentFormValues => ({ ...emptyStudentForm(), firstName: "Asha", lastName: "Verma", gender: "Female", dateOfBirth: "2016-05-14", classId: "c1", ...over });
+
+  it("is sent only when switched on and someone is chosen; switched on with nobody chosen is asked for", () => {
+    expect(toAdmission(filled(), { allowOverCapacity: false, confirmNotDuplicate: false }).staffWard).toBeUndefined();
+    const on = filled({ staffWard: { on: true, person: "teacher:t1", relation: "relative" } });
+    expect(toAdmission(on, { allowOverCapacity: false, confirmNotDuplicate: false }).staffWard).toEqual({ personId: "t1", kind: "teacher", relation: "relative" });
+    const nobody = filled({ staffWard: { on: true, person: "", relation: "child" } });
+    expect(checkStudentForm(nobody, { classHasSections: false, admissionDateRequired: false, rules: DEFAULT_FIELD_RULES })["staffWard.person"]).toBe("Choose the teacher or staff member");
+  });
+
+  it("a change sends the new link, or null when switched off; no change sends nothing", () => {
+    const saved = filled({ staffWard: { on: true, person: "staff:m1", relation: "child" } });
+    expect(profileChanges(saved, saved).staffWard).toBeUndefined();
+    expect(profileChanges(filled({ staffWard: { on: true, person: "teacher:t2", relation: "child" } }), saved).staffWard).toEqual({ personId: "t2", kind: "teacher", relation: "child" });
+    expect(profileChanges(filled({ staffWard: { on: false, person: "staff:m1", relation: "child" } }), saved).staffWard).toBeNull();
   });
 });

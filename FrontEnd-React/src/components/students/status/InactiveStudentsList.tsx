@@ -22,7 +22,7 @@ const outlineLink =
   "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground shadow-sm transition-all duration-150 hover:border-[#cbd5e1] hover:bg-background focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
 
 /** The class the student was in, as the list writes it ("Class 5 - A"). */
-const where = (s: InactiveStudent) => (s.className ? placeLabel({ className: s.className, sectionName: s.sectionName }) : "No class");
+const where = (s: InactiveStudent) => (s.className ? placeLabel({ className: s.className, sectionName: s.sectionName, sectionCount: s.sectionCount }) : "No class");
 
 /**
  * The Inactive tab of the Students page (`/school/students?tab=inactive`; it was a page of its own until 2026-11-22): the students who left the school (or were taken out by

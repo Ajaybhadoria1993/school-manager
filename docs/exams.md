@@ -30,14 +30,31 @@ and results.** Described after round 1.
   Subjects must be the school's active ones.
 * **API** `/api/v1/exams` (school admin / principal: `EXAM_WRITERS` / `EXAM_READERS` in `exams/constants.ts`): `GET /` (this year's
   exams: the one that is on first, then the next, then the ones over; `paperCount`, `classCount`), `POST /`, `GET /:id` (with `papers`,
-  in date and time order, each with its classes in the school's order), `PATCH /:id`, `DELETE /:id`, `POST /:id/papers`,
+  in date and time order, each with its classes in the school's order), `PATCH /:id`, `POST /:id/deactivate`, `POST /:id/reactivate` (no `DELETE`: see *Inactive, never deleted*), `POST /:id/papers`,
   `PATCH /:id/papers/:paperId`, `DELETE /:id/papers/:paperId`. 404 before 400 (`examExists`), tenantScope on the models, isolation test.
   All the models carry `academicYearId`: a new session starts with no exams.
 * **Pages** (menu *Test & Exam*, `/school/exams`): the list (cards, status filter All / Running / Upcoming / Over from the one list read,
-  *Schedule exam*) and one exam (`/school/exams/:id`): about the exam, then the timetable **By class** (classes that write the same
+  *Schedule exam*) (2026-12-09: a card has no page inside it, only the pencil and *Make inactive*; `/school/exams/:id` goes to Timetable > Exam timetable, the text below on the exam page is OLD) and one exam: about the exam, then the timetable **By class** (classes that write the same
   papers on the same days at the same times are **one card**; `groupByTimetable` in `utils/exams.ts`) or **By date** (each day with the
   school's hours, the papers in time order, the classes of each). *Add timetable* = tick classes (or *All classes*), then one row per paper
   (subject, day, starts, minutes, marks, topic); a new row follows the one before (next day, not Sunday, same time and length).
+
+## Inactive, never deleted (2026-12-04)
+
+The user: "delete ki jagah inactive kar do, jab active karna ho kar sakein ... exam hua aur bachchon ko number diye, to number nahi hatne chahiye."
+
+* `Exam.inactiveAt` (null = active). There is no `DELETE /exams/:id`. `POST /:id/deactivate` and `POST /:id/reactivate` (`EXAM_WRITERS`);
+  papers, marks, rooms and duties are all kept. Deactivating tells teachers and parents the exam is gone, reactivating that it is scheduled.
+* `GET /exams` = the active ones plus `inactive` (how many are not); `?status=inactive` lists those. The exam's own page
+  (`GET /:id`, `active`, `markedStudents`) is still read.
+* An inactive exam is left out of: teachers' Exams and Result, marks entry, the admin's Result and student search, parents, report cards,
+  a class's exam days, exam duty, the dashboard, and the paper and exam clash checks. Changing it, its papers, roll numbers, rooms or duties is
+  409 `EXAM_INACTIVE`.
+* Reactivating checks one exam at a time per class again (409 `EXAM_CLASH`, "Make that one inactive first.").
+* An inactive exam still holds its name (`EXAM_EXISTS`: "Make it active, or give another name"), and its papers still count when a subject is
+  about to be made inactive.
+* Screens: the exam's page has **Make inactive** (the window warns when marks are entered) or **Make active**; Exam has an **Inactive** filter,
+  shown only when there is one and read only when chosen.
 
 ## Round 2
 
@@ -45,8 +62,9 @@ and results.** Described after round 1.
 
 * **`ExamMark`** (one row per child per paper, unique on paper + child; carries `academicYearId`, `examId`, and the class and section the
   child was in when it was entered): `marks` (or null) and `absent`. Marks are entered **class by class (section by section)**, after the
-  paper's day has come, by **the teacher of the paper's subject in that class, the class teacher, or the school** (`access.ts accessTo`,
-  the same rule as the diary and the class tests). Other teachers of the class may read the sheet.
+  paper's day has come, by **the teacher of the paper's subject in that class, or the school** (`access.ts accessTo`,
+  the same rule as the diary and the class tests). The class teacher and other teachers of the class may read the sheet (2026-12-10,
+  owner: "exam marks mein bhi sirf subject teacher hi bhare"; the class teacher writes only the subjects they teach).
 * `GET /exams/papers/:paperId/marks?classId&sectionId` returns the **marks sheet** (every active child of that class or section with their
   marks, `held`, `canWrite`, `marked`, `average`); `PUT /exams/papers/:paperId/marks { classId, sectionId, marks: [{ studentId, marks,
   absent }] }` saves it. A child left out keeps what they had; marks and no absence (`marks: null, absent: false`) **clears** a child's
@@ -56,17 +74,19 @@ and results.** Described after round 1.
   44.5 yes, 33.3 no) / "Marks cannot be below 0", `NOT_IN_CLASS`.
 * **A paper with marks is held steady** (`PaperService.marksStillFit`, 409): its subject cannot change, a class that has marks cannot be taken
   off it (`PAPER_HAS_MARKS`), it cannot be moved to a day that has not come (`PAPER_HAS_MARKS`), its out-of cannot go below a mark already
-  entered (`MARKS_ABOVE_MAX`) or be cleared. Its time may change. Taking a paper (or the exam) away takes its marks with it (the page asks:
-  "The marks of 38 children go with it"); deleting a class takes its marks.
-* **Totals**: a child's exam total is the marks of the papers they have a result in (not absent) out of what those papers are out of, and
-  the percentage; an **absent paper is left out** of the total (the same rule as the class tests' average). No grades yet (a school's grade
-  scheme is its own: not built).
+  entered (`MARKS_ABOVE_MAX`) or be cleared. Its time may change. Taking a paper away takes its marks with it (the page asks:
+  "The marks of 38 children go with it"). An exam itself is never deleted.
+* **Totals**: a child's exam total is the marks of the papers they have a result in, out of what those papers are out of, and the
+  percentage. An **absent paper counts as 0 out of its full marks** (2026-12-04, user: "total 130 hai to 130 se hi calculate karo"; before, it
+  was left out). A paper nobody has entered yet is not in the total. The same in Result, the parent's page, the report card and the rank. The
+  one paper's class average shown after saving marks is still of the children who sat it, and class tests keep their own rule. Grades are the
+  report card's (docs/documents.md).
 * A child who **moves to another class keeps their results** (read by child, not by class).
 
 ### What teachers and the school see of a class
 
 `GET /exams/class?classId&sectionId&date?` (school admin, principal, and the teachers of that class: `NOT_YOUR_CLASS` for others): every exam
-of the year (running first) with **this class's papers only**, each with `held`, `canWrite` (the subject's teacher, the class teacher, the
+of the year (running first) with **this class's papers only**, each with `held`, `canWrite` (the subject's teacher, the
 school), `marked` / `children` counts, and `holiday`; an exam with no paper for the class still shows (its days and the school's hours, "Timetable
 not made yet"). The page is the **Exams tab of a class's work** (`/class-work/:classId?section=&tab=exams`, `components/classwork/ExamsPanel.tsx`):
 the papers in date order, *Enter marks* / *Change marks* / *View marks* (a window with every child, marks out of the paper's and an *Absent* tick,
@@ -163,8 +183,8 @@ ek tab Room number: kitne se kitne bacche kis room mein; yeh sab parent ko bhi j
   Roll numbers, Children (counted from the roll numbers now); **Add room** / pencil write a row (Room, Class, Section, From, To: a new run starts after
   the class's last one, thirty long), Save / Cancel; the bin takes a run away. On top: "Not in a room yet: Class 5 - A · 12 children · 3 without a roll
   number". API `GET/POST /exams/:id/rooms`, `PATCH/DELETE /exams/:id/rooms/:roomId`: 400 "Enter the room", "Choose the section", "The last roll number
-  cannot be before the first", "Class 9 is not in this exam"; 409 `ROOM_OVERLAP` "Class 5 - A roll 1 to 30 is in Room 101 already". Deleting the exam
-  deletes its rooms. A child's room is found from their roll number, so a number given later finds its room by itself.
+  cannot be before the first", "Class 9 is not in this exam"; 409 `ROOM_OVERLAP` "Class 5 - A roll 1 to 30 is in Room 101 already". An inactive exam
+  keeps its rooms. A child's room is found from their roll number, so a number given later finds its room by itself.
 * **The exam's own page** reads only: the class cards are headed by the classes' names (with "2 papers" and **Edit timetable**, the tab on that class);
   rows are Day, Subject, Time, Marks, Topic; no pencil or bin on a paper; the classes card has a bar and "Not yet"; **Add timetable** goes to the Exam
   Time Table tab on the first class without one (no window).
@@ -192,7 +212,7 @@ duty hai, aur exam se related time, date, room sab information."
   `GET /exams/:id/rooms` sends `duties: [{ room, teachers: [{ id, name }] }]`.
 * **The duty follows its room**: a run renamed while it is its room's last one moves the duty to the new name (its teachers hear "Exam duty moved to Hall
   A", body "was Room 102"; if the new room already has a duty the old one goes); the last run taken away takes the duty ("Exam duty taken off: Room
-  101"); deleting the exam deletes its duties. A room with other runs left keeps its duty.
+  101"); an inactive exam keeps its duties. A room with other runs left keeps its duty.
 * **The teacher** hears it in the bell (`exam.duty`, link `/dashboard`): "Exam duty: Room 101", body "Half-Yearly Exam · 15 Feb to 26 Feb · with Dev
   Patel"; taken off: "Exam duty taken off: Room 101". Saving the same teachers again tells nobody; the school is not told (it did it). On their home
   (`MyExamDuties`, `GET /exams/my-duties`, any login; a non-teacher gets []) a card per room of an exam that is not over: the room, the exam and its
@@ -202,6 +222,218 @@ duty hai, aur exam se related time, date, room sab information."
 Not done (ask): a different teacher **each day** (the duty is for the whole exam); a clash with the teacher's leave on an exam day, or with a duty in
 another exam on the same day; printing a duty chart; staff who are not teachers on duty.
 
+### Round 6 (2026-12-03): all children on Students, the time to come, the exam first for its classes, the teachers' Exams page
+
+The user (Hinglish, summarised): the Students tab shows **all** the children with an exam, filtered by class, and gives roll numbers to those without
+one; an exam says **how long before** to come; on exam time the exam has priority **only for the classes that write it**, the usual timing stays; every
+teacher, class teacher, mother teacher and helper login has an **Exam** tab with the time table and a **Rooms** tab.
+
+* **Students**: one reading (`GET /exams/:id/students`, `classId` now optional); chips **All · n** and one per class (`?class=`), Section only for a class
+  with two or more, search; columns Roll no., Student, Father's name, Class or Section, Room; 50 a page. Number the rest and Save work on what is
+  chosen; up to 3000 rows in one save. A roll number stays the child's until the school changes it; it is cleared on a class or section move,
+  deactivation and promotion (as before).
+* **Come before the exam** (`Exam.reportBefore`, 5 to 180 minutes, optional; offered as 15, 30, 45, 60, 90): papers, class days and duty days carry
+  `reportTime`, shown as "Come by 8:30 AM"; changing it is an `exam.changed`.
+* **The exam first** (`exams/services/onDay.ts`): on a day a class has a paper of a **full** exam, that class has no regular lessons: class work is not
+  due, no reminder, no substitute is asked, its teachers' periods read "<exam>: no class". Other classes are as usual; unit, monthly and class tests
+  change nothing; the usual timetable and the teachers' check-in times are not changed. A teacher on duty (any exam kind) is not offered as free during
+  the paper, and their own day says "Exam duty: Room 101" instead of Free.
+* **Teacher's Exams page** (`/my-exams`, `GET /exams/teacher?examId`, teachers with `exams.view`): the year's exams; **Time table** (changed in round
+  7) and **Rooms** (each room's teachers and runs of roll numbers, their own duty marked). No child's name and no marks. The `exam.duty` bell now opens
+  `/my-exams?tab=rooms`.
+* A room's class is named like everywhere else (`place` on the rooms read: "Class 5", or "Class 5A" with two sections). The server's refusal messages
+  still say "Class 5 - A".
+
+Not done (ask): substitutes for the lessons an invigilator misses in other classes are not listed on Leave & arrangements (their day says "Exam duty in
+Room 101 at this time"); the My periods **week** table does not give way on exam days (Today does).
+
+### Round 7 (2026-12-04): the date sheet, the class dropdown, a teacher sees only their own subjects
+
+The user (Hinglish, summarised, with a board's printed "Examination Schedule" as the reference): choose the class in a **searchable dropdown**; the table
+short and simple, not tall; a teacher sees **only the subjects they teach** (when, which classes); a class teacher has **one more tab** with every exam
+of their class; the admin sets the exam, teachers see it all as a time table.
+
+* **Date sheet** (`components/exams/DateSheet.tsx`): school name, exam and days, "Examination Schedule", whom it is for and the one time (with "Come by")
+  on top, a boxed table (No., Day, Date, Subject, ...), then Instructions (come N minutes before, the exam's Note). A Time column only while the papers'
+  times differ.
+* **Admin, Exam Time Table**: the class chips became a Class dropdown ("· no timetable" on those without one). The Topic column is gone (the topic is
+  under the subject); the duration line is only in the row being written; a shared paper says "Also all other classes" / "Also 5 other classes".
+* **`GET /exams/teacher`**: `exam.papers` = every paper of the exam, each with `myClassIds` (its classes where the teacher teaches that subject);
+  `exam.myClasses` = the classes they hold (class teacher, mother teacher, helper) with every paper. The old `exam.classes` is gone.
+* **Teacher's Exams page**: tabs **Time table** (the whole exam), **My class exams** (`?tab=class`, only for a class held), **Rooms**. The facts card and
+  the "My classes / All classes" chips are gone.
+* **Highlight** (the user, the same day: "the whole school's time table, with what the teacher teaches, in that class, highlighted"; a first build
+  that showed only their own papers was replaced): a row with their subject is tinted and says "You teach", their class names are marked. The same
+  paper set class by class is one row; a paper every class of a big exam writes says "All classes" and names only theirs.
+* The date sheet takes the page's whole width. On every tab the Exam dropdown is on **one line** with the tab's own filters: Time Table (Class, count,
+  Same for several classes), Students (Class dropdown instead of the chips, Section, Search), Rooms (rooms count, Add room). Rooms' "Not in a room yet" is one line (classes,
+  children, without a roll number); **Show** lists them by name.
+* `SearchSelect`: a pick shows the picked name at once (a value kept in the address used to leave the old name in the box and reopen the list).
+
+### Round 8 (2026-12-04): one exam at a time for a class
+
+The user: "I made a half-yearly, and an annual exam on the same dates was accepted too: that is wrong. Classes that are not in the half-yearly may have
+another exam or test."
+
+* On scheduling an exam, and on changing its days or whom it is for, no class of it may be in another exam or test of the year whose days overlap
+  (first and last day included): `409 EXAM_CLASH`, naming the other exam, its days and up to three classes. Any kind against any kind.
+* Classes outside the other exam are free on the same days.
+* A name already taken is said before a clash. Pairs made before the rule stay: they can be renamed, and moved apart; a change of their days or
+  classes that still overlaps is refused. Their papers are not refused (the paper clash by time still applies).
+* The dialog's error note (`ModalError`) scrolls into view.
+
+### Round 9 (2026-12-04): Result
+
+The user: "As the exam time table is made, every teacher should get a blank marksheet: a Result tab where, once the exam is held, all the children are
+listed, and both are written there: how many marks they got and out of how many, each teacher for the subject they teach. The admin gets a Result tab
+too: every child's result, and how each class did."
+
+* Later the same day ("put the Result tab in the side bar, under Exam"): **Result is its own row of the menu**, under Exam (school) and under Exams
+  (teacher), no longer a tab of either page. The exam is on the page's filter line and the first exam that has papers opens.
+* **Search and look** (same day, user: "error Save ke paas, table na khiske; student name search; proper table view"): both Result pages have a
+  **Student** box (name or admission number). Teacher: narrows the rows on screen, Save still sends the whole sheet. School: inside a class it
+  narrows that table; on All classes (2 letters or more) `GET /exams/:id/results/students?q=` (exams.manage, at most 50, `more` says there are
+  others) shows the matches under their own class. A refused mark is said under the Save button, out of the flow. The Result tables are ruled
+  like the exam time table (`RESULT_TABLE`), with set column widths on the school's.
+* **Teacher** (`/my-results`, `MyResultPage` + `TeacherResults`): one marksheet per paper and class (section) of a subject they teach (the same "teaches" as
+  the time table highlight), chosen in a list that says where each stands; the first held one with marks due opens. Every child, a marks box, Absent,
+  **Out of**, one **Save marks**. A paper still to come shows its blank sheet, closed. A class teacher's other subjects are not listed here (they are
+  entered on My class > Exams as before). `GET /exams/teacher/results?examId=`.
+* **Out of is the class's own**: `PUT /exams/papers/:paperId/marks` takes `maxMarks` (1 to 1000, optional). `ExamMark.outOf` keeps it only where it
+  differs from the paper's (null follows the paper). The paper on the time table and its other classes keep theirs. It cannot go below a mark on the
+  sheet; it can be written when the paper has none. The school changing the paper's out-of does not move a sheet that has its own. The class's exam
+  list, the parent's result and total, the report card, the standings and the bell message all count by it. With no mark or absence there is nothing
+  to keep it on (Save stays off).
+* A teacher the **published class timetable** gives a subject to (a second teacher) may now write its marks (`services/markers.ts`).
+* **School** (`/school/results`, `Results` + `ExamResults`, read only): **How each class did** (students, subjects fully marked, class average, highest) and, with a
+  class chosen, every child with marks paper by paper, total and percent. `GET /exams/:id/results`, `GET /exams/:id/results/class?classId&sectionId`
+  (`exams.manage`). A child's percent leaves out absent and not-yet-entered papers; the class average is the mean of the children's percents.
+* No pass/fail, grade or rank on these pages (the report card has its own).
+
+### Round 10 (2026-12-06): marks are entered once and changed once, and the phone writes them
+
+The user: a teacher enters the marks of the children once and may edit them once; the app asks to check before saving, and after the change says it
+cannot be edited again; every class the teacher teaches that subject in is listed, as on the website; "absent" is written where a child was absent.
+
+* **The rule is the server's** (`services/marksRules.ts`), so the website and the phone agree. `ExamMarkSheet` counts the saves of one paper in one
+  class (section). A teacher: the first entry is free, then `EDITS_ALLOWED = 1` change; after that `PUT /exams/papers/:paperId/marks` answers
+  `409 MARKS_LOCKED` and the marks stay. A school admin / principal (`FULL_ACCESS_ROLES`) is never locked, but their saves count, so a teacher finds
+  a sheet the school already changed locked. A sheet marked before this rule has no record and counts as entered once.
+* **A save that changes nothing is not counted** (2026-12-08, the owner chose this). `changesNothing` in `marksRules.ts` checks that every child
+  sent has the same marks and absence, and the sheet is out of the same. Then nothing is written, `saves` does not move, nobody is told, and the
+  answer is the sheet as it is. This holds on a locked sheet too: 200, not 409. So Save pressed again by mistake never uses up the teacher's one
+  change. The phone says "Nothing changed in the marks." and sends nothing (`nothingChanged` in `features/exams/model.ts`).
+* `GET /exams/papers/:paperId/marks` also says `entry` (enteredAt, editedAt, enteredBy, editedBy; null before the first save), `limited`,
+  `editsLeft`, `locked`.
+* **Phone** (`features/exams`, `ExamMarksScreen`): My exams already lists the papers and duty; a Result row opens the marks screen: the children, **Marks out
+  of**, marks or **Absent** per child, search, one Save. Before saving it asks (`confirmWords`): the first save "Save the marks?" (one change is left),
+  the change "This is the last change" (cannot be edited again). A locked sheet is read only. After a refusal the sheet is read again.
+* Website: the marks windows (`TeacherResults`, `ExamsPanel`) were not changed; the lock applies there too and its error is shown. A confirm and the
+  "entered at" line there are not built.
+
+### Round 11 (2026-12-09): My papers and the chapters of a paper
+
+The owner: the school decides its exams later in the year, and they reach every teacher's Exams page at once (that already happened). A second tab
+for the teacher with only their own papers: "your English exam of this class, this date, from this time to this time, and the room if one is set".
+There the teacher writes the chapters of the paper, and they show in the time table, so nobody writes chapters into the time table by hand. The UI
+should be simple, with clear statuses and a filter, on the website and the phone.
+
+**Changed 2026-12-10** (owner: "2 baar aur edit kar paye; show mat karo, ek button do syllabus; photo bhi", then "koi cheez send to admin nahi").
+On 2026-12-09 a teacher's chapters waited for the school admin to accept them; they are now saved at once, with no request.
+
+* **Model** `ExamChapters` (`models/ExamChapters.ts`, tenantScope, academicYearId): one per paper and class (unique index), with
+  `approved` (what stands: text of at most 500 letters, photos, who and when; the name is from the time of the requests) and `sends` (how
+  many times teachers have saved it).
+* **`PUT /exams/papers/:paperId/chapters`** `{ classId, text }` (teacher, school_admin, principal; `services/chapters.service.ts`).
+  * A teacher must be the main teacher of the paper's subject in that class (the Allotment; none set: the published timetable's teacher with the
+    most periods, docs/timetable.md), or one the school ticked to write them (`chapterWriterIds`, docs/timetable.md > A period's teacher
+    changed), otherwise the answer is `403 NOT_THEIR_SUBJECT`.
+  * A class that does not write the paper gets `404 CLASS_NOT_IN_PAPER`; the same words and photos again get `409 NOTHING_CHANGED`.
+  * A teacher saves the chapters once and may change them **twice** (`MAX_CHAPTER_CHANGES`), then `409 CHAPTERS_LOCKED`. The school (admin,
+    principal) writes them as often as needed. `changesLeft` comes from the server; the screens only show it.
+  * **Photos of the syllabus**: up to 3 (JPG, PNG, WebP, PDF, 2 MB), with the words or alone (`ExamChapterFile`, `services/chapterFiles.ts`).
+    The same `PUT` as a form: `data` = `{ classId, text, keep }`, `files`. A JSON save keeps the photos. Replaced photos are removed.
+* **`GET /exams/chapter-files/:id`**: a photo, for the school's teachers, admin and principal.
+* **Where they show**:
+  * `GET /exams/teacher` → `exam.myPapers`: one line per paper and class where the reader teaches the subject, with date, time, come-by
+    time, holiday, the class's `rooms` (from the exam's rooms), `chapters` `{approved, approvedFiles, changesLeft, writtenAt, changedAt, writtenBy}` and `canWriteChapters`
+    (false: the website and the app show no button to write them). `waiting` and `declined` are sent as null for an app built earlier.
+  * The papers of `GET /exams/:id` and `/exams/teacher` carry `chapters: [{classId, text, files}]`.
+  * The papers of `GET /exams/class` and the parent's `/parent/.../exams` carry `chapters: string | null` (and `chapterFiles`) for their class.
+* The words are behind a button everywhere: **Preview** on My papers (web and phone), and **Topic** on the time tables (web and phone),
+  whose window has the topic, the chapters and the photos.
+* **Website** (`/my-exams`): a **My papers** tab (`?tab=mine`, shown only when the teacher has a paper), built by `components/exams/MyPapers.tsx`.
+  * Each paper is a card with the subject · class, the day and date, the time, the come-by time, the room(s), and Written / Not written.
+  * Like a CW & Homework card (2026-12-10): once written it says who wrote it and when, **Last changed**, and the changes left, with
+    **Preview** (the words and photos) and **Change**; unwritten it has **Write syllabus**. **Write syllabus** / **Change** open the window
+    that writes the chapters and takes the photos (`SyllabusDialog.tsx`), with **Save**. After two changes only **Preview** stays.
+  * A filter sits above the cards (All papers, Not written, Written).
+* **Phone** (My exams): two tabs, **Time table** (the sheet row and the duty, as before) and **My papers**.
+  * My papers groups the papers as Not written and Written (`features/exams/chaptersModel.ts`). These groups are its filter.
+  * The same card as the website's, with nothing to open first (`features/exams/ui/PaperCard.tsx`); its buttons are CW & Homework's
+    (`shared/ui/CardAction.tsx`).
+  * Every window with a text box keeps the keyboard's height free (`shared/ui/KeyboardRoom.tsx`): a Modal is not resized for it.
+  * The exam time table screen shows "Chapters: …" under a paper.
+* Not built: chapters per section (a paper is for whole classes); a reminder to teachers who have not written them; the parent app's own
+  screen showing them (the API sends them; the owner, 2026-12-09: the parent app comes later, leave its screens till then).
+
+### Round 12 (2026-12-09): the class teacher's marksheet of the whole class, and exam chips
+
+The owner: every subject teacher already has a list of the children with the marks box shut until the paper's day (Round 9); the class teacher should
+also see a marksheet of the whole class, even before the exam (blank), which fills as each subject teacher saves; marks go to the class teacher and the
+school; and half-yearly / annual should be a click to see each one's sheet.
+
+* What was already there and is unchanged: a subject teacher's sheet per paper and class (marks box closed until the paper's day, `held`), the bell
+  to the class teacher and the school when marks are saved (`Notify.examMarksSaved`), the school's read-only Result (how each class did, then the
+  class child by child). The class teacher's own subject is on both.
+* **`GET /exams/teacher/class-results?examId=`** (teacher): `ResultsService.teacherClasses`, a `ClassResultDto` for every class (section) the teacher
+  holds a post in (class teacher, mother teacher) that has a paper in the exam: every child, every paper as a column (`held` false = blank, with its
+  date), results null until saved, total and percent by the same rule as the school's Result. A teacher who holds no class gets `classes: []`.
+  `GET /exams/teacher/results` now also says `heldClasses` so the page knows whether to show it.
+* **Web** `/my-results`: the exam is a row of chips (`ChipPicker`), no longer a dropdown, on the teacher's and the school's Result; a class teacher
+  gets tabs **My subjects | My class** (`?tab=class`; a class teacher who teaches no subject here opens My class). **My class** =
+  `TeacherClassSheet`: read only, a student search, the shared `ClassTable` (also used by the school's Result). A paper not held yet says
+  "on 20 Feb" under its heading.
+* **App** My Result: a class teacher's list gets a "My class · Class 5" section under "My subjects", a row per child (roll, total, percent) that opens to
+  a line per subject (marks / Absent / – / "on <day>"). The extra read is made only when `heldClasses` is above 0.
+* Tests: backend `examResults.test.ts` (3 new + `heldClasses`), web `MyResultPage.test.tsx` (3 new), `ExamResults.test.tsx` (header), app
+  `exampapers.test.tsx` (1 new).
+
+### Round 13 (2026-12-09): class tests are the teacher's, with a Class tests tab
+
+The owner: exams (half-yearly, annual) are decided by the management, but a class test or unit test depends on the teacher: "if I want a test in my class on
+18 Dec I should be able to make it; the class teacher, the admin and the teacher who takes it should all know. Give the admin side a Class tests tab too, and
+let marks be entered there as well, so every child's performance is seen by the class teacher and the admin."
+
+* The test itself is the existing teacher's `ClassTest` (classroom module, `docs/parent-teacher-flow.md` phase 5: subject, day, topic, out of, marks per
+  child, parents see it coming and the marks). It is NOT an `Exam` and has nothing to do with the management's exams.
+* **`GET /classroom/tests/all`** (`classwork.view`, `WorkService.allTests`): every test of the running year the caller may see, with `classId`,
+  `sectionId`, `label`, `by` (who set it), `children`, `marked`, `average` and `canWrite`. The school: all of them, `classes: []`. A teacher: those of the
+  classes they hold or teach in; `canWrite` for their own subject, or any subject of a class they hold. `classes` = the classes and subjects a teacher may
+  set a test for (`[{ classId, sectionId, label, subjects }]`). A teacher with no class gets `{ items: [], classes: [] }`; a parent is refused. Coming
+  tests first (soonest first), then the held (latest first).
+* **Who is told** (`Notify.testAdded`, `marksSaved`, `testRemoved`): the class's parents and the school as before, and now the class teacher too (never
+  the person who did it). A school admin enters marks through the same `PUT /classroom/tests/:id/marks`.
+* **Web**: the Result pages (a teacher's `/my-results`, the school's `/school/results`) have two tabs, **Exam results | Class tests** (`?view=tests`).
+  `ClassTestsBoard`: cards (subject: topic, class, day, out of, set by, status), a class filter and status chips (All / Coming / Marks due / Marks in),
+  **Add a test** (teachers: class, subject, day, topic, out of), Enter / Change marks, **View marks** for a teacher who may only read, Take away.
+  `AddTestDialog` and `MarksDialog` are shared with the class's Tests tab (`TestsPanel`).
+* **App** (the owner: "most teachers work on the phone"): Result (teacher) and School results have tabs **Exam results | Class tests**; the Class tests list
+  is grouped Marks due / Coming / Marks in. A teacher's tab has **Add a test** (`AddClassTestScreen`: class and subject asked only when there is more than
+  one, day, topic, out of); a row opens `ClassTestMarksScreen`: each child's marks or Absent, one Save (checked first), the boxes shut before the test
+  day and for a teacher who may only read, and **Take away this test** for whoever may write it (`features/classtests`).
+* Tests: backend `classroom/__tests__/classTests.test.ts` (5), web `pages/exams/__tests__/ClassTestsTab.test.tsx` (6) + `utils/__tests__/classTests.test.ts` (3),
+  app `exampapers.test.tsx` (11 new: list, form, marks screen).
+
+**Correction the same evening (2026-12-09, the owner: "class test jo teacher apni class ke liye lena chahe wo teacher hi bana sakti hai; admin side dikh jayega ki kal is class me test hai, record rahe; tests to subject teacher hi banati hai; list ban jaye, marks sirf test hone ke baad"):**
+* Setting a test, entering its marks and taking it away are the **teacher of that subject's alone** (the class's list, or the published timetable: `ownSubjects`
+  in `classroom/services/access.ts`). The class teacher (for her other subjects) and the school only read; they get `403 NOT_THEIR_SUBJECT`. `canWrite` and the
+  `classes` a teacher may set a test for follow the same rule. The earlier line "a school admin enters marks" no longer holds.
+* The list of the class's children is there from the day the test is set (**View list**, names only); the marks boxes and Save come once the test day has come
+  (the server still answers `409 TEST_NOT_HELD` before it). Web only so far: the phone app's marks screen still opens the same way (checked on the emulator 2026-12-10: coming test shows the list with shut boxes and a banner).
+* **No test on a day the class writes a full exam** (2026-12-10): `addTest` asks `examsOnDay` and refuses with `409 EXAM_DAY` ("Class 1 writes Half-Yearly Exam that day. Choose another day for the test."); any other day is fine. The phone app shows this message under the form.
+* **Phone fixes found on the emulator (2026-12-10)**: `PageAction.teacherOwn` shows "Add a test" for a teacher even without a school permission (`canOnSchool` only counts school permissions for teachers); `PageDef.choiceTab` hides the exam chips on the Class tests tab.
+
 ## Decisions of mine (the user did not choose: change if asked)
 
 * A paper is for **whole classes** (all sections), not sections. Marks are entered section by section.
@@ -209,13 +441,13 @@ another exam on the same day; printing a duty chart; staff who are not teachers 
 * A school's own holiday blocks a paper being put on a day, a Sunday does not (weekly offs are not stored anywhere).
 * **No publish switch**: adding a timetable is the announcement (the parents and teachers are told at once). A day with no paper of the class is shown
   as a day as usual even in the middle of a full exam.
-* Marks are whole or half marks; an absent paper is out of the total; marks cannot be entered before the paper's day (not before its time).
+* Marks are whole or half marks; an absent paper is 0 of its full marks in the total; marks cannot be entered before the paper's day (not before its time).
 * Teachers and parents get **read** access to exams only through their class or their child; the school-wide list and the exam page stay with the
   school admin and the principal.
 
 ## Not built (ask when wanted)
 
-* Grades (A+, B...), rank, report cards and printing a result; a school's own grade scheme.
+* Grades (A+, B...), rank and pass/fail on the Result pages; printing a result from them (report cards are in `main/documents`).
 * Sections-level papers (a paper for 5-A only); a warning when a subject is set for a class that does not study it.
 * Copying one exam's timetable to another, printing a timetable, exam days on the school calendar page.
 * Hall tickets; a duty chart to print (invigilation per room is built: round 5).
@@ -227,3 +459,68 @@ Tests: `backend/src/main/exams/__tests__/` (`exams`, `examPapers`, `examMarks`, 
 `pages/school/__tests__/Exams.test.tsx`, `ExamDetail.test.tsx`, `SchoolClassTimetable.test.tsx`, `pages/classwork/__tests__/ClassWorkExams.test.tsx`,
 `pages/parent/__tests__/ChildExams.test.tsx`, `ChildPageExams.test.tsx`, `components/schoolClass/__tests__/ClassWeekView.test.tsx`,
 `components/layout/__tests__/NotificationsBell.test.tsx`.
+
+## Time table class by class (2026-12-10)
+
+The owner: "annual ya half year par click karun to upar saare class dikhein, jis par click karun uska time table". The app's exam time table
+(`ExamTimetableScreen`, school and teacher) and the web's **Exams > Time table** of a teacher (`MyExamsPage`) have a button for every class
+with a paper, the first one open, and **All classes** (the whole school in one, as before). One class alone has no buttons. The reading is the
+same; only what is shown changes. The web's school page (Exam timetable) already chose a class.
+
+## Class tests apart from Result (2026-12-11)
+
+The owner: "class test teacher par depend karta hai, exam mein confusing rahega; Result ke right side alag banao, wahin test doon, number likhoon aur dekhoon;
+admin side Exam ke niche Class tests". The **Class tests** tab of the Result pages (Round 13) is gone; the list itself and who may do what are unchanged.
+
+* **Web**: `ClassTestsPage` at `/class-tests` (a teacher's row of the menu after Result, follows `classwork.view`) and `/school/class-tests` (school admin and
+  principal, under Exam; read only). Result has no tabs.
+* **App**: More > Teaching has a **Class tests** tile after Result (Add a test, marks); the head's More > Academics has Class tests after Exam. Result and
+  School results show exam results only.
+* **A test has its own page** (2026-12-11, "click karun to next page par student aur unke marks daal paun"): web `ClassTestPage` at `/class-tests/:testId` and
+  `/school/class-tests/:testId` (a card or its button opens it; the app already opened `ClassTestMarksScreen`). The subject's teacher enters marks there once
+  the day has come; the class teacher and the admin only read (the owner, asked: "admin sirf dekhe"). The app's list has the website's two filters too (class, and Coming / Marks due / Marks in), worked on what is
+  already read.
+
+## No exam and no class test on a day off (2026-12-13)
+
+The owner made a half-yearly exam that started on a Sunday: only a paper was checked, not the exam's own days and not a class test.
+
+* **Exam**: its first and last day cannot be a Sunday or a holiday (`400 VALIDATION_ERROR`, under `startDate` / `endDate`: "13 Dec is a Sunday:
+  choose another day"). Days in between may be; they just have no paper. On a change only a day that is being set is checked, so an exam whose day
+  was declared a holiday afterwards can still be renamed and moved. Exams made before this are left as they are.
+* **Class test**: not on a Sunday, a holiday, or a special day without classes for that class (`409 NOT_A_SCHOOL_DAY`).
+* **Paper**: as before (Sunday or holiday, `409 PAPER_ON_SUNDAY` / `PAPER_ON_HOLIDAY`).
+
+## Changing a class test, and what protects it (2026-12-13)
+
+- **Change:** `PATCH /classroom/tests/:id` `{date, topic, maxMarks}` (any of the three). Only the subject's teacher; the class and the subject stay.
+  Web: the pencil on a test's card. App: "Change this test" on the test.
+- **Marks entered:** the test cannot be taken away (`409 TEST_HAS_MARKS`; empty every mark first), its day cannot move to the future, and it cannot
+  be out of less than the highest mark (`409 MARKS_ABOVE_MAX`).
+- **One test a day** for a class, section and subject (`409 TEST_EXISTS`, a unique index).
+- **The day is inside the school year** (400 on `date`), not a day off, and not a day with a full exam paper.
+- **Exam paper put on a class test's day** (full exams only, tests without marks): the paper is saved, the answer carries `testsThatDay`, the web
+  says which tests, and the subject's teacher is told to move theirs (`test.clash`). Not blocked: the school cannot remove a teacher's test.
+- **A child who changes section** still shows the parent the tests they have marks (or absent) in.
+
+## No exam and no class test on a day that has passed (2026-12-13)
+
+A day being **set or moved** is today or later: an exam's first and last day, a paper's day, a class test's day (400 on that field, "That day has
+passed: choose today or a later day"). What already stands on an old day keeps it and can still be renamed, marked and changed otherwise. The web
+calendars do not offer past days; the app's test form does the same. Backend test suites write exams on fixed days, so vitest.config.mts turns the
+rule off (`PAST_EXAM_DAYS=allow`, read only under `NODE_ENV=test`); `pastDays.test.ts` turns it on.
+
+## One rule for a day without school (2026-12-13)
+
+No exam day (first and last), paper or class test is put on a day without school: a Sunday, a holiday, a special day without classes, or the
+weekly off of the timings (`daysOffBetween`, exams/services/holidays.ts). A paper and a test ask about their own classes: a class has school on
+the weekdays a timing it follows runs; a class no timing covers, and an exam's first and last day, use the weekdays any timing runs; with no
+timing, only Sunday is off. A special day with classes opens a weekly off. Refusals: `NOT_A_SCHOOL_DAY` (test), `PAPER_ON_SUNDAY` /
+`_HOLIDAY` / `_NO_CLASSES` / `_WEEKLY_OFF` (paper), 400 on `startDate` / `endDate` (exam).
+
+- **Forms:** `GET /classroom/days-off?classId=` (teacher, school admin, principal) lists the days from today to the year's end with the reason;
+  the web dialogs and the app's test form do not offer them, and the app starts a new test on the next school day.
+- **Declared off afterwards:** nothing is undone. Papers and coming tests carry `holiday` (the reason) and show a badge; for a holiday or a
+  no-classes special day the test's subject teacher is told (`test.holiday`). A change of the timings tells nobody, it only shows the badge.
+- **Marks count:** `marked` counts the children in the class now; `hasMarks` (any marks, also of one who left) keeps the test from being taken away.
+- **Kind "Class test":** no new exam is of this kind (teachers add class tests under Class tests); one made before keeps it.

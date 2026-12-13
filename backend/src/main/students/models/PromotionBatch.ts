@@ -1,6 +1,6 @@
 import { Schema, model, Types } from "mongoose";
 import { tenantScope } from "../../tenants/plugins/tenantScope";
-import { PROMOTION_OUTCOMES, PROMOTION_STATUSES, type PromotionOutcome, type PromotionStatus } from "../constants";
+import { DEFAULT_PASS_PERCENT, PROMOTION_OUTCOMES, PROMOTION_STATUSES, type PromotionOutcome, type PromotionStatus } from "../constants";
 
 /** One student of a promotion list: where they are now, what is planned for them, and where they would go (names as written, for the screen). */
 export interface IPromotionEntry {
@@ -18,6 +18,14 @@ export interface IPromotionEntry {
   toClassName: string | null;
   toSectionId: Types.ObjectId | null;
   toSectionName: string | null;
+  /** The student's result: from the exam chosen, or the percent written by hand. All empty while there is none. */
+  percent?: number | null;
+  failedSubjects?: string[];
+  /** A subject has no marks in the exam yet. */
+  incomplete?: boolean;
+  resultFrom?: "exam" | "manual" | null;
+  /** For a `pending` student after the next year is on: what the result that came said. */
+  resolution?: "passed" | "failed" | null;
 }
 
 export type PromotionPerson = { userId: Types.ObjectId; name: string; role: string };
@@ -43,6 +51,9 @@ export interface IPromotionBatch {
   /** The word of the admin: approved, or sent back with a note (kept on the draft until it is sent again). */
   decision: { outcome: "approved" | "rejected"; by: PromotionPerson; at: Date; note: string | null } | null;
   appliedAt: Date | null;
+  /** The exam the results were last read from (its name as it was then), and the percent a subject needs. */
+  resultExam?: { examId: Types.ObjectId; name: string } | null;
+  passPercent?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -68,6 +79,11 @@ const entrySchema = new Schema<IPromotionEntry>(
     toClassName: { type: String, default: null },
     toSectionId: { type: Schema.Types.ObjectId, ref: "Section", default: null },
     toSectionName: { type: String, default: null },
+    percent: { type: Number, default: null, min: 0, max: 100 },
+    failedSubjects: { type: [String], default: [] },
+    incomplete: { type: Boolean, default: false },
+    resultFrom: { type: String, enum: ["exam", "manual", null], default: null },
+    resolution: { type: String, enum: ["passed", "failed", null], default: null },
   },
   { _id: false }
 );
@@ -94,6 +110,8 @@ const batchSchema = new Schema<IPromotionBatch>(
       default: null,
     },
     appliedAt: { type: Date, default: null },
+    resultExam: { type: new Schema({ examId: { type: Schema.Types.ObjectId, ref: "Exam", required: true }, name: { type: String, required: true } }, { _id: false }), default: null },
+    passPercent: { type: Number, default: DEFAULT_PASS_PERCENT, min: 1, max: 100 },
   },
   { timestamps: true }
 );

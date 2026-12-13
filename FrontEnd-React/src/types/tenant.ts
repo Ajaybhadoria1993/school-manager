@@ -17,6 +17,19 @@ export interface SchoolSide {
   branch?: BranchInfo;
 }
 
+/** How the school's subscription stands, as the administrator's session says it (backend: main/subscription). */
+export interface SessionSubscription {
+  state: "free" | "paid" | "due";
+  /** What covers the school up to validTill. */
+  plan: "free" | "monthly" | "yearly";
+  validTill: string;
+  daysLeft: number;
+  /** In the last days, or over: the window at sign-in and the bar say so. */
+  warn: boolean;
+  /** A plan of the other kind is paid for behind the running one. */
+  change?: { running: "monthly" | "yearly"; next: "monthly" | "yearly"; on: string };
+}
+
 /** The signed-in user's school. null for the super admin. */
 export interface TenantState {
   id: string;
@@ -29,6 +42,8 @@ export interface TenantState {
   rejectionReason: string | null;
   /** The sides the school's administrator can move between (English Medium, Hindi Medium). Empty when there is nothing to switch. */
   mediums?: SchoolSide[];
+  /** Only for the administrator of an approved school: how its subscription stands. */
+  subscription?: SessionSubscription;
 }
 
 export type SubscriptionTier = "basic" | "standard" | "premium";

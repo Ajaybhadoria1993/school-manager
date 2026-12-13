@@ -18,7 +18,7 @@ itKeepsSchoolsApart("profile photos", {
   seed: async (a) => {
     await Tenant.updateOne({ _id: a.tenantId }, { $set: { "settings.sectionDetailsRequired": false } });
     const teacherId = await addTeacher(a.token, "Meena Singh");
-    const staffId = (await request(app).post(`${staff}/members`).set(auth(a.token)).send({ name: "Rita Das", role: "receptionist" })).body.data.id as string;
+    const staffId = (await request(app).post(`${staff}/members`).set(auth(a.token)).send({ name: "Rita Das", role: "receptionist", mobile: "9876500044" })).body.data.id as string;
     for (const path of [`${staff}/teachers/${teacherId}/photo`, `${staff}/members/${staffId}/photo`, "/api/v1/profile/photo"]) {
       await request(app).put(path).set(auth(a.token)).attach("photo", PNG, "me.png");
     }

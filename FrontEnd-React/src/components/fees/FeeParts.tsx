@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { BadgePercent, ChevronDown, Pencil, Plus, Trash2 } from "lucide-react";
+import { BadgePercent, Pencil, Plus, Trash2 } from "lucide-react";
+import { KIND_LOOK } from "../../constants/feeLook";
 import { PLAN_TYPES } from "../../constants/fees";
 import type { ClassFees, FeeItem, FeeSection, PlanType, StudentType } from "../../types";
 import { formatDay } from "../../utils/academicYear";
@@ -20,30 +21,38 @@ export type FeeAction =
 const TH = "whitespace-nowrap px-4 py-2 text-left text-[11px] font-bold uppercase tracking-wider text-foreground-muted";
 
 /**
- * One numbered part of a class's fees, opened and closed by its heading. What it holds is said at the right of the heading (₹20,000, 4
- * instalments), so a closed part still tells it. `add` is the part's own Add button.
+ * One part of a class's fees (2026-12-07, owner: simple, nothing to open or close): its icon, its name and a line under it, what it holds at
+ * the right (₹7,000, 4 instalments), its own Add, then its fees.
  */
-export function FeePart({ number, title, hint, badge, open, onToggle, add, children }: { number: number; title: string; hint: string; badge: string; open: boolean; onToggle: () => void; add?: ReactNode; children: ReactNode }) {
+export function FeePart({ kind, title, hint, badge, add, children }: { kind: FeeSection["kind"]; title: string; hint: string; badge?: string; add?: ReactNode; children: ReactNode }) {
+  const look = KIND_LOOK[kind];
   return (
-    <section aria-label={title}>
-      <Card className="overflow-hidden">
-        <div className="flex items-center gap-2 pr-3">
-          <button type="button" aria-label={title} aria-expanded={open} onClick={onToggle} className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 px-4 py-3.5 text-left hover:bg-surface-muted/50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-primary/20">
-            <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary-soft text-sm font-bold text-primary-deep">
-              {number}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[15px] font-bold text-foreground">{title}</span>
-              <span className="block text-xs text-foreground-muted">{hint}</span>
-            </span>
-            <span className="shrink-0 rounded-full bg-primary-soft px-3 py-1 text-xs font-bold text-primary-deep tabular-nums">{badge}</span>
-            <ChevronDown className={cn("size-5 shrink-0 text-foreground-muted transition-transform", open && "rotate-180")} aria-hidden />
-          </button>
+    <section aria-label={title} className="h-full">
+      <Card className="h-full overflow-hidden">
+        <div className="flex flex-wrap items-center gap-3 px-4 py-3.5">
+          <span aria-hidden className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", look.tone)}>
+            <look.icon className="size-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <h3 className="text-[15px] font-bold text-foreground">{title}</h3>
+            <p className="text-xs text-foreground-muted">{hint}</p>
+          </div>
+          {badge && <span className="shrink-0 text-base font-bold text-foreground tabular-nums">{badge}</span>}
           {add}
         </div>
-        {open && <div className="border-t border-border">{children}</div>}
+        <div className="border-t border-border">{children}</div>
       </Card>
     </section>
+  );
+}
+
+/** An empty part: what it says, with the part's Add inside it, where the eye already is. */
+export function EmptyPart({ text, add }: { text: string; add?: ReactNode }) {
+  return (
+    <div className="m-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-border px-4 py-3">
+      <p className="text-sm text-foreground-muted">{text}</p>
+      {add}
+    </div>
   );
 }
 
@@ -221,11 +230,11 @@ export function PaidPart({ klass, who, mayChange, act }: { klass: ClassFees; who
 }
 
 /** A part's own Add button. */
-export function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
+export function AddButton({ label, onClick, text = "Add" }: { label: string; onClick: () => void; text?: string }) {
   return (
     <Button variant="outline" size="sm" aria-label={label} onClick={onClick}>
       <Plus className="size-4" aria-hidden />
-      Add
+      {text}
     </Button>
   );
 }

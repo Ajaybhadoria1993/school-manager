@@ -1,4 +1,5 @@
 import { Schema, Types, type Aggregate, type Query } from "mongoose";
+import { trackChanges } from "../../history/plugins/trackChanges";
 /**
  * The rule that keeps one school's data away from another's, enforced in one place.
  *
@@ -97,6 +98,8 @@ const operationOf = (query: Query<unknown, unknown>): string => (query as unknow
 
 export function tenantScope(schema: Schema): void {
   scopedSchemas.add(schema);
+  // Every school record a save changes is kept as "before → after" for the History panel (docs/history.md).
+  trackChanges(schema);
 
   schema.add({
     tenantId: { type: Schema.Types.ObjectId, ref: "Tenant", required: true, immutable: true },

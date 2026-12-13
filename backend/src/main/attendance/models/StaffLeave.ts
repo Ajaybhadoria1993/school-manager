@@ -38,6 +38,8 @@ export interface IStaffLeave {
   note: string | null;
   decidedBy: { name: string; role: string } | null;
   decidedAt: Date | null;
+  /** The same on every side's copy of a leave of a person who works on more than one side (sharedPerson.ts); missing for everyone else. */
+  sharedId?: Types.ObjectId | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -58,6 +60,7 @@ const staffLeaveSchema = new Schema<IStaffLeave>(
     note: { type: String, default: null, maxlength: MAX_LEAVE_REASON },
     decidedBy: { type: new Schema({ name: String, role: String }, { _id: false }), default: null },
     decidedAt: { type: Date, default: null },
+    sharedId: { type: Schema.Types.ObjectId, default: null },
   },
   { timestamps: true }
 );

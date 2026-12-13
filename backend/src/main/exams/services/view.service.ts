@@ -8,9 +8,13 @@ import { ParentService } from "../../parents/services/parent.service";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { placesOf } from "../../students/services/shared";
 import { Subject } from "../../subjects/models/Subject";
-import { resolveUnit } from "../../timetable/services/unit";
+import { resolveUnit, shownName } from "../../timetable/services/unit";
 import { minutesToClock } from "../../timetable/time";
 import { Exam, type IExam } from "../models/Exam";
+import { ExamChapters } from "../models/ExamChapters";
+import { chapterFileInfos, pickFiles, type ChapterFileInfo } from "./chapterFiles";
+
+type Chapters = Map<string, { text: string; files: ChapterFileInfo[] }>;
 import { ExamMark } from "../models/ExamMark";
 import { ExamPaper, type IExamPaper } from "../models/ExamPaper";
 import { ExamRoom } from "../models/ExamRoom";
@@ -18,9 +22,10 @@ import type { ChildExamsQuery, ClassExamsQuery } from "../schemas/exams.schemas"
 import { isInAudience } from "./audience";
 import { examWeekOf, weekOf, type ExamWeekDto } from "./days";
 import { roomFor } from "./seating.service";
-import { EXAMS_SCHOOL_WIDE, asId, toDay, toExamDto, type ExamDto } from "./dto";
-import { holidayNamesOn } from "./holidays";
+import { EXAMS_SCHOOL_WIDE, asId, reportTimeOf, toDay, toExamDto, type ExamDto } from "./dto";
+import { dayOffNames } from "./holidays";
 import { sortExams } from "./status";
+import { LIVE, inactiveExamIds } from "./live";
 
 /** What a paper is, as a class's teacher or a child's parent reads it. */
 interface PaperBase {
@@ -29,8 +34,14 @@ interface PaperBase {
   date: string;
   startTime: string;
   endTime: string;
+  /** The time to come by for it, or null when the exam gives none. */
+  reportTime: string | null;
   durationMinutes: number;
   topic: string | null;
+  /** The chapters of the paper accepted for this class (written by its subject teacher, docs/exams.md > Chapters of a paper), or null. */
+  chapters: string | null;
+  /** The accepted photos of that syllabus. */
+  chapterFiles: ChapterFileInfo[];
   maxMarks: number | null;
 }
 
@@ -53,7 +64,7 @@ export interface ChildPaperDto extends PaperBase {
 }
 export interface ChildExamDto extends ExamDto {
   papers: ChildPaperDto[];
-  /** The marks of the papers with a result (not absent), out of what those papers are out of; null when there is none. */
+  /** The marks of the papers with a result (an absent one is 0), out of what those papers are out of; null when there is none. */
   summary: { marks: number; outOf: number; percent: number; papers: number } | null;
   /** Where the child sits for it (2026-11-27): their roll number in their class and the room that holds it; null for a child with no class this year. */
   seat: { rollNumber: number | null; room: string | null } | null;
@@ -70,18 +81,31 @@ async function subjectNames(school: Types.ObjectId, ids: Types.ObjectId[]) {
   return new Map(subjects.map((s) => [s._id.toString(), s.name]));
 }
 
-const baseOf = (p: IExamPaper, names: Map<string, string>): PaperBase => ({
+/** The accepted chapters of these papers for one class, with their photos, by paper. */
+async function chaptersFor(school: Types.ObjectId, paperIds: Types.ObjectId[], classId: string | null): Promise<Chapters> {
+  if (!classId || paperIds.length === 0) return new Map();
+  const rows = await ExamChapters.find({ tenantId: school, paperId: { $in: paperIds }, classId: asId(classId), approved: { $ne: null } }).select("paperId approved.text approved.files").lean();
+  const photos = await chapterFileInfos(school, rows.flatMap((r) => r.approved!.files ?? []));
+  return new Map(rows.map((r) => [r.paperId.toString(), { text: r.approved!.text, files: pickFiles(photos, r.approved!.files) }]));
+}
+
+const baseOf = (p: IExamPaper, names: Map<string, string>, reportBefore: Map<string, number | null>, chapters: Chapters): PaperBase => ({
   id: p._id.toString(),
   subject: { id: p.subjectId.toString(), name: names.get(p.subjectId.toString()) ?? "A subject" },
   date: toDay(p.date),
   startTime: minutesToClock(p.start),
   endTime: minutesToClock(p.start + p.duration),
+  reportTime: reportTimeOf(p.start, reportBefore.get(p.examId.toString())),
   durationMinutes: p.duration,
   topic: p.topic ?? null,
+  chapters: chapters.get(p._id.toString())?.text ?? null,
+  chapterFiles: chapters.get(p._id.toString())?.files ?? [],
   maxMarks: p.maxMarks ?? null,
 });
 
 const byTime = (a: PaperBase, b: PaperBase) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime) || a.subject.name.localeCompare(b.subject.name);
+
+const reportBeforeOf = (exams: IExam[]) => new Map(exams.map((e) => [e._id.toString(), e.reportBefore ?? null]));
 
 /** Every exam of the year as a list item, with the papers of one reader (a class, a child) under it. Exams that are on come first. */
 function examsWith<P extends PaperBase>(exams: IExam[], papers: Map<string, P[]>, today: string): (ExamDto & { papers: P[] })[] {
@@ -108,30 +132,39 @@ export class ClassExamsService {
     const school = asId(tenantId);
     const place = { classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null };
     const [allExams, papers, children, marked, klass] = await Promise.all([
-      Exam.find({ tenantId: school, academicYearId: unit.yearId }).lean(),
-      ExamPaper.find({ tenantId: school, academicYearId: unit.yearId, classIds: place.classId }).lean(),
+      Exam.find({ ...LIVE, tenantId: school, academicYearId: unit.yearId }).lean(),
+      ExamPaper.find({ tenantId: school, academicYearId: unit.yearId, classIds: place.classId, examId: { $nin: await inactiveExamIds(school) } }).lean(),
       childrenOf(tenantId, unit),
-      ExamMark.aggregate<{ _id: Types.ObjectId; n: number }>([{ $match: { tenantId: school, academicYearId: unit.yearId, ...place } }, { $group: { _id: "$paperId", n: { $sum: 1 } } }]),
+      ExamMark.aggregate<{ _id: Types.ObjectId; n: number; outOf: number | null }>([{ $match: { tenantId: school, academicYearId: unit.yearId, ...place } }, { $group: { _id: "$paperId", n: { $sum: 1 }, outOf: { $max: "$outOf" } } }]),
       SchoolClass.findOne({ tenantId: school, _id: place.classId }).select("departmentId").lean(),
     ]);
     // An exam for other classes (a department's, some classes') is not this class's (2026-11-26).
     const exams = forClass(allExams, klass, new Set(papers.map((p) => p.examId.toString())));
-    const [names, holidays] = await Promise.all([subjectNames(school, papers.map((p) => p.subjectId)), holidayNamesOn(tenantId, [...new Set(papers.map((p) => toDay(p.date)))])]);
+    const [names, holidays, chapters] = await Promise.all([
+      subjectNames(school, papers.map((p) => p.subjectId)),
+      dayOffNames(tenantId, papers.map((p) => ({ date: toDay(p.date), classIds: [unit.classId] }))),
+      chaptersFor(school, papers.map((p) => p._id), unit.classId),
+    ]);
     const markedBy = new Map(marked.map((m) => [m._id.toString(), m.n]));
+    // This class's sheet may be out of something else than the paper (2026-12-04).
+    const offOf = new Map(papers.map((p, i) => [p._id.toString(), holidays[i]]));
+    const ownBy = new Map(marked.flatMap((m) => (m.outOf ? [[m._id.toString(), m.outOf] as const] : [])));
+    const before = reportBeforeOf(allExams);
     const today = todayInIndia();
     const items = examsWith<ClassPaperDto>(
       exams,
       groupByExam(papers, (p) => ({
-        ...baseOf(p, names),
+        ...baseOf(p, names, before, chapters),
+        maxMarks: ownBy.get(p._id.toString()) ?? p.maxMarks ?? null,
         held: toDay(p.date) <= today,
         canWrite: access.all || access.subjects.has(p.subjectId.toString()),
         marked: markedBy.get(p._id.toString()) ?? 0,
         children: children.length,
-        holiday: holidays.get(toDay(p.date)) ?? null,
+        holiday: offOf.get(p._id.toString()) ?? null,
       })),
       today
     );
-    return { label: unit.label, items, week: await examWeekOf(tenantId, unit.yearId, unit.classId, query.date ?? today) };
+    return { label: await shownName(tenantId, unit), items, week: await examWeekOf(tenantId, unit.yearId, unit.classId, query.date ?? today) };
   }
 }
 
@@ -148,19 +181,21 @@ export class ChildExamsService {
     const results = await ExamMark.find({ tenantId: school, academicYearId: yearId, studentId: student._id }).lean();
     const resultOf = new Map(results.map((r) => [r.paperId.toString(), r]));
     const [allExams, papers, klass] = await Promise.all([
-      Exam.find({ tenantId: school, academicYearId: yearId }).lean(),
+      Exam.find({ ...LIVE, tenantId: school, academicYearId: yearId }).lean(),
       ExamPaper.find({
         tenantId: school,
         academicYearId: yearId,
+        examId: { $nin: await inactiveExamIds(school) },
         $or: [...(place ? [{ classIds: asId(place.classId) }] : []), { _id: { $in: results.map((r) => r.paperId) } }],
       }).lean(),
       place ? SchoolClass.findOne({ tenantId: school, _id: asId(place.classId) }).select("departmentId").lean() : null,
     ]);
     // Only the exams of the child's class (2026-11-26), and any other the child has a paper or a result in.
     const exams = forClass(allExams, klass, new Set(papers.map((p) => p.examId.toString())));
-    const [names, rooms] = await Promise.all([
+    const [names, rooms, chapters] = await Promise.all([
       subjectNames(school, papers.map((p) => p.subjectId)),
       place ? ExamRoom.find({ tenantId: school, examId: { $in: exams.map((e) => e._id) }, classId: asId(place.classId) }).lean() : [],
+      chaptersFor(school, papers.map((p) => p._id), place?.classId ?? null),
     ]);
     // Where the child sits for each exam: their roll number, and the room whose run holds it (2026-11-27).
     const seatOf = (examId: string) =>
@@ -169,16 +204,17 @@ export class ChildExamsService {
       exams,
       groupByExam(papers, (p) => {
         const mine = resultOf.get(p._id.toString());
-        const max = p.maxMarks ?? null;
+        const max = mine?.outOf ?? p.maxMarks ?? null;
         return {
-          ...baseOf(p, names),
+          ...baseOf(p, names, reportBeforeOf(allExams), chapters),
+          maxMarks: max,
           result: mine ? { marks: mine.absent ? null : mine.marks, absent: mine.absent, percent: !mine.absent && mine.marks !== null && max ? percentOf(mine.marks, max) : null } : null,
         };
       }),
       today
     ).map((e) => {
-      const counted = e.papers.filter((p) => p.result && !p.result.absent && p.result.marks !== null && p.maxMarks);
-      const marks = counted.reduce((sum, p) => sum + p.result!.marks!, 0);
+      const counted = e.papers.filter((p) => p.result && (p.result.absent || p.result.marks !== null) && p.maxMarks);
+      const marks = counted.reduce((sum, p) => sum + (p.result!.marks ?? 0), 0);
       const outOf = counted.reduce((sum, p) => sum + p.maxMarks!, 0);
       return { ...e, summary: counted.length === 0 ? null : { marks, outOf, percent: percentOf(marks, outOf), papers: counted.length }, seat: seatOf(e.id) };
     });

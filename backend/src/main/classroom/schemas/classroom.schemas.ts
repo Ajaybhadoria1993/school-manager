@@ -1,6 +1,7 @@
 import { listedOnce } from "../../../utils/listedOnce";
 import { z } from "zod";
 import { MAX_CHAPTER_NAME, MAX_CHAPTERS } from "../models/ClassWork";
+import { MAX_TARGET_CHAPTERS, MAX_TARGETS, TARGET_WHEN } from "../models/SubjectTarget";
 import { ATTENDANCE_STATUSES, MAX_REASON } from "../models/AttendanceDay";
 import { CALENDAR_KINDS } from "../models/CalendarEvent";
 
@@ -59,18 +60,24 @@ export type SetStandardShownInput = z.infer<typeof setStandardShownSchema>;
 const MAX_LEAVE_DAYS = 31;
 /** The most letters a search box on a sheet takes (the frontend's boxes stop at 60 too). */
 const MAX_SEARCH = 60;
-export const applyLeaveSchema = z
-  .object({
-    fromDate: dayText("first day"),
-    toDate: dayText("last day").nullable().optional(),
-    reason: z.string({ required_error: "Write why the child will not come" }).trim().min(1, "Write why the child will not come").max(300, "The reason is up to 300 letters"),
-  })
-  .superRefine((v, ctx) => {
-    if (!v.toDate) return;
-    if (v.toDate < v.fromDate) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["toDate"], message: "The last day cannot be before the first day" });
-    else if ((Date.parse(v.toDate) - Date.parse(v.fromDate)) / 86_400_000 + 1 > MAX_LEAVE_DAYS) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["toDate"], message: `A leave is up to ${MAX_LEAVE_DAYS} days` });
-  });
+const leaveFields = z.object({
+  fromDate: dayText("first day"),
+  toDate: dayText("last day").nullable().optional(),
+  reason: z.string({ required_error: "Write why the child will not come" }).trim().min(1, "Write why the child will not come").max(300, "The reason is up to 300 letters"),
+});
+function checkLeaveDays(v: { fromDate: string; toDate?: string | null }, ctx: z.RefinementCtx) {
+  if (!v.toDate) return;
+  if (v.toDate < v.fromDate) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["toDate"], message: "The last day cannot be before the first day" });
+  else if ((Date.parse(v.toDate) - Date.parse(v.fromDate)) / 86_400_000 + 1 > MAX_LEAVE_DAYS) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["toDate"], message: `A leave is up to ${MAX_LEAVE_DAYS} days` });
+}
+export const applyLeaveSchema = leaveFields.superRefine(checkLeaveDays);
 export type ApplyLeaveInput = z.infer<typeof applyLeaveSchema>;
+
+/** A leave the class teacher or the school writes down for a child. */
+export const recordLeaveSchema = leaveFields.extend({ studentId: objectId }).superRefine(checkLeaveDays);
+export type RecordLeaveInput = z.infer<typeof recordLeaveSchema>;
+
+export const studentIdParamSchema = z.object({ studentId: objectId });
 
 export const decideLeaveSchema = z.object({
   status: z.enum(["approved", "declined"], { errorMap: () => ({ message: "Approve or decline" }) }),
@@ -85,6 +92,13 @@ export const childLeaveParamsSchema = z.object({ id: objectId, leaveId: objectId
 
 // ---- Attendance ----------------------------------------------------------------------------------------------------------------------
 const sectionOrNone = z.union([objectId, z.literal("none")]);
+/** My class: one of my classes (my own first when none is named). */
+export const myClassQuerySchema = z.object({ classId: objectId.optional(), sectionId: sectionOrNone.optional().default("none") });
+export type MyClassQuery = z.infer<typeof myClassQuerySchema>;
+/** The search on a teacher's home: part of a student's name or admission number, or a roll number. */
+export const myClassSearchSchema = z.object({ search: z.string({ required_error: "Enter what to look for" }).trim().min(1, "Enter what to look for").max(60, "Up to 60 letters") });
+export type MyClassSearch = z.infer<typeof myClassSearchSchema>;
+
 export const attendanceQuerySchema = z.object({
   classId: objectId,
   sectionId: sectionOrNone.optional().default("none"),
@@ -132,8 +146,22 @@ export type ChildAttendanceQuery = z.infer<typeof childAttendanceQuerySchema>;
 // ---- Diary and tests -----------------------------------------------------------------------------------------------------------------
 export const unitQuerySchema = z.object({ classId: objectId, sectionId: sectionOrNone.optional().default("none") });
 export type UnitQuery = z.infer<typeof unitQuerySchema>;
+/** The days without school from today: of one class, or of the whole school. */
+export const daysOffQuerySchema = z.object({ classId: objectId.optional() });
+export type DaysOffQuery = z.infer<typeof daysOffQuerySchema>;
 export const unitDayQuerySchema = unitQuerySchema.extend({ date: dayText("day") });
 export type UnitDayQuery = z.infer<typeof unitDayQuerySchema>;
+/** A class over some days (a teacher’s look at its register): at most a year, the first day not after the last. */
+export const unitRangeQuerySchema = unitQuerySchema.extend({ from: dayText("first day"), to: dayText("last day") }).superRefine((v, ctx) => {
+  const days = (Date.parse(`${v.to}T00:00:00Z`) - Date.parse(`${v.from}T00:00:00Z`)) / 86_400_000 + 1;
+  if (days < 1) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["to"], message: "The last day cannot be before the first day" });
+  else if (days > 366) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["to"], message: "Choose a year or less" });
+});
+export type UnitRangeQuery = z.infer<typeof unitRangeQuerySchema>;
+
+/** One day's class work: what a teacher teaches (`mine`), their own class (`class`) or the whole school (`school`). */
+export const dayDiaryQuerySchema = z.object({ view: z.enum(["mine", "class", "school"]), date: dayText("day") });
+export type DayDiaryQuery = z.infer<typeof dayDiaryQuerySchema>;
 
 const text500 = (what: string) => z.string().trim().max(500, `${what} is up to 500 letters`).optional().default("");
 export const saveDiarySchema = z
@@ -148,9 +176,8 @@ export const saveDiarySchema = z
     chapterId: objectId.nullable().optional(),
     // Whether that chapter is finished now; left out, it stays as it is.
     chapterDone: z.boolean().optional(),
-  })
-  .superRefine((v, ctx) => {
-    if (!v.taught && !v.homework && !v.chapterId) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["taught"], message: "Write what was taught or the homework" });
+    // Photos saved before that are to be taken off (the new ones come as files). Whether the day is left with nothing is the service's check.
+    removeFileIds: z.array(objectId).max(6).optional().default([]),
   });
 export type SaveDiaryInput = z.infer<typeof saveDiarySchema>;
 
@@ -221,6 +248,13 @@ export const addTestSchema = z.object({
 });
 export type AddTestInput = z.infer<typeof addTestSchema>;
 
+/** What of a test can be changed: its day, its topic and what it is out of (the class and the subject stay: that is another test). */
+export const updateTestSchema = addTestSchema
+  .pick({ date: true, topic: true, maxMarks: true })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, "Nothing to change");
+export type UpdateTestInput = z.infer<typeof updateTestSchema>;
+
 export const saveMarksSchema = z.object({
   marks: z
     .array(z.object({ studentId: objectId, marks: z.number().min(0, "Marks cannot be below 0").nullable(), absent: z.boolean().optional().default(false) }))
@@ -230,3 +264,30 @@ export const saveMarksSchema = z.object({
 export type SaveMarksInput = z.infer<typeof saveMarksSchema>;
 
 export const childDiaryQuerySchema = z.object({ date: dayText("day").optional() });
+export const childDiaryFileParamsSchema = z.object({ id: objectId, fileId: objectId });
+
+// ---- Subject targets (docs/teaching-progress.md > Targets) -----------------------------------------------------------------------------
+/** The whole list of one subject's targets: a line with an id is one saved before, one without is new. */
+export const saveTargetsSchema = z.object({
+  classId: objectId,
+  sectionId: objectId.nullable().optional(),
+  subjectId: objectId,
+  lines: z
+    .array(
+      z.object({
+        id: objectId.optional(),
+        chapters: z
+          .number({ required_error: "Enter how many chapters", invalid_type_error: "Enter how many chapters" })
+          .int("A whole number")
+          .min(1, `1 to ${MAX_TARGET_CHAPTERS}`)
+          .max(MAX_TARGET_CHAPTERS, `1 to ${MAX_TARGET_CHAPTERS}`),
+        by: dayText("target date"),
+        when: z.enum(TARGET_WHEN, { errorMap: () => ({ message: "Choose when" }) }),
+      })
+    )
+    .max(MAX_TARGETS, `Up to ${MAX_TARGETS} targets`),
+});
+export type SaveTargetsInput = z.infer<typeof saveTargetsSchema>;
+/** The targets the caller may see, of one class when it is named. */
+export const targetsQuerySchema = z.object({ classId: objectId.optional(), sectionId: sectionOrNone.optional() });
+export type TargetsQuery = z.infer<typeof targetsQuerySchema>;

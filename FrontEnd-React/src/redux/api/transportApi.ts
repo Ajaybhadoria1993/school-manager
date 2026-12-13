@@ -1,5 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { ApiResponse, CrewBody, CrewMember, CrewRole, DriverSession, LiveTracking, RouteBody, RouteRiders, StudentChoice, TransportRoute, TransportStatus, TransportSummary, Vehicle, VehicleBody } from "../../types";
+import type { ApiResponse, CrewBody, CrewMember, CrewRole, RouteBody, RouteRiders, StudentChoice, TransportRoute, TransportStatus, TransportSummary, Vehicle, VehicleBody } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
 /**
@@ -25,26 +25,7 @@ export const transportApi = createApi({
     }),
     deleteVehicle: build.mutation<ApiResponse<null>, string>({ query: (id) => ({ url: `/transport/vehicles/${id}`, method: "DELETE" }), invalidatesTags: ["Transport"] }),
 
-    /** The driver's private link for a vehicle. The link comes back once; making a new one replaces the old. */
-    issueTrackingKey: build.mutation<ApiResponse<{ key: string }>, string>({ query: (id) => ({ url: `/transport/vehicles/${id}/tracking-key`, method: "POST" }), invalidatesTags: ["Transport"] }),
-    revokeTrackingKey: build.mutation<ApiResponse<null>, string>({ query: (id) => ({ url: `/transport/vehicles/${id}/tracking-key`, method: "DELETE" }), invalidatesTags: ["Transport"] }),
-    /** Every vehicle with a driver link and its last position; the socket brings each new one after this. */
-    getLiveTracking: build.query<ApiResponse<LiveTracking>, void>({ query: () => "/transport/tracking/live", providesTags: ["Transport"] }),
-
-    // The driver's phone has no sign-in: the private link goes in X-Tracking-Link (the Authorization header is a signed-in person's own), and a 401
-    // is an answer ("this link is no longer valid"), not an expired session.
-    driverSession: build.mutation<ApiResponse<DriverSession>, string>({
-      query: (link) => ({ url: "/transport/tracking/session", method: "POST", headers: { "X-Tracking-Link": link } }),
-      extraOptions: { skipAuthRefresh: true },
-    }),
-    driverPing: build.mutation<ApiResponse<null>, { link: string; position: { lat: number; lng: number; speedKmph: number | null; heading: number | null; accuracy: number | null } }>({
-      query: ({ link, position }) => ({ url: "/transport/tracking/ping", method: "POST", headers: { "X-Tracking-Link": link }, body: position }),
-      extraOptions: { skipAuthRefresh: true },
-    }),
-    driverStop: build.mutation<ApiResponse<null>, string>({
-      query: (link) => ({ url: "/transport/tracking/stop", method: "POST", headers: { "X-Tracking-Link": link } }),
-      extraOptions: { skipAuthRefresh: true },
-    }),
+    // Live tracking (driver's phone link + the map) was taken away 2026-12-07 (owner: "transport me ye live tracking hatao"); the server's routes went too.
 
     getCrew: build.query<ApiResponse<{ items: CrewMember[] }>, { search?: string; status: TransportStatus; role: CrewRole | "all" }>({
       query: (params) => ({ url: "/transport/drivers", params: { ...params, search: params.search || undefined } }),
@@ -89,12 +70,6 @@ export const {
   useCreateVehicleMutation,
   useUpdateVehicleMutation,
   useDeleteVehicleMutation,
-  useIssueTrackingKeyMutation,
-  useRevokeTrackingKeyMutation,
-  useGetLiveTrackingQuery,
-  useDriverSessionMutation,
-  useDriverPingMutation,
-  useDriverStopMutation,
   useGetCrewQuery,
   useCreateCrewMutation,
   useUpdateCrewMutation,

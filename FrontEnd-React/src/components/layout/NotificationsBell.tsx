@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { useNavigate } from "react-router";
-import { Bell, BookOpenText, CalendarClock, CalendarDays, ClipboardList, GraduationCap, UserCheck, type LucideIcon } from "lucide-react";
+import { Activity, Bell, BookOpenText, CalendarClock, CalendarDays, ClipboardList, GraduationCap, UserCheck, type LucideIcon } from "lucide-react";
 import { useDismiss } from "../../hooks/useDismiss";
 import { useGetNotificationsQuery, useLazyGetOlderNotificationsQuery, useReadAllNotificationsMutation, useReadNotificationMutation } from "../../redux/api/notificationsApi";
 import { cn } from "../../utils/helpers";
@@ -18,6 +18,9 @@ const LOOK: Record<string, { icon: LucideIcon; tone: string }> = {
   calendar: { icon: CalendarDays, tone: "bg-danger-soft text-danger" },
   class: { icon: GraduationCap, tone: "bg-primary-soft text-primary" },
   subject: { icon: GraduationCap, tone: "bg-primary-soft text-primary" },
+  person: { icon: UserCheck, tone: "bg-success-soft text-success" },
+  school: { icon: Activity, tone: "bg-info-soft text-info" },
+  timetable: { icon: CalendarClock, tone: "bg-primary-soft text-primary" },
 };
 const lookOf = (kind: NotificationKind) => LOOK[kind.split(".")[0]] ?? LOOK.class;
 

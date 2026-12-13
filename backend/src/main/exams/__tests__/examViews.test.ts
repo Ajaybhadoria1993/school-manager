@@ -3,7 +3,7 @@ import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
-import { auth } from "../../../test/timetable";
+import { addSubject, auth } from "../../../test/timetable";
 
 /**
  * What a teacher and a parent see of the exams (2026-11-06): the teacher, inside a class they are the class teacher of or teach in
@@ -47,7 +47,7 @@ describe("the exams of a class, for its teachers and the school", () => {
     await addPaper([s.class1.id], s.maths, "2027-03-17");
     const res = await forClass(s.tokens.dev);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body.data.label).toBe("Class 5 - A");
+    expect(res.body.data.label).toBe("Class 5");
     expect(res.body.data.items).toHaveLength(1);
     const item = res.body.data.items[0];
     expect(item).toMatchObject({ id: exam.id, name: "Half-Yearly Exam", status: "running", full: true, schoolHours: { start: "08:00", end: "12:30" } });
@@ -58,7 +58,7 @@ describe("the exams of a class, for its teachers and the school", () => {
 
   it("an exam with no paper for this class still shows (its days and the school's hours), with no papers; the exams that are over come last", async () => {
     const { s, make, addPaper, forClass } = await setUp();
-    await make({ name: "Unit test 1", type: "unit_test", startDate: "2026-05-04", endDate: "2026-05-04", schoolStart: null, schoolEnd: null });
+    await make({ name: "Unit test 1", type: "unit_test", startDate: "2026-04-03", endDate: "2026-04-03", schoolStart: null, schoolEnd: null });
     await addPaper([s.class1.id], s.maths, "2027-03-17");
     const res = await forClass(s.tokens.meena);
     expect(res.body.data.items.map((e: { name: string; status: string; papers: unknown[] }) => `${e.name}:${e.status}:${e.papers.length}`)).toEqual(["Half-Yearly Exam:running:0", "Unit test 1:over:0"]);
@@ -97,7 +97,8 @@ describe("a child's exams, for the parent", () => {
     const { s, addPaper, marks, childExams } = await setUp();
     const maths = await addPaper([s.class5.id], s.maths, PAST);
     const english = await addPaper([s.class5.id], s.english, PAST, { startTime: "11:00", maxMarks: 100 });
-    await addPaper([s.class5.id], s.english, "2027-03-18", { startTime: "09:00" });
+    // A third subject: a class writes each subject once in an exam.
+    await addPaper([s.class5.id], await addSubject(s.token, "Science"), "2027-03-18", { startTime: "09:00" });
     await addPaper([s.class1.id], s.maths, "2027-03-17");
     await marks(maths.id, [{ studentId: s.asha.id, marks: 45, absent: false }, { studentId: s.kabir.id, marks: 10, absent: false }]);
     await marks(english.id, [{ studentId: s.asha.id, marks: 75, absent: false }], s.tokens.dev);
@@ -111,7 +112,7 @@ describe("a child's exams, for the parent", () => {
     const byDay = exam.papers.map((p: { subject: { name: string }; result: object | null }) => [p.subject.name, p.result]);
     expect(byDay[0]).toEqual(["Mathematics", { marks: 45, absent: false, percent: 90 }]);
     expect(byDay[1]).toEqual(["English", { marks: 75, absent: false, percent: 75 }]);
-    expect(byDay[2]).toEqual(["English", null]);
+    expect(byDay[2]).toEqual(["Science", null]);
     // Totals: only the papers with marks: 45 + 75 = 120 of 50 + 100 = 150: 80 %.
     expect(exam.summary).toEqual({ marks: 120, outOf: 150, percent: 80, papers: 2 });
     // Kabir's parent sees Kabir's marks, not Asha's.
@@ -120,7 +121,7 @@ describe("a child's exams, for the parent", () => {
     expect(sita.papers[1].result).toBeNull();
   });
 
-  it("an absent child is said absent, and the paper is left out of the total", async () => {
+  it("an absent child is said absent, and the paper counts as 0 out of its full marks", async () => {
     const { s, addPaper, marks, childExams } = await setUp();
     const maths = await addPaper([s.class5.id], s.maths, PAST);
     const english = await addPaper([s.class5.id], s.english, PAST, { startTime: "11:00" });
@@ -128,7 +129,7 @@ describe("a child's exams, for the parent", () => {
     await marks(english.id, [{ studentId: s.asha.id, marks: 25, absent: false }], s.tokens.dev);
     const exam = (await childExams(s.tokens.ravi, s.asha.id)).body.data.items[0];
     expect(exam.papers[0].result).toEqual({ marks: null, absent: true, percent: null });
-    expect(exam.summary).toEqual({ marks: 25, outOf: 50, percent: 50, papers: 1 });
+    expect(exam.summary).toEqual({ marks: 25, outOf: 100, percent: 25, papers: 2 });
   });
 
   it("no marks yet: no summary; an exam with no paper for the class has none either", async () => {

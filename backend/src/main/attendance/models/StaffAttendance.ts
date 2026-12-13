@@ -18,11 +18,13 @@ export interface IStaffAttendance {
   mark: TeacherMark;
   /** The very moment they came (Present only); null for Absent and Leave. */
   checkedInAt: Date | null;
+  /** When they left (the last scan of the school's QR that day); null when they did not say. */
+  checkedOutAt: Date | null;
   /** Minutes after the school's start time when they came (0: in time); null when not Present, or the start time is not known. */
   lateByMinutes: number | null;
   source: "self" | "school";
   note: string | null;
-  log: { at: Date; action: "checked_in" | "marked_by_school"; status: TeacherMark; by: { name: string; role: string }; note: string | null }[];
+  log: { at: Date; action: "checked_in" | "checked_out" | "marked_by_school"; status: TeacherMark; by: { name: string; role: string }; note: string | null }[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -34,6 +36,7 @@ const staffAttendanceSchema = new Schema<IStaffAttendance>(
     date: { type: Date, required: true },
     mark: { type: String, enum: TEACHER_MARKS, default: "present", required: true },
     checkedInAt: { type: Date, default: null },
+    checkedOutAt: { type: Date, default: null },
     lateByMinutes: { type: Number, default: null, min: 0 },
     source: { type: String, enum: ["self", "school"], default: "self", required: true },
     note: { type: String, default: null, maxlength: MAX_NOTE },
@@ -42,7 +45,7 @@ const staffAttendanceSchema = new Schema<IStaffAttendance>(
         new Schema(
           {
             at: { type: Date, required: true },
-            action: { type: String, enum: ["checked_in", "marked_by_school"], required: true },
+            action: { type: String, enum: ["checked_in", "checked_out", "marked_by_school"], required: true },
             status: { type: String, enum: TEACHER_MARKS, default: "present" },
             by: { type: new Schema({ name: String, role: String }, { _id: false }), required: true },
             note: { type: String, default: null, maxlength: MAX_NOTE },

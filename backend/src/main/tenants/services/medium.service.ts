@@ -3,7 +3,7 @@ import { reportError } from "../../../utils/logger";
 import { AcademicYear } from "../../academics/models/AcademicYear";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { StructureService } from "../../academics/services/structure.service";
-import { Teacher } from "../../staff/models/Teacher";
+import { worksOn } from "../../staff/services/worksOn";
 import { BellSchedule } from "../../timetable/models/BellSchedule";
 import { ScheduleService } from "../../timetable/services/schedule.service";
 import { MAIN_BRANCH, defaultBranchName } from "../constants";
@@ -186,12 +186,11 @@ export class MediumService {
     return [toDto(parent), ...others.map(toDto)];
   }
 
-  /** The mediums a teacher teaches in, the one their login belongs to first. Empty unless there are at least two to move between. */
-  static async forTeacher(tenantId: string, userId: string): Promise<MediumDto[]> {
+  /** The mediums a teacher or a staff member works in, the one their login belongs to first. Empty unless there are at least two to move between. */
+  static async forPerson(tenantId: string, userId: string): Promise<MediumDto[]> {
     const sides = await sidesOfSchool(tenantId);
     if (sides.length < 2) return [];
-    const teacher = new Types.ObjectId(userId);
-    const taught = (await Promise.all(sides.map(async (side) => ((await Teacher.exists({ tenantId: side.id, userId: teacher, isActive: true })) ? side : null)))).filter((side) => side !== null);
+    const taught = (await Promise.all(sides.map(async (side) => ((await worksOn(side.id, userId)) ? side : null)))).filter((side) => side !== null);
     if (taught.length < 2) return [];
     const ownFirst = [...taught.filter((side) => side.id.toString() === tenantId), ...taught.filter((side) => side.id.toString() !== tenantId)];
     if (!ownFirst.some((side) => side.branch)) return ownFirst.map((side) => ({ id: side.id.toString(), label: side.mediumLabel }));

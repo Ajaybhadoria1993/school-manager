@@ -1,8 +1,14 @@
 import { Types } from "mongoose";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { childrenOf } from "../../classroom/services/children";
+import { PermissionService } from "../../permissions/services/permission.service";
+import { worksOn } from "../../staff/services/worksOn";
+import { recordsOfSchool } from "../../tenants/services/schoolSides";
 import { ClassTeacher } from "../../staff/models/ClassTeacher";
+import { StaffMember } from "../../staff/models/StaffMember";
 import { Allotment } from "../../subjects/models/Allotment";
+import { teachingOf } from "../../timetable/services/classTeaching";
+import { labelOf, loadWorld, unitKey } from "../../timetable/services/world";
 import { Enrolment } from "../../students/models/Enrolment";
 import { Teacher } from "../../staff/models/Teacher";
 import { Guardian } from "../../students/models/Guardian";
@@ -81,6 +87,26 @@ export class Audience {
     return result;
   }
 
+  /**
+   * The logins of the staff whose role the school gave this permission (the Permissions page): they hear of what they may answer. A staff
+   * member who also teaches is among them by their role's list, a teacher who is not on the staff never.
+   */
+  static async staffAllowed(tenantId: string, key: string): Promise<string[]> {
+    const records = await recordsOfSchool(tenantId);
+    const members = (await Promise.all(records.map((id) => StaffMember.find({ tenantId: id, status: { $ne: "inactive" }, userId: { $type: "objectId" } }).select("userId").lean()))).flat();
+    if (members.length === 0) return [];
+    const users = await User.find({ tenantId: { $in: records }, _id: { $in: members.map((m) => m.userId!) }, isActive: true }).select("role tenantId").lean();
+    const allowed = await Promise.all(
+      users.map(async (u) => {
+        const userId = u._id.toString();
+        if (u.tenantId?.toString() !== tenantId && !(await worksOn(tenantId, userId))) return [];
+        const { schoolPermissions } = await PermissionService.accessOf({ userId, role: u.role, tenantId, homeTenantId: u.tenantId?.toString() });
+        return schoolPermissions.includes(key) ? [userId] : [];
+      })
+    );
+    return allowed.flat();
+  }
+
   /** The login of the class teacher of this class or section this year (none, or one who left: nobody). */
   static async classTeachersOf(tenantId: string, unit: UnitRef): Promise<string[]> {
     const yearId = await AcademicYearService.activeYearId(tenantId);
@@ -95,6 +121,32 @@ export class Audience {
       .select("teacherId")
       .lean();
     return Audience.teacherLogins(tenantId, rows.map((r) => r.teacherId));
+  }
+
+  /**
+   * The class teachers and helpers of the classes this teacher takes (or holds a place in) this year, each login with those classes of
+   * theirs. The teacher themselves is never among them.
+   */
+  static async headsOfClassesOf(tenantId: string, teacherId: string): Promise<{ login: string; labels: string[] }[]> {
+    const yearId = await AcademicYearService.activeYearId(tenantId);
+    if (!yearId) return [];
+    const school = new Types.ObjectId(tenantId);
+    const [world, rows] = await Promise.all([loadWorld(tenantId, yearId), ClassTeacher.find({ tenantId: school, academicYearId: yearId }).select("classId sectionId teacherId helperTeacherId").lean()]);
+    const classesOfHead = new Map<string, string[]>();
+    for (const row of rows) {
+      const classId = row.classId.toString();
+      const sectionId = row.sectionId ? row.sectionId.toString() : null;
+      const heads = [row.teacherId, row.helperTeacherId].flatMap((id) => (id ? [id.toString()] : []));
+      if (!heads.includes(teacherId) && !teachingOf(world, unitKey(classId, sectionId)).has(teacherId)) continue;
+      for (const head of heads) {
+        if (head !== teacherId) classesOfHead.set(head, [...(classesOfHead.get(head) ?? []), labelOf(world, classId, sectionId)]);
+      }
+    }
+    if (classesOfHead.size === 0) return [];
+    const teachers = await Teacher.find({ tenantId: school, _id: { $in: [...classesOfHead.keys()].map((id) => new Types.ObjectId(id)) }, isActive: true, userId: { $type: "objectId" } })
+      .select("userId")
+      .lean();
+    return teachers.map((t) => ({ login: t.userId!.toString(), labels: classesOfHead.get(t._id.toString())!.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })) }));
   }
 
   /** The logins of these teachers (the ones still teaching here and given a login). */

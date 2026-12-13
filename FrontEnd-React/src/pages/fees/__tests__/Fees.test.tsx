@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import { RouterProvider, createMemoryRouter } from "react-router";
@@ -59,6 +59,7 @@ const STRUCTURE: FeeStructure = {
   sections: SECTIONS,
   classes: [CLASS_5, CLASS_6, CLASS_7],
   reminder: { beforeDays: 5, everyDays: 7 },
+  lateFine: null,
 };
 const YEARS = [{ id: "y1", name: "2026-2027", startDate: "2026-04-01", endDate: "2027-03-31", status: "active", activatedAt: null }];
 
@@ -86,8 +87,10 @@ const summary = () => screen.findByRole("region", { name: "Summary" });
 /** A summary card: its label and what is written under it. */
 const card = (label: string) => within(screen.getByRole("region", { name: "Summary" })).getByText(label).closest("div")!.parentElement!;
 const part = (name: string) => within(screen.getByRole("region", { name }));
-const toggle = (name: string) => screen.getByRole("button", { name, expanded: false });
-const expand = (user: User, name: string) => user.click(toggle(name));
+/** A part of a class's fees: always open (2026-12-07), what it holds said in its heading. */
+const block = (name: string) => screen.getByRole("region", { name });
+/** A class's card on the every-class page. */
+const classCard = (name: string) => within(screen.getByRole("region", { name: "Fees of every class" })).getByRole("article", { name });
 const dialogNamed = async (name: string) => within(await screen.findByRole("dialog", { name }));
 const pick = async (user: User, box: string, option: string) => {
   await user.click(screen.getByLabelText(box));
@@ -108,7 +111,7 @@ afterEach(() => {
 });
 
 describe("Fees > Fee structure: every class", () => {
-  it("opens on every class: the filters, the summary and one row for each class", async () => {
+  it("opens on every class: the filters, the summary and one card for each class", async () => {
     open("/fees/structure");
     await summary();
     const filters = within(screen.getByRole("region", { name: "Filters" }));
@@ -119,10 +122,13 @@ describe("Fees > Fee structure: every class", () => {
     expect(card("Total annual fees")).toHaveTextContent("₹1,000 – ₹28,200");
     expect(card("Last updated")).toHaveTextContent(/28 Nov 2026.*by KKR Admin/);
 
-    const table = within(screen.getByRole("table", { name: "Fees of every class" }));
-    expect(table.getByRole("row", { name: /Class 5/ })).toHaveTextContent(/₹20,000.*Every 3 months.*₹28,200/);
-    expect(table.getByRole("row", { name: /Class 5/ })).not.toHaveTextContent("₹21,200");
-    expect(table.getByRole("row", { name: /Class 6/ })).toHaveTextContent("Not set");
+    expect(screen.queryByRole("table", { name: "Fees of every class" })).not.toBeInTheDocument();
+    // In the order of a class's page: at admission, the yearly fee and how it is paid, the separate fees, then the total.
+    expect(classCard("Class 5")).toHaveTextContent(/At admission₹7,000.*Yearly feeEvery 3 months₹20,000.*Separate fees₹1,200.*Total₹28,200/);
+    expect(classCard("Class 5")).not.toHaveTextContent("₹21,200");
+    expect(within(classCard("Class 5")).getByRole("button", { name: "View Class 5" })).toHaveTextContent("View fees");
+    expect(classCard("Class 6")).toHaveTextContent("Not set");
+    expect(within(classCard("Class 6")).getByRole("button", { name: "View Class 6" })).toHaveTextContent("Set fees");
     expect(calls.current.filter((c) => c.path === "/fees/structure")).toHaveLength(1);
   });
 
@@ -153,16 +159,16 @@ describe("Fees > Fee structure: every class", () => {
     expect(await screen.findByRole("heading", { name: "Class 6", level: 2 })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Previous class" }));
     await user.click(screen.getByRole("button", { name: "Previous class" }));
-    expect(await screen.findByRole("table", { name: "Fees of every class" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Fees of every class" })).toBeInTheDocument();
   });
 
-  it("a class is opened from its row or from the Class filter, and Reset goes back", async () => {
+  it("a class is opened from its card or from the Class filter, and Reset goes back", async () => {
     const { user } = open("/fees/structure");
     await summary();
-    await user.click(within(screen.getByRole("table", { name: "Fees of every class" })).getByRole("button", { name: "View Class 5" }));
+    await user.click(within(classCard("Class 5")).getByRole("button", { name: "View Class 5" }));
     expect(await screen.findByRole("heading", { name: "Class 5", level: 2 })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Reset" }));
-    expect(await screen.findByRole("table", { name: "Fees of every class" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Fees of every class" })).toBeInTheDocument();
     await pick(user, "Class", "Class 7");
     expect(await screen.findByRole("heading", { name: "Class 7", level: 2 })).toBeInTheDocument();
     expect(calls.current.filter((c) => c.path === "/fees/structure")).toHaveLength(1);
@@ -175,34 +181,46 @@ describe("Fees > Fee structure: every class", () => {
 });
 
 describe("Fees > Fee structure: one class", () => {
-  it("sums the class up: its annual fee, its fees, how it is paid, when it changed", async () => {
+  it("sums the class up in the order of its parts: at admission, the yearly fee, the separate fees, the total", async () => {
     open();
-    await summary();
+    const cards = await summary();
+    expect(cards).toHaveTextContent(/At admission.*Yearly fee.*Separate fees.*Total annual fee/);
+    expect(card("At admission")).toHaveTextContent(/₹7,000.*Paid once/);
+    expect(card("Yearly fee")).toHaveTextContent(/₹20,000.*Every 3 months, 4 instalments/);
+    expect(card("Separate fees")).toHaveTextContent(/₹1,200.*3 fees/);
     expect(card("Total annual fee")).toHaveTextContent(/₹28,200.*A new student/);
-    expect(card("Fee components")).toHaveTextContent("7");
-    expect(card("How it is paid")).toHaveTextContent(/Every 3 months.*4 instalments/);
-    expect(card("Last updated")).toHaveTextContent(/28 Nov 2026.*by KKR Admin/);
+    expect(screen.getByText("Last changed on 28 Nov 2026 by KKR Admin")).toBeInTheDocument();
   });
 
-  it("shows the yearly fee open, and each other part with what it holds beside it", async () => {
-    const { user } = open();
+  it("puts the fees side by side on one line and how the yearly fee is paid under them", async () => {
+    open();
+    await summary();
+    const line = block("Yearly fee").parentElement!;
+    expect(block("Separate fees").parentElement).toBe(line);
+    expect(block("At admission").parentElement).toBe(line);
+    expect(line).toHaveClass("lg:grid-cols-3");
+    const plan = block("How the yearly fee is paid");
+    expect(line.contains(plan)).toBe(false);
+    expect(line.compareDocumentPosition(plan) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("shows every part open, nothing to open or close, each with what it holds beside it", async () => {
+    open();
     await summary();
     const yearly = part("Yearly fee");
     expect(yearly.getByRole("row", { name: /Tuition fee/ })).toHaveTextContent("₹17,000");
     expect(yearly.getByRole("row", { name: /Total/ })).toHaveTextContent("₹20,000");
-    expect(toggle("How the yearly fee is paid")).toHaveTextContent("4 instalments");
-    expect(toggle("Separate fees")).toHaveTextContent("3 fees");
-    expect(toggle("At admission")).toHaveTextContent("₹7,000");
+    expect(block("How the yearly fee is paid")).toHaveTextContent("4 instalments");
+    expect(block("Separate fees")).toHaveTextContent("₹1,200");
+    for (const name of ["At admission", "Yearly fee", "Separate fees"]) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    expect(block("At admission")).toHaveTextContent("₹7,000");
 
-    await expand(user, "How the yearly fee is paid");
     const paid = part("How the yearly fee is paid");
     expect(paid.getByRole("button", { name: "Every 3 months" })).toHaveAttribute("aria-pressed", "true");
     expect(paid.getByRole("row", { name: /4th/ })).toHaveTextContent(/10 Jan 2027.*₹5,000/);
     expect(paid.getByText("Pay all at once by 30 Apr 2026: 5% off = ₹19,000")).toBeInTheDocument();
 
-    await expand(user, "Separate fees");
     expect(part("Separate fees").getByRole("row", { name: /Uniform/ })).toHaveTextContent("Only if wanted");
-    await expand(user, "At admission");
     expect(part("At admission").getByRole("row", { name: /Caution money/ })).toHaveTextContent("Returned");
 
     // The New student / Old student cards under the sections are gone (the summary card says it).
@@ -222,6 +240,10 @@ describe("Fees > Fee structure: one class", () => {
     open("/fees/structure?class=c6");
     await summary();
     expect(part("Yearly fee").getByText("No yearly fee yet")).toBeInTheDocument();
+    expect(part("At admission").getByText("No admission fee yet")).toBeInTheDocument();
+    // The Add of an empty part is inside it, once.
+    expect(part("Yearly fee").getAllByRole("button", { name: "Add to Yearly fee" })).toHaveLength(1);
+    expect(part("Yearly fee").getByRole("button", { name: "Add to Yearly fee" })).toHaveTextContent("Add fee");
     expect(screen.getByRole("button", { name: "Copy from another class" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add to Yearly fee" })).toBeInTheDocument();
   });
@@ -249,7 +271,7 @@ describe("Fees > Fee structure: one class", () => {
   it("offers no change to a person who may only look", async () => {
     open("/fees/structure?class=c5", {}, { role: "accountant", permissions: ["fees.view"] });
     await summary();
-    for (const name of [/^Add/, /Copy/, /^Change/, /^Remove/, "Fee reminder", "Edit sections"]) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    for (const name of [/^Add/, /Copy/, /^Change/, /^Remove/, "Fee reminder", "Late fine", "Edit sections"]) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Download PDF" })).toBeInTheDocument();
   });
 });
@@ -292,13 +314,11 @@ describe("Fees > Fee structure: the New student and Old student tabs", () => {
     const yearly = part("Yearly fee");
     expect(yearly.getByRole("row", { name: /Tuition fee/ })).toHaveTextContent(/₹14,000.*New ₹17,000/);
     expect(yearly.getByRole("row", { name: /Total/ })).toHaveTextContent("₹17,000");
-    expect(screen.getByRole("button", { name: "Yearly fee", expanded: true })).toHaveTextContent("₹17,000");
-    await expand(user, "How the yearly fee is paid");
+    expect(block("Yearly fee")).toHaveTextContent("₹17,000");
     const paid = part("How the yearly fee is paid");
     expect(paid.getByRole("row", { name: /1st/ })).toHaveTextContent("₹4,250");
     expect(paid.getByRole("row", { name: /1st/ })).not.toHaveTextContent("₹5,000");
     expect(paid.getByText("Pay all at once by 30 Apr 2026: 5% off = ₹16,150")).toBeInTheDocument();
-    await expand(user, "At admission");
     const admission = part("At admission");
     expect(admission.getByRole("row", { name: /Admission fee/ })).toHaveTextContent(/-.*New ₹5,000/);
     // Nothing of it is theirs to remove here: it can be given an amount.
@@ -309,10 +329,10 @@ describe("Fees > Fee structure: the New student and Old student tabs", () => {
     expect(tab("New student")).toHaveAttribute("aria-selected", "true");
   });
 
-  it("shows the table of every class for the tab chosen", async () => {
+  it("shows every class's card for the tab chosen", async () => {
     const { user } = openOwn("/fees/structure");
     await summary();
-    const row = () => within(screen.getByRole("table", { name: "Fees of every class" })).getByRole("row", { name: /Class 5/ });
+    const row = () => classCard("Class 5");
     expect(row()).toHaveTextContent(/₹20,000.*₹28,200/);
     expect(row()).not.toHaveTextContent("₹18,200");
     expect(card("Total annual fees")).toHaveTextContent(/₹28,200.*A new student/);
@@ -339,7 +359,6 @@ describe("Fees > Fee structure: the New student and Old student tabs", () => {
   it("adds an admission fee for the tab's students only to start with", async () => {
     const { user } = openOwn("/fees/structure?class=c5&for=old", { "POST /fees/structure/c5/items": () => OWN });
     await summary();
-    await expand(user, "At admission");
     await user.click(part("At admission").getByRole("button", { name: "Add to At admission" }));
     const dialog = await dialogNamed("Add to At admission (Class 5)");
     expect(chip(dialog, "Only old students")).toBeChecked();
@@ -411,7 +430,6 @@ describe("Fees > Fee structure: the New student and Old student tabs", () => {
   it("removes for good a fee that only the tab's students pay", async () => {
     const { user } = openOwn("/fees/structure?class=c5", { "DELETE /fees/structure/c5/items/i6": () => OWN });
     await summary();
-    await expand(user, "At admission");
     await user.click(screen.getByRole("button", { name: "Remove Admission fee" }));
     const dialog = await dialogNamed("Remove Admission fee from Class 5?");
     expect(dialog.queryByRole("radio")).not.toBeInTheDocument();
@@ -434,7 +452,6 @@ describe("Fees > Fee structure: the New student and Old student tabs", () => {
   it("the instalments and the discount windows say what old students get", async () => {
     const { user } = openOwn();
     await summary();
-    await expand(user, "How the yearly fee is paid");
     await user.click(part("How the yearly fee is paid").getByRole("button", { name: "Every 3 months" }));
     const plan = await dialogNamed("How the yearly fee is paid (Class 5)");
     expect(plan.getByText("Old students pay ₹17,000 on the same dates")).toBeInTheDocument();
@@ -475,7 +492,6 @@ describe("Fees > Fee structure: adding and changing a fee", () => {
   it("an admission fee may be marked as returned", async () => {
     const { user } = open("/fees/structure?class=c5", { "POST /fees/structure/c5/items": () => CLASS_5 });
     await summary();
-    await expand(user, "At admission");
     await user.click(part("At admission").getByRole("button", { name: "Add to At admission" }));
     const dialog = await dialogNamed("Add to At admission (Class 5)");
     expect(dialog.getByRole("radio", { name: "Only new students" })).toBeChecked();
@@ -490,7 +506,6 @@ describe("Fees > Fee structure: adding and changing a fee", () => {
   it("changes a separate fee, filled in as it is", async () => {
     const { user } = open("/fees/structure?class=c5", { "PUT /fees/structure/c5/items/i5": () => CLASS_5 });
     await summary();
-    await expand(user, "Separate fees");
     await user.click(screen.getByRole("button", { name: "Change Exam fee annual" }));
     const dialog = await dialogNamed("Change Exam fee annual (Class 5)");
     expect(dialog.getByLabelText(/^Fee name/)).toHaveValue("Exam fee annual");
@@ -528,8 +543,7 @@ describe("Fees > Fee structure: instalments", () => {
   const forClass7 = async (way: string) => {
     const opened = open("/fees/structure?class=c7", { "PUT /fees/structure/c7/plan": () => CLASS_7 });
     await summary();
-    expect(toggle("How the yearly fee is paid")).toHaveTextContent("Not chosen");
-    await expand(opened.user, "How the yearly fee is paid");
+    expect(block("How the yearly fee is paid")).toHaveTextContent("Not chosen");
     await opened.user.click(part("How the yearly fee is paid").getByRole("button", { name: way }));
     return { ...opened, dialog: await dialogNamed("How the yearly fee is paid (Class 7)") };
   };
@@ -572,7 +586,6 @@ describe("Fees > Fee structure: discount, reminder, copy", () => {
   it("the discount is on every yearly fee to start with and shows what the yearly fee becomes", async () => {
     const { user } = open("/fees/structure?class=c5", { "GET /fees/structure": () => ({ ...STRUCTURE, classes: [{ ...CLASS_5, fullPay: null }] }), "PUT /fees/structure/c5/full-pay": () => CLASS_5 });
     await summary();
-    await expand(user, "How the yearly fee is paid");
     await user.click(screen.getByRole("button", { name: "Add discount for paying at once" }));
     const dialog = await dialogNamed("Discount for paying at once (Class 5)");
     expect(dialog.getByRole("checkbox", { name: "Tuition fee" })).toBeChecked();
@@ -623,11 +636,10 @@ describe("Fees > Fee structure: the way back and the school's own sections", () 
     const { user } = open("/fees/structure?class=c5", { "GET /fees/structure": () => ({ ...STRUCTURE, sections: own, classes: [{ ...CLASS_5, items: [...CLASS_5.items, abacus] }] }), "POST /fees/structure/c5/items": () => CLASS_5 });
     await summary();
     const names = screen.getAllByRole("region").map((r) => r.getAttribute("aria-label")).filter((n) => n !== "Summary" && n !== "Filters");
-    expect(names).toEqual(["School fee", "Activities", "How the yearly fee is paid", "At admission"]);
+    // The fee sections first, in the school's order; how the yearly fee is paid under them.
+    expect(names).toEqual(["School fee", "Activities", "At admission", "How the yearly fee is paid"]);
     expect(screen.queryByRole("region", { name: "Separate fees" })).not.toBeInTheDocument();
-    await expand(user, "Activities");
     expect(part("Activities").getByRole("row", { name: /Abacus/ })).toHaveTextContent("₹3,000");
-    expect(toggle("At admission")).toHaveTextContent("4");
 
     await user.click(part("Activities").getByRole("button", { name: "Add to Activities" }));
     const dialog = await dialogNamed("Add to Activities (Class 5)");
@@ -681,5 +693,36 @@ describe("Fees > Fee structure: the way back and the school's own sections", () 
     await user.click(dialog.getByRole("button", { name: "Remove Yearly fee" }));
     await user.click(dialog.getByRole("button", { name: "Save sections" }));
     expect(await dialog.findByText("Remove the fees in Yearly fee first (Class 5).")).toBeInTheDocument();
+  });
+});
+
+describe("the late fine (2026-12-07, owner: optional, by the day, the month or the year)", () => {
+  it("is off until switched on; on, it asks how it is counted and says it in one line", async () => {
+    const { user } = open("/fees/structure?class=c5", { "PUT /fees/late-fine": () => ({ lateFine: { per: "month", amount: 100, graceDays: 10, max: null } }) });
+    await user.click(await screen.findByRole("button", { name: "Late fine" }));
+    const dialog = await dialogNamed("Late fine");
+    expect(dialog.queryByRole("radiogroup", { name: "Counted" })).not.toBeInTheDocument();
+    await user.click(dialog.getByRole("switch", { name: "Charge a late fine" }));
+    await user.click(dialog.getByRole("radio", { name: "Each month" }));
+    await user.click(dialog.getByRole("button", { name: "Save" }));
+    expect(await dialog.findByText("Enter the amount")).toBeInTheDocument();
+    expect(changes()).toHaveLength(0);
+    await user.type(dialog.getByLabelText(/^Fine for each month/), "100");
+    await user.clear(dialog.getByLabelText(/^Days of grace/));
+    await user.type(dialog.getByLabelText(/^Days of grace/), "10");
+    expect(dialog.getByText("₹100 for each month late, from 11 days after the due date.")).toBeInTheDocument();
+    await user.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent("PUT", "/fees/late-fine")[0]?.body).toEqual({ lateFine: { per: "month", amount: 100, graceDays: 10, max: null } }));
+  });
+
+  it("shows it is on, and switched off sends nothing but off", async () => {
+    const on = { ...STRUCTURE, lateFine: { per: "day" as const, amount: 10, graceDays: 5, max: 500 } };
+    const { user } = open("/fees/structure?class=c5", { "GET /fees/structure": () => on, "PUT /fees/late-fine": () => ({ lateFine: null }) });
+    await user.click(await screen.findByRole("button", { name: "Late fine: on" }));
+    const dialog = await dialogNamed("Late fine");
+    expect(dialog.getByText("₹10 for each day late, from 6 days after the due date, up to ₹500 on one fee.")).toBeInTheDocument();
+    await user.click(dialog.getByRole("switch", { name: "Charge a late fine" }));
+    await user.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent("PUT", "/fees/late-fine")[0]?.body).toEqual({ lateFine: null }));
   });
 });

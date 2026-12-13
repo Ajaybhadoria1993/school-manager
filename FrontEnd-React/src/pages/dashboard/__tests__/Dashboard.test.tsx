@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { RouterProvider, createMemoryRouter } from "react-router";
 import { ToastProvider } from "../../../components/ui/toast-context";
@@ -7,9 +7,10 @@ import { allApiSlices } from "../../../redux/api/apiRoot";
 import store from "../../../redux/store";
 import { authChecked, sessionStarted, signedOut } from "../../../redux/slices/authSlice";
 import { fakeApi, type Call } from "../../../test/fakeApi";
-import { ENGLISH, MATHS, MEENA } from "../../../test/timetableFixtures";
+import { MATHS, MEENA } from "../../../test/timetableFixtures";
 import type { AuthUser, UserRole } from "../../../types";
 import DashboardPage from "../Dashboard";
+import { todayInIndia } from "../../../utils/students";
 
 const user = (role: UserRole, over: Partial<AuthUser> = {}): AuthUser => ({
   id: "u1",
@@ -57,44 +58,7 @@ const OWN = {
   login: { username: "meena.singh", email: null, isActive: true, pending: false },
 };
 
-describe("A teacher's home", () => {
-  it("greets the teacher and shows their own details: post, what they teach, what they were given, the days they do not come", async () => {
-    openPage("teacher", { "GET /staff/teachers/me": () => OWN, "GET /subjects": () => ({ items: [MATHS, ENGLISH] }) });
-    expect(await screen.findByRole("heading", { name: /Good (morning|afternoon|evening), Meena/ })).toBeInTheDocument();
-    expect(screen.getByText(/Sunrise Public School/)).toBeInTheDocument();
-    const about = await screen.findByRole("region", { name: "About you" });
-    expect(about).toHaveTextContent("TGT (Trained graduate teacher)");
-    expect(about).toHaveTextContent("T-1");
-    expect(await within(about).findByText("Mathematics")).toBeInTheDocument();
-    expect(about).toHaveTextContent("2 classes · 12 periods a week");
-    expect(within(about).getByText("Sat")).toBeInTheDocument();
-    expect(about).toHaveTextContent("meena.singh");
-  });
-
-  it("is not the school's dashboard: no admin tiles, no shortcuts, no sample charts", async () => {
-    openPage("teacher", { "GET /staff/teachers/me": () => OWN, "GET /subjects": () => ({ items: [MATHS] }) });
-    await screen.findByRole("region", { name: "About you" });
-    for (const text of ["Administrators", "You, as the school admin", "Add a student", "Send a notice", "Sample data", "Approved and live"]) {
-      expect(screen.queryByText(text), text).not.toBeInTheDocument();
-    }
-  });
-
-  it("asks only for the teacher's own record, their classes, their own attendance of the day and the subject names, nothing of the school's setup", async () => {
-    const calls = openPage("teacher", { "GET /staff/teachers/me": () => OWN, "GET /subjects": () => ({ items: [MATHS] }), "GET /classroom/my-classes": () => ({ items: [] }) });
-    await screen.findByRole("region", { name: "About you" });
-    await screen.findByText("Mathematics");
-    // My classes (docs/parent-teacher-flow.md, 2026-11-04), My attendance (2026-11-06) and Exam duty (2026-11-27: the rooms they watch) are on the teacher's home too.
-    expect([...paths(calls)].sort()).toEqual(["GET /attendance/teachers/me", "GET /classroom/my-classes", "GET /exams/my-duties", "GET /staff/teachers/me", "GET /subjects"]);
-  });
-
-  it("says so when the login is not tied to a teacher record", async () => {
-    openPage("teacher", {
-      "GET /staff/teachers/me": () => new Response(JSON.stringify({ success: false, message: "Your teacher record was not found. Ask your school.", code: "TEACHER_NOT_FOUND" }), { status: 404, headers: { "Content-Type": "application/json" } }),
-    });
-    expect(await screen.findByText("Your teacher record was not found. Ask your school.")).toBeInTheDocument();
-  });
-});
-
+// A teacher's own home has its tests in TeacherHome.test.tsx.
 describe("The school's dashboard", () => {
   // The school's home (redone like Infinity Medisetu's 2026-11-10, its own tests are in components/dashboard): a greeting and the days, five figures, then the cards.
   const SCHOOL_HOME = {
@@ -125,15 +89,27 @@ describe("The school's dashboard", () => {
     openPage("school_admin", { "GET /dashboard/school": () => SCHOOL_HOME, "GET /dashboard/school/trend": () => SCHOOL_TREND });
     expect(await screen.findByRole("heading", { level: 1, name: /Hello Meena/ })).toBeInTheDocument();
     expect(await screen.findByRole("region", { name: "Needs your attention" })).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Students" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Students present" })).toBeInTheDocument();
     expect(screen.queryByText("Administrators")).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "About you" })).not.toBeInTheDocument();
+  });
+
+  it("says today's special day on top, and lists it under Coming up with what happens", async () => {
+    const day = todayInIndia();
+    const detail = "Whole school · No classes · Annual function 09:00 to 12:00";
+    openPage("school_admin", { "GET /dashboard/school": () => ({ ...SCHOOL_HOME, upcoming: [{ title: "Annual day", kind: "special", startDate: day, endDate: day, detail }] }), "GET /dashboard/school/trend": () => SCHOOL_TREND });
+    const line = await screen.findByRole("link", { name: /Today: Annual day/ });
+    expect(line).toHaveTextContent(detail);
+    expect(line).toHaveAttribute("href", "/calendar");
+    const coming = screen.getByRole("region", { name: "Coming up" });
+    expect(coming).toHaveTextContent("Special day");
+    expect(coming).toHaveTextContent(detail);
   });
 
   it.each(["principal", "accountant"] as const)("is still what the %s sees (added from Staff, with the school's pages)", async (role) => {
     openPage(role, { "GET /dashboard/school": () => SCHOOL_HOME, "GET /dashboard/school/trend": () => SCHOOL_TREND });
     expect(await screen.findByRole("heading", { level: 1, name: /Hello Meena/ })).toBeInTheDocument();
-    expect(await screen.findByRole("group", { name: "Students" })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: "Students present" })).toBeInTheDocument();
   });
 
   // What the school allowed (Permissions)
@@ -156,14 +132,14 @@ describe("The school's dashboard", () => {
       { permissions: ["dashboard.view", "calendar.view"], schoolPermissions: ["dashboard.view"] }
     );
     expect(await screen.findByRole("heading", { level: 1, name: /Hello Meena/ })).toBeInTheDocument();
-    expect(await screen.findByRole("group", { name: "Students" })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: "Students present" })).toBeInTheDocument();
     await waitFor(() => expect(paths(calls)).toEqual(expect.arrayContaining(["GET /attendance/teachers/me", "GET /classroom/my-classes"])));
     expect(paths(calls)).not.toContain("GET /attendance/staff/me");
   });
 
   it("a teacher whose staff role was not given the dashboard keeps the teacher's home", async () => {
     const calls = openPage("teacher", { "GET /staff/teachers/me": () => OWN, "GET /subjects": () => ({ items: [MATHS] }) }, { permissions: ["calendar.view"], schoolPermissions: [] });
-    expect(await screen.findByRole("region", { name: "About you" })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: "Day" })).toBeInTheDocument();
     expect(calls.filter((c) => c.path.startsWith("/dashboard"))).toEqual([]);
   });
 
@@ -173,12 +149,10 @@ describe("The school's dashboard", () => {
   });
 });
 
-describe("The home of a receptionist or a member of the management (Staff > Add staff)", () => {
+describe("The home of a member of the management or any other staff (Staff > Add staff)", () => {
   // Staff sign in with the username and the password their school made; the email is only a contact and may be missing.
-  it.each([
-    ["receptionist", "Receptionist"],
-    ["management", "Management"],
-  ] as const)("greets the %s and shows who they are signed in as (the username, no email), and asks the server only for their own attendance of the day", async (role, label) => {
+  // The receptionist has the front desk's home since 2026-12-07 (its tests are below).
+  it.each([["management", "Management"]] as const)("greets the %s and shows who they are signed in as (the username, no email), and asks the server only for their own attendance of the day", async (role, label) => {
     const calls = openPage(role, {}, { email: null, username: "meena.singh_41" });
     expect(await screen.findByRole("heading", { name: /Good (morning|afternoon|evening), Meena/ })).toBeInTheDocument();
     const about = await screen.findByRole("region", { name: "About you" });
@@ -193,7 +167,7 @@ describe("The home of a receptionist or a member of the management (Staff > Add 
   });
 
   it("shows the email too when the person has one", async () => {
-    openPage("receptionist", {}, { email: "m@school.example", username: "meena.singh_41" });
+    openPage("management", {}, { email: "m@school.example", username: "meena.singh_41" });
     const about = await screen.findByRole("region", { name: "About you" });
     expect(about).toHaveTextContent("meena.singh_41");
     expect(about).toHaveTextContent("m@school.example");
@@ -220,7 +194,7 @@ describe("The home of a receptionist or a member of the management (Staff > Add 
   });
 
   it("is not the school's dashboard: no admin tiles, no shortcuts, no sample charts, and not a teacher's home", async () => {
-    openPage("receptionist");
+    openPage("management");
     await screen.findByRole("region", { name: "About you" });
     for (const text of ["Administrators", "You, as the school admin", "Add a student", "Send a notice", "Sample data", "Approved and live", "My classes"]) {
       expect(screen.queryByText(text), text).not.toBeInTheDocument();

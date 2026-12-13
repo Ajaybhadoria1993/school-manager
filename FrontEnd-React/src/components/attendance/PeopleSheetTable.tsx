@@ -35,6 +35,9 @@ export function PeopleSheetTable({ rows, days, from, to, person, label, onOpen }
                   Came at
                 </th>
                 <th scope="col" className={TH}>
+                  Left at
+                </th>
+                <th scope="col" className={TH}>
                   Time
                 </th>
               </>
@@ -90,6 +93,7 @@ export function PeopleSheetTable({ rows, days, from, to, person, label, onOpen }
                     <span className={cn("inline-flex h-6 items-center rounded-full px-2.5 text-xs font-bold", teacherLook(t.records[0].status).tone)}>{teacherLook(t.records[0].status).label}</span>
                   </td>
                   <td className="px-3 py-2 font-semibold text-foreground">{t.records[0].checkedInTime ? clock12(t.records[0].checkedInTime) : <span className="text-foreground-muted">–</span>}</td>
+                  <td className="px-3 py-2 font-semibold text-foreground">{t.records[0].checkedOutTime ? clock12(t.records[0].checkedOutTime) : <span className="text-foreground-muted">–</span>}</td>
                   <td className={cn("px-3 py-2", t.records[0].status === "late" ? "font-semibold text-warning" : "text-foreground-muted")}>{lateText(t.records[0].lateByMinutes) || "–"}</td>
                 </>
               ) : (
@@ -97,7 +101,7 @@ export function PeopleSheetTable({ rows, days, from, to, person, label, onOpen }
                   {grid &&
                     t.records.map((r) => {
                       const look = teacherLook(r.status);
-                      const said = `${t.name}, ${shortDay(r.date)}: ${r.checkedInTime ? `${look.label} at ${clock12(r.checkedInTime)}` : r.status === "holiday" ? `Holiday: ${days.find((d) => d.date === r.date)?.holiday}` : look.label}${
+                      const said = `${t.name}, ${shortDay(r.date)}: ${r.checkedInTime ? `${look.label} at ${clock12(r.checkedInTime)}${r.checkedOutTime ? `, left at ${clock12(r.checkedOutTime)}` : ""}` : r.status === "holiday" ? `Holiday: ${days.find((d) => d.date === r.date)?.holiday}` : look.label}${
                         r.status === "late" || r.status === "present" ? `, ${lateText(r.lateByMinutes)}` : ""
                       }`;
                       return (
@@ -109,6 +113,7 @@ export function PeopleSheetTable({ rows, days, from, to, person, label, onOpen }
                           {week && r.checkedInTime && (
                             <span className={cn("mt-0.5 block whitespace-nowrap text-[11px] font-semibold", r.status === "late" ? "text-warning" : "text-foreground-muted")}>{clock12(r.checkedInTime)}</span>
                           )}
+                          {week && r.checkedOutTime && <span className="block whitespace-nowrap text-[11px] text-foreground-muted">{clock12(r.checkedOutTime)}</span>}
                         </td>
                       );
                     })}

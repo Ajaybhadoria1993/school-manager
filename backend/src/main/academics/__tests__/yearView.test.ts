@@ -33,6 +33,8 @@ const admit = (token: string, classId: string, sectionId: string, firstName: str
     dateOfBirth: "2012-05-14",
     address: { line1: "12 MG Road", city: "Bhopal", state: "Madhya Pradesh", pincode: "462001" },
     previousSchool: { name: "Little Flower School" },
+    // Joined when the old year began: marks of a day before a child joined count for nothing.
+    admissionDate: "2026-04-01",
     classId,
     sectionId,
     guardians: [{ name: `Father of ${firstName}`, relation: "Father", isPrimary: true, mobile }],
@@ -204,19 +206,19 @@ describe("the timetable, the teachers and the subjects of a past year", () => {
 
     const now = await get(s.token, "/timetable/overview");
     expect(now.body.data.academicYear.name).toBe("2027-2028");
-    expect(unitsOf(now).map(([label]) => label)).toEqual(["Class 5 - A", "Class 6 - A"]);
+    expect(unitsOf(now).map(([label]) => label)).toEqual(["Class 5", "Class 6"]);
     expect(unitsOf(now).map(([, id]) => id)).not.toContain(s.oldA5);
 
     const old = await get(s.token, "/timetable/overview", s.old);
     expect(old.status, JSON.stringify(old.body)).toBe(200);
     expect(old.body.data.academicYear).toMatchObject({ id: s.old, name: "2026-2027" });
-    expect(unitsOf(old)).toEqual([["Class 5 - A", s.oldA5], ["Class 6 - A", s.oldA6]]);
+    expect(unitsOf(old)).toEqual([["Class 5", s.oldA5], ["Class 6", s.oldA6]]);
 
     const grid = `/timetable/grid?classId=${s.c6.id}&sectionId=${s.oldA6}`;
     expect((await get(s.token, grid)).status).toBe(409);
     const open = await get(s.token, grid, s.old);
     expect(open.status, JSON.stringify(open.body)).toBe(200);
-    expect(open.body.data.unit).toMatchObject({ label: "Class 6 - A", academicYear: { name: "2026-2027" } });
+    expect(open.body.data.unit).toMatchObject({ label: "Class 6", academicYear: { name: "2026-2027" } });
   });
 
   it("what a class studies in the old year, and who teaches it", async () => {

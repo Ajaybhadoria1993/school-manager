@@ -18,6 +18,8 @@ export interface IExamMark {
   sectionId: Types.ObjectId | null;
   marks: number | null;
   absent: boolean;
+  /** What this class's sheet is out of, when its teacher wrote something other than the paper's own (2026-12-04); null follows the paper. */
+  outOf: number | null;
   enteredBy: { name: string; role: string };
   createdAt: Date;
   updatedAt: Date;
@@ -33,6 +35,7 @@ const examMarkSchema = new Schema<IExamMark>(
     sectionId: { type: Schema.Types.ObjectId, ref: "Section", default: null },
     marks: { type: Number, default: null, min: 0 },
     absent: { type: Boolean, default: false },
+    outOf: { type: Number, default: null, min: 1, max: 1000 },
     enteredBy: { type: new Schema({ name: String, role: String }, { _id: false }), required: true },
   },
   { timestamps: true }

@@ -2,7 +2,7 @@ import { ApiError } from "../../../utils/ApiError";
 import { openYearIds } from "../../subjects/services/subject.service";
 import { analyse, type CellIn } from "./checker";
 import type { ScheduleRule } from "./scheduleRules";
-import { busyFrom, labelOf, loadWorld, unitDays, type World } from "./world";
+import { busyFrom, checksOf, labelOf, loadWorld, unitDays, type World } from "./world";
 
 /**
  * A change of the timings must not put a teacher (or a room) in two places (2026-11-18). A timetable is checked when it is SAVED, against the
@@ -24,6 +24,7 @@ const clashesOf = (world: World, key: string): { code: string; message: string; 
     allotments: world.allotments.get(key) ?? new Map(),
     teachers: world.teachers,
     busy: busyFrom(world, key),
+    ...checksOf(world, key),
   }).issues.filter((i) => i.level === "error" && BUSY.has(i.code));
 };
 

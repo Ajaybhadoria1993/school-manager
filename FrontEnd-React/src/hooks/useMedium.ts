@@ -5,8 +5,8 @@ import type { BranchInfo, SchoolSide } from "../types";
 
 /**
  * The mediums a person can move between and which one is open (backend: tenants/services/medium.service.ts): all of the school's for its
- * administrator, the ones they teach in for a teacher. A school with one medium has nothing to switch, and everyone else simply works on the
- * medium their login belongs to.
+ * administrator, the ones they work in for a teacher or a staff member (the server lists them only when there are two). A school with one
+ * medium has nothing to switch, and everyone else simply works on the medium their login belongs to.
  */
 export function useMedium() {
   const dispatch = useAppDispatch();
@@ -14,7 +14,7 @@ export function useMedium() {
   const role = useAppSelector((state) => state.auth.user?.role);
   const sides = useAppSelector((state) => state.auth.tenant?.mediums);
   const isAdmin = role === "school_admin";
-  const mediums = (isAdmin || role === "teacher") && sides && sides.length > 1 ? sides : [];
+  const mediums = role !== "parent" && role !== "student" && sides && sides.length > 1 ? sides : [];
   const first = mediums[0] ?? null;
   const current = mediums.find((m) => m.id === mediumId) ?? first;
 

@@ -1,3 +1,4 @@
+import { clock12 } from "./clock";
 import { MAX_PERIODS, MIN_PERIOD_MINUTES } from "../constants/timetable";
 import type { Schedule, Slot } from "../types";
 import { daySummaryOf } from "./classWeek";
@@ -105,7 +106,7 @@ function hoursBasics(hours: Hours): string | undefined {
   if (to <= from) return "School must end after it starts";
   // Classes start after school starts (the time to come in between) and before it ends.
   const arrival = hours.arrivalMinutes ?? 0;
-  if (arrival < 0) return `Classes can start at ${hours.start} at the earliest, when school starts`;
+  if (arrival < 0) return `Classes can start at ${clock12(hours.start)} at the earliest, when school starts`;
   if (from + arrival >= to) return "Classes must start before school ends";
   if (hours.lunchStart !== null || hours.lunchEnd !== null) {
     const lunchFrom = hours.lunchStart ? clockToMinutes(hours.lunchStart) : null;
@@ -157,9 +158,9 @@ export function hoursClash(hours: Hours, schoolPeriod: number): { lunch: BreakCl
 /** "School ends at 12:30, in the middle of Period 5 (12:10 to 12:50). End it 20 min earlier (at 12:10) or 20 min later (at 12:50) so that every period is 40 min." */
 export function endMessage(clash: EndClash): string {
   const between = (a: string, b: string) => Math.abs((clockToMinutes(b) ?? 0) - (clockToMinutes(a) ?? 0));
-  const later = `${between(clash.end, clash.later)} min later (at ${clash.later})`;
-  const ways = clash.earlier ? `${between(clash.earlier, clash.end)} min earlier (at ${clash.earlier}) or ${later}` : later;
-  return `School ends at ${clash.end}, in the middle of Period ${clash.period} (${clash.periodStart} to ${clash.periodEnd}). End it ${ways} so that every period is ${formatMinutes(clash.periodMinutes)}.`;
+  const later = `${between(clash.end, clash.later)} min later (at ${clock12(clash.later)})`;
+  const ways = clash.earlier ? `${between(clash.earlier, clash.end)} min earlier (at ${clock12(clash.earlier)}) or ${later}` : later;
+  return `School ends at ${clock12(clash.end)}, in the middle of Period ${clash.period} (${clock12(clash.periodStart)} to ${clock12(clash.periodEnd)}). End it ${ways} so that every period is ${formatMinutes(clash.periodMinutes)}.`;
 }
 
 /** The first thing wrong with the hours, said before anything is sent: the hours themselves, then a lunch or an end that does not line up with whole periods. */

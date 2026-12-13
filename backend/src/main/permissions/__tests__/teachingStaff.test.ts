@@ -89,7 +89,7 @@ describe("a staff member who also teaches (2026-11-26)", () => {
     expect(await names()).toEqual(["Kabir Rao", "Mira Shah"]);
   });
 
-  it("timetables: a draft only with their role's timetable.edit (a teacher sees what is published)", async () => {
+  it("timetables: a class with none saved is opened only with their role's timetable.edit", async () => {
     const grid = `/timetable/grid?classId=${school.one.classId}&sectionId=none`;
     const notPublished = await get(grid, nisha);
     expect(notPublished.status).toBe(404);

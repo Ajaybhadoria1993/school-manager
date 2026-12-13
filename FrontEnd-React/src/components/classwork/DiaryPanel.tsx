@@ -1,11 +1,16 @@
 import { useState } from "react";
-import { BookOpenText, ListOrdered, NotebookPen } from "lucide-react";
+import { useChangeLock } from "../../hooks/useChangeLock";
+import { mayChangeNow } from "../../utils/changeRequests";
+import { LockedActions } from "../requests/LockedActions";
+import { BookOpenText, ImagePlus, ListOrdered, NotebookPen } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
 import { useGetDiaryQuery, useSaveDiaryMutation } from "../../redux/api/classroomApi";
 import { addDays } from "../../utils/calendar";
 import { getApiError } from "../../utils/apiErrors";
 import { todayInIndia } from "../../utils/students";
-import type { DiaryDay } from "../../types";
+import type { DiaryDay, DiaryFile, DiaryPart } from "../../types";
+import { confirmWords } from "../../utils/diaryEdits";
+import { PART_WORD } from "../../utils/diaryFiles";
 import { useSave } from "../classes/useSave";
 import { AppModal, ModalError } from "../ui/AppModal";
 import { Badge } from "../ui/Badge";
@@ -18,6 +23,11 @@ import { useResultModal } from "../ui/ResultModal";
 import { Select } from "../ui/Select";
 import { Skeleton } from "../ui/Skeleton";
 import { ChaptersDialog } from "./ChaptersDialog";
+import { DiaryAttachments } from "./DiaryAttachments";
+import { DiaryStamp } from "./DiaryStamp";
+import { DiaryFileView } from "./DiaryFiles";
+import { DiaryPhotoPicker } from "./DiaryPhotoPicker";
+import { DiaryPreview } from "./DiaryPreview";
 
 const areaClass =
   "w-full rounded-lg border border-border bg-surface px-3.5 py-2.5 text-sm text-foreground placeholder:text-[#94a3b8] focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15";
@@ -26,14 +36,9 @@ type Subject = DiaryDay["subjects"][number];
 
 /** The "no chapter" row of the Chapter list. */
 const NO_CHAPTER = "none";
-/** "2. Fractions", or nothing for a chapter that is not in the list. */
-function chapterLine(subject: Subject, id: string | null | undefined): string | null {
-  const at = subject.chapters.findIndex((c) => c.id === id);
-  return at < 0 ? null : `${at + 1}. ${subject.chapters[at].name}`;
-}
 
-/** Write one subject's day: the chapter, what was taught, and the homework. */
-function WriteDialog({ day, subject, classId, sectionId, onClose, onSaved }: { day: DiaryDay; subject: Subject; classId: string; sectionId: string | null; onClose: () => void; onSaved: () => void }) {
+/** Write one subject's day: the chapter, the class work and the homework (the class's Diary tab, and CW & Homework). */
+export function DiaryWriteDialog({ day, subject, classId, sectionId, onClose, onSaved }: { day: Pick<DiaryDay, "label" | "date">; subject: Omit<Subject, "canWrite">; classId: string; sectionId: string | null; onClose: () => void; onSaved: () => void }) {
   const [save] = useSaveDiaryMutation();
   const [taught, setTaught] = useState(subject.entry?.taught ?? "");
   const [homework, setHomework] = useState(subject.entry?.homework ?? "");
@@ -44,17 +49,116 @@ function WriteDialog({ day, subject, classId, sectionId, onClose, onSaved }: { d
   const finished = ticked ?? !!chapter?.done;
   const [tried, setTried] = useState(false);
   const { busy, error, run } = useSave(() => undefined);
-  const empty = taught.trim() === "" && homework.trim() === "" && !chapter;
+  // Photos: the saved ones to take off and the new ones, all sent with Save. `picking` and `viewing` take the window over for a while.
+  const [removed, setRemoved] = useState<string[]>([]);
+  const [added, setAdded] = useState<Record<DiaryPart, File[]>>({ taught: [], homework: [] });
+  const [picking, setPicking] = useState<DiaryPart | null>(null);
+  const [viewing, setViewing] = useState<DiaryFile | null>(null);
+  // Before saving: one more look, and whether it can be changed after (the server keeps that rule; this says it).
+  const [confirming, setConfirming] = useState(false);
+  // A photo saved is locked (docs/requests.md): taking it off takes the school admin, or a request the admin accepted.
+  const lock = useChangeLock((subject.entry?.files ?? []).length > 0);
+  const saved = (subject.entry?.files ?? []).filter((f) => !removed.includes(f.id));
+  const empty = taught.trim() === "" && homework.trim() === "" && !chapter && saved.length + added.taught.length + added.homework.length === 0;
 
   function send() {
     setTried(true);
     if (empty) return;
+    setConfirming(true);
+  }
+
+  function saveNow() {
+    setConfirming(false);
     void run(async () => {
       // A subject with no chapters sends nothing about them.
       const about = subject.chapters.length === 0 ? {} : chapter ? { chapterId: chapter.id, chapterDone: finished } : { chapterId: null };
-      await save({ classId, sectionId, date: day.date, subjectId: subject.subjectId, taught: taught.trim(), homework: homework.trim(), ...about }).unwrap();
+      const photos = added.taught.length + added.homework.length > 0 ? { files: added } : {};
+      const taken = removed.length > 0 ? { removeFileIds: removed } : {};
+      await save({ classId, sectionId, date: day.date, subjectId: subject.subjectId, taught: taught.trim(), homework: homework.trim(), ...about, ...photos, ...taken }).unwrap();
+      if (removed.length > 0) lock.refresh();
       onSaved();
     });
+  }
+
+  // Class work any time; the homework until the next school day begins (2026-12-08, the server keeps it: HOMEWORK_CLOSED).
+  const homeworkOpen = subject.homeworkOpen ?? true;
+  const attachments = (part: DiaryPart) => (
+    <DiaryAttachments
+      part={part}
+      closed={part === "homework" && !homeworkOpen}
+      saved={saved.filter((f) => f.part === part)}
+      added={added[part]}
+      onAdd={() => setPicking(part)}
+      onOpen={setViewing}
+      onRemoveSaved={(f) => setRemoved((ids) => [...ids, f.id])}
+      onRemoveAdded={(f) => setAdded((all) => ({ ...all, [part]: all[part].filter((x) => x !== f) }))}
+      lockOf={(f) => {
+        const target = { kind: "diary_photo" as const, targetId: f.id, part: "photo" };
+        const state = lock.stateOf(target, true);
+        return mayChangeNow(state) ? null : <LockedActions state={state} target={target} label={`the ${part === "homework" ? "homework" : "class work"} photo`} />;
+      }}
+    />
+  );
+
+  if (confirming) {
+    const words = confirmWords(subject.entry, subject.editsLeft);
+    return (
+      <AppModal
+        key="confirm"
+        title={words.title}
+        icon={NotebookPen}
+        onClose={() => setConfirming(false)}
+        footer={
+          <>
+            <HeroButton variant="secondary" onPress={() => setConfirming(false)}>
+              Check again
+            </HeroButton>
+            <HeroButton variant="primary" onPress={saveNow}>
+              Save
+            </HeroButton>
+          </>
+        }
+      >
+        <p className="text-sm text-foreground">{words.message}</p>
+        {!lock.decides && added.taught.length + added.homework.length > 0 && (
+          <p className="text-sm font-semibold text-foreground">Once saved, a photo cannot be removed without the school admin&apos;s permission.</p>
+        )}
+      </AppModal>
+    );
+  }
+
+  // One window at a time: choosing a photo or looking at one takes this window's place, and what was typed waits.
+  if (picking || viewing) {
+    const back = () => {
+      setPicking(null);
+      setViewing(null);
+    };
+    const part = picking;
+    return (
+      <AppModal
+        key="photo"
+        title={part ? `${PART_WORD[part][0].toUpperCase()}${PART_WORD[part].slice(1)} photo` : viewing!.name}
+        icon={ImagePlus}
+        size={viewing ? "lg" : "md"}
+        onClose={back}
+        footer={
+          <HeroButton variant="secondary" onPress={back}>
+            Back
+          </HeroButton>
+        }
+      >
+        {part ? (
+          <DiaryPhotoPicker
+            onPick={(file) => {
+              setAdded((all) => ({ ...all, [part]: [...all[part], file] }));
+              back();
+            }}
+          />
+        ) : (
+          <DiaryFileView file={viewing!} />
+        )}
+      </AppModal>
+    );
   }
 
   return (
@@ -96,12 +200,15 @@ function WriteDialog({ day, subject, classId, sectionId, onClose, onSaved }: { d
           )}
         </div>
       )}
-      <Field id="diary-taught" label="Taught today" error={tried && empty ? "Write what was taught or the homework" : undefined}>
+      <Field id="diary-taught" label="Class work (CW)" error={tried && empty ? "Write what was taught or the homework" : undefined}>
         <textarea id="diary-taught" className={areaClass} rows={3} maxLength={500} placeholder="Fractions: adding and subtracting" value={taught} onChange={(e) => setTaught(e.target.value)} />
       </Field>
-      <Field id="diary-homework" label="Homework" optional>
-        <textarea id="diary-homework" className={areaClass} rows={3} maxLength={500} placeholder="Page 42, sums 1 to 10" value={homework} onChange={(e) => setHomework(e.target.value)} />
+      {attachments("taught")}
+      <Field id="diary-homework" label="Homework (HW)" optional>
+        <textarea id="diary-homework" className={areaClass} rows={3} maxLength={500} placeholder="Page 42, sums 1 to 10" value={homework} disabled={!homeworkOpen} onChange={(e) => setHomework(e.target.value)} />
+        {!homeworkOpen && <p className="mt-1 text-xs text-foreground-muted">Homework is given on the day, or before the next school day. Class work can still be written.</p>}
       </Field>
+      {attachments("homework")}
       <ModalError message={error?.message ?? null} />
     </AppModal>
   );
@@ -109,7 +216,7 @@ function WriteDialog({ day, subject, classId, sectionId, onClose, onSaved }: { d
 
 /**
  * A class's diary of a day (docs/parent-teacher-flow.md phase 4): every subject of the class with what was taught and the homework (and
- * who wrote it); the teacher's own subjects (every one for the class teacher) have **Write**, a window; saved, a window says parents see it.
+ * who wrote it); the teacher's own subjects (the class teacher too: their own only) have **Write**, a window; saved, a window says parents see it.
  */
 export function DiaryPanel({ classId, sectionId }: { classId: string; sectionId: string | null }) {
   const today = todayInIndia();
@@ -152,12 +259,15 @@ export function DiaryPanel({ classId, sectionId }: { classId: string; sectionId:
                   <BookOpenText className="size-4 text-primary" aria-hidden />
                   {s.subjectName}
                 </h3>
-                {s.canWrite && (
-                  <Button variant="outline" size="sm" aria-label={`Write ${s.subjectName}`} onClick={() => setWriting(s)}>
-                    <NotebookPen className="size-4" aria-hidden />
-                    {s.entry ? "Change" : "Write"}
-                  </Button>
-                )}
+                <div className="flex shrink-0 flex-wrap justify-end gap-2">
+                  <DiaryPreview item={s} classLabel={day.label} name={s.subjectName} />
+                  {s.canWrite && !s.locked && (
+                    <Button variant="outline" size="sm" aria-label={`Write ${s.subjectName}`} onClick={() => setWriting(s)}>
+                      <NotebookPen className="size-4" aria-hidden />
+                      {s.entry ? "Change" : "Write"}
+                    </Button>
+                  )}
+                </div>
               </div>
               {(s.chapters.length > 0 || s.canWrite) && (
                 <div className="flex items-center justify-between gap-3">
@@ -171,37 +281,13 @@ export function DiaryPanel({ classId, sectionId }: { classId: string; sectionId:
                   )}
                 </div>
               )}
-              {s.entry ? (
-                <dl className="space-y-1 text-sm">
-                  {chapterLine(s, s.entry.chapterId) && (
-                    <div>
-                      <dt className="text-xs font-semibold uppercase tracking-wide text-foreground-muted">Chapter</dt>
-                      <dd className="font-semibold text-foreground">{chapterLine(s, s.entry.chapterId)}</dd>
-                    </div>
-                  )}
-                  {s.entry.taught && (
-                    <div>
-                      <dt className="text-xs font-semibold uppercase tracking-wide text-foreground-muted">Taught today</dt>
-                      <dd className="text-foreground">{s.entry.taught}</dd>
-                    </div>
-                  )}
-                  {s.entry.homework && (
-                    <div>
-                      <dt className="text-xs font-semibold uppercase tracking-wide text-foreground-muted">Homework</dt>
-                      <dd className="text-foreground">{s.entry.homework}</dd>
-                    </div>
-                  )}
-                  <p className="text-xs text-foreground-muted">by {s.entry.writtenBy.name}</p>
-                </dl>
-              ) : (
-                <p className="text-sm text-foreground-muted">Nothing written yet</p>
-              )}
+              {s.entry ? <DiaryStamp item={s} /> : <p className="text-sm text-foreground-muted">Nothing written yet</p>}
             </article>
           ))}
         </div>
       )}
       {writing && day && (
-        <WriteDialog
+        <DiaryWriteDialog
           day={day}
           subject={writing}
           classId={classId}

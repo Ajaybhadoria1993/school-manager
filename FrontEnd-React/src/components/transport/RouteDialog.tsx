@@ -1,3 +1,4 @@
+import { TimeBox } from "../ui/TimeBox";
 import { useState } from "react";
 import { ArrowDown, ArrowUp, Plus, Route as RouteIcon, Trash2 } from "lucide-react";
 import { useCreateRouteMutation, useGetCrewQuery, useGetVehiclesQuery, useUpdateRouteMutation } from "../../redux/api/transportApi";
@@ -115,10 +116,10 @@ export function RouteDialog({ route, onClose }: { route?: TransportRoute; onClos
           <Select id="route-attendant" value={form.attendantId ?? NONE} onChange={(v) => set("attendantId", v || null)} options={attendantOptions} />
         </Field>
         <Field id="route-morningStart" label="Leaves the first stop at" optional error={errors.morningStart} hint="Morning, to school">
-          <Input id="route-morningStart" type="time" value={form.morningStart} onChange={(e) => set("morningStart", e.target.value)} />
+          <TimeBox id="route-morningStart" label="Leaves the first stop at" value={form.morningStart} onChange={(v) => set("morningStart", v)} />
         </Field>
         <Field id="route-afternoonStart" label="Leaves the school at" optional error={errors.afternoonStart} hint="After the day, back home">
-          <Input id="route-afternoonStart" type="time" value={form.afternoonStart} onChange={(e) => set("afternoonStart", e.target.value)} />
+          <TimeBox id="route-afternoonStart" label="Leaves the school at" value={form.afternoonStart} onChange={(v) => set("afternoonStart", v)} />
         </Field>
       </div>
 
@@ -127,11 +128,11 @@ export function RouteDialog({ route, onClose }: { route?: TransportRoute; onClos
         {errors.stops && <p className="text-sm text-danger">{errors.stops}</p>}
         <ul className="space-y-2">
           {form.stops.map((s, i) => (
-            <li key={i} aria-label={`Stop ${i + 1}`} className="grid items-center gap-2 rounded-xl border border-border bg-background/60 p-2.5 sm:grid-cols-[2rem_minmax(0,1fr)_8rem_8rem_7rem_auto]">
+            <li key={i} aria-label={`Stop ${i + 1}`} className="grid items-center gap-2 rounded-xl border border-border bg-background/60 p-2.5 sm:grid-cols-[2rem_minmax(0,1fr)_9rem_9rem_7rem_auto]">
               <span className="text-center text-sm font-bold text-foreground-muted">{i + 1}</span>
               <Input aria-label={`Stop ${i + 1} name`} value={s.name} onChange={(e) => setStop(i, { name: e.target.value })} placeholder="Stop name" maxLength={60} />
-              <Input aria-label={`Stop ${i + 1} pick-up time`} type="time" value={s.pickupTime} onChange={(e) => setStop(i, { pickupTime: e.target.value })} title="Pick-up time (morning)" />
-              <Input aria-label={`Stop ${i + 1} drop time`} type="time" value={s.dropTime} onChange={(e) => setStop(i, { dropTime: e.target.value })} title="Drop time (afternoon)" />
+              <TimeBox label={`Stop ${i + 1} pick-up time`} value={s.pickupTime} onChange={(pickupTime) => setStop(i, { pickupTime })} />
+              <TimeBox label={`Stop ${i + 1} drop time`} value={s.dropTime} onChange={(dropTime) => setStop(i, { dropTime })} />
               <Input aria-label={`Stop ${i + 1} monthly fee`} type="number" min={0} inputMode="numeric" value={s.fee} onChange={(e) => setStop(i, { fee: e.target.value })} placeholder="Fee" />
               <span className="flex justify-end gap-1">
                 <Button variant="ghost" size="sm" aria-label={`Move stop ${i + 1} up`} disabled={i === 0} onClick={() => move(i, -1)}>

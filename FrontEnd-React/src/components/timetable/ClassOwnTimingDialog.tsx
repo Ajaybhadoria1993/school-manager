@@ -1,3 +1,4 @@
+import { clock12 } from "../../utils/clock";
 import { useMemo, useState } from "react";
 import { Check, Clock3, Plus, RotateCcw } from "lucide-react";
 import { Button } from "@heroui/react";
@@ -189,7 +190,7 @@ export function ClassOwnTimingDialog({
                           {label}
                         </span>
                         <span className="tabular-nums text-foreground-muted">
-                          {s.start} – {s.end}
+                          {clock12(s.start)} – {clock12(s.end)}
                         </span>
                       </li>
                     );
@@ -208,7 +209,7 @@ export function ClassOwnTimingDialog({
                     <p className="mt-3 flex items-start gap-1.5 rounded-lg bg-surface px-3 py-2 text-xs text-foreground-muted">
                       <Check className="mt-0.5 size-3.5 shrink-0 text-success" aria-hidden />
                       <span>
-                        <strong className="text-success">No clashes.</strong> {hours.periods} {hours.periods === 1 ? "period fits" : "periods fit"} between {hours.start} and {hours.end}.
+                        <strong className="text-success">No clashes.</strong> {hours.periods} {hours.periods === 1 ? "period fits" : "periods fit"} between {clock12(hours.start)} and {clock12(hours.end)}.
                       </span>
                     </p>
                   )

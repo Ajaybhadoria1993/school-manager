@@ -12,7 +12,7 @@ on a credit-card-sized card (85.6 x 54 mm) and an A4 page, and the browser print
 * **Report card** (one exam, A4): the school's header (logo, address, phone, email, board and affiliation number), the student (class, roll, admission number, date of birth, father,
   mother, photo), each subject's **marks, out of, percentage and grade**, the **total, grade and result**, the session's **attendance** (late counts as there), the pass mark and the
   grade key, and lines to sign (class teacher with the name, parent, principal).
-  * A subject's marks are the sum of its **papers in that exam that have a result**; a paper with no marks yet is left out ("-"); an absent paper shows **Absent** and is left out.
+  * A subject's marks are the sum of its **papers in that exam that have a result**; a paper with no marks yet is left out ("-"); an absent paper shows **Absent** and counts as 0 of its full marks (a subject missed altogether is not passed).
   * **Pass**: every subject with a mark is at or above the pass mark; otherwise "Not passed". While no mark is in: "Marks are not in yet", no total.
   * The pass mark and the grades are **the school's own** (Documents > Grading, below); until it saves them, the usual scale is used (`documents/constants.ts`: pass 33%, A1 91+, A2 81+, B1 71+,
     B2 61+, C1 51+, C2 41+, D 33+, E below).

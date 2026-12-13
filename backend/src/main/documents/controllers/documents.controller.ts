@@ -8,6 +8,8 @@ import { findStudents } from "../../transport/services/rider.service";
 import { CertificateService } from "../services/certificate.service";
 import { DocumentSettingsService } from "../services/settings.service";
 import { PhotoService } from "../services/photo.service";
+import { DocumentStatusService } from "../services/documentStatus.service";
+import type { DocumentStatusQuery } from "../schemas/documents.schemas";
 
 const school = (req: Request): string => {
   if (!req.user?.tenantId) throw ApiError.forbidden("You do not belong to a school", "FORBIDDEN");
@@ -52,3 +54,8 @@ export const cancelCertificate = asyncHandler(async (req: Request, res: Response
 
 /** Students to choose from for a certificate (active students: by name or admission number). */
 export const searchStudents = asyncHandler(async (req: Request, res: Response) => sendOk(res, { items: await findStudents(new Types.ObjectId(school(req)), query<{ q: string }>(req).q) }));
+
+/** Whose papers have come (students, teachers, staff): each list is asked by whoever may see that kind of person. */
+export const getStudentsDocumentStatus = asyncHandler(async (req: Request, res: Response) => sendOk(res, await DocumentStatusService.students(school(req), req.validatedQuery as DocumentStatusQuery)));
+export const getTeachersDocumentStatus = asyncHandler(async (req: Request, res: Response) => sendOk(res, await DocumentStatusService.teachers(school(req), req.validatedQuery as DocumentStatusQuery)));
+export const getStaffDocumentStatus = asyncHandler(async (req: Request, res: Response) => sendOk(res, await DocumentStatusService.staff(school(req), req.validatedQuery as DocumentStatusQuery)));

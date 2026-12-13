@@ -4,6 +4,7 @@ import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
 import { auth } from "../../../test/timetable";
+import { schoolDayAfter, schoolDayOnOrBefore } from "../../../test/schoolDay";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 
 /**
@@ -12,6 +13,7 @@ import { todayInIndia } from "../../students/schemas/students.schemas";
  * of it, the school sees any class's.
  */
 
+// A class test is not set on a Sunday (NOT_A_SCHOOL_DAY): tests take the school days around today.
 const today = todayInIndia();
 const shift = (day: string, n: number) => {
   const d = new Date(`${day}T00:00:00.000Z`);
@@ -35,18 +37,22 @@ describe("the diary", () => {
     await writeDiary(s.tokens.dev, s.a, { subjectId: s.english, taught: "Poem: The Kite", homework: "" });
 
     const day = (await dayOf(s.tokens.dev, s.a)).body.data;
-    expect(day).toMatchObject({ label: "Class 5 - A", date: today });
+    expect(day).toMatchObject({ label: "Class 5", date: today });
     expect(day.subjects.map((x: { subjectName: string; canWrite: boolean; entry: { taught: string; homework: string; writtenBy: { name: string } } | null }) => [x.subjectName, x.canWrite, x.entry?.taught, x.entry?.homework, x.entry?.writtenBy.name])).toEqual([
       ["English", true, "Poem: The Kite", "", "Dev Patel"],
       ["Mathematics", false, "Fractions: adding", "Page 42, sums 1 to 10", "Meena Singh"],
     ]);
-    // The class teacher may write for any subject of the class; writing again changes it.
-    expect((await dayOf(s.tokens.meena, s.a)).body.data.subjects.every((x: { canWrite: boolean }) => x.canWrite)).toBe(true);
+    // The class teacher writes their own subject only (2026-12-10, "class teacher bas dekh sakta hai"); writing again changes it.
+    expect((await dayOf(s.tokens.meena, s.a)).body.data.subjects.map((x: { subjectName: string; canWrite: boolean }) => [x.subjectName, x.canWrite])).toEqual([
+      ["English", false],
+      ["Mathematics", true],
+    ]);
+    expect((await writeDiary(s.tokens.meena, s.a, { subjectId: s.english, taught: "Over their head", homework: "" })).body.code).toBe("NOT_THEIR_SUBJECT");
     await writeDiary(s.tokens.meena, s.a, { subjectId: s.maths, taught: "Fractions: subtracting", homework: "Page 43" });
     expect((await dayOf(s.token, s.a)).body.data.subjects.find((x: { subjectName: string }) => x.subjectName === "Mathematics").entry).toMatchObject({ taught: "Fractions: subtracting", homework: "Page 43" });
   });
 
-  it("is written only by the subject's teacher, the class teacher or the school, never ahead of the day, and not empty", async () => {
+  it("is written only by the subject's teacher or the school, never ahead of the day, and not empty", async () => {
     const s = await classroomSchool();
     const notHis = await writeDiary(s.tokens.dev, s.a, { subjectId: s.maths, taught: "x", homework: "" });
     expect(notHis.status).toBe(403);
@@ -70,9 +76,9 @@ describe("the diary", () => {
 describe("tests and marks", () => {
   it("a subject's teacher puts a test on a date; the class's list and the parent see it coming", async () => {
     const s = await classroomSchool();
-    const made = await addTest(s.tokens.meena, s.a, { subjectId: s.maths, date: shift(today, 3), topic: "Fractions", maxMarks: 20 });
+    const made = await addTest(s.tokens.meena, s.a, { subjectId: s.maths, date: schoolDayAfter(today, 3), topic: "Fractions", maxMarks: 20 });
     expect(made.status).toBe(201);
-    expect(made.body.data).toMatchObject({ subjectName: "Mathematics", date: shift(today, 3), topic: "Fractions", maxMarks: 20, marked: 0 });
+    expect(made.body.data).toMatchObject({ subjectName: "Mathematics", date: schoolDayAfter(today, 3), topic: "Fractions", maxMarks: 20, marked: 0 });
     expect((await request(app).get(`/api/v1/classroom/tests?${unitQuery(s.a)}`).set(auth(s.tokens.dev))).body.data.items.map((t: { topic: string }) => t.topic)).toEqual(["Fractions"]);
     const parent = (await request(app).get(`/api/v1/parent/children/${s.asha.id}/tests`).set(auth(s.tokens.ravi))).body.data;
     expect(parent.upcoming).toEqual([expect.objectContaining({ subjectName: "Mathematics", topic: "Fractions", maxMarks: 20 })]);
@@ -82,7 +88,7 @@ describe("tests and marks", () => {
 
   it("after the test its teacher enters the marks (or absent); the parent sees their child's marks, the percentage and the average", async () => {
     const s = await classroomSchool();
-    const id = (await addTest(s.tokens.meena, s.a, { subjectId: s.maths, date: today, topic: "Fractions", maxMarks: 20 })).body.data.id;
+    const id = (await addTest(s.tokens.meena, s.a, { subjectId: s.maths, date: schoolDayOnOrBefore(today), topic: "Fractions", maxMarks: 20 })).body.data.id;
     const roster = (await request(app).get(`/api/v1/classroom/tests/${id}`).set(auth(s.tokens.meena))).body.data;
     expect(roster.students.map((st: { name: string; marks: number | null }) => [st.name, st.marks])).toEqual([
       ["Asha Verma", null],
@@ -110,7 +116,7 @@ describe("tests and marks", () => {
 
   it("marks wait for the test's day, and a test can be taken away by whoever may write it", async () => {
     const s = await classroomSchool();
-    const id = (await addTest(s.tokens.meena, s.a, { subjectId: s.maths, date: shift(today, 2), topic: "Fractions", maxMarks: 20 })).body.data.id;
+    const id = (await addTest(s.tokens.meena, s.a, { subjectId: s.maths, date: schoolDayAfter(today, 2), topic: "Fractions", maxMarks: 20 })).body.data.id;
     const early = await request(app).put(`/api/v1/classroom/tests/${id}/marks`).set(auth(s.tokens.meena)).send({ marks: [{ studentId: s.asha.id, marks: 10, absent: false }] });
     expect(early.status).toBe(409);
     expect(early.body.code).toBe("TEST_NOT_HELD");

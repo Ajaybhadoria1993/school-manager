@@ -1,3 +1,4 @@
+import { clock12 } from "../../utils/clock";
 import { useState } from "react";
 import { MAX_BREAK_MINUTES, MAX_PERIOD_MINUTES, MAX_PERIODS, MIN_PERIOD_MINUTES } from "../../constants/timetable";
 import { TriangleAlert } from "lucide-react";
@@ -118,7 +119,7 @@ export function DayFields({ idPrefix, name, value, adaptive = false, showEnd = f
               School ends <span className="rounded-md bg-primary-soft px-1.5 py-0.5 text-[11px] font-bold text-primary-deep">auto</span>
             </p>
             <p aria-label={`${name}: school ends`} className="flex h-10 items-center rounded-lg border border-border bg-surface-muted/60 px-3.5 text-sm font-semibold tabular-nums text-foreground-muted">
-              {ends ?? "–"}
+              {ends ? clock12(ends) : "–"}
             </p>
           </div>
         )}
@@ -136,7 +137,7 @@ export function DayFields({ idPrefix, name, value, adaptive = false, showEnd = f
         <ToggleRow
           across
           title="Assembly"
-          sub={assemblyFrom && classes ? `${assemblyFrom}–${classes}` : "Before first period"}
+          sub={assemblyFrom && classes ? `${clock12(assemblyFrom)}–${clock12(classes)}` : "Before first period"}
           switchLabel={`${name}: assembly`}
           on={assemblyOn}
           onToggle={(on) => {
@@ -177,7 +178,7 @@ export function DayFields({ idPrefix, name, value, adaptive = false, showEnd = f
       {clash && (
         <LineUpWarning
           message={clashMessage(clash)}
-          moves={[...(clash.earlier ? [{ label: `Move ${breakName} to ${clash.earlier.start}`, run: () => moveBreak(clash.earlier!) }] : []), { label: `Move ${breakName} to ${clash.moveTo.start}`, run: () => moveBreak(clash.moveTo) }]}
+          moves={[...(clash.earlier ? [{ label: `Move ${breakName} to ${clock12(clash.earlier.start)}`, run: () => moveBreak(clash.earlier!) }] : []), { label: `Move ${breakName} to ${clock12(clash.moveTo.start)}`, run: () => moveBreak(clash.moveTo) }]}
           typeLabel={`Change ${clash.kind === "lunch" ? "lunch" : "short break"} time`}
           onType={() => focusBox(breakFrom)}
         />
@@ -280,8 +281,8 @@ export function HoursFields({ idPrefix, name, value, schoolPeriod, onChange }: {
         <LineUpWarning
           message={clashMessage(lunch)}
           moves={[
-            ...(lunch.earlier ? [{ label: `Move lunch to ${lunch.earlier.start}`, run: () => change({ lunchStart: lunch.earlier!.start, lunchEnd: lunch.earlier!.end }) }] : []),
-            { label: `Move lunch to ${lunch.moveTo.start}`, run: () => change({ lunchStart: lunch.moveTo.start, lunchEnd: lunch.moveTo.end }) },
+            ...(lunch.earlier ? [{ label: `Move lunch to ${clock12(lunch.earlier.start)}`, run: () => change({ lunchStart: lunch.earlier!.start, lunchEnd: lunch.earlier!.end }) }] : []),
+            { label: `Move lunch to ${clock12(lunch.moveTo.start)}`, run: () => change({ lunchStart: lunch.moveTo.start, lunchEnd: lunch.moveTo.end }) },
           ]}
           typeLabel="Change lunch time"
           onType={() => focusBox(`${idPrefix}-lunch-from`)}
@@ -290,7 +291,7 @@ export function HoursFields({ idPrefix, name, value, schoolPeriod, onChange }: {
       {end && (
         <LineUpWarning
           message={endMessage(end)}
-          moves={[...(end.earlier ? [{ label: `End at ${end.earlier}`, run: () => change({ end: end.earlier! }) }] : []), { label: `End at ${end.later}`, run: () => change({ end: end.later }) }]}
+          moves={[...(end.earlier ? [{ label: `End at ${clock12(end.earlier)}`, run: () => change({ end: end.earlier! }) }] : []), { label: `End at ${clock12(end.later)}`, run: () => change({ end: end.later }) }]}
           typeLabel="Change end time"
           onType={() => focusBox(`${idPrefix}-end`)}
         />
@@ -334,7 +335,7 @@ export function DayPreview({ name, value, variant = "chips" }: { name: string; v
               <li key={i} className={cn("rounded-lg border px-2.5 py-1.5 text-xs", line && "relative z-10 rounded-xl px-3 py-2", tone)}>
                 <span className="block font-bold">{title}</span>
                 <span className="block tabular-nums">
-                  {slot.start}–{slot.end}
+                  {clock12(slot.start)}–{clock12(slot.end)}
                 </span>
               </li>
             );

@@ -1,3 +1,4 @@
+import { span12 } from "./clock";
 import { CLASS_LEVELS, MAX_SENIOR_STREAMS, MAX_STREAM_NAME, boardLabel, formatClassRange } from "../constants/schoolOptions";
 import type { BoardDraft, BoardEntry, MediumPlan, MediumPlanDraft, PlanClass } from "../types";
 import { DEFAULT_SETUP, daysLabel, describeDay, generateDay, setupFromSlots, setupProblems, slotProblems, type DaySetup } from "./timings";
@@ -212,10 +213,10 @@ export const boardFromApi = (entry: BoardEntry): BoardDraft => ({ ...entry, plan
 
 export const boardToApi = (entry: BoardDraft): BoardEntry => ({ ...entry, plans: entry.plans.map(planToApi) });
 
-/** "1 to 7 · 08:00 to 14:00 · Mon to Sat": a medium in one line, for the screens that read it back. */
+/** "1 to 7 · 8:00 AM to 2:00 PM · Mon to Sat": a medium in one line, for the screens that read it back. */
 export function planSummary(plan: MediumPlan): string {
   const { start, end } = describeDay(plan.week.usual);
-  return [formatClassRange(plan.lowestClass, plan.highestClass), start && end ? `${start} to ${end}` : "", daysLabel(plan.week.days)].filter(Boolean).join(" · ");
+  return [formatClassRange(plan.lowestClass, plan.highestClass), start && end ? span12({ start, end }) : "", daysLabel(plan.week.days)].filter(Boolean).join(" · ");
 }
 
 /** Every medium of the school in one line each: what a screen that reads the form back shows. */
@@ -235,7 +236,7 @@ export interface PlanFacts {
   streams: string[];
   /** "Mon to Sat". */
   days: string;
-  /** "08:30 to 14:20" for the usual day; "" when the day has no rows. */
+  /** "8:30 AM to 2:20 PM" for the usual day; "" when the day has no rows. */
   timing: string;
   /** Saturday's own timing, when it has one and Saturday is a school day; otherwise "". */
   saturday: string;
@@ -243,7 +244,7 @@ export interface PlanFacts {
 
 const dayText = (slots: readonly { start: string; end: string }[]) => {
   const { start, end } = describeDay(slots as Parameters<typeof describeDay>[0]);
-  return start && end ? `${start} to ${end}` : "";
+  return start && end ? span12({ start, end }) : "";
 };
 
 export function planFacts(plan: MediumPlan): PlanFacts {

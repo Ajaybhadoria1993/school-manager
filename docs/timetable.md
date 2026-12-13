@@ -4,6 +4,10 @@ Built 2026-10-31. Three backend modules (`backend/src/main/staff`, `subjects`, `
 (`FrontEnd-React/src/pages/school/Timetable*.tsx`). This file says what it does, the rules the server holds, the real-life cases it covers
 and the ones it does not, and how to test it.
 
+**Times are said with AM / PM everywhere (2026-12-12, owner).** They are saved and sent as "13:00"; what a person reads goes through `clock12` / `span12`
+(web `utils/clock.ts`, app `core/utils/dates.ts`, server `timetable/time.ts`: `clock12`, `clockWords`, `spanWords`), and a typed time on the website through
+`TimeBox` (never `<input type="time">`: the browser shows 24 hours on some computers). Times written "08:30" below are what is saved.
+
 ## The flow a school follows
 
 **Two pages, nested under one *Timetable* row of the menu since 2026-11-10 (`NavItem.submenu`, `SUBMENUS`), no tabs** (2026-11-09, user: "sidebar ke Timetable par click karun to 2 tab khulte hain, ek hi component me tab se handle
@@ -86,6 +90,10 @@ School timings, `/class-subjects` and `/class/:classId/:sectionId` to Class time
    The choice stays while the page is open. The box is not modal on a desktop (the next period can be clicked at once; Escape or a click elsewhere closes it) and is a modal
    one on a phone (no cursor in the search box until it is touched). A subject the class did not study yet **joins its list when the
    timetable is saved** (with the periods it was given, no teacher).
+   **Class timetables page, 2026-12-04** (user: "ek hi line mein filter rakho; Periods & time aur class teacher alag tab mein mat rakho"): no
+   *Class Timetable* / *Class Settings* tabs. One line (group **Class tools**) under the four cards: the class's box, a Pre-Primary class's *Mother
+   teacher* / *Subject teachers*, then at the right the class teacher button, *Periods & time* and *Copy to other sections* (only with other
+   sections). The buttons are `ClassWeek`'s, put there by a portal (`tools` prop). The week is under the line. An old `?tab=` is ignored.
    **Class timetables page layout, 2026-11-13** (user, with the Pre-Nursery class open): the page's **title is the class picked** (`h1` "Pre-Nursery") with its year and
    Draft/Published beside it (read with the same `getGrid` request the workspace makes, one cache entry); the way back still says *Class timetables*
    (`StudentFormHeader current`). The **filter** (All classes / Not started / Draft / Published, with their numbers) is **four buttons in one line at the right of the title**
@@ -106,12 +114,7 @@ School timings, `/class-subjects` and `/class/:classId/:sectionId` to Class time
    the teacher was already on every filled period. Tests: `TimetableDayTeacher.test.tsx`, `utils/__tests__/timetable.test.ts`.
    **One Save button, and a two-step box (2026-11-14,** user, with a class's timetable open: "save the time table upar hi rakho aur save kar di to publish ho jaye, alag alag
    button zaruri nahi"; "subject assign karun to wahi teacher dikhe jo wo subject padha leta hai"; "ui accha karo, subject click karun to select ho jaye, niche teacher select kar pau"):
-   **(1) Save is one button at the top** of the class's toolbar (right group, with Print / Add a teacher / Copy), no longer under the week. **Save the timetable keeps the
-   week and, for a draft that has lessons, publishes it too** (`PUT /timetable/grid` then `POST /timetable/grid/publish`; "Timetable saved and published"); a published
-   timetable stays published (a change is live at once, one request); a week with nothing in it is saved and not published. A draft that was saved earlier and never published is
-   published by the same button, which then says **Publish the timetable**. If the week is saved but the checks refuse to publish it, the page says "The timetable is saved, but it
-   could not be published: ..." (the week is kept). **Take back to a draft** is the one thing left of the old Publish toggle (beside the button, only while published). There is
-   no Publish button and no Save under the week; **Throw away my changes** is at the top beside Save, **Empty the whole week** alone under the week. (`ClassWeek.submit`.)
+   **(1) One Save button**: it keeps the week, and that is what everyone sees (see "No drafts" at the end). (`ClassWeek.submit`.)
    **(2) The box of a period has two steps** (`PeriodPicker`): **the subject** (search + list, the one the period has is outlined and ticked, the keys' highlight is a grey row so it
    no longer looks like the chosen one), and **the teacher**: a click on a subject puts it in the period and the box shows it on top ("Subject  English  Change") with the teachers
    under it; a period that already has a lesson opens on the teacher step, **Change** goes to the list and **Keep {subject}** comes back. **Only the teachers who teach the
@@ -216,16 +219,19 @@ All under `/api/v1`. Writers: school admin, principal. Readers add teachers (pub
 | `PUT /timetable/class-day` | a class's own days: `{ classId, days: [{ day, slots }], removeLessons? }` (see above). Answers every timing |
 | `DELETE /timetable/school-day/:departmentId` | the department follows the school's timing again (refused while a lesson would lose its period) |
 | `GET /timetable/grid?classId&sectionId` | one unit's week: its days and rows, lessons, subjects, teachers, what other classes take, the checks |
-| `PUT /timetable/grid` | save the whole grid (409 `TIMETABLE_CLASHES` with `dXpY` paths when it cannot be) |
+| `PUT /timetable/grid` | save the whole grid (409 `TIMETABLE_CLASHES` with `dXpY` paths when it cannot be); `changes` says what a new teacher of a period means (see "A period's teacher changed") |
+| `PUT /timetable/one-day`, `DELETE /timetable/one-day/:id` | (2026-12-10, `timetable.edit`) one period of one date is given to another teacher, or that is taken back |
 | `PUT /timetable/teacher-periods` | (2026-11-13, `timetable.edit`) a teacher is given a subject of a class AND its days and periods in one request: `{ classId, sectionId, subjectId, teacherId, periodsPerWeek?, slots: [{day, period}] }` (`periodsPerWeek` only for a subject the class does not study yet; left out, the slots say it). Everything is checked first and a refusal changes nothing: 400 `teacherId` (not the school's / left), 400 `periodsPerWeek`, 400 `slots` (more periods than the subject has a week, counting those already in the timetable; the same period twice), 409 `PERIOD_TAKEN` (the class has another subject there: "Monday period 3 already has Mathematics"), 409 `TIMETABLE_CLASHES` (the teacher is teaching another class then, does not come that day, the class has no such period). Then the subject goes to the teacher (`AllotmentService.assignTeacher`) and the lessons are kept (`GridService.save`); the lessons name nobody, they follow the subject's teacher. Answers the class's grid. `services/teacherPeriods.service.ts` |
-| `POST /timetable/grid/publish`, `/unpublish` | publish / take back |
+| `POST /timetable/grid/publish` | not used by any screen: saving makes a week live |
 | `POST /timetable/grid/autofill` | the program's proposal for the empty periods (not saved) |
 | `POST /timetable/grid/copy` | give a saved timetable to the class's other sections |
 | `GET /timetable/teachers/:id` | one teacher's lessons across the school |
 | `POST /timetable/teachers/:id/replace` | give all of a teacher's classes and lessons to another (a teacher who left) |
 | `GET /timetable/overview?search&status` | the steps and every unit with where it stands (filtered by the server) |
 | `GET /timetable/published` | the units whose timetable is published |
-| `GET /timetable/special-days`, `POST`, `PATCH/DELETE /timetable/special-days/:id` | (2026-11-22) days with a timing of their own: `{ date, endDate? (days in a row, up to 31), title, classIds (none: whole school), slots (none: no classes) }`. Today or a day to come only (400 `date`; 409 `SPECIAL_DAY_OVER` to change or take off a day that is over); 409 `SPECIAL_DAY_CLASH` when two of one date share a class (or one is for the whole school). The classes' parents and teachers (everyone for the whole school) get a `timetable.special_day` bell. `services/specialDay.service.ts` |
+| `GET /timetable/my-class` | (2026-12-03, teacher, `timetable.view`) the classes the teacher holds a post in (class teacher, Mother teacher, helper): each with its **published** week (`week` null until published), `subjects` (teacher, periods a week, days), `today` (a holiday or a special day's timing, each period's subject and teacher, the substitute put in) and the week's `examDays`. The *Class time table* tab of the teacher's page *Time table* (`/class-timetable`). `services/myClassTimetable.service.ts` |
+| `GET /timetable/my-week` | (2026-12-03, teacher, `timetable.view`) their own periods: each day's rows with the class, subject and time (a row with none is **Free**), today with the substitutions (`inPlaceOf`, `takenBy`) and holidays, and each class they teach with its subjects (`published` false: its periods are not known yet). *Time table > My periods*. `services/myWeek.service.ts` |
+| `GET /timetable/special-days`, `POST`, `PATCH/DELETE /timetable/special-days/:id` | (2026-11-22) days with a timing of their own: `{ date, endDate? (days in a row, up to 31), title, classIds (none: whole school), slots (none: no classes), activity? { name, start, end }, note? }` (a `payment` sent is dropped since 2026-12-07). The date must be inside the running academic year (400 `date`). Today or a day to come only (400 `date`; 409 `SPECIAL_DAY_OVER` to change or take off a day that is over); 409 `SPECIAL_DAY_CLASH` when two of one date share a class (or one is for the whole school). The classes' parents and teachers (everyone for the whole school) get a `timetable.special_day` bell. `services/specialDay.service.ts` |
 | `GET /timetable/arrangements?date` | (2026-11-22) the day's arrangement: `away` = teachers marked Absent / Leave (today also `not_in`: with periods, not checked in), each with that day's lessons from the published timetables (a special day's periods for its classes) and the `free` teachers for each (not away, come that weekday, nothing else then in any class, medium or arrangement; fewest periods first, `in`/`full` flags); `holiday` for a holiday or a whole-school day without classes |
 | `PUT /timetable/arrangements` | `{ date (today only), classId, sectionId, period, absentTeacherId, substituteTeacherId \| null }`: puts a free teacher in for that lesson that day only (`Substitution`), or takes them off. 409 `NOT_AWAY`, 409 `TEACHER_NOT_FREE`. The teacher put in (and the one taken off) gets a `timetable.substitute` bell. Answers the day. `services/arrangement.service.ts` |
 
@@ -307,12 +313,41 @@ no sections; a teacher who leaves (give everything to another, checked first); c
 archiving a subject or teacher in use (refused); deleting a section or class (its lists and timetables go); next year (the sections, what
 they study and their timetables can be copied as drafts); print; draft and published.
 
+## Mother teacher way (Pre-Primary, 2026-12-03)
+
+A Pre-Primary class has a switch over its week: **Mother teacher** or **Subject teachers** (the grid, as for every class). Kept on the timetable
+(`Timetable.style`, sent with `PUT /timetable/grid`; left out it stays). Only a class of the Pre-Primary department takes it (409 `NOT_PRE_PRIMARY`).
+
+* **A day at a time:** one subject a day, and another after the lunch if wanted. The week is the same cells as any other; on Save every lesson is
+  the class teacher's (the mother teacher). No warnings about how often or how much a subject comes. A day made period by period shows
+  "Several subjects" until one is picked.
+* **Helper teacher:** `PUT /staff/class-teachers/helper {classId, sectionId, teacherId|null}` (`ClassTeacher.helperTeacherId`). Needs a class
+  teacher (409 `NO_CLASS_TEACHER`), is not that teacher. In a mother way week the helper is busy in every period that has a lesson, so is never in two
+  places (409 `TEACHER_BUSY`). The helper takes and sees the class's student attendance and sees its students' leave without answering it: the school changes this on the
+  Permissions page (**Helper teacher**; docs/permissions.md). Nothing else of the class.
+  Made the class teacher, or leaving the school, takes them off.
+* **Not built:** the helper in the teacher's own week, in Leave & arrangements (a helper may be offered as a substitute; an absent helper asks for
+  none) and in the parent app; the helper's days off are not checked.
+
 ## Special days, arrangements and a year that is over (2026-11-22)
 
 * **Special day** (button on School timings, list in the Special days card): a PTM, a half day, the annual day (a list, and Other to type a name;
   2026-11-23), one day or days in a row (`date` to `endDate`, up to 31; a last day left empty is one day), for the whole school or some
   classes, with that day's timing (DayFields, starting from the usual day) or no classes. A whole-school one is read by the teachers' attendance
   (`attendance/services/schoolDays.ts`: its hours; no classes = a non-working day named after it); one for some classes leaves the school's day.
+* **What happens on it** (2026-12-04): besides the classes, an optional **program** (name, from, to) and a **note for parents**. The **money to
+  bring** box was removed on 2026-12-07 (owner chose "Event alag, link ho"): money a child pays for a program is an event's (docs/events.md). Old
+  saved amounts stay in the database and are not shown. 15 August and 26 January stay holidays; a special day on them shows
+  the program and nobody's attendance is taken.
+* **Where it is seen**: the calendar (`GET /classroom/calendar` gives `special`), with a colour of its own; a click on the day says for whom, the class
+  hours, the program and the note. Those with `timetable.edit` add, change and take one off there too (the same window as School timings;
+  `components/timetable/SpecialDayWindow.tsx`). Both dashboards list it under Coming up and, on the day, in a line on top. Parents:
+  `GET /parent/children/:id/special-days` (the app's screen is not built).
+* **Attendance**: no classes but a program (whole school): the teachers' day is the program's hours, students' attendance is not taken. No classes and
+  no program: a holiday for everyone. No classes for some classes: their attendance is refused (409 `NO_CLASSES`) and they are not in the not-taken list.
+  With classes and a program, the teachers' day goes on till the program ends.
+* **Days in a row that have begun**: changing them makes the change from today on (the days over keep the old record, ended yesterday); taking them
+  off ends them yesterday.
 * **Leave & arrangements** (its own sidebar row since 2026-11-24, no longer under Timetable; `/school/arrangements`): two tabs, **Arrangements**
   and **Leave requests** (`?view=leave`; the bell's link opens it; the waiting count is on the tab). Arrangements: one day's away teachers in two
   tabs (Absent & on leave / Not checked in, today only), each period with a list of free teachers and Assign (Change / Remove once put in). Today and
@@ -387,3 +422,114 @@ every teacher's week checked by the clock). None needed a change to an old modul
 Known limits (said, not hidden): two people saving two classes in the same second can still both pass the check (no transactions): the next read
 shows the clash in red and Publish refuses it; the program's fill is a rule of thumb, not a search for the best timetable, so a very tight school
 (teachers with almost no free period) may get "Maths: 2 missing" and has to move a lesson by hand.
+
+## Teacher timings (2026-12-04)
+
+The user: "teacher jaldi nahi jaati ... teacher timing default school ki timing, magar kisi department ke teacher baad mein jaate hain ya pre-school ke
+jaldi jaate hain to wahan se manage ho jaye."
+
+* School timings > **Teacher Timings** tab. Everyone keeps the school's time; a department may be given **Comes at / Leaves at** and the days
+  (model `TeacherTiming`, one per department, year-free). **Same as school** takes it away.
+* API (`timetable.edit`): `GET /timetable/teacher-timings`, `PUT|DELETE /timetable/teacher-timings/:departmentId`.
+* It changes only the teacher's Time table and home (`/timetable/my-week`, `/my-day`): rows outside their hours are left out (a lesson outside
+  them still shows), period numbers stay the school's, and `hours` is sent so the page says "Your time". A whole-school special day is untouched.
+* A teacher of several departments (taught, helper, class teacher) has the earliest coming and the latest leaving; a department without its own
+  counts as the school's time.
+* **Not changed:** teacher attendance (Late / Absent go by the school's time, the user's choice), substitutes (arrangements do not look at it),
+  the admin's view of a teacher's week.
+* The window warns, and still saves: leaving before the department's classes end, coming after they start (`classHours` on the GET, per day), or a
+  time more than two hours before the school starts or after it ends (`utils/teacherTiming.ts`).
+
+## Weeks 1 to 4 (2026-12-06)
+
+A class's timetable was one week repeated for ever. Now a class has a timetable for **Week 1** and may have its own for **Week 2, 3 and 4** (the owner:
+"7 ko Monday English, next Monday kuch aur"). Web only to change; the mobile app reads the week the school is in.
+
+- **Which week a date is in** (`weekOfDate`, `timetable/time.ts`; the same in `school_mob_app/.../classModel.ts`): a school week is Monday to Sunday and is numbered
+  by the day of the month its **Monday** falls on: 1st-7th Week 1, 8th-14th Week 2, 15th-21st Week 3, 22nd on Week 4 (a month with a fifth Monday has two
+  Week 4s). The whole Monday-Sunday week has one timetable, even across a month end. If the owner means a 4-week rotation instead, this one function changes.
+- **Stored**: `Timetable.week` (1 default). The week 1 document is the class's own (status, style, who published it); a document with week 2-4 is that week's own
+  lessons and exists only after someone saved that week. A week with none **follows Week 1**. Index `one_timetable_per_unit_week`; `server.ts syncIndexes()` replaces
+  the old one on restart. `BASE_WEEK` (`{ $nin: [2,3,4] }`) finds the class's own document, also for documents made before weeks (no migration).
+- **Reading**: `loadWorld(tenant, year, { week })` gives every class's timetable as that week has it, so every rule (clashes, teacher's week, arrangements) works per
+  week unchanged. A request about a date asks for `weekOfDate(date)`: `readDay` (arrangement, my-day, attendance cover), my-class timetable, the parent's child timetable.
+- **Clashes** are checked inside one week. Saving **Week 1** also checks the weeks that follow it (those with no timetable of their own); the message says
+  "In Week 3, which follows Week 1: ...". Publishing checks all four weeks.
+- **API**: `GET /timetable/grid?week=` (answer has `week` and `weeks: [{week, own}]`), `PUT /timetable/grid { week }`, `DELETE /timetable/grid/week?week=2..4`
+  (back to following Week 1; refused with a clash if Week 1's lessons would put a teacher in two places that week), `POST /grid/publish|unpublish { week }`
+  (the class is published as a whole; `week` only says which week the answer shows), `POST /grid/autofill { week }`.
+- **Web**: `components/timetable/WeekTabs.tsx` above the grid (Week 1-4 with their dates, "Same as Week 1" for a week with its own). Another week is not
+  opened while the grid has unsaved changes.
+- **Not done**: Copy to other sections copies Week 1 only; Fill / Copy for Weeks 2-4 as a whole; the class-timetables list (overview) counts Week 1 only; a teacher
+  leaving only empties the lessons that named them in Weeks 2-4 (they follow the subject's teacher).
+
+## A period's teacher changed (2026-12-10)
+
+Owner: "Social Science Ritu padhati hai aur maine Arvind ko assign kar diya, to puche: ek din ke liye ya har week? Subject ka main teacher kaun hai, exam
+kaun banayega?" When a **saved** lesson is given to someone else in the web's class timetable, a window asks **How long will <teacher> teach?** and names the
+subject's main teacher. A lesson put in just now, "No teacher" and the main teacher are not asked about.
+
+| Answer | Timetable | Main teacher, exam chapters | Class work, homework, class tests |
+| :--- | :--- | :--- | :--- |
+| **From now on** | every period of the subject in the class, in every week | the new teacher | the new teacher |
+| **Only this period, every week** | that period | unchanged; the new teacher writes the chapters only when ticked | both |
+| **Only on <date>** | unchanged; that date only | unchanged | the new teacher, class work and homework of that date only (no class test) |
+
+- A subject with **no main teacher** has the one the published timetable gives it to (the owner: "jo pehle assign kiya wahi main teacher"): with two or
+  more, the one with **more periods** (as many each: the one first in the week; Week 1's lessons decide, `services/mainTeacher.ts`). They write its
+  exam chapters from that moment, and **Save** or **Publish** of a published timetable keeps them as the main teacher; their lessons then follow the
+  subject's list. Not kept when that would put them in two places, and never for the class teacher of a Pre-Primary class (their periods go to the next
+  class teacher). A draft keeps nobody; there an "every week" answer keeps the one with the most periods, else the previous teacher.
+- "That date" is the day's date in the week on screen, or the next such weekday when it is over. The timetable must be published.
+- **Server**: the first two go with Save as `changes: [{ subjectId, teacherId, previousTeacherId, scope: "always"|"period", topics }]`
+  (`services/teacherChange.ts`; the other weeks are checked for clashes before anything is written). The week saved is kept as the cells sent it.
+  Chapter writers besides the main teacher are `Allotment.chapterWriterIds`.
+- **One day** is a `Substitution` marked `planned` (`services/oneDay.service.ts`; 409 `NO_LESSON`, `NO_TEACHER`, `SAME_TEACHER`, `TEACHER_NOT_FREE`).
+  It is not taken off when the usual teacher checks in or takes a leave back, and the grid lists it (`oneDay`, from today) with Remove. The teacher gets
+  the arrangement bell.
+- With a Week 2, 3 or 4 on screen the second answer is that week's only, and the window says so.
+- Not done: the mobile app has no screen to change a timetable (website only); in a Pre-Primary class a subject put on a whole or half day, and the
+  Mother teacher way, are not asked about; subjects side by side in one period are not asked about.
+
+## Days that are over are shut (2026-12-10)
+
+Owner: "jo date nikal gayi hai wahan koi change nahi kar sake, disable rahe". In the web's class timetable a day whose date (in the week and month on
+screen) is before today is greyed and cannot be clicked; the Mother teacher way's boxes of that day too. Putting a subject or teacher on one day does not
+spread to those days, and Empty the whole week keeps them. A week that is over altogether opens on next month's dates, all open. The timetable is one
+repeating week, so this is not a record of the past: **From now on** and the class teacher still reach every day, and a change made on a later date shows
+under the earlier dates as well. The server does not refuse (the app cannot change timetables). `openingDate` in `utils/timetable.ts`.
+
+## "Fill the empty periods" taken away (2026-12-07)
+
+Owner: "yaha ye fill the empty periods button hatao". The class timetable has no Fill the empty periods, Try another arrangement or Undo the fill buttons; periods are put in by hand.
+The "periods a week and teachers" window that only opened from that button is gone from this page too: a subject's periods a week are set from the teacher's Assign class or the class page's teachers.
+The server's `POST /timetable/grid/autofill` is still there, but nothing calls it.
+
+## No drafts: Save is all there is (2026-12-11)
+
+Owner: "time table ka draft ka system mt rkho, direct save bss aur y empty the whole week wala button hatao". **This replaces every mention of draft,
+Publish and "published only" above.**
+
+- A saved week (any of Weeks 1 to 4) is what the class's teachers and parents see at once. `GridService.save` calls `goLive`; Copy to other sections
+  does too, and a new year's copied timetables are made live.
+- The first time a class's week goes live its teachers are told ("Time table of X is ready"); later saves do not tell them again.
+- `Timetable.status` stays in the database (`published` = has been saved with lessons). Drafts kept from before are made live when the server starts
+  (`services/drafts.ts`). `POST /grid/unpublish` is removed; `POST /grid/publish` is still there, but no screen calls it.
+- Web and app show no Draft/Published label (the app's list says **Made** / **Not made**).
+- **Empty the whole week** is removed (web; the app never had it).
+- Leaving the web's class timetable with changes that are not saved asks **Save the timetable?**: Save (then goes on; a refusal keeps the page and says
+  why), Leave without saving, Cancel (`SaveLeaveDialog.tsx`).
+
+## Assign class is on the class's timetable (2026-12-11)
+
+The owner found the separate Assign class screen confusing: it showed the class's week again, beside a form. It is gone.
+
+* **Assign class** on a teacher's page (needs `teachers.edit` and `timetable.edit`) opens `/school/timetable?teacher=<id>`. The links
+  **Open timetable** and **Put in timetable** of a class card carry the teacher too, with that class picked.
+* A line above the week says *Assigning <name>*, with **Done**. That teacher comes first among the teachers of whatever period is clicked.
+  Nothing else differs: the same boxes, checks, "for how long?" question and Save. The class teacher is set by the toolbar's button.
+* **Give classes** (all of a teacher's classes to another in one go) is gone from the teacher's page too; **Has left** still offers it.
+* The old addresses `/teachers/:id/assign-class` redirect there.
+* What no longer has a screen: giving a subject of a class to a teacher without placing it in a period, and the list of the hours the
+  teacher already teaches beside the form (it is on Teacher timetable; a clash is still refused and shown on the teacher's row).
+  `PUT /timetable/teacher-periods` is still on the server; the web no longer calls it.

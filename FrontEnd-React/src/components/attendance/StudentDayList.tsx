@@ -14,9 +14,12 @@ import { MARKS, SUMMARY_LINES, isSunday } from "./marks";
 
 /** One child of a class: roll number, photo, name and admission number, the four marks (fixed; lit only when the class took the day) and the note. */
 function ChildLine({ child: s, taken }: { child: StudentsDayLine; taken: boolean }) {
-  const status = taken ? s.status : null;
+  // A child with no mark on a taken day (they joined after it) has nothing lit.
+  const status = taken && !s.unmarked ? s.status : null;
   const note =
-    status === "leave" ? (
+    taken && s.unmarked ? (
+      <span className="text-sm font-semibold text-foreground-muted">Not marked</span>
+    ) : status === "leave" ? (
       <span className="inline-flex items-center gap-2 text-sm text-foreground">
         <span className="rounded-full bg-info-soft px-2.5 py-1 text-xs font-bold text-info">On leave</span>
         {s.reason && <span className="min-w-0 truncate">{s.reason}</span>}
@@ -60,7 +63,7 @@ function ClassDay({ group: g, searching, noSchool }: { group: StudentsDayGroup; 
           <h2 className="truncate text-base font-bold text-foreground">
             {g.label} · {g.total} {g.total === 1 ? "student" : "students"}
           </h2>
-          {g.classTeacher && <p className="mt-0.5 text-xs text-foreground-muted">Class teacher: {g.classTeacher.name}</p>}
+          {g.classTeacher && <p className="mt-0.5 text-xs text-foreground-muted">{`${g.motherWay ? "Mother teacher" : "Class teacher"}: ${g.classTeacher.name}`}</p>}
         </div>
         <div className="flex items-center gap-2">
           {searching && <span className="text-xs font-semibold text-foreground-muted">{g.students.length} found</span>}

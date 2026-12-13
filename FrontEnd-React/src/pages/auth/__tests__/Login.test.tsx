@@ -55,6 +55,24 @@ afterEach(() => {
 
 const writes = (calls: Call[]) => calls.filter((c) => c.method !== "GET");
 
+describe("waiting while signing in", () => {
+  it("shows the EduShiksha cap and book over the page until the answer comes, as the app does", async () => {
+    let answer = () => {};
+    const waiting = new Promise<void>((done) => (answer = done));
+    const { user } = openPage({ "POST /auth/login": async () => (await waiting, SESSION()) });
+    expect(screen.queryByRole("status", { name: "Signing in" })).not.toBeInTheDocument();
+    await user.type(await screen.findByPlaceholderText("Email or username"), "meena.singh");
+    await user.type(screen.getByPlaceholderText("Password"), "School@123");
+    await user.click(screen.getByRole("button", { name: /^Login$|Sign in|Log in/i }));
+    const loader = await screen.findByRole("status", { name: "Signing in" });
+    expect(loader.querySelector("img")).toHaveAttribute("src", "/brand/loading.svg");
+    // Over the whole page, not only the form's round card (which would hold a fixed box inside itself).
+    expect(loader.closest("main")).toBeNull();
+    answer();
+    expect(await screen.findByText("The dashboard")).toBeInTheDocument();
+  });
+});
+
 describe("The sign-in page's look (the school's new picture, the form in its circle)", () => {
   it("is the form in the picture's circle: the picture is decoration, the form is one round `main` with the words of the design", async () => {
     openPage();

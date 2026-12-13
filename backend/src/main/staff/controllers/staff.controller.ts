@@ -1,4 +1,6 @@
 import { TeacherMediumService } from "../services/teacherMedium.service";
+import { StaffMediumService } from "../services/staffMedium.service";
+import { addToSides, sidesChosen } from "../services/sidesChosen";
 import { NextFunction, Request, Response } from "express";
 import { ApiError } from "../../../utils/ApiError";
 import { asyncHandler } from "../../../utils/asyncHandler";
@@ -6,7 +8,7 @@ import { sendCreated, sendFile, sendOk } from "../../../utils/response";
 import { readSheet } from "../../students/services/sheetReader";
 import { MAX_TEACHER_EXPORT_PREVIEW_ROWS, MAX_TEACHER_IMPORT_ROWS, STAFF_WRITERS } from "../constants";
 import { LoginResetService } from "../services/loginReset.service";
-import type { CreateStaffMemberInput, CreateTeacherInput, GiveLoginInput, ImportTeachersInput, ListStaffMembersQuery, UpdateStaffMemberInput, UpdateTeacherSettingsInput, ListTeachersQuery, ResetLoginInput, SetClassTeacherInput, UpdateTeacherInput } from "../schemas/staff.schemas";
+import type { CreateStaffMemberInput, CreateTeacherInput, GiveLoginInput, ImportTeachersInput, ListStaffMembersQuery, UpdateStaffMemberInput, UpdateTeacherSettingsInput, ListTeachersQuery, ResetLoginInput, SetClassTeacherInput, SetHelperTeacherInput, UpdateTeacherInput } from "../schemas/staff.schemas";
 import { ClassTeacherService } from "../services/classTeacher.service";
 import { StaffMemberService } from "../services/staffMember.service";
 import { TeacherExportService } from "../services/teacherExport.service";
@@ -31,9 +33,11 @@ export const teacherExists = asyncHandler(async (req: Request, _res: Response, n
 });
 
 export const listTeachers = asyncHandler(async (req: Request, res: Response) => {
-  // A teacher looking at the list sees their colleagues' names and what they take, not their birthdays or logins.
+  // A teacher looking at the list sees their colleagues' names and what they take, not their birthdays or logins, and (2026-12-11) not
+  // their mobile or email: only their own.
   const colleague = !(STAFF_WRITERS as readonly string[]).includes(req.user?.role ?? "");
-  return sendOk(res, await TeacherService.list(tenantOf(req), req.validatedQuery as ListTeachersQuery, colleague));
+  const ownOnly = req.user?.role === "teacher" ? req.user.userId : undefined;
+  return sendOk(res, await TeacherService.list(tenantOf(req), req.validatedQuery as ListTeachersQuery, colleague, ownOnly));
 });
 
 export const getTeacherSummary = asyncHandler(async (req: Request, res: Response) => {
@@ -50,7 +54,12 @@ export const getTeacher = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const createTeacher = asyncHandler(async (req: Request, res: Response) => {
-  return sendCreated(res, await TeacherService.create(tenantOf(req), body<CreateTeacherInput>(req)), "Teacher added");
+  const tenantId = tenantOf(req);
+  const input = body<CreateTeacherInput>(req);
+  const sides = await sidesChosen(tenantId, req.user!.role, input.mediumIds);
+  const made = await TeacherService.create(tenantId, input);
+  const notAdded = await addToSides(sides, (sideId) => TeacherMediumService.add(tenantId, made.id, sideId));
+  return sendCreated(res, { ...made, ...(notAdded.length > 0 ? { notAdded } : {}) }, "Teacher added");
 });
 
 export const updateTeacher = asyncHandler(async (req: Request, res: Response) => {
@@ -59,6 +68,10 @@ export const updateTeacher = asyncHandler(async (req: Request, res: Response) =>
 
 export const getTeacherClasses = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(res, await TeacherService.classes(tenantOf(req), idOf(req)));
+});
+
+export const setHelperTeacher = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await ClassTeacherService.setHelper(tenantOf(req), body<SetHelperTeacherInput>(req)), "Helper teacher saved");
 });
 
 export const setClassTeacher = asyncHandler(async (req: Request, res: Response) => {
@@ -140,7 +153,12 @@ export const getStaffMember = asyncHandler(async (req: Request, res: Response) =
 });
 
 export const createStaffMember = asyncHandler(async (req: Request, res: Response) => {
-  return sendCreated(res, await StaffMemberService.create(tenantOf(req), body<CreateStaffMemberInput>(req), req.user?.userId ?? null), "Staff member added");
+  const tenantId = tenantOf(req);
+  const input = body<CreateStaffMemberInput>(req);
+  const sides = await sidesChosen(tenantId, req.user!.role, input.mediumIds);
+  const made = await StaffMemberService.create(tenantId, input, req.user?.userId ?? null);
+  const notAdded = await addToSides(sides, (sideId) => StaffMediumService.add(tenantId, made.id, sideId));
+  return sendCreated(res, { ...made, ...(notAdded.length > 0 ? { notAdded } : {}) }, "Staff member added");
 });
 
 export const updateStaffMember = asyncHandler(async (req: Request, res: Response) => {
@@ -161,4 +179,12 @@ export const resetStaffLogin = asyncHandler(async (req: Request, res: Response) 
 export const removeStaffMember = asyncHandler(async (req: Request, res: Response) => {
   await StaffMemberService.remove(tenantOf(req), idOf(req));
   return sendOk(res, {}, "Staff member removed");
+});
+
+export const listStaffMediums = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await StaffMediumService.list(tenantOf(req), idOf(req)));
+});
+
+export const addStaffToMedium = asyncHandler(async (req: Request, res: Response) => {
+  return sendCreated(res, await StaffMediumService.add(tenantOf(req), idOf(req), body<{ mediumId: string }>(req).mediumId), "Added");
 });

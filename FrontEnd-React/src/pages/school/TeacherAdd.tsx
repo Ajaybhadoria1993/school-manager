@@ -16,6 +16,9 @@ import { askedFields, ownAnswersOf, ownFieldId, ownProblems, refusedOwn, type Ow
 import type { Teacher } from "../../types";
 import { InviteSentCard } from "../../components/logins/InviteSentCard";
 import { OwnFieldsCard } from "../../components/teachers/OwnFieldsCard";
+import { SidesPicker } from "../../components/people/SidesPicker";
+import { useChosenSides } from "../../hooks/useChosenSides";
+import { NotAddedNote } from "../../components/people/NotAddedNote";
 import { JobFields, PersonalFields, TeachingFields } from "../../components/teachers/TeacherFields";
 import { ManageFieldsLink } from "../../components/students/export/ManageFieldsLink";
 import { AskDialog } from "../../components/students/form/AskDialog";
@@ -66,6 +69,8 @@ export default function TeacherAddPage() {
   // Optional: kept until the teacher is made, then saved for them.
   const photo = useNewPhoto();
   const resume = useNewResume();
+  const [sides, setSides] = useState<string[]>([]);
+  const chosen = useChosenSides(sides, form.values.giveLogin);
 
   // "Manage fields" at the top: leaving clears what was typed or chosen, so it is asked first.
   const can = useCan();
@@ -120,7 +125,7 @@ export default function TeacherAddPage() {
   async function send() {
     setFormError(null);
     try {
-      const res = await create({ ...toTeacherInput(form.values, WITH_LOGIN), ...(own.length > 0 ? { custom: ownAnswersOf(own, ownValues, "add") } : {}) }).unwrap();
+      const res = await create({ ...toTeacherInput(form.values, WITH_LOGIN), ...(own.length > 0 ? { custom: ownAnswersOf(own, ownValues, "add") } : {}), ...chosen }).unwrap();
       await photo.saveFor({ kind: "teacher", id: res.data.id });
       await resume.saveFor(res.data.id);
       setAdded(res.data);
@@ -180,6 +185,7 @@ export default function TeacherAddPage() {
     setPassed([]);
     setFormError(null);
     setAdded(null);
+    setSides([]);
     photo.clear();
     resume.clear();
   }
@@ -195,6 +201,7 @@ export default function TeacherAddPage() {
         {photo.problem && <ModalError message={photo.problem} />}
         {resume.problem && <ModalError message={resume.problem} />}
         {added.invite && <InviteSentCard invite={added.invite} />}
+        <NotAddedNote items={added.notAdded} />
         <div className="flex flex-wrap items-center gap-2.5">
           <Link to={`${base}/${added.id}`} className={outlineLink}>
             View teacher
@@ -239,17 +246,20 @@ export default function TeacherAddPage() {
       {/* `key` gives each step a fresh start; the values are the form's, so nothing typed is lost by moving. */}
       <div key={step.key} className="rise-in min-w-0 space-y-6">
         {step.key === "personal" && (
-          <PersonalFields
-            form={form}
-            needed
-            loginAccess
-            uploads={
-              <>
-                <PhotoPicker label="Photo" optional name={form.values.name} photo={photo.preview} onPick={photo.pick} onRemove={photo.clear} />
-                <ResumePicker optional file={resume.file} onPick={resume.pick} onRemove={resume.clear} />
-              </>
-            }
-          />
+          <>
+            <PersonalFields
+              form={form}
+              needed
+              loginAccess
+              uploads={
+                <>
+                  <PhotoPicker label="Photo" optional name={form.values.name} photo={photo.preview} onPick={photo.pick} onRemove={photo.clear} />
+                  <ResumePicker optional file={resume.file} onPick={resume.pick} onRemove={resume.clear} />
+                </>
+              }
+            />
+            <SidesPicker value={sides} onChange={setSides} login={form.values.giveLogin} />
+          </>
         )}
         {step.key === "job" && (
           <>

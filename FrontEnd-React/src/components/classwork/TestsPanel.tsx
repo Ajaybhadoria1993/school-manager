@@ -1,12 +1,14 @@
-import { useEffect, useState } from "react";
-import { ClipboardCheck, ClipboardList, Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { ClipboardCheck, ClipboardList, Eye, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
-import { useAddTestMutation, useGetTestQuery, useGetTestsQuery, useRemoveTestMutation, useSaveMarksMutation } from "../../redux/api/classroomApi";
-import { addDays, shortDay } from "../../utils/calendar";
+import { useAddTestMutation, useGetTestsQuery, useRemoveTestMutation, useUpdateTestMutation } from "../../redux/api/classroomApi";
+import { addDays, DAY_PASSED, dayPassed, shortDay } from "../../utils/calendar";
 import { getApiError } from "../../utils/apiErrors";
+import { hasMarks } from "../../utils/classTests";
+import { noSchool, useDaysOff } from "../../hooks/useDaysOff";
 import { onlyDigits } from "../../utils/teachers";
 import { todayInIndia } from "../../utils/students";
-import type { ClassTestItem } from "../../types";
+import type { ClassTestItem, TestUnit } from "../../types";
 import { useSave } from "../classes/useSave";
 import { AppModal, ModalError } from "../ui/AppModal";
 import { Badge } from "../ui/Badge";
@@ -18,41 +20,70 @@ import { Input } from "../ui/Input";
 import { useResultModal } from "../ui/ResultModal";
 import { Select } from "../ui/Select";
 import { Skeleton } from "../ui/Skeleton";
+import { markText, useTestMarks } from "./useTestMarks";
 
 const fourDigits = onlyDigits(4);
-const markText = (v: string) => v.replace(/[^\d.]/g, "").slice(0, 6);
 
-/** Add a test: subject (the teacher's own), the day (Today / Tomorrow), the topic, out of how many marks. */
-function AddTestDialog({ classId, sectionId, subjects, onClose, onAdded }: { classId: string; sectionId: string | null; subjects: { id: string; name: string }[]; onClose: () => void; onAdded: (t: ClassTestItem) => void }) {
+const unitKey = (u: { classId: string; sectionId: string | null }) => `${u.classId}:${u.sectionId ?? "none"}`;
+
+/** What the server said about one box, when it said it about one. */
+function refusedBoxes(details: unknown): Partial<Record<"date" | "topic" | "maxMarks", string>> {
+  const list = Array.isArray(details) ? (details as { path?: string; message?: string }[]) : [];
+  return Object.fromEntries(list.filter((d) => d.path === "date" || d.path === "topic" || d.path === "maxMarks").map((d) => [d.path, d.message]));
+}
+
+/**
+ * Add a test: the class (asked only when the teacher may set it for more than one), the subject (the teacher's own), the day (Today / Tomorrow),
+ * the topic, out of how many marks. With `test` it changes that one (2026-12-13): the day, the topic and the marks; its class (`testClassId`)
+ * and subject stay. A day the class has no school is not offered (`useDaysOff`).
+ */
+export function TestDialog({ units = [], test, testClassId, onClose, onSaved }: { units?: TestUnit[]; test?: ClassTestItem; testClassId?: string; onClose: () => void; onSaved: (t: ClassTestItem) => void }) {
   const [add] = useAddTestMutation();
+  const [update] = useUpdateTestMutation();
   const today = todayInIndia();
-  const [subjectId, setSubjectId] = useState(subjects[0]?.id ?? "");
-  const [date, setDate] = useState("");
-  const [topic, setTopic] = useState("");
-  const [maxMarks, setMaxMarks] = useState("");
+  const [unitId, setUnitId] = useState(units[0] ? unitKey(units[0]) : "");
+  const unit = units.find((u) => unitKey(u) === unitId) ?? units[0];
+  const { classId, sectionId } = unit ?? { classId: "", sectionId: null };
+  const subjects = unit?.subjects ?? [];
+  const [picked, setPicked] = useState("");
+  const subjectId = subjects.some((s) => s.id === picked) ? picked : (subjects[0]?.id ?? "");
+  const setSubjectId = setPicked;
+  const [date, setDate] = useState(test?.date ?? "");
+  const [topic, setTopic] = useState(test?.topic ?? "");
+  const [maxMarks, setMaxMarks] = useState(test ? String(test.maxMarks) : "");
   const [tried, setTried] = useState(false);
-  const { busy, error, run } = useSave(() => undefined);
+  const { busy, error, run, clearError } = useSave(() => undefined);
   const out = Number(maxMarks);
+  const off = useDaysOff(test ? testClassId : classId, !(test ? testClassId : classId));
+  // The day a test already stands on may stay (a holiday declared since does not stop its other changes).
+  const offDay = (d: string) => (d === test?.date ? undefined : off(d));
   const problems = {
-    subject: subjectId === "" ? "Choose the subject" : undefined,
-    date: date === "" ? "Choose the test day" : undefined,
+    subject: !test && subjectId === "" ? "Choose the subject" : undefined,
+    date: date === "" ? "Choose the test day" : dayPassed(date, today, test?.date) ? DAY_PASSED : offDay(date) ? noSchool(offDay(date)!) : undefined,
     topic: topic.trim() === "" ? "Write the topic" : undefined,
     maxMarks: !Number.isInteger(out) || out < 1 || out > 1000 ? "1 to 1000" : undefined,
   };
-  const shown = (k: keyof typeof problems) => (tried ? problems[k] : undefined);
+  const refused = refusedBoxes(error?.details);
+  const shown = (k: keyof typeof problems) => (tried ? problems[k] : undefined) ?? (k === "subject" ? undefined : refused[k]);
+  /** A box written again drops what the server said about the old value. */
+  const typed = (set: (v: string) => void) => (v: string) => {
+    set(v);
+    clearError();
+  };
 
   function send() {
     setTried(true);
     if (Object.values(problems).some(Boolean)) return;
     void run(async () => {
-      const made = (await add({ classId, sectionId, subjectId, date, topic: topic.trim(), maxMarks: out }).unwrap()).data;
-      onAdded(made);
+      const body = { date, topic: topic.trim(), maxMarks: out };
+      const saved = test ? await update({ id: test.id, ...body }).unwrap() : await add({ classId, sectionId, subjectId, ...body }).unwrap();
+      onSaved(saved.data);
     });
   }
 
   return (
     <AppModal
-      title="Add a test"
+      title={test ? "Change test" : "Add a test"}
       icon={ClipboardList}
       busy={busy}
       onClose={onClose}
@@ -62,12 +93,17 @@ function AddTestDialog({ classId, sectionId, subjects, onClose, onAdded }: { cla
             Cancel
           </HeroButton>
           <HeroButton variant="primary" isPending={busy} onPress={send}>
-            Add test
+            {test ? "Save" : "Add test"}
           </HeroButton>
         </>
       }
     >
-      {subjects.length > 1 && (
+      {!test && units.length > 1 && (
+        <Field id="test-class" label="Class">
+          <Select id="test-class" value={unitId} options={units.map((u) => ({ value: unitKey(u), label: u.label }))} onChange={setUnitId} />
+        </Field>
+      )}
+      {!test && subjects.length > 1 && (
         <Field id="test-subject" label="Subject" error={shown("subject")}>
           <Select id="test-subject" value={subjectId} options={subjects.map((s) => ({ value: s.id, label: s.name }))} onChange={setSubjectId} />
         </Field>
@@ -77,70 +113,52 @@ function AddTestDialog({ classId, sectionId, subjects, onClose, onAdded }: { cla
           id="test-day"
           label="Test day"
           value={date}
-          onChange={setDate}
+          onChange={typed(setDate)}
+          unavailable={(d) => dayPassed(d, today, test?.date) || !!offDay(d)}
           invalid={!!shown("date")}
           shortcuts={[
             { label: "Today", value: today },
             { label: "Tomorrow", value: addDays(today, 1) },
             { label: "In a week", value: addDays(today, 7) },
-          ]}
+          ].filter((s) => !offDay(s.value))}
         />
       </Field>
       <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_8rem]">
         <Field id="test-topic" label="Topic" error={shown("topic")}>
-          <Input id="test-topic" value={topic} maxLength={200} placeholder="Fractions" aria-invalid={shown("topic") ? true : undefined} onChange={(e) => setTopic(e.target.value)} />
+          <Input id="test-topic" value={topic} maxLength={200} placeholder="Fractions" aria-invalid={shown("topic") ? true : undefined} onChange={(e) => typed(setTopic)(e.target.value)} />
         </Field>
         <Field id="test-max" label="Out of" error={shown("maxMarks")}>
-          <Input id="test-max" inputMode="numeric" value={maxMarks} placeholder="20" aria-invalid={shown("maxMarks") ? true : undefined} onChange={(e) => setMaxMarks(fourDigits(e.target.value))} />
+          <Input id="test-max" inputMode="numeric" value={maxMarks} placeholder="20" aria-invalid={shown("maxMarks") ? true : undefined} onChange={(e) => typed(setMaxMarks)(fourDigits(e.target.value))} />
         </Field>
       </div>
-      <ModalError message={error?.message ?? null} />
+      <ModalError message={Object.keys(refused).length > 0 ? null : (error?.message ?? null)} />
     </AppModal>
   );
 }
 
-/** Enter marks: each child's marks out of the test's, or a tick for absent; one Save. */
-function MarksDialog({ testId, onClose, onSaved }: { testId: string; onClose: () => void; onSaved: (average: number | null) => void }) {
-  const res = useGetTestQuery(testId);
-  const [save] = useSaveMarksMutation();
-  const test = res.data?.data;
-  const [marks, setMarks] = useState<Record<string, { marks: string; absent: boolean }>>({});
-  const { busy, error, run } = useSave(() => undefined);
-  useEffect(() => {
-    if (test) setMarks(Object.fromEntries(test.students.map((s) => [s.id, { marks: s.marks === null ? "" : String(s.marks), absent: s.absent }])));
-  }, [test]);
-  const over = test ? Object.values(marks).some((m) => !m.absent && m.marks !== "" && Number(m.marks) > test.maxMarks) : false;
-
-  function send() {
-    if (!test || over) return;
-    void run(async () => {
-      const saved = (
-        await save({
-          id: testId,
-          marks: test.students.map((s) => {
-            const m = marks[s.id] ?? { marks: "", absent: false };
-            return { studentId: s.id, marks: m.absent || m.marks === "" ? null : Number(m.marks), absent: m.absent };
-          }),
-        }).unwrap()
-      ).data;
-      onSaved(saved.average);
-    });
-  }
+/**
+ * Enter marks: each child's marks out of the test's, or a tick for absent; one Save. `held` false (the test day has not come): only the list of the
+ * class's children, no marks boxes; the marks are entered once the test is held, and only by the teacher of the subject.
+ */
+export function MarksDialog({ testId, onClose, onSaved, readOnly = false, held = true }: { testId: string; onClose: () => void; onSaved: (average: number | null) => void; readOnly?: boolean; held?: boolean }) {
+  const { test, marks, setMarks, over, send, busy, error } = useTestMarks(testId);
 
   return (
     <AppModal
-      title={test ? `Marks of ${test.subjectName}: ${test.topic}` : "Marks"}
+      title={test ? `${held ? "Marks of" : "Children for"} ${test.subjectName}: ${test.topic}` : "Marks"}
       icon={ClipboardCheck}
       busy={busy}
       onClose={onClose}
       footer={
         <>
           <HeroButton variant="secondary" onPress={onClose} isDisabled={busy}>
-            Cancel
+            {readOnly ? "Close" : "Cancel"}
           </HeroButton>
-          <HeroButton variant="primary" isPending={busy} isDisabled={!test} onPress={send}>
-            Save marks
-          </HeroButton>
+          {!readOnly && held && (
+            <HeroButton variant="primary" isPending={busy} isDisabled={!test} onPress={() => send(onSaved)}>
+              Save marks
+            </HeroButton>
+          )}
         </>
       }
     >
@@ -148,27 +166,29 @@ function MarksDialog({ testId, onClose, onSaved }: { testId: string; onClose: ()
         <Skeleton className="h-40 rounded-xl" />
       ) : (
         <>
-          <p className="text-sm text-foreground-muted">Out of {test.maxMarks}</p>
+          <p className="text-sm text-foreground-muted">{held ? `Out of ${test.maxMarks}` : `${shortDay(test.date)} · out of ${test.maxMarks} · ${test.students.length} ${test.students.length === 1 ? "child" : "children"}`}</p>
           <ul className="divide-y divide-border rounded-xl border border-border">
             {test.students.map((s) => {
               const m = marks[s.id] ?? { marks: "", absent: false };
               return (
                 <li key={s.id} className="flex items-center justify-between gap-3 px-3 py-2">
                   <span className="min-w-0 truncate text-sm font-semibold text-foreground">{s.name}</span>
-                  <span className="flex items-center gap-3">
-                    <input
-                      aria-label={`Marks of ${s.name}`}
-                      inputMode="decimal"
-                      disabled={m.absent}
-                      value={m.marks}
-                      onChange={(e) => setMarks((all) => ({ ...all, [s.id]: { ...m, marks: markText(e.target.value) } }))}
-                      className="h-9 w-20 rounded-lg border border-border bg-surface px-2 text-right text-sm focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15 disabled:bg-surface-muted"
-                    />
-                    <label className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-foreground-muted">
-                      <input type="checkbox" aria-label={`${s.name} was absent`} checked={m.absent} onChange={(e) => setMarks((all) => ({ ...all, [s.id]: { marks: "", absent: e.target.checked } }))} className="size-4 accent-primary" />
-                      Absent
-                    </label>
-                  </span>
+                  {held && (
+                    <span className="flex items-center gap-3">
+                      <input
+                        aria-label={`Marks of ${s.name}`}
+                        inputMode="decimal"
+                        disabled={m.absent || readOnly}
+                        value={m.marks}
+                        onChange={(e) => setMarks((all) => ({ ...all, [s.id]: { ...m, marks: markText(e.target.value) } }))}
+                        className="h-9 w-20 rounded-lg border border-border bg-surface px-2 text-right text-sm focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15 disabled:bg-surface-muted"
+                      />
+                      <label className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-foreground-muted">
+                        <input type="checkbox" aria-label={`${s.name} was absent`} disabled={readOnly} checked={m.absent} onChange={(e) => setMarks((all) => ({ ...all, [s.id]: { marks: "", absent: e.target.checked } }))} className="size-4 accent-primary" />
+                        Absent
+                      </label>
+                    </span>
+                  )}
                 </li>
               );
             })}
@@ -183,13 +203,15 @@ function MarksDialog({ testId, onClose, onSaved }: { testId: string; onClose: ()
 
 /**
  * A class's tests (docs/parent-teacher-flow.md phase 5): **Add a test** (a window), the coming ones (parents see them), and the held ones
- * with **Enter marks** (a window; saved, a window gives the average). A test can be taken away (after asking). Each ends in a window.
+ * with **Enter marks** (a window; saved, a window gives the average). A test can be changed, and taken away (after asking) while it has no
+ * marks. Each ends in a window.
  */
 export function TestsPanel({ classId, sectionId, subjects }: { classId: string; sectionId: string | null; subjects: { id: string; name: string }[] }) {
   const res = useGetTestsQuery({ classId, sectionId });
   const [remove, { isLoading: removing }] = useRemoveTestMutation();
   const [adding, setAdding] = useState(false);
-  const [marking, setMarking] = useState<string | null>(null);
+  const [changing, setChanging] = useState<ClassTestItem | null>(null);
+  const [marking, setMarking] = useState<{ id: string; held: boolean } | null>(null);
   const [asking, setAsking] = useState<ClassTestItem | null>(null);
   const result = useResultModal();
   const tests = res.data?.data.items;
@@ -232,42 +254,69 @@ export function TestsPanel({ classId, sectionId, subjects }: { classId: string; 
                   <p className="text-sm text-foreground-muted">
                     {shortDay(t.date)} · out of {t.maxMarks}
                   </p>
+                  {t.holiday && <Badge tone="warning">Holiday: {t.holiday}</Badge>}
                 </div>
-                {t.date > today ? <Badge tone="info">Coming</Badge> : t.marked > 0 ? <Badge tone="success">{t.average === null ? "Marks in" : `Average ${t.average}%`}</Badge> : <Badge tone="warning">Marks due</Badge>}
+                {t.date > today ? <Badge tone="info">Coming</Badge> : hasMarks(t) ? <Badge tone="success">{t.average === null ? "Marks in" : `Average ${t.average}%`}</Badge> : <Badge tone="warning">Marks due</Badge>}
               </div>
-              {t.canWrite && (
-                <div className="flex gap-2">
-                  {t.date <= today && (
-                    <Button size="sm" variant={t.marked > 0 ? "outline" : "primary"} onClick={() => setMarking(t.id)}>
-                      <ClipboardCheck className="size-4" aria-hidden />
-                      {t.marked > 0 ? "Change marks" : "Enter marks"}
-                    </Button>
-                  )}
+              <div className="flex gap-2">
+                {t.date > today ? (
+                  <Button size="sm" variant="outline" onClick={() => setMarking({ id: t.id, held: false })}>
+                    <Eye className="size-4" aria-hidden />
+                    View list
+                  </Button>
+                ) : t.canWrite ? (
+                  <Button size="sm" variant={hasMarks(t) ? "outline" : "primary"} onClick={() => setMarking({ id: t.id, held: true })}>
+                    <ClipboardCheck className="size-4" aria-hidden />
+                    {hasMarks(t) ? "Change marks" : "Enter marks"}
+                  </Button>
+                ) : (
+                  <Button size="sm" variant="outline" onClick={() => setMarking({ id: t.id, held: true })}>
+                    <Eye className="size-4" aria-hidden />
+                    View marks
+                  </Button>
+                )}
+                {t.canWrite && (
+                  <Button size="sm" variant="ghost" aria-label={`Change ${t.subjectName}: ${t.topic}`} onClick={() => setChanging(t)}>
+                    <Pencil className="size-4" aria-hidden />
+                  </Button>
+                )}
+                {t.canWrite && !hasMarks(t) && (
                   <Button size="sm" variant="ghost" aria-label={`Take away ${t.subjectName}: ${t.topic}`} className="hover:text-danger" onClick={() => setAsking(t)}>
                     <Trash2 className="size-4" aria-hidden />
                   </Button>
-                </div>
-              )}
+                )}
+              </div>
             </article>
           ))}
         </div>
       )}
 
       {adding && (
-        <AddTestDialog
-          classId={classId}
-          sectionId={sectionId}
-          subjects={subjects}
+        <TestDialog
+          units={[{ classId, sectionId, label: "", subjects }]}
           onClose={() => setAdding(false)}
-          onAdded={(t) => {
+          onSaved={(t) => {
             setAdding(false);
             result.done("Test added", `${t.subjectName}: ${t.topic} on ${shortDay(t.date)}. Parents of the class see it coming.`);
           }}
         />
       )}
+      {changing && (
+        <TestDialog
+          test={changing}
+          testClassId={classId}
+          onClose={() => setChanging(null)}
+          onSaved={(t) => {
+            setChanging(null);
+            result.done("Test changed", `${t.subjectName}: ${t.topic} on ${shortDay(t.date)}.`);
+          }}
+        />
+      )}
       {marking && (
         <MarksDialog
-          testId={marking}
+          testId={marking.id}
+          held={marking.held}
+          readOnly={!tests?.find((t) => t.id === marking.id)?.canWrite}
           onClose={() => setMarking(null)}
           onSaved={(average) => {
             setMarking(null);
@@ -294,7 +343,7 @@ export function TestsPanel({ classId, sectionId, subjects }: { classId: string; 
             </>
           }
         >
-          <p className="text-sm text-foreground">Its marks go with it.</p>
+          <p className="text-sm text-foreground">The class teacher, the school and the parents of the class are told.</p>
         </AppModal>
       )}
       {result.modal}

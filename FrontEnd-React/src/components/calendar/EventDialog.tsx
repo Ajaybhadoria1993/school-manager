@@ -22,11 +22,24 @@ const KINDS: { value: CalendarKind; label: string }[] = [
  * calendar is already there, `initialDay`), the last day for a few days (empty: one day), a note. Save closes it and the page says it is
  * done (`onDone`).
  */
-export function EventDialog({ event, initialDay, onClose, onDone }: { event: CalendarEvent | null; initialDay?: string; onClose: () => void; onDone: (title: string, message: string) => void }) {
+export function EventDialog({
+  event,
+  initialDay,
+  onClose,
+  onDone,
+  onSpecial,
+}: {
+  event: CalendarEvent | null;
+  initialDay?: string;
+  onClose: () => void;
+  onDone: (title: string, message: string) => void;
+  /** Given to those who make special days: "Special day" among the kinds of a new entry opens that window, with the first day chosen here. */
+  onSpecial?: (day: string) => void;
+}) {
   const [create] = useCreateEventMutation();
   const [update] = useUpdateEventMutation();
   const [title, setTitle] = useState(event?.title ?? "");
-  const [kind, setKind] = useState<CalendarKind>(event?.kind ?? "holiday");
+  const [kind, setKind] = useState<CalendarKind>(event && event.kind !== "special" ? event.kind : "holiday");
   const [startDate, setStartDate] = useState(event?.startDate ?? initialDay ?? "");
   const [endDate, setEndDate] = useState(event && event.endDate !== event.startDate ? event.endDate : "");
   const [note, setNote] = useState(event?.note ?? "");
@@ -88,6 +101,12 @@ export function EventDialog({ event, initialDay, onClose, onDone }: { event: Cal
             {k.label}
           </label>
         ))}
+        {!event && onSpecial && (
+          <label className="inline-flex h-9 cursor-pointer items-center rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground-muted transition-colors hover:text-foreground has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-primary/20">
+            <input type="radio" name="event-kind" className="sr-only" checked={false} onChange={() => onSpecial(startDate)} />
+            Special day
+          </label>
+        )}
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field id="event-start" label="First day" error={shown("startDate")}>

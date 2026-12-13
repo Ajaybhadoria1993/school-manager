@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { isRealDay } from "../../../utils/calendarDay";
-import { DAY_NAMES, MAX_LABEL, MAX_LESSONS_PER_CELL, MAX_PERIODS, MAX_ROOM, MAX_SCHEDULE_NAME, MAX_SPECIAL_DAYS, MAX_SPECIAL_TITLE, SCHEDULE_SCOPES, SLOT_KINDS } from "../constants";
+import { DAY_NAMES, MAX_LABEL, MAX_LESSONS_PER_CELL, MAX_PERIODS, MAX_PROGRAM_NAME, MAX_SPECIAL_NOTE, MAX_ROOM, MAX_SCHEDULE_NAME, MAX_SPECIAL_DAYS, MAX_SPECIAL_TITLE, SCHEDULE_SCOPES, SLOT_KINDS, TIMETABLE_STYLES } from "../constants";
 import { MAX_PERIODS_PER_WEEK } from "../../subjects/constants";
 import { clockToMinutes } from "../time";
 import { idParamSchema, label, objectId } from "../../subjects/schemas/subjects.schemas";
 
 export { idParamSchema, objectId };
 
-export const TIME_MESSAGE = "Enter a time like 08:30";
+export const TIME_MESSAGE = "Enter a time like 8:30 AM";
 
 /** "08:30" -> 510. */
 const clock = z
@@ -114,6 +114,19 @@ export const schoolDaySchema = z
   .refine((value) => !value.shiftOthers || !value.departmentId, { message: "Only the whole school's save can move the other timings", path: ["shiftOthers"] });
 export type SchoolDayInput = z.infer<typeof schoolDaySchema>;
 
+/** When a department's teachers come and leave, on the days chosen (2026-12-04). */
+export const teacherTimingSchema = z
+  .object({
+    start: clock,
+    end: clock,
+    days: z
+      .array(z.number().int().min(1, "Choose a day from Monday to Sunday").max(7, "Choose a day from Monday to Sunday"), { required_error: "Choose at least one day", invalid_type_error: "Choose at least one day" })
+      .min(1, "Choose at least one day")
+      .transform((value) => [...new Set(value)].sort((a, b) => a - b)),
+  })
+  .refine((value) => value.end > value.start, { message: "The leaving time must be after the coming time", path: ["end"] });
+export type TeacherTimingInput = z.infer<typeof teacherTimingSchema>;
+
 /**
  * A class's own days in one save (`PUT /timetable/class-day`): the rows of each day that is its own (a different number of periods, a
  * holiday sent with no rows); every other day follows the school's (or the department's) timing. No days: the class follows it every day.
@@ -159,8 +172,55 @@ export type CellInput = z.infer<typeof cellSchema>;
 /** The unit a request is about: a section, or a class that has none (`sectionId` null). */
 const unit = { classId: objectId, sectionId: objectId.nullable().default(null) };
 
-export const saveGridSchema = z.object({ ...unit, cells: z.array(cellSchema).max(7 * MAX_PERIODS, "Too many periods") });
+/** Which of the timetable's weeks a request is about (2026-12-06): 1 to 4, Week 1 when it is left out. */
+const week = z.coerce.number({ invalid_type_error: "Choose a week from 1 to 4" }).int("Choose a week from 1 to 4").min(1, "Choose a week from 1 to 4").max(4, "Choose a week from 1 to 4");
+
+/** `GET /timetable/grid`: the unit and the week. */
+export const gridQuerySchema = z.object({
+  classId: objectId,
+  sectionId: z.union([objectId, z.literal("none")]).default("none"),
+  week: week.default(1),
+});
+export type GridQuery = z.infer<typeof gridQuerySchema>;
+
+/** `DELETE /timetable/grid/week`: a week goes back to following Week 1. */
+export const weekResetQuerySchema = gridQuerySchema;
+
+export const saveGridSchema = z.object({
+  ...unit,
+  /** Left out: Week 1. */
+  week: week.default(1),
+  cells: z.array(cellSchema).max(7 * MAX_PERIODS, "Too many periods"),
+  /** Left out: the week stays the way it was kept. */
+  style: z.enum(TIMETABLE_STYLES, { errorMap: () => ({ message: "Choose how the week is kept" }) }).optional(),
+  /**
+   * What the school answered when it gave a period to another teacher (2026-12-10). `always`: the new teacher is the subject's main teacher, in
+   * every period. `period`: only the periods the cells name; `topics` lets them write the subject's exam chapters too.
+   */
+  changes: z
+    .array(
+      z.object({
+        subjectId: objectId,
+        teacherId: objectId,
+        previousTeacherId: objectId,
+        scope: z.enum(["always", "period"], { errorMap: () => ({ message: "Choose how long the new teacher teaches" }) }),
+        topics: z.boolean().default(false),
+      })
+    )
+    .max(100, "Too many changes")
+    .optional(),
+});
 export type SaveGridInput = z.infer<typeof saveGridSchema>;
+
+/** `PUT /timetable/one-day`: one period of one date is given to another teacher; the week stays as it is. */
+export const oneDaySchema = z.object({
+  ...unit,
+  date: z.string({ required_error: "Choose the date" }).regex(/^\d{4}-\d{2}-\d{2}$/, "Choose the date"),
+  period: z.number({ invalid_type_error: "Choose the period" }).int("Choose the period").min(1, "Choose the period").max(MAX_PERIODS, "Choose the period"),
+  subjectId: objectId,
+  teacherId: objectId,
+});
+export type OneDayInput = z.infer<typeof oneDaySchema>;
 
 /**
  * `PUT /timetable/teacher-periods`: a teacher is given a subject of a class and its periods, in one request. `slots` are the days (1 = Monday)
@@ -196,11 +256,17 @@ export const teacherPeriodsSchema = z.object({
 export type TeacherPeriodsInput = z.infer<typeof teacherPeriodsSchema>;
 
 export const unitBodySchema = z.object(unit);
+
+/** `POST /timetable/grid/publish`: the class is made live as a whole; `week` is the week whose timetable the answer shows (Week 1 when left out). */
+export const publishSchema = z.object({ ...unit, week: week.default(1) });
+export type PublishBody = z.infer<typeof publishSchema>;
 export type UnitBody = z.infer<typeof unitBodySchema>;
 
 /** The grid as it stands on the screen (kept as it is), to be filled; the same seed gives the same arrangement. */
 export const autofillSchema = z.object({
   ...unit,
+  /** The week being filled: what other classes have that week is what the fill avoids. Week 1 when left out. */
+  week: week.default(1),
   cells: z.array(cellSchema).max(7 * MAX_PERIODS, "Too many periods"),
   seed: z.number().int().min(0).max(1_000_000_000).optional(),
 });
@@ -237,6 +303,11 @@ const dateText = z
   .string({ required_error: DATE_MESSAGE, invalid_type_error: DATE_MESSAGE })
   .refine(isRealDay, DATE_MESSAGE);
 
+const programSchema = z
+  .object({ name: label("name of the program", MAX_PROGRAM_NAME), start: clock, end: clock })
+  .refine((v) => v.end > v.start, { message: "The program must end after it starts", path: ["end"] });
+
+
 /**
  * One day with a timing of its own (a PTM, a half day): the date, what it is, the classes (none: the whole school) and the rows of that day (none:
  * no classes that day for them).
@@ -253,6 +324,9 @@ export const specialDaySchema = z
     .default([])
     .transform((ids) => [...new Set(ids)]),
   slots: z.array(slotSchema).max(60, "Too many rows").default([]),
+  activity: programSchema.nullable().optional(),
+  note: z.string().trim().max(MAX_SPECIAL_NOTE, `Keep the note under ${MAX_SPECIAL_NOTE} characters`).regex(/^[^<>]*$/, "The note cannot contain < or >").nullable().optional(),
+  // No money here since 2026-12-07: an event's money is on the Events tab (docs/events.md). Sent anyway, it is dropped.
 })
   .refine((v) => !v.endDate || v.endDate >= v.date, { message: "The last day cannot be before the first", path: ["endDate"] })
   .refine((v) => !v.endDate || (Date.parse(v.endDate) - Date.parse(v.date)) / 86_400_000 < MAX_SPECIAL_DAYS, { message: `Up to ${MAX_SPECIAL_DAYS} days in a row`, path: ["endDate"] });
@@ -261,6 +335,14 @@ export type SpecialDayInput = z.infer<typeof specialDaySchema>;
 /** The day the arrangement page shows. */
 export const arrangementQuerySchema = z.object({ date: dateText });
 export type ArrangementQuery = z.infer<typeof arrangementQuerySchema>;
+
+/** Which week of my class's timetable: 0 is this one, 1 the next, -1 the one before (the lessons are the same; its exams, holidays and special days are of that week). */
+export const myClassWeekQuerySchema = z.object({ week: z.coerce.number().int().min(-4).max(8).optional() });
+export type MyClassWeekQuery = z.infer<typeof myClassWeekQuerySchema>;
+
+/** The day of a teacher's own periods their home shows. */
+export const myDayQuerySchema = z.object({ date: dateText });
+export type MyDayQuery = z.infer<typeof myDayQuerySchema>;
 
 /** A substitute for one lesson of an absent teacher on a day (`substituteTeacherId` null takes the substitute away). */
 export const arrangementSchema = z.object({

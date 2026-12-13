@@ -45,19 +45,29 @@ describe("the marks sheet of a paper", () => {
     const paper = await addPaper([s.class5.id], s.maths, PAST);
     const res = await sheet(paper.id, s.tokens.meena);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body.data).toMatchObject({ label: "Class 5 - A", maxMarks: 50, canWrite: true, held: true, subject: { name: "Mathematics" }, exam: { name: "Half-Yearly Exam" } });
+    expect(res.body.data).toMatchObject({ label: "Class 5", maxMarks: 50, canWrite: true, held: true, subject: { name: "Mathematics" }, exam: { name: "Half-Yearly Exam" } });
     expect(res.body.data.students.map((c: { name: string }) => c.name).sort()).toEqual(["Asha Verma", "Kabir Rao"]);
     expect(res.body.data.students[0]).toMatchObject({ marks: null, absent: false });
   });
 
-  it("is writable by the subject's teacher, the class teacher and the school; read only for another subject's teacher", async () => {
-    const { s, addPaper, sheet } = await setUp();
+  it("is writable by the subject's teacher and the school only; the class teacher reads another teacher's subject", async () => {
+    const { s, addPaper, sheet, save } = await setUp();
     const paper = await addPaper([s.class5.id], s.english, PAST);
-    expect((await sheet(paper.id, s.tokens.dev)).body.data.canWrite).toBe(true);
-    expect((await sheet(paper.id, s.tokens.meena)).body.data.canWrite).toBe(true); // class teacher: every subject
-    expect((await sheet(paper.id, s.token)).body.data.canWrite).toBe(true);
     const maths = await addPaper([s.class5.id], s.maths, PAST, { startTime: "11:00" });
+    expect((await sheet(paper.id, s.tokens.dev)).body.data.canWrite).toBe(true);
+    expect((await sheet(paper.id, s.token)).body.data.canWrite).toBe(true);
     expect((await sheet(maths.id, s.tokens.dev)).body.data.canWrite).toBe(false);
+    // Meena is Class 5's class teacher and teaches Mathematics (2026-12-10, "class teacher bas dekh sakta hai").
+    expect((await sheet(maths.id, s.tokens.meena)).body.data.canWrite).toBe(true);
+    const read = await sheet(paper.id, s.tokens.meena);
+    expect([read.status, read.body.data.canWrite]).toEqual([200, false]);
+    expect((await save(paper.id, s.tokens.meena, [{ studentId: s.asha.id, marks: 10, absent: false }])).body.code).toBe("NOT_THEIR_SUBJECT");
+    // The class page says the same, paper by paper.
+    const view = await request(app).get(`${api}/class?classId=${s.a.classId}&sectionId=${s.a.sectionId ?? "none"}`).set(auth(s.tokens.meena));
+    expect(view.body.data.items[0].papers.map((p: { subject: { name: string }; canWrite: boolean }) => [p.subject.name, p.canWrite]).sort()).toEqual([
+      ["English", false],
+      ["Mathematics", true],
+    ]);
   });
 
   it("is not for a teacher with no part in the class, nor for a parent", async () => {
@@ -108,12 +118,12 @@ describe("entering marks", () => {
   it("saving again changes what is sent and keeps the rest; clearing a child's marks takes the entry away", async () => {
     const { s, addPaper, sheet, save } = await setUp();
     const paper = await addPaper([s.class5.id], s.maths, PAST);
-    await save(paper.id, s.tokens.meena, [{ studentId: s.asha.id, marks: 30, absent: false }, { studentId: s.kabir.id, marks: 20, absent: false }]);
-    await save(paper.id, s.tokens.meena, [{ studentId: s.asha.id, marks: 35, absent: false }]);
+    await save(paper.id, s.token, [{ studentId: s.asha.id, marks: 30, absent: false }, { studentId: s.kabir.id, marks: 20, absent: false }]);
+    await save(paper.id, s.token, [{ studentId: s.asha.id, marks: 35, absent: false }]);
     let now = (await sheet(paper.id, s.token)).body.data;
     expect(now.students.find((c: { name: string }) => c.name === "Asha Verma").marks).toBe(35);
     expect(now.students.find((c: { name: string }) => c.name === "Kabir Rao").marks).toBe(20);
-    await save(paper.id, s.tokens.meena, [{ studentId: s.asha.id, marks: null, absent: false }]);
+    await save(paper.id, s.token, [{ studentId: s.asha.id, marks: null, absent: false }]);
     now = (await sheet(paper.id, s.token)).body.data;
     expect(now.students.find((c: { name: string }) => c.name === "Asha Verma")).toMatchObject({ marks: null, absent: false });
     expect(now.marked).toBe(1);
@@ -131,7 +141,8 @@ describe("entering marks", () => {
     const { s, addPaper, sheet, save } = await setUp();
     const paper = await addPaper([s.class5.id], s.maths, PAST);
     expect((await save(paper.id, s.tokens.meena, [{ studentId: s.asha.id, marks: 0, absent: false }, { studentId: s.kabir.id, marks: 50, absent: false }])).status).toBe(200);
-    expect((await save(paper.id, s.tokens.meena, [{ studentId: s.asha.id, marks: 44.5, absent: false }])).status).toBe(200);
+    // Changing a child's marks is the school admin's (docs/requests.md).
+    expect((await save(paper.id, s.token, [{ studentId: s.asha.id, marks: 44.5, absent: false }])).status).toBe(200);
     expect((await sheet(paper.id, s.token)).body.data.students.find((c: { name: string }) => c.name === "Asha Verma").marks).toBe(44.5);
   });
 
@@ -165,7 +176,7 @@ describe("entering marks", () => {
     expect((await sheet(later.id, s.token)).body.data.held).toBe(false);
 
     const plain = await addPaper([s.class5.id], s.english, PAST, { maxMarks: null });
-    const none = await save(plain.id, s.tokens.meena, [{ studentId: s.asha.id, marks: 10, absent: false }]);
+    const none = await save(plain.id, s.tokens.dev, [{ studentId: s.asha.id, marks: 10, absent: false }]);
     expect(none.status).toBe(409);
     expect(none.body.code).toBe("NO_MAX_MARKS");
   });
@@ -227,7 +238,7 @@ describe("what changes a paper once it has marks", () => {
     expect((await request(app).patch(`${api}/${exam.id}/papers/${paper.id}`).set(auth(s.token)).send({ startTime: "10:00" })).status).toBe(200);
   });
 
-  it("taking the paper away, or the exam, takes its marks with it", async () => {
+  it("taking the paper away takes its marks with it; an inactive exam keeps them", async () => {
     const { s, exam, addPaper, save } = await setUp();
     const paper = await addPaper([s.class5.id], s.maths, PAST);
     await save(paper.id, s.tokens.meena, [{ studentId: s.asha.id, marks: 45, absent: false }]);
@@ -238,8 +249,8 @@ describe("what changes a paper once it has marks", () => {
     const res = await request(app).get(`${api}/papers/${again.id}/marks?classId=${s.a.classId}&sectionId=${s.a.sectionId}`).set(auth(s.token));
     expect(res.body.data.marked).toBe(0);
     await save(again.id, s.tokens.meena, [{ studentId: s.asha.id, marks: 10, absent: false }]);
-    expect((await request(app).delete(`${api}/${exam.id}`).set(auth(s.token))).status).toBe(200);
-    expect(await ExamMark.countDocuments({ tenantId: s.tenantId })).toBe(0);
+    expect((await request(app).post(`${api}/${exam.id}/deactivate`).set(auth(s.token))).status).toBe(200);
+    expect(await ExamMark.countDocuments({ tenantId: s.tenantId })).toBe(1);
   });
 
   it("a class that is made inactive keeps its marks: nothing of a result is thrown away", async () => {

@@ -3,6 +3,15 @@ import { z } from "zod";
 const OBJECT_ID = /^[a-f\d]{24}$/i;
 export const objectId = z.string().regex(OBJECT_ID, "Invalid id");
 export const idParamSchema = z.object({ id: objectId });
+/** Whose papers have come: the list of one kind of person, a page at a time (docs/documents.md). */
+export const documentStatusQuerySchema = z.object({
+  show: z.enum(["all", "missing", "complete"]).default("all"),
+  search: z.string().trim().max(60).optional(),
+  classId: objectId.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+});
+export type DocumentStatusQuery = z.output<typeof documentStatusQuerySchema>;
 export const classCardsQuerySchema = z.object({ sectionId: objectId.optional() });
 export const reportQuerySchema = z.object({ examId: objectId });
 export const classReportQuerySchema = z.object({ examId: objectId, sectionId: objectId.optional() });

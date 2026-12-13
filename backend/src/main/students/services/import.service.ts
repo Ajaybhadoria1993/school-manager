@@ -45,6 +45,7 @@ export interface SeatsRaised {
   /** Null when it is a class with no sections that was raised (then `from` and `to` are the class's own seats). */
   sectionId: string | null;
   sectionName: string | null;
+  sectionCount: number;
   /** The section's (or the class's own) seats before and after. */
   from: number;
   to: number;
@@ -137,7 +138,7 @@ export class ImportService {
       const students = await classSeatsTaken(school, year._id, klass._id);
       if (students <= klass.capacity) continue;
       await SchoolClass.updateOne({ _id: klass._id, tenantId: school }, { $set: { capacity: students } });
-      raised.push({ classId, className: klass.name, sectionId: null, sectionName: null, from: klass.capacity, to: students, classFrom: null, classTo: null });
+      raised.push({ classId, className: klass.name, sectionId: null, sectionName: null, sectionCount: 0, from: klass.capacity, to: students, classFrom: null, classTo: null });
     }
     return raised;
   }
@@ -165,6 +166,7 @@ export class ImportService {
         className: klass?.name ?? "",
         sectionId: section._id.toString(),
         sectionName: section.name,
+        sectionCount: await Section.countDocuments({ tenantId: school, classId: section.classId, academicYearId: year._id }),
         from: section.capacity,
         to: students,
         classFrom: classRaised ? klass.capacity! : null,

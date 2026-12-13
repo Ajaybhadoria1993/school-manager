@@ -68,21 +68,24 @@ export function PlacementDialog({ students, onClose, onDone }: { students: { id:
             placeholder="Pick the class"
             onChange={(id) => {
               setClassId(id);
-              setSectionId("");
+              const picked = classes.find((c) => c.id === id);
+              setSectionId(picked?.sections.length === 1 ? picked.sections[0].id : "");
             }}
           />
         </Field>
-        <Field id="placement-section" label="Section" optional={!klass || klass.sections.length === 0} error={problem?.field === "section" ? problem.message : undefined}>
-          <Select
-            id="placement-section"
-            aria-label="Section"
-            value={sectionId}
-            options={(klass?.sections ?? []).map((s) => ({ value: s.id, label: `Section ${s.name}` }))}
-            disabled={!klass || klass.sections.length === 0}
-            placeholder={klass && klass.sections.length === 0 ? "No sections" : "Pick the section"}
-            onChange={setSectionId}
-          />
-        </Field>
+        {/* A class with one section is just the class: the section is chosen with it. */}
+        {klass && klass.sections.length > 1 && (
+          <Field id="placement-section" label="Section" error={problem?.field === "section" ? problem.message : undefined}>
+            <Select
+              id="placement-section"
+              aria-label="Section"
+              value={sectionId}
+              options={klass.sections.map((s) => ({ value: s.id, label: `Section ${s.name}` }))}
+              placeholder="Pick the section"
+              onChange={setSectionId}
+            />
+          </Field>
+        )}
       </div>
       <ModalError message={error?.message ?? null} />
     </AppModal>

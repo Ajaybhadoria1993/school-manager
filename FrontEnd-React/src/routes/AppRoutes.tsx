@@ -28,8 +28,8 @@ const routes: RouteObject[] = [
       { path: "accept-invite", ...lazyRoute(() => import("../pages/auth/AcceptInvite")) },
       // A teacher's or a staff member's login invitation (2026-11-26): they choose their password.
       { path: "set-password", ...lazyRoute(() => import("../pages/auth/SetPassword")) },
-      // A driver's phone: no sign-in, the private link of the vehicle (after the #) is the proof. Shares the phone's GPS with the live map.
-      { path: "driver-track", ...lazyRoute(() => import("../pages/driver/DriverTrack")) },
+      // "Scan from phone": the QR code of a diary photo opens this on a phone. No sign-in: the code after the # is the proof.
+      { path: "phone-upload", ...lazyRoute(() => import("../pages/phoneUpload/PhoneUploadPage")) },
 
       // A school admin whose school is not approved yet: the setup form and the waiting screen
       {
@@ -47,15 +47,35 @@ const routes: RouteObject[] = [
           // The school's administrator adds a branch (its address, boards, classes and timing); the API refuses anyone else.
           { path: "settings/branches/new", ...lazyRoute(() => import("../pages/settings/AddBranch")) },
           // The school's holidays and events: everyone of the school sees them; the people who run it change them (the API checks).
+          // Messages between the people of the school (docs/chat.md); the page and the API say who may.
+          { path: "chat", ...lazyRoute(() => import("../pages/chat/ChatPage")) },
           { path: "calendar", ...lazyRoute(() => import("../pages/calendar/CalendarPage")) },
           // Leave sent by parents: a class teacher's classes', or every one for the people who run the school (the API decides).
           { path: "leaves", ...lazyRoute(() => import("../pages/leaves/LeavesPage")) },
           // A teacher's or a staff member's own leave (2026-11-24): they apply and see the answer; the API says who may.
           { path: "my-leave", ...lazyRoute(() => import("../pages/leaves/MyLeavePage")) },
+          { path: "my-salary", ...lazyRoute(() => import("../pages/accounts/MySalary")) },
           // The letters the school made for the signed-in teacher or staff member (docs/letters.md).
           { path: "my-letters", ...lazyRoute(() => import("../pages/letters/MyLetters")) },
+          // Their own joining documents (docs/profiles.md).
+          { path: "my-documents", ...lazyRoute(() => import("../pages/documents/MyDocumentsPage")) },
+          // Change requests: the school admin (and the principal when allowed) accepts or declines them; the page and the API say who may.
+          { path: "requests", ...lazyRoute(() => import("../pages/requests/RequestsPage")) },
           // A class's work: attendance (class teacher, the school), diary and tests (docs/parent-teacher-flow.md); the API checks who.
+          // A teacher's own class and its students (a class teacher, a Mother teacher or a helper teacher).
+          { path: "my-class", ...lazyRoute(() => import("../pages/classwork/MyClassPage")) },
+          { path: "class-attendance", ...lazyRoute(() => import("../pages/classwork/ClassAttendancePage")) },
+          { path: "class-timetable", ...lazyRoute(() => import("../pages/classwork/ClassTimetablePage")) },
           { path: "class-work/:classId", ...lazyRoute(() => import("../pages/classwork/ClassWorkPage")) },
+          // CW & Homework: a teacher's day of class work to write, and a class teacher's class (the API checks who).
+          { path: "class-diary", ...lazyRoute(() => import("../pages/classwork/ClassDiaryPage")) },
+          // A teacher's Exams: the exam time table and the rooms with who is on duty (2026-12-03; the API checks who).
+          { path: "my-exams", ...lazyRoute(() => import("../pages/exams/MyExamsPage")) },
+          // A teacher's marksheets (2026-12-04; the API lists and takes only the subjects they teach).
+          { path: "my-results", ...lazyRoute(() => import("../pages/exams/MyResultPage")) },
+          // A teacher's class tests: set, marked and read here (2026-12-11; the API says who).
+          { path: "class-tests", ...lazyRoute(() => import("../pages/exams/ClassTestsPage")) },
+          { path: "class-tests/:testId", ...lazyRoute(() => import("../pages/exams/ClassTestPage")) },
           { path: "modules/:slug", ...lazyRoute(() => import("../pages/modules/ModulePreview")) },
           { path: "school", ...lazyRoute(() => import("../pages/school/School")) },
           // The pages of the school's work. The school admin and the principal open them all; anyone else opens the ones the school
@@ -77,7 +97,7 @@ const routes: RouteObject[] = [
                   { path: "school/teachers/import", ...lazyRoute(() => import("../pages/school/TeacherImport")) },
                   { path: "school/teachers/fields", ...lazyRoute(() => import("../pages/school/TeacherFields")) },
                   { path: "school/teachers/:id/edit", ...lazyRoute(() => import("../pages/school/TeacherEdit")) },
-                  { path: "school/teachers/:id/assign-class", ...lazyRoute(() => import("../pages/school/TeacherAssignClass")) },
+                  { path: "school/teachers/:id/assign-class", loader: ({ params }) => redirect(`/school/timetable?teacher=${params.id}`) },
                 ],
               },
             ],
@@ -90,7 +110,10 @@ const routes: RouteObject[] = [
               { path: "school-class", ...lazyRoute(() => import("../pages/school/SchoolClass")) },
               { path: "school-class/students", ...lazyRoute(() => import("../pages/school/SchoolClass")) },
               { path: "school-class/:classId", ...lazyRoute(() => import("../pages/school/SchoolClassDetail")) },
-              { path: "school-class/:classId/timetable", ...lazyRoute(() => import("../pages/school/SchoolClassTimetable")) },
+              {
+                element: <PermissionRoute keys={["timetable.view", "timetable.edit"]} />,
+                children: [{ path: "school-class/:classId/timetable", ...lazyRoute(() => import("../pages/school/SchoolClassTimetable")) }],
+              },
             ],
           },
           // The setup page that was here is part of the Classes page now (2026-11-29): its old address goes there.
@@ -121,6 +144,7 @@ const routes: RouteObject[] = [
             children: [
               { path: "school/timings", ...lazyRoute(() => import("../pages/school/SchoolTimings")) },
               { path: "school/timetable", ...lazyRoute(() => import("../pages/school/ClassTimetables")) },
+              { path: "school/teacher-timetable", ...lazyRoute(() => import("../pages/school/TeacherTimetables")) },
               { path: "school/timetable/timings", ...lazyRoute(() => import("../pages/school/TimetableRedirect")) },
               { path: "school/timetable/subjects", ...lazyRoute(() => import("../pages/school/TimetableSubjects")) },
               { path: "school/timetable/teachers", element: <Navigate to="/teachers" replace /> },
@@ -129,23 +153,34 @@ const routes: RouteObject[] = [
               { path: "school/timetable/teacher/:teacherId", ...lazyRoute(() => import("../pages/school/TimetableTeacherWeek")) },
             ],
           },
+          // Exam timetable: made by whoever has Test & Exam, looked at by whoever has the timetable (2026-12-09; the Exam page's Exam Time Table tab went here).
+          {
+            element: <PermissionRoute keys={["timetable.edit", "exams.manage"]} />,
+            children: [{ path: "school/exam-timetable", ...lazyRoute(() => import("../pages/school/ExamTimetable")) }],
+          },
           // Leave & arrangements: the Arrangements tab is timetable.edit, the teachers' and staff's Leave requests staffleaves.view (2026-11-26).
           // The day's arrangement is for the running year: a year that is over says so (2026-11-22).
           {
             element: <PermissionRoute keys={["timetable.edit", "staffleaves.view"]} />,
             children: [{ ...lazyRoute(() => import("./RunningYearRoute")), children: [{ path: "school/arrangements", ...lazyRoute(() => import("../pages/school/Arrangements")) }] }],
           },
-          // Teaching progress: a teacher's own classes (classwork.view) or every class (the school, staff with progress.view).
+          // Teacher Daily Report: the school's day, teacher by teacher (the school, and staff with progress.view).
           {
-            element: <PermissionRoute keys={["progress.view", "classwork.view"]} />,
-            children: [{ path: "teaching-progress", ...lazyRoute(() => import("../pages/progress/TeachingProgressPage")) }],
+            element: <PermissionRoute keys={["progress.view"]} />,
+            children: [{ path: "teacher-activity", ...lazyRoute(() => import("../pages/progress/TeacherActivityPage")) }],
           },
+          // Teaching progress was taken off (2026-12-03): an old bell line or bookmark lands on the home.
+          { path: "teaching-progress", element: <Navigate to="/dashboard" replace /> },
           // Exam (its tabs Exams and Exam Time Table): the year's exams and tests, and one exam's timetable.
           {
             element: <PermissionRoute keys={["exams.manage"]} />,
             children: [
               { path: "school/exams", ...lazyRoute(() => import("../pages/school/Exams")) },
-              { path: "school/exams/:id", ...lazyRoute(() => import("../pages/school/ExamDetail")) },
+              // An exam has no page of its own (2026-12-09): an old link (a notification) lands on its timetable.
+              { path: "school/exams/:id", loader: ({ params }) => redirect(`/school/exam-timetable?exam=${encodeURIComponent(params.id ?? "")}`) },
+              { path: "school/results", ...lazyRoute(() => import("../pages/school/Results")) },
+              { path: "school/class-tests", ...lazyRoute(() => import("../pages/exams/ClassTestsPage")) },
+              { path: "school/class-tests/:testId", ...lazyRoute(() => import("../pages/exams/ClassTestPage")) },
             ],
           },
           // Teachers: one directory for active and inactive teachers, their school-wide management actions, and teacher details/forms.
@@ -182,8 +217,8 @@ const routes: RouteObject[] = [
                 ...lazyRoute(() => import("./RunningYearRoute")),
                 children: [
                   { path: "teachers/:id/edit", ...lazyRoute(() => import("../pages/school/TeacherEdit")) },
-                  // Assign class: a page of its own (it was a window), the same permission as Change teacher.
-                  { path: "teachers/:id/assign-class", ...lazyRoute(() => import("../pages/school/TeacherAssignClass")) },
+                  // Assign class is on the class timetables now; an old link leads there.
+                  { path: "teachers/:id/assign-class", loader: ({ params }) => redirect(`/school/timetable?teacher=${params.id}`) },
                 ],
               },
             ],
@@ -209,6 +244,26 @@ const routes: RouteObject[] = [
           {
             element: <PermissionRoute keys={["letters.view"]} schoolWide />,
             children: [{ path: "letters", ...lazyRoute(() => import("../pages/letters/Letters")) }],
+          },
+          // The accountant's desk (docs/accounts.md): expenses and vendors, salary, the day book.
+          { element: <PermissionRoute keys={["expenses.view", "expenses.manage"]} schoolWide />, children: [{ path: "accounts/expenses", ...lazyRoute(() => import("../pages/accounts/Expenses")) }] },
+          // Events and functions (2026-12-07, docs/events.md): their money, apart from fees.
+          {
+            element: <PermissionRoute keys={["events.view", "events.collect", "events.manage"]} schoolWide />,
+            children: [
+              { path: "events", ...lazyRoute(() => import("../pages/events/Events")) },
+              { path: "events/:id", ...lazyRoute(() => import("../pages/events/EventDetail")) },
+            ],
+          },
+          { element: <PermissionRoute keys={["payroll.view", "payroll.manage"]} schoolWide />, children: [{ path: "accounts/payroll", ...lazyRoute(() => import("../pages/accounts/Payroll")) }] },
+          { element: <PermissionRoute keys={["accounts.reports"]} schoolWide />, children: [{ path: "accounts/day-book", ...lazyRoute(() => import("../pages/accounts/DayBook")) }] },
+          // Inquiries: the families that asked about admission, and each one's talks (inquiries.view).
+          {
+            element: <PermissionRoute keys={["inquiries.view"]} schoolWide />,
+            children: [
+              { path: "inquiries", ...lazyRoute(() => import("../pages/inquiries/Inquiries")) },
+              { path: "inquiries/:id", ...lazyRoute(() => import("../pages/inquiries/InquiryDetail")) },
+            ],
           },
           // Students: the list, a student's page, the admission form, the bulk upload, the inactive list, what the school keeps (fixed paths before ":id").
           {
@@ -255,7 +310,6 @@ const routes: RouteObject[] = [
               { path: "transport/vehicles", ...lazyRoute(() => import("../pages/transport/Vehicles")) },
               { path: "transport/drivers", ...lazyRoute(() => import("../pages/transport/Drivers")) },
               { path: "transport/routes", ...lazyRoute(() => import("../pages/transport/Routes")) },
-              { path: "transport/tracking", ...lazyRoute(() => import("../pages/transport/Tracking")) },
             ],
           },
           // Documents: the ID cards and the exam report cards of a class, to print (documents.view).
@@ -274,10 +328,12 @@ const routes: RouteObject[] = [
           // Student fees (2026-11-28): the list and one student's account; the upload of money already paid is for those who take payments.
           {
             element: <PermissionRoute keys={["fees.collect", "fees.manage"]} schoolWide />,
-            children: [
-              { path: "fees/students", ...lazyRoute(() => import("../pages/fees/StudentFees")) },
-              { path: "fees/students/:studentId", ...lazyRoute(() => import("../pages/fees/StudentAccount")) },
-            ],
+            children: [{ path: "fees/students", ...lazyRoute(() => import("../pages/fees/StudentFees")) }],
+          },
+          // One student's account is also for whoever may only look at the fees (2026-12-07: the vice principal, the director), opened from the student's page.
+          {
+            element: <PermissionRoute keys={["fees.view", "fees.collect", "fees.manage"]} schoolWide />,
+            children: [{ path: "fees/students/:studentId", ...lazyRoute(() => import("../pages/fees/StudentAccount")) }],
           },
           {
             element: <PermissionRoute keys={["fees.collect"]} schoolWide />,
@@ -296,10 +352,19 @@ const routes: RouteObject[] = [
             element: <PermissionRoute keys={["attendance.teachers"]} />,
             children: [{ path: "attendance/teachers", ...lazyRoute(() => import("../pages/attendance/TeacherAttendance")) }],
           },
+          {
+            // The school's attendance QR (attendance.qr).
+            element: <PermissionRoute keys={["attendance.qr"]} schoolWide />,
+            children: [{ path: "attendance/qr", ...lazyRoute(() => import("../pages/attendance/QrAttendance")) }],
+          },
           // Attendance > Staff: the sheet only (2026-11-26: a permission of its own).
           {
             element: <PermissionRoute keys={["attendance.staff"]} />,
             children: [{ path: "attendance/staff", ...lazyRoute(() => import("../pages/attendance/StaffAttendance")) }],
+          },
+          {
+            ...lazyRoute(() => import("./SchoolAdminRoute")),
+            children: [{ path: "subscription", ...lazyRoute(() => import("../pages/subscription/Subscription")) }],
           },
           {
             path: "super-admin",
@@ -307,6 +372,7 @@ const routes: RouteObject[] = [
             children: [
               { path: "schools", ...lazyRoute(() => import("../pages/superAdmin/Schools")) },
               { path: "schools/:id", ...lazyRoute(() => import("../pages/superAdmin/SchoolReview")) },
+              { path: "plans", ...lazyRoute(() => import("../pages/superAdmin/Plans")) },
             ],
           },
         ],

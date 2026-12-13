@@ -8,7 +8,7 @@ import { Subject } from "../../subjects/models/Subject";
 import { sectionedName, shownUnits } from "../../timetable/services/unit";
 import { DiaryEntry, Syllabus } from "../models/ClassWork";
 import type { ProgressLogQuery, ProgressQuery } from "../schemas/classroom.schemas";
-import { classTeacherUnits, sameUnit, teacherOfUser, worksOnAllClasses } from "./access";
+import { classTeacherUnits, sameUnit, teacherOfUser, teachesIn, timetableTeaching, worksOnAllClasses } from "./access";
 import { fromDay, toDay } from "./calendar.service";
 import { currentChapter, isLate, numberedChapter, plannedDay } from "./chapters";
 import type { Caller } from "./leave.service";
@@ -45,7 +45,7 @@ export class ProgressService {
    * Every subject of every class the caller may see, in the school's class order, and the ones the query asks for among them; and the
    * classes (or sections) the caller may see, whether or not a subject has been given to them yet.
    */
-  private static async scope(tenantId: string, caller: Caller, query: ProgressQuery) {
+  static async scope(tenantId: string, caller: Caller, query: ProgressQuery) {
     const school = new Types.ObjectId(tenantId);
     if (query.classId && !(await SchoolClass.exists({ _id: query.classId, tenantId: school }))) throw ApiError.notFound("Class not found", "CLASS_NOT_FOUND");
     const everyone = worksOnAllClasses(caller, "progress.view");
@@ -58,7 +58,8 @@ export class ProgressService {
     if (!everyone) {
       const teacher = caller.role === "teacher" ? await teacherOfUser(tenantId, caller.userId) : null;
       heads = teacher ? await classTeacherUnits(tenantId, teacher._id) : [];
-      allotments = teacher ? allotments.filter((a) => a.teacherId?.equals(teacher._id) || heads.some((h) => sameUnit(h, a))) : [];
+      const named = teacher ? await timetableTeaching(tenantId, teacher._id) : [];
+      allotments = teacher ? allotments.filter((a) => a.teacherId?.equals(teacher._id) || heads.some((h) => sameUnit(h, a)) || teachesIn(named, { classId: a.classId, sectionId: a.sectionId ?? null }, a.subjectId)) : [];
     }
 
     const [subjects, teachers] = await Promise.all([

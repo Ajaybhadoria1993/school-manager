@@ -26,7 +26,7 @@ const REPORT: ReportCard = {
   school: SCHOOL,
   year: { name: "2026-2027" },
   exam: { id: "e1", name: "Half-Yearly Exam", kind: "half_yearly", startDate: "2026-09-10", endDate: "2026-09-20" },
-  student: { id: "s1", name: "Asha Verma", admissionNumber: "ADM-1", rollNumber: 12, className: "Class 5", sectionName: "A", dateOfBirth: "2018-05-14", gender: "Female", fatherName: "Ravi Verma", motherName: "Neha Verma", photo: null },
+  student: { id: "s1", name: "Asha Verma", admissionNumber: "ADM-1", rollNumber: 12, className: "Class 5", sectionName: "A", sectionCount: 1, dateOfBirth: "2018-05-14", gender: "Female", fatherName: "Ravi Verma", motherName: "Neha Verma", photo: null },
   subjects: [{ subject: "Mathematics", marks: 90, outOf: 100, absent: false, percent: 90, grade: "Excellent", passed: true }],
   totals: { marks: 90, outOf: 100, percent: 90, grade: "Excellent", result: "pass" },
   attendance: { present: 0, absent: 0, late: 0, leave: 0, days: 0, percent: null },

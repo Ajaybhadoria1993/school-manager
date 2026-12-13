@@ -22,12 +22,19 @@ A sidebar row **Fees** > **Fee structure**, full width (second layout of 2026-11
   the chosen class's **Copy to classes** (or **Copy from another class**) and **Edit sections** at the right. The class's name heading is for screen readers
   only (the Class box names it). There is **no page-level Add fee**: a fee is added with its section's **Add**.
 - **Filters**: **Academic year** (the same past-year view as the top bar; `/fees` reads carry `X-Academic-Year`), **Class** (All classes or
-  one, with arrows to the class before / after), **Fee type** (all, yearly, separate, admission), **Reset**. They apply at once, kept in the address. No Section filter: fees are per class.
+  one, with arrows to the class before / after), **Fee type** (all, admission, yearly, separate), **Reset**. They apply at once, kept in the address. No Section filter: fees are per class.
 - **Four cards**: for every class: total classes (how many have fees), fee components (different fee names), total annual fees (lowest to highest the open
-  tab's student pays), last updated (day and by whom). For one class: its total annual fee, its fee components, how it is paid, last updated.
-- **All classes**: one table, a row per class (yearly fee, how it is paid, separate, admission, total, **View** / **Set fees**), in the open tab's money.
-- **One class**: the school's numbered sections below, each opening and closing, what it holds said at its right (₹20,000, 4 instalments, 3 fees); the
-  first one opens by itself. A school's own fee like Abacus is added with a section's **Add**.
+  tab's student pays), last updated (day and by whom). For one class, in the order of its sections: at admission, yearly fee (how it is paid and the
+  instalments under it), separate fees (how many), total annual fee; "Last changed on … by …" is written under the sections.
+- **All classes** (2026-12-07, the owner found the table confusing): **a card per class**, its lines in the order of a class's page: at admission,
+  yearly fee (how it is paid under it), separate fees, then the total and **View fees** / **Set fees** (a class with no fee says "Not set"), in the open
+  tab's money. A Fee type chosen leaves only its line.
+- **One class** (2026-12-07): every section **open, nothing to open or close, no numbers**. The fee sections stand **side by side on one line** (three
+  to a line on a wide screen) in the school's order; **How the yearly fee is paid** is under them, full width. Each section has its icon, name, one line
+  under it, its total at the right and its **Add**; an empty one says so ("No admission fee yet") with its **Add fee** inside it. A section of more than
+  one fee has a Total row. A school's own fee like Abacus is added with a section's **Add**.
+- **Default order of the sections** (2026-12-07, owner): **At admission, Yearly fee, How the yearly fee is paid, Separate fees** (`DEFAULT_SECTIONS`).
+  A school that saved its own order with Edit sections keeps it.
 - **Back arrow and trail** (Dashboard > Fee structure) under the title, as every page has; the arrow goes back to the screen the person came from.
 - **Edit sections** (for the whole school, `FeeLayout`, year-free): rename a section, add one of a kind (yearly, separate, at admission; the instalments
   only once), move it up or down, remove it. A section that holds fees of the running or upcoming session cannot be removed (409 `FEE_SECTION_IN_USE`
@@ -35,14 +42,14 @@ A sidebar row **Fees** > **Fee structure**, full width (second layout of 2026-11
   past year still shows a section removed since. `PUT /api/v1/fees/sections { sections: [{ id?, name, kind }] }`; `GET /structure` carries `sections`.
 - **Download PDF**: prints what is shown (the class, or every class with fees) through the browser's print window, which saves a PDF.
 
-The four parts of a class:
+The four parts of a class, in their default order:
 
 | Part | What | A fee has |
 | :--- | :--- | :--- |
-| **1. Yearly fee** | the fees paid in instalments, with their total | a name and the amounts **for the whole year** |
-| **2. How the yearly fee is paid** | Monthly, Every 3 months, Every 6 months, Once or Custom; the instalments; the discount for paying at once | |
-| **3. Separate fees** | fees with a due date of their own (exams, uniform) | name, amounts, **due date**, "Only for students who want it" |
-| **4. At admission** | paid once, on admission | name, amounts, "Returned when the child leaves" |
+| **At admission** | paid once, on admission | name, amounts, "Returned when the child leaves" |
+| **Yearly fee** | the fees paid in instalments, with their total | a name and the amounts **for the whole year** |
+| **How the yearly fee is paid** | Monthly, Every 3 months, Every 6 months, Once or Custom; the instalments; the discount for paying at once | |
+| **Separate fees** | fees with a due date of their own (exams, uniform) | name, amounts, **due date**, "Only for students who want it" |
 
 ### New and old students (the two tabs)
 
@@ -94,12 +101,59 @@ A second sidebar row under **Fees**, for people with `fees.collect` or `fees.man
   today, of any year).
 - **Filters** on one line: year, class (with arrows), **Show** (all, fee due, late, fully paid, left school), a search (name, admission number or a parent's
   mobile; asks once the typing stops), Reset.
-- **All classes**: a row per class (students, total, paid, still to pay, to pay now). A class, a search or a filter: the **students** (50 a page) with their
-  parent, amounts, New / Old / Own fees / Left badges, a **WhatsApp** button for a parent whose child owes now, and **Open**.
+- **All classes** (2026-12-07, owner): **a card per class** (`ClassMoneyCards`): name and students, **still to pay** large with a bar of how much is
+  paid ("63% paid"), then total fee, paid, to pay now; a click anywhere on the card opens the class. A class, a search or a filter: the **students** (50 a
+  page) with their parent, amounts, New / Old / Own fees / Left badges, a **WhatsApp** button for a parent whose child owes now, **Collect fee** (`fees.collect`,
+  a student who owes); a click on the row (or the student's name, a link) opens the account: the **Open** button was removed on 2026-12-07 (owner).
+  Collect fee opens the student's account with `?pay=1`: the payment window opens by itself and the address forgets it.
 - Several students ticked: **Mark new** / **Mark old** (`fees.manage`).
-- **Upload paid fees** (`fees.collect`).
+- The **Upload paid fees** button at the top was removed on 2026-12-07 (owner did not follow it); the page still works at its address. A separate Submit fees page and sidebar row were tried on 2026-12-07 and taken away the same day
+  (owner: fees are taken on Student fees itself).
 
 ### A student's account (`/fees/students/:studentId?year=`)
+
+2026-12-07 (owner: show clearly what is paid, what is left, what is to be paid now; a part payment stays on record and the rest joins the next
+instalment): the cards are **Total fee, Paid, Still to pay** ("₹x later in the year"), **To pay now** ("₹x of it late"). Under them **To pay now** fee by
+fee: an earlier instalment not paid, or paid in part ("₹1,500 paid of ₹2,500"), is listed with the one due now, paid together. In the fees table a
+part-paid fee says **Part paid**, a late or due row is coloured, a paid one is quiet. The **Collect fee** window shows Total fee, Paid so far, Still
+to pay, To pay now and its fees, and under the amount **where the money goes** (oldest fee first, as the server allocates: `whereMoneyGoes`),
+what is still to pay after it and, when less than what is due now, that the rest stays due and is asked again with the next instalment. No API
+change: the server already allocates oldest first and counts a fee gone by in "to pay now".
+
+Same day, later (owner): **instalments due together are one line** in To pay now ("Instalments 3 + 4 of 4", each said under it; `payNowRows`),
+every other fee its own line, and each line has its own **Collect fee** at the right, which opens the payment with what pays everything up to that
+line (a payment fills the oldest fee first). **The admission fees come first of all** (`sortLines`): in the list, in To pay now and in where a
+payment goes, even for a child who joined after an instalment fell due (registration and admission are taken at admission). Payments already
+saved keep where they went.
+
+Same day, later (owner, screenshot: "upar faltu, repeated"): the separate **To pay now** box under the cards is **gone**; it repeated the fees
+table. Each due or late row of the **Fees** table has its own **Collect fee** at the right end, which opens the payment with everything owed up to
+that row (admission first, then oldest first), so a left-over instalment and the new one are paid together. The header Collect fee stays. The
+Collect fee window still groups instalments due together ("Instalments 3 + 4 of 4").
+
+Same day, later (owner: a family may pay at once, in instalments or on days of its own): **How it is paid** on a student's Fees part opens
+the class window's look for one student: Monthly / Every 3 months / Every 6 months / Once / Custom, dates and amounts editable. Instalments with
+money on them, even part paid, are shown locked and stay; what is left of the yearly fee is placed on the days chosen and must add up to it (the
+total never changes here; Change fees changes amounts). `PUT /fees/students/:studentId/plan` `{ type, instalments: [{ dueDate, amount }] }`
+(fees.manage, the class plan's schema, days inside the session) -> `planLines`: kept instalments stay, new ones are numbered on from them
+("Instalment 3 of 4"; one new row is "Yearly fee", or "Balance of yearly fee" after kept ones), one kept on its own day keeps its record; other fees
+stay; the account becomes `custom` (a class change leaves it alone; Use class fees brings the class back). The way is not stored: the window
+works it out from the dates (`studentPlan`).
+
+Same day, later (owner): an **upcoming** fee has its own **Collect fee** too (a family may pay before the day; it starts with everything owed up
+to that row, the server already fills upcoming fees in order). Every rupee box (`Input` with prefix "₹") takes **at most 6 digits** before the
+point (`fitsRupees`, up to ₹9,99,999). The receipt and the fee bill open in a **smaller window** in the middle (`DocumentDialog compact`), not the
+whole screen.
+
+Same day, later (owner): **Use class fees** is no longer a button of the page; it sits at the left of the footer of **Change fees** and of **How it is
+paid**, only for a student with fees of their own, and still asks to confirm.
+
+Same day, later (owner: "discount on what is left or on the total? show it properly, both instalments get less"): once anything of the yearly fee
+is paid, a **percent** discount asks **Discount of**: "What is left: ₹x" (the default) or "Whole yearly fee: ₹y". The window shows Yearly fee,
+Paid, Left to pay, Discount, Left after discount, and each unpaid instalment as "₹6,000 - ₹733 = ₹5,267" (`discountPlan`, the server's
+`discountShares` in the browser). It never falls on what is paid; it is spread over the unpaid instalments by their amounts. Server: the
+discount keeps `on` ("total" default, "left") and, for "left", `of` = what was left of the yearly fee on the day it was given, so paying
+more later does not shrink it. An amount in rupees is the same either way. The page says "Discount 10% of ₹11,000 left = ₹1,100".
 
 Cards (total, paid, still to pay, late), chips for each year that has fees (with what is left), the **fees** with their date, discount, paid, due and state
 (Paid, Upcoming, Due, Late), the **receipts**, and **money given back**. Buttons: **Collect fee**, **Fee bill**, **WhatsApp**; with `fees.manage`: New / Old,
@@ -129,8 +183,11 @@ is never more than is still unpaid. Removable.
 
 ### Change fees (own fees)
 
-The school writes the student's fees: names, dates (inside the session) and amounts; add or remove. A paid fee stays and cannot go below what is paid. A change
-of the class no longer touches this student. **Use class fees** brings the class's fees back (refused while money is on a fee written only for this student).
+The school writes the student's fees: names, dates (inside the session) and amounts; add or remove. **A fee with money on it, even part paid, is
+locked** (2026-12-07, owner: what is paid is never changed): the window shows it as text with **Paid** / **Part paid: ₹x** and a lock, with no box and
+no bin, and the server refuses a change of its name, date or amount (400, `lines.N.<field>`: "Money is paid on this fee, so it cannot be changed") or
+its removal ("… has money paid on it, so it stays"). Only fees with nothing paid can be changed or removed. A change of the class no longer touches
+this student (and a change of the class never touches a fee with money on it either). **Use class fees** brings the class's fees back (refused while money is on a fee written only for this student).
 
 ## Payments and receipts
 
@@ -172,6 +229,8 @@ their cancelling, final fees and money given back); its fees are not changed. Pa
 read-only, as everywhere).
 
 ## Upload paid fees (`/fees/students/upload`)
+
+No button leads here since 2026-12-07 (owner: "samajh nahi aaya, hata do"); the page is kept, opened by its address, for a school that brings its old records.
 
 **Download sample** (`GET /collection/template`): every student who owes something this year, with columns to fill: Amount paid, Paid on (DD-MM-YYYY), Payment
 mode (blank = cash), Reference, Note. Rows left without an amount are ignored. The file is read and **every row checked** (unknown admission number, amount more
@@ -248,7 +307,91 @@ answer straight into the page, no second read); `utils/fees.ts` (`equalSplit` is
 Backend `fees/__tests__/`: `fees`, `fees.isolation`, `accountCalc`, `accounts`, `studentFees.isolation`, `feeReminders`, `feeUpload` (helpers `test/fees.ts`).
 Frontend `pages/fees/__tests__/{Fees,StudentFees}.test.tsx`, `pages/parent/__tests__/ChildFees.test.tsx`, `utils/__tests__/fees.test.ts`, `navConfig.test.ts`.
 
+## One payment, one receipt (2026-12-07)
+
+Each Collect fee window makes a `key` (a random UUID, `newPaymentKey` in `utils/fees.ts`) and sends it with `POST /fees/students/:id/payments`.
+The receipt keeps it. The same key again (the network failed and Save was pressed again, or two requests at once: the second is made again on
+the fresh record by `changeAccount` and finds it) gives back the same receipt and adds nothing. The same key with another amount, or on a
+cancelled receipt, is refused (409 `FEE_PAYMENT_ALREADY_SAVED`). An uploaded row has no key (the upload has its own repeat check).
+
+## Earlier day, advance and cheques (2026-12-07, owner)
+
+- **Earlier day**: only the school admin and the principal may write a day before today on money received, money given back or an uploaded
+  row (`FULL_ACCESS_ROLES`, message `PAST_DAY`). Everyone else enters today; the page shows "Today, …" instead of the date box.
+- **Advance**: a payment over what is still to pay is refused unless the body says `advance: true` (the page: "Keep ₹X as advance"). The money
+  on no fee stays on its receipt (`purseOf` / `leftoverOf` in `accountCalc.ts`); `settleAdvance` (services/advance.ts) puts it on unpaid
+  fees, oldest first, before every save (`changeAccount`) and after a class sync, and keeps `FeeAccount.advance` for lists. Money given back
+  comes from the advance first (`refund.fromAdvance`). A receipt cannot be cancelled while money given back stands on it.
+  Next year: `advanceAfterSync` adds a receipt "Advance of <year>" (mode `advance`, source `carried`, keyed so it is made once) to the running
+  year and a return "Moved to <year>" (`movedTo`) to the earlier one; neither is in the day book, neither can be cancelled by hand.
+  Not done: an advance paying an earlier year's due.
+- **Cheque / demand draft**: typed in, it waits (`clearance.status: "pending"`, no allocations, `totals.pending`); what it covers cannot be
+  taken twice. `POST …/payments/:id/clear` puts it on the fees of that day (oldest first; the yearly fee at once if it was given for that and
+  the discount stands; any over is advance). `POST …/payments/:id/bounce` `{ reason, charge }` cancels it and adds "Cheque bounce charge" due
+  today when a charge is given. Both need `fees.manage`. The day book and today's collection count a cheque on the day it was cleared.
+  An uploaded cheque row counts at once (old money).
+
+## Late fine (2026-12-07, owner: optional; by the day, the month or the year)
+
+- Off until the school switches it on: Fee structure > **Late fine** (`PUT /fees/late-fine` `{ lateFine: { per: day|month|year, amount,
+  graceDays 0-365, max | null } | null }`, kept in `FeeReminder.lateFine`, `fees.change`). The rule is the whole school's.
+- Each fee unpaid after its date plus the days of grace (or paid late) gets a line of kind `fine`, "Late fine: <fee>", `itemId` = the fee's
+  line, due the day after the grace. Units late: days; months = days / 30 rounded up; years = days / 365 rounded up; never above `max`. It
+  stops growing on the day the fee is paid (a cheque: the day it was cleared). `withFines` / `fineFor` (accountCalc.ts) are pure;
+  `settleFines` runs before every save, `finesAfterSync` after a class sync, so a list and an account read show today's fine.
+- A fine is paid like any fee (oldest first); a discount never falls on it; Change fees neither shows nor drops it (system lines, as `bus`).
+  Switched off: a fine with money on it stays as it is, the rest go. A settled account keeps what was decided.
+- **Let go**: `PUT /fees/students/:id/fines/:lineId/waive` `{ reason }` (`fees.manage`): the fine keeps only what was paid of it and does
+  not come back (`FeeAccount.waivedFines`). The page: a "Let go" button on the fine's row, a reason asked.
+
+## Bus fee (2026-12-07, owner: per student; some months or the whole year)
+
+- Off for every student. On a student's fees, **Bus fee** (`PUT /fees/students/:id/bus`, `fees.change`):
+  `{ bus: { way: "months", amount, months: ["2026-11", …] } | { way: "year", amount, dueDate } | null }`, kept in `FeeAccount.bus`.
+- Each month: one line of kind `bus` per month ticked, "Bus fee: November 2026", due on the 10th (inside the session). Once for the year: one
+  line "Bus fee for the year" on the day chosen. `busLines` (accountCalc.ts) writes them.
+- A month (or the year) with money on it stays exactly as it is: switched off, the paid months stay; a paid year cannot become months or change.
+- The window starts from the stop's monthly fee (Transport > route stop `fee`, the student's `RouteRider`; `busStop` in the account). It is
+  not the class's fee: a class change, Change fees and Use class fees leave it; a discount never falls on it; a late fine counts on it like any fee.
+  A student leaving is asked the months due up to the leaving month.
+
+## Siblings and the school staff's children (2026-12-07, owner: an option, never by itself)
+
+- **Siblings**: the account names the other active students who share a parent (`siblings`; one Guardian = one family, linked by mobile).
+  The page shows "Sibling in this school: …" with links, and a **Sibling discount** button (the Discount window, reason "Sibling").
+- **Staff family**: Add student (Parents step) and Edit student have an optional card "School staff family": switched on, choose a teacher or
+  staff member (`GET /students/staff-choices`, `students.add`/`students.edit`) and Child or Relative. Kept on the student as
+  `staffWard { personId, kind, name, relation }` (students/services/staffWard.ts; another school's person is refused). The fees show
+  "Child of <name> (teacher)" with a **Staff discount** button (reason "Staff child" / "Staff relative"); fees of their own: Change fees.
+- Neither changes any money by itself. Both are left out of the parent's view.
+
+## On the student's page (2026-12-07, owner)
+
+Under a student's details (`/school/students/:id`) the card **Fees <year>** shows Total fee, Paid, Still to pay (with what is due now and late) and
+**Next fee** (`nextFee` in `utils/fees.ts`: the earliest day a fee is still owed after today, with all due that day), and **Open fees** to
+`/fees/students/:id`. It reads the account (one request) only for whoever has `fees.view`, `fees.collect` or `fees.manage`; a teacher never.
+The owner chose "only to look" for the vice principal and the director: their kinds (`vice_principal`, `management`) start with `fees.view`,
+which since this day also reads one student's account (`GET /fees/students/:id`), never the list of all students and never a payment. On the
+fee page they see the fees and the receipts but no Collect fee, WhatsApp or PDF sending, and the crumb leads to Students.
+
+## Mobile app (school_mob_app, 2026-12-07)
+
+Same rules as the website; the server checks them all again.
+
+- **Collect fee** (`features/accounts/ui/CollectFeeScreen.tsx`) reads the account first (`GET /fees/students/:id`, the query
+  `['page','fee-account',id]` shared with the opened fee row). It shows the totals, the fees asked now line by line (late fines and bus
+  months too), and the facts (discount, advance, a cheque waiting, bus fee, siblings, staff family: `feeFacts` in `features/accounts/model.ts`).
+- Sends `key` (one per screen, `newPaymentKey`), `yearId`, `once` (the yearly offer switch) and `advance` (only when "Keep ₹X as advance"
+  is on; `payPlan` takes a waiting cheque and the once discount off what is still open, in paise). Only the school admin and the principal
+  see the date boxes; everyone else sends the account's `today`. A cheque or demand draft needs its number and is said to count when cleared.
+- **Student fees row**, opened (`FeeAccountParts.tsx`): receipts (paper buttons; a waiting cheque reads "Not cleared"), and for
+  `fees.manage` **Cleared** / **Bounced** (reason + charge) on a waiting cheque and **Let go** (reason) on a late fine.
+- **Student page** (2026-12-07): at the end of the Student screen, the card **Fees <year>** (`StudentFeesCard`: Total fee, Paid, Still to pay,
+  Next fee by `nextFee`) and **Open fees** to the **StudentFees** screen (`StudentFeesScreen.tsx`: figures, fees asked now, facts, receipts,
+  Collect fee / Take advance for `fees.collect`). Only for `fees.view` / `fees.collect` / `fees.manage` (`seesFees`); a teacher is never asked.
+- Not on the phone: setting the bus fee, giving a discount, own fees, the late fine rule, money given back (the website does these).
+
 ## Not built (ask first)
 
-Online payment by parents, late fine, the bus fee in a student's bill, copying last year's fees with a raise, SMS / paid WhatsApp, collection reports by date
-range or by cashier, a receipt sent to the parent automatically.
+Online payment by parents, copying last year's fees with a raise, SMS / paid WhatsApp, a receipt sent to the
+parent **by itself** (the school sends it: PDF, WhatsApp link or the parents' app, see docs/accounts.md). Collection by date range and by who took it is in the Day book.

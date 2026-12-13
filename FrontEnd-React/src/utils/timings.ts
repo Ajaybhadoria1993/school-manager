@@ -1,3 +1,4 @@
+import { clock12 } from "./clock";
 import { DAY_SHORT, MAX_BREAK_MINUTES, MAX_PERIODS, MAX_PERIOD_MINUTES, MIN_PERIOD_MINUTES, TIME_MESSAGE } from "../constants/timetable";
 import type { Slot } from "../types";
 
@@ -157,7 +158,7 @@ export function generateDay(setup: DaySetup): { slots: Slot[]; notes: string[]; 
     if (next && cursor >= next.start) {
       // The break is next: at its own time (or straight after what ran over it).
       const at = Math.max(cursor, next.start);
-      if (cursor > next.start) notes.push(`${next.what[0].toUpperCase()}${next.what.slice(1)} starts at ${minutesToClock(at)}, after the periods before it.`);
+      if (cursor > next.start) notes.push(`${next.what[0].toUpperCase()}${next.what.slice(1)} starts at ${clock12(minutesToClock(at))}, after the periods before it.`);
       slots.push(row(next.kind, next.label, at, at + (next.end - next.start)));
       cursor = at + (next.end - next.start);
       pending.shift();
@@ -169,7 +170,7 @@ export function generateDay(setup: DaySetup): { slots: Slot[]; notes: string[]; 
       if (gap >= MIN_PERIOD_MINUTES) {
         periodNo += 1;
         slots.push(row("period", "", cursor, next.start));
-        notes.push(`Period ${periodNo} is cut to ${gap} minutes so that ${next.what} starts at ${minutesToClock(next.start)}.`);
+        notes.push(`Period ${periodNo} is cut to ${gap} minutes so that ${next.what} starts at ${clock12(minutesToClock(next.start))}.`);
         const length = next.end - next.start;
         clashes.push({
           kind: next.kind,
@@ -196,7 +197,7 @@ export function generateDay(setup: DaySetup): { slots: Slot[]; notes: string[]; 
 
   for (const left of pending) {
     const noun = left.what.startsWith("the ") ? left.what : `the ${left.what}`;
-    notes.push(`${noun[0].toUpperCase()}${noun.slice(1)} (${minutesToClock(left.start)} to ${minutesToClock(left.end)}) comes after the last period, so no ${left.label.toLowerCase()} row was added.`);
+    notes.push(`${noun[0].toUpperCase()}${noun.slice(1)} (${clock12(minutesToClock(left.start))} to ${clock12(minutesToClock(left.end))}) comes after the last period, so no ${left.label.toLowerCase()} row was added.`);
   }
   return { slots, notes, clashes };
 }
@@ -211,14 +212,14 @@ export const visibleClash = (setup: DaySetup): BreakClash | null => (setupProble
 const minutesBetween = (from: string, to: string) => Math.abs((clockToMinutes(to) ?? 0) - (clockToMinutes(from) ?? 0));
 
 /**
- * "Lunch starts at 10:30, in the middle of Period 3 (10:05 to 10:45). Move it 25 min earlier (to 10:05) or 15 min later (to 10:45) so that every
+ * "Lunch starts at 10:30 AM, in the middle of Period 3 (10:05 AM to 10:45 AM). Move it 25 min earlier (to 10:05 AM) or 15 min later (to 10:45 AM) so that every
  * period is 40 min." (2026-11-22: how many minutes each way, so the periods and the lunch line up.)
  */
 export function clashMessage(clash: BreakClash): string {
   const name = clash.what === "lunch" ? "Lunch" : `${clash.what[0].toUpperCase()}${clash.what.slice(1)}`;
-  const later = `${minutesBetween(clash.breakStart, clash.moveTo.start)} min later (to ${clash.moveTo.start})`;
-  const ways = clash.earlier ? `${minutesBetween(clash.earlier.start, clash.breakStart)} min earlier (to ${clash.earlier.start}) or ${later}` : later;
-  return `${name} starts at ${clash.breakStart}, in the middle of Period ${clash.period} (${clash.periodStart} to ${clash.periodEnd}). Move it ${ways} so that every period is ${formatMinutes(clash.periodMinutes)}.`;
+  const later = `${minutesBetween(clash.breakStart, clash.moveTo.start)} min later (to ${clock12(clash.moveTo.start)})`;
+  const ways = clash.earlier ? `${minutesBetween(clash.earlier.start, clash.breakStart)} min earlier (to ${clock12(clash.earlier.start)}) or ${later}` : later;
+  return `${name} starts at ${clock12(clash.breakStart)}, in the middle of Period ${clash.period} (${clock12(clash.periodStart)} to ${clock12(clash.periodEnd)}). Move it ${ways} so that every period is ${formatMinutes(clash.periodMinutes)}.`;
 }
 
 /** One pair of times (a lunch, a short break) moved together; both stay as they are when either would leave the day. */
@@ -300,7 +301,7 @@ export function setupProblems(setup: DaySetup): string[] {
   const opens = clockToMinutes(setup.start);
   if ((setup.arrivalMinutes ?? 0) < 0 && opens !== null) {
     const earliest = minutesToClock(Math.min(opens + setup.assemblyMinutes, 1439));
-    found.push(setup.assemblyMinutes > 0 ? `Classes can start at ${earliest} at the earliest: school starts at ${setup.start}, then the ${formatMinutes(setup.assemblyMinutes)} assembly` : `Classes can start at ${setup.start} at the earliest, when school starts`);
+    found.push(setup.assemblyMinutes > 0 ? `Classes can start at ${clock12(earliest)} at the earliest: school starts at ${clock12(setup.start)}, then the ${formatMinutes(setup.assemblyMinutes)} assembly` : `Classes can start at ${clock12(setup.start)} at the earliest, when school starts`);
   }
   const spans: { name: string; start: number; end: number }[] = [];
   for (const [name, from, to] of [
@@ -364,7 +365,7 @@ export function slotProblems(slots: readonly Slot[]): SlotProblem[] {
     } else if (slot.kind !== "period" && length > MAX_BREAK_MINUTES) {
       found.push({ path: `slots.${i}.end`, message: `A break lasts up to ${MAX_BREAK_MINUTES} minutes` });
     }
-    if (length > 0 && above !== null && start < above) found.push({ path: `slots.${i}.start`, message: `Starts before the row above ends (${minutesToClock(above)})` });
+    if (length > 0 && above !== null && start < above) found.push({ path: `slots.${i}.start`, message: `Starts before the row above ends (${clock12(minutesToClock(above))})` });
     above = end;
   });
   return found;

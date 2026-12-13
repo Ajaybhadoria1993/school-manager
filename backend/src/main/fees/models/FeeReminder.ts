@@ -12,6 +12,8 @@ export interface IFeeReminder {
   tenantId: Types.ObjectId;
   beforeDays: number | null;
   everyDays: number | null;
+  /** A late fine (2026-12-07, owner: optional, switched on by the school; services/fines.ts). Null: no fine. */
+  lateFine?: { per: "day" | "month" | "year"; amount: number; graceDays: number; max: number | null } | null;
   /** The day ("2026-11-28") the reminders last went: once a day (services/feeReminders.job.ts). */
   lastRunOn?: string | null;
   createdAt: Date;
@@ -20,7 +22,20 @@ export interface IFeeReminder {
 
 const days = { type: Number, default: null, min: 1, max: MAX_REMINDER_DAYS };
 
-const reminderSchema = new Schema<IFeeReminder>({ beforeDays: days, everyDays: days, lastRunOn: { type: String, default: null } }, { timestamps: true });
+const lateFineSchema = new Schema(
+  {
+    per: { type: String, enum: ["day", "month", "year"], required: true },
+    amount: { type: Number, required: true, min: 0.01 },
+    graceDays: { type: Number, default: 0, min: 0, max: 365 },
+    max: { type: Number, default: null, min: 0 },
+  },
+  { _id: false }
+);
+
+const reminderSchema = new Schema<IFeeReminder>(
+  { beforeDays: days, everyDays: days, lateFine: { type: lateFineSchema, default: null }, lastRunOn: { type: String, default: null } },
+  { timestamps: true }
+);
 
 reminderSchema.plugin(tenantScope);
 reminderSchema.index({ tenantId: 1 }, { unique: true, name: "one_fee_reminder_per_school" });

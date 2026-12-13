@@ -93,7 +93,8 @@ export class ReminderService {
     const owed = new Map<string, Map<Unit, Set<string>>>();
     for (const unit of units) {
       const key = unitKey(unit.classId, unit.sectionId);
-      if (closed(unit.classId)) continue;
+      // A class that is closed, or writing a full exam, has no class work to remind of.
+      if (closed(unit.classId) || day.exams.has(unit.classId)) continue;
       const timetabled = day.world.timetables.get(key)?.status === "published";
       const today: { teacherId: string | null; subjectId: string }[] = timetabled
         ? day.lessons.filter((l) => unitKey(l.classId, l.sectionId) === key)
@@ -152,7 +153,8 @@ export class ReminderService {
       const head = heads.find((h) => keyOf(h) === key)?.teacherId ?? null;
       const subject = subjectName.get(plan.subjectId.toString()) ?? "A subject";
       const teacherIds = [allotment.teacherId, head].flatMap((id) => (id ? [id.toString()] : []));
-      return [{ plan, order: at.order, subject, chapters: late, label: `${at.label} ${subject}`, teacherIds }];
+      const unit = { classId: plan.classId.toString(), sectionId: plan.sectionId?.toString() ?? null };
+      return [{ plan, order: at.order, subject, chapters: late, label: `${at.label} ${subject}`, teacherIds, unit }];
     });
     if (found.length === 0) return;
     found.sort((a, b) => a.order - b.order || a.subject.localeCompare(b.subject));
@@ -166,7 +168,7 @@ export class ReminderService {
     }
     Notify.syllabusBehind(
       tenantId,
-      found.flatMap((item) => item.chapters.map((c) => ({ line: `${item.label}: ${c.name}`, teacherIds: item.teacherIds })))
+      found.flatMap((item) => item.chapters.map((c) => ({ line: `${item.label}: ${c.name}`, teacherIds: item.teacherIds, unit: item.unit })))
     );
   }
 }

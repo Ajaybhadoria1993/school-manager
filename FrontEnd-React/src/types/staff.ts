@@ -49,7 +49,13 @@ export interface TeacherAssignment {
   subjectNames: string[];
 }
 
-/** A medium of the school, as a teacher's page lists it. */
+/** A board or branch the person could not be added to, and why (the person is added all the same). */
+export interface NotAdded {
+  label: string;
+  message: string;
+}
+
+/** A medium of the school, as a teacher's or a staff member's page lists it. */
 export interface TeacherMedium {
   id: string;
   label: string;
@@ -59,6 +65,8 @@ export interface TeacherMedium {
 }
 
 export interface Teacher {
+  /** Only in the answer to adding them. */
+  notAdded?: NotAdded[];
   id: string;
   name: string;
   mobile: string | null;
@@ -106,6 +114,8 @@ export interface TeacherSummary {
 }
 
 export interface TeacherInput {
+  /** Add only: the other boards / branches the person works in too (the school admin's choice; needs login access). */
+  mediumIds?: string[];
   name?: string;
   mobile?: string | null;
   email?: string | null;
@@ -261,6 +271,8 @@ export interface UpdateTeacherSettingsInput {
 export type StaffMemberStatus = "invited" | "active" | "inactive";
 
 export interface StaffMember {
+  /** Only in the answer to adding them. */
+  notAdded?: NotAdded[];
   id: string;
   name: string;
   /** The kind of staff (the key of constants/staffMembers.ts), not a login role: "other" is a role the school wrote. */
@@ -289,6 +301,8 @@ export interface StaffMember {
 }
 
 export interface StaffMemberInput {
+  /** Add only: the other boards / branches the person works in too (the school admin's choice; needs login access). */
+  mediumIds?: string[];
   name: string;
   role: string;
   roleOther?: string | null;

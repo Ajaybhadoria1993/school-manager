@@ -18,6 +18,7 @@ const PLATFORM_MODELS: Record<string, string> = {
   AuthToken: "invite and reset tokens, found by the token and tied to a user",
   RefreshToken: "a user's session, found by the token and tied to a user",
   ParentOtp: "the parent app's sign-in code, found by the mobile number, which may be a parent's in several schools",
+  PricingPlan: "the platform's one price list, set by the super admin",
 };
 
 /**
@@ -30,6 +31,10 @@ const PLATFORM_MODELS: Record<string, string> = {
  */
 const YEAR_FREE_MODELS: Record<string, string> = {
   AcademicYear: "is the session itself",
+  ChangeLog: "who changed what and when (the History panel) is a lasting trail of the school; it must outlive every session",
+  SchoolSubscription: "how long the school is covered for the software; billing runs by calendar months, not school years",
+  SubscriptionPayment: "a receipt of that billing; it goes by its own dates",
+  ChatMessage: "a conversation between two people goes on from one session to the next",
   Department: "a label of the school's layout; the same every year",
   SchoolClass: "Class 5 exists every year; only its sections and the students in them change",
   Student: "the person (name, birthday, admission number, guardians) is the same every year; their class in a year is an Enrolment",
@@ -38,18 +43,27 @@ const YEAR_FREE_MODELS: Record<string, string> = {
   StudentSettings: "how a school keeps its students' records (which details it needs, its export's columns) does not change with the session",
   BellSchedule: "the school's bell (periods, lunch, breaks) is the same every session; a class's timetable of a year points to it",
   BellScheduleVersion: "the school's bell as it was before a change, kept with the day of the change so the days before it read the timing they had; like the bell itself it does not belong to one session",
+  TeacherTiming: "when a department's teachers come and leave is the school's way of working, like its bell: the same every session",
   ClassworkReminder: "whether and when the school reminds teachers about the class diary: its way of working, the same every session",
   LetterSettings: "the wording of the school's joining and experience letters is its way of writing, the same every session",
   PersonPhoto: "a person's face is theirs, the same every session, like their teacher or staff record",
+  PersonDocument: "a teacher's or a staff member's joining papers are the person's, the same every session",
   TeacherResume: "a teacher's resume is about the person, who is the same every session",
   TeacherSettings: "the school's own fields for its teachers (a PAN number, a blood group...) are its way of keeping people's records: they do not change with the session",
   Teacher: "the same person every year; what they teach in a year is an Allotment and the periods they take are in that year's timetable",
   StaffMember: "a person who works for the school without teaching (receptionist, management...) is the same person every year; their login and role last across sessions",
   RolePermission: "what each kind of person of the school may do (the Permissions page) is the school's own rule and lasts across sessions",
   CustomRole: "a role the school made on the Permissions page (Sports coach) is the school's own name and lasts across sessions",
+  Inquiry: "an inquiry is about a future admission and goes on from one session to the next; the session asked for is only text on it",
+  PersonInquiry: "a teacher, a staff member or anyone else who came to the desk is the same person in any session; the school calls them later",
+  InquiryResume: "the resume such a person left goes with them, the same in any session",
+  ChangeRequest: "a request to change a document, a photo or marks is about that record, which says its own year",
+  RequestSetting: "who answers change requests is the school's choice for every session",
+  Vendor: "someone the school buys from or pays for work is the same every session; what was paid to them is an Expense of a session",
+  SalaryStructure: "what a person is paid every month is theirs and lasts across sessions; each month's slip is a Payslip of a session",
   Vehicle: "a vehicle of the school (its plate, its papers) is the same every year",
   CrewMember: "a driver or an attendant is the same person every year; the routes they run are the school's own list",
-  VehiclePosition: "where a vehicle was last seen is a moment, one row per vehicle that is replaced by the next ping; it belongs to no session",
+  AttendanceQr: "the code printed at the school's gate; it works until the school makes a new one, whatever the session",
   TransportRoute: "a route with its stops is the school's own list and lasts across sessions",
   DocumentSettings: "how the school grades and what it passes is the school's own rule, the same every session",
   StudentFile: "a child's admission papers (birth certificate, TC...) are the child's, the same every session until the school changes them",
@@ -61,6 +75,7 @@ const YEAR_FREE_MODELS: Record<string, string> = {
   CalendarEvent: "a holiday or event is a date (or a few), and the date itself says which session it falls in; it is read by date",
   HiddenHoliday: "a standard holiday this school took off; the key carries the day, so it is read by date, whatever the session",
   SchoolLogo: "the school's logo is the same every year",
+  PhoneUpload: "a Scan from phone code lives ten minutes; it is not a record of a session",
   Notification: "a line in one person's bell, kept 90 days whatever the session; the record it is about keeps its own year",
 };
 

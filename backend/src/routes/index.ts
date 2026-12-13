@@ -16,12 +16,24 @@ import examRoutes from "../main/exams/routes/v1/exams.routes";
 import attendanceRoutes from "../main/attendance/routes/v1/attendance.routes";
 import dashboardRoutes from "../main/dashboard/routes/v1/dashboard.routes";
 import transportRoutes from "../main/transport/routes/v1/transport.routes";
+import accountsRoutes from "../main/accounts/routes/v1/accounts.routes";
+import sharedRoutes from "../main/accounts/routes/v1/shared.routes";
+import expensesRoutes from "../main/expenses/routes/v1/expenses.routes";
+import payrollRoutes from "../main/payroll/routes/v1/payroll.routes";
+import schoolEventsRoutes from "../main/schoolEvents/routes/v1/schoolEvents.routes";
 import feesRoutes from "../main/fees/routes/v1/fees.routes";
 import permissionRoutes from "../main/permissions/routes/v1/permissions.routes";
 import publicRoutes from "../main/tenants/routes/v1/public.routes";
 import profileRoutes from "../main/profile/routes/v1/profile.routes";
+import inquiriesRoutes from "../main/inquiries/routes/v1/inquiries.routes";
+import requestsRoutes from "../main/requests/routes/v1/requests.routes";
 import lettersRoutes from "../main/letters/routes/v1/letters.routes";
 import studentPickupRoutes from "../main/studentPickup/routes/v1/studentPickup.routes";
+import chatRoutes from "../main/chat/routes/v1/chat.routes";
+import phoneUploadRoutes from "../main/phoneUpload/routes/v1/phoneUpload.routes";
+import plansRoutes from "../main/subscription/routes/v1/plans.routes";
+import subscriptionRoutes from "../main/subscription/routes/v1/subscription.routes";
+import historyRoutes from "../main/history/routes/v1/history.routes";
 
 // One line per feature module. Add new modules here as they are built.
 const router = Router();
@@ -43,6 +55,8 @@ router.use("/parent", parentRoutes);
 router.use("/classroom", classroomRoutes);
 // The signed-in person's bell; new ones also come live on the socket (docs/notifications.md).
 router.use("/notifications", notificationRoutes);
+// One to one messages between the people of a school (docs/chat.md).
+router.use("/chat", chatRoutes);
 // Test & Exam (Manage school): exams and tests of the year, and what each class writes on which day.
 router.use("/exams", examRoutes);
 // Attendance for the people who run the school (students of any class, teachers) and a teacher's own mark.
@@ -55,13 +69,35 @@ router.use("/transport", transportRoutes);
 router.use("/documents", documentsRoutes);
 // The joining and experience letters of teachers and staff, and each person's own (docs/letters.md).
 router.use("/letters", lettersRoutes);
+// Admission inquiries: what a parent asks, kept so the school can ring back (docs/inquiries.md).
+router.use("/inquiries", inquiriesRoutes);
+// Asking the school admin to change what is locked once given: a document, a resume, a CW/HW photo, marks (docs/requests.md).
+router.use("/requests", requestsRoutes);
 // Fees: each class's fee structure for a session and the discount for paying the year at once.
 router.use("/fees", feesRoutes);
+// What the school spends, and its vendors (docs/accounts.md).
+router.use("/expenses", expensesRoutes);
+// The salary of teachers and staff: structures, the month's slips, payment (docs/accounts.md).
+router.use("/payroll", payrollRoutes);
+// Events and functions and the money each asks, apart from fees (docs/events.md).
+router.use("/school-events", schoolEventsRoutes);
+// The accountant's desk: salary, expenses, the day book, and the papers (receipts, slips, vouchers) as PDF (docs/accounts.md).
+router.use("/accounts", accountsRoutes);
+// A paper opened from the link the school sent (no sign-in).
+router.use("/shared", sharedRoutes);
 // What each kind of person of the school (Receptionist, Teacher, Parent...) may do: the Permissions page.
 router.use("/permissions", permissionRoutes);
+// What a school pays for the software: the super admin's price list, and the school's own subscription (docs/subscription.md).
+router.use("/plans", plansRoutes);
+router.use("/subscription", subscriptionRoutes);
 // The signed-in person's own details and photo (Settings > Personal details).
 router.use("/profile", profileRoutes);
+// Who changed what and when: the History panel of every page (docs/history.md).
+router.use("/history", historyRoutes);
 // What needs no sign-in: a school's logo, for an image tag.
 router.use("/public", publicRoutes);
+
+// "Scan from phone": a QR code on the computer, the picture sent from the phone (docs/diary-photos.md).
+router.use("/phone-uploads", phoneUploadRoutes);
 
 export default router;

@@ -35,9 +35,11 @@ export const onboardingApi = createApi({
   baseQuery: baseQueryWithReauth,
   refetchOnMountOrArgChange: true,
   refetchOnReconnect: true,
+  tagTypes: ["Onboarding"],
   endpoints: (build) => ({
     getOnboarding: build.query<ApiResponse<OnboardingState>, void>({
       query: () => "/onboarding",
+      providesTags: ["Onboarding"],
     }),
 
     /** Saves one step (1 to 3) of the form. The server answers with the whole form, which replaces the cached one. */

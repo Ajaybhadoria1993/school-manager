@@ -4,6 +4,7 @@ import { DISABILITIES, LENIENT_FIELD_RULES, RELIGIONS, STUDENT_FORM_FIELDS, isCu
 import type { AcademicStructure, ClassItem, ExportColumn, Gender, ImportMatch, ImportMatchRow, ImportNeeds, ImportRowInput, ImportTarget, Relation, SectionItem, SeatsRaised } from "../types";
 import { classNumber, needsStream, streamOf } from "./classNumber";
 import { customForClass, effectiveRules } from "./fieldRules";
+import { sectionedName } from "./academics";
 import { checkStudentForm, emptyGuardian, emptyStudentForm, pathOfRule, placeLabel, todayInIndia, toAdmission, type GuardianDraft, type StudentFormValues } from "./students";
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -910,7 +911,7 @@ export function prepareRow(
       if (named && sectionKey(named) !== sectionKey(targetSection.name)) {
         problems.push({
           label: "Section",
-          message: `This file is for ${klass.name} - ${targetSection.name}, but this row says section ${named}`,
+          message: `This file is for ${sectionedName(klass.name, targetSection.name, klass.sections.length)}, but this row says section ${named}`,
           fields: [get("sectionName") ? "sectionName" : "className"],
         });
       } else sectionId = targetSection.id;
@@ -1051,7 +1052,7 @@ export function prepareRow(
   return {
     row: sheetRow.row,
     name: `${firstName} ${lastName}`.trim() || "(no name)",
-    classLabel: klass ? (section ? `${klass.name} - ${section.name}` : klass.name) : classValue || "(no class)",
+    classLabel: klass ? sectionedName(klass.name, section?.name ?? null, klass.sections.length) : classValue || "(no class)",
     parentLabel: primaryGuardian ? `${primaryGuardian.name || "(no name)"}${primaryGuardian.mobile ? ` · ${primaryGuardian.mobile}` : ""}` : "(no parent)",
     classId: klass?.id ?? "",
     sectionId,
@@ -1137,7 +1138,7 @@ export function targetLabel(target: ImportTarget | null, classes: readonly Class
   const klass = live ? classes.find((c) => c.id === live.classId) : undefined;
   if (!live || !klass) return null;
   const section = klass.sections.find((s) => s.id === live.sectionId);
-  return section ? `${klass.name} - ${section.name}` : klass.name;
+  return sectionedName(klass.name, section?.name ?? null, klass.sections.length);
 }
 
 /**
@@ -1209,8 +1210,9 @@ export function placeInSections(
     return {
       ...r,
       sectionId: section.id,
-      classLabel: `${klass.name} - ${section.name}`,
-      warnings: word ? [...r.warnings, `${klass.name} has no section "${word}": the student goes to section ${section.name}.`] : r.warnings,
+      classLabel: sectionedName(klass.name, section.name, klass.sections.length),
+      // A class with one section is just the class: a section the file names there is not worth a warning.
+      warnings: word && klass.sections.length > 1 ? [...r.warnings, `${klass.name} has no section "${word}": the student goes to section ${section.name}.`] : r.warnings,
       input: { ...r.input, student: { ...r.input.student, sectionId: section.id } },
     };
   });
@@ -1291,7 +1293,7 @@ export function matchInputOf(rows: readonly PreparedRow[]): ImportMatchRow[] {
   return asked;
 }
 
-const whereIs = (student: ImportMatch["student"]) => placeLabel(student.className ? { className: student.className, sectionName: student.sectionName } : null);
+const whereIs = (student: ImportMatch["student"]) => placeLabel(student.className ? { className: student.className, sectionName: student.sectionName, sectionCount: student.sectionCount } : null);
 
 /** A row whose student is already in the school: what the table says (a short title, and who they are and where). */
 export function alreadyOf(match: ImportMatch): { label: string; detail: string } {
@@ -1434,7 +1436,7 @@ export function overSeats(
       found.push({
         key: section.id,
         // A class with one section is just the class.
-        label: klass.sections.length > 1 ? `${klass.name} - ${section.name}` : klass.name,
+        label: sectionedName(klass.name, section.name, klass.sections.length),
         className: klass.name,
         seats: load.capacity,
         coming: coming.length,
@@ -1463,7 +1465,7 @@ export function inSection(row: PreparedRow, sectionId: string | undefined, class
     ...row,
     sectionId: section.id,
     autoSection: null,
-    classLabel: `${klass.name} - ${section.name}`,
+    classLabel: sectionedName(klass.name, section.name, klass.sections.length),
     input: { ...row.input, student: { ...row.input.student, sectionId: section.id } },
   };
 }

@@ -13,6 +13,7 @@ export function DayDialog({
   day,
   events,
   canEdit,
+  canSpecial,
   onClose,
   onAdd,
   onEdit,
@@ -21,6 +22,7 @@ export function DayDialog({
   day: string;
   events: CalendarEvent[];
   canEdit: boolean;
+  canSpecial?: boolean;
   onClose: () => void;
   onAdd: (day: string) => void;
   onEdit: (e: CalendarEvent) => void;
@@ -45,7 +47,7 @@ export function DayDialog({
       ) : (
         <ul className="-mx-2.5 space-y-1">
           {events.map((e) => (
-            <EventRow key={e.id} event={e} canEdit={canEdit} onEdit={onEdit} onRemove={onRemove} />
+            <EventRow key={e.id} event={e} canEdit={canEdit} canSpecial={canSpecial} onEdit={onEdit} onRemove={onRemove} />
           ))}
         </ul>
       )}

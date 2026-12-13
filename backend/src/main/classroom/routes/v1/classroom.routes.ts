@@ -1,28 +1,43 @@
 import { Router } from "express";
 import { requireAuth, requireRole } from "../../../../middleware/auth";
-import { requirePermission } from "../../../../middleware/permission";
+import { requirePermission, requireSchoolPermission } from "../../../../middleware/permission";
 import { yearView } from "../../../../middleware/yearView";
+import { diaryFiles } from "../../../../middleware/uploadDiary";
 import { validate } from "../../../../middleware/validate";
 import { studentsQuerySchema } from "../../../attendance/schemas/attendance.schemas";
 import {
-  addTest,
+  addTest, updateTest, listDaysOff,
   attendanceRegister,
   attendanceSheet,
   createEvent,
   decideLeave,
   deleteEvent,
   diaryDay,
+  dayDiary,
+  openDiaryFile,
   getTest,
   listCalendar,
   listLeaves,
   listMyClasses,
+  getMyClass,
+  myClassAttendance,
+  myClassRegister,
+  searchMyStudents,
+  myClassTeachersAttendance,
+  listTeachersAway,
+  getMyClassStudent,
+  recordLeave,
+  removeLeave,
   listTests,
+  listAllTests,
   markStudentAttendance,
   removeTest,
   saveAttendance,
   saveDiary,
   saveMarks,
   saveSyllabus,
+  listTargets,
+  saveTargets,
   syllabusSources,
   teachingFile,
   getReminder,
@@ -33,15 +48,19 @@ import {
   updateEvent,
 } from "../../controllers/classroom.controller";
 import {
-  addTestSchema,
+  addTestSchema, updateTestSchema, daysOffQuerySchema,
   saveDiarySchema,
   saveMarksSchema,
   saveSyllabusSchema,
+  saveTargetsSchema,
+  targetsQuerySchema,
   progressLogQuerySchema,
   progressQuerySchema,
   syllabusSourcesQuerySchema,
   reminderSchema,
   unitDayQuerySchema,
+  unitRangeQuerySchema,
+  dayDiaryQuerySchema,
   unitQuerySchema,
   attendanceQuerySchema,
   calendarQuerySchema,
@@ -53,6 +72,10 @@ import {
   saveAttendanceSchema,
   setStandardShownSchema,
   standardKeyParamSchema,
+  recordLeaveSchema,
+  studentIdParamSchema,
+  myClassQuerySchema,
+  myClassSearchSchema,
   updateEventSchema,
 } from "../../schemas/classroom.schemas";
 
@@ -81,9 +104,23 @@ router.put("/calendar/standard/:key", CHANGE_CALENDAR, validate(standardKeyParam
 // ---- Leave: what parents sent; a class teacher sees their classes', the people who run the school every one --------------------------
 router.get("/leaves", requirePermission("leaves.view"), validate(leaveQuerySchema, "query"), listLeaves);
 router.post("/leaves/:id/decide", requirePermission("leaves.decide"), validate(idParamSchema, "params"), validate(decideLeaveSchema), decideLeave);
+// A leave a family told the class teacher (or the school) about, written down by them, and taken away again.
+router.post("/leaves/record", requirePermission("leaves.decide"), validate(recordLeaveSchema), recordLeave);
+router.post("/leaves/:id/remove", requirePermission("leaves.decide"), validate(idParamSchema, "params"), removeLeave);
 
 // ---- A teacher's own classes (their home): class teacher of, and the classes they teach a subject in ------------------------------------
 router.get("/my-classes", requireRole("teacher"), listMyClasses);
+// My class: every class they hold a post in or teach, one at a time, with its students and who came (to look at).
+router.get("/my-class", requireRole("teacher"), validate(myClassQuerySchema, "query"), getMyClass);
+// A student of any of those classes by name, admission number or roll number (the search on their home).
+router.get("/my-class/search", requireRole("teacher"), validate(myClassSearchSchema, "query"), searchMyStudents);
+router.get("/my-class/register", requireRole("teacher"), validate(unitRangeQuerySchema, "query"), myClassRegister);
+router.get("/my-class/attendance", requireRole("teacher"), validate(unitDayQuerySchema, "query"), myClassAttendance);
+// When the class's own teachers came (a post holder of the class only).
+router.get("/my-class/teachers-attendance", requireRole("teacher"), validate(unitDayQuerySchema, "query"), myClassTeachersAttendance);
+// The teachers of their class who are away today or have leave ahead (the service gives it to a post holder only).
+router.get("/my-class/teachers-away", requireRole("teacher"), listTeachersAway);
+router.get("/my-class/students/:studentId", requireRole("teacher"), validate(studentIdParamSchema, "params"), getMyClassStudent);
 
 // ---- Attendance: a class's (or section's) day, by its class teacher or the people who run the school ----------------------------------
 router.get("/attendance", requirePermission("attendance.view"), validate(attendanceQuerySchema, "query"), attendanceSheet);
@@ -96,7 +133,7 @@ router.put("/attendance/student", requirePermission("attendance.mark"), validate
 
 // ---- Diary: what was taught and the homework, per subject and day (the subject's teacher, the class teacher, the school) --------------
 router.get("/diary", requirePermission("classwork.view"), validate(unitDayQuerySchema, "query"), diaryDay);
-router.put("/diary", requirePermission("classwork.manage"), validate(saveDiarySchema), saveDiary);
+router.put("/diary", requirePermission("classwork.manage"), diaryFiles, validate(saveDiarySchema), saveDiary);
 
 // ---- Chapters of a subject, and teaching progress (docs/teaching-progress.md) ---------------------------------------------------------
 router.put("/syllabus", requirePermission("classwork.manage"), validate(saveSyllabusSchema), saveSyllabus);
@@ -107,15 +144,27 @@ const SEE_PROGRESS = requirePermission("classwork.view", "progress.view");
 router.get("/progress", SEE_PROGRESS, validate(progressQuerySchema, "query"), teachingProgress);
 router.get("/progress/log", SEE_PROGRESS, validate(progressLogQuerySchema, "query"), teachingLog);
 router.get("/progress/export", SEE_PROGRESS, validate(progressQuerySchema, "query"), teachingFile);
+// Subject targets: the subject teacher writes them, the class teacher and the school read them (docs/teaching-progress.md > Targets).
+router.get("/targets", SEE_PROGRESS, validate(targetsQuerySchema, "query"), listTargets);
+router.put("/targets", requirePermission("classwork.manage"), validate(saveTargetsSchema), saveTargets);
 // Whether and when teachers who have not written the diary are reminded: the people who run the school choose.
-const RUNS_SCHOOL = requireRole("school_admin", "principal");
-router.get("/reminder", RUNS_SCHOOL, getReminder);
-router.put("/reminder", RUNS_SCHOOL, validate(reminderSchema), saveReminder);
+const SETS_REMINDER = requireSchoolPermission("progress.manage");
+// One day's class work and homework: what a teacher teaches, their class, or every class (the service says who may see which).
+router.get("/day-diary", SEE_PROGRESS, validate(dayDiaryQuerySchema, "query"), dayDiary);
+router.get("/reminder", SETS_REMINDER, getReminder);
+router.put("/reminder", SETS_REMINDER, validate(reminderSchema), saveReminder);
+
+// A photo of the diary (the class's teachers and the school; the service decides). SEE_PROGRESS: Teacher Daily Report shows them too.
+router.get("/diary/files/:id", SEE_PROGRESS, validate(idParamSchema, "params"), openDiaryFile);
 
 // ---- Tests and marks ------------------------------------------------------------------------------------------------------------------
 router.get("/tests", requirePermission("classwork.view"), validate(unitQuerySchema, "query"), listTests);
+router.get("/tests/all", requirePermission("classwork.view"), listAllTests);
+// The days without school, for the calendars of the class test and exam forms (the families have no such form).
+router.get("/days-off", requireRole("teacher", "school_admin", "principal"), validate(daysOffQuerySchema, "query"), listDaysOff);
 router.post("/tests", requirePermission("classwork.manage"), validate(addTestSchema), addTest);
 router.get("/tests/:id", requirePermission("classwork.view"), validate(idParamSchema, "params"), getTest);
+router.patch("/tests/:id", requirePermission("classwork.manage"), validate(idParamSchema, "params"), validate(updateTestSchema), updateTest);
 router.put("/tests/:id/marks", requirePermission("classwork.manage"), validate(idParamSchema, "params"), validate(saveMarksSchema), saveMarks);
 router.delete("/tests/:id", requirePermission("classwork.manage"), validate(idParamSchema, "params"), removeTest);
 

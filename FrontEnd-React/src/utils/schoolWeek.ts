@@ -1,3 +1,4 @@
+import { clock12 } from "./clock";
 import { ARRIVAL_LABEL, DEFAULT_SETUP, breakClash, classesStart, clashMessage, clockToMinutes, generateDay, setupFromSlots, setupProblems, shiftBreaks, shiftSetup, slotProblems, type DaySetup } from "./timings";
 import type { Schedule, SchoolDayInput, Slot } from "../types";
 
@@ -165,11 +166,11 @@ export function rowsSummary(rows: readonly Slot[]): string {
   const rest = rows.find((s) => s.kind === "break" && s.label === "Short break");
   const firstPeriod = rows.find((s) => s.kind === "period");
   return [
-    `${rows[0].start} to ${rows[rows.length - 1].end}`,
-    rows[0].label === ARRIVAL_LABEL && firstPeriod ? `classes from ${firstPeriod.start}` : null,
+    `${clock12(rows[0].start)} to ${clock12(rows[rows.length - 1].end)}`,
+    rows[0].label === ARRIVAL_LABEL && firstPeriod ? `classes from ${clock12(firstPeriod.start)}` : null,
     `${periods} period${periods === 1 ? "" : "s"}`,
-    lunch ? `lunch ${lunch.start} to ${lunch.end}` : "no lunch",
-    rest ? `short break ${rest.start} to ${rest.end}` : null,
+    lunch ? `lunch ${clock12(lunch.start)} to ${clock12(lunch.end)}` : "no lunch",
+    rest ? `short break ${clock12(rest.start)} to ${clock12(rest.end)}` : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -183,12 +184,12 @@ export function daySummary(setup: DaySetup): string {
   const rest = slots.find((s) => s.kind === "break" && s.label === "Short break" && s.start === setup.breakStart);
   if (slots.length === 0) return "No periods";
   return [
-    `${slots[0].start} to ${slots[slots.length - 1].end}`,
+    `${clock12(slots[0].start)} to ${clock12(slots[slots.length - 1].end)}`,
     // School and classes start apart (2026-11-22): when the classes do.
     (setup.arrivalMinutes ?? 0) > 0 ? `classes from ${classesStart(setup)}` : null,
     `${periods} period${periods === 1 ? "" : "s"}`,
-    lunch ? `lunch ${lunch.start} to ${lunch.end}` : "no lunch",
-    rest ? `short break ${rest.start} to ${rest.end}` : null,
+    lunch ? `lunch ${clock12(lunch.start)} to ${clock12(lunch.end)}` : "no lunch",
+    rest ? `short break ${clock12(rest.start)} to ${clock12(rest.end)}` : null,
   ]
     .filter(Boolean)
     .join(" · ");

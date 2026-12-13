@@ -1,5 +1,7 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
 import type {
+  StaffChoice,
+  DocumentsBase,
   AdmitStudentInput,
   ApiResponse,
   ClassOverviewPage,
@@ -15,6 +17,7 @@ import type {
   InactiveQuery,
   LeaveFees,
   MoveStudentInput,
+  PendingResults,
   Promotion,
   PromotionChange,
   ReactivatePlacement,
@@ -49,7 +52,7 @@ async function staleFees(done: Promise<unknown>, dispatch: (action: ReturnType<t
 }
 
 /** The name the server gave a downloaded file (Content-Disposition), or null. */
-function fileNameOf(disposition: string | null): string | null {
+export function fileNameOf(disposition: string | null): string | null {
   if (!disposition) return null;
   const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
   if (encoded) return decodeURIComponent(encoded);
@@ -57,7 +60,7 @@ function fileNameOf(disposition: string | null): string | null {
 }
 
 /** Hands a file to the browser to save, under its name. */
-function saveFile(blob: Blob, fileName: string) {
+export function saveFile(blob: Blob, fileName: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -135,8 +138,9 @@ export const studentsApi = createApi({
       providesTags: (_result, _error, id) => [{ type: "StudentProfile", id }],
     }),
     // The answer to an upload or a removal is the new state of the record: the card takes it, nothing is asked again.
-    uploadStudentFile: build.mutation<ApiResponse<StudentProfile>, { id: string; key: string; body: FormData }>({
-      query: ({ id, key, body }) => ({ url: `/students/${id}/files/${key}`, method: "PUT", body }),
+    // `side`: the optional back of the paper (docs/requests.md); the front when left out.
+    uploadStudentFile: build.mutation<ApiResponse<StudentProfile>, { id: string; key: string; body: FormData; side?: "front" | "back" }>({
+      query: ({ id, key, body, side }) => ({ url: `/students/${id}/files/${key}`, method: "PUT", body, params: side === "back" ? { side } : undefined }),
       async onQueryStarted({ id }, { dispatch, queryFulfilled }) {
         try {
           const { data } = await queryFulfilled;
@@ -146,8 +150,8 @@ export const studentsApi = createApi({
         }
       },
     }),
-    removeStudentFile: build.mutation<ApiResponse<StudentProfile>, { id: string; key: string }>({
-      query: ({ id, key }) => ({ url: `/students/${id}/files/${key}`, method: "DELETE" }),
+    removeStudentFile: build.mutation<ApiResponse<StudentProfile>, { id: string; key: string; side?: "front" | "back" }>({
+      query: ({ id, key, side }) => ({ url: `/students/${id}/files/${key}`, method: "DELETE", params: side === "back" ? { side } : undefined }),
       async onQueryStarted({ id }, { dispatch, queryFulfilled }) {
         try {
           const { data } = await queryFulfilled;
@@ -157,6 +161,7 @@ export const studentsApi = createApi({
         }
       },
     }),
+    getStaffChoices: build.query<ApiResponse<{ items: StaffChoice[] }>, void>({ query: () => "/students/staff-choices" }),
     getDocumentList: build.query<ApiResponse<{ items: DocumentKind[] }>, void>({
       query: () => "/students/document-list",
       providesTags: ["DocumentList"],
@@ -272,7 +277,7 @@ export const studentsApi = createApi({
      * A spreadsheet the server makes (the sample template, the export): saved by the browser under the server's name. Nothing is
      * cached (only a null lands in the store; the file goes straight to the browser).
      */
-    downloadSheet: build.mutation<null, { url: "/students/import/template" | "/fees/collection/template" | "/students/export" | "/staff/teachers/import/template" | "/staff/teachers/export" | "/classroom/progress/export" | "/profile/resume/file" | `/staff/teachers/${string}/resume/file` | `/students/${string}/files/${string}`; params?: Record<string, string>; fallbackName: string }>({
+    downloadSheet: build.mutation<null, { url: "/students/import/template" | "/fees/collection/template" | "/students/export" | "/staff/teachers/import/template" | "/staff/teachers/export" | "/classroom/progress/export" | "/profile/resume/file" | `/staff/teachers/${string}/resume/file` | `/inquiries/people/${string}/resume/file` | `${DocumentsBase}/${string}` | `/students/${string}/files/${string}`; params?: Record<string, string>; fallbackName: string }>({
       async queryFn({ url, params, fallbackName }, _api, _extra, baseQuery) {
         const result = await baseQuery({
           url,
@@ -347,8 +352,43 @@ export const studentsApi = createApi({
       query: (toAcademicYearId) => ({ url: "/students/promotions", params: { toAcademicYearId } }),
       providesTags: ["StudentPromotion"],
     }),
-    startPromotion: build.mutation<ApiResponse<Promotion>, { toAcademicYearId: string }>({
-      query: (body) => ({ url: "/students/promotions", method: "POST", body }),
+    checkResults: build.mutation<ApiResponse<Promotion>, { id: string; examId: string; passPercent: number }>({
+      query: ({ id, ...body }) => ({ url: `/students/promotions/${id}/results`, method: "POST", body }),
+      invalidatesTags: ["StudentPromotion"],
+    }),
+    getPendingResults: build.query<ApiResponse<PendingResults>, void>({
+      query: () => "/students/promotions/pending",
+      providesTags: ["StudentPromotion"],
+    }),
+    /** The answer is the new list of who still waits, so it is put in its place; a student who moved up changes the lists of students. */
+    resolveResult: build.mutation<ApiResponse<PendingResults>, { batchId: string; studentId: string; passed: boolean; percent?: number; classId?: string; allowOverCapacity: boolean }>({
+      query: ({ batchId, studentId, ...body }) => ({ url: `/students/promotions/${batchId}/pending/${studentId}`, method: "POST", body }),
+      invalidatesTags: (result, _error, { studentId }) => (result ? ["StudentList", "Capacity", { type: "Student" as const, id: studentId }] : []),
+      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(studentsApi.util.updateQueryData("getPendingResults", undefined, () => data));
+        } catch {
+          // Refused: whoever asked says why.
+        }
+      },
+    }),
+    /** Everyone of one class who still waits goes up together; the answer is the new list, as above. */
+    promoteClass: build.mutation<ApiResponse<PendingResults>, { classId: string; toClassId?: string; allowOverCapacity: boolean }>({
+      query: (body) => ({ url: "/students/promotions/pending/promote", method: "POST", body }),
+      invalidatesTags: (result) => (result ? ["StudentList", "Capacity", "Student"] : []),
+      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(studentsApi.util.updateQueryData("getPendingResults", undefined, () => data));
+        } catch {
+          // Refused: whoever asked says why.
+        }
+      },
+    }),
+    /** The next year is made by the server when there is none, so nothing is said about it. */
+    startPromotion: build.mutation<ApiResponse<Promotion>, void>({
+      query: () => ({ url: "/students/promotions", method: "POST", body: {} }),
       invalidatesTags: ["StudentPromotion"],
     }),
     updatePromotion: build.mutation<ApiResponse<Promotion>, { id: string; entries: PromotionChange[] }>({
@@ -415,6 +455,7 @@ export const {
   useUploadStudentFileMutation,
   useRemoveStudentFileMutation,
   useGetDocumentListQuery,
+  useGetStaffChoicesQuery,
   useSaveDocumentListMutation,
   useGetInactiveQuery,
   useDeactivateStudentsMutation,
@@ -422,6 +463,10 @@ export const {
   useTransferOutStudentMutation,
   useGetPromotionQuery,
   useStartPromotionMutation,
+  useCheckResultsMutation,
+  useGetPendingResultsQuery,
+  useResolveResultMutation,
+  usePromoteClassMutation,
   useUpdatePromotionMutation,
   useSubmitPromotionMutation,
   useRejectPromotionMutation,

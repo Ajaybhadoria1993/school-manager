@@ -205,7 +205,7 @@ describe("Bulk upload: Preview & fix is just the table", () => {
     expect(screen.queryByRole("list", { name: /needs a fix/ })).not.toBeInTheDocument();
     expect(within(table).getAllByText("Ready")).toHaveLength(3);
     // Class 6 is split into sections (only A here): both of its students are in it, said under Ready. Class 1 has none: nothing is said.
-    expect(screen.getAllByText("Goes to Class 6 - A")).toHaveLength(2);
+    expect(screen.getAllByText("Goes to Class 6")).toHaveLength(2);
     expect(screen.queryByText(/Goes to Class 1/)).not.toBeInTheDocument();
     expect(uploadButton()).toHaveTextContent("Upload 3 students");
   });
@@ -224,7 +224,8 @@ describe("Bulk upload: Preview & fix is just the table", () => {
     const user = openPage();
     await openFile(user);
     expect(box("Section", 2)).not.toHaveAttribute("aria-invalid");
-    expect(screen.getByText('Class 6 has no section "C": the student goes to section A.')).toBeInTheDocument();
+    // Class 6 has one section: the student simply goes into Class 6, so the section the file names is not talked about.
+    expect(screen.queryByText(/no section "C"/)).not.toBeInTheDocument();
     await user.click(uploadButton());
     await user.click(await screen.findByRole("button", { name: "Upload and admit" }));
     await screen.findByRole("heading", { name: "1 student admitted to 2026-2027" });
@@ -773,7 +774,7 @@ describe("Bulk upload: more students than seats", () => {
     ],
   };
   const almostFull = () => ({ ...CAPACITY, sections: [{ sectionId: "c6-A", classId: "c6", capacity: 30, enrolled: 29, seatsLeft: 1, nextRollNumber: 30 }] });
-  const raised = { classId: "c6", className: "Class 6", sectionId: "c6-A", sectionName: "A", from: 30, to: 32, classFrom: null, classTo: null };
+  const raised = { classId: "c6", className: "Class 6", sectionId: "c6-A", sectionName: "A", sectionCount: 1, from: 30, to: 32, classFrom: null, classTo: null };
 
   it("asks nothing about seats: the note says the seats will grow, the upload goes over them, and the end says what was raised and to divide the class", async () => {
     const calls = fakeApi({
@@ -797,7 +798,7 @@ describe("Bulk upload: more students than seats", () => {
     await screen.findByRole("heading", { name: "3 students admitted to 2026-2027" });
     // Every row was sent with the yes already given, and none was refused for the seats.
     expect(importCalls(calls)[0].body).toMatchObject({ dryRun: false, allowOverCapacity: true });
-    expect(screen.getByText("Class 6 - A: seats raised from 30 to 32.")).toBeInTheDocument();
+    expect(screen.getByText("Class 6: seats raised from 30 to 32.")).toBeInTheDocument();
     expect(screen.getByText(/Recommended: divide Class 6 into more sections/)).toBeInTheDocument();
   });
 
@@ -892,8 +893,8 @@ describe("Bulk upload: a file made for one class or one section", () => {
     const table = await openFile(user);
     expect(screen.queryByRole("combobox", { name: /What the column "Class" is$/ })).not.toBeInTheDocument();
     expect(within(table).getAllByText("Ready")).toHaveLength(3);
-    expect(screen.getAllByText("Goes to Class 5 - A")).toHaveLength(2);
-    expect(screen.getAllByText("Goes to Class 5 - B")).toHaveLength(1);
+    expect(screen.getAllByText("Goes to Class 5A")).toHaveLength(2);
+    expect(screen.getAllByText("Goes to Class 5B")).toHaveLength(1);
     expect(uploadButton()).toHaveTextContent("Upload 3 students");
 
     await user.click(uploadButton());
@@ -918,7 +919,7 @@ describe("Bulk upload: a file made for one class or one section", () => {
     // Where they go is already said at the top: not repeated under every row.
     expect(screen.queryByText(/Goes to Class 5/)).not.toBeInTheDocument();
     await user.click(uploadButton());
-    expect(await screen.findByText(/admitted into Class 5 - B/)).toBeInTheDocument();
+    expect(await screen.findByText(/admitted into Class 5B/)).toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Upload and admit" }));
     await screen.findByRole("heading", { name: "3 students admitted to 2026-2027" });
     expect(sentRows(calls).map((r) => [r.student.classId, r.student.sectionId])).toEqual([

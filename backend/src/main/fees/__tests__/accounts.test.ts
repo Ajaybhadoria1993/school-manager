@@ -97,7 +97,7 @@ describe("a student's fees", () => {
     expect(lineNames(a)).toEqual(["Admission fee", "Caution money", "Instalment 1 of 4", "Instalment 2 of 4", "Instalment 3 of 4", "Exam fee", "Instalment 4 of 4"]);
     expect(line(a, "Instalment 1 of 4")).toMatchObject({ kind: "yearly", dueDate: DUE_DAYS[0], amount: 5000, due: 5000, status: "late" });
     expect(line(a, "Exam fee")).toMatchObject({ status: "upcoming" });
-    expect(a.totals).toEqual({ total: NEW_TOTAL, discount: 0, paid: 0, due: NEW_TOTAL, dueNow: 17000, late: 17000, refunded: 0 });
+    expect(a.totals).toEqual({ total: NEW_TOTAL, discount: 0, paid: 0, due: NEW_TOTAL, dueNow: 17000, late: 17000, refunded: 0, received: 0, advance: 0, pending: 0 });
     expect(a.onceOffer).toMatchObject({ percent: 10, off: 2000, pay: 18000, lastDay: day(5) });
     expect(a.optional).toEqual([expect.objectContaining({ itemId: s.itemId("Uniform"), name: "Uniform", amount: 1500, chosen: false })]);
     expect(a.payments).toEqual([]);
@@ -150,9 +150,9 @@ describe("taking a payment", () => {
     expect(first.body.data.receiptId).toBe(a.payments[0].id);
     expect(a.payments[0]).toMatchObject({ number: "2026-2027/0001", mode: "upi", reference: "UPI-1", amount: 9000, off: 0, status: "valid", receivedBy: "Asha Verma" });
     expect(a.payments[0].lines).toEqual([
-      { name: "Admission fee", amount: 5000, off: 0 },
-      { name: "Caution money", amount: 2000, off: 0 },
-      { name: "Instalment 1 of 4", amount: 2000, off: 0 },
+      { name: "Admission fee", amount: 5000, off: 0, fromAdvance: false },
+      { name: "Caution money", amount: 2000, off: 0, fromAdvance: false },
+      { name: "Instalment 1 of 4", amount: 2000, off: 0, fromAdvance: false },
     ]);
     expect(line(a, "Instalment 1 of 4")).toMatchObject({ paid: 2000, due: 3000, status: "late" });
     expect(a.totals).toMatchObject({ paid: 9000, due: NEW_TOTAL - 9000 });
@@ -274,6 +274,23 @@ describe("changing a student's fees", () => {
     expect(gone.body.data).toMatchObject({ discount: null, totals: expect.objectContaining({ total: NEW_TOTAL }) });
   });
 
+  it("gives a percent of what is left to pay, fixed on the day it is given (2026-12-07, owner)", async () => {
+    const s = await feeSchool();
+    const asha = await admit(s.token, s.c1, "Asha");
+    const paidUp = (await pay(s.token, asha.id, 17000)).body.data.account as Account; // the admission fees first, then the oldest fees
+    const left = paidUp.lines.filter((l) => l.kind === "yearly").reduce((sum, l) => sum + l.due, 0);
+    expect(left).toBeLessThan(20000);
+    const url = `/students/${asha.id}/discount`;
+    const res = await put(s.token, url, { mode: "percent", value: 10, on: "left", reason: "Sibling" });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.data.discount).toMatchObject({ mode: "percent", value: 10, on: "left", of: left, amount: Math.round(left / 10) });
+    // Paying more does not shrink it.
+    const after = (await pay(s.token, asha.id, 2000)).body.data.account as Account;
+    expect(after.discount).toMatchObject({ amount: Math.round(left / 10) });
+    const whole = await put(s.token, url, { mode: "percent", value: 10, reason: "Sibling" });
+    expect(whole.body.data.discount).toMatchObject({ on: "total", of: null, amount: 2000 });
+  });
+
   it("lets the school write the student's own fees, which a change of the class then leaves alone", async () => {
     const s = await feeSchool();
     const asha = await admit(s.token, s.c1, "Asha");
@@ -282,7 +299,7 @@ describe("changing a student's fees", () => {
     const admission = line(before, "Admission fee");
     const url = `/students/${asha.id}/lines`;
     expect(message(await put(s.token, url, { lines: [{ name: "Fee", dueDate: day(10), amount: 100 }] }))).toBe("Admission fee has money paid on it, so it stays");
-    expect(message(await put(s.token, url, { lines: [{ id: admission.id, name: "Admission fee", dueDate: admission.dueDate, amount: 4000 }] }))).toBe("₹5,000 is already paid on this fee");
+    expect(message(await put(s.token, url, { lines: [{ id: admission.id, name: "Admission fee", dueDate: admission.dueDate, amount: 4000 }] }))).toBe("Money is paid on this fee, so it cannot be changed");
     expect(message(await put(s.token, url, { lines: [{ name: "Fee", dueDate: day(900), amount: 100 }] }))).toBe("Choose a day in 2026-2027");
     const res = await put(s.token, url, {
       lines: [
@@ -297,6 +314,28 @@ describe("changing a student's fees", () => {
     // Back to the class's fees: refused while money is on a fee written for them only.
     await pay(s.token, asha.id, 1000);
     expect((await del(s.token, url)).body.code).toBe("FEE_OWN_LINE_PAID");
+  });
+
+  it("lets the school choose how one student pays the yearly fee; part-paid instalments stay and the total does not change", async () => {
+    const s = await feeSchool();
+    const asha = await admit(s.token, s.c1, "Asha");
+    await pay(s.token, asha.id, 9000); // admission fees, then ₹2,000 of instalment 1
+    const before = await account(s.token, asha.id);
+    const left = before.lines.filter((l) => l.kind === "yearly" && l.paid === 0).reduce((sum, l) => sum + l.amount, 0);
+    const url = `/students/${asha.id}/plan`;
+    expect(message(await put(s.token, url, { type: "once", instalments: [{ dueDate: day(60), amount: left - 1 }] }))).toMatch(/^The instalments add up to/);
+    expect(message(await put(s.token, url, { type: "once", instalments: [{ dueDate: day(900), amount: left }] }))).toBe("Choose a day in 2026-2027");
+    const res = await put(s.token, url, { type: "once", instalments: [{ dueDate: day(60), amount: left }] });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const after = res.body.data as Account;
+    expect(after).toMatchObject({ custom: true, totals: expect.objectContaining({ total: before.totals.total, paid: 9000 }) });
+    expect(after.lines.filter((l) => l.kind === "yearly").map((l) => [l.name, l.paid])).toEqual([
+      ["Instalment 1 of 4", 2000],
+      ["Balance of yearly fee", 0],
+    ]);
+    // A change of the class's fees leaves the student's own way alone.
+    await post(s.token, `/structure/${s.c1}/items`, { name: "Lab fee", group: "separate", amount: 400, dueDate: day(40) });
+    expect((await account(s.token, asha.id)).totals.total).toBe(before.totals.total);
   });
 
   it("brings the class's fees back when none of their own is paid", async () => {
@@ -324,12 +363,13 @@ describe("a student who leaves", () => {
     expect(settled.body.data).toMatchObject({ settlement: { total: 14000, note: "Left in July" }, totals: expect.objectContaining({ total: 14000, paid: 12000, due: 2000 }) });
     expect(lineNames(settled.body.data)).toContain("Final settlement");
     // Caution money back.
-    expect(message(await post(s.token, `${url}/refunds`, { amount: 13000, paidOn: day(0), mode: "cash", note: "Caution money" }))).toBe("Only ₹12,000 of the paid money can be given back");
+    expect(message(await post(s.token, `${url}/refunds`, { amount: 13000, paidOn: day(0), mode: "cash", note: "Caution money" }))).toBe("Only ₹2,000 can be given back: the caution money paid and any advance");
     const refunded = await post(s.token, `${url}/refunds`, { amount: 2000, paidOn: day(0), mode: "cash", note: "Caution money" });
     expect(refunded.status, JSON.stringify(refunded.body)).toBe(201);
     expect(refunded.body.data.totals).toMatchObject({ refunded: 2000, paid: 12000 });
     // The receipt that money came from cannot be cancelled while it is given back.
-    await post(s.token, `${url}/refunds`, { amount: 10000, paidOn: day(0), mode: "cash", note: "Rest" });
+    // Only caution money and an advance go back by a return (QA 2026-12-12): the tuition and the rest of what was paid do not.
+    expect(message(await post(s.token, `${url}/refunds`, { amount: 1, paidOn: day(0), mode: "cash", note: "Rest" }))).toBe("Only ₹0 can be given back: the caution money paid and any advance");
     const receipt = refunded.body.data.payments[0].id;
     expect((await post(s.token, `${url}/payments/${receipt}/cancel`, { reason: "Wrong" })).body.code).toBe("REFUNDS_NEED_THIS_MONEY");
     const refunds = (await account(s.token, asha.id)).refunds;
@@ -382,6 +422,33 @@ describe("another year", () => {
   });
 });
 
+describe("an earlier day (2026-12-07, owner: the accountant enters only today, the school admin any day)", () => {
+  const written = (iso: string) => `${iso.slice(8, 10)}-${iso.slice(5, 7)}-${iso.slice(0, 4)}`;
+  const PAST = "Only the school admin or the principal can choose an earlier day";
+  it("refuses an earlier day from the accountant for a payment, money given back and an upload, and takes today", async () => {
+    const s = await feeSchool();
+    const asha = await admit(s.token, s.c1, "Asha");
+    const accountant = await addColleague(s.tenantId, "accountant");
+    expect(message(await pay(accountant, asha.id, 100, { paidOn: day(-1) }))).toBe(PAST);
+    expect((await pay(accountant, asha.id, 100)).status).toBe(201);
+    expect(message(await post(accountant, `/students/${asha.id}/refunds`, { amount: 10, paidOn: day(-2), mode: "cash", note: "Back" }))).toBe(PAST);
+    const row = (paidOn: string) => ({ row: 2, admissionNumber: asha.admissionNumber, amount: "50", paidOn: written(paidOn), mode: "cash", reference: "", note: "" });
+    expect((await post(accountant, "/collection/import", { rows: [row(day(-3))] })).body.data).toMatchObject({ added: 0, failed: [{ row: 2, message: PAST }] });
+    expect((await post(accountant, "/collection/import", { rows: [row(day(0))] })).body.data).toMatchObject({ added: 1 });
+    expect((await account(s.token, asha.id)).totals.paid).toBe(150);
+  });
+
+  it("lets the school admin and the principal choose an earlier day", async () => {
+    const s = await feeSchool();
+    const asha = await admit(s.token, s.c1, "Asha");
+    expect((await pay(s.token, asha.id, 100, { paidOn: day(-10) })).status).toBe(201);
+    const principal = await addColleague(s.tenantId, "principal");
+    // (A return is of an advance or caution money only.)
+    expect((await pay(principal, asha.id, 27600, { paidOn: day(-5), advance: true })).status).toBe(201);
+    expect((await post(s.token, `/students/${asha.id}/refunds`, { amount: 10, paidOn: day(-1), mode: "cash", note: "Back" })).status).toBe(201);
+  });
+});
+
 describe("who may", () => {
   it("lets the accountant do everything with fees, someone who only takes payments take them, and nobody else", async () => {
     const s = await feeSchool();
@@ -390,11 +457,11 @@ describe("who may", () => {
     expect((await get(accountant, "/students")).status).toBe(200);
     expect((await put(accountant, `/students/${asha.id}/discount`, { mode: "percent", value: 5, reason: "Sibling" })).status).toBe(200);
 
-    const reception = await addColleague(s.tenantId, "receptionist");
+    const reception = await addColleague(s.tenantId, "management");
     expect((await get(reception, "/students")).status).toBe(403);
-    await request(app).put("/api/v1/permissions/receptionist").set(auth(s.token)).send({ permissions: ["fees.view"] });
+    await request(app).put("/api/v1/permissions/management").set(auth(s.token)).send({ permissions: ["fees.view"] });
     expect((await get(reception, "/students")).status).toBe(403);
-    await request(app).put("/api/v1/permissions/receptionist").set(auth(s.token)).send({ permissions: ["fees.collect"] });
+    await request(app).put("/api/v1/permissions/management").set(auth(s.token)).send({ permissions: ["fees.collect"] });
     expect((await get(reception, "/students")).status).toBe(200);
     expect((await get(reception, `/students/${asha.id}`)).status).toBe(200);
     const taken = await pay(reception, asha.id, 100);

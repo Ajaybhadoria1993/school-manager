@@ -279,3 +279,24 @@ describe("the school's open sheet of the teachers' attendance (2026-11-06)", () 
     expect(calls.filter((c) => c.path === "/attendance/teachers")).toHaveLength(0);
   });
 });
+
+describe("live screens: a save by anyone in the school (2026-12-04)", () => {
+  const sheet = () => ({ from: "2026-11-01", to: "2026-11-30", days: [], teachers: [], summary: { teachers: 0, present: 0, late: 0, absent: 0 } });
+  const reads = (calls: { method: string; path: string }[]) => calls.filter((c) => c.method === "GET" && c.path === "/attendance/teachers").length;
+
+  it("the open page reads its data again, with no toast and no reload", async () => {
+    const { calls } = openApp({ "GET /attendance/teachers": sheet }, "/sheet-probe");
+    expect(await screen.findByText("Sheet is shown")).toBeInTheDocument();
+    await fire("data:changed", { areas: ["attendance"], by: "someone-else" });
+    await waitFor(() => expect(reads(calls)).toBe(2));
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+
+  it("a change in a module this page does not show asks for nothing", async () => {
+    const { calls } = openApp({ "GET /attendance/teachers": sheet }, "/sheet-probe");
+    expect(await screen.findByText("Sheet is shown")).toBeInTheDocument();
+    await fire("data:changed", { areas: ["transport"], by: null });
+    await new Promise((r) => setTimeout(r, 500));
+    expect(reads(calls)).toBe(1);
+  });
+});

@@ -44,10 +44,12 @@ export async function schoolDays(tenantId: string, from: string, to: string): Pr
   ]);
   return days.map((date) => {
     const weekday = weekdayOf(date);
-    // A special day of the whole school (2026-11-22) is read with its own hours; one without classes is like a holiday. One for some classes leaves the school's day as it is.
+    // A special day of the whole school (2026-11-22) is read with its own hours; one without classes and without a program is like a holiday. With a
+    // program (2026-12-04) the school is open for it: the day runs from the first of the classes and the program to the last. One for some classes
+    // leaves the school's day as it is.
     const special = specials.find((s) => s.date <= date && s.endDate >= date && s.classIds.length === 0);
     if (special && !holidays.some((h) => h.startDate <= date && h.endDate >= date)) {
-      const rows = special.slots;
+      const rows = [...special.slots, ...(special.activity ? [special.activity] : [])];
       return rows.length === 0
         ? { date, weekday, working: false, start: null, end: null, holiday: special.title }
         : { date, weekday, working: true, start: Math.min(...rows.map((x) => x.start)), end: Math.max(...rows.map((x) => x.end)), holiday: null };

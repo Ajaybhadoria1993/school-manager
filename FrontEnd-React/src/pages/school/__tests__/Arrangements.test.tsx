@@ -130,7 +130,7 @@ describe("Arrangements: who is away today and who takes their periods", () => {
     expect(screen.getByRole("tab", { name: /Not checked in/ })).toHaveTextContent("1");
     expect(screen.getByRole("status", { name: "Periods arranged" })).toHaveTextContent("1 of 2 periods arranged");
     // Period 1: no one yet, a list of the free teachers; period 3: Dev Patel, with Change and Remove.
-    expect(within(row("Class 5, Period 1")).getByText("08:30–09:10")).toBeInTheDocument();
+    expect(within(row("Class 5, Period 1")).getByText("8:30 AM–9:10 AM")).toBeInTheDocument();
     expect(within(row("Class 5, Period 1")).getByRole("button", { name: "Assign" })).toBeDisabled();
     expect(within(row("Class 5, Period 3")).getByText("Dev Patel")).toBeInTheDocument();
     expect(within(row("Class 5, Period 3")).getByRole("button", { name: "Remove" })).toBeInTheDocument();
@@ -166,13 +166,13 @@ describe("Arrangements: who is away today and who takes their periods", () => {
   });
 
   it("says why the server refused, in the period's row", async () => {
-    const refuse = () => new Response(JSON.stringify({ success: false, message: "Asha Rao is not free from 08:30 to 09:10 today.", code: "TEACHER_NOT_FREE" }), { status: 409, headers: { "Content-Type": "application/json" } });
+    const refuse = () => new Response(JSON.stringify({ success: false, message: "Asha Rao is not free from 8:30 AM to 9:10 AM today.", code: "TEACHER_NOT_FREE" }), { status: 409, headers: { "Content-Type": "application/json" } });
     const { user } = openPage(DAY, { "PUT /timetable/arrangements": refuse });
     await screen.findByRole("region", { name: "Meena Singh" });
     await user.click(within(row("Class 5, Period 1")).getByRole("button", { name: /Free teacher for Class 5, Period 1$/ }));
     await user.click(await screen.findByRole("option", { name: "Asha Rao · 0 periods today" }));
     await user.click(within(row("Class 5, Period 1")).getByRole("button", { name: "Assign" }));
-    expect(await within(row("Class 5, Period 1")).findByRole("alert")).toHaveTextContent("Asha Rao is not free from 08:30 to 09:10 today.");
+    expect(await within(row("Class 5, Period 1")).findByRole("alert")).toHaveTextContent("Asha Rao is not free from 8:30 AM to 9:10 AM today.");
   });
 
   it("an earlier day is only read: who took each period, nothing to change, no Not checked in tab", async () => {
@@ -467,7 +467,7 @@ describe("Leave & arrangements: a teacher who was away has come (2026-11-24)", (
   it("her card stays with the period that had a substitute: Arrived, the time she came, and nothing to change but the rest of the period", async () => {
     openPage(arrivedDay());
     const meena = await screen.findByRole("region", { name: "Meena Singh" });
-    expect(within(meena).getByText("Arrived 09:00")).toBeInTheDocument();
+    expect(within(meena).getByText("Arrived 9:00 AM")).toBeInTheDocument();
     expect(within(row("Class 5, Period 1")).getByText("Kiran Rao")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Assign" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Change" })).not.toBeInTheDocument();

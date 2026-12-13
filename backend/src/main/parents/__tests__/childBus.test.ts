@@ -18,7 +18,7 @@ beforeEach(async () => {
 
 const bus = (token: string, childId: string) => request(app).get(`${parent}/children/${childId}/bus`).set(auth(token));
 
-/** The school, with Route 1 (Bus 1, driver Ramesh, stops with times and a fee) and Asha on it at Arera Colony; the driver's link and phone. */
+/** The school, with Route 1 (Bus 1, driver Ramesh, stops with times and a fee). */
 async function withBus() {
   const s = await classroomSchool();
   const vehicle = (await request(app).post(`${transport}/vehicles`).set(auth(s.token)).send({ number: "Bus 1", registrationNumber: "MP09 AB 1234", seats: 40 })).body.data.id as string;
@@ -29,9 +29,7 @@ async function withBus() {
       .set(auth(s.token))
       .send({ name: "Route 1", vehicleId: vehicle, driverId: driver, morningStart: "07:00", afternoonStart: "14:15", stops: [{ name: "Arera Colony", pickupTime: "07:10", dropTime: "14:40", fee: "900" }] })
   ).body.data.id as string;
-  const link = (await request(app).post(`${transport}/vehicles/${vehicle}/tracking-key`).set(auth(s.token))).body.data.key as string;
-  const ping = (body: object) => request(app).post(`${transport}/tracking/ping`).set({ "X-Tracking-Link": link }).send(body);
-  return { ...s, vehicle, route, link, ping };
+  return { ...s, vehicle, route };
 }
 const board = (s: { token: string; route: string }, studentId: string) => request(app).post(`${transport}/routes/${s.route}/riders`).set(auth(s.token)).send({ studentId, stopName: "Arera Colony" });
 
@@ -41,41 +39,23 @@ describe("the child's school bus", () => {
     expect((await bus(s.tokens.ravi, s.asha.id)).body.data).toEqual({ assigned: false });
   });
 
-  it("gives the route, the stop and its times, the vehicle, and who drives; and where it is only while it is live", async () => {
+  it("gives the route, the stop and its times, the vehicle, and who drives; no live position (live tracking taken away 2026-12-07)", async () => {
     const s = await withBus();
     await board(s, s.asha.id);
-
-    // The driver link is made but the bus has not reported yet: it can be followed, it is not out.
-    const quiet = (await bus(s.tokens.ravi, s.asha.id)).body.data;
-    expect(quiet).toMatchObject({
+    const data = (await bus(s.tokens.ravi, s.asha.id)).body.data;
+    expect(data).toEqual({
       assigned: true,
       route: { name: "Route 1", morningStart: "07:00", afternoonStart: "14:15" },
       stop: { name: "Arera Colony", pickupTime: "07:10", dropTime: "14:40", fee: 900 },
       vehicle: { number: "Bus 1", registrationNumber: "MP09 AB 1234" },
       driver: { name: "Ramesh Yadav", mobile: "9876543210" },
       attendant: null,
-      tracking: { enabled: true, live: null, lastSeenSeconds: null },
     });
-
-    await s.ping({ lat: 23.2599, lng: 77.4126, speedKmph: 28, heading: 90, accuracy: 10 });
-    const out = (await bus(s.tokens.ravi, s.asha.id)).body.data;
-    expect(out.tracking.live).toMatchObject({ lat: 23.2599, lng: 77.4126, speedKmph: 28, heading: 90 });
-    expect(out.tracking.lastSeenSeconds).toBeGreaterThanOrEqual(0);
-
-    // The trip ends: no position is given at all (where the bus is parked at night is not the parents' business), only "last seen".
-    await request(app).post(`${transport}/tracking/stop`).set({ "X-Tracking-Link": s.link });
-    const after = await bus(s.tokens.ravi, s.asha.id);
-    expect(after.body.data.tracking.live).toBeNull();
-    expect(after.body.data.tracking.lastSeenSeconds).toBeGreaterThanOrEqual(0);
-    expect(JSON.stringify(after.body)).not.toContain("23.2599");
-    expect(JSON.stringify(after.body)).not.toContain("77.4126");
   });
 
-  it("a route with no driver link has no tracking, and a closed route is no bus at all", async () => {
+  it("a closed route is no bus at all", async () => {
     const s = await withBus();
     await board(s, s.asha.id);
-    await request(app).delete(`${transport}/vehicles/${s.vehicle}/tracking-key`).set(auth(s.token));
-    expect((await bus(s.tokens.ravi, s.asha.id)).body.data.tracking).toEqual({ enabled: false, live: null, lastSeenSeconds: null });
     await request(app).patch(`${transport}/routes/${s.route}`).set(auth(s.token)).send({ isActive: false });
     expect((await bus(s.tokens.ravi, s.asha.id)).body.data).toEqual({ assigned: false });
   });

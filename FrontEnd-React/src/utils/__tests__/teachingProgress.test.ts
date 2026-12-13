@@ -1,35 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ProgressRow } from "../../types";
-import { byTeacher, copyChapters, reminderTimes } from "../teachingProgress";
-
-const chapter = (id: string, over: Partial<ProgressRow["chapters"][number]> = {}) => ({ id, number: 1, name: id, done: false, completedOn: null, days: 0, startedOn: null, plannedOn: null, late: false, ...over });
-const row = (subjectId: string, over: Partial<ProgressRow> = {}): ProgressRow => ({
-  classId: "c5",
-  sectionId: null,
-  classLabel: "Class 5",
-  subjectId,
-  subjectName: subjectId,
-  teacherId: "meena",
-  teacherName: "Meena Singh",
-  chapters: [],
-  late: 0,
-  current: null,
-  updates: 0,
-  homework: 0,
-  last: null,
-  ...over,
-});
-
-describe("byTeacher", () => {
-  it("adds a teacher's class subjects together, the late chapters too; a subject with no teacher is nobody's", () => {
-    const rows = [
-      row("maths", { updates: 2, homework: 1, late: 2, chapters: [chapter("a", { done: true }), chapter("b", { late: true }), chapter("c", { late: true })] }),
-      row("science", { late: 1, chapters: [chapter("d", { late: true })] }),
-      row("music", { teacherId: null, teacherName: null, updates: 5 }),
-    ];
-    expect(byTeacher(rows)).toEqual([{ teacherId: "meena", name: "Meena Singh", subjects: 2, updates: 2, homework: 1, chaptersDone: 1, chaptersTotal: 4, late: 3, withoutUpdate: 1 }]);
-  });
-});
+import { copyChapters, joinedTimes, reminderTimes } from "../teachingProgress";
 
 describe("copyChapters", () => {
   const empty = { key: 0, name: "", done: false, plannedOn: "" };
@@ -73,5 +43,21 @@ describe("reminderTimes", () => {
     const times = reminderTimes("13:15");
     expect(times).toHaveLength(20);
     expect(times[3]).toEqual({ value: "13:15", label: "1:15 PM" });
+  });
+});
+
+describe("joinedTimes", () => {
+  const at = (start: string, end: string) => ({ start, end });
+
+  it("makes one stretch of periods that follow each other; a break between them keeps them apart", () => {
+    const day = [at("08:30", "09:10"), at("09:10", "09:50"), at("09:50", "10:30"), at("11:00", "11:40"), at("11:40", "12:20")];
+    expect(joinedTimes(day)).toEqual([at("08:30", "10:30"), at("11:00", "12:20")]);
+  });
+
+  it("takes them in the order of the clock, and leaves what was given as it was", () => {
+    const day = [at("09:10", "09:50"), at("08:30", "09:10"), at("13:00", "13:40")];
+    expect(joinedTimes(day)).toEqual([at("08:30", "09:50"), at("13:00", "13:40")]);
+    expect(day[0]).toEqual(at("09:10", "09:50"));
+    expect(joinedTimes([])).toEqual([]);
   });
 });

@@ -1,3 +1,4 @@
+import { isPersonName, nameLettersMessage } from "./personName";
 import { DEFAULT_TEACHER_RULES, type TeacherDetailKey, type TeacherFieldRules } from "../constants/teacherFields";
 import { TEACHER_LIMITS } from "../constants/teachers";
 import type { EmploymentType, Teacher, TeacherGender, TeacherInput } from "../types";
@@ -199,6 +200,7 @@ export function teacherProblems(v: TeacherFormValues, options: { login: boolean;
   const rules = options.rules ?? DEFAULT_TEACHER_RULES;
   const shown = (detail: TeacherDetailKey) => rules[detail] !== "hidden";
   if (v.name.trim() === "") problems.name = MESSAGES.name;
+  else if (!isPersonName(v.name)) problems.name = nameLettersMessage("teacher's name");
   if (options.login) {
     if (v.gender === "" && options.requireGender !== false) problems.gender = MESSAGES.gender;
     if (!isIndianMobile(nationalNumber(v.mobile))) problems.mobile = MESSAGES.mobile;

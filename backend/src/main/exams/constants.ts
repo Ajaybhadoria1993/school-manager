@@ -33,7 +33,10 @@ export const MAX_DURATION = 600;
 export const MAX_PAPERS_AT_ONCE = 60;
 /** The longest name of an exam room ("Room 101", "Science lab", "Hall B"). */
 export const MAX_ROOM = 40;
-/** The most roll numbers saved at once (a whole class or two). */
-export const MAX_ROLLS_AT_ONCE = 500;
+/** The most roll numbers saved at once: every child of the school at once from Exam > Students > All (2026-12-03). */
+export const MAX_ROLLS_AT_ONCE = 3000;
+/** How long before a paper the children come (2026-12-03, "kitne der pehle aana hai"): 5 minutes to 3 hours. */
+export const MIN_REPORT_BEFORE = 5;
+export const MAX_REPORT_BEFORE = 180;
 /** The most teachers on duty in one room of an exam (2026-11-27, the user: "ek room mein 1 ya 2 teacher"). */
 export const MAX_DUTY_TEACHERS = 2;

@@ -16,9 +16,9 @@ beforeEach(async () => {
 itKeepsSchoolsApart("staff members (Staff > Add staff)", {
   seed: async (a) => {
     const email = `asha.${a.tenantId.slice(-6)}@mail.test`;
-    const made = await request(app).post(api).set(bearer(a.token)).send({ name: "Asha Rao", role: "receptionist", email, giveLogin: true });
+    const made = await request(app).post(api).set(bearer(a.token)).send({ name: "Asha Rao", role: "receptionist", mobile: "9810000001", email, giveLogin: true });
     // A person with no login (added without one), for the routes that only they have.
-    const bare = await request(app).post(api).set(bearer(a.token)).send({ name: "Ravi Menon", role: "librarian" });
+    const bare = await request(app).post(api).set(bearer(a.token)).send({ name: "Ravi Menon", role: "librarian", mobile: "9810000002" });
     // And one added before 2026-11-08, when a person could be waiting for a login ("invited").
     await StaffMember.create({ tenantId: a.tenantId, name: "Old Person", nameKey: nameKeyOf("Old Person"), email: null, role: "librarian", status: "invited" });
     return { staffId: made.body.data.id as string, bareId: bare.body.data.id as string, email };

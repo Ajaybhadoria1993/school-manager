@@ -1,5 +1,5 @@
 import { DAYS, MAX_BREAK_MINUTES, MAX_PERIODS, MAX_PERIOD_MINUTES, MAX_SLOTS, MIN_PERIOD_MINUTES, type ScheduleScope, type SlotKind } from "../constants";
-import { minutesToClock } from "../time";
+import { clock12 } from "../time";
 
 /**
  * The rules of a school's timings, with no database in them: which timing a class follows on a day, whether two timings can both be
@@ -145,7 +145,7 @@ export function slotProblems(slots: readonly Slot[]): SlotProblem[] {
     }
     const above = slots[i - 1];
     if (above && slot.start < above.end) {
-      found.push({ path: `slots.${i}.start`, message: `Starts before the row above ends (${minutesToClock(above.end)})` });
+      found.push({ path: `slots.${i}.start`, message: `Starts before the row above ends (${clock12(above.end)})` });
     }
   });
   return found;

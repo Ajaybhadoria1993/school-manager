@@ -3,9 +3,12 @@ import { ApiError } from "../../../utils/ApiError";
 import { asyncHandler } from "../../../utils/asyncHandler";
 import { sendCreated, sendOk } from "../../../utils/response";
 import { Types } from "mongoose";
+import { FULL_ACCESS_ROLES } from "../../permissions/constants";
 import { Teacher } from "../../staff/models/Teacher";
+import type { AttendanceRuleInput, MarkPresentInput, UndoPresentInput } from "../schemas/attendance.schemas";
 import type { ApplyStaffLeaveInput, DayQuery, DecideStaffLeaveInput, MonthQuery, MyDayQuery, SetTeacherDayInput, StaffLeaveQuery, StaffSheetQuery, StudentsQuery, TeacherSheetQuery } from "../schemas/attendance.schemas";
 import { StaffLeaveService } from "../services/staffLeave.service";
+import { AttendanceQrService } from "../services/qr.service";
 import { StaffAttendanceService } from "../services/staff.service";
 import { StudentAttendanceService } from "../services/student.service";
 import { StudentDayService } from "../services/studentDay.service";
@@ -16,6 +19,17 @@ function who(req: Request): { tenantId: string; userId: string } {
   return { tenantId: req.user.tenantId, userId: req.user.userId };
 }
 
+export const getAttendanceQr = asyncHandler(async (req: Request, res: Response) => sendOk(res, await AttendanceQrService.get(who(req).tenantId)));
+export const makeAttendanceQr = asyncHandler(async (req: Request, res: Response) => sendCreated(res, await AttendanceQrService.make(who(req).tenantId), "The QR code is ready"));
+const SCANNED = { in: "You are marked present", out: "Your leaving time is saved", already_in: "You are already marked present" } as const;
+export const scanAttendanceQr = asyncHandler(async (req: Request, res: Response) => {
+  const { userId } = who(req);
+  // Their own side of the school: a teacher's open medium does not change whose gate they came through.
+  const tenantId = req.user!.homeTenantId ?? who(req).tenantId;
+  const done = await AttendanceQrService.scan(tenantId, { userId, role: req.user!.role }, (req.body as { code: string }).code);
+  return sendOk(res, done, SCANNED[done.action]);
+});
+
 export const getStudentsAttendance = asyncHandler(async (req: Request, res: Response) => sendOk(res, await StudentAttendanceService.range(who(req).tenantId, req.validatedQuery as StudentsQuery)));
 export const getTeachersAttendance = asyncHandler(async (req: Request, res: Response) => sendOk(res, await TeacherAttendanceService.sheet(who(req).tenantId, req.validatedQuery as TeacherSheetQuery)));
 export const getMyDay = asyncHandler(async (req: Request, res: Response) => {
@@ -25,12 +39,17 @@ export const getMyDay = asyncHandler(async (req: Request, res: Response) => {
 /** 201 when this tap made the mark, 200 when it was already there. */
 export const markMePresent = asyncHandler(async (req: Request, res: Response) => {
   const { tenantId, userId } = who(req);
-  const day = await TeacherAttendanceService.checkIn(tenantId, userId);
+  const day = await TeacherAttendanceService.checkIn(tenantId, userId, req.validatedBody as MarkPresentInput);
   return day.alreadyMarked ? sendOk(res, day, "You are already marked present") : sendCreated(res, day, "You are marked present");
 });
 
 /** The day of every class (or of the class picked), with the search. */
-export const getStudentsDay = asyncHandler(async (req: Request, res: Response) => sendOk(res, await StudentDayService.day(who(req).tenantId, req.validatedQuery as DayQuery)));
+export const getStudentsDay = asyncHandler(async (req: Request, res: Response) => {
+  const { tenantId } = who(req);
+  // The route's permission check has read a staff member's list; the school admin and the principal may do everything.
+  const seesLeave = FULL_ACCESS_ROLES.includes(req.user!.role) || !!req.user!.schoolPermissions?.includes("leaves.view");
+  return sendOk(res, await StudentDayService.day(tenantId, req.validatedQuery as DayQuery, { seesLeave }));
+});
 export const getStudentsToday = asyncHandler(async (req: Request, res: Response) => sendOk(res, await StudentAttendanceService.today(who(req).tenantId)));
 export const getMyMonth = asyncHandler(async (req: Request, res: Response) => {
   const { tenantId, userId } = who(req);
@@ -52,9 +71,22 @@ export const getMyStaffDay = asyncHandler(async (req: Request, res: Response) =>
 /** 201 when this tap made the mark, 200 when it was already there. */
 export const markStaffPresent = asyncHandler(async (req: Request, res: Response) => {
   const { tenantId, userId } = who(req);
-  const day = await StaffAttendanceService.checkIn(tenantId, userId);
+  const day = await StaffAttendanceService.checkIn(tenantId, userId, req.validatedBody as MarkPresentInput);
   return day.alreadyMarked ? sendOk(res, day, "You are already marked present") : sendCreated(res, day, "You are marked present");
 });
+/** Taking back one's own present mark made by mistake (2026-12-08): within 30 minutes, with the reason. */
+export const undoMePresent = asyncHandler(async (req: Request, res: Response) => {
+  const { tenantId, userId } = who(req);
+  return sendOk(res, await TeacherAttendanceService.undo(tenantId, userId, (req.validatedBody as UndoPresentInput).reason), "Your present mark is taken back");
+});
+export const undoStaffPresent = asyncHandler(async (req: Request, res: Response) => {
+  const { tenantId, userId } = who(req);
+  return sendOk(res, await StaffAttendanceService.undo(tenantId, userId, (req.validatedBody as UndoPresentInput).reason), "Your present mark is taken back");
+});
+/** The school's way of marking: the button or the QR, and a scan on the way out (2026-12-08). */
+export const setAttendanceRule = asyncHandler(async (req: Request, res: Response) =>
+  sendOk(res, await AttendanceQrService.setRule(who(req).tenantId, req.validatedBody as AttendanceRuleInput), "Saved")
+);
 export const getMyStaffMonth = asyncHandler(async (req: Request, res: Response) => {
   const { tenantId, userId } = who(req);
   return sendOk(res, await StaffAttendanceService.myMonth(tenantId, userId, req.validatedQuery as MonthQuery));

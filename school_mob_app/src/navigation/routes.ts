@@ -1,0 +1,121 @@
+import { useNavigation, type NavigationProp } from '@react-navigation/native';
+import type { DiaryItem } from '@/features/classwork/model';
+import type { TakeMoney } from '@/features/events/ui/EventScreen';
+import type { SheetRef } from '@/features/exams/model';
+import { PAGES } from '@/features/pages/registry';
+import type { DiaryReading } from '@/features/pages/types';
+import type { HistoryScope } from '@/features/history/scope';
+
+export type RootRoutes = {
+  Login: undefined;
+  ForgotPassword: { email?: string } | undefined;
+  Main: undefined;
+  Notifications: undefined;
+  Calendar: undefined;
+  Students: undefined;
+  ChatThread: { userId: string; name: string };
+  MyLeave: undefined;
+  /** One of my letters (features/office). */
+  Letter: { id: string };
+  /** Make a joining or experience letter for a teacher or staff member (features/office). */
+  MakeLetter: {
+    type: 'teacher' | 'staff';
+    personId: string;
+    kind: 'joining' | 'experience';
+  };
+  MyDocuments: undefined;
+  /** Change requests for the school admin (features/requests). */
+  Requests: undefined;
+  /** The joining documents of a teacher or staff member, opened by the school. */
+  PersonDocuments: { base: string; name: string; files?: string };
+  MyClass: { view?: 'students' | 'attendance' } | undefined;
+  Student: { id: string };
+  /** Add student: the form in steps (features/students/admit). */
+  AdmitStudent: { inquiryId?: string } | undefined;
+  /** Add teacher: the form in steps (features/teachers/add). */
+  AddTeacher: undefined;
+  /** Add staff: a person who works for the school without teaching (features/staff/add). */
+  AddStaff: undefined;
+  /** Write down a family that asked about admission, or (kind) a teacher, a staff member or anyone else who came (features/inquiries). */
+  AddInquiry: { kind?: 'teacher' | 'staff' | 'other' } | undefined;
+  /** Take a fee payment for a student, then send the receipt (features/accounts). */
+  CollectFee: {
+    studentId: string;
+    name: string;
+    dueNow: number;
+    mobile: string | null;
+    /** What to start with, when one fee was chosen. */
+    amount?: number;
+    /** An earlier year, when its fees are being paid. */
+    yearId?: string;
+  };
+  /** One student's fees: what is paid and left, the next fee, the receipts (features/accounts). */
+  StudentFees: { studentId: string; name: string };
+  /** One class's fees: each fee, how the yearly fee is paid, the discount for paying at once (features/accounts). */
+  ClassFees: { id: string; name: string };
+  /** Write an expense (features/accounts). */
+  AddExpense: undefined;
+  /** Pay one salary slip (features/accounts). */
+  PaySalary: { slipId: string; name: string; net: number };
+  /** Events and functions: the list, one event, add or change one, take a child's money (features/events). */
+  Events: undefined;
+  Event: { id: string };
+  EventForm: { id?: string } | undefined;
+  EventPay: TakeMoney;
+  /** A page that shows the school's data (features/pages). */
+  Page: { title: string };
+  Classwork: undefined;
+  /** One class's week of periods with their times, subjects and teachers (Class timetables). */
+  ClassTimetable: { classId: string; sectionId: string | null; label: string };
+  /** One exam's time table: days, papers, time and classes (Exam). */
+  ExamTimetable: { id: string; title: string; sub?: string; teacher?: boolean };
+  /** The class work and homework of one subject, read in full (Teacher Daily Report). */
+  DiaryRead: DiaryReading;
+  DiaryWrite: { item: DiaryItem; date: string };
+  AttendanceDay: undefined;
+  /** A class test: its marks entered or read, and the test taken away (features/classtests). */
+  ClassTestMarks: { id: string; title: string };
+  /** Add a class test, or change the one of `id` (features/classtests). */
+  AddClassTest: { id?: string } | undefined;
+  /** The marks of one paper for one class (features/exams). */
+  ExamMarks: { sheet: SheetRef; title: string };
+  /** Who changed what and when, for the page it was opened from (features/history). */
+  History: HistoryScope;
+  /** The school's attendance QR, scanned with the camera (2026-12-08). */
+  QrScan: undefined;
+  /** A page of the website that the app does not have. */
+  ComingSoon: { title: string };
+};
+
+/** Opens a page of the website's menu: the app's own where it has one. */
+export function openPage(
+  navigation: Pick<NavigationProp<RootRoutes>, 'navigate'>,
+  title: string,
+) {
+  if (title === 'Students') {
+    navigation.navigate('Students');
+  } else if (title === 'My leave') {
+    navigation.navigate('MyLeave');
+  } else if (title === 'Requests') {
+    navigation.navigate('Requests');
+  } else if (title === 'My documents') {
+    navigation.navigate('MyDocuments');
+  } else if (title === 'My class') {
+    navigation.navigate('MyClass');
+  } else if (title === 'Class attendance') {
+    navigation.navigate('MyClass', { view: 'attendance' });
+  } else if (title === 'CW & Homework') {
+    navigation.navigate('Classwork');
+  } else if (title === 'Events & functions') {
+    navigation.navigate('Events');
+  } else if (title === 'Student attendance') {
+    navigation.navigate('AttendanceDay');
+  } else if (PAGES[title]) {
+    navigation.navigate('Page', { title });
+  } else {
+    navigation.navigate('ComingSoon', { title });
+  }
+}
+
+export const useRootNavigation = () =>
+  useNavigation<NavigationProp<RootRoutes>>();

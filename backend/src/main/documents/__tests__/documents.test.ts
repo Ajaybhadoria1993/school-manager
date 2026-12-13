@@ -54,7 +54,7 @@ describe("the ID card", () => {
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body.data.school).toMatchObject({ name: "Sunrise Public School", logoUrl: expect.any(String) });
     expect(res.body.data.year).toMatchObject({ name: "2026-2027", endDate: "2027-03-31" });
-    expect(res.body.data.student).toMatchObject({ id: s.asha.id, name: "Asha Verma", admissionNumber: s.asha.admissionNumber, classLabel: "Class 5 - A", dateOfBirth: "2018-05-14", gender: "Female", photo: null });
+    expect(res.body.data.student).toMatchObject({ id: s.asha.id, name: "Asha Verma", admissionNumber: s.asha.admissionNumber, classLabel: "Class 5", dateOfBirth: "2018-05-14", gender: "Female", photo: null });
     expect(res.body.data.student).toHaveProperty("rollNumber");
     expect(res.body.data.student.address).toContain("12 MG Road");
     expect(res.body.data.guardian).toMatchObject({ name: "Ravi Verma", relation: "Father" });
@@ -126,14 +126,14 @@ describe("the exam report card", () => {
     expect(card.passPercent).toBe(33);
   });
 
-  it("a subject below the pass mark fails the exam; an absent paper is left out of the total and shown as absent", async () => {
+  it("a subject below the pass mark fails the exam; an absent paper is 0 out of its full marks and shown as absent", async () => {
     const s = await school();
     const card = (await get(s.token, `/students/${s.kabir.id}/report-card?examId=${s.exam}`)).body.data;
     expect(card.subjects).toEqual([
-      { subject: "English", marks: null, outOf: 0, absent: true, percent: null, grade: null, passed: null },
+      { subject: "English", marks: null, outOf: 50, absent: true, percent: 0, grade: "E", passed: false },
       { subject: "Mathematics", marks: 20, outOf: 100, absent: false, percent: 20, grade: "E", passed: false },
     ]);
-    expect(card.totals).toEqual({ marks: 20, outOf: 100, percent: 20, grade: "E", result: "fail" });
+    expect(card.totals).toEqual({ marks: 20, outOf: 150, percent: 13, grade: "E", result: "fail" });
   });
 
   it("while no mark is in, the card has the subjects and no total", async () => {
@@ -195,9 +195,9 @@ describe("what a parent reads", () => {
 describe("who may, and one school never reaches another's", () => {
   it("needs documents.view: a receptionist without it, a teacher and a parent are refused; with it a receptionist reads but cannot change a photo", async () => {
     const s = await school();
-    const reception = await addColleague(s.tenantId, "receptionist");
+    const reception = await addColleague(s.tenantId, "management");
     expect((await get(reception, `/students/${s.asha.id}/id-card`)).status).toBe(403);
-    await request(app).put("/api/v1/permissions/receptionist").set(auth(s.token)).send({ permissions: ["documents.view"] });
+    await request(app).put("/api/v1/permissions/management").set(auth(s.token)).send({ permissions: ["documents.view"] });
     expect((await get(reception, `/students/${s.asha.id}/id-card`)).status).toBe(200);
     expect((await get(reception, `/students/${s.asha.id}/report-card?examId=${s.exam}`)).status).toBe(200);
     expect((await request(app).put(`${api}/students/${s.asha.id}/photo`).set(auth(reception)).attach("photo", PNG, { filename: "a.png", contentType: "image/png" })).status).toBe(403);

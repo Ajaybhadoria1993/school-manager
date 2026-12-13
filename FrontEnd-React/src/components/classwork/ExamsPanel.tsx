@@ -1,9 +1,14 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useChangeLock } from "../../hooks/useChangeLock";
+import { mayChangeNow } from "../../utils/changeRequests";
+import { LockedActions } from "../requests/LockedActions";
+import { useConfirmUpload } from "../requests/useConfirmUpload";
 import { ClipboardCheck } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
+import { useMarksDraft } from "../../hooks/useMarksDraft";
 import { useGetClassExamsQuery, useGetMarksSheetQuery, useSaveExamMarksMutation } from "../../redux/api/examsApi";
 import { getApiError } from "../../utils/apiErrors";
-import { clock12, durationText, examDays, isHalfMark, weekdayDay } from "../../utils/exams";
+import { clock12, comeBy, durationText, examDays, isHalfMark, weekdayDay } from "../../utils/exams";
 import type { ClassPaper } from "../../types";
 import { STATUS_LOOK } from "../exams/look";
 import { useSave } from "../classes/useSave";
@@ -33,19 +38,25 @@ function MarksDialog({
   const res = useGetMarksSheetQuery({ paperId: paper.id, classId, sectionId });
   const [save] = useSaveExamMarksMutation();
   const sheet = res.data?.data;
-  const [marks, setMarks] = useState<Record<string, { marks: string; absent: boolean }>>({});
+  const [marks, setMarks] = useMarksDraft(sheet?.students);
   const { busy, error, run } = useSave(() => undefined);
-  useEffect(() => {
-    if (sheet) setMarks(Object.fromEntries(sheet.students.map((s) => [s.id, { marks: s.marks === null ? "" : String(s.marks), absent: s.absent }])));
-  }, [sheet]);
   const entered = Object.values(marks).filter((m) => !m.absent && m.marks !== "");
   const max = sheet?.maxMarks ?? paper.maxMarks ?? 0;
   const over = entered.some((m) => Number(m.marks) > max);
   const odd = !over && entered.some((m) => Number.isNaN(Number(m.marks)) || !isHalfMark(Number(m.marks)));
   const editable = !!sheet?.canWrite;
+  // A child's marks entered are locked (docs/requests.md): changed only with a request the school admin accepted.
+  const lock = useChangeLock(!!sheet?.students.some((s) => s.locked));
+  const confirm = useConfirmUpload();
+  const openFor = (s: { id: string; locked?: boolean }) => mayChangeNow(lock.stateOf({ kind: "marks", targetId: paper.id, part: s.id }, !!s.locked));
 
   function send() {
     if (!sheet || over || odd) return;
+    confirm.ask("these marks", saveNow, true);
+  }
+
+  function saveNow() {
+    if (!sheet) return;
     void run(async () => {
       const saved = (
         await save({
@@ -58,6 +69,7 @@ function MarksDialog({
           }),
         }).unwrap()
       ).data;
+      lock.refresh();
       onSaved(saved.average, saved.label);
     });
   }
@@ -99,14 +111,17 @@ function MarksDialog({
           <ul className="divide-y divide-border rounded-xl border border-border">
             {sheet.students.map((s) => {
               const m = marks[s.id] ?? { marks: "", absent: false };
+              const target = { kind: "marks" as const, targetId: paper.id, part: s.id };
+              const open = openFor(s);
               return (
                 <li key={s.id} className="flex items-center justify-between gap-3 px-3 py-2">
                   <span className="min-w-0 truncate text-sm font-semibold text-foreground">{s.name}</span>
+                  {editable && !open && <LockedActions state={lock.stateOf(target, true)} target={target} label={`Marks of ${s.name}`} />}
                   <span className="flex items-center gap-3">
                     <input
                       aria-label={`Marks of ${s.name}`}
                       inputMode="decimal"
-                      disabled={!editable || m.absent}
+                      disabled={!editable || !open || m.absent}
                       value={m.marks}
                       onChange={(e) => setMarks((all) => ({ ...all, [s.id]: { ...m, marks: markText(e.target.value) } }))}
                       className="h-9 w-20 rounded-lg border border-border bg-surface px-2 text-right text-sm text-foreground focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15 disabled:bg-surface-muted"
@@ -115,7 +130,7 @@ function MarksDialog({
                       <input
                         type="checkbox"
                         aria-label={`${s.name} was absent`}
-                        disabled={!editable}
+                        disabled={!editable || !open}
                         checked={m.absent}
                         onChange={(e) => setMarks((all) => ({ ...all, [s.id]: { marks: "", absent: e.target.checked } }))}
                         className="size-4 accent-primary"
@@ -130,6 +145,7 @@ function MarksDialog({
           {over && <p className="text-sm font-semibold text-danger">Marks are out of {max}</p>}
           {odd && <p className="text-sm font-semibold text-danger">Marks are whole or half marks</p>}
           <ModalError message={error?.message ?? null} />
+          {confirm.dialog}
         </>
       )}
     </AppModal>
@@ -163,8 +179,8 @@ function PaperAction({ paper, onOpen }: { paper: ClassPaper; onOpen: (paper: Cla
 /**
  * A class's exams (2026-11-06, the Exams tab of its work): each exam of the year with its days and the school's hours and, under it,
  * this class's own papers in date order (the subject, the day and time, the topic, what it is out of). After a paper is held, the
- * teacher of its subject, the class teacher and the school **enter the marks** (a window with every child); other teachers of the class
- * can look. A day that became a holiday after the paper was set is said, so the school can move it. One read for the whole tab.
+ * teacher of its subject and the school **enter the marks** (a window with every child); the class teacher and other teachers of the
+ * class can look. A day that became a holiday after the paper was set is said, so the school can move it. One read for the whole tab.
  */
 export function ExamsPanel({ classId, sectionId }: { classId: string; sectionId: string | null }) {
   const res = useGetClassExamsQuery({ classId, sectionId });
@@ -204,9 +220,11 @@ export function ExamsPanel({ classId, sectionId }: { classId: string; sectionId:
                         {p.subject.name}
                         {p.topic && <span className="ml-2 font-normal text-foreground-muted">{p.topic}</span>}
                       </p>
+                      {p.chapters && <span className="block whitespace-pre-line text-sm text-foreground"><span className="text-foreground-muted">Chapters: </span>{p.chapters}</span>}
                       <p className="text-sm text-foreground-muted">
                         {weekdayDay(p.date)} · {clock12(p.startTime)} to {clock12(p.endTime)} · {durationText(p.durationMinutes)}
                         {p.maxMarks !== null && ` · out of ${p.maxMarks}`}
+                        {p.reportTime && ` · ${comeBy(p.reportTime)}`}
                       </p>
                       {p.holiday && <Badge tone="warning">Holiday: {p.holiday}</Badge>}
                     </div>

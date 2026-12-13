@@ -18,7 +18,8 @@ const missingStudent = () => ApiError.notFound("This active student is not in th
 const noYear = () => ApiError.conflict("Set up the school's current academic year before recording pickups.", "NO_ACTIVE_YEAR");
 const safeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-function recordDto(row: any) {
+/** `sectionCount`: how many sections the class has that year (one: the section is not named, `sectionedName`). */
+function recordDto(row: any, sectionCount: number) {
   return {
     id: row._id.toString(),
     studentId: row.studentId.toString(),
@@ -30,6 +31,7 @@ function recordDto(row: any) {
     className: row.className,
     sectionId: row.sectionId?.toString() ?? null,
     sectionName: row.sectionName ?? null,
+    sectionCount,
     rollNumber: row.rollNumber ?? null,
     pickupDate: row.pickupDate,
     pickedUpByName: row.pickedUpByName,
@@ -105,6 +107,7 @@ export class StudentPickupService {
             className: student.place.className,
             sectionId: student.place.sectionId,
             sectionName: student.place.sectionName,
+            sectionCount: student.place.sectionCount,
             rollNumber: student.place.rollNumber,
           } : null,
           pickup: pickup ? { pickedUp: true, pickedUpByName: pickup.pickedUpByName, releasedAt: pickup.releasedAt.toISOString() } : { pickedUp: false, pickedUpByName: null, releasedAt: null },
@@ -176,7 +179,7 @@ export class StudentPickupService {
         releasedBy: new Types.ObjectId(userId),
         releasedByName: actor.name,
       });
-      return recordDto(row);
+      return recordDto(row, row.sectionId ? await Section.countDocuments({ tenantId: school, classId: row.classId, academicYearId: row.academicYearId }) : 0);
     } catch (error) {
       if ((error as { code?: number }).code === 11000) {
         throw ApiError.conflict("This student is already marked as picked up today.", "PICKUP_ALREADY_RECORDED");
@@ -204,9 +207,14 @@ export class StudentPickupService {
       StudentPickup.find(filter).select("-photo").sort({ releasedAt: -1, _id: -1 }).skip((query.page - 1) * query.limit).limit(query.limit).lean(),
       StudentPickup.countDocuments(filter),
     ]);
+    // How many sections each class had in the rows' years: a class with one is shown without its section's name.
+    const sections = await Section.find({ tenantId: school, classId: { $in: rows.map((r) => r.classId) }, academicYearId: { $in: rows.map((r) => r.academicYearId) } })
+      .select("classId academicYearId")
+      .lean();
+    const countOf = (row: (typeof rows)[number]) => sections.filter((x) => x.classId.equals(row.classId) && x.academicYearId?.equals(row.academicYearId)).length;
     return {
       date,
-      items: rows.map(recordDto),
+      items: rows.map((row) => recordDto(row, countOf(row))),
       page: query.page,
       limit: query.limit,
       total,

@@ -217,7 +217,7 @@ describe("to and from the server", () => {
 
 describe("a plan in one line", () => {
   it("says the classes, the hours and the days", () => {
-    expect(planSummary(planToApi(filled()))).toBe("1 to 3 · 08:30 to 14:20 · Mon to Sat");
+    expect(planSummary(planToApi(filled()))).toBe("1 to 3 · 8:30 AM to 2:20 PM · Mon to Sat");
   });
 });
 

@@ -44,12 +44,12 @@ describe("whom an exam is for", () => {
     expect(whole.body.data).toMatchObject({ scope: "school", audience: { label: "Whole school", departments: [] } });
     expect(names(whole.body.data.audience.classes)).toEqual(["Class 1", "Class 5", "Class 9", "Class 10"]);
 
-    const wing = await schedule({ name: "Primary Unit Test", type: "unit_test", scope: "departments", departmentIds: [primary] });
+    const wing = await schedule({ name: "Primary Unit Test", type: "unit_test", scope: "departments", departmentIds: [primary], startDate: "2026-10-05", endDate: "2026-10-09" });
     expect(wing.status, JSON.stringify(wing.body)).toBe(201);
     expect(wing.body.data).toMatchObject({ scope: "departments", audience: { label: "Primary", departments: [{ id: primary, name: "Primary" }] } });
     expect(names(wing.body.data.audience.classes)).toEqual(["Class 1", "Class 5"]);
 
-    const boards = await schedule({ name: "Pre-Board", type: "pre_board", scope: "classes", classIds: [class10.id, class9.id] });
+    const boards = await schedule({ name: "Pre-Board", type: "pre_board", scope: "classes", classIds: [class10.id, class9.id], startDate: "2026-11-02", endDate: "2026-11-06" });
     expect(boards.status, JSON.stringify(boards.body)).toBe(201);
     expect(boards.body.data).toMatchObject({ scope: "classes", audience: { label: "Class 9 and Class 10" } });
 

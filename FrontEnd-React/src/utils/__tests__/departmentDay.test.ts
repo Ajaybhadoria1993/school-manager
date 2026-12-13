@@ -53,14 +53,14 @@ describe("Pre-Primary's day as hours: from when to when, the periods follow from
   });
 
   it("says what is wrong with the hours, in words", () => {
-    // 09:00 to 12:00 is four and a half periods of 40: the end is said (every period is the same length, 2026-11-22); 09:00 to 12:20 is five.
-    expect(hoursProblem(hours(), 40)).toBe("School ends at 12:00, in the middle of Period 5 (11:40 to 12:20). End it 20 min earlier (at 11:40) or 20 min later (at 12:20) so that every period is 40 min.");
+    // 9:00 AM to 12:00 PM is four and a half periods of 40: the end is said (every period is the same length, 2026-11-22); 9:00 AM to 12:20 PM is five.
+    expect(hoursProblem(hours(), 40)).toBe("School ends at 12:00 PM, in the middle of Period 5 (11:40 AM to 12:20 PM). End it 20 min earlier (at 11:40 AM) or 20 min later (at 12:20 PM) so that every period is 40 min.");
     expect(hoursProblem(hours({ end: "12:20" }), 40)).toBeUndefined();
     expect(hoursProblem(hours({ end: "12:00", periodMinutes: 45 }), 40)).toBeUndefined();
     expect(hoursProblem(hours({ start: "" }), 40)).toBe("Enter when school starts and ends");
     expect(hoursProblem(hours({ end: "08:00" }), 40)).toBe("School must end after it starts");
     // Shorter than one period: where the first period would end.
-    expect(hoursProblem(hours({ end: "09:05" }), 40)).toBe("School ends at 09:05, in the middle of Period 1 (09:00 to 09:40). End it 35 min later (at 09:40) so that every period is 40 min.");
+    expect(hoursProblem(hours({ end: "09:05" }), 40)).toBe("School ends at 9:05 AM, in the middle of Period 1 (9:00 AM to 9:40 AM). End it 35 min later (at 9:40 AM) so that every period is 40 min.");
     expect(hoursProblem(hours({ lunchStart: "10:30", lunchEnd: "" }), 40)).toBe("Enter the lunch times");
     expect(hoursProblem(hours({ lunchStart: "11:00", lunchEnd: "10:30" }), 40)).toBe("The lunch must end after it starts");
     expect(hoursProblem(hours({ lunchStart: "08:00", lunchEnd: "08:30" }), 40)).toBe("The lunch must be inside the school hours");
@@ -78,7 +78,7 @@ describe("a day of hours lines up with whole periods (2026-11-22)", () => {
   it("an end inside a period: where the day could end instead (not before the first period)", () => {
     const clash = hoursClash(hours({ end: "12:00" }), 40);
     expect(clash.end).toEqual({ end: "12:00", period: 5, periodStart: "11:40", periodEnd: "12:20", periodMinutes: 40, earlier: "11:40", later: "12:20" });
-    expect(endMessage(clash.end!)).toBe("School ends at 12:00, in the middle of Period 5 (11:40 to 12:20). End it 20 min earlier (at 11:40) or 20 min later (at 12:20) so that every period is 40 min.");
+    expect(endMessage(clash.end!)).toBe("School ends at 12:00 PM, in the middle of Period 5 (11:40 AM to 12:20 PM). End it 20 min earlier (at 11:40 AM) or 20 min later (at 12:20 PM) so that every period is 40 min.");
     expect(hoursClash(hours({ end: "09:20" }), 40).end).toMatchObject({ period: 1, earlier: null, later: "09:40" });
   });
 
@@ -112,7 +112,7 @@ describe("a day of hours with school time and class time apart (2026-11-22)", ()
   });
 
   it("says when classes start at a time that cannot be", () => {
-    expect(hoursProblem(hours({ arrivalMinutes: -10 }), 40)).toBe("Classes can start at 09:00 at the earliest, when school starts");
+    expect(hoursProblem(hours({ arrivalMinutes: -10 }), 40)).toBe("Classes can start at 9:00 AM at the earliest, when school starts");
     expect(hoursProblem(hours({ arrivalMinutes: 180 }), 40)).toBe("Classes must start before school ends");
     expect(hoursProblem(hours({ arrivalMinutes: 60, lunchStart: "09:30", lunchEnd: "10:00" }), 40)).toBe("The lunch must start after classes start");
   });
@@ -136,10 +136,10 @@ describe("a department's day, as periods or as hours", () => {
   });
 
   it("says a day of hours without counting periods, and a day of periods as the school's is said", () => {
-    expect(deptSummary({ kind: "hours", hours: hours({ lunchStart: "10:30", lunchEnd: "11:00" }) }, 40)).toBe("09:00 to 12:00 · lunch 10:30 to 11:00");
-    expect(deptSummary({ kind: "hours", hours: hours() }, 40)).toBe("09:00 to 12:00");
+    expect(deptSummary({ kind: "hours", hours: hours({ lunchStart: "10:30", lunchEnd: "11:00" }) }, 40)).toBe("9:00 AM to 12:00 PM · lunch 10:30 AM to 11:00 AM");
+    expect(deptSummary({ kind: "hours", hours: hours() }, 40)).toBe("9:00 AM to 12:00 PM");
     expect(deptSummary({ kind: "hours", hours: hours({ end: "08:00" }) }, 40)).toBe("Set the hours");
-    expect(deptSummary({ kind: "periods", setup: DEFAULT_SETUP }, 40)).toBe("08:30 to 14:20 · 8 periods · lunch 10:30 to 11:00");
+    expect(deptSummary({ kind: "periods", setup: DEFAULT_SETUP }, 40)).toBe("8:30 AM to 2:20 PM · 8 periods · lunch 10:30 AM to 11:00 AM");
   });
 
   it("says what is wrong with either kind", () => {

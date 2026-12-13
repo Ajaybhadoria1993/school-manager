@@ -8,6 +8,7 @@ import { SchoolClass } from "../../academics/models/SchoolClass";
 import { Section } from "../../academics/models/Section";
 import { Enrolment } from "../models/Enrolment";
 import { Student } from "../models/Student";
+import { letters } from "../../../test/names";
 
 /**
  * A class that has no sections holds its students itself, so its own seats are the limit. A full class does not take another student
@@ -45,7 +46,7 @@ const body = (classId: string, sectionId: string | null, over: Record<string, un
   counter += 1;
   return {
     firstName: "Asha",
-    lastName: `Verma ${counter}`,
+    lastName: `Verma ${letters(counter)}`,
     gender: "Female",
     dateOfBirth: "2018-05-14",
     address: { line1: "12 MG Road", city: "Bhopal", state: "Madhya Pradesh", pincode: "462001" },
@@ -221,7 +222,7 @@ describe("bringing students in from a file", () => {
     const res = await request(app).post(`${api}/import`).set(auth(s.token)).send({ dryRun: false, allowOverCapacity: true, rows });
     expect(res.body.data).toMatchObject({ ok: 4, failed: 0 });
     expect(res.body.data.seatsRaised).toEqual([
-      { classId: one, className: "Class 1", sectionId: null, sectionName: null, from: 2, to: 4, classFrom: null, classTo: null },
+      { classId: one, className: "Class 1", sectionId: null, sectionName: null, sectionCount: 0, from: 2, to: 4, classFrom: null, classTo: null },
     ]);
     expect(await seatsOfClass(s.tenantId, one)).toBe(4);
   });

@@ -11,6 +11,7 @@ import {
   useUpdateStudentMutation,
 } from "../../../redux/api/studentsApi";
 import { getApiError } from "../../../utils/apiErrors";
+import { sectionedName } from "../../../utils/academics";
 import { formFromStudent, guardianChanges, placementChanges, profileChanges } from "../../../utils/students";
 import type { AcademicStructure, GuardianMatch, SectionItem, SectionLoad, StudentCapacity, StudentDetail } from "../../../types";
 import { ModalError } from "../../ui/AppModal";
@@ -23,6 +24,7 @@ import { AskDialog } from "../form/AskDialog";
 import { CustomFields } from "../form/CustomFields";
 import { FormActionBar } from "../form/FormActionBar";
 import { GuardiansCard } from "../form/GuardiansCard";
+import { StaffWardCard } from "../form/StaffWardCard";
 import { MoreFields } from "../form/MoreFields";
 import { PlacementFields } from "../form/PlacementFields";
 import { IdFields, PreviousSchoolFields } from "../form/RecordsFields";
@@ -76,6 +78,11 @@ export function EditStudentForm({
   // A field of the school's own that is off is still shown (and can be changed or cleared) while this student has an answer for it.
   const [ownFields] = useState(() => custom.map((f) => (f.mode === "hidden" && student.custom?.[f.key] !== undefined ? { ...f, mode: "optional" as const } : f)));
   // The previous school is needed for Class 1 to 12 and not before it: the student's class (as it is changed here) says which.
+  // "Class 5" when the class has one section, "Class 5A" when it has more.
+  const fullName = (section: SectionItem) => {
+    const klass = structure.classes.find((c) => c.id === section.classId);
+    return klass ? sectionedName(klass.name, section.name, klass.sections.length) : `Section ${section.name}`;
+  };
   const classNameOf = useCallback((id: string) => structure.classes.find((c) => c.id === id)?.name, [structure]);
   const form = useStudentForm(initial, { mode: "edit", classHasSections, rules, classNameOf, custom: ownFields });
   const [saving, setSaving] = useState(false);
@@ -220,11 +227,12 @@ export function EditStudentForm({
               onPickFull={(section, load) => setAsk({ kind: "full-pick", section, load })}
             />
             <GuardiansCard form={form} mode="edit" index={2} />
-            <AddressFields form={form} index={3} />
-            <IdFields form={form} index={4} />
-            <PreviousSchoolFields form={form} index={5} />
-            <MoreFields form={form} startOpen={false} index={6} />
-            <CustomFields form={form} index={7} />
+            <StaffWardCard form={form} index={3} />
+            <AddressFields form={form} index={4} />
+            <IdFields form={form} index={5} />
+            <PreviousSchoolFields form={form} index={6} />
+            <MoreFields form={form} startOpen={false} index={7} />
+            <CustomFields form={form} index={8} />
           </Card>
           </BoxedControls>
           <EditSidebar student={student} />
@@ -256,7 +264,7 @@ export function EditStudentForm({
       )}
       {ask?.kind === "full-pick" && (
         <AskDialog
-          title={`Section ${ask.section.name} is full`}
+          title={`${fullName(ask.section)} is full`}
           icon={Armchair}
           confirmLabel="Move the student here anyway"
           onClose={() => setAsk(null)}
@@ -266,7 +274,7 @@ export function EditStudentForm({
           }}
         >
           <p>
-            {ask.load.enrolled} of {ask.load.capacity} seats are taken. The student can still move here; the section will have more students than
+            {ask.load.enrolled} of {ask.load.capacity} seats are taken. The student can still move here; it will have more students than
             its seats.
           </p>
         </AskDialog>

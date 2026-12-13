@@ -54,6 +54,8 @@ export interface ReportCard {
     rollNumber: number | null;
     className: string | null;
     sectionName: string | null;
+    /** How many sections the class has that year: with one (or none) the section is not named (`sectionedName`). */
+    sectionCount: number;
     dateOfBirth: string;
     gender: string;
     fatherName: string | null;

@@ -1,0 +1,247 @@
+/**
+ * Inquiries, in four tabs (2026-12-08, owner: "simple student teacher staff or others"): the families who asked about admission (who came,
+ * for which child, what was said last), and the teachers, staff and anyone else who came, kept so the school can call them later. The desk
+ * adds them here (Add inquiry, as many as come); the school admin and the principal only read them.
+ */
+import { initialsOf } from '@/core/utils/dates';
+import { dot, fullDay } from '../format';
+import { read } from '../http';
+import type { PageDef, PRow } from '../types';
+import type { Tone } from '@/core/theme/theme';
+import { resumeProblem, pickResume } from '@/core/device/resume';
+import { inquiryApi } from '@/features/inquiries/api';
+import {
+  askFollowUp,
+  askInquiryChange,
+  askPersonChange,
+} from '@/features/inquiries/asks';
+import {
+  isPersonKind,
+  PERSON_TEXT,
+  type PersonKind,
+} from '@/features/inquiries/model';
+
+type Status = 'new' | 'follow_up' | 'visited' | 'admitted' | 'not_interested';
+type Kinds = Record<'student' | PersonKind, number>;
+
+interface Inquiry {
+  id: string;
+  number: string;
+  parentName: string;
+  mobile: string;
+  childName: string;
+  className: string | null;
+  session: string | null;
+  sourceLabel: string;
+  status: Status;
+  statusLabel: string;
+  nextFollowUp: string | null;
+  overdue: boolean;
+  followUpCount: number;
+  lastTalk: { at: string; note: string } | null;
+}
+
+interface Person {
+  id: string;
+  kind: PersonKind;
+  name: string;
+  mobile: string;
+  email: string | null;
+  wants: string | null;
+  notes: string | null;
+  resume: { name: string } | null;
+  createdAt: string;
+}
+
+interface Talk {
+  at: string;
+  by: string;
+  note: string;
+  statusLabel: string;
+}
+
+const TONE: Record<Status, Tone> = {
+  new: 'blue',
+  follow_up: 'amber',
+  visited: 'green',
+  admitted: 'green',
+  not_interested: 'grey',
+};
+
+const closed = (i: Inquiry) =>
+  i.status === 'admitted' || i.status === 'not_interested';
+const DESK = { needs: ['inquiries.manage'], notHeads: true };
+
+const familyRow = (i: Inquiry): PRow => ({
+  id: i.id,
+  call: i.mobile,
+  admit: closed(i) ? undefined : { inquiryId: i.id },
+  actions: [
+    {
+      ...DESK,
+      label: 'Add follow-up',
+      icon: 'chat',
+      ask: () => askFollowUp(i),
+    },
+    {
+      ...DESK,
+      label: 'Change',
+      icon: 'pencil',
+      ask: () => askInquiryChange(i.id),
+    },
+  ],
+  title: i.childName,
+  lead: initialsOf(i.childName),
+  sub: dot(i.className, i.parentName, i.mobile),
+  tag: i.overdue ? 'Late' : i.statusLabel,
+  tone: i.overdue ? 'red' : TONE[i.status],
+  details: (
+    [
+      ['Number', i.number],
+      ['Parent who came', dot(i.parentName, i.mobile)],
+      ['Class asked', dot(i.className, i.session)],
+      ['Heard from', i.sourceLabel],
+      ['Next follow-up', i.nextFollowUp ? fullDay(i.nextFollowUp) : ''],
+      [
+        'Last talk',
+        i.lastTalk ? `${i.lastTalk.note} (${fullDay(i.lastTalk.at)})` : '',
+      ],
+    ] as [string, string][]
+  ).filter(([, v]) => v),
+  // Every talk with the family, read when the row is opened.
+  lazy: i.followUpCount
+    ? {
+        key: `inquiry-${i.id}-${i.followUpCount}`,
+        load: async () => {
+          const one = await read<{ followUps: Talk[] }>(`/inquiries/${i.id}`);
+          return one.followUps.map(
+            t =>
+              [
+                `${fullDay(t.at)} · ${t.by}`,
+                `${t.note} (${t.statusLabel})`,
+              ] as [string, string],
+          );
+        },
+      }
+    : undefined,
+});
+
+/** A resume from the phone's files for someone saved without one. */
+async function addResume(p: Person): Promise<string> {
+  const file = await pickResume();
+  if (!file) {
+    return '';
+  }
+  const wrong = resumeProblem(file);
+  if (wrong) {
+    throw new Error(wrong);
+  }
+  await inquiryApi.saveResume(p.id, file);
+  return 'Resume saved';
+}
+
+const personRow = (p: Person): PRow => ({
+  id: p.id,
+  call: p.mobile,
+  actions: [
+    p.resume
+      ? {
+          label: 'Open resume',
+          icon: 'file',
+          needs: ['inquiries.view'],
+          run: async () => {
+            await inquiryApi.openResume(p.id);
+            return 'Resume opened';
+          },
+        }
+      : {
+          ...DESK,
+          label: 'Add resume',
+          icon: 'file',
+          run: () => addResume(p),
+        },
+    {
+      ...DESK,
+      label: 'Change',
+      icon: 'pencil',
+      ask: () => askPersonChange(p.kind, p),
+    },
+  ],
+  title: p.name,
+  lead: initialsOf(p.name),
+  sub: dot(p.wants, p.mobile),
+  tag: p.resume ? 'Resume' : undefined,
+  tone: p.resume ? 'green' : undefined,
+  details: (
+    [
+      ['Mobile', p.mobile],
+      [PERSON_TEXT[p.kind].wants, p.wants ?? ''],
+      ['Email', p.email ?? ''],
+      ['Came on', fullDay(p.createdAt)],
+      ['Resume', p.resume ? p.resume.name : ''],
+      ['Note', p.notes ?? ''],
+    ] as [string, string][]
+  ).filter(([, v]) => v),
+});
+
+const statsOf = (k: Kinds) => [
+  { value: k.student, label: 'Student', tone: 'blue' as Tone },
+  { value: k.teacher, label: 'Teacher', tone: 'green' as Tone },
+  { value: k.staff, label: 'Staff', tone: 'amber' as Tone },
+  { value: k.other, label: 'Others', tone: 'grey' as Tone },
+];
+
+export const inquiries: PageDef = {
+  title: 'Inquiries',
+  area: 'inquiries',
+  tabs: [
+    { key: 'student', label: 'Student' },
+    { key: 'teacher', label: 'Teacher' },
+    { key: 'staff', label: 'Staff' },
+    { key: 'other', label: 'Others' },
+  ],
+  search: 'Search by name or mobile',
+  serverSearch: true,
+  range: { start: 'all', noFuture: true },
+  action: ({ tab }) => ({
+    label: 'Add inquiry',
+    icon: 'plus',
+    needs: ['inquiries.manage'],
+    notHeads: true,
+    route: 'AddInquiry',
+    params: isPersonKind(tab) ? { kind: tab } : undefined,
+  }),
+  async load({ tab, page, from, to, search }) {
+    const asked = { from, to, search, page, limit: 30 };
+    const none = search || from ? 'Nothing matches.' : null;
+    if (isPersonKind(tab)) {
+      const r = await read<{
+        items: Person[];
+        hasMore: boolean;
+        counts: Kinds;
+      }>('/inquiries/people', { kind: tab, ...asked });
+      return {
+        stats: statsOf(r.counts),
+        hasMore: r.hasMore,
+        sections: [
+          {
+            empty:
+              none ??
+              `No ${PERSON_TEXT[tab].tab.toLowerCase()} inquiry yet.`,
+            rows: r.items.map(personRow),
+          },
+        ],
+      };
+    }
+    const r = await read<{
+      items: Inquiry[];
+      hasMore: boolean;
+      counts: { kinds: Kinds };
+    }>('/inquiries', asked);
+    return {
+      stats: statsOf(r.counts.kinds),
+      hasMore: r.hasMore,
+      sections: [{ empty: none ?? 'No inquiry yet.', rows: r.items.map(familyRow) }],
+    };
+  },
+};

@@ -70,7 +70,7 @@ describe("the school day: one save for every day of the week", () => {
     const res = await put(s.token, { days: [day(1), day(2), day(3), day(4), day(5), day(6, SHORT_DAY)] });
     expect(res.status).toBe(409);
     expect(res.body.code).toBe("SCHEDULE_IN_USE");
-    expect(res.body.message).toContain("Class 5 - A, Saturday period 7");
+    expect(res.body.message).toContain("Class 5, Saturday period 7");
     const items = await list(s.token);
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ name: "Regular", days: [1, 2, 3, 4, 5, 6], periods: 8 });

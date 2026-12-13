@@ -113,9 +113,9 @@ teacher, the section above is what holds now.
    The last step makes the teacher and the login in **one request** and shows the username and the password once, with **Copy login details**
    (a message: where to sign in, username, password) and *Add another teacher* / *View teacher*. The password is kept only as a hash: it cannot be read again.
 3. **A teacher's page** (`/school/teachers/:id`, or `/teachers/:id` from Teacher): first a **Classes** card (*Class teacher of* chips and
-   *Teaches* rows "Class 5 - A · Mathematics · 6 periods a week", each with a cross that takes it away in one click; **Assign class** opens a
-   window: Class, Section (when the class has sections), Subject (the subjects the section studies first, then the school's others; a subject it
-   does not study yet asks its **Periods a week** and is added to it) and a tick **Class teacher of Class 5 - A**). Then four cards (Personal, Job, Teaching, Login).
+   *Teaches* rows "Class 5 - A · Mathematics · 6 periods a week", each with a cross that takes it away in one click; **Assign class** opens
+   **Class timetables** with this teacher (since 2026-12-11 there is no screen of its own; the notes further down about the Assign class
+   page are history; see `docs/timetable.md`, "Assign class is on the class's timetable"). Then four cards (Personal, Job, Teaching, Login).
    The Login card has **Change username** (checked free on the whole platform as it is typed, like Add teacher, with free ones when taken; the
    password and the sessions stay) and **New password**: the school types the password it wants (or makes one), it is shown once to hand over
    and the old one stops working at once. The password itself is never shown (only a hash is kept; the user agreed on 2026-11-03). The Login card shows the username and Active / Closed,
@@ -306,6 +306,17 @@ User (Hinglish, with the Students and the empty Teachers page side by side): the
 * Tests: backend `staff/__tests__/teacherDetails.test.ts` (16) and the changed `teacherExport.test.ts` / `teacherFields.test.ts`; frontend `utils/__tests__/teacherLayout.test.ts`, `teachersRules.test.ts`, `pages/school/__tests__/TeacherFields.test.tsx` (12), `TeacherExport.test.tsx` (9), `TeacherAddRules.test.tsx` (6).
 
 Not built: changing a teacher who is already in the school from a file (a row of a known mobile number is skipped, never updated), columns for days off / period limits / class teacher / classes given, a pasted or typed table (the students' bulk upload has both), the login list as an Excel file (it is a CSV), emailing or texting the logins.
+
+## One person, one school at a time (2026-12-13)
+
+Every school is independent and names may repeat. The mobile number or email of somebody **working** in one school (an active teacher, a
+staff member who is not inactive, an active driver or attendant) cannot be added, changed to, or made active again in another school:
+409 `PERSON_IN_OTHER_SCHOOL`, on the `mobile` or `email` box. The other school is never named. Once the first school makes them inactive,
+the next one can add them. The mediums, boards and branches of one school count as one school. Parents are not under this rule; students have their own (docs/students.md).
+
+A closed login still holds its email, and an email opens one login on the whole platform: when the new school gives a login, the email is
+taken off the closed one. If the first school has them back, "Give login access" writes the email again and sends a new invitation.
+Code: `staff/services/oneSchool.ts`; tests: `staff/__tests__/onePersonOneSchool.test.ts`.
 
 ## Not built (ask if wanted)
 

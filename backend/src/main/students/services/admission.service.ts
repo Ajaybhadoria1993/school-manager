@@ -12,6 +12,8 @@ import { nextAdmissionNumber } from "./admissionNumber";
 import { GuardianService } from "./guardian.service";
 import { assertRollNumberFree, assertSeat, resolvePlacement, rollNumberTaken, seatsFull, seatHeld, type Placement } from "./placement";
 import { raiseSeats, type SeatRaise } from "./seatRaise";
+import { staffWardOf } from "./staffWard";
+import { assertNotActiveElsewhere } from "./oneSchool";
 import { aadhaarTaken, addressOf, customAnswersOf, day, fullName, nameKeyOf, NO_ACTIVE_YEAR, placesOf, placeTitle, recordsOf, type GuardianMatchDto, type StudentDetailDto } from "./shared";
 import { StudentService } from "./student.service";
 
@@ -142,7 +144,7 @@ export class AdmissionService {
       const duplicate = await findDuplicate(school, nameKey, input.dateOfBirth, primaryMobile);
       if (duplicate) {
         const place = (await placesOf(school, year._id, [duplicate._id])).get(duplicate._id.toString());
-        const where = place ? ` (${placeTitle(place.className, place.sectionName)})` : "";
+        const where = place ? ` (${placeTitle(place.className, place.sectionName, place.sectionCount)})` : "";
         const inactive = duplicate.status === "inactive";
         throw ApiError.conflict(
           inactive
@@ -160,6 +162,7 @@ export class AdmissionService {
                 dateOfBirth: day(duplicate.dateOfBirth),
                 className: place?.className ?? null,
                 sectionName: place?.sectionName ?? null,
+                sectionCount: place?.sectionCount ?? 0,
                 inactive,
               },
             },
@@ -167,6 +170,12 @@ export class AdmissionService {
         );
       }
     }
+    await assertNotActiveElsewhere(school, {
+      nameKey,
+      dateOfBirth: input.dateOfBirth,
+      parentMobiles: input.guardians.flatMap((g, i) => g.mobile ?? linked.get(i)?.mobile ?? []),
+      ...recordsOf(input),
+    });
     // A new guardian whose mobile number the school already has: the screen must show them first, never a silent copy or overwrite.
     for (const [index, entry] of input.guardians.entries()) {
       if (linked.has(index) || !entry.mobile) continue;
@@ -191,6 +200,7 @@ export class AdmissionService {
 
     // 1. Checks. Nothing has been written yet, so a refusal leaves nothing behind.
     const { placement, raiseSeatsTo, rollNumber, linked, nameKey } = await AdmissionService.plan(school, year, input, own);
+    const ward = await staffWardOf(school, input.staffWard ?? null);
 
     // 2. Writes, each one only adding. 3. What this request made is taken away again if a later step fails.
     const madeGuardians: Types.ObjectId[] = [];
@@ -253,6 +263,7 @@ export class AdmissionService {
         bloodGroup: input.bloodGroup ?? null,
         category: input.category ?? null,
         previousSchool: input.previousSchool ?? null,
+        staffWard: ward,
         ...recordsOf(input),
         custom: customAnswersOf(input.custom).set,
         guardians: links,

@@ -3,6 +3,7 @@ import { CheckCheck, Undo2 } from "lucide-react";
 import { Button } from "@heroui/react";
 import { useApprovePromotionMutation, useRejectPromotionMutation } from "../../../redux/api/studentsApi";
 import type { Promotion } from "../../../types";
+import { formatDay } from "../../../utils/academicYear";
 import { useSave } from "../../classes/useSave";
 import { AppModal, ModalError } from "../../ui/AppModal";
 import { Field } from "../../ui/Field";
@@ -10,22 +11,24 @@ import { Input } from "../../ui/Input";
 import { useToast } from "../../ui/toast-context";
 
 /**
- * The school admin approves the list. Approval gives every student who goes on a place in the next year (the running year is not
- * touched). A section that would have more students than seats is said by the server and can be gone over only with "Approve anyway".
+ * The school admin promotes (a draft of their own) or approves (a list that was sent to them): the same step. It gives every student
+ * who goes on a place in the next year, which they move to when that year starts (`startsOn`); the running year is not touched. A
+ * section that would have more students than seats is said by the server and can be gone over only with "... anyway".
  */
-export function ApproveDialog({ promotion, onClose }: { promotion: Promotion; onClose: () => void }) {
+export function ApproveDialog({ promotion, startsOn, onClose }: { promotion: Promotion; startsOn: string; onClose: () => void }) {
+  const word = promotion.status === "draft" ? "Promote" : "Approve";
   const [approve] = useApprovePromotionMutation();
   const { push } = useToast();
   const { busy, error, run } = useSave(onClose);
   const send = (allowOverCapacity: boolean) =>
     run(async () => {
       const res = await approve({ id: promotion.id, allowOverCapacity }).unwrap();
-      push("success", res.message ?? "Approved");
+      push("success", res.message ?? "Promoted");
     });
 
   return (
     <AppModal
-      title="Approve the promotion?"
+      title={word === "Promote" ? "Promote the students?" : "Approve the promotion?"}
       icon={CheckCheck}
       tone="primary"
       busy={busy}
@@ -37,21 +40,21 @@ export function ApproveDialog({ promotion, onClose }: { promotion: Promotion; on
           </Button>
           {error?.code === "SECTION_FULL" && (
             <Button variant="secondary" isPending={busy} onPress={() => void send(true)}>
-              Approve anyway
+              {word} anyway
             </Button>
           )}
           <Button variant="primary" isPending={busy} onPress={() => void send(false)}>
-            Approve
+            {word}
           </Button>
         </>
       }
     >
       <div className="space-y-2 text-sm text-foreground-muted">
         <p>
-          {promotion.summary.promote + promotion.summary.retain} students get a place in {promotion.toYear.name}, in the class and section on the list. {promotion.summary.leave > 0 ? `${promotion.summary.leave} students who leave become inactive when ${promotion.toYear.name} is switched on. ` : ""}
+          {promotion.summary.promote + promotion.summary.retain + (promotion.summary.pending ?? 0)} students get a place in {promotion.toYear.name}, in the class and section on the list, from {formatDay(startsOn)}. {promotion.summary.leave > 0 ? `${promotion.summary.leave} students who leave become inactive then. ` : ""}
           {promotion.fromYear.name} is not changed.
         </p>
-        <p>You can still cancel the list until {promotion.toYear.name} is switched on.</p>
+        <p>You can still cancel the list until {formatDay(startsOn)}.</p>
       </div>
       <ModalError message={error?.message ?? null} />
     </AppModal>

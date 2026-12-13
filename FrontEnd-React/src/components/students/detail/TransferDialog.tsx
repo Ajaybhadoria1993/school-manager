@@ -21,7 +21,6 @@ import { LeaveWarnings } from "../status/LeaveWarnings";
 import { LeavingFees } from "../status/LeavingFees";
 
 type Kind = "place" | "school";
-const NONE = "none";
 
 /**
  * "Transfer": a student goes to another class or section of this school, or to another school. Nothing is deleted either way: a move
@@ -184,21 +183,24 @@ export function TransferDialog({ student, onClose }: { student: StudentDetail; o
               placeholder="Pick the class"
               onChange={(id) => {
                 setClassId(id);
-                setSectionId("");
+                const picked = classes.find((c) => c.id === id);
+                setSectionId(picked?.sections.length === 1 ? picked.sections[0].id : "");
               }}
             />
           </Field>
-          <Field id="transfer-section" label="Section" optional={!klass || klass.sections.length === 0} error={problem?.field === "sectionId" ? problem.message : undefined}>
-            <Select
-              id="transfer-section"
-              aria-label="Section"
-              value={sectionId || (klass && klass.sections.length === 0 ? NONE : "")}
-              options={klass && klass.sections.length > 0 ? klass.sections.map((s) => ({ value: s.id, label: `Section ${s.name}` })) : [{ value: NONE, label: "No sections" }]}
-              disabled={!klass || klass.sections.length === 0}
-              placeholder="Pick the section"
-              onChange={(id) => setSectionId(id === NONE ? "" : id)}
-            />
-          </Field>
+          {/* A class with one section is just the class: the section is chosen with it. */}
+          {klass && klass.sections.length > 1 && (
+            <Field id="transfer-section" label="Section" error={problem?.field === "sectionId" ? problem.message : undefined}>
+              <Select
+                id="transfer-section"
+                aria-label="Section"
+                value={sectionId}
+                options={klass.sections.map((s) => ({ value: s.id, label: `Section ${s.name}` }))}
+                placeholder="Pick the section"
+                onChange={setSectionId}
+              />
+            </Field>
+          )}
           <Field id="transfer-roll" label="Roll number" optional hint="Leave it empty to give none (a roll number is per section)." error={problem?.field === "roll" ? problem.message : undefined}>
             <Input id="transfer-roll" inputMode="numeric" maxLength={3} value={roll} onChange={(e) => setRoll(e.target.value.replace(/\D/g, ""))} />
           </Field>

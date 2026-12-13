@@ -21,12 +21,20 @@ export function shortDay(day: string): string {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()].slice(0, 3)}`;
 }
 
+export const DAY_PASSED = "That day has passed: choose today or a later day";
+
+/** No exam and no class test is put on a day that has passed (2026-12-13); `was` is the day it already stands on, which may stay. */
+export const dayPassed = (day: string, today: string, was?: string) => day !== "" && day < today && day !== was;
+
 /** "8 Nov to 10 Nov", or "20 Dec" for one day; "15 Dec 2026 to 15 Dec 2027" when it crosses into another year (without the years it reads as one day). */
 export function dayRange(start: string, end: string): string {
   if (start === end) return shortDay(start);
   if (start.slice(0, 4) === end.slice(0, 4)) return `${shortDay(start)} to ${shortDay(end)}`;
   return `${shortDay(start)} ${start.slice(0, 4)} to ${shortDay(end)} ${end.slice(0, 4)}`;
 }
+
+/** "1 day", "4 days". */
+export const daysWord = (days: number) => (days === 1 ? "1 day" : `${days} days`);
 
 /** "November 2026" for "2026-11". */
 export function monthTitle(month: string): string {
@@ -101,6 +109,8 @@ export function eventsTouching(events: readonly CalendarEvent[], from: string, t
 export interface DayKinds {
   holiday: boolean;
   event: boolean;
+  /** A special day is on it. */
+  special?: boolean;
   titles: string[];
 }
 
@@ -112,6 +122,7 @@ export function dayKinds(events: readonly CalendarEvent[], from: string, to: str
     for (let day = e.startDate > from ? e.startDate : from; day <= last; day = addDays(day, 1)) {
       const k = kinds.get(day) ?? { holiday: false, event: false, titles: [] };
       if (e.kind === "holiday") k.holiday = true;
+      else if (e.kind === "special") k.special = true;
       else k.event = true;
       k.titles.push(e.title);
       kinds.set(day, k);

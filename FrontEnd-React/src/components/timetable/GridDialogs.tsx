@@ -1,3 +1,4 @@
+import { clock12 } from "../../utils/clock";
 import { useState } from "react";
 import { Copy, PencilLine } from "lucide-react";
 import { Button } from "@heroui/react";
@@ -63,7 +64,7 @@ export function LessonDialog({
         </>
       }
     >
-      <p className="text-sm text-foreground-muted">{slot ? `${slot.start} to ${slot.end}` : ""}</p>
+      <p className="text-sm text-foreground-muted">{slot ? `${clock12(slot.start)} to ${clock12(slot.end)}` : ""}</p>
       {lessons.map((lesson) => {
         const allotment = model.allotments.get(lesson.subjectId);
         const usual = allotment?.teacherId ? model.teachers.get(allotment.teacherId)?.name : null;
@@ -136,7 +137,7 @@ export function CopyDialog({ unit, siblings, onClose }: { unit: UnitRef; sibling
         <ul className="space-y-3" aria-label="What was copied">
           {answer.results.some((r) => r.left.some((l) => l.reason.includes("is teaching"))) && (
             <li className="rounded-xl bg-warning-soft px-3 py-2 text-sm text-warning">
-              A teacher cannot be in two sections at the same time, so those lessons were left out. Open the section and press "Fill the empty periods": it fills around the teachers.
+              A teacher cannot be in two sections at the same time, so those lessons were left out. Open the section and put them in at other times.
             </li>
           )}
           {answer.results.map((r) => (

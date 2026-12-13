@@ -1,3 +1,4 @@
+import { TimeBox } from "../ui/TimeBox";
 import { useMemo, useState } from "react";
 import { Clock3, Minus, Plus, RotateCcw } from "lucide-react";
 import { Button } from "@heroui/react";
@@ -7,7 +8,7 @@ import { classHours, classTimingBody, classWeek, daySummaryOf, periodCount, refe
 import { useSave } from "../classes/useSave";
 import { AppModal, ModalError } from "../ui/AppModal";
 import { Field } from "../ui/Field";
-import { Input, Label } from "../ui/Input";
+import { Label } from "../ui/Input";
 import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
 
@@ -139,7 +140,7 @@ export function ClassTimingDialog({
         <>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <Field quiet id="class-timing-start" label="Class starts">
-              <Input id="class-timing-start" type="time" value={start} onChange={(e) => withStart(e.target.value)} />
+              <TimeBox id="class-timing-start" label="Class starts" value={start} onChange={withStart} />
             </Field>
             <div>
               <Label id="class-timing-periods-label">Periods in a day</Label>
@@ -156,7 +157,7 @@ export function ClassTimingDialog({
               </div>
             </div>
             <Field quiet id="class-timing-end" label="Class ends">
-              <Input id="class-timing-end" type="time" value={end} onChange={(e) => hours({ end: e.target.value })} />
+              <TimeBox id="class-timing-end" label="Class ends" value={end} onChange={(next) => hours({ end: next })} />
             </Field>
           </div>
 

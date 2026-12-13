@@ -1,3 +1,4 @@
+import { clock12 } from "../../utils/clock";
 import type { ReactNode } from "react";
 import { CalendarDays, Hourglass, Minus, Plus, UsersRound, UtensilsCrossed, type LucideIcon } from "lucide-react";
 import { clockToMinutes, formatMinutes, isArrival, withoutArrival } from "../../utils/timings";
@@ -128,10 +129,10 @@ export function DayBar({ name, slots }: { name: string; slots: readonly Slot[] }
         if (s.kind === "period") period += 1;
         const label = s.kind === "period" ? `P${period}` : s.label || (s.kind === "lunch" ? "Lunch" : "Break");
         return (
-          <li key={i} title={`${s.kind === "period" ? `Period ${period}` : label} · ${s.start}–${s.end}`} className={cn("flex h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-1.5 text-center", slotTone(s.kind, period - 1))}>
+          <li key={i} title={`${s.kind === "period" ? `Period ${period}` : label} · ${clock12(s.start)}–${clock12(s.end)}`} className={cn("flex h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-1.5 text-center", slotTone(s.kind, period - 1))}>
             <span className="max-w-full truncate text-xs font-bold">{label}</span>
             <span className="whitespace-nowrap text-[11px] font-semibold tabular-nums opacity-80">
-              {s.start}–{s.end}
+              {clock12(s.start)}–{clock12(s.end)}
             </span>
           </li>
         );
@@ -176,17 +177,17 @@ export function DayFigures({ slots }: { slots: readonly Slot[] }) {
   const usual = [...counts].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0];
   const before = firstPeriod ? slots.slice(0, slots.indexOf(firstPeriod)) : [];
   // What comes before the classes, each with its times (2026-11-22, user chose this over "After arrival 5 min + assembly 15 min").
-  const between = before.map((s) => `${isArrival(s) ? "Arrival" : s.label || "Break"} ${s.start}–${s.end}`).join(" · ");
+  const between = before.map((s) => `${isArrival(s) ? "Arrival" : s.label || "Break"} ${clock12(s.start)}–${clock12(s.end)}`).join(" · ");
   const open = first && last ? length({ ...first, end: last.end }) : 0;
   return (
     <div className="@container">
       {/* Class time is the widest: its line says the arrival and the assembly. */}
       <div className="grid grid-cols-2 gap-4 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,0.85fr)_minmax(0,1fr)]">
-        <FigureTile icon={CalendarDays} label="School time" value={first && last ? `${first.start}–${last.end}` : "–"} hint={open > 0 ? formatMinutes(open) : undefined} tone="info" />
-        <FigureTile icon={UsersRound} label="Class time" value={firstPeriod && last ? `${firstPeriod.start}–${last.end}` : "–"} hint={firstPeriod ? between || "From when school starts" : undefined} tone="primary" />
+        <FigureTile icon={CalendarDays} label="School time" value={first && last ? `${clock12(first.start)}–${clock12(last.end)}` : "–"} hint={open > 0 ? formatMinutes(open) : undefined} tone="info" />
+        <FigureTile icon={UsersRound} label="Class time" value={firstPeriod && last ? `${clock12(firstPeriod.start)}–${clock12(last.end)}` : "–"} hint={firstPeriod ? between || "From when school starts" : undefined} tone="primary" />
         <FigureTile icon={Hourglass} label="Periods" value={periods.length > 0 && usual ? `${periods.length} × ${usual} min` : "–"} tone="success" />
         {/* From when to when the lunch is, and how long (2026-11-22: "lunch kitne baje se kitne baje tak hai"). */}
-        <FigureTile icon={UtensilsCrossed} label="Lunch" value={lunch ? `${lunch.start}–${lunch.end}` : "None"} hint={lunch ? formatMinutes(length(lunch)) : undefined} tone="warning" />
+        <FigureTile icon={UtensilsCrossed} label="Lunch" value={lunch ? `${clock12(lunch.start)}–${clock12(lunch.end)}` : "None"} hint={lunch ? formatMinutes(length(lunch)) : undefined} tone="warning" />
       </div>
     </div>
   );
@@ -194,10 +195,13 @@ export function DayFigures({ slots }: { slots: readonly Slot[] }) {
 
 /**
  * A figure in a card (2026-11-23, user: "School timings ke card ka size bhi Class timetables jaisa"): the icon in a soft square at the left, the name,
- * the figure, and under it a line in small letters shown whole (it wraps rather than being cut). The same card on the School timings page, in a
- * department's and a special day's window, and at the top of Class timetables; tight padding keeps it close to the height of the Classes page's tiles.
+ * the figure, and under it a line in small letters. Both are shown whole (they wrap rather than being cut: 2026-12-13, "8:15 AM – 12:10 …" lost its
+ * PM). The same card on the School timings page, in a department's and a special day's window, and at the top of Class timetables; tight padding
+ * keeps it close to the height of the Classes page's tiles.
  */
 export function FigureTile({ label, value, hint, icon: Icon, tone = "primary" }: { label: string; value: ReactNode; hint?: string; icon: LucideIcon; tone?: Tone }) {
+  // A time and its AM / PM never part when the line wraps.
+  const figure = typeof value === "string" ? value.replace(/ (?=[AP]M\b)/g, " ") : value;
   return (
     <div className="flex min-w-0 items-center gap-4 rounded-[var(--radius-card)] border border-border bg-surface px-4 py-3 shadow-card">
       <span className={cn("flex size-11 shrink-0 items-center justify-center rounded-xl", TONES[tone].tile)}>
@@ -205,7 +209,7 @@ export function FigureTile({ label, value, hint, icon: Icon, tone = "primary" }:
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-body-label">{label}</p>
-        <p className="truncate text-stat-value">{value ?? <span className="text-foreground-muted/60">-</span>}</p>
+        <p className="text-stat-value">{figure ?? <span className="text-foreground-muted/60">-</span>}</p>
         <p className="min-h-4 text-xs font-medium text-foreground-muted" title={hint || undefined}>
           {hint}
         </p>

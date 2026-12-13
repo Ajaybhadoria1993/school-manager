@@ -78,6 +78,18 @@ export function verifyAccessToken(token: string): AccessTokenPayload & { iat?: n
 }
 
 /**
+ * Whose access token this is, for counting requests only (middleware/rateLimit.ts): signed by us, expired or not. null for anything else.
+ * It lets nobody in; `requireAuth` does that.
+ */
+export function accessTokenOwner(token: string): string | null {
+  try {
+    return (jwt.verify(token, env.jwtSecret, { ignoreExpiration: true }) as AccessTokenPayload).userId ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Signing is deterministic: the same payload with the same `at` always gives the same string, which
  * is how a token can be handed out again byte for byte (see TokenService.rotate). Without `at`, the
  * token is stamped now and lives for REFRESH_TOKEN_EXPIRES_IN.

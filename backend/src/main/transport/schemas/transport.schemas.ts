@@ -1,3 +1,4 @@
+import { isPersonName, nameLettersMessage } from "../../../utils/personName";
 import { z } from "zod";
 import { isRealDay } from "../../../utils/calendarDay";
 import { CREW_ROLES, MAX_NAME, MAX_NOTES, MAX_SEATS, MAX_STOPS, VEHICLE_TYPES } from "../constants";
@@ -41,7 +42,7 @@ const time = (what: string) =>
     .string({ invalid_type_error: `Write the ${what} as a time` })
     .trim()
     .nullish()
-    .refine((v) => !v || /^([01]\d|2[0-3]):[0-5]\d$/.test(v), `Write the ${what} as a time, like 07:30`)
+    .refine((v) => !v || /^([01]\d|2[0-3]):[0-5]\d$/.test(v), `Write the ${what} as a time, like 7:30 AM`)
     .transform((v) => v || null);
 
 const mobile = (what: string) =>
@@ -90,7 +91,7 @@ export type VehicleUpdate = z.infer<typeof updateVehicleSchema>;
 
 // ---- drivers and attendants
 export const crewBody = z.object({
-  name: label("name"),
+  name: label("name").refine((v) => v === "" || isPersonName(v), nameLettersMessage("name")),
   role: z.enum(CREW_ROLES, { errorMap: () => ({ message: "Choose driver or attendant" }) }).default("driver"),
   mobile: mobile("mobile number"),
   emergencyMobile: optionalMobile("emergency number"),
@@ -139,21 +140,3 @@ export const addRiderSchema = z.object({
 export const searchStudentsQuerySchema = z.object({ q: z.string().trim().max(60).default("") });
 export type AddRiderInput = z.output<typeof addRiderSchema>;
 
-// ---- live tracking -------------------------------------------------------------------------------------------------------------------
-const optionalNumber = (what: string, min: number, max: number) =>
-  z
-    .number({ invalid_type_error: `The ${what} must be a number` })
-    .min(min, `The ${what} is out of range`)
-    .max(max, `The ${what} is out of range`)
-    .nullish()
-    .transform((v) => v ?? null);
-
-/** One position sent by the driver's phone (a browser's Geolocation reading, with the speed already in km/h). */
-export const pingSchema = z.object({
-  lat: z.number({ required_error: "Send the latitude", invalid_type_error: "The latitude must be a number" }).min(-90, "The latitude is out of range").max(90, "The latitude is out of range"),
-  lng: z.number({ required_error: "Send the longitude", invalid_type_error: "The longitude must be a number" }).min(-180, "The longitude is out of range").max(180, "The longitude is out of range"),
-  speedKmph: optionalNumber("speed", 0, 300),
-  heading: optionalNumber("heading", 0, 360),
-  accuracy: optionalNumber("accuracy", 0, 100_000),
-}).refine((p) => !(p.lat === 0 && p.lng === 0), { message: "That is not a real position (0, 0 is what a phone sends when it has no GPS yet)", path: ["lat"] });
-export type PingInput = z.output<typeof pingSchema>;

@@ -1,3 +1,4 @@
+import { clock12 } from "../../utils/clock";
 import { Link, useParams, useSearchParams } from "react-router";
 import { BookOpen, CalendarClock, Clock3, FolderTree, ListOrdered, Pencil, UserRound } from "lucide-react";
 import { useGetClassExamsQuery } from "../../redux/api/examsApi";
@@ -17,6 +18,7 @@ import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { Skeleton } from "../../components/ui/Skeleton";
+import { sectionedName } from "../../utils/academics";
 
 const outlineLink =
   "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground shadow-sm transition-all duration-150 hover:border-[#cbd5e1] hover:bg-background focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
@@ -79,7 +81,7 @@ export default function SchoolClassTimetablePage() {
 
   // A class with one section is simply the class: no section name and no section tabs.
   const split = overview.sections.length > 1;
-  const label = section && split ? `${overview.name} - ${section.name}` : overview.name;
+  const label = sectionedName(overview.name, section?.name ?? null, overview.sections.length);
   const headTeacher = section ? section.classTeacher : overview.classTeacher;
   const groups = grid ? timingGroups(grid.days) : [];
   const main = groups.reduce<(typeof groups)[number] | undefined>((best, g) => (!best || g.periods > best.periods ? g : best), undefined);
@@ -120,7 +122,7 @@ export default function SchoolClassTimetablePage() {
         <StatTile label="Class teacher" value={headTeacher?.name ?? "N/A"} icon={UserRound} tone={headTeacher ? "primary" : "navy"} />
         <StatTile label="Subjects" value={grid ? grid.allotments.length : null} icon={BookOpen} tone="success" />
         <StatTile label="Periods a week" value={periodsAWeek} icon={ListOrdered} tone="info" />
-        <StatTile label="School day" value={grid ? (main ? `${main.start} to ${main.end}` : "Not set") : null} icon={Clock3} tone="warning" />
+        <StatTile label="School day" value={grid ? (main ? `${clock12(main.start)} to ${clock12(main.end)}` : "Not set") : null} icon={Clock3} tone="warning" />
       </section>
 
       {readOnly ? (
@@ -157,7 +159,7 @@ export default function SchoolClassTimetablePage() {
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5">
                 <h2 className="text-section-heading">Week</h2>
-                {grid.exists ? <Badge tone={grid.status === "published" ? "success" : "warning"}>{grid.status === "published" ? "Published" : "Draft"}</Badge> : <Badge>Not made yet</Badge>}
+                {!grid.exists && <Badge>Not made yet</Badge>}
               </div>
               {!readOnly && (
                 <Link to={unitPath(unit)} className={outlineLink}>
@@ -179,7 +181,7 @@ export default function SchoolClassTimetablePage() {
                 <li key={g.days} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2 text-sm">
                   <span className="min-w-40 font-semibold text-foreground">{g.days}</span>
                   <span className="text-foreground">
-                    {g.start} to {g.end}
+                    {clock12(g.start)} to {clock12(g.end)}
                   </span>
                   <span className="text-foreground-muted">{`${g.periods} period${g.periods === 1 ? "" : "s"}`}</span>
                   {g.breaks.map((b) => (

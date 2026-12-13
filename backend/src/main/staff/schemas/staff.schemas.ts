@@ -1,3 +1,4 @@
+import { isPersonName, nameLettersMessage } from "../../../utils/personName";
 import { z } from "zod";
 import { INDIAN_MOBILE, nationalNumber } from "../../../utils/formFields";
 import { idParamSchema, label, objectId } from "../../subjects/schemas/subjects.schemas";
@@ -141,8 +142,11 @@ const address = z.object({
  */
 const customAnswers = z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]), { invalid_type_error: "Answer your school's own fields" });
 
+/** A person's name: letters only (utils/personName.ts). */
+const named = (what: string) => label(what, MAX_TEACHER_NAME).refine((v) => v === "" || isPersonName(v), nameLettersMessage(what));
+
 export const fields = {
-  name: label("teacher's name", MAX_TEACHER_NAME),
+  name: named("teacher's name"),
   mobile,
   email,
   employeeCode,
@@ -164,6 +168,8 @@ export const fields = {
 // ---- The login ------------------------------------------------------------------------------------------------------------------------
 
 export const NEEDS_MOBILE_MESSAGE = "Enter the teacher's mobile number";
+/** Adding a staff member needs a mobile number (2026-12-06, the owner). */
+export const NEEDS_STAFF_MOBILE_MESSAGE = "Enter the mobile number";
 /** Said under the email box when the login is ticked and the email is empty (Add teacher, Add staff, Give login access). */
 export const NEEDS_EMAIL_MESSAGE = "Enter the email: the login invitation is sent to it";
 
@@ -182,6 +188,11 @@ export const resetLoginSchema = z
   })
   .transform((value) => ({ email: value.email as string }));
 export type ResetLoginInput = z.infer<typeof resetLoginSchema>;
+
+export const SIDES_NEED_LOGIN_MESSAGE = "Give login access to add them to another board or branch";
+function needsLoginForSides(value: { mediumIds?: string[]; giveLogin?: boolean }, ctx: z.RefinementCtx) {
+  if (value.mediumIds?.length && !value.giveLogin) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["mediumIds"], message: SIDES_NEED_LOGIN_MESSAGE });
+}
 
 export const createTeacherSchema = z
   .object({
@@ -207,8 +218,11 @@ export const createTeacherSchema = z
      * (Pending until they do). There is no username or password made by the school any more.
      */
     giveLogin: z.boolean().optional(),
+    /** The other boards / branches the person works in too (2026-12-05): the school admin ticks them; they need a login. */
+    mediumIds: z.array(objectId).max(12, "Too many boards or branches").optional(),
   })
   .superRefine((value, ctx) => {
+    needsLoginForSides(value, ctx);
     if (value.giveLogin && !value.email) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["email"], message: NEEDS_EMAIL_MESSAGE });
   });
 export type CreateTeacherInput = z.infer<typeof createTeacherSchema>;
@@ -257,6 +271,9 @@ export const setClassTeacherSchema = z.object({
   releaseOthers: z.boolean().optional(),
 });
 export type SetClassTeacherInput = z.infer<typeof setClassTeacherSchema>;
+
+export const setHelperTeacherSchema = z.object({ classId: objectId, sectionId: objectId.nullable(), teacherId: objectId.nullable() });
+export type SetHelperTeacherInput = z.infer<typeof setHelperTeacherSchema>;
 
 // ---- Bringing many teachers in from a file -----------------------------------------------------------------------------------------------
 
@@ -361,11 +378,13 @@ export const ROLE_OTHER_MESSAGE = "Enter the role's name";
  */
 export const createStaffMemberSchema = z
   .object({
-    name: label("name", MAX_TEACHER_NAME),
+    name: named("name"),
     role: staffRole,
     roleOther: roleOther.optional(),
     email: fields.email.optional(),
     giveLogin: z.boolean().optional(),
+    /** The other boards / branches the person works in too (2026-12-05): the school admin ticks them; they need a login. */
+    mediumIds: z.array(objectId).max(12, "Too many boards or branches").optional(),
     mobile: fields.mobile.optional(),
     gender: fields.gender.optional(),
     dateOfBirth: staffBirthday.optional(),
@@ -378,6 +397,8 @@ export const createStaffMemberSchema = z
   })
   .superRefine((value, ctx) => {
     if (value.role === "other" && !value.roleOther) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["roleOther"], message: ROLE_OTHER_MESSAGE });
+    needsLoginForSides(value, ctx);
+    if (!value.mobile) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["mobile"], message: NEEDS_STAFF_MOBILE_MESSAGE });
     if (value.giveLogin && !value.email) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["email"], message: NEEDS_EMAIL_MESSAGE });
   });
 export type CreateStaffMemberInput = z.infer<typeof createStaffMemberSchema>;
@@ -388,7 +409,7 @@ export type CreateStaffMemberInput = z.infer<typeof createStaffMemberSchema>;
  */
 export const updateStaffMemberSchema = z
   .object({
-    name: label("name", MAX_TEACHER_NAME),
+    name: named("name"),
     role: staffRole,
     roleOther,
     email: fields.email,

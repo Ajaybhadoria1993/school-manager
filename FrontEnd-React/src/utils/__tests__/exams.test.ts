@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Exam, ExamPaper } from "../../types";
-import { classDayDefaults, clock12, defaultExamName, durationText, endClock, examDates, examDays, groupByDate, groupByTimetable, isHalfMark, nextRowDefaults, resultText, weekdayDay } from "../exams";
+import { classDayDefaults, clock12, defaultExamName, durationText, endClock, examDates, examDays, groupByDate, groupByTimetable, isHalfMark, matchesStudent, nextRowDefaults, resultText, weekdayDay } from "../exams";
 
 const klass = (n: number) => ({ id: `c${n}`, name: `Class ${n}`, order: n });
 const MATHS = { id: "s1", name: "Mathematics" };
@@ -156,5 +156,19 @@ describe("marks of an exam paper (2026-11-06)", () => {
 
   it("a result with no percentage (the paper has no out-of) still shows the marks", () => {
     expect(resultText({ date: "2026-09-15", maxMarks: null, result: { marks: 12, absent: false, percent: null } }, "2026-11-06")).toBe("12");
+  });
+});
+
+describe("matchesStudent", () => {
+  const asha = { name: "Asha Verma", admissionNumber: "ADM-2026-0007" };
+
+  it("looks in the name and the admission number, in any letters", () => {
+    expect(matchesStudent(asha, "  VERMA ")).toBe(true);
+    expect(matchesStudent(asha, "0007")).toBe(true);
+    expect(matchesStudent(asha, "kabir")).toBe(false);
+  });
+
+  it("keeps everyone while nothing is typed", () => {
+    expect(matchesStudent(asha, "   ")).toBe(true);
   });
 });

@@ -51,6 +51,21 @@ const EXISTS = () =>
     { path: "academicYear.name", message: "Your school already has an academic year with that name" },
   ]);
 
+/**
+ * The session after this one: it starts the day after, and ends on the same day a year later (a month's last day stays a month's
+ * last day), named the way schools name it ("2027-2028", or "2027" inside one calendar year). The frontend shows the same words
+ * (utils/academicYear.ts, `nextYearAfter`).
+ */
+export function sessionAfter(running: { endDate: Date }): { name: string; startDate: Date; endDate: Date } {
+  const end = running.endDate;
+  const [y, m, d] = [end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate()];
+  const monthEnd = new Date(Date.UTC(y, m, d + 1)).getUTCDate() === 1;
+  const startDate = new Date(Date.UTC(y, m, d + 1));
+  const endDate = monthEnd ? new Date(Date.UTC(y + 1, m + 1, 0)) : new Date(Date.UTC(y + 1, m, d));
+  const [from, to] = [startDate.getUTCFullYear(), endDate.getUTCFullYear()];
+  return { name: from === to ? String(from) : `${from}-${to}`, startDate, endDate };
+}
+
 /** "31 Mar 2027", for a message. */
 const readable = (day: Date) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(day);
 
@@ -113,6 +128,57 @@ export class AcademicYearService {
     // What each class studies and its timetable, as a starting point for the next year (drafts; nothing of the running year changes).
     const copied = input.copyTimetable ? await copyTimetableToYear(tenantId, running._id, year._id, sectionMap) : { allotments: 0, timetables: 0 };
     return { ...toAcademicYearDto(year), sectionsCopied, timetablesCopied: copied.timetables, allotmentsCopied: copied.allotments };
+  }
+
+  /**
+   * The next session without anyone making it (2026-12-04): the one that waits, or a new one on the same days a year on. Its
+   * sections are brought in step with the running year's every time, so one added since is there too.
+   */
+  static async ensureNext(tenantId: string): Promise<{ running: IAcademicYear; next: IAcademicYear; sectionMap: Map<string, string> }> {
+    const school = new Types.ObjectId(tenantId);
+    const running = await AcademicYear.findOne({ tenantId: school, status: "active" }).lean();
+    if (!running) throw ApiError.conflict("Your school has no running academic year yet.", "NO_ACTIVE_YEAR");
+    let next = await AcademicYear.findOne({ tenantId: school, status: "pending" }).lean();
+    if (!next) {
+      const after = sessionAfter(running);
+      const taken = await AcademicYear.exists({ tenantId: school, nameKey: nameKeyOf(after.name) });
+      try {
+        await AcademicYearService.createNext(tenantId, { ...after, name: taken ? `${after.name} (2)` : after.name, copySections: false, copyTimetable: false });
+      } catch (err) {
+        // Made by another request at the same moment: that one is the next year.
+        if (!(err instanceof ApiError && err.code === "NEXT_YEAR_EXISTS")) throw err;
+      }
+      next = await AcademicYear.findOne({ tenantId: school, status: "pending" }).lean();
+      if (!next) throw NEXT_EXISTS();
+    }
+    return { running, next, sectionMap: await AcademicYearService.copySections(school, running._id, next._id) };
+  }
+
+  /**
+   * Gives the next year every section of the running year that it does not have (same class, same name), with its seats and room;
+   * one it has already takes the seats and room as they are now. Answers old section id -> the one in the next year.
+   */
+  private static async copySections(school: Types.ObjectId, fromYearId: Types.ObjectId, toYearId: Types.ObjectId): Promise<Map<string, string>> {
+    const [from, there] = await Promise.all([
+      Section.find({ tenantId: school, academicYearId: fromYearId }).lean(),
+      Section.find({ tenantId: school, academicYearId: toYearId }).lean(),
+    ]);
+    const map = new Map<string, string>();
+    for (const old of from) {
+      const seats = { capacity: old.capacity ?? null, room: old.room ?? null };
+      let copy = there.find((s) => s.classId.equals(old.classId) && s.nameKey === old.nameKey)?._id;
+      if (copy) await Section.updateOne({ _id: copy, tenantId: school }, { $set: seats });
+      else {
+        try {
+          copy = (await Section.create({ tenantId: school, classId: old.classId, academicYearId: toYearId, name: old.name, nameKey: old.nameKey, ...seats }))._id;
+        } catch (err) {
+          if (!isDuplicateKey(err)) throw err;
+          copy = (await Section.findOne({ tenantId: school, academicYearId: toYearId, classId: old.classId, nameKey: old.nameKey }).select("_id").lean())?._id;
+        }
+      }
+      if (copy) map.set(old._id.toString(), copy.toString());
+    }
+    return map;
   }
 
   /** The year the school named in its sign-up form (whatever its state), or null. */

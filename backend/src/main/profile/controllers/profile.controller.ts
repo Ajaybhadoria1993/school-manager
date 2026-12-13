@@ -8,6 +8,7 @@ import type { OwnProfileInput } from "../schemas/profile.schemas";
 import { PersonPhotoService } from "../services/personPhoto.service";
 import { ProfileService } from "../services/profile.service";
 import { ResumeService } from "../services/resume.service";
+import { PersonDocumentService } from "../../staff/services/personDocument.service";
 
 /** The side the person's own records are on: the school their login belongs to, whatever medium is open in the top bar. */
 function homeOf(req: Request): string {
@@ -16,6 +17,10 @@ function homeOf(req: Request): string {
   return school;
 }
 const myOwners = (req: Request) => ProfileService.photoOwners(homeOf(req), req.user!.userId);
+/** Who changes a locked file (docs/requests.md): their requests are kept on the side open in the top bar. */
+const whoOf = (req: Request) => ({ tenantId: req.user!.tenantId ?? homeOf(req), userId: req.user!.userId, role: req.user!.role });
+/** `?side=back`: the optional back of a paper; the front otherwise. */
+const sideOf = (req: Request): "front" | "back" => (req.query.side === "back" ? "back" : "front");
 
 // ---- My own ---------------------------------------------------------------------------------------------------------------------------
 export const getMyProfile = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ProfileService.get(homeOf(req), req.user!.userId)));
@@ -53,8 +58,8 @@ export const myTeacherRecords = asyncHandler(async (req: Request, res: Response,
 });
 export const getResume = asyncHandler(async (_req: Request, res: Response) => sendOk(res, await ResumeService.info(res.locals.photoOwners)));
 export const downloadResume = asyncHandler(async (_req: Request, res: Response) => sendFile(res, await ResumeService.file(res.locals.photoOwners)));
-export const removeResume = asyncHandler(async (_req: Request, res: Response) => sendOk(res, await ResumeService.remove(res.locals.photoOwners), "Resume removed"));
-export const saveOwnResume = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResumeService.save(res.locals.photoOwners, req.file), "Resume saved"));
+export const removeResume = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResumeService.remove(res.locals.photoOwners, whoOf(req)), "Resume removed"));
+export const saveOwnResume = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResumeService.save(res.locals.photoOwners, req.file, whoOf(req)), "Resume saved"));
 
 /** Replacing takes the `edit` permission; someone who may only add gives one where there is none. */
 async function mayGive(req: Request, editKey: string, exists: () => Promise<boolean>) {
@@ -62,10 +67,34 @@ async function mayGive(req: Request, editKey: string, exists: () => Promise<bool
   const mayReplace = FULL_ACCESS_ROLES.includes(user.role) || (await loadAccess(user)).schoolPermissions.includes(editKey);
   if (!mayReplace && (await exists())) throw ApiError.forbidden("You do not have permission to change this", "FORBIDDEN");
 }
-export const saveResume = asyncHandler(async (req: Request, res: Response) => {
-  await mayGive(req, "teachers.edit", async () => !!(await ResumeService.info(res.locals.photoOwners)).resume);
-  return sendOk(res, await ResumeService.save(res.locals.photoOwners, req.file), "Resume saved");
+// ---- A teacher's and a staff member's joining documents (2026-12-05): from the school's pages, and the person's own --------------------
+export const getDocuments = asyncHandler(async (_req: Request, res: Response) => sendOk(res, await PersonDocumentService.list(res.locals.photoOwners)));
+export const getDocument = asyncHandler(async (req: Request, res: Response) => sendFile(res, await PersonDocumentService.file(res.locals.photoOwners, req.params.key, sideOf(req))));
+/** On the school's pages. A side given is locked: replacing it takes the school admin or a request the admin accepted (docs/requests.md). */
+export const saveDocument = asyncHandler(async (req: Request, res: Response) =>
+  sendOk(res, await PersonDocumentService.save(res.locals.photoOwners, whoOf(req), req.params.key, req.file?.buffer, sideOf(req)), "Document saved")
+);
+export const removeDocument = asyncHandler(async (req: Request, res: Response) =>
+  sendOk(res, await PersonDocumentService.remove(res.locals.photoOwners, whoOf(req), req.params.key, sideOf(req)), "Document removed")
+);
+
+/** The signed-in person's teacher and staff records; someone with neither has no documents. */
+export const myPersonRecords = asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+  const owners = await PersonPhotoService.ownersOfLogin(homeOf(req), req.user!.userId);
+  if (owners.length === 0) throw ApiError.notFound("Only a teacher or a staff member has documents", "PERSON_NOT_FOUND");
+  res.locals.photoOwners = owners;
+  next();
 });
+/** Uploading or replacing their own; removing is the school's. `person`: the page of theirs the school's notification opens. */
+export const saveOwnDocument = asyncHandler(async (req: Request, res: Response) => {
+  const owners: { ownerType: string; ownerId: unknown }[] = res.locals.photoOwners;
+  const saved = await PersonDocumentService.save(res.locals.photoOwners, whoOf(req), req.params.key, req.file?.buffer, sideOf(req));
+  const record = owners.find((o) => o.ownerType === "teacher") ?? owners[0];
+  return sendOk(res, { ...saved, person: { kind: record.ownerType, id: String(record.ownerId) } }, "Document saved");
+});
+
+/** A resume given is locked as a document is. */
+export const saveResume = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResumeService.save(res.locals.photoOwners, req.file, whoOf(req)), "Resume saved"));
 
 /**
  * Giving a photo is part of adding a person, so the `add` permission is enough for someone who has none yet; replacing one takes the `edit`

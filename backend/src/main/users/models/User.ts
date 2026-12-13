@@ -105,6 +105,8 @@ export interface PublicUser {
    * a teacher, what their staff role gives when they are also on the staff (a Coordinator who takes a class), else none. Only in a session.
    */
   schoolPermissions?: string[];
+  /** Answers change requests (docs/requests.md): the school admin, and the principal when allowed. Nothing they give is locked for them. Only in a session. */
+  decidesRequests?: boolean;
 }
 
 export function toPublicUser(user: Pick<IUser, "_id" | "name" | "email" | "username" | "role" | "tenantId" | "emailVerifiedAt"> & { roleLabel?: string | null }): PublicUser {

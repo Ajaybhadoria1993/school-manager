@@ -26,9 +26,9 @@ const FEVER: Leave = {
   createdAt: "2026-11-04T08:00:00.000Z",
 };
 
-function openPage(role: UserRole, permissions: string[]) {
+function openPage(role: UserRole, permissions: string[], leave: Leave = FEVER) {
   signInAs(role, permissions);
-  fakeApi({ "GET /classroom/leaves": () => ({ items: [FEVER] }) });
+  fakeApi({ "GET /classroom/leaves": () => ({ items: [leave] }) });
   const router = createMemoryRouter([{ path: "/leaves", element: <LeavesPage /> }], { initialEntries: ["/leaves"] });
   render(
     <Provider store={store}>
@@ -63,5 +63,12 @@ describe("leave requests follow what the school allowed", () => {
   it("a teacher with the usual list answers the leaves of their class, as before", async () => {
     openPage("teacher", ["leaves.view", "leaves.decide"]);
     expect(await screen.findByRole("button", { name: /Approve/ })).toBeInTheDocument();
+  });
+
+  it("a leave the server says they may only look at (a helper teacher of that class) has no Approve or Decline", async () => {
+    openPage("teacher", ["leaves.view", "leaves.decide"], { ...FEVER, canDecide: false });
+    expect(await screen.findByText("Fever")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Approve/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Decline/ })).not.toBeInTheDocument();
   });
 });

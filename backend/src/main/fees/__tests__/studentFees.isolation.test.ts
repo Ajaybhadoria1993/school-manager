@@ -19,7 +19,7 @@ itKeepsSchoolsApart("student fees", {
     await post(a.token, `/structure/${klass}/items`, { name: "Tuition fee", group: "yearly", amount: 20000 });
     const student = (await admit(a.token, klass, "Asha")).id;
     await request(app).put(`${api}/students/${student}/discount`).set(auth(a.token)).send({ mode: "amount", value: 100, reason: "Sibling" });
-    const payment = (await pay(a.token, student, 5000)).body.data.receiptId as string;
+    const payment = (await pay(a.token, student, 25000, { advance: true })).body.data.receiptId as string;
     const refund = (await post(a.token, `/students/${student}/refunds`, { amount: 100, paidOn: day(0), mode: "cash", note: "Extra money" })).body.data.refunds[0].id as string;
     return { klass, student, payment, refund };
   },

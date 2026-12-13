@@ -1,11 +1,14 @@
+import { TimeBox } from "../ui/TimeBox";
+import { clock12 } from "../../utils/clock";
 import { useState } from "react";
 import { CalendarClock, Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
-import { OTHER_SPECIAL_DAY, SPECIAL_DAY_TITLES } from "../../constants/timetable";
+import { MAX_PROGRAM_NAME, MAX_SPECIAL_NOTE, OTHER_SPECIAL_DAY, SPECIAL_DAY_TITLES } from "../../constants/timetable";
 import { useRemoveSpecialDayMutation, useSaveSpecialDayMutation } from "../../redux/api/timetableApi";
 import { dayProblem } from "../../utils/schoolWeek";
 import { generateDay, setupFromSlots, type DaySetup } from "../../utils/timings";
 import { addDays } from "../../utils/calendar";
+import { fieldErrorsOf } from "../../utils/fees";
 import { todayInIndia } from "../../utils/students";
 import type { ClassItem, SpecialDay } from "../../types";
 import { ConfirmModal } from "../classes/ConfirmModal";
@@ -16,7 +19,7 @@ import { Card } from "../ui/Card";
 import { ChipPicker } from "../ui/ChipPicker";
 import { DateBox } from "../ui/DateBox";
 import { Field } from "../ui/Field";
-import { Input } from "../ui/Input";
+import { Input, Textarea } from "../ui/Input";
 import { MultiSelect, Select } from "../ui/Select";
 import { useToast } from "../ui/toast-context";
 import { DayFields } from "./DayFields";
@@ -37,7 +40,7 @@ export const daysWords = (from: string, to: string) => (to && to !== from ? `${d
 const isPreset = (title: string) => (SPECIAL_DAY_TITLES as readonly string[]).includes(title);
 
 /** "09:00 to 12:00", or "No classes" for a day without rows. */
-const hoursOf = (day: Pick<SpecialDay, "slots">) => (day.slots.length === 0 ? "No classes" : `${day.slots[0].start} to ${day.slots[day.slots.length - 1].end}`);
+const hoursOf = (day: Pick<SpecialDay, "slots">) => (day.slots.length === 0 ? "No classes" : `${clock12(day.slots[0].start)} to ${clock12(day.slots[day.slots.length - 1].end)}`);
 const classesOf = (day: Pick<SpecialDay, "classIds" | "classNames">) => (day.classIds.length === 0 ? "Whole school" : day.classNames.join(", "));
 
 /**
@@ -45,13 +48,16 @@ const classesOf = (day: Pick<SpecialDay, "classIds" | "classNames">) => (day.cla
  * ka hai"): the first day and, for days in a row, the last one (2026-11-23: "3 se 6 tak"), what the day is (a list of the usual ones, and Other to
  * type another name), for the whole school or some classes, and that day's timing (the same boxes as the school's day, starting from the usual day)
  * or no classes at all. Save sends it; the classes' parents and teachers are told. An existing one can be changed or taken off.
+ * Besides the classes (2026-12-04, user: "annual function, 15 Aug, 26 Jan, PTM, dance practice... aur parent ke liye note, paise lagne hon to"): a
+ * program with its own hours, a note for the parents and money to bring, each behind a switch. The money is only told, nothing of Fees.
+ * Opened from here and from the calendar (`initialDate`: the day clicked there).
  */
-export function SpecialDayDialog({ day, usual, classes, onClose }: { day: SpecialDay | null; usual: DaySetup; classes: ClassItem[]; onClose: () => void }) {
+export function SpecialDayDialog({ day, usual, classes, initialDate, onClose }: { day: SpecialDay | null; usual: DaySetup; classes: ClassItem[]; initialDate?: string; onClose: () => void }) {
   const { push } = useToast();
   const [save] = useSaveSpecialDayMutation();
   const { busy, error, run, clearError } = useSave(onClose);
   const today = todayInIndia();
-  const [date, setDate] = useState(day?.date ?? "");
+  const [date, setDate] = useState(day?.date ?? (initialDate && initialDate >= today ? initialDate : ""));
   // The last day of days in a row; "" (or the first day) for one day.
   const [endDate, setEndDate] = useState(day && day.endDate !== day.date ? day.endDate : "");
   // What the day is: one of the list, or Other with a name typed.
@@ -63,6 +69,9 @@ export function SpecialDayDialog({ day, usual, classes, onClose }: { day: Specia
   const [classIds, setClassIds] = useState<string[]>(day?.classIds ?? []);
   const [hasClasses, setHasClasses] = useState(day ? day.slots.length > 0 : true);
   const [setup, setSetup] = useState<DaySetup>(day && day.slots.length > 0 ? setupFromSlots(day.slots) : { ...usual });
+  const [hasProgram, setHasProgram] = useState(Boolean(day?.activity));
+  const [program, setProgram] = useState(day?.activity ?? { name: "", start: "", end: "" });
+  const [note, setNote] = useState(day?.note ?? "");
   const edit = <T,>(set: (v: T) => void) => (v: T) => {
     clearError();
     set(v);
@@ -83,13 +92,30 @@ export function SpecialDayDialog({ day, usual, classes, onClose }: { day: Specia
             ? "Enter the name of the day"
         : scope === "some" && classIds.length === 0
           ? "Choose the classes"
-          : hasClasses
-            ? dayProblem(setup)
-            : undefined;
+          : (hasClasses ? dayProblem(setup) : undefined) ?? programProblem();
+
+  function programProblem() {
+    if (!hasProgram) return undefined;
+    if (!program.name.trim()) return "Enter the program name";
+    if (!program.start || !program.end) return "Enter when the program starts and ends";
+    return program.end > program.start ? undefined : "The program must end after it starts";
+  }
+
+  // For a request the server finds wrong, the reason is in its details: "Invalid request data" alone says nothing.
+  const reason = error ? (Object.values(fieldErrorsOf(error, () => error))[0] ?? error.message) : null;
 
   const send = () =>
     run(async () => {
-      await save({ ...(day ? { id: day.id } : {}), date, endDate: last, title, classIds: scope === "all" ? [] : classIds, slots: rows }).unwrap();
+      await save({
+        ...(day ? { id: day.id } : {}),
+        date,
+        endDate: last,
+        title,
+        classIds: scope === "all" ? [] : classIds,
+        slots: rows,
+        activity: hasProgram ? { ...program, name: program.name.trim() } : null,
+        note: note.trim() || null,
+      }).unwrap();
       push("success", `${title} saved: ${daysWords(date, last)}`);
     });
 
@@ -171,12 +197,28 @@ export function SpecialDayDialog({ day, usual, classes, onClose }: { day: Specia
             <DayFields adaptive showEnd idPrefix="special" name="Special day" value={setup} onChange={edit(setSetup)} />
           </>
         )}
+        <ToggleRow title="Program or activity" sub="Function, practice, PTM" switchLabel="Program or activity" on={hasProgram} onToggle={edit(setHasProgram)} offText="Nothing besides the classes">
+          <div className="grid w-full gap-3 sm:grid-cols-[minmax(0,1fr)_9rem_9rem]">
+            <Field id="program-name" label="Program name">
+              <Input id="program-name" placeholder="Dance practice" maxLength={MAX_PROGRAM_NAME} value={program.name} onChange={(e) => edit(setProgram)({ ...program, name: e.target.value })} />
+            </Field>
+            <Field id="program-start" label="Program from">
+              <TimeBox id="program-start" label="Program from" value={program.start} onChange={(start) => edit(setProgram)({ ...program, start })} />
+            </Field>
+            <Field id="program-end" label="Program to">
+              <TimeBox id="program-end" label="Program to" value={program.end} onChange={(end) => edit(setProgram)({ ...program, end })} />
+            </Field>
+          </div>
+        </ToggleRow>
+        <Field id="special-note" label="Note for parents" optional>
+          <Textarea id="special-note" rows={2} placeholder="Come in white dress" maxLength={MAX_SPECIAL_NOTE} value={note} onChange={(e) => edit(setNote)(e.target.value)} />
+        </Field>
         {problem && date && title && (
           <p role="alert" className="text-sm font-medium text-danger">
             {problem}
           </p>
         )}
-        <ModalError message={error ? error.message : null} />
+        <ModalError message={reason} />
       </div>
     </AppModal>
   );
@@ -222,6 +264,7 @@ export function SpecialDaysCard({ days, onChange, onAdd }: { days: SpecialDay[];
                 </p>
                 <p className="text-xs text-foreground-muted">
                   {classesOf(d)} · {hoursOf(d)}
+                  {d.activity && ` · ${d.activity.name} ${clock12(d.activity.start)} to ${clock12(d.activity.end)}`}
                 </p>
               </div>
               <div className="flex items-center gap-1">

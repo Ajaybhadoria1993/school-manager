@@ -6,6 +6,7 @@ import { Section } from "../../academics/models/Section";
 import { NOT_INACTIVE } from "../../academics/models/status";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { AttendanceDay } from "../../classroom/models/AttendanceDay";
+import { closedDays } from "../../classroom/services/closedDays";
 import { Exam } from "../../exams/models/Exam";
 import { ExamMark } from "../../exams/models/ExamMark";
 import { ExamPaper } from "../../exams/models/ExamPaper";
@@ -79,7 +80,7 @@ export interface ReportCardDto {
   school: SchoolHeaderDto;
   year: { name: string };
   exam: { id: string; name: string; kind: string; startDate: string; endDate: string };
-  student: { id: string; name: string; admissionNumber: string; rollNumber: number | null; className: string | null; sectionName: string | null; dateOfBirth: string; gender: string; fatherName: string | null; motherName: string | null; photo: string | null };
+  student: { id: string; name: string; admissionNumber: string; rollNumber: number | null; className: string | null; sectionName: string | null; sectionCount: number; dateOfBirth: string; gender: string; fatherName: string | null; motherName: string | null; photo: string | null };
   subjects: ReportSubjectDto[];
   /** Null while no subject has a mark in. */
   totals: { marks: number; outOf: number; percent: number; grade: string; result: "pass" | "fail" } | null;
@@ -116,8 +117,8 @@ const ADMIT_INSTRUCTIONS = [
 ];
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-type StudentRow = Pick<IStudent, "_id" | "firstName" | "lastName" | "admissionNumber" | "gender" | "dateOfBirth" | "bloodGroup" | "address" | "guardians">;
-const STUDENT_FIELDS = "firstName lastName admissionNumber gender dateOfBirth bloodGroup address guardians";
+type StudentRow = Pick<IStudent, "_id" | "firstName" | "lastName" | "admissionNumber" | "admissionDate" | "gender" | "dateOfBirth" | "bloodGroup" | "address" | "guardians">;
+const STUDENT_FIELDS = "firstName lastName admissionNumber admissionDate gender dateOfBirth bloodGroup address guardians";
 
 /**
  * Documents (2026-11-19): the ID card and the exam report card of a student, built from what the app keeps (the student, the school's profile and
@@ -143,7 +144,7 @@ export class DocumentsService {
   }
 
   private static async runningYear(school: Types.ObjectId) {
-    const year = await AcademicYear.findOne({ tenantId: school, status: "active" }).select("name endDate").lean();
+    const year = await AcademicYear.findOne({ tenantId: school, status: "active" }).select("name startDate endDate").lean();
     if (!year) throw NO_YEAR();
     return year;
   }
@@ -156,7 +157,7 @@ export class DocumentsService {
     const [classes, sections, exams] = await Promise.all([
       SchoolClass.find({ tenantId: school, ...NOT_INACTIVE }).sort({ order: 1, nameKey: 1 }).select("name").lean(),
       yearId ? Section.find({ tenantId: school, academicYearId: yearId }).sort({ nameKey: 1 }).select("name classId").lean() : Promise.resolve([]),
-      yearId ? Exam.find({ tenantId: school, academicYearId: yearId }).sort({ startDate: -1 }).select("name type startDate endDate").lean() : Promise.resolve([]),
+      yearId ? Exam.find({ inactiveAt: null, tenantId: school, academicYearId: yearId }).sort({ startDate: -1 }).select("name type startDate endDate").lean() : Promise.resolve([]),
     ]);
     return {
       classes: classes.map((c) => ({ id: c._id.toString(), name: c.name, sections: sections.filter((s) => s.classId.equals(c._id)).map((s) => ({ id: s._id.toString(), name: s.name })) })),
@@ -215,7 +216,7 @@ export class DocumentsService {
           name: fullName(s),
           admissionNumber: s.admissionNumber,
           rollNumber: place?.rollNumber ?? null,
-          classLabel: place ? placeTitle(place.className, place.sectionName) : null,
+          classLabel: place ? placeTitle(place.className, place.sectionName, place.sectionCount) : null,
           dateOfBirth: dayOf(s.dateOfBirth),
           gender: s.gender,
           bloodGroup: s.bloodGroup ?? null,
@@ -241,7 +242,7 @@ export class DocumentsService {
   /**
    * The place of each child in their class for an exam: the children with a total, by their percentage (the sum of their marks over the sum of what
    * those papers are out of), best first; children with the same percentage share a place and the next is skipped (1, 2, 2, 4). A child's class is the
-   * one they are in now; an absent paper is left out of their total, as everywhere.
+   * one they are in now; an absent paper is 0 of its full marks in their total, as everywhere.
    */
   static async standings(school: Types.ObjectId, examId: Types.ObjectId, classIds: string[], papers: { _id: Types.ObjectId; maxMarks: number | null }[]): Promise<Map<string, { position: number; of: number }>> {
     const out = new Map<string, { position: number; of: number }>();
@@ -252,10 +253,10 @@ export class DocumentsService {
     const marks = await ExamMark.find({ tenantId: school, examId, studentId: { $in: enrolments.map((e) => e.studentId) } }).lean();
     const sums = new Map<string, { got: number; of: number }>();
     for (const m of marks) {
-      const outOf = max.get(m.paperId.toString());
-      if (m.absent || m.marks === null || !outOf) continue;
+      const outOf = m.outOf ?? max.get(m.paperId.toString());
+      if (!outOf || (!m.absent && m.marks === null)) continue;
       const t = sums.get(m.studentId.toString()) ?? { got: 0, of: 0 };
-      sums.set(m.studentId.toString(), { got: t.got + m.marks, of: t.of + outOf });
+      sums.set(m.studentId.toString(), { got: t.got + (m.absent ? 0 : m.marks!), of: t.of + outOf });
     }
     const byClass = new Map<string, { id: string; ratio: number }[]>();
     for (const [id, t] of sums) {
@@ -269,13 +270,13 @@ export class DocumentsService {
   }
 
   /**
-   * Each child's report card for one exam. A subject's marks are the sum of its papers in the exam that have a result (an absent paper has none and is
-   * left out, the same rule as everywhere); a subject passes from PASS_PERCENT up; the exam's result is a pass when every subject with a mark passes.
+   * Each child's report card for one exam. A subject's marks are the sum of its papers in the exam that have a result (an absent paper counts as 0
+   * of its full marks, the same rule as everywhere); a subject passes from PASS_PERCENT up; the exam's result is a pass when every subject with a mark passes.
    * A paper with no marks entered yet is not counted, so the card says what is in. Results are read by child, so a child who changed class keeps theirs.
    */
   private static async reportsOf(school: Types.ObjectId, students: StudentRow[], examId: string): Promise<ReportCardDto[]> {
     if (students.length === 0) return [];
-    const exam = Types.ObjectId.isValid(examId) ? await Exam.findOne({ _id: examId, tenantId: school }).lean() : null;
+    const exam = Types.ObjectId.isValid(examId) ? await Exam.findOne({ inactiveAt: null, _id: examId, tenantId: school }).lean() : null;
     if (!exam) throw ApiError.notFound("This exam is not on the school's list any more", "EXAM_NOT_FOUND");
     const year = await DocumentsService.runningYear(school);
     const ids = students.map((s) => s._id);
@@ -287,9 +288,11 @@ export class DocumentsService {
       PhotoService.manyOf(school, ids),
       ExamMark.find({ tenantId: school, examId: exam._id, studentId: { $in: ids } }).lean(),
       ExamPaper.find({ tenantId: school, examId: exam._id }).lean(),
-      AttendanceDay.find({ tenantId: school, academicYearId: year._id, "marks.studentId": { $in: ids } }).select("marks").lean(),
+      AttendanceDay.find({ tenantId: school, academicYearId: year._id, "marks.studentId": { $in: ids } }).select("classId date marks").lean(),
     ]);
     const remarkOf = new Map(remarks.map((r) => [r.studentId.toString(), r.remark]));
+    // A holiday (or a day without classes) declared after attendance was taken counts for nobody.
+    const closed = await closedDays(school.toString(), dayOf(year.startDate), dayOf(year.endDate));
     const standing = settings.showRank ? await DocumentsService.standings(school, exam._id, [...new Set([...places.values()].map((p) => p.classId))], papers) : new Map<string, { position: number; of: number }>();
     const subjects = await Subject.find({ tenantId: school, _id: { $in: papers.map((p) => p.subjectId) } }).select("name").lean();
     const subjectName = new Map(subjects.map((s) => [s._id.toString(), s.name]));
@@ -316,16 +319,18 @@ export class DocumentsService {
       // Every subject the exam has a paper in for this child's class, even when no mark is in yet.
       const place = places.get(sid);
       const classPapers = papers.filter((p) => (place ? p.classIds.some((c) => c.toString() === place.classId) : false) || mine.some((m) => m.paperId.equals(p._id)));
-      const bySubject = new Map<string, { marks: number; outOf: number; counted: number; absent: boolean }>();
+      const bySubject = new Map<string, { marks: number; outOf: number; sat: number; counted: number; absent: boolean }>();
       for (const p of classPapers) {
         const key = p.subjectId.toString();
-        const entry = bySubject.get(key) ?? { marks: 0, outOf: 0, counted: 0, absent: false };
+        const entry = bySubject.get(key) ?? { marks: 0, outOf: 0, sat: 0, counted: 0, absent: false };
         const result = mine.find((m) => m.paperId.equals(p._id));
         if (result?.absent) entry.absent = true;
-        else if (result && result.marks !== null && p.maxMarks) {
-          entry.marks += result.marks;
-          entry.outOf += p.maxMarks;
+        const outOf = result?.outOf ?? p.maxMarks;
+        if (result && outOf && (result.absent || result.marks !== null)) {
+          entry.marks += result.absent ? 0 : result.marks!;
+          entry.outOf += outOf;
           entry.counted += 1;
+          if (!result.absent) entry.sat += 1;
         }
         bySubject.set(key, entry);
       }
@@ -334,22 +339,25 @@ export class DocumentsService {
           const percent = v.counted > 0 && v.outOf > 0 ? Math.round((v.marks / v.outOf) * 100) : null;
           return {
             subject: subjectName.get(key) ?? "A subject",
-            marks: v.counted > 0 ? v.marks : null,
+            // A subject whose every paper was missed says Absent (no number), yet is 0 of its marks.
+            marks: v.sat > 0 ? v.marks : null,
             outOf: v.outOf,
-            absent: v.absent && v.counted === 0,
+            absent: v.absent && v.sat === 0,
             percent,
             grade: percent === null ? null : gradeOf(percent, settings.gradeBands),
             passed: percent === null ? null : percent >= settings.passPercent,
           };
         })
         .sort((a, b) => a.subject.localeCompare(b.subject));
-      const counted = rows.filter((r) => r.marks !== null);
-      const total = counted.reduce((t, r) => t + r.marks!, 0);
+      const counted = rows.filter((r) => r.percent !== null);
+      const total = counted.reduce((t, r) => t + (r.marks ?? 0), 0);
       const outOf = counted.reduce((t, r) => t + r.outOf, 0);
       const percent = outOf > 0 ? Math.round((total / outOf) * 100) : 0;
 
       const tally = { present: 0, absent: 0, late: 0, leave: 0 };
       for (const day of attendance) {
+        const date = dayOf(day.date);
+        if (date < dayOf(s.admissionDate) || closed(day.classId.toString(), date)) continue;
         const mark = day.marks.find((m) => m.studentId.equals(s._id));
         if (mark) tally[mark.status as keyof typeof tally] += 1;
       }
@@ -367,6 +375,7 @@ export class DocumentsService {
           rollNumber: place?.rollNumber ?? null,
           className: place?.className ?? null,
           sectionName: place?.sectionName ?? null,
+          sectionCount: place?.sectionCount ?? 0,
           dateOfBirth: dayOf(s.dateOfBirth),
           gender: s.gender,
           fatherName: father ? (guardianName.get(father.guardianId.toString()) ?? null) : null,
@@ -402,7 +411,7 @@ export class DocumentsService {
   /** Each child's admit card for one exam: who they are and the class's papers (subject, day, time) in the order they are written. */
   private static async admitsOf(school: Types.ObjectId, students: StudentRow[], examId: string): Promise<AdmitCardDto[]> {
     if (students.length === 0) return [];
-    const exam = Types.ObjectId.isValid(examId) ? await Exam.findOne({ _id: examId, tenantId: school }).lean() : null;
+    const exam = Types.ObjectId.isValid(examId) ? await Exam.findOne({ inactiveAt: null, _id: examId, tenantId: school }).lean() : null;
     if (!exam) throw ApiError.notFound("This exam is not on the school's list any more", "EXAM_NOT_FOUND");
     const year = await DocumentsService.runningYear(school);
     const ids = students.map((s) => s._id);
@@ -430,7 +439,7 @@ export class DocumentsService {
           name: fullName(s),
           admissionNumber: s.admissionNumber,
           rollNumber: place?.rollNumber ?? null,
-          classLabel: place ? placeTitle(place.className, place.sectionName) : null,
+          classLabel: place ? placeTitle(place.className, place.sectionName, place.sectionCount) : null,
           dateOfBirth: dayOf(s.dateOfBirth),
           gender: s.gender,
           fatherName: father ? (guardianName.get(father.guardianId.toString()) ?? null) : null,
@@ -468,7 +477,7 @@ export class DocumentsService {
   static async saveRemark(tenantId: string, userId: string, input: { studentId: string; examId: string; remark: string }): Promise<{ remark: string | null }> {
     const school = asId(tenantId);
     const student = await DocumentsService.studentOf(school, input.studentId);
-    const exam = Types.ObjectId.isValid(input.examId) ? await Exam.findOne({ _id: input.examId, tenantId: school }).select("_id").lean() : null;
+    const exam = Types.ObjectId.isValid(input.examId) ? await Exam.findOne({ inactiveAt: null, _id: input.examId, tenantId: school }).select("_id").lean() : null;
     if (!exam) throw ApiError.notFound("This exam is not on the school's list any more", "EXAM_NOT_FOUND");
     const year = await DocumentsService.runningYear(school);
     if (input.remark.length > MAX_REMARK) throw ApiError.badRequest(`Keep the remark under ${MAX_REMARK} characters`, "VALIDATION_ERROR");

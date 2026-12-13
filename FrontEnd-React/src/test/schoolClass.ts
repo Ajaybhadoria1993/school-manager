@@ -95,7 +95,7 @@ const student = (id: string, name: string, classId: string, className: string, s
   dateOfBirth: "2016-05-14",
   admissionDate: "2026-06-01",
   status: "active",
-  place: { enrolmentId: `e${id}`, classId, className, sectionId: sectionName ? `${classId}-${sectionName}` : null, sectionName, rollNumber: null },
+  place: { enrolmentId: `e${id}`, classId, className, sectionId: sectionName ? `${classId}-${sectionName}` : null, sectionName, sectionCount: STRUCTURE.classes.find((c) => c.id === classId)?.sections.length ?? 0, rollNumber: null },
   primaryGuardian: { id: "g1", name: "Ravi Verma", relation: "Father", mobile: "9876543210" },
 });
 export const DEV = student("s0", "Dev Rao", "c1", "Class 1", null, "Male");

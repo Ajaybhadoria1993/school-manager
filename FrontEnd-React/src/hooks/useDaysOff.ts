@@ -1,0 +1,16 @@
+import { useCallback, useMemo } from "react";
+import { useGetDaysOffQuery } from "../redux/api/classroomApi";
+
+/**
+ * The days without school, for the calendar of a class test or an exam form (2026-12-13: a Sunday or a holiday is not offered, not picked and
+ * then refused): of the class, or of the whole school when none is named. `reasonOf(day)` is why ("Sunday", "Weekly off", the holiday's
+ * name), undefined on a school day. The server keeps the rule; this only reads it.
+ */
+export function useDaysOff(classId?: string, skip = false) {
+  const res = useGetDaysOffQuery(classId ? { classId } : {}, { skip, refetchOnMountOrArgChange: true });
+  const reasons = useMemo(() => new Map((res.currentData?.data.items ?? []).map((d) => [d.date, d.reason])), [res.currentData]);
+  return useCallback((day: string) => reasons.get(day), [reasons]);
+}
+
+/** The words under a date that has no school. */
+export const noSchool = (reason: string) => `No school that day (${reason}): choose another day`;

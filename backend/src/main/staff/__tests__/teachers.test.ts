@@ -113,7 +113,8 @@ describe("adding a teacher", () => {
     expect(code.status).toBe(409);
     expect(code.body.code).toBe("TEACHER_CODE_EXISTS");
     expect(details(code)[0].path).toBe("employeeCode");
-    expect((await post(b.token, { name: "Meena Singh", mobile: "9876543210", employeeCode: "T-1" })).status).toBe(201);
+    // The employee code is each school's own; a working teacher's number is not (onePersonOneSchool.test.ts).
+    expect((await post(b.token, { name: "Meena Singh", mobile: "9876543219", employeeCode: "T-1" })).status).toBe(201);
   });
 
   it("lets two teachers have the same name (it happens)", async () => {
@@ -166,6 +167,12 @@ describe("the list", () => {
     });
     await Allotment.create([row(6), row(5)]);
     expect((await get(token)).body.data.items[0].load).toEqual({ sections: 2, periodsAllotted: 11 });
+
+    // A second subject in a section they already teach is more periods, not another class.
+    const first = await Allotment.findOne({ tenantId: new Types.ObjectId(tenantId), periodsPerWeek: 6 }).lean();
+    const english = await subject(token, "English");
+    await Allotment.create({ ...row(3), classId: first!.classId, sectionId: first!.sectionId, subjectId: new Types.ObjectId(english) });
+    expect((await get(token)).body.data.items[0].load).toEqual({ sections: 2, periodsAllotted: 14 });
   });
 });
 

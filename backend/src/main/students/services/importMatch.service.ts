@@ -23,6 +23,7 @@ export interface MatchedStudentDto {
   dateOfBirth: string;
   className: string | null;
   sectionName: string | null;
+  sectionCount: number;
   /** An inactive student is made active again, never admitted twice. */
   inactive: boolean;
 }
@@ -143,6 +144,7 @@ export class ImportMatchService {
             dateOfBirth: day(student.dateOfBirth),
             className: place?.className ?? null,
             sectionName: place?.sectionName ?? null,
+            sectionCount: place?.sectionCount ?? 0,
             inactive: student.status === "inactive",
           },
         };

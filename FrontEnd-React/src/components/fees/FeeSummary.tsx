@@ -1,9 +1,8 @@
 import type { LucideIcon } from "lucide-react";
-import { CalendarRange, CircleCheck, Layers, IndianRupee, Users } from "lucide-react";
+import { CalendarRange, CircleCheck, DoorOpen, Layers, IndianRupee, ReceiptText, Users } from "lucide-react";
 import { PLAN_TYPES } from "../../constants/fees";
 import type { ClassFees, StudentType } from "../../types";
-import { formatDay } from "../../utils/academicYear";
-import { countWords, rupees } from "../../utils/fees";
+import { countWords, dayInIndia, rupees, sumOf } from "../../utils/fees";
 import { cn } from "../../utils/helpers";
 
 const TONES = {
@@ -29,9 +28,6 @@ export function SummaryCard({ icon: Icon, label, value, hint, tone }: { icon: Lu
   );
 }
 
-/** "2026-11-28T08:30:00Z" -> its day in India, as the app writes days ("28 Nov 2026"). */
-const dayInIndia = (iso: string) => formatDay(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(iso)));
-
 function lastUpdated(classes: ClassFees[]) {
   const latest = classes.filter((c) => c.updatedAt).sort((a, b) => b.updatedAt!.localeCompare(a.updatedAt!))[0];
   return latest ? { value: dayInIndia(latest.updatedAt!), hint: latest.updatedBy ? `by ${latest.updatedBy}` : undefined } : { value: "Never" };
@@ -39,21 +35,23 @@ function lastUpdated(classes: ClassFees[]) {
 
 /** The four cards over the fees: for every class, or for the one chosen, in the money of the open tab's students. */
 export function FeeSummary({ classes, klass, who }: { classes: ClassFees[]; klass: ClassFees | null; who: StudentType }) {
-  const updated = lastUpdated(klass ? [klass] : classes);
   const totalOf = (c: ClassFees) => (who === "old" ? c.totals.existingStudent : c.totals.newStudent);
   const student = who === "old" ? "An old student" : "A new student";
   let cards: React.ReactNode;
   if (klass) {
+    // The class in the order of its page (2026-12-07): at admission, the yearly fee and how it is paid, the separate fees, then the total.
     const way = PLAN_TYPES.find((t) => t.value === klass.plan?.type)?.label;
+    const separate = klass.items.filter((i) => i.group === "separate").length;
     cards = (
       <>
-        <SummaryCard icon={IndianRupee} tone="blue" label="Total annual fee" value={rupees(totalOf(klass))} hint={student} />
-        <SummaryCard icon={Layers} tone="green" label="Fee components" value={String(klass.items.length)} hint={`Yearly fee ${rupees(who === "old" ? klass.totals.oldYearly : klass.totals.yearly)}`} />
-        <SummaryCard icon={CalendarRange} tone="orange" label="How it is paid" value={way ?? "Not chosen"} hint={klass.plan ? countWords(klass.plan.instalments.length, "instalment") : undefined} />
-        <SummaryCard icon={CircleCheck} tone="purple" label="Last updated" value={updated.value} hint={updated.hint} />
+        <SummaryCard icon={DoorOpen} tone="orange" label="At admission" value={rupees(sumOf(klass, "admission", who))} hint="Paid once" />
+        <SummaryCard icon={CalendarRange} tone="blue" label="Yearly fee" value={rupees(who === "old" ? klass.totals.oldYearly : klass.totals.yearly)} hint={way ? `${way}${klass.plan ? `, ${countWords(klass.plan.instalments.length, "instalment")}` : ""}` : "How it is paid: not chosen"} />
+        <SummaryCard icon={ReceiptText} tone="green" label="Separate fees" value={rupees(sumOf(klass, "separate", who))} hint={separate > 0 ? countWords(separate, "fee") : "None"} />
+        <SummaryCard icon={IndianRupee} tone="purple" label="Total annual fee" value={rupees(totalOf(klass))} hint={student} />
       </>
     );
   } else {
+    const updated = lastUpdated(classes);
     const set = classes.filter((c) => c.items.length > 0);
     const names = new Set(classes.flatMap((c) => c.items.map((i) => i.name.toLowerCase())));
     const totals = set.map(totalOf);

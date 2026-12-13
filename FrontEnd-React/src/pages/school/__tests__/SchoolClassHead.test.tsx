@@ -19,9 +19,9 @@ import SchoolClassDetailPage from "../SchoolClassDetail";
  * jayega"): the badge beside the title is a button, the list of teachers is under it, and a pick that moves somebody asks first.
  */
 const KIRAN: Teacher = { ...DEV, id: "kiran", name: "Kiran Rao" };
-// Meena is already the class teacher of Class 5 - A (so her entry in the list says so).
-const MEENA_HEAD: Teacher = { ...MEENA, classTeacherOf: ["Class 5 - A"] };
-// Class 5 - A has Meena as its class teacher; Class 1 (no sections) has none.
+// Meena is already the class teacher of Class 5A (so her entry in the list says so).
+const MEENA_HEAD: Teacher = { ...MEENA, classTeacherOf: ["Class 5A"] };
+// Class 5A has Meena as its class teacher; Class 1 (no sections) has none.
 const WITH_HEAD: ClassOverview[] = CLASSES.map((c) =>
   c.id === "c5" ? { ...c, sections: c.sections.map((s) => (s.id === "c5-A" ? { ...s, classTeacher: { id: "meena", name: "Meena Singh" } } : s)) } : c
 );
@@ -71,7 +71,7 @@ describe("Add class teacher on a class's page", () => {
     const { calls, user } = openPage("/school-class/c1");
     await user.click(await addButton());
     await menu();
-    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Meena SinghClass teacher of Class 5 - A", "Dev Patel", "Kiran Rao"]);
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Meena SinghClass teacher of Class 5A", "Dev Patel", "Kiran Rao"]);
     expect(calls.filter((c) => c.path === "/staff/teachers")).toHaveLength(1);
     expect(calls.find((c) => c.path === "/staff/teachers")!.query).toContain("status=active");
   });
@@ -103,13 +103,13 @@ describe("Add class teacher on a class's page", () => {
   });
 
   it("a teacher who is the class teacher of another class opens a window that names it; Cancel sends nothing, Make class teacher moves them", async () => {
-    const { calls, user } = openPage("/school-class/c1", { "PUT /staff/class-teachers": (body) => ({ ...(body as object), label: "Class 1", teacher: { id: "meena", name: "Meena Singh" }, released: ["Class 5 - A"] }) });
+    const { calls, user } = openPage("/school-class/c1", { "PUT /staff/class-teachers": (body) => ({ ...(body as object), label: "Class 1", teacher: { id: "meena", name: "Meena Singh" }, released: ["Class 5A"] }) });
     await user.click(await addButton());
     await menu();
     await user.click(row(/^Meena Singh/));
     const ask = await screen.findByRole("dialog", { name: "Make Meena Singh the class teacher of Class 1?" });
-    expect(ask).toHaveTextContent("Meena Singh is the class teacher of Class 5 - A already.");
-    expect(ask).toHaveTextContent("Meena Singh will be taken off it, and Class 5 - A will have no class teacher.");
+    expect(ask).toHaveTextContent("Meena Singh is the class teacher of Class 5A already.");
+    expect(ask).toHaveTextContent("Meena Singh will be taken off it, and Class 5A will have no class teacher.");
     expect(writes(calls)).toHaveLength(0);
 
     await user.click(within(ask).getByRole("button", { name: "Cancel" }));
@@ -122,7 +122,7 @@ describe("Add class teacher on a class's page", () => {
     await user.click(within(await screen.findByRole("dialog", { name: "Make Meena Singh the class teacher of Class 1?" })).getByRole("button", { name: "Make class teacher" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(writes(calls)[0].body).toEqual({ classId: "c1", sectionId: null, teacherId: "meena", releaseOthers: true });
-    expect(await screen.findByText("Meena Singh is the class teacher of Class 1, and no longer of Class 5 - A")).toBeInTheDocument();
+    expect(await screen.findByText("Meena Singh is the class teacher of Class 1, and no longer of Class 5A")).toBeInTheDocument();
   });
 
   it("with a class teacher already: the button names them, the list marks them Current, and another pick asks before it replaces them", async () => {
@@ -133,8 +133,8 @@ describe("Add class teacher on a class's page", () => {
     expect(row(/^Meena Singh/)).toHaveTextContent("Current");
     expect(row(/^Meena Singh/)).toHaveAttribute("aria-disabled", "true");
     await user.click(row("Dev Patel"));
-    const ask = await screen.findByRole("dialog", { name: "Make Dev Patel the class teacher of Class 5 - A?" });
-    expect(ask).toHaveTextContent("Class 5 - A has Meena Singh as its class teacher now. Meena Singh will no longer be.");
+    const ask = await screen.findByRole("dialog", { name: "Make Dev Patel the class teacher of Class 5A?" });
+    expect(ask).toHaveTextContent("Class 5A has Meena Singh as its class teacher now. Meena Singh will no longer be.");
     expect(writes(calls)).toHaveLength(0);
     await user.click(within(ask).getByRole("button", { name: "Make class teacher" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
@@ -148,8 +148,8 @@ describe("Add class teacher on a class's page", () => {
     await user.click(await screen.findByRole("button", { name: "Class teacher: Meena Singh" }));
     await menu();
     await user.click(row(/^Dev Patel/));
-    const ask = await screen.findByRole("dialog", { name: "Make Dev Patel the class teacher of Class 5 - A?" });
-    expect(ask).toHaveTextContent("Class 5 - A has Meena Singh as its class teacher now. Meena Singh will no longer be.");
+    const ask = await screen.findByRole("dialog", { name: "Make Dev Patel the class teacher of Class 5A?" });
+    expect(ask).toHaveTextContent("Class 5A has Meena Singh as its class teacher now. Meena Singh will no longer be.");
     expect(ask).toHaveTextContent("Dev Patel is the class teacher of Class 1 already.");
     await user.click(within(ask).getByRole("button", { name: "Make class teacher" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
@@ -162,7 +162,7 @@ describe("Add class teacher on a class's page", () => {
     await user.click(await screen.findByRole("button", { name: "Class teacher: Meena Singh" }));
     await menu();
     await user.click(row("Dev Patel"));
-    const ask = await screen.findByRole("dialog", { name: "Make Dev Patel the class teacher of Class 5 - A?" });
+    const ask = await screen.findByRole("dialog", { name: "Make Dev Patel the class teacher of Class 5A?" });
     await user.click(within(ask).getByRole("button", { name: "Make class teacher" }));
     expect(await within(ask).findByText("Dev Patel is no longer teaching here")).toBeInTheDocument();
   });
@@ -183,7 +183,7 @@ describe("Add class teacher on a class's page", () => {
 });
 
 describe("No class teacher: taking the class teacher away (2026-11-17, user: \"hatane ka bhi rakh do, kabhi no class teacher karna ho\")", () => {
-  const taken = { "PUT /staff/class-teachers": (body: unknown) => ({ ...(body as object), label: "Class 5 - A", teacher: null }) };
+  const taken = { "PUT /staff/class-teachers": (body: unknown) => ({ ...(body as object), label: "Class 5A", teacher: null }) };
   const noClassTeacher = () => screen.findByRole("button", { name: "No class teacher" });
 
   it("a class with a class teacher ends its list with No class teacher; a class with none does not offer it", async () => {
@@ -207,20 +207,20 @@ describe("No class teacher: taking the class teacher away (2026-11-17, user: \"h
     await user.click(await screen.findByRole("button", { name: "Class teacher: Meena Singh" }));
     await menu();
     await user.click(await noClassTeacher());
-    const ask = await screen.findByRole("dialog", { name: "Take Meena Singh off as the class teacher of Class 5 - A?" });
-    expect(ask).toHaveTextContent("Class 5 - A will have no class teacher until you choose one.");
+    const ask = await screen.findByRole("dialog", { name: "Take Meena Singh off as the class teacher of Class 5A?" });
+    expect(ask).toHaveTextContent("Class 5A will have no class teacher until you choose one.");
     expect(writes(calls)).toHaveLength(0);
     await user.click(within(ask).getByRole("button", { name: "Cancel" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Take Meena Singh off as the class teacher of Class 5 - A?" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Take Meena Singh off as the class teacher of Class 5A?" })).not.toBeInTheDocument());
     expect(writes(calls)).toHaveLength(0);
 
     await user.click(screen.getByRole("button", { name: "Class teacher: Meena Singh" }));
     await menu();
     await user.click(await noClassTeacher());
-    await user.click(within(await screen.findByRole("dialog", { name: "Take Meena Singh off as the class teacher of Class 5 - A?" })).getByRole("button", { name: "Take off" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Take Meena Singh off as the class teacher of Class 5A?" })).getByRole("button", { name: "Take off" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(writes(calls)[0].body).toEqual({ classId: "c5", sectionId: "c5-A", teacherId: null });
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Take Meena Singh off as the class teacher of Class 5 - A?" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Take Meena Singh off as the class teacher of Class 5A?" })).not.toBeInTheDocument());
   });
 
   it("a refusal is said in the window, which stays open", async () => {
@@ -229,7 +229,7 @@ describe("No class teacher: taking the class teacher away (2026-11-17, user: \"h
     await user.click(await screen.findByRole("button", { name: "Class teacher: Meena Singh" }));
     await menu();
     await user.click(await noClassTeacher());
-    const ask = await screen.findByRole("dialog", { name: "Take Meena Singh off as the class teacher of Class 5 - A?" });
+    const ask = await screen.findByRole("dialog", { name: "Take Meena Singh off as the class teacher of Class 5A?" });
     await user.click(within(ask).getByRole("button", { name: "Take off" }));
     expect(await within(ask).findByText("Could not change the class teacher")).toBeInTheDocument();
   });

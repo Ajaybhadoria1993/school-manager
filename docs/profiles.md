@@ -64,3 +64,18 @@ Model: `PersonPhoto` (profile/models), keyed by the record it is of (`user`, `te
 
 Photos in the teacher and staff lists, photos on the platform team's review page, a photo for parents, changing the sign-in email or the
 password from Settings.
+
+## A teacher's documents and profile card (2026-12-05)
+
+The teacher's page (Overview) has the record at the left and a **Profile** card at the right, like a student's: how complete it is, the joining documents with a tick for those received, **Upload** for the others, and the details still missing (**Add** opens Change). The resume moved into this card from the Job box.
+
+**None is compulsory.** The teacher's list (`TEACHER_DOCUMENTS` in `staff/services/personDocument.service.ts`): Aadhaar card, PAN card, address proof, Class 10 and 12 certificates, graduation and post graduation degrees, B.Ed / D.El.Ed, CTET / TET, experience certificate, relieving letter, last salary slip, bank passbook or cancelled cheque, PF / UAN details, police verification, medical fitness, signed joining letter; with the photo and the resume. A staff member who does not teach has the same without B.Ed and CTET / TET, and with a driving licence (`STAFF_DOCUMENTS`). The school cannot yet add its own to these lists.
+
+- One file each, PDF / JPG / PNG / WebP, up to 2 MB (checked from the file's bytes).
+- **Their own** (2026-12-05): **My documents** (`/my-documents`, menu > My work) for teachers and staff with a login. They see what has come, download, upload and upload again; **removing is the school's**. A teacher has the resume there too. API: `GET /profile/documents`, `GET` / `PUT /profile/documents/:key`; a login with no teacher or staff record (the school admin) gets `PERSON_NOT_FOUND`.
+- **The school's pages**: a teacher's are on their page (above); a staff member's open from **Documents** on their row of the Staff list (`/staff?documents=<id>`).
+- API: `GET /staff/teachers/:id/documents` and `GET /staff/members/:id/documents` (whoever may see the person); `GET` / `PUT` / `DELETE .../:key` for whoever may add or change them (remove: change only), because these papers carry Aadhaar, PAN and bank numbers.
+- `PersonDocument` model, school-owned, year-free, one per teacher or staff record and key; someone with records in two mediums, or a staff record and a teacher record, has the same papers on all.
+- The school's bell says who uploaded what (docs/notifications.md > Activity); open pages refresh by themselves.
+- A teacher who has left: the files can be downloaded, the buttons are off. A past year is only looked at.
+- Not built: the school's own document names, the school approving or rejecting what a person uploaded, uploading from a phone by QR.

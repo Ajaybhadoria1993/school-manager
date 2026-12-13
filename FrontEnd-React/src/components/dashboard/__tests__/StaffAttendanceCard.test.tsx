@@ -18,7 +18,7 @@ import { StaffHome } from "../StaffHome";
  */
 
 const DAY = "2026-11-05";
-const base: MyDay = { date: DAY, status: "pending", checkedInTime: null, lateByMinutes: null, log: [], school: { start: "08:30", end: "14:20" }, canCheckIn: true, why: null };
+const base: MyDay = { date: DAY, status: "pending", checkedInTime: null, lateByMinutes: null, log: [], school: { start: "08:30", end: "14:20" }, canCheckIn: true, why: null, onLeave: false, method: "button", scanOut: true, undoUntil: null };
 
 function show(extra: Record<string, Handler> = {}, node = <MyAttendanceCard who="staff" />) {
   const calls = fakeApi({ "GET /attendance/staff/me": () => base, ...extra });
@@ -57,6 +57,9 @@ describe("a staff member's own attendance", () => {
     });
     const card = await screen.findByRole("region", { name: "My attendance" });
     await user.click(await within(card).findByRole("button", { name: "I am present" }));
+    const ask = await screen.findByRole("dialog", { name: "Mark yourself present?" });
+    await user.click(within(ask).getByRole("checkbox", { name: "I am at school now" }));
+    await user.click(within(ask).getByRole("button", { name: "I am present" }));
     expect(await screen.findByText("You are marked present")).toBeInTheDocument();
     expect(asked(calls, "POST", "/attendance/staff/me/present")).toHaveLength(1);
     expect(asked(calls, "POST", "/attendance/teachers/me/present")).toHaveLength(0);

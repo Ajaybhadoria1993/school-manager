@@ -17,12 +17,15 @@ export interface FeeSection {
   name: string;
   kind: SectionKind;
 }
-/** What a school that has not changed them gets. Their ids are the kind's own name. */
+/**
+ * What a school that has not changed them gets; their ids are the kind's own name. In the order the owner asked for (2026-12-07): what is
+ * paid at admission first, then the yearly fee and how it is paid, the separate fees last.
+ */
 export const DEFAULT_SECTIONS: readonly FeeSection[] = [
+  { id: "admission", name: "At admission", kind: "admission" },
   { id: "yearly", name: "Yearly fee", kind: "yearly" },
   { id: "plan", name: "How the yearly fee is paid", kind: "plan" },
   { id: "separate", name: "Separate fees", kind: "separate" },
-  { id: "admission", name: "At admission", kind: "admission" },
 ];
 export const MAX_SECTIONS = 12;
 export const MAX_SECTION_NAME = 40;
@@ -44,7 +47,9 @@ export const MAX_REMINDER_DAYS = 30;
 export const DEFAULT_REMINDER = { beforeDays: 5, everyDays: 7 } as const;
 
 /** Student fees (docs/fees.md). "own" is a fee the school wrote for one student. */
-export const LINE_KINDS = [...FEE_GROUPS, "own"] as const;
+/** "fine": a late fine on a fee; "bus": a month of the bus fee (2026-12-07, owner). The software writes both; Change fees leaves them alone. */
+export const LINE_KINDS = [...FEE_GROUPS, "own", "fine", "bus"] as const;
+export const SYSTEM_KINDS: readonly string[] = ["fine", "bus"];
 /** A class's fee has an amount for a new student and one for an old one (0: that student does not pay it). */
 export const STUDENT_TYPES = ["new", "old"] as const;
 export type StudentType = (typeof STUDENT_TYPES)[number];
@@ -53,7 +58,12 @@ export type StudentType = (typeof STUDENT_TYPES)[number];
 export const oldAmountOf = (fee: { group: FeeGroup; amount: number; oldAmount?: number | null }) => fee.oldAmount ?? (fee.group === "admission" ? 0 : fee.amount);
 export const PAYMENT_MODES = ["cash", "upi", "cheque", "dd", "card", "online"] as const;
 export type PaymentMode = (typeof PAYMENT_MODES)[number];
-export const MODE_LABELS: Record<PaymentMode, string> = { cash: "Cash", upi: "UPI", cheque: "Cheque", dd: "Demand draft", card: "Card", online: "Online transfer" };
+export const MODE_LABELS: Record<StoredMode, string> = { cash: "Cash", upi: "UPI", cheque: "Cheque", dd: "Demand draft", card: "Card", online: "Online transfer", advance: "Advance" };
+/** How a receipt can be paid as stored: "advance" is an earlier year's advance brought into this year (never typed, never new money). */
+export const STORED_MODES = [...PAYMENT_MODES, "advance"] as const;
+export type StoredMode = (typeof STORED_MODES)[number];
+/** Paid by cheque or demand draft: counted only when the school marks it cleared (2026-12-07, owner). */
+export const CLEARED_LATER: readonly PaymentMode[] = ["cheque", "dd"];
 /** Reasons and notes, cheque and transaction numbers. */
 export const MAX_NOTE = 200;
 export const MAX_REFERENCE = 60;

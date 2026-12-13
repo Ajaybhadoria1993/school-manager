@@ -142,10 +142,11 @@ describe("special days: a date with a timing of its own", () => {
     vi.spyOn(clock, "now").mockReturnValue(new Date("2026-11-11T09:00:00+05:30"));
     const changed = await request(app).patch(`${api}/${id}`).set(auth(r.token)).send({ date: TODAY, endDate: "2026-11-13", title: "Half days", slots: HALF_DAY });
     expect(changed.status, JSON.stringify(changed.body)).toBe(200);
-    expect(changed.body.data).toMatchObject({ date: TODAY, endDate: "2026-11-13" });
+    // The day that is over keeps what it had; the change holds from today (2026-12-04).
+    expect(changed.body.data).toMatchObject({ date: "2026-11-11", endDate: "2026-11-13" });
     // Once all of them are over, they stay as they were.
     vi.spyOn(clock, "now").mockReturnValue(new Date("2026-11-14T09:00:00+05:30"));
-    expect((await request(app).delete(`${api}/${id}`).set(auth(r.token))).status).toBe(409);
+    expect((await request(app).delete(`${api}/${changed.body.data.id}`).set(auth(r.token))).status).toBe(409);
   });
 
   it("is for the people who make the timetable, and another school cannot see or change it", async () => {

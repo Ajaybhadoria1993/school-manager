@@ -51,6 +51,7 @@ export class GuardianService {
           relation: child.guardians.find((link) => link.guardianId.equals(guardian._id))?.relation ?? "Guardian",
           className: place?.className ?? null,
           sectionName: place?.sectionName ?? null,
+          sectionCount: place?.sectionCount ?? 0,
         };
       }),
     };

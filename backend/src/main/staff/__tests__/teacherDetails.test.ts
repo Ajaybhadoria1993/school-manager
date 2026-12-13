@@ -4,6 +4,7 @@ import ExcelJS from "exceljs";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { addColleague, createSchool } from "../../../test/schools";
+import { letters } from "../../../test/names";
 
 /**
  * Teacher > Manage fields, the way Students > Manage fields works: every usual detail of a teacher is needed / optional / not asked,
@@ -246,12 +247,12 @@ describe("the export follows the school's columns, and can be tried with no teac
     expect(empty.body.data.rows).toHaveLength(1);
     expect(empty.body.data.rows[0]).toMatchObject({ name: "Sample Teacher", mobile: expect.any(String), dateOfBirth: expect.any(String) });
 
-    for (let n = 0; n < 12; n += 1) await add(s.token, { name: `Teacher ${String(n).padStart(2, "0")}`, mobile: `98765000${String(n).padStart(2, "0")}` });
+    for (let n = 0; n < 12; n += 1) await add(s.token, { name: `Teacher ${letters(n)}`, mobile: `98765000${String(n).padStart(2, "0")}` });
     const some = await request(app).get(`${api}/export/preview`).set(auth(s.token));
     expect(some.body.data.sample).toBeUndefined();
     expect(some.body.data.total).toBe(12);
     expect(some.body.data.rows).toHaveLength(10);
-    expect(some.body.data.rows[0]).toMatchObject({ name: "Teacher 00", status: "Teaching" });
+    expect(some.body.data.rows[0]).toMatchObject({ name: "Teacher A", status: "Teaching" });
     const filtered = await request(app).get(`${api}/export/preview?search=zzz`).set(auth(s.token));
     expect(filtered.body.data).toEqual({ total: 0, rows: [] });
   });

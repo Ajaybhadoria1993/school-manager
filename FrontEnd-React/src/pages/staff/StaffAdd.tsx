@@ -8,6 +8,9 @@ import type { StaffMember } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { emptyStaffForm, staffFieldId, staffKeyOfPath, staffProblems, toStaffInput, type StaffFormKey, type StaffFormValues, type StaffProblems } from "../../utils/staffMembers";
 import { StaffForm } from "../../components/staff/StaffForm";
+import { SidesPicker } from "../../components/people/SidesPicker";
+import { useChosenSides } from "../../hooks/useChosenSides";
+import { NotAddedNote } from "../../components/people/NotAddedNote";
 import { FormActionBar } from "../../components/students/form/FormActionBar";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { InviteSentCard } from "../../components/logins/InviteSentCard";
@@ -35,6 +38,8 @@ export default function StaffAddPage() {
   const [added, setAdded] = useState<StaffMember | null>(null);
   // Optional: kept until the person is made, then saved for them.
   const photo = useNewPhoto();
+  const [sides, setSides] = useState<string[]>([]);
+  const chosen = useChosenSides(sides, values.giveLogin);
 
   const problems = staffProblems(values);
   const errors: StaffProblems = { ...Object.fromEntries([...revealed].flatMap((k) => (problems[k] ? [[k, problems[k]]] : []))), ...refused };
@@ -58,7 +63,7 @@ export default function StaffAddPage() {
       return;
     }
     try {
-      const made = (await create(toStaffInput(values)).unwrap()).data;
+      const made = (await create({ ...toStaffInput(values), ...chosen }).unwrap()).data;
       await photo.saveFor({ kind: "staff", id: made.id });
       setAdded(made);
     } catch (err) {
@@ -84,6 +89,7 @@ export default function StaffAddPage() {
     setRefused({});
     setFormError(null);
     setAdded(null);
+    setSides([]);
     photo.clear();
   }
 
@@ -99,6 +105,7 @@ export default function StaffAddPage() {
         </Card>
         {photo.problem && <ModalError message={photo.problem} />}
         {added.invite && <InviteSentCard invite={added.invite} />}
+        <NotAddedNote items={added.notAdded} />
         <div className="flex flex-wrap items-center gap-2.5">
           <Link to="/staff" className={outlineLink}>
             Back to staff
@@ -122,6 +129,7 @@ export default function StaffAddPage() {
         onChange={change}
         onReveal={reveal}
         photo={<PhotoPicker label="Photo" optional name={values.name} photo={photo.preview} onPick={photo.pick} onRemove={photo.clear} />}
+        afterLogin={<SidesPicker className="mt-4" value={sides} onChange={setSides} login={values.giveLogin} />}
       />
       <FormActionBar>
         <span />

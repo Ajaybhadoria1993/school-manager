@@ -100,3 +100,17 @@ describe("the columns", () => {
     expect(container.querySelector("[data-value-label]")).toHaveTextContent("9");
   });
 });
+
+describe("the table for a screen reader", () => {
+  // A table ignores a height of 1px: hidden by itself it still stretched the page far below the dashboard. A hidden box around it does not.
+  it("takes no room on the page: it sits inside a hidden box", () => {
+    const rows = [{ key: "1", label: "Class 1", value: 21, tip: "Class 1: 21" }];
+    for (const chart of [<BarList title="Students by class" rows={rows} unit={["student", "students"]} />, <Columns title="Admissions" rows={rows} />]) {
+      const { container } = render(chart);
+      const table = container.querySelector("table")!;
+      expect(table).not.toHaveClass("sr-only");
+      expect(table.parentElement).toHaveClass("sr-only");
+      cleanup();
+    }
+  });
+});

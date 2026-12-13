@@ -315,3 +315,16 @@ describe("Permissions: what each kind of person of the school may do", () => {
     await waitFor(() => expect(screen.getByRole("heading", { name: "Teacher" })).toBeInTheDocument());
   });
 });
+
+describe("Permissions: the Mother teacher and Helper teacher lists (2026-12-03)", () => {
+  const post = (key: string, label: string) => ({ key, label, kind: "class_teacher" as const, permissions: ["attendance.view"], offered: ["attendance.view", "attendance.mark"], isDefault: true });
+
+  it("each says who it is for: that class only", async () => {
+    const { user } = openPage("school_admin", { "GET /permissions": () => ({ ...OVERVIEW, profiles: [...OVERVIEW.profiles, post("mother_teacher", "Mother teacher"), post("helper_teacher", "Helper teacher")] }) });
+    await screen.findByRole("heading", { name: "Teacher" });
+    await user.click(kind("Mother teacher"));
+    expect(screen.getByText("The class teacher of a Pre-Primary class kept the Mother teacher way, in that class only. Until saved, the same as Class teacher.")).toBeInTheDocument();
+    await user.click(kind("Helper teacher"));
+    expect(screen.getByText("The helper teacher of a Pre-Primary class, in that class only.")).toBeInTheDocument();
+  });
+});

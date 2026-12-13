@@ -81,6 +81,7 @@ token works once, for 10 minutes. To move to another school later, the parent si
 | `GET /parent/children` | the children, with class and roll number |
 | `GET /parent/children/:id` | one child's record |
 | `GET /parent/children/:id/timetable` | the class's week, once published |
+| `GET /parent/children/:id/special-days` | special days from today on (the school's and the child's class's): classes, program, note, money to bring |
 | `GET /parent/children/:id/attendance?month=YYYY-MM` | the month's days and the year's tally |
 | `GET /parent/children/:id/diary?date=YYYY-MM-DD` | taught today and homework |
 | `GET /parent/children/:id/tests` | tests and marks |

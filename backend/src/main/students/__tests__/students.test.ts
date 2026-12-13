@@ -11,6 +11,7 @@ import { Enrolment } from "../models/Enrolment";
 import { Guardian } from "../models/Guardian";
 import { Student } from "../models/Student";
 import { todayInIndia } from "../schemas/students.schemas";
+import { letters } from "../../../test/names";
 
 const api = "/api/v1/students";
 const academics = "/api/v1/academics";
@@ -141,7 +142,7 @@ describe("admitting a student", () => {
       category: "OBC",
       previousSchool: { name: "Little Flower School", lastClass: null, tcNumber: null, tcDate: null },
       address: { line1: "12 MG Road", line2: null, city: "Bhopal", state: "Madhya Pradesh", pincode: "462001" },
-      place: { className: "Class 5", sectionName: "A", sectionId: s.a, rollNumber: 7 },
+      place: { className: "Class 5", sectionName: "A", sectionCount: 2, sectionId: s.a, rollNumber: 7 },
       guardians: [
         { name: "Ravi Verma", relation: "Father", isPrimary: true, mobile: "9876543210", mobileVerified: false, email: "ravi@example.com" },
       ],
@@ -164,7 +165,7 @@ describe("admitting a student", () => {
     const res = await post(s.token, "", admission(s.class1.id, null, { admissionDate: undefined, dateOfBirth: "2020-01-01" }));
     expect(res.status).toBe(201);
     expect(res.body.data.admissionDate).toBe(todayInIndia());
-    expect(res.body.data.place).toMatchObject({ className: "Class 1", sectionId: null, sectionName: null });
+    expect(res.body.data.place).toMatchObject({ className: "Class 1", sectionId: null, sectionName: null, sectionCount: 0 });
   });
 
   it("keeps the previous school only when its name is given", async () => {
@@ -281,7 +282,7 @@ describe("admitting a student", () => {
         "Two guardians cannot have the same mobile number",
       ],
       [
-        { guardians: Array.from({ length: 5 }, (_, i) => ({ name: `Person ${i}`, relation: "Other", isPrimary: i === 0, mobile: `987654321${i}` })) },
+        { guardians: Array.from({ length: 5 }, (_, i) => ({ name: `Person ${letters(i)}`, relation: "Other", isPrimary: i === 0, mobile: `987654321${i}` })) },
         "guardians",
         "A student can have at most 4 guardians",
       ],
@@ -349,7 +350,7 @@ describe("admitting a student", () => {
           "",
           admission(s.class5.id, s.a, {
             firstName: `Child ${String.fromCharCode(65 + i)}`,
-            guardians: [{ name: `Parent ${i}`, relation: "Mother", isPrimary: true, mobile: `912345678${i}` }],
+            guardians: [{ name: `Parent ${letters(i)}`, relation: "Mother", isPrimary: true, mobile: `912345678${i}` }],
           })
         )
       )
@@ -426,13 +427,13 @@ describe("guardians and brothers and sisters", () => {
     expect(second.status).toBe(201);
     expect(second.body.data.guardians[0]).toMatchObject({ id: guardianId, name: "Ravi Verma" });
     expect(second.body.data.siblings).toEqual([
-      { id: first.id, name: "Asha Verma", admissionNumber: "ADM-2026-0001", className: "Class 5", sectionName: "A" },
+      { id: first.id, name: "Asha Verma", admissionNumber: "ADM-2026-0001", className: "Class 5", sectionName: "A", sectionCount: 2 },
     ]);
     expect(await Guardian.countDocuments({ tenantId: s.tenantId })).toBe(1);
 
     const firstAgain = (await get(s.token, `/${first.id}`)).body.data;
     expect(firstAgain.siblings).toEqual([
-      { id: second.body.data.id, name: "Kabir Verma", admissionNumber: "ADM-2026-0002", className: "Class 1", sectionName: null },
+      { id: second.body.data.id, name: "Kabir Verma", admissionNumber: "ADM-2026-0002", className: "Class 1", sectionName: null, sectionCount: 0 },
     ]);
     const lookup = (await post(s.token, "/guardians/lookup", { mobile: "9876543210" })).body.data.guardian;
     expect(lookup.children.map((c: { name: string }) => c.name)).toEqual(["Asha Verma", "Kabir Verma"]);
@@ -566,7 +567,7 @@ describe("the class and section", () => {
     );
     expect(again.status).toBe(409);
     expect(again.body.code).toBe("ROLL_NUMBER_TAKEN");
-    expect(details(again)).toEqual([{ path: "rollNumber", message: "Roll number 1 is already used in Class 5 - A" }]);
+    expect(details(again)).toEqual([{ path: "rollNumber", message: "Roll number 1 is already used in Class 5A" }]);
     expect(await Guardian.countDocuments({ tenantId: s.tenantId })).toBe(1);
 
     const otherSection = await post(
@@ -588,17 +589,17 @@ describe("the class and section", () => {
 });
 
 describe("seats", () => {
-  const family = (i: number) => ({ guardians: [{ name: `Parent ${i}`, relation: "Mother", isPrimary: true, mobile: `90000000${String(i).padStart(2, "0")}` }] });
+  const family = (i: number) => ({ guardians: [{ name: `Parent ${letters(i)}`, relation: "Mother", isPrimary: true, mobile: `90000000${String(i).padStart(2, "0")}` }] });
 
   it("refuses a full section with the numbers, unless the person says to admit anyway", async () => {
     const s = await ready();
-    for (const i of [1, 2]) expect((await post(s.token, "", admission(s.class5.id, s.b, { firstName: `Kid ${i}`, ...family(i) }))).status).toBe(201);
+    for (const i of [1, 2]) expect((await post(s.token, "", admission(s.class5.id, s.b, { firstName: `Kid ${letters(i)}`, ...family(i) }))).status).toBe(201);
 
     const full = await post(s.token, "", admission(s.class5.id, s.b, { firstName: "Kid Three", ...family(3) }));
     expect(full.status).toBe(409);
     expect(full.body.code).toBe("SECTION_FULL");
     expect(details(full)).toEqual([
-      { path: "sectionId", message: "Class 5 - B is full (2 of 2 seats taken)", capacity: 2, enrolled: 2, seatsLeft: 0, classId: s.class5.id, sectionId: s.b },
+      { path: "sectionId", message: "Class 5B is full (2 of 2 seats taken)", capacity: 2, enrolled: 2, seatsLeft: 0, classId: s.class5.id, sectionId: s.b },
     ]);
     expect(await Student.countDocuments({ tenantId: s.tenantId })).toBe(2);
     expect(await Guardian.countDocuments({ tenantId: s.tenantId })).toBe(2);
@@ -637,7 +638,7 @@ describe("seats", () => {
   it("gives the last seat to one of several admissions made at the same moment, and undoes the others completely", async () => {
     const s = await ready();
     await post(s.token, "", admission(s.class5.id, s.b, { firstName: "Kid One", ...family(1) }));
-    const answers = await Promise.all([2, 3, 4].map((i) => post(s.token, "", admission(s.class5.id, s.b, { firstName: `Kid ${i}`, ...family(i) }))));
+    const answers = await Promise.all([2, 3, 4].map((i) => post(s.token, "", admission(s.class5.id, s.b, { firstName: `Kid ${letters(i)}`, ...family(i) }))));
     expect(answers.map((a) => a.status).sort()).toEqual([201, 409, 409]);
     for (const refused of answers.filter((a) => a.status === 409)) expect(refused.body.code).toBe("SECTION_FULL");
     expect(await Enrolment.countDocuments({ tenantId: s.tenantId, sectionId: s.b })).toBe(2);
@@ -649,7 +650,7 @@ describe("seats", () => {
   it("moves a student to another section of the year, with the same rules", async () => {
     const s = await ready();
     const asha = (await post(s.token, "", admission(s.class5.id, s.a, { rollNumber: 5 }))).body.data;
-    for (const i of [1, 2]) await post(s.token, "", admission(s.class5.id, s.b, { firstName: `Kid ${i}`, ...family(i) }));
+    for (const i of [1, 2]) await post(s.token, "", admission(s.class5.id, s.b, { firstName: `Kid ${letters(i)}`, ...family(i) }));
 
     const full = await patch(s.token, `/${asha.id}/enrolment`, { sectionId: s.b });
     expect(full.status).toBe(409);

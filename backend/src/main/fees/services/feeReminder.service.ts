@@ -1,7 +1,8 @@
 import { Types } from "mongoose";
 import { DEFAULT_REMINDER } from "../constants";
 import { FeeReminder } from "../models/FeeReminder";
-import type { ReminderInput } from "../schemas/fees.schemas";
+import type { LateFineInput, ReminderInput } from "../schemas/fees.schemas";
+import { lateFineRule } from "./fines";
 
 /**
  * The school's fee reminder (docs/fees.md): some days before a due date, then every so many days until the fee is paid. This keeps the
@@ -12,6 +13,13 @@ export class FeeReminderService {
     const saved = await FeeReminder.findOne({ tenantId: new Types.ObjectId(tenantId) }).lean();
     if (!saved) return { ...DEFAULT_REMINDER };
     return { beforeDays: saved.beforeDays ?? null, everyDays: saved.everyDays ?? null };
+  }
+
+  /** The late fine switched on (how it is counted) or off (null). Every account shows it the next time it is read. */
+  static async saveLateFine(tenantId: string, input: LateFineInput) {
+    const school = new Types.ObjectId(tenantId);
+    await FeeReminder.updateOne({ tenantId: school }, { $set: { lateFine: input.lateFine }, $setOnInsert: { tenantId: school } }, { upsert: true, runValidators: true });
+    return { lateFine: await lateFineRule(school) };
   }
 
   static async save(tenantId: string, input: ReminderInput): Promise<ReminderInput> {

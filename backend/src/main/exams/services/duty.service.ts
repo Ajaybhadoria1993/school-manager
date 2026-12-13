@@ -9,7 +9,7 @@ import { Notify } from "../../notifications/services/events";
 import { Teacher } from "../../staff/models/Teacher";
 import { Enrolment } from "../../students/models/Enrolment";
 import { todayInIndia } from "../../students/schemas/students.schemas";
-import { placeTitle } from "../../students/services/shared";
+import { sectionedName } from "../../timetable/services/unit";
 import { Subject } from "../../subjects/models/Subject";
 import { minutesToClock } from "../../timetable/time";
 import { Exam, type IExam } from "../models/Exam";
@@ -17,8 +17,9 @@ import { ExamDuty, roomKeyOf } from "../models/ExamDuty";
 import { ExamPaper } from "../models/ExamPaper";
 import { ExamRoom } from "../models/ExamRoom";
 import type { DutyInput } from "../schemas/exams.schemas";
-import { asId, toDay } from "./dto";
+import { asId, reportTimeOf, toDay } from "./dto";
 import { ExamService } from "./exam.service";
+import { LIVE } from "./live";
 
 /**
  * Exam duty (2026-11-27, the user: "kis room mein kaun sa teacher rahega, duty rahegi; ek room mein 1 ya 2 teacher; jaise hi assign karun teacher ko
@@ -46,7 +47,7 @@ export interface MyDutyDto {
   with: string[];
   seats: { place: string; fromRoll: number; toRoll: number; students: number }[];
   students: number;
-  days: { date: string; startTime: string; endTime: string; papers: { subject: string; classes: string[]; startTime: string; endTime: string }[] }[];
+  days: { date: string; startTime: string; endTime: string; /** The time to come by, or null. */ reportTime: string | null; papers: { subject: string; classes: string[]; startTime: string; endTime: string }[] }[];
 }
 
 const teacherNames = async (school: Types.ObjectId, ids: Types.ObjectId[]) =>
@@ -153,14 +154,14 @@ export class DutyService {
     const duties = await ExamDuty.find({ tenantId: school, academicYearId: yearId, teacherIds: teacher._id }).lean();
     if (duties.length === 0) return { items: [] };
     const today = todayInIndia();
-    const exams = (await Exam.find({ tenantId: school, _id: { $in: duties.map((d) => d.examId) } }).lean()).filter((e) => toDay(e.endDate) >= today);
+    const exams = (await Exam.find({ ...LIVE, tenantId: school, _id: { $in: duties.map((d) => d.examId) } }).lean()).filter((e) => toDay(e.endDate) >= today);
     if (exams.length === 0) return { items: [] };
     const examIds = exams.map((e) => e._id);
     const [runs, papers] = await Promise.all([ExamRoom.find({ tenantId: school, examId: { $in: examIds } }).lean(), ExamPaper.find({ tenantId: school, examId: { $in: examIds } }).lean()]);
     const classIds = [...new Set(runs.map((r) => r.classId.toString()))].map(asId);
     const [classes, sections, enrolments, subjects, names] = await Promise.all([
       SchoolClass.find({ tenantId: school, _id: { $in: classIds } }).select("name order").lean(),
-      Section.find({ tenantId: school, _id: { $in: runs.flatMap((r) => (r.sectionId ? [r.sectionId] : [])) } }).select("name").lean(),
+      Section.find({ tenantId: school, academicYearId: yearId, classId: { $in: classIds } }).select("name classId").lean(),
       Enrolment.find({ tenantId: school, academicYearId: yearId, classId: { $in: classIds }, status: "active", rollNumber: { $ne: null } }).select("classId sectionId rollNumber").lean(),
       Subject.find({ tenantId: school, _id: { $in: papers.map((p) => p.subjectId) } }).select("name").lean(),
       teacherNames(school, duties.flatMap((d) => d.teacherIds)),
@@ -178,7 +179,7 @@ export class DutyService {
           .sort((a, b) => (classOf.get(a.classId.toString())?.order ?? 0) - (classOf.get(b.classId.toString())?.order ?? 0) || a.fromRoll - b.fromRoll);
         if (mine.length === 0) continue;
         const seats = mine.map((r) => ({
-          place: placeTitle(classOf.get(r.classId.toString())?.name ?? "A class", r.sectionId ? (sectionName.get(r.sectionId.toString()) ?? null) : null),
+          place: sectionedName(classOf.get(r.classId.toString())?.name ?? "A class", r.sectionId ? (sectionName.get(r.sectionId.toString()) ?? null) : null, sections.filter((s) => s.classId.equals(r.classId)).length),
           fromRoll: r.fromRoll,
           toRoll: r.toRoll,
           students: enrolments.filter((e) => same(e.classId, r.classId) && same(e.sectionId, r.sectionId) && e.rollNumber! >= r.fromRoll && e.rollNumber! <= r.toRoll).length,
@@ -193,7 +194,8 @@ export class DutyService {
             papers.filter((p) => p.examId.equals(exam._id)),
             new Set(mine.map((r) => r.classId.toString())),
             (id) => classOf.get(id)?.name ?? "A class",
-            (id) => subjectName.get(id) ?? "A subject"
+            (id) => subjectName.get(id) ?? "A subject",
+            exam.reportBefore
           ),
         });
       }
@@ -203,7 +205,7 @@ export class DutyService {
   }
 
   /** The days the classes of a room write papers: each day from its first paper's start to its last one's end, with the papers (the room's classes only). */
-  private static daysOf(papers: { date: Date; start: number; duration: number; subjectId: Types.ObjectId; classIds: Types.ObjectId[] }[], classIds: Set<string>, className: (id: string) => string, subject: (id: string) => string) {
+  private static daysOf(papers: { date: Date; start: number; duration: number; subjectId: Types.ObjectId; classIds: Types.ObjectId[] }[], classIds: Set<string>, className: (id: string) => string, subject: (id: string) => string, reportBefore: number | null | undefined) {
     const days = new Map<string, { start: number; end: number; papers: { subject: string; classes: string[]; startTime: string; endTime: string; start: number }[] }>();
     for (const p of papers) {
       const classes = p.classIds.map(String).filter((id) => classIds.has(id));
@@ -221,6 +223,7 @@ export class DutyService {
         date,
         startTime: minutesToClock(d.start),
         endTime: minutesToClock(d.end),
+        reportTime: reportTimeOf(d.start, reportBefore),
         papers: d.papers.sort((a, b) => a.start - b.start || a.subject.localeCompare(b.subject)).map(({ start: _start, ...p }) => p),
       }));
   }

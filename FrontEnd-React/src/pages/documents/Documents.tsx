@@ -131,9 +131,11 @@ export default function DocumentsPage() {
             <Field id="doc-class" label="Class">
               <Select id="doc-class" options={classes.map((c) => ({ value: c.id, label: c.name }))} value={classId} onChange={(v) => set({ classId: v, sectionId: "" })} placeholder="Choose the class" />
             </Field>
-            <Field id="doc-section" label="Section" optional>
-              <Select id="doc-section" options={sectionOptions} value={sectionId} onChange={(v) => set({ sectionId: v })} disabled={!klass || klass.sections.length === 0} />
-            </Field>
+            {klass && klass.sections.length > 1 && (
+              <Field id="doc-section" label="Section" optional>
+                <Select id="doc-section" options={sectionOptions} value={sectionId} onChange={(v) => set({ sectionId: v })} />
+              </Field>
+            )}
             {needsExam && (
               <Field id="doc-exam" label="Exam">
                 <Select id="doc-exam" options={exams.map((e) => ({ value: e.id, label: e.name }))} value={examId} onChange={(v) => set({ examId: v })} placeholder={exams.length === 0 ? "No exam yet" : "Choose the exam"} />

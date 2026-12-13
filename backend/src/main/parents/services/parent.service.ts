@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
+import { SpecialDayService } from "../../timetable/services/specialDay.service";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { ClassTeacher } from "../../staff/models/ClassTeacher";
 import { Teacher } from "../../staff/models/Teacher";
@@ -9,6 +10,8 @@ import { fullName, placesOf, placeTitle, RECORD_FIELDS, type StudentDetailDto } 
 import { StudentService } from "../../students/services/student.service";
 import { Tenant } from "../../tenants/models/Tenant";
 import { GridService } from "../../timetable/services/grid.service";
+import { weekOfDate } from "../../timetable/time";
+import { indiaNow } from "../../../utils/clock";
 
 /** A child's class this year as the parent reads it ("Class 5 - A", roll 12). */
 export interface ChildPlaceDto {
@@ -54,8 +57,8 @@ export interface ChildTimetableDto {
 
 const CHILD_NOT_FOUND = () => ApiError.notFound("Student not found", "STUDENT_NOT_FOUND");
 
-const placeOf = (p: { className: string; sectionName: string | null; rollNumber: number | null } | null): ChildPlaceDto | null =>
-  p ? { className: p.className, sectionName: p.sectionName, rollNumber: p.rollNumber, label: placeTitle(p.className, p.sectionName) } : null;
+const placeOf = (p: { className: string; sectionName: string | null; sectionCount: number; rollNumber: number | null } | null): ChildPlaceDto | null =>
+  p ? { className: p.className, sectionName: p.sectionName, rollNumber: p.rollNumber, label: placeTitle(p.className, p.sectionName, p.sectionCount) } : null;
 
 /**
  * What a signed-in parent sees (2026-11-04): their children at the school, each one's record, class teacher and published timetable. The
@@ -134,6 +137,13 @@ export class ParentService {
     };
   }
 
+  /** The special days from today on that are the whole school's or the child's class's (2026-12-04): timing, program, note and money to bring. */
+  static async specialDays(tenantId: string, userId: string, studentId: string) {
+    await ParentService.childOf(tenantId, userId, studentId);
+    const s = await StudentService.get(tenantId, studentId);
+    return { items: await SpecialDayService.comingFor(tenantId, s.place?.classId ?? null) };
+  }
+
   /** The child's class's week, once the school has published it (null before that, or for a child with no class this year). */
   static async timetable(tenantId: string, userId: string, studentId: string): Promise<ChildTimetableDto | null> {
     await ParentService.childOf(tenantId, userId, studentId);
@@ -142,7 +152,7 @@ export class ParentService {
     let view;
     try {
       // Read as a teacher reads it: only a published timetable is given.
-      view = await GridService.get(tenantId, false, s.place.classId, s.place.sectionId);
+      view = await GridService.get(tenantId, false, s.place.classId, s.place.sectionId, weekOfDate(indiaNow().date));
     } catch (err) {
       if (err instanceof ApiError && err.statusCode === 404) return null;
       throw err;
@@ -150,7 +160,7 @@ export class ParentService {
     if (view.status !== "published") return null;
     const named = new Set([...view.allotments.flatMap((a) => (a.teacherId ? [a.teacherId] : [])), ...view.cells.flatMap((c) => c.lessons.flatMap((l) => (l.teacherId ? [l.teacherId] : [])))]);
     return {
-      label: placeTitle(s.place.className, s.place.sectionName),
+      label: placeTitle(s.place.className, s.place.sectionName, s.place.sectionCount),
       status: "published",
       publishedAt: view.publishedAt,
       days: view.days,

@@ -1,4 +1,4 @@
-import { beforeEach } from "vitest";
+import { beforeEach, vi } from "vitest";
 import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
@@ -6,6 +6,9 @@ import { itKeepsSchoolsApart } from "../../../test/tenantIsolation";
 import { parentOf } from "../../../test/parents";
 import { addClass, addSubject, auth, saveAllotments } from "../../../test/timetable";
 import { Tenant } from "../../tenants/models/Tenant";
+import { AcademicYearService } from "../../academics/services/academicYear.service";
+import { ClassTest } from "../models/ClassWork";
+import { clock, instantAt } from "../../../utils/clock";
 
 const api = "/api/v1/classroom";
 
@@ -42,13 +45,27 @@ itKeepsSchoolsApart("classroom", {
     const unit = { classId: klass.id, sectionId: klass.sections[0].id };
     const subjectId = await addSubject(a.token, "Mathematics");
     await saveAllotments(a.token, unit, [{ subjectId, periodsPerWeek: 5 }]);
-    const test = (await request(app).post(`${api}/tests`).set(auth(a.token)).send({ ...unit, subjectId, date: "2026-11-02", topic: "Fractions", maxMarks: 20 })).body.data;
+    // A test is a teacher's to set (the school only reads it), so the record is made directly.
+    const made = await ClassTest.create({ tenantId: a.tenantId, academicYearId: await AcademicYearService.activeYearId(a.tenantId), classId: klass.id, sectionId: klass.sections[0].id, subjectId, date: new Date("2026-11-02T00:00:00.000Z"), topic: "Fractions", maxMarks: 20, createdBy: { name: "A teacher", role: "teacher" } });
+    const test = { id: made._id.toString() };
     // The subject's chapters, and a day of its diary.
     await request(app).put(`${api}/syllabus`).set(auth(a.token)).send({ ...unit, subjectId, chapters: [{ name: "Numbers" }] });
-    await request(app).put(`${api}/diary`).set(auth(a.token)).send({ ...unit, subjectId, date: "2026-11-02", taught: "Place value" });
+    // The subject's target.
+    await request(app).put(`${api}/targets`).set(auth(a.token)).send({ ...unit, subjectId, lines: [{ chapters: 3, by: "2026-11-30", when: "month_end" }] });
+    // The day's diary with a photo of its homework, written on its own day (a day gone by is closed once the next school day begins).
+    const then = vi.spyOn(clock, "now").mockReturnValue(instantAt("2026-11-02", 15 * 60));
+    const day = (
+      await request(app)
+        .put(`${api}/diary`)
+        .set(auth(a.token))
+        .field("data", JSON.stringify({ ...unit, subjectId, date: "2026-11-02", taught: "Place value" }))
+        .attach("homeworkFiles", Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1]), "page.jpg")
+    ).body.data;
+    then.mockRestore();
+    const photoId = day.subjects[0].entry.files[0].id as string;
     // And its own choice about the diary reminder.
     await request(app).put(`${api}/reminder`).set(auth(a.token)).send({ enabled: false, time: "13:00" });
-    return { eventId: event.id as string, leaveId: leave.id as string, classId: klass.id, sectionId: klass.sections[0].id, subjectId, testId: test.id as string };
+    return { eventId: event.id as string, leaveId: leave.id as string, classId: klass.id, sectionId: klass.sections[0].id, subjectId, testId: test.id as string, photoId };
   },
 
   snapshot: async (a) => ({
@@ -63,6 +80,7 @@ itKeepsSchoolsApart("classroom", {
     { name: "the leaves", path: `${api}/leaves`, showsRecords: (body) => body.data.items.length > 0 },
     { name: "the teaching progress", path: `${api}/progress?from=2026-11-01&to=2026-11-30`, showsRecords: (body) => body.data.rows.length > 0 },
     { name: "the day by day teaching list", path: `${api}/progress/log?from=2026-11-01&to=2026-11-30`, showsRecords: (body) => body.data.items.length > 0 },
+    { name: "the targets", path: `${api}/targets`, showsRecords: (body) => body.data.rows.some((r: { lines: unknown[] }) => r.lines.length > 0) },
   ],
 
   probes: [
@@ -73,9 +91,12 @@ itKeepsSchoolsApart("classroom", {
     { name: "taking its class's attendance", method: "put", path: () => `${api}/attendance`, body: (c) => ({ classId: c.classId, sectionId: c.sectionId, date: "2026-11-02", marks: [] }) },
     { name: "reading its class's diary", method: "get", path: (c) => `${api}/diary?classId=${c.classId}&sectionId=${c.sectionId}&date=2026-11-02` },
     { name: "writing its class's diary", method: "put", path: () => `${api}/diary`, body: (c) => ({ classId: c.classId, sectionId: c.sectionId, date: "2026-11-02", subjectId: c.subjectId, taught: "Hacked" }) },
+    { name: "opening its diary photo", method: "get", path: (c) => `${api}/diary/files/${c.photoId}` },
     { name: "writing its subject's chapters", method: "put", path: () => `${api}/syllabus`, body: (c) => ({ classId: c.classId, sectionId: c.sectionId, subjectId: c.subjectId, chapters: [{ name: "Hacked" }] }) },
     { name: "reading its class's teaching progress", method: "get", path: (c) => `${api}/progress?from=2026-11-01&to=2026-11-30&classId=${c.classId}` },
     { name: "reading its class's teaching list", method: "get", path: (c) => `${api}/progress/log?from=2026-11-01&to=2026-11-30&classId=${c.classId}` },
+    { name: "setting its subject's targets", method: "put", path: () => `${api}/targets`, body: (c) => ({ classId: c.classId, sectionId: c.sectionId, subjectId: c.subjectId, lines: [] }) },
+    { name: "reading its class's targets", method: "get", path: (c) => `${api}/targets?classId=${c.classId}` },
     { name: "copying its subject's chapters", method: "get", path: (c) => `${api}/syllabus/sources?classId=${c.classId}&sectionId=${c.sectionId}&subjectId=${c.subjectId}` },
     { name: "reading its class's teaching file", method: "get", path: (c) => `${api}/progress/export?from=2026-11-01&to=2026-11-30&classId=${c.classId}` },
     { name: "reading its class's tests", method: "get", path: (c) => `${api}/tests?classId=${c.classId}&sectionId=${c.sectionId}` },

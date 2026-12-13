@@ -49,7 +49,7 @@ describe("a timing that a timetable uses", () => {
     const res = await patchTiming(r.token, r.timing, { slots: REGULAR_DAY.slice(0, 8) });
     expect(res.status).toBe(409);
     expect(res.body.code).toBe("SCHEDULE_IN_USE");
-    expect(res.body.message).toBe("This change would leave 2 periods with lessons in 1 class without a place in the day (for example Class 5 - A, Monday period 8). Take those lessons out of the timetable first.");
+    expect(res.body.message).toBe("This change would leave 2 periods with lessons in 1 class without a place in the day (for example Class 5A, Monday period 8). Take those lessons out of the timetable first.");
     // Taking out the unused periods is fine.
     await put(r.token, r.a, [cell(1, 1, lesson(r.maths))]);
     expect((await patchTiming(r.token, r.timing, { slots: REGULAR_DAY.slice(0, 8) })).status).toBe(200);
@@ -86,7 +86,7 @@ describe("what a class studies, once its timetable is made", () => {
     const res = await saveAllotments(r.token, r.a, [{ subjectId: r.english, periodsPerWeek: 5, teacherId: r.dev }]);
     expect(res.status).toBe(409);
     expect(res.body.code).toBe("SUBJECT_IN_TIMETABLE");
-    expect(res.body.message).toBe("Mathematics is in the timetable of Class 5 - A (2 periods). Take it out of the timetable first.");
+    expect(res.body.message).toBe("Mathematics is in the timetable of Class 5A (2 periods). Take it out of the timetable first.");
     expect(await Allotment.countDocuments({ tenantId: r.tenantId, sectionId: r.a.sectionId })).toBe(2);
     await put(r.token, r.a, [cell(3, 1, lesson(r.english))]);
     expect((await saveAllotments(r.token, r.a, [{ subjectId: r.english, periodsPerWeek: 5, teacherId: r.dev }])).status).toBe(200);
@@ -100,7 +100,7 @@ describe("what a class studies, once its timetable is made", () => {
     const clash = await saveAllotments(r.token, r.a, [{ subjectId: r.maths, periodsPerWeek: 6, teacherId: r.dev }, { subjectId: r.english, periodsPerWeek: 5, teacherId: r.dev }]);
     expect(clash.status).toBe(409);
     expect(clash.body.code).toBe("TIMETABLE_CLASHES");
-    expect(clash.body.message).toBe("Dev Patel is teaching Class 5 - B (Mathematics) at the same time");
+    expect(clash.body.message).toBe("Dev Patel is teaching Class 5B (Mathematics) at the same time");
     // The list is as it was.
     const kept = await request(app).get(`/api/v1/subjects/allotments?classId=${r.a.classId}&sectionId=${r.a.sectionId}`).set(auth(r.token));
     expect(kept.body.data.rows[0].teacherName).toBe("Meena Singh");
@@ -109,7 +109,7 @@ describe("what a class studies, once its timetable is made", () => {
     await put(r.token, r.b, [cell(1, 2, lesson(r.maths))]);
     expect((await saveAllotments(r.token, r.a, [{ subjectId: r.maths, periodsPerWeek: 6, teacherId: r.dev }, { subjectId: r.english, periodsPerWeek: 5, teacherId: r.dev }])).status).toBe(200);
     const view = await request(app).get(`${grid}?classId=${r.b.classId}&sectionId=${r.b.sectionId}`).set(auth(r.token));
-    expect(view.body.data.busy).toContainEqual({ day: 1, period: 1, teacherId: r.dev, room: null, where: "Class 5 - A", subjectName: "Mathematics" });
+    expect(view.body.data.busy).toContainEqual({ day: 1, period: 1, teacherId: r.dev, room: null, where: "Class 5A", subjectName: "Mathematics" });
   });
 
   it("a teacher who does not come on a day cannot be given a subject that has a lesson that day", async () => {

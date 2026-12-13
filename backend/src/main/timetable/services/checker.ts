@@ -73,6 +73,10 @@ export interface CheckInput {
   allotments: Map<string, AllotmentInfo>;
   teachers: Map<string, TeacherInfo>;
   busy: Busy[];
+  /** A Mother teacher week: a subject all day is what is meant, so nothing is said about how often or how much a subject comes. */
+  wholeDays?: boolean;
+  /** The class's helper teacher in such a week: with the class in every period that has a lesson. */
+  helper?: TeacherInfo | null;
 }
 
 export interface CheckResult {
@@ -123,6 +127,11 @@ export function analyse(input: CheckInput): CheckResult {
     filled += 1;
 
     const where = { day: cell.day, period: cell.period };
+    const helper = input.helper;
+    if (helper) {
+      const clash = input.busy.find((b) => b.teacherId === helper.id && b.day === cell.day && overlaps(b, span));
+      if (clash) add({ level: "error", code: "TEACHER_BUSY", message: `${helper.name} is teaching ${clash.where} (${clash.subjectName}) at the same time`, teacherId: helper.id, ...where });
+    }
     const subjectsHere = new Set<string>();
     const teachersHere = new Map<string, string>();
     const roomsHere = new Set<string>();
@@ -201,7 +210,7 @@ export function analyse(input: CheckInput): CheckResult {
 
   // ---- The week as a whole (warnings) ------------------------------------------------------------------------------------------
 
-  for (const [subjectId, allotment] of input.allotments) {
+  for (const [subjectId, allotment] of input.wholeDays ? [] : input.allotments) {
     const count = placed.get(subjectId) ?? 0;
     if (count === allotment.periodsPerWeek) continue;
     if (count === 0) add({ level: "warning", code: "TOO_FEW", message: `${allotment.subjectName} has none of its ${allotment.periodsPerWeek} periods`, subjectId });
@@ -212,7 +221,7 @@ export function analyse(input: CheckInput): CheckResult {
     add({ level: "warning", code: "NO_TEACHER", message: `${input.allotments.get(subjectId)?.subjectName ?? "A subject"} has no teacher in ${plural(count, "period")}`, subjectId });
   }
 
-  for (const [subjectId, days] of subjectDays) {
+  for (const [subjectId, days] of input.wholeDays ? [] : subjectDays) {
     const allotment = input.allotments.get(subjectId);
     if (!allotment) continue;
     for (const [day, periodNumbers] of days) {

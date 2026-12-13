@@ -83,9 +83,9 @@ describe("weekBody: what is sent", () => {
 
 describe("daySummary: a day in a few words", () => {
   it("says the times, the periods and the lunch (or that there is none), and the short break when there is one", () => {
-    expect(daySummary(DEFAULT_SETUP)).toBe("08:30 to 14:20 · 8 periods · lunch 10:30 to 11:00");
-    expect(daySummary({ ...DEFAULT_SETUP, periods: 4, lunchStart: null, lunchEnd: null })).toBe("08:30 to 11:10 · 4 periods · no lunch");
-    expect(daySummary({ ...DEFAULT_SETUP, breakStart: "09:50", breakEnd: "10:05" })).toBe("08:30 to 14:20 · 8 periods · lunch 10:30 to 11:00 · short break 09:50 to 10:05");
+    expect(daySummary(DEFAULT_SETUP)).toBe("8:30 AM to 2:20 PM · 8 periods · lunch 10:30 AM to 11:00 AM");
+    expect(daySummary({ ...DEFAULT_SETUP, periods: 4, lunchStart: null, lunchEnd: null })).toBe("8:30 AM to 11:10 AM · 4 periods · no lunch");
+    expect(daySummary({ ...DEFAULT_SETUP, breakStart: "09:50", breakEnd: "10:05" })).toBe("8:30 AM to 2:20 PM · 8 periods · lunch 10:30 AM to 11:00 AM · short break 9:50 AM to 10:05 AM");
   });
 });
 
@@ -131,10 +131,10 @@ describe("Pre-Primary's own day (2026-11-10)", () => {
 
 describe("a timing in a few words, and which days a department follows", () => {
   it("says the first and last time, the periods, the lunch and the short break of rows", () => {
-    expect(rowsSummary(usualSlots)).toBe("08:30 to 14:20 · 8 periods · lunch 10:30 to 11:00");
-    expect(rowsSummary(saturday)).toBe("08:30 to 11:10 · 4 periods · no lunch");
+    expect(rowsSummary(usualSlots)).toBe("8:30 AM to 2:20 PM · 8 periods · lunch 10:30 AM to 11:00 AM");
+    expect(rowsSummary(saturday)).toBe("8:30 AM to 11:10 AM · 4 periods · no lunch");
     const withBreak = generateDay({ ...DEFAULT_SETUP, breakStart: "09:50", breakEnd: "10:05" }).slots;
-    expect(rowsSummary(withBreak)).toContain("short break 09:50 to 10:05");
+    expect(rowsSummary(withBreak)).toContain("short break 9:50 AM to 10:05 AM");
     expect(rowsSummary([])).toBe("No periods");
     expect(rowsSummary(generateDay({ ...DEFAULT_SETUP, periods: 1 }).slots)).toContain("1 period ·");
   });

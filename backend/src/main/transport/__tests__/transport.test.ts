@@ -120,10 +120,10 @@ describe("drivers and attendants", () => {
 });
 
 describe("routes", () => {
-  async function team(token: string) {
+  async function team(token: string, mobiles = [RAMESH.mobile, SUNITA.mobile]) {
     const vehicle = (await send("post", token, "/vehicles", BUS)).body.data.id as string;
-    const driver = (await send("post", token, "/drivers", RAMESH)).body.data.id as string;
-    const attendant = (await send("post", token, "/drivers", SUNITA)).body.data.id as string;
+    const driver = (await send("post", token, "/drivers", { ...RAMESH, mobile: mobiles[0] })).body.data.id as string;
+    const attendant = (await send("post", token, "/drivers", { ...SUNITA, mobile: mobiles[1] })).body.data.id as string;
     return { vehicle, driver, attendant };
   }
   const STOPS = [
@@ -163,7 +163,7 @@ describe("routes", () => {
     const s = await createSchool("Sunrise Public School");
     const other = await createSchool("Moonrise Public School");
     const mine = await team(s.token);
-    const theirs = await team(other.token);
+    const theirs = await team(other.token, ["9876500001", "9876500002"]);
     const stolen = await send("post", s.token, "/routes", { name: "R", vehicleId: theirs.vehicle });
     expect(stolen.status).toBe(400);
     expect(stolen.body.code).toBe("TEAM_NOT_FOUND");
@@ -202,6 +202,20 @@ describe("routes", () => {
   });
 });
 
+describe("the order of the lists", () => {
+  it("numbers are read as numbers: Route 2 before Route 10, Bus 2 before Bus 10", async () => {
+    const s = await createSchool("Order School");
+    for (const n of [10, 2, 1]) {
+      await send("post", s.token, "/routes", { name: `Route ${n}` });
+      await send("post", s.token, "/vehicles", { ...BUS, number: `Bus ${n}`, registrationNumber: `MP09 AB 10${String(n).padStart(2, "0")}` });
+    }
+    const names = (await get(s.token, "/routes")).body.data.items.map((r: { name: string }) => r.name);
+    expect(names).toEqual(["Route 1", "Route 2", "Route 10"]);
+    const numbers = (await get(s.token, "/vehicles")).body.data.items.map((v: { number: string }) => v.number);
+    expect(numbers).toEqual(["Bus 1", "Bus 2", "Bus 10"]);
+  });
+});
+
 describe("the numbers on top, and what needs attention", () => {
   it("counts the active vehicles, drivers, attendants, routes and stops, and lists every paper that has ended or ends within a month, nearest first", async () => {
     const s = await createSchool("Sunrise Public School");
@@ -226,13 +240,13 @@ describe("the numbers on top, and what needs attention", () => {
 describe("who may use it (Permissions)", () => {
   it("a receptionist has no transport until the school allows it; seeing is not changing; teachers and parents are never let in", async () => {
     const s = await createSchool("Sunrise Public School");
-    const reception = await addColleague(s.tenantId, "receptionist");
+    const reception = await addColleague(s.tenantId, "management");
     expect((await get(reception, "/vehicles")).status).toBe(403);
-    await request(app).put("/api/v1/permissions/receptionist").set(auth(s.token)).send({ permissions: ["transport.view"] });
+    await request(app).put("/api/v1/permissions/management").set(auth(s.token)).send({ permissions: ["transport.view"] });
     expect((await get(reception, "/vehicles")).status).toBe(200);
     expect((await get(reception, "/summary")).status).toBe(200);
     expect((await send("post", reception, "/vehicles", BUS)).status).toBe(403);
-    await request(app).put("/api/v1/permissions/receptionist").set(auth(s.token)).send({ permissions: ["transport.manage"] });
+    await request(app).put("/api/v1/permissions/management").set(auth(s.token)).send({ permissions: ["transport.manage"] });
     expect((await send("post", reception, "/vehicles", BUS)).status).toBe(201);
     expect((await send("post", reception, "/routes", { name: "R" })).status).toBe(201);
     for (const role of ["teacher", "parent"] as const) expect((await get(await addColleague(s.tenantId, role), "/vehicles")).status, role).toBe(403);
@@ -241,7 +255,7 @@ describe("who may use it (Permissions)", () => {
 
   it("the transport manager starts with transport (it is new, so nobody loses anything); the others do not", () => {
     expect(DEFAULT_PERMISSIONS.transport).toEqual(["calendar.view", "transport.view", "transport.manage"]);
-    expect(DEFAULT_PERMISSIONS.receptionist).toEqual(["calendar.view"]);
+    expect(DEFAULT_PERMISSIONS.management).toEqual(["calendar.view", "fees.view"]); // management looks at fees (2026-12-07)
     expect(DEFAULT_PERMISSIONS.driver).toEqual(["calendar.view"]);
   });
 

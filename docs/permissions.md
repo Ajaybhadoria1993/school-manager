@@ -29,8 +29,38 @@ a Parent, a Librarian... When that person signs in, the menu shows what the scho
   class teacher's list is what only a class teacher does (students' attendance, the leave parents send); the services keep it to the class the
   teacher is the class teacher of (or a class given to them for a day its class teacher is away), so a subject teacher gets nothing from it.
   (Until 2026-11-26 these keys were on the Teacher list, where ticking "Take attendance" looked like it was for every teacher.)
+- **Mother teacher** and **Helper teacher** (2026-12-03) have the same four boxes as Class teacher. Mother teacher is the class teacher of a class
+  whose week is kept the Mother teacher way (`classPostsOf`); until the school saves its list it follows Class teacher (`FOLLOWS`). Helper teacher
+  starts with `attendance.view`, `attendance.mark` and `leaves.view` (looks at the leave, does not answer it). The services check **the list of the
+  post held in that class** (`unitsAllowing`), so a box ticked for one post never works in a class where the person holds another. The leave inbox
+  says `canDecide` per leave; "My classes" says `attendance: "see" | "none"` when the post may not take it. A teacher's session has these two lists
+  only if they hold the post somewhere.
+- **My class** (`/my-class`, 2026-12-03) is in every teacher's menu: **every class they hold a post in or teach a subject in**, chosen from one
+  filter (their own class first), with a Students and an Attendance view. `GET /classroom/my-class?classId&sectionId` answers the list and the
+  students of the one asked for; a class that is neither is `403 NOT_YOUR_CLASS`. No box gives or takes it: the post or the subject does.
+
+  | | A post in the class (class / Mother / helper teacher) | Only teaches a subject there |
+  |---|---|---|
+  | Students | name, admission and roll number, gender, date of birth, parents **with phones** | the same **without any phone** |
+  | One student (`GET .../my-class/students/:id`) | also address, blood group, emergency mobile, medical notes, parents' phones and work | names only: no phone, address or health note |
+  | Who came (`GET .../my-class/attendance`) | any day of the running year, while the post's list has `attendance.view` | any day of the running year, to look at |
+  | Take attendance | by the post's `attendance.mark` (the *Attendance* page) | never |
+
+  Neither sees Aadhaar, category, religion, fees or documents. The look at who came never says a reason or a leave, and shows **Not marked**
+  (never Present) where no mark was made.
+- **Teachers' attendance** (`GET /classroom/my-class/teachers-attendance`, *Attendance > Teachers*): a post holder sees the class's other
+  teachers on a day: status (present, late, absent, leave...), check-in time and minutes late. Never a note or a leave's reason.
+- **Teachers away** (`GET /classroom/my-class/teachers-away`, on the home and the *Class time table* tab): a post holder sees which teacher of
+  their class is absent, on leave or not checked in today (the last only for a teacher who can sign in), the periods and who takes them, and
+  leave asked or approved ahead; never the leave's reason. The post gives it.
+- **Attendance** page (`/class-attendance`, 2026-12-03, only for `holdsClass`): the day's sheet of that class (not for a post that may not see
+  attendance). The sheet's leave (days, reason, who entered it) is shown only to whoever may see leave (`leaves.view`); **Add leave** and
+  **Remove** need `leaves.decide` for that class (a helper only looks).
+- **Time table** (`/class-timetable`, 2026-12-03): every teacher with **See timetables** (`timetable.view`) has it, with **My periods**
+  (`GET /timetable/my-week`: classes, subjects, times, free periods). A post holder has a second tab, **Class time table**
+  (`GET /timetable/my-class`: that class's published week, who takes each period today and its subjects with their teachers).
 - Until the school chooses, a kind has **the list it had before permissions existed** (`DEFAULT_PERMISSIONS`), so nothing changes by itself:
-  Receptionist and the other staff: the calendar; Accountant: dashboard, students, export, calendar, the fees (see, collect, change); Teacher: their classes' attendance,
+  **Receptionist (2026-12-06, docs/inquiries.md): her desk** (see and add students and teachers, see the staff, everyone's attendance, the fee structure and students' fees with payments, transport, certificates, the calendar and the admission inquiries; from 2026-12-07 also Add staff, the joining and experience letters, and the timings, timetables and teachers' weeks); the other staff: the calendar; Accountant: dashboard, students, export, calendar, the fees (see, collect, change) and, from 2026-12-07, **the accountant's desk** (`accounts.reports`, `expenses.view/manage`, `payroll.view/manage`: docs/accounts.md); Teacher: their classes' attendance,
   leave, diary/tests, exams, timetable, calendar; Parent: their child's parts and the calendar.
 
 ## The permissions (`PERMISSION_GROUPS`), and who can be given each
@@ -38,23 +68,25 @@ a Parent, a Librarian... When that person signs in, the menu shows what the scho
 | Group | Key | Given to |
 |---|---|---|
 | Dashboard | `dashboard.view` | staff |
+| Admission inquiries | `inquiries.view` (see them and their follow-ups), `inquiries.manage` (write, change, follow up; docs/inquiries.md). The Receptionist has both from the start | staff |
 | Transport | `transport.view`, `transport.manage` (vehicles, drivers and attendants, routes; docs/transport.md) | staff |
 | Documents | `documents.view` (ID cards, report cards, admit cards and the certificate register, to print), `documents.manage` (a report card's remark, issuing and cancelling certificates, the grading; docs/documents.md) | staff |
 | Letters | `letters.view` (see and download teachers' and staff joining and experience letters), `letters.manage` (make and cancel them, the templates; docs/letters.md). On no kind's list until ticked | staff |
-| Fees | `fees.view` (each class's fee structure), `fees.collect` (students' fees, payments, receipts, upload of paid fees), `fees.manage` (change fees, a student's own fees and discount, cancel receipts, final fees; docs/fees.md) | staff |
+| Fees | `fees.view` (each class's fee structure, and one student's fees to look at, from the student's page; the vice principal and management start with it, 2026-12-07), `fees.collect` (students' fees, payments, receipts, upload of paid fees), `fees.manage` (change fees, a student's own fees and discount, cancel receipts, final fees; docs/fees.md) | staff |
 | Students | `students.view`, `.add` (Add student + Bulk upload), `.edit` (details, parents), `.status` (inactive/active, transfer out), `.export`, `.settings` (what Add student asks, the Excel layout: Manage fields + the Export page) | staff |
 | Teachers | `teachers.view`, `.add` (Add teacher + Bulk upload; makes subjects), `.edit` (details, classes, class teacher, login, make inactive), `.export`, `.settings` (the extra fields) | staff |
 | Staff | `staff.view`, `.add`, `.edit` (details, login, make inactive, remove) | staff |
 | The school's set-up | `classes.view` (Classes pages), `classes.manage` (Classes & Sections: classes, sections, departments), `years.manage` (the next academic year), `promotion.manage` (prepare and send the promotion list) | staff |
 | Attendance | `attendance.view` (staff: every class; class teacher: their class), `attendance.mark` (class teacher only: 2026-11-17, only a class teacher takes attendance; the school and its staff only look) | see the column |
-| | `attendance.teachers` (see/correct teachers' attendance), `attendance.staff` (Attendance > Staff, the sheet only; 2026-11-26) | staff |
+| | `attendance.teachers` (see/correct teachers' attendance), `attendance.staff` (Attendance > Staff, the sheet only; 2026-11-26), `attendance.qr` (Attendance > QR code: see, print, make a new one; 2026-12-05) | staff |
 | Students' leave (sent by parents) | `leaves.view`, `leaves.decide` | staff, class teacher |
 | Teachers' and staff leave (2026-11-26) | `staffleaves.view` (Leave & arrangements > Leave requests), `staffleaves.decide` (Approve / Decline; never one's own leave: `OWN_LEAVE`) | staff |
 | Diary, homework, tests | `classwork.view`, `classwork.manage` | teacher |
+| | `progress.view` (Teacher Daily Report), `progress.manage` (its daily reminder to teachers who have not written; 2026-12-04) | staff |
 | Test & Exam | `exams.view`, `exams.marks` | teacher |
-| | `exams.manage` (the school's exams, papers and marks) | staff |
+| | `exams.manage` (the school's exams, papers, marks and the Result page) | staff |
 | Timetable | `timetable.view` | teacher |
-| | `timetable.edit` (School timings, Class timetables, subjects and who teaches them, Leave & arrangements > Arrangements: a substitute for a teacher who is away) | staff |
+| | `timetable.edit` (School timings, teacher timings, special days, Class timetables, subjects and who teaches them, Leave & arrangements > Arrangements: a substitute for a teacher who is away) | staff |
 | Calendar | `calendar.view` | staff, teacher, parent |
 | | `calendar.manage` | staff |
 | Their child | `child.attendance`, `.timetable`, `.exams`, `.diary`, `.leave`, `.transport` (the child's bus and where it is while live), `.documents`, `.fees` (the child's fees and receipts) | parent |
@@ -119,6 +151,11 @@ their own Settings. A teacher also always sees their own classes on their home a
   list (a server older than this screen) has the usual list of the kind (`USUAL`), so nobody loses a page.
 - `hooks/usePermissionRefresh.ts` (in `MainLayout`): the session is read again when the window gets focus (at most every 15 s), so a box the
   school ticked reaches the menu without signing in again; nothing is stored when nothing changed. The server checks every request anyway.
+
+**A page given alone works** (QA, 2026-12-04: each staff permission given by itself and its pages walked). What a page only reads comes with its key:
+`classes.view` the seat counts (not the students), `attendance.teachers` the class list, `staff.add` / `staff.edit` the subjects, `timetable.edit` a
+class's exam days. What a page does not have is not shown: without `students.view` the class pages list no students; Add student, Bulk upload, Export,
+Timetable, Class work and the dashboard's links appear only with their own key (`staffPages.test.ts`, `utils/dashboardLinks.ts`).
 
 ## Tests
 

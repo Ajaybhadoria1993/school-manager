@@ -1,3 +1,4 @@
+import { clock12 } from "../../utils/clock";
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { ArrowLeftRight, CalendarOff, Check, ClipboardCheck, Clock3, MailCheck, PartyPopper, UserRoundCheck, UserRoundX } from "lucide-react";
@@ -177,7 +178,7 @@ function ArrangementDays() {
                       </p>
                     </div>
                   </div>
-                  <Badge tone={STATUS[a.status].tone}>{a.status === "arrived" && a.arrivedAt ? `Arrived ${a.arrivedAt}` : STATUS[a.status].label}</Badge>
+                  <Badge tone={STATUS[a.status].tone}>{a.status === "arrived" && a.arrivedAt ? `Arrived ${clock12(a.arrivedAt)}` : STATUS[a.status].label}</Badge>
                 </div>
                 {a.lessons.length > 0 && (
                   <ul aria-label={`Periods of ${a.teacher.name}`} className="divide-y divide-border/70">
@@ -271,7 +272,7 @@ function LessonRow({ date, canChange, absentId, absentName, lesson }: { date: st
         <span className="rounded-lg bg-primary-soft px-2 py-1 text-xs font-bold text-primary-deep">P{lesson.period}</span>
         <span className="flex items-center gap-1 text-xs font-medium tabular-nums text-foreground-muted">
           <Clock3 className="size-3.5" aria-hidden />
-          {lesson.start}–{lesson.end}
+          {clock12(lesson.start)}–{clock12(lesson.end)}
         </span>
       </div>
       <div className="min-w-[10rem] flex-1">

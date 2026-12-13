@@ -150,8 +150,8 @@ const reads = (calls: Call[], path: string) => calls.filter((c) => c.method === 
 const lastQuery = (calls: Call[], path: string) => new URLSearchParams(reads(calls, path).at(-1)?.query ?? "");
 const rowOf = (name: string) => screen.getByRole("row", { name: new RegExp(name) });
 const puts = (calls: Call[]) => calls.filter((c) => c.method === "PUT");
-/** The box of the date filter, by the days it says ("16 Nov 26 — 21 Nov 26"). */
-const dateBox = (range: { from: string; to: string }) => screen.getByRole("button", { name: rangeText(range) });
+/** The Custom button of the date line, whose name says the days on screen ("Custom: 16 Nov 26 — 21 Nov 26"). */
+const dateBox = (range: { from: string; to: string }) => screen.getByRole("button", { name: `Custom: ${rangeText(range)}` });
 /** Picks a ready-made range in the window "Select date range" (the whole app's date filter) and applies it. */
 async function chooseRange(user: ReturnType<typeof userEvent.setup>, name: string) {
   await user.click(screen.getByRole("button", { name: /\d{2} — \d{1,2} \w{3} \d{2}$/ }));
@@ -545,7 +545,7 @@ describe("Student: the Filters card, today's column and the pages (2026-11-16)",
     expect(within(filters).getByRole("radiogroup", { name: "Class" })).toBeInTheDocument();
     expect(within(filters).queryByRole("radiogroup", { name: "Section" })).not.toBeInTheDocument();
     expect(within(filters).getByText("Date Range")).toBeInTheDocument();
-    expect(within(filters).getByRole("button", { name: rangeText(THIS_WEEK) })).toBeInTheDocument();
+    expect(within(filters).getByRole("button", { name: `Custom: ${rangeText(THIS_WEEK)}` })).toBeInTheDocument();
     expect(within(filters).queryByRole("link", { name: "Take attendance" })).not.toBeInTheDocument();
     // The warning of the classes that have not taken today's attendance is above the card, not in it.
     expect(within(filters).queryByRole("region", { name: "Attendance not taken today" })).not.toBeInTheDocument();

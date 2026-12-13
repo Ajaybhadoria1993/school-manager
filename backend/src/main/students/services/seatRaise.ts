@@ -13,6 +13,7 @@ export interface SeatsChanged {
   /** The section whose seats were raised; null when it was the class itself (a class with no sections). */
   sectionId: string | null;
   sectionName: string | null;
+  sectionCount: number;
   from: number;
   to: number;
   /** The class's seats before and after, when raising a section made the class's seats too few for its sections; otherwise null. */
@@ -41,7 +42,7 @@ export async function raiseSeats(school: Types.ObjectId, academicYearId: Types.O
   if (placement.sectionId === null) {
     await SchoolClass.updateOne({ _id: placement.classId, tenantId: school }, { $set: { capacity: to } });
     return {
-      changed: { classId: placement.classId.toString(), className: placement.className, sectionId: null, sectionName: null, from, to, classFrom: null, classTo: null },
+      changed: { classId: placement.classId.toString(), className: placement.className, sectionId: null, sectionName: null, sectionCount: 0, from, to, classFrom: null, classTo: null },
       undo: async () => {
         await SchoolClass.updateOne({ _id: placement.classId, tenantId: school }, { $set: { capacity: from } });
       },
@@ -66,6 +67,7 @@ export async function raiseSeats(school: Types.ObjectId, academicYearId: Types.O
       className: placement.className,
       sectionId: sectionId.toString(),
       sectionName: placement.sectionName,
+      sectionCount: placement.sectionCount,
       from,
       to,
       classFrom: classRaised ? classFrom : null,

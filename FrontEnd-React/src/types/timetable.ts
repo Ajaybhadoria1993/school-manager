@@ -1,4 +1,6 @@
 /** The shapes of the Subjects, Staff (teachers) and Timetable APIs (backend/src/main/{subjects,staff,timetable}). */
+import type { ClassPost } from "./classroom";
+import type { ExamDay } from "./exams";
 
 export type SubjectCategory = "academic" | "activity";
 
@@ -191,7 +193,16 @@ export interface GridTeacher {
   subjectIds: string[];
 }
 
+/** A class's timetable by week (2026-12-06): Week 1 is its own timetable, Weeks 2 to 4 follow it until they are given one of their own. */
+export interface GridWeek {
+  week: number;
+  own: boolean;
+}
+
 export interface GridView {
+  /** The week this is for (1 to 4) and which weeks have a timetable of their own; missing from an older server (always Week 1). */
+  week?: number;
+  weeks?: GridWeek[];
   unit: AllotmentUnit;
   exists: boolean;
   status: "draft" | "published";
@@ -207,17 +218,32 @@ export interface GridView {
   stats: { total: number; filled: number; free: number; placed: Record<string, number> };
   /** The unit's class teacher (in a Pre-Primary class, the mother teacher put on its periods); missing from an older server. */
   classTeacher?: { id: string; name: string } | null;
+  /** How the week is kept ("mother": a Pre-Primary class's Mother teacher way) and its helper teacher; missing from an older server. */
+  style?: "subjects" | "mother";
+  helper?: { id: string; name: string } | null;
+  /** The periods given to another teacher for one date, from today (2026-12-10); missing from an older server. */
+  oneDay?: OneDayChange[];
+}
+
+/** One period of one date given to another teacher; the week stays as it is. */
+export interface OneDayChange {
+  id: string;
+  date: string;
+  period: number;
+  subjectId: string;
+  teacher: { id: string; name: string };
 }
 
 /**
- * `PUT /timetable/teacher-periods`: a teacher is given a subject of a class and its periods in one request (Assign class). `slots` are the days
- * (1 = Monday) and period numbers the subject goes in; `periodsPerWeek` is for a subject the class does not study yet (the slots say it when left out).
+ * What the school answered when it gave a saved lesson to another teacher, sent with Save. `always`: the new teacher is the subject's main
+ * teacher, in every period. `period`: only the periods the cells name; `topics` lets them write the subject's exam chapters too.
  */
-export interface TeacherPeriodsInput extends UnitRef {
+export interface TeacherChange {
   subjectId: string;
   teacherId: string;
-  periodsPerWeek?: number;
-  slots: { day: number; period: number }[];
+  previousTeacherId: string;
+  scope: "always" | "period";
+  topics: boolean;
 }
 
 export interface AutofillAnswer {
@@ -325,9 +351,6 @@ export interface PublishedUnits {
  * What a class's workspace says to the title row of its page (2026-11-13, so that the toolbar of the class is one line): whether the week has
  * changes that are not saved, how many periods have a lesson of how many, and that the school has no teacher to pick from.
  */
-/** The tabs over a class's week on Class timetables (2026-11-23): its week and its settings (Subject Teachers was taken away the same day). */
-export type ClassWeekTab = "timetable" | "settings";
-
 export interface ClassWeekStatus {
   dirty: boolean;
   filled: number;
@@ -351,6 +374,16 @@ export interface SpecialDay {
   classIds: string[];
   classNames: string[];
   slots: Slot[];
+  /** What happens besides (or instead of) the classes (2026-12-04). */
+  activity?: SpecialProgram | null;
+  /** For the parents: the dress, what to bring. */
+  note?: string | null;
+}
+
+export interface SpecialProgram {
+  name: string;
+  start: string;
+  end: string;
 }
 
 export interface SpecialDayInput {
@@ -360,6 +393,8 @@ export interface SpecialDayInput {
   title: string;
   classIds: string[];
   slots: Slot[];
+  activity?: SpecialProgram | null;
+  note?: string | null;
 }
 
 /** Why a teacher is on the arrangement page: marked Absent or Leave, or (today) not checked in yet. */
@@ -442,4 +477,119 @@ export interface ArrangementInput {
   period: number;
   absentTeacherId: string;
   substituteTeacherId: string | null;
+}
+
+// ---- My class's timetable (2026-12-03) ------------------------------------------------------------------------------------------
+
+/** A week as it is only looked at: its days, lessons, and the names of the subjects and teachers in it. */
+export interface WeekToShow {
+  days: GridDay[];
+  cells: GridCell[];
+  allotments: Pick<GridAllotment, "subjectId" | "subjectName" | "teacherId">[];
+  teachers: Pick<GridTeacher, "id" | "name">[];
+}
+
+/** Today in a class: `off` says why there are no classes; `special` names today's own timing (a PTM, a half day). */
+export interface MyClassToday {
+  date: string;
+  /** Monday is 1, Sunday is 7. */
+  day: number;
+  off: string | null;
+  special: string | null;
+  slots: GridDay["slots"];
+  lessons: {
+    period: number;
+    subjectId: string;
+    subjectName: string;
+    teacherId?: string | null;
+    teacherName: string | null;
+    /** Put in by the school because that teacher is away; `until`: the teacher came back and took the rest from then. */
+    substitute?: { name: string; until: string | null };
+  }[];
+}
+
+/** `GET /timetable/my-class`: a class the teacher holds a post in. `week` and `today` are null until the school publishes the timetable. */
+export interface MyClassTimetable {
+  classId: string;
+  sectionId: string | null;
+  label: string;
+  post: ClassPost;
+  classTeacher: { id: string; name: string } | null;
+  helper: { id: string; name: string } | null;
+  motherWay: boolean;
+  week: WeekToShow | null;
+  subjects: { subjectId: string; name: string; teacherName: string | null; periods: number; days: number[] }[];
+  today: MyClassToday | null;
+  examDays: ExamDay[];
+}
+
+// ---- A teacher's own periods (2026-12-03) ---------------------------------------------------------------------------------------
+
+export interface MyLesson {
+  classId: string;
+  sectionId: string | null;
+  label: string;
+  subjectName: string;
+  start: string;
+  end: string;
+  /** They are the class's helper then. */
+  helper?: true;
+  /** Today: put on them because this teacher is away. */
+  inPlaceOf?: string;
+  /** Today: who the school put in for it, as they are away. */
+  takenBy?: string;
+  /** The class writes this exam that day: there is no regular lesson (2026-12-03). */
+  exam?: string;
+}
+
+/** A class of mine writing an exam that day. */
+export interface MyExamClass {
+  classId: string;
+  sectionId: string | null;
+  label: string;
+  names: string[];
+  startTime: string;
+  endTime: string;
+  reportTime: string | null;
+  papers: { subject: string; startTime: string; endTime: string }[];
+}
+
+/** My exam duty on a day: the room and its time. */
+export interface MyDayDuty {
+  examId: string;
+  examName: string;
+  room: string;
+  startTime: string;
+  endTime: string;
+  reportTime: string | null;
+  with: string[];
+}
+
+/** A row of the teacher's day: a period (with no lesson, they are free) or a break. */
+export interface MyRow {
+  kind: SlotKind;
+  label: string;
+  start: string;
+  end: string;
+  period: number | null;
+  lessons: MyLesson[];
+}
+
+/** When the teachers of each department come and leave (`GET /timetable/teacher-timings`); `timing` null: the school's time. */
+export interface TeacherTimings {
+  school: { start: string; end: string } | null;
+  /** The days the school has. */
+  days: number[];
+  /** `classHours`: when the department's classes are at school each day; the window warns against it. */
+  departments: { departmentId: string; name: string; classCount: number; timing: { start: string; end: string; days: number[] } | null; classHours?: { day: number; start: string; end: string }[] }[];
+}
+
+/** `GET /timetable/my-week`. */
+export interface MyWeek {
+  /** `off`: a weekday the teacher does not come. */
+  days: { day: number; name: string; off: boolean; rows: MyRow[]; hours?: { start: string; end: string } }[];
+  /** `hours`: when I come and leave, sent only when my department keeps a teacher timing of its own. */
+  today: { date: string; day: number; holiday: string | null; off: boolean; rows: MyRow[]; exams?: MyExamClass[]; duties?: MyDayDuty[]; hours?: { start: string; end: string } };
+  /** `published` false: the class's periods are not shown until the school publishes its timetable. */
+  classes: { classId: string; sectionId: string | null; label: string; subjects: string[]; periods: number; published: boolean }[];
 }

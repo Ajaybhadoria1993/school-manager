@@ -34,7 +34,9 @@ import { Teacher } from "../models/Teacher";
 
 const api = "/api/v1/staff/members";
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
-const add = (token: string, body: object) => request(app).post(api).set(auth(token)).send(body);
+let mobiles = 0;
+// A mobile number is needed (2026-12-06): a test that does not care gives each person their own.
+const add = (token: string, body: object) => request(app).post(api).set(auth(token)).send({ mobile: `98100${String(++mobiles).padStart(5, "0")}`, ...body });
 const list = (token: string, query = "") => request(app).get(`${api}${query}`).set(auth(token));
 const patch = (token: string, id: string, body: object) => request(app).patch(`${api}/${id}`).set(auth(token)).send(body);
 const giveLogin = (token: string, id: string, body: object = {}) => request(app).post(`${api}/${id}/login`).set(auth(token)).send(body);
@@ -137,9 +139,9 @@ describe("adding a staff member", () => {
   it("refuses an email that is a login anywhere, or another staff member's; nothing is made", async () => {
     const a = await school();
     const other = await createSchool("Moonrise Public School");
-    const taken = await add(other.token, { ...ASHA, name: "Another" });
+    const taken = await add(other.token, { ...ASHA, name: "Another", mobile: "9800000999" });
     expect(taken.status).toBe(409);
-    expect(taken.body.code).toBe("LOGIN_EMAIL_TAKEN");
+    expect(taken.body.code).toBe("PERSON_IN_OTHER_SCHOOL");
     expect(details(taken)[0].path).toBe("email");
     expect(await StaffMember.countDocuments({ tenantId: other.tenantId })).toBe(0);
 
@@ -147,6 +149,19 @@ describe("adding a staff member", () => {
     expect(mailTaken.status).toBe(409);
     expect(details(mailTaken)[0].path).toBe("email");
     expect(await StaffMember.countDocuments({ tenantId: a.s.tenantId })).toBe(1);
+  });
+
+  it("needs a mobile number (2026-12-06), with or without login access; changing a person who has none does not", async () => {
+    const s = await createSchool("Sunrise Public School");
+    for (const extra of [{ giveLogin: true }, { giveLogin: false, email: undefined }]) {
+      const res = await add(s.token, { ...ASHA, mobile: undefined, ...extra });
+      expect(res.status).toBe(400);
+      expect(details(res)).toEqual([{ path: "mobile", message: "Enter the mobile number" }]);
+    }
+    expect(details(await add(s.token, { ...ASHA, mobile: "" }))[0].path).toBe("mobile");
+    expect(await StaffMember.countDocuments({ tenantId: s.tenantId })).toBe(0);
+    const [old] = await StaffMember.create([{ tenantId: s.tenantId, name: "Old Hand", nameKey: "old hand", role: "librarian", status: "active" }] as never[]);
+    expect((await patch(s.token, String(old._id), { designation: "Head" })).status).toBe(200);
   });
 
   it("is for the people who run the school only: a teacher, an accountant and a parent are refused", async () => {
@@ -268,6 +283,8 @@ describe("a staff member who works here", () => {
 
   it("with their role they reach what the role is for and nothing of the people who run the school", async () => {
     const { s } = await school();
+    // A receptionist starts with her desk's list (docs/inquiries.md); this is about the one the school cut down to the calendar.
+    await request(app).put("/api/v1/permissions/receptionist").set(auth(s.token)).send({ permissions: ["calendar.view"] });
     const asha = (await login("asha@school.example")).body.data.accessToken as string;
     expect((await request(app).get("/api/v1/classroom/calendar?year=2026").set(auth(asha))).status).not.toBe(403);
     expect((await list(asha)).status).toBe(403);

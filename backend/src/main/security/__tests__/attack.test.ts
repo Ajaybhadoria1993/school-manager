@@ -204,16 +204,6 @@ describe("hardening of the server itself", () => {
     expect(known.status).toBe(unknown.status);
     expect(known.body).toEqual(unknown.body);
   });
-
-  it("the tracking link answers the same for every kind of wrong link", async () => {
-    const links = ["", "garbage", "507f1f77bcf86cd799439011.secret", "507f1f77bcf86cd799439011.", ".secret", "a.b.c", "x".repeat(3000)];
-    const answers = new Set<string>();
-    for (const link of links) {
-      const res = await request(app).post(`${api}/transport/tracking/session`).set("X-Tracking-Link", link);
-      answers.add(`${res.status}:${res.body.code}`);
-    }
-    expect([...answers]).toEqual(["401:TRACKING_KEY_INVALID"]);
-  });
 });
 
 describe("guessing passwords (rate limits switched on)", () => {

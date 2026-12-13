@@ -1,3 +1,5 @@
+import { Types } from "mongoose";
+import { staffChoices } from "../services/staffWard";
 import { NextFunction, Request, Response } from "express";
 import type { ZodTypeAny } from "zod";
 import { loadAccess } from "../../../middleware/permission";
@@ -29,10 +31,13 @@ import type {
   TransferOutInput,
   UpdateGuardianInput,
   UpdatePromotionInput,
+  CheckResultsInput,
+  ResolveResultInput, PromoteWaitingInput,
   UpdateStudentInput,
   UpdateStudentSettingsInput,
   DocumentListInput,
 } from "../schemas/students.schemas";
+import { sideOf } from "../schemas/students.schemas";
 import { StudentSettingsService } from "../services/settings.service";
 
 /** How many students the Export screen's preview shows. */
@@ -89,8 +94,16 @@ export const classOverview = asyncHandler(async (req: Request, res: Response) =>
   return sendOk(res, await ClassOverviewService.get(tenantOf(req), req.validatedQuery as ClassOverviewQuery));
 });
 
+/**
+ * What the accountant does not read of a child (QA 2026-12-12): the IDs, health, category and religion. The fees need the name, class,
+ * parents and their number, nothing of these. The school admin, the principal and the class teacher read all.
+ */
+const ACCOUNTANT_HIDDEN = ["aadhaarNumber", "samagraId", "apaarId", "pen", "medicalNotes", "disability", "bpl", "category", "religion", "rteSeat", "bloodGroup", "emergencyMobile", "feeConcession"];
+
 export const getStudent = asyncHandler(async (req: Request, res: Response) => {
-  return sendOk(res, await StudentService.get(tenantOf(req), idOf(req)));
+  const student = await StudentService.get(tenantOf(req), idOf(req));
+  if (req.user?.role !== "accountant") return sendOk(res, student);
+  return sendOk(res, Object.fromEntries(Object.entries(student).filter(([key]) => !ACCOUNTANT_HIDDEN.includes(key))));
 });
 
 export const admitStudent = asyncHandler(async (req: Request, res: Response) => {
@@ -146,6 +159,22 @@ export const startPromotion = asyncHandler(async (req: Request, res: Response) =
 
 export const updatePromotion = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(res, await PromotionService.update(tenantOf(req), idOf(req), body<UpdatePromotionInput>(req)), "Promotion list updated");
+});
+
+export const checkResults = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await PromotionService.results(tenantOf(req), idOf(req), body<CheckResultsInput>(req)), "Results read");
+});
+
+export const getPendingResults = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PromotionService.pending(tenantOf(req))));
+
+export const resolveResult = asyncHandler(async (req: Request, res: Response) => {
+  const result = await PromotionService.resolve(tenantOf(req), actorOf(req), idOf(req), req.params.studentId as string, body<ResolveResultInput>(req));
+  return sendOk(res, result.pending, result.message);
+});
+
+export const promoteWaiting = asyncHandler(async (req: Request, res: Response) => {
+  const result = await PromotionService.promoteWaiting(tenantOf(req), actorOf(req), body<PromoteWaitingInput>(req));
+  return sendOk(res, result.pending, result.message);
 });
 
 export const submitPromotion = asyncHandler(async (req: Request, res: Response) => {
@@ -262,14 +291,22 @@ export const getStudentProfile = asyncHandler(async (req: Request, res: Response
   return sendOk(res, await StudentFileService.profile(tenantOf(req), idOf(req)));
 });
 
+/** A side given is locked: replacing it or deleting it takes the school admin, or a request the admin accepted (docs/requests.md). */
 export const saveStudentFile = asyncHandler(async (req: Request, res: Response) => {
-  return sendOk(res, await StudentFileService.save(tenantOf(req), req.user?.userId ?? null, idOf(req), String(req.params.key), req.file?.buffer), "Uploaded");
+  const caller = { userId: req.user!.userId, role: req.user!.role };
+  return sendOk(res, await StudentFileService.save(tenantOf(req), caller, idOf(req), String(req.params.key), req.file?.buffer, sideOf(req)), "Uploaded");
 });
 
 export const getStudentFile = asyncHandler(async (req: Request, res: Response) => {
-  return sendFile(res, await StudentFileService.file(tenantOf(req), idOf(req), String(req.params.key)));
+  return sendFile(res, await StudentFileService.file(tenantOf(req), idOf(req), String(req.params.key), sideOf(req)));
 });
 
 export const removeStudentFile = asyncHandler(async (req: Request, res: Response) => {
-  return sendOk(res, await StudentFileService.remove(tenantOf(req), idOf(req), String(req.params.key)), "Removed");
+  const caller = { userId: req.user!.userId, role: req.user!.role };
+  return sendOk(res, await StudentFileService.remove(tenantOf(req), caller, idOf(req), String(req.params.key), sideOf(req)), "Removed");
+});
+
+/** The school's teachers and staff, to say a student is the child or relative of one of them (services/staffWard.ts). */
+export const getStaffChoices = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, { items: await staffChoices(new Types.ObjectId(tenantOf(req))) });
 });

@@ -262,10 +262,10 @@ describe("a class of the file is matched to a class of the school", () => {
     expect(matchClass("nur", CLASSES)?.classId).toBe("nur");
   });
 
-  it('with the section in the same cell: "5-A", "V B", "Class 5 - A"', () => {
+  it('with the section in the same cell: "5-A", "V B", "Class 5A"', () => {
     expect(matchClass("5-A", CLASSES)).toEqual({ classId: "c5", sectionId: "c5-A" });
     expect(matchClass("V B", CLASSES)).toEqual({ classId: "c5", sectionId: "c5-B" });
-    expect(matchClass("Class 5 - A", CLASSES)).toEqual({ classId: "c5", sectionId: "c5-A" });
+    expect(matchClass("Class 5A", CLASSES)).toEqual({ classId: "c5", sectionId: "c5-A" });
   });
 
   it("is nothing for a class the school does not have", () => {
@@ -392,7 +392,7 @@ describe("one row of the file as an admission", () => {
     const p = prepare(AARAV);
     expect(p.problems).toEqual([]);
     expect(p.warnings).toEqual([]);
-    expect(p).toMatchObject({ row: 4, name: "Aarav Kumar Sharma", classLabel: "Class 5 - A", parentLabel: "Ramesh Sharma · 9876543210", classId: "c5", sectionId: "c5-A" });
+    expect(p).toMatchObject({ row: 4, name: "Aarav Kumar Sharma", classLabel: "Class 5A", parentLabel: "Ramesh Sharma · 9876543210", classId: "c5", sectionId: "c5-A" });
     expect(p.input.admissionNumber).toBe("2019/45");
     expect(p.input.student).toMatchObject({
       firstName: "Aarav Kumar",
@@ -712,7 +712,7 @@ describe("a row with no section is placed in one of its class's sections (never 
   it("shares the students between the sections, one after the other, A first", () => {
     const placed = placeInSections([five(4), five(5), five(6), five(7)], CLASSES, NONE);
     expect(where(placed)).toEqual(["c5-A", "c5-B", "c5-A", "c5-B"]);
-    expect(placed[0].classLabel).toBe("Class 5 - A");
+    expect(placed[0].classLabel).toBe("Class 5A");
     expect(placed[1].input.student.sectionId).toBe("c5-B");
     expect(placed[0].problems).toEqual([]);
   });
@@ -809,7 +809,7 @@ describe("a file against the students the school already has", () => {
   const meets = (kind: ImportMatch["kind"], over: Partial<ImportMatch["student"]> = {}): ImportMatch => ({
     row: 4,
     kind,
-    student: { id: "s1", name: "Aarav Sharma", admissionNumber: "2019/45", dateOfBirth: "2016-05-14", className: "Class 5", sectionName: "A", inactive: false, ...over },
+    student: { id: "s1", name: "Aarav Sharma", admissionNumber: "2019/45", dateOfBirth: "2016-05-14", className: "Class 5", sectionName: "A", sectionCount: 1, inactive: false, ...over },
   });
 
   it("asks only about what tells one child from another: the name, the birthday, the parent's mobile, the school's number, the Aadhaar number", () => {
@@ -829,27 +829,27 @@ describe("a file against the students the school already has", () => {
   });
 
   it("says, for a student already in the school, who they are and where", () => {
-    expect(alreadyOf(meets("same"))).toEqual({ label: "Already in your school", detail: "Aarav Sharma · 2019/45 · Class 5 - A" });
+    expect(alreadyOf(meets("same"))).toEqual({ label: "Already in your school", detail: "Aarav Sharma · 2019/45 · Class 5" });
     expect(alreadyOf(meets("same", { sectionName: null }))).toEqual({ label: "Already in your school", detail: "Aarav Sharma · 2019/45 · Class 5" });
     expect(alreadyOf(meets("same", { className: null, sectionName: null })).detail).toBe("Aarav Sharma · 2019/45 · No class this year");
     // An inactive student is made active again, never admitted twice.
     expect(alreadyOf(meets("same", { inactive: true }))).toEqual({
       label: "Already in your school, inactive",
-      detail: "Aarav Sharma · 2019/45 · Class 5 - A. Make them active again instead of admitting them twice",
+      detail: "Aarav Sharma · 2019/45 · Class 5. Make them active again instead of admitting them twice",
     });
   });
 
   it("the number or the Aadhaar number of ANOTHER child is a problem in its own box, and says whose it is", () => {
-    expect(matchProblemOf(meets("number"))).toEqual({ label: "Admission no.", message: "Admission number 2019/45 is already Aarav Sharma's (Class 5 - A)", fields: ["admissionNumber"] });
-    expect(matchProblemOf(meets("aadhaar"))).toEqual({ label: "Aadhaar no.", message: "This Aadhaar number is already Aarav Sharma's (2019/45, Class 5 - A)", fields: ["aadhaarNumber"] });
-    expect(matchProblemOf(meets("number", { inactive: true }))?.message).toBe("Admission number 2019/45 is already Aarav Sharma's (Class 5 - A), who is inactive");
+    expect(matchProblemOf(meets("number"))).toEqual({ label: "Admission no.", message: "Admission number 2019/45 is already Aarav Sharma's (Class 5)", fields: ["admissionNumber"] });
+    expect(matchProblemOf(meets("aadhaar"))).toEqual({ label: "Aadhaar no.", message: "This Aadhaar number is already Aarav Sharma's (2019/45, Class 5)", fields: ["aadhaarNumber"] });
+    expect(matchProblemOf(meets("number", { inactive: true }))?.message).toBe("Admission number 2019/45 is already Aarav Sharma's (Class 5), who is inactive");
     expect(matchProblemOf(meets("same"))).toBeNull();
     expect(matchProblemOf(meets("maybe"))).toBeNull();
   });
 
   it("a maybe is a note and not a problem: the row is still uploaded unless the person changes it", () => {
     expect(matchNoteOf(meets("maybe"))).toBe(
-      "Maybe the same student as Aarav Sharma (2019/45, Class 5 - A): the same name and date of birth, but not the same parent's mobile number. Uploaded as a new student unless you change this row."
+      "Maybe the same student as Aarav Sharma (2019/45, Class 5): the same name and date of birth, but not the same parent's mobile number. Uploaded as a new student unless you change this row."
     );
     expect(matchNoteOf(meets("same"))).toBeNull();
     expect(matchNoteOf(meets("number"))).toBeNull();
@@ -947,6 +947,7 @@ describe("the seats an upload raised", () => {
     className: "Class 6",
     sectionId,
     sectionName: sectionId.slice(-1),
+    sectionCount: 2,
     from,
     to,
     classFrom,
@@ -1024,17 +1025,17 @@ describe("a file made for one class (and maybe one section)", () => {
   });
 
   it("one section: every row is in it, with nothing left to place", () => {
-    expect(forTarget({ Class: "", Sec: "" }, FIVE_B)).toMatchObject({ classId: "c5", sectionId: "c5-B", classLabel: "Class 5 - B", autoSection: null, problems: [] });
+    expect(forTarget({ Class: "", Sec: "" }, FIVE_B)).toMatchObject({ classId: "c5", sectionId: "c5-B", classLabel: "Class 5B", autoSection: null, problems: [] });
     expect(forTarget({ Class: "5", Sec: "b" }, FIVE_B)).toMatchObject({ sectionId: "c5-B", problems: [] });
-    expect(noClassColumn(FIVE_B)).toMatchObject({ classId: "c5", sectionId: "c5-B", classLabel: "Class 5 - B", problems: [] });
+    expect(noClassColumn(FIVE_B)).toMatchObject({ classId: "c5", sectionId: "c5-B", classLabel: "Class 5B", problems: [] });
     expect(forTarget({ Class: "", Sec: "" }, FIVE_B).input.student).toMatchObject({ classId: "c5", sectionId: "c5-B" });
   });
 
   it("one section: a row of another section is a problem in the Section box, whether the box or the class cell says it", () => {
     const boxed = forTarget({ Class: "5", Sec: "A" }, FIVE_B);
-    expect(boxed.problems).toEqual([{ label: "Section", message: "This file is for Class 5 - B, but this row says section A", fields: ["sectionName"] }]);
+    expect(boxed.problems).toEqual([{ label: "Section", message: "This file is for Class 5B, but this row says section A", fields: ["sectionName"] }]);
     const inClass = forTarget({ Class: "5-A", Sec: "" }, FIVE_B);
-    expect(inClass.problems).toEqual([{ label: "Section", message: "This file is for Class 5 - B, but this row says section A", fields: ["className"] }]);
+    expect(inClass.problems).toEqual([{ label: "Section", message: "This file is for Class 5B, but this row says section A", fields: ["className"] }]);
     // A section the class does not have is not the file's section either.
     expect(forTarget({ Class: "5", Sec: "C" }, FIVE_B).problems.map((p) => p.label)).toEqual(["Section"]);
   });
@@ -1081,7 +1082,7 @@ describe("who a file is for, in words", () => {
   it("a class, a section of it, or nobody in particular (the whole school)", () => {
     expect(targetLabel(null, CLASSES)).toBeNull();
     expect(targetLabel({ classId: "c5", sectionId: null }, CLASSES)).toBe("Class 5");
-    expect(targetLabel({ classId: "c5", sectionId: "c5-B" }, CLASSES)).toBe("Class 5 - B");
+    expect(targetLabel({ classId: "c5", sectionId: "c5-B" }, CLASSES)).toBe("Class 5B");
     expect(targetLabel({ classId: "c11s", sectionId: null }, CLASSES)).toBe("Class 11 Science");
   });
 
@@ -1158,14 +1159,14 @@ describe("seats the file would fill past (2026-11-30)", () => {
     const going = rows(12, "5-A");
     const [place, ...rest] = overSeats(going, CLASSES, [load("c5-A", 40, 35), load("c5-B", 40, 36)], []);
     expect(rest).toEqual([]);
-    expect(place).toMatchObject({ label: "Class 5 - A", seats: 40, coming: 12, seatsLeft: 5, raisedTo: 47 });
+    expect(place).toMatchObject({ label: "Class 5A", seats: 40, coming: 12, seatsLeft: 5, raisedTo: 47 });
     expect(place.elsewhere).toEqual([{ sectionId: "c5-B", name: "B", free: 4 }]);
     // The last rows go, as many as the other section has room for.
     const moved = rowsToMove(place, 4);
     expect(moved).toEqual(going.slice(-4).map((r) => r.row));
     const after = going.map((r) => inSection(r, moved.includes(r.row) ? "c5-B" : undefined, CLASSES));
     expect(after.filter((r) => r.sectionId === "c5-B")).toHaveLength(4);
-    expect(after.at(-1)).toMatchObject({ classLabel: "Class 5 - B", input: { student: { sectionId: "c5-B" } } });
+    expect(after.at(-1)).toMatchObject({ classLabel: "Class 5B", input: { student: { sectionId: "c5-B" } } });
     // What is left over is still said, and B has no room left to offer.
     expect(overSeats(after, CLASSES, [load("c5-A", 40, 35), load("c5-B", 40, 36)], [])[0]).toMatchObject({ coming: 8, raisedTo: 43, elsewhere: [] });
   });

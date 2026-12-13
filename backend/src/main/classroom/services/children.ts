@@ -8,7 +8,7 @@ import { fullName } from "../../students/services/shared";
  * The active children of a class or section this year, by roll number then name. For a past year the school is looking at, everyone who
  * sat in it (the children who left since were in the class then, and have marks there).
  */
-export async function childrenOf(tenantId: string, unit: { classId: string; sectionId: string | null; yearId: Types.ObjectId }) {
+export async function childrenOf(tenantId: string, unit: { classId: string; sectionId: string | null; yearId: Types.ObjectId }, on?: string) {
   const school = new Types.ObjectId(tenantId);
   const enrolments = await Enrolment.find({
     tenantId: school,
@@ -19,7 +19,9 @@ export async function childrenOf(tenantId: string, unit: { classId: string; sect
   })
     .select("studentId rollNumber")
     .lean();
-  const students = await Student.find({ tenantId: school, _id: { $in: enrolments.map((e) => e.studentId) }, ...seatedIn(unit.yearId) }).select("firstName lastName admissionNumber").lean();
+  // `on`: only the children who had joined by that day (attendance of a day before a child's admission is not theirs).
+  const joined = on ? { admissionDate: { $lte: new Date(`${on}T23:59:59.999Z`) } } : {};
+  const students = await Student.find({ tenantId: school, _id: { $in: enrolments.map((e) => e.studentId) }, ...joined, ...seatedIn(unit.yearId) }).select("firstName lastName admissionNumber").lean();
   const roll = new Map(enrolments.map((e) => [e.studentId.toString(), e.rollNumber ?? null]));
   return students
     .map((s) => ({ id: s._id.toString(), name: fullName(s), admissionNumber: s.admissionNumber, rollNumber: roll.get(s._id.toString()) ?? null }))

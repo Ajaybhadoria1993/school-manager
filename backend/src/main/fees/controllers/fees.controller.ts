@@ -2,7 +2,7 @@ import type { Request, Response } from "express";
 import { ApiError } from "../../../utils/ApiError";
 import { asyncHandler } from "../../../utils/asyncHandler";
 import { sendCreated, sendOk } from "../../../utils/response";
-import type { CopyInput, FeeItemInput, FullPayInput, PlanInput, ReminderInput, SectionsInput } from "../schemas/fees.schemas";
+import type { CopyInput, FeeItemInput, FullPayInput, PlanInput, ReminderInput, LateFineInput, SectionsInput } from "../schemas/fees.schemas";
 import { FeeReminderService } from "../services/feeReminder.service";
 import { FeeSectionsService } from "../services/feeSections.service";
 import { FeeStructureService } from "../services/feeStructure.service";
@@ -40,4 +40,5 @@ export const copyFees = asyncHandler(async (req: Request, res: Response) =>
   sendOk(res, await FeeStructureService.copy(school(req), who(req), params(req).classId, (req.validatedBody as CopyInput).toClassIds), "Fees copied")
 );
 export const saveSections = asyncHandler(async (req: Request, res: Response) => sendOk(res, await FeeSectionsService.save(school(req), (req.validatedBody as SectionsInput).sections), "Sections saved"));
+export const saveLateFine = asyncHandler(async (req: Request, res: Response) => sendOk(res, await FeeReminderService.saveLateFine(school(req), req.validatedBody as LateFineInput), "Late fine saved"));
 export const saveReminder = asyncHandler(async (req: Request, res: Response) => sendOk(res, await FeeReminderService.save(school(req), req.validatedBody as ReminderInput), "Reminder saved"));

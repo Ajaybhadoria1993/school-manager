@@ -262,7 +262,7 @@ describe("School Class: the Students page (/school-class/students, the menu's St
     const { calls } = openPage("/school-class/students");
     const bar = await screen.findByRole("search", { name: "Find students" });
     expect(within(bar).getByRole("textbox", { name: "Search students by name or admission number" })).toBeInTheDocument();
-    expect(within(bar).getAllByRole("button").map((b) => b.textContent?.trim())).toEqual(["Department", "Class", "Section", "Gender", "Order"]);
+    expect(within(bar).getAllByRole("button").map((b) => b.textContent?.trim())).toEqual(["Department", "Class", "Gender", "Order"]);
     expect(await screen.findByText("Asha Verma")).toBeInTheDocument();
     expect(screen.getByText("Dev Rao")).toBeInTheDocument();
     expect(screen.getByText("Bina Rao")).toBeInTheDocument();
@@ -319,10 +319,14 @@ describe("School Class: the Students page (/school-class/students, the menu's St
     expect(router.state.location.search).toBe("");
   });
 
-  it("the section dropdown waits for a class that has sections", async () => {
+  it("the section dropdown shows only for a class with more than one section", async () => {
     openPage("/school-class/students?class=c1");
     await screen.findByText("Dev Rao");
-    expect(box("school-class-section")).toBeDisabled();
+    expect(box("school-class-section")).toBeNull();
+    cleanup();
+    openPage("/school-class/students?class=c5");
+    expect(await screen.findByText("Bina Rao")).toBeInTheDocument();
+    expect(box("school-class-section")).toBeInTheDocument();
   });
 
   it("Add student is a link to Manage Students with the chosen class and section (none chosen: no filters)", async () => {
@@ -499,5 +503,14 @@ describe("School Class: a school that is not ready", () => {
     reopen();
     openPage("/school-class", { ...STRUCTURE, academicYear: null });
     expect(await screen.findByRole("heading", { name: "Your school has no current academic year yet" })).toBeInTheDocument();
+  });
+});
+
+describe("a staff member without See students", () => {
+  it("is led from the students list back to Classes, and never asks for the students", async () => {
+    const { calls, router } = openPage("/school-class/students", STRUCTURE, { role: "receptionist", permissions: ["classes.view"] });
+    await screen.findByRole("heading", { name: "Classes", level: 1 });
+    expect(router.state.location.pathname).toBe("/school-class");
+    expect(studentCalls(calls)).toHaveLength(0);
   });
 });

@@ -6,6 +6,7 @@ import { createSchool } from "../../../test/schools";
 import { Enrolment } from "../models/Enrolment";
 import { Student } from "../models/Student";
 import { classNumber, needsStream, streamOf } from "../classNumber";
+import { letters } from "../../../test/names";
 
 const api = "/api/v1/students";
 const academics = "/api/v1/academics";
@@ -100,8 +101,8 @@ describe("a student of Class 11 or 12 is admitted into a stream, never into the 
     const names = ["Class 10", "Class 9", "Nursery"];
     for (const [i, name] of names.entries()) {
       const id = await addClass(s.token, name);
-      const guardians = [{ name: `Parent ${i}`, relation: "Father", isPrimary: true, mobile: `98765432${10 + i}` }];
-      const res = await post(s.token, "", admission(id, name === "Nursery" ? { dateOfBirth: "2022-05-14", firstName: "Nia", previousSchool: undefined, guardians } : { firstName: `Pupil${i}`, guardians }));
+      const guardians = [{ name: `Parent ${letters(i)}`, relation: "Father", isPrimary: true, mobile: `98765432${10 + i}` }];
+      const res = await post(s.token, "", admission(id, name === "Nursery" ? { dateOfBirth: "2022-05-14", firstName: "Nia", previousSchool: undefined, guardians } : { firstName: `Pupil${letters(i)}`, guardians }));
       expect(res.status, name).toBe(201);
     }
   });

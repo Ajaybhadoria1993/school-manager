@@ -1,3 +1,4 @@
+import { isPersonName, nameLettersMessage } from "./personName";
 import type { StaffMember, StaffMemberInput, TeacherGender } from "../types";
 import { MAX_ROLE_OTHER } from "../constants/staffMembers";
 import { STATES } from "../constants/schoolOptions";
@@ -73,6 +74,7 @@ const daysFromNow = (days: number) => new Date(new Date(`${todayInIndia()}T00:00
 export function staffProblems(v: StaffFormValues, options: { editing?: boolean } = {}): StaffProblems {
   const problems: StaffProblems = {};
   if (v.name.trim() === "") problems.name = "Enter the name";
+  else if (!isPersonName(v.name)) problems.name = nameLettersMessage("name");
   if (v.role === "") problems.role = "Choose the role";
   if (v.role === "other") {
     const written = v.roleOther.trim().replace(/\s+/g, " ");
@@ -81,6 +83,7 @@ export function staffProblems(v: StaffFormValues, options: { editing?: boolean }
   }
   if (v.email.trim() !== "" && (!isEmail(v.email) || v.email.trim().length > 254)) problems.email = "Enter a valid email address";
   if (!options.editing && v.giveLogin && v.email.trim() === "") problems.email = MESSAGES.loginEmail;
+  if (!options.editing && v.mobile.trim() === "") problems.mobile = "Enter the mobile number";
   if (v.mobile.trim() !== "" && !isIndianMobile(nationalNumber(v.mobile))) problems.mobile = "Enter a 10-digit mobile number starting with 6, 7, 8 or 9";
   if (v.dateOfBirth !== "") {
     if (!isRealDay(v.dateOfBirth)) problems.dateOfBirth = "Choose a valid date of birth";

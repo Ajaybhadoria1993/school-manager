@@ -9,6 +9,9 @@ export type NotificationKind =
   | "syllabus.behind"
   | "test.added"
   | "test.removed"
+  | "test.changed"
+  | "test.clash"
+  | "test.holiday"
   | "marks.saved"
   | "exam.scheduled"
   | "exam.changed"
@@ -29,9 +32,16 @@ export type NotificationKind =
   | "staff_leave.applied"
   | "staff_leave.decided"
   | "staff_leave.cancelled"
+  | "class.teacher_away"
   | "fees.due"
   | "fees.pending"
-  | "letter.sent";
+  | "letter.sent"
+  | "person.came"
+  | "person.left"
+  | "person.undid"
+  | "school.activity"
+  | "class.student"
+  | "timetable.published";
 
 /** One line of the signed-in person's bell. `link` is the page it opens; `childId` the child it is about (for a parent). */
 export interface NotificationItem {

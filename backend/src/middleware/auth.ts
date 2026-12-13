@@ -6,7 +6,8 @@ import { asyncHandler } from "../utils/asyncHandler";
 import { User, type UserRole } from "../main/users/models/User";
 import { RefreshToken } from "../main/auth/models/RefreshToken";
 import { parentIsOpen } from "../main/parents/services/parentIsOpen";
-import { Teacher } from "../main/staff/models/Teacher";
+import { worksOn } from "../main/staff/services/worksOn";
+import { sidesOfSchool } from "../main/tenants/services/schoolSides";
 import { Tenant } from "../main/tenants/models/Tenant";
 
 function bearerToken(req: Request): string | null {
@@ -97,7 +98,8 @@ const MEDIUM_NOT_FOUND = () => ApiError.forbidden("That medium is not part of yo
 
 /**
  * Moving to another medium of the school (see MediumService): for this request every query of every module is about that side, because the
- * side is what `req.user.tenantId` now says. The school's administrator can open any of its mediums; a teacher, the ones they teach in.
+ * side is what `req.user.tenantId` now says. The school's administrator can open any of its mediums; a teacher or a staff member, the ones
+ * they work in (personSides.ts).
  * Anything else is refused rather than ignored: quietly answering (or worse, writing) for the wrong medium would be the bigger harm.
  */
 async function openMedium(req: Request): Promise<void> {
@@ -108,9 +110,9 @@ async function openMedium(req: Request): Promise<void> {
   const allowed =
     user.role === "school_admin"
       ? await Tenant.exists({ _id: wanted, parentTenantId: user.tenantId })
-      : user.role === "teacher"
-        ? await Teacher.exists({ tenantId: new Types.ObjectId(wanted), userId: new Types.ObjectId(user.userId), isActive: true })
-        : null;
+      : user.role === "parent" || user.role === "student"
+        ? null
+        : (await sidesOfSchool(user.tenantId)).some((side) => side.id.toString() === wanted) && (await worksOn(wanted, user.userId));
   if (!allowed) throw MEDIUM_NOT_FOUND();
   // Their own records (a staff member's role) stay on the side the login belongs to.
   user.homeTenantId = user.tenantId;

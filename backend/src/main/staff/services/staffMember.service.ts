@@ -5,11 +5,15 @@ import { TokenService } from "../../auth/services/token.service";
 import { nameKeyOf } from "../../tenants/services/tenantFactory";
 import { User } from "../../users/models/User";
 import { loginRoleOf, MAX_STAFF_MEMBERS, staffRoleLabel, type StaffMemberRole, type StaffMemberStatus } from "../constants";
+import { PersonDocument } from "../models/PersonDocument";
 import { StaffMember, type IStaffMember } from "../models/StaffMember";
 import { PersonPhoto } from "../../profile/models/PersonPhoto";
 import { Teacher } from "../models/Teacher";
 import { LoginInviteService, type LoginInviteDelivery } from "../../auth/services/loginInvite.service";
 import { NEEDS_EMAIL_MESSAGE, ROLE_OTHER_MESSAGE, type CreateStaffMemberInput, type GiveLoginInput, type ListStaffMembersQuery, type UpdateStaffMemberInput } from "../schemas/staff.schemas";
+import { assertOneSchool, freeLeftEmail } from "./oneSchool";
+import { loginFollows } from "./personSides";
+import { StaffMediumService } from "./staffMedium.service";
 import { StaffTeacher, type TeachingPerson } from "./staffTeacher.service";
 import { TeacherLogin, type TeacherLoginDto } from "./teacherLogin.service";
 import { TeacherService } from "./teacher.service";
@@ -45,6 +49,15 @@ const NOT_FOUND = () => ApiError.notFound("Staff member not found", "STAFF_NOT_F
 const BAD_STATE = (message: string) => ApiError.conflict(message, "INVALID_STATE");
 const EMAIL_IN_USE = () =>
   ApiError.conflict("This email already belongs to a login or to another staff member. Use another email, or leave it empty.", "EMAIL_IN_USE", [{ path: "email", message: "This email already belongs to a login or to another staff member" }]);
+/** One mobile number is one staff member, as for teachers: the school rings them on it. */
+async function assertMobileFree(tenantId: string, mobile: string | null, except?: Types.ObjectId) {
+  if (!mobile) return;
+  const clash = await StaffMember.findOne({ tenantId, mobile, ...(except ? { _id: { $ne: except } } : {}) }).select("name").lean();
+  if (clash) {
+    const message = `${clash.name} already has this mobile number`;
+    throw ApiError.conflict(`${message}.`, "STAFF_MOBILE_EXISTS", [{ path: "mobile", message }]);
+  }
+}
 const CODE_IN_USE = () => ApiError.conflict("Another staff member already has this employee code.", "STAFF_CODE_EXISTS", [{ path: "employeeCode", message: "Another staff member already has this employee code" }]);
 const HAS_LOGIN = (name: string) => ApiError.conflict(`${name} already has a login.`, "STAFF_HAS_LOGIN");
 
@@ -163,7 +176,9 @@ export class StaffMemberService {
     const giveLogin = input.giveLogin === true;
     if (email && (await StaffMember.exists({ tenantId, email }))) throw EMAIL_IN_USE();
     if (input.employeeCode && (await StaffMember.exists({ tenantId, employeeCode: input.employeeCode }))) throw CODE_IN_USE();
-    if (giveLogin) await TeacherLogin.assertFree(email);
+    await assertMobileFree(tenantId, input.mobile ?? null);
+    await assertOneSchool(tenantId, { mobile: input.mobile, email, active: true });
+    if (giveLogin) await TeacherLogin.assertFree(email, null, tenantId);
     const alsoTeacher = input.alsoTeacher === true;
     const subjectIds = alsoTeacher ? (input.subjectIds ?? []) : [];
     if (alsoTeacher) await StaffTeacher.assertCan(tenantId, { mobile: input.mobile ?? null, employeeCode: input.employeeCode ?? null, subjectIds }, null);
@@ -213,7 +228,9 @@ export class StaffMemberService {
     await TeacherLogin.assertEmailCanChange(member.userId, input.email, member.email);
     const changed = email !== (member.email ?? null);
     if (changed && (await StaffMember.exists({ tenantId, email, _id: { $ne: member._id } }))) throw EMAIL_IN_USE();
-    if (changed || !member.userId) await TeacherLogin.assertFree(email, member.userId ?? null);
+    const emptied = !!member.userId && (await TeacherLogin.hasNoEmail(member.userId));
+    await assertOneSchool(tenantId, { mobile: member.mobile, email, active: true }, { mobile: member.mobile, email: member.email, active: true });
+    if (changed || !member.userId || emptied) await TeacherLogin.assertFree(email, member.userId ?? null, tenantId);
     // A person who also teaches and has no Teacher record yet (added before 2026-11-26 without a login) becomes one now: checked first.
     if (!member.userId && member.alsoTeacher && !member.teacherId) {
       await StaffTeacher.assertCan(tenantId, { mobile: member.mobile ?? null, employeeCode: member.employeeCode ?? null, subjectIds: member.subjectIds.map(String) }, null);
@@ -236,7 +253,8 @@ export class StaffMemberService {
         if (member.teacherId) await StaffTeacher.sync(tenantId, member.teacherId, person, linkedLogin);
         else await StaffMember.updateOne({ _id: id, tenantId }, { $set: { teacherId: await StaffTeacher.make(tenantId, person, linkedLogin) } });
       }
-    } else if (changed) {
+    } else if (changed || emptied) {
+      if (emptied) await freeLeftEmail(tenantId, email);
       await StaffMember.updateOne({ _id: id, tenantId }, { $set: { email } });
       // The invitation is sent once, below.
       await TeacherLogin.sync(userId, { email }, { resend: false });
@@ -254,6 +272,7 @@ export class StaffMemberService {
     await StaffMember.deleteOne({ _id: member._id, tenantId });
     // Their photo goes with them (a teacher record they have keeps its own).
     await PersonPhoto.deleteOne({ tenantId: new Types.ObjectId(tenantId), ownerType: "staff", ownerId: member._id });
+    await PersonDocument.deleteMany({ tenantId: new Types.ObjectId(tenantId), ownerType: "staff", ownerId: member._id });
   }
 
   /**
@@ -269,7 +288,14 @@ export class StaffMemberService {
     await TeacherLogin.assertKeepsEmail(current.userId, input.email);
     await TeacherLogin.assertEmailCanChange(current.userId, input.email, current.email);
     if (input.email && input.email !== current.email && (await StaffMember.exists({ tenantId, email: input.email, _id: { $ne: current._id } }))) throw EMAIL_IN_USE();
-    if (current.userId && input.email) await TeacherLogin.assertFree(input.email, current.userId);
+    const newEmail = input.email !== undefined && (input.email ?? null) !== (current.email ?? null);
+    if (current.userId && input.email && newEmail) await TeacherLogin.assertFree(input.email, current.userId);
+    const wasActive = current.status !== "inactive";
+    await assertOneSchool(
+      tenantId,
+      { mobile: input.mobile === undefined ? current.mobile : input.mobile, email: input.email === undefined ? current.email : input.email, active: input.isActive ?? wasActive },
+      { mobile: current.mobile, email: current.email, active: wasActive }
+    );
     if (input.employeeCode && input.employeeCode !== current.employeeCode && (await StaffMember.exists({ tenantId, employeeCode: input.employeeCode, _id: { $ne: current._id } }))) throw CODE_IN_USE();
 
     // The role (Other needs its name), and who also teaches. Whoever teaches now is a teacher for good here: they are made inactive as one.
@@ -285,6 +311,8 @@ export class StaffMemberService {
     const subjectIds = alsoTeacher ? (input.subjectIds ?? current.subjectIds.map(String)) : [];
     const mobile = input.mobile !== undefined ? input.mobile : (current.mobile ?? null);
     const employeeCode = input.employeeCode !== undefined ? input.employeeCode : (current.employeeCode ?? null);
+    // Only a number being changed is checked: saving another detail is never refused for the number they already have.
+    if (input.mobile !== undefined && input.mobile !== (current.mobile ?? null)) await assertMobileFree(tenantId, input.mobile, current._id);
     // Everything that could refuse them as a teacher is checked before anything is changed.
     const teacherId = current.teacherId ? String(current.teacherId) : null;
     if (alsoTeacher && (!current.teacherId || !current.alsoTeacher || input.mobile !== undefined || input.employeeCode !== undefined || input.subjectIds !== undefined)) {
@@ -320,10 +348,12 @@ export class StaffMemberService {
       await User.updateOne({ _id: current.userId }, { $set: userSet });
       // The email is the login's too (an empty one takes it away, only from an older login a username still opens; a pending login gets
       // its invitation again at the new email).
-      if (input.email !== undefined) await TeacherLogin.sync(current.userId, { email: input.email });
+      if (newEmail) await TeacherLogin.sync(current.userId, { email: input.email ?? null });
       // The new role is the login's from the next sign-in: the sessions of the old one end now.
       if (userSet.role) await TokenService.revokeAllForUser(current.userId);
-      if (input.isActive !== undefined) await TeacherLogin.setActive(current.userId, input.isActive);
+      if (input.isActive !== undefined) await loginFollows(tenantId, current.userId, input.isActive);
+      const shared = Object.fromEntries(["name", "nameKey", "email", "mobile", "role", "roleOther"].filter((key) => key in set && (key !== "roleOther" || input.role !== undefined || input.roleOther !== undefined)).map((key) => [key, set[key]]));
+      await StaffMediumService.mirror(tenantId, current.userId, shared);
     }
 
     // The person as a teacher: made when it is switched on (with a login or, since 2026-11-26, without one); kept in step (details, subjects,

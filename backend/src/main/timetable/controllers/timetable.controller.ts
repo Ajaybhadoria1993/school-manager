@@ -3,10 +3,14 @@ import { ApiError } from "../../../utils/ApiError";
 import { asyncHandler } from "../../../utils/asyncHandler";
 import { sendCreated, sendOk } from "../../../utils/response";
 import { worksOnAllClasses } from "../../classroom/services/access";
-import type { UnitQuery } from "../../subjects/schemas/subjects.schemas";
-import type { ArrangementInput, ArrangementQuery, AttendanceCoverInput, HandBackInput, AutofillBody, ClassDayInput, CopyBody, CreateScheduleInput, OverviewQuery, ReplaceTeacherBody, SaveGridInput, SchoolDayInput, SpecialDayInput, TeacherPeriodsInput, UnitBody, UpdateScheduleInput } from "../schemas/timetable.schemas";
+import type { GridQuery, PublishBody } from "../schemas/timetable.schemas";
+import type { ArrangementInput, ArrangementQuery, MyClassWeekQuery, MyDayQuery,AttendanceCoverInput, HandBackInput, AutofillBody, ClassDayInput, CopyBody, CreateScheduleInput, OverviewQuery, ReplaceTeacherBody, SaveGridInput, OneDayInput, SchoolDayInput, SpecialDayInput, TeacherPeriodsInput, TeacherTimingInput, UnitBody, UpdateScheduleInput } from "../schemas/timetable.schemas";
 import { ArrangementService } from "../services/arrangement.service";
 import { GridService } from "../services/grid.service";
+import { MyClassTimetableService } from "../services/myClassTimetable.service";
+import { MyWeekService } from "../services/myWeek.service";
+import { OneDayService } from "../services/oneDay.service";
+import { TeacherTimingService } from "../services/teacherTiming.service";
 import { OverviewService } from "../services/overview.service";
 import { ScheduleService } from "../services/schedule.service";
 import { SpecialDayService } from "../services/specialDay.service";
@@ -45,12 +49,26 @@ export const updateSchedule = asyncHandler(async (req: Request, res: Response) =
 const seesDrafts = (req: Request) => worksOnAllClasses(req.user!, "timetable.edit");
 
 export const getGrid = asyncHandler(async (req: Request, res: Response) => {
-  const { classId, sectionId } = req.validatedQuery as UnitQuery;
-  return sendOk(res, await GridService.get(tenantOf(req), seesDrafts(req), classId, sectionId === "none" ? null : sectionId));
+  const { classId, sectionId, week } = req.validatedQuery as GridQuery;
+  return sendOk(res, await GridService.get(tenantOf(req), seesDrafts(req), classId, sectionId === "none" ? null : sectionId, week));
+});
+
+/** A week goes back to following Week 1: its own timetable is taken away. */
+export const resetGridWeek = asyncHandler(async (req: Request, res: Response) => {
+  const { classId, sectionId, week } = req.validatedQuery as GridQuery;
+  return sendOk(res, await GridService.resetWeek(tenantOf(req), classId, sectionId === "none" ? null : sectionId, week), "This week follows Week 1 again");
 });
 
 export const saveGrid = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(res, await GridService.save(tenantOf(req), req.user!.userId, body<SaveGridInput>(req)), "Timetable saved");
+});
+
+export const saveOneDay = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await OneDayService.set(tenantOf(req), req.user!.userId, body<OneDayInput>(req)), "Teacher saved for that day");
+});
+
+export const removeOneDay = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await OneDayService.remove(tenantOf(req), req.user!.userId, req.params.id as string), "One-day change removed");
 });
 
 /** A teacher is given a subject of a class and its days and periods, in one request (a teacher's page, Assign class). */
@@ -59,13 +77,8 @@ export const placeTeacherPeriods = asyncHandler(async (req: Request, res: Respon
 });
 
 export const publishGrid = asyncHandler(async (req: Request, res: Response) => {
-  const { classId, sectionId } = body<UnitBody>(req);
-  return sendOk(res, await GridService.publish(tenantOf(req), req.user!.userId, classId, sectionId), "Timetable published");
-});
-
-export const unpublishGrid = asyncHandler(async (req: Request, res: Response) => {
-  const { classId, sectionId } = body<UnitBody>(req);
-  return sendOk(res, await GridService.unpublish(tenantOf(req), classId, sectionId), "Timetable taken back to a draft");
+  const { classId, sectionId, week } = body<PublishBody>(req);
+  return sendOk(res, await GridService.publish(tenantOf(req), req.user!.userId, classId, sectionId, week), "Timetable published");
 });
 
 export const autofillGrid = asyncHandler(async (req: Request, res: Response) => {
@@ -82,6 +95,27 @@ export const getOverview = asyncHandler(async (req: Request, res: Response) => {
 
 export const listPublished = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(res, await OverviewService.published(tenantOf(req)));
+});
+
+export const getMyClassTimetable = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, { items: await MyClassTimetableService.get(tenantOf(req), req.user!.userId, (req.validatedQuery as MyClassWeekQuery).week ?? 0) });
+});
+
+export const getMyWeek = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await MyWeekService.get(tenantOf(req), req.user!.userId));
+});
+
+// Teacher timings (2026-12-04): when each department's teachers come and leave.
+export const getTeacherTimings = asyncHandler(async (req: Request, res: Response) => sendOk(res, await TeacherTimingService.get(tenantOf(req))));
+export const departmentExists = asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
+  await TeacherTimingService.exists(tenantOf(req), idOf(req));
+  next();
+});
+export const saveTeacherTiming = asyncHandler(async (req: Request, res: Response) => sendOk(res, await TeacherTimingService.save(tenantOf(req), idOf(req), req.validatedBody as TeacherTimingInput), "Teacher timing saved"));
+export const removeTeacherTiming = asyncHandler(async (req: Request, res: Response) => sendOk(res, await TeacherTimingService.remove(tenantOf(req), idOf(req)), "The department follows the school's time again"));
+
+export const getMyDay = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await MyWeekService.day(tenantOf(req), req.user!.userId, (req.validatedQuery as MyDayQuery).date));
 });
 
 export const getTeacherWeek = asyncHandler(async (req: Request, res: Response) => {

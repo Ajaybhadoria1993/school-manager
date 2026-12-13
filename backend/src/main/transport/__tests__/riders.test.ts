@@ -38,7 +38,7 @@ describe("putting a student on a route", () => {
     const res = await add(s.token, s.route, s.asha.id, "arera  colony");
     expect(res.status).toBe(201);
     expect(res.body.data.seats).toBe(2);
-    expect(res.body.data.items).toEqual([{ studentId: s.asha.id, name: "Asha Verma", admissionNumber: s.asha.admissionNumber, classLabel: "Class 5 - A", stopName: "Arera Colony", stopKnown: true }]);
+    expect(res.body.data.items).toEqual([{ studentId: s.asha.id, name: "Asha Verma", admissionNumber: s.asha.admissionNumber, classLabel: "Class 5", stopName: "Arera Colony", stopKnown: true }]);
     const routes = (await request(app).get(`${api}/routes`).set(auth(s.token))).body.data.items as { name: string; riders: number }[];
     expect(routes.map((r) => [r.name, r.riders])).toEqual([["Route 1", 1], ["Route 2", 0]]);
   });
@@ -111,7 +111,7 @@ describe("finding the student to add", () => {
     const s = await office();
     await add(s.token, s.route, s.asha.id);
     const find = async (q: string) => (await request(app).get(`${api}/students/search`).set(auth(s.token)).query({ q })).body.data.items as { name: string; classLabel: string | null; route: string | null }[];
-    expect(await find("asha ver")).toEqual([{ id: s.asha.id, name: "Asha Verma", admissionNumber: s.asha.admissionNumber, classLabel: "Class 5 - A", route: "Route 1" }]);
+    expect(await find("asha ver")).toEqual([{ id: s.asha.id, name: "Asha Verma", admissionNumber: s.asha.admissionNumber, classLabel: "Class 5", route: "Route 1" }]);
     expect((await find("kabir"))[0]).toMatchObject({ name: "Kabir Rao", route: null });
     expect((await find(s.mira.admissionNumber))[0]).toMatchObject({ name: "Mira Shah", classLabel: "Class 1" });
     expect(await find("")).toEqual([]);

@@ -7,6 +7,7 @@ import { addColleague } from "../../../test/schools";
 import { addClass, addSubject, addTeacher, addTiming, auth, saveAllotments, timetableSchool } from "../../../test/timetable";
 import { BellSchedule } from "../models/BellSchedule";
 import { Timetable } from "../models/Timetable";
+import { makeDraftsLive } from "../services/drafts";
 
 const api = "/api/v1/timetable/grid";
 const get = (token: string, classId: string, sectionId: string | null) => request(app).get(`${api}?classId=${classId}&sectionId=${sectionId ?? "none"}`).set(auth(token));
@@ -50,17 +51,15 @@ beforeEach(async () => {
 });
 
 describe("a class's timetable: who may see and change it", () => {
-  it("needs a signed-in user; a teacher sees only what is published; the accountant sees nothing; a teacher cannot change it", async () => {
+  it("needs a signed-in user; a teacher sees a timetable as soon as it is saved; the accountant sees nothing; a teacher cannot change it", async () => {
     const r = await ready();
     expect((await request(app).get(`${api}?classId=${r.a.classId}&sectionId=${r.a.sectionId}`)).status).toBe(401);
     const teacher = await addColleague(r.tenantId, "teacher");
     const accountant = await addColleague(r.tenantId, "accountant");
+    const none = await get(teacher, r.a.classId, r.a.sectionId);
+    expect(none.status).toBe(404);
+    expect(none.body.code).toBe("TIMETABLE_NOT_PUBLISHED");
     await put(r.token, r.a, [cell(1, 1, lesson(r.maths))]);
-
-    const draft = await get(teacher, r.a.classId, r.a.sectionId);
-    expect(draft.status).toBe(404);
-    expect(draft.body.code).toBe("TIMETABLE_NOT_PUBLISHED");
-    await post(r.token, "/publish", r.a);
     expect((await get(teacher, r.a.classId, r.a.sectionId)).status).toBe(200);
 
     expect((await get(accountant, r.a.classId, r.a.sectionId)).status).toBe(403);
@@ -83,7 +82,7 @@ describe("the empty grid", () => {
     expect(res.status).toBe(200);
     const d = res.body.data;
     expect(d).toMatchObject({ exists: false, status: "draft", cells: [], publishedAt: null, updatedAt: null });
-    expect(d.unit).toMatchObject({ label: "Class 5 - A", academicYear: { name: "2026-2027" } });
+    expect(d.unit).toMatchObject({ label: "Class 5A", academicYear: { name: "2026-2027" } });
     expect(d.days.map((x: { name: string }) => x.name)).toEqual(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]);
     expect(d.days[0].slots[3]).toEqual({ kind: "lunch", label: "Lunch", start: "10:30", end: "11:00", period: null });
     expect(d.days[0].slots[4]).toEqual({ kind: "period", label: "Period 4", start: "11:00", end: "11:40", period: 4 });
@@ -135,7 +134,7 @@ describe("saving a timetable", () => {
     const res = await put(r.token, r.a, [cell(2, 1, lesson(r.english)), cell(1, 2, lesson(r.maths)), cell(1, 1, lesson(r.english))]);
     expect(res.status).toBe(200);
     expect(res.body.data.cells.map((c: { day: number; period: number }) => `${c.day}.${c.period}`)).toEqual(["1.1", "1.2", "2.1"]);
-    expect(res.body.data).toMatchObject({ exists: true, status: "draft", stats: { filled: 3, free: 37 } });
+    expect(res.body.data).toMatchObject({ exists: true, status: "published", publishedAt: expect.any(String), stats: { filled: 3, free: 37 } });
     expect(res.body.data.stats.placed).toEqual({ [r.english]: 2, [r.maths]: 1 });
     expect(res.body.data.updatedAt).toEqual(expect.any(String));
     expect((await get(r.token, r.a.classId, r.a.sectionId)).body.data.cells).toHaveLength(3);
@@ -198,8 +197,8 @@ describe("teachers in the timetable", () => {
     expect((await put(r.token, r.a, [cell(1, 1, lesson(r.maths))])).status).toBe(200);
     const clash = await put(r.token, r.b, [cell(1, 1, lesson(r.maths))]);
     expect(clash.status).toBe(409);
-    expect(clash.body.message).toBe("Meena Singh is teaching Class 5 - A (Mathematics) at the same time");
-    expect(details(clash)).toEqual([{ path: "d1p1", message: "Meena Singh is teaching Class 5 - A (Mathematics) at the same time", code: "TEACHER_BUSY" }]);
+    expect(clash.body.message).toBe("Meena Singh is teaching Class 5A (Mathematics) at the same time");
+    expect(details(clash)).toEqual([{ path: "d1p1", message: "Meena Singh is teaching Class 5A (Mathematics) at the same time", code: "TEACHER_BUSY" }]);
     // Another period, or another teacher, is fine.
     expect((await put(r.token, r.b, [cell(1, 2, lesson(r.maths))])).status).toBe(200);
     expect((await put(r.token, r.b, [cell(1, 1, lesson(r.maths, { teacherId: r.dev }))])).status).toBe(200);
@@ -210,8 +209,8 @@ describe("teachers in the timetable", () => {
     await put(r.token, r.a, [cell(1, 1, lesson(r.maths)), cell(1, 2, lesson(r.english))]);
     const view = (await get(r.token, r.b.classId, r.b.sectionId)).body.data;
     expect(view.busy).toEqual([
-      { day: 1, period: 1, teacherId: r.meena, room: null, where: "Class 5 - A", subjectName: "Mathematics" },
-      { day: 1, period: 2, teacherId: r.dev, room: null, where: "Class 5 - A", subjectName: "English" },
+      { day: 1, period: 1, teacherId: r.meena, room: null, where: "Class 5A", subjectName: "Mathematics" },
+      { day: 1, period: 2, teacherId: r.dev, room: null, where: "Class 5A", subjectName: "English" },
     ]);
     expect(view.load).toEqual([
       { teacherId: r.meena, perDay: { "1": 1 }, week: 1 },
@@ -226,7 +225,7 @@ describe("teachers in the timetable", () => {
     await put(r.token, r.a, [cell(1, 2, lesson(r.maths))]);
     const clash = await put(r.token, r.one, [cell(1, 1, lesson(r.maths, { teacherId: r.meena }))]);
     expect(clash.status).toBe(409);
-    expect(clash.body.message).toContain("Meena Singh is teaching Class 5 - A (Mathematics) at the same time");
+    expect(clash.body.message).toContain("Meena Singh is teaching Class 5A (Mathematics) at the same time");
     // Class 1's period 2 (09:25-10:05) overlaps 5-A's period 3 (09:50-10:30) but not period 2 (09:10-09:50) ... it does overlap 09:25-09:50.
     expect((await put(r.token, r.one, [cell(1, 2, lesson(r.maths, { teacherId: r.meena }))])).status).toBe(409);
   });
@@ -295,20 +294,35 @@ describe("rooms, choices and double periods", () => {
 });
 
 describe("publishing", () => {
-  it("makes a draft published (with who and when), and takes it back", async () => {
+  it("a save is live at once (with when): there is no draft to publish and no taking it back", async () => {
+    const r = await ready();
+    const saved = await put(r.token, r.a, [cell(1, 1, lesson(r.maths))]);
+    expect(saved.body.data).toMatchObject({ status: "published", publishedAt: expect.any(String) });
+    expect((await post(r.token, "/unpublish", r.a)).status).toBe(404);
+  });
+
+  it("a later week saved first makes the class's timetable live too", async () => {
+    const r = await ready();
+    const res = await request(app).put(api).set(auth(r.token)).send({ ...r.a, week: 2, cells: [cell(1, 1, lesson(r.maths))] });
+    expect(res.status).toBe(200);
+    expect(res.body.data.status).toBe("published");
+  });
+
+  it("a draft kept from before goes live when the server starts, an empty one is left", async () => {
     const r = await ready();
     await put(r.token, r.a, [cell(1, 1, lesson(r.maths))]);
-    const published = await post(r.token, "/publish", r.a);
-    expect(published.status).toBe(200);
-    expect(published.body.data).toMatchObject({ status: "published", publishedAt: expect.any(String) });
-    const back = await post(r.token, "/unpublish", r.a);
-    expect(back.body.data).toMatchObject({ status: "draft", publishedAt: null });
+    await put(r.token, r.one, []);
+    await Timetable.updateMany({ tenantId: r.tenantId }, { $set: { status: "draft", publishedAt: null } });
+    expect(await makeDraftsLive()).toBe(1);
+    expect((await get(r.token, r.a.classId, r.a.sectionId)).body.data.status).toBe("published");
+    expect((await get(r.token, r.one.classId, null)).body.data.status).toBe("draft");
+    expect(await makeDraftsLive()).toBe(0);
   });
 
   it("a published timetable stays published when it is changed (live at once), and keeps its stamp", async () => {
     const r = await ready();
     await put(r.token, r.a, [cell(1, 1, lesson(r.maths))]);
-    const first = (await post(r.token, "/publish", r.a)).body.data.publishedAt;
+    const first = (await get(r.token, r.a.classId, r.a.sectionId)).body.data.publishedAt;
     const changed = await put(r.token, r.a, [cell(1, 1, lesson(r.maths)), cell(2, 1, lesson(r.english))]);
     expect(changed.body.data).toMatchObject({ status: "published", publishedAt: first });
   });

@@ -320,8 +320,8 @@ describe("Add student is filled in steps, like the school's onboarding", () => {
     expect(admitButton()).toBeInTheDocument();
     // Back to Academic and Class 6 (it has a section): More details appears, asking the field, and Admit moves to it.
     await user.click(screen.getByRole("button", { name: "Previous step" }));
-    await user.click(await screen.findByRole("radio", { name: /Class 6/ }));
-    await user.click(await screen.findByRole("radio", { name: /^A/ }));
+    await user.click(await screen.findByRole("radio", { name: "Class 6" }));
+    await user.click(await screen.findByRole("radio", { name: /^(A|Class 6.)/ }));
     await waitFor(() => expect(within(steps()).getAllByRole("listitem")).toHaveLength(4));
     await next(user);
     await parents(user);
@@ -403,25 +403,25 @@ describe("Add student opened from a class", () => {
   it("has the class already chosen (and the previous school asked, as for any Class 1), the child still to fill in", async () => {
     await toAcademic("/school/students/new?class=c1");
     expect(await screen.findByRole("radio", { name: /Class 1/ })).toBeChecked();
-    expect(screen.getByRole("radio", { name: /Class 6/ })).not.toBeChecked();
+    expect(screen.getByRole("radio", { name: "Class 6" })).not.toBeChecked();
     expect(box("previousSchool.name")).not.toBeNull();
   });
 
   it("has the section chosen too, when the link names one of that class", async () => {
     await toAcademic("/school/students/new?class=c6&section=c6-A");
-    expect(await screen.findByRole("radio", { name: /Class 6/ })).toBeChecked();
-    expect(await screen.findByRole("radio", { name: /^A/ })).toBeChecked();
+    expect(await screen.findByRole("radio", { name: "Class 6" })).toBeChecked();
+    expect(await screen.findByRole("radio", { name: /^(A|Class 6.)/ })).toBeChecked();
   });
 
   it("ignores a class that is not the school's, a section of another class, and a section without a class", async () => {
     await toAcademic("/school/students/new?class=nope&section=c6-A");
     expect(await screen.findByRole("radio", { name: /Class 1/ })).not.toBeChecked();
-    expect(screen.getByRole("radio", { name: /Class 6/ })).not.toBeChecked();
+    expect(screen.getByRole("radio", { name: "Class 6" })).not.toBeChecked();
     cleanup();
     for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
     await toAcademic("/school/students/new?class=c1&section=c6-A");
     expect(await screen.findByRole("radio", { name: /Class 1/ })).toBeChecked();
-    expect(screen.queryByRole("radio", { name: /^A/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /^(A|Class 6.)/ })).not.toBeInTheDocument();
   });
 });
 

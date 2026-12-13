@@ -46,8 +46,8 @@ function byClass(subjects: TeacherTeaching[], posts: TeacherUnit[]): UnitCard[] 
 
 const periodsText = (n: number) => `${n} period${n === 1 ? "" : "s"} a week`;
 
-/** Where the class's own timetable is (the old address leads to the right page for a class or a section). */
-const timetableOf = (u: TeacherUnit) => `/school/timetable/class/${u.classId}/${u.sectionId ?? "none"}`;
+/** Where the class's own timetable is, with this teacher offered first there. */
+const timetableOf = (u: TeacherUnit, teacherId: string) => `/school/timetable?class=${u.classId}&section=${u.sectionId ?? "none"}&teacher=${teacherId}`;
 
 /**
  * The classes a teacher has been given, on their page, **class by class**: a card for each class or section with its subjects (each with its
@@ -55,7 +55,7 @@ const timetableOf = (u: TeacherUnit) => `/school/timetable/class/${u.classId}/${
  * there, until then it is in nobody's week), a badge when they are its class teacher, and, under a card that has periods missing, one line that
  * says so with the button that leads to the class's timetable. **Remove** (a word on the button, not a bare cross) takes a subject away (the
  * cross on the badge takes the class teacher post), but only after a window says what that means and the person agrees; the subject stays with
- * the class, without a teacher. **Assign class** opens the page that gives one (`onAssign`).
+ * the class, without a teacher. **Assign class** opens the class timetables with this teacher (`onAssign`; for whoever may change a timetable).
  */
 export function TeacherClassesBlock({ teacher, onAssign, index = 0, canChange = true }: { teacher: Teacher; onAssign: () => void; index?: number; canChange?: boolean }) {
   const res = useGetTeacherClassesQuery(teacher.id);
@@ -91,7 +91,7 @@ export function TeacherClassesBlock({ teacher, onAssign, index = 0, canChange = 
           </span>
           Classes
         </h2>
-        {teacher.isActive && !readOnly && (
+        {teacher.isActive && !readOnly && can("timetable.edit") && (
           <Button variant="outline" size="sm" onClick={onAssign}>
             <School className="size-4" aria-hidden />
             Assign class
@@ -137,7 +137,7 @@ export function TeacherClassesBlock({ teacher, onAssign, index = 0, canChange = 
                 )}
                 {can("timetable.edit") && missingPeriods(c.subjects) === 0 && (
                   <Link
-                    to={timetableOf(c.unit)}
+                    to={timetableOf(c.unit, teacher.id)}
                     className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-primary-deep hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
                   >
                     <CalendarDays className="size-3.5" aria-hidden />
@@ -186,7 +186,7 @@ export function TeacherClassesBlock({ teacher, onAssign, index = 0, canChange = 
                   </span>
                   {can("timetable.edit") && (
                     <Link
-                      to={timetableOf(c.unit)}
+                      to={timetableOf(c.unit, teacher.id)}
                       className="inline-flex shrink-0 items-center gap-1 rounded-md bg-surface px-2.5 py-1 text-xs font-semibold text-primary-deep ring-1 ring-inset ring-primary/25 hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                     >
                       Put in timetable

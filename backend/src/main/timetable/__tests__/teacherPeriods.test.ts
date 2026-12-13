@@ -106,7 +106,7 @@ describe("a teacher given a subject and its periods in one request", () => {
     const res = await place(r.token, { ...r.a, subjectId: r.hindi, teacherId: r.meena, slots: [{ day: 1, period: 3 }] });
     expect(res.status).toBe(409);
     expect(res.body.code).toBe("TIMETABLE_CLASHES");
-    expect(res.body.message).toContain("Meena Singh is teaching Class 5 - B");
+    expect(res.body.message).toContain("Meena Singh is teaching Class 5B");
     expect(await teacherOf(r.token, r.a, r.hindi)).toBeNull();
     expect(slotsOf(await grid(r.token, r.a), r.hindi)).toEqual([]);
   });

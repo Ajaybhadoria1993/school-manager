@@ -8,6 +8,9 @@ import { env } from "./config/env";
 import routes from "./routes";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 import { apiLimiter } from "./middleware/rateLimit";
+import { announceChanges } from "./realtime/dataChanges";
+import { tellActivity } from "./main/notifications/services/activity";
+import { recordHistory } from "./main/history/services/recordHistory";
 
 const app = express();
 
@@ -31,6 +34,12 @@ app.get("/health", (_req, res) => {
   res.json({ success: true, status: "ok" });
 });
 
+// After a save, the school's open screens are told to read again (docs/notifications.md > Live screens).
+app.use("/api/v1", announceChanges);
+// And the school's bell says who did what (docs/notifications.md > Activity).
+app.use("/api/v1", tellActivity);
+// Every save is kept with who did it and when: the History panel of every page (docs/history.md).
+app.use("/api/v1", recordHistory);
 // Versioned, so a mobile app already in people's hands keeps working when /v2 arrives.
 app.use("/api/v1", routes);
 

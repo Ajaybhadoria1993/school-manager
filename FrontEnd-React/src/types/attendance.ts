@@ -65,7 +65,7 @@ export interface LogLine {
   time: string;
   at: string;
   /** The teacher marked themselves, or the school marked or corrected the day. */
-  action: "checked_in" | "marked_by_school";
+  action: "checked_in" | "checked_out" | "marked_by_school";
   /** What the line set the day to. */
   status?: "present" | "absent" | "leave";
   by: { name: string; role: string };
@@ -73,6 +73,8 @@ export interface LogLine {
 }
 
 export interface TeacherRecord {
+  /** When they left (a second scan of the school's QR); null or missing when they did not say. */
+  checkedOutTime?: string | null;
   date: string;
   status: TeacherDayStatus;
   /** "08:42", Indian time; null when they did not mark. */
@@ -138,7 +140,16 @@ export interface MyDay extends TeacherRecord {
   why: string | null;
   /** On the answer to a mark: the day had already been marked. */
   alreadyMarked?: boolean;
+  /** Today is inside an approved leave: marking asks for a second tick (2026-12-08). */
+  onLeave: boolean;
+  /** How the school marks: the button, or its QR in the app (then there is no button). */
+  method: AttendanceMethod;
+  scanOut: boolean;
+  /** Until when their own present mark can be taken back (ISO), or null. */
+  undoUntil: string | null;
 }
+
+export type AttendanceMethod = "button" | "qr";
 
 /** A teacher's own month: every day up to today and the counts, in the shape of one row of the school's sheet. */
 export interface TeacherMonth {
@@ -202,6 +213,8 @@ export interface StudentsDayLine {
   /** The child's place in the whole class (1 is the first): the number shown for a child with no roll number. */
   position: number;
   status: AttendanceStatus;
+  /** The day was saved with no mark for this child (they joined after it). */
+  unmarked?: true;
   reason: string | null;
 }
 
@@ -212,6 +225,8 @@ export interface StudentsDayGroup {
   /** "Class 5", "Class 5A" (two or more sections). */
   label: string;
   classTeacher: { id: string; name: string } | null;
+  /** Left out unless the week is kept the Mother teacher way: `classTeacher` is then the class's Mother teacher. */
+  motherWay?: true;
   /** The class teacher saved the day: otherwise nothing is a mark yet (the page says Not taken). */
   saved: boolean;
   total: number;
@@ -278,4 +293,16 @@ export interface StaffLeaveDecision {
   id: string;
   status: "approved" | "declined";
   note?: string | null;
+}
+
+// ---- QR attendance (2026-12-05) ----------------------------------------------------------------------------------------------------------
+/** The school's (or the open branch's) attendance QR: what it says, and null until the school makes it. */
+export interface AttendanceQr {
+  schoolName: string;
+  branchName: string | null;
+  code: string | null;
+  createdAt: string | null;
+  /** How the teachers and staff mark (2026-12-08), and whether a later scan of the day is leaving. */
+  method: AttendanceMethod;
+  scanOut: boolean;
 }

@@ -4,7 +4,7 @@ import { Button } from "@heroui/react";
 import { useDeleteSectionMutation } from "../../../redux/api/academicsApi";
 import { useGetCapacityQuery } from "../../../redux/api/studentsApi";
 import type { SectionItem } from "../../../types";
-import { plural } from "../../../utils/academics";
+import { plural, sectionedName } from "../../../utils/academics";
 import { getApiError } from "../../../utils/apiErrors";
 import { AppModal, ModalError } from "../../ui/AppModal";
 import { Field } from "../../ui/Field";
@@ -29,7 +29,7 @@ export function RemoveSectionDialog({ className, section, others, onClose }: { c
   const students = loads ? studentsOf(section.id) : null;
   const move = (students ?? 0) > 0;
   const target = others.find((s) => s.id === chosen);
-  const name = `${className} - ${section.name}`;
+  const name = sectionedName(className, section.name, 2);
   // What the chosen section will hold, when it is more than its seats (its seats then grow).
   const together = target && students ? studentsOf(target.id) + students : 0;
   const grows = !!target && target.capacity !== null && together > target.capacity;
@@ -43,7 +43,7 @@ export function RemoveSectionDialog({ className, section, others, onClose }: { c
     setProblem(null);
     try {
       await remove({ id: section.id, ...(move && target ? { moveTo: target.id } : {}) }).unwrap();
-      push("success", move && target ? `${plural(students, "student")} moved to ${className} - ${target.name}. ${name} deleted` : `${name} deleted`);
+      push("success", move && target ? `${plural(students, "student")} moved to ${sectionedName(className, target.name, 2)}. ${name} deleted` : `${name} deleted`);
       onClose();
     } catch (err) {
       setProblem(getApiError(err)?.message ?? "Could not delete the section. Please try again.");
@@ -83,7 +83,7 @@ export function RemoveSectionDialog({ className, section, others, onClose }: { c
           <p>Move them to another section first. Then Section {section.name} is deleted.</p>
           {others.length === 1 ? (
             <p className="rounded-xl bg-primary-soft px-3.5 py-3 font-semibold text-foreground">
-              {students === 1 ? "1 student" : `All ${plural(students, "student")}`} will move to {className} - {others[0].name}.
+              {students === 1 ? "1 student" : `All ${plural(students, "student")}`} will move to {sectionedName(className, others[0].name, 2)}.
             </p>
           ) : (
             <Field id="move-to-section" label="Move them to">
@@ -101,7 +101,7 @@ export function RemoveSectionDialog({ className, section, others, onClose }: { c
           )}
           {grows && (
             <p>
-              {className} - {target!.name} will then have {together} seats.
+              {sectionedName(className, target!.name, 2)} will then have {together} seats.
             </p>
           )}
         </div>
