@@ -55,6 +55,20 @@ export const signupSchema = z.object({
   email: emailSchema,
 });
 
+/** The ID token the "Sign in with Google" button gives the browser. */
+const googleCredentialSchema = z.string().min(1, "Google sign-in did not work. Please try again.").max(4096);
+
+export const googleLoginSchema = z.object({
+  credential: googleCredentialSchema,
+  device: platformSchema.optional().default("web"),
+});
+
+export const googleSignupSchema = z.object({
+  credential: googleCredentialSchema,
+  schoolName: schoolNameSchema(),
+  device: platformSchema.optional().default("web"),
+});
+
 export const inviteTokenSchema = z.object({
   token: z.string().min(1, "Invitation token is required").max(200),
 });
@@ -74,6 +88,8 @@ export const acceptLoginInviteSchema = z.object({
 });
 export type AcceptLoginInviteInput = z.infer<typeof acceptLoginInviteSchema>;
 
+export type GoogleLoginInput = z.infer<typeof googleLoginSchema>;
+export type GoogleSignupInput = z.infer<typeof googleSignupSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type SignupInput = z.infer<typeof signupSchema>;
 export type AcceptInviteInput = z.infer<typeof acceptInviteSchema>;

@@ -70,6 +70,11 @@ export const env = {
   // instead of SMTP; the sender is SMTP_FROM, which must be a sender verified in Brevo.
   brevoApiKey: process.env.BREVO_API_KEY ?? "",
 
+  // "Sign in with Google": the OAuth client ID of the web app (public). Empty = Google sign-in is off.
+  googleClientId: (process.env.GOOGLE_CLIENT_ID ?? "").trim(),
+  // Cloudflare Turnstile (captcha) on login, sign-up and forgot password. Empty = no captcha.
+  turnstileSecretKey: (process.env.TURNSTILE_SECRET_KEY ?? "").trim(),
+
   // WhatsApp (Meta Cloud API): the codes the parent app signs in with go out on an approved AUTHENTICATION template with a "Copy code" button.
   whatsapp: {
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN ?? "",
