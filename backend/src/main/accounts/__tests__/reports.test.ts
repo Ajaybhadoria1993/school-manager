@@ -41,6 +41,13 @@ describe("the day book", () => {
     expect(book.entries.find((e: { type: string }) => e.type === "salary")).toMatchObject({ title: "Meena Singh", out: 10000, paper: { kind: "salary-slip" } });
   });
 
+  it("gives money given back its number and its voucher", async () => {
+    const book = (await get(school.token, `/day-book${RANGE()}`)).body.data;
+    const back = book.entries.find((e: { type: string }) => e.type === "refund");
+    expect(back).toMatchObject({ number: expect.stringMatching(/^RF\/2026-2027\/.+\/1$/), out: 300, paper: { kind: "refund-voucher" } });
+    expect((await get(school.token, `/papers/refund-voucher/${back.paper.id}`)).status).toBe(200);
+  });
+
   it("says each way of paying, and the cash in hand", async () => {
     const book = (await get(school.token, `/day-book${RANGE()}`)).body.data;
     expect(book.byMode).toEqual(expect.arrayContaining([{ mode: "cash", label: "Cash", in: 5000, out: 1500 }, { mode: "upi", label: "UPI", in: 2000, out: 0 }, { mode: "bank_transfer", label: "Bank transfer", in: 0, out: 10000 }]));

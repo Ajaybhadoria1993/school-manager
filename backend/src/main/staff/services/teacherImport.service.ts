@@ -6,6 +6,7 @@ import { nameKeyOf } from "../../tenants/services/tenantFactory";
 import { MAX_TEACHER_SUBJECTS } from "../constants";
 import { createTeacherSchema, NEEDS_MOBILE_MESSAGE, type ImportTeachersInput } from "../schemas/staff.schemas";
 import { TeacherSettingsService } from "./teacherSettings.service";
+import { assertOneSchool } from "./oneSchool";
 import { TeacherService } from "./teacher.service";
 
 type Problem = { path: string; message: string };
@@ -79,6 +80,7 @@ export class TeacherImportService {
     try {
       // Everything that can be checked is checked before a subject is made: a refused row leaves nothing behind.
       await TeacherService.assertFree(tenantId, teacher.mobile ?? null, teacher.employeeCode ?? null, null, teacher.email ?? null);
+      await assertOneSchool(tenantId, { mobile: teacher.mobile, email: teacher.email, active: true });
       // The answers to the school's own fields: what a row gives is checked; what it lacks never stops it (an old register seldom has it all).
       await TeacherSettingsService.check(tenantId, teacher.custom, "format");
       const subjectIds = names.size > 0 ? await SubjectService.idsByNames(tenantId, [...names.values()]) : [];

@@ -168,6 +168,7 @@ function BookTab({ range }: { range: DateRange }) {
                       {e.paper && (
                         <Button variant="ghost" size="sm" aria-label={`Download ${e.number || e.title}`} onClick={() => void paper(e)}>
                           <FileDown className="size-4" aria-hidden />
+                          Download
                         </Button>
                       )}
                     </td>

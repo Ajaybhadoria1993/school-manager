@@ -13,6 +13,7 @@ import { GuardianService } from "./guardian.service";
 import { assertRollNumberFree, assertSeat, resolvePlacement, rollNumberTaken, seatsFull, seatHeld, type Placement } from "./placement";
 import { raiseSeats, type SeatRaise } from "./seatRaise";
 import { staffWardOf } from "./staffWard";
+import { assertNotActiveElsewhere } from "./oneSchool";
 import { aadhaarTaken, addressOf, customAnswersOf, day, fullName, nameKeyOf, NO_ACTIVE_YEAR, placesOf, placeTitle, recordsOf, type GuardianMatchDto, type StudentDetailDto } from "./shared";
 import { StudentService } from "./student.service";
 
@@ -169,6 +170,12 @@ export class AdmissionService {
         );
       }
     }
+    await assertNotActiveElsewhere(school, {
+      nameKey,
+      dateOfBirth: input.dateOfBirth,
+      parentMobiles: input.guardians.flatMap((g, i) => g.mobile ?? linked.get(i)?.mobile ?? []),
+      ...recordsOf(input),
+    });
     // A new guardian whose mobile number the school already has: the screen must show them first, never a silent copy or overwrite.
     for (const [index, entry] of input.guardians.entries()) {
       if (linked.has(index) || !entry.mobile) continue;

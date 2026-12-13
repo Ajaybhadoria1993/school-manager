@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { Ban, Building2, FileDown, Pencil, Plus, ReceiptIndianRupee, Search, Wallet } from "lucide-react";
 import { CancelExpenseDialog, ExpenseDialog, VendorDialog } from "../../components/accounts/ExpenseDialogs";
+import { DownloadPaper } from "../../components/accounts/DownloadPaper";
 import { PaperActions } from "../../components/accounts/PaperActions";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { StudentsNotice } from "../../components/students/StudentsNotice";
@@ -184,6 +185,7 @@ function ExpensesTab({ mayWrite }: { mayWrite: boolean }) {
                           <FileDown className="size-4" aria-hidden />
                           Voucher
                         </Button>
+                        <DownloadPaper kind="expense-voucher" id={e.id} number={e.number} />
                         {mayWrite && e.status === "valid" && (
                           <Button variant="ghost" size="sm" aria-label={`Cancel ${e.number}`} onClick={() => setCancelling(e)}>
                             <Ban className="size-4" aria-hidden />
@@ -212,7 +214,7 @@ function ExpensesTab({ mayWrite }: { mayWrite: boolean }) {
         </>
       )}
 
-      {writing && <ExpenseDialog onClose={() => setWriting(false)} />}
+      {writing && <ExpenseDialog onClose={() => setWriting(false)} onSaved={setVoucher} />}
       {cancelling && <CancelExpenseDialog expense={cancelling} onClose={() => setCancelling(null)} />}
       {voucher && <VoucherWindow expense={voucher} onClose={() => setVoucher(null)} />}
     </>

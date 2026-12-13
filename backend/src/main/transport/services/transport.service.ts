@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
+import { assertOneSchool } from "../../staff/services/oneSchool";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { EXPIRY_SOON_DAYS, MAX_CREW, MAX_ROUTES, MAX_VEHICLES, VEHICLE_DOCUMENTS, VEHICLE_TYPE_LABELS } from "../constants";
 import { CrewMember, type ICrewMember } from "../models/CrewMember";
@@ -35,6 +36,8 @@ const PLATE_TAKEN = () => ApiError.conflict("A vehicle with this registration nu
 const NUMBER_TAKEN = () => ApiError.conflict("A vehicle with this number is already in the list.", "VEHICLE_NUMBER_TAKEN", [{ path: "number", message: "Another vehicle has this number" }]);
 const MOBILE_TAKEN = (name: string) => ApiError.conflict(`${name} already has this mobile number.`, "CREW_MOBILE_TAKEN", [{ path: "mobile", message: `${name} already has this mobile number` }]);
 const ROUTE_NAME_TAKEN = () => ApiError.conflict("A route with this name is already in the list.", "ROUTE_NAME_TAKEN", [{ path: "name", message: "Another route has this name" }]);
+/** Lists by name read a number as a number: Route 2 comes before Route 10. */
+const NUMBERS_AS_NUMBERS = { locale: "en", numericOrdering: true };
 const duplicate = (err: unknown) => (err as { code?: number }).code === 11000;
 
 export class TransportService {
@@ -69,7 +72,7 @@ export class TransportService {
       filter.$or = [{ number: re }, { registrationNumber: re }, { model: re }];
     }
     const [vehicles, routes] = await Promise.all([
-      Vehicle.find(filter).sort({ numberKey: 1 }).lean(),
+      Vehicle.find(filter).collation(NUMBERS_AS_NUMBERS).sort({ numberKey: 1 }).lean(),
       TransportRoute.find({ tenantId: school, vehicleId: { $ne: null } }).select("name vehicleId").lean(),
     ]);
     const onRoutes = (id: Types.ObjectId) => routes.filter((r) => r.vehicleId?.equals(id));
@@ -157,6 +160,7 @@ export class TransportService {
   static async createCrew(tenantId: string, input: CrewInput) {
     const school = asId(tenantId);
     if ((await CrewMember.countDocuments({ tenantId: school })) >= MAX_CREW) throw ApiError.badRequest(`A school can keep ${MAX_CREW} drivers and attendants.`, "TOO_MANY_CREW");
+    await assertOneSchool(tenantId, { mobile: input.mobile, active: true });
     try {
       return TransportService.crewDto((await CrewMember.create({ ...input, tenantId: school })).toObject());
     } catch (err) {
@@ -166,7 +170,9 @@ export class TransportService {
 
   static async updateCrew(tenantId: string, id: string, input: CrewUpdate) {
     const school = asId(tenantId);
-    if (!(await CrewMember.exists({ _id: id, tenantId: school }))) throw ApiError.notFound("Driver or attendant not found", "CREW_NOT_FOUND");
+    const current = await CrewMember.findOne({ _id: id, tenantId: school }).select("mobile isActive").lean();
+    if (!current) throw ApiError.notFound("Driver or attendant not found", "CREW_NOT_FOUND");
+    await assertOneSchool(tenantId, { mobile: input.mobile ?? current.mobile, active: input.isActive ?? current.isActive }, { mobile: current.mobile, active: current.isActive });
     try {
       const saved = await CrewMember.findOneAndUpdate({ _id: id, tenantId: school }, { $set: input }, { new: true }).lean();
       const routes = await TransportRoute.find({ tenantId: school, $or: [{ driverId: id }, { attendantId: id }] }).select("name").lean();
@@ -242,7 +248,7 @@ export class TransportService {
       const re = new RegExp(escapeRe(query.search), "i");
       filter.$or = [{ name: re }, { "stops.name": re }];
     }
-    return { items: await TransportService.routeDtos(school, await TransportRoute.find(filter).sort({ nameKey: 1 }).lean()) };
+    return { items: await TransportService.routeDtos(school, await TransportRoute.find(filter).collation(NUMBERS_AS_NUMBERS).sort({ nameKey: 1 }).lean()) };
   }
 
   static async createRoute(tenantId: string, input: RouteInput) {

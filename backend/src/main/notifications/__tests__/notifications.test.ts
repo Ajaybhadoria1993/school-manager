@@ -161,7 +161,7 @@ describe("the diary", () => {
 describe("tests and marks", () => {
   it("a new test, its marks and taking it off reach the parents and the school", async () => {
     const s = await classroomSchool();
-    const today = todayInIndia();
+    const today = schoolDayOnOrBefore(todayInIndia());
     const test = (await request(app).post(`${api}/classroom/tests`).set(auth(s.tokens.meena)).send({ ...s.a, subjectId: s.maths, date: today, topic: "Fractions", maxMarks: 20 })).body.data;
     const ravi = await bell(s.tokens.ravi);
     expect(ravi.items[0].kind).toBe("test.added");
@@ -176,6 +176,8 @@ describe("tests and marks", () => {
     expect(await kinds(s.tokens.sita)).toEqual(["test.added"]); // Kabir's marks are not in yet
     expect((await bell(s.tokens.admin)).items[0]).toMatchObject({ kind: "marks.saved", title: "Marks of Mathematics: Fractions" });
 
+    // A test with marks stays: they are cleared before it is taken away.
+    await request(app).put(`${api}/classroom/tests/${test.id}/marks`).set(auth(s.tokens.meena)).send({ marks: [{ studentId: s.asha.id, marks: null }] });
     await request(app).delete(`${api}/classroom/tests/${test.id}`).set(auth(s.tokens.meena));
     expect((await bell(s.tokens.sita)).items[0]).toMatchObject({ kind: "test.removed" });
     expect(await kinds(s.tokens.anil)).toEqual([]);

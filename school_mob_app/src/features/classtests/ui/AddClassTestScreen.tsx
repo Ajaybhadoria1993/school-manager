@@ -1,8 +1,11 @@
-/** Add a class test: the class and subject the teacher may set it for, the day, the topic and what it is out of. The class teacher, the school and the parents are told. */
+/**
+ * Add a class test: the class and subject the teacher may set it for, the day, the topic and what it is out of. The class teacher, the school and the
+ * parents are told. With `testId` it changes that test (2026-12-13): the day, the topic and the marks; its class and subject stay.
+ */
 import React, { useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { todayInIndia } from '@/core/utils/dates';
+import { addDays, todayInIndia } from '@/core/utils/dates';
 import { refusalOf } from '@/features/students/admit/api';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppTextInput } from '@/shared/ui/AppTextInput';
@@ -14,18 +17,34 @@ import { showToast } from '@/shared/ui/toast';
 import { classTestsApi } from '../api';
 import { newTestProblems, unitKey, type NewTestProblems } from '../model';
 
-export function AddClassTestScreen({ onBack }: { onBack: () => void }) {
+export function AddClassTestScreen({
+  testId,
+  onBack,
+}: {
+  testId?: string;
+  onBack: () => void;
+}) {
   const client = useQueryClient();
   const units = useQuery({
     queryKey: ['classtests', 'units'],
     queryFn: classTestsApi.units,
+    enabled: !testId,
     gcTime: 0,
+  });
+  const saved = useQuery({
+    queryKey: ['classtests', 'sheet', testId],
+    queryFn: () => classTestsApi.sheet(testId!),
+    enabled: !!testId,
   });
   const [unit, setUnit] = useState('');
   const [subject, setSubject] = useState('');
-  const [date, setDate] = useState(todayInIndia());
-  const [topic, setTopic] = useState('');
-  const [out, setOut] = useState('');
+  // null = not typed yet: the box shows what the test has, or a new test's own start.
+  const [typedDate, setDate] = useState<string | null>(null);
+  const [typedTopic, setTopic] = useState<string | null>(null);
+  const [typedOut, setOut] = useState<string | null>(null);
+  const topic = typedTopic ?? saved.data?.topic ?? '';
+  const out =
+    typedOut ?? (saved.data ? String(saved.data.maxMarks) : '');
   const [problems, setProblems] = useState<NewTestProblems>({});
   const [refused, setRefused] = useState<string | null>(null);
 
@@ -37,21 +56,41 @@ export function AddClassTestScreen({ onBack }: { onBack: () => void }) {
   const subjectId =
     subjects.find(s => s.id === subject)?.id ??
     (subjects.length === 1 ? subjects[0].id : '');
+  // The days that class has no school (the whole school's until a class is chosen): they are not offered.
+  const classId = testId ? saved.data?.classId : chosen?.classId;
+  const closed = useQuery({
+    queryKey: ['classtests', 'daysoff', classId ?? ''],
+    queryFn: () => classTestsApi.daysOff(classId),
+  });
+  const reasons = new Map((closed.data ?? []).map(d => [d.date, d.reason]));
+  // A new test starts on the next school day: today, unless today is off.
+  let start = todayInIndia();
+  while (reasons.has(start)) {
+    start = addDays(start, 1);
+  }
+  const date = typedDate ?? saved.data?.date ?? start;
 
   const save = useMutation({
-    mutationFn: () =>
-      classTestsApi.add({
-        classId: chosen!.classId,
-        sectionId: chosen!.sectionId,
-        subjectId,
-        date,
-        topic: topic.trim(),
-        maxMarks: Number(out),
-      }),
+    mutationFn: async () => {
+      const body = { date, topic: topic.trim(), maxMarks: Number(out) };
+      if (testId) {
+        await classTestsApi.update(testId, body);
+      } else {
+        await classTestsApi.add({
+          classId: chosen!.classId,
+          sectionId: chosen!.sectionId,
+          subjectId,
+          ...body,
+        });
+      }
+    },
     onSuccess: () => {
       showToast(
-        'Test added. The class teacher, the school and the parents are told.',
+        testId
+          ? 'Test changed.'
+          : 'Test added. The class teacher, the school and the parents are told.',
       );
+      void client.invalidateQueries({ queryKey: ['classtests'] });
       void client.invalidateQueries({ queryKey: ['page'] });
       onBack();
     },
@@ -71,11 +110,15 @@ export function AddClassTestScreen({ onBack }: { onBack: () => void }) {
 
   const submit = () => {
     const found = newTestProblems({
-      unit: chosen ? unitKey(chosen) : '',
-      subjectId,
+      // A test being changed keeps its class and subject.
+      unit: testId ? testId : chosen ? unitKey(chosen) : '',
+      subjectId: testId ? testId : subjectId,
       date,
       topic,
       out,
+      today: todayInIndia(),
+      was: saved.data?.date,
+      off: reasons.get(date),
     });
     setProblems(found);
     setRefused(null);
@@ -85,12 +128,14 @@ export function AddClassTestScreen({ onBack }: { onBack: () => void }) {
   };
 
   return (
-    <PageScreen title="Add a test" onBack={onBack}>
-      {units.isPending ? (
+    <PageScreen title={testId ? 'Change test' : 'Add a test'} onBack={onBack}>
+      {(testId ? saved.isPending : units.isPending) ? (
         <Skeleton />
+      ) : testId && !saved.data ? (
+        <ErrorCard error={saved.error} onRetry={() => void saved.refetch()} />
       ) : units.error ? (
         <ErrorCard error={units.error} onRetry={() => void units.refetch()} />
-      ) : list.length === 0 ? (
+      ) : !testId && list.length === 0 ? (
         <Note
           text="You have no class or subject to set a test for."
           tone="amber"
@@ -98,7 +143,7 @@ export function AddClassTestScreen({ onBack }: { onBack: () => void }) {
       ) : (
         <>
           <Card style={styles.card}>
-            {list.length > 1 && (
+            {!testId && list.length > 1 && (
               <ChoiceField
                 label="Class *"
                 value={chosen ? unitKey(chosen) : ''}
@@ -110,7 +155,7 @@ export function AddClassTestScreen({ onBack }: { onBack: () => void }) {
                 error={problems.unit}
               />
             )}
-            {subjects.length > 1 && (
+            {!testId && subjects.length > 1 && (
               <ChoiceField
                 label="Subject *"
                 value={subjectId}
@@ -123,6 +168,8 @@ export function AddClassTestScreen({ onBack }: { onBack: () => void }) {
               label="Test day *"
               value={date}
               onChange={setDate}
+              min={todayInIndia()}
+              off={d => d !== saved.data?.date && reasons.has(d)}
               error={problems.date}
             />
             <AppTextInput
@@ -145,7 +192,7 @@ export function AddClassTestScreen({ onBack }: { onBack: () => void }) {
           </Card>
           {refused && <Note text={refused} tone="red" />}
           <AppButton
-            title="Add test"
+            title={testId ? 'Save' : 'Add test'}
             icon="check"
             loading={save.isPending}
             onPress={submit}

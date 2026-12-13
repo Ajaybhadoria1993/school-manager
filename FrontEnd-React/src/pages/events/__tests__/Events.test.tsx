@@ -1,3 +1,4 @@
+import { pdfAnswer, stubDownloads } from "../../../test/downloads";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -157,6 +158,17 @@ describe("one event", () => {
     await user.click(within(row).getByRole("button", { name: "Asha Verma is not joining" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(writes(calls)[0]).toMatchObject({ path: "/school-events/e2/students/s1/choice", body: { joining: false } });
+  });
+
+  it("saves a receipt with one press on its line", async () => {
+    const downloads = stubDownloads();
+    const { user } = openPage("/events/e1?tab=receipts", null, {
+      "GET /school-events/e1": () => ANNUAL,
+      "GET /school-events/e1/receipts": () => ({ items: [RECEIPT] }),
+      "GET /accounts/papers/event-receipt/r1": pdfAnswer("Event-1.pdf"),
+    });
+    await user.click(await screen.findByRole("button", { name: "Download EV/2026-2027/0001" }));
+    await waitFor(() => expect(downloads.saved).toEqual(["Event-1.pdf"]));
   });
 
   it("the school cancels a receipt with a reason", async () => {

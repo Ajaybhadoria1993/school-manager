@@ -123,6 +123,10 @@ export const subscription: PageDef = {
             ),
             tag: p.status === 'paid' ? 'Paid' : 'Not paid',
             tone: p.status === 'paid' ? 'green' : 'amber',
+            paper:
+              p.status === 'paid'
+                ? { kind: 'subscription-receipt' as const, id: p.id }
+                : undefined,
           })),
         },
       ],

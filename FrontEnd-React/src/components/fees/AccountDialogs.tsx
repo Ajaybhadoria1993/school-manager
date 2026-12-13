@@ -788,7 +788,7 @@ export function SettleDialog({ account, view, onClose }: Props) {
 }
 
 /** Money given back to the family (caution money, money paid in advance). */
-export function RefundDialog({ account, view, onClose }: Props) {
+export function RefundDialog({ account, view, onClose, onSaved }: Props & { /** The new return's id, to show its voucher. */ onSaved?: (id: string) => void }) {
   // Money received and not yet given back (the advance included).
   const free = (Math.round(account.totals.received * 100) - Math.round(account.totals.refunded * 100)) / 100;
   const [amount, setAmount] = useState("");
@@ -807,9 +807,12 @@ export function RefundDialog({ account, view, onClose }: Props) {
     form.setErrors(local);
     if (Object.keys(local).length > 0) return;
     try {
-      await give({ view, body: { amount: Number(amount), paidOn: date, mode, reference: mode === "cash" ? null : reference.trim() || null, note: note.trim(), yearId: account.year.id } }).unwrap();
+      const before = new Set(account.refunds.map((r) => r.id));
+      const answer = await give({ view, body: { amount: Number(amount), paidOn: date, mode, reference: mode === "cash" ? null : reference.trim() || null, note: note.trim(), yearId: account.year.id } }).unwrap();
       push("success", "Saved");
-      onClose();
+      const given = answer.data.refunds?.find((r) => !before.has(r.id));
+      if (given && onSaved) onSaved(given.id);
+      else onClose();
     } catch (err) {
       form.fail(err);
     }

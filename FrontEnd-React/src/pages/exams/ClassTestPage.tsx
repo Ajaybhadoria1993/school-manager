@@ -63,6 +63,7 @@ export default function ClassTestPage() {
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-foreground-muted">
             <p className="font-semibold">{`${test.label} · ${shortDay(test.date)} · out of ${test.maxMarks} · ${test.students.length} ${test.students.length === 1 ? "child" : "children"}`}</p>
             {state && <Badge tone={TONE[state]}>{state === "in" && test.average !== null ? `Average ${test.average}%` : TEST_STATUS_LABEL[state]}</Badge>}
+            {test.holiday && <Badge tone="warning">Holiday: {test.holiday}</Badge>}
             {!held && <p>{`Marks are entered from ${weekdayDay(test.date)}`}</p>}
           </div>
           {over && (

@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { ClipboardCheck, Eye, Plus, Trash2 } from "lucide-react";
+import { ClipboardCheck, Eye, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
 import { useGetAllTestsQuery, useRemoveTestMutation } from "../../redux/api/classroomApi";
 import type { ClassTestRow } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { shortDay } from "../../utils/calendar";
-import { classesOfTests, filterTests, TEST_FILTER_OPTIONS, TEST_STATUS_LABEL, testStatus, type TestStatus } from "../../utils/classTests";
+import { classesOfTests, filterTests, hasMarks, TEST_FILTER_OPTIONS, TEST_STATUS_LABEL, testStatus, type TestStatus } from "../../utils/classTests";
 import { todayInIndia } from "../../utils/students";
 import { AppModal } from "../ui/AppModal";
 import { Badge } from "../ui/Badge";
@@ -17,7 +17,7 @@ import { Field } from "../ui/Field";
 import { useResultModal } from "../ui/ResultModal";
 import { SearchSelect } from "../ui/SearchSelect";
 import { Skeleton } from "../ui/Skeleton";
-import { AddTestDialog } from "./TestsPanel";
+import { TestDialog } from "./TestsPanel";
 
 const TONE: Record<TestStatus, "info" | "warning" | "success"> = { coming: "info", due: "warning", in: "success" };
 const ALL = "all";
@@ -28,7 +28,8 @@ const ALL = "all";
  * har koi dekh paye"): the Class tests page (a teacher's and the school's; a tab of Result until 2026-12-11). A teacher **Adds a test** for a class and subject of theirs; the class
  * teacher, the school and the class's parents are told. Every test of the classes the person holds or teaches in (all of them for the school) is here with
  * its class, who set it, its day and where its marks stand. Only the teacher of the subject sets a test, enters its marks and takes it away (2026-12-09,
- * the owner: "test to subject teacher hi banati hai"); the class teacher and the school read it. The list of the class's children is there from the day the test
+ * the owner: "test to subject teacher hi banati hai"); the class teacher and the school read it. The teacher can change a test's day, topic and marks
+ * (2026-12-13), and take it away only while it has no marks. The list of the class's children is there from the day the test
  * is set (View list); the marks boxes come once the test is held. A filter by class and by status (Coming / Marks due / Marks in).
  * A click on a test opens its own page (2026-12-11, `ClassTestPage`).
  */
@@ -38,6 +39,7 @@ export function ClassTestsBoard() {
   const [classKey, setClassKey] = useState(ALL);
   const [status, setStatus] = useState(ALL);
   const [adding, setAdding] = useState(false);
+  const [changing, setChanging] = useState<ClassTestRow | null>(null);
   // A test opens on a page of its own (2026-12-11), under this one.
   const navigate = useNavigate();
   const [asking, setAsking] = useState<ClassTestRow | null>(null);
@@ -109,6 +111,7 @@ export function ClassTestsBoard() {
                       {t.label} · {shortDay(t.date)} · out of {t.maxMarks}
                     </p>
                     <p className="text-xs text-foreground-muted">{`Set by ${t.by}`}</p>
+                    {t.holiday && <Badge tone="warning">Holiday: {t.holiday}</Badge>}
                   </div>
                   <Badge tone={TONE[state]}>{state === "in" && t.average !== null ? `Average ${t.average}%` : TEST_STATUS_LABEL[state]}</Badge>
                 </div>
@@ -131,6 +134,11 @@ export function ClassTestsBoard() {
                     </Button>
                   )}
                   {t.canWrite && (
+                    <Button size="sm" variant="ghost" aria-label={`Change ${t.subjectName}: ${t.topic}, ${t.label}`} onClick={() => setChanging(t)}>
+                      <Pencil className="size-4" aria-hidden />
+                    </Button>
+                  )}
+                  {t.canWrite && !hasMarks(t) && (
                     <Button size="sm" variant="ghost" aria-label={`Take away ${t.subjectName}: ${t.topic}, ${t.label}`} className="hover:text-danger" onClick={() => setAsking(t)}>
                       <Trash2 className="size-4" aria-hidden />
                     </Button>
@@ -143,12 +151,23 @@ export function ClassTestsBoard() {
       )}
 
       {adding && (
-        <AddTestDialog
+        <TestDialog
           units={units}
           onClose={() => setAdding(false)}
-          onAdded={(t) => {
+          onSaved={(t) => {
             setAdding(false);
             result.done("Test added", `${t.subjectName}: ${t.topic} on ${shortDay(t.date)}. The class teacher, the school and the parents of the class are told.`);
+          }}
+        />
+      )}
+      {changing && (
+        <TestDialog
+          test={changing}
+          testClassId={changing.classId}
+          onClose={() => setChanging(null)}
+          onSaved={(t) => {
+            setChanging(null);
+            result.done("Test changed", `${t.subjectName}: ${t.topic} on ${shortDay(t.date)}.`);
           }}
         />
       )}
@@ -171,7 +190,7 @@ export function ClassTestsBoard() {
             </>
           }
         >
-          <p className="text-sm text-foreground">Its marks go with it.</p>
+          <p className="text-sm text-foreground">The class teacher, the school and the parents of the class are told.</p>
         </AppModal>
       )}
       {result.modal}

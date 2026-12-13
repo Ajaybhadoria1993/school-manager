@@ -9,7 +9,7 @@ import { allApiSlices } from "../../../redux/api/apiRoot";
 import store from "../../../redux/store";
 import { fakeApi, type Call, type Handler } from "../../../test/fakeApi";
 import { DAY_BOOK, EXPENSE, OPTIONS, PEOPLE, SLIP, SUMMARY, VENDOR, expenseList, payMonth } from "../../../test/accounts";
-import { stubDownloads } from "../../../test/downloads";
+import { pdfAnswer, stubDownloads } from "../../../test/downloads";
 import { signInAs, signOut } from "../../../test/session";
 import type { UserRole } from "../../../types";
 import DayBook from "../DayBook";
@@ -287,5 +287,26 @@ describe("a paper's buttons", () => {
     const { user } = paper({ "GET /accounts/papers/fee-receipt/p1": pdf("Receipt-REC-1-Asha.pdf") });
     await user.click(screen.getByRole("button", { name: /download pdf/i }));
     await waitFor(() => expect(downloads.saved).toEqual(["Receipt-REC-1-Asha.pdf"]));
+  });
+});
+
+describe("an expense's voucher", () => {
+  it("is saved with one press on its line", async () => {
+    const downloads = stubDownloads();
+    const { user } = openPage("/accounts/expenses", { "GET /accounts/papers/expense-voucher/e1": pdfAnswer("Voucher-1.pdf") });
+    await user.click(await screen.findByRole("button", { name: "Download EXP/2026-27/0001" }));
+    await waitFor(() => expect(downloads.saved).toEqual(["Voucher-1.pdf"]));
+  });
+
+  it("is offered as soon as the expense is saved", async () => {
+    const { user } = openPage("/accounts/expenses", { "POST /expenses": () => ({ ...EXPENSE, id: "e2", number: "EXP/2026-27/0002" }) });
+    await user.click(await screen.findByRole("button", { name: /add expense/i }));
+    await user.type(screen.getByLabelText(/^Details/), "Chalk");
+    await user.type(screen.getByLabelText(/^Amount/), "120");
+    await user.click(within(screen.getByRole("dialog")).getByLabelText(/^Spent on/));
+    await user.click(await screen.findByRole("option", { name: "Other" }));
+    await user.click(screen.getByRole("button", { name: /save expense/i }));
+    const voucher = await screen.findByRole("dialog", { name: "Voucher EXP/2026-27/0002" });
+    expect(within(voucher).getByRole("button", { name: "Download PDF" })).toBeInTheDocument();
   });
 });

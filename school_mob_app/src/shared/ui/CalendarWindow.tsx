@@ -62,6 +62,7 @@ export function CalendarWindow({
   today,
   min,
   max,
+  off: dayOff,
   single,
   onPick,
   onClose,
@@ -72,6 +73,8 @@ export function CalendarWindow({
   today: string;
   min?: string;
   max?: string;
+  /** Days that cannot be tapped (no school). */
+  off?: (day: string) => boolean;
   single?: boolean;
   onPick: (days: Days) => void;
   onClose: () => void;
@@ -80,7 +83,8 @@ export function CalendarWindow({
   const [from, setFrom] = useState(days.from);
   /** '' after the first tap, until the last day is tapped. */
   const [to, setTo] = useState(days.to);
-  const closed = (day: string) => (!!min && day < min) || (!!max && day > max);
+  const closed = (day: string) =>
+    (!!min && day < min) || (!!max && day > max) || !!dayOff?.(day);
   const tap = (day: string) => {
     if (single) {
       onPick({ from: day, to: day });

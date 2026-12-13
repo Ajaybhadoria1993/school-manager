@@ -4,11 +4,12 @@ import { Button as HeroButton } from "@heroui/react";
 import { useAddPapersMutation, useDeletePaperMutation, useUpdatePaperMutation } from "../../redux/api/examsApi";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
 import { useCreateSubjectMutation, useGetAllotmentsQuery, useGetSubjectsQuery } from "../../redux/api/timetableApi";
-import type { ExamClassRef, ExamDetail, ExamPaper } from "../../types";
+import type { ExamClassRef, ExamDetail, ExamPaper, TestOnDay } from "../../types";
 import { PaperChaptersList } from "./PaperChaptersList";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { getApiError } from "../../utils/apiErrors";
-import { addDays } from "../../utils/calendar";
+import { shortDay, addDays, DAY_PASSED, dayPassed } from "../../utils/calendar";
+import { todayInIndia } from "../../utils/students";
 import { classDayDefaults, classesOfExam, clock12, comeBy, commonTime, examDates, examDays, minutesOf, sheetDate, sheetDay, sheetNotes, weekdayDay } from "../../utils/exams";
 import { cn } from "../../utils/helpers";
 import { AppModal } from "../ui/AppModal";
@@ -110,10 +111,12 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
     const list = ofClass.length > 0 ? ofClass.concat(subjectOptions.filter((o) => o.value === subjectId && !studiedIds.has(o.value))) : subjectOptions;
     return list.filter((o) => !used.has(o.value));
   };
-  // Nothing is set on a holiday: the server lists them for the days of the exam.
-  const holidayOf = new Map((exam.holidays ?? []).map((h) => [h.date, h.name]));
+  // Nothing is set on a day without school: the server lists them for the days of the exam, the whole school's and this class's own.
+  const holidayOf = new Map([...(exam.holidays ?? []), ...(exam.classHolidays ?? []).filter((h) => h.classId === klass.id)].map((h) => [h.date, h.name]));
   // No exam on a Sunday or a holiday (2026-12-09, the user).
   const isOffDay = (day: string) => isSunday(day) || holidayOf.has(day);
+  // Nor on a day that has passed (2026-12-13): a paper already there keeps its day.
+  const today = todayInIndia();
 
   const setDraft = (key: string, next: Partial<Draft>) => setRows((now) => now.map((r) => (r.key === key ? { ...r, draft: { ...r.draft, ...next } } : r)));
 
@@ -165,6 +168,7 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
     ].sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime));
     const last = all.at(-1);
     let date = last ? addDays(last.date, 1) : exam.startDate;
+    if (date < today) date = today;
     while (date <= exam.endDate && isOffDay(date)) date = addDays(date, 1);
     return date > exam.endDate ? null : { date, times: last ? { startTime: last.startTime, endTime: last.endTime } : undefined };
   };
@@ -200,7 +204,7 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
     const twice = d.subjectId !== "" && usedElsewhere(key).has(d.subjectId) ? subjectOptions.find((o) => o.value === d.subjectId)?.label ?? "This subject" : null;
     return {
       subject: d.subjectId === "" ? "Choose the subject" : twice ? `${twice} is already in this timetable` : undefined,
-      date: d.date === "" ? "Choose the day" : d.date < exam.startDate || d.date > exam.endDate ? "The day is outside the exam" : isSunday(d.date) ? "Sunday is a weekly off: choose another day" : holidayOf.has(d.date) ? `That day is a holiday (${holidayOf.get(d.date)})` : d.date !== original && takenDays(key).has(d.date) ? "A subject is already on that day: choose another day" : d.date < earliestFor(key) ? "Choose a day after the ones above" : undefined,
+      date: d.date === "" ? "Choose the day" : d.date < exam.startDate || d.date > exam.endDate ? "The day is outside the exam" : dayPassed(d.date, today, original) ? DAY_PASSED : isSunday(d.date) ? "Sunday is a weekly off: choose another day" : holidayOf.has(d.date) ? `That day is a holiday (${holidayOf.get(d.date)})` : d.date !== original && takenDays(key).has(d.date) ? "A subject is already on that day: choose another day" : d.date < earliestFor(key) ? "Choose a day after the ones above" : undefined,
       time: Number.isNaN(minutesOf(d.startTime))
         ? "Enter the start time"
         : Number.isNaN(minutesOf(d.endTime))
@@ -228,14 +232,18 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
     setTried(true);
     setFailed(null);
     if (rows.some((r) => Object.values(problemsOf(r.draft, r.key)).some(Boolean))) return;
+    // Class tests standing on the days saved: said once the save is done, also when a later row failed.
+    const tests: TestOnDay[] = [];
     try {
       const fresh = rows.filter((r) => r.paperId === null);
       if (fresh.length > 0) {
-        await add({ examId: exam.id, classIds: [klass.id], papers: fresh.map((r) => bodyOf(r.draft)) }).unwrap();
+        const made = await add({ examId: exam.id, classIds: [klass.id], papers: fresh.map((r) => bodyOf(r.draft)) }).unwrap();
+        tests.push(...(made.data.testsThatDay ?? []));
         setRows((now) => now.filter((r) => r.paperId !== null));
       }
       for (const r of rows.filter((x) => x.paperId !== null)) {
-        await change({ examId: exam.id, paperId: r.paperId as string, ...bodyOf(r.draft) }).unwrap();
+        const changed = await change({ examId: exam.id, paperId: r.paperId as string, ...bodyOf(r.draft) }).unwrap();
+        tests.push(...(changed.data.testsThatDay ?? []));
         setRows((now) => now.filter((x) => x.key !== r.key));
       }
       setTried(false);
@@ -243,6 +251,7 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
     } catch (err) {
       setFailed(serverMessage(err));
     }
+    for (const t of tests) toast.push("info", `${t.label} has a ${t.subjectName} class test on ${shortDay(t.date)}. Its teacher is told to move it.`);
   }
 
   async function takeOff() {
@@ -298,7 +307,7 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
         <td>
           <span className="flex items-center gap-1 whitespace-nowrap">
             {draft.date ? sheetDate(draft.date) : "–"}
-            <DateIconPicker label="Change the day" value={draft.date} onChange={(v) => setDraft(row.key, { date: v })} min={earliestFor(row.key) > exam.endDate ? exam.endDate : earliestFor(row.key)} max={exam.endDate} invalid={!!shown("date")} unavailable={(d) => d > exam.endDate || d < earliestFor(row.key) || isOffDay(d) || (d !== original && takenDays(row.key).has(d))} />
+            <DateIconPicker label="Change the day" value={draft.date} onChange={(v) => setDraft(row.key, { date: v })} min={earliestFor(row.key) > exam.endDate ? exam.endDate : earliestFor(row.key)} max={exam.endDate} invalid={!!shown("date")} unavailable={(d) => d > exam.endDate || d < earliestFor(row.key) || dayPassed(d, today, original) || isOffDay(d) || (d !== original && takenDays(row.key).has(d))} />
           </span>
           {shown("date") && <p className="mt-1 text-xs font-medium text-danger">{shown("date")}</p>}
         </td>
@@ -475,7 +484,7 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
                   <td colSpan={showTime ? 5 : 4}>
                     <span className="inline-flex items-center gap-2">
                       <span className="rounded-md bg-danger-soft px-2 py-0.5 text-xs font-bold text-danger">Gap</span>
-                      {!readOnly && (
+                      {!readOnly && date >= today && (
                         <button
                           type="button"
                           aria-label={`Add subject on ${dayLabel(date)}`}

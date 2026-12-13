@@ -224,11 +224,17 @@ export function DateField({
   value,
   onChange,
   error,
+  min,
+  off,
 }: {
   label: string;
   value: string;
   onChange: (day: string) => void;
   error?: string | null;
+  /** The first day the calendar offers. */
+  min?: string;
+  /** Days the calendar does not offer. */
+  off?: (day: string) => boolean;
 }) {
   const [y0, m0, d0] = value ? value.split('-') : ['', '', ''];
   const [d, setD] = useState(d0);
@@ -326,6 +332,8 @@ export function DateField({
           title={label.replace(/ \*$/, '')}
           days={{ from: value, to: value }}
           today={todayInIndia()}
+          min={min}
+          off={off}
           single
           onPick={days => {
             setChoosing(false);

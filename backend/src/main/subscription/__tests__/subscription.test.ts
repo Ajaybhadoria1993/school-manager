@@ -331,3 +331,35 @@ describe("the super admin's list of schools", () => {
     expect((await mine(s)).body.data.freeTill).toBe("2027-03-04");
   });
 });
+
+describe("the receipt of a subscription payment", () => {
+  const receipt = (token: string, id: string) => request(app).get(`${api}/accounts/papers/subscription-receipt/${id}`).set(auth(token));
+
+  it("is a PDF named after its number, for the school's administrator", async () => {
+    const s = await school();
+    const paid = await pay(s, "monthly");
+    const res = await receipt(s.token, paid.id);
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toContain("application/pdf");
+    expect(res.headers["content-disposition"]).toContain(`Subscription-${paid.number}.pdf`);
+  });
+
+  it("opens from a link too, for the phone", async () => {
+    const s = await school();
+    const paid = await pay(s, "yearly");
+    const made = await request(app).post(`${api}/accounts/papers/subscription-receipt/${paid.id}/share`).set(auth(s.token)).send({});
+    expect(made.status).toBe(200);
+    expect((await request(app).get(new URL(made.body.data.url).pathname)).status).toBe(200);
+  });
+
+  it("is for the administrator only, of a paid payment of their own school", async () => {
+    const s = await school();
+    const paid = await pay(s, "monthly");
+    expect((await receipt(await addColleague(s.tenantId, "accountant"), paid.id)).status).toBe(403);
+    expect((await receipt(await addColleague(s.tenantId, "principal"), paid.id)).status).toBe(403);
+    const other = await createSchool("Moonrise Public School");
+    expect((await receipt(other.token, paid.id)).status).toBe(404);
+    const waiting = (await order(s, "monthly")).body.data;
+    expect((await receipt(s.token, waiting.id)).status).toBe(404);
+  });
+});

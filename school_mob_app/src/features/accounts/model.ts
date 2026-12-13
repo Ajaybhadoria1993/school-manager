@@ -124,6 +124,8 @@ export interface FeePayment {
 /** Money given back to the family. */
 export interface FeeRefund {
   id: string;
+  /** The voucher's number. */
+  number: string;
   paidOn: string;
   mode: string;
   amount: number;

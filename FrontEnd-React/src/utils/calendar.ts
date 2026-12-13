@@ -21,6 +21,11 @@ export function shortDay(day: string): string {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()].slice(0, 3)}`;
 }
 
+export const DAY_PASSED = "That day has passed: choose today or a later day";
+
+/** No exam and no class test is put on a day that has passed (2026-12-13); `was` is the day it already stands on, which may stay. */
+export const dayPassed = (day: string, today: string, was?: string) => day !== "" && day < today && day !== was;
+
 /** "8 Nov to 10 Nov", or "20 Dec" for one day; "15 Dec 2026 to 15 Dec 2027" when it crosses into another year (without the years it reads as one day). */
 export function dayRange(start: string, end: string): string {
   if (start === end) return shortDay(start);

@@ -26,7 +26,13 @@ export interface TestSheet {
   label: string;
   /** The person may enter this test's marks (its subject's teacher, the class teacher, the school). */
   canWrite: boolean;
+  classId?: string;
+  /** Marks entered for the children in the class now. */
   marked: number;
+  /** Any marks at all, also a child's who has left: such a test is not taken away. */
+  hasMarks?: boolean;
+  /** Its day is no longer a school day: the holiday's name. */
+  holiday?: string | null;
   average: number | null;
   students: TestStudent[];
 }
@@ -65,6 +71,12 @@ export function newTestProblems(form: {
   date: string;
   topic: string;
   out: string;
+  /** Today, to refuse a day that has passed (2026-12-13). */
+  today?: string;
+  /** The day a test being changed already stands on: it may stay there. */
+  was?: string;
+  /** Why the chosen day has no school ("Sunday", "Weekly off", a holiday's name); nothing on a school day. */
+  off?: string;
 }): NewTestProblems {
   const found: NewTestProblems = {};
   const out = Number(form.out);
@@ -76,6 +88,10 @@ export function newTestProblems(form: {
   }
   if (!form.date) {
     found.date = 'Choose the test day';
+  } else if (form.today && form.date < form.today && form.date !== form.was) {
+    found.date = 'That day has passed: choose today or a later day';
+  } else if (form.off && form.date !== form.was) {
+    found.date = `No school that day (${form.off}): choose another day`;
   }
   if (!form.topic.trim()) {
     found.topic = 'Write the topic';

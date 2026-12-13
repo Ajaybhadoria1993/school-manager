@@ -4,6 +4,7 @@ import { AppModal, ModalError } from "../../components/ui/AppModal";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
+import { DownloadPaper } from "../../components/accounts/DownloadPaper";
 import { PlanNote } from "../../components/subscription/PlanNote";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { Skeleton } from "../../components/ui/Skeleton";
@@ -98,6 +99,9 @@ function Overview({ overview }: { overview: SubscriptionOverview }) {
                 <Th>Students</Th>
                 <Th>Amount</Th>
                 <Th>Covers</Th>
+                <Th>
+                  <span className="sr-only">Download</span>
+                </Th>
               </tr>
             </Thead>
             <tbody>
@@ -109,6 +113,9 @@ function Overview({ overview }: { overview: SubscriptionOverview }) {
                   <Td>{p.students}</Td>
                   <Td>{rupees(p.amount)}</Td>
                   <Td>{period(p)}</Td>
+                  <Td>
+                    <DownloadPaper kind="subscription-receipt" id={p.id} number={p.number} />
+                  </Td>
                 </Tr>
               ))}
             </tbody>

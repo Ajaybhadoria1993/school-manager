@@ -4,7 +4,7 @@ import jwt from "jsonwebtoken";
 import app from "../../../app";
 import { env } from "../../../config/env";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
-import { admit, auth, fromTheStart, feeSchool, pay, post as feePost } from "../../../test/fees";
+import { admit, auth, day, fromTheStart, feeSchool, pay, post as feePost } from "../../../test/fees";
 import { addColleague } from "../../../test/schools";
 import { parentOf } from "../../../test/parents";
 import { Notification } from "../../notifications/models/Notification";
@@ -121,5 +121,49 @@ describe("a link to a paper", () => {
     expect(lines).toHaveLength(1);
     expect(lines[0].title).toContain("Fee received for Asha Verma");
     expect(lines[0].title).toContain("Rs. 5,000");
+  });
+});
+
+describe("the voucher of money given back", () => {
+  let refund: string;
+  const give = async () => (await feePost(school.token, `/students/${student.id}/refunds`, { amount: 300, paidOn: day(0), mode: "cash", note: "Caution money" })).body.data.refunds.at(-1) as { id: string; number: string };
+  beforeEach(async () => {
+    // Only money in advance (or caution money) can go back: paid over what is owed.
+    await pay(school.token, student.id, 100000, { advance: true });
+    refund = (await give()).id;
+  });
+
+  it("has its own number, and downloads as a PDF named after it and the child", async () => {
+    const account = (await request(app).get(`/api/v1/fees/students/${student.id}`).set(auth(school.token))).body.data;
+    expect(account.refunds[0].number).toMatch(/^RF\/2026-2027\/.+\/1$/);
+    const res = await paper(school.token, "refund-voucher", refund);
+    expect(res.status).toBe(200);
+    expect(res.headers["content-disposition"]).toContain("Refund-RF-2026-2027");
+    expect(res.headers["content-disposition"]).toContain("Asha-Verma.pdf");
+    expect((res.body as Buffer).subarray(0, 5).toString()).toBe("%PDF-");
+    expect((await give()).number).toMatch(/\/2$/);
+  });
+
+  it("is still made when the return is cancelled (stamped)", async () => {
+    await feePost(school.token, `/students/${student.id}/refunds/${refund}/cancel`, { reason: "Given by mistake" });
+    expect((await paper(school.token, "refund-voucher", refund)).status).toBe(200);
+  });
+
+  it("is the school's to give, for its own return only", async () => {
+    expect((await paper(await addColleague(school.tenantId, "accountant"), "refund-voucher", refund)).status).toBe(200);
+    expect((await paper(await addColleague(school.tenantId, "teacher"), "refund-voucher", refund)).status).toBe(403);
+    const other = await feeSchool("Moonrise Public School");
+    expect((await paper(other.token, "refund-voucher", refund)).status).toBe(404);
+  });
+});
+
+describe("a link opened to be saved", () => {
+  it("is given as a file to keep when asked with download=1", async () => {
+    const made = await share(school.token, "fee-receipt", receipt);
+    const path = new URL(made.body.data.url).pathname;
+    const res = await request(app).get(`${path}?download=1`);
+    expect(res.status).toBe(200);
+    expect(res.headers["content-disposition"]).toContain("attachment");
+    expect(res.headers["content-disposition"]).toContain("Receipt-2026-2027-0001-Asha-Verma.pdf");
   });
 });

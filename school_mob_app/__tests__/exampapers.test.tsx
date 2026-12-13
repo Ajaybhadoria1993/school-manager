@@ -9,6 +9,7 @@ import { Alert, Text, TextInput } from 'react-native';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { authedApi } from '@/core/network/apiClient';
+import { addDays, todayInIndia } from '@/core/utils/dates';
 import { useSession } from '@/core/session/sessionStore';
 import type { AuthUser } from '@/core/session/types';
 import {
@@ -646,6 +647,23 @@ describe('Class test form and marks', () => {
     ).toBe('1 to 1000');
   });
 
+  it('refuses a day that has passed, except the day a test already stands on', () => {
+    const form = {
+      unit: 'u',
+      subjectId: 's',
+      topic: 'Poems',
+      out: '20',
+      today: '2026-12-13',
+    };
+    expect(newTestProblems({ ...form, date: '2026-12-12' })).toEqual({
+      date: 'That day has passed: choose today or a later day',
+    });
+    expect(newTestProblems({ ...form, date: '2026-12-13' })).toEqual({});
+    expect(
+      newTestProblems({ ...form, date: '2026-12-01', was: '2026-12-01' }),
+    ).toEqual({});
+  });
+
   it('marks above what the test is out of are refused; absent and blank are left alone', () => {
     const e = (marks: string, absent = false) => ({ marks, absent });
     expect(testMarksProblem(20, [e('18'), e('', true), e('')])).toBeNull();
@@ -811,6 +829,7 @@ describe('Class test marks screen', () => {
             id="t1"
             title="English: Poems"
             onBack={jest.fn()}
+            onChange={jest.fn()}
           />
         </QueryClientProvider>,
       );
@@ -873,6 +892,259 @@ describe('Class test marks screen', () => {
     expect(boxOf(screen, 'Asha Verma').props.editable).toBe(false);
     expect(
       screen.root.findAll(n => n.props.accessibilityLabel === 'Save marks'),
+    ).toHaveLength(0);
+  });
+});
+
+describe('Changing a class test', () => {
+  const sent: { method: string; url: string; data?: unknown }[] = [];
+  let marked = 0;
+  beforeEach(() => {
+    sent.length = 0;
+    marked = 0;
+    authedApi.defaults.adapter = async config => {
+      const url = String(config.url);
+      sent.push({
+        method: String(config.method),
+        url,
+        data: config.data ? JSON.parse(String(config.data)) : undefined,
+      });
+      const data =
+        url === '/classroom/tests/all'
+          ? { items: [], classes: [] }
+          : {
+              id: 't1',
+              subjectName: 'English',
+              topic: 'Poems',
+              date: '2020-01-01',
+              maxMarks: 20,
+              label: 'Class 5',
+              canWrite: true,
+              marked,
+              average: null,
+              students: [],
+            };
+      return {
+        status: 200,
+        statusText: '',
+        headers: {},
+        config,
+        data: { success: true, data },
+      };
+    };
+  });
+
+  const settled = async () => {
+    for (let i = 0; i < 6; i += 1) {
+      await act(async () => {
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+      });
+    }
+  };
+  async function show(node: React.ReactElement) {
+    const queries = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    let screen!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      screen = ReactTestRenderer.create(
+        <QueryClientProvider client={queries}>{node}</QueryClientProvider>,
+      );
+    });
+    await settled();
+    return screen;
+  }
+  const button = (s: ReactTestRenderer.ReactTestRenderer, label: string) =>
+    s.root.findAll(
+      n =>
+        n.props.accessibilityLabel === label &&
+        typeof n.props.onPress === 'function',
+    );
+  const marksScreen = (onChange = jest.fn()) => (
+    <ClassTestMarksScreen
+      id="t1"
+      title="English: Poems"
+      onBack={jest.fn()}
+      onChange={onChange}
+    />
+  );
+
+  it('a test without marks can be changed or taken away', async () => {
+    const onChange = jest.fn();
+    const screen = await show(marksScreen(onChange));
+    expect(button(screen, 'Take away this test').length).toBeGreaterThan(0);
+    await act(async () =>
+      button(screen, 'Change this test')[0].props.onPress(),
+    );
+    expect(onChange).toHaveBeenCalled();
+  });
+
+  it('a test with marks can be changed but not taken away', async () => {
+    marked = 1;
+    const screen = await show(marksScreen());
+    expect(button(screen, 'Take away this test')).toHaveLength(0);
+    expect(button(screen, 'Change this test').length).toBeGreaterThan(0);
+  });
+
+  it('the form opens filled in and saves the day, the topic and the marks', async () => {
+    const onBack = jest.fn();
+    const screen = await show(
+      <AddClassTestScreen testId="t1" onBack={onBack} />,
+    );
+    const inputs = screen.root.findAllByType(TextInput);
+    const topic = inputs.find(i => i.props.placeholder === 'Fractions')!;
+    expect(topic.props.value).toBe('Poems');
+    expect(inputs.find(i => i.props.placeholder === '20')!.props.value).toBe(
+      '20',
+    );
+    await act(async () => topic.props.onChangeText('Letters'));
+    await act(async () => button(screen, 'Save')[0].props.onPress());
+    await settled();
+    const patch = sent.find(c => c.method === 'patch');
+    expect(patch?.url).toBe('/classroom/tests/t1');
+    expect(patch?.data).toEqual({
+      date: '2020-01-01',
+      topic: 'Letters',
+      maxMarks: 20,
+    });
+    expect(onBack).toHaveBeenCalled();
+  });
+});
+
+describe('A day without school (2026-12-13)', () => {
+  const today = todayInIndia();
+  let sheet: Record<string, unknown> = {};
+  beforeEach(() => {
+    sheet = {};
+    authedApi.defaults.adapter = async config => {
+      const url = String(config.url);
+      const data =
+        url === '/classroom/tests/all'
+          ? {
+              items: [],
+              classes: [
+                {
+                  classId: 'c5',
+                  sectionId: null,
+                  label: 'Class 5',
+                  subjects: [{ id: 'eng', name: 'English' }],
+                },
+              ],
+            }
+          : url === '/classroom/days-off'
+          ? {
+              items: [
+                { date: today, reason: 'Sunday' },
+                { date: addDays(today, 1), reason: 'Founders Day' },
+              ],
+            }
+          : sheet;
+      return {
+        status: 200,
+        statusText: '',
+        headers: {},
+        config,
+        data: { success: true, data },
+      };
+    };
+  });
+
+  const show = async (node: React.ReactElement) => {
+    const queries = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    let screen!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      screen = ReactTestRenderer.create(
+        <QueryClientProvider client={queries}>{node}</QueryClientProvider>,
+      );
+    });
+    for (let i = 0; i < 8; i += 1) {
+      await act(async () => {
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+      });
+    }
+    return screen;
+  };
+  const shownText = (s: ReactTestRenderer.ReactTestRenderer) =>
+    s.root
+      .findAllByType(Text)
+      .map(n => [n.props.children].flat().join(''))
+      .join('\n');
+
+  it('is refused in the form; the day a test already stands on may stay', () => {
+    const form = {
+      unit: 'u',
+      subjectId: 's',
+      date: '2030-01-05',
+      topic: 'Poems',
+      out: '10',
+      today: '2030-01-01',
+      off: 'Weekly off',
+    };
+    expect(newTestProblems(form).date).toBe(
+      'No school that day (Weekly off): choose another day',
+    );
+    expect(newTestProblems({ ...form, was: '2030-01-05' }).date).toBeUndefined();
+  });
+
+  it('a new test starts on the next school day', async () => {
+    const screen = await show(<AddClassTestScreen onBack={jest.fn()} />);
+    const day = addDays(today, 2);
+    const box = (part: string) =>
+      screen.root
+        .findAllByType(TextInput)
+        .find(i => i.props.accessibilityLabel === `Test day * ${part}`)!.props
+        .value;
+    expect([box('year'), box('month'), box('day')].join('-')).toBe(day);
+  });
+
+  it('a holiday declared since is said in the list and on the test; marks of a child who left still hold it', async () => {
+    const row = {
+      id: 't1',
+      classId: 'c5',
+      sectionId: null,
+      label: 'Class 5',
+      subjectName: 'English',
+      topic: 'Poems',
+      date: '2030-01-10',
+      maxMarks: 20,
+      marked: 0,
+      children: 1,
+      average: null,
+      by: 'Dev Patel',
+      holiday: 'Heavy rain',
+    };
+    expect(classTestSections([row], '2030-01-01')[0].rows[0].sub).toContain(
+      'Holiday: Heavy rain',
+    );
+    expect(
+      classTestState(
+        { date: '2020-01-01', marked: 0, hasMarks: true },
+        '2030-01-01',
+      ),
+    ).toBe('in');
+
+    sheet = {
+      ...row,
+      date: '2020-01-01',
+      canWrite: true,
+      hasMarks: true,
+      students: [],
+    };
+    const screen = await show(
+      <ClassTestMarksScreen
+        id="t1"
+        title="English: Poems"
+        onBack={jest.fn()}
+        onChange={jest.fn()}
+      />,
+    );
+    expect(shownText(screen)).toContain('Holiday: Heavy rain');
+    expect(
+      screen.root.findAll(
+        n => n.props.accessibilityLabel === 'Take away this test',
+      ),
     ).toHaveLength(0);
   });
 });

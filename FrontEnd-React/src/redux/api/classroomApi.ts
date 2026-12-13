@@ -184,6 +184,11 @@ export const classroomApi = createApi({
       query: ({ classId, sectionId }) => ({ url: "/classroom/tests", params: { classId, sectionId: sectionId ?? "none" } }),
       providesTags: ["Tests"],
     }),
+    /** The days without school from today, for the calendar of a form: a class's, or the whole school's. */
+    getDaysOff: build.query<ApiResponse<{ items: { date: string; reason: string }[] }>, { classId?: string }>({
+      query: (params) => ({ url: "/classroom/days-off", params }),
+      providesTags: ["Calendar"],
+    }),
     /** Every class test the caller may see, and what a teacher may set one for. */
     getAllTests: build.query<ApiResponse<{ items: ClassTestRow[]; classes: TestUnit[] }>, void>({
       query: () => "/classroom/tests/all",
@@ -191,6 +196,11 @@ export const classroomApi = createApi({
     }),
     addTest: build.mutation<ApiResponse<ClassTestItem>, { classId: string; sectionId: string | null; subjectId: string; date: string; topic: string; maxMarks: number }>({
       query: (body) => ({ url: "/classroom/tests", method: "POST", body }),
+      invalidatesTags: ["Tests"],
+    }),
+    /** The subject's teacher moves a test or rewrites it; the class and the subject stay. */
+    updateTest: build.mutation<ApiResponse<ClassTestItem>, { id: string; date: string; topic: string; maxMarks: number }>({
+      query: ({ id, ...body }) => ({ url: `/classroom/tests/${id}`, method: "PATCH", body }),
       invalidatesTags: ["Tests"],
     }),
     getTest: build.query<ApiResponse<ClassTestDetail>, string>({
@@ -241,8 +251,10 @@ export const {
   useSaveReminderMutation,
   useGetTestsQuery,
   useGetAllTestsQuery,
+  useGetDaysOffQuery,
   useAddTestMutation,
   useGetTestQuery,
   useSaveMarksMutation,
   useRemoveTestMutation,
+  useUpdateTestMutation,
 } = classroomApi;

@@ -75,6 +75,40 @@ export async function feeReceiptPdf(school: Types.ObjectId, paymentId: string): 
   return { filename: `Receipt-${safe(payment.number)}-${safe(dto.student.name)}.pdf`, pdf };
 }
 
+/** Money given back to a family (caution money, an advance): its own numbered voucher, with a line for the receiver to sign. */
+export async function refundVoucherPdf(school: Types.ObjectId, refundId: string): Promise<PdfFile> {
+  const found = await FeeAccount.findOne({ tenantId: school, "refunds._id": refundId }).lean<IFeeAccount>();
+  const missing = () => ApiError.notFound("That return is not here", "FEE_REFUND_NOT_FOUND");
+  if (!found) throw missing();
+  const [student, year] = await Promise.all([studentOf(school, found.studentId.toString()), AcademicYear.findOne({ tenantId: school, _id: found.academicYearId }).select("name status startDate endDate").lean<FeeYear>()]);
+  const dto = await accountDto(school, found, student, year!);
+  const back = dto.refunds.find((r) => r.id === refundId);
+  // An advance moved into a later year left nobody's hands: there is nothing to sign for.
+  if (!back || back.moved) throw missing();
+  const parent = dto.student.guardians[0];
+  const pdf = await pdfBuffer(`Money given back ${back.number}`, (doc) => {
+    letterhead(doc, schoolOf(dto), "Money given back", `Voucher no. ${back.number}`);
+    if (back.status === "cancelled") stamp(doc, "CANCELLED");
+    pairs(doc, [
+      ["Student", dto.student.name],
+      ["Admission no.", dto.student.admissionNumber],
+      ["Class", dto.student.classLabel ?? ""],
+      ["Parent", parent ? `${parent.name} (${parent.relation})` : ""],
+      ["Date", pdfDay(back.paidOn)],
+      ["Session", dto.year.name],
+      ["Given by", modeText(back.mode) + (back.reference ? `  ${back.reference}` : "")],
+      ["Handed over by", back.by],
+    ]);
+    doc.moveDown(0.6);
+    note(doc, `Amount: ${rs(back.amount)}`);
+    note(doc, rupeesInWords(back.amount));
+    note(doc, `For: ${back.note}`, true);
+    if (back.cancelled) note(doc, `Cancelled on ${pdfDay(back.cancelled.at)} by ${back.cancelled.by}: ${back.cancelled.reason}`, true);
+    signature(doc, "Receiver's signature", "Accountant / authorised signatory");
+  });
+  return { filename: `Refund-${safe(back.number)}-${safe(dto.student.name)}.pdf`, pdf };
+}
+
 /** A student's fee bill for a session: every fee with its date, the discount, what is paid and what is due now. */
 export async function feeBillPdf(school: Types.ObjectId, studentId: string, yearId?: string): Promise<PdfFile> {
   const held = await accountOf(school, studentId, yearId, true);

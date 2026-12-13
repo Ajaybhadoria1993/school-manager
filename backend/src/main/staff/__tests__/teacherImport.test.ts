@@ -332,13 +332,13 @@ describe("bringing the teachers in", () => {
     expect(await Teacher.countDocuments({ tenantId: s.tenantId })).toBe(0);
   });
 
-  it("keeps schools apart: the same mobile number may be a teacher of another school, and the teachers go to the caller's school only", async () => {
+  it("keeps schools apart: a teacher working in another school is refused, and the teachers go to the caller's school only", async () => {
     const a = await createSchool("Sunrise Public School");
     const b = await createSchool("Moonrise Public School");
     expect((await importRows(a.token, [row(3, meena)])).body.data.ok).toBe(1);
     const res = await importRows(b.token, [row(3, meena)]);
-    expect(res.body.data).toMatchObject({ ok: 1, failed: 0 });
+    expect(res.body.data).toMatchObject({ ok: 0, failed: 1 });
     expect(await Teacher.countDocuments({ tenantId: a.tenantId })).toBe(1);
-    expect(await Teacher.countDocuments({ tenantId: b.tenantId })).toBe(1);
+    expect(await Teacher.countDocuments({ tenantId: b.tenantId })).toBe(0);
   });
 });

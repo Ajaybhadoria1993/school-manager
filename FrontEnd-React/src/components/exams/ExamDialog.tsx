@@ -3,8 +3,9 @@ import { CalendarPlus, Pencil } from "lucide-react";
 import { Button } from "@heroui/react";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
 import { useCreateExamMutation, useUpdateExamMutation } from "../../redux/api/examsApi";
+import { noSchool, useDaysOff } from "../../hooks/useDaysOff";
 import type { Exam, ExamScope, ExamType } from "../../types";
-import { addDays } from "../../utils/calendar";
+import { DAY_PASSED, dayPassed, addDays } from "../../utils/calendar";
 import { EXAM_TYPE_CHIPS, defaultExamName, isOfferedName, reportChoices } from "../../utils/exams";
 import { todayInIndia } from "../../utils/students";
 import { useSave } from "../classes/useSave";
@@ -45,12 +46,19 @@ export function ExamDialog({ exam, onClose, onSaved }: { exam: Exam | null; onCl
   const { busy, error, run } = useSave(() => undefined);
   const structure = useGetStructureQuery(undefined, { skip: scope === "school" });
   const today = todayInIndia();
+  const off = useDaysOff();
+  // A day the exam already starts or ends on may stay; a day the whole school has off is not offered for a new one.
+  const offStart = (d: string) => (d === exam?.startDate ? undefined : off(d));
+  const offEnd = (d: string) => (d === exam?.endDate ? undefined : off(d));
+  // Class tests are the teacher's (2026-12-13): the kind is offered only for an exam that already is one.
+  const kinds = EXAM_TYPE_CHIPS.filter((c) => c.value !== "class_test" || exam?.type === "class_test");
 
   const problems = {
     type: type === "" ? "Choose what it is" : undefined,
     name: name.trim() === "" ? "Enter the exam name" : /[<>]/.test(name) ? "The name cannot contain < or >" : undefined,
-    startDate: startDate === "" ? "Choose the first day" : undefined,
-    endDate: endDate === "" ? "Choose the last day" : startDate !== "" && endDate < startDate ? "The last day cannot be before the first day" : undefined,
+    startDate: startDate === "" ? "Choose the first day" : dayPassed(startDate, today, exam?.startDate) ? DAY_PASSED : offStart(startDate) ? noSchool(offStart(startDate)!) : undefined,
+    endDate:
+      endDate === "" ? "Choose the last day" : startDate !== "" && endDate < startDate ? "The last day cannot be before the first day" : dayPassed(endDate, today, exam?.endDate) ? DAY_PASSED : offEnd(endDate) ? noSchool(offEnd(endDate)!) : undefined,
     departmentIds: scope === "departments" && departmentIds.length === 0 ? "Choose the departments" : undefined,
     classIds: scope === "classes" && classIds.length === 0 ? "Choose the classes" : undefined,
   };
@@ -113,7 +121,7 @@ export function ExamDialog({ exam, onClose, onSaved }: { exam: Exam | null; onCl
         <Field id="exam-name" label="Name" error={shown("name")}>
           <Input id="exam-name" value={name} maxLength={80} placeholder="Half-Yearly Exam, Unit Test 1..." aria-invalid={shown("name") ? true : undefined} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <ChipPicker small label="Kind of exam" value={type} options={EXAM_TYPE_CHIPS} onChange={(v) => choose(v as ExamType)} />
+        <ChipPicker small label="Kind of exam" value={type} options={kinds} onChange={(v) => choose(v as ExamType)} />
         {shown("type") && (
           <p role="alert" className="text-xs font-medium text-danger">
             {shown("type")}
@@ -127,15 +135,16 @@ export function ExamDialog({ exam, onClose, onSaved }: { exam: Exam | null; onCl
             label="Start date"
             value={startDate}
             onChange={setStartDate}
+            unavailable={(d) => dayPassed(d, today, exam?.startDate) || !!offStart(d)}
             invalid={!!shown("startDate")}
             shortcuts={[
               { label: "Today", value: today },
               { label: "Tomorrow", value: addDays(today, 1) },
-            ]}
+            ].filter((s) => !offStart(s.value))}
           />
         </Field>
         <Field id="exam-end" label="End date" error={shown("endDate")}>
-          <DateBox id="exam-end" label="End date" value={endDate} onChange={setEndDate} min={startDate || undefined} invalid={!!shown("endDate")} shortcuts={startDate ? [{ label: "Same day", value: startDate }] : undefined} />
+          <DateBox id="exam-end" label="End date" value={endDate} onChange={setEndDate} min={startDate || undefined} unavailable={(d) => dayPassed(d, today, exam?.endDate) || !!offEnd(d)} invalid={!!shown("endDate")} shortcuts={startDate ? [{ label: "Same day", value: startDate }] : undefined} />
         </Field>
       </div>
       <Field id="exam-report" label="Come before the exam" optional>
@@ -164,7 +173,7 @@ export function ExamDialog({ exam, onClose, onSaved }: { exam: Exam | null; onCl
       <Field id="exam-note" label="Note" optional>
         <Input id="exam-note" value={note} maxLength={300} placeholder="Bring your own geometry box..." onChange={(e) => setNote(e.target.value)} />
       </Field>
-      <ModalError message={error && !["departmentIds", "classIds"].some((p) => serverSays(p)) ? error.message : null} />
+      <ModalError message={error && !["startDate", "endDate", "departmentIds", "classIds"].some((p) => serverSays(p)) ? error.message : null} />
     </AppModal>
   );
 }

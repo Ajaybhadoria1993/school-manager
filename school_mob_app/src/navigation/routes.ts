@@ -75,8 +75,8 @@ export type RootRoutes = {
   AttendanceDay: undefined;
   /** A class test: its marks entered or read, and the test taken away (features/classtests). */
   ClassTestMarks: { id: string; title: string };
-  /** Add a class test (features/classtests). */
-  AddClassTest: undefined;
+  /** Add a class test, or change the one of `id` (features/classtests). */
+  AddClassTest: { id?: string } | undefined;
   /** The marks of one paper for one class (features/exams). */
   ExamMarks: { sheet: SheetRef; title: string };
   /** Who changed what and when, for the page it was opened from (features/history). */

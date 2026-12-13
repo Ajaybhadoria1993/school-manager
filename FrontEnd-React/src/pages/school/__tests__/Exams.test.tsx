@@ -268,7 +268,7 @@ describe("scheduling an exam", () => {
   it("for some classes: the classes are chosen, and sent", async () => {
     const { calls, user } = openPage();
     const dialog = await openDialog(user);
-    await user.click(within(dialog).getByRole("radio", { name: "Class test" }));
+    await user.click(within(dialog).getByRole("radio", { name: "Unit test" }));
     await user.click(within(dialog).getByRole("button", { name: "Tomorrow" }));
     await user.click(within(dialog).getByRole("button", { name: "Same day" }));
     await user.click(within(dialog).getByRole("radio", { name: "Classes" }));
@@ -277,13 +277,13 @@ describe("scheduling an exam", () => {
     await user.keyboard("{Escape}");
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
-    expect(writes(calls)[0].body).toMatchObject({ type: "class_test", startDate: "2026-11-07", scope: "classes", departmentIds: [], classIds: ["c9"] });
+    expect(writes(calls)[0].body).toMatchObject({ type: "unit_test", startDate: "2026-11-07", scope: "classes", departmentIds: [], classIds: ["c9"] });
   });
 
   it("how long before to come is chosen from a list and sent; left alone, none is", async () => {
     const { calls, user } = openPage();
     const dialog = await openDialog(user);
-    await user.click(within(dialog).getByRole("radio", { name: "Class test" }));
+    await user.click(within(dialog).getByRole("radio", { name: "Unit test" }));
     await user.click(within(dialog).getByRole("button", { name: "Today" }));
     await user.click(within(dialog).getByRole("button", { name: "Same day" }));
     await user.click(document.getElementById("exam-report")!);
@@ -299,7 +299,7 @@ describe("scheduling an exam", () => {
     const dialog = await openDialog(user);
     const name = within(dialog).getByLabelText(/^Name/);
     const kinds = within(dialog).getByRole("radiogroup", { name: "Kind of exam" });
-    expect(within(kinds).getAllByRole("radio").map((r) => (r as HTMLInputElement).value)).toEqual(["half_yearly", "annual", "quarterly", "pre_board", "unit_test", "monthly_test", "class_test", "other"]);
+    expect(within(kinds).getAllByRole("radio").map((r) => (r as HTMLInputElement).value)).toEqual(["half_yearly", "annual", "quarterly", "pre_board", "unit_test", "monthly_test", "other"]);
     expect(name.compareDocumentPosition(kinds) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(dialog).queryByText("What is it")).not.toBeInTheDocument();
     const start = document.getElementById("exam-start")!;
@@ -312,6 +312,18 @@ describe("scheduling an exam", () => {
     expect(within(dialog).queryByText("(optional)", { selector: "[id=exam-end-label] *" })).not.toBeInTheDocument();
   });
 
+  it("does not offer a day the school has off, and says so when one is typed (2026-12-13)", async () => {
+    const { calls, user } = openPage(undefined, { "GET /classroom/days-off": () => ({ items: [{ date: "2026-11-07", reason: "Founders Day" }] }) });
+    const dialog = await openDialog(user);
+    await user.click(within(dialog).getByRole("radio", { name: "Unit test" }));
+    await waitFor(() => expect(within(dialog).queryByRole("button", { name: "Tomorrow" })).not.toBeInTheDocument());
+    const boxes = within(document.getElementById("exam-start")!).getAllByRole("spinbutton");
+    for (const [i, text] of ["07", "11", "2026"].entries()) await user.type(boxes[i], text);
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect((await within(dialog).findAllByText("No school that day (Founders Day): choose another day")).length).toBeGreaterThan(0);
+    expect(writes(calls)).toHaveLength(0);
+  });
+
   it("changing the kind changes the offered name but not one the school typed", async () => {
     const { user } = openPage();
     const dialog = await openDialog(user);
@@ -320,7 +332,7 @@ describe("scheduling an exam", () => {
     const name = within(dialog).getByLabelText(/^Name/);
     await user.clear(name);
     await user.type(name, "Monthly Test - December");
-    await user.click(within(dialog).getByRole("radio", { name: "Class test" }));
+    await user.click(within(dialog).getByRole("radio", { name: "Unit test" }));
     expect(name).toHaveValue("Monthly Test - December");
   });
 
@@ -338,12 +350,41 @@ describe("scheduling an exam", () => {
     expect(writes(calls)).toHaveLength(0);
   });
 
+  it("takes no day that has passed (2026-12-13): typed behind today, it says so and sends nothing", async () => {
+    const { calls, user } = openPage();
+    const dialog = await openDialog(user);
+    await user.click(within(dialog).getByRole("radio", { name: "Unit test" }));
+    // Today is 6 Nov: the 3rd is behind it. Day, month, year of the start date, then of the end date.
+    const boxes = within(dialog).getAllByRole("spinbutton");
+    for (const [i, text] of ["03", "11", "2026", "03", "11", "2026"].entries()) await user.type(boxes[i], text);
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findAllByText("That day has passed: choose today or a later day")).toHaveLength(2);
+    expect(writes(calls)).toHaveLength(0);
+  });
+
+  it("says a day off under its date, not only that the request was wrong", async () => {
+    const { user } = openPage(undefined, {
+      "POST /exams": () =>
+        new Response(JSON.stringify({ success: false, message: "Invalid request data", code: "VALIDATION_ERROR", details: [{ path: "startDate", message: "8 Nov is a Sunday: choose another day" }] }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        }),
+    });
+    const dialog = await openDialog(user);
+    await user.click(within(dialog).getByRole("radio", { name: "Unit test" }));
+    await user.click(within(dialog).getByRole("button", { name: "Today" }));
+    await user.click(within(dialog).getByRole("button", { name: "Same day" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByText("8 Nov is a Sunday: choose another day")).toBeInTheDocument();
+    expect(within(dialog).queryByText("Invalid request data")).not.toBeInTheDocument();
+  });
+
   it("says in words what the server refused, and stays open", async () => {
     const { user } = openPage(undefined, {
       "POST /exams": () => new Response(JSON.stringify({ success: false, message: "There is already an exam called Half-Yearly Exam this year", code: "EXAM_EXISTS" }), { status: 409, headers: { "Content-Type": "application/json" } }),
     });
     const dialog = await openDialog(user);
-    await user.click(within(dialog).getByRole("radio", { name: "Class test" }));
+    await user.click(within(dialog).getByRole("radio", { name: "Unit test" }));
     await user.click(within(dialog).getByRole("button", { name: "Today" }));
     await user.click(within(dialog).getByRole("button", { name: "Same day" }));
     await user.click(within(dialog).getByRole("button", { name: "Save" }));

@@ -186,6 +186,90 @@ describe("the Class tests page", () => {
     expect(screen.getByText(/Marks are entered from/)).toBeInTheDocument();
   });
 
+  it("a test with marks has no Take away: it can only be changed", async () => {
+    openTests({ extra: { "GET /classroom/tests/all": () => ({ items: [DUE, { ...IN, canWrite: true }], classes: UNITS }) } });
+    const marked = await card(/English: Letters/);
+    expect(within(marked).queryByRole("button", { name: /Take away/ })).not.toBeInTheDocument();
+    expect(within(marked).getByRole("button", { name: "Change English: Letters, Class 8" })).toBeInTheDocument();
+    expect(within(await card(/Mathematics: Fractions/)).getByRole("button", { name: /Take away/ })).toBeInTheDocument();
+  });
+
+  it("the subject's teacher changes a test's day, topic and marks; the class and the subject stay", async () => {
+    const { calls, user } = openTests({ extra: { "PATCH /classroom/tests/t2": () => ({ ...DUE, topic: "Decimals" }) } });
+    await user.click(within(await card(/Mathematics: Fractions/)).getByRole("button", { name: "Change Mathematics: Fractions, Class 5" }));
+    const dialog = await screen.findByRole("dialog", { name: "Change test" });
+    expect(within(dialog).queryByLabelText(/^Subject/)).not.toBeInTheDocument();
+    expect(within(dialog).getByLabelText(/^Out of/)).toHaveValue("20");
+    const topic = within(dialog).getByLabelText(/^Topic/);
+    expect(topic).toHaveValue("Fractions");
+    await user.clear(topic);
+    await user.type(topic, "Decimals");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(1));
+    expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ date: DUE.date, topic: "Decimals", maxMarks: 20 });
+    expect(await screen.findByRole("dialog", { name: "Test changed" })).toBeInTheDocument();
+  });
+
+  it("says under the day what the server refused about it", async () => {
+    const { user } = openTests({
+      extra: {
+        "POST /classroom/tests": () =>
+          new Response(JSON.stringify({ success: false, message: "Invalid request data", code: "VALIDATION_ERROR", details: [{ path: "date", message: "That day is not in the school year" }] }), { status: 400, headers: { "Content-Type": "application/json" } }),
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Add a test" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a test" });
+    await user.click(within(dialog).getByRole("button", { name: "Tomorrow" }));
+    await user.type(within(dialog).getByLabelText(/^Topic/), "Decimals");
+    await user.type(within(dialog).getByLabelText(/^Out of/), "25");
+    await user.click(within(dialog).getByRole("button", { name: "Add test" }));
+    expect(await within(dialog).findByText("That day is not in the school year")).toBeInTheDocument();
+    expect(within(dialog).queryByText("Invalid request data")).not.toBeInTheDocument();
+  });
+
+  it("takes no day that has passed (2026-12-13): typed behind today, it says so and sends nothing", async () => {
+    const { calls, user } = openTests();
+    await user.click(await screen.findByRole("button", { name: "Add a test" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a test" });
+    const [year, month, day] = addDays(today, -3).split("-");
+    const boxes = within(dialog).getAllByRole("spinbutton");
+    for (const [i, text] of [day, month, year].entries()) await user.type(boxes[i], text);
+    await user.type(within(dialog).getByLabelText(/^Topic/), "Decimals");
+    await user.type(within(dialog).getByLabelText(/^Out of/), "25");
+    await user.click(within(dialog).getByRole("button", { name: "Add test" }));
+    expect(await within(dialog).findByText("That day has passed: choose today or a later day")).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+  });
+
+  it("says a holiday declared since on the test, and keeps a test whose only marked child has left (2026-12-13)", async () => {
+    const coming = test("t1", { holiday: "Heavy rain" });
+    const left = test("t2", { subjectId: "maths", subjectName: "Mathematics", topic: "Fractions", date: addDays(today, -1), marked: 0, hasMarks: true, average: 60, children: 1 });
+    openTests({ extra: { "GET /classroom/tests/all": () => ({ items: [coming, left], classes: UNITS }) } });
+    expect(within(await card(/English: Poems/)).getByText("Holiday: Heavy rain")).toBeInTheDocument();
+    const held = await card(/Mathematics: Fractions/);
+    expect(within(held).getByText("Average 60%")).toBeInTheDocument();
+    expect(within(held).getByText("0 of 1 marked")).toBeInTheDocument();
+    expect(within(held).queryByRole("button", { name: /Take away/ })).not.toBeInTheDocument();
+  });
+
+  it("does not offer a day without school for a test, and says so when one is typed (2026-12-13)", async () => {
+    const off = addDays(today, 4);
+    const { calls, user } = openTests({ extra: { "GET /classroom/days-off": () => ({ items: [{ date: today, reason: "Sunday" }, { date: off, reason: "Founders Day" }] }) } });
+    await user.click(await screen.findByRole("button", { name: "Add a test" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a test" });
+    // Today is off: it is not offered in one click.
+    await waitFor(() => expect(within(dialog).queryByRole("button", { name: "Today" })).not.toBeInTheDocument());
+    const [year, month, day] = off.split("-");
+    const boxes = within(dialog).getAllByRole("spinbutton");
+    for (const [i, text] of [day, month, year].entries()) await user.type(boxes[i], text);
+    await user.type(within(dialog).getByLabelText(/^Topic/), "Decimals");
+    await user.type(within(dialog).getByLabelText(/^Out of/), "25");
+    await user.click(within(dialog).getByRole("button", { name: "Add test" }));
+    expect(await within(dialog).findByText("No school that day (Founders Day): choose another day")).toBeInTheDocument();
+    expect(calls.filter((x) => x.method === "POST")).toHaveLength(0);
+    expect(calls.find((x) => x.path === "/classroom/days-off")?.query).toBe("?classId=c5");
+  });
+
   it("says so when there is no class test yet", async () => {
     openTests({ extra: { "GET /classroom/tests/all": () => ({ items: [], classes: [] }) } });
     expect(await screen.findByText("No class test yet")).toBeInTheDocument();

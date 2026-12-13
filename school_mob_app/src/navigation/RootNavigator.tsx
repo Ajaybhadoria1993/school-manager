@@ -363,12 +363,18 @@ export function RootNavigator() {
                   id={route.params.id}
                   title={route.params.title}
                   onBack={() => navigation.goBack()}
+                  onChange={() =>
+                    navigation.navigate('AddClassTest', { id: route.params.id })
+                  }
                 />
               )}
             </Stack.Screen>
             <Stack.Screen name="AddClassTest">
-              {({ navigation }) => (
-                <AddClassTestScreen onBack={() => navigation.goBack()} />
+              {({ navigation, route }) => (
+                <AddClassTestScreen
+                  testId={route.params?.id}
+                  onBack={() => navigation.goBack()}
+                />
               )}
             </Stack.Screen>
             <Stack.Screen name="ExamMarks">

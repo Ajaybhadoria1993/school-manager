@@ -74,7 +74,7 @@ export interface PRow {
     personId: string;
     kinds: ('joining' | 'experience')[];
   };
-  /** Open PDF / WhatsApp / Send to app in the opened row: a receipt, a salary slip, a voucher. */
+  /** Download / WhatsApp / Send to app in the opened row: a receipt, a salary slip, a voucher. */
   paper?: PaperRef;
   /** A Collect fee button in the opened row (whoever may take fees), and the student's earlier receipts to send again. */
   collect?: {

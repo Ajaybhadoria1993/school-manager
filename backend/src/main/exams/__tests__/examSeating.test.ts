@@ -181,7 +181,7 @@ describe("the parent sees it with the exam", () => {
 
   it("an exam for other classes is not their child's", async () => {
     const s = await classroomSchool();
-    await request(app).post(api).set(auth(s.token)).send({ ...EXAM, name: "Class 1 Test", type: "class_test", scope: "classes", classIds: [s.class1.id] });
+    await request(app).post(api).set(auth(s.token)).send({ ...EXAM, name: "Class 1 Test", type: "unit_test", scope: "classes", classIds: [s.class1.id] });
     const asha = (await request(app).get(`/api/v1/parent/children/${s.asha.id}/exams`).set(auth(s.tokens.ravi))).body.data.items as { name: string }[];
     expect(asha.map((e) => e.name)).toEqual([]);
     const mira = (await request(app).get(`/api/v1/parent/children/${s.mira.id}/exams`).set(auth(s.tokens.anil))).body.data.items as { name: string }[];

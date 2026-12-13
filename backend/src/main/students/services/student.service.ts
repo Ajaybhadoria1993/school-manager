@@ -24,6 +24,7 @@ import {
 } from "./placement";
 import { raiseSeats } from "./seatRaise";
 import { staffWardDto, staffWardOf } from "./staffWard";
+import { assertNotActiveElsewhere, parentMobilesOf } from "./oneSchool";
 import {
   aadhaarTaken,
   addressOf,
@@ -401,6 +402,12 @@ export class StudentService {
         .select("firstName lastName admissionNumber status")
         .lean();
       if (holder) throw aadhaarTaken(input.aadhaarNumber, holder);
+    }
+    // Only an edit that changes who the child is can make them one who is active elsewhere.
+    const identity = ["nameKey", "dateOfBirth", "aadhaarNumber", "apaarId", "pen", "samagraId"] as const;
+    if (identity.some((key) => set[key] !== undefined && String(set[key]) !== String(current[key]))) {
+      const after = { ...current, ...set };
+      await assertNotActiveElsewhere(school, { ...after, parentMobiles: await parentMobilesOf(school, current.guardians) });
     }
     try {
       await Student.updateOne(

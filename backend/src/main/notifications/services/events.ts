@@ -242,6 +242,46 @@ export const Notify = {
     });
   },
 
+  /** A test's day, topic or marks changed: the class's parents, its class teacher and the school. */
+  testChanged(tenantId: string, actorId: string, facts: { unit: UnitWithYear; subjectName: string; date: string; topic: string; maxMarks: number; by: string }) {
+    NotificationService.later(tenantId, actorId, async () => {
+      const { unit, subjectName } = facts;
+      const children = await Audience.parentsOfUnit(tenantId, unit);
+      return [
+        ...toParents(children, () => ({ kind: "test.changed", title: `${subjectName} test is now on ${shortDay(facts.date)}`, body: joined(facts.topic, `out of ${facts.maxMarks}`) })),
+        ...(await staffOf(tenantId, unit, { kind: "test.changed", title: `${subjectName} test for ${unit.label} is changed`, body: joined(shortDay(facts.date), facts.topic, `out of ${facts.maxMarks}`, `by ${facts.by}`), link: classWorkLink(unit, "tests") })),
+      ];
+    });
+  },
+
+  /** An exam paper was put on the day of a class test: the subject's teacher is asked to move theirs. */
+  testClash(tenantId: string, actorId: string, facts: { unit: UnitWithYear; subjectName: string; date: string; examName: string; teacherIds: (Types.ObjectId | string)[] }) {
+    NotificationService.later(tenantId, actorId, async () => [
+      {
+        kind: "test.clash",
+        to: await Audience.teacherLogins(tenantId, facts.teacherIds),
+        title: `Change the day of your ${facts.subjectName} test for ${facts.unit.label}`,
+        body: `${shortDay(facts.date)} has the ${facts.examName}`,
+        link: classWorkLink(facts.unit, "tests"),
+      },
+    ]);
+  },
+
+  /** A holiday, or a day without classes, was put on the day of a class test: the subject's teacher is asked to move it. */
+  testsOnDayOff(tenantId: string, actorId: string, find: () => Promise<{ unit: UnitWithYear; subjectName: string; date: string; why: string; teacherIds: (Types.ObjectId | string)[] }[]>) {
+    NotificationService.later(tenantId, actorId, async () =>
+      Promise.all(
+        (await find()).map(async (f) => ({
+          kind: "test.holiday" as const,
+          to: await Audience.teacherLogins(tenantId, f.teacherIds),
+          title: `Change the day of your ${f.subjectName} test for ${f.unit.label}`,
+          body: `${shortDay(f.date)} is now a holiday (${f.why})`,
+          link: classWorkLink(f.unit, "tests"),
+        }))
+      )
+    );
+  },
+
   /** A test was taken off: the class's parents and the school. */
   testRemoved(tenantId: string, actorId: string, facts: { unit: UnitWithYear; subjectName: string; date: string; topic: string }) {
     NotificationService.later(tenantId, actorId, async () => {

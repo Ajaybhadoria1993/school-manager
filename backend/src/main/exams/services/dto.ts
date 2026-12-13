@@ -67,8 +67,10 @@ export interface ExamDetailDto extends ExamDto {
   papers: PaperDto[];
   /** How many children have a result in the exam: what is kept (and hidden) when it is made inactive. */
   markedStudents: number;
-  /** The holidays on the days of the exam (the school's own, or a standard one it has not taken off): nothing is set on them. */
+  /** The days of the exam the whole school has off (a holiday, a day without classes, the weekly off; Sundays aside): nothing is set on them. */
   holidays: { date: string; name: string }[];
+  /** Days only some of the exam's classes have off. */
+  classHolidays: { classId: string; date: string; name: string }[];
 }
 
 export const toDay = (d: Date) => d.toISOString().slice(0, 10);

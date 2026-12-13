@@ -170,10 +170,10 @@ export function signature(doc: Pdf, left: string, right: string) {
   doc.text(right, MARGIN + (width * 2) / 3, y + 3, { width: width / 3, align: "right" });
 }
 
-/** A red stamp at the right of the title line ("CANCELLED"). The writing position is left where it was. */
+/** A red stamp at the right of the title line, under the rule ("CANCELLED"). The writing position is left where it was. */
 export function stamp(doc: Pdf, text: string) {
   const { x, y } = doc;
-  doc.save().fillColor("#dc2626").font("Helvetica-Bold").fontSize(16).text(text, MARGIN, y - 52, { align: "right", width: doc.page.width - MARGIN * 2, lineBreak: false }).restore();
+  doc.save().fillColor("#dc2626").font("Helvetica-Bold").fontSize(16).text(text, MARGIN, y - 36, { align: "right", width: doc.page.width - MARGIN * 2, lineBreak: false }).restore();
   doc.x = x;
   doc.y = y;
 }

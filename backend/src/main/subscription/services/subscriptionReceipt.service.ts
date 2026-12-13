@@ -1,0 +1,50 @@
+import { Types } from "mongoose";
+import { ApiError } from "../../../utils/ApiError";
+import { letterhead, note, pairs, pdfBuffer, pdfDay, rs, rupeesInWords, stamp, table } from "../../../utils/pdf/pdfKit";
+import { DocumentsService } from "../../documents/services/documents.service";
+import type { PdfFile } from "../../fees/services/feeInvoices.service";
+import { SubscriptionPayment } from "../models/SubscriptionPayment";
+import { SubscriptionService } from "./subscription.service";
+
+const PLAN = { monthly: "Monthly", yearly: "Yearly" } as const;
+
+/**
+ * The receipt of the school's own subscription payment. It is a payment receipt, not a tax invoice (no GST number is set up). A payment of the
+ * test step says so on the paper, so it can never pass for money taken.
+ */
+export async function subscriptionReceiptPdf(school: Types.ObjectId, id: string): Promise<PdfFile> {
+  // One bill for all the mediums and branches: it is kept on the school's own record.
+  const root = await SubscriptionService.rootOf(school.toString());
+  const p = await SubscriptionPayment.findOne({ tenantId: root, _id: id, status: "paid" }).lean();
+  if (!p) throw ApiError.notFound("That payment is not here", "SUBSCRIPTION_PAYMENT_NOT_FOUND");
+  const header = await DocumentsService.header(new Types.ObjectId(root));
+  const test = p.gateway === "test";
+  const pdf = await pdfBuffer(`Subscription receipt ${p.number}`, (doc) => {
+    letterhead(doc, { name: "EduShiksha", address: "School ERP subscription" }, "Payment receipt", `Receipt no. ${p.number}`);
+    if (test) stamp(doc, "TEST PAYMENT");
+    pairs(doc, [
+      ["Received from", header.name],
+      ["Address", header.address ?? ""],
+      ["Paid on", pdfDay(p.paidAt)],
+      ["Payment", test ? "Test payment" : (p.gatewayPaymentId ?? "Online")],
+      ["Plan", PLAN[p.cycle]],
+      ["Covers", p.from && p.to ? `${pdfDay(p.from)} to ${pdfDay(p.to)}` : ""],
+    ]);
+    doc.moveDown(0.4);
+    table(
+      doc,
+      [
+        { label: "For", weight: 4 },
+        { label: "Students", weight: 1.5, align: "right" },
+        { label: "Per student a month", weight: 2.5, align: "right" },
+        { label: "Amount", weight: 2, align: "right" },
+      ],
+      [[`${PLAN[p.cycle]} subscription${p.discountPercent ? ` (${p.discountPercent}% off)` : ""}`, String(p.students), rs(p.rate), rs(p.amount)]],
+      ["Total", "", "", rs(p.amount)]
+    );
+    note(doc, rupeesInWords(p.amount));
+    if (test) note(doc, "This was a test payment: no money was taken.");
+    note(doc, "Made by the computer; no signature is needed.", true);
+  });
+  return { filename: `Subscription-${p.number}.pdf`, pdf };
+}

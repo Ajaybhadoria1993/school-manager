@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
-import { AlarmClock, BadgePercent, Bus, CalendarRange, CircleCheck, IndianRupee, ListChecks, ListPlus, MessageCircle, Printer, ReceiptText, RotateCcw, Undo2, UserRound, Wallet } from "lucide-react";
+import { AlarmClock, BadgePercent, Bus, CalendarRange, CircleCheck, FileDown, IndianRupee, ListChecks, ListPlus, MessageCircle, Printer, ReceiptText, RotateCcw, Undo2, UserRound, Wallet } from "lucide-react";
 import { ConfirmModal } from "../../components/classes/ConfirmModal";
 import { DocumentDialog } from "../../components/documents/DocumentDialog";
 import { BounceDialog, CancelDialog, ClearDialog, DiscountDialog, WaiveDialog, OptionalDialog, OwnFeesDialog, PaymentDialog, RefundDialog, SettleDialog } from "../../components/fees/AccountDialogs";
 import { StudentPlanDialog } from "../../components/fees/StudentPlanDialog";
 import { BusFeeDialog } from "../../components/fees/BusFeeDialog";
+import { DownloadPaper } from "../../components/accounts/DownloadPaper";
+import { AppModal } from "../../components/ui/AppModal";
 import { PaperActions } from "../../components/accounts/PaperActions";
 import { BillSheet, ReceiptSheet } from "../../components/fees/FeeSheets";
 import { LineStatusBadge } from "../../components/fees/LineStatusBadge";
@@ -36,6 +38,7 @@ type Dialog =
   | { kind: "pay" | "discount" | "own" | "plan" | "optional" | "settle" | "refund" | "reset" | "bill" | "bus" }
   | { kind: "payFor"; amount: number }
   | { kind: "receipt"; id: string }
+  | { kind: "voucher"; id: string }
   | { kind: "cancel"; payment?: FeePayment; refund?: FeeRefund }
   | { kind: "clear" | "bounce"; payment: FeePayment }
   | { kind: "waive"; fine: FeeAccount["lines"][number] };
@@ -140,7 +143,7 @@ const paidHint = (t: FeeAccount["totals"]) =>
   [t.advance > 0 ? `${rupees(t.advance)} advance` : "", t.refunded > 0 ? `${rupees(t.refunded)} given back` : ""].filter(Boolean).join(", ");
 
 /** The receipts of the year (a cancelled one stays, crossed out, with why). */
-function Receipts({ account, mayManage, open }: { account: FeeAccount; mayManage: boolean; open: (d: Dialog) => void }) {
+function Receipts({ account, mayManage, sends, open }: { account: FeeAccount; mayManage: boolean; sends: boolean; open: (d: Dialog) => void }) {
   if (account.payments.length === 0) return <p className="border-t border-border px-4 py-5 text-sm text-foreground-muted">Nothing paid yet</p>;
   return (
     <div className="overflow-x-auto">
@@ -189,6 +192,7 @@ function Receipts({ account, mayManage, open }: { account: FeeAccount; mayManage
                     <ReceiptText className="size-4" aria-hidden />
                     Receipt
                   </Button>
+                  {sends && <DownloadPaper kind="fee-receipt" id={p.id} number={p.number} />}
                   {mayManage && p.status === "pending" && (
                     <>
                       <Button variant="outline" size="sm" aria-label={`Cleared: receipt ${p.number}`} onClick={() => open({ kind: "clear", payment: p })}>
@@ -214,7 +218,7 @@ function Receipts({ account, mayManage, open }: { account: FeeAccount; mayManage
   );
 }
 
-function Refunds({ account, mayManage, open }: { account: FeeAccount; mayManage: boolean; open: (d: Dialog) => void }) {
+function Refunds({ account, mayManage, sends, open }: { account: FeeAccount; mayManage: boolean; sends: boolean; open: (d: Dialog) => void }) {
   return (
     <div className="overflow-x-auto">
       <table aria-label="Money given back" className="w-full min-w-[36rem] border-collapse text-sm">
@@ -237,12 +241,16 @@ function Refunds({ account, mayManage, open }: { account: FeeAccount; mayManage:
               </th>
               <td className="px-4 py-2.5">{modeLabel(r.mode)}</td>
               <td className={cn(NUM, "font-bold", r.cancelled && "text-foreground-muted line-through")}>{rupees(r.amount)}</td>
-              <td className="px-3 py-1.5 text-right">
-                {mayManage && !r.cancelled && !r.moved && (
-                  <Button variant="ghost" size="sm" aria-label={`Cancel the return of ${rupees(r.amount)}`} onClick={() => open({ kind: "cancel", refund: r })}>
-                    Cancel
-                  </Button>
-                )}
+              <td className="whitespace-nowrap px-3 py-1.5 text-right">
+                <span className="inline-flex gap-1.5">
+                  {/* An advance moved into a later year left nobody's hands: no voucher. */}
+                  {sends && !r.moved && <DownloadPaper kind="refund-voucher" id={r.id} number={r.number} />}
+                  {mayManage && !r.cancelled && !r.moved && (
+                    <Button variant="ghost" size="sm" aria-label={`Cancel the return of ${rupees(r.amount)}`} onClick={() => open({ kind: "cancel", refund: r })}>
+                      Cancel
+                    </Button>
+                  )}
+                </span>
               </td>
             </tr>
           ))}
@@ -320,6 +328,7 @@ export default function StudentAccountPage() {
   const parent = student.guardians[0];
   const message = `Dear ${parent?.name ?? "Parent"}, school fee of ${rupees(totals.dueNow)} is pending for ${student.name}${student.classLabel ? ` (${student.classLabel})` : ""}. Please pay it at the school. - ${schoolName ?? account.school.name}`;
   const receipt = dialog?.kind === "receipt" ? account.payments.find((p) => p.id === dialog.id) : undefined;
+  const given = dialog?.kind === "voucher" ? account.refunds.find((r) => r.id === dialog.id) : undefined;
 
   async function changeType(type: StudentType) {
     try {
@@ -532,12 +541,12 @@ export default function StudentAccountPage() {
       </Part>
 
       <Part title="Receipts">
-        <Receipts account={account} mayManage={mayManage} open={setDialog} />
+        <Receipts account={account} mayManage={mayManage} sends={sends} open={setDialog} />
       </Part>
 
       {account.refunds.length > 0 && (
         <Part title="Money given back">
-          <Refunds account={account} mayManage={mayManage} open={setDialog} />
+          <Refunds account={account} mayManage={mayManage} sends={sends} open={setDialog} />
         </Part>
       )}
 
@@ -552,7 +561,23 @@ export default function StudentAccountPage() {
       {dialog?.kind === "plan" && <StudentPlanDialog account={account} view={view} onClose={close} onUseClassFees={useClassFees} />}
       {dialog?.kind === "optional" && <OptionalDialog account={account} view={view} onClose={close} />}
       {dialog?.kind === "settle" && <SettleDialog account={account} view={view} onClose={close} />}
-      {dialog?.kind === "refund" && <RefundDialog account={account} view={view} onClose={close} />}
+      {dialog?.kind === "refund" && <RefundDialog account={account} view={view} onClose={close} onSaved={(id) => setDialog({ kind: "voucher", id })} />}
+      {dialog?.kind === "voucher" && given && (
+        <AppModal title={`Voucher ${given.number}`} icon={FileDown} onClose={close} footer={<Button onClick={close}>Done</Button>}>
+          <p className="text-sm text-foreground-muted">
+            {given.note} · {rupees(given.amount)} · {formatDay(given.paidOn)}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <PaperActions
+              kind="refund-voucher"
+              id={given.id}
+              fileName={`Refund-${given.number.replace(/[^A-Za-z0-9]+/g, "-")}.pdf`}
+              mobile={account.student.guardians.find((g) => g.mobile)?.mobile}
+              message={`Money given back for ${account.student.name}, voucher ${given.number}: ${rupees(given.amount)}`}
+            />
+          </div>
+        </AppModal>
+      )}
       {dialog?.kind === "cancel" && <CancelDialog view={view} payment={dialog.payment} refund={dialog.refund} onClose={close} />}
       {dialog?.kind === "clear" && <ClearDialog view={view} payment={dialog.payment} onClose={close} />}
       {dialog?.kind === "waive" && <WaiveDialog view={view} fine={dialog.fine} onClose={close} />}

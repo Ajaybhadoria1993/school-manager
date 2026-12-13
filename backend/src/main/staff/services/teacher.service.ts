@@ -14,6 +14,7 @@ import { Teacher, type ITeacher } from "../models/Teacher";
 import { User } from "../../users/models/User";
 import { LoginInviteService, type LoginInviteDelivery } from "../../auth/services/loginInvite.service";
 import { NEEDS_EMAIL_MESSAGE, type CreateTeacherInput, type GiveLoginInput, type ListTeachersQuery, type UpdateTeacherInput } from "../schemas/staff.schemas";
+import { assertOneSchool, freeLeftEmail } from "./oneSchool";
 import { ClassTeacherService, describeUnits, type UnitRefDto } from "./classTeacher.service";
 import { TeacherLeaving } from "./teacherLeaving.service";
 import { TeacherLogin, type TeacherLoginDto } from "./teacherLogin.service";
@@ -415,9 +416,10 @@ export class TeacherService {
     const answers = await TeacherSettingsService.check(tenantId, input.custom, options.custom ?? "admit");
     await TeacherService.assertSubjects(tenantId, input.subjectIds);
     await TeacherService.assertFree(tenantId, input.mobile ?? null, input.employeeCode ?? null, null, input.email ?? null);
+    await assertOneSchool(tenantId, { mobile: input.mobile, email: input.email, active: true });
     // Everything that can be checked is checked before anything is made: a refusal leaves nothing behind.
     if (input.giveLogin) {
-      await TeacherLogin.assertFree(input.email ?? null);
+      await TeacherLogin.assertFree(input.email ?? null, null, tenantId);
       await TeacherMediumService.assertNoLoginElsewhere(tenantId, input.mobile);
     }
 
@@ -480,7 +482,13 @@ export class TeacherService {
     await TeacherLogin.assertKeepsEmail(current.userId, input.email);
     await TeacherLogin.assertEmailCanChange(current.userId, input.email, current.email);
     await TeacherService.assertFree(tenantId, input.mobile ?? null, input.employeeCode ?? null, id, input.email ?? null);
-    if (current.userId && input.email) await TeacherLogin.assertFree(input.email, current.userId);
+    const newEmail = input.email !== undefined && (input.email ?? null) !== (current.email ?? null);
+    if (current.userId && input.email && newEmail) await TeacherLogin.assertFree(input.email, current.userId);
+    await assertOneSchool(
+      tenantId,
+      { mobile: input.mobile === undefined ? current.mobile : input.mobile, email: input.email === undefined ? current.email : input.email, active: input.isActive ?? current.isActive },
+      { mobile: current.mobile, email: current.email, active: current.isActive }
+    );
 
     const changes = detailsOf(input);
     if (input.isActive !== undefined) changes.isActive = input.isActive;
@@ -501,7 +509,7 @@ export class TeacherService {
       await TeacherLogin.sync(current.userId, {
         ...(input.name !== undefined ? { name: input.name } : {}),
         ...(input.mobile !== undefined ? { phone: input.mobile } : {}),
-        ...(input.email !== undefined ? { email: input.email } : {}),
+        ...(newEmail ? { email: input.email } : {}),
       });
       await TeacherMediumService.mirror(tenantId, current.userId, { name: input.name, mobile: input.mobile, email: input.email });
       if (input.isActive !== undefined) await TeacherMediumService.loginFollows(tenantId, current.userId, input.isActive);
@@ -538,7 +546,10 @@ export class TeacherService {
     await TeacherLogin.assertEmailCanChange(teacher.userId, input.email, teacher.email);
     const changed = email !== (teacher.email ?? null);
     if (changed) await TeacherService.assertFree(tenantId, null, null, id, email);
-    if (changed || !teacher.userId) await TeacherLogin.assertFree(email, teacher.userId ?? null);
+    // Somebody back from another school: their login's email went with them there, and is written again.
+    const emptied = !!teacher.userId && (await TeacherLogin.hasNoEmail(teacher.userId));
+    await assertOneSchool(tenantId, { mobile: teacher.mobile, email, active: true }, { mobile: teacher.mobile, email: teacher.email, active: true });
+    if (changed || !teacher.userId || emptied) await TeacherLogin.assertFree(email, teacher.userId ?? null, tenantId);
     if (!teacher.userId) await TeacherMediumService.assertNoLoginElsewhere(tenantId, teacher.mobile);
 
     let userId = teacher.userId ?? null;
@@ -550,7 +561,8 @@ export class TeacherService {
         throw ApiError.conflict(`${teacher.name} already has a login.`, "TEACHER_HAS_LOGIN");
       }
       userId = made;
-    } else if (changed) {
+    } else if (changed || emptied) {
+      if (emptied) await freeLeftEmail(tenantId, email);
       await Teacher.updateOne({ _id: id, tenantId }, { $set: { email } });
       // The invitation is sent once, below.
       await TeacherLogin.sync(userId, { email }, { resend: false });

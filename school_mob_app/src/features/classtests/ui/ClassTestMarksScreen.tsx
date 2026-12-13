@@ -1,6 +1,6 @@
 /**
  * The marks of one class test: each child's marks out of the test's, or Absent; one Save. Whoever may only read (another subject's teacher) sees the
- * marks and nothing else. Marks are entered from the test's day; a test can be taken away by whoever may write it.
+ * marks and nothing else. Marks are entered from the test's day. Whoever may write a test can change it, and take it away while it has no marks.
  */
 import React, { useState } from 'react';
 import { Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
@@ -29,11 +29,14 @@ export function ClassTestMarksScreen({
   id,
   title,
   onBack,
+  onChange,
 }: {
   id: string;
   /** The subject and topic, known before the test is read. */
   title: string;
   onBack: () => void;
+  /** Opens the form that changes this test. */
+  onChange: () => void;
 }) {
   const client = useQueryClient();
   const query = useQuery({
@@ -108,14 +111,18 @@ export function ClassTestMarksScreen({
   };
 
   const askRemove = () =>
-    Alert.alert('Take away this test?', 'Its marks go with it.', [
+    Alert.alert(
+      'Take away this test?',
+      'The class teacher, the school and the parents are told.',
+      [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Take away',
         style: 'destructive',
         onPress: () => remove.mutate(),
       },
-    ]);
+    ],
+    );
 
   const word = search.trim().toLowerCase();
   const shown = students.filter(
@@ -150,7 +157,7 @@ export function ClassTestMarksScreen({
               {`${weekdayDay(sheet.date)} · out of ${sheet.maxMarks}`}
             </AppText>
             <AppText size={12} color={colors.muted}>
-              {sheet.marked > 0
+              {sheet.marked > 0 || sheet.hasMarks
                 ? `${sheet.marked} of ${students.length} marked${
                     sheet.average === null
                       ? ''
@@ -159,6 +166,9 @@ export function ClassTestMarksScreen({
                 : 'No marks yet'}
             </AppText>
           </Card>
+          {!!sheet.holiday && (
+            <Note text={`Holiday: ${sheet.holiday}`} tone="amber" />
+          )}
           {!held ? (
             <Note
               text="Marks are entered once the test day has come."
@@ -276,6 +286,13 @@ export function ClassTestMarksScreen({
             </>
           )}
           {sheet.canWrite && (
+            <AppButton
+              title="Change this test"
+              ghost
+              onPress={onChange}
+            />
+          )}
+          {sheet.canWrite && !(sheet.hasMarks ?? sheet.marked > 0) && (
             <AppButton
               title="Take away this test"
               icon="close"

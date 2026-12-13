@@ -2,7 +2,7 @@
 import type { Tone } from '@/core/theme/theme';
 import {
   accountsApi,
-  openDayBook,
+  downloadDayBook,
   type PaperKind,
 } from '@/features/accounts/api';
 import {
@@ -583,14 +583,14 @@ export const dayBook: PageDef = {
   ],
   range: { start: 'day', noFuture: true },
   action: ({ from, to }) => ({
-    label: 'PDF',
-    icon: 'file',
+    label: 'Download',
+    icon: 'download',
     beside: true,
     needs: ['accounts.reports'],
-    run: async () => {
-      await openDayBook(from, to);
-      return 'Day book opened';
-    },
+    run: async () =>
+      (await downloadDayBook(from, to))
+        ? 'Downloading. Find it in your Downloads.'
+        : 'Day book opened',
   }),
   async load({ tab, from, to }) {
     if (tab === 'summary') {
@@ -615,7 +615,7 @@ export const dayBook: PageDef = {
                   sub: inOut(m),
                 })),
               },
-              ]
+            ]
           : []),
         {
           title: b.byMode?.length ? 'Entries' : undefined,

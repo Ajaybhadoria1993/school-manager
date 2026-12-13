@@ -8,7 +8,7 @@ import { ExamPaper } from "../models/ExamPaper";
 import type { TeacherExamsQuery } from "../schemas/exams.schemas";
 import { audienceOf, schoolLayout, type SchoolLayout } from "./audience";
 import { EXAM_NOT_FOUND, asId, countPapers, describePapers, toExamDto, type ExamDto, type PaperDto } from "./dto";
-import { holidayNamesOn } from "./holidays";
+import { dayOffNames } from "./holidays";
 import { SeatingService } from "./seating.service";
 import { ExamChaptersService, chaptersDto, type ChaptersDto } from "./chapters.service";
 import { sortExams } from "./status";
@@ -94,11 +94,11 @@ export class TeacherExamsService {
     const taught = new Map<string, Set<string>>();
     for (const c of mine?.classes ?? []) taught.set(c.classId, new Set([...(taught.get(c.classId) ?? []), ...c.subjects]));
     const held = new Set(mine?.classes.filter((c) => c.post).map((c) => c.classId) ?? []);
-    const holidays = await holidayNamesOn(tenantId, [...new Set(described.map((p) => p.date))]);
+    const holidays = await dayOffNames(tenantId, described);
 
-    const all: TeacherPaperDto[] = described.map((p) => ({
+    const all: TeacherPaperDto[] = described.map((p, i) => ({
       ...p,
-      holiday: holidays.get(p.date) ?? null,
+      holiday: holidays[i],
       myClassIds: p.classes.filter((c) => taught.get(c.id)?.has(p.subject.name)).map((c) => c.id),
     }));
     // A held class by itself: its papers, each cut down to that class.

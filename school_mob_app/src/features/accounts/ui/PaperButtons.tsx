@@ -1,13 +1,13 @@
 /**
- * What the school does with a paper (fee receipt, salary slip, voucher): open the PDF, send it on WhatsApp, or tell the parents in their app. There is no
- * file saving here: the PDF opens in the phone's own viewer through a link that works 30 days, and is saved or shared from there.
+ * What the school does with a paper (fee receipt, salary slip, voucher): download the PDF into the phone, send it on WhatsApp, or tell the parents in
+ * their app. The file comes through a link that works 30 days.
  */
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { apiErrorMessage } from '@/core/network/apiClient';
 import { AppButton } from '@/shared/ui/AppButton';
 import { showToast } from '@/shared/ui/toast';
-import { openPaper, tellApp, whatsappPaper, type PaperRef } from '../api';
+import { downloadPaper, tellApp, whatsappPaper, type PaperRef } from '../api';
 
 type Doing = 'pdf' | 'whatsapp' | 'app' | null;
 
@@ -34,12 +34,21 @@ export function PaperButtons({
     <View style={styles.row}>
       <View style={styles.half}>
         <AppButton
-          title="Open PDF"
-          icon="file"
+          title="Download"
+          icon="download"
           ghost
+          accessibilityLabel={
+            paper.number ? `Download ${paper.number}` : 'Download'
+          }
           loading={doing === 'pdf'}
           disabled={doing !== null}
-          onPress={() => void run('pdf', () => openPaper(paper))}
+          onPress={() =>
+            void run('pdf', async () => {
+              if (await downloadPaper(paper)) {
+                showToast('Downloading. Find it in your Downloads.');
+              }
+            })
+          }
         />
       </View>
       {paper.mobile ? (

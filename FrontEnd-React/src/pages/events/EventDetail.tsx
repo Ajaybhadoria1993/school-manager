@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { Ban, Check, FileDown, IndianRupee, Pencil, Search, Trash2, Users, Wallet, X } from "lucide-react";
+import { DownloadPaper } from "../../components/accounts/DownloadPaper";
 import { CancelReceiptDialog, CollectDialog, EventDialog, ReceiptWindow } from "../../components/events/EventDialogs";
 import { EVENT_MODE_NAMES, EVENT_STATUS_LOOK, ROW_LOOK, eventDays, forWhom, moneyWords } from "../../components/events/look";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
@@ -294,6 +295,7 @@ function ReceiptsTab({ event, mayCancel }: { event: SchoolEvent; mayCancel: bool
                       <FileDown className="size-4" aria-hidden />
                       Receipt
                     </Button>
+                    <DownloadPaper kind="event-receipt" id={r.id} number={r.number} />
                     {mayCancel && !off && (
                       <Button variant="ghost" size="sm" aria-label={`Cancel ${r.number}`} onClick={() => setCancelling(r)}>
                         <Ban className="size-4" aria-hidden />

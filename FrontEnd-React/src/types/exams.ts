@@ -79,8 +79,10 @@ export interface ExamDetail extends Exam {
   papers: ExamPaper[];
   /** How many children have marks in the exam. */
   markedStudents?: number;
-  /** The holidays on the days of the exam: no paper is set on them. */
+  /** The days of the exam the whole school has off (Sundays aside): no paper is set on them. */
   holidays?: { date: string; name: string }[];
+  /** Days only some of its classes have off (their weekly off, a special day of theirs). */
+  classHolidays?: { classId: string; date: string; name: string }[];
 }
 
 export interface ExamInput {
@@ -96,6 +98,13 @@ export interface ExamInput {
   note?: string | null;
   /** Minutes before a paper to come: 5 to 180, null for none. */
   reportBefore?: number | null;
+}
+
+/** A class test on a day an exam paper was just put: its teacher is asked to move it. */
+export interface TestOnDay {
+  label: string;
+  subjectName: string;
+  date: string;
 }
 
 export interface PaperInput {

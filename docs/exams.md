@@ -480,3 +480,47 @@ admin side Exam ke niche Class tests". The **Class tests** tab of the Result pag
   `/school/class-tests/:testId` (a card or its button opens it; the app already opened `ClassTestMarksScreen`). The subject's teacher enters marks there once
   the day has come; the class teacher and the admin only read (the owner, asked: "admin sirf dekhe"). The app's list has the website's two filters too (class, and Coming / Marks due / Marks in), worked on what is
   already read.
+
+## No exam and no class test on a day off (2026-12-13)
+
+The owner made a half-yearly exam that started on a Sunday: only a paper was checked, not the exam's own days and not a class test.
+
+* **Exam**: its first and last day cannot be a Sunday or a holiday (`400 VALIDATION_ERROR`, under `startDate` / `endDate`: "13 Dec is a Sunday:
+  choose another day"). Days in between may be; they just have no paper. On a change only a day that is being set is checked, so an exam whose day
+  was declared a holiday afterwards can still be renamed and moved. Exams made before this are left as they are.
+* **Class test**: not on a Sunday, a holiday, or a special day without classes for that class (`409 NOT_A_SCHOOL_DAY`).
+* **Paper**: as before (Sunday or holiday, `409 PAPER_ON_SUNDAY` / `PAPER_ON_HOLIDAY`).
+
+## Changing a class test, and what protects it (2026-12-13)
+
+- **Change:** `PATCH /classroom/tests/:id` `{date, topic, maxMarks}` (any of the three). Only the subject's teacher; the class and the subject stay.
+  Web: the pencil on a test's card. App: "Change this test" on the test.
+- **Marks entered:** the test cannot be taken away (`409 TEST_HAS_MARKS`; empty every mark first), its day cannot move to the future, and it cannot
+  be out of less than the highest mark (`409 MARKS_ABOVE_MAX`).
+- **One test a day** for a class, section and subject (`409 TEST_EXISTS`, a unique index).
+- **The day is inside the school year** (400 on `date`), not a day off, and not a day with a full exam paper.
+- **Exam paper put on a class test's day** (full exams only, tests without marks): the paper is saved, the answer carries `testsThatDay`, the web
+  says which tests, and the subject's teacher is told to move theirs (`test.clash`). Not blocked: the school cannot remove a teacher's test.
+- **A child who changes section** still shows the parent the tests they have marks (or absent) in.
+
+## No exam and no class test on a day that has passed (2026-12-13)
+
+A day being **set or moved** is today or later: an exam's first and last day, a paper's day, a class test's day (400 on that field, "That day has
+passed: choose today or a later day"). What already stands on an old day keeps it and can still be renamed, marked and changed otherwise. The web
+calendars do not offer past days; the app's test form does the same. Backend test suites write exams on fixed days, so vitest.config.mts turns the
+rule off (`PAST_EXAM_DAYS=allow`, read only under `NODE_ENV=test`); `pastDays.test.ts` turns it on.
+
+## One rule for a day without school (2026-12-13)
+
+No exam day (first and last), paper or class test is put on a day without school: a Sunday, a holiday, a special day without classes, or the
+weekly off of the timings (`daysOffBetween`, exams/services/holidays.ts). A paper and a test ask about their own classes: a class has school on
+the weekdays a timing it follows runs; a class no timing covers, and an exam's first and last day, use the weekdays any timing runs; with no
+timing, only Sunday is off. A special day with classes opens a weekly off. Refusals: `NOT_A_SCHOOL_DAY` (test), `PAPER_ON_SUNDAY` /
+`_HOLIDAY` / `_NO_CLASSES` / `_WEEKLY_OFF` (paper), 400 on `startDate` / `endDate` (exam).
+
+- **Forms:** `GET /classroom/days-off?classId=` (teacher, school admin, principal) lists the days from today to the year's end with the reason;
+  the web dialogs and the app's test form do not offer them, and the app starts a new test on the next school day.
+- **Declared off afterwards:** nothing is undone. Papers and coming tests carry `holiday` (the reason) and show a badge; for a holiday or a
+  no-classes special day the test's subject teacher is told (`test.holiday`). A change of the timings tells nobody, it only shows the badge.
+- **Marks count:** `marked` counts the children in the class now; `hasMarks` (any marks, also of one who left) keeps the test from being taken away.
+- **Kind "Class test":** no new exam is of this kind (teachers add class tests under Class tests); one made before keeps it.

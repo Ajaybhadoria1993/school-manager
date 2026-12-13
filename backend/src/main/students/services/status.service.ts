@@ -12,6 +12,7 @@ import { actorRecord, type Actor, type ActorRecord } from "./actor";
 import { day, escapeRegex, fullName, placesOf, STUDENT_NOT_FOUND, type StudentDetailDto } from "./shared";
 import { StudentService } from "./student.service";
 import { resolvePlacement, seatsFull, seatsTakenIn } from "./placement";
+import { assertNotActiveElsewhere, parentMobilesOf } from "./oneSchool";
 
 /** Who is doing it, as the session knows them (the name is read here, from their account). */
 export type StatusActor = Actor;
@@ -241,6 +242,10 @@ export class StudentStatusService {
       }
     }
     const students = seat ? found : found.filter((s) => !homeless.includes(s));
+    // Nobody is changed when one of them is active in another school by now.
+    for (const s of students) {
+      await assertNotActiveElsewhere(school, { ...s, parentMobiles: await parentMobilesOf(school, s.guardians) }, fullName(s));
+    }
     const needsPlacement = seat ? 0 : homeless.length;
 
     const back: typeof students = [];

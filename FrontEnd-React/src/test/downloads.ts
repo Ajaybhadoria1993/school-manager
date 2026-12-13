@@ -32,3 +32,6 @@ export function textOf(blob: Blob): Promise<string> {
     reader.readAsText(blob);
   });
 }
+
+/** What the server answers a PDF request with: a file of this name. */
+export const pdfAnswer = (name: string) => () => new Response(new Blob(["%PDF"]), { status: 200, headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${name}"` } });

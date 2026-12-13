@@ -42,7 +42,7 @@ async function ready(name = "Sunrise Public School") {
     classId: c5,
     sectionId: a,
     rollNumber: 1,
-    guardians: [{ name: "Ravi Verma", relation: "Father", isPrimary: true, mobile: "9876543210" }],
+    guardians: [{ name: "Ravi Verma", relation: "Father", isPrimary: true, mobile: name === "Sunrise Public School" ? "9876543210" : "8876543210" }],
   });
   expect(res.status, JSON.stringify(res.body)).toBe(201);
   return { ...s, c5, c6, a, b, m, asha: res.body.data.id as string };

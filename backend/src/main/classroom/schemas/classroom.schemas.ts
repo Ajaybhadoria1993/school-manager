@@ -146,6 +146,9 @@ export type ChildAttendanceQuery = z.infer<typeof childAttendanceQuerySchema>;
 // ---- Diary and tests -----------------------------------------------------------------------------------------------------------------
 export const unitQuerySchema = z.object({ classId: objectId, sectionId: sectionOrNone.optional().default("none") });
 export type UnitQuery = z.infer<typeof unitQuerySchema>;
+/** The days without school from today: of one class, or of the whole school. */
+export const daysOffQuerySchema = z.object({ classId: objectId.optional() });
+export type DaysOffQuery = z.infer<typeof daysOffQuerySchema>;
 export const unitDayQuerySchema = unitQuerySchema.extend({ date: dayText("day") });
 export type UnitDayQuery = z.infer<typeof unitDayQuerySchema>;
 /** A class over some days (a teacher’s look at its register): at most a year, the first day not after the last. */
@@ -244,6 +247,13 @@ export const addTestSchema = z.object({
   maxMarks: z.number({ required_error: "Enter the marks it is out of", invalid_type_error: "Enter the marks it is out of" }).int("Whole marks").min(1, "1 to 1000").max(1000, "1 to 1000"),
 });
 export type AddTestInput = z.infer<typeof addTestSchema>;
+
+/** What of a test can be changed: its day, its topic and what it is out of (the class and the subject stay: that is another test). */
+export const updateTestSchema = addTestSchema
+  .pick({ date: true, topic: true, maxMarks: true })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, "Nothing to change");
+export type UpdateTestInput = z.infer<typeof updateTestSchema>;
 
 export const saveMarksSchema = z.object({
   marks: z

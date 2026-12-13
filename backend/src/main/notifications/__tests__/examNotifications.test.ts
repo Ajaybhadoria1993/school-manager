@@ -69,7 +69,7 @@ describe("an exam scheduled, changed or taken off", () => {
 
   it("a one-day test says the day only, and no school hours", async () => {
     const { s, schedule } = await setUp();
-    await schedule({ name: "Class test", type: "class_test", startDate: "2026-11-20", endDate: "2026-11-20", schoolStart: null, schoolEnd: null });
+    await schedule({ name: "Class test", type: "unit_test", startDate: "2026-11-20", endDate: "2026-11-20", schoolStart: null, schoolEnd: null });
     const item = (await bell(s.tokens.ravi)).find((i) => i.kind === "exam.scheduled")!;
     expect(item.title).toBe("Class test is scheduled");
     expect(item.body).toBe("20 Nov");

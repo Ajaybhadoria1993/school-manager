@@ -38,6 +38,7 @@ async function ready(name = "Sunrise Public School", sixSeats = 40) {
   const a5 = await section(c5, "A", 40);
   const b5 = await section(c5, "B", 40);
   const a6 = await section(c6, "A", sixSeats);
+  // A child is active in one school only, so another school's children have other parents' numbers.
   const admit = async (firstName: string, classId: string, sectionId: string, mobile: string, rollNumber: number) => {
     const res = await post(s.token, "", {
       firstName,
@@ -49,7 +50,7 @@ async function ready(name = "Sunrise Public School", sixSeats = 40) {
       classId,
       sectionId,
       rollNumber,
-      guardians: [{ name: `Father of ${firstName}`, relation: "Father", isPrimary: true, mobile }],
+      guardians: [{ name: `Father of ${firstName}`, relation: "Father", isPrimary: true, mobile: name === "Sunrise Public School" ? mobile : `8${mobile.slice(1)}` }],
     });
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     return res.body.data.id as string;

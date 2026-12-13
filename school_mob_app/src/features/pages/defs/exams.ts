@@ -301,6 +301,10 @@ interface ClassTestRow {
   label: string;
   by: string;
   children: number;
+  /** Any marks at all, also a child's who has left the class since. */
+  hasMarks?: boolean;
+  /** A test still to be held whose day is no longer a school day: the holiday's name. */
+  holiday?: string | null;
 }
 
 type TestState = 'due' | 'coming' | 'in';
@@ -345,10 +349,11 @@ export function classTestFilters(items: ClassTestRow[]): PFilter[] {
 
 /** Where a class test stands: not held yet, held and no marks, or marks in (the website's testStatus). */
 export function classTestState(
-  t: Pick<ClassTestRow, 'date' | 'marked'>,
+  t: Pick<ClassTestRow, 'date' | 'marked' | 'hasMarks'>,
   today: string,
 ): TestState {
-  return t.date > today ? 'coming' : t.marked > 0 ? 'in' : 'due';
+  const written = t.hasMarks ?? t.marked > 0;
+  return t.date > today ? 'coming' : written ? 'in' : 'due';
 }
 
 /**
@@ -371,6 +376,7 @@ export function classTestSections(
             t.label,
             fullDay(t.date),
             `out of ${t.maxMarks}`,
+            t.holiday ? `Holiday: ${t.holiday}` : '',
             state === 'coming' ? '' : `${t.marked} of ${t.children} marked`,
             t.by,
           ),

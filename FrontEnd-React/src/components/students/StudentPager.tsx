@@ -19,6 +19,7 @@ export function StudentPager({
   onPage,
   onLimit,
   compact = false,
+  noun = "student",
 }: {
   page: PagerPage;
   limit: number;
@@ -26,20 +27,22 @@ export function StudentPager({
   onLimit?: (limit: number) => void;
   /** The register's look (2026-11-16): smaller buttons, the word Page before them and an arrow to the last page. */
   compact?: boolean;
+  /** What is counted, in one word ("teacher" for the Teachers list). */
+  noun?: string;
 }) {
   const from = page.total > 0 ? (page.page - 1) * page.limit + 1 : 0;
   const to = Math.min(page.total, from + page.items.length - 1);
 
   return (
-    <nav aria-label="Pages of students" className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-3", compact ? "text-[13px] text-foreground" : "text-sm text-foreground-muted")}>
-      <span aria-live="polite">{page.total > 0 ? `Showing ${from} to ${to} of ${page.total} student${page.total === 1 ? "" : "s"}` : "Showing 0 students"}</span>
+    <nav aria-label={`Pages of ${noun}s`} className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-3", compact ? "text-[13px] text-foreground" : "text-sm text-foreground-muted")}>
+      <span aria-live="polite">{page.total > 0 ? `Showing ${from} to ${to} of ${page.total} ${noun}${page.total === 1 ? "" : "s"}` : `Showing 0 ${noun}s`}</span>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         {/* A list with a fixed page (the attendance register) passes no `onLimit` and has no such box. */}
         {onLimit && (
           <div className="flex items-center gap-2">
             <span>Rows per page:</span>
             <div className="w-[5.5rem]">
-              <Select id="students-rows" aria-label="Rows per page" value={String(limit)} options={STUDENT_PAGE_SIZES.map(String)} onChange={(next) => onLimit(Number(next))} />
+              <Select id={`${noun}s-rows`} aria-label="Rows per page" value={String(limit)} options={STUDENT_PAGE_SIZES.map(String)} onChange={(next) => onLimit(Number(next))} />
             </div>
           </div>
         )}

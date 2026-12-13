@@ -160,7 +160,7 @@ function ClassHeader({ week, live }: { week: GridView | undefined; live: ClassWe
   const untaught = live?.withoutTeacher ?? (week ? week.allotments.filter((a) => !a.teacherId).length : 0);
   const dayRange = days.length === 0 ? "No school day" : days.length === 1 ? SHORT_DAYS[days[0].day] : `${SHORT_DAYS[days[0].day]} to ${SHORT_DAYS[days[days.length - 1].day]}`;
   return (
-    <section aria-label="The class" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1.5fr)]">
+    <section aria-label="The class" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,1.35fr)_minmax(0,1.45fr)]">
       {/* The class's name is the heading of the page's work (the box under the cards shows it, and opens the list). */}
       {week && <h2 className="sr-only">{week.unit.label}</h2>}
       {/* Words, not numbers: a card counts a number up, and these change with each class. */}

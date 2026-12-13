@@ -1,10 +1,13 @@
 import { Linking } from 'react-native';
 import { authedApi, unwrap } from '@/core/network/apiClient';
+import { saveFromLink } from '@/core/services/downloads';
 import type { FeeAccount } from './model';
 
 export type PaperKind =
   | 'fee-receipt'
   | 'fee-bill'
+  | 'refund-voucher'
+  | 'subscription-receipt'
   | 'salary-slip'
   | 'expense-voucher'
   | 'event-receipt';
@@ -13,6 +16,8 @@ export type PaperKind =
 export interface PaperRef {
   kind: PaperKind;
   id: string;
+  /** The paper's own number, said by its Download button where a list has many. */
+  number?: string;
   /** The year of a fee bill. */
   sub?: string;
   /** The words that go with the link on WhatsApp ("Fee receipt REC-1 for Asha: ₹5,000"). */
@@ -48,16 +53,20 @@ export const whatsappLink = (mobile: string, text: string) =>
     .replace(/\D/g, '')
     .slice(-10)}?text=${encodeURIComponent(text)}`;
 
-/** Opens the PDF in the phone's own viewer (a browser), where it can be saved or shared. */
-export async function openPaper(paper: PaperRef): Promise<void> {
+/** Saves the PDF into the phone's Downloads; gives true when the phone's own downloader took it. */
+export async function downloadPaper(paper: PaperRef): Promise<boolean> {
   const link = await sharePaper(paper);
-  await Linking.openURL(link.url);
+  return saveFromLink(link.url, link.fileName);
 }
 
-/** The day book of some days as a PDF, opened the same way (its link works for one day). */
-export async function openDayBook(from: string, to: string): Promise<void> {
+/** The day book of some days as a PDF, saved the same way (its link works for one day). */
+export async function downloadDayBook(
+  from: string,
+  to: string,
+): Promise<boolean> {
   const res = await authedApi.post('/accounts/day-book/share', { from, to });
-  await Linking.openURL(unwrap<SharedPaper>(res.data).url);
+  const link = unwrap<SharedPaper>(res.data);
+  return saveFromLink(link.url, link.fileName);
 }
 
 /** WhatsApp, on the parent's number, with the link in the message. */

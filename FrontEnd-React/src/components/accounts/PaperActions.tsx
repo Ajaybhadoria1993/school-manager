@@ -92,7 +92,7 @@ export function PaperActions({
     <>
       <Button variant="outline" size={size} onClick={() => void save()} loading={downloading.isLoading} aria-label="Download PDF">
         <Download className="size-4" aria-hidden />
-        PDF
+        Download
       </Button>
       {mobile && (
         <Button variant="outline" size={size} onClick={() => void onWhatsapp()} loading={sharing.isLoading && busy === "whatsapp"} aria-label="Send on WhatsApp">

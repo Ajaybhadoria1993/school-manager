@@ -4,6 +4,7 @@ import { indiaNow } from "../../../utils/clock";
 import { AcademicYear } from "../../academics/models/AcademicYear";
 import { SchoolClass } from "../../academics/models/SchoolClass";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
+import { testsOnDaysOff } from "../../exams/services/testsOnDay";
 import { Notify, shortDay } from "../../notifications/services/events";
 import { SpecialDay, type ISpecialDay } from "../models/SpecialDay";
 import type { SpecialDayInput } from "../schemas/timetable.schemas";
@@ -144,6 +145,7 @@ export class SpecialDayService {
     const names = await SpecialDayService.check(tenantId, input, input.date, endDate, null);
     const made = await SpecialDay.create({ ...fieldsOf(input), tenantId, academicYearId: yearId, date: input.date, endDate });
     SpecialDayService.tell(tenantId, actorId, "added", made, names, yearId);
+    if (input.slots.length === 0) testsOnDaysOff(tenantId, actorId, input.date, endDate);
     return toDto(made, names);
   }
 
@@ -170,6 +172,9 @@ export class SpecialDayService {
     }
     if (!after) throw ApiError.notFound("Special day not found", "SPECIAL_DAY_NOT_FOUND");
     SpecialDayService.tell(tenantId, actorId, "changed", after, names, before.academicYearId);
+    const wasOff = (day: string, classId: string) =>
+      before.slots.length === 0 && before.date <= day && lastDay(before) >= day && (before.classIds.length === 0 || before.classIds.some((c) => c.toString() === classId));
+    if (input.slots.length === 0) testsOnDaysOff(tenantId, actorId, date, endDate, wasOff);
     return toDto(after, names);
   }
 

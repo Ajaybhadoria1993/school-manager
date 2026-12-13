@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
+import { testsOnDaysOff } from "../../exams/services/testsOnDay";
 import { Notify } from "../../notifications/services/events";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { CalendarEvent, type CalendarKind, type ICalendarEvent } from "../models/CalendarEvent";
@@ -112,7 +113,10 @@ export class CalendarService {
     const changed = shown
       ? (await HiddenHoliday.deleteOne({ tenantId: school, key })).deletedCount > 0
       : (await HiddenHoliday.updateOne({ tenantId: school, key }, { $setOnInsert: { day: fromDay(holiday.day) } }, { upsert: true })).upsertedCount > 0;
-    if (changed && actorId) Notify.calendar(tenantId, actorId, shown ? "added" : "removed", standardDto(holiday));
+    if (changed && actorId) {
+      Notify.calendar(tenantId, actorId, shown ? "added" : "removed", standardDto(holiday));
+      if (shown) testsOnDaysOff(tenantId, actorId, holiday.day, holiday.day);
+    }
     return { key, title: holiday.title, shown };
   }
 
@@ -130,7 +134,10 @@ export class CalendarService {
       note: input.note ?? null,
     });
     const dto = toDto(made.toObject());
-    if (actorId) Notify.calendar(tenantId, actorId, "added", dto);
+    if (actorId) {
+      Notify.calendar(tenantId, actorId, "added", dto);
+      if (dto.kind === "holiday") testsOnDaysOff(tenantId, actorId, dto.startDate, dto.endDate);
+    }
     return dto;
   }
 
@@ -151,7 +158,11 @@ export class CalendarService {
     const updated = await CalendarEvent.findOneAndUpdate({ _id: id, tenantId: school }, { $set: set }, { new: true }).lean();
     if (!updated) throw NOT_FOUND();
     const dto = toDto(updated);
-    if (actorId) Notify.calendar(tenantId, actorId, "changed", dto);
+    if (actorId) {
+      Notify.calendar(tenantId, actorId, "changed", dto);
+      const wasOff = (day: string) => current.kind === "holiday" && toDay(current.startDate) <= day && toDay(current.endDate) >= day;
+      if (dto.kind === "holiday") testsOnDaysOff(tenantId, actorId, dto.startDate, dto.endDate, wasOff);
+    }
     return dto;
   }
 

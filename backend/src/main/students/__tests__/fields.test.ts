@@ -402,9 +402,10 @@ describe("the student's records", () => {
     const bina = (await post(s.token, "", complete(s.class5, { firstName: "Bina", aadhaarNumber: AADHAAR[1], guardians: [{ name: "Anil Rao", relation: "Father", isPrimary: true, mobile: "9111111111" }] }))).body.data;
     const taken = await patch(s.token, `/${bina.id}`, { aadhaarNumber: AADHAAR[0] });
     expect(taken.status).toBe(409);
-    // Another school may have the same child's number on its own books.
+    // Another school cannot take a child who is active here (oneSchoolStudent.test.ts).
     const other = await school("Moonrise Public School", "classic");
-    expect((await post(other.token, "", complete(other.class5))).status).toBe(201);
+    const elsewhere = await post(other.token, "", complete(other.class5));
+    expect(elsewhere.body.code).toBe("PERSON_IN_OTHER_SCHOOL");
   });
 });
 

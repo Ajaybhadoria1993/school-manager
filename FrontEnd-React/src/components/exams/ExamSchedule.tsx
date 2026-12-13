@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
-import { useSearchParams } from "react-router";
+import { ChevronLeft, ChevronRight, ClipboardList, Plus } from "lucide-react";
+import { Link, useSearchParams } from "react-router";
 import { useGetExamQuery, useGetExamsQuery } from "../../redux/api/examsApi";
 import type { Exam, ExamDetail } from "../../types";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
@@ -14,6 +14,9 @@ import { SearchSelect } from "../ui/SearchSelect";
 import { Select } from "../ui/Select";
 import { Skeleton } from "../ui/Skeleton";
 import { ClassExamTable, type ClassExamHandle } from "./ClassExamTable";
+
+const outlineLink =
+  "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground shadow-sm transition-all duration-150 hover:border-primary/30 hover:bg-background focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
 
 /**
  * Timetable > Exam timetable for whoever may run the exams (2026-12-09, the owner's "Exam Management" reference; the Exam page's Exam Time Table tab is
@@ -43,7 +46,16 @@ export function ExamSchedule() {
 
   return (
     <div className="space-y-4">
-      <StudentFormHeader title="Exam timetable" crumbs={[{ label: "Dashboard", to: "/dashboard" }]} />
+      <StudentFormHeader
+        title="Exam timetable"
+        crumbs={[{ label: "Dashboard", to: "/dashboard" }]}
+        actions={
+          <Link to="/school/exams" className={outlineLink}>
+            <ClipboardList className="size-4" aria-hidden />
+            Go to Exams
+          </Link>
+        }
+      />
       {list.isLoading ? (
         <Skeleton className="h-64 rounded-2xl" aria-busy="true" />
       ) : !items ? (

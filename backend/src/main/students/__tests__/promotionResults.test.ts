@@ -56,7 +56,8 @@ async function ready(name = "Sunrise Public School", sixSeats = 40) {
   const a5 = await section(c5, "A", 40);
   const b5 = await section(c5, "B", 40);
   const a6 = await section(c6, "A", sixSeats);
-  let mobile = 9000000000;
+  // A child is active in one school only, so another school's children have other parents' numbers.
+  let mobile = name === "Sunrise Public School" ? 9000000000 : 8000000000;
   const admit = async (firstName: string, classId: string, sectionId: string, rollNumber: number) => {
     mobile += 1;
     const res = await post(s.token, "", {

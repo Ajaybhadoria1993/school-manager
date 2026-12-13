@@ -331,12 +331,23 @@ export function StudentFeesScreen({
           {a.payments
             .filter(p => p.status === 'cancelled' || p.status === 'bounced')
             .map(p => (
-              <ListRow
-                key={p.id}
-                title={`${p.number} · ${rupees(p.amount)}`}
-                sub={dot(fullDay(p.paidOn), p.cancelled?.reason)}
-                right={<Pill text={sentence(p.status)} tone="red" />}
-              />
+              <View key={p.id} style={styles.refund}>
+                <ListRow
+                  title={`${p.number} · ${rupees(p.amount)}`}
+                  sub={dot(fullDay(p.paidOn), p.cancelled?.reason)}
+                  right={<Pill text={sentence(p.status)} tone="red" />}
+                />
+                {/* The paper stays, stamped CANCELLED: it may be asked for. */}
+                {(collects || manages) && (
+                  <PaperButtons
+                    paper={{
+                      kind: 'fee-receipt',
+                      id: p.id,
+                      number: p.number,
+                    }}
+                  />
+                )}
+              </View>
             ))}
           {(a.refunds ?? []).length > 0 && (
             <>
@@ -356,15 +367,31 @@ export function StudentFeesScreen({
                       ) : undefined
                     }
                   />
-                  {manages && !r.cancelled && !r.moved && (
-                    <AppButton
-                      title="Cancel return"
-                      ghost
-                      accessibilityLabel={`Cancel the return of ${rupees(
-                        r.amount,
-                      )}`}
-                      onPress={() => setAsking(askCancelRefund(a, r))}
-                    />
+                  {/* An advance moved into a later year left nobody's hands: no voucher. */}
+                  {(collects || manages) && !r.moved && (
+                    <PaperButtons
+                      paper={{
+                        kind: 'refund-voucher',
+                        id: r.id,
+                        number: r.number,
+                        mobile,
+                        message: `Money given back for ${name}, voucher ${
+                          r.number
+                        }: ${rupees(r.amount)}`,
+                      }}
+                    >
+                      {manages && !r.cancelled ? (
+                        <AppButton
+                          title="Cancel return"
+                          icon="close"
+                          ghost
+                          accessibilityLabel={`Cancel the return of ${rupees(
+                            r.amount,
+                          )}`}
+                          onPress={() => setAsking(askCancelRefund(a, r))}
+                        />
+                      ) : null}
+                    </PaperButtons>
                   )}
                 </View>
               ))}

@@ -10,7 +10,7 @@ import { apiErrorMessage, authedApi } from '@/core/network/apiClient';
 import { useSession, useUser } from '@/core/session/sessionStore';
 import { colors } from '@/core/theme/theme';
 import { canOnSchool } from '@/core/utils/permissions';
-import { openPaper } from '@/features/accounts/api';
+import { PaperButtons } from '@/features/accounts/ui/PaperButtons';
 import { askReason } from '@/features/accounts/asks';
 import { dot, fullDay, rupees } from '@/features/pages/format';
 import { AppButton } from '@/shared/ui/AppButton';
@@ -373,7 +373,7 @@ function ChildRow({
   );
 }
 
-/** The receipts of an event: a tap opens its PDF; one written wrongly is cancelled with a reason (events.manage), as on the website. */
+/** The receipts of an event, each with its Download; one written wrongly is cancelled with a reason (events.manage), as on the website. */
 function Receipts({ id }: { id: string }) {
   const user = useSession(s => s.user);
   const manages = !!user && canOnSchool(user, 'events.manage');
@@ -420,41 +420,40 @@ function Receipts({ id }: { id: string }) {
                 <Pill text="Cancelled" tone="grey" />
               ) : undefined
             }
-            onPress={() =>
-              void openPaper({ kind: 'event-receipt', id: r.id }).catch(err =>
-                showToast(apiErrorMessage(err), true),
-              )
-            }
           />
-          {manages && r.status !== 'cancelled' && (
-            <AppButton
-              title="Cancel receipt"
-              ghost
-              accessibilityLabel={`Cancel receipt ${r.number}`}
-              onPress={() =>
-                setAsking(
-                  askReason({
-                    title: `Cancel receipt ${r.number}?`,
-                    note: `${rupees(r.amount)} of ${
-                      r.studentName
-                    } is to be paid again. The receipt stays, marked cancelled.`,
-                    label: 'Why',
-                    missing: 'Write the reason',
-                    save: 'Cancel receipt',
-                    keep: 'Keep it',
-                    done: 'Receipt cancelled',
-                    send: reason =>
-                      authedApi.post(
-                        `/school-events/${id}/receipts/${r.id}/cancel`,
-                        {
-                          reason,
-                        },
-                      ),
-                  }),
-                )
-              }
-            />
-          )}
+          <PaperButtons
+            paper={{ kind: 'event-receipt', id: r.id, number: r.number }}
+          >
+            {manages && r.status !== 'cancelled' ? (
+              <AppButton
+                title="Cancel receipt"
+                ghost
+                accessibilityLabel={`Cancel receipt ${r.number}`}
+                onPress={() =>
+                  setAsking(
+                    askReason({
+                      title: `Cancel receipt ${r.number}?`,
+                      note: `${rupees(r.amount)} of ${
+                        r.studentName
+                      } is to be paid again. The receipt stays, marked cancelled.`,
+                      label: 'Why',
+                      missing: 'Write the reason',
+                      save: 'Cancel receipt',
+                      keep: 'Keep it',
+                      done: 'Receipt cancelled',
+                      send: reason =>
+                        authedApi.post(
+                          `/school-events/${id}/receipts/${r.id}/cancel`,
+                          {
+                            reason,
+                          },
+                        ),
+                    }),
+                  )
+                }
+              />
+            ) : null}
+          </PaperButtons>
         </View>
       ))}
       {asking && (

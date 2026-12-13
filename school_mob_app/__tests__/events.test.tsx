@@ -227,6 +227,9 @@ describe('one event', () => {
     await show(<EventScreen id="e1" onBack={jest.fn()} onChange={jest.fn()} onTake={jest.fn()} />);
     await press('Receipts');
     expect(words()).toContain('EV/2026-2027/0001 · ₹500');
+    answers['POST /accounts/papers/event-receipt/r1/share'] = { url: 'https://school.example/api/v1/shared/tok', expiresAt: '2027-01-06', fileName: 'Event.pdf', told: 0 };
+    await press('Download EV/2026-2027/0001');
+    expect(writes()).toEqual([expect.objectContaining({ url: '/accounts/papers/event-receipt/r1/share' })]);
   });
 });
 
@@ -242,7 +245,7 @@ describe('taking the money', () => {
     await press('Take ₹500');
     expect(writes()).toEqual([expect.objectContaining({ url: '/school-events/e1/students/s1/payments', body: { amount: 500, mode: 'cash', paidOn: today } })]);
     expect(words()).toContain('₹500 taken from Asha Verma');
-    expect(has('Open PDF')).toBe(true);
+    expect(has('Download')).toBe(true);
     expect(has('WhatsApp')).toBe(true);
   });
 });

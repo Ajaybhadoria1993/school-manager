@@ -215,6 +215,9 @@ studentSchema.plugin(tenantScope);
 studentSchema.index({ tenantId: 1, admissionNumber: 1 }, { unique: true, name: "one_admission_number_per_school" });
 // The duplicate check (same name, same birthday) and the name search.
 studentSchema.index({ tenantId: 1, nameKey: 1, dateOfBirth: 1 });
+// "Is this child active in another school?" (services/oneSchool.ts) looks across schools.
+studentSchema.index({ nameKey: 1, dateOfBirth: 1 });
+studentSchema.index({ aadhaarNumber: 1 }, { partialFilterExpression: { aadhaarNumber: { $type: "string" } }, name: "students_by_aadhaar_number" });
 // One Aadhaar number is one child: a second student with the same number is refused (the screen says whose it is).
 studentSchema.index(
   { tenantId: 1, aadhaarNumber: 1 },

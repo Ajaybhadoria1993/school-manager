@@ -1,7 +1,9 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
+import { AcademicYear } from "../../academics/models/AcademicYear";
 import { Expense } from "../../expenses/models/Expense";
 import { FeeAccount } from "../../fees/models/FeeAccount";
+import { refundNumber } from "../../fees/services/accountView";
 import { Payslip } from "../../payroll/models/Payslip";
 import { Student } from "../../students/models/Student";
 import { eventMoneyBetween } from "../../schoolEvents/services/schoolEvents.service";
@@ -27,7 +29,7 @@ export interface Entry {
   in: number;
   out: number;
   /** The paper of it (a receipt, a voucher, a slip), to download. */
-  paper: { kind: "fee-receipt" | "expense-voucher" | "salary-slip" | "event-receipt"; id: string } | null;
+  paper: { kind: "fee-receipt" | "refund-voucher" | "expense-voucher" | "salary-slip" | "event-receipt"; id: string } | null;
   by: string;
   /** An expense's head (Electricity, Rent...): its title is the vendor when there is one. */
   head?: string;
@@ -54,12 +56,13 @@ export async function dayBook(tenantId: string, from: string, to: string) {
       { $match: { "payments.paidOn": range, "payments.cancelled": null, "payments.clearance.status": { $ne: "pending" }, "payments.source": { $ne: "carried" } } },
       { $project: { studentId: 1, p: "$payments" } },
     ]),
-    FeeAccount.aggregate<{ studentId: Types.ObjectId; r: { _id: Types.ObjectId; paidOn: Date; mode: string; amount: number; note: string; by: { name: string } } }>([
+    FeeAccount.aggregate<{ studentId: Types.ObjectId; academicYearId: Types.ObjectId; at: number; r: { _id: Types.ObjectId; paidOn: Date; mode: string; amount: number; note: string; by: { name: string } } }>([
       { $match: { tenantId: school, "refunds.paidOn": range } },
-      { $unwind: "$refunds" },
+      // `at` is the return's place among the child's returns of that year: its number.
+      { $unwind: { path: "$refunds", includeArrayIndex: "at" } },
       // An advance moved into the next year left nobody's hands.
       { $match: { "refunds.paidOn": range, "refunds.cancelled": null, "refunds.movedTo": { $in: [null, undefined] } } },
-      { $project: { studentId: 1, r: "$refunds" } },
+      { $project: { studentId: 1, academicYearId: 1, at: 1, r: "$refunds" } },
     ]),
     Expense.find({ tenantId: school, date: range, cancelled: null }).lean(),
     Payslip.find({ tenantId: school, status: "paid", "paid.on": range }).lean(),
@@ -67,9 +70,12 @@ export async function dayBook(tenantId: string, from: string, to: string) {
   ]);
   const students = await Student.find({ tenantId: school, _id: { $in: [...new Set([...payments, ...refunds].map((x) => x.studentId.toString()))].map(asId) } }).select("firstName lastName admissionNumber").lean();
   const nameOf = new Map(students.map((s) => [s._id.toString(), `${s.firstName} ${s.lastName}`.trim()]));
+  const admissionOf = new Map(students.map((s) => [s._id.toString(), s.admissionNumber]));
+  const years = refunds.length ? await AcademicYear.find({ tenantId: school, _id: { $in: refunds.map((x) => x.academicYearId) } }).select("name").lean() : [];
+  const yearName = new Map(years.map((y) => [y._id.toString(), y.name]));
   const entries: Entry[] = [
     ...payments.map((x): Entry => ({ date: dayText(x.p.paidOn), type: "fee", number: x.p.number, title: nameOf.get(x.studentId.toString()) ?? "Student", detail: x.p.allocations.map((a) => a.name).join(", "), mode: x.p.mode, in: x.p.amount, out: 0, paper: { kind: "fee-receipt", id: x.p._id.toString() }, by: x.p.receivedBy.name })),
-    ...refunds.map((x): Entry => ({ date: dayText(x.r.paidOn), type: "refund", number: "", title: nameOf.get(x.studentId.toString()) ?? "Student", detail: x.r.note, mode: x.r.mode, in: 0, out: x.r.amount, paper: null, by: x.r.by.name })),
+    ...refunds.map((x): Entry => ({ date: dayText(x.r.paidOn), type: "refund", number: refundNumber(yearName.get(x.academicYearId.toString()) ?? "", admissionOf.get(x.studentId.toString()) ?? "", x.at), title: nameOf.get(x.studentId.toString()) ?? "Student", detail: x.r.note, mode: x.r.mode, in: 0, out: x.r.amount, paper: { kind: "refund-voucher", id: x.r._id.toString() }, by: x.r.by.name })),
     ...expenses.map((e): Entry => ({ date: dayText(e.date), type: "expense", number: e.number, title: e.vendorName ?? e.head, detail: e.title, mode: e.mode, in: 0, out: e.amount, paper: { kind: "expense-voucher", id: e._id.toString() }, by: e.createdBy.name, head: e.head })),
     ...events.map((r): Entry => ({ date: r.paidOn, type: "event", number: r.number, title: r.studentName, detail: r.eventTitle, mode: r.mode, in: r.amount, out: 0, paper: { kind: "event-receipt", id: r._id.toString() }, by: r.receivedBy.name })),
     ...slips.map((s): Entry => ({ date: dayText(s.paid!.on), type: "salary", number: s.number, title: s.name, detail: `Salary ${s.month}`, mode: s.paid!.mode, in: 0, out: s.net, paper: { kind: "salary-slip", id: s._id.toString() }, by: s.paid!.by.name })),

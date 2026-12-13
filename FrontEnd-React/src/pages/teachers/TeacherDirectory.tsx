@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useCan } from "../../hooks/useCan";
-import { BookX, FileUp, FilterX, Pencil, Plus, Search, SearchX, UserRoundCheck, UserRoundMinus, UsersRound } from "lucide-react";
+import { BookX, FileUp, FilterX, Mail, Pencil, Phone, Plus, Search, SearchX, UserRoundCheck, UserRoundMinus, UsersRound } from "lucide-react";
+import { STUDENT_PAGE_SIZES } from "../../constants/students";
 import { DESIGNATIONS } from "../../constants/teachers";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
@@ -11,10 +12,12 @@ import { cn } from "../../utils/helpers";
 import { formatMobile } from "../../utils/students";
 import type { Teacher, TeacherQuery } from "../../types";
 import { StatTile } from "../../components/dashboard/school/StatTile";
+import { CHIP, ChipLine } from "../../components/teachers/ChipLine";
 import { ExportTeachersButton } from "../../components/teachers/ExportTeachersButton";
 import { LoginStatusBadge } from "../../components/logins/LoginStatusBadge";
 import { StudentAvatar } from "../../components/students/StudentAvatar";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
+import { StudentPager } from "../../components/students/StudentPager";
 import { StudentsNotice } from "../../components/students/StudentsNotice";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -61,33 +64,37 @@ function CanTeach({ names }: { names: string[] }) {
   );
 }
 
-/** The classes and actual subjects they were given, so the list answers "who teaches what where?" without opening every profile. */
+/** How many subjects a row names when it is only one class. */
+const SUBJECTS_SHOWN = 3;
+
+/** "Art, English, Hindi +2": the first few, then how many more. */
+const some = (names: string[], most: number, between: string) => `${names.slice(0, most).join(", ")}${names.length > most ? `${between}+${names.length - most}` : ""}`;
+
+/**
+ * Whose class teacher they are, on a line of its own, and under it the classes they were given, side by side (2026-12-13, the owner: the
+ * reference, then "show the class teacher and fill the blank space"): "Class 1 - EVS" ... then "+N more" (the rest on hover; the row opens
+ * the teacher's page, which has them all). Always one line, so every row is the same height (ChipLine).
+ */
 function Classes({ teacher: t }: { teacher: Teacher }) {
-  const heads = t.classTeacherOf;
-  const shown = t.assignments.slice(0, 2);
-  const remaining = t.assignments.length - shown.length;
+  const alone = t.assignments.length === 1;
+  const named = t.assignments.map((a) => ({
+    key: `${a.academicYear.id}:${a.classId}:${a.sectionId ?? "-"}`,
+    text: `${a.label} - ${some(a.subjectNames, alone ? SUBJECTS_SHOWN : 1, " ")}`,
+    title: `${a.label} - ${a.subjectNames.join(", ")}`,
+  }));
   return (
-    <div className="min-w-48 space-y-1">
-      {heads.length > 0 && (
-        <span className="mb-1 flex flex-wrap items-center gap-1">
-          <span className="text-xs text-foreground-muted">Class teacher</span>
-          {heads.map((l) => (
-            <Badge key={l} tone="primary">
-              {l}
-            </Badge>
-          ))}
+    <div className="flex h-[3.75rem] min-w-[18rem] flex-col items-start justify-center gap-2">
+      {t.classTeacherOf.length > 0 && (
+        <span title={`Class teacher - ${t.classTeacherOf.join(", ")}`} className={cn(CHIP, "max-w-full gap-1.5 border border-success-line bg-success-soft text-success")}>
+          <UserRoundCheck className="size-3.5 shrink-0" aria-hidden />
+          <span className="truncate">Class teacher - {t.classTeacherOf.join(", ")}</span>
         </span>
       )}
-      {shown.map((assignment) => (
-        <p key={`${assignment.academicYear.id}:${assignment.classId}:${assignment.sectionId ?? "-"}`} title={`${assignment.label} · ${assignment.subjectNames.join(", ")}`} className="truncate text-sm text-foreground">
-          <span className="font-semibold">{assignment.label}</span>
-          <span className="text-foreground-muted"> · {assignment.subjectNames.join(", ")}</span>
-        </p>
-      ))}
-      {remaining > 0 && <p className="text-xs font-semibold text-primary-deep">+{remaining} more class{remaining === 1 ? "" : "es"}</p>}
-      {t.assignments.length === 0 && <p className="text-sm text-foreground-muted">{heads.length > 0 ? "No subject assigned yet" : "Nothing assigned yet"}</p>}
-      {t.load.periodsAllotted > 0 && <p className="text-xs text-foreground-muted">{t.load.periodsAllotted} periods a week</p>}
-      {t.maxPeriodsPerWeek !== null && t.load.periodsAllotted > t.maxPeriodsPerWeek && <p className="text-xs font-semibold text-warning">Over their {t.maxPeriodsPerWeek}</p>}
+      {named.length === 0 ? (
+        <span className="whitespace-nowrap text-foreground-muted">{t.classTeacherOf.length > 0 ? "No subject assigned yet" : "Nothing assigned yet"}</span>
+      ) : (
+        <ChipLine chips={named} label={`Classes of ${t.name}`} />
+      )}
     </div>
   );
 }
@@ -115,7 +122,7 @@ function EditPencil({ teacher }: { teacher: Teacher }) {
  */
 function TeacherRow({ teacher: t, subjectName }: { teacher: Teacher; subjectName: Map<string, string> }) {
   const navigate = useNavigate();
-  const about = [t.designation, t.employeeCode].filter(Boolean).join(" · ");
+  const about = t.designation;
   // The list a teacher was opened from: its tab (the teachers who left are the Inactive tab of the same page).
   const listHref = t.isActive ? "/teachers" : "/teachers?status=inactive";
   const listState = cameFrom(listHref, t.isActive ? "Active teachers" : "Inactive teachers");
@@ -129,7 +136,7 @@ function TeacherRow({ teacher: t, subjectName }: { teacher: Teacher; subjectName
     >
       <td className="px-4 py-3 align-middle">
         <div className="flex items-center gap-3">
-          <StudentAvatar name={t.name} seed={t.id} size="sm" className={cn("transition-transform duration-200 group-hover:scale-105", !t.isActive && "opacity-60 grayscale")} />
+          <StudentAvatar name={t.name} seed={t.id} className={cn("transition-transform duration-200 group-hover:scale-105", !t.isActive && "opacity-60 grayscale")} />
           <div className="min-w-0 max-w-[13rem] sm:max-w-[18rem]">
             <Link
               to={`/teachers/${t.id}`}
@@ -157,14 +164,24 @@ function TeacherRow({ teacher: t, subjectName }: { teacher: Teacher; subjectName
       <td className="hidden px-4 py-3 align-middle xl:table-cell">
         {t.mobile || t.email ? (
           <span className="block min-w-0">
-            {t.mobile && <span className="block font-semibold text-foreground">{formatMobile(t.mobile)}</span>}
-            {t.email && <span className="block max-w-[14rem] truncate text-xs text-foreground-muted">{t.email}</span>}
+            {t.mobile && (
+              <span className="flex items-center gap-2 whitespace-nowrap font-semibold text-foreground">
+                <Phone className="size-3.5 shrink-0 text-foreground-muted" aria-hidden />
+                {formatMobile(t.mobile)}
+              </span>
+            )}
+            {t.email && (
+              <span title={t.email} className="mt-0.5 flex items-center gap-2 text-xs text-foreground-muted">
+                <Mail className="size-3.5 shrink-0" aria-hidden />
+                <span className="max-w-[15rem] truncate">{t.email}</span>
+              </span>
+            )}
           </span>
         ) : (
           <span className="text-foreground-muted">—</span>
         )}
       </td>
-      <td className="hidden max-w-[16rem] px-4 py-3 align-middle 2xl:table-cell">
+      <td className="hidden min-w-[13rem] max-w-[16rem] px-4 py-3 align-middle 2xl:table-cell">
         <CanTeach names={t.subjectIds.map((id) => subjectName.get(id) ?? "A subject")} />
       </td>
       <td className="hidden px-4 py-3 align-middle lg:table-cell">
@@ -196,6 +213,8 @@ export default function TeacherDirectoryPage() {
   const subject = params.get("subject") ?? "";
   const klass = params.get("class") ?? "";
   const designation = params.get("designation") ?? "";
+  const asked = Number(params.get("page")) || 1;
+  const limit = STUDENT_PAGE_SIZES.find((n) => String(n) === params.get("rows")) ?? STUDENT_PAGE_SIZES[0];
 
   const query: TeacherQuery = {
     status,
@@ -221,6 +240,8 @@ export default function TeacherDirectoryPage() {
 
   function change(patch: Record<string, string>) {
     const next = new URLSearchParams(params);
+    // Anything else that changes starts again at the first page.
+    if (!("page" in patch)) next.delete("page");
     for (const [key, value] of Object.entries(patch)) {
       if (value === "" || (key === "status" && value === "active")) next.delete(key);
       else next.set(key, value);
@@ -237,6 +258,10 @@ export default function TeacherDirectoryPage() {
   const clearFilters = () => change(Object.fromEntries(FILTER_KEYS.map((k) => [k, ""])));
 
   const teachers = res.data?.data.items ?? [];
+  // The server sends the whole (filtered) list; the screen cuts it into pages.
+  const totalPages = Math.max(1, Math.ceil(teachers.length / limit));
+  const current = Math.min(Math.max(1, asked), totalPages);
+  const shown = teachers.slice((current - 1) * limit, current * limit);
   const searching = filtered || q.trim() !== "" || status === "all";
   const designations = [...new Set([...(designation ? [designation] : []), ...DESIGNATIONS])];
   // The tabs, with the numbers the four counts already carry (no request of their own). A school with nobody on the rolls and nobody who left has none to choose from.
@@ -348,25 +373,31 @@ export default function TeacherDirectoryPage() {
                   <th scope="col" className={cn(TH, "hidden 2xl:table-cell")}>
                     Can teach
                   </th>
-                  <th scope="col" className={cn(TH, "hidden lg:table-cell")}>
+                  <th scope="col" className={cn(TH, "hidden w-full lg:table-cell")}>
                     Classes & subjects
                   </th>
                   <th scope="col" className={cn(TH, "hidden w-14 pr-4 text-right sm:table-cell")}>
-                    <span className="sr-only">Change</span>
+                    Action
                   </th>
                 </tr>
               </thead>
               <tbody>
-                {teachers.map((t) => (
+                {shown.map((t) => (
                   <TeacherRow key={t.id} teacher={t} subjectName={subjectName} />
                 ))}
               </tbody>
             </table>
           </div>
           <div className="flex min-h-14 items-center justify-between gap-3 border-t border-border px-4 py-2">
-            <p className="text-sm font-semibold text-foreground-muted">
-              {teachers.length} {teachers.length === 1 ? "teacher" : "teachers"}
-            </p>
+            <div className="min-w-0 flex-1">
+              <StudentPager
+                noun="teacher"
+                page={{ page: current, limit, total: teachers.length, totalPages, items: shown }}
+                limit={limit}
+                onPage={(next) => change({ page: next === 1 ? "" : String(next) })}
+                onLimit={(next) => change({ rows: next === STUDENT_PAGE_SIZES[0] ? "" : String(next) })}
+              />
+            </div>
             {filtered && (
               <Button variant="ghost" size="sm" onClick={clearFilters}>
                 <FilterX className="size-4" aria-hidden />

@@ -1,6 +1,6 @@
 /** The accountant's desk on the phone (docs/accounts.md): expenses, salary slips, the day book, My salary, collecting a fee and sending its receipt. */
 import React from 'react';
-import { Linking, Text } from 'react-native';
+import { Linking, NativeModules, Text } from 'react-native';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { authedApi } from '@/core/network/apiClient';
@@ -207,10 +207,10 @@ describe('Expenses', () => {
     expect(words()).toContain('November electricity bill');
     expect(words()).toContain('₹8,450');
     expect(words()).toContain('Electricity');
-    expect(words()).not.toContain('Open PDF');
+    expect(words()).not.toContain('Download');
     await openRow();
     expect(words()).toContain('TXN9981');
-    expect(words()).toContain('Open PDF');
+    expect(words()).toContain('Download');
     expect(words()).not.toContain('WhatsApp'); // a voucher has no parent to send to
   });
 
@@ -271,7 +271,7 @@ describe('Payroll', () => {
     expect(words()).toContain('₹30,270.97');
     await openRow();
     expect(words()).toContain('Provident fund');
-    expect(words()).toContain('Open PDF');
+    expect(words()).toContain('Download');
     expect(words()).toContain('Pay ₹30,270.97');
   });
 
@@ -302,7 +302,7 @@ describe('Payroll', () => {
     signIn('accountant', ['payroll.view']);
     await showPage('Payroll');
     await openRow();
-    expect(words()).toContain('Open PDF');
+    expect(words()).toContain('Download');
     expect(words()).not.toContain('Pay ₹');
     expect(tree.root.findAll(n => String(n.props.accessibilityLabel ?? '').startsWith('Make slips'))).toHaveLength(0);
   });
@@ -315,7 +315,7 @@ describe('Day book and My salary', () => {
     expect(words()).toContain('+ ₹5,000');
     expect(words()).toContain('Cash in hand ₹3,800');
     await openRow();
-    expect(words()).toContain('Open PDF');
+    expect(words()).toContain('Download');
   });
 
   it('My salary lists the person’s own paid slips with a PDF', async () => {
@@ -323,7 +323,7 @@ describe('Day book and My salary', () => {
     await showPage('My salary');
     expect(words()).toContain('Paid');
     await openRow();
-    expect(words()).toContain('Open PDF');
+    expect(words()).toContain('Download');
   });
 });
 
@@ -426,10 +426,10 @@ describe('what the accountant does on the phone as on the website (2026-12-12)',
     await press('Summary');
     expect(words()).toContain('Fees taken, by who took them');
     expect(words()).toContain('In ₹5,000, out ₹1,200');
-    await press('PDF');
+    await press('Download');
     const today = todayInIndia();
     expect(sent()).toEqual([expect.objectContaining({ url: '/accounts/day-book/share', body: { from: `${month}-01`, to: today } })]);
-    expect(open).toHaveBeenCalledWith('https://school.example/api/v1/shared/tok');
+    expect(open).toHaveBeenCalledWith('https://school.example/api/v1/shared/tok?download=1');
   });
 });
 
@@ -507,7 +507,7 @@ describe('collecting a fee', () => {
     expect((post?.body as { key: string }).key).toMatch(/^[A-Za-z0-9-]{16,64}$/);
     expect(post?.body).not.toHaveProperty('advance');
     expect(words()).toContain('₹2,500 received for Riya Sharma');
-    expect(words()).toContain('Open PDF');
+    expect(words()).toContain('Download');
     expect(words()).toContain('WhatsApp');
     expect(words()).toContain('Send to app');
   });
@@ -526,8 +526,8 @@ describe('collecting a fee', () => {
     const amount = tree.root.findAll(n => n.props.accessibilityLabel === 'Amount (₹) *' && typeof n.props.onChangeText === 'function').at(0);
     await act(async () => amount?.props.onChangeText('1000'));
     await press('Save payment');
-    await press('Open PDF');
-    expect(open).toHaveBeenLastCalledWith('https://school.example/api/v1/shared/tok');
+    await press('Download');
+    expect(open).toHaveBeenLastCalledWith('https://school.example/api/v1/shared/tok?download=1');
     await press('WhatsApp');
     const wa = String(open.mock.calls.at(-1)?.[0]);
     expect(wa.startsWith('https://wa.me/919876500000?text=')).toBe(true);
@@ -743,5 +743,74 @@ describe("a student's fees from their page", () => {
       expect(said).not.toContain(w);
     }
     expect(tree.root.findAll(n => n.props.accessibilityLabel === 'Cleared: receipt REC/2026-27/0010')).toHaveLength(0);
+  });
+});
+
+describe('every payment has a Download button (2026-12-12)', () => {
+  const link = 'https://school.example/api/v1/shared/tok?download=1';
+  const shares = () => asked.filter(a => a.url.endsWith('/share')).map(a => a.url);
+  const labelled = (label: string) => tree.root.findAll(n => n.props.accessibilityLabel === label && typeof n.props.onPress === 'function').length;
+  const screen = async () => {
+    client = queryClient();
+    await act(async () => {
+      tree = ReactTestRenderer.create(
+        <QueryClientProvider client={client}>
+          <StudentFeesScreen studentId="st1" name="Riya Sharma" onBack={jest.fn()} onCollect={jest.fn()} />
+        </QueryClientProvider>,
+      );
+    });
+    await settle();
+  };
+  const back = { paidOn: `${month}-02`, mode: 'cash', amount: 300, note: 'Caution money', cancelled: null };
+
+  afterEach(() => {
+    delete NativeModules.Downloads;
+  });
+
+  it("saves to the phone's Downloads with Android's own downloader", async () => {
+    const save = jest.fn().mockResolvedValue('Receipt.pdf');
+    NativeModules.Downloads = { save };
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    open.mockClear();
+    await screen();
+    await press('Download REC/2026-27/0009');
+    expect(save).toHaveBeenCalledWith(link, 'Receipt.pdf');
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('money given back and a cancelled receipt have theirs; an advance moved into a later year has none', async () => {
+    jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    answers['/fees/students/st1'] = {
+      ...baseAccount,
+      payments: [...baseAccount.payments, { id: 'p8', number: 'REC/2026-27/0008', paidOn: `${month}-01`, mode: 'cash', reference: null, amount: 500, status: 'cancelled', cancelled: { by: 'Meena', reason: 'Wrong amount' } }],
+      refunds: [
+        { ...back, id: 'x1', number: 'RF/2026-27/A1/1', moved: false },
+        { ...back, id: 'x2', number: 'RF/2026-27/A1/2', moved: true },
+      ],
+    };
+    await screen();
+    await press('Download REC/2026-27/0008');
+    await press('Download RF/2026-27/A1/1');
+    expect(shares()).toEqual(['/accounts/papers/fee-receipt/p8/share', '/accounts/papers/refund-voucher/x1/share']);
+    expect(labelled('Download RF/2026-27/A1/2')).toBe(0);
+  });
+
+  it('who may only look is offered no download', async () => {
+    signIn('staff', ['calendar.view', 'fees.view']);
+    await screen();
+    expect(words()).toContain('REC/2026-27/0009');
+    expect(words()).not.toContain('Download');
+  });
+
+  it("the school's subscription payment has its receipt", async () => {
+    jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    answers['/subscription'] = {
+      students: 3, priceSet: true, rate: 12, monthly: 36, yearly: 389, state: 'paid', freeTill: '2026-03-04', paidTill: '2027-01-05', validTill: '2027-01-05', daysLeft: 24,
+      payments: [{ id: 'sp1', number: 'SUB-20261205-ABC123', cycle: 'monthly', amount: 36, status: 'paid', paidOn: '2026-12-05', from: '2026-12-06', to: '2027-01-05' }],
+    };
+    await showPage('Subscription');
+    await openRow();
+    await press('Download');
+    expect(shares()).toEqual(['/accounts/papers/subscription-receipt/sp1/share']);
   });
 });

@@ -218,7 +218,7 @@ describe("a staff member who also teaches", () => {
     expect((await add(other.token, { name: "Plain Person", role: "librarian", email: TEACHING.email })).status).toBe(201);
     const again = await add(s.token, { ...TEACHING, alsoTeacher: true });
     expect(again.status).toBe(409);
-    expect(again.body.code).toBe("LOGIN_EMAIL_TAKEN");
+    expect(again.body.code).toBe("PERSON_IN_OTHER_SCHOOL");
     expect(await StaffMember.countDocuments({ tenantId: s.tenantId })).toBe(0);
     expect(await Teacher.countDocuments({ tenantId: s.tenantId })).toBe(0);
     expect(await User.countDocuments({ tenantId: s.tenantId, role: "teacher" })).toBe(0);

@@ -6,7 +6,7 @@ import { diaryFiles } from "../../../../middleware/uploadDiary";
 import { validate } from "../../../../middleware/validate";
 import { studentsQuerySchema } from "../../../attendance/schemas/attendance.schemas";
 import {
-  addTest,
+  addTest, updateTest, listDaysOff,
   attendanceRegister,
   attendanceSheet,
   createEvent,
@@ -48,7 +48,7 @@ import {
   updateEvent,
 } from "../../controllers/classroom.controller";
 import {
-  addTestSchema,
+  addTestSchema, updateTestSchema, daysOffQuerySchema,
   saveDiarySchema,
   saveMarksSchema,
   saveSyllabusSchema,
@@ -160,8 +160,11 @@ router.get("/diary/files/:id", SEE_PROGRESS, validate(idParamSchema, "params"), 
 // ---- Tests and marks ------------------------------------------------------------------------------------------------------------------
 router.get("/tests", requirePermission("classwork.view"), validate(unitQuerySchema, "query"), listTests);
 router.get("/tests/all", requirePermission("classwork.view"), listAllTests);
+// The days without school, for the calendars of the class test and exam forms (the families have no such form).
+router.get("/days-off", requireRole("teacher", "school_admin", "principal"), validate(daysOffQuerySchema, "query"), listDaysOff);
 router.post("/tests", requirePermission("classwork.manage"), validate(addTestSchema), addTest);
 router.get("/tests/:id", requirePermission("classwork.view"), validate(idParamSchema, "params"), getTest);
+router.patch("/tests/:id", requirePermission("classwork.manage"), validate(idParamSchema, "params"), validate(updateTestSchema), updateTest);
 router.put("/tests/:id/marks", requirePermission("classwork.manage"), validate(idParamSchema, "params"), validate(saveMarksSchema), saveMarks);
 router.delete("/tests/:id", requirePermission("classwork.manage"), validate(idParamSchema, "params"), removeTest);
 

@@ -19,7 +19,7 @@ a staff member always reads their **own** paid salary slips (`GET /payroll/mine`
 ## Papers (`backend/src/main/accounts`, `backend/src/utils/pdf/pdfKit.ts`)
 
 PDFs are made with pdfkit on A4: the school's name and address, the title, rows of "label: value", a table, a total, the amount in words, a signature line.
-The standard fonts have no rupee sign, so money is written "Rs. 5,000". Four papers:
+The standard fonts have no rupee sign, so money is written "Rs. 5,000". Every payment has its paper (2026-12-13):
 
 | Kind | From | Who may |
 |---|---|---|
@@ -27,6 +27,12 @@ The standard fonts have no rupee sign, so money is written "Rs. 5,000". Four pap
 | `fee-bill` | a student's account of a session (`sub` = the year) | same |
 | `salary-slip` | one slip | `payroll.view`, `payroll.manage`, or the person the slip is for |
 | `expense-voucher` | one expense | `expenses.view`, `expenses.manage` |
+| `refund-voucher` | money given back to a family, number `RF/<year>/<admission no.>/<n>` (none for an advance moved into a later year) | `fees.collect`, `fees.manage` |
+| `event-receipt` | money taken for an event | `events.view/collect/manage` |
+| `subscription-receipt` | the school's own subscription payment (a test payment is stamped TEST PAYMENT; not a tax invoice) | the school admin only |
+
+Every list of payments has a **Download** button (web and app). The app saves the file with Android's downloader (`Downloads` native module,
+`src/core/services/downloads.ts`; Android 9 and older, the browser): the link with `?download=1` answers as a file to keep.
 
 - `GET /api/v1/accounts/papers/:kind/:id[?sub=]`: the PDF, signed in.
 - `POST /api/v1/accounts/papers/:kind/:id/share` `{ sub?, notify? }`: a **link that opens the PDF without signing in** (`GET /api/v1/shared/:token`, a signed

@@ -349,8 +349,13 @@ export interface ClassTestItem {
   date: string;
   topic: string;
   maxMarks: number;
+  /** Marks entered for the children in the class now. */
   marked: number;
+  /** Any marks at all, also a child's who has left: such a test is not taken away. Missing from an older server. */
+  hasMarks?: boolean;
   average: number | null;
+  /** A test still to be held whose day is no longer a school day: the holiday's name, or "Weekly off". */
+  holiday?: string | null;
   canWrite: boolean;
 }
 
@@ -384,7 +389,7 @@ export interface ChildDiary {
 }
 
 export interface ChildTests {
-  upcoming: { id: string; subjectName: string; date: string; topic: string; maxMarks: number }[];
+  upcoming: { id: string; subjectName: string; date: string; topic: string; maxMarks: number; holiday?: string | null }[];
   results: { id: string; subjectName: string; date: string; topic: string; maxMarks: number; marks: number | null; absent: boolean; percent: number | null }[];
   average: number | null;
 }

@@ -99,8 +99,7 @@ export function FeeFigures({ account }: { account: FeeAccount }) {
         {
           label: 'Total fee',
           value: rupees(t.total),
-          note:
-            t.discount > 0 ? `${rupees(t.discount)} discount` : undefined,
+          note: t.discount > 0 ? `${rupees(t.discount)} discount` : undefined,
           icon: 'file',
           tone: 'blue',
         },
@@ -294,6 +293,8 @@ export function FeeAccountBlock({
   const client = useQueryClient();
   const user = useSession(s => s.user);
   const manage = !!user && canOnSchool(user, 'fees.manage');
+  // Who may only look sends and downloads nothing (the server refuses it), as on the website.
+  const sends = manage || (!!user && canOnSchool(user, 'fees.collect'));
   const account = useFeeAccount(studentId, yearId);
   const [cancelling, setCancelling] = useState<AskSpec | null>(null);
   const [asking, setAsking] = useState<Asking>(null);
@@ -412,11 +413,12 @@ export function FeeAccountBlock({
                 </View>
               )
             ) : null
-          ) : (
+          ) : sends ? (
             <PaperButtons
               paper={{
                 kind: 'fee-receipt',
                 id: p.id,
+                number: p.number,
                 mobile,
                 tellApp: true,
                 message: `Fee receipt ${p.number} for ${name}: ${rupees(
@@ -434,7 +436,7 @@ export function FeeAccountBlock({
                 />
               ) : null}
             </PaperButtons>
-          )}
+          ) : null}
         </View>
       ))}
       {refused && <Note text={refused} tone="red" />}

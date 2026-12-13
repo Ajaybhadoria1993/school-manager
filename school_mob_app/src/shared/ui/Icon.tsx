@@ -4,6 +4,7 @@ import Svg, { Path } from 'react-native-svg';
 import { colors } from '@/core/theme/theme';
 
 const PATHS = {
+  download: 'M12 4v11M7 11l5 5 5-5M5 20h14',
   wallet:
     'M5 5h12v3M5 5a2 2 0 0 0 0 4h15v10H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2M16.5 14h.01',
   banknote:

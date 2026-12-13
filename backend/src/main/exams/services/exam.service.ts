@@ -15,7 +15,7 @@ import { EXAM_NOT_FOUND, asId, countPapers, describePapers, factsOf, fromDay, to
 import { LIVE } from "./live";
 import { audienceOf, cleanWhom, isInAudience, schoolLayout, type SchoolLayout, type Whom } from "./audience";
 import { eachDay } from "../../attendance/services/schoolDays";
-import { holidayNamesOn } from "./holidays";
+import { DAY_PASSED, dayOffNames, dayPassed, daysOffBetween } from "./holidays";
 import { sortExams } from "./status";
 import { dayWithYear, shortDay } from "./text";
 
@@ -76,17 +76,23 @@ export class ExamService {
     const exam = await ExamService.find(tenantId, id);
     const [papers, layout] = await Promise.all([ExamPaper.find({ tenantId: asId(tenantId), examId: exam._id }).lean(), schoolLayout(tenantId)]);
     const described = await describePapers(tenantId, papers);
-    // A holiday declared after a paper was set does not undo it: the paper says so, and the school moves it.
-    const holidays = await holidayNamesOn(tenantId, [...new Set(described.map((p) => p.date))]);
-    // The holidays on the days of the exam: the page does not offer them, and the server refuses a paper on one.
+    // A day declared off after a paper was set does not undo it: the paper says so, and the school moves it.
+    const holidays = await dayOffNames(tenantId, described);
+    // The days of the exam without school (the Sundays the page knows itself): it does not offer them, and the server refuses a paper on one.
+    // `classHolidays` are those only some of the exam's classes have (their weekly off, a special day of theirs).
     const range = eachDay(toDay(exam.startDate), toDay(exam.endDate));
-    const dayHolidays = await holidayNamesOn(tenantId, range);
+    const off = await daysOffBetween(tenantId, toDay(exam.startDate), toDay(exam.endDate));
+    const classesOfExam = audienceOf(exam, layout).classes;
+    const open = range.filter((day) => off(day)?.kind !== "sunday");
+    const dayHolidays = open.flatMap((date) => (off(date) ? [{ date, name: off(date)!.name }] : []));
+    const classHolidays = open.filter((date) => !off(date)).flatMap((date) => classesOfExam.flatMap((c) => (off(date, c.id) ? [{ classId: c.id, date, name: off(date, c.id)!.name }] : [])));
     const marked = await ExamMark.aggregate<{ n: number }>([{ $match: { tenantId: asId(tenantId), examId: exam._id } }, { $group: { _id: "$studentId" } }, { $count: "n" }]);
     return {
       markedStudents: marked[0]?.n ?? 0,
       ...toExamDto(exam, countPapers(papers).get(exam._id.toString()), todayInIndia(), audienceOf(exam, layout)),
-      papers: described.map((p) => ({ ...p, holiday: holidays.get(p.date) ?? null })),
-      holidays: [...dayHolidays].map(([date, name]) => ({ date, name })),
+      papers: described.map((p, i) => ({ ...p, holiday: holidays[i] })),
+      holidays: dayHolidays,
+      classHolidays,
     };
   }
 
@@ -99,7 +105,8 @@ export class ExamService {
       schoolStart: minutesOrNull(input.schoolStart),
       schoolEnd: minutesOrNull(input.schoolEnd),
     };
-    const problems = [...hoursProblems(shape), ...ExamService.insideYear(year, shape)];
+    const problems = [...ExamService.typeAllowed(shape.type), ...hoursProblems(shape), ...ExamService.insideYear(year, shape)];
+    if (problems.length === 0) problems.push(...(await ExamService.onSchoolDays(tenantId, shape)));
     if (problems.length > 0) throw invalid(problems);
     const whom = cleanWhom({ scope: input.scope, departmentIds: input.departmentIds, classIds: input.classIds }, layout, null);
     // A name that is taken is said first (the same exam saved twice is that, not a clash with itself).
@@ -144,9 +151,14 @@ export class ExamService {
       schoolStart: !keepsHours ? null : input.schoolStart !== undefined ? minutesOrNull(input.schoolStart) : current.schoolStart,
       schoolEnd: !keepsHours ? null : input.schoolEnd !== undefined ? minutesOrNull(input.schoolEnd) : current.schoolEnd,
     };
-    const problems = [...(shape.endDate < shape.startDate ? [{ path: "endDate", message: "The last day cannot be before the first day" }] : []), ...hoursProblems(shape)];
+    const problems = [
+      ...ExamService.typeAllowed(shape.type, current.type),
+      ...(shape.endDate < shape.startDate ? [{ path: "endDate", message: "The last day cannot be before the first day" }] : []),
+      ...hoursProblems(shape),
+    ];
     const [year, layout] = await Promise.all([AcademicYear.findOne({ _id: current.academicYearId, tenantId: asId(tenantId) }).select("startDate endDate").lean(), schoolLayout(tenantId)]);
     if (year) problems.push(...ExamService.insideYear({ start: toDay(year.startDate), end: toDay(year.endDate) }, shape));
+    if (problems.length === 0) problems.push(...(await ExamService.onSchoolDays(tenantId, shape, { startDate: toDay(current.startDate), endDate: toDay(current.endDate) })));
     if (problems.length > 0) throw invalid(problems);
     await ExamService.papersStillFit(tenantId, current._id, shape);
     // Whom it is for: a change sends the scope with its list (the list alone keeps the scope). A class that has papers stays in it.
@@ -230,6 +242,28 @@ export class ExamService {
     const year = id ? await AcademicYear.findOne({ _id: id, tenantId: asId(tenantId) }).select("startDate endDate").lean() : null;
     if (!year) throw ApiError.conflict("Set up the school's academic year first", "NO_ACADEMIC_YEAR");
     return { id: year._id, start: toDay(year.startDate), end: toDay(year.endDate) };
+  }
+
+  /** A class test is its teacher's (2026-12-13): no new exam is of that kind; one made before keeps it. */
+  private static typeAllowed(type: string, was?: string): Detail[] {
+    return type === "class_test" && was !== "class_test" ? [{ path: "type", message: "Teachers add class tests under Class tests: choose another kind" }] : [];
+  }
+
+  /**
+   * An exam does not start or end on a day that has passed or on a day the whole school has off: a Sunday, a holiday, a special day without
+   * classes, the weekly off (those in between only have no paper). Only a day that is
+   * being set is checked, so a running exam, or one whose day was declared a holiday afterwards, can still be renamed and moved.
+   */
+  private static async onSchoolDays(tenantId: string, shape: Shape, was?: { startDate: string; endDate: string }): Promise<Detail[]> {
+    const set = (["startDate", "endDate"] as const).filter((path) => shape[path] !== was?.[path]);
+    if (set.length === 0) return [];
+    const days = set.map((path) => shape[path]).sort();
+    const off = await daysOffBetween(tenantId, days[0], days[days.length - 1]);
+    return set.flatMap((path) => {
+      if (dayPassed(shape[path])) return [{ path, message: DAY_PASSED }];
+      const why = off(shape[path]);
+      return why ? [{ path, message: `${why.message}: choose another day` }] : [];
+    });
   }
 
   /** The exam falls inside the academic year, whose days are named in the message. */

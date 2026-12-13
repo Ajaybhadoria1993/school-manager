@@ -23,7 +23,7 @@ import { isInAudience } from "./audience";
 import { examWeekOf, weekOf, type ExamWeekDto } from "./days";
 import { roomFor } from "./seating.service";
 import { EXAMS_SCHOOL_WIDE, asId, reportTimeOf, toDay, toExamDto, type ExamDto } from "./dto";
-import { holidayNamesOn } from "./holidays";
+import { dayOffNames } from "./holidays";
 import { sortExams } from "./status";
 import { LIVE, inactiveExamIds } from "./live";
 
@@ -142,11 +142,12 @@ export class ClassExamsService {
     const exams = forClass(allExams, klass, new Set(papers.map((p) => p.examId.toString())));
     const [names, holidays, chapters] = await Promise.all([
       subjectNames(school, papers.map((p) => p.subjectId)),
-      holidayNamesOn(tenantId, [...new Set(papers.map((p) => toDay(p.date)))]),
+      dayOffNames(tenantId, papers.map((p) => ({ date: toDay(p.date), classIds: [unit.classId] }))),
       chaptersFor(school, papers.map((p) => p._id), unit.classId),
     ]);
     const markedBy = new Map(marked.map((m) => [m._id.toString(), m.n]));
     // This class's sheet may be out of something else than the paper (2026-12-04).
+    const offOf = new Map(papers.map((p, i) => [p._id.toString(), holidays[i]]));
     const ownBy = new Map(marked.flatMap((m) => (m.outOf ? [[m._id.toString(), m.outOf] as const] : [])));
     const before = reportBeforeOf(allExams);
     const today = todayInIndia();
@@ -159,7 +160,7 @@ export class ClassExamsService {
         canWrite: access.all || access.subjects.has(p.subjectId.toString()),
         marked: markedBy.get(p._id.toString()) ?? 0,
         children: children.length,
-        holiday: holidays.get(toDay(p.date)) ?? null,
+        holiday: offOf.get(p._id.toString()) ?? null,
       })),
       today
     );

@@ -165,9 +165,11 @@ export async function accountDto(school: Types.ObjectId, account: IFeeAccount, s
         cancelled: cancelled(p.cancelled),
       })),
     refunds: account.refunds
-      .filter((r) => !family || !r.cancelled)
-      .map((r) => ({
+      .map((r, at) => ({ r, number: refundNumber(year.name, student.admissionNumber, at) }))
+      .filter(({ r }) => !family || !r.cancelled)
+      .map(({ r, number }) => ({
         id: r._id.toString(),
+        number,
         paidOn: dayOf(r.paidOn),
         mode: r.mode,
         reference: r.reference,
@@ -191,3 +193,6 @@ export async function accountDto(school: Types.ObjectId, account: IFeeAccount, s
 }
 
 export type AccountDto = Awaited<ReturnType<typeof accountDto>>;
+
+/** The number of money given back: the n-th return of a child in a session (returns are never removed, so it never changes). */
+export const refundNumber = (yearName: string, admissionNumber: string, at: number) => `RF/${yearName}/${admissionNumber}/${at + 1}`;

@@ -96,6 +96,13 @@ const ALLOTMENTS = {
 const rowNow = (t: HTMLElement) => within(t).getAllByRole("combobox", { name: "Subject" })[0].closest("tr") as HTMLElement;
 
 describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
+  it("has a button at the top that goes to the Exam page", async () => {
+    const { router, user } = openPage();
+    await table();
+    await user.click(screen.getByRole("link", { name: "Go to Exams" }));
+    expect(router.state.location.pathname).toBe("/school/exams");
+  });
+
   it("is low: the exam and the class on one line at the left, then the class's date sheet, with no tab, cards or banner above", async () => {
     openPage();
     const t = await table();
@@ -171,6 +178,19 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
       path: "/exams/e1/papers",
       body: { classIds: ["c1"], papers: [{ subjectId: "s3", date: "2026-11-10", startTime: "09:00", durationMinutes: 40, maxMarks: null }] },
     });
+  });
+
+  it("says which class tests stand on the days saved: their teachers are told to move them", async () => {
+    const { user } = openPage(undefined, {
+      "POST /exams/e1/papers": () => ({ items: [], testsThatDay: [{ label: "Class 1", subjectName: "Hindi", date: "2026-11-11" }] }),
+      "GET /subjects/allotments": () => ALLOTMENTS,
+    });
+    const t = await table();
+    await user.click(screen.getByRole("button", { name: "Add another subject" }));
+    await user.click(within(rowNow(t)).getByRole("combobox", { name: "Subject" }));
+    await user.click(await screen.findByRole("option", { name: "Hindi" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Class 1 has a Hindi class test on 11 Nov. Its teacher is told to move it.")).toBeInTheDocument();
   });
 
   it("a subject typed that the school does not have is offered in the dropdown as Add this, and is made and picked", async () => {
@@ -336,6 +356,16 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
+  it("skips a day only this class has off, its weekly off say (2026-12-13)", async () => {
+    const { user } = openPage(undefined, { "GET /exams/e1": () => ({ ...detail([P1, P2, P3]), holidays: [], classHolidays: [{ classId: "c1", date: "2026-11-10", name: "Weekly off" }] }), "GET /subjects/allotments": () => ALLOTMENTS });
+    const t = await table();
+    await user.click(screen.getByRole("button", { name: "Add another subject" }));
+    const editing = within(t).getAllByRole("combobox", { name: "Subject" })[0].closest("tr") as HTMLElement;
+    expect(editing).toHaveTextContent("11.11.2026");
+    await user.click(within(editing).getByRole("button", { name: /Change the day/ }));
+    expect(await screen.findByRole("button", { name: /10 November 2026/ })).toHaveAttribute("aria-disabled", "true");
+  });
+
   it("no exam on a Sunday or a holiday: Add another subject skips them, and the calendar does not offer them", async () => {
     const { user } = openPage(undefined, { "GET /exams/e1": () => ({ ...detail([P1, P2, P3]), holidays: [{ date: "2026-11-10", name: "Diwali" }] }), "GET /subjects/allotments": () => ALLOTMENTS });
     const t = await table();
@@ -421,16 +451,21 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     expect(within(t).getAllByRole("combobox", { name: "Subject" })[0]).toHaveValue("");
   });
 
-  it("with no paper yet the button says Add subject and opens the exam's first day", async () => {
+  it("with no paper yet the button says Add subject and opens today, the exam's first day having passed; no earlier day is offered", async () => {
     const { calls, user } = openPage([], { "POST /exams/e1/papers": () => ({ items: [] }), "GET /subjects/allotments": () => ALLOTMENTS });
     const t = await table();
     await user.click(screen.getByRole("button", { name: "Add subject" }));
     const editing = within(t).getAllByRole("combobox", { name: "Subject" })[0].closest("tr") as HTMLElement;
     await user.click(within(editing).getByRole("combobox", { name: "Subject" }));
     await user.click(await screen.findByRole("option", { name: "English" }));
+    // The exam began yesterday, Thu 5 Nov (today is 6 Nov).
+    await user.click(within(editing).getByRole("button", { name: /Change the day/ }));
+    expect(await screen.findByRole("button", { name: /, 5 November 2026/ })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: /, 7 November 2026/ })).not.toHaveAttribute("aria-disabled");
+    await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
-    expect(writes(calls)[0].body).toMatchObject({ papers: [{ subjectId: "s2", date: "2026-11-05" }] });
+    expect(writes(calls)[0].body).toMatchObject({ papers: [{ subjectId: "s2", date: "2026-11-06" }] });
   });
 
   it("the instructions are under the table (no tab); the pencil at their right changes them right there, and Save sends only them", async () => {

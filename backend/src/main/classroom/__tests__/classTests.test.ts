@@ -3,6 +3,7 @@ import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
+import { schoolDayAfter, schoolDayOnOrBefore } from "../../../test/schoolDay";
 import { auth } from "../../../test/timetable";
 import { NotificationService } from "../../notifications/services/notification.service";
 import { todayInIndia } from "../../students/schemas/students.schemas";
@@ -13,12 +14,9 @@ import { todayInIndia } from "../../students/schemas/students.schemas";
  * har koi dekh paye"). The test itself is the teacher's `ClassTest` (diary.test.ts); this is the list across classes and who hears of it.
  */
 const api = "/api/v1/classroom";
-const today = todayInIndia();
-const shift = (day: string, n: number) => {
-  const d = new Date(`${day}T00:00:00.000Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-};
+// The last school day up to now (a test is not set on a Sunday), and the nth school day still to come.
+const today = schoolDayOnOrBefore(todayInIndia());
+const ahead = (n: number) => schoolDayAfter(todayInIndia(), n);
 const addTest = (token: string, u: object, body: object) => request(app).post(`${api}/tests`).set(auth(token)).send({ ...u, ...body });
 const all = (token: string) => request(app).get(`${api}/tests/all`).set(auth(token));
 const bell = async (token: string) => {
@@ -33,7 +31,7 @@ beforeEach(async () => {
 describe("the list of class tests across classes", () => {
   it("gives the school every test of every class, with its class, who set it and how far its marks are", async () => {
     const s = await classroomSchool();
-    const later = (await addTest(s.tokens.dev, s.a, { subjectId: s.english, date: shift(today, 3), topic: "Poems", maxMarks: 20 })).body.data;
+    const later = (await addTest(s.tokens.dev, s.a, { subjectId: s.english, date: ahead(3), topic: "Poems", maxMarks: 20 })).body.data;
     const held = (await addTest(s.tokens.meena, s.a, { subjectId: s.maths, date: today, topic: "Fractions", maxMarks: 20 })).body.data;
     await request(app).put(`${api}/tests/${held.id}/marks`).set(auth(s.tokens.meena)).send({ marks: [{ studentId: s.asha.id, marks: 15, absent: false }] });
 
@@ -49,8 +47,8 @@ describe("the list of class tests across classes", () => {
 
   it("gives a teacher the tests of the classes they hold or teach in, and the classes and subjects they may set a test for", async () => {
     const s = await classroomSchool();
-    const english = (await addTest(s.tokens.dev, s.a, { subjectId: s.english, date: shift(today, 2), topic: "Poems", maxMarks: 20 })).body.data;
-    const maths = (await addTest(s.tokens.meena, s.a, { subjectId: s.maths, date: shift(today, 4), topic: "Fractions", maxMarks: 20 })).body.data;
+    const english = (await addTest(s.tokens.dev, s.a, { subjectId: s.english, date: ahead(2), topic: "Poems", maxMarks: 20 })).body.data;
+    const maths = (await addTest(s.tokens.meena, s.a, { subjectId: s.maths, date: ahead(4), topic: "Fractions", maxMarks: 20 })).body.data;
 
     // Dev teaches English in Class 5: sees both tests of the class, writes only his own.
     const dev = (await all(s.tokens.dev)).body.data;
@@ -104,8 +102,8 @@ describe("the list of class tests across classes", () => {
 
   it("refuses a class test on a day the class writes a full exam, and takes it on any other day", async () => {
     const s = await classroomSchool();
-    const day = shift(today, 5);
-    const exam = (await request(app).post("/api/v1/exams").set(auth(s.token)).send({ name: "Half-Yearly Exam", type: "half_yearly", startDate: shift(today, 4), endDate: shift(today, 9) })).body.data;
+    const day = ahead(5);
+    const exam = (await request(app).post("/api/v1/exams").set(auth(s.token)).send({ name: "Half-Yearly Exam", type: "half_yearly", startDate: ahead(4), endDate: ahead(9) })).body.data;
     expect(exam, "exam").toBeTruthy();
     const paper = await request(app).post(`/api/v1/exams/${exam.id}/papers`).set(auth(s.token)).send({ classIds: [s.a.classId], papers: [{ subjectId: s.english, date: day, startTime: "09:00", durationMinutes: 180 }] });
     expect(paper.status, JSON.stringify(paper.body)).toBe(201);
@@ -113,12 +111,25 @@ describe("the list of class tests across classes", () => {
     expect([refused.status, refused.body.code]).toEqual([409, "EXAM_DAY"]);
     expect(refused.body.message).toContain("Half-Yearly");
     // The day before has no paper: the test is taken.
-    expect((await addTest(s.tokens.dev, s.a, { subjectId: s.english, date: shift(today, 4), topic: "Poems", maxMarks: 20 })).status).toBe(201);
+    expect((await addTest(s.tokens.dev, s.a, { subjectId: s.english, date: ahead(4), topic: "Poems", maxMarks: 20 })).status).toBe(201);
+  });
+
+  it("refuses a class test on a Sunday or a holiday, and takes it on the next school day", async () => {
+    const s = await classroomSchool();
+    const body = { subjectId: s.english, topic: "Poems", maxMarks: 20 };
+    await request(app).post("/api/v1/classroom/calendar").set(auth(s.token)).send({ title: "Gandhi Jayanti", kind: "holiday", startDate: "2026-10-02" });
+
+    const sunday = await addTest(s.tokens.dev, s.a, { ...body, date: "2026-10-04" });
+    expect([sunday.status, sunday.body.code, sunday.body.message]).toEqual([409, "NOT_A_SCHOOL_DAY", "4 Oct is a Sunday: choose another day for the test."]);
+    const holiday = await addTest(s.tokens.dev, s.a, { ...body, date: "2026-10-02" });
+    expect([holiday.status, holiday.body.message]).toEqual([409, "2 Oct is a holiday (Gandhi Jayanti): choose another day for the test."]);
+    expect((await all(s.tokens.admin)).body.data.items).toEqual([]);
+    expect((await addTest(s.tokens.dev, s.a, { ...body, date: "2026-10-05" })).status).toBe(201);
   });
 
   it("gives the list of the class's children as soon as the test is set, and takes marks only once the test is held", async () => {
     const s = await classroomSchool();
-    const id = (await addTest(s.tokens.dev, s.a, { subjectId: s.english, date: shift(today, 1), topic: "Poems", maxMarks: 20 })).body.data.id;
+    const id = (await addTest(s.tokens.dev, s.a, { subjectId: s.english, date: ahead(1), topic: "Poems", maxMarks: 20 })).body.data.id;
     const sheet = (await request(app).get(`${api}/tests/${id}`).set(auth(s.tokens.admin))).body.data;
     expect(sheet.students.map((c: { name: string; marks: number | null }) => [c.name, c.marks])).toEqual([["Asha Verma", null], ["Kabir Rao", null]]);
     const early = await request(app).put(`${api}/tests/${id}/marks`).set(auth(s.tokens.dev)).send({ marks: [{ studentId: s.asha.id, marks: 5, absent: false }] });
@@ -139,6 +150,8 @@ describe("who hears of a class test", () => {
     await request(app).put(`${api}/tests/${test.id}/marks`).set(auth(s.tokens.dev)).send({ marks: [{ studentId: s.asha.id, marks: 15, absent: false }] });
     expect((await bell(s.tokens.meena)).items[0]).toMatchObject({ kind: "marks.saved", title: "Marks of English: Poems" });
 
+    // A test with marks stays: they are cleared before it is taken away.
+    await request(app).put(`${api}/tests/${test.id}/marks`).set(auth(s.tokens.dev)).send({ marks: [{ studentId: s.asha.id, marks: null }] });
     await request(app).delete(`${api}/tests/${test.id}`).set(auth(s.tokens.dev));
     expect((await bell(s.tokens.meena)).items[0]).toMatchObject({ kind: "test.removed" });
   });

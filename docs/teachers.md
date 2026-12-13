@@ -307,6 +307,17 @@ User (Hinglish, with the Students and the empty Teachers page side by side): the
 
 Not built: changing a teacher who is already in the school from a file (a row of a known mobile number is skipped, never updated), columns for days off / period limits / class teacher / classes given, a pasted or typed table (the students' bulk upload has both), the login list as an Excel file (it is a CSV), emailing or texting the logins.
 
+## One person, one school at a time (2026-12-13)
+
+Every school is independent and names may repeat. The mobile number or email of somebody **working** in one school (an active teacher, a
+staff member who is not inactive, an active driver or attendant) cannot be added, changed to, or made active again in another school:
+409 `PERSON_IN_OTHER_SCHOOL`, on the `mobile` or `email` box. The other school is never named. Once the first school makes them inactive,
+the next one can add them. The mediums, boards and branches of one school count as one school. Parents are not under this rule; students have their own (docs/students.md).
+
+A closed login still holds its email, and an email opens one login on the whole platform: when the new school gives a login, the email is
+taken off the closed one. If the first school has them back, "Give login access" writes the email again and sends a new invitation.
+Code: `staff/services/oneSchool.ts`; tests: `staff/__tests__/onePersonOneSchool.test.ts`.
+
 ## Not built (ask if wanted)
 
 * The teacher's own screens beyond the home above: my timetable, my classes, my profile; **change password by the teacher** (today only the school can give a new one, and there is no "must change on first sign-in").

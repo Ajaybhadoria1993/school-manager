@@ -745,3 +745,11 @@ read: `GET /timetable/grid` for the class.
 Old `.xls` files (save as `.xlsx`), more than one sheet per file, updating students already admitted from a file, photos and documents (no file storage yet), the school's own fields in the sample template, the form's box order per school, Aadhaar masked or encrypted (kept whole on the school's choice; revisit with the DPDP rules), printing a transfer certificate document (the details are kept; the printed form is not
 built), the year-end review and results/eligibility for a promotion, adding or removing a guardian link (or changing who is primary) after admission, merging duplicates, fees and
 attendance (they will point at an enrolment), teacher access by section, the parent login.
+
+## One student, one school at a time (2026-12-13)
+
+A child cannot be **active** in two schools. Add student, a bulk upload row, an edit that changes who the child is, and "make active again"
+answer 409 `PERSON_IN_OTHER_SCHOOL` when the child is active elsewhere; the old school has to make them inactive first. The other school is
+never named. The child is known by Aadhaar, APAAR ID, PEN or Samagra ID, or by name, date of birth and a parent's mobile number. Parents are
+free: their children may be in different schools. The mediums, boards and branches of one school count as one school.
+Code: `students/services/oneSchool.ts`; tests: `students/__tests__/oneSchoolStudent.test.ts`.

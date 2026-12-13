@@ -26,6 +26,9 @@ export default defineConfig({
       // The standard holidays (Diwali, Republic Day...) are off, so a test that takes attendance "today" does not depend on today being
       // one. The tests of the standard holidays switch them on (calendar.test.ts).
       STANDARD_HOLIDAYS: "off",
+      // Exams and class tests are written on fixed days that are behind today, so the rule that refuses a passed day is off here
+      // (pastDays.test.ts turns it on). The server reads this only under NODE_ENV=test.
+      PAST_EXAM_DAYS: "allow",
     },
     // Several suites wipe shared collections between cases, so files must not run in parallel.
     fileParallelism: false,

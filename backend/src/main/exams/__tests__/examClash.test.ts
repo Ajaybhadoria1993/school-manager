@@ -56,8 +56,8 @@ describe("one exam at a time for a class", () => {
     expect((await test("Ends on the first day", "2026-09-10", "2026-09-14")).status).toBe(409);
     expect((await test("Starts on the last day", "2026-09-26", "2026-09-30")).status).toBe(409);
     expect((await test("Around it", "2026-09-01", "2026-10-01")).status).toBe(409);
-    expect((await test("Before", "2026-09-07", "2026-09-13")).status).toBe(201);
-    expect((await test("After", "2026-09-27", "2026-09-30")).status).toBe(201);
+    expect((await test("Before", "2026-09-07", "2026-09-12")).status).toBe(201);
+    expect((await test("After", "2026-09-28", "2026-09-30")).status).toBe(201);
   });
 
   it("the classes that are not in the exam can have another exam or test on the same days, by classes or by departments", async () => {
@@ -70,11 +70,11 @@ describe("one exam at a time for a class", () => {
     expect(wing.status).toBe(409);
     expect(wing.body.message).toContain("already has Class 9 and Class 10 on these days");
     // One class of it among free ones is enough to refuse, and only it is named.
-    const mixed = await schedule({ name: "Weekly", type: "class_test", startDate: "2026-09-24", endDate: "2026-09-24", scope: "classes", classIds: [class10.id, s.class1.id] });
+    const mixed = await schedule({ name: "Weekly", type: "unit_test", startDate: "2026-09-24", endDate: "2026-09-24", scope: "classes", classIds: [class10.id, s.class1.id] });
     expect(mixed.status).toBe(409);
     expect(mixed.body.message).toContain("already has Class 10 on these days");
     // A second test of a class that has the first one.
-    const again = await schedule({ name: "Weekly", type: "class_test", startDate: "2026-09-15", endDate: "2026-09-15", scope: "classes", classIds: [s.class1.id] });
+    const again = await schedule({ name: "Weekly", type: "unit_test", startDate: "2026-09-15", endDate: "2026-09-15", scope: "classes", classIds: [s.class1.id] });
     expect(again.status).toBe(409);
     expect(again.body.message).toContain("Primary Unit Test");
     expect(await count()).toBe(2);
@@ -84,7 +84,7 @@ describe("one exam at a time for a class", () => {
     const { s, class9, schedule, change, boards } = await setUp();
     const half = await boards();
     const later = (await schedule({ ...ANNUAL, startDate: "2026-10-05", endDate: "2026-10-09" })).body.data as { id: string };
-    const moved = await change(later.id, { startDate: "2026-09-20", endDate: "2026-09-24" });
+    const moved = await change(later.id, { startDate: "2026-09-21", endDate: "2026-09-24" });
     expect(moved.status, JSON.stringify(moved.body)).toBe(409);
     expect(moved.body.code).toBe("EXAM_CLASH");
     const test = (await schedule({ name: "Junior Test", type: "unit_test", startDate: "2026-09-15", endDate: "2026-09-16", scope: "classes", classIds: [s.class1.id] })).body.data as { id: string };

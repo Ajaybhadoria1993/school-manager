@@ -12,6 +12,7 @@ import { sessionStarted } from "../../../redux/slices/authSlice";
 import store from "../../../redux/store";
 import { fakeApi, type Handler } from "../../../test/fakeApi";
 import { signInAs, signOut } from "../../../test/session";
+import { pdfAnswer, stubDownloads } from "../../../test/downloads";
 import SubscriptionPage from "../Subscription";
 
 const OVERVIEW = {
@@ -197,6 +198,16 @@ describe("the school's Subscription page", () => {
     open({ priceSet: false, rate: null, monthly: null, yearly: null });
     expect(await screen.findByText("The price is not set yet.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Subscribe monthly" })).not.toBeInTheDocument();
+  });
+
+  it("saves the receipt of a payment with one press", async () => {
+    const downloads = stubDownloads();
+    const { user } = open(
+      { payments: [{ id: "p1", number: "SUB-20261205-ABC123", cycle: "yearly", students: 3, rate: 12, amount: 389, discountPercent: 10, status: "paid", gateway: "test", from: "2025-03-05", to: "2026-03-04", paidOn: "2026-12-05" }] },
+      { "GET /accounts/papers/subscription-receipt/p1": pdfAnswer("Subscription-1.pdf") }
+    );
+    await user.click(await screen.findByRole("button", { name: "Download SUB-20261205-ABC123" }));
+    await waitFor(() => expect(downloads.saved).toEqual(["Subscription-1.pdf"]));
   });
 
   it("lists the payments made", async () => {

@@ -6,7 +6,7 @@ import { RouterProvider, createMemoryRouter } from "react-router";
 import { ToastProvider } from "../../../components/ui/toast-context";
 import { allApiSlices } from "../../../redux/api/apiRoot";
 import store from "../../../redux/store";
-import { stubDownloads } from "../../../test/downloads";
+import { pdfAnswer, stubDownloads } from "../../../test/downloads";
 import { fakeApi, spreadsheet, type Call, type Handler } from "../../../test/fakeApi";
 import { ACCOUNT, CLASS_LIST, LIST, line, payment } from "../../../test/feeAccounts";
 import { signInAs, signOut } from "../../../test/session";
@@ -890,5 +890,41 @@ describe("Fees > Upload paid fees", () => {
     const input = screen.getByLabelText("Choose the filled file");
     await user.upload(input, new File(["x"], "paid.xlsx"));
     expect(await screen.findByRole("alert")).toHaveTextContent("The file needs the columns Admission number and Amount paid.");
+  });
+});
+
+// 2026-12-12, owner: every payment has a paper, and a button that downloads it.
+describe("downloading the papers of a student's money", () => {
+  const back = { id: "x1", number: "RF/2026-2027/A12/1", paidOn: "2026-11-28", mode: "cash" as const, reference: null, amount: 2000, note: "Caution money", fromAdvance: 0, moved: false, by: "Asha Verma", status: "valid" as const, cancelled: null };
+
+  it("saves a receipt with one press on its line", async () => {
+    const downloads = stubDownloads();
+    const { user } = open("/fees/students/s1", { "GET /accounts/papers/fee-receipt/p1": pdfAnswer("Receipt-1.pdf") });
+    await user.click(await screen.findByRole("button", { name: "Download 2026-2027/0001" }));
+    await waitFor(() => expect(downloads.saved).toEqual(["Receipt-1.pdf"]));
+  });
+
+  it("saves the voucher of money given back, and there is none for an advance moved into a later year", async () => {
+    const downloads = stubDownloads();
+    const { user } = open("/fees/students/s1", {
+      "GET /fees/students/s1": answer({ ...ACCOUNT, refunds: [back, { ...back, id: "x2", number: "RF/2026-2027/A12/2", moved: true }] }),
+      "GET /accounts/papers/refund-voucher/x1": pdfAnswer("Refund-1.pdf"),
+    });
+    await user.click(await screen.findByRole("button", { name: "Download RF/2026-2027/A12/1" }));
+    await waitFor(() => expect(downloads.saved).toEqual(["Refund-1.pdf"]));
+    expect(screen.queryByRole("button", { name: "Download RF/2026-2027/A12/2" })).not.toBeInTheDocument();
+  });
+
+  it("opens the voucher's window as soon as money is given back", async () => {
+    // Money is given back to a student who has left.
+    const left: FeeAccount = { ...ACCOUNT, student: { ...ACCOUNT.student, status: "inactive" } };
+    const { user } = open("/fees/students/s1", { "GET /fees/students/s1": answer(left), "POST /fees/students/s1/refunds": answer({ ...left, refunds: [back] }) });
+    await user.click(await screen.findByRole("button", { name: "Give money back" }));
+    const give = await dialogNamed("Give money back: Ravi Kumar");
+    await user.type(give.getByLabelText("Amount*"), "2000");
+    await user.type(give.getByLabelText("What is given back*"), "Caution money");
+    await user.click(give.getByRole("button", { name: "Save" }));
+    const voucher = await dialogNamed("Voucher RF/2026-2027/A12/1");
+    expect(voucher.getByRole("button", { name: "Download PDF" })).toHaveTextContent("Download");
   });
 });

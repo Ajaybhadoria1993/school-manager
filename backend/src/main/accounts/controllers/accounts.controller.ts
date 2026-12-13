@@ -25,7 +25,9 @@ export const paperAllowed = asyncHandler(async (req: Request, _res: Response, ne
   const maker = makerOf((req.params as { kind: string }).kind);
   const user = req.user;
   if (!user) throw ApiError.unauthorized("Authentication required", "TOKEN_MISSING");
-  if (!FULL_ACCESS_ROLES.includes(user.role)) {
+  if (maker.adminOnly) {
+    if (user.role !== "school_admin") throw ApiError.forbidden("You do not have permission to do this", "FORBIDDEN");
+  } else if (!FULL_ACCESS_ROLES.includes(user.role)) {
     const { schoolPermissions } = await loadAccess(user);
     const allowed = maker.allowed.some((k) => schoolPermissions.includes(k)) || (!!maker.owns && !!user.tenantId && (await maker.owns(new Types.ObjectId(user.tenantId), (req.params as { id: string }).id, user.userId)));
     if (!allowed) throw ApiError.forbidden("You do not have permission to do this", "FORBIDDEN");
@@ -65,7 +67,9 @@ export const openShared = asyncHandler(async (req: Request, res: Response) => {
   }
   const file = ref.kind === "day-book" ? await dayBookPdf(ref.school, ref.id, ref.sub ?? ref.id) : await makerOf(ref.kind).make(new Types.ObjectId(ref.school), ref.id, ref.sub);
   res.setHeader("Content-Type", "application/pdf");
-  res.setHeader("Content-Disposition", `inline; filename="${file.filename.replace(/[^\w.-]+/g, "-")}"`);
+  // `?download=1` (the phone app's Download button): the file is kept, not shown.
+  const how = req.query.download === "1" ? "attachment" : "inline";
+  res.setHeader("Content-Disposition", `${how}; filename="${file.filename.replace(/[^\w.-]+/g, "-")}"`);
   res.setHeader("Cache-Control", "private, no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
   return res.status(200).send(file.pdf);

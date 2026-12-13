@@ -260,6 +260,8 @@ export interface FeePayment {
 
 export interface FeeRefund {
   id: string;
+  /** The voucher's number, "RF/2026-2027/A12/1". */
+  number: string;
   paidOn: string;
   mode: StoredMode;
   reference: string | null;

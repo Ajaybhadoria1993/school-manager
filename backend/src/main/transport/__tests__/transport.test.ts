@@ -120,10 +120,10 @@ describe("drivers and attendants", () => {
 });
 
 describe("routes", () => {
-  async function team(token: string) {
+  async function team(token: string, mobiles = [RAMESH.mobile, SUNITA.mobile]) {
     const vehicle = (await send("post", token, "/vehicles", BUS)).body.data.id as string;
-    const driver = (await send("post", token, "/drivers", RAMESH)).body.data.id as string;
-    const attendant = (await send("post", token, "/drivers", SUNITA)).body.data.id as string;
+    const driver = (await send("post", token, "/drivers", { ...RAMESH, mobile: mobiles[0] })).body.data.id as string;
+    const attendant = (await send("post", token, "/drivers", { ...SUNITA, mobile: mobiles[1] })).body.data.id as string;
     return { vehicle, driver, attendant };
   }
   const STOPS = [
@@ -163,7 +163,7 @@ describe("routes", () => {
     const s = await createSchool("Sunrise Public School");
     const other = await createSchool("Moonrise Public School");
     const mine = await team(s.token);
-    const theirs = await team(other.token);
+    const theirs = await team(other.token, ["9876500001", "9876500002"]);
     const stolen = await send("post", s.token, "/routes", { name: "R", vehicleId: theirs.vehicle });
     expect(stolen.status).toBe(400);
     expect(stolen.body.code).toBe("TEAM_NOT_FOUND");
@@ -199,6 +199,20 @@ describe("routes", () => {
     expect((await send("delete", s.token, `/vehicles/${t.vehicle}`)).status).toBe(200);
     expect((await send("delete", s.token, `/drivers/${t.driver}`)).status).toBe(200);
     expect((await send("delete", s.token, `/routes/${route.id}`)).status).toBe(404);
+  });
+});
+
+describe("the order of the lists", () => {
+  it("numbers are read as numbers: Route 2 before Route 10, Bus 2 before Bus 10", async () => {
+    const s = await createSchool("Order School");
+    for (const n of [10, 2, 1]) {
+      await send("post", s.token, "/routes", { name: `Route ${n}` });
+      await send("post", s.token, "/vehicles", { ...BUS, number: `Bus ${n}`, registrationNumber: `MP09 AB 10${String(n).padStart(2, "0")}` });
+    }
+    const names = (await get(s.token, "/routes")).body.data.items.map((r: { name: string }) => r.name);
+    expect(names).toEqual(["Route 1", "Route 2", "Route 10"]);
+    const numbers = (await get(s.token, "/vehicles")).body.data.items.map((v: { number: string }) => v.number);
+    expect(numbers).toEqual(["Bus 1", "Bus 2", "Bus 10"]);
   });
 });
 

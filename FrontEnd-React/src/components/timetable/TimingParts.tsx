@@ -195,10 +195,13 @@ export function DayFigures({ slots }: { slots: readonly Slot[] }) {
 
 /**
  * A figure in a card (2026-11-23, user: "School timings ke card ka size bhi Class timetables jaisa"): the icon in a soft square at the left, the name,
- * the figure, and under it a line in small letters shown whole (it wraps rather than being cut). The same card on the School timings page, in a
- * department's and a special day's window, and at the top of Class timetables; tight padding keeps it close to the height of the Classes page's tiles.
+ * the figure, and under it a line in small letters. Both are shown whole (they wrap rather than being cut: 2026-12-13, "8:15 AM – 12:10 …" lost its
+ * PM). The same card on the School timings page, in a department's and a special day's window, and at the top of Class timetables; tight padding
+ * keeps it close to the height of the Classes page's tiles.
  */
 export function FigureTile({ label, value, hint, icon: Icon, tone = "primary" }: { label: string; value: ReactNode; hint?: string; icon: LucideIcon; tone?: Tone }) {
+  // A time and its AM / PM never part when the line wraps.
+  const figure = typeof value === "string" ? value.replace(/ (?=[AP]M\b)/g, " ") : value;
   return (
     <div className="flex min-w-0 items-center gap-4 rounded-[var(--radius-card)] border border-border bg-surface px-4 py-3 shadow-card">
       <span className={cn("flex size-11 shrink-0 items-center justify-center rounded-xl", TONES[tone].tile)}>
@@ -206,7 +209,7 @@ export function FigureTile({ label, value, hint, icon: Icon, tone = "primary" }:
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-body-label">{label}</p>
-        <p className="truncate text-stat-value">{value ?? <span className="text-foreground-muted/60">-</span>}</p>
+        <p className="text-stat-value">{figure ?? <span className="text-foreground-muted/60">-</span>}</p>
         <p className="min-h-4 text-xs font-medium text-foreground-muted" title={hint || undefined}>
           {hint}
         </p>

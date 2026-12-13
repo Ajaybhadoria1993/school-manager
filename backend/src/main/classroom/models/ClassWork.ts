@@ -145,5 +145,7 @@ const classTestSchema = new Schema<IClassTest>(
 );
 classTestSchema.plugin(tenantScope);
 classTestSchema.index({ tenantId: 1, classId: 1, sectionId: 1, date: 1 });
+// One test of a subject for a class (or section) on a day: two saves at once cannot make two (2026-12-13).
+classTestSchema.index({ tenantId: 1, academicYearId: 1, classId: 1, sectionId: 1, subjectId: 1, date: 1 }, { unique: true, name: "one_test_per_unit_subject_day" });
 
 export const ClassTest = model<IClassTest>("ClassTest", classTestSchema);

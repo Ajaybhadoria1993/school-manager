@@ -113,7 +113,8 @@ describe("adding a teacher", () => {
     expect(code.status).toBe(409);
     expect(code.body.code).toBe("TEACHER_CODE_EXISTS");
     expect(details(code)[0].path).toBe("employeeCode");
-    expect((await post(b.token, { name: "Meena Singh", mobile: "9876543210", employeeCode: "T-1" })).status).toBe(201);
+    // The employee code is each school's own; a working teacher's number is not (onePersonOneSchool.test.ts).
+    expect((await post(b.token, { name: "Meena Singh", mobile: "9876543219", employeeCode: "T-1" })).status).toBe(201);
   });
 
   it("lets two teachers have the same name (it happens)", async () => {

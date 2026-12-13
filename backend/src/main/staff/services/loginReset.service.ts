@@ -5,6 +5,7 @@ import { recordsOfSchool } from "../../tenants/services/schoolSides";
 import { StaffMember } from "../models/StaffMember";
 import { Teacher } from "../models/Teacher";
 import type { ResetLoginInput } from "../schemas/staff.schemas";
+import { assertOneSchool, freeLeftEmail } from "./oneSchool";
 import { StaffMemberService, type StaffMemberDto } from "./staffMember.service";
 import { TeacherService, type TeacherDto } from "./teacher.service";
 import { TeacherLogin } from "./teacherLogin.service";
@@ -44,7 +45,8 @@ export class LoginResetService {
    * teacher record a staff record is linked to (a principal who teaches). Everything is checked before anything is changed.
    */
   private static async startAgain(tenantId: string, userId: Types.ObjectId, email: string): Promise<LoginInviteDelivery> {
-    await TeacherLogin.assertFree(email, userId);
+    await assertOneSchool(tenantId, { email, active: true });
+    await TeacherLogin.assertFree(email, userId, tenantId);
     const records: { tenantId: string; staffIds: Types.ObjectId[]; teacherIds: string[] }[] = [];
     for (const side of await recordsOfSchool(tenantId)) {
       const school = side.toString();
@@ -57,6 +59,7 @@ export class LoginResetService {
       records.push({ tenantId: school, staffIds, teacherIds });
     }
 
+    await freeLeftEmail(tenantId, email);
     await TeacherLogin.reset(userId, email);
     for (const record of records) {
       if (record.staffIds.length > 0) await StaffMember.updateMany({ tenantId: record.tenantId, _id: { $in: record.staffIds } }, { $set: { email } });

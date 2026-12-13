@@ -73,7 +73,7 @@ describe("scheduling an exam", () => {
     expect(await bad({ endDate: "2026-09-10" })).toContainEqual({ path: "endDate", message: "The last day cannot be before the first day" });
     expect(await bad({ schoolEnd: null })).toContainEqual({ path: "schoolEnd", message: "Give the time the school starts and the time it ends" });
     expect(await bad({ schoolStart: "13:00" })).toContainEqual({ path: "schoolEnd", message: "School must end after it starts" });
-    expect(await bad({ type: "class_test" })).toContainEqual({ path: "schoolStart", message: "School hours are for a full exam, not for a test" });
+    expect(await bad({ type: "unit_test" })).toContainEqual({ path: "schoolStart", message: "School hours are for a full exam, not for a test" });
   });
 
   it("stays inside the academic year, and no two of the year share a name", async () => {

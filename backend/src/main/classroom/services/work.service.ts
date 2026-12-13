@@ -15,11 +15,14 @@ import { ClassTest, DiaryEntry, Syllabus, type IClassTest } from "../models/Clas
 import { DiaryFile, DIARY_PARTS, type DiaryPart } from "../models/DiaryFile";
 import { DIARY_FILE_NOT_FOUND, diaryBytes, diaryFileName, diaryFilesOf, diaryFileType, diaryKey, MAX_FILES_PER_PART, TOO_MANY } from "./diaryFiles";
 import { CHAPTER_NOT_FOUND, chapterDto, chapterText, numberedChapter, syllabusProgress } from "./chapters";
-import type { AddTestInput, SaveDiaryInput, SaveMarksInput, UnitDayQuery, UnitQuery } from "../schemas/classroom.schemas";
+import type { AddTestInput, SaveDiaryInput, SaveMarksInput, UnitDayQuery, UnitQuery, UpdateTestInput } from "../schemas/classroom.schemas";
 import { readDay } from "../../timetable/services/arrangement.service";
 import { accessTo, classTeacherUnits, NOT_THEIR_SUBJECT, ownSubjects, teacherOfUser, TEST_TEACHER_ONLY, timetableTeaching, unitFilter, worksOnAllClasses } from "./access";
 import { DIARY_LOCKED, HOMEWORK_CLOSED, diaryOpenOn, diaryToday, editsOf, entryDto } from "./diaryRules";
 import { examsOnDay } from "../../exams/services/onDay";
+import { DAY_PASSED, dayOffNames, dayPassed, daysOffBetween } from "../../exams/services/holidays";
+import { shortDay } from "../../exams/services/text";
+import { SpecialDayService } from "../../timetable/services/specialDay.service";
 import { childrenOf } from "./children";
 import { fromDay, toDay } from "./calendar.service";
 import type { Caller } from "./leave.service";
@@ -38,7 +41,16 @@ const averageOf = (values: (number | null)[]) => {
 };
 const isEntered = (m: { marks: number | null; absent: boolean }) => m.absent || m.marks !== null;
 
-function testDto(t: IClassTest, names: Map<string, string>, canWrite: boolean) {
+/** The tests still to be held, each with why its day is no longer a school day (a holiday declared since). */
+async function offOfTests(tenantId: string, tests: IClassTest[]): Promise<Map<string, string>> {
+  const today = todayInIndia();
+  const coming = tests.filter((t) => toDay(t.date) >= today && !t.marks.some(isEntered));
+  const names = await dayOffNames(tenantId, coming.map((t) => ({ date: toDay(t.date), classIds: [t.classId.toString()] })));
+  return new Map(coming.flatMap((t, i) => (names[i] ? [[t._id.toString(), names[i]] as const] : [])));
+}
+
+/** `marked` counts the children of `here` (those in the class now); `hasMarks` also the marks of one who has left, which hold the test. */
+function testDto(t: IClassTest, names: Map<string, string>, canWrite: boolean, off: Map<string, string> = new Map(), here?: Set<string>) {
   const entered = t.marks.filter(isEntered);
   return {
     id: t._id.toString(),
@@ -47,8 +59,10 @@ function testDto(t: IClassTest, names: Map<string, string>, canWrite: boolean) {
     date: toDay(t.date),
     topic: t.topic,
     maxMarks: t.maxMarks,
-    marked: entered.length,
+    marked: here ? entered.filter((m) => here.has(m.studentId.toString())).length : entered.length,
+    hasMarks: entered.length > 0,
     average: averageOf(entered.filter((m) => !m.absent).map((m) => percentOf(m.marks, t.maxMarks))),
+    holiday: off.get(t._id.toString()) ?? null,
     canWrite,
   };
 }
@@ -195,8 +209,10 @@ export class WorkService {
     const names = await subjectNames(tenantId, tests.map((t) => t.subjectId));
     const today = todayInIndia();
     const own = await ownSubjects(tenantId, caller, unit);
-    const items = tests.map((t) => testDto(t, names, own.has(t.subjectId.toString())));
-    const coming = items.filter((t) => t.date >= today && t.marked === 0).sort((a, b) => a.date.localeCompare(b.date));
+    const [off, children] = await Promise.all([offOfTests(tenantId, tests), childrenOf(tenantId, unit)]);
+    const here = new Set(children.map((c) => c.id));
+    const items = tests.map((t) => testDto(t, names, own.has(t.subjectId.toString()), off, here));
+    const coming = items.filter((t) => t.date >= today && !t.hasMarks).sort((a, b) => a.date.localeCompare(b.date));
     const held = items.filter((t) => !coming.includes(t)).sort((a, b) => b.date.localeCompare(a.date));
     return { label: await shownName(tenantId, unit), items: [...coming, ...held] };
   }
@@ -238,14 +254,15 @@ export class WorkService {
     const unitOf = new Map(units.map((u) => [keyOf(u), u]));
     const shown = tests.filter((t) => sees.has(keyOf(t)) && unitOf.has(keyOf(t)));
     const names = await subjectNames(tenantId, [...shown.map((t) => t.subjectId), ...[...writes.values()].flatMap((set) => [...set])]);
-    const sizes = new Map<string, number>();
-    for (const key of new Set(shown.map(keyOf))) sizes.set(key, (await childrenOf(tenantId, unitOf.get(key)!)).length);
+    const childrenIn = new Map<string, Set<string>>();
+    for (const key of new Set(shown.map(keyOf))) childrenIn.set(key, new Set((await childrenOf(tenantId, unitOf.get(key)!)).map((c) => c.id)));
+    const off = await offOfTests(tenantId, shown);
     const today = todayInIndia();
     const items = shown.map((t) => {
       const key = keyOf(t);
-      return { ...testDto(t, names, writes.get(key)?.has(t.subjectId.toString()) ?? false), classId: t.classId.toString(), sectionId: t.sectionId?.toString() ?? null, label: unitOf.get(key)!.label, by: t.createdBy.name, children: sizes.get(key) ?? 0 };
+      return { ...testDto(t, names, writes.get(key)?.has(t.subjectId.toString()) ?? false, off, childrenIn.get(key)), classId: t.classId.toString(), sectionId: t.sectionId?.toString() ?? null, label: unitOf.get(key)!.label, by: t.createdBy.name, children: childrenIn.get(key)?.size ?? 0 };
     });
-    const coming = items.filter((t) => t.date >= today && t.marked === 0).sort((a, b) => a.date.localeCompare(b.date));
+    const coming = items.filter((t) => t.date >= today && !t.hasMarks).sort((a, b) => a.date.localeCompare(b.date));
     const held = items.filter((t) => !coming.includes(t)).sort((a, b) => b.date.localeCompare(a.date));
     const classes = worksOnAllClasses(caller)
       ? []
@@ -264,9 +281,7 @@ export class WorkService {
     const unit = await resolveUnit(tenantId, input.classId, input.sectionId ?? null);
     await accessTo(tenantId, caller, unit);
     if (!(await ownSubjects(tenantId, caller, unit)).has(input.subjectId)) throw TEST_TEACHER_ONLY();
-    // A class that writes a full exam that day has no lesson for a test (the exam gives way to nothing; exams/services/onDay.ts).
-    const writing = (await examsOnDay(tenantId, unit.yearId, input.date)).classes.get(unit.classId);
-    if (writing) throw ApiError.conflict(`${await shownName(tenantId, unit)} writes ${writing.names.join(" and ")} that day. Choose another day for the test.`, "EXAM_DAY");
+    await WorkService.checkTestDay(tenantId, unit, input.subjectId, input.date);
     const user = await User.findById(caller.userId).select("name").lean();
     const made = await ClassTest.create({
       ...unitFilter(tenantId, unit),
@@ -276,11 +291,63 @@ export class WorkService {
       topic: input.topic,
       maxMarks: input.maxMarks,
       createdBy: { name: user?.name ?? "The school", role: caller.role },
+    }).catch(async (e: { code?: number }) => {
+      throw e.code === 11000 ? await WorkService.testExists(tenantId, input.subjectId, input.date) : e;
     });
     const names = await subjectNames(tenantId, [made.subjectId]);
     const dto = testDto(made.toObject(), names, true);
     Notify.testAdded(tenantId, caller.userId, { unit, subjectName: dto.subjectName, date: dto.date, topic: dto.topic, maxMarks: dto.maxMarks, by: user?.name ?? "The school" });
     return dto;
+  }
+
+  private static async testExists(tenantId: string, subjectId: string, date: string) {
+    const name = (await subjectNames(tenantId, [subjectId])).get(subjectId) ?? "This subject";
+    return ApiError.conflict(`${name} already has a test on ${shortDay(date)}: change that one instead.`, "TEST_EXISTS");
+  }
+
+  /**
+   * The day a test can be put on (2026-12-13), when it is set and when it is moved: a day of the running school year that has not passed, not a day off (a
+   * Sunday, a holiday, a special day without classes for this class), not a day the class writes a full exam, and no other test of the
+   * subject there.
+   */
+  private static async checkTestDay(tenantId: string, unit: Awaited<ReturnType<typeof resolveUnit>>, subjectId: string, date: string, self?: Types.ObjectId) {
+    const year = await AcademicYear.findOne({ _id: unit.yearId, tenantId: new Types.ObjectId(tenantId) }).select("startDate endDate").lean();
+    if (year && (date < calendarDayOf(year.startDate) || date > calendarDayOf(year.endDate))) {
+      throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "date", message: "That day is not in the school year" }]);
+    }
+    if (dayPassed(date)) throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "date", message: DAY_PASSED }]);
+    const off = (await daysOffBetween(tenantId, date, date))(date, unit.classId);
+    if (off) throw ApiError.conflict(`${off.message}: choose another day for the test.`, "NOT_A_SCHOOL_DAY");
+    // A class that writes a full exam that day has no lesson for a test (the exam gives way to nothing; exams/services/onDay.ts).
+    const writing = (await examsOnDay(tenantId, unit.yearId, date)).classes.get(unit.classId);
+    if (writing) throw ApiError.conflict(`${await shownName(tenantId, unit)} writes ${writing.names.join(" and ")} that day. Choose another day for the test.`, "EXAM_DAY");
+    const there = await ClassTest.exists({ ...unitFilter(tenantId, unit), academicYearId: unit.yearId, subjectId: new Types.ObjectId(subjectId), date: fromDay(date), ...(self ? { _id: { $ne: self } } : {}) });
+    if (there) throw await WorkService.testExists(tenantId, subjectId, date);
+  }
+
+  /** The subject's teacher moves a test, or changes its topic or what it is out of. Marks already in hold the day and the top steady. */
+  static async updateTest(tenantId: string, caller: Caller, id: string, input: UpdateTestInput) {
+    const { test, unit, canWrite } = await WorkService.testWithAccess(tenantId, caller, id);
+    if (!canWrite) throw TEST_TEACHER_ONLY();
+    const was = toDay(test.date);
+    const next = { date: input.date ?? was, topic: input.topic ?? test.topic, maxMarks: input.maxMarks ?? test.maxMarks };
+    const entered = test.marks.filter(isEntered);
+    if (entered.length > 0 && next.date !== was && next.date > todayInIndia()) throw ApiError.conflict("Marks are entered for this test, so it cannot move to a day that has not come.", "TEST_HAS_MARKS");
+    const top = entered.reduce((best, m) => (m.marks !== null && m.marks > best ? m.marks : best), 0);
+    if (next.maxMarks < top) throw ApiError.conflict(`Marks up to ${top} are entered: the test cannot be out of less than ${top}.`, "MARKS_ABOVE_MAX");
+    // Only a move is checked: a test whose day was declared a holiday afterwards can still have its topic changed.
+    if (next.date !== was) await WorkService.checkTestDay(tenantId, unit, test.subjectId.toString(), next.date, test._id);
+    if (next.date !== was || next.topic !== test.topic || next.maxMarks !== test.maxMarks) {
+      await ClassTest.updateOne({ _id: test._id, tenantId: new Types.ObjectId(tenantId) }, { $set: { date: fromDay(next.date), topic: next.topic, maxMarks: next.maxMarks } }).catch(async (e: { code?: number }) => {
+        throw e.code === 11000 ? await WorkService.testExists(tenantId, test.subjectId.toString(), next.date) : e;
+      });
+      const subjectName = (await subjectNames(tenantId, [test.subjectId])).get(test.subjectId.toString()) ?? "A subject";
+      const user = await User.findById(caller.userId).select("name").lean();
+      Notify.testChanged(tenantId, caller.userId, { unit, subjectName, ...next, by: user?.name ?? "The school" });
+    }
+    const saved = await ClassTest.findOne({ _id: test._id, tenantId: new Types.ObjectId(tenantId) }).lean();
+    if (!saved) throw TEST_NOT_FOUND();
+    return testDto(saved, await subjectNames(tenantId, [saved.subjectId]), true, await offOfTests(tenantId, [saved]));
   }
 
   private static async testWithAccess(tenantId: string, caller: Caller, id: string) {
@@ -294,10 +361,11 @@ export class WorkService {
   /** One test with each child of the class and their marks (empty until entered). */
   static async test(tenantId: string, caller: Caller, id: string) {
     const { test, unit, canWrite } = await WorkService.testWithAccess(tenantId, caller, id);
-    const [children, names] = await Promise.all([childrenOf(tenantId, unit), subjectNames(tenantId, [test.subjectId])]);
+    const [children, names, off] = await Promise.all([childrenOf(tenantId, unit), subjectNames(tenantId, [test.subjectId]), offOfTests(tenantId, [test])]);
     const marks = new Map(test.marks.map((m) => [m.studentId.toString(), m]));
     return {
-      ...testDto(test, names, canWrite),
+      ...testDto(test, names, canWrite, off, new Set(children.map((c) => c.id))),
+      classId: unit.classId,
       label: await shownName(tenantId, unit),
       students: children.map((c) => ({ ...c, marks: marks.get(c.id)?.marks ?? null, absent: marks.get(c.id)?.absent ?? false })),
     };
@@ -339,6 +407,8 @@ export class WorkService {
   static async removeTest(tenantId: string, caller: Caller, id: string) {
     const { test, unit, canWrite } = await WorkService.testWithAccess(tenantId, caller, id);
     if (!canWrite) throw TEST_TEACHER_ONLY();
+    // Marks given to children stay (the owner's rule for exams too): a test that has them is not taken away.
+    if (test.marks.some(isEntered)) throw ApiError.conflict("Marks are entered for this test, so it cannot be taken away.", "TEST_HAS_MARKS");
     await ClassTest.deleteOne({ _id: test._id, tenantId: new Types.ObjectId(tenantId) });
     const subjectName = (await subjectNames(tenantId, [test.subjectId])).get(test.subjectId.toString()) ?? "A subject";
     Notify.testRemoved(tenantId, caller.userId, { unit, subjectName, date: toDay(test.date), topic: test.topic });
@@ -405,21 +475,19 @@ export class WorkService {
   static async childTests(tenantId: string, userId: string, studentId: string) {
     const { student, place, school, yearId } = await WorkService.childUnit(tenantId, userId, studentId);
     if (!place || !yearId) return { upcoming: [], results: [], average: null };
-    const tests = await ClassTest.find({
-      tenantId: school,
-      academicYearId: yearId,
-      classId: new Types.ObjectId(place.classId),
-      sectionId: place.sectionId ? new Types.ObjectId(place.sectionId) : null,
-    }).lean();
+    const here = { classId: new Types.ObjectId(place.classId), sectionId: place.sectionId ? new Types.ObjectId(place.sectionId) : null };
+    const written = { marks: { $elemMatch: { studentId: student._id, $or: [{ marks: { $ne: null } }, { absent: true }] } } };
+    const tests = await ClassTest.find({ tenantId: school, academicYearId: yearId, $or: [here, written] }).lean();
     const names = await subjectNames(tenantId, tests.map((t) => t.subjectId));
     const today = todayInIndia();
-    const upcoming: { id: string; subjectName: string; date: string; topic: string; maxMarks: number }[] = [];
+    const off = await offOfTests(tenantId, tests);
+    const upcoming: { id: string; subjectName: string; date: string; topic: string; maxMarks: number; holiday: string | null }[] = [];
     const results: { id: string; subjectName: string; date: string; topic: string; maxMarks: number; marks: number | null; absent: boolean; percent: number | null }[] = [];
     for (const t of tests) {
       const base = { id: t._id.toString(), subjectName: names.get(t.subjectId.toString()) ?? "A subject", date: toDay(t.date), topic: t.topic, maxMarks: t.maxMarks };
       const mine = t.marks.find((m) => m.studentId.equals(student._id));
       if (mine && isEntered(mine)) results.push({ ...base, marks: mine.absent ? null : mine.marks, absent: mine.absent, percent: mine.absent ? null : percentOf(mine.marks, t.maxMarks) });
-      else if (base.date >= today) upcoming.push(base);
+      else if (base.date >= today) upcoming.push({ ...base, holiday: off.get(base.id) ?? null });
     }
     upcoming.sort((a, b) => a.date.localeCompare(b.date));
     results.sort((a, b) => b.date.localeCompare(a.date));

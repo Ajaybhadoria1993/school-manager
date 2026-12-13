@@ -22,7 +22,7 @@ import type {
   ResultSearch,
   TeacherExams,
   TeacherResults,
-  TeacherClassResults,
+  TeacherClassResults, TestOnDay
 } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
@@ -61,11 +61,11 @@ export const examsApi = createApi({
     }),
 
     // ---- Papers: a timetable for some classes at once, then one paper at a time ---------------------------------------------------------
-    addPapers: build.mutation<ApiResponse<{ items: ExamPaper[] }>, { examId: string; classIds: string[]; papers: PaperInput[] }>({
+    addPapers: build.mutation<ApiResponse<{ items: ExamPaper[]; testsThatDay?: TestOnDay[] }>, { examId: string; classIds: string[]; papers: PaperInput[] }>({
       query: ({ examId, ...body }) => ({ url: `/exams/${examId}/papers`, method: "POST", body }),
       invalidatesTags: (_result, _error, { examId }) => ["Exams", "ClassExams", "Results", { type: "Exam", id: examId }],
     }),
-    updatePaper: build.mutation<ApiResponse<ExamPaper>, { examId: string; paperId: string; classIds?: string[] } & Partial<PaperInput>>({
+    updatePaper: build.mutation<ApiResponse<ExamPaper & { testsThatDay?: TestOnDay[] }>, { examId: string; paperId: string; classIds?: string[] } & Partial<PaperInput>>({
       query: ({ examId, paperId, ...body }) => ({ url: `/exams/${examId}/papers/${paperId}`, method: "PATCH", body }),
       // Its out-of, day or time show on the marks sheet too.
       invalidatesTags: (_result, _error, { examId }) => ["Exams", "ClassExams", "MarksSheet", "Results", { type: "Exam", id: examId }],

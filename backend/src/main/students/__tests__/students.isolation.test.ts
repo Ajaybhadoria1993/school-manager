@@ -17,7 +17,7 @@ beforeEach(async () => {
 });
 
 /** The school's year, Class 5 with section A, and one student admitted into it. */
-async function schoolWithStudent(s: SchoolSession, mobile = "9876543210") {
+async function schoolWithStudent(s: SchoolSession, mobile = "9876543210", firstName = "Asha") {
   await request(app).post(`${academics}/academic-years/initial`).set(as(s.token)).send(YEAR);
   const klass = (await request(app).post(`${academics}/classes`).set(as(s.token)).send({ name: "Class 5", capacity: 2000, sectionCount: 0 })).body.data;
   const section = (await request(app).post(`${academics}/classes/${klass.id}/sections`).set(as(s.token)).send({ name: "A", capacity: 40, room: "5A" })).body.data;
@@ -26,7 +26,7 @@ async function schoolWithStudent(s: SchoolSession, mobile = "9876543210") {
       .post(api)
       .set(as(s.token))
       .send({
-        firstName: "Asha",
+        firstName,
         lastName: "Verma",
         gender: "Female",
         dateOfBirth: "2016-05-14",
@@ -125,8 +125,8 @@ describe("students: ids from another school in a request body", () => {
     expect((await request(app).post(`${api}/guardians/lookup`).set(as(b.token)).send({ mobile: "9876543210" })).body.data).toEqual({ guardian: null });
     expect((await request(app).post(`${api}/guardians/lookup`).set(as(a.token)).send({ mobile: "9876543210" })).body.data.guardian).not.toBeNull();
 
-    // The same parent admitting a child at school B is a new guardian there, not a link to school A's.
-    const theirs = await schoolWithStudent(b);
+    // The same parent admitting another child at school B is a new guardian there, not a link to school A's.
+    const theirs = await schoolWithStudent(b, "9876543210", "Bina");
     expect(theirs.guardianId).toBeTruthy();
     expect(await Guardian.countDocuments({ tenantId: b.tenantId })).toBe(1);
     expect(await Guardian.countDocuments({ tenantId: a.tenantId })).toBe(1);

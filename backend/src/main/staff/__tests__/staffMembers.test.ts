@@ -139,9 +139,9 @@ describe("adding a staff member", () => {
   it("refuses an email that is a login anywhere, or another staff member's; nothing is made", async () => {
     const a = await school();
     const other = await createSchool("Moonrise Public School");
-    const taken = await add(other.token, { ...ASHA, name: "Another" });
+    const taken = await add(other.token, { ...ASHA, name: "Another", mobile: "9800000999" });
     expect(taken.status).toBe(409);
-    expect(taken.body.code).toBe("LOGIN_EMAIL_TAKEN");
+    expect(taken.body.code).toBe("PERSON_IN_OTHER_SCHOOL");
     expect(details(taken)[0].path).toBe("email");
     expect(await StaffMember.countDocuments({ tenantId: other.tenantId })).toBe(0);
 

@@ -100,7 +100,7 @@ describe("a timetable for some classes", () => {
 
   it("a test has no school hours to keep, but a paper cannot run past midnight", async () => {
     const { s, paper } = await setUp();
-    const test = (await request(app).post(api).set(auth(s.token)).send({ name: "Class Test 1", type: "class_test", startDate: "2026-10-05" })).body.data;
+    const test = (await request(app).post(api).set(auth(s.token)).send({ name: "Class Test 1", type: "unit_test", startDate: "2026-10-05" })).body.data;
     const ok = await request(app).post(`${api}/${test.id}/papers`).set(auth(s.token)).send({ classIds: [s.class5.id], papers: [paper(s.maths, "2026-10-05", "11:20", 40, { topic: "Chapter 3" })] });
     expect(ok.status, JSON.stringify(ok.body)).toBe(201);
     const late = await request(app).post(`${api}/${test.id}/papers`).set(auth(s.token)).send({ classIds: [s.class1.id], papers: [paper(s.maths, "2026-10-05", "23:30", 60)] });
@@ -170,6 +170,39 @@ describe("a Sunday", () => {
   });
 });
 
+describe("the first and the last day of an exam", () => {
+  const unit = (startDate: string, endDate = startDate) => ({ name: "Unit Test 2", type: "unit_test", startDate, endDate });
+
+  it("are never a Sunday or a holiday, on scheduling it", async () => {
+    const { s } = await setUp();
+    const holiday = { title: "Gandhi Jayanti", kind: "holiday", startDate: "2026-10-02" };
+    await request(app).post("/api/v1/classroom/calendar").set(auth(s.token)).send(holiday);
+    const make = (body: object) => request(app).post(api).set(auth(s.token)).send(body);
+
+    const sunday = await make(unit("2026-10-04", "2026-10-09"));
+    expect(sunday.status, JSON.stringify(sunday.body)).toBe(400);
+    expect(details(sunday)).toEqual([{ path: "startDate", message: "4 Oct is a Sunday: choose another day" }]);
+    const lastDay = await make(unit("2026-09-29", "2026-10-02"));
+    expect(details(lastDay)).toEqual([{ path: "endDate", message: "2 Oct is a holiday (Gandhi Jayanti): choose another day" }]);
+    expect((await request(app).get(api).set(auth(s.token))).body.data.items).toHaveLength(1);
+    // A Sunday or a holiday in between is only a day without a paper.
+    expect((await make(unit("2026-10-01", "2026-10-06"))).status).toBe(201);
+  });
+
+  it("are not moved on to one, while a holiday declared since does not stop the other changes", async () => {
+    const { s, exam } = await setUp();
+    const change = (body: object) => request(app).patch(`${api}/${exam.id}`).set(auth(s.token)).send(body);
+
+    const moved = await change({ startDate: "2026-09-13" });
+    expect(moved.status).toBe(400);
+    expect(details(moved)).toEqual([{ path: "startDate", message: "13 Sep is a Sunday: choose another day" }]);
+    // The first day is declared a holiday afterwards: the exam can still be renamed (the form sends its days again), and moved off it.
+    await request(app).post("/api/v1/classroom/calendar").set(auth(s.token)).send({ title: "Heavy rain", kind: "holiday", startDate: "2026-09-15" });
+    expect((await change({ name: "Half-Yearly", startDate: "2026-09-15", endDate: "2026-09-26" })).status).toBe(200);
+    expect((await change({ startDate: "2026-09-16" })).status).toBe(200);
+  });
+});
+
 describe("the holidays of an exam", () => {
   it("are listed in the exam's detail, by day with their name, so the page does not offer them", async () => {
     const { s, detail } = await setUp();
@@ -228,7 +261,7 @@ describe("changing and taking away a paper", () => {
   it("an exam cannot be shortened, or its school hours narrowed, past a paper that is already in it", async () => {
     const { s, exam, paper, add } = await setUp();
     await add([s.class5.id], [paper(s.maths, "2026-09-24", "09:00", 180)]);
-    const shorter = await request(app).patch(`${api}/${exam.id}`).set(auth(s.token)).send({ endDate: "2026-09-20" });
+    const shorter = await request(app).patch(`${api}/${exam.id}`).set(auth(s.token)).send({ endDate: "2026-09-19" });
     expect(shorter.status).toBe(409);
     expect(shorter.body).toMatchObject({ code: "PAPERS_OUTSIDE", message: "1 paper falls outside these days: move or delete it first" });
     const narrower = await request(app).patch(`${api}/${exam.id}`).set(auth(s.token)).send({ schoolEnd: "11:00" });
@@ -241,7 +274,7 @@ describe("changing and taking away a paper", () => {
     const { s, exam, paper, add } = await setUp();
     await add([s.class5.id], [paper(s.maths, "2026-09-15")]);
     expect((await request(app).post(`${api}/${exam.id}/deactivate`).set(auth(s.token))).status).toBe(200);
-    const again = (await request(app).post(api).set(auth(s.token)).send({ name: "Other", type: "class_test", startDate: "2026-09-15" })).body.data;
+    const again = (await request(app).post(api).set(auth(s.token)).send({ name: "Other", type: "unit_test", startDate: "2026-09-15" })).body.data;
     expect((await add([s.class5.id], [paper(s.maths, "2026-09-15")], again.id)).status).toBe(201);
   });
 

@@ -15,7 +15,7 @@ import { addSubject, auth } from "../../../test/timetable";
 
 const api = "/api/v1/exams";
 const FULL = { name: "Half-Yearly Exam", type: "half_yearly", startDate: "2026-09-14", endDate: "2026-09-30", schoolStart: "08:00", schoolEnd: "12:30" };
-const TEST = { name: "Class test 1", type: "class_test", startDate: "2026-09-14", endDate: "2026-09-30" };
+const TEST = { name: "Class test 1", type: "unit_test", startDate: "2026-09-14", endDate: "2026-09-30" };
 
 interface Day {
   date: string;
