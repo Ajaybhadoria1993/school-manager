@@ -10,12 +10,14 @@ import { useGetMySlipsQuery } from "../../redux/api/payrollApi";
 import { formatDay } from "../../utils/academicYear";
 import { getApiError } from "../../utils/apiErrors";
 import { monthTitle } from "../../utils/calendar";
+import { modeName } from "../../constants/accounts";
 import { rupees } from "../../utils/fees";
 
-/** A teacher's or staff member's own paid salary slips, each to download as a PDF. */
+/** A teacher's or staff member's own salary: what the school has given (no slip), and the paid salary slips, each to download as a PDF. */
 export default function MySalary() {
   const res = useGetMySlipsQuery();
   const items = res.data?.data.items ?? [];
+  const given = res.data?.data.given ?? [];
   return (
     <div className="space-y-5">
       <StudentFormHeader title="My salary" crumbs={[{ label: "Dashboard", to: "/dashboard" }]} />
@@ -23,17 +25,32 @@ export default function MySalary() {
         <Skeleton className="h-40 rounded-2xl" />
       ) : res.isError ? (
         <Card className="flex flex-col items-center gap-3 py-10 text-center">
-          <p className="text-sm text-danger">{getApiError(res.error)?.message ?? "Could not load your salary slips."}</p>
+          <p className="text-sm text-danger">{getApiError(res.error)?.message ?? "Could not load your salary."}</p>
           <Button variant="outline" onClick={() => res.refetch()}>
             Try again
           </Button>
         </Card>
-      ) : items.length === 0 ? (
-        <StudentsNotice icon={BadgeIndianRupee} tone="primary" title="No salary slip yet">
-          <p>Your slip appears here once the school has paid your salary for a month.</p>
+      ) : items.length === 0 && given.length === 0 ? (
+        <StudentsNotice icon={BadgeIndianRupee} tone="primary" title="No salary yet">
+          <p>It appears here once the school has paid your salary for a month.</p>
         </StudentsNotice>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
+          {given.map((g) => (
+            <div key={g.id} data-salary={g.id}>
+              <Card className="space-y-3 p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-section-heading">{monthTitle(g.month)}</h2>
+                    <p className="text-xs text-foreground-muted">{g.number}</p>
+                  </div>
+                  <Badge tone="success">Paid {formatDay(g.on)}</Badge>
+                </div>
+                <p className="text-lg font-semibold">{rupees(g.amount)}</p>
+                <p className="text-sm text-foreground-secondary">{modeName(g.mode) + (g.reference ? ` · ${g.reference}` : "")}</p>
+              </Card>
+            </div>
+          ))}
           {items.map((s) => (
             <Card key={s.id} className="space-y-3 p-5">
               <div className="flex items-start justify-between gap-3">

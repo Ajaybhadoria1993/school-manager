@@ -43,6 +43,8 @@ Who: the school admin and the principal admit and change students; the accountan
 access when teacher allocation exists (they will see only their own sections). The roles are one list each,
 `STUDENT_WRITERS` and `STUDENT_READERS` in `backend/src/main/students/constants.ts`: a front-desk "reception" role is added there,
 in one line, when Staff exists.
+Since 2026-12-13 the accountant reads every field (nothing is hidden from them) and starts with `students.export` (Students page > **Export**, the Excel;
+choosing its columns stays `students.settings`). A school that has saved its own list for the accountant keeps it.
 
 A school with **no current academic year** (approved before academic years existed and not set up yet) cannot admit: the API answers
 `409 NO_ACTIVE_YEAR` and the screens send the person to the dashboard's *Set up your current academic year* card.

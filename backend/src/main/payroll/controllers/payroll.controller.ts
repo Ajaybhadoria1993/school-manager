@@ -1,10 +1,11 @@
 import type { Request, Response } from "express";
 import { ApiError } from "../../../utils/ApiError";
 import { asyncHandler } from "../../../utils/asyncHandler";
-import { sendOk } from "../../../utils/response";
+import { sendCreated, sendOk } from "../../../utils/response";
 import type { PersonType } from "../constants";
-import type { EditSlipInput, GenerateInput, PayAllInput, PayInput, PeopleQuery, StructureInput } from "../schemas/payroll.schemas";
+import type { EditSlipInput, GenerateInput, PayAllInput, PayInput, PeopleQuery, SalaryPaymentInput, StructureInput } from "../schemas/payroll.schemas";
 import { PayrollService } from "../services/payroll.service";
+import { SalaryPaymentService } from "../services/salaryPayment.service";
 
 const school = (req: Request): string => {
   if (!req.user?.tenantId) throw ApiError.forbidden("You do not belong to a school", "FORBIDDEN");
@@ -14,6 +15,8 @@ const who = (req: Request): string => {
   if (!req.user) throw ApiError.forbidden("You do not belong to a school", "FORBIDDEN");
   return req.user.userId;
 };
+/** The school admin undoes a salary at any time, the others within 24 hours. */
+const anyTime = (req: Request) => req.user?.role === "school_admin";
 const body = <T>(req: Request) => req.validatedBody as T;
 const slipId = (req: Request) => (req.validatedParams as { id: string }).id;
 const month = (req: Request) => (req.validatedParams as { month: string }).month;
@@ -29,7 +32,7 @@ export const slipExists = asyncHandler(async (req: Request, _res: Response, next
   next();
 });
 
-export const listPeople = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PayrollService.people(school(req), req.validatedQuery as PeopleQuery)));
+export const listPeople = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PayrollService.people(school(req), req.validatedQuery as PeopleQuery, anyTime(req))));
 export const getStructure = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PayrollService.structure(school(req), person(req).type, person(req).id)));
 export const setStructure = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PayrollService.setStructure(school(req), who(req), person(req).type, person(req).id, body<StructureInput>(req)), "Salary saved"));
 
@@ -41,4 +44,15 @@ export const getSlip = asyncHandler(async (req: Request, res: Response) => sendO
 export const editSlip = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PayrollService.edit(school(req), slipId(req), body<EditSlipInput>(req)), "Salary changed"));
 export const paySlip = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PayrollService.pay(school(req), who(req), slipId(req), body<PayInput>(req)), "Salary paid"));
 export const reopenSlip = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PayrollService.reopen(school(req), who(req), slipId(req), body<{ reason: string }>(req).reason), "Salary opened again"));
+export const paymentExists = asyncHandler(async (req: Request, _res: Response, next) => {
+  await SalaryPaymentService.exists(school(req), slipId(req));
+  next();
+});
+export const batchExists = asyncHandler(async (req: Request, _res: Response, next) => {
+  await SalaryPaymentService.batchExists(school(req), (req.validatedParams as { batch: string }).batch);
+  next();
+});
+export const giveSalary = asyncHandler(async (req: Request, res: Response) => sendCreated(res, await SalaryPaymentService.give(school(req), who(req), body<SalaryPaymentInput>(req)), "Salary paid"));
+export const undoSalary = asyncHandler(async (req: Request, res: Response) => sendOk(res, await SalaryPaymentService.undo(school(req), who(req), slipId(req), anyTime(req)), "Salary undone"));
+export const undoSalaryBatch = asyncHandler(async (req: Request, res: Response) => sendOk(res, await SalaryPaymentService.undoBatch(school(req), who(req), (req.validatedParams as { batch: string }).batch, anyTime(req)), "Salaries undone"));
 export const mySlips = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PayrollService.mine(school(req), who(req))));

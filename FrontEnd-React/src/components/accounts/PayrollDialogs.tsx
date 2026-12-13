@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { BadgeIndianRupee, Plus, RotateCcw, SlidersHorizontal, Trash2, Wallet } from "lucide-react";
 import { MODES_NEEDING_NUMBER, NEEDS_NUMBER_MESSAGE, PAY_MODE_NAMES, PAY_MODES, SALARY_SLIPS_PAUSED } from "../../constants/accounts";
-import { useEditSlipMutation, useGetPayPersonQuery, usePayMonthMutation, usePaySlipMutation, useReopenSlipMutation, useSetSalaryMutation } from "../../redux/api/payrollApi";
-import type { DeductionRule, PayMode, PayPersonRef, Payslip, SalaryLine } from "../../types";
+import { useEditSlipMutation, useGiveSalaryMutation, useUndoSalaryMutation, useGetPayPersonQuery, usePayMonthMutation, usePaySlipMutation, useReopenSlipMutation, useSetSalaryMutation } from "../../redux/api/payrollApi";
+import type { DeductionRule, PayMode, PayPerson, PayPersonRef, Payslip, SalaryLine } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { rupees } from "../../utils/fees";
+import { monthTitle } from "../../utils/calendar";
 import { todayInIndia } from "../../utils/students";
 import { AppModal, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
@@ -88,6 +89,128 @@ export function PayDialog({ slip, month, count, total, onClose }: { slip?: Paysl
           <Input id="pay-ref" value={form.reference} onChange={(e) => setForm((f) => ({ ...f, reference: e.target.value }))} maxLength={40} />
         </Field>
       </div>
+      <ModalError message={problem} />
+    </AppModal>
+  );
+}
+
+/**
+ * A month's salary given without a slip (slips are paused): to one person, or with no person to everyone left (Pay all). Nothing is saved until
+ * Save (2026-12-13, owner: "galti se click na ho to modal open rakhna fir hi save karna").
+ */
+export function GiveSalaryDialog({ person, month, due, onClose }: { person?: PayPerson; month: string; due: { people: number; amount: number }; onClose: () => void }) {
+  const today = todayInIndia();
+  const [amount, setAmount] = useState(person?.salary ? String(person.salary.gross) : "");
+  const [form, setForm] = useState({ paidOn: today, mode: "cash" as PayMode, reference: "" });
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [problem, setProblem] = useState<string | null>(null);
+  const [give, state] = useGiveSalaryMutation();
+  const { push } = useToast();
+  // Each person of a Pay all has their own cheque or transaction number, so none is asked for it.
+  const needsNumber = !!person && MODES_NEEDING_NUMBER.includes(form.mode);
+
+  async function save() {
+    setProblem(null);
+    const local: Record<string, string> = {};
+    const value = Number(amount);
+    if (person && (!amount.trim() || !(value > 0))) local.amount = "Enter an amount above 0";
+    if (!form.paidOn) local.paidOn = "Choose the day";
+    if (needsNumber && !form.reference.trim()) local.reference = NEEDS_NUMBER_MESSAGE;
+    setErrors(local);
+    if (Object.keys(local).length > 0) return;
+    try {
+      const done = await give({
+        month,
+        paidOn: form.paidOn,
+        mode: form.mode,
+        ...(form.reference.trim() && { reference: form.reference.trim() }),
+        ...(person && { people: [{ type: person.type, id: person.id, amount: value }] }),
+      }).unwrap();
+      push("success", person ? `Salary of ${person.name} paid` : `Salary paid to ${done.data.paid}`);
+      onClose();
+    } catch (err) {
+      const p = problemOf(err);
+      setErrors(p.errors);
+      setProblem(p.message);
+    }
+  }
+
+  return (
+    <AppModal
+      title={person ? `Pay ${person.name}` : "Pay all salaries"}
+      icon={Wallet}
+      busy={state.isLoading}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose} disabled={state.isLoading}>
+            Cancel
+          </Button>
+          <Button onClick={() => void save()} loading={state.isLoading}>
+            Save
+          </Button>
+        </>
+      }
+    >
+      <p className="text-sm font-semibold">{person ? monthTitle(month) : `${due.people} ${due.people === 1 ? "person" : "people"} · ${rupees(due.amount)}`}</p>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {person && (
+          <Field id="give-amount" label="Amount (₹)" error={errors.amount} className="sm:col-span-2">
+            <Input id="give-amount" type="number" min={0} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          </Field>
+        )}
+        <Field id="give-day" label="Paid on" error={errors.paidOn}>
+          <DateBox id="give-day" label="Day paid" value={form.paidOn} onChange={(d) => setForm((f) => ({ ...f, paidOn: d }))} min={`${month}-01`} max={today} clearable={false} invalid={!!errors.paidOn} />
+        </Field>
+        <Field id="give-mode" label="Paid by">
+          <Select id="give-mode" value={form.mode} onChange={(v) => setForm((f) => ({ ...f, mode: v as PayMode }))} options={PAY_MODES.map((m) => ({ value: m, label: PAY_MODE_NAMES[m] }))} />
+        </Field>
+        {form.mode !== "cash" && (
+          <Field id="give-ref" label={form.mode === "cheque" ? "Cheque number" : "Transaction number"} optional={!needsNumber} error={errors.reference} className="sm:col-span-2">
+            <Input id="give-ref" value={form.reference} onChange={(e) => setForm((f) => ({ ...f, reference: e.target.value }))} maxLength={40} />
+          </Field>
+        )}
+      </div>
+      <ModalError message={errors.month ?? problem} />
+    </AppModal>
+  );
+}
+
+/** A salary given by mistake, within its 24 hours: one person's, or a whole Pay all. */
+export function UndoSalaryDialog({ target, title, detail, onClose }: { target: { id: string } | { batch: string }; title: string; detail: string; onClose: () => void }) {
+  const [problem, setProblem] = useState<string | null>(null);
+  const [undo, state] = useUndoSalaryMutation();
+  const { push } = useToast();
+
+  async function send() {
+    setProblem(null);
+    try {
+      await undo(target).unwrap();
+      push("success", "Salary undone");
+      onClose();
+    } catch (err) {
+      setProblem(getApiError(err)?.message ?? "Could not do this. Please try again.");
+    }
+  }
+
+  return (
+    <AppModal
+      title={title}
+      icon={RotateCcw}
+      busy={state.isLoading}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose} disabled={state.isLoading}>
+            Keep it
+          </Button>
+          <Button onClick={() => void send()} loading={state.isLoading}>
+            Undo
+          </Button>
+        </>
+      }
+    >
+      <p className="text-sm">{detail}</p>
       <ModalError message={problem} />
     </AppModal>
   );

@@ -51,7 +51,7 @@ export type AskField = { key: string; label: string } & (
       picks?: string[];
     }
   | { kind: 'number' | 'amount' | 'mobile'; example?: string }
-  | { kind: 'date' }
+  | { kind: 'date'; /** Days the calendar does not offer. */ off?: (day: string) => boolean }
   | { kind: 'choice'; options: Choice[]; clearable?: boolean }
   | { kind: 'many'; options: Choice[] }
   | { kind: 'tick' }
@@ -322,6 +322,7 @@ export function AskWindow({
             <DateField
               key={f.key}
               label={f.label}
+              off={f.off}
               value={value}
               onChange={day => set(f.key, day)}
               error={error}

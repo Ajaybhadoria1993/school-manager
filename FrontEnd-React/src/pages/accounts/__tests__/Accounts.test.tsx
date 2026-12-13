@@ -229,6 +229,21 @@ describe("Day book", () => {
 });
 
 describe("My salary", () => {
+  it("shows the salaries given to them, with no slip", async () => {
+    openPage("/my-salary", { "GET /payroll/mine": () => ({ items: [], given: [{ id: "g1", number: "SAL/2026-27/0009", month: "2026-12", amount: 30000, on: "2026-12-05", mode: "bank_transfer", reference: "T9" }] }) }, { role: "teacher", permissions: ["calendar.view"] });
+    const card = (await screen.findByRole("heading", { name: "December 2026" })).closest("[data-salary]") as HTMLElement;
+    expect(card).toHaveTextContent("₹30,000");
+    expect(card).toHaveTextContent("Paid 5 ");
+    expect(card).toHaveTextContent("Bank transfer · T9");
+    expect(screen.queryByRole("button", { name: /download pdf/i })).toBeNull();
+    expect(screen.queryByText("No salary yet")).toBeNull();
+  });
+
+  it("says so when nothing has been paid", async () => {
+    openPage("/my-salary", { "GET /payroll/mine": () => ({ items: [], given: [] }) }, { role: "teacher", permissions: ["calendar.view"] });
+    expect(await screen.findByText("No salary yet")).toBeInTheDocument();
+  });
+
   it("lists the person's own paid slips, each with a PDF", async () => {
     openPage("/my-salary", {}, { role: "teacher", permissions: ["calendar.view"] });
     expect(await screen.findByText("SAL/2026-27/0001")).toBeInTheDocument();

@@ -257,12 +257,15 @@ function Row({ row }: { row: PRow }) {
       : null;
   const pays =
     row.pay && user && canOnSchool(user, 'payroll.manage') ? row.pay : null;
-  const actions = (row.actions ?? []).filter(
-    a =>
-      user &&
-      canOnSchool(user, ...a.needs) &&
-      !(a.notHeads && FULL_ACCESS_ROLES.includes(user.role)),
-  );
+  const allowed = (list: RowAction[] = []) =>
+    list.filter(
+      a =>
+        user &&
+        canOnSchool(user, ...a.needs) &&
+        !(a.notHeads && FULL_ACCESS_ROLES.includes(user.role)),
+    );
+  const actions = allowed(row.actions);
+  const under = allowed(row.under);
   const admit =
     row.admit &&
     user &&
@@ -307,6 +310,7 @@ function Row({ row }: { row: PRow }) {
         }
       />
       {row.decide && <DecideButtons id={row.decide.id} who={row.title} />}
+      {under.length > 0 && <ActionButtons actions={under} />}
       {open && (
         <Card style={styles.details}>
           {details.map(([label, value], i) => (

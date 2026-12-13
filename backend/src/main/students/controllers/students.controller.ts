@@ -94,17 +94,7 @@ export const classOverview = asyncHandler(async (req: Request, res: Response) =>
   return sendOk(res, await ClassOverviewService.get(tenantOf(req), req.validatedQuery as ClassOverviewQuery));
 });
 
-/**
- * What the accountant does not read of a child (QA 2026-12-12): the IDs, health, category and religion. The fees need the name, class,
- * parents and their number, nothing of these. The school admin, the principal and the class teacher read all.
- */
-const ACCOUNTANT_HIDDEN = ["aadhaarNumber", "samagraId", "apaarId", "pen", "medicalNotes", "disability", "bpl", "category", "religion", "rteSeat", "bloodGroup", "emergencyMobile", "feeConcession"];
-
-export const getStudent = asyncHandler(async (req: Request, res: Response) => {
-  const student = await StudentService.get(tenantOf(req), idOf(req));
-  if (req.user?.role !== "accountant") return sendOk(res, student);
-  return sendOk(res, Object.fromEntries(Object.entries(student).filter(([key]) => !ACCOUNTANT_HIDDEN.includes(key))));
-});
+export const getStudent = asyncHandler(async (req: Request, res: Response) => sendOk(res, await StudentService.get(tenantOf(req), idOf(req))));
 
 export const admitStudent = asyncHandler(async (req: Request, res: Response) => {
   const student = await AdmissionService.admit(tenantOf(req), body<AdmitStudentInput>(req));

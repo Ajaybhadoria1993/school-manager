@@ -310,6 +310,12 @@ describe("where a payment goes", () => {
 });
 
 describe("a student's own fees", () => {
+  it("keeps a bus fee someone wrote by hand before it was refused, so the other fees can still be saved", () => {
+    const old = { id: "x", kind: "own" as const, itemId: null, name: "Bus fee for the year", dueDate: "2026-04-10", amount: 200, optional: false, since: "2026-04-01" };
+    const same = { id: "x", name: old.name, dueDate: old.dueDate, amount: 200 };
+    expect(customLines([old], new Map(), [same], "2026-04-02", () => "n").problems).toEqual([]);
+  });
+
   const lines = first();
 
   it("change, add and remove fees; one with money on it, even part paid, stays exactly as it is (2026-12-07, owner)", () => {

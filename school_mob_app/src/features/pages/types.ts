@@ -87,6 +87,8 @@ export interface PRow {
   pay?: { slipId: string; name: string; net: number };
   /** Buttons that change this record, in the opened row. */
   actions?: RowAction[];
+  /** Buttons shown under the row without opening it (Pay salary, Undo salary). */
+  under?: RowAction[];
   /** Rings this number (a Call button in the opened row). */
   call?: string;
   /** Opens the student's whole fee page (Student fees). */

@@ -7,7 +7,10 @@ import {
 } from '@/features/accounts/api';
 import {
   askCancelExpense,
+  askGiveAll,
+  askGiveSalary,
   askSalary,
+  askUndoSalary,
   askVendor,
   askVendorUse,
   type Vendor,
@@ -261,8 +264,23 @@ interface PayPeople {
     post: string;
     employeeCode: string | null;
     salary: { basic: number; gross: number } | null;
+    paid?: {
+      id: string;
+      amount: number;
+      on: string;
+      mode: string;
+      /** Whether you can undo it now: within the 24 hours, or at any time for the school admin. */
+      canUndo: boolean;
+    } | null;
+    canPay?: boolean;
   }[];
   without: number;
+  /** Who has the month's salary, what is left, and the latest Pay all that can still be undone. */
+  month?: {
+    paid: { people: number; amount: number };
+    due: { people: number; amount: number };
+    batch: { id: string; people: number; amount: number } | null;
+  };
   /** What the school pays a month: everyone working with a salary set (2026-12-07). */
   totals?: {
     teachers: { people: number; monthly: number };
@@ -317,6 +335,13 @@ const slipRow = (s: Slip, own = false): PRow => ({
 
 const PAY_TABS: Record<string, number> = { m0: 0, m1: -1, m2: -2 };
 
+/** The months a salary is usually given for: this one and the two before. */
+const salaryMonths = async () =>
+  [0, -1, -2].map(n => {
+    const id = shiftMonth(monthOf(todayInIndia()), n);
+    return { id, name: monthName(id) };
+  });
+
 export const payroll: PageDef = {
   title: 'Payroll',
   area: 'payroll',
@@ -332,8 +357,20 @@ export const payroll: PageDef = {
         ];
   },
   search: 'Search by name',
-  action: ({ tab }) => {
-    if (tab === 'setup' || SALARY_SLIPS.paused) {
+  // While slips are paused the salary is given here, for a month chosen on top.
+  get choices() {
+    return SALARY_SLIPS.paused ? salaryMonths : undefined;
+  },
+  action: ({ tab, choice }) => {
+    if (SALARY_SLIPS.paused) {
+      return {
+        label: 'Pay all',
+        icon: 'rupee',
+        needs: ['payroll.manage'],
+        ask: () => askGiveAll(choice ?? monthOf(todayInIndia())),
+      };
+    }
+    if (tab === 'setup') {
       return null;
     }
     const month = shiftMonth(monthOf(todayInIndia()), PAY_TABS[tab] ?? 0);
@@ -356,14 +393,25 @@ export const payroll: PageDef = {
       },
     };
   },
-  async load({ tab }) {
+  async load({ tab, choice }) {
     if (tab === 'setup' || SALARY_SLIPS.paused) {
-      const p = await read<PayPeople>('/payroll/people', { show: 'working' });
+      const month = choice ?? monthOf(todayInIndia());
+      const p = await read<PayPeople>('/payroll/people', {
+        show: 'working',
+        ...(SALARY_SLIPS.paused ? { month } : {}),
+      });
+      const state = SALARY_SLIPS.paused ? p.month : undefined;
+      const said = [
+        state && (state.paid.people || state.due.people)
+          ? `${rupees(state.paid.amount)} paid to ${state.paid.people} · ${rupees(state.due.amount)} left for ${state.due.people}`
+          : '',
+        p.totals && p.without > 0
+          ? `${p.without} not set yet, not in the total.`
+          : '',
+      ].filter(Boolean);
+      const together = state?.batch;
       return {
-        note:
-          p.totals && p.without > 0
-            ? `${p.without} not set yet, not in the total.`
-            : undefined,
+        note: said.join('\n') || undefined,
         stats: p.totals
           ? [
               {
@@ -391,6 +439,32 @@ export const payroll: PageDef = {
               { value: p.without, label: 'Not set', tone: 'amber' },
             ],
         sections: [
+          ...(together
+            ? [
+                {
+                  rows: [
+                    {
+                      id: 'paid-together',
+                      title: `Paid together: ${together.people}`,
+                      sub: rupees(together.amount),
+                      under: [
+                        {
+                          label: 'Undo Pay all',
+                          icon: 'history' as const,
+                          needs: ['payroll.manage'],
+                          ask: () =>
+                            askUndoSalary(
+                              { batch: together.id },
+                              'Undo Pay all?',
+                              `${together.people} salaries, ${rupees(together.amount)} in all, become unpaid again.`,
+                            ),
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ]
+            : []),
           {
             empty: 'Nobody here.',
             rows: p.items.map(i => ({
@@ -402,8 +476,44 @@ export const payroll: PageDef = {
                 i.post,
                 i.employeeCode,
               ),
-              tag: i.salary ? rupees(i.salary.gross) : 'Not set',
-              tone: (i.salary ? 'green' : 'amber') as Tone,
+              tag: i.paid
+                ? `Paid ${fullDay(i.paid.on)}`
+                : i.salary
+                ? rupees(i.salary.gross)
+                : 'Not set',
+              tone: (i.paid ? 'green' : i.salary ? 'blue' : 'amber') as Tone,
+              under: [
+                ...(i.canPay && i.salary
+                  ? [
+                      {
+                        label: 'Pay salary',
+                        icon: 'rupee' as const,
+                        needs: ['payroll.manage'],
+                        ask: () =>
+                          askGiveSalary(
+                            { type: i.type, id: i.id, name: i.name, gross: i.salary!.gross },
+                            month,
+                            monthName(month),
+                          ),
+                      },
+                    ]
+                  : []),
+                ...(i.paid?.canUndo
+                  ? [
+                      {
+                        label: 'Undo salary',
+                        icon: 'history' as const,
+                        needs: ['payroll.manage'],
+                        ask: () =>
+                          askUndoSalary(
+                            { id: i.paid!.id },
+                            `Undo salary of ${i.name}?`,
+                            `${rupees(i.paid!.amount)} of ${monthName(month)} becomes unpaid again.`,
+                          ),
+                      },
+                    ]
+                  : []),
+              ],
               details: i.salary
                 ? ([
                     ['Basic', rupees(i.salary.basic)],
@@ -442,16 +552,40 @@ export const payroll: PageDef = {
   },
 };
 
+/** A salary the school has given (no slip): the month, the amount, and when and how it was paid. */
+interface GivenSalary {
+  id: string;
+  number: string;
+  month: string;
+  amount: number;
+  on: string;
+  mode: string;
+  reference: string | null;
+}
+const givenRow = (g: GivenSalary): PRow => ({
+  id: g.id,
+  title: monthName(g.month),
+  sub: dot(`Paid ${fullDay(g.on)}`, sentence(g.mode), g.reference),
+  tag: rupees(g.amount),
+  tone: 'green',
+  details: [
+    ['Amount', rupees(g.amount)],
+    ['Paid on', fullDay(g.on)],
+    ['Paid by', dot(sentence(g.mode), g.reference)],
+    ['Number', g.number],
+  ],
+});
+
 export const mySalary: PageDef = {
   title: 'My salary',
   area: 'payroll',
   async load() {
-    const r = await read<{ items: Slip[] }>('/payroll/mine');
+    const r = await read<{ items: Slip[]; given?: GivenSalary[] }>('/payroll/mine');
     return {
       sections: [
         {
-          empty: 'Your slip appears here once the school has paid your salary.',
-          rows: r.items.map(s => slipRow(s, true)),
+          empty: 'Your salary appears here once the school has paid it.',
+          rows: [...(r.given ?? []).map(givenRow), ...r.items.map(s => slipRow(s, true))],
         },
       ],
     };

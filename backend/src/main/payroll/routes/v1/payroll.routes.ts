@@ -3,8 +3,8 @@ import { requireAuth } from "../../../../middleware/auth";
 import { requireSchoolPermission } from "../../../../middleware/permission";
 import { validate } from "../../../../middleware/validate";
 import { yearView } from "../../../../middleware/yearView";
-import { editSlip, generateMonth, getMonth, getSlip, getStructure, listPeople, mySlips, payMonth, paySlip, personExists, reopenSlip, setStructure, slipExists } from "../../controllers/payroll.controller";
-import { editSlipSchema, generateSchema, monthParamSchema, payAllSchema, paySchema, peopleQuerySchema, personParamSchema, reopenSchema, slipParamSchema, structureSchema } from "../../schemas/payroll.schemas";
+import { batchExists, editSlip, generateMonth, getMonth, getSlip, getStructure, giveSalary, listPeople, mySlips, paymentExists, payMonth, paySlip, personExists, reopenSlip, setStructure, slipExists, undoSalary, undoSalaryBatch } from "../../controllers/payroll.controller";
+import { batchParamSchema, editSlipSchema, generateSchema, monthParamSchema, payAllSchema, paySchema, peopleQuerySchema, personParamSchema, reopenSchema, salaryPaymentSchema, slipParamSchema, structureSchema } from "../../schemas/payroll.schemas";
 
 /**
  * `/api/v1/payroll` (docs/accounts.md > Payroll): the salary of the school's teachers and staff. Seeing it is `payroll.view`, changing it
@@ -20,6 +20,11 @@ router.get("/mine", mySlips);
 router.get("/people", see, validate(peopleQuerySchema, "query"), listPeople);
 router.get("/people/:type/:id", see, validate(personParamSchema, "params"), personExists, getStructure);
 router.put("/people/:type/:id", change, validate(personParamSchema, "params"), personExists, validate(structureSchema), setStructure);
+
+// A month's salary given without a slip, and undone within 24 hours.
+router.post("/payments", change, validate(salaryPaymentSchema), giveSalary);
+router.post("/payments/batch/:batch/undo", change, validate(batchParamSchema, "params"), batchExists, undoSalaryBatch);
+router.post("/payments/:id/undo", change, validate(slipParamSchema, "params"), paymentExists, undoSalary);
 
 router.get("/months/:month", see, validate(monthParamSchema, "params"), getMonth);
 router.post("/months/:month/generate", change, validate(monthParamSchema, "params"), validate(generateSchema), generateMonth);

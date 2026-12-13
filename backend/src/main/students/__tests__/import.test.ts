@@ -587,8 +587,10 @@ describe("the export", () => {
     const searched = await workbookOf((await download(s.token, "/export?q=kabir")).body);
     expect(searched.getWorksheet("Students")!.getRow(2).getCell(2).value).toBe("Kabir Verma");
 
-    // The accountant reads no Aadhaar, so the sheet that holds it is not theirs (QA 2026-12-12).
-    expect((await download(await addColleague(s.tenantId, "accountant"), "/export")).status).toBe(403);
+    // The accountant downloads it too (2026-12-13, owner), and still does not choose the school's columns.
+    const accountant = await addColleague(s.tenantId, "accountant");
+    expect((await download(accountant, "/export")).status).toBe(200);
+    expect((await request(app).put("/api/v1/students/settings").set(auth(accountant)).send({ fields: { category: "optional" } })).status).toBe(403);
     expect((await download(await addColleague(s.tenantId, "teacher"), "/export")).status).toBe(403);
   });
 

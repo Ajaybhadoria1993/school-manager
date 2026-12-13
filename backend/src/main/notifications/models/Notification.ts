@@ -39,6 +39,7 @@ export const NOTIFICATION_KINDS = [
   "fees.pending",
   "fees.receipt",
   "salary.slip",
+  "salary.paid",
   "letter.sent",
   "person.came",
   "person.left",

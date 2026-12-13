@@ -27,7 +27,10 @@ itKeepsSchoolsApart("payroll", {
     await request(app).put(`${api}/people/teacher/${teacher}`).set(auth(a.token)).send({ basic: 20000, allowances: [], deductions: [], paidLeaves: 1 });
     await request(app).post(`${api}/months/${MONTH}/generate`).set(auth(a.token)).send({});
     const slip = (await request(app).get(`${api}/months/${MONTH}`).set(auth(a.token))).body.data.items[0].id as string;
-    return { teacher, slip };
+    const now = todayInIndia().slice(0, 7);
+    const given = await request(app).post(`${api}/payments`).set(auth(a.token)).send({ month: now, paidOn: day(0), mode: "cash" });
+    const payment = (await request(app).get(`${api}/people?month=${now}`).set(auth(a.token))).body.data.items[0].paid.id as string;
+    return { teacher, slip, payment, batch: given.body.data.batch as string };
   },
   snapshot: async (a, c) => ({ month: (await request(app).get(`${api}/months/${MONTH}`).set(auth(a.token))).body.data, one: (await request(app).get(`${api}/slips/${c.slip}`).set(auth(a.token))).body.data, person: (await request(app).get(`${api}/people/teacher/${c.teacher}`).set(auth(a.token))).body.data }),
   lists: [{ name: "the people", path: `${api}/people`, showsRecords: (body) => body.data.items.length > 0 }],
@@ -39,6 +42,9 @@ itKeepsSchoolsApart("payroll", {
     { name: "paying its slip", method: "post", path: (c) => `${api}/slips/${c.slip}/pay`, body: () => ({ paidOn: day(0), mode: "cash" }) },
     { name: "opening its slip again", method: "post", path: (c) => `${api}/slips/${c.slip}/reopen`, body: () => ({ reason: "Hacked" }) },
     { name: "making a slip for its person", method: "post", path: () => `${api}/months/${MONTH}/generate`, body: (c) => ({ people: [{ type: "teacher", id: c.teacher }] }) },
+    { name: "paying its person", method: "post", path: () => `${api}/payments`, body: (c) => ({ month: todayInIndia().slice(0, 7), paidOn: day(0), mode: "cash", people: [{ type: "teacher", id: c.teacher }] }) },
+    { name: "undoing its payment", method: "post", path: (c) => `${api}/payments/${c.payment}/undo` },
+    { name: "undoing its pay all", method: "post", path: (c) => `${api}/payments/batch/${c.batch}/undo` },
     { name: "a salary slip PDF", method: "get", path: (c) => `/api/v1/accounts/papers/salary-slip/${c.slip}` },
   ],
 });

@@ -3,6 +3,7 @@
  * and words as the website's dialogs (FrontEnd-React/src/components/accounts), sent to the same routes. The server has the last word.
  */
 import { authedApi } from '@/core/network/apiClient';
+import { todayInIndia } from '@/core/utils/dates';
 import { rupees } from '@/features/pages/format';
 import { read } from '@/features/pages/http';
 import { nationalNumber } from '@/features/teachers/add/model';
@@ -164,6 +165,121 @@ export function lineProblems(path: string, lines: AskLine[]): AskProblems {
   });
   return out;
 }
+
+// ---- Giving a month's salary (2026-12-13): the website's windows. Nothing is sent until Save; a wrong one is undone within 24 hours. ----
+
+const PAY_MODES = [
+  { id: 'cash', label: 'Cash' },
+  { id: 'bank_transfer', label: 'Bank transfer' },
+  { id: 'upi', label: 'UPI' },
+  { id: 'cheque', label: 'Cheque' },
+];
+const NEEDS_NUMBER = ['cheque', 'bank_transfer'];
+
+function giveSalary(spec: {
+  title: string;
+  note: string;
+  month: string;
+  /** One person; without it everyone left is paid (Pay all). */
+  person?: { type: string; id: string; gross: number };
+}): AskSpec {
+  const { person, month } = spec;
+  const today = todayInIndia();
+  return {
+    title: spec.title,
+    note: spec.note,
+    start: { amount: person ? String(person.gross) : '', paidOn: today, mode: 'cash' },
+    fields: v => [
+      ...(person
+        ? [{ key: 'amount', label: 'Amount (₹)', kind: 'amount' as const }]
+        : []),
+      {
+        key: 'paidOn',
+        label: 'Paid on',
+        kind: 'date' as const,
+        off: (day: string) => day > today || day < `${month}-01`,
+      },
+      { key: 'mode', label: 'Paid by', kind: 'choice' as const, options: PAY_MODES },
+      ...(v.text.mode === 'cash'
+        ? []
+        : [
+            {
+              key: 'reference',
+              label: v.text.mode === 'cheque' ? 'Cheque number' : 'Transaction number',
+              kind: 'text' as const,
+              max: 40,
+            },
+          ]),
+    ],
+    check: v => ({
+      amount:
+        person && !(Number(v.text.amount) > 0)
+          ? 'Enter an amount above 0'
+          : undefined,
+      paidOn: v.text.paidOn ? undefined : 'Choose the day',
+      // Each person of a Pay all has their own number, so none is asked for it.
+      reference:
+        person && NEEDS_NUMBER.includes(v.text.mode) && !(v.text.reference ?? '').trim()
+          ? 'Write the cheque or transaction number'
+          : undefined,
+    }),
+    send: v =>
+      authedApi.post('/payroll/payments', {
+        month,
+        paidOn: v.text.paidOn,
+        mode: v.text.mode,
+        ...(v.text.mode !== 'cash' && (v.text.reference ?? '').trim()
+          ? { reference: v.text.reference.trim() }
+          : {}),
+        ...(person
+          ? { people: [{ type: person.type, id: person.id, amount: Number(v.text.amount) }] }
+          : {}),
+      }),
+    done: 'Salary paid',
+  };
+}
+
+export const askGiveSalary = (
+  person: { type: string; id: string; name: string; gross: number },
+  month: string,
+  monthName: string,
+): AskSpec =>
+  giveSalary({ title: `Pay ${person.name}`, note: monthName, month, person });
+
+/** Pay all: read first, so the window says how many and how much. */
+export async function askGiveAll(month: string): Promise<AskSpec> {
+  const { month: state } = await read<{
+    month?: { due: { people: number; amount: number } };
+  }>('/payroll/people', { show: 'working', month });
+  const due = state?.due;
+  if (!due?.people) {
+    throw new Error('Nobody is left to pay for this month');
+  }
+  return giveSalary({
+    title: 'Pay all salaries',
+    note: `${due.people} ${due.people === 1 ? 'person' : 'people'} · ${rupees(due.amount)}`,
+    month,
+  });
+}
+
+export const askUndoSalary = (
+  target: { id: string } | { batch: string },
+  title: string,
+  note: string,
+): AskSpec => ({
+  title,
+  note,
+  send: () =>
+    authedApi.post(
+      'batch' in target
+        ? `/payroll/payments/batch/${target.batch}/undo`
+        : `/payroll/payments/${target.id}/undo`,
+      {},
+    ),
+  save: 'Undo',
+  keep: 'Keep it',
+  done: 'Salary undone',
+});
 
 /** A person's pay: the basic and the allowances. Paid leaves and deductions only shape a slip (paused): what was saved is sent back as it was. */
 export async function askSalary(person: {

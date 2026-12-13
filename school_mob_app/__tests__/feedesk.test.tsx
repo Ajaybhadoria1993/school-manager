@@ -174,6 +174,10 @@ describe('one student', () => {
     expect(left).toContain('Set final fees');
     expect(left).toContain('Give money back');
     expect(feeChanges(account(), false).map(c => c.label)).toEqual(['Discount', 'How it is paid', 'Change fees', 'Bus fee', 'Make new student']);
+    // 2026-12-13, owner: with no fee yet the button says it adds them; the bus fee alone is not one of them.
+    const none = feeChanges(account({ lines: [] }), false).map(c => c.label);
+    expect(none).toContain('Add fees');
+    expect(none).not.toContain('Change fees');
   });
 });
 
