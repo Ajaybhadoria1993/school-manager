@@ -147,6 +147,19 @@ export interface ITenant {
     sectionDetailsRequired?: boolean;
   };
 
+  /**
+   * WhatsApp messages to parents (docs/whatsapp.md), on the school's own record only. `allowed` is the super admin's permission (off until
+   * given); `enabled` is the school's own switch (on unless the school turned it off). `changedAt/By`: the super admin's last change.
+   */
+  whatsapp?: {
+    allowed?: boolean;
+    enabled?: boolean;
+    changedAt?: Date;
+    changedBy?: Types.ObjectId;
+    /** The daily staff attendance report: the number the school named (none: no report), its time, and the last day it was sent for. */
+    staffReport?: { mobile?: string | null; time?: number; lastSentOn?: string };
+  };
+
   onboarding: {
     status: OnboardingStatus;
     /** The next step to do, 1-based. */
@@ -285,6 +298,18 @@ const tenantSchema = new Schema<ITenant>(
 
     settings: {
       sectionDetailsRequired: { type: Boolean },
+    },
+
+    whatsapp: {
+      allowed: { type: Boolean },
+      enabled: { type: Boolean },
+      changedAt: { type: Date },
+      changedBy: { type: Schema.Types.ObjectId, ref: "User" },
+      staffReport: {
+        mobile: { type: String, match: /^[6-9]\d{9}$/ },
+        time: { type: Number },
+        lastSentOn: { type: String },
+      },
     },
 
     onboarding: {

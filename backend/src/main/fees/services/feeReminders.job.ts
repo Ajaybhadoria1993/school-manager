@@ -6,6 +6,7 @@ import { NotificationService, type Message } from "../../notifications/services/
 import { Student } from "../../students/models/Student";
 import { fullName } from "../../students/services/shared";
 import { Tenant } from "../../tenants/models/Tenant";
+import { WhatsAppMessages } from "../../whatsapp/services/whatsappMessages";
 import { DEFAULT_REMINDER } from "../constants";
 import { FeeAccount, type IFeeAccount } from "../models/FeeAccount";
 import { FeeReminder } from "../models/FeeReminder";
@@ -102,10 +103,12 @@ export class FeeReminderJob {
     );
     for (const { student, soon, owed } of found) {
       const id = student._id.toString();
+      const asked = owed.length > 0 ? owed : soon;
+      // WhatsApp goes by the guardian's mobile, so a parent who never opened the app is reached too.
+      WhatsAppMessages.feeDue(tenantId, { studentId: id, amount: sumOf(asked.map((l) => ({ amount: l.due }))), dueDate: asked.map((l) => l.dueDate).sort()[0] });
       const to = parents.get(id) ?? [];
       if (to.length === 0) continue;
       const name = fullName(student);
-      const asked = owed.length > 0 ? owed : soon;
       const message: Message = {
         to,
         kind: owed.length > 0 ? "fees.pending" : "fees.due",

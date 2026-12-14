@@ -23,6 +23,7 @@ import { subscriptionApi } from "../redux/api/subscriptionApi";
 import { tenantApi } from "../redux/api/tenantApi";
 import { timetableApi } from "../redux/api/timetableApi";
 import { transportApi } from "../redux/api/transportApi";
+import { whatsappApi } from "../redux/api/whatsappApi";
 
 /**
  * Which cached reads a changed module of the API makes stale (docs/notifications.md > Live screens). RTK Query asks again only for
@@ -63,6 +64,7 @@ const subscription = every(subscriptionApi, "Pricing", "SchoolPlans", "Subscript
 const tenants = every(tenantApi, "Tenants", "Counts", "Overview", "Review");
 const timetable = every(timetableApi, "TeacherMediums", "Subject", "Teacher", "Schedule", "Allotment", "Overview", "TeacherWeek", "Grid", "TeacherSettings", "SpecialDays", "Arrangement", "TeacherTimings");
 const transport = every(transportApi, "Transport");
+const whatsapp = every(whatsappApi, "WhatsApp");
 
 /** The key is the first part of the API address the save went to (/api/v1/<module>/…). */
 const BY_AREA: Record<string, Stale[]> = {
@@ -92,7 +94,9 @@ const BY_AREA: Record<string, Stale[]> = {
   plans: [subscription],
   subscription: [subscription],
   letters: [letters],
-  tenants: [tenants, subscription],
+  // The super admin giving a school WhatsApp messages shows the school its switch.
+  tenants: [tenants, subscription, whatsapp],
+  whatsapp: [whatsapp, tenants],
   onboarding: [onboarding, tenants, academics],
 };
 

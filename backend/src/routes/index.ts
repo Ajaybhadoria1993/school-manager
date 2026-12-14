@@ -35,6 +35,7 @@ import plansRoutes from "../main/subscription/routes/v1/plans.routes";
 import subscriptionRoutes from "../main/subscription/routes/v1/subscription.routes";
 import historyRoutes from "../main/history/routes/v1/history.routes";
 import loginActivityRoutes from "../main/loginActivity/routes/v1/loginActivity.routes";
+import whatsappRoutes from "../main/whatsapp/routes/v1/whatsapp.routes";
 
 // One line per feature module. Add new modules here as they are built.
 const router = Router();
@@ -98,6 +99,8 @@ router.use("/history", historyRoutes);
 
 // When teachers and staff signed in and how long they used the software (docs/login-activity.md).
 router.use("/login-activity", loginActivityRoutes);
+// WhatsApp messages to parents: the school's on/off switch, once the super admin gave the feature (docs/whatsapp.md).
+router.use("/whatsapp", whatsappRoutes);
 // What needs no sign-in: a school's logo, for an image tag.
 router.use("/public", publicRoutes);
 

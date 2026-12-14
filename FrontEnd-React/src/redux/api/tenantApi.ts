@@ -9,6 +9,7 @@ import type {
   StatusCounts,
   TenantDecision,
   TenantListItem,
+  WhatsAppAccess,
 } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
@@ -71,6 +72,11 @@ export const tenantApi = createApi({
       }),
       invalidatesTags: (_result, _error, { id }) => ["Tenants", "Counts", "Overview", { type: "Review", id }],
     }),
+
+    setSchoolWhatsApp: build.mutation<ApiResponse<WhatsAppAccess>, { id: string; allowed: boolean }>({
+      query: ({ id, allowed }) => ({ url: `/tenants/${id}/whatsapp`, method: "PUT", body: { allowed } }),
+      invalidatesTags: (_result, _error, { id }) => [{ type: "Review", id }],
+    }),
   }),
 });
 
@@ -82,4 +88,5 @@ export const {
   useInviteSchoolMutation,
   useResendInviteMutation,
   useDecideTenantMutation,
+  useSetSchoolWhatsAppMutation,
 } = tenantApi;

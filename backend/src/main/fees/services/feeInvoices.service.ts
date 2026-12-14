@@ -5,6 +5,7 @@ import { letterhead, note, pairs, pdfBuffer, pdfDay, rs, rupeesInWords, signatur
 import { AcademicYear } from "../../academics/models/AcademicYear";
 import { Audience } from "../../notifications/services/audience";
 import { NotificationService } from "../../notifications/services/notification.service";
+import { WhatsAppMessages } from "../../whatsapp/services/whatsappMessages";
 import { FeeAccount, type IFeeAccount } from "../models/FeeAccount";
 import { accountDto, type AccountDto } from "./accountView";
 import type { FeeYear } from "./accountSync";
@@ -162,6 +163,8 @@ export async function feeBillPdf(school: Types.ObjectId, studentId: string, year
 export async function tellParentsOfReceipt(school: Types.ObjectId, paymentId: string): Promise<number> {
   const dto = await dtoOfReceipt(school, paymentId);
   const payment = dto.payments.find((p) => p.id === paymentId)!;
+  // A cheque not cleared yet is not money received: WhatsApp says "has received" only of a payment that counts.
+  if (payment.status === "valid") WhatsAppMessages.feeReceipt(school.toString(), { studentId: dto.student.id, amount: payment.amount, number: payment.number, paidOn: payment.paidOn });
   const parents = (await Audience.parentsOf(school.toString(), [dto.student.id])).get(dto.student.id) ?? [];
   if (parents.length === 0) return 0;
   await NotificationService.send(school.toString(), null, [

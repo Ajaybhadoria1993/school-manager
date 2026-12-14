@@ -11,6 +11,7 @@ import { notifySchoolApproved, notifySchoolReactivated, notifySchoolRejected, no
 import { buildSchoolSteps, type SchoolSteps } from "./schoolDetails";
 import { toListItems, type TenantListItem } from "./tenantQueries";
 import { toOnboardingProgress, type OnboardingProgress } from "./tenantState";
+import { WhatsAppAccessService, type WhatsAppAccess } from "../../whatsapp/services/whatsappAccess.service";
 
 export interface SchoolReview {
   tenant: TenantListItem;
@@ -33,6 +34,8 @@ export interface SchoolReview {
     reactivatedByName: string | null;
     note: string | null;
   } | null;
+  /** WhatsApp messages: what the super admin gave, and whether the school has them switched on. */
+  whatsapp: WhatsAppAccess;
 }
 
 const NOT_FOUND = () => ApiError.notFound("School not found", "NOT_FOUND");
@@ -119,6 +122,7 @@ export class ReviewService {
             note: suspension.note || null,
           }
         : null,
+      whatsapp: await WhatsAppAccessService.get(tenantId),
     };
   }
 

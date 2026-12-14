@@ -99,6 +99,19 @@ export interface SchoolReview {
     reactivatedByName: string | null;
     note: string | null;
   } | null;
+  /** WhatsApp messages: what the super admin gave, and whether the school has them switched on. */
+  whatsapp: WhatsAppAccess;
+}
+
+/** `allowed`: the super admin's permission. `enabled`: the school's own switch. */
+export interface WhatsAppAccess {
+  allowed: boolean;
+  enabled: boolean;
+}
+
+/** What the school's administrator sees and sets. `staffReport.mobile` null: no report; `time` is "11:00". */
+export interface WhatsAppSettings extends WhatsAppAccess {
+  staffReport: { mobile: string | null; time: string };
 }
 
 /** Returned by invite and resend-invite. */

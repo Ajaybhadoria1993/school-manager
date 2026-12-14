@@ -5,6 +5,7 @@ import { useAuth } from "../../hooks/useAuth";
 import { LetterTemplatesTab } from "../../components/settings/LetterTemplatesTab";
 import { PersonalDetailsTab } from "../../components/settings/PersonalDetailsTab";
 import { SchoolDetailsTab } from "../../components/settings/SchoolDetailsTab";
+import { WhatsAppSettingCard } from "../../components/settings/WhatsAppSettingCard";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
@@ -60,7 +61,12 @@ export default function SettingsPage() {
           </nav>
         </Card>
 
-        {tab === "school" && <SchoolDetailsTab />}
+        {tab === "school" && (
+          <div className="min-w-0 space-y-5">
+            <SchoolDetailsTab />
+            <WhatsAppSettingCard />
+          </div>
+        )}
         {tab === "personal" && <PersonalDetailsTab />}
         {tab === "letters" && <LetterTemplatesTab />}
         {tab === "appearance" && <Appearance />}

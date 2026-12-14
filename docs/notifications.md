@@ -1,5 +1,7 @@
 # Notifications (live, on a socket)
 
+Some of these also reach parents on WhatsApp, for schools given that feature: `docs/whatsapp.md`.
+
 Built 2026-11-04. Every signed-in person of a school has a bell in the top bar. New notifications arrive at once on a Socket.IO socket, with a toast. They are also kept in MongoDB, so a closed tab misses nothing.
 
 ## Who hears what

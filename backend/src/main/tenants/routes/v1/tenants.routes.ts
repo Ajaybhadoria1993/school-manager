@@ -23,6 +23,8 @@ import {
   suspendSchema,
   tenantIdParamSchema,
 } from "../../schemas/tenants.schemas";
+import { allowWhatsApp } from "../../../whatsapp/controllers/whatsapp.controller";
+import { whatsappAllowSchema } from "../../../whatsapp/schemas/whatsapp.schemas";
 
 const router = Router();
 
@@ -41,5 +43,6 @@ router.post("/:id/approve", validate(tenantIdParamSchema, "params"), validate(ap
 router.post("/:id/reject", validate(tenantIdParamSchema, "params"), validate(rejectSchema), rejectSchool);
 router.post("/:id/suspend", validate(tenantIdParamSchema, "params"), validate(suspendSchema), suspendSchool);
 router.post("/:id/reactivate", validate(tenantIdParamSchema, "params"), validate(reactivateSchema), reactivateSchool);
+router.put("/:id/whatsapp", validate(tenantIdParamSchema, "params"), validate(whatsappAllowSchema), allowWhatsApp);
 
 export default router;
