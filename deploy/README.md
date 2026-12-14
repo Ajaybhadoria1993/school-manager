@@ -62,7 +62,7 @@ Copy the code again (the `git archive` line), then `docker compose up -d --build
 
 ## Coolify
 
-**Coolify deploys the live app** (since 2026-12-14): project EduCentrex, this repository's `feature/contabo-deploy` branch,
+**Coolify deploys the live app** (since 2026-12-14): project EduCentrex, this repository's `main` branch,
 base directory `/deploy`, file `/docker-compose.coolify.yml`, proxy "Custom" (Caddy here holds ports 80 and 443).
 
 - A push does not deploy by itself (GitHub cannot reach the dashboard): press **Redeploy** in Coolify.
