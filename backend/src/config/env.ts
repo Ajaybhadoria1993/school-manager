@@ -87,6 +87,10 @@ export const env = {
     otpTemplate: process.env.WHATSAPP_TEMPLATE_OTP || "otp_verification",
     languageCode: process.env.WHATSAPP_LANGUAGE_CODE || "en",
   },
+
+  // For trying the parent app before WhatsApp is set up: these 6 digits are then the code of every registered parent and nothing is sent.
+  // Never used on a live server (ParentAuthService.sendCode).
+  parentTestOtp: /^\d{6}$/.test(process.env.PARENT_TEST_OTP ?? "") ? String(process.env.PARENT_TEST_OTP) : "",
 };
 
 export const isSmtpConfigured = Boolean(env.smtp.host && env.smtp.user && env.smtp.pass);

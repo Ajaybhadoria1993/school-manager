@@ -74,6 +74,8 @@ async function codeFor(mobile: string): Promise<string> {
 const signIn = async (mobile: string) => verify(mobile, await codeFor(mobile));
 
 beforeEach(async () => {
+  // Whatever this computer's .env says, a test starts with no fixed code.
+  env.parentTestOtp = "";
   await seedSuperAdmin();
 });
 afterEach(() => {
@@ -81,6 +83,7 @@ afterEach(() => {
   env.whatsapp.accessToken = "";
   env.whatsapp.phoneNumberId = "";
   (env as { isProduction: boolean }).isProduction = false;
+  env.parentTestOtp = "";
 });
 
 describe("a parent asks for a code", () => {
@@ -424,5 +427,48 @@ describe("the WhatsApp message", () => {
     expect(res.status).toBe(503);
     expect(res.body.code).toBe("OTP_UNAVAILABLE");
     expect(JSON.stringify(res.body)).not.toMatch(/\d{6}/);
+  });
+});
+
+/** 2026-12-14 (the owner): until WhatsApp is set up, a fixed code (PARENT_TEST_OTP, say 000000) signs in, to try the app. */
+describe("the fixed code for trying the app", () => {
+  it("is the code of a registered number, nothing is sent on WhatsApp, and it signs in", async () => {
+    const s = await school();
+    await admit(s, "Asha");
+    env.parentTestOtp = "000000";
+    env.whatsapp.accessToken = "token";
+    env.whatsapp.phoneNumberId = "123";
+    const whatsapp = vi.fn();
+    vi.stubGlobal("fetch", whatsapp);
+    expect(await codeFor(FATHER)).toBe("000000");
+    expect(whatsapp).not.toHaveBeenCalled();
+    const res = await verify(FATHER, "000000");
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(names(await children(res.body.data.accessToken))).toEqual(["Asha Verma"]);
+  });
+
+  it("opens nothing for a number no school has, which is answered the same, or without a code asked for", async () => {
+    const s = await school();
+    await admit(s, "Asha");
+    env.parentTestOtp = "000000";
+    expect((await verify(FATHER, "000000")).status).toBe(400);
+    expect(await codeFor("9888888888")).toBe("000000");
+    const typed = await verify("9888888888", "000000");
+    expect([typed.status, typed.body.code]).toEqual([400, "OTP_INVALID"]);
+  });
+
+  it("is never used on a live server", async () => {
+    const s = await school();
+    await admit(s, "Asha");
+    env.parentTestOtp = "000000";
+    env.whatsapp.accessToken = "token";
+    env.whatsapp.phoneNumberId = "123";
+    (env as { isProduction: boolean }).isProduction = true;
+    const whatsapp = vi.fn(async () => new Response(JSON.stringify({ messages: [{ id: "m" }] }), { status: 200 }));
+    vi.stubGlobal("fetch", whatsapp);
+    const res = await send(FATHER);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.data.devOtp).toBeUndefined();
+    expect(whatsapp).toHaveBeenCalledTimes(1);
   });
 });

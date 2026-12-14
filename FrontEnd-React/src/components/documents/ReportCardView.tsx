@@ -7,6 +7,12 @@ import "./documents.css";
 /** "7:12" style marks: whole numbers without a decimal, half marks with one. */
 const num = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
+const RESULT_WORDS = {
+  pass: "Pass",
+  fail: "Not passed (below the pass mark in a subject)",
+  awaited: "Awaited (marks of some papers are not in yet)",
+} as const;
+
 /**
  * One student's exam report card on an A4 page: the school's header, the student, each subject's marks out of its maximum with the percentage and
  * the grade, the total, the grade and the result (a pass needs every subject with a mark at or above the pass mark), the attendance of the session,
@@ -123,7 +129,7 @@ export function ReportCardView({ card }: { card: ReportCard }) {
         {totals === null ? (
           "Marks are not in yet."
         ) : (
-          <b className={totals.result === "fail" ? "fail" : undefined}>{totals.result === "pass" ? "Pass" : "Not passed (below the pass mark in a subject)"}</b>
+          <b className={totals.result === "fail" ? "fail" : undefined}>{RESULT_WORDS[totals.result]}</b>
         )}
       </p>
       {card.rank && (

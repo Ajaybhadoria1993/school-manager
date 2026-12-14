@@ -36,6 +36,20 @@ async function school(name = "Sunrise Public School", prefix = "sun.") {
 }
 const card = async (token: string, studentId: string, examId: string) => (await get(token, `/students/${studentId}/report-card?examId=${examId}`)).body.data;
 
+describe("the result while marks are still to come", () => {
+  it("is awaited until every paper of the class has marks; a subject already failed says fail at once", async () => {
+    const s = await school();
+    // English is not marked yet, for both of them.
+    await s.mark(s.english, [{ studentId: s.asha.id, marks: null }, { studentId: s.kabir.id, marks: null }]);
+    const asha = await card(s.token, s.asha.id, s.exam);
+    expect(asha.totals).toMatchObject({ marks: 90, outOf: 100, percent: 90, result: "awaited" });
+    // Kabir's 20 in Maths is under the pass mark: nothing still to come can change that.
+    expect((await card(s.token, s.kabir.id, s.exam)).totals.result).toBe("fail");
+    await s.mark(s.english, [{ studentId: s.asha.id, marks: 40 }]);
+    expect((await card(s.token, s.asha.id, s.exam)).totals.result).toBe("pass");
+  });
+});
+
 describe("how the school grades", () => {
   it("has the usual scale until the school saves its own; saving it changes the grades and the result of every report card", async () => {
     const s = await school();
