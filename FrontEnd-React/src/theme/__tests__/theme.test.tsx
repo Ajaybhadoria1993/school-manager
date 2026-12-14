@@ -6,7 +6,7 @@ import { THEMES, isThemeName } from "../themes";
 import { ThemeScope } from "../themeScope";
 import { useThemeScope } from "../themeScopeContext";
 
-const KEY = "edushiksha.appearance.v2";
+const KEY = "educentrex.appearance.v2";
 const style = (over: Partial<Parameters<typeof appearanceStyle>[0]> = {}) => appearanceStyle({ mode: "light", accent: "#8b684f", theme: "classic", ...over }) as Record<string, string>;
 
 beforeEach(() => localStorage.clear());
@@ -48,7 +48,7 @@ describe("the chosen theme is remembered on this device", () => {
   });
 
   it("an appearance saved under the first key (everyone had Classic then, without choosing) is not read: every device starts on the new look once", () => {
-    localStorage.setItem("edushiksha.appearance.v1", JSON.stringify({ mode: "dark", accent: "#2563eb", theme: "classic" }));
+    localStorage.setItem("educentrex.appearance.v1", JSON.stringify({ mode: "dark", accent: "#2563eb", theme: "classic" }));
     show();
     expect(screen.getByTestId("theme")).toHaveTextContent("onboarding");
   });

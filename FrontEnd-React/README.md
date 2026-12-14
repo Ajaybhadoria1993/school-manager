@@ -1,4 +1,4 @@
-# EduShiksha web app: React version
+# EduCentrex web app: React version
 
 The same app as [`../frontend`](../frontend) (Next.js), rebuilt as a **React + TypeScript + Vite** single-page app with
 **Redux Toolkit / RTK Query**, laid out like the Infinity Medisetu web app. Same screens, same look, same behaviour, the
@@ -1128,7 +1128,7 @@ week, the leave-without-saving question), `components/timetable/__tests__/ClassS
 teacher's week pages. The browser journey (`j15`, real Chrome on the throwaway stack) was written for the old step pages and needs its
 selectors moved to the tabs before it is run again.
 
-## The sign-up form (onboarding), the look of the EduShiksha kit
+## The sign-up form (onboarding), the look of the EduCentrex kit
 
 A school admin whose school is not approved yet sees `Layouts/OnboardingLayout.tsx`: a dark-blue **side panel** (`OnboardingSidebar`: the
 logo, "Onboarding Progress" with the five screens down the side, a green tick for what is done, the open one lit with its note, the school
@@ -1178,7 +1178,7 @@ Make active returns it to a class that can be changed. (The Inactive list at the
 
 ## Themes (Settings > Appearance > Theme, `src/theme/`)
 
-The signed-in app has a **Theme** choice at the top of Settings > Appearance, kept on this device (`edushiksha.appearance.v2`, with the accent and the
+The signed-in app has a **Theme** choice at the top of Settings > Appearance, kept on this device (`educentrex.appearance.v2`, with the accent and the
 mode). It is only a look: no page, rule or request changes. A device that chose nothing starts on **Onboarding** (`INITIAL_THEME`, the royal blue
 menu and orange actions of the reference pictures, 2026-11-22). The key was raised from v1 because every device had saved Classic there without
 choosing it, so the new look would never have shown.

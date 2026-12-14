@@ -1,4 +1,5 @@
 import { Types } from "mongoose";
+import { env } from "../../../config/env";
 import { ApiError } from "../../../utils/ApiError";
 import { letterhead, note, pairs, pdfBuffer, pdfDay, rs, rupeesInWords, stamp, table } from "../../../utils/pdf/pdfKit";
 import { DocumentsService } from "../../documents/services/documents.service";
@@ -20,7 +21,7 @@ export async function subscriptionReceiptPdf(school: Types.ObjectId, id: string)
   const header = await DocumentsService.header(new Types.ObjectId(root));
   const test = p.gateway === "test";
   const pdf = await pdfBuffer(`Subscription receipt ${p.number}`, (doc) => {
-    letterhead(doc, { name: "EduShiksha", address: "School ERP subscription" }, "Payment receipt", `Receipt no. ${p.number}`);
+    letterhead(doc, { name: "EduCentrex", address: `School ERP subscription · ${env.contactEmail}` }, "Payment receipt", `Receipt no. ${p.number}`);
     if (test) stamp(doc, "TEST PAYMENT");
     pairs(doc, [
       ["Received from", header.name],

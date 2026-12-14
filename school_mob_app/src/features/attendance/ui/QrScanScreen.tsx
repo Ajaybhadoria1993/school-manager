@@ -107,7 +107,7 @@ export function QrScanScreen({ onBack }: { onBack: () => void }) {
             The camera is not allowed
           </AppText>
           <AppText size={13} color={colors.muted} style={styles.center}>
-            Allow the camera for EduShiksha in the phone settings to scan the QR
+            Allow the camera for EduCentrex in the phone settings to scan the QR
             code.
           </AppText>
           <AppButton

@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type CSSProper
 import { DEFAULT_THEME, INITIAL_THEME, isThemeName, themeStyle, type ThemeName } from "./themes";
 
 // v2 (2026-11-22): every device saved "Classic" under v1 without anyone choosing it, so the new default look would never have shown.
-const STORAGE_KEY = "edushiksha.appearance.v2";
+const STORAGE_KEY = "educentrex.appearance.v2";
 
 export type ThemeMode = "light" | "dark";
 export interface Appearance {

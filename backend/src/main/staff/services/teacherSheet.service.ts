@@ -56,7 +56,7 @@ export class TeacherSheetService {
     ];
     const letterOf = (key: string) => lettersOf(columns.findIndex((c) => c.key === key) + 1);
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = "EduShiksha";
+    workbook.creator = "EduCentrex";
     workbook.created = new Date();
 
     // ---- Teachers: the sheet that is filled in ----------------------------------------------------------------------

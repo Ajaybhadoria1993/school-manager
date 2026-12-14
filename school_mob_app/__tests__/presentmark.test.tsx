@@ -202,8 +202,8 @@ describe('the scanner', () => {
   it('sends the first code it reads once, and says the time', async () => {
     scanAnswer = { status: 200, data: { action: 'in', date: '2026-11-05', time: '08:10', lateByMinutes: 0, name: 'Meena', schoolName: 'Sunrise Public School', branchName: null } };
     await mount(<QrScanScreen onBack={() => {}} />);
-    await read('edushiksha-attendance:abc');
-    expect(posts('/attendance/qr/scan')).toEqual([{ method: 'POST', url: '/attendance/qr/scan', body: { code: 'edushiksha-attendance:abc' } }]);
+    await read('educentrex-attendance:abc');
+    expect(posts('/attendance/qr/scan')).toEqual([{ method: 'POST', url: '/attendance/qr/scan', body: { code: 'educentrex-attendance:abc' } }]);
     expect(words()).toContain('Present at 8:10 AM');
     expect(words()).toContain('On time.');
     expect(tree.root.findAll(n => n.props.testID === 'qr-camera')).toHaveLength(0);
@@ -212,7 +212,7 @@ describe('the scanner', () => {
   it('leaving says when', async () => {
     scanAnswer = { status: 200, data: { action: 'out', date: '2026-11-05', time: '14:30', lateByMinutes: 0, name: 'Meena', schoolName: 'Sunrise Public School', branchName: null } };
     await mount(<QrScanScreen onBack={() => {}} />);
-    await read('edushiksha-attendance:abc');
+    await read('educentrex-attendance:abc');
     expect(words()).toContain('Left at 2:30 PM');
   });
 

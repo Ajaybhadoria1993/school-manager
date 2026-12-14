@@ -63,7 +63,7 @@ afterEach(() => {
 describe("the school's Subscription page", () => {
   it("says what the subscription is, how it stands, and what is in it", async () => {
     open();
-    expect(await screen.findByRole("heading", { name: "EduShiksha School ERP" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "EduCentrex School ERP" })).toBeInTheDocument();
     expect(screen.getByText("Free period")).toBeInTheDocument();
     expect(screen.getByText("Free till 04 Mar 2027")).toBeInTheDocument();
     expect(screen.getByText("89 days left")).toBeInTheDocument();

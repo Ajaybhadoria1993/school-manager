@@ -3,13 +3,13 @@ import { ONBOARDING_STAGES, STAGE_COUNT } from "../../constants/onboardingStages
 import { cn } from "../../utils/helpers";
 import { useProgress } from "./stage";
 
-/** The EduShiksha mark and name of the login kit, on the dark panel. */
+/** The EduCentrex mark and name of the login kit, on the dark panel. */
 export function SidebarBrand({ className, onLight = false }: { className?: string; /** For the light page (a phone, where there is no panel): dark letters. */ onLight?: boolean }) {
   return (
     <div className={cn("flex items-center gap-3", className)}>
       <img src="/images/onboarding/logo.svg" alt="" width={48} height={48} className="size-12 shrink-0" decoding="async" />
       <span className="leading-tight">
-        <span className={cn("block text-xl font-bold", onLight ? "text-foreground" : "text-white")}>EduShiksha</span>
+        <span className={cn("block text-xl font-bold", onLight ? "text-foreground" : "text-white")}>EduCentrex</span>
         <span className={cn("block text-xs", onLight ? "text-foreground-muted" : "text-white/70")}>Schools . Simplified</span>
       </span>
     </div>

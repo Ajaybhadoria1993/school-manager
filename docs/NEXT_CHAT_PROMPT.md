@@ -5,7 +5,7 @@
 Main (Anuj) Hinglish me baat karta hu (Hindi in Latin script + English). Tum bhi Hinglish me jawab do, technical words English me. Kaam step by step karna hai, har step actually implement + verify hona chahiye (sirf describe nahi).
 
 ## Project
-**EduShiksha** (tagline "Schools, simplified"), India-focused School Management / ERP SaaS. Path: `E:\School\school-manager`
+**EduCentrex** (tagline "Schools, simplified"), India-focused School Management / ERP SaaS. Path: `E:\School\school-manager`
 - `backend/`: Node + Express + TypeScript + Mongoose + Zod + vitest. MongoDB **local** (docker compose from repo root, `docker compose up -d`).
 - `frontend/`: Next.js 16 (App Router) + Tailwind v4. **Read `frontend/AGENTS.md` first** (Next 16 differences: `useSearchParams` needs Suspense, `middleware` is now `proxy`).
 - Docs: `README.md` (current state), `docs/design/stitch-design-system.md` (design rules), `docs/01..05_*.md` (BRD, FRD, journeys, edge cases).

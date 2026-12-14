@@ -65,7 +65,7 @@ describe("the dark-blue panel", () => {
     openLayout();
     await screen.findByText("The form");
     const panel = screen.getByRole("complementary");
-    expect(within(panel).getByText("EduShiksha")).toBeInTheDocument();
+    expect(within(panel).getByText("EduCentrex")).toBeInTheDocument();
     expect(within(panel).getByText("Schools . Simplified")).toBeInTheDocument();
     expect(within(panel).getByText("Onboarding Progress")).toBeInTheDocument();
     const steps = within(progressList()).getAllByRole("listitem");

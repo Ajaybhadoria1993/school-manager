@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from "express";
 import { Types } from "mongoose";
+import { env } from "../config/env";
 import { ApiError } from "../utils/ApiError";
 import { verifyAccessToken } from "../utils/authUtils";
 import { asyncHandler } from "../utils/asyncHandler";
@@ -64,7 +65,7 @@ export async function userFromToken(token: string | null | undefined, requireApp
     const tenant = await Tenant.findById(user.tenantId).select("isActive approvalStatus").lean();
     if (!tenant || !tenant.isActive) {
       throw ApiError.forbidden(
-        "This school account is suspended. Please contact the platform administrator.",
+        `This school account is suspended. Please contact ${env.supportEmail}.`,
         "TENANT_INACTIVE"
       );
     }

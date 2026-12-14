@@ -1,7 +1,7 @@
 # Design system: "Modern Corporate & Clean Precision"
 
 The look of the app comes from a design system exported from Google Stitch (a blue and navy school-ERP theme).
-Only its **visual rules** are used: colours, type, radii, shadows, component shapes. The product is **EduShiksha**, and none of the marketing text or numbers from the Stitch sample screens are used (uptime, campus
+Only its **visual rules** are used: colours, type, radii, shadows, component shapes. The product is **EduCentrex**, and none of the marketing text or numbers from the Stitch sample screens are used (uptime, campus
 counts, certifications, 2FA and similar). Every sentence in the UI describes something the product does today.
 
 All tokens live in one place, [`frontend/app/globals.css`](../../frontend/app/globals.css). Components use the

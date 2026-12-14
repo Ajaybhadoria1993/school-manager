@@ -1,5 +1,5 @@
 /**
- * The EduShiksha picture (cap over a book) that waits with the user: while the app opens and while signing in. Drawn from
+ * The EduCentrex picture (cap over a book) that waits with the user: while the app opens and while signing in. Drawn from
  * assets/image/School_Mob_Loading.svg (change both together), breathing gently.
  */
 import React, { useEffect, useState } from 'react';

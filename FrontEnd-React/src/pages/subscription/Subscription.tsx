@@ -156,7 +156,7 @@ function Standing({ overview }: { overview: SubscriptionOverview }) {
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-bold text-foreground">EduShiksha School ERP</h2>
+            <h2 className="text-lg font-bold text-foreground">EduCentrex School ERP</h2>
             <Badge tone={badge.tone}>{badge.label}</Badge>
           </div>
           <p className="text-sm text-foreground-muted">All modules for your whole school, charged by the number of active students.</p>

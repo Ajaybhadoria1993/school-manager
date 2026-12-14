@@ -56,7 +56,7 @@ afterEach(() => {
 const writes = (calls: Call[]) => calls.filter((c) => c.method !== "GET");
 
 describe("waiting while signing in", () => {
-  it("shows the EduShiksha cap and book over the page until the answer comes, as the app does", async () => {
+  it("shows the EduCentrex cap and book over the page until the answer comes, as the app does", async () => {
     let answer = () => {};
     const waiting = new Promise<void>((done) => (answer = done));
     const { user } = openPage({ "POST /auth/login": async () => (await waiting, SESSION()) });
@@ -79,8 +79,8 @@ describe("The sign-in page's look (the school's new picture, the form in its cir
     expect(await screen.findByRole("heading", { name: "Login to Your Account", level: 1 })).toBeInTheDocument();
     expect(screen.getByText("Access your dashboard and explore more")).toBeInTheDocument();
     // The new picture has the logo in it, so the round form has none; a small screen (no circle) keeps the logo in the card.
-    expect(screen.getByRole("img", { name: "EduShiksha" })).toHaveAttribute("src", "/images/EduShiksha_logo.png");
-    expect(screen.queryByRole("link", { name: "EduShiksha home" })).not.toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "EduCentrex" })).toHaveAttribute("src", "/images/educentrex_logo.png");
+    expect(screen.queryByRole("link", { name: "EduCentrex home" })).not.toBeInTheDocument();
     expect(document.querySelector('img[src="/brand/logo-mark.svg"]')).toBeNull();
     const picture = document.querySelector<HTMLImageElement>('img[src="/images/School%20Login.webp"]');
     expect(picture).not.toBeNull();

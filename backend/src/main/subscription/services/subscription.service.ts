@@ -191,7 +191,7 @@ export class SubscriptionService {
     const cover = await SubscriptionService.ensure(root, pricing);
     const students = await SubscriptionService.countStudents(root);
     const price = PricingService.priceFor(pricing, students);
-    if (!price) throw ApiError.conflict("The price is not set yet. Please contact the platform administrator.", "PRICE_NOT_SET");
+    if (!price) throw ApiError.conflict(`The price is not set yet. Please contact ${env.supportEmail}.`, "PRICE_NOT_SET");
     if (students === 0) throw ApiError.conflict("There are no active students to pay for.", "NO_STUDENTS");
 
     await SubscriptionPayment.deleteMany({ tenantId: root, status: "created" });

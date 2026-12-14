@@ -11,7 +11,7 @@ import { USUAL_RULE, onlyThisWay, type AttendanceRule } from "./selfMark";
 import { StaffAttendanceService } from "./staff.service";
 import { TeacherAttendanceService } from "./teacher.service";
 
-const PREFIX = "edushiksha-attendance:";
+const PREFIX = "educentrex-attendance:";
 const newCode = () => `${PREFIX}${randomBytes(24).toString("base64url")}`;
 
 export interface QrDto {

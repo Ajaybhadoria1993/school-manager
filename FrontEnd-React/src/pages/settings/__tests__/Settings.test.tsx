@@ -7,7 +7,7 @@ import store from "../../../redux/store";
 import { AppThemeProvider } from "../../../theme/AppThemeProvider";
 import SettingsPage from "../Settings";
 
-const KEY = "edushiksha.appearance.v2";
+const KEY = "educentrex.appearance.v2";
 
 beforeEach(() => localStorage.clear());
 afterEach(cleanup);

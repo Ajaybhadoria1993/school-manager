@@ -25,16 +25,16 @@ android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
-    namespace "com.edushiksha.school"
+    namespace "com.educentrex.school"
     defaultConfig {
-        applicationId "com.edushiksha.school"
+        applicationId "com.educentrex.school"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
         versionName "1.0.0"
         manifestPlaceholders = [appCleartext: "false"]
         // react-native-config reads BuildConfig from this package.
-        resValue "string", "build_config_package", "com.edushiksha.school"
+        resValue "string", "build_config_package", "com.educentrex.school"
     }
     signingConfigs {
         debug {

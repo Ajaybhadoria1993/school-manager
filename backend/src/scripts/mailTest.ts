@@ -22,7 +22,7 @@ async function main() {
         "  SMTP_PORT=465",
         "  SMTP_USER=<your gmail address>",
         "  SMTP_PASS=<Gmail App Password: 16 letters, NOT your normal password>",
-        "  SMTP_FROM=\"EduShiksha <your gmail address>\"",
+        "  SMTP_FROM=\"EduCentrex <your gmail address>\"",
         "Create the App Password at https://myaccount.google.com/apppasswords (2-Step Verification must be ON).",
       ].join("\n")
     );

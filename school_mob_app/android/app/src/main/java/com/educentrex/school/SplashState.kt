@@ -1,4 +1,4 @@
-package com.edushiksha.school
+package com.educentrex.school
 
 /** Set by AppSplash.hide() from JS when bootstrap() completes. */
 object SplashState {
