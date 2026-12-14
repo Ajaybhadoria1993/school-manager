@@ -28,7 +28,7 @@ JWT_SECRET=$(secret 48)
 REFRESH_TOKEN_SECRET=$(secret 48)
 
 # ---- Fill these in yourself: nano api.env ----
-# The first platform login, made when the API starts. A strong password: 8+ characters, upper and lower case, a number.
+# The first platform login, made when the API starts. Password: 8+ characters with upper and lower case, a number and a special character.
 SUPER_ADMIN_NAME=Super Admin
 SUPER_ADMIN_EMAIL=admin@alphatechnoit.com
 SUPER_ADMIN_PASSWORD=

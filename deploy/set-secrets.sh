@@ -5,6 +5,22 @@ set -euo pipefail
 cd "$(dirname "$0")"
 umask 077
 
+# Says what is wrong with a value, or nothing when it is fine.
+check() {
+  case "$1" in
+    SUPER_ADMIN_PASSWORD)
+      # The same rule as the app's: PASSWORD_POLICY_REGEX in backend/src/utils/authUtils.ts.
+      [[ ${#2} -ge 8 && ${#2} -le 72 && "$2" =~ [a-z] && "$2" =~ [A-Z] && "$2" =~ [0-9] && "$2" =~ [^A-Za-z0-9_[:space:]] ]] ||
+        echo "needs 8 or more characters with a capital, a small letter, a number and a special character like @ # ! \$"
+      ;;
+    TURNSTILE_SECRET_KEY)
+      if printf 'secret=%s&response=check' "$2" | curl -s -m 20 --data @- https://challenges.cloudflare.com/turnstile/v0/siteverify | grep -q invalid-input-secret; then
+        echo "Cloudflare does not know this secret key (${#2} characters; it is usually 35: was it pasted twice?)"
+      fi
+      ;;
+  esac
+}
+
 ask() {
   local key="$1" label="$2" value
   read -rsp "$label (Enter = leave as it is): " value
@@ -12,6 +28,13 @@ ask() {
   [ -n "$value" ] || return 0
   if [[ "$value" == *\'* ]]; then
     echo "  NOT saved: a single quote (') cannot be used"
+    return 0
+  fi
+  local problem
+  problem="$(check "$key" "$value")"
+  if [ -n "$problem" ]; then
+    echo "  NOT saved: $problem"
+    ask "$key" "$label"
     return 0
   fi
   # The value goes to awk through the environment, so any other character is kept exactly.
@@ -22,7 +45,7 @@ ask() {
   echo "  saved (${#value} characters)"
 }
 
-ask SUPER_ADMIN_PASSWORD "New admin password (8+, capital, small, number)"
+ask SUPER_ADMIN_PASSWORD "New admin password (8+, with a capital, small letter, number and @ # ! etc.)"
 ask SMTP_PASS "Mailbox password of support@"
 ask TURNSTILE_SECRET_KEY "Turnstile secret key"
 
