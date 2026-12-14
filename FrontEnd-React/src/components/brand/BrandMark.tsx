@@ -4,7 +4,7 @@ import { cn } from "../../utils/helpers";
 /** The product's tagline, shown under the name unless a screen passes its own second line. */
 export const TAGLINE = "Schools, simplified";
 
-/** The logo (a blue badge with a graduation cap and an open book) next to the product name. */
+/** The logo (a graduation cap, heart and open book on a white tile) next to the product name. */
 export function BrandMark({
   href = "/",
   tagline,
@@ -30,7 +30,7 @@ export function BrandMark({
 
   const content = (
     <>
-      {/* The badge is blue on its own, so the same file works on white and on the navy panels. */}
+      {/* The mark sits on its own white tile, so the same file works on white and on the navy panels. */}
       <img
         src="/brand/logo-mark.svg"
         alt=""
