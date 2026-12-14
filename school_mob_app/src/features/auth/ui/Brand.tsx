@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { colors, shadows } from '@/core/theme/theme';
 import { AppText } from '@/shared/ui/AppText';
-import { Icon } from '@/shared/ui/Icon';
+import { BrandPicture } from '@/shared/ui/BrandPicture';
 
 export function Logo({ size }: { size: number }) {
   return (
@@ -13,7 +13,7 @@ export function Logo({ size }: { size: number }) {
         { width: size, height: size, borderRadius: size / 3.4 },
       ]}
     >
-      <Icon name="school" size={size / 1.9} color={colors.link} />
+      <BrandPicture width={size * 0.82} />
     </View>
   );
 }
