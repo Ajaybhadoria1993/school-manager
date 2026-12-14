@@ -79,6 +79,7 @@ Naya badlaav hote hi uski ek line yahan judti hai. (2026-12-03: "SAB TEST CHALAO
 | FK | **Apne server (Contabo) par deploy, MongoDB usi par** (2026-12-14): `deploy/README.md`; `https://educentrex.in`. Web ki lock file theek ki (`npm ci` fail hota tha). | Server par: teeno container chalu, `/health`, login API, socket, HTTPS, backup chala. Captcha hostname, super admin, email aur browser mein asli login baaki |
 | FL | **Server ke backup ki copy computer par** (2026-12-14): `deploy/pull-backup.ps1`, Windows task "EduCentrex backup copy" (roz 10:00 aur sign-in par). | Haath se check: task chala (result 0), copy ko alag MongoDB mein restore kiya, 97 collections / 138 documents live ke barabar. Baaki: kal 10:00 ka apne aap wala run, aur fail hone par notification |
 | FM | **Server par Coolify** (2026-12-14): dashboard sirf SSH tunnel se (`deploy/README.md`). | Install ke baad ports 8000/6001/6002/8080 bahar se band, `/health` 200. Baaki: server reboot ke baad ye ports band rehne ka check |
+| FN | **App ab Coolify se deploy** (2026-12-14): `deploy/docker-compose.coolify.yml`, wahi database volume. | Deploy ke baad: 97 collections / 138 documents wahi, settings same, `/health`, login API, socket, redirects, backup. Baaki: browser mein login, ek email, `import-data.sh` ka asli run |
 
 (2026-12-08: "SAB TEST CHALAO" ke baad sab lines "Pass ho chuka" mein gayi.)
 
