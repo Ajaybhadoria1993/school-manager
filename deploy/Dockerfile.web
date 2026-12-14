@@ -1,0 +1,16 @@
+FROM node:24-slim AS build
+WORKDIR /app
+COPY FrontEnd-React/package.json FrontEnd-React/package-lock.json ./
+RUN npm ci
+COPY FrontEnd-React/ ./
+# The API is on the same address as the pages. This wins over .env.production, which is for the Vercel build.
+ARG VITE_API_BASE_URL=/api/v1
+ARG VITE_GOOGLE_CLIENT_ID=
+ARG VITE_TURNSTILE_SITE_KEY=
+ENV VITE_API_BASE_URL=$VITE_API_BASE_URL VITE_GOOGLE_CLIENT_ID=$VITE_GOOGLE_CLIENT_ID VITE_TURNSTILE_SITE_KEY=$VITE_TURNSTILE_SITE_KEY
+# Types are checked where the code is written (npm run build); one test there reads the backend, which this image does not have.
+RUN npx vite build
+
+FROM caddy:2-alpine
+COPY deploy/Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /app/dist /srv
