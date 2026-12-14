@@ -34,6 +34,21 @@ Daily backup at 02:30: `crontab -e`, then add
 
     30 2 * * * bash /opt/educentrex/deploy/backup.sh >> /var/log/educentrex-backup.log 2>&1
 
+The server's clock is UTC, so this is 08:00 in India.
+
+### A copy off the server
+
+On the Windows computer that has the SSH key, once:
+
+    powershell -ExecutionPolicy RemoteSigned -File deploy\pull-backup.ps1 -Install
+
+It adds the task "EduCentrex backup copy": daily at 10:00 and at sign-in, it copies new backups to `%USERPROFILE%\EduCentrex-backups`
+(`pull.log` there says what happened; a notification appears if it fails). The computer must be on now and then: the server keeps 14 days.
+
+To restore one, copy it back to the server and run, in `/opt/educentrex/deploy` (`--drop` replaces the data that is there):
+
+    docker compose exec -T mongo sh -c 'mongorestore --drop --archive --gzip -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin' < FILE.archive.gz
+
 ## 3. Outside the server
 
 - Google Cloud > Clients > EduCentrex Web: add `https://educentrex.in` to the JavaScript origins.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A compressed copy of the database, kept for 14 days. Run daily from cron (README.md).
-# These copies are on the same server: also copy them somewhere else, or losing the server loses them.
+# These copies are on the same server; pull-backup.ps1 copies them to the owner's computer.
 set -euo pipefail
 cd "$(dirname "$0")"
 dir="${BACKUP_DIR:-/var/backups/educentrex}"
