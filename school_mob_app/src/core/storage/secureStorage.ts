@@ -4,7 +4,7 @@
  */
 import * as Keychain from 'react-native-keychain';
 
-const PREFIX = 'com.edushiksha.school.';
+const PREFIX = 'com.educentrex.school.';
 
 const service = (key: string) => PREFIX + key;
 

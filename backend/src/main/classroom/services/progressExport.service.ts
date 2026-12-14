@@ -65,7 +65,7 @@ export class ProgressExportService {
     }
 
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = "EduShiksha";
+    workbook.creator = "EduCentrex";
     workbook.created = new Date();
     addSheet(
       workbook,

@@ -1,4 +1,4 @@
-package com.edushiksha.school
+package com.educentrex.school
 
 import android.os.Build
 import android.os.Bundle

@@ -90,10 +90,10 @@ export function schoolSuspendedEmail(params: { schoolName: string; adminName: st
     bodyHtml: `<p>Hi ${escapeHtml(params.adminName)},</p>
       <p>Access to <strong>${escapeHtml(params.schoolName)}</strong> on ${escapeHtml(env.appName)} has been switched off. Nobody from the school can sign in for now. The platform team wrote:</p>
       <blockquote style="margin:12px 0;padding:10px 14px;border-left:3px solid #d92d20;background:#fdedec;border-radius:4px;">${escapeHtml(params.reason)}</blockquote>
-      <p>Nothing was deleted: your data is safe. Please contact the platform team to sort this out. You will get another email as soon as the school is switched back on.</p>`,
+      <p>Nothing was deleted: your data is safe. Please contact the platform team at ${escapeHtml(env.supportEmail)} to sort this out. You will get another email as soon as the school is switched back on.</p>`,
     footerNote: "You are getting this email because you are the administrator of this school.",
   });
-  const text = `Hi ${params.adminName}, ${params.schoolName} has been suspended on ${env.appName}. Nobody from the school can sign in for now.\n\nThe platform team wrote: ${params.reason}\n\nNothing was deleted. Please contact the platform team. You will get another email when the school is switched back on.`;
+  const text = `Hi ${params.adminName}, ${params.schoolName} has been suspended on ${env.appName}. Nobody from the school can sign in for now.\n\nThe platform team wrote: ${params.reason}\n\nNothing was deleted. Please contact the platform team at ${env.supportEmail}. You will get another email when the school is switched back on.`;
   return { subject: `${params.schoolName} has been suspended`, html, text };
 }
 

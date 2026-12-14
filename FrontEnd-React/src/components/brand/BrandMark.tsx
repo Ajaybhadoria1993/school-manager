@@ -49,7 +49,7 @@ export function BrandMark({
           )}
         >
           Edu
-          <span className={inverse ? "text-orange" : "text-brand"}>Shiksha</span>
+          <span className={inverse ? "text-orange" : "text-brand"}>Centrex</span>
         </span>
         <span
           className={cn(
@@ -71,7 +71,7 @@ export function BrandMark({
       to={href}
       onClick={onClick}
       className={classes}
-      aria-label="EduShiksha home"
+      aria-label="EduCentrex home"
     >
       {content}
     </Link>

@@ -211,7 +211,7 @@ export class SpreadsheetService {
     ]);
     const columns = templateColumns(needs);
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = "EduShiksha";
+    workbook.creator = "EduCentrex";
     workbook.created = new Date();
 
     // ---- Students: the sheet that is filled in ----------------------------------------------------------------------
@@ -473,7 +473,7 @@ export class SpreadsheetService {
     const layout = settings.exportColumns;
 
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = "EduShiksha";
+    workbook.creator = "EduCentrex";
     const sheet = workbook.addWorksheet("Students");
     sheet.columns = layout.map((c) => ({ key: c.key, width: Math.min(40, Math.max(10, c.heading.length + 4)) }));
     const header = sheet.getRow(1);

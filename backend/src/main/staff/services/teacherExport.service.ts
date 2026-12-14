@@ -100,7 +100,7 @@ export class TeacherExportService {
     const layout = settings.exportColumns;
 
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = "EduShiksha";
+    workbook.creator = "EduCentrex";
     workbook.created = new Date();
     const sheet = workbook.addWorksheet("Teachers");
     sheet.columns = layout.map((c) => ({ key: c.key, width: widthOf(c.key, c.heading) }));

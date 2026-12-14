@@ -61,7 +61,7 @@ const frameOf = (heading: string) => screen.getByRole("heading", { name: heading
 /** What the old split screen had, none of which is left. */
 function expectNoOldSplitScreen() {
   expect(screen.queryByText(/One place for your whole/)).not.toBeInTheDocument();
-  expect(screen.queryByText("EduShiksha Portal")).not.toBeInTheDocument();
+  expect(screen.queryByText("EduCentrex Portal")).not.toBeInTheDocument();
   expect(screen.queryByText(/Coming to your school|What happens next/)).not.toBeInTheDocument();
   expect(document.querySelector('img[src="/images/hero-campus.jpg"]')).toBeNull();
 }

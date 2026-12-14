@@ -1,4 +1,4 @@
-package com.edushiksha.school
+package com.educentrex.school
 
 import android.app.DownloadManager
 import android.content.Context

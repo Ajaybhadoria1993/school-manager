@@ -23,7 +23,7 @@ export function BrandName({ size }: { size: number }) {
     <AppText size={size} weight={800} color={colors.white}>
       Edu
       <AppText size={size} weight={800} color={colors.orange}>
-        Shiksha
+        Centrex
       </AppText>
     </AppText>
   );

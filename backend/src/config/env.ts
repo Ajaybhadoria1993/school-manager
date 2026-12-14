@@ -30,7 +30,11 @@ export const env = {
   port: positiveInt("PORT", 5000),
   nodeEnv,
   isProduction,
-  appName: process.env.APP_NAME ?? "EduShiksha",
+  appName: process.env.APP_NAME ?? "EduCentrex",
+  /** Where people are told to write for help; replies to the app's emails go here too. */
+  supportEmail: process.env.SUPPORT_EMAIL || "support@alphatechnoit.com",
+  /** The company's business address, printed on the subscription receipt. */
+  contactEmail: process.env.CONTACT_EMAIL || "contact@alphatechnoit.com",
   // Subscription payments have no gateway yet: "Pay" marks the order paid with no money. On by itself only in development and tests; a live
   // server must ask for it, or any school could cover itself for free.
   paymentTestMode: !isProduction || process.env.PAYMENT_TEST_MODE === "true",

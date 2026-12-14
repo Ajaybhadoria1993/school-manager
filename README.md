@@ -1,4 +1,4 @@
-# EduShiksha — India-Focused School Management & ERP SaaS
+# EduCentrex — India-Focused School Management & ERP SaaS
 
 Multi-tenant School ERP, built step by step from the specs in [`docs/`](docs/) (BRD, FRD, user journeys, edge cases).
 

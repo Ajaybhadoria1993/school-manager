@@ -13,13 +13,14 @@ import { PasswordInput } from "../../components/auth/PasswordInput";
 import { GoogleButton } from "../../components/shared/GoogleButton";
 import { Turnstile } from "../../components/shared/Turnstile";
 import { useCaptcha } from "../../hooks/useCaptcha";
+import { SUPPORT_EMAIL } from "../../constants/contact";
 import { Button } from "../../components/ui/Button";
 import { Input, Label } from "../../components/ui/Input";
 
 const REASON_MESSAGES: Record<string, string> = {
   expired: "Your session has expired. Please sign in again.",
   disabled: "Your account has been disabled. Please contact your administrator.",
-  suspended: "Your school has been suspended, so you were signed out. Please contact the platform administrator.",
+  suspended: `Your school has been suspended, so you were signed out. Please contact ${SUPPORT_EMAIL}.`,
   reset: "Your school reset this login. Set a new password from the invitation email.",
 };
 

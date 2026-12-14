@@ -1,4 +1,4 @@
-package com.edushiksha.school
+package com.educentrex.school
 
 import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.NativeModule

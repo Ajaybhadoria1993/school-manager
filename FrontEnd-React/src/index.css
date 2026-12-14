@@ -29,7 +29,7 @@
   --primary-foreground: #ffffff;
   --primary-soft: #eff4ff; /* tinted backgrounds, filled inputs, active nav */
   --primary-deep: #004ac6; /* brand wordmark, links that need more weight */
-  --brand: #2563eb; /* the EduShiksha wordmark stays blue in every app theme */
+  --brand: #2563eb; /* the EduCentrex wordmark stays blue in every app theme */
   --primary-shadow: 0 4px 10px -2px rgb(37 99 235 / 0.4);
   --primary-shadow-hover: 0 6px 14px -2px rgb(37 99 235 / 0.45);
 
@@ -38,7 +38,7 @@
   --panel: #213145; /* the dark panel beside the sign-in form */
   --sky: #38bdf8;
   --gold: #d99f27; /* the accent of the form sections */
-  /* The sign-up form's side panel and the pastel of its class cards (from the EduShiksha login kit) */
+  /* The sign-up form's side panel and the pastel of its class cards (from the EduCentrex login kit) */
   --onboard: #1e3a8a;
   --onboard-deep: #172554;
   --onboard-page-from: #eaf2ff;

@@ -1,5 +1,5 @@
 /**
- * The EduShiksha picture (cap over a book) that waits with the user, as in the mobile app: while the app opens and while signing in
+ * The EduCentrex picture (cap over a book) that waits with the user, as in the mobile app: while the app opens and while signing in
  * (2026-12-10, the owner). The file is the app's `assets/image/School_Mob_Loading.svg` (change both together), breathing gently.
  */
 export function BrandLoader({ label = "Loading" }: { label?: string }) {

@@ -1,4 +1,4 @@
-# EduShiksha mobile app
+# EduCentrex mobile app
 
 React Native CLI (0.88) + TypeScript app for the school admin, principal, teachers and staff. It uses the same backend as the website.
 Parents and the super admin are not in the app.

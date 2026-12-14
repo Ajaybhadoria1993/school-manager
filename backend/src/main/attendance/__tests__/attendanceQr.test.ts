@@ -59,7 +59,7 @@ describe("the school's attendance QR", () => {
 
     const made = await makeQr(a.token);
     expect(made.status, JSON.stringify(made.body)).toBe(201);
-    expect(made.body.data.code).toMatch(/^edushiksha-attendance:[\w-]{30,}$/);
+    expect(made.body.data.code).toMatch(/^educentrex-attendance:[\w-]{30,}$/);
     expect((await readQr(a.token)).body.data.code).toBe(made.body.data.code);
     expect((await makeQr(b.token)).body.data.code).not.toBe(made.body.data.code);
   });
@@ -145,9 +145,9 @@ describe("scanning it", () => {
 
   it("another branch's QR is refused to someone who does not work there", async () => {
     const { s } = await setUp();
-    await AttendanceQr.create({ tenantId: s.tenantId, branchKey: "b2", code: "edushiksha-attendance:the-other-branch" });
+    await AttendanceQr.create({ tenantId: s.tenantId, branchKey: "b2", code: "educentrex-attendance:the-other-branch" });
     at("08:10");
-    const res = await scan(s.tokens.meena, "edushiksha-attendance:the-other-branch");
+    const res = await scan(s.tokens.meena, "educentrex-attendance:the-other-branch");
     expect(res.status).toBe(403);
     expect(res.body.code).toBe("QR_OTHER_BRANCH");
   });

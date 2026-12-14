@@ -27,7 +27,7 @@ For development only, Cloudflare's test keys always pass: site `1x00000000000000
 
 ## Staging (`stage.alphatechnoit.com`, Vercel; API on Render)
 
-Turnstile widget **EduShiksha** (Cloudflare, hostnames `localhost` and `stage.alphatechnoit.com`), site key
+Turnstile widget **EduCentrex** (Cloudflare, hostnames `localhost` and `stage.alphatechnoit.com`), site key
 `0x4AAAAAAGtyznNjxjumDJXv`. Add the live domain to it before going live.
 
 Switch the captcha on in this order, or web login stops:
@@ -36,7 +36,7 @@ Switch the captcha on in this order, or web login stops:
 2. Vercel: set `VITE_TURNSTILE_SITE_KEY` and redeploy.
 3. Render: set `TURNSTILE_SECRET_KEY` (copy it from the widget's settings).
 
-Google: project **EduShiksha** (`edushiksha`), Web client **EduShiksha Web**, origins `http://localhost:5173`, `http://localhost` and
+Google: app name **EduCentrex**, in the Cloud project with the ID `edushiksha` (an ID cannot be changed), Web client **EduCentrex Web**, origins `http://localhost:5173`, `http://localhost` and
 `https://stage.alphatechnoit.com`. Client ID (public, set it in both places):
 `524625285438-uuvje4p8bpblvfn625l9afq65if0tqgg.apps.googleusercontent.com`.
 The consent screen is **External, in Testing**: publish it (Audience page) before real users sign in. Add the live domain to the origins.

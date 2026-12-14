@@ -15,7 +15,7 @@ export async function askCamera(): Promise<boolean> {
   }
   const answer = await PermissionsAndroid.request(camera, {
     title: 'Use the camera',
-    message: 'EduShiksha uses the camera to scan the school QR code and to take photos.',
+    message: 'EduCentrex uses the camera to scan the school QR code and to take photos.',
     buttonPositive: 'Allow',
     buttonNegative: 'Not now',
   });

@@ -42,7 +42,7 @@ function open(element: React.ReactElement, handlers: Record<string, Handler>) {
 }
 
 const NONE = { schoolName: "Sunrise Public School", branchName: null, code: null, createdAt: null, method: "button" as "button" | "qr", scanOut: true };
-const MADE = { ...NONE, code: "edushiksha-attendance:abc", createdAt: "2026-12-05T04:00:00.000Z" };
+const MADE = { ...NONE, code: "educentrex-attendance:abc", createdAt: "2026-12-05T04:00:00.000Z" };
 const posts = (calls: { method: string; path: string }[]) => calls.filter((c) => c.method === "POST").map((c) => c.path);
 
 describe("Attendance > QR code", () => {

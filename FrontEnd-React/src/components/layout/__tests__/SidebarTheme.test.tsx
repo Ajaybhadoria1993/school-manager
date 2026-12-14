@@ -32,7 +32,7 @@ afterEach(() => {
   });
 });
 
-const wordmark = () => screen.getByText("Shiksha");
+const wordmark = () => screen.getByText("Centrex");
 
 describe("the menu in each look", () => {
   it("Classic: the light menu it always was, with the wordmark for a light background", () => {
@@ -45,7 +45,7 @@ describe("the menu in each look", () => {
   it("a look of the sign-up form: the wordmark is the one for a dark background, and the menu carries the class the style sheet makes deep", () => {
     for (const theme of ["onboarding", "evergreen"] as const) {
       openMenu(theme);
-      // The wordmark of the reference pictures: Edu in white, Shiksha in orange.
+      // The wordmark of the reference pictures: Edu in white, Centrex in orange.
       expect(wordmark().className).toContain("text-orange");
       expect(wordmark().parentElement!.className).toContain("text-white");
       expect(document.querySelector("aside.app-sidebar")).not.toBeNull();
