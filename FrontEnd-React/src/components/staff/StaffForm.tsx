@@ -1,14 +1,17 @@
 import { useState } from "react";
 import { Briefcase, Hash, Home, Mail, Phone, UserRound } from "lucide-react";
 import { useGetRoleChoicesQuery } from "../../redux/api/permissionsApi";
-import { MAX_ROLE_OTHER, ROLES_KEEPING_THEIR_LOGIN, STAFF_ROLES } from "../../constants/staffMembers";
+import { useGetLeaderOptionsQuery } from "../../redux/api/staffApi";
+import { LEADER_ROLES, MAX_ROLE_OTHER, ROLES_KEEPING_THEIR_LOGIN, STAFF_ROLES } from "../../constants/staffMembers";
 import { STATES } from "../../constants/schoolOptions";
 import { EMAIL_LOCKED_HINT } from "../../utils/loginAccess";
 import { TEACHER_LIMITS } from "../../constants/teachers";
-import { namedRoleKey, staffFieldId, type StaffFormKey, type StaffFormValues, type StaffProblems } from "../../utils/staffMembers";
+import { namedRoleKey, staffFieldId, tickedAccess, tickedSubscription, type StaffFormKey, type StaffFormValues, type StaffProblems } from "../../utils/staffMembers";
 import { birthDateRange, joiningShortcuts, latestJoiningDate, onlyDigits } from "../../utils/teachers";
 import { ageOn, ageText, mobileDigits, todayInIndia } from "../../utils/students";
+import type { StaffMember } from "../../types";
 import { LoginAccessBox } from "../logins/LoginAccessBox";
+import { LeaderAccess } from "./LeaderAccess";
 import { SubjectChips } from "../teachers/SubjectChips";
 import { FormCard } from "../students/form/FormCard";
 import { ChipPicker } from "../ui/ChipPicker";
@@ -22,7 +25,7 @@ import { Switch } from "../ui/Switch";
 const GRID = "grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-3";
 const GENDERS = ["Male", "Female", "Other"] as const;
 
-type TextKey = Exclude<StaffFormKey, "gender" | "role" | "state" | "dateOfBirth" | "joiningDate" | "alsoTeacher" | "subjectIds" | "giveLogin">;
+type TextKey = Exclude<StaffFormKey, "gender" | "role" | "state" | "dateOfBirth" | "joiningDate" | "alsoTeacher" | "subjectIds" | "giveLogin" | "access" | "subscription">;
 
 /**
  * The boxes of a staff member in cards, in the order the school asked for (2026-11-08): the person (name, date of birth with the age it
@@ -43,6 +46,7 @@ export function StaffForm({
   lockedEmail = false,
   photo,
   afterLogin,
+  saved,
 }: {
   values: StaffFormValues;
   errors: StaffProblems;
@@ -56,6 +60,8 @@ export function StaffForm({
   photo?: React.ReactNode;
   /** Under "Give login access" (Add staff: the other boards the person works in). */
   afterLogin?: React.ReactNode;
+  /** The person being changed, as they are saved: their role and access. */
+  saved?: Pick<StaffMember, "role" | "access">;
 }) {
   // The roles the school named (made on Permissions > New role, or typed under Other before), offered before Other (2026-11-26). Chosen, it is sent
   // as Other with its name. Choosing Other itself opens the Role name box to write a new one (and keeps it open while a name is typed).
@@ -63,7 +69,14 @@ export function StaffForm({
   const [writing, setWriting] = useState(false);
   const pickedNamed = values.role === "other" && !writing ? named.find((r) => r.key === namedRoleKey(values.roleOther)) : undefined;
   const role = pickedNamed ? undefined : STAFF_ROLES.find((r) => r.key === values.role);
-  const usual = STAFF_ROLES.filter((r) => r.key !== "other").map((r) => ({ value: r.key, label: r.label }));
+  // The people who run the school are offered only to someone above them (the one the person has stays in the list).
+  const leaders = useGetLeaderOptionsQuery().data?.data;
+  const mayAdd = (key: string) => !LEADER_ROLES.includes(key) || key === saved?.role || !!leaders?.roles.some((r) => r.key === key);
+  const access = leaders?.roles.some((r) => r.key === values.role) ? leaders : null;
+  const ticked = access ? tickedAccess(values, access, saved) : [];
+  // With everything ticked they have the login of their role; with their own list they sign in as staff (or as a teacher, if they teach).
+  const ownList = !!access && !(access.full && access.groups.every((g) => g.items.every((i) => ticked.includes(i.key))));
+  const usual = STAFF_ROLES.filter((r) => r.key !== "other" && mayAdd(r.key)).map((r) => ({ value: r.key, label: r.label }));
   const otherRole = STAFF_ROLES.find((r) => r.key === "other")!;
   const roleOptions = [...usual, ...named.map((r) => ({ value: r.key, label: r.label })), { value: otherRole.key, label: otherRole.label }];
   const chooseRole = (next: string) => {
@@ -179,7 +192,7 @@ export function StaffForm({
                   {errors.subjectIds}
                 </p>
               )}
-              {role && ROLES_KEEPING_THEIR_LOGIN.includes(role.key) && (
+              {role && !ownList && ROLES_KEEPING_THEIR_LOGIN.includes(role.key) && (
                 <p className="mt-2 text-sm text-foreground-muted">
                   A {role.label} keeps the {role.label} login. They are added to Teachers, so classes and periods can be given to them.
                 </p>
@@ -210,6 +223,16 @@ export function StaffForm({
           </Field>
         </div>
       </FormCard>
+
+      {access && (
+        <LeaderAccess
+          options={access}
+          ticked={ticked}
+          onChange={(next) => onChange("access", next)}
+          subscription={tickedSubscription(values, saved)}
+          onSubscription={(on) => onChange("subscription", on)}
+        />
+      )}
     </>
   );
 }

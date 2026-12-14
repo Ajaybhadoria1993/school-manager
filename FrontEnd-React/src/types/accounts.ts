@@ -132,6 +132,41 @@ export interface PayPersonRef {
 export interface PayPerson extends PayPersonRef {
   working: boolean;
   salary: SalaryStructure | null;
+  /** Sent when a month is asked for: its salary if given, and whether it may be given. */
+  paid?: PaidSalary | null;
+  canPay?: boolean;
+}
+export interface PaidSalary {
+  id: string;
+  amount: number;
+  on: string;
+  mode: PayMode;
+  reference: string | null;
+  by: string;
+  /** Null when its 24 hours are over (or it was paid on a salary slip). */
+  undoUntil: string | null;
+  /** Whether you can undo it now: within the 24 hours, or at any time for the school admin. */
+  canUndo: boolean;
+}
+/** A salary given to the signed-in person, on My salary (no slip). */
+export interface GivenSalary {
+  id: string;
+  number: string;
+  month: string;
+  amount: number;
+  on: string;
+  mode: PayMode;
+  reference: string | null;
+}
+export interface PayMonthState {
+  month: string;
+  /** The first and last month salary can be given for. */
+  first: string;
+  last: string;
+  paid: { people: number; amount: number };
+  due: { people: number; amount: number };
+  /** The latest Pay all you can still undo. */
+  batch: { id: string; people: number; amount: number; undoUntil: string | null } | null;
 }
 /** What the school pays in a month: the gross of everyone working who has a salary set (never narrowed by the list's search). */
 export interface PayTotal {
@@ -143,6 +178,12 @@ export interface PayPeople {
   withSalary: number;
   without: number;
   totals: { teachers: PayTotal; staff: PayTotal; all: PayTotal };
+  month?: PayMonthState;
+}
+export interface GiveSalaryBody extends PayBody {
+  month: string;
+  /** Not sent by Pay all: then everyone left is paid. */
+  people?: { type: PersonType; id: string; amount?: number }[];
 }
 export interface PayPersonDetail {
   person: PayPersonRef;

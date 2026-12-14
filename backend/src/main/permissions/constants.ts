@@ -270,6 +270,12 @@ export const IMPLIES: Readonly<Record<string, string>> = {
   "inquiries.manage": "inquiries.view",
 };
 
+/**
+ * The school's subscription (what it pays for the software). Not a box of any kind of person: the school admin always, and a leader the box was
+ * ticked for (StaffMember.canSubscribe). Their session says so with this key.
+ */
+export const SUBSCRIPTION_KEY = "subscription.manage";
+
 /** The people who can do everything: no checkbox for them. */
 export const FULL_ACCESS_ROLES: readonly string[] = ["school_admin", "principal"];
 
@@ -291,7 +297,7 @@ export const PROFILES: readonly ProfileDef[] = [
   { key: "mother_teacher", label: "Mother teacher", kind: "class_teacher" },
   { key: "helper_teacher", label: "Helper teacher", kind: "class_teacher" },
   { key: "parent", label: "Parent", kind: "parent" },
-  ...STAFF_MEMBER_ROLES.filter((r) => r.key !== "principal").map((r) => ({ key: r.key, label: r.key === "other" ? "Other roles" : r.label, kind: "staff" as const })),
+  ...STAFF_MEMBER_ROLES.filter((r) => !["chairman", "director", "principal"].includes(r.key)).map((r) => ({ key: r.key, label: r.key === "other" ? "Other roles" : r.label, kind: "staff" as const })),
 ];
 export const PROFILE_KEYS: readonly string[] = PROFILES.map((p) => p.key);
 
@@ -323,7 +329,8 @@ export const DEFAULT_PERMISSIONS: Readonly<Record<string, readonly string[]>> = 
   // The bus is new and is only the parent's own child's: it starts on, and the school unticks it in Permissions.
   parent: ["calendar.view", "child.attendance", "child.timetable", "child.exams", "child.diary", "child.leave", "child.transport", "child.documents", "child.fees"],
   // The accountant starts with the fees (the fee structure is their work) and, since 2026-12-07, the school's other money: expenses, salary and the reports.
-  accountant: ["dashboard.view", "students.view", "calendar.view", "fees.view", "fees.collect", "fees.manage", "accounts.reports", "expenses.view", "expenses.manage", "payroll.view", "payroll.manage", "events.view", "events.collect", "events.manage"],
+  // The students' Excel too (2026-12-13, owner): they read every field of a student, and may download them.
+  accountant: ["dashboard.view", "students.view", "students.export", "calendar.view", "fees.view", "fees.collect", "fees.manage", "accounts.reports", "expenses.view", "expenses.manage", "payroll.view", "payroll.manage", "events.view", "events.collect", "events.manage"],
   // Transport is new: the transport manager starts with it (nobody had it before, so nothing is taken away from anyone).
   transport: ["calendar.view", "transport.view", "transport.manage"],
   ...Object.fromEntries(PROFILES.filter((p) => p.kind === "staff" && p.key !== "accountant" && p.key !== "transport" && p.key !== "peon" && p.key !== "receptionist").map((p) => [p.key, SCHOOL_DEFAULT])),

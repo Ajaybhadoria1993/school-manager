@@ -739,14 +739,15 @@ describe("the student list", () => {
     return s;
   }
 
-  it("is this year's students in class order, each row with the class, section and primary guardian", async () => {
+  it("is this year's students A to Z, each row with the class, section and primary guardian", async () => {
     const s = await filled();
     const res = await get(s.token, "");
     expect(res.status).toBe(200);
     expect(res.body.data).toMatchObject({ academicYear: { id: s.yearId, name: "2026-2027" }, page: 1, limit: 12, total: 4, totalPages: 1 });
-    // Teaching order (Class 1 before Class 5), then by section, then by name.
-    expect(names(res)).toEqual(["Dev Sharma", "Asha Verma", "Kabir Khan", "Zoya Ali"]);
-    expect(res.body.data.items[1]).toMatchObject({
+    expect(names(res)).toEqual(["Asha Verma", "Dev Sharma", "Kabir Khan", "Zoya Ali"]);
+    // Class order (Class 1 before Class 5, then section, then name) is still there when asked.
+    expect(names(await get(s.token, "?sort=class"))).toEqual(["Dev Sharma", "Asha Verma", "Kabir Khan", "Zoya Ali"]);
+    expect(res.body.data.items[0]).toMatchObject({
       admissionNumber: "ADM-2026-0001",
       place: { className: "Class 5", sectionName: "A" },
       primaryGuardian: { name: "Verma Parent", relation: "Mother", mobile: "9000000001" },
@@ -775,9 +776,9 @@ describe("the student list", () => {
     const old = await post(s.token, "", admission(s.class5.id, s.a, { firstName: "Old", lastName: "Hand", admissionDate: "2025-06-01", guardians: [{ name: "Hand Parent", relation: "Father", isPrimary: true, mobile: "9000000005" }] }));
     expect(old.status).toBe(201);
 
-    expect(names(await get(s.token, ""))).toEqual(["Dev Sharma", "Asha Verma", "Kabir Khan", "Old Hand", "Zoya Ali"]);
+    expect(names(await get(s.token, ""))).toEqual(["Asha Verma", "Dev Sharma", "Kabir Khan", "Old Hand", "Zoya Ali"]);
     const fresh = await get(s.token, "?admitted=year");
-    expect(names(fresh)).toEqual(["Dev Sharma", "Asha Verma", "Kabir Khan", "Zoya Ali"]);
+    expect(names(fresh)).toEqual(["Asha Verma", "Dev Sharma", "Kabir Khan", "Zoya Ali"]);
     expect(fresh.body.data).toMatchObject({ total: 4, totalPages: 1 });
     // It is one more filter among the others.
     expect(names(await get(s.token, `?admitted=year&classId=${s.class5.id}&q=a`))).toEqual(["Asha Verma", "Kabir Khan", "Zoya Ali"]);
@@ -787,7 +788,7 @@ describe("the student list", () => {
     // A new admission who has left is on neither list of the rolls; the school's inactive count has them.
     const zoya = (await get(s.token, "?q=zoya")).body.data.items[0];
     expect((await post(s.token, "/deactivate", { ids: [zoya.id], reason: "Left the school" })).status).toBe(200);
-    expect(names(await get(s.token, "?admitted=year"))).toEqual(["Dev Sharma", "Asha Verma", "Kabir Khan"]);
+    expect(names(await get(s.token, "?admitted=year"))).toEqual(["Asha Verma", "Dev Sharma", "Kabir Khan"]);
     expect((await get(s.token, "/capacity")).body.data.totals).toMatchObject({ students: 4, newAdmissions: 3, inactive: 1 });
   });
 });

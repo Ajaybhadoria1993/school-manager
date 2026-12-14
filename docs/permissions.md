@@ -6,7 +6,14 @@ a Parent, a Librarian... When that person signs in, the menu shows what the scho
 
 ## What is decided, and for whom
 
-- **The school admin and the principal** can do everything. No box for them (`FULL_ACCESS_ROLES`). The principal can *read* the page; only the
+- **The people who run the school** (2026-12-14): Owner > Chairman > Director > Principal > Vice principal (`LEADER_ROLES`,
+  `staff/services/leaders.service.ts`). The Owner is the school admin's own title; the other four are added in Add staff, only by someone
+  above, with their access ticked at that moment (everything to begin with). Everything ticked = the principal's own login; anything unticked =
+  a staff login with **that one person's** list (`StaffMember.accessMode` / `permissions`), which wins over the kind's list. Nobody gives more
+  than they have, or changes someone who can do more than they can. With no choice made (older records), a principal has everything and a
+  vice principal the list of their kind. **Subscription** is a tick of its own (`StaffMember.canSubscribe`, off to begin with, not part of full
+  access): the school admin always, a leader who was given it, and only someone who has it gives or takes it (`requireSubscriber`). `GET /staff/members/leader-options` says who may be added and which boxes may be given.
+- **The school admin and a principal with full access** can do everything. No box for them (`FULL_ACCESS_ROLES`). The principal can *read* the page; only the
   school admin changes it.
 - **Everyone else has a list**, one per kind (`PROFILES`): Teacher, **Class teacher** (2026-11-26), Parent, and every kind of staff (the 19 roles of `STAFF_MEMBER_ROLES`
   except the principal; "Other roles" is one list for every role the school wrote itself). A staff login (`role: "staff"`) is looked up by the

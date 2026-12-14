@@ -40,7 +40,7 @@ describe("the catalogue of what a person may be allowed", () => {
     expect(DEFAULT_PERMISSIONS.management).toEqual(["calendar.view", "fees.view"]); // 2026-12-07, owner: the director (management) sees students' fees, only to look
     expect(DEFAULT_PERMISSIONS.vice_principal).toEqual(["calendar.view", "fees.view"]);
     // The accountant starts with the fees (the fee structure is their work).
-    expect(DEFAULT_PERMISSIONS.accountant).toEqual(["dashboard.view", "students.view", "calendar.view", "fees.view", "fees.collect", "fees.manage", "accounts.reports", "expenses.view", "expenses.manage", "payroll.view", "payroll.manage", "events.view", "events.collect", "events.manage"]);
+    expect(DEFAULT_PERMISSIONS.accountant).toEqual(["dashboard.view", "students.view", "students.export", "calendar.view", "fees.view", "fees.collect", "fees.manage", "accounts.reports", "expenses.view", "expenses.manage", "payroll.view", "payroll.manage", "events.view", "events.collect", "events.manage"]);
     expect(DEFAULT_PERMISSIONS.parent).toContain("child.attendance");
     expect(permissionsFor("parent")).toEqual(["calendar.view", "child.attendance", "child.timetable", "child.exams", "child.diary", "child.leave", "child.transport", "child.documents", "child.fees"]);
     expect(permissionsFor("staff")).not.toContain("child.attendance");

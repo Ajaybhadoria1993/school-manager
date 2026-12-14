@@ -16,6 +16,8 @@ export const ApiEndpoints = {
   readNotification: (id: string) => `/notifications/${id}/read`,
   /** Who changed what and when (the History screen, docs/history.md). */
   history: '/history',
+  /** "The app is open" (Login activity, docs/login-activity.md). */
+  activityPing: '/login-activity/ping',
 
   myTeacherDay: '/attendance/teachers/me',
   markTeacherPresent: '/attendance/teachers/me/present',

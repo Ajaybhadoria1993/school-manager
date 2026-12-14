@@ -97,8 +97,8 @@ export class SeatingService {
 
   /**
    * The exam's children with their father's name, roll number and room: one class's (or one of its sections'), or, with no class asked for, every
-   * child of every class the exam is for (2026-12-03, "All mein sab student"). In the school's class order, then section, roll number (none last)
-   * and name. `classes` names the classes to filter by, with their sections.
+   * child of every class the exam is for (2026-12-03, "All mein sab student"). In the school's class order, then section and
+   * name (A to Z). `classes` names the classes to filter by, with their sections.
    */
   static async roster(tenantId: string, examId: string, query: RosterQuery) {
     const school = asId(tenantId);
@@ -155,7 +155,6 @@ export class SeatingService {
           orderOf(a.classId) - orderOf(b.classId) ||
           a.className.localeCompare(b.className) ||
           (a.sectionName ?? "").localeCompare(b.sectionName ?? "") ||
-          (a.rollNumber ?? 9999) - (b.rollNumber ?? 9999) ||
           a.name.localeCompare(b.name)
       );
     const sectionsOfClass = (classId: string) => sections.filter((s) => s.classId.toString() === classId).map((s) => ({ id: s._id.toString(), name: s.name }));

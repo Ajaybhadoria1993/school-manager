@@ -44,3 +44,13 @@ describe("the administrator's mobile numbers", () => {
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
   });
 });
+
+describe("the role the person says they are", () => {
+  it("offers only the five who run a school (2026-12-14)", async () => {
+    const user = userEvent.setup();
+    open();
+    await user.click(screen.getByRole("button", { name: /Your role in the school/ }));
+    const options = (await screen.findAllByRole("option")).map((o) => o.textContent?.trim());
+    expect(options).toEqual(["Owner", "Chairman", "Director", "Principal", "Vice Principal"]);
+  });
+});

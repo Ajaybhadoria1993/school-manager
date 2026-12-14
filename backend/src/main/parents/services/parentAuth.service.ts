@@ -16,7 +16,7 @@ import { ParentAccess, type ParentPlace, type ParentSchoolDto } from "./parentAc
 export interface OtpSentDto {
   expiresInSeconds: number;
   resendAfterSeconds: number;
-  /** The code itself, only on a development or test server with no WhatsApp set up (nothing was sent). */
+  /** The code itself, only on a development or test server that sent nothing: no WhatsApp set up, or a fixed test code. */
   devOtp?: string;
 }
 
@@ -54,14 +54,15 @@ export class ParentAuthService {
     if (again && !before) throw NOT_ASKED();
     const registered = (await ParentAccess.placesOf(mobile)).length > 0;
 
-    const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+    const testCode = env.isProduction ? "" : env.parentTestOtp;
+    const code = testCode || String(randomInt(0, 1_000_000)).padStart(6, "0");
     const id = await ParentAuthService.keep(mobile, code, before);
 
     // A number no school has gets the very same answer, and the same limits (the record above), but no message and a code nobody knows: the
     // answer must not tell anyone which numbers are parents'. A test server shows a code in both cases; the one for this number opens nothing.
     if (!registered) logger.info(`A sign-in code was asked for ...${mobile.slice(-4)}, which is no parent's: nothing is sent`);
-    if (!isWhatsAppConfigured()) {
-      if (registered) logger.info(`Parent app sign-in code for ${mobile}: ${code} (WhatsApp is not set up, nothing was sent)`);
+    if (testCode || !isWhatsAppConfigured()) {
+      if (registered) logger.info(`Parent app sign-in code for ${mobile}: ${code} (test server, nothing was sent on WhatsApp)`);
       return { expiresInSeconds: OTP.ttlSeconds, resendAfterSeconds: OTP.resendAfterSeconds, devOtp: code };
     }
     if (!registered) return { expiresInSeconds: OTP.ttlSeconds, resendAfterSeconds: OTP.resendAfterSeconds };

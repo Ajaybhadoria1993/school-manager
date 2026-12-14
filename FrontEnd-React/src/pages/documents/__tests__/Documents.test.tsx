@@ -134,6 +134,13 @@ describe("the report card", () => {
     expect(within(card).getByText(/Pass mark 33%/)).toBeInTheDocument();
   });
 
+  it("while a paper's marks are still to come it says Awaited, not Pass and not failed", () => {
+    render(<ReportCardView card={{ ...REPORT, totals: { marks: 90, outOf: 100, percent: 90, grade: "A2", result: "awaited" } }} />);
+    expect(screen.getByText("Awaited (marks of some papers are not in yet)")).toBeInTheDocument();
+    expect(screen.queryByText("Pass")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Not passed/)).not.toBeInTheDocument();
+  });
+
   it("a pass says Pass; while no mark is in it says so and has no total row; a class with no paper says so", () => {
     const { rerender } = render(<ReportCardView card={{ ...REPORT, totals: { marks: 130, outOf: 150, percent: 87, grade: "A2", result: "pass" } }} />);
     expect(screen.getByText("Pass")).toBeInTheDocument();

@@ -83,7 +83,7 @@ export const INDIAN_STATES = [
 ] as const;
 /** Choosing "Other" for the board or the role asks the school to write it in. */
 export const OTHER_CHOICE = "Other";
-export const DESIGNATIONS =["Owner", "Chairman", "Director", "Principal", "Trustee", "Administrator", "Other"] as const;
+export const DESIGNATIONS = ["Owner", "Chairman", "Director", "Principal", "Vice Principal"] as const;
 /** Each board can be taught in more than one medium, so this is a multiple choice (English and Hindi = both ticked). */
 export const MEDIUMS = ["English", "Hindi", "Regional"] as const;
 

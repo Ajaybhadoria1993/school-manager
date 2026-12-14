@@ -414,6 +414,8 @@ export function customLines(all: Line[], money: Money, rows: OwnRow[], today: st
   const lines: Line[] = rows.map((row, i) => {
     const old = row.id ? existing.find((l) => l.id === row.id) : undefined;
     if (row.id && !old) problems.push({ path: `lines.${i}.id`, message: "That fee is no longer there. Open the page again." });
+    // A bus fee written by hand would be asked beside the Bus fee button's (2026-12-13, owner: it showed twice). One already there may stay.
+    if (/^bus fee\b/i.test(row.name.trim()) && old?.name !== row.name) problems.push({ path: `lines.${i}.name`, message: "Add the bus fee with the Bus fee button" });
     if (!old) return { id: newId(), kind: "own", itemId: null, name: row.name, dueDate: row.dueDate, amount: row.amount, optional: false, since: today };
     // A fee with money on it, even part paid, stays exactly as it is: its name, its day and its amount (2026-12-07, owner).
     if (hasMoney(money, old.id)) {

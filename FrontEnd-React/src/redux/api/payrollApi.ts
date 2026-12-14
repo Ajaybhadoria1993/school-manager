@@ -1,5 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { ApiResponse, EditSlipBody, PayBody, PayMonth, PayMonthMade, PayPeople, PayPersonDetail, Payslip, PersonType, SalaryStructureBody } from "../../types";
+import type { ApiResponse, EditSlipBody, GiveSalaryBody, GivenSalary, PayBody, PayMonth, PayMonthMade, PayPeople, PayPersonDetail, Payslip, PersonType, SalaryStructureBody } from "../../types";
 import { accountsApi } from "./accountsApi";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
@@ -15,7 +15,7 @@ export const payrollApi = createApi({
       await done.then(() => dispatch(accountsApi.util.invalidateTags(["DayBook"])), () => undefined);
     };
     return {
-      getPayPeople: build.query<ApiResponse<PayPeople>, { q?: string; type?: PersonType | ""; show?: "working" | "left" | "all" }>({
+      getPayPeople: build.query<ApiResponse<PayPeople>, { q?: string; type?: PersonType | ""; show?: "working" | "left" | "all"; month?: string }>({
         query: (p) => ({ url: "/payroll/people", params: { ...p, q: p.q || undefined, type: p.type || undefined } }),
         providesTags: ["PayPeople"],
       }),
@@ -42,9 +42,20 @@ export const payrollApi = createApi({
         invalidatesTags: ["PayMonth"],
         onQueryStarted: (_a, { dispatch, queryFulfilled }) => daybook(dispatch as never, queryFulfilled),
       }),
-      getMySlips: build.query<ApiResponse<{ items: Payslip[] }>, void>({ query: () => "/payroll/mine", providesTags: ["MySlips"] }),
+      // A month's salary given without a slip, and undone within 24 hours: the day book changes with it.
+      giveSalary: build.mutation<ApiResponse<{ paid: number; amount: number; batch: string | null }>, GiveSalaryBody>({
+        query: (body) => ({ url: "/payroll/payments", method: "POST", body }),
+        invalidatesTags: ["PayPeople", "MySlips"],
+        onQueryStarted: (_a, { dispatch, queryFulfilled }) => daybook(dispatch as never, queryFulfilled),
+      }),
+      undoSalary: build.mutation<ApiResponse<{ undone: number }>, { id: string } | { batch: string }>({
+        query: (p) => ({ url: "batch" in p ? `/payroll/payments/batch/${p.batch}/undo` : `/payroll/payments/${p.id}/undo`, method: "POST" }),
+        invalidatesTags: ["PayPeople", "MySlips"],
+        onQueryStarted: (_a, { dispatch, queryFulfilled }) => daybook(dispatch as never, queryFulfilled),
+      }),
+      getMySlips: build.query<ApiResponse<{ items: Payslip[]; given: GivenSalary[] }>, void>({ query: () => "/payroll/mine", providesTags: ["MySlips"] }),
     };
   },
 });
 
-export const { useGetPayPeopleQuery, useGetPayPersonQuery, useSetSalaryMutation, useGetPayMonthQuery, useGenerateMonthMutation, usePayMonthMutation, useEditSlipMutation, usePaySlipMutation, useReopenSlipMutation, useGetMySlipsQuery } = payrollApi;
+export const { useGiveSalaryMutation, useUndoSalaryMutation, useGetPayPeopleQuery, useGetPayPersonQuery, useSetSalaryMutation, useGetPayMonthQuery, useGenerateMonthMutation, usePayMonthMutation, useEditSlipMutation, usePaySlipMutation, useReopenSlipMutation, useGetMySlipsQuery } = payrollApi;

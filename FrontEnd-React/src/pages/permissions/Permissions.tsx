@@ -1,29 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Backpack,
-  BookOpenText,
-  Bus,
-  CalendarCheck2,
-  CalendarClock,
-  CalendarDays,
-  CalendarMinus,
-  Check,
-  ClipboardList,
-  FileText,
-  HeartHandshake,
-  LayoutDashboard,
-  MailCheck, MailOpen,
-  Plus,
-  RotateCcw,
-  School,
-  ShieldCheck,
-  Trash2,
-  UserCog,
-  UsersRound,
-  Wallet,
-  type LucideIcon,
-} from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Check, Plus, RotateCcw, ShieldCheck, Trash2 } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
+import { GroupBox } from "../../components/permissions/GroupBox";
 import { AppModal } from "../../components/ui/AppModal";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
@@ -35,34 +13,13 @@ import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { PrincipalRequestsSwitch } from "../../components/requests/PrincipalRequestsSwitch";
 import { useAuth } from "../../hooks/useAuth";
 import { useCreateRoleMutation, useDeleteRoleMutation, useGetPermissionsQuery, useResetPermissionsMutation, useSavePermissionsMutation } from "../../redux/api/permissionsApi";
-import type { PermissionGroup, PermissionProfile } from "../../types";
+import type { PermissionProfile } from "../../types";
 import { cn } from "../../utils/helpers";
 import { getApiError } from "../../utils/apiErrors";
 import { sameList, toggled } from "../../utils/permissions";
 
 /** The drafts without one kind. */
 const without = (drafts: Record<string, string[]>, key: string) => Object.fromEntries(Object.entries(drafts).filter(([k]) => k !== key));
-
-/** Each group's icon, the same as its page's in the menu where it has one. */
-const GROUP_ICONS: Record<string, LucideIcon> = {
-  dashboard: LayoutDashboard,
-  students: Backpack,
-  teachers: UsersRound,
-  staff: UserCog,
-  attendance: CalendarCheck2,
-  leaves: MailCheck,
-  staffleaves: CalendarMinus,
-  classwork: BookOpenText,
-  exams: ClipboardList,
-  timetable: CalendarClock,
-  school: School,
-  transport: Bus,
-  fees: Wallet,
-  documents: FileText,
-  letters: MailOpen,
-  calendar: CalendarDays,
-  child: HeartHandshake,
-};
 
 /** Who a kind of person is (2026-11-26): the class teacher's list works in their own class only, on top of every teacher's. */
 function whoFor(p: PermissionProfile): string {
@@ -73,6 +30,7 @@ function whoFor(p: PermissionProfile): string {
   if (p.key === "helper_teacher") return "The helper teacher of a Pre-Primary class, in that class only.";
   if (p.kind === "parent") return "Every parent, for their own children only.";
   if (p.key === "other") return "Every role you named that has no list of its own.";
+  if (p.key === "vice_principal") return "A Vice principal whose access was not chosen when they were added.";
   if (p.people === 0) return "Nobody has this role yet: choose it in Add staff.";
   if (p.people !== undefined) return `Everyone added as ${p.label} (${p.people} of the staff).`;
   return `Everyone added as ${p.label}.`;
@@ -281,7 +239,7 @@ export default function PermissionsPage() {
               )}
             </>
           )}
-          <p className="mt-3 border-t border-border px-3 pt-3 text-caption-subtle">School admin and Principal: everything, always.</p>
+          <p className="mt-3 border-t border-border px-3 pt-3 text-caption-subtle">School admin, and anyone given full access: everything, always.</p>
         </Card>
 
         {picked && (
@@ -391,66 +349,5 @@ export default function PermissionsPage() {
         </AppModal>
       )}
     </div>
-  );
-}
-
-/** One part of the app for the picked kind: its icon and name, how many of its boxes are ticked, All, and its boxes. */
-function GroupBox({ group, ticked, canChange, onSet }: { group: PermissionGroup; ticked: readonly string[]; canChange: boolean; onSet: (keys: readonly string[], on: boolean) => void }) {
-  const Icon = GROUP_ICONS[group.key] ?? ShieldCheck;
-  const keys = group.items.map((i) => i.key);
-  const count = keys.filter((k) => ticked.includes(k)).length;
-  const all = count === keys.length;
-  const allRef = useRef<HTMLInputElement>(null);
-  // Some but not all: the All box shows a dash.
-  useEffect(() => {
-    if (allRef.current) allRef.current.indeterminate = count > 0 && !all;
-  }, [count, all]);
-
-  return (
-    <fieldset aria-label={group.label} className={cn("rounded-xl border px-4 pb-3 pt-3", count > 0 ? "border-primary/30 bg-primary-soft/30" : "border-border")}>
-      <div className="mb-2 flex items-center justify-between gap-3 border-b border-border/70 pb-2.5">
-        <span className="flex min-w-0 items-center gap-2">
-          <span className={cn("grid size-8 shrink-0 place-items-center rounded-lg", count > 0 ? "bg-primary-soft text-primary-deep" : "bg-surface-muted text-foreground-muted")}>
-            <Icon className="size-4" aria-hidden />
-          </span>
-          <span className="truncate text-sm font-semibold text-foreground">{group.label}</span>
-        </span>
-        <span className="flex shrink-0 items-center gap-3">
-          <span className="text-xs font-semibold tabular-nums text-foreground-muted">
-            {count}/{keys.length}
-          </span>
-          {keys.length > 1 && (
-            <label className={cn("flex items-center gap-1.5 text-xs font-semibold text-foreground-muted", canChange ? "cursor-pointer" : "cursor-default")}>
-              <input
-                ref={allRef}
-                type="checkbox"
-                aria-label={`All of ${group.label}`}
-                checked={all}
-                disabled={!canChange}
-                onChange={(e) => onSet(keys, e.target.checked)}
-                className="size-4 shrink-0 cursor-pointer rounded border-border accent-[var(--color-primary)]"
-              />
-              All
-            </label>
-          )}
-        </span>
-      </div>
-      <ul className="space-y-0.5">
-        {group.items.map((item) => (
-          <li key={item.key}>
-            <label className={cn("flex items-start gap-2.5 rounded-lg px-2 py-1.5 text-sm", canChange ? "cursor-pointer hover:bg-surface-muted" : "cursor-default")}>
-              <input
-                type="checkbox"
-                checked={ticked.includes(item.key)}
-                disabled={!canChange}
-                onChange={(e) => onSet([item.key], e.target.checked)}
-                className="mt-0.5 size-4 shrink-0 cursor-pointer rounded border-border accent-[var(--color-primary)]"
-              />
-              <span className="text-foreground">{item.label}</span>
-            </label>
-          </li>
-        ))}
-      </ul>
-    </fieldset>
   );
 }

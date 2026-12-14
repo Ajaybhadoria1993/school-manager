@@ -183,6 +183,10 @@ is never more than is still unpaid. Removable.
 
 ### Change fees (own fees)
 
+The button says **Add fees** while the student has no fee of their own or of the class, and **Change fees** after that (2026-12-13). A name starting
+"Bus fee" is refused for a new or renamed row ("Add the bus fee with the Bus fee button") and is not offered in the name list: the bus fee showed twice
+on a student. One written by hand before this stays until it is removed.
+
 The school writes the student's fees: names, dates (inside the session) and amounts; add or remove. **A fee with money on it, even part paid, is
 locked** (2026-12-07, owner: what is paid is never changed): the window shows it as text with **Paid** / **Part paid: ₹x** and a lock, with no box and
 no bin, and the server refuses a change of its name, date or amount (400, `lines.N.<field>`: "Money is paid on this fee, so it cannot be changed") or

@@ -1,3 +1,4 @@
+import { maySubscribe } from "../../utils/permissions";
 import { Gift } from "lucide-react";
 import { Link } from "react-router";
 import { useAuth } from "../../hooks/useAuth";
@@ -11,7 +12,7 @@ import { Card } from "../ui/Card";
 export function FreePeriodCard() {
   const { user, tenant } = useAuth();
   const subscription = tenant?.subscription;
-  if (user?.role !== "school_admin" || !subscription || subscription.state !== "free" || subscription.plan !== "free" || subscription.warn) return null;
+  if (!maySubscribe(user) || !subscription || subscription.state !== "free" || subscription.plan !== "free" || subscription.warn) return null;
 
   return (
     <Card className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4">

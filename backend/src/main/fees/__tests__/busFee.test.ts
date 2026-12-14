@@ -89,6 +89,20 @@ describe("the bus fee", () => {
     expect((await put(s.token, `/students/${asha.id}/bus`, { bus: { way: "year", amount: 9000, dueDate: day(-5) } })).status).toBe(200);
   });
 
+  // 2026-12-13, owner: the bus fee showed twice on a student, one of them written by hand in Change fees.
+  it("is not written by hand in Change fees: only the Bus fee button adds it", async () => {
+    const s = await feeSchool();
+    const asha = await admit(s.token, s.c1, "Asha");
+    const a = books((await put(s.token, `/students/${asha.id}/bus`, { bus: { way: "year", amount: 9000, dueDate: day(5) } })).body.data);
+    const own = a.lines.filter((l) => l.kind !== "bus").map((l) => ({ id: l.id, name: l.name, dueDate: l.dueDate, amount: l.amount }));
+    for (const name of ["Bus fee for the year", "bus fee", "Bus fee: April 2026"]) {
+      const res = await put(s.token, `/students/${asha.id}/lines`, { lines: [...own, { name, dueDate: day(5), amount: 200 }] });
+      expect(res.status, name).toBe(400);
+      expect(res.body.details[0]).toMatchObject({ path: `lines.${own.length}.name`, message: "Add the bus fee with the Bus fee button" });
+    }
+    expect(bus(await view(s.token, asha.id))).toHaveLength(1);
+  });
+
   it("refuses what is not one, and anyone who may not change fees", async () => {
     const s = await feeSchool();
     const asha = await admit(s.token, s.c1, "Asha");

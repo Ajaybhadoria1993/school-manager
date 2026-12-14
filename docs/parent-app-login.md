@@ -110,6 +110,12 @@ Each part follows the school's Permissions (kind Parent): `user.permissions` lis
 | `SELECTION_EXPIRED` | 400 | the school choice is over: start again |
 | `SCHOOL_NOT_AVAILABLE` | 403 | that school is not open to this number |
 
+## Trying the app before WhatsApp is set up
+
+Put `PARENT_TEST_OTP=000000` in `backend/.env` and restart the backend: every registered parent then signs in with `000000` and nothing is
+sent. A code must be asked for first, and it opens nothing for a number that is no parent's. It is ignored on a live server (`NODE_ENV` not
+`development` or `test`). Remove the line once WhatsApp works.
+
 ## Server setup (WhatsApp, Meta Cloud API)
 
 In `backend/.env` (see `.env.example`): `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, and when they differ from the defaults

@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import { AlertTriangle } from "lucide-react";
 import { useAuth } from "../../hooks/useAuth";
 import { cn } from "../../utils/helpers";
+import { maySubscribe } from "../../utils/permissions";
 import { renewalMessage } from "../../utils/subscription";
 
 /**
@@ -11,7 +12,7 @@ import { renewalMessage } from "../../utils/subscription";
 export function RenewalBanner() {
   const { user, tenant } = useAuth();
   const subscription = tenant?.subscription;
-  if (user?.role !== "school_admin" || !subscription?.warn) return null;
+  if (!maySubscribe(user) || !subscription?.warn) return null;
 
   return (
     <div

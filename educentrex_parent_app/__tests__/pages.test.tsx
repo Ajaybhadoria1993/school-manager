@@ -1,0 +1,204 @@
+/** Every signed-in page opens with the school's answers on it. */
+import React from 'react';
+import { AppState } from 'react-native';
+import ReactTestRenderer, { act } from 'react-test-renderer';
+import App from '@/App';
+import { runFreshInstallGuard } from '@/core/services/freshInstallGuard';
+import { useSession } from '@/core/session/sessionStore';
+import { tokenStorage } from '@/core/session/tokenStorage';
+import {
+  navigationRef,
+  useTab,
+  type RootStackParamList,
+  type TabKey,
+} from '@/navigation/routes';
+import { reportCard, serve, session } from './support/fakeServer';
+import { screenText } from './support/screenText';
+
+let tree: ReactTestRenderer.ReactTestRenderer;
+
+const text = () => screenText(tree);
+const settle = () =>
+  act(async () => {
+    await new Promise(done => setTimeout(done, 40));
+  });
+
+/** Lets answers arrive until the words are there: a busy computer is slow. */
+const until = async (words: string) => {
+  for (let i = 0; i < 100 && !text().includes(words); i += 1) {
+    await settle();
+  }
+};
+
+async function open() {
+  // A new install clears the keychain: let that happen before signing in.
+  await runFreshInstallGuard();
+  await tokenStorage.writeTokens('access', 'refresh');
+  useSession.setState({ status: 'loading' });
+  await act(async () => {
+    tree = ReactTestRenderer.create(<App />);
+  });
+  await settle();
+}
+
+async function go(page: keyof RootStackParamList, params?: object) {
+  await act(async () => {
+    (navigationRef.navigate as (p: string, o?: object) => void)(page, params);
+  });
+  await settle();
+  await settle();
+}
+
+const tab = async (key: TabKey) => {
+  await act(async () => useTab.getState().open(key));
+  await settle();
+};
+
+beforeEach(() => serve());
+afterEach(async () => {
+  await act(async () => tree.unmount());
+});
+
+it('home: the child, today, fees to pay, the bus and what is coming', async () => {
+  await open();
+  for (const line of [
+    'Asha Verma',
+    'Present',
+    'Fees to pay: ₹1,500',
+    'Route 1',
+    // The tile: its label breaks over two lines.
+    'School\nbus',
+    'English exam',
+    'Hindi test',
+  ]) {
+    await until(line);
+    expect(text()).toContain(line);
+  }
+});
+
+it.each<[TabKey, string[]]>([
+  ['attendance', ['This year', '92%']],
+  ['diary', ['Maths', 'Circles and squares', 'Page 14', 'Chapter 2: Shapes']],
+  ['exams', ['Half Yearly', 'Reach by 8:30 AM', 'Admit card', 'Syllabus']],
+  ['more', ['Time table', 'School bus', 'Holidays & events', 'Sign out']],
+])('tab %s', async (key, lines) => {
+  await open();
+  await tab(key);
+  for (const line of lines) {
+    await until(line);
+    expect(text()).toContain(line);
+  }
+});
+
+it.each<[keyof RootStackParamList, object | undefined, string[]]>([
+  ['Timetable', undefined, ['English', 'Meena Sharma', 'Lunch', '9:00 AM']],
+  ['Performance', undefined, ['Class test average', 'Maths', 'Half Yearly']],
+  ['Bus', undefined, ['On the way', 'MG Road', 'Ramesh', 'MP04 AB 1234']],
+  ['Fees', undefined, ['Tuition fee', '₹1,25,000', 'RC-1']],
+  ['Leave', undefined, ['Family function', 'Waiting', 'Apply leave']],
+  ['Calendar', undefined, ['Founders Day', 'Holiday']],
+  ['Notifications', undefined, ['Fees are due']],
+  ['Profile', undefined, ['Meena Sharma', 'A-1', 'ID card', 'Sign out']],
+  ['IdCard', undefined, ['Sunrise Public School', 'B+']],
+  ['AdmitCard', { examId: 'e1' }, ['Bring this card.', 'English']],
+  ['ReportCard', { examId: 'e1' }, ['75%', 'B1', 'Pass']],
+])('page %s', async (page, params, lines) => {
+  await open();
+  await go(page, params);
+  for (const line of lines) {
+    await until(line);
+    expect(text()).toContain(line);
+  }
+});
+
+it('leaves out what the school does not let parents see', async () => {
+  serve({
+    '/auth/me': () => ({
+      status: 200,
+      body: {
+        success: true,
+        data: {
+          user: { ...session.user, permissions: ['child.attendance'] },
+          tenant: session.tenant,
+        },
+      },
+    }),
+  });
+  await open();
+  expect(text()).not.toContain('Fees to pay');
+  expect(text()).not.toContain('CW & HW');
+  expect(text()).toContain('Attendance');
+});
+
+it('a child with no fees shows no zero amounts', async () => {
+  serve({
+    '/parent/children/c1/fees': () => ({
+      status: 200,
+      body: {
+        success: true,
+        data: {
+          year: { id: 'y1', name: '2026-27' },
+          years: [],
+          lines: [],
+          totals: { total: 0, discount: 0, paid: 0, due: 0, dueNow: 0 },
+          payments: [],
+        },
+      },
+    }),
+  });
+  await open();
+  await go('Fees');
+  await until('No fees yet.');
+  expect(text()).toContain('No fees yet.');
+  expect(text()).not.toContain('Total fee');
+});
+
+it('back in the app: a section the school switched off is gone without a restart', async () => {
+  // Already a mock in the React Native preset: read its calls rather than replace it for the tests after.
+  const added = jest.mocked(AppState.addEventListener);
+  added.mockClear();
+  await open();
+  await until('Fees to pay: ₹1,500');
+  expect(text()).toContain('Fees to pay: ₹1,500');
+
+  const without = session.user.permissions.filter(p => p !== 'child.fees');
+  serve({
+    '/auth/me': () => ({
+      status: 200,
+      body: {
+        success: true,
+        data: {
+          user: { ...session.user, permissions: without },
+          tenant: session.tenant,
+        },
+      },
+    }),
+  });
+  await act(async () =>
+    added.mock.calls.forEach(([, listener]) => listener('active')),
+  );
+  for (let i = 0; i < 100 && text().includes('Fees to pay'); i += 1) {
+    await settle();
+  }
+  expect(text()).not.toContain('Fees to pay');
+});
+
+it('report card: the result is awaited while marks are still to come', async () => {
+  serve({
+    '/parent/children/c1/report-card': () => ({
+      status: 200,
+      body: {
+        success: true,
+        data: {
+          ...reportCard,
+          totals: { ...reportCard.totals, result: 'awaited' },
+        },
+      },
+    }),
+  });
+  await open();
+  await go('ReportCard', { examId: 'e1' });
+  await until('Awaited');
+  expect(text()).toContain('Awaited');
+  expect(text()).not.toContain('Fail');
+});

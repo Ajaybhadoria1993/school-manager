@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router";
 import { PageSpinner } from "../components/shared/PageSpinner";
+import { useActivityPing } from "../hooks/useActivityPing";
 import { useAuth } from "../hooks/useAuth";
 import { useLiveNotifications } from "../hooks/useLiveNotifications";
 import { usePermissionRefresh } from "../hooks/usePermissionRefresh";
@@ -39,6 +40,8 @@ export default function MainLayout() {
   useLiveNotifications();
   // What the school allowed this person is read again when the window is opened (the Permissions page).
   usePermissionRefresh();
+  // A teacher's and a staff member's time on the software, for the school admin's Login activity (docs/login-activity.md).
+  useActivityPing(user?.role);
 
   // The app content has its own scroll pane; reset that pane on page changes just like the old window-level scroll.
   useLayoutEffect(() => {

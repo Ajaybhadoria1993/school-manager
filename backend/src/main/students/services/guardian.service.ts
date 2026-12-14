@@ -31,7 +31,7 @@ export class GuardianService {
       AcademicYearService.activeYearId(school),
       Student.find({ tenantId: school, status: "active", "guardians.guardianId": guardian._id })
         .select("firstName lastName admissionNumber guardians")
-        .sort({ admissionNumber: 1 })
+        .sort({ nameKey: 1, _id: 1 })
         .lean(),
     ]);
     const places = await placesOf(school, academicYearId, children.map((c) => c._id));

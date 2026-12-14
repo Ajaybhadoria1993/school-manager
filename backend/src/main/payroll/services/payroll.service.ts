@@ -19,6 +19,7 @@ import { PayrollCounter } from "../models/PayrollCounter";
 import { SalaryStructure, type ISalaryStructure } from "../models/SalaryStructure";
 import type { EditSlipInput, GenerateInput, PayAllInput, PayInput, PeopleQuery, StructureInput } from "../schemas/payroll.schemas";
 import { daysIn, daysNotEmployed, slipFigures, tallyMonth } from "./payrollCalc";
+import { keyOf, paidOfMonth, SalaryPaymentService } from "./salaryPayment.service";
 
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(id.toString());
 const invalid = (path: string, message: string) => ApiError.badRequest("Validation failed", "VALIDATION_ERROR", [{ path, message }]);
@@ -88,14 +89,17 @@ export const slipDto = (p: IPayslip) => ({
 });
 export type SlipDto = ReturnType<typeof slipDto>;
 
-async function nextNumber(school: Types.ObjectId, year: MoneyYear) {
-  const take = () => PayrollCounter.findOneAndUpdate({ tenantId: school, academicYearId: year._id }, { $inc: { seq: 1 } }, { upsert: true, new: true, setDefaultsOnInsert: true }).lean();
+/** The next `count` salary numbers of a session, taken together. */
+export async function reserveNumbers(school: Types.ObjectId, year: MoneyYear, count: number) {
+  const take = () => PayrollCounter.findOneAndUpdate({ tenantId: school, academicYearId: year._id }, { $inc: { seq: count } }, { upsert: true, new: true, setDefaultsOnInsert: true }).lean();
   const counter = await take().catch((err: { code?: number }) => {
     if (err.code !== 11000) throw err;
     return take();
   });
-  return { seq: counter!.seq, number: `SAL/${year.name}/${String(counter!.seq).padStart(4, "0")}` };
+  const first = counter!.seq - count + 1;
+  return Array.from({ length: count }, (_, i) => ({ seq: first + i, number: `SAL/${year.name}/${String(first + i).padStart(4, "0")}` }));
 }
+const nextNumber = async (school: Types.ObjectId, year: MoneyYear) => (await reserveNumbers(school, year, 1))[0];
 
 /** The month must be one of the running session that has begun. */
 function checkMonth(month: string, year: MoneyYear) {
@@ -105,17 +109,29 @@ function checkMonth(month: string, year: MoneyYear) {
 
 export class PayrollService {
   // ---- salary of each person ---------------------------------------------------------------------------------------------------------------
-  static async people(tenantId: string, q: PeopleQuery) {
+  static async people(tenantId: string, q: PeopleQuery, anyTime = false) {
     const school = asId(tenantId);
     const [all, structures] = await Promise.all([peopleOf(school), SalaryStructure.find({ tenantId: school }).lean<ISalaryStructure[]>()]);
     const of = new Map(structures.map((s) => [`${s.personType}:${s.personId.toString()}`, s]));
     const words = q.q?.toLowerCase();
+    // With a month asked: who has its salary, who may be given it, and what is left (docs/accounts.md > Giving salary).
+    const salaryOf = new Map(structures.map((s) => [`${s.personType}:${s.personId.toString()}`, structureDto(s)!.gross]));
+    const given = q.month ? await SalaryPaymentService.monthOf(school, q.month, all, salaryOf, anyTime) : null;
     const items = all
       .filter((p) => (q.show === "all" ? true : q.show === "working" ? p.working : !p.working))
       .filter((p) => !q.type || p.type === q.type)
       .filter((p) => !words || p.name.toLowerCase().includes(words) || (p.employeeCode ?? "").toLowerCase().includes(words))
       .sort((a, b) => a.name.localeCompare(b.name))
-      .map((p) => ({ type: p.type, id: p.id.toString(), name: p.name, post: p.post, employeeCode: p.employeeCode, working: p.working, salary: structureDto(of.get(`${p.type}:${p.id.toString()}`) ?? null) }));
+      .map((p) => ({
+        type: p.type,
+        id: p.id.toString(),
+        name: p.name,
+        post: p.post,
+        employeeCode: p.employeeCode,
+        working: p.working,
+        salary: structureDto(of.get(`${p.type}:${p.id.toString()}`) ?? null),
+        ...(given && { paid: given.paid.get(keyOf(p.type, p.id)) ?? null, canPay: given.canPay(p) }),
+      }));
     // What the school pays in a month (2026-12-07, owner: "teacher staff ka total monthly kharcha kitna hai"): the gross (basic + allowances) of
     // everyone working who has a salary set, whatever the search or the Teachers / Staff choice shows.
     const sum = (type?: PersonType) => {
@@ -123,7 +139,7 @@ export class PayrollService {
       return { people: paid.length, monthly: round(paid.reduce((t, s) => t + s.gross, 0)) };
     };
     const totals = { teachers: sum("teacher"), staff: sum("staff"), all: sum() };
-    return { items, withSalary: items.filter((i) => i.salary).length, without: items.filter((i) => i.working && !i.salary).length, totals };
+    return { items, withSalary: items.filter((i) => i.salary).length, without: items.filter((i) => i.working && !i.salary).length, totals, ...(given && { month: given.summary }) };
   }
 
   private static async person(school: Types.ObjectId, type: PersonType, id: string): Promise<PayPerson> {
@@ -166,7 +182,7 @@ export class PayrollService {
   /** The slips of a month, with what they come to. */
   static async month(tenantId: string, month: string) {
     const school = asId(tenantId);
-    const slips = await Payslip.find({ tenantId: school, month }).sort({ name: 1 }).lean<IPayslip[]>();
+    const slips = await Payslip.find({ tenantId: school, month }).collation({ locale: "en" }).sort({ name: 1 }).lean<IPayslip[]>();
     const sum = (list: IPayslip[]) => round(list.reduce((s, p) => s + p.net, 0));
     const paid = slips.filter((s) => s.status === "paid");
     return {
@@ -214,6 +230,7 @@ export class PayrollService {
     ]);
     const structureOf = new Map(structures.map((s) => [`${s.personType}:${s.personId.toString()}`, s]));
     const slipOf = new Map(existing.map((s) => [`${s.personType}:${s.personId.toString()}`, s]));
+    const given = await paidOfMonth(school, month);
     const dim = daysIn(month);
     const result = { made: 0, updated: 0, kept: 0, without: [] as string[] };
     for (const p of chosen) {
@@ -224,7 +241,7 @@ export class PayrollService {
         if (!slip) result.without.push(p.name);
         continue;
       }
-      if (slip?.status === "paid") {
+      if (slip?.status === "paid" || given.has(key)) {
         result.kept++;
         continue;
       }
@@ -325,6 +342,8 @@ export class PayrollService {
   static async pay(tenantId: string, userId: string, id: string, input: PayInput) {
     const school = asId(tenantId);
     const by = await personOf(userId);
+    const draft = await Payslip.findOne({ tenantId: school, _id: id, status: "draft" }).lean<IPayslip>();
+    if (draft && (await paidOfMonth(school, draft.month)).has(keyOf(draft.personType, draft.personId))) throw ApiError.conflict("This salary is already paid", "PAYSLIP_PAID");
     const done = await PayrollService.markPaid(school, by, { _id: asId(id) }, input);
     if (done.modifiedCount === 0) {
       if (!(await Payslip.exists({ tenantId: school, _id: id }))) throw SLIP_NOT_FOUND();
@@ -341,7 +360,8 @@ export class PayrollService {
     const by = await personOf(userId);
     const filter: Record<string, unknown> = { month };
     if (input.slipIds) filter._id = { $in: input.slipIds.map(asId) };
-    const before = await Payslip.find({ tenantId: school, status: "draft", ...filter }).lean<IPayslip[]>();
+    const given = await paidOfMonth(school, month);
+    const before = (await Payslip.find({ tenantId: school, status: "draft", ...filter }).lean<IPayslip[]>()).filter((s) => !given.has(keyOf(s.personType, s.personId)));
     if (before.length === 0) throw ApiError.conflict("There is no unpaid salary to pay", "NOTHING_TO_PAY");
     await PayrollService.markPaid(school, by, { ...filter, _id: { $in: before.map((s) => s._id) } }, input);
     await PayrollService.tell(school, before);
@@ -360,10 +380,10 @@ export class PayrollService {
     return slipDto(done);
   }
 
-  /** The signed-in person's own slips that are paid (their login is on the slip). */
+  /** The signed-in person's own paid slips (their login is on the slip) and the salaries given to them. */
   static async mine(tenantId: string, userId: string) {
     const slips = await Payslip.find({ tenantId: asId(tenantId), userId: asId(userId), status: "paid" }).sort({ month: -1 }).lean<IPayslip[]>();
-    return { items: slips.map(slipDto) };
+    return { items: slips.map(slipDto), given: await SalaryPaymentService.mine(tenantId, userId) };
   }
 }
 

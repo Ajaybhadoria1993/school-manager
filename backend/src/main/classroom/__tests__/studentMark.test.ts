@@ -4,6 +4,7 @@ import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { clock } from "../../../utils/clock";
 import { classroomSchool } from "../../../test/classroom";
+import { schoolDayOnOrBefore } from "../../../test/schoolDay";
 import { addTeacher, addTiming, auth } from "../../../test/timetable";
 import { Notification } from "../../notifications/models/Notification";
 import { NotificationService } from "../../notifications/services/notification.service";
@@ -22,7 +23,8 @@ const shift = (day: string, n: number) => {
   return d.toISOString().slice(0, 10);
 };
 const today = todayInIndia();
-const yesterday = shift(today, -1);
+// The last day the school ran before today: on a Monday the day before is a Sunday, which takes no attendance.
+const yesterday = schoolDayOnOrBefore(shift(today, -1));
 const THU = "2026-11-05";
 const at = (day: string, hhmm: string) => vi.spyOn(clock, "now").mockReturnValue(new Date(`${day}T${hhmm}:00+05:30`));
 

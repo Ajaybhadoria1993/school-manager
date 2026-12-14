@@ -75,6 +75,27 @@ Owner: "salary ka abhi koi slip waghera generate nahi karo, abhi staff teacher k
   - app: `SALARY_SLIPS.paused` in `school_mob_app/src/features/accounts/salarySlips.ts`
 - **Tests.** The slip tests keep running with the switch off (`vi.mock` / `SALARY_SLIPS.paused = false`); `payrollPaused.test.ts` and `PayrollPaused.test.tsx` test the pause.
 
+### Giving a salary (2026-12-13)
+
+The owner asked: a button for each person, one for everyone, a window before anything is saved, and a mistake can be taken back. This works
+while slips are paused: what is saved is only "this person was given this month's salary" (`SalaryPayment`), with no slip and no PDF.
+
+- **Payroll page** (web and app, `payroll.manage`): pick the month, then **Pay salary** on a person or **Pay all**. The window asks the day, how it was paid
+  (a cheque or transfer needs its number) and, for one person, the amount (starts as their gross). Nothing is sent before **Save**.
+- **Which months.** From the month before the session starts to the current month. The day cannot be before the month, or in the future.
+- **Once a month.** One active payment per person and month (unique index). Someone already paid, by a payment or by a paid slip, is refused
+  (`SALARY_ALREADY_PAID`) and left out of Pay all.
+- **Undo**: whoever changes salaries, within 24 hours of writing it (`UNDO_HOURS`, counted from when it was saved, not the day chosen); the **school admin**
+  at any time (not the principal). One person, or a whole Pay all together. Later the others get `UNDO_TIME_OVER`. `paid.canUndo` says whether the one
+  asking may. An undone payment stays stored, not counted, and the person can be paid again.
+- **Day book**: each active payment is money out of type `salary` on its paid day. **History** records both paying and undoing.
+- `GET /payroll/people?month=YYYY-MM` adds `paid` and `canPay` per person and the month's totals.
+- `POST /payroll/payments` `{ month, paidOn, mode, reference?, people?: [{ type, id, amount? }] }` (no `people` = everyone left).
+- `POST /payroll/payments/:id/undo`, `POST /payroll/payments/batch/:batch/undo`.
+- **My salary** (web and app): `GET /payroll/mine` answers `{ items: paid slips, given: salaries given here }`; a given one has no PDF.
+- **Told**: the person who has a login gets a bell line `salary.paid` ("Salary for December 2026 paid", "₹30,000 by cash"), and another when it is
+  taken back. Both open My salary on the web.
+
 ## Day book (`/api/v1/accounts`)
 
 Since 2026-12-07 the money of events and functions comes in as type `event` (docs/events.md): `totals.events` is part of `totals.in`, with an "Event money" line on the PDF.

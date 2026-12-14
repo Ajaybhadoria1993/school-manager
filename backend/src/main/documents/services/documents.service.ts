@@ -83,7 +83,8 @@ export interface ReportCardDto {
   student: { id: string; name: string; admissionNumber: string; rollNumber: number | null; className: string | null; sectionName: string | null; sectionCount: number; dateOfBirth: string; gender: string; fatherName: string | null; motherName: string | null; photo: string | null };
   subjects: ReportSubjectDto[];
   /** Null while no subject has a mark in. */
-  totals: { marks: number; outOf: number; percent: number; grade: string; result: "pass" | "fail" } | null;
+  /** "awaited": nothing is failed yet, but a paper of the class has no marks, so it cannot be called a pass. */
+  totals: { marks: number; outOf: number; percent: number; grade: string; result: "pass" | "fail" | "awaited" } | null;
   attendance: { present: number; absent: number; late: number; leave: number; days: number; percent: number | null };
   classTeacher: string | null;
   /** Said on the card: the pass mark the result was worked out with, and the school's scale. */
@@ -173,8 +174,7 @@ export class DocumentsService {
     if (!Types.ObjectId.isValid(classId) || !(await SchoolClass.exists({ _id: classId, tenantId: school }))) throw ApiError.notFound("Class not found", "CLASS_NOT_FOUND");
     const enrolments = await Enrolment.find({ tenantId: school, academicYearId: yearId, classId: asId(classId), status: "active", ...(sectionId ? { sectionId: asId(sectionId) } : {}) }).lean();
     const students = await Student.find({ tenantId: school, status: "active", _id: { $in: enrolments.map((e) => e.studentId) } }).select(STUDENT_FIELDS).lean();
-    const roll = new Map(enrolments.map((e) => [e.studentId.toString(), e.rollNumber ?? Number.MAX_SAFE_INTEGER]));
-    const sorted = students.sort((a, b) => roll.get(a._id.toString())! - roll.get(b._id.toString())! || fullName(a).localeCompare(fullName(b)));
+    const sorted = students.sort((a, b) => fullName(a).localeCompare(fullName(b)));
     if (sorted.length > MAX_CLASS_DOCUMENTS) {
       throw ApiError.badRequest(`This group has ${sorted.length} students. Choose a section, up to ${MAX_CLASS_DOCUMENTS} at a time.`, "TOO_MANY_STUDENTS");
     }
@@ -354,6 +354,9 @@ export class DocumentsService {
       const outOf = counted.reduce((t, r) => t + r.outOf, 0);
       const percent = outOf > 0 ? Math.round((total / outOf) * 100) : 0;
 
+      const awaited = classPapers.some((p) => !mine.some((m) => m.paperId.equals(p._id) && (m.absent || m.marks !== null)));
+      const result = !counted.every((r) => r.passed) ? "fail" : awaited ? "awaited" : "pass";
+
       const tally = { present: 0, absent: 0, late: 0, leave: 0 };
       for (const day of attendance) {
         const date = dayOf(day.date);
@@ -383,7 +386,7 @@ export class DocumentsService {
           photo: photos.get(sid) ?? null,
         },
         subjects: rows,
-        totals: counted.length === 0 ? null : { marks: round1(total), outOf, percent, grade: gradeOf(percent, settings.gradeBands), result: counted.every((r) => r.passed) ? "pass" : "fail" },
+        totals: counted.length === 0 ? null : { marks: round1(total), outOf, percent, grade: gradeOf(percent, settings.gradeBands), result },
         // Late counts as there (the same rule as the parent's attendance).
         attendance: { ...tally, days, percent: days === 0 ? null : Math.round(((tally.present + tally.late) / days) * 100) },
         classTeacher: classTeacherOf(place),

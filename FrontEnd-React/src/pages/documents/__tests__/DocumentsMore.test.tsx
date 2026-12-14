@@ -123,7 +123,7 @@ describe("the pieces", () => {
     expect(within(card).getByText(/ADMIT CARD · Half-Yearly Exam · 2026-2027/)).toBeInTheDocument();
     const english = within(card).getByRole("row", { name: /English/ });
     expect(within(english).getByText("Wednesday")).toBeInTheDocument();
-    expect(within(english).getByText("11:00 am to 12:30 pm")).toBeInTheDocument();
+    expect(within(english).getByText("11:00 AM to 12:30 PM")).toBeInTheDocument();
     expect(within(card).getByText("Phones are not allowed in the exam room.")).toBeInTheDocument();
     rerender(<AdmitCardView card={{ ...ADMIT, papers: [] }} />);
     expect(screen.getByText("The timetable of this class is not made yet.")).toBeInTheDocument();

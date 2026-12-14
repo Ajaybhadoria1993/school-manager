@@ -16,6 +16,7 @@ import { BranchSwitcher } from "./BranchSwitcher";
 import { MediumSwitcher } from "./MediumSwitcher";
 import { NewMenu } from "./NewMenu";
 import { PlanAvatar } from "./PlanAvatar";
+import { maySubscribe } from "../../utils/permissions";
 import { PlanCard } from "./PlanCard";
 import { planLook } from "./planLook";
 import { YearSwitcher } from "./YearSwitcher";
@@ -30,8 +31,8 @@ function UserMenu() {
   const photo = useGetMyPhotoQuery(undefined, { skip: !user || !PROFILE_ROLES.includes(user.role) }).data?.data.photo;
   if (!user) return null;
   const role = user.roleLabel ?? ROLE_LABELS[user.role];
-  // Only the administrator is told about the school's subscription (it comes with the session).
-  const look = user.role === "school_admin" && tenant?.subscription ? planLook(tenant.subscription) : null;
+  // Only whoever pays is told about the school's subscription (it comes with the session).
+  const look = maySubscribe(user) && tenant?.subscription ? planLook(tenant.subscription) : null;
   return (
     <div ref={ref} className="relative">
       <button

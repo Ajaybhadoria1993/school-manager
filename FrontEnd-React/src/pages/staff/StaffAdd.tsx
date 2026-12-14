@@ -2,11 +2,11 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { CircleCheck, UserPlus } from "lucide-react";
 import { useNewPhoto } from "../../hooks/useNewPhoto";
-import { useCreateStaffMemberMutation } from "../../redux/api/staffApi";
+import { useCreateStaffMemberMutation, useGetLeaderOptionsQuery } from "../../redux/api/staffApi";
 import { PhotoPicker } from "../../components/profile/PhotoPicker";
 import type { StaffMember } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
-import { emptyStaffForm, staffFieldId, staffKeyOfPath, staffProblems, toStaffInput, type StaffFormKey, type StaffFormValues, type StaffProblems } from "../../utils/staffMembers";
+import { accessToSend, emptyStaffForm, staffFieldId, staffKeyOfPath, staffProblems, toStaffInput, type StaffFormKey, type StaffFormValues, type StaffProblems } from "../../utils/staffMembers";
 import { StaffForm } from "../../components/staff/StaffForm";
 import { SidesPicker } from "../../components/people/SidesPicker";
 import { useChosenSides } from "../../hooks/useChosenSides";
@@ -31,6 +31,7 @@ const freshForm = (): StaffFormValues => emptyStaffForm();
  */
 export default function StaffAddPage() {
   const [create, { isLoading: sending }] = useCreateStaffMemberMutation();
+  const leaders = useGetLeaderOptionsQuery().data?.data;
   const [values, setValues] = useState<StaffFormValues>(freshForm);
   const [revealed, setRevealed] = useState<ReadonlySet<StaffFormKey>>(new Set());
   const [refused, setRefused] = useState<StaffProblems>({});
@@ -63,7 +64,7 @@ export default function StaffAddPage() {
       return;
     }
     try {
-      const made = (await create({ ...toStaffInput(values), ...chosen }).unwrap()).data;
+      const made = (await create({ ...toStaffInput(values), ...accessToSend(values, leaders), ...chosen }).unwrap()).data;
       await photo.saveFor({ kind: "staff", id: made.id });
       setAdded(made);
     } catch (err) {

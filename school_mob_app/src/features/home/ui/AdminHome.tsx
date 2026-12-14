@@ -217,6 +217,7 @@ export function AdminHome({
           } as const,
         ]
       : []),
+    ...(canOnSchool(user, 'transport.view') ? [{ label: 'Buses', icon: 'bus', tone: 'sky', onPress: open('Live tracking') } as const] : []),
     ...(canOnSchool(user, 'events.view', 'events.collect', 'events.manage')
       ? [
           {

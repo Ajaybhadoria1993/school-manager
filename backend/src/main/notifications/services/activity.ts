@@ -103,6 +103,9 @@ const RULES: Rule[] = [
   at("(PUT|DELETE)", "/fees/students/:id/(discount|optional|lines|bus)", "changed a student's fees", feesPage, { studentInPath: true }),
   at("(POST|PUT|DELETE)", "/fees/(structure|reminder|sections)(/.*)?", "changed the fee structure", "/fees/structure"),
   at("POST", "/fees/collection/import", "entered fee payments from a file", "/fees/students"),
+  // Salary given without a slip
+  at("POST", "/payroll/payments", "paid salary", "/accounts/payroll", { detail: ({ data }) => [count(data.paid, "person", "people"), typeof data.amount === "number" ? `₹${data.amount.toLocaleString("en-IN")}` : null].filter(Boolean).join(" · ") || null }),
+  at("POST", "/payroll/payments(/batch)?/:id/undo", "undid a salary payment", "/accounts/payroll"),
   // The rest of the school
   at("PUT", "/timetable/grid", "saved a class timetable", "/school/timetable"),
   at("POST", "/timetable/grid/publish", "published a class timetable", "/school/timetable"),

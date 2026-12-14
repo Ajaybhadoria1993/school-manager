@@ -1,0 +1,332 @@
+/** What `/parent/...` answers (mirrors the backend's ParentService and the services behind it). */
+
+export interface ChildSummary {
+  id: string;
+  name: string;
+  admissionNumber: string;
+  gender: string;
+  dateOfBirth: string;
+  place: {
+    className: string;
+    sectionName: string | null;
+    rollNumber: number | null;
+    /** "Class 5 - A". */
+    label: string;
+  } | null;
+}
+
+export interface MyChildren {
+  parent: { name: string; school: string };
+  items: ChildSummary[];
+}
+
+export interface ChildDetail extends ChildSummary {
+  admissionDate: string;
+  bloodGroup: string | null;
+  category: string | null;
+  classTeacher: { name: string } | null;
+  address: {
+    line1?: string | null;
+    line2?: string | null;
+    city?: string | null;
+    state?: string | null;
+    pincode?: string | null;
+  } | null;
+  guardians: {
+    name: string;
+    relation: string;
+    isPrimary: boolean;
+    mobile: string | null;
+  }[];
+}
+
+export type AttendanceStatus = 'present' | 'absent' | 'late' | 'leave';
+export type AttendanceTally = Record<AttendanceStatus, number> & {
+  days: number;
+  percent: number | null;
+};
+export interface ChildAttendance {
+  month: string;
+  days: { date: string; status: AttendanceStatus; reason?: string | null }[];
+  monthTally: AttendanceTally;
+  year: AttendanceTally;
+}
+
+export interface DiaryFile {
+  id: string;
+  name?: string;
+  contentType: string;
+}
+export interface ChildDiary {
+  date: string;
+  entries: {
+    subjectName: string;
+    chapter: { number: number; name: string; done: boolean } | null;
+    taught: string;
+    homework: string;
+    writtenBy: string;
+    files?: DiaryFile[];
+  }[];
+}
+
+export interface ChildTimetable {
+  label: string;
+  days: {
+    day: number;
+    name: string;
+    slots: {
+      kind: string;
+      label: string;
+      start: string;
+      end: string;
+      period: number | null;
+    }[];
+  }[];
+  cells: {
+    day: number;
+    period: number;
+    lessons: {
+      subjectId: string;
+      teacherId: string | null;
+      room: string | null;
+    }[];
+  }[];
+  allotments: {
+    subjectId: string;
+    subjectName: string;
+    teacherId: string | null;
+  }[];
+  teachers: { id: string; name: string }[];
+}
+
+export interface SpecialDay {
+  id: string;
+  date: string;
+  endDate: string;
+  title: string;
+  slots: unknown[];
+  activity?: { name: string; start: string; end: string } | null;
+  note?: string | null;
+}
+
+export interface TestRow {
+  id: string;
+  subjectName: string;
+  date: string;
+  topic: string;
+  maxMarks: number;
+}
+export interface ChildTests {
+  upcoming: (TestRow & { holiday?: string | null })[];
+  results: (TestRow & {
+    marks: number | null;
+    absent: boolean;
+    percent: number | null;
+  })[];
+  average: number | null;
+}
+
+export interface ExamPaper {
+  id: string;
+  subject: { id: string; name: string };
+  date: string;
+  startTime: string;
+  endTime: string;
+  reportTime: string | null;
+  topic: string | null;
+  chapters: string | null;
+  maxMarks: number | null;
+  result: {
+    marks: number | null;
+    absent: boolean;
+    percent: number | null;
+  } | null;
+}
+export interface ChildExam {
+  id: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+  papers: ExamPaper[];
+  summary: {
+    marks: number;
+    outOf: number;
+    percent: number;
+    papers: number;
+  } | null;
+  seat: { rollNumber: number | null; room: string | null } | null;
+}
+export interface ChildExams {
+  items: ChildExam[];
+}
+
+export interface ChildBus {
+  assigned: boolean;
+  route?: {
+    name: string;
+    morningStart: string | null;
+    afternoonStart: string | null;
+  };
+  stop?: {
+    name: string;
+    pickupTime: string | null;
+    dropTime: string | null;
+  } | null;
+  vehicle?: { number: string; registrationNumber: string } | null;
+  driver?: { name: string; mobile: string } | null;
+  attendant?: { name: string; mobile: string } | null;
+  tracking?: {
+    enabled: boolean;
+    live: {
+      lat: number;
+      lng: number;
+      speedKmph: number | null;
+      ageSeconds: number;
+    } | null;
+    lastSeenSeconds: number | null;
+  };
+}
+
+export type FeeLineStatus = 'paid' | 'upcoming' | 'due' | 'late';
+export interface FeeAccount {
+  year: { id: string; name: string };
+  years: { id: string; name: string; due: number }[];
+  lines: {
+    id: string;
+    name: string;
+    dueDate: string;
+    net: number;
+    paid: number;
+    due: number;
+    status: FeeLineStatus;
+  }[];
+  totals: {
+    total: number;
+    discount: number;
+    paid: number;
+    due: number;
+    dueNow: number;
+  };
+  payments: {
+    id: string;
+    number: string;
+    paidOn: string;
+    mode: string;
+    reference: string | null;
+    amount: number;
+    status: string;
+    receivedBy: string;
+    lines: { name: string; amount: number }[];
+  }[];
+}
+
+export type LeaveStatus = 'pending' | 'approved' | 'declined' | 'cancelled';
+export interface Leave {
+  id: string;
+  fromDate: string;
+  toDate: string;
+  days: number;
+  reason: string;
+  status: LeaveStatus;
+  note: string | null;
+}
+
+export interface SchoolHeader {
+  name: string;
+  address: string | null;
+  phone: string | null;
+}
+export interface IdCard {
+  school: SchoolHeader;
+  year: { name: string; endDate: string };
+  student: {
+    name: string;
+    admissionNumber: string;
+    rollNumber: number | null;
+    classLabel: string | null;
+    dateOfBirth: string;
+    bloodGroup: string | null;
+    address: string | null;
+    photo: string | null;
+  };
+  guardian: { name: string; relation: string; mobile: string | null } | null;
+}
+export interface AdmitCard {
+  school: SchoolHeader;
+  year: { name: string };
+  exam: { name: string };
+  student: {
+    name: string;
+    admissionNumber: string;
+    rollNumber: number | null;
+    classLabel: string | null;
+    fatherName: string | null;
+  };
+  papers: {
+    date: string;
+    day: string;
+    subject: string;
+    start: string;
+    end: string;
+    maxMarks: number | null;
+  }[];
+  instructions: string[];
+}
+export interface ReportCard {
+  school: SchoolHeader;
+  year: { name: string };
+  exam: { name: string };
+  student: {
+    name: string;
+    admissionNumber: string;
+    rollNumber: number | null;
+    className: string | null;
+    sectionName: string | null;
+    sectionCount: number;
+  };
+  subjects: {
+    subject: string;
+    marks: number | null;
+    outOf: number;
+    absent: boolean;
+    grade: string | null;
+    passed: boolean | null;
+  }[];
+  totals: {
+    marks: number;
+    outOf: number;
+    percent: number;
+    grade: string;
+    result: 'pass' | 'fail' | 'awaited';
+  } | null;
+  attendance: { present: number; days: number; percent: number | null };
+  classTeacher: string | null;
+  rank: { position: number; of: number } | null;
+  remark: string | null;
+  principalName: string | null;
+}
+
+export type CalendarKind = 'holiday' | 'event' | 'special';
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  kind: CalendarKind;
+  startDate: string;
+  endDate: string;
+  note: string | null;
+}
+
+export interface NotificationItem {
+  id: string;
+  kind: string;
+  title: string;
+  body: string | null;
+  childId: string | null;
+  readAt: string | null;
+  createdAt: string;
+}
+export interface NotificationPage {
+  items: NotificationItem[];
+  unread: number;
+  hasMore: boolean;
+}

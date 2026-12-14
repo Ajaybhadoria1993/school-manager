@@ -32,7 +32,12 @@ export const structureSchema = z.object({
   paidLeaves: z.number({ invalid_type_error: "Enter the paid leaves" }).int("Use whole days").min(0).max(31).default(1),
 });
 
-export const peopleQuerySchema = z.object({ q: z.string().trim().max(60).optional(), type: z.enum(PERSON_TYPES).optional(), show: z.enum(["working", "left", "all"]).default("working") });
+export const peopleQuerySchema = z.object({
+  q: z.string().trim().max(60).optional(),
+  type: z.enum(PERSON_TYPES).optional(),
+  show: z.enum(["working", "left", "all"]).default("working"),
+  month: z.string().refine(isMonth, "Choose the month").optional(),
+});
 
 /** `people`: slips also for people not on the working list (someone who left this month), or one more person by name. */
 export const generateSchema = z.object({ people: z.array(z.object({ type: z.enum(PERSON_TYPES), id: objectId })).max(500).optional() });
@@ -53,8 +58,27 @@ const needsNumber = (v: { mode: (typeof PAY_MODES)[number]; reference?: string }
 };
 export const paySchema = z.object(payFields).superRefine(needsNumber);
 export const payAllSchema = z.object({ ...payFields, slipIds: z.array(objectId).max(500).optional() }).superRefine(needsNumber);
+export const batchParamSchema = z.object({ batch: objectId });
+
+/** A month's salary given without a slip: to the people named (with another amount if it differs), or to everyone left when none are named. */
+export const salaryPaymentSchema = z
+  .object({
+    month: z.string({ required_error: "Choose the month" }).refine(isMonth, "Choose the month"),
+    ...payFields,
+    people: z
+      .array(z.object({ type: z.enum(PERSON_TYPES), id: objectId, amount: money("amount").refine((v) => v > 0, "Enter an amount above 0").optional() }))
+      .min(1, "Choose who is paid")
+      .max(500)
+      .optional(),
+  })
+  // One person's cheque or transfer has its number; a Pay all has a different one for each, so none is asked.
+  .superRefine((v, ctx) => {
+    if (v.people) needsNumber(v, ctx);
+  });
+
 export const reopenSchema = z.object({ reason: z.string({ required_error: "Write the reason" }).trim().min(1, "Write the reason").max(MAX_NOTE).regex(NO_ANGLES, "The reason cannot contain < or >") });
 
+export type SalaryPaymentInput = z.infer<typeof salaryPaymentSchema>;
 export type StructureInput = z.infer<typeof structureSchema>;
 export type PeopleQuery = z.infer<typeof peopleQuerySchema>;
 export type GenerateInput = z.infer<typeof generateSchema>;

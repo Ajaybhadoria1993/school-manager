@@ -28,6 +28,7 @@ import {
   UserCog,
   ShieldCheck,
   Route,
+  MapPinned,
   UserRoundCog,
   UserCheck,
   UsersRound,
@@ -42,9 +43,10 @@ import {
   QrCode,
   CreditCard,
   PartyPopper,
+  Activity,
 } from "lucide-react";
 import type { AuthUser, UserRole } from "../../types";
-import { FULL_ACCESS_ROLES, can, canOnSchool } from "../../utils/permissions";
+import { FULL_ACCESS_ROLES, can, canOnSchool, maySubscribe } from "../../utils/permissions";
 import { decidesRequests } from "../../utils/changeRequests";
 
 /**
@@ -84,6 +86,8 @@ export interface NavItem {
   teachersOnly?: boolean;
   /** Only for whoever answers change requests: the school admin, and the principal when the admin allows it (docs/requests.md). */
   decidersOnly?: boolean;
+  /** For whoever pays the subscription (maySubscribe), whatever their role. */
+  subscribers?: boolean;
   /** The menu heading this item sits under (also the small words above the page's name in the top bar). Items of one group are kept next to each other. */
   group: MenuHeading;
   /** What the top bar calls the page, when the menu's short word would not say it ("Teacher attendance", where the menu says "Teacher"). */
@@ -241,6 +245,14 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ["school_admin", "principal"],
     permission: ["staff.view"],
     schoolWide: true,
+    group: "People",
+  },
+  {
+    // Who of the teachers and staff signed in, and how long they used the software (2026-12-13, docs/login-activity.md).
+    label: "Login activity",
+    href: "/login-activity",
+    icon: Activity,
+    roles: ["school_admin", "principal"],
     group: "People",
   },
   {
@@ -503,6 +515,17 @@ export const NAV_ITEMS: NavItem[] = [
     submenu: "Transport",
   },
   {
+    // Live tracking (2026-11-19): where each vehicle is now, from the driver's phone, on a map. Taken away 2026-12-07, brought back 2026-12-14.
+    label: "Live tracking",
+    href: "/transport/tracking",
+    icon: MapPinned,
+    roles: ["school_admin", "principal"],
+    permission: ["transport.view"],
+    schoolWide: true,
+    group: "Finance & transport",
+    submenu: "Transport",
+  },
+  {
     // The accountant's desk (2026-12-07, docs/accounts.md): what the school spends, the salary it pays, and every rupee of a day.
     label: "Expenses",
     href: "/accounts/expenses",
@@ -617,11 +640,12 @@ export const NAV_ITEMS: NavItem[] = [
   },
   // Account
   {
-    // What the school pays for the software; its administrator alone.
+    // What the school pays for the software: its administrator, and whoever of the people who run the school was given it.
     label: "Subscription",
     href: "/subscription",
     icon: CreditCard,
     roles: ["school_admin"],
+    subscribers: true,
     group: "Account",
   },
   {
@@ -638,6 +662,7 @@ export function navVisible(item: NavItem, user: AuthUser): boolean {
   if (item.ofClass && !user.holdsClass) return false;
   if (item.teachersOnly && user.role !== "teacher") return false;
   if (item.decidersOnly && !decidesRequests(user)) return false;
+  if (item.subscribers) return maySubscribe(user);
   if (item.roles.includes(user.role)) return true;
   if (!item.permission || user.role === "super_admin" || FULL_ACCESS_ROLES.includes(user.role)) return false;
   return item.schoolWide ? canOnSchool(user, ...item.permission) : can(user, ...item.permission);

@@ -19,3 +19,6 @@ export const DEFAULT_PAID_LEAVES = 1;
  * before stay as they were (paid, opened again, as PDF). To bring slips back, set this to false (and the website's and the app's own switch).
  */
 export const SLIPS_PAUSED = true;
+
+/** A salary given by mistake can be undone this long after it was written down (2026-12-13, owner). */
+export const UNDO_HOURS = 24;

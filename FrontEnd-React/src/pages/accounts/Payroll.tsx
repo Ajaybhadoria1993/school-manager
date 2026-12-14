@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { BadgeIndianRupee, ChevronLeft, ChevronRight, GraduationCap, Pencil, RotateCcw, Search, Users, Wallet, WandSparkles } from "lucide-react";
 import { PaperActions } from "../../components/accounts/PaperActions";
-import { PayDialog, ReopenDialog, SalaryDialog, SlipEditDialog } from "../../components/accounts/PayrollDialogs";
+import { GiveSalaryDialog, PayDialog, ReopenDialog, SalaryDialog, SlipEditDialog, UndoSalaryDialog } from "../../components/accounts/PayrollDialogs";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { StudentsNotice } from "../../components/students/StudentsNotice";
 import { Badge } from "../../components/ui/Badge";
@@ -44,7 +44,7 @@ export default function Payroll() {
     return (
       <div className="space-y-5">
         <StudentFormHeader title="Payroll" crumbs={[{ label: "Dashboard", to: "/dashboard" }]} />
-        <SetupTab mayWrite={mayWrite} />
+        <SetupTab mayWrite={mayWrite} giving />
       </div>
     );
   }
@@ -204,14 +204,20 @@ function SlipsTab({ mayWrite }: { mayWrite: boolean }) {
   );
 }
 
-function SetupTab({ mayWrite }: { mayWrite: boolean }) {
+/** `giving`: slips are paused, so a month's salary is given here (a Pay button on each person, Pay all, Undo). */
+function SetupTab({ mayWrite, giving = false }: { mayWrite: boolean; giving?: boolean }) {
   const [type, setType] = useState<PersonType | "">("");
   const [show, setShow] = useState<"working" | "left" | "all">("working");
   const [search, setSearch] = useState("");
   const word = useDebouncedValue(search.trim(), 300);
   const [editing, setEditing] = useState<PayPerson | null>(null);
-  const res = useGetPayPeopleQuery({ q: word, type, show });
+  const thisMonth = todayInIndia().slice(0, 7);
+  const [month, setMonth] = useState(thisMonth);
+  const [paying, setPaying] = useState<PayPerson | "all" | null>(null);
+  const [undoing, setUndoing] = useState<{ target: { id: string } | { batch: string }; title: string; detail: string } | null>(null);
+  const res = useGetPayPeopleQuery({ q: word, type, show, ...(giving && { month }) });
   const data = res.data?.data;
+  const state = giving ? data?.month : undefined;
 
   return (
     <>
@@ -242,6 +248,23 @@ function SetupTab({ mayWrite }: { mayWrite: boolean }) {
             { value: "all", label: "All" },
           ]}
         />
+        {giving && (
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" aria-label="Earlier month" disabled={!!state && month <= state.first} onClick={() => setMonth(shiftMonth(month, -1))}>
+              <ChevronLeft className="size-4" aria-hidden />
+            </Button>
+            <span className="min-w-36 text-center text-sm font-semibold">{monthTitle(month)}</span>
+            <Button variant="outline" size="sm" aria-label="Later month" disabled={month >= thisMonth} onClick={() => setMonth(shiftMonth(month, 1))}>
+              <ChevronRight className="size-4" aria-hidden />
+            </Button>
+            {mayWrite && state && state.due.people > 0 && (
+              <Button onClick={() => setPaying("all")}>
+                <Wallet className="size-4" aria-hidden />
+                Pay all
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
       {res.isLoading ? (
@@ -268,6 +291,21 @@ function SetupTab({ mayWrite }: { mayWrite: boolean }) {
               {data.without} working {data.without === 1 ? "person has" : "people have"} no salary set yet{SALARY_SLIPS_PAUSED ? " and " + (data.without === 1 ? "is" : "are") + " not in the total" : ", so no slip is made for them"}.
             </p>
           )}
+          {state && (state.paid.people > 0 || state.due.people > 0) && (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm font-semibold">{`${rupees(state.paid.amount)} paid to ${state.paid.people} · ${rupees(state.due.amount)} left for ${state.due.people}`}</p>
+              {mayWrite && state.batch && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setUndoing({ target: { batch: state.batch!.id }, title: "Undo Pay all?", detail: `${state.batch!.people} salaries, ${rupees(state.batch!.amount)} in all, become unpaid again.` })}
+                >
+                  <RotateCcw className="size-4" aria-hidden />
+                  Undo Pay all ({state.batch.people})
+                </Button>
+              )}
+            </div>
+          )}
           {data.items.length === 0 ? (
             <StudentsNotice icon={Users} tone="primary" title="Nobody matches" />
           ) : (
@@ -275,7 +313,7 @@ function SetupTab({ mayWrite }: { mayWrite: boolean }) {
             <table aria-label="Salary set-up" className="w-full min-w-[44rem] border-collapse text-sm">
               <thead className="border-b border-border bg-background">
                 <tr>
-                  {["Name", "Post", "Basic", "Gross a month", ""].map((h, i) => (
+                  {["Name", "Post", "Basic", "Gross a month", ...(giving ? [monthTitle(month)] : []), ""].map((h, i) => (
                     <th key={i} scope="col" className={TH}>
                       {h}
                     </th>
@@ -292,6 +330,33 @@ function SetupTab({ mayWrite }: { mayWrite: boolean }) {
                     <td className="px-4 py-3 text-foreground-secondary">{p.post}</td>
                     <td className="whitespace-nowrap px-4 py-3">{p.salary ? rupees(p.salary.basic) : <Badge tone="warning">Not set</Badge>}</td>
                     <td className="whitespace-nowrap px-4 py-3 font-semibold">{p.salary ? rupees(p.salary.gross) : "-"}</td>
+                    {giving && (
+                      <td className="whitespace-nowrap px-4 py-3">
+                        {p.paid ? (
+                          <div className="flex items-center gap-2">
+                            <Badge tone="success">Paid {formatDay(p.paid.on)}</Badge>
+                            {p.paid.amount !== p.salary?.gross && <span className="text-xs text-foreground-muted">{rupees(p.paid.amount)}</span>}
+                            {mayWrite && p.paid.canUndo && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                aria-label={`Undo salary of ${p.name}`}
+                                onClick={() => setUndoing({ target: { id: p.paid!.id }, title: `Undo salary of ${p.name}?`, detail: `${rupees(p.paid!.amount)} of ${monthTitle(month)} becomes unpaid again.` })}
+                              >
+                                <RotateCcw className="size-4" aria-hidden />
+                                Undo
+                              </Button>
+                            )}
+                          </div>
+                        ) : mayWrite && p.canPay ? (
+                          <Button size="sm" aria-label={`Pay salary of ${p.name}`} onClick={() => setPaying(p)}>
+                            Pay
+                          </Button>
+                        ) : (
+                          <span className="text-foreground-muted">-</span>
+                        )}
+                      </td>
+                    )}
                     <td className="whitespace-nowrap px-4 py-3 text-right">
                       {mayWrite && (
                         <Button variant="outline" size="sm" aria-label={`${p.salary ? "Change" : "Set"} salary of ${p.name}`} onClick={() => setEditing(p)}>
@@ -309,6 +374,8 @@ function SetupTab({ mayWrite }: { mayWrite: boolean }) {
         </>
       )}
       {editing && <SalaryDialog person={editing} onClose={() => setEditing(null)} />}
+      {paying && state && <GiveSalaryDialog person={paying === "all" ? undefined : paying} month={month} due={state.due} onClose={() => setPaying(null)} />}
+      {undoing && <UndoSalaryDialog {...undoing} onClose={() => setUndoing(null)} />}
     </>
   );
 }

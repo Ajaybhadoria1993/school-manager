@@ -294,13 +294,35 @@ export interface StaffMember {
   employeeCode: string | null;
   joiningDate: string | null;
   status: StaffMemberStatus;
+  /** What a Chairman, Director, Principal or Vice principal may do, as chosen; null when nobody chose (and for everyone else). */
+  access?: StaffAccess | null;
   /** Their login (the email, Pending until the invitation is opened); null: no login. */
   login: TeacherLogin | null;
   /** Only in the answer that sent an invitation. */
   invite?: LoginInvite;
 }
 
+/** Everything, or the boxes left ticked. */
+export type StaffAccess = ({ full: true } | { full: false; permissions: string[] }) & {
+  /** The school's subscription, asked by itself (never part of "full"). */
+  subscription?: boolean;
+};
+
+/** `GET /staff/members/leader-options`: what the person signed in may add of the people who run the school, and the boxes they may give. */
+export interface LeaderOptions {
+  roles: { key: string; label: string }[];
+  groups: { key: string; label: string; items: { key: string; label: string }[] }[];
+  /** They may give full access (they have it themselves). */
+  full: boolean;
+  /** They have the subscription themselves, so they may give it. */
+  subscription?: boolean;
+  /** What a Vice principal nobody chose for may do now. */
+  vicePrincipal: string[];
+}
+
 export interface StaffMemberInput {
+  /** For a Chairman, Director, Principal or Vice principal: what they may do. */
+  access?: StaffAccess;
   /** Add only: the other boards / branches the person works in too (the school admin's choice; needs login access). */
   mediumIds?: string[];
   name: string;

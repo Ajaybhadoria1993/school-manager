@@ -14,7 +14,6 @@ import {
   Map,
   MapPin,
   MapPinned,
-  Pencil,
   Phone,
   School,
   Smartphone,
@@ -580,27 +579,19 @@ export function StepProfile({ initial, draft, onSubmit, onBack, saving }: StepPr
     {
       adminName: initial.adminName,
       designation: str(initial.designation),
-      designationOther: initial.designationOther ?? "",
+      designationOther: "",
       mobile: initial.mobile,
       alternateMobile: initial.alternateMobile,
     },
     draft
   );
   const { values: v, errors, set } = f;
-  const askRole = v.designation === OTHER_CHOICE;
-
-  // What was written in only means something while "Other" is chosen.
-  function chooseRole(designation: string) {
-    set("designation", designation);
-    if (designation !== OTHER_CHOICE && v.designationOther) set("designationOther", "");
-  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const next: FieldErrors = {};
     if (v.adminName.trim().length < 2) next.adminName = "Enter your full name.";
-    if (!v.designation) next.designation = "Choose your role in the school.";
-    if (askRole && v.designationOther.trim().length < 2) next.designationOther = "Tell us your role.";
+    if (!(DESIGNATIONS as readonly string[]).includes(v.designation)) next.designation = "Choose your role in the school.";
     if (!isIndianMobile(v.mobile)) next.mobile = "Enter a 10-digit mobile number.";
     if (v.alternateMobile && !isIndianMobile(v.alternateMobile)) next.alternateMobile = "Enter a 10-digit mobile number.";
     else if (v.alternateMobile && v.alternateMobile === v.mobile) next.alternateMobile = "The alternate number must be different from your mobile number.";
@@ -619,16 +610,9 @@ export function StepProfile({ initial, draft, onSubmit, onBack, saving }: StepPr
           <Field id="adminName" label="Your full name" error={errors.adminName}>
             <Input id="adminName" icon={UserRound} value={v.adminName} onChange={(e) => set("adminName", e.target.value)} autoComplete="name" aria-invalid={!!errors.adminName} />
           </Field>
-          <div className="space-y-5">
-            <Field id="designation" label="Your role in the school" error={errors.designation}>
-              <Select id="designation" icon={BadgeCheck} value={v.designation} onChange={chooseRole} options={DESIGNATIONS} placeholder="Choose role" invalid={!!errors.designation} />
-            </Field>
-            {askRole && (
-              <Field id="designationOther" label="What is your role?" error={errors.designationOther}>
-                <Input id="designationOther" icon={Pencil} value={v.designationOther} onChange={(e) => set("designationOther", e.target.value)} maxLength={50} placeholder="For example Vice Chairman" aria-invalid={!!errors.designationOther} />
-              </Field>
-            )}
-          </div>
+          <Field id="designation" label="Your role in the school" error={errors.designation}>
+            <Select id="designation" icon={BadgeCheck} value={v.designation} onChange={(d) => set("designation", d)} options={DESIGNATIONS} placeholder="Choose role" invalid={!!errors.designation} />
+          </Field>
           <Field id="mobile" label="Mobile number" error={errors.mobile} hint="10 digits. We may call to verify your school.">
             <Input id="mobile" icon={Smartphone} prefix="+91" type="tel" value={v.mobile} onChange={(e) => set("mobile", e.target.value.replace(/\D/g, ""))} inputMode="numeric" maxLength={10} placeholder="10 digits" autoComplete="tel-national" aria-invalid={!!errors.mobile} />
           </Field>

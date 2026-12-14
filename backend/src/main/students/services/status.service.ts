@@ -171,7 +171,7 @@ export class StudentStatusService {
     const [total, students] = await Promise.all([
       Student.countDocuments(filter),
       Student.find(filter)
-        .sort({ "inactive.at": -1, _id: -1 })
+        .sort({ nameKey: 1, _id: 1 })
         .skip((query.page - 1) * query.limit)
         .limit(query.limit)
         .lean(),

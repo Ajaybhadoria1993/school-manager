@@ -11,20 +11,20 @@ import { MediumService } from "../../tenants/services/medium.service";
 import { SubscriptionService } from "../../subscription/services/subscription.service";
 import { loadTenantState, type TenantState } from "../../tenants/services/tenantState";
 import { TokenService, type SessionMeta } from "./token.service";
+import { LoginActivityService } from "../../loginActivity/services/loginActivity.service";
 
 /** The school of a session. Its administrator, and a teacher or staff member who works in more than one medium, are also told the mediums they can move between. */
 async function sessionTenant(user: { _id: { toString(): string }; tenantId?: Parameters<typeof loadTenantState>[0]; role: string }): Promise<TenantState | null> {
   const tenant = await loadTenantState(user.tenantId);
   if (!tenant) return tenant;
-  if (user.role === "school_admin") {
-    const [mediums, subscription] = await Promise.all([
-      MediumService.forSession(tenant.id),
-      tenant.approvalStatus === "approved" ? SubscriptionService.forSession(tenant.id) : null,
-    ]);
-    return { ...tenant, mediums, ...(subscription ? { subscription } : {}) };
-  }
   if (user.role === "parent" || user.role === "student") return tenant;
-  return { ...tenant, mediums: await MediumService.forPerson(tenant.id, user._id.toString()) };
+  // Whoever pays for the software is told where the subscription stands: the administrator, and a leader given it.
+  const pays = await PermissionService.maySubscribe({ userId: user._id.toString(), role: user.role, tenantId: tenant.id });
+  const [mediums, subscription] = await Promise.all([
+    user.role === "school_admin" ? MediumService.forSession(tenant.id) : MediumService.forPerson(tenant.id, user._id.toString()),
+    pays && tenant.approvalStatus === "approved" ? SubscriptionService.forSession(tenant.id) : null,
+  ]);
+  return { ...tenant, mediums, ...(subscription ? { subscription } : {}) };
 }
 
 /**
@@ -70,6 +70,7 @@ export async function buildSession(user: SessionUser, meta: SessionMeta): Promis
     TokenService.issueTokenPair(user, meta),
     sessionTenant(user),
   ]);
+  await LoginActivityService.signedIn(user, meta.platform);
   return { user: await sessionUser(user), tenant, accessToken, refreshToken, token: accessToken };
 }
 

@@ -24,10 +24,10 @@ describe("the headings of the menu and the order under them (2026-11-29)", () =>
   it("the school admin: Main, People, Academics, Attendance & leave, Finance & transport, Office, School setup, Account", () => {
     expect(headingsOf(person("school_admin"))).toEqual([
       ["Main", ["Dashboard", "Calendar"]],
-      ["People", ["Students", "Teachers", "Staff", "Inquiries", "Requests"]],
+      ["People", ["Students", "Teachers", "Staff", "Login activity", "Inquiries", "Requests"]],
       ["Academics", ["Classes", "Timetable (School timings, Class timetables, Teacher timetable, Exam timetable)", "Teacher Daily Report", "Exam", "Class tests", "Result"]],
       ["Attendance & leave", ["Attendance (Student, Teacher, Staff, QR code)", "Leave & arrangements", "Student pickup", "Student leave"]],
-      ["Finance & transport", ["Fees (Fee structure, Student fees)", "Events & functions", "Transport (Vehicles, Drivers, Routes)", "Accounts (Expenses, Payroll, Day book)"]],
+      ["Finance & transport", ["Fees (Fee structure, Student fees)", "Events & functions", "Transport (Vehicles, Drivers, Routes, Live tracking)", "Accounts (Expenses, Payroll, Day book)"]],
       ["Office", ["Letters", "Documents"]],
       ["School setup", ["Academic years", "Promotion", "Permissions"]],
       ["Account", ["Subscription", "Settings"]],
@@ -49,7 +49,7 @@ describe("the headings of the menu and the order under them (2026-11-29)", () =>
       ["People", ["Students", "Teachers", "Staff", "Inquiries"]],
       ["Academics", ["Timetable (School timings, Class timetables, Teacher timetable, Exam timetable)"]],
       ["Attendance & leave", ["Attendance (Student, Teacher, Staff)", "Leave & arrangements"]],
-      ["Finance & transport", ["Fees (Fee structure, Student fees)", "Events & functions", "Transport (Vehicles, Drivers, Routes)"]],
+      ["Finance & transport", ["Fees (Fee structure, Student fees)", "Events & functions", "Transport (Vehicles, Drivers, Routes, Live tracking)"]],
       ["Office", ["Letters", "Documents"]],
       ["My work", ["My leave", "My letters", "My documents", "My salary"]],
       ["Account", ["Settings"]],
@@ -135,6 +135,7 @@ describe("the menu of the people who run a school", () => {
       ["Students", "/school/students"],
       ["Teachers", "/teachers"],
       ["Staff", "/staff"],
+      ["Login activity", "/login-activity"],
       ["Inquiries", "/inquiries"],
       ["Requests", "/requests"],
       ["Classes", "/school-class"],
@@ -159,6 +160,7 @@ describe("the menu of the people who run a school", () => {
       ["Vehicles", "/transport/vehicles"],
       ["Drivers", "/transport/drivers"],
       ["Routes", "/transport/routes"],
+      ["Live tracking", "/transport/tracking"],
       ["Expenses", "/accounts/expenses"],
       ["Payroll", "/accounts/payroll"],
       ["Day book", "/accounts/day-book"],
@@ -278,16 +280,17 @@ describe("the menu of the people who run a school", () => {
     expect(NAV_ITEMS.map((i) => i.label)).not.toContain("Teaching progress");
   });
 
-  it("Transport is one row that opens Vehicles, Drivers and Routes (2026-11-10; Live tracking taken away 2026-12-07), for the people allowed transport.view; not for teachers or parents", () => {
+  it("Transport is one row that opens Vehicles, Drivers, Routes and Live tracking (2026-11-10; Live tracking back 2026-12-14), for the people allowed transport.view; not for teachers or parents", () => {
     const pages = NAV_ITEMS.filter((i) => i.submenu === "Transport");
     expect(pages.map((i) => [i.label, i.href])).toEqual([
       ["Vehicles", "/transport/vehicles"],
       ["Drivers", "/transport/drivers"],
       ["Routes", "/transport/routes"],
+      ["Live tracking", "/transport/tracking"],
     ]);
     expect(SUBMENUS.Transport).toBeDefined();
     expect(NAV_ITEMS.some((i) => i.label === "Transport")).toBe(false);
-    expect(labelsOf(person("receptionist", ["transport.view"]))).toEqual(["Dashboard", "Vehicles", "Drivers", "Routes", "My leave", "My letters", "My documents", "My salary", "Settings"]);
+    expect(labelsOf(person("receptionist", ["transport.view"]))).toEqual(["Dashboard", "Vehicles", "Drivers", "Routes", "Live tracking", "My leave", "My letters", "My documents", "My salary", "Settings"]);
     expect(labelsOf(person("receptionist", ["calendar.view"]))).not.toContain("Vehicles");
     expect(labelsOf(person("teacher", ["transport.view", "calendar.view"]))).toEqual(["Dashboard", "My class", "Calendar", "My leave", "My letters", "My documents", "My salary", "Settings"]);
     expect(labelsOf(person("parent", ["transport.view"]))).toEqual(["Dashboard", "Settings"]);
@@ -484,5 +487,17 @@ describe("a page opened from another menu entry keeps that entry lit", () => {
     for (const state of [{ cameFrom: "x" }, { cameFrom: { href: 5 } }, { cameFrom: { href: "https://evil.example/" } }, { cameFrom: { href: "//evil.example" } }, "text", 7]) {
       expect(pathForMenu({ pathname: "/school/students/new", state })).toBe("/school/students/new");
     }
+  });
+});
+
+describe("Subscription (2026-12-14)", () => {
+  const sees = (role: UserRole, permissions?: string[]) => menuOf({ role, permissions } as AuthUser).some((i) => i.href === "/subscription");
+
+  it("is the school admin's, and whoever of the people who run the school was given it", () => {
+    expect(sees("school_admin")).toBe(true);
+    expect(sees("principal")).toBe(false);
+    expect(sees("principal", ["subscription.manage"])).toBe(true);
+    expect(sees("staff", ["calendar.view", "subscription.manage"])).toBe(true);
+    expect(sees("staff", ["calendar.view"])).toBe(false);
   });
 });

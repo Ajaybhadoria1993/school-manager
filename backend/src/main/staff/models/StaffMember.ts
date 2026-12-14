@@ -1,6 +1,6 @@
 import { Schema, model, Types } from "mongoose";
 import { tenantScope } from "../../tenants/plugins/tenantScope";
-import { MAX_DESIGNATION, MAX_EMPLOYEE_CODE, MAX_ROLE_OTHER, MAX_TEACHER_NAME, STAFF_MEMBER_ROLE_KEYS, STAFF_MEMBER_STATUSES, TEACHER_GENDERS, type StaffMemberRole, type StaffMemberStatus } from "../constants";
+import { MAX_DESIGNATION, MAX_EMPLOYEE_CODE, MAX_ROLE_OTHER, MAX_TEACHER_NAME, STAFF_MEMBER_ROLE_KEYS, STAFF_MEMBER_STATUSES, TEACHER_GENDERS, ACCESS_MODES, type AccessMode, type StaffMemberRole, type StaffMemberStatus } from "../constants";
 
 /**
  * A person who works for the school without teaching (a receptionist, an accountant, a member of the management). The school adds them
@@ -26,6 +26,12 @@ export interface IStaffMember {
    */
   alsoTeacher: boolean;
   subjectIds: Types.ObjectId[];
+  /** What a leader (Chairman to Vice principal) may do, chosen when they were added (LEADER_ROLES); null for everyone else. */
+  accessMode: AccessMode | null;
+  /** Their own list, for "chosen" only. */
+  permissions: string[];
+  /** A leader who may see the school's subscription and pay for it: asked by itself, never part of "full" (2026-12-14). */
+  canSubscribe: boolean;
   /** Their Teacher record, once they have a login and teach. */
   teacherId: Types.ObjectId | null;
   gender: (typeof TEACHER_GENDERS)[number] | null;
@@ -55,6 +61,9 @@ const staffMemberSchema = new Schema<IStaffMember>(
     alsoTeacher: { type: Boolean, default: false },
     subjectIds: { type: [{ type: Schema.Types.ObjectId, ref: "Subject" }], default: [] },
     teacherId: { type: Schema.Types.ObjectId, ref: "Teacher", default: null },
+    accessMode: { type: String, enum: ACCESS_MODES, default: null },
+    permissions: { type: [String], default: [] },
+    canSubscribe: { type: Boolean, default: false },
     gender: { type: String, enum: TEACHER_GENDERS, default: null },
     dateOfBirth: { type: Date, default: null },
     address: {

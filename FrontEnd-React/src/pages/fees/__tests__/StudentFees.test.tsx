@@ -722,6 +722,18 @@ describe("a student's fee account", () => {
     expect((sent("PUT", "/fees/students/s1/lines")[0].body as { lines: object[] }).lines.at(-1)).toEqual({ name: "Library fee", dueDate: "2026-11-28", amount: 250 });
   });
 
+  // 2026-12-13, owner: the button says Add fees while there is none; the bus fee is the Bus fee button's, not a name to pick here.
+  it("says Add fees while the student has none, and does not offer the bus fee as a name", async () => {
+    const empty: FeeAccount = { ...ACCOUNT, lines: [line("b1", "Bus fee for the year", "2026-11-30", 2500, { kind: "bus" })] };
+    const { user } = open("/fees/students/s1", { "GET /fees/students/s1": () => empty });
+    await user.click(await screen.findByRole("button", { name: "Add fees" }));
+    expect(screen.queryByRole("button", { name: "Change fees" })).not.toBeInTheDocument();
+    const dialog = await dialogNamed("Fees of Ravi Kumar");
+    await user.click(dialog.getByRole("button", { name: "Add fee" }));
+    expect(await screen.findByRole("option", { name: "Library fee" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /bus fee/i })).not.toBeInTheDocument();
+  });
+
   it("adds a fee name that is in no list, from the row that says so, and keeps it", async () => {
     const { user } = open("/fees/students/s1", { "PUT /fees/students/s1/lines": answer({ ...ACCOUNT, custom: true }) });
     await user.click(await screen.findByRole("button", { name: "Change fees" }));

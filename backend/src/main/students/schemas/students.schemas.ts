@@ -555,7 +555,7 @@ export const listStudentsQuerySchema = z.object({
   gender: z.enum(GENDERS).optional(),
   /** `year`: only the students admitted on a day of the shown year (the list's "New admissions" tab). */
   admitted: z.literal("year").optional(),
-  sort: z.enum(STUDENT_SORTS).default("class"),
+  sort: z.enum(STUDENT_SORTS).default("name"),
   dir: z.enum(["asc", "desc"]).default("asc"),
   page: z.coerce.number().int().min(1).max(1000).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(12),

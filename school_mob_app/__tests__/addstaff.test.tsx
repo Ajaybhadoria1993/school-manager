@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { authedApi } from '@/core/network/apiClient';
 import { useSession } from '@/core/session/sessionStore';
 import type { AuthUser } from '@/core/session/types';
+import { menuFor } from '@/features/more/menu';
 import { AddStaffScreen } from '@/features/staff/add/ui/AddStaffScreen';
 import { check, emptyStaff, toInput } from '@/features/staff/add/model';
 
@@ -63,7 +64,17 @@ beforeEach(() => {
     const url = String(config.url);
     let data: unknown;
     if (String(config.method) === 'get') {
-      data = url === '/permissions/roles' ? { items: [{ key: 'other:lab technician', label: 'Lab technician' }] } : { items: [{ id: 'sub1', name: 'Maths' }] };
+      data =
+        url === '/staff/members/leader-options'
+          ? {
+              full: true,
+              subscription: true,
+              roles: [{ key: 'principal', label: 'Principal' }],
+              groups: [{ key: 'students', label: 'Students', items: [{ key: 'students.view', label: 'See students' }, { key: 'students.add', label: 'Add students' }] }],
+            }
+          : url === '/permissions/roles'
+          ? { items: [{ key: 'other:lab technician', label: 'Lab technician' }] }
+          : { items: [{ id: 'sub1', name: 'Maths' }] };
     } else {
       const body = JSON.parse(String(config.data));
       posted.push(body);
@@ -134,5 +145,63 @@ describe('the screen', () => {
     await settle();
     expect(posted).toHaveLength(2);
     expect(posted[1]).toMatchObject({ name: 'Sita Devi', role: 'other', roleOther: 'Lab technician', giveLogin: true });
+  });
+});
+
+describe('the people who run the school (2026-12-14)', () => {
+  const fill = async () => {
+    await typeIn('Name *', 'Priya Nair');
+    await typeIn('Mobile number *', '9876543210');
+    await toggle('Give login access', false);
+    await pick('Role *', 'Principal');
+  };
+
+  it('offers only the roles below the person adding', async () => {
+    await open();
+    await press('Role *');
+    await typeIn('Search Role *', 'Dire');
+    expect(words()).not.toContain('Director');
+  });
+
+  it('asks a Principal what they may do, everything on, and sends full access', async () => {
+    await open();
+    await fill();
+    expect(words()).toContain('All access');
+    await press('Add staff');
+    await settle();
+    expect(posted[0]).toMatchObject({ role: 'principal', access: { full: true } });
+  });
+
+  it('a box turned off is not given, nor what needed it', async () => {
+    await open();
+    await fill();
+    await toggle('See students', false);
+    await press('Add staff');
+    await settle();
+    expect(posted[0]).toMatchObject({ access: { full: false, permissions: [] } });
+  });
+});
+
+describe('the Subscription tick (2026-12-14)', () => {
+  const LABEL = 'Subscription: see the plan and pay';
+
+  it('is off to begin with, and goes with the access when turned on', async () => {
+    await open();
+    await typeIn('Name *', 'Priya Nair');
+    await typeIn('Mobile number *', '9876543210');
+    await toggle('Give login access', false);
+    await pick('Role *', 'Principal');
+    await toggle(LABEL, true);
+    await press('Add staff');
+    await settle();
+    expect(posted[0]).toMatchObject({ access: { full: true, subscription: true } });
+  });
+
+  it('puts the page on the menu of the school admin and of whoever was given it', () => {
+    const titles = (u: Partial<AuthUser>) => menuFor({ id: 'me', name: 'A', tenantId: 's1', ...u } as AuthUser).flatMap(g => g.entries.map(e => e.title));
+    expect(titles({ role: 'school_admin' })).toContain('Subscription');
+    expect(titles({ role: 'principal' })).not.toContain('Subscription');
+    expect(titles({ role: 'principal', permissions: ['subscription.manage'] })).toContain('Subscription');
+    expect(titles({ role: 'staff', permissions: ['subscription.manage'] })).toContain('Subscription');
   });
 });

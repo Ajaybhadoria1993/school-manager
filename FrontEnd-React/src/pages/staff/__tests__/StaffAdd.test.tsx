@@ -44,6 +44,18 @@ function openPage(extra: Record<string, Handler> = {}) {
         ...(sent.giveLogin ? { invite: { email: sent.email, inviteExpiresAt: "2026-11-29T10:00:00.000Z", emailSent: true } } : {}),
       };
     },
+    // An Owner may add every one of the people who run the school (2026-12-14).
+    "GET /staff/members/leader-options": () => ({
+      roles: [
+        { key: "chairman", label: "Chairman" },
+        { key: "director", label: "Director" },
+        { key: "principal", label: "Principal" },
+        { key: "vice_principal", label: "Vice principal" },
+      ],
+      groups: [{ key: "students", label: "Students", items: [{ key: "students.view", label: "See students and their details" }] }],
+      full: true,
+      vicePrincipal: [],
+    }),
     ...extra,
   });
   const router = createMemoryRouter(
@@ -119,7 +131,7 @@ describe("Add staff: a photo (optional)", () => {
 });
 
 describe("Add staff", () => {
-  it("opens as one page of boxes with Give login access (ticked, 2026-11-29), no username or password, and the Add staff button; asks the server only for the school's own roles", async () => {
+  it("opens as one page of boxes with Give login access (ticked, 2026-11-29), no username or password, and the Add staff button; asks the server only for the roles", async () => {
     const { calls } = openPage();
     expect(await screen.findByRole("heading", { name: "Add staff" })).toBeInTheDocument();
     expect(screen.getByLabelText(/^Name/)).toBeInTheDocument();
@@ -129,8 +141,8 @@ describe("Add staff", () => {
     expect(screen.queryByLabelText(/^Username/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/^Password/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add staff" })).toBeInTheDocument();
-    // The Role list's roles the school named (2026-11-26): one read, nothing else.
-    await waitFor(() => expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /permissions/roles"]));
+    // The Role list: the roles the school named (2026-11-26) and who may be given (2026-12-14), nothing else.
+    await waitFor(() => expect(calls.map((c) => `${c.method} ${c.path}`).sort()).toEqual(["GET /permissions/roles", "GET /staff/members/leader-options"]));
   });
 
   it("ticked, the email is needed: nothing is sent without it", async () => {
@@ -287,6 +299,8 @@ describe("Add staff: the order of the boxes, the roles, Other, and a person who 
     await user.click(screen.getByRole("button", { name: /Role/ }));
     const options = (await screen.findAllByRole("option")).map((o) => o.textContent?.trim());
     expect(options).toEqual([
+      "Chairman",
+      "Director",
       "Principal",
       "Vice principal",
       "Accountant",

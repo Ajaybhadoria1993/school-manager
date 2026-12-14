@@ -76,7 +76,7 @@ export class StudentPickupService {
       sectionId: query.sectionId,
       page: query.page,
       limit: query.limit,
-      sort: "class",
+      sort: "name",
       dir: "asc",
     };
     // Dismissal always uses the running year, even if an admin is browsing a closed year elsewhere.

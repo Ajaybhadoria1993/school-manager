@@ -83,6 +83,11 @@ export const IMPLIES: Readonly<Record<string, string>> = {
   "documents.manage": "documents.view",
   "letters.manage": "letters.view",
   "staffleaves.decide": "staffleaves.view",
+  "inquiries.manage": "inquiries.view",
+  "expenses.manage": "expenses.view",
+  "payroll.manage": "payroll.view",
+  "events.collect": "events.view",
+  "events.manage": "events.view",
 };
 
 /** The list after one box is ticked or cleared: ticking brings what it needs, clearing takes away what needed it. */
@@ -101,6 +106,9 @@ export function toggled(list: readonly string[], key: string, on: boolean): stri
 
 /** Two lists hold the same permissions, whatever the order. */
 export const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((k) => b.includes(k));
+
+/** The school's subscription: its administrator, and whoever of the people who run the school was given it (full access alone is not it). */
+export const maySubscribe = (user: AuthUser | null | undefined): boolean => user?.role === "school_admin" || !!user?.permissions?.includes("subscription.manage");
 
 /** Writing an inquiry: the desk only (2026-12-06). The school admin and the principal read them and never write one, whatever the list says. */
 export function canWriteInquiries(user: AuthUser | null | undefined): boolean {

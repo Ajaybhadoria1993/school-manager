@@ -80,6 +80,7 @@ export function ListRow({
   right,
   hot,
   onPress,
+  bar,
 }: {
   lead?: React.ReactNode;
   title: string;
@@ -87,6 +88,8 @@ export function ListRow({
   right?: React.ReactNode;
   hot?: boolean;
   onPress?: () => void;
+  /** A bar under the words: a share (0 to 1) of the longest. */
+  bar?: number;
 }) {
   return (
     <Pressable
@@ -105,6 +108,16 @@ export function ListRow({
             {sub}
           </AppText>
         ) : null}
+        {bar === undefined ? null : (
+          <View style={styles.barTrack}>
+            <View
+              style={[
+                styles.barFill,
+                { width: `${Math.min(1, bar) * 100}%`, backgroundColor: tones.blue[0] },
+              ]}
+            />
+          </View>
+        )}
       </View>
       {right ?? (onPress ? <Chevron /> : null)}
     </Pressable>
@@ -384,6 +397,14 @@ const styles = StyleSheet.create({
     borderColor: colors.orange,
     backgroundColor: 'rgba(255,248,236,0.95)',
   },
+  barTrack: {
+    height: 5,
+    borderRadius: 3,
+    marginTop: 5,
+    backgroundColor: colors.border,
+    overflow: 'hidden',
+  },
+  barFill: { height: 5, borderRadius: 3 },
   rowText: { flex: 1, gap: 2 },
   sectionTitle: {
     flexDirection: 'row',

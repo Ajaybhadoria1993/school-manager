@@ -36,8 +36,8 @@ const STUDENTS_PATH = "/school-class/students";
 
 /** The orders the students can be listed in: the word in the address, what the person reads, and what the server is asked. */
 const SORTS: Record<string, { label: string; sort: StudentSort; dir: "asc" | "desc" }> = {
-  class: { label: "Class and section", sort: "class", dir: "asc" },
   name: { label: "Name, A to Z", sort: "name", dir: "asc" },
+  class: { label: "Class and section", sort: "class", dir: "asc" },
   "name-desc": { label: "Name, Z to A", sort: "name", dir: "desc" },
   admission: { label: "Admission number", sort: "admissionNumber", dir: "asc" },
   newest: { label: "Newest admission first", sort: "admissionDate", dir: "desc" },
@@ -59,7 +59,7 @@ const plainLink =
  * section's students); filters: department, class, part of a class name. This page is also where the classes are set up (2026-11-29, the
  * separate Classes & Sections page was removed): each department has Add class and Manage, the header has Create department, the inactive
  * ones wait at the bottom, and a school with no classes sees the quick setup here. **Students** (`/school-class/students`): every student
- * that matches, class by class; filters: department, class, section, gender, a search and the order. Each has ONE button in the primary
+ * that matches, A to Z; filters: department, class, section, gender, a search and the order. Each has ONE button in the primary
  * colour (Create department on Classes, Add student on Students). Every filter is a request to the server
  * (the class cards from `/students/class-overview`, the students from `/students`): nothing is filtered in the browser. The filters, the
  * page and the page size are in the address. Add student (the header button, 2026-11-09) goes to the Students management page with the chosen
@@ -102,7 +102,7 @@ function SchoolClassView({ view }: { view: View }) {
   const klass = structure?.classes.find((c) => c.id === classId);
   const sectionId = klass?.sections.some((s) => s.id === params.get("section")) ? (params.get("section") ?? "") : "";
   const gender = GENDERS.find((g) => g === params.get("gender"));
-  const sortKey = params.get("sort") && SORTS[params.get("sort")!] ? params.get("sort")! : "class";
+  const sortKey = params.get("sort") && SORTS[params.get("sort")!] ? params.get("sort")! : "name";
   const q = params.get("q") ?? "";
   const page = Math.max(1, Number(params.get("page")) || 1);
   const limitParam = Number(params.get("limit"));
@@ -119,7 +119,7 @@ function SchoolClassView({ view }: { view: View }) {
       ...(classId && sectionId ? { sectionId } : {}),
       ...(gender ? { gender } : {}),
       ...(q.trim() ? { q: q.trim() } : {}),
-      ...(sortKey !== "class" ? { sort: SORTS[sortKey].sort, dir: SORTS[sortKey].dir } : {}),
+      ...(sortKey !== "name" ? { sort: SORTS[sortKey].sort, dir: SORTS[sortKey].dir } : {}),
       page,
       limit,
     },
@@ -144,7 +144,7 @@ function SchoolClassView({ view }: { view: View }) {
   function change(patch: Record<string, string>, keepPage = false) {
     const next = new URLSearchParams(params);
     for (const [key, value] of Object.entries(patch)) {
-      if (value === "" || (key === "sort" && value === "class") || (key === "limit" && Number(value) === STUDENT_PAGE_SIZES[0]) || (key === "page" && value === "1")) next.delete(key);
+      if (value === "" || (key === "sort" && value === "name") || (key === "limit" && Number(value) === STUDENT_PAGE_SIZES[0]) || (key === "page" && value === "1")) next.delete(key);
       else next.set(key, value);
     }
     if (!keepPage && !("page" in patch)) next.delete("page");
@@ -161,7 +161,7 @@ function SchoolClassView({ view }: { view: View }) {
     setText("");
     change({ department: "", class: "", section: "", gender: "", q: "", sort: "" });
   };
-  const filtersSet = (departmentId ? 1 : 0) + (classId ? 1 : 0) + (view === "students" && sectionId ? 1 : 0) + (view === "students" && gender ? 1 : 0) + (q.trim() ? 1 : 0) + (view === "students" && sortKey !== "class" ? 1 : 0);
+  const filtersSet = (departmentId ? 1 : 0) + (classId ? 1 : 0) + (view === "students" && sectionId ? 1 : 0) + (view === "students" && gender ? 1 : 0) + (q.trim() ? 1 : 0) + (view === "students" && sortKey !== "name" ? 1 : 0);
 
   const departments = structure?.departments ?? [];
   const hasLoose = structure?.classes.some((c) => !c.departmentId) ?? false;
@@ -348,14 +348,14 @@ function SchoolClassView({ view }: { view: View }) {
                     options={GENDERS.map((g) => ({ value: g, label: g === "Male" ? "Boys (Male)" : g === "Female" ? "Girls (Female)" : "Other" }))}
                     onChange={(id) => change({ gender: id })}
                   />
-                  {/* The usual order (class and section) is the list's first row; another one is tinted like a filter. */}
+                  {/* The usual order (A to Z) is the list's first row; another one is tinted like a filter. */}
                   <FilterSelect
                     id="school-class-order"
                     name="Order"
-                    all={SORTS.class.label}
-                    value={sortKey === "class" ? "" : sortKey}
+                    all={SORTS.name.label}
+                    value={sortKey === "name" ? "" : sortKey}
                     options={Object.entries(SORTS)
-                      .filter(([value]) => value !== "class")
+                      .filter(([value]) => value !== "name")
                       .map(([value, s]) => ({ value, label: s.label }))}
                     onChange={(value) => change({ sort: value })}
                   />

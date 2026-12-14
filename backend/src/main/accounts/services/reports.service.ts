@@ -5,6 +5,7 @@ import { Expense } from "../../expenses/models/Expense";
 import { FeeAccount } from "../../fees/models/FeeAccount";
 import { refundNumber } from "../../fees/services/accountView";
 import { Payslip } from "../../payroll/models/Payslip";
+import { SalaryPayment } from "../../payroll/models/SalaryPayment";
 import { Student } from "../../students/models/Student";
 import { eventMoneyBetween } from "../../schoolEvents/services/schoolEvents.service";
 import { dayDate, dayText } from "./yearOf";
@@ -46,7 +47,7 @@ export async function dayBook(tenantId: string, from: string, to: string) {
   checkRange(from, to);
   const school = asId(tenantId);
   const range = { $gte: dayDate(from), $lte: dayDate(to) };
-  const [payments, refunds, expenses, slips, events] = await Promise.all([
+  const [payments, refunds, expenses, slips, events, salaries] = await Promise.all([
     FeeAccount.aggregate<{ studentId: Types.ObjectId; p: { _id: Types.ObjectId; number: string; paidOn: Date; mode: string; amount: number; receivedBy: { name: string }; allocations: { name: string }[] } }>([
       // A cheque or a demand draft counts on the day it was cleared, not before (2026-12-07, owner); an earlier year's advance brought into
       // this year is no new money.
@@ -67,6 +68,7 @@ export async function dayBook(tenantId: string, from: string, to: string) {
     Expense.find({ tenantId: school, date: range, cancelled: null }).lean(),
     Payslip.find({ tenantId: school, status: "paid", "paid.on": range }).lean(),
     eventMoneyBetween(school, from, to),
+    SalaryPayment.find({ tenantId: school, active: true, paidOn: range }).lean(),
   ]);
   const students = await Student.find({ tenantId: school, _id: { $in: [...new Set([...payments, ...refunds].map((x) => x.studentId.toString()))].map(asId) } }).select("firstName lastName admissionNumber").lean();
   const nameOf = new Map(students.map((s) => [s._id.toString(), `${s.firstName} ${s.lastName}`.trim()]));
@@ -79,6 +81,8 @@ export async function dayBook(tenantId: string, from: string, to: string) {
     ...expenses.map((e): Entry => ({ date: dayText(e.date), type: "expense", number: e.number, title: e.vendorName ?? e.head, detail: e.title, mode: e.mode, in: 0, out: e.amount, paper: { kind: "expense-voucher", id: e._id.toString() }, by: e.createdBy.name, head: e.head })),
     ...events.map((r): Entry => ({ date: r.paidOn, type: "event", number: r.number, title: r.studentName, detail: r.eventTitle, mode: r.mode, in: r.amount, out: 0, paper: { kind: "event-receipt", id: r._id.toString() }, by: r.receivedBy.name })),
     ...slips.map((s): Entry => ({ date: dayText(s.paid!.on), type: "salary", number: s.number, title: s.name, detail: `Salary ${s.month}`, mode: s.paid!.mode, in: 0, out: s.net, paper: { kind: "salary-slip", id: s._id.toString() }, by: s.paid!.by.name })),
+    // Salary given without a slip (slips are paused): it has no paper.
+    ...salaries.map((s): Entry => ({ date: dayText(s.paidOn), type: "salary", number: s.number, title: s.name, detail: `Salary ${s.month}`, mode: s.mode, in: 0, out: s.amount, paper: null, by: s.by.name })),
   ].sort((a, b) => a.date.localeCompare(b.date) || a.type.localeCompare(b.type) || a.number.localeCompare(b.number));
 
   const sum = (type: EntryType, side: "in" | "out") => round(entries.filter((e) => e.type === type).reduce((s, e) => s + e[side], 0));

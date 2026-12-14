@@ -528,7 +528,7 @@ export default function StudentAccountPage() {
               </Button>
               <Button variant="outline" size="sm" onClick={() => setDialog({ kind: "own" })}>
                 <ListPlus className="size-4" aria-hidden />
-                Change fees
+                {account.lines.some((l) => l.kind !== "fine" && l.kind !== "bus") ? "Change fees" : "Add fees"}
               </Button>
             </>
           ) : (

@@ -104,6 +104,7 @@ export default function ResetPassword() {
             Confirm new password
           </Label>
           <PasswordInput
+          
             id="confirm"
             placeholder="Confirm new password"
             autoComplete="new-password"

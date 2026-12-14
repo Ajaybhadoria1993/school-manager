@@ -190,7 +190,7 @@ describe("the student list filtered by department", () => {
 
   it("shows the students of the classes of a department, or of the classes in none, and combines with the class and the search", async () => {
     const s = await ready();
-    expect(await listed(s.token, `&departmentId=${s.primary}`)).toEqual(["Dev Verma", "Asha Verma", "Bina Verma", "Chitra Verma"]);
+    expect(await listed(s.token, `&departmentId=${s.primary}`)).toEqual(["Asha Verma", "Bina Verma", "Chitra Verma", "Dev Verma"]);
     expect(await listed(s.token, `&departmentId=${s.middle}`)).toEqual([]);
     expect(await listed(s.token, "&departmentId=none")).toEqual([]);
     expect(await listed(s.token, `&departmentId=${s.primary}&classId=${s.c5}&sectionId=${s.b}`)).toEqual(["Chitra Verma"]);
@@ -215,7 +215,7 @@ describe("the student list filtered by department", () => {
     });
     expect(eshan.status, JSON.stringify(eshan.body)).toBe(201);
     expect(await listed(s.token, "&gender=Male")).toEqual(["Eshan Rao"]);
-    expect(await listed(s.token, "&gender=Female")).toEqual(["Dev Verma", "Asha Verma", "Bina Verma", "Chitra Verma"]);
+    expect(await listed(s.token, "&gender=Female")).toEqual(["Asha Verma", "Bina Verma", "Chitra Verma", "Dev Verma"]);
     expect(await listed(s.token, `&gender=Female&classId=${s.c5}&sectionId=${s.a}`)).toEqual(["Asha Verma", "Bina Verma"]);
     expect(await listed(s.token, "&gender=Male&q=asha")).toEqual([]);
     // The count and the pages follow the filter.

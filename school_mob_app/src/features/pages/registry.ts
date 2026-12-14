@@ -4,6 +4,7 @@ import * as academics from './defs/academics';
 import * as attendance from './defs/attendance';
 import * as exams from './defs/exams';
 import * as inquiries from './defs/inquiries';
+import * as logins from './defs/loginActivity';
 import * as money from './defs/money';
 import * as office from './defs/office';
 import * as people from './defs/people';
@@ -19,6 +20,7 @@ export const PAGES: Record<string, PageDef> = {
   'My salary': accounts.mySalary,
   Teachers: people.teachers,
   Staff: people.staff,
+  'Login activity': logins.loginActivity,
   Inquiries: inquiries.inquiries,
   Classes: academics.classes,
   'Academic years': academics.years,
@@ -46,6 +48,7 @@ export const PAGES: Record<string, PageDef> = {
   Vehicles: transport.vehicles,
   Drivers: transport.drivers,
   Routes: transport.routes,
+  'Live tracking': transport.tracking,
   Letters: office.letters,
   'My letters': office.myLetters,
   Documents: office.documents,

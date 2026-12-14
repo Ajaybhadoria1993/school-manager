@@ -226,20 +226,17 @@ export const step3Schema = z
   .object({
     adminName: z.string().trim().min(2, "Enter your full name").max(100).regex(/^[^<>]*$/, "This cannot contain < or >"),
     designation: z.enum(DESIGNATIONS, { message: "Choose your role in the school" }),
-    designationOther: optional(z.string().trim().min(2, "Tell us your role").max(50).regex(/^[^<>]*$/, "This cannot contain < or >")),
     mobile: phoneNumber("Enter a 10-digit mobile number", INDIAN_MOBILE),
     alternateMobile: optional(phoneNumber("Enter a 10-digit mobile number", INDIAN_MOBILE)),
   })
   .superRefine((d, ctx) => {
-    if (d.designation === OTHER_CHOICE && !d.designationOther) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["designationOther"], message: "Tell us your role" });
-    }
     // Both numbers are already in their one written form here (+91 and a leading 0 taken off), so equal means the same number.
     if (d.alternateMobile && d.alternateMobile === d.mobile) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["alternateMobile"], message: "The alternate number must be different from your mobile number" });
     }
   })
-  .transform((d) => ({ ...d, designationOther: d.designation === OTHER_CHOICE ? d.designationOther : undefined }));
+  // Only the five roles are offered (2026-12-14): nothing is written in, and an older "Other" role's words are dropped.
+  .transform((d) => ({ ...d, designationOther: undefined as string | undefined }));
 
 /** Step 4: the declaration before submitting. */
 export const step4Schema = z.object({

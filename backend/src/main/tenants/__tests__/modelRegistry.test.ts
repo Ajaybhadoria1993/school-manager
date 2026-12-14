@@ -31,6 +31,7 @@ const PLATFORM_MODELS: Record<string, string> = {
  */
 const YEAR_FREE_MODELS: Record<string, string> = {
   AcademicYear: "is the session itself",
+  LoginDay: "who signed in and for how long goes by dates, and old days drop off by themselves",
   ChangeLog: "who changed what and when (the History panel) is a lasting trail of the school; it must outlive every session",
   SchoolSubscription: "how long the school is covered for the software; billing runs by calendar months, not school years",
   SubscriptionPayment: "a receipt of that billing; it goes by its own dates",
@@ -64,6 +65,7 @@ const YEAR_FREE_MODELS: Record<string, string> = {
   Vehicle: "a vehicle of the school (its plate, its papers) is the same every year",
   CrewMember: "a driver or an attendant is the same person every year; the routes they run are the school's own list",
   AttendanceQr: "the code printed at the school's gate; it works until the school makes a new one, whatever the session",
+  VehiclePosition: "where a vehicle was last seen is a moment, one row per vehicle that is replaced by the next ping; it belongs to no session",
   TransportRoute: "a route with its stops is the school's own list and lasts across sessions",
   DocumentSettings: "how the school grades and what it passes is the school's own rule, the same every session",
   StudentFile: "a child's admission papers (birth certificate, TC...) are the child's, the same every session until the school changes them",

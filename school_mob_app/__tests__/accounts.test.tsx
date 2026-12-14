@@ -256,6 +256,94 @@ describe('Payroll while salary slips are paused (2026-12-07)', () => {
   });
 });
 
+// Giving a month's salary (2026-12-13, owner: a button on each person and Pay all, a window before saving, and Undo for 24 hours).
+describe('Giving a salary', () => {
+  const paid = (id: string, amount: number, undoUntil: string | null, canUndo = undoUntil !== null) => ({ id, amount, on: `${month}-05`, mode: 'cash', reference: null, by: 'Meena', undoUntil, canUndo });
+  const salary = (gross: number) => ({ basic: gross, gross });
+  let before: unknown;
+  let mine: unknown;
+  beforeEach(() => {
+    mine = answers['/payroll/mine'];
+    before = answers['/payroll/people'];
+    answers['/payroll/people'] = {
+      items: [
+        { type: 'teacher', id: 't1', name: 'Kavita Rao', post: 'Teacher', employeeCode: null, salary: salary(35000), paid: null, canPay: true },
+        { type: 'staff', id: 'f2', name: 'Sita Devi', post: 'Receptionist', employeeCode: null, salary: salary(15000), paid: paid('p1', 15000, '2099-01-01T00:00:00.000Z'), canPay: false },
+      ],
+      without: 0,
+      month: { month, first: '2000-01', last: month, paid: { people: 1, amount: 15000 }, due: { people: 1, amount: 35000 }, batch: { id: 'b1', people: 1, amount: 15000, undoUntil: '2099-01-01T00:00:00.000Z' } },
+    };
+  });
+  afterEach(() => {
+    answers['/payroll/people'] = before;
+    answers['/payroll/mine'] = mine;
+  });
+  const posts = () => asked.filter(a => a.method === 'post');
+
+  it('asks for the month and says who has its salary and what is left', async () => {
+    await showPage('Payroll');
+    expect(asked.find(a => a.url === '/payroll/people')?.params.month).toBe(month);
+    expect(words()).toContain('Paid 5 ');
+    expect(words()).toContain('₹15,000 paid to 1 · ₹35,000 left for 1');
+  });
+
+  it('Pay salary opens a window, and nothing is sent until Save', async () => {
+    await showPage('Payroll');
+    await press('Pay salary');
+    expect(posts()).toHaveLength(0);
+    await press('Save');
+    expect(posts().map(p => [p.url, p.body])).toEqual([
+      ['/payroll/payments', { month, paidOn: todayInIndia(), mode: 'cash', people: [{ type: 'teacher', id: 't1', amount: 35000 }] }],
+    ]);
+  });
+
+  it('Pay all says how many and how much, then pays everyone left', async () => {
+    await showPage('Payroll');
+    await press('Pay all');
+    expect(words()).toContain('1 person · ₹35,000');
+    await press('Save');
+    expect(posts().map(p => [p.url, p.body])).toEqual([['/payroll/payments', { month, paidOn: todayInIndia(), mode: 'cash' }]]);
+  });
+
+  it('Undo asks first, for one salary and for a whole Pay all', async () => {
+    await showPage('Payroll');
+    await press('Undo salary');
+    expect(posts()).toHaveLength(0);
+    await press('Undo');
+    expect(posts().at(-1)?.url).toBe('/payroll/payments/p1/undo');
+    await press('Undo Pay all');
+    await press('Undo');
+    expect(posts().at(-1)?.url).toBe('/payroll/payments/batch/b1/undo');
+  });
+
+  // The school admin takes a mistake back at any time: the server says who may (2026-12-13).
+  it('offers Undo salary after 24 hours to the one the server says may', async () => {
+    (answers['/payroll/people'] as { items: { paid: unknown }[] }).items[1].paid = paid('p1', 15000, null, true);
+    await showPage('Payroll');
+    expect(tree.root.findAll(n => n.props.accessibilityLabel === 'Undo salary').length).toBeGreaterThan(0);
+  });
+
+  it('My salary shows the salaries given to the person, with no slip', async () => {
+    answers['/payroll/mine'] = { items: [], given: [{ id: 'g1', number: 'SAL/2026-27/0009', month, amount: 30000, on: `${month}-05`, mode: 'bank_transfer', reference: 'T9' }] };
+    signIn('teacher', ['calendar.view']);
+    await showPage('My salary');
+    expect(words()).toContain('₹30,000');
+    expect(words()).toContain('Bank transfer');
+    await openRow();
+    expect(words()).toContain('SAL/2026-27/0009');
+    expect(words()).not.toContain('Download');
+  });
+
+  it('a person who may only look has no Pay and no Undo', async () => {
+    signIn('accountant', ['payroll.view']);
+    await showPage('Payroll');
+    expect(words()).toContain('Kavita Rao');
+    for (const label of ['Pay salary', 'Pay all', 'Undo salary', 'Undo Pay all']) {
+      expect(tree.root.findAll(n => n.props.accessibilityLabel === label)).toHaveLength(0);
+    }
+  });
+});
+
 // Slips as they work when switched on again (SALARY_SLIPS.paused = false).
 describe('Payroll', () => {
   beforeEach(() => {

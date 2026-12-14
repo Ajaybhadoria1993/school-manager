@@ -22,6 +22,7 @@ export * from "./studentPickup";
 export * from "./subscription";
 export * from "./inquiries";
 export * from "./history";
+export * from "./loginActivity";
 export * from "./accounts";
 export * from "./events";
 export * from "./requests";

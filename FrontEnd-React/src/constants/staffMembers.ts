@@ -6,8 +6,10 @@ import type { UserRole } from "../types";
  * school's own: its name is written in the form. A person who also teaches is a Teacher too (the form's *Also a teacher*).
  */
 export const STAFF_ROLES = [
-  { key: "principal", label: "Principal", description: "Runs the school with the school admin: every page of the school's set-up." },
-  { key: "vice_principal", label: "Vice principal", description: "Works with the principal. Sees the dashboard and the calendar." },
+  { key: "chairman", label: "Chairman", description: "Heads the school." },
+  { key: "director", label: "Director", description: "Directs the school." },
+  { key: "principal", label: "Principal", description: "Runs the school." },
+  { key: "vice_principal", label: "Vice principal", description: "Works with the principal." },
   { key: "accountant", label: "Accountant", description: "Fees and accounts." },
   { key: "receptionist", label: "Receptionist", description: "The front desk: enquiries, visitors and admissions." },
   { key: "management", label: "Management", description: "A member of the school's management, who looks at how the school is doing." },
@@ -39,7 +41,13 @@ export const staffRoleLabel = (role: string, other?: string | null) => (role ===
  * The principal keeps their login even when they also teach (the server's ROLES_KEEPING_THEIR_LOGIN): they are still the principal, and a
  * teacher of the school without a teacher login. Every other role who also teaches signs in as a teacher, keeping what their role may do.
  */
-export const ROLES_KEEPING_THEIR_LOGIN: readonly string[] = ["principal"];
+export const ROLES_KEEPING_THEIR_LOGIN: readonly string[] = ["chairman", "director", "principal"];
+
+/**
+ * The people who run the school, the highest first (the server's LEADER_ROLES): who may add one, and what they may give, the server says
+ * (`GET /staff/members/leader-options`); what the new person may do is ticked while they are added.
+ */
+export const LEADER_ROLES: readonly string[] = ["chairman", "director", "principal", "vice_principal"];
 
 /** Who may add and manage staff (the server's STAFF_WRITERS). */
 export const STAFF_MANAGERS: readonly UserRole[] = ["school_admin", "principal"];

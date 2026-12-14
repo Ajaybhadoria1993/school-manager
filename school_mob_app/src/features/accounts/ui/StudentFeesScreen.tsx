@@ -45,6 +45,9 @@ const STATUS: Record<
   late: { word: 'Late', tone: 'red' },
 };
 
+/** Whether there is a fee to change; a late fine and the bus fee are not written in Change fees. */
+const hasFees = (a: FeeAccount) => a.lines.some(l => l.kind !== 'fine' && l.kind !== 'bus');
+
 /** The changes this account can take now, in the order the website offers them. */
 export function feeChanges(
   a: FeeAccount,
@@ -74,7 +77,7 @@ export function feeChanges(
     if (a.lines.some(l => l.kind === 'yearly' && l.paid + l.off === 0)) {
       out.push({ label: 'How it is paid', ask: () => askStudentPlan(a) });
     }
-    out.push({ label: 'Change fees', ask: () => askOwnFees(a) });
+    out.push({ label: hasFees(a) ? 'Change fees' : 'Add fees', ask: () => askOwnFees(a) });
     if ((a.optional ?? []).length > 0 && !a.custom) {
       out.push({ label: 'Optional fees', ask: () => askOptional(a) });
     }
@@ -212,8 +215,8 @@ export function StudentFeesScreen({
       action={
         changes.length > 0 ? (
           <HeaderButton
-            label="Change"
-            icon="pencil"
+            label={a && !hasFees(a) ? 'Add fees' : 'Change'}
+            icon={a && !hasFees(a) ? 'plus' : 'pencil'}
             onPress={() => setChanging(true)}
           />
         ) : undefined
@@ -399,7 +402,7 @@ export function StudentFeesScreen({
           )}
           {changing && (
             <SheetWindow
-              title="Change fees"
+              title={hasFees(a) ? 'Change fees' : 'Add fees'}
               sub={a.student.name}
               onClose={() => setChanging(false)}
             >

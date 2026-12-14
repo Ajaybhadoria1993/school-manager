@@ -28,6 +28,8 @@ const routes: RouteObject[] = [
       { path: "accept-invite", ...lazyRoute(() => import("../pages/auth/AcceptInvite")) },
       // A teacher's or a staff member's login invitation (2026-11-26): they choose their password.
       { path: "set-password", ...lazyRoute(() => import("../pages/auth/SetPassword")) },
+      // A driver's phone: no sign-in, the private link of the vehicle (after the #) is the proof. Shares the phone's GPS with the live map.
+      { path: "driver-track", ...lazyRoute(() => import("../pages/driver/DriverTrack")) },
       // "Scan from phone": the QR code of a diary photo opens this on a phone. No sign-in: the code after the # is the proof.
       { path: "phone-upload", ...lazyRoute(() => import("../pages/phoneUpload/PhoneUploadPage")) },
 
@@ -88,6 +90,8 @@ const routes: RouteObject[] = [
               { path: "permissions", ...lazyRoute(() => import("../pages/permissions/Permissions")) },
               // Keep old bookmarks working while the teacher directory and management now share one page.
               { path: "school/teachers", element: <Navigate to="/teachers" replace /> },
+              // Who of the teachers and staff signed in and for how long: the school admin and the principal.
+              { path: "login-activity", ...lazyRoute(() => import("../pages/loginActivity/LoginActivity")) },
               { path: "school/teachers/export", ...lazyRoute(() => import("../pages/school/TeacherExport")) },
               { path: "school/teachers/:id", ...lazyRoute(() => import("../pages/school/TeacherDetail")) },
               {
@@ -310,6 +314,7 @@ const routes: RouteObject[] = [
               { path: "transport/vehicles", ...lazyRoute(() => import("../pages/transport/Vehicles")) },
               { path: "transport/drivers", ...lazyRoute(() => import("../pages/transport/Drivers")) },
               { path: "transport/routes", ...lazyRoute(() => import("../pages/transport/Routes")) },
+              { path: "transport/tracking", ...lazyRoute(() => import("../pages/transport/Tracking")) },
             ],
           },
           // Documents: the ID cards and the exam report cards of a class, to print (documents.view).
@@ -363,7 +368,7 @@ const routes: RouteObject[] = [
             children: [{ path: "attendance/staff", ...lazyRoute(() => import("../pages/attendance/StaffAttendance")) }],
           },
           {
-            ...lazyRoute(() => import("./SchoolAdminRoute")),
+            ...lazyRoute(() => import("./SubscriberRoute")),
             children: [{ path: "subscription", ...lazyRoute(() => import("../pages/subscription/Subscription")) }],
           },
           {

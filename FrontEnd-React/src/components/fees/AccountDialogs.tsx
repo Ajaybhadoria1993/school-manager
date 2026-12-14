@@ -438,7 +438,8 @@ export function OwnFeesDialog({ account, view, onClose, onUseClassFees }: Props 
   );
   // The row added last: its name takes the cursor, so the names are offered at once.
   const [fresh, setFresh] = useState<string | null>(null);
-  const known = [...account.lines.map((l) => l.name), ...account.optional.map((o) => o.name)];
+  // A late fine and the bus fee are not names to pick: the software writes those.
+  const known = [...account.lines.filter((l) => l.kind !== "fine" && l.kind !== "bus").map((l) => l.name), ...account.optional.map((o) => o.name)];
   const form = useFormErrors();
   const [save, { isLoading }] = useSaveOwnFeesMutation();
   const { push } = useToast();

@@ -196,6 +196,8 @@ export const TEACHER_DESIGNATIONS = [
  * `other` is a role of the school's own: its name is written when the person is added (`roleOther`).
  */
 export const STAFF_MEMBER_ROLES = [
+  { key: "chairman", label: "Chairman", login: "principal", description: "Heads the school. What they may do is chosen when they are added." },
+  { key: "director", label: "Director", login: "principal", description: "Directs the school. What they may do is chosen when they are added." },
   { key: "principal", label: "Principal", login: "principal", description: "Runs the school with the school admin: every page of the school's set-up." },
   { key: "vice_principal", label: "Vice principal", login: "staff", description: "Works with the principal. Sees the dashboard and the calendar." },
   { key: "accountant", label: "Accountant", login: "accountant", description: "Fees and accounts." },
@@ -227,9 +229,24 @@ export const staffRoleLabel = (role: string, other?: string | null) => (role ===
  * (classes, periods) without a teacher login. Every other role who also teaches signs in as a teacher and keeps what their role's list gives
  * on the whole school (2026-11-26: an Accountant who takes a class too; permissions/services/permission.service.ts `accessOf`).
  */
-export const ROLES_KEEPING_THEIR_LOGIN: readonly string[] = ["principal"];
+export const ROLES_KEEPING_THEIR_LOGIN: readonly string[] = ["chairman", "director", "principal"];
+/**
+ * The people who run the school, the highest first (2026-12-14, the owner): each may add and change only those below. What one may do is
+ * chosen when they are added (StaffMember.accessMode): "full" is the principal's own login; "chosen" is a staff login with that person's
+ * own list; null (nobody chose) is the usual of the role. The Owner is the school admin's own title, never added as staff.
+ */
+export const LEADER_ROLES: readonly string[] = ["chairman", "director", "principal", "vice_principal"];
+/** A title's place, 0 the highest. */
+export const RANK_OF_ROLE: Readonly<Record<string, number>> = { chairman: 1, director: 2, principal: 3, vice_principal: 4 };
+/** The school admin's by the role they said at sign-up; anything else (an older school's) counts as the Owner. */
+export const RANK_OF_DESIGNATION: Readonly<Record<string, number>> = { Owner: 0, Chairman: 1, Director: 2, Principal: 3, "Vice Principal": 4 };
+export const ACCESS_MODES = ["full", "chosen"] as const;
+export type AccessMode = (typeof ACCESS_MODES)[number];
 /** The User role a staff member signs in with: their own; or a teacher's when they also teach and their role has no pages of its own. */
-export function loginRoleOf(role: string, alsoTeacher: boolean): UserRole {
+export function loginRoleOf(role: string, alsoTeacher: boolean, accessMode?: AccessMode | null): UserRole {
+  if (LEADER_ROLES.includes(role) && accessMode === "full") return "principal";
+  // A leader with their own list is a staff login like any other: the list is what they may do.
+  if (LEADER_ROLES.includes(role) && accessMode === "chosen") return alsoTeacher ? "teacher" : "staff";
   if (alsoTeacher && !ROLES_KEEPING_THEIR_LOGIN.includes(role)) return "teacher";
   return STAFF_MEMBER_ROLES.find((r) => r.key === role)?.login ?? "staff";
 }

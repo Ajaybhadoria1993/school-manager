@@ -140,7 +140,7 @@ describe("marking students inactive", () => {
 });
 
 describe("the inactive students", () => {
-  it("lists them with the class they were in, who made them inactive, when and why; the newest first; searchable", async () => {
+  it("lists them with the class they were in, who made them inactive, when and why; A to Z; searchable", async () => {
     const s = await ready();
     const asha = await admit(s, "Asha", { rollNumber: 1 });
     const kabir = await admit(s, "Kabir", {}, "9111111111");
@@ -150,8 +150,8 @@ describe("the inactive students", () => {
     const res = await get(s.token, "/inactive");
     expect(res.status).toBe(200);
     expect(res.body.data).toMatchObject({ total: 2, page: 1 });
-    expect(res.body.data.items.map((i: { name: string }) => i.name)).toEqual(["Kabir Verma", "Asha Verma"]);
-    expect(res.body.data.items[1]).toMatchObject({
+    expect(res.body.data.items.map((i: { name: string }) => i.name)).toEqual(["Asha Verma", "Kabir Verma"]);
+    expect(res.body.data.items[0]).toMatchObject({
       id: asha.id,
       admissionNumber: asha.admissionNumber,
       className: "Class 5",

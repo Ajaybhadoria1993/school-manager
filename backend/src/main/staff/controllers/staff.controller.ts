@@ -11,6 +11,7 @@ import { LoginResetService } from "../services/loginReset.service";
 import type { CreateStaffMemberInput, CreateTeacherInput, GiveLoginInput, ImportTeachersInput, ListStaffMembersQuery, UpdateStaffMemberInput, UpdateTeacherSettingsInput, ListTeachersQuery, ResetLoginInput, SetClassTeacherInput, SetHelperTeacherInput, UpdateTeacherInput } from "../schemas/staff.schemas";
 import { ClassTeacherService } from "../services/classTeacher.service";
 import { StaffMemberService } from "../services/staffMember.service";
+import { Leaders } from "../services/leaders.service";
 import { TeacherExportService } from "../services/teacherExport.service";
 import { TeacherImportService } from "../services/teacherImport.service";
 import { TeacherService } from "../services/teacher.service";
@@ -148,6 +149,11 @@ export const listStaffMembers = asyncHandler(async (req: Request, res: Response)
   return sendOk(res, await StaffMemberService.list(tenantOf(req), req.validatedQuery as ListStaffMembersQuery));
 });
 
+/** What the person signed in may add of the people who run the school, and the boxes they may give. */
+export const getLeaderOptions = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await Leaders.options(req.user!));
+});
+
 export const getStaffMember = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(res, await StaffMemberService.get(tenantOf(req), idOf(req)));
 });
@@ -156,18 +162,18 @@ export const createStaffMember = asyncHandler(async (req: Request, res: Response
   const tenantId = tenantOf(req);
   const input = body<CreateStaffMemberInput>(req);
   const sides = await sidesChosen(tenantId, req.user!.role, input.mediumIds);
-  const made = await StaffMemberService.create(tenantId, input, req.user?.userId ?? null);
+  const made = await StaffMemberService.create(tenantId, input, req.user?.userId ?? null, req.user);
   const notAdded = await addToSides(sides, (sideId) => StaffMediumService.add(tenantId, made.id, sideId));
   return sendCreated(res, { ...made, ...(notAdded.length > 0 ? { notAdded } : {}) }, "Staff member added");
 });
 
 export const updateStaffMember = asyncHandler(async (req: Request, res: Response) => {
-  return sendOk(res, await StaffMemberService.update(tenantOf(req), idOf(req), body<UpdateStaffMemberInput>(req)), "Staff member saved");
+  return sendOk(res, await StaffMemberService.update(tenantOf(req), idOf(req), body<UpdateStaffMemberInput>(req), req.user), "Staff member saved");
 });
 
 /** Give login access to a staff member (as for a teacher). */
 export const giveStaffLogin = asyncHandler(async (req: Request, res: Response) => {
-  return sendOk(res, await StaffMemberService.giveLogin(tenantOf(req), idOf(req), body<GiveLoginInput>(req)), "Invitation sent");
+  return sendOk(res, await StaffMemberService.giveLogin(tenantOf(req), idOf(req), body<GiveLoginInput>(req), req.user), "Invitation sent");
 });
 
 /** Reset login of a staff member (as for a teacher). */
@@ -177,7 +183,7 @@ export const resetStaffLogin = asyncHandler(async (req: Request, res: Response) 
 
 /** Takes away a person who has no login. */
 export const removeStaffMember = asyncHandler(async (req: Request, res: Response) => {
-  await StaffMemberService.remove(tenantOf(req), idOf(req));
+  await StaffMemberService.remove(tenantOf(req), idOf(req), req.user);
   return sendOk(res, {}, "Staff member removed");
 });
 
