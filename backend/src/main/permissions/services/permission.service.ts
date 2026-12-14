@@ -15,6 +15,7 @@ import {
   PROFILES,
   PROFILE_KEYS,
   PROFILE_OF_ROLE,
+  SUBSCRIPTION_KEY,
   isNamedRoleKey,
   kindOfProfile,
   namedRoleKey,
@@ -54,6 +55,10 @@ export interface NamedRole extends ProfileDef {
   custom: boolean;
   people: number;
 }
+
+/** What of a staff record says what they may do. */
+const PERSON_FIELDS = "role roleOther accessMode permissions";
+type StaffPerson = { role?: string | null; roleOther?: string | null; accessMode?: string | null; permissions?: string[] };
 
 /** A role's name as it is kept: spaces made one. */
 const cleanName = (name: string) => name.trim().replace(/\s+/g, " ");
@@ -178,11 +183,19 @@ export class PermissionService {
    * teacher: a Coordinator who takes a class) signs in as a teacher, and keeps their role (2026-11-26). Their staff record is on the side of
    * the school the login belongs to (`homeTenantId` when the request was moved to another medium).
    */
-  private static async staffRoleOfTeacher(user: { userId: string; tenantId: string | null; homeTenantId?: string }): Promise<string | null> {
+  private static async staffRecordOfTeacher(user: { userId: string; tenantId: string | null; homeTenantId?: string }): Promise<StaffPerson | null> {
     const home = user.homeTenantId ?? user.tenantId;
     if (!home || !Types.ObjectId.isValid(user.userId)) return null;
-    const member = await StaffMember.findOne({ tenantId: new Types.ObjectId(home), userId: new Types.ObjectId(user.userId) }).select("role roleOther").lean();
-    return member ? PermissionService.staffProfileOf(member) : null;
+    return StaffMember.findOne({ tenantId: new Types.ObjectId(home), userId: new Types.ObjectId(user.userId) }).select(PERSON_FIELDS).lean();
+  }
+
+  /** What a person of the staff may do on the whole school: a leader with their own list has that; everyone else their kind's. */
+  private static async staffKeys(tenantId: string, member: StaffPerson | null): Promise<string[]> {
+    if (member?.accessMode === "chosen") {
+      const offered = new Set(permissionsFor("staff"));
+      return withImplied(member.permissions ?? []).filter((k) => offered.has(k));
+    }
+    return PermissionService.offeredKeysFor(tenantId, PermissionService.staffProfileOf(member));
   }
 
   /** The kind of person this login is, or null (nobody: no permissions). The school admin and the principal are not a kind: they can do everything. */
@@ -242,23 +255,44 @@ export class PermissionService {
    * about the whole school; a parent's is about their own children.
    */
   static async accessOf(user: { userId: string; role: string; tenantId: string | null; homeTenantId?: string }): Promise<Access> {
+    const access = await PermissionService.listedAccessOf(user);
+    // The school admin always pays; the session need not say so.
+    if (user.role === "school_admin" || !(await PermissionService.maySubscribe(user))) return access;
+    return { ...access, permissions: [...access.permissions, SUBSCRIPTION_KEY] };
+  }
+
+  /** Whether this login may see the school's subscription and pay for it: its administrator, or a leader given it (not inactive). */
+  static async maySubscribe(user: { userId: string; role: string; tenantId: string | null; homeTenantId?: string }): Promise<boolean> {
+    if (user.role === "school_admin") return true;
+    const home = user.homeTenantId ?? user.tenantId;
+    if (!home || ["parent", "student", "super_admin"].includes(user.role) || !Types.ObjectId.isValid(user.userId)) return false;
+    return !!(await StaffMember.exists({ tenantId: new Types.ObjectId(home), userId: new Types.ObjectId(user.userId), canSubscribe: true, status: { $ne: "inactive" } }));
+  }
+
+  private static async listedAccessOf(user: { userId: string; role: string; tenantId: string | null; homeTenantId?: string }): Promise<Access> {
     if (FULL_ACCESS_ROLES.includes(user.role)) return { permissions: [...PERMISSION_KEYS], schoolPermissions: [...PERMISSION_KEYS] };
     if (!user.tenantId) return { permissions: [], schoolPermissions: [] };
     const tenantId = user.tenantId;
     if (user.role === "teacher") {
-      const staffRole = await PermissionService.staffRoleOfTeacher(user);
+      const record = await PermissionService.staffRecordOfTeacher(user);
       const [teacher, classTeacher, posts, staff] = await Promise.all([
         PermissionService.offeredKeysFor(tenantId, "teacher"),
         PermissionService.offeredKeysFor(tenantId, "class_teacher"),
         PermissionService.heldPosts(tenantId, user.userId),
-        staffRole ? PermissionService.offeredKeysFor(tenantId, staffRole) : Promise.resolve([]),
+        record ? PermissionService.staffKeys(tenantId, record) : Promise.resolve([]),
       ]);
       const granted = new Set([...teacher, ...classTeacher, ...posts.keys, ...staff]);
       return { permissions: PERMISSION_KEYS.filter((k) => granted.has(k)), schoolPermissions: staff, ...(posts.any ? { holdsClass: true } : {}) };
     }
-    const profile = await PermissionService.profileOf(user);
-    if (!profile) return { permissions: [], schoolPermissions: [] };
-    const permissions = await PermissionService.offeredKeysFor(tenantId, profile);
+    let permissions: string[];
+    if (user.role === "staff") {
+      const member = await StaffMember.findOne({ tenantId: new Types.ObjectId(tenantId), userId: new Types.ObjectId(user.userId) }).select(PERSON_FIELDS).lean();
+      permissions = await PermissionService.staffKeys(tenantId, member);
+    } else {
+      const profile = await PermissionService.profileOf(user);
+      if (!profile) return { permissions: [], schoolPermissions: [] };
+      permissions = await PermissionService.offeredKeysFor(tenantId, profile);
+    }
     return { permissions, schoolPermissions: user.role === "parent" || user.role === "student" ? [] : permissions };
   }
 

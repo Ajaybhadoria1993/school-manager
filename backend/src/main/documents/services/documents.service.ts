@@ -173,8 +173,7 @@ export class DocumentsService {
     if (!Types.ObjectId.isValid(classId) || !(await SchoolClass.exists({ _id: classId, tenantId: school }))) throw ApiError.notFound("Class not found", "CLASS_NOT_FOUND");
     const enrolments = await Enrolment.find({ tenantId: school, academicYearId: yearId, classId: asId(classId), status: "active", ...(sectionId ? { sectionId: asId(sectionId) } : {}) }).lean();
     const students = await Student.find({ tenantId: school, status: "active", _id: { $in: enrolments.map((e) => e.studentId) } }).select(STUDENT_FIELDS).lean();
-    const roll = new Map(enrolments.map((e) => [e.studentId.toString(), e.rollNumber ?? Number.MAX_SAFE_INTEGER]));
-    const sorted = students.sort((a, b) => roll.get(a._id.toString())! - roll.get(b._id.toString())! || fullName(a).localeCompare(fullName(b)));
+    const sorted = students.sort((a, b) => fullName(a).localeCompare(fullName(b)));
     if (sorted.length > MAX_CLASS_DOCUMENTS) {
       throw ApiError.badRequest(`This group has ${sorted.length} students. Choose a section, up to ${MAX_CLASS_DOCUMENTS} at a time.`, "TOO_MANY_STUDENTS");
     }

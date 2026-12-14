@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Save } from "lucide-react";
-import { DESIGNATIONS, OTHER_CHOICE, STATES } from "../../constants/schoolOptions";
+import { DESIGNATIONS, STATES } from "../../constants/schoolOptions";
 import { useAuth } from "../../hooks/useAuth";
 import { useGetMyProfileQuery, useUpdateMyProfileMutation } from "../../redux/api/profileApi";
 import { formatDay } from "../../utils/academicYear";
@@ -119,11 +119,6 @@ function PersonalForm({ profile }: { profile: MyProfile }) {
             <Field id="me-designation" label="Your role in the school">
               <Select id="me-designation" value={form.designation} options={DESIGNATIONS} placeholder="Choose role" onChange={(v) => set("designation", v)} />
             </Field>
-            {form.designation === OTHER_CHOICE && (
-              <Field id="me-designationOther" label="What is your role?" error={errors.designationOther}>
-                <Input {...text("designationOther")} maxLength={50} />
-              </Field>
-            )}
           </>
         )}
         <Field id="me-mobile" label="Mobile number" error={errors.mobile}>

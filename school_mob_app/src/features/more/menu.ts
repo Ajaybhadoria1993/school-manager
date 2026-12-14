@@ -6,7 +6,12 @@
  */
 import type { AuthUser, UserRole } from '@/core/session/types';
 import type { Tone } from '@/core/theme/theme';
-import { can, canOnSchool, FULL_ACCESS_ROLES } from '@/core/utils/permissions';
+import {
+  can,
+  canOnSchool,
+  FULL_ACCESS_ROLES,
+  maySubscribe,
+} from '@/core/utils/permissions';
 import { decidesRequests } from '@/features/requests/model';
 import type { IconName } from '@/shared/ui/Icon';
 
@@ -35,6 +40,8 @@ export interface MenuEntry {
   teachersOnly?: boolean;
   /** Only who answers change requests (docs/requests.md). */
   decidersOnly?: boolean;
+  /** For whoever pays the subscription (maySubscribe), whatever their role. */
+  subscribers?: boolean;
 }
 
 const HEADS: UserRole[] = ['school_admin', 'principal'];
@@ -50,7 +57,12 @@ const EMPLOYED: UserRole[] = [
 type Extra = Partial<
   Pick<
     MenuEntry,
-    'permission' | 'schoolWide' | 'ofClass' | 'teachersOnly' | 'decidersOnly'
+    | 'permission'
+    | 'schoolWide'
+    | 'ofClass'
+    | 'teachersOnly'
+    | 'decidersOnly'
+    | 'subscribers'
   >
 >;
 
@@ -123,6 +135,8 @@ export const MENU: MenuEntry[] = [
     HEADS,
     school('staff.view'),
   ),
+  // Who of the teachers and staff signed in, and how long they used the software (2026-12-13).
+  entry('People', 'Login activity', 'Logins', 'activity', 'green', HEADS),
   entry(
     'People',
     'Inquiries',
@@ -366,6 +380,15 @@ export const MENU: MenuEntry[] = [
     HEADS,
     school('transport.view'),
   ),
+  entry(
+    'Money and transport',
+    'Live tracking',
+    'Tracking',
+    'bus',
+    'sky',
+    HEADS,
+    school('transport.view'),
+  ),
 
   entry(
     'Office',
@@ -416,9 +439,15 @@ export const MENU: MenuEntry[] = [
   entry('School setup', 'Permissions', 'Permissions', 'shield', 'green', [
     'school_admin',
   ]),
-  entry('School setup', 'Subscription', 'Subscription', 'card', 'amber', [
-    'school_admin',
-  ]),
+  entry(
+    'School setup',
+    'Subscription',
+    'Subscription',
+    'card',
+    'amber',
+    ['school_admin'],
+    { subscribers: true },
+  ),
 
   entry('My work', 'My leave', 'My leave', 'file', 'sky', EMPLOYED),
   entry('My work', 'My letters', 'My letters', 'mail', 'violet', EMPLOYED),
@@ -435,6 +464,9 @@ export const MENU: MenuEntry[] = [
 export function menuVisible(item: MenuEntry, user: AuthUser): boolean {
   if (item.decidersOnly && !decidesRequests(user)) {
     return false;
+  }
+  if (item.subscribers) {
+    return maySubscribe(user);
   }
   if (item.ofClass && !user.holdsClass) {
     return false;

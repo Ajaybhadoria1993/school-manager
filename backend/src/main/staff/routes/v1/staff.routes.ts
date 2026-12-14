@@ -16,6 +16,7 @@ import {
   createStaffMember,
   exportTeachers,
   exportTeachersPreview,
+  getLeaderOptions,
   getMyTeacher,
   getTeacher,
   getTeacherClasses,
@@ -83,6 +84,7 @@ router.get("/teachers/summary", seeTeachers, getTeacherSummary);
 // Staff: the people who work for the school without teaching. A login is their email, given with an invitation (2026-11-26).
 router.get("/members", seeStaff, validate(listStaffMembersQuerySchema, "query"), listStaffMembers);
 router.post("/members", addStaff, validate(createStaffMemberSchema), createStaffMember);
+router.get("/members/leader-options", requirePermission("staff.add", "staff.edit"), getLeaderOptions);
 router.get("/members/:id", seeStaff, validate(idParamSchema, "params"), getStaffMember);
 router.patch("/members/:id", editStaff, validate(idParamSchema, "params"), staffMemberExists, validate(updateStaffMemberSchema), updateStaffMember);
 // Give login access (2026-11-26): their email becomes the login, Pending until they choose a password from the invitation; again = the invitation again.

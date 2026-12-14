@@ -1,5 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { ApiResponse, StaffMember, StaffMemberInput, StaffMemberList, StaffMemberQuery, TeacherMedium } from "../../types";
+import type { ApiResponse, LeaderOptions, StaffMember, StaffMemberInput, StaffMemberList, StaffMemberQuery, TeacherMedium } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
 /**
@@ -20,6 +20,11 @@ export const staffApi = createApi({
     }),
     getStaffMember: build.query<ApiResponse<StaffMember>, string>({
       query: (id) => `/staff/members/${id}`,
+      providesTags: ["StaffMember"],
+    }),
+    /** Which of the people who run the school may be added by whoever is signed in, and the boxes they may give. */
+    getLeaderOptions: build.query<ApiResponse<LeaderOptions>, void>({
+      query: () => "/staff/members/leader-options",
       providesTags: ["StaffMember"],
     }),
     /** Adds the person; with `giveLogin` their email becomes their login and the invitation is emailed. */
@@ -60,6 +65,7 @@ export const staffApi = createApi({
 
 export const {
   useGetStaffMembersQuery,
+  useGetLeaderOptionsQuery,
   useGetStaffMemberQuery,
   useCreateStaffMemberMutation,
   useGetStaffMediumsQuery,

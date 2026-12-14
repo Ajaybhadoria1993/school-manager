@@ -59,7 +59,7 @@ describe("the children of an exam", () => {
     expect(await order()).toEqual([["Asha Verma", 1], ["Kabir Rao", 2]]);
     // Swapped in one save.
     expect((await rolls([{ studentId: s.asha.id, rollNumber: 2 }, { studentId: s.kabir.id, rollNumber: 1 }])).status).toBe(200);
-    expect(await order()).toEqual([["Kabir Rao", 1], ["Asha Verma", 2]]);
+    expect(await order()).toEqual([["Asha Verma", 2], ["Kabir Rao", 1]]);
 
     const twice = await rolls([{ studentId: s.asha.id, rollNumber: 3 }, { studentId: s.kabir.id, rollNumber: 3 }]);
     expect(twice.status).toBe(400);
@@ -68,13 +68,13 @@ describe("the children of an exam", () => {
     expect(taken.status).toBe(409);
     expect(taken.body).toMatchObject({ code: "ROLL_NUMBER_TAKEN", message: "Roll number 1 of Class 5 is Kabir Rao's" });
     // Nothing was changed by a refusal.
-    expect(await order()).toEqual([["Kabir Rao", 1], ["Asha Verma", 2]]);
+    expect(await order()).toEqual([["Asha Verma", 2], ["Kabir Rao", 1]]);
 
     // A child of another class gets their own section's numbers: Mira can be 1 in Class 1.
     expect((await rolls([{ studentId: s.mira.id, rollNumber: 1 }])).status).toBe(200);
     // Cleared.
     expect((await rolls([{ studentId: s.asha.id, rollNumber: null }])).status).toBe(200);
-    expect(await order()).toEqual([["Kabir Rao", 1], ["Asha Verma", null]]);
+    expect(await order()).toEqual([["Asha Verma", null], ["Kabir Rao", 1]]);
   });
 });
 

@@ -529,22 +529,18 @@ describe("onboarding form", () => {
       expect((await put(token, 3, { ...step3, mobile: "9876543210", alternateMobile: "" })).status).toBe(200);
     });
 
-    it("asks what the role is when it is 'Other', and keeps the answer with the administrator", async () => {
+    it("takes only the five roles of the people who run a school, and keeps the answer with the administrator", async () => {
       const { session } = await selfRegister();
       const token = session.accessToken;
-      const missing = await put(token, 3, { ...step3, designation: "Other", designationOther: "" });
-      expect(missing.status).toBe(400);
-      expect(messages(missing)).toMatchObject({ designationOther: "Tell us your role" });
+      for (const gone of ["Trustee", "Administrator", "Other"]) {
+        expect((await put(token, 3, { ...step3, designation: gone })).status, gone).toBe(400);
+      }
 
-      const ok = await put(token, 3, { ...step3, designation: "Other", designationOther: " Vice Chairman " });
+      const ok = await put(token, 3, { ...step3, designation: "Vice Principal" });
       expect(ok.status).toBe(200);
-      expect(ok.body.data.steps[3]).toMatchObject({ designation: "Other", designationOther: "Vice Chairman" });
-      expect(await User.findOne({ role: "school_admin" })).toMatchObject({ designation: "Other", designationOther: "Vice Chairman" });
-
-      // Picking a listed role again drops what was written in, and the account stays a school administrator.
-      const back = await put(token, 3, { ...step3, designation: "Director", designationOther: "Vice Chairman" });
-      expect(back.body.data.steps[3]).toMatchObject({ designation: "Director", designationOther: "" });
-      expect((await User.findOne({ role: "school_admin" }))?.role).toBe("school_admin");
+      expect(ok.body.data.steps[3]).toMatchObject({ designation: "Vice Principal", designationOther: "" });
+      // Whatever they call themselves, the account is the school administrator's.
+      expect(await User.findOne({ role: "school_admin" })).toMatchObject({ designation: "Vice Principal", role: "school_admin" });
     });
   });
 

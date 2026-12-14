@@ -4,13 +4,14 @@ import { isDuplicateKey } from "../../academics/services/shared";
 import { TokenService } from "../../auth/services/token.service";
 import { nameKeyOf } from "../../tenants/services/tenantFactory";
 import { User } from "../../users/models/User";
-import { loginRoleOf, MAX_STAFF_MEMBERS, staffRoleLabel, type StaffMemberRole, type StaffMemberStatus } from "../constants";
+import { LEADER_ROLES, loginRoleOf, MAX_STAFF_MEMBERS, staffRoleLabel, type StaffMemberRole, type StaffMemberStatus } from "../constants";
 import { PersonDocument } from "../models/PersonDocument";
 import { StaffMember, type IStaffMember } from "../models/StaffMember";
 import { PersonPhoto } from "../../profile/models/PersonPhoto";
 import { Teacher } from "../models/Teacher";
 import { LoginInviteService, type LoginInviteDelivery } from "../../auth/services/loginInvite.service";
 import { NEEDS_EMAIL_MESSAGE, ROLE_OTHER_MESSAGE, type CreateStaffMemberInput, type GiveLoginInput, type ListStaffMembersQuery, type UpdateStaffMemberInput } from "../schemas/staff.schemas";
+import { Leaders, type Actor, type LeaderAccessDto } from "./leaders.service";
 import { assertOneSchool, freeLeftEmail } from "./oneSchool";
 import { loginFollows } from "./personSides";
 import { StaffMediumService } from "./staffMedium.service";
@@ -39,6 +40,8 @@ export interface StaffMemberDto {
   joiningDate: string | null;
   /** `invited` is only a person added before the school made logins itself, who has none yet (`login` is null). */
   status: StaffMemberStatus;
+  /** What a leader may do, as it was chosen; null when nobody chose (and for everyone else). */
+  access: LeaderAccessDto | null;
   /** The username they sign in with (never the password); null for a person with no login yet. */
   login: TeacherLoginDto | null;
 }
@@ -67,7 +70,7 @@ function duplicateOf(err: unknown): ApiError {
   return "email" in pattern ? EMAIL_IN_USE() : CODE_IN_USE();
 }
 
-type Like = Pick<IStaffMember, "_id" | "name" | "role" | "roleOther" | "alsoTeacher" | "subjectIds" | "teacherId" | "email" | "mobile" | "gender" | "dateOfBirth" | "address" | "designation" | "employeeCode" | "joiningDate" | "status">;
+type Like = Pick<IStaffMember, "_id" | "name" | "role" | "roleOther" | "alsoTeacher" | "subjectIds" | "teacherId" | "email" | "mobile" | "gender" | "dateOfBirth" | "address" | "designation" | "employeeCode" | "joiningDate" | "status" | "accessMode" | "permissions" | "canSubscribe">;
 
 export const toStaffMemberDto = (m: Like, login: TeacherLoginDto | null = null): StaffMemberDto => ({
   id: m._id.toString(),
@@ -87,11 +90,14 @@ export const toStaffMemberDto = (m: Like, login: TeacherLoginDto | null = null):
   employeeCode: m.employeeCode ?? null,
   joiningDate: day(m.joiningDate),
   status: m.status,
+  access: m.accessMode
+    ? { ...(m.accessMode === "full" ? { full: true as const } : { full: false as const, permissions: [...m.permissions] }), ...(m.canSubscribe ? { subscription: true as const } : {}) }
+    : null,
   login,
 });
 
 /** The details a login and a Teacher record are made from. */
-type Account = TeachingPerson & Pick<IStaffMember, "role" | "roleOther" | "alsoTeacher">;
+type Account = TeachingPerson & Pick<IStaffMember, "role" | "roleOther" | "alsoTeacher" | "accessMode">;
 
 /**
  * Staff: the school adds a person, and gives them login access when it ticks it (2026-11-26, the user: their **email** is the login, with an
@@ -141,7 +147,7 @@ export class StaffMemberService {
    * and returns their ids. Everything that can be checked has been checked before; a failure here undoes what it made.
    */
   private static async makeAccount(tenantId: string, person: Account, giveLogin: boolean): Promise<{ userId: Types.ObjectId | null; teacherId: Types.ObjectId | null }> {
-    const loginRole = loginRoleOf(person.role, person.alsoTeacher);
+    const loginRole = loginRoleOf(person.role, person.alsoTeacher, person.accessMode);
     let userId: Types.ObjectId | null = null;
     let teacherId: Types.ObjectId | null = null;
     try {
@@ -168,7 +174,8 @@ export class StaffMemberService {
    * password made by the school). Everything that could refuse them is checked first (room, the email, the employee code, and, for a person
    * who also teaches, whether they can be a teacher), so a refusal leaves nothing behind.
    */
-  static async create(tenantId: string, input: CreateStaffMemberInput, addedBy: string | null): Promise<StaffMemberDto & { invite?: LoginInviteDelivery }> {
+  static async create(tenantId: string, input: CreateStaffMemberInput, addedBy: string | null, actor?: Actor): Promise<StaffMemberDto & { invite?: LoginInviteDelivery }> {
+    const chosen = await Leaders.accessFor(actor, input.role, input.access);
     if ((await StaffMember.countDocuments({ tenantId })) >= MAX_STAFF_MEMBERS) {
       throw ApiError.conflict(`A school can have up to ${MAX_STAFF_MEMBERS} staff members.`, "LIMIT_REACHED");
     }
@@ -197,6 +204,9 @@ export class StaffMemberService {
       designation: input.designation ?? null,
       employeeCode: input.employeeCode ?? null,
       joiningDate: input.joiningDate ?? null,
+      accessMode: chosen?.accessMode ?? null,
+      permissions: chosen?.permissions ?? [],
+      canSubscribe: chosen?.canSubscribe ?? false,
     };
     const made = await StaffMemberService.makeAccount(tenantId, details, giveLogin);
     let member;
@@ -219,9 +229,10 @@ export class StaffMemberService {
    * `email`: their email when they have none, or another one while the password is not set (it becomes theirs and the login's). Someone made
    * inactive gets nothing.
    */
-  static async giveLogin(tenantId: string, id: string, input: GiveLoginInput): Promise<StaffMemberDto & { invite: LoginInviteDelivery }> {
+  static async giveLogin(tenantId: string, id: string, input: GiveLoginInput, actor?: Actor): Promise<StaffMemberDto & { invite: LoginInviteDelivery }> {
     const member = await StaffMember.findOne({ _id: id, tenantId }).lean();
     if (!member) throw NOT_FOUND();
+    await Leaders.assertMayManage(actor, member);
     if (member.status === "inactive") throw BAD_STATE(`${member.name} is inactive. Make them active first.`);
     const email = input.email ?? member.email ?? null;
     if (!email) throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "email", message: NEEDS_EMAIL_MESSAGE }]);
@@ -238,7 +249,7 @@ export class StaffMemberService {
 
     let userId = member.userId ?? null;
     if (!userId) {
-      const loginRole = loginRoleOf(member.role, member.alsoTeacher);
+      const loginRole = loginRoleOf(member.role, member.alsoTeacher, member.accessMode);
       const made = await TeacherLogin.createInvited(tenantId, { name: member.name, mobile: member.mobile ?? null, email, isActive: true }, { role: loginRole, roleLabel: staffRoleLabel(member.role, member.roleOther) });
       const linked = await StaffMember.updateOne({ _id: id, tenantId, userId: null }, { $set: { userId: made, email, ...(member.status === "invited" ? { status: "active" } : {}) } });
       if (linked.modifiedCount !== 1) {
@@ -258,16 +269,17 @@ export class StaffMemberService {
       await StaffMember.updateOne({ _id: id, tenantId }, { $set: { email } });
       // The invitation is sent once, below.
       await TeacherLogin.sync(userId, { email }, { resend: false });
-      if (member.teacherId && loginRoleOf(member.role, member.alsoTeacher) === "teacher") await Teacher.updateOne({ _id: member.teacherId, tenantId }, { $set: { email } });
+      if (member.teacherId && loginRoleOf(member.role, member.alsoTeacher, member.accessMode) === "teacher") await Teacher.updateOne({ _id: member.teacherId, tenantId }, { $set: { email } });
     }
     const invite = await LoginInviteService.send(userId);
     return { ...(await StaffMemberService.get(tenantId, id)), invite };
   }
 
   /** Takes a person with no login away (there is no login to close). Someone with a login is made inactive instead. */
-  static async remove(tenantId: string, id: string): Promise<void> {
+  static async remove(tenantId: string, id: string, actor?: Actor): Promise<void> {
     const member = await StaffMember.findOne({ _id: id, tenantId }).lean();
     if (!member) throw NOT_FOUND();
+    await Leaders.assertMayManage(actor, member);
     if (member.userId) throw BAD_STATE(`${member.name} has a login: make them inactive instead.`);
     await StaffMember.deleteOne({ _id: member._id, tenantId });
     // Their photo goes with them (a teacher record they have keeps its own).
@@ -280,9 +292,18 @@ export class StaffMemberService {
    * A role changes the login's role (and ends its sessions, so the new role applies at the next sign-in); off closes the login at once, on
    * opens it. Everything that could refuse the change is checked before anything is changed.
    */
-  static async update(tenantId: string, id: string, input: UpdateStaffMemberInput): Promise<StaffMemberDto> {
+  static async update(tenantId: string, id: string, input: UpdateStaffMemberInput, actor?: Actor): Promise<StaffMemberDto> {
     const current = await StaffMember.findOne({ _id: id, tenantId }).lean();
     if (!current) throw NOT_FOUND();
+    // Someone above or beside them is not theirs to change (a person's own details come with no actor).
+    await Leaders.assertMayManage(actor, current);
+    const nextRole = input.role ?? current.role;
+    // A choice is made when it is sent, or when they become a leader now; otherwise what was chosen stays.
+    const becomes = LEADER_ROLES.includes(nextRole) && nextRole !== current.role;
+    const chosen = input.access || becomes ? await Leaders.accessFor(actor, nextRole, input.access) : null;
+    const accessMode = !LEADER_ROLES.includes(nextRole) ? null : (chosen?.accessMode ?? current.accessMode ?? null);
+    const permissions = accessMode !== "chosen" ? [] : (chosen?.permissions ?? current.permissions ?? []);
+    const canSubscribe = accessMode !== null && (chosen?.canSubscribe ?? current.canSubscribe ?? false);
     // The login repeats the email: a login that is the email cannot lose it, one whose password is set keeps it, and it must be free before
     // the staff member is changed.
     await TeacherLogin.assertKeepsEmail(current.userId, input.email);
@@ -321,7 +342,7 @@ export class StaffMemberService {
     // Their teacher record is on and off with them: first, so that if it is refused nothing changes.
     if (input.isActive !== undefined && teacherId) await TeacherService.update(tenantId, teacherId, { isActive: input.isActive });
 
-    const set: Record<string, unknown> = { roleOther, alsoTeacher, subjectIds: subjectIds.map((sid) => new Types.ObjectId(sid)) };
+    const set: Record<string, unknown> = { roleOther, alsoTeacher, subjectIds: subjectIds.map((sid) => new Types.ObjectId(sid)), accessMode, permissions, canSubscribe };
     if (input.name !== undefined) Object.assign(set, { name: input.name, nameKey: nameKeyOf(input.name) });
     for (const key of ["email", "mobile", "role", "gender", "dateOfBirth", "designation", "employeeCode", "joiningDate"] as const) {
       if (input[key] !== undefined) set[key] = input[key];
@@ -337,7 +358,7 @@ export class StaffMemberService {
     }
     if (!updated) throw NOT_FOUND();
 
-    const loginRole = loginRoleOf(role, alsoTeacher);
+    const loginRole = loginRoleOf(role, alsoTeacher, accessMode);
     if (current.userId) {
       // The login's role is the one the role and the teaching give (a teacher's, a staff member's...); the title shown is the role's name.
       const user = await User.findById(current.userId).select("role").lean();
@@ -352,7 +373,7 @@ export class StaffMemberService {
       // The new role is the login's from the next sign-in: the sessions of the old one end now.
       if (userSet.role) await TokenService.revokeAllForUser(current.userId);
       if (input.isActive !== undefined) await loginFollows(tenantId, current.userId, input.isActive);
-      const shared = Object.fromEntries(["name", "nameKey", "email", "mobile", "role", "roleOther"].filter((key) => key in set && (key !== "roleOther" || input.role !== undefined || input.roleOther !== undefined)).map((key) => [key, set[key]]));
+      const shared = Object.fromEntries(["name", "nameKey", "email", "mobile", "role", "roleOther", "accessMode", "permissions", "canSubscribe"].filter((key) => key in set && (key !== "roleOther" || input.role !== undefined || input.roleOther !== undefined)).map((key) => [key, set[key]]));
       await StaffMediumService.mirror(tenantId, current.userId, shared);
     }
 

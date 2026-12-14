@@ -182,7 +182,7 @@ export class PayrollService {
   /** The slips of a month, with what they come to. */
   static async month(tenantId: string, month: string) {
     const school = asId(tenantId);
-    const slips = await Payslip.find({ tenantId: school, month }).sort({ name: 1 }).lean<IPayslip[]>();
+    const slips = await Payslip.find({ tenantId: school, month }).collation({ locale: "en" }).sort({ name: 1 }).lean<IPayslip[]>();
     const sum = (list: IPayslip[]) => round(list.reduce((s, p) => s + p.net, 0));
     const paid = slips.filter((s) => s.status === "paid");
     return {

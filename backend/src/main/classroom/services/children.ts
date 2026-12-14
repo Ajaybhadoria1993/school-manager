@@ -25,5 +25,5 @@ export async function childrenOf(tenantId: string, unit: { classId: string; sect
   const roll = new Map(enrolments.map((e) => [e.studentId.toString(), e.rollNumber ?? null]));
   return students
     .map((s) => ({ id: s._id.toString(), name: fullName(s), admissionNumber: s.admissionNumber, rollNumber: roll.get(s._id.toString()) ?? null }))
-    .sort((a, b) => (a.rollNumber ?? 9999) - (b.rollNumber ?? 9999) || a.name.localeCompare(b.name));
+    .sort((a, b) => a.name.localeCompare(b.name));
 }

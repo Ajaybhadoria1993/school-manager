@@ -22,6 +22,7 @@ import { Avatar } from '@/features/students/ui/Avatar';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
 import { AskWindow, type AskSpec } from '@/shared/ui/AskWindow';
+import { BarChart } from '@/shared/ui/BarChart';
 import { DateFilter } from '@/shared/ui/DateFilter';
 import { DayStepper } from '@/shared/ui/DayStepper';
 import { ClassChips, SearchBox, Segments } from '@/shared/ui/filters';
@@ -242,7 +243,13 @@ function Row({ row }: { row: PRow }) {
   if (row.chapters) {
     return <PaperCard row={row} chapters={row.chapters} />;
   }
-  const details = [...(row.details ?? []), ...(lazy.data ?? [])];
+  // What is read on opening: lines, or lines with charts above them.
+  const read = lazy.data ?? [];
+  const details = [
+    ...(row.details ?? []),
+    ...(Array.isArray(read) ? read : read.lines),
+  ];
+  const charts = Array.isArray(read) ? [] : read.charts;
   const letters =
     row.makeLetter?.kinds.length && user && canOnSchool(user, 'letters.manage')
       ? row.makeLetter
@@ -287,6 +294,7 @@ function Row({ row }: { row: PRow }) {
         lead={row.lead ? <Avatar text={row.lead} /> : undefined}
         title={row.title}
         sub={row.sub}
+        bar={row.bar}
         right={
           row.tag ? (
             <Pill text={row.tag} tone={row.tone ?? 'blue'} />
@@ -311,6 +319,7 @@ function Row({ row }: { row: PRow }) {
       />
       {row.decide && <DecideButtons id={row.decide.id} who={row.title} />}
       {under.length > 0 && <ActionButtons actions={under} />}
+      {open && charts.map(c => <BarChart key={c.title} {...c} />)}
       {open && (
         <Card style={styles.details}>
           {details.map(([label, value], i) => (
@@ -325,7 +334,7 @@ function Row({ row }: { row: PRow }) {
           ))}
           {lazy.isPending && row.lazy && open && (
             <AppText size={12} color={colors.muted}>
-              Reading the time table…
+              Reading…
             </AppText>
           )}
           {lazy.isError && (
@@ -549,6 +558,7 @@ function Body({
     <>
       {view.note ? <Note text={view.note} tone="sky" icon="file" /> : null}
       {view.stats ? <Stats items={view.stats} /> : null}
+      {view.charts?.map(c => <BarChart key={c.title} {...c} />)}
       {shown.length === 0 ? (
         <EmptyCard icon="file" text={view.none ?? 'Nothing matches.'} />
       ) : null}

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { CreditCard } from "lucide-react";
 import { useLocation, useNavigate } from "react-router";
 import { useAuth } from "../../hooks/useAuth";
+import { maySubscribe } from "../../utils/permissions";
 import { renewalMessage } from "../../utils/subscription";
 import { AppModal } from "../ui/AppModal";
 import { Button } from "../ui/Button";
@@ -16,7 +17,7 @@ export function RenewalDialog() {
   const navigate = useNavigate();
   const [closed, setClosed] = useState(false);
   const subscription = tenant?.subscription;
-  if (closed || user?.role !== "school_admin" || !subscription?.warn || pathname === "/subscription") return null;
+  if (closed || !maySubscribe(user) || !subscription?.warn || pathname === "/subscription") return null;
 
   return (
     <AppModal

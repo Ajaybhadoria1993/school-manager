@@ -27,7 +27,7 @@ beforeEach(async () => {
 });
 
 describe("the day of every class", () => {
-  it("with no class picked: every class in teaching order, each with its children (roll, then name), its class teacher and whether its day was taken", async () => {
+  it("with no class picked: every class in teaching order, each with its children (A to Z), its class teacher and whether its day was taken", async () => {
     const s = await classroomSchool();
     const res = await day(s.token);
     expect(res.status).toBe(200);

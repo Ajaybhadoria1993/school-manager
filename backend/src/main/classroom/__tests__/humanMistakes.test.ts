@@ -5,6 +5,7 @@ import { classroomSchool } from "../../../test/classroom";
 import { postStaff } from "../../../test/logins";
 import { auth } from "../../../test/timetable";
 import { todayInIndia } from "../../students/schemas/students.schemas";
+import { schoolDayOnOrBefore } from "../../../test/schoolDay";
 
 /**
  * Slips a person makes (QA 2026-12-11): attendance for days before a child joined, a holiday declared over a taken day, a wrong year in a
@@ -171,11 +172,14 @@ describe("class work for a day outside the school year (QA 2026-12-12)", () => {
 
 describe("class work by a teacher who was absent that day (QA 2026-12-12)", () => {
   const write = (date: string) => call("put", s.tokens.meena, "/classroom/diary", { ...s.a, subjectId: s.maths, date, taught: "Fractions", homework: "" });
-  const mark = (status: string, date = todayInIndia()) => call("put", s.tokens.admin, `/attendance/teachers/${s.meena}/day`, { date, status });
+  // Days the school runs (a Sunday takes no attendance): the newest one up to today, and the one before it.
+  const latest = schoolDayOnOrBefore(todayInIndia());
+  const before = schoolDayOnOrBefore(new Date(Date.parse(`${latest}T00:00:00.000Z`) - 86_400_000).toISOString().slice(0, 10));
+  const mark = (status: string, date = latest) => call("put", s.tokens.admin, `/attendance/teachers/${s.meena}/day`, { date, status });
 
   it("is refused with a plain message for the day they were absent, and nothing is saved", async () => {
     expect((await mark("absent")).status).toBe(200);
-    const res = await write(todayInIndia());
+    const res = await write(latest);
     expect(res.status).toBe(400);
     expect(res.body.code).toBe("TEACHER_AWAY");
     expect(res.body.message).toContain("absent");
@@ -183,15 +187,15 @@ describe("class work by a teacher who was absent that day (QA 2026-12-12)", () =
 
   it("says leave when they were on leave that day", async () => {
     expect((await mark("leave")).status).toBe(200);
-    const res = await write(todayInIndia());
+    const res = await write(latest);
     expect(res.status).toBe(400);
     expect(res.body.code).toBe("TEACHER_AWAY");
     expect(res.body.message).toContain("leave");
   });
 
   it("is taken for another day, and for the day once they are marked present", async () => {
-    expect((await mark("absent", day(-1))).status).toBe(200);
-    expect((await write(todayInIndia())).status).toBe(200);
-    expect((await write(day(-1))).status).toBe(400);
+    expect((await mark("absent", before)).status).toBe(200);
+    expect((await write(latest)).status).toBe(200);
+    expect((await write(before)).status).toBe(400);
   });
 });

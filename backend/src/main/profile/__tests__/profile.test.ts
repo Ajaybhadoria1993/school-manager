@@ -43,12 +43,12 @@ describe("the administrator's own details", () => {
     expect(me.user.name).toBe("Asha V. Verma");
   });
 
-  it("a name and a mobile number are needed, and Other needs its words", async () => {
+  it("a name and a mobile number are needed, and only a listed role is taken", async () => {
     const s = await school();
     expect((await change(s.token, { name: " " })).status).toBe(400);
     expect((await change(s.token, { mobile: "" })).body.details).toEqual([{ path: "mobile", message: "Enter a 10-digit mobile number" }]);
     expect((await change(s.token, { mobile: "12345" })).status).toBe(400);
-    expect((await change(s.token, { designation: "Other" })).body.details).toEqual([{ path: "designationOther", message: "Tell us your role" }]);
+    expect((await change(s.token, { designation: "Other" })).status).toBe(400);
     expect((await change(s.token, { designation: "Wizard" })).status).toBe(400);
     expect((await change(s.token, {})).status).toBe(400);
   });
@@ -137,15 +137,5 @@ describe("who has personal details", () => {
     expect((await mine(s.tokens.ravi)).status).toBe(403);
     expect((await change(s.tokens.ravi, { name: "x" })).status).toBe(403);
     expect((await request(app).get(API)).status).toBe(401);
-  });
-});
-
-describe("the role an administrator types (QA 2026-12-03)", () => {
-  it("cannot hold < or >, like every other free text of the school", async () => {
-    const s = await school();
-    const res = await change(s.token, { name: "Asha Verma", designation: "Other", designationOther: "<script>x</script>", mobile: "9876543210", alternateMobile: "" });
-    expect(res.status, JSON.stringify(res.body)).toBe(400);
-    const fine = await change(s.token, { name: "Asha Verma", designation: "Other", designationOther: "Trustee", mobile: "9876543210", alternateMobile: "" });
-    expect(fine.status, JSON.stringify(fine.body)).toBe(200);
   });
 });

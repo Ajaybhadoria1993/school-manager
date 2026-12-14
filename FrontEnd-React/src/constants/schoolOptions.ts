@@ -71,9 +71,10 @@ export const STATES = [
   "Lakshadweep",
   "Puducherry",
 ] as const;
-/** Choosing "Other" for the board or the role asks the school to write it in. */
+/** Choosing "Other" for the board asks the school to write it in. */
 export const OTHER_CHOICE = "Other";
-export const DESIGNATIONS = ["Owner", "Chairman", "Director", "Principal", "Trustee", "Administrator", "Other"] as const;
+/** What the person registering says they are: the ones who run a school, the highest first (2026-12-14, the owner). */
+export const DESIGNATIONS = ["Owner", "Chairman", "Director", "Principal", "Vice Principal"] as const;
 export const MEDIUMS = ["English", "Hindi", "Regional"] as const;
 /** The streams of Class 11 and 12 that are suggested: each one a medium runs is a class of its own ("Class 11 Science"). A school adds others. */
 export const SENIOR_STREAMS = ["Science", "Maths", "Biology", "Commerce", "Arts", "Agriculture", "Home Science"] as const;

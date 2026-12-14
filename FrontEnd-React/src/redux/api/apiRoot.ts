@@ -27,9 +27,10 @@ import { studentPickupApi } from "./studentPickupApi";
 import { phoneUploadApi } from "./phoneUploadApi";
 import { subscriptionApi } from "./subscriptionApi";
 import { historyApi } from "./historyApi";
+import { loginActivityApi } from "./loginActivityApi";
 
 /**
  * Every RTK Query slice of the app. store.ts builds the reducers and the middleware from this list, so a new
  * slice (src/redux/api/*Api.ts) must be added here or it is never wired in.
  */
-export const allApiSlices = [authApi, tenantApi, onboardingApi, academicsApi, studentsApi, timetableApi, classroomApi, examsApi, attendanceApi, notificationsApi, staffApi, dashboardApi, permissionsApi, transportApi, feesApi, documentsApi, profileApi, lettersApi, inquiriesApi, requestsApi, accountsApi, expensesApi, eventsApi, payrollApi, studentPickupApi, phoneUploadApi, chatApi, subscriptionApi, historyApi];
+export const allApiSlices = [authApi, tenantApi, onboardingApi, academicsApi, studentsApi, timetableApi, classroomApi, examsApi, attendanceApi, notificationsApi, staffApi, dashboardApi, permissionsApi, transportApi, feesApi, documentsApi, profileApi, lettersApi, inquiriesApi, requestsApi, accountsApi, expensesApi, eventsApi, payrollApi, studentPickupApi, phoneUploadApi, chatApi, subscriptionApi, historyApi, loginActivityApi];

@@ -5,6 +5,7 @@
  */
 import type { ChaptersRef } from '@/features/exams/ui/PaperCard';
 import type { Tone } from '@/core/theme/theme';
+import type { Bar } from '@/shared/ui/BarChart';
 import type { StatItem } from '@/shared/ui/kit';
 import type { IconName } from '@/shared/ui/Icon';
 import type { AskSpec } from '@/shared/ui/AskWindow';
@@ -39,6 +40,14 @@ export interface RowAction {
   ask?: () => AskSpec | Promise<AskSpec>;
 }
 
+/** A bar chart of a page or of an opened row. */
+export interface PChart {
+  title: string;
+  bars: Bar[];
+}
+
+export type PLines = [label: string, value: string][];
+
 export interface PRow {
   id: string;
   title: string;
@@ -57,7 +66,12 @@ export interface PRow {
   /** Opens the marks of a paper for a class (a teacher’s Result) instead of the lines. */
   marks?: { sheet: SheetRef; title: string };
   /** Lines read only when the row is opened (an exam's time table), so the list costs one request. */
-  lazy?: { key: string; load: () => Promise<[label: string, value: string][]> };
+  lazy?: {
+    key: string;
+    load: () => Promise<PLines | { lines: PLines; charts: PChart[] }>;
+  };
+  /** A bar under the row's words: its share (0 to 1) of the longest. */
+  bar?: number;
   /** Opens one of my letters in full. */
   letter?: { id: string };
   /** Opens a class's week of periods on its own screen (Class timetables). */
@@ -123,6 +137,8 @@ export interface PView {
   /** Said when the filters leave no row. */
   none?: string;
   stats?: StatItem[];
+  /** Bar charts under the figures. */
+  charts?: PChart[];
   /** A line of plain words above the lists. */
   note?: string;
   sections: PSection[];

@@ -34,6 +34,7 @@ import phoneUploadRoutes from "../main/phoneUpload/routes/v1/phoneUpload.routes"
 import plansRoutes from "../main/subscription/routes/v1/plans.routes";
 import subscriptionRoutes from "../main/subscription/routes/v1/subscription.routes";
 import historyRoutes from "../main/history/routes/v1/history.routes";
+import loginActivityRoutes from "../main/loginActivity/routes/v1/loginActivity.routes";
 
 // One line per feature module. Add new modules here as they are built.
 const router = Router();
@@ -94,6 +95,9 @@ router.use("/subscription", subscriptionRoutes);
 router.use("/profile", profileRoutes);
 // Who changed what and when: the History panel of every page (docs/history.md).
 router.use("/history", historyRoutes);
+
+// When teachers and staff signed in and how long they used the software (docs/login-activity.md).
+router.use("/login-activity", loginActivityRoutes);
 // What needs no sign-in: a school's logo, for an image tag.
 router.use("/public", publicRoutes);
 

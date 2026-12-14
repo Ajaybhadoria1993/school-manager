@@ -1,5 +1,5 @@
 import { isPersonName, nameLettersMessage } from "./personName";
-import type { StaffMember, StaffMemberInput, TeacherGender } from "../types";
+import type { LeaderOptions, StaffAccess, StaffMember, StaffMemberInput, TeacherGender } from "../types";
 import { MAX_ROLE_OTHER } from "../constants/staffMembers";
 import { STATES } from "../constants/schoolOptions";
 import { TEACHER_LIMITS } from "../constants/teachers";
@@ -34,6 +34,10 @@ export interface StaffFormValues {
   city: string;
   state: string;
   pincode: string;
+  /** The boxes ticked for one of the people who run the school; null: not touched (what they have, or everything for someone new). */
+  access: string[] | null;
+  /** The Subscription tick; null: not touched (what they have, or off for someone new). */
+  subscription: boolean | null;
 }
 export type StaffFormKey = keyof StaffFormValues;
 export type StaffProblems = Partial<Record<StaffFormKey, string>>;
@@ -65,6 +69,8 @@ export const emptyStaffForm = (): StaffFormValues => ({
   city: "",
   state: "",
   pincode: "",
+  access: null,
+  subscription: null,
 });
 
 const isRealDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00.000Z`).toISOString().slice(0, 10) === value && Number(value.slice(0, 4)) >= 1900;
@@ -145,6 +151,8 @@ export const formFromStaff = (m: StaffMember): StaffFormValues => ({
   city: m.address.city ?? "",
   state: m.address.state ?? "",
   pincode: m.address.pincode ?? "",
+  access: null,
+  subscription: null,
 });
 
 /** The box a server message points at (`details[].path`). */
@@ -152,4 +160,38 @@ export function staffKeyOfPath(path: string): StaffFormKey | null {
   const named: Record<string, StaffFormKey> = { "address.line1": "addressLine1", "address.city": "city", "address.state": "state", "address.pincode": "pincode" };
   if (named[path]) return named[path];
   return path in emptyStaffForm() ? (path as StaffFormKey) : null;
+}
+
+const allKeys = (options: LeaderOptions) => options.groups.flatMap((g) => g.items.map((i) => i.key));
+
+/**
+ * The boxes ticked for one of the people who run the school: what was ticked here; else what the person has (`saved`, while their role is
+ * the same one); else everything that can be given.
+ */
+export function tickedAccess(v: StaffFormValues, options: LeaderOptions, saved?: Pick<StaffMember, "role" | "access">): string[] {
+  if (v.access !== null) return v.access;
+  if (saved && saved.role === v.role) {
+    if (saved.access?.full === false) return saved.access.permissions;
+    if (!saved.access && saved.role === "vice_principal") return options.vicePrincipal;
+  }
+  return allKeys(options);
+}
+
+/** Whether the Subscription tick is on: what was ticked here, else what the person has. */
+export const tickedSubscription = (v: StaffFormValues, saved?: Pick<StaffMember, "access">): boolean => v.subscription ?? saved?.access?.subscription === true;
+
+/**
+ * The access to send, or nothing: for a role the person signed in may give; when a person is added, when their boxes were touched, or when
+ * they get this role now. Everything ticked by someone who has everything is full access.
+ */
+export function accessToSend(v: StaffFormValues, options: LeaderOptions | undefined, saved?: Pick<StaffMember, "role" | "access">): { access?: StaffAccess } {
+  if (!options?.roles.some((r) => r.key === v.role)) return {};
+  if (saved && v.access === null && v.subscription === null && saved.role === v.role) return {};
+  const ticked = new Set(tickedAccess(v, options, saved));
+  const all = allKeys(options);
+  // Said only by someone who has it, and only when it is on or was touched.
+  const on = tickedSubscription(v, saved);
+  const plan = options.subscription && (on || v.subscription !== null) ? { subscription: on } : {};
+  if (options.full && all.every((k) => ticked.has(k))) return { access: { full: true, ...plan } };
+  return { access: { full: false, permissions: all.filter((k) => ticked.has(k)), ...plan } };
 }

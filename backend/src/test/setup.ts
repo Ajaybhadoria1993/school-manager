@@ -39,6 +39,7 @@ import { ParentOtp } from "../main/parents/models/ParentOtp";
 import { PricingPlan } from "../main/subscription/models/PricingPlan";
 import { SchoolSubscription } from "../main/subscription/models/SchoolSubscription";
 import { SalaryPayment } from "../main/payroll/models/SalaryPayment";
+import { LoginDay } from "../main/loginActivity/models/LoginDay";
 
 beforeAll(async () => {
   // Safety net: this setup wipes and drops the database, so it must only ever be a local test database.
@@ -84,6 +85,7 @@ beforeAll(async () => {
     PricingPlan.syncIndexes(),
     SchoolSubscription.syncIndexes(),
     SalaryPayment.syncIndexes(),
+    LoginDay.syncIndexes(),
   ]);
 });
 

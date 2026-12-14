@@ -299,6 +299,15 @@ describe("School Class: the Students page (/school-class/students, the menu's St
     expect(overviewCalls(calls)).toHaveLength(0);
   });
 
+  it("lists the students A to Z unless another order is picked, and Class and section is one of the others", async () => {
+    const { calls, user } = openPage("/school-class/students");
+    await screen.findByText("Dev Rao");
+    expect(studentCalls(calls).at(-1)?.query).not.toContain("sort=");
+    await pick(user, "school-class-order", "Class and section");
+    await waitFor(() => expect(studentCalls(calls).at(-1)?.query).toContain("sort=class"));
+    expect(box("school-class-order")).toHaveTextContent("Class and section");
+  });
+
   it("the gender and the order are requests too, and Clear filters takes them away", async () => {
     const { calls, user, router } = openPage("/school-class/students");
     await screen.findByText("Dev Rao");

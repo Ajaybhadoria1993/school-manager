@@ -19,7 +19,7 @@ const PNG = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000
 
 async function setUp(name = "Sunrise Public School", prefix = "sun.") {
   const s = await classroomSchool(name, prefix);
-  const made = await postStaff(s.token, { name: "Hari Lal", role: "peon", mobile: "9876543999", login: { username: `${prefix}gate`, password: LOGIN_PASSWORD } });
+  const made = await postStaff(s.token, { name: "Hari Lal", role: "peon", mobile: `98765${name.length}999`, login: { username: `${prefix}gate`, password: LOGIN_PASSWORD } });
   expect(made.status, JSON.stringify(made.body)).toBe(201);
   return { ...s, gate: await signInAs(`${prefix}gate@mail.test`) };
 }

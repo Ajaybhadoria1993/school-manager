@@ -51,6 +51,7 @@ import { Card, IconTile } from '@/shared/ui/kit';
 import { ComingSoon } from './ComingSoon';
 import { MainScreen } from './MainScreen';
 import type { RootRoutes } from './routes';
+import { useActivityPing } from './useActivityPing';
 import { useLiveUpdates } from './useLiveUpdates';
 
 const Stack = createNativeStackNavigator<RootRoutes>();
@@ -78,6 +79,7 @@ function Offline() {
 export function RootNavigator() {
   const status = useSession(s => s.status);
   useLiveUpdates();
+  useActivityPing();
 
   if (status === 'loading') {
     return <SplashScreen />;

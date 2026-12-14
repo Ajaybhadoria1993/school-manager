@@ -1,11 +1,11 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Power, RotateCcw, Save } from "lucide-react";
-import { useGetStaffMemberQuery, useUpdateStaffMemberMutation } from "../../redux/api/staffApi";
+import { useGetLeaderOptionsQuery, useGetStaffMemberQuery, useUpdateStaffMemberMutation } from "../../redux/api/staffApi";
 import type { StaffMember } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { emailLocked } from "../../utils/loginAccess";
-import { formFromStaff, staffFieldId, staffKeyOfPath, staffProblems, toStaffInput, type StaffFormKey, type StaffFormValues, type StaffProblems } from "../../utils/staffMembers";
+import { accessToSend, formFromStaff, staffFieldId, staffKeyOfPath, staffProblems, toStaffInput, type StaffFormKey, type StaffFormValues, type StaffProblems } from "../../utils/staffMembers";
 import { StaffForm } from "../../components/staff/StaffForm";
 import { StaffMediumsBlock } from "../../components/people/StaffMediumsBlock";
 import { PersonPhotoField } from "../../components/profile/PersonPhotoField";
@@ -70,6 +70,7 @@ function EditForm({ member }: { member: StaffMember }) {
   const readOnly = useReadOnlyYear();
   const { push } = useToast();
   const [update, { isLoading: saving }] = useUpdateStaffMemberMutation();
+  const leaders = useGetLeaderOptionsQuery().data?.data;
   const result = useResultModal();
   const [asking, setAsking] = useState<"off" | "on" | null>(null);
   const initial = useMemo(() => formFromStaff(member), [member]);
@@ -111,7 +112,7 @@ function EditForm({ member }: { member: StaffMember }) {
       return;
     }
     try {
-      await update({ id: member.id, ...toStaffInput(values, { editing: true }) }).unwrap();
+      await update({ id: member.id, ...toStaffInput(values, { editing: true }), ...accessToSend(values, leaders, member) }).unwrap();
       push("success", `${values.name.trim()} is saved`);
       navigate("/staff");
     } catch (err) {
@@ -164,6 +165,7 @@ function EditForm({ member }: { member: StaffMember }) {
         onReveal={(key) => setRevealed((now) => new Set([...now, key]))}
         editing
         teachingLocked={member.isTeacher}
+        saved={member}
         lockedEmail={emailLocked(member.login) && !!member.email}
         photo={<PersonPhotoField kind="staff" id={member.id} name={member.name} canChange label="Photo" />}
       />

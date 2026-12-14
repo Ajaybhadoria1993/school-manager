@@ -233,7 +233,7 @@ export class ResultsService {
         const s = read.studentOf.get(e.studentId.toString());
         return s ? [{ id: s._id.toString(), name: fullName(s), admissionNumber: s.admissionNumber, rollNumber: e.rollNumber ?? null }] : [];
       })
-      .sort((a, b) => (a.rollNumber ?? 9999) - (b.rollNumber ?? 9999) || a.name.localeCompare(b.name));
+      .sort((a, b) => a.name.localeCompare(b.name));
     const ids = new Set(children.map((c) => c.id));
     const papers = read.papers.filter((p) => takes(p, unit.classId));
     const sections = read.units.filter((u) => u.classId === unit.classId && u.sectionId !== null).length;

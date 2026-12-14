@@ -1,7 +1,7 @@
 import { Types } from "mongoose";
 import { pushTo } from "../../../realtime/socket";
 import { ApiError } from "../../../utils/ApiError";
-import { staffRoleLabel } from "../../staff/constants";
+import { loginRoleOf, staffRoleLabel } from "../../staff/constants";
 import { StaffMember } from "../../staff/models/StaffMember";
 import { Teacher } from "../../staff/models/Teacher";
 import { recordsOfSchool } from "../../tenants/services/schoolSides";
@@ -62,11 +62,11 @@ async function notReachable(records: Types.ObjectId[], reachable: Set<string>): 
       const [teachers, staff] = await Promise.all([
         Teacher.find({ tenantId, isActive: true }).select("name userId").lean(),
         // A staff member who also teaches is among the teachers.
-        StaffMember.find({ tenantId, status: { $ne: "inactive" }, teacherId: null }).select("name userId role roleOther").lean(),
+        StaffMember.find({ tenantId, status: { $ne: "inactive" }, teacherId: null }).select("name userId role roleOther accessMode").lean(),
       ]);
       return [
         ...teachers.map((t) => ({ recordId: t._id, userId: t.userId, name: t.name, key: "teacher", role: "teacher", roleLabel: "Teacher" })),
-        ...staff.map((m) => ({ recordId: m._id, userId: m.userId, name: m.name, key: "staff", role: m.role === "principal" ? "principal" : "staff", roleLabel: staffRoleLabel(m.role, m.roleOther) })),
+        ...staff.map((m) => ({ recordId: m._id, userId: m.userId, name: m.name, key: "staff", role: loginRoleOf(m.role, false, m.accessMode) === "principal" ? "principal" : "staff", roleLabel: staffRoleLabel(m.role, m.roleOther) })),
       ];
     })
   );

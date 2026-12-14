@@ -63,23 +63,22 @@ and an attendant and a route (picking from the lists), the vehicle says which ro
   `GET /students/search?q=` (each word of what is typed must be in the first name, last name or admission number; 15 at most; says the route a student already rides). The routes list carries `riders` (a count).
   Screen: **Routes** > the people button on a route card (shows the count) > *Students on Route 1*: search, pick the stop, **Add to route**; each rider has a bin; seats used out of the vehicle's seats.
 - **Parent API** `GET /parent/children/:id/bus` (permission `child.transport`, parents only; the child must be the parent's own: `ParentService.childOf`, else 404). It gives the route (morning / afternoon start), the stop with its
-  pick-up and drop times and fee, the vehicle (number, plate), the driver and attendant (name, mobile). No position of the bus (live tracking was taken away 2026-12-07, see below). A closed route, or a child on none, is `{ assigned: false }`.
+  pick-up and drop times and fee, the vehicle (number, plate), the driver and attendant (name, mobile), and `tracking`: `enabled` (the vehicle has a driver link), `live` (the position, **only while the bus is live**), `lastSeenSeconds`.
+  **Where a bus is when no trip runs is never given** (its night parking place is nobody's business): once it is not live the parent gets "last seen 3 hr ago" and no coordinates. A closed route, or a child on none, is `{ assigned: false }`.
+  No website screen shows this (parents have no web sign-in since 2026-12-01); it is for the parent app.
 - Permission `child.transport` is **on by default for parents**; a school unticks it in Permissions. A school whose parents already have a saved Permissions row must tick it once.
+
+## Live tracking (2026-11-19; taken away 2026-12-07, brought back 2026-12-14)
+
+- **Driver:** Vehicles > **Track** makes a private link for that vehicle (shown once; a new one replaces it; **Switch off** ends it). The driver opens it on their phone (`/driver-track#<link>`, no sign-in), starts the trip and
+  keeps the page open; the phone sends its GPS position every few seconds. A browser gives GPS only on **https** (or localhost), so on a plain http address the driver's page cannot read the position.
+- **Office:** **Transport > Live tracking** (`transport.view`) shows every vehicle with a link on a map (OpenStreetMap tiles), new positions over the socket. Quiet for 2 minutes, or trip ended: offline.
+- **App:** More > Live tracking and the **Buses** tile of the admin home list when each vehicle was last seen (no map).
+- **Server:** `POST /transport/tracking/session|ping|stop` (the link in `X-Tracking-Link`), `GET /transport/tracking/live`, `POST|DELETE /vehicles/:id/tracking-key`. Only the link's hash is kept, and the History panel never shows it.
+  One row per vehicle (`VehiclePosition`); a jump faster than 300 km/h is refused. Tests: `transport/__tests__/tracking.test.ts`, web `pages/transport/__tests__/Tracking.test.tsx`, `pages/driver/__tests__/DriverTrack.test.tsx`.
 
 ## Not built (later)
 
 - The **seats left** on a vehicle as a hard limit (the dialog shows seats used and turns red above them, nothing refuses), a student's **morning and afternoon on different routes**, the transport **fee billed** in the fees module (the
   stop's monthly fee is kept and shown to the parent, nothing bills it), the **ETA** ("arrives in 8 minutes": needs trip history and each stop's coordinates), a notice to the parent when the bus is near their stop.
 - Trip / fuel / maintenance logs; a driver's own login; notices before a paper ends (the Vehicles and Drivers pages show them).
-
-## Live tracking taken away (2026-12-07)
-
-Owner: "transport me ye live tracking hatao".
-
-- **Website:** the menu row **Live tracking** (`/transport/tracking`), the map, the driver's phone page (`/driver-track`), and the **Track / Driver link** button on Vehicles are gone. Their files were deleted; git has them.
-- **App:** the **Live tracking** page, its More menu row, the "Buses" tile on the admin home, and the "Live tracking: On" line of a vehicle are gone.
-- **Server (removed too, same day, owner: "server se bhi hata do tracking"):** the routes `/transport/tracking/session|ping|stop|live` and `POST/DELETE /vehicles/:id/tracking-key` are gone (404 now), so an old driver link does nothing.
-  Gone with them: the tracking controller and service, the `VehiclePosition` model, the `trackingPingLimiter`, the socket's tracking room (`pushToTracking`), the Vehicle fields `trackingKeyHash` / `trackingKeyAt`,
-  the `trackingOn` of the vehicles list, and `tracking` in the parent's `/children/:id/bus`. Their tests were taken out or changed.
-- **Database (not touched):** the `vehiclepositions` collection and the old `trackingKeyHash` / `trackingKeyAt` values on vehicles are still in MongoDB; nothing reads them. Dropping them is a separate step, only when the owner asks.
-- The `leaflet` / `react-leaflet` packages are still in FrontEnd-React's package.json, unused.

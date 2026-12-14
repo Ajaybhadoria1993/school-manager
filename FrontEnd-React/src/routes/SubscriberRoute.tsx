@@ -1,12 +1,13 @@
 import { useEffect } from "react";
 import { Outlet, useNavigate } from "react-router";
 import { useAuth } from "../hooks/useAuth";
+import { maySubscribe } from "../utils/permissions";
 
-/** The school's own money (its subscription) is its administrator's alone. The API enforces this too. */
-export default function SchoolAdminRoute() {
+/** The school's own money (its subscription): its administrator, and whoever was given it. The API enforces this too. */
+export default function SubscriberRoute() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const allowed = user?.role === "school_admin";
+  const allowed = maySubscribe(user);
 
   useEffect(() => {
     if (user && !allowed) navigate("/dashboard", { replace: true });

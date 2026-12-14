@@ -5,7 +5,6 @@ import { Teacher, type ITeacher } from "../../staff/models/Teacher";
 import { staffRoleLabel } from "../../staff/constants";
 import { StaffMemberService } from "../../staff/services/staffMember.service";
 import { TeacherService } from "../../staff/services/teacher.service";
-import { OTHER_CHOICE } from "../../tenants/constants";
 import { User } from "../../users/models/User";
 import type { OwnProfileInput } from "../schemas/profile.schemas";
 import { PersonPhotoService, type PhotoOwner } from "./personPhoto.service";
@@ -113,16 +112,15 @@ export class ProfileService {
   }
 
   /** The school's administrator (or anyone with a login only): kept on the login. */
-  private static async updateAccount(user: { _id: Types.ObjectId; designationOther?: string }, input: OwnProfileInput): Promise<void> {
+  private static async updateAccount(user: { _id: Types.ObjectId }, input: OwnProfileInput): Promise<void> {
     if (input.mobile === null) throw wrong("mobile", "Enter a 10-digit mobile number");
-    if (input.designation === OTHER_CHOICE && !input.designationOther && !user.designationOther) throw wrong("designationOther", "Tell us your role");
     const set: Record<string, unknown> = {};
     if (input.name !== undefined) set.name = input.name;
     if (input.mobile !== undefined) set.phone = input.mobile;
     if (input.alternateMobile !== undefined) set.alternatePhone = input.alternateMobile ?? "";
     if (input.designation !== undefined) {
       set.designation = input.designation;
-      set.designationOther = input.designation === OTHER_CHOICE ? (input.designationOther ?? user.designationOther ?? "") : "";
+      set.designationOther = "";
     }
     if (Object.keys(set).length > 0) await User.updateOne({ _id: user._id }, { $set: set });
   }

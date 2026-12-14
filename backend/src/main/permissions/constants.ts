@@ -270,6 +270,12 @@ export const IMPLIES: Readonly<Record<string, string>> = {
   "inquiries.manage": "inquiries.view",
 };
 
+/**
+ * The school's subscription (what it pays for the software). Not a box of any kind of person: the school admin always, and a leader the box was
+ * ticked for (StaffMember.canSubscribe). Their session says so with this key.
+ */
+export const SUBSCRIPTION_KEY = "subscription.manage";
+
 /** The people who can do everything: no checkbox for them. */
 export const FULL_ACCESS_ROLES: readonly string[] = ["school_admin", "principal"];
 
@@ -291,7 +297,7 @@ export const PROFILES: readonly ProfileDef[] = [
   { key: "mother_teacher", label: "Mother teacher", kind: "class_teacher" },
   { key: "helper_teacher", label: "Helper teacher", kind: "class_teacher" },
   { key: "parent", label: "Parent", kind: "parent" },
-  ...STAFF_MEMBER_ROLES.filter((r) => r.key !== "principal").map((r) => ({ key: r.key, label: r.key === "other" ? "Other roles" : r.label, kind: "staff" as const })),
+  ...STAFF_MEMBER_ROLES.filter((r) => !["chairman", "director", "principal"].includes(r.key)).map((r) => ({ key: r.key, label: r.key === "other" ? "Other roles" : r.label, kind: "staff" as const })),
 ];
 export const PROFILE_KEYS: readonly string[] = PROFILES.map((p) => p.key);
 

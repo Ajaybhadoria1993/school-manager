@@ -132,7 +132,7 @@ export class StudentDayService {
     let taken = 0;
     for (const u of units) {
       const key = keyOf(u.classId, u.sectionId);
-      const children = (childrenOf.get(key) ?? []).sort((a, b) => (a.rollNumber ?? 9999) - (b.rollNumber ?? 9999) || a.name.localeCompare(b.name));
+      const children = (childrenOf.get(key) ?? []).sort((a, b) => a.name.localeCompare(b.name));
       // A class or section with no child has nothing to show.
       if (children.length === 0) continue;
       const doc = docOf.get(key);

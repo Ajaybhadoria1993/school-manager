@@ -70,6 +70,11 @@ const USUAL: Partial<Record<UserRole, readonly string[]>> = {
   staff: ['calendar.view'],
 };
 
+/** The school's subscription: its administrator, and whoever of the people who run the school was given it (full access alone is not it). */
+export const maySubscribe = (user: AuthUser): boolean =>
+  user.role === 'school_admin' ||
+  !!user.permissions?.includes('subscription.manage');
+
 export function can(user: AuthUser, ...keys: string[]): boolean {
   if (FULL_ACCESS_ROLES.includes(user.role)) {
     return true;

@@ -23,9 +23,12 @@ import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import { staffAddApi, type AddedStaff, type StaffSetup } from '../api';
 import {
+  allAccess,
   check,
   emptyStaff,
   keyOfPath,
+  LEADER_ROLES,
+  toggleAccess,
   MAX_ROLE_OTHER,
   STAFF_ROLES,
   toInput,
@@ -69,12 +72,24 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
   // The school's own roles before Other, as on the website.
   const roles = useMemo(
     () => [
-      ...STAFF_ROLES.filter(r => r.id !== 'other'),
+      // The people who run the school are offered only to someone above them.
+      ...STAFF_ROLES.filter(
+        r =>
+          r.id !== 'other' &&
+          (!LEADER_ROLES.includes(r.id) ||
+            setup.leaders?.roles.some(l => l.key === r.id)),
+      ),
       ...setup.named.map(r => ({ id: r.key, label: r.label })),
       { id: 'other', label: 'Other (write the name)' },
     ],
-    [setup.named],
+    [setup.named, setup.leaders],
   );
+  // What one of them may do: everything until a box is turned off.
+  const access = setup.leaders?.roles.some(r => r.key === values.role)
+    ? setup.leaders
+    : null;
+  const all = access ? allAccess(access) : [];
+  const ticked = values.access ?? all;
 
   const set = (
     patch: Partial<StaffValues>,
@@ -105,7 +120,9 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
     setSending(true);
     setFormError(null);
     try {
-      const done = await staffAddApi.add(toInput(values, setup.named));
+      const done = await staffAddApi.add(
+        toInput(values, setup.named, setup.leaders),
+      );
       void client.invalidateQueries({ queryKey: ['staff'] });
       void client.invalidateQueries({ queryKey: ['page'] });
       showToast(`${done.name} added`);
@@ -265,6 +282,41 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
           error={problem('joiningDate')}
           onChange={d => set({ joiningDate: d }, 'joiningDate')}
         />
+
+        {access && (
+          <>
+            <SectionTitle title="Access" />
+            {access.subscription && (
+              <ToggleRow
+                label="Subscription: see the plan and pay"
+                value={values.subscription}
+                onChange={on => set({ subscription: on })}
+              />
+            )}
+            <ToggleRow
+              label="All access"
+              value={ticked.length === all.length}
+              onChange={on => set({ access: on ? all : [] })}
+            />
+            {access.groups.map(group => (
+              <View key={group.key} style={styles.group}>
+                <AppText size={12.5} weight={700} color={colors.muted}>
+                  {group.label}
+                </AppText>
+                {group.items.map(item => (
+                  <ToggleRow
+                    key={item.key}
+                    label={item.label}
+                    value={ticked.includes(item.key)}
+                    onChange={on =>
+                      set({ access: toggleAccess(ticked, item.key, on, all) })
+                    }
+                  />
+                ))}
+              </View>
+            ))}
+          </>
+        )}
 
         <SectionTitle title="Address" />
         {text('House and street', 'addressLine1', { maxLength: 200 })}

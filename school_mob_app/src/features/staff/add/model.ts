@@ -8,6 +8,8 @@ import { nationalNumber } from '@/features/teachers/add/model';
 
 /** The roles of the website's list (FrontEnd-React/src/constants/staffMembers.ts STAFF_ROLES), Other last. */
 export const STAFF_ROLES: { id: string; label: string }[] = [
+  { id: 'chairman', label: 'Chairman' },
+  { id: 'director', label: 'Director' },
   { id: 'principal', label: 'Principal' },
   { id: 'vice_principal', label: 'Vice principal' },
   { id: 'accountant', label: 'Accountant' },
@@ -28,6 +30,55 @@ export const STAFF_ROLES: { id: string; label: string }[] = [
   { id: 'warden', label: 'Hostel warden' },
   { id: 'other', label: 'Other' },
 ];
+
+/** The people who run the school (the server's LEADER_ROLES): what one may do is chosen while they are added. */
+export const LEADER_ROLES: readonly string[] = ['chairman', 'director', 'principal', 'vice_principal'];
+
+/** GET /staff/members/leader-options: who the person signed in may add of them, and what they may give. */
+export interface LeaderOptions {
+  roles: { key: string; label: string }[];
+  groups: { key: string; label: string; items: { key: string; label: string }[] }[];
+  full: boolean;
+  /** They have the subscription themselves, so they may give it. */
+  subscription?: boolean;
+}
+
+export const allAccess = (options: LeaderOptions) => options.groups.flatMap(g => g.items.map(i => i.key));
+
+/** A box that needs another (the website's IMPLIES): turning the needed one off turns this off too. */
+const needs = (key: string): string | null => {
+  const [what, action] = key.split('.');
+  const needed: Record<string, string> = {
+    'leaves.decide': 'leaves.view',
+    'staffleaves.decide': 'staffleaves.view',
+    'pickup.release': 'pickup.view',
+    'promotion.manage': 'students.view',
+    'classes.manage': 'classes.view',
+    'years.manage': 'classes.view',
+    'fees.collect': 'fees.view',
+    'events.collect': 'events.view',
+  };
+  if (needed[key]) {
+    return needed[key];
+  }
+  return ['add', 'edit', 'status', 'export', 'settings', 'manage'].includes(action) ? `${what}.view` : null;
+};
+
+/** The ticked list after one box is turned on (with what it needs) or off (with what needed it). */
+export function toggleAccess(list: string[], key: string, on: boolean, all: string[]): string[] {
+  const next = new Set(list);
+  if (on) {
+    next.add(key);
+    const needed = needs(key);
+    if (needed) {
+      next.add(needed);
+    }
+  } else {
+    next.delete(key);
+    all.filter(k => needs(k) === key).forEach(k => next.delete(k));
+  }
+  return all.filter(k => next.has(k));
+}
 
 export const MAX_ROLE_OTHER = 40;
 const MIN_AGE = 18;
@@ -53,6 +104,10 @@ export interface StaffValues {
   designation: string;
   employeeCode: string;
   joiningDate: string;
+  /** The boxes ticked for one of the people who run the school; null: not touched (everything). */
+  access: string[] | null;
+  /** The Subscription tick, asked by itself: off until turned on. */
+  subscription: boolean;
 }
 
 export type StaffProblems = Partial<Record<keyof StaffValues, string>>;
@@ -76,6 +131,8 @@ export const emptyStaff = (): StaffValues => ({
   designation: '',
   employeeCode: '',
   joiningDate: '',
+  access: null,
+  subscription: false,
 });
 
 /** The key of a role the school named (the server's namedRoleKey). */
@@ -154,10 +211,25 @@ const orNull = (text: string) => (text.trim() === '' ? null : text.trim());
 export function toInput(
   v: StaffValues,
   named: { key: string; label: string }[],
+  leaders?: LeaderOptions | null,
 ) {
   const picked = named.find(r => r.key === v.role);
   const role = picked ? 'other' : v.role;
+  let access:
+    | (({ full: true } | { full: false; permissions: string[] }) & {
+        subscription?: true;
+      })
+    | undefined;
+  if (leaders?.roles.some(r => r.key === role)) {
+    const all = allAccess(leaders);
+    const ticked = all.filter(k => (v.access ?? all).includes(k));
+    access = leaders.full && ticked.length === all.length ? { full: true } : { full: false, permissions: ticked };
+    if (leaders.subscription && v.subscription) {
+      access.subscription = true;
+    }
+  }
   return {
+    ...(access ? { access } : {}),
     name: v.name.trim(),
     role,
     roleOther: picked

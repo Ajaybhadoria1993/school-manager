@@ -38,7 +38,7 @@ export async function sectionStudents(tenantId: string, sectionId: string): Prom
       const student = byId.get(p.studentId.toString());
       return { id: p.studentId.toString(), name: `${student?.firstName ?? ""} ${student?.lastName ?? ""}`.trim(), rollNumber: p.rollNumber ?? null, admissionNumber: student?.admissionNumber ?? "" };
     })
-    .sort((a, b) => (a.rollNumber ?? Number.MAX_SAFE_INTEGER) - (b.rollNumber ?? Number.MAX_SAFE_INTEGER) || a.name.localeCompare(b.name));
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /**

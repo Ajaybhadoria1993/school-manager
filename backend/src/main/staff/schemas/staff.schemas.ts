@@ -370,6 +370,13 @@ const staffBirthday = day("date of birth").refine((value) => {
 /** The role's name the school writes for Other (kept only for Other: the service drops it for any other role). */
 const roleOther = textOrNull("role's name", MAX_ROLE_OTHER);
 export const ROLE_OTHER_MESSAGE = "Enter the role's name";
+/** What a leader may do: everything, or the boxes left ticked. Read only for a leader's role (services/leaders.service.ts). */
+const access = z
+  .object(
+    { full: z.boolean(), permissions: z.array(z.string().max(40)).max(200).optional(), subscription: z.boolean().optional() },
+    { invalid_type_error: "Choose what they can do" }
+  )
+  .optional();
 
 /**
  * `POST /staff/members`: a name and the role; an email and the rest of the details may be left out. `giveLogin` (2026-11-26) gives them a
@@ -394,6 +401,7 @@ export const createStaffMemberSchema = z
     joiningDate: fields.joiningDate.optional(),
     alsoTeacher: z.boolean().optional(),
     subjectIds: fields.subjectIds.optional(),
+    access,
   })
   .superRefine((value, ctx) => {
     if (value.role === "other" && !value.roleOther) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["roleOther"], message: ROLE_OTHER_MESSAGE });
@@ -423,6 +431,7 @@ export const updateStaffMemberSchema = z
     alsoTeacher: z.boolean(),
     subjectIds: fields.subjectIds,
     isActive: z.boolean(),
+    access,
   })
   .partial()
   .refine((value) => Object.keys(value).length > 0, { message: "Nothing to change" });

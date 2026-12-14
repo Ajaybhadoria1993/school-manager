@@ -6,7 +6,6 @@ export interface MyProfileForm {
   name: string;
   mobile: string;
   designation: string;
-  designationOther: string;
   alternateMobile: string;
   gender: string;
   dateOfBirth: string;
@@ -24,7 +23,6 @@ export const formFromProfile = (p: MyProfile): MyProfileForm => ({
   name: p.name,
   mobile: p.mobile ?? "",
   designation: p.designation ?? "",
-  designationOther: p.designationOther ?? "",
   alternateMobile: p.alternateMobile ?? "",
   gender: p.gender ?? "",
   dateOfBirth: p.dateOfBirth ?? "",
@@ -43,7 +41,6 @@ export function myProfileProblems(form: MyProfileForm, profile: MyProfile): Part
   const needsMobile = profile.kind === "account" || !!profile.mobile;
   if ((needsMobile || form.mobile !== "") && !isIndianMobile(form.mobile)) found.mobile = "Enter a 10-digit mobile number";
   if (form.alternateMobile !== "" && !isIndianMobile(form.alternateMobile)) found.alternateMobile = "Enter a 10-digit mobile number";
-  if (form.designation === "Other" && form.designationOther.trim().length < 2) found.designationOther = "Tell us your role";
   if (form.pincode !== "" && !/^\d{6}$/.test(form.pincode)) found.pincode = "PIN code is 6 digits";
   return found;
 }
@@ -52,11 +49,9 @@ export function myProfileProblems(form: MyProfileForm, profile: MyProfile): Part
 export function myProfileChanges(form: MyProfileForm, saved: MyProfileForm): MyProfileInput | null {
   const out: MyProfileInput = {};
   const changed = (key: MyProfileKey) => form[key].trim() !== saved[key].trim();
-  for (const key of ["name", "mobile", "designation", "designationOther", "alternateMobile", "gender", "dateOfBirth", "qualification"] as const) {
+  for (const key of ["name", "mobile", "designation", "alternateMobile", "gender", "dateOfBirth", "qualification"] as const) {
     if (changed(key)) out[key] = form[key].trim();
   }
-  // "Other" is sent with its words.
-  if (out.designation === "Other") out.designationOther = form.designationOther.trim();
   const address = Object.fromEntries(ADDRESS_KEYS.filter(changed).map((key) => [key, form[key].trim()]));
   if (Object.keys(address).length > 0) out.address = address;
   if (changed("experienceYears")) out.experienceYears = form.experienceYears.trim() === "" ? null : Number(form.experienceYears);
