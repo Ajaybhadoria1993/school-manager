@@ -481,7 +481,7 @@ enrols them there (a new enrolment: the old ones stay).
 
 ## Bulk upload and export
 
-A school that starts using EduShiksha already has its students, usually in Excel. The bulk upload brings them in without typing them
+A school that starts using EduCentrex already has its students, usually in Excel. The bulk upload brings them in without typing them
 one by one, and treats every row exactly like an admission from the form (same schema, same rules, same words).
 
 **Who does what.** The **screen** reads nothing itself: the server reads the file (`services/sheetReader.ts`, exceljs for `.xlsx`, its own

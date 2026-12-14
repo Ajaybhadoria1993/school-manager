@@ -67,7 +67,7 @@ describe("how the school marks attendance: the button or its QR", () => {
     const chose = await settings(s.token, { method: "qr", scanOut: false });
     expect(chose.status, JSON.stringify(chose.body)).toBe(200);
     expect(chose.body.data).toMatchObject({ method: "qr", scanOut: false });
-    expect(chose.body.data.code).toMatch(/^edushiksha-attendance:/);
+    expect(chose.body.data.code).toMatch(/^educentrex-attendance:/);
     expect((await settings(s.token, { method: "sms", scanOut: true })).status).toBe(400);
     // Back to the button: the code stays for later.
     const back = await settings(s.token, { method: "button", scanOut: true });

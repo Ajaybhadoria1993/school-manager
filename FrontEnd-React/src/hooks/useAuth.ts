@@ -26,9 +26,29 @@ export function useAuth() {
 
   /** Signs in with an email or a username, and returns the session so the caller can route (see utils/postLoginPath). */
   const login = useCallback(
-    async (identifier: string, password: string, rememberMe = true) => {
-      const res = await dispatch(authApi.endpoints.login.initiate({ identifier, password })).unwrap();
+    async (identifier: string, password: string, rememberMe = true, captchaToken?: string | null) => {
+      const res = await dispatch(authApi.endpoints.login.initiate({ identifier, password, captchaToken })).unwrap();
       applySession(res.data, rememberMe);
+      return res.data;
+    },
+    [dispatch, applySession],
+  );
+
+  /** Signs in with the ID token of the "Sign in with Google" button. */
+  const googleLogin = useCallback(
+    async (credential: string, rememberMe = true) => {
+      const res = await dispatch(authApi.endpoints.googleLogin.initiate({ credential })).unwrap();
+      applySession(res.data, rememberMe);
+      return res.data;
+    },
+    [dispatch, applySession],
+  );
+
+  /** Registers a school with a Google account and signs its administrator in. */
+  const googleSignup = useCallback(
+    async (credential: string, schoolName: string) => {
+      const res = await dispatch(authApi.endpoints.googleSignup.initiate({ credential, schoolName })).unwrap();
+      applySession(res.data);
       return res.data;
     },
     [dispatch, applySession],
@@ -66,6 +86,8 @@ export function useAuth() {
     /** Where to send someone who is signed out: the sign-in page, saying why when the session was ended for them. */
     loginPath: endedReason ? `/login?reason=${endedReason}` : "/login",
     login,
+    googleLogin,
+    googleSignup,
     applySession,
     refreshMe,
     logout,

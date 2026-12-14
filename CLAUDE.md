@@ -1,4 +1,4 @@
-# EduShiksha: School ERP
+# EduCentrex: School ERP
 
 `backend/` (Express, TypeScript, MongoDB) and `FrontEnd-React/` (Vite, React). Each folder has its own CLAUDE.md with its rules.
 

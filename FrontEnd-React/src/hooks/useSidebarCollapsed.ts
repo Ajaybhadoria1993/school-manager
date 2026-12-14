@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-const KEY = "edushiksha_sidebar_collapsed";
+const KEY = "educentrex_sidebar_collapsed";
 const listeners = new Set<() => void>();
 // Used when the browser will not let us store anything (private window, blocked site data).
 let memory = false;

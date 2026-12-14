@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
 import { worksOn } from "../../staff/services/worksOn";
 import { sidesOfSchool } from "../../tenants/services/schoolSides";
+import { env } from "../../../config/env";
 import { ApiError } from "../../../utils/ApiError";
 import { comparePassword, getDummyHash } from "../../../utils/authUtils";
 import { User, toPublicUser, type PublicUser } from "../../users/models/User";
@@ -42,7 +43,7 @@ export interface SessionPayload {
 type SessionUser = Parameters<typeof toPublicUser>[0];
 
 const TENANT_INACTIVE = () =>
-  ApiError.forbidden("This school account is suspended. Please contact the platform administrator.", "TENANT_INACTIVE");
+  ApiError.forbidden(`This school account is suspended. Please contact ${env.supportEmail}.`, "TENANT_INACTIVE");
 
 /** A suspended school cannot sign in. (A school still waiting for approval can: it must reach onboarding.) */
 export async function assertTenantActive(tenantId: Parameters<typeof loadTenantState>[0]): Promise<void> {

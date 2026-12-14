@@ -16,6 +16,7 @@ export default defineConfig({
     // alone, so 15 s made the full run fail for load, not for a bug).
     testTimeout: 30000,
     // A whole address for the API (no dev server to forward "/api" here); the page tests answer every request themselves.
-    env: { VITE_API_BASE_URL: "http://localhost/api/v1" },
+    // Google sign-in and the captcha are off whatever .env.local says; their own tests switch them on.
+    env: { VITE_API_BASE_URL: "http://localhost/api/v1", VITE_GOOGLE_CLIENT_ID: "", VITE_TURNSTILE_SITE_KEY: "" },
   },
 });

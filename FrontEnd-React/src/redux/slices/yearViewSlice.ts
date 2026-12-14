@@ -2,7 +2,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { sessionEnded, signedOut } from "./authSlice";
 
 /** Where this tab remembers the year it is looking at, so a reload stays on it. Per tab, and gone when the tab closes. */
-export const YEAR_VIEW_KEY = "edushiksha.year-view";
+export const YEAR_VIEW_KEY = "educentrex.year-view";
 
 function remembered(): string | null {
   try {

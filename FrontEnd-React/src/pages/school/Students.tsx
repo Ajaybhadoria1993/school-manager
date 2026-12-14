@@ -40,7 +40,7 @@ import { TabPanel } from "../../components/ui/TabPanel";
 import { admitLink, importLink } from "../../utils/students";
 import { DeactivateDialog } from "../../components/students/status/DeactivateDialog";
 
-const GUIDE_KEY = "edushiksha.students.guide-closed";
+const GUIDE_KEY = "educentrex.students.guide-closed";
 
 function readGuideClosed(): boolean {
   try {

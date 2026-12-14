@@ -1,4 +1,4 @@
-/** The EduShiksha picture while the app opens and while signing in (2026-12-10, the owner: assets/image/School_Mob_Loading.svg). */
+/** The EduCentrex picture while the app opens and while signing in (2026-12-10, the owner: assets/image/School_Mob_Loading.svg). */
 import React from 'react';
 import { ActivityIndicator, TextInput } from 'react-native';
 import ReactTestRenderer, { act } from 'react-test-renderer';

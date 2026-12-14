@@ -23,6 +23,9 @@ export default defineConfig({
       DISABLE_RATE_LIMIT: "1",
       LOGIN_RATE_LIMIT_MAX: "5",
       SMTP_HOST: "",
+      // Off here whatever backend/.env says; google.test.ts and captcha tests set their own.
+      GOOGLE_CLIENT_ID: "",
+      TURNSTILE_SECRET_KEY: "",
       // The standard holidays (Diwali, Republic Day...) are off, so a test that takes attendance "today" does not depend on today being
       // one. The tests of the standard holidays switch them on (calendar.test.ts).
       STANDARD_HOLIDAYS: "off",

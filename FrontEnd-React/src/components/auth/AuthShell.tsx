@@ -72,7 +72,7 @@ export function AuthShell({
         >
           <div ref={content} className="login-content">
             {/* The logo is in the picture when the form is in its circle; a card on a small screen has it here. */}
-            <img src="/images/EduShiksha_logo.png" alt="EduShiksha" width={1520} height={1049} className="login-logo mx-auto h-auto w-[var(--lp-logo)]" decoding="async" />
+            <img src="/images/educentrex_logo.png" alt="EduCentrex" width={1520} height={1049} className="login-logo mx-auto h-auto w-[var(--lp-logo)]" decoding="async" />
 
             <p className="login-portal mt-[calc(var(--lp-gap)*0.75)] flex items-center gap-4 text-sm font-semibold text-primary-deep">
               <span aria-hidden className="h-px flex-1 bg-primary-deep/25" />

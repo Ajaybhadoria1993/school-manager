@@ -2,7 +2,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { sessionEnded, signedOut } from "./authSlice";
 
 /** Where this tab remembers the medium it is on, so a reload stays on it. Per tab, and gone when the tab closes. */
-export const MEDIUM_KEY = "edushiksha.medium";
+export const MEDIUM_KEY = "educentrex.medium";
 
 function remembered(): string | null {
   try {

@@ -124,7 +124,7 @@ export function MoreScreen() {
         right={<></>}
       />
       <AppText size={11} color={colors.muted} style={styles.version}>
-        EduShiksha {DeviceInfo.getVersion()}
+        EduCentrex {DeviceInfo.getVersion()}
       </AppText>
     </PageScreen>
   );

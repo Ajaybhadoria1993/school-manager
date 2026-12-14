@@ -25,7 +25,7 @@ export interface StudentFilters {
   tab: StudentTab;
 }
 
-const VIEW_KEY = "edushiksha.students.view";
+const VIEW_KEY = "educentrex.students.view";
 
 /** The look this person chose last (a per-viewer convenience: without storage the table is shown). */
 function rememberedView(): StudentView {

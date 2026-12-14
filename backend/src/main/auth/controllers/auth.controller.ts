@@ -4,7 +4,16 @@ import { asyncHandler } from "../../../utils/asyncHandler";
 import { sendCreated, sendOk } from "../../../utils/response";
 import { ApiError } from "../../../utils/ApiError";
 import type { Platform } from "../../../utils/authUtils";
-import type { AcceptInviteInput, AcceptLoginInviteInput, LoginInput, ResetPasswordInput, SignupInput } from "../schemas/auth.schemas";
+import type {
+  AcceptInviteInput,
+  AcceptLoginInviteInput,
+  GoogleLoginInput,
+  GoogleSignupInput,
+  LoginInput,
+  ResetPasswordInput,
+  SignupInput,
+} from "../schemas/auth.schemas";
+import { GoogleAuthService } from "../services/googleAuth.service";
 import { SignupService } from "../services/signup.service";
 import { publishChange } from "../../../realtime/socket";
 import { AcceptInviteService } from "../services/acceptInvite.service";
@@ -21,6 +30,18 @@ export const login = asyncHandler(async (req: Request, res: Response) => {
   const { identifier, password, device } = req.validatedBody as LoginInput;
   const session = await AuthService.login(identifier, password, sessionMeta(req, device));
   return sendOk(res, session);
+});
+
+export const googleLogin = asyncHandler(async (req: Request, res: Response) => {
+  const { credential, device } = req.validatedBody as GoogleLoginInput;
+  return sendOk(res, await GoogleAuthService.login(credential, sessionMeta(req, device)));
+});
+
+export const googleSignup = asyncHandler(async (req: Request, res: Response) => {
+  const { credential, schoolName, device } = req.validatedBody as GoogleSignupInput;
+  const session = await GoogleAuthService.signup(credential, schoolName, sessionMeta(req, device));
+  publishChange({ tenantId: session.user.tenantId, platform: true, area: "tenants" });
+  return sendCreated(res, session, "Account created");
 });
 
 export const refresh = asyncHandler(async (req: Request, res: Response) => {

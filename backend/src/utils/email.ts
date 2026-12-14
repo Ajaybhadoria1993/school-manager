@@ -44,7 +44,7 @@ function isTransient(err: unknown): boolean {
   );
 }
 
-/** "EduShiksha <school@example.com>" -> { name: "EduShiksha", email: "school@example.com" }. */
+/** "EduCentrex <school@example.com>" -> { name: "EduCentrex", email: "school@example.com" }. */
 function parseSender(from: string): { name: string; email: string } {
   const match = /^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/.exec(from);
   if (match) return { name: match[1] || env.appName, email: match[2].trim() };
@@ -60,6 +60,7 @@ async function sendViaBrevo(message: EmailMessage, from: string): Promise<void> 
       body: JSON.stringify({
         sender: parseSender(from),
         to: [{ email: message.to }],
+        replyTo: { email: env.supportEmail },
         subject: message.subject,
         htmlContent: message.html,
         ...(message.text ? { textContent: message.text } : {}),
@@ -99,6 +100,7 @@ export async function sendEmail(message: EmailMessage): Promise<EmailResult> {
         await getTransporter().sendMail({
           from,
           to: message.to,
+          replyTo: env.supportEmail,
           subject: message.subject,
           html: message.html,
           text: message.text,

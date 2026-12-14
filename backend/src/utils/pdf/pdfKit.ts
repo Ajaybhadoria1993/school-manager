@@ -22,7 +22,7 @@ const BAND = "#f3f4f6";
 /** Runs `draw` on a fresh A4 page and gives the finished PDF. */
 export function pdfBuffer(title: string, draw: (doc: Pdf) => void): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: "A4", margin: MARGIN, info: { Title: title, Producer: "EduShiksha" } });
+    const doc = new PDFDocument({ size: "A4", margin: MARGIN, info: { Title: title, Producer: "EduCentrex" } });
     const parts: Buffer[] = [];
     doc.on("data", (chunk: Buffer) => parts.push(chunk));
     doc.on("end", () => resolve(Buffer.concat(parts)));

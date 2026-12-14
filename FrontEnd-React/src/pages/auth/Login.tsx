@@ -10,18 +10,23 @@ import { postLoginPath } from "../../utils/postLoginPath";
 import { isEmail, isUsername } from "../../utils/validators";
 import { AuthShell } from "../../components/auth/AuthShell";
 import { PasswordInput } from "../../components/auth/PasswordInput";
+import { GoogleButton } from "../../components/shared/GoogleButton";
+import { Turnstile } from "../../components/shared/Turnstile";
+import { useCaptcha } from "../../hooks/useCaptcha";
+import { SUPPORT_EMAIL } from "../../constants/contact";
 import { Button } from "../../components/ui/Button";
 import { Input, Label } from "../../components/ui/Input";
 
 const REASON_MESSAGES: Record<string, string> = {
   expired: "Your session has expired. Please sign in again.",
   disabled: "Your account has been disabled. Please contact your administrator.",
-  suspended: "Your school has been suspended, so you were signed out. Please contact the platform administrator.",
+  suspended: `Your school has been suspended, so you were signed out. Please contact ${SUPPORT_EMAIL}.`,
   reset: "Your school reset this login. Set a new password from the invitation email.",
 };
 
 export default function Login() {
-  const { user, tenant, loading: authLoading, login } = useAuth();
+  const { user, tenant, loading: authLoading, login, googleLogin } = useAuth();
+  const captcha = useCaptcha();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const reason = searchParams.get("reason");
@@ -46,13 +51,23 @@ export default function Login() {
       setError("Enter a valid email address or username.");
       return;
     }
+    await signIn(() => login(who, password, rememberMe, captcha.token));
+  }
+
+  async function onGoogle(credential: string) {
+    setError(null);
+    await signIn(() => googleLogin(credential, rememberMe));
+  }
+
+  async function signIn(attempt: () => ReturnType<typeof login>) {
     setSubmitting(true);
     try {
-      const session = await login(who, password, rememberMe);
+      const session = await attempt();
       navigate(postLoginPath(session.user, session.tenant), { replace: true });
     } catch (err) {
       setError(getApiError(err)?.message ?? "Unable to sign in right now.");
       setSubmitting(false);
+      captcha.reset();
     }
   }
 
@@ -74,6 +89,9 @@ export default function Login() {
             or
             <span className="h-px flex-1 bg-border" />
           </p>
+          <div className="mt-[var(--lp-gap)] empty:hidden">
+            <GoogleButton text="signin_with" onCredential={onGoogle} />
+          </div>
           <Link
             to="/signup"
             className="login-register mt-[var(--lp-gap)] inline-flex h-[var(--lp-field)] w-full items-center justify-center gap-2.5 rounded-full border border-primary/25 bg-primary-soft text-[15px] font-semibold text-primary-deep transition-colors hover:border-primary/50 hover:bg-primary-soft/70 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
@@ -151,13 +169,15 @@ export default function Login() {
           </Link>
         </div>
 
+        <Turnstile key={captcha.round} onToken={captcha.setToken} />
+
         {error && (
           <p role="alert" className="login-notice rounded-xl bg-danger-soft px-3.5 py-2 text-center text-sm text-danger">
             {error}
           </p>
         )}
 
-        <Button type="submit" size="lg" className="h-[var(--lp-btn)] w-full rounded-full text-lg" loading={submitting} disabled={!identifier || !password}>
+        <Button type="submit" size="lg" className="h-[var(--lp-btn)] w-full rounded-full text-lg" loading={submitting} disabled={!identifier || !password || captcha.waiting}>
           {submitting ? "Logging in" : "Login"}
           {!submitting && (
             <span aria-hidden className="ml-1 flex size-8 items-center justify-center rounded-full bg-white text-primary">

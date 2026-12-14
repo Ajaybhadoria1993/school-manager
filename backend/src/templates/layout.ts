@@ -45,7 +45,7 @@ export function renderEmailLayout({ preheader, heading, bodyHtml, button, footer
           ${footerNote ? `<p style="font-size:13px;color:#62667a;margin-top:24px;">${escapeHtml(footerNote)}</p>` : ""}
         </td></tr>
       </table>
-      <p style="font-size:12px;color:#62667a;margin-top:16px;">${appName}</p>
+      <p style="font-size:12px;color:#62667a;margin-top:16px;">${appName}<br>Need help? Write to ${escapeHtml(env.supportEmail)}</p>
     </td></tr>
   </table>
 </body>
