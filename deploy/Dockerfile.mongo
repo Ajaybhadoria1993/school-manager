@@ -1,0 +1,4 @@
+# MongoDB with the script that adds the API's login. It runs only when the database is empty.
+# (A file in the image, not a mounted one: Coolify does not keep the source files on the server.)
+FROM mongo:7
+COPY deploy/mongo-init.js /docker-entrypoint-initdb.d/app-user.js
