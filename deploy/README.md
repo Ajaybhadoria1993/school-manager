@@ -59,3 +59,16 @@ To restore one, copy it back to the server and run, in `/opt/educentrex/deploy` 
 
 Copy the code again (the `git archive` line), then `docker compose up -d --build` in `/opt/educentrex/deploy`.
 `.env` and `api.env` are not part of the code and stay.
+
+## Coolify (dashboard)
+
+Installed on 2026-12-14 with its own installer (`/data/coolify`). The app is **not** deployed by Coolify: it still runs from
+`/opt/educentrex/deploy` with Docker Compose, and Coolify's proxy must stay off, because Caddy holds ports 80 and 443.
+
+Ports 8000, 6001, 6002 and 8080 are dropped from the internet by `coolify-lockdown.service` (Docker's ports skip ufw).
+Open the dashboard through SSH, then go to `http://localhost:8000`:
+
+    ssh -i "$env:USERPROFILE\.ssh\contabo-school" -N -L 8000:127.0.0.1:8000 -L 6001:127.0.0.1:6001 -L 6002:127.0.0.1:6002 root@217.216.65.76
+
+Keep a copy of `/data/coolify/source/.env` in a password manager.
+
