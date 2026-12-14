@@ -34,12 +34,12 @@ SUPER_ADMIN_EMAIL=admin@alphatechnoit.com
 SUPER_ADMIN_PASSWORD=
 # Captcha secret key of the Turnstile widget. Empty = no captcha check.
 TURNSTILE_SECRET_KEY=
-# Email goes through our Hostinger mailbox: add its password in SMTP_PASS. BREVO_API_KEY stays empty.
+# Email goes through our Hostinger mailbox: add its password in SMTP_PASS. SMTP_USER is a real mailbox (support@ is an alias of it). BREVO_API_KEY stays empty.
 SMTP_FROM="EduCentrex <support@alphatechnoit.com>"
 BREVO_API_KEY=
 SMTP_HOST=smtp.hostinger.com
 SMTP_PORT=465
-SMTP_USER=support@alphatechnoit.com
+SMTP_USER=founder@alphatechnoit.com
 SMTP_PASS=
 # WhatsApp codes for the parent app. Without both, parents cannot sign in.
 WHATSAPP_ACCESS_TOKEN=

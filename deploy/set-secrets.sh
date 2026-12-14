@@ -46,7 +46,7 @@ ask() {
 }
 
 ask SUPER_ADMIN_PASSWORD "New admin password (8+, with a capital, small letter, number and @ # ! etc.)"
-ask SMTP_PASS "Mailbox password of support@"
+ask SMTP_PASS "Mailbox password of founder@"
 ask TURNSTILE_SECRET_KEY "Turnstile secret key"
 
 echo "Restarting the API..."
