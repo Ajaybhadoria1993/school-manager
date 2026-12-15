@@ -59,7 +59,25 @@ export interface Guardian {
   occupation?: string | null;
 }
 
+/** An open route a child can be put on (FrontEnd-React `BusChoice`): its bus and its stops, when the school wrote them. */
+export interface BusChoice {
+  id: string;
+  name: string;
+  vehicle: string | null;
+  stops: string[];
+}
+
+/** The bus a child rides, as the student's page says it. */
+export interface StudentBus {
+  routeId: string;
+  routeName: string;
+  stop: string;
+  vehicle: string | null;
+}
+
 export interface StudentDetail extends StudentRow {
+  /** The school bus the child takes (null: none). */
+  bus?: StudentBus | null;
   gender: string;
   dateOfBirth: string;
   admissionDate: string;

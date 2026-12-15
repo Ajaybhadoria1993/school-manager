@@ -93,14 +93,23 @@ const detail = {
 };
 
 const asked: { url: string; params: Record<string, unknown> }[] = [];
+const patched: { url: string; body: Record<string, unknown> }[] = [];
+let busRoutes: { id: string; name: string; vehicle: string | null; stops: string[] }[] = [];
+let ridingNow: object | null = null;
 
 function serve() {
   authedApi.defaults.adapter = async config => {
     const url = String(config.url);
     const params = (config.params ?? {}) as Record<string, unknown>;
+    if (config.method === 'patch') {
+      patched.push({ url, body: JSON.parse(String(config.data)) });
+      return { status: 200, statusText: '', headers: {}, config, data: { success: true, data: {} } };
+    }
     asked.push({ url, params });
     let data: unknown;
-    if (url === '/students/capacity') {
+    if (url === '/students/bus-choices') {
+      data = { items: busRoutes };
+    } else if (url === '/students/capacity') {
       data = {
         academicYear: { id: 'y', name: '2026-2027' },
         totals: { students: 600, newAdmissions: 40, inactive: 3 },
@@ -116,7 +125,7 @@ function serve() {
         totalPages: 2,
       };
     } else if (url === '/students/1') {
-      data = detail;
+      data = { ...detail, bus: ridingNow };
     } else if (url === '/students/1/profile') {
       data = {
         photo: false,
@@ -175,6 +184,9 @@ const press = async (label: string) => {
 
 beforeEach(async () => {
   asked.length = 0;
+  patched.length = 0;
+  busRoutes = [];
+  ridingNow = null;
   mockNavigate.mockClear();
   serve();
   await tokenStorage.writeTokens('access', 'refresh');
@@ -291,5 +303,40 @@ describe('one student', () => {
     expect(text).toContain('50%');
     // A class with one section is named without it, here too.
     expect(text).toContain('Class 6 · Roll 4');
+  });
+
+  it('has no School bus card while the school has no route and the child has no bus', async () => {
+    await show(<StudentDetailScreen id="1" onBack={jest.fn()} />);
+    expect(words()).not.toContain('School bus needed');
+  });
+
+  it('gives a student a bus: the route is chosen, its stops are shown, Save bus sends the route only; and takes it off', async () => {
+    busRoutes = [
+      { id: 'r1', name: 'Arera Colony to School', vehicle: 'BUS 1', stops: ['Arera Colony', 'Shahpura'] },
+      { id: 'r2', name: 'Kolar Road to School', vehicle: null, stops: [] },
+    ];
+    await show(<StudentDetailScreen id="1" onBack={jest.fn()} />);
+    expect(words()).toContain('School bus needed');
+    expect(words()).not.toContain('Save bus');
+    const toggle = () => tree.root.find(n => n.props.accessibilityLabel === 'School bus needed' && typeof n.props.onValueChange === 'function');
+    await act(async () => toggle().props.onValueChange(true));
+    await press('Route *');
+    await press('Arera Colony to School · BUS 1');
+    expect(words()).toContain('1. Arera Colony');
+    expect(words()).toContain('2. Shahpura');
+    await press('Save bus');
+    expect(patched).toEqual([{ url: '/students/1', body: { busRouteId: 'r1' } }]);
+
+    // A child who rides: the card starts on their route; switching off and saving takes them off.
+    await act(async () => tree.unmount());
+    client.clear();
+    patched.length = 0;
+    ridingNow = { routeId: 'r1', routeName: 'Arera Colony to School', stop: '', vehicle: 'BUS 1' };
+    await show(<StudentDetailScreen id="1" onBack={jest.fn()} />);
+    expect(words()).toContain('2. Shahpura');
+    expect(words()).not.toContain('Save bus');
+    await act(async () => toggle().props.onValueChange(false));
+    await press('Save bus');
+    expect(patched).toEqual([{ url: '/students/1', body: { busRouteId: null, busStop: null } }]);
   });
 });

@@ -428,7 +428,6 @@ export function checkStudentForm(
   put("previousSchool.tcNumber", textProblem(p.tcNumber, "TC number", 40));
   if (v.staffWard.on && !v.staffWard.person) put("staffWard.person", "Choose the teacher or staff member");
   if (v.schoolBus.on && !v.schoolBus.routeId) put("schoolBus.routeId", "Choose the route");
-  if (v.schoolBus.on && v.schoolBus.routeId && !v.schoolBus.stop) put("schoolBus.stop", "Choose the stop where the child boards");
   put("previousSchool.tcDate", dayProblem(p.tcDate, "TC date", MESSAGES.tcInFuture, today, false));
 
   for (const key of RECORD_TEXT_KEYS) {
@@ -509,10 +508,10 @@ function staffWardOf(v: StudentFormValues): StaffWardInput | undefined {
   return { personId, kind: kind as StaffWardInput["kind"], relation: w.relation };
 }
 
-/** The school bus as it is sent: the route and the stop, none when switched off. */
-function busOf(v: StudentFormValues): { busRouteId: string; busStop: string } | undefined {
+/** The school bus as it is sent: the route (no boarding stop is asked; one the child already has is kept), none when switched off. */
+function busOf(v: StudentFormValues): { busRouteId: string; busStop?: string } | undefined {
   const b = v.schoolBus;
-  return b.on && b.routeId && b.stop ? { busRouteId: b.routeId, busStop: b.stop } : undefined;
+  return b.on && b.routeId ? { busRouteId: b.routeId, ...(b.stop ? { busStop: b.stop } : {}) } : undefined;
 }
 
 /** The address as it is sent: only the parts given (nothing at all when every part is empty). */

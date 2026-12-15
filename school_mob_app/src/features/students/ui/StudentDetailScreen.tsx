@@ -1,7 +1,8 @@
-/** One student's record, to read. Changes are made on the website. */
-import React from 'react';
+/** One student's record, to read. Changes are made on the website; only the school bus can be given, changed or taken off here. */
+import React, { useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiErrorMessage } from '@/core/network/apiClient';
 import { queryKeys } from '@/core/query/keys';
 import { useSession } from '@/core/session/sessionStore';
 import { colors, tones } from '@/core/theme/theme';
@@ -26,6 +27,7 @@ import { showToast } from '@/shared/ui/toast';
 import { studentsApi } from '../api';
 import { classLabel, profilePercent, type StudentDetail } from '../model';
 import { Avatar } from './Avatar';
+import { SchoolBusFields } from './SchoolBusFields';
 
 type Fact = [string, string | null | undefined];
 
@@ -164,6 +166,56 @@ function Record({ student }: { student: StudentDetail }) {
   );
 }
 
+/**
+ * The school bus on a student's page (2026-12-15, owner: a student already in the school can be given a bus, changed, or taken off it).
+ * Whoever may add or change students picks the route and saves; others only read it (the Records card above shows the route).
+ */
+function BusCard({ student }: { student: StudentDetail }) {
+  const client = useQueryClient();
+  const now = { on: !!student.bus, routeId: student.bus?.routeId ?? '' };
+  const [bus, setBus] = useState(now);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Nothing to save until the answer differs from what the child has.
+  const changed = bus.on !== now.on || (bus.on && bus.routeId !== now.routeId);
+
+  async function save() {
+    if (bus.on && !bus.routeId) {
+      setError('Choose the route');
+      return;
+    }
+    setSaving(true);
+    try {
+      await studentsApi.setBus(student.id, bus.on ? bus.routeId : null);
+      showToast(bus.on ? 'School bus saved' : 'School bus taken off');
+      void client.invalidateQueries({ queryKey: queryKeys.student(student.id) });
+      void client.invalidateQueries({ queryKey: ['students'] });
+    } catch (e) {
+      showToast(apiErrorMessage(e), true);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <SectionTitle title="School bus" />
+      <Card style={styles.facts}>
+        <SchoolBusFields
+          on={bus.on}
+          routeId={bus.routeId}
+          error={error}
+          onChange={next => {
+            setBus(next);
+            setError(null);
+          }}
+        />
+        {changed && <AppButton title="Save bus" loading={saving} onPress={save} />}
+      </Card>
+    </>
+  );
+}
+
 export function StudentDetailScreen({
   id,
   onBack,
@@ -266,6 +318,11 @@ export function StudentDetailScreen({
               />
             )}
           <Record student={data} />
+          {data.status === 'active' &&
+            user &&
+            canOnSchool(user, 'students.add', 'students.edit') && (
+              <BusCard key={data.bus?.routeId ?? 'none'} student={data} />
+            )}
           {/* At the end, under the details (2026-12-07, owner): this year's fees and Open fees, for whoever may see the fees. */}
           {onFees && (
             <StudentFeesCard

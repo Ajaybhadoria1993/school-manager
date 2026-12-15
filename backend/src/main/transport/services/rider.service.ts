@@ -128,10 +128,12 @@ export class RiderService {
    * The checks of putting a child on a route at a stop, with nothing written: the route is the school's (404) and open (409), the stop is
    * one of its stops (400). Used by a route's riders and by an admission that says which bus the child takes.
    */
-  static async boarding(school: Types.ObjectId, routeId: string, stopName: string) {
+  static async boarding(school: Types.ObjectId, routeId: string, stopName?: string | null) {
     const route = await RiderService.routeOf(school, routeId);
     if (!route.isActive) throw ApiError.conflict("This route is closed. Open it first, or choose another route.", "ROUTE_CLOSED");
-    const stop = RiderService.stopOf(route, stopName);
+    // A child may ride a route with no boarding stop (the school tells the family where the bus stops); a stop that is sent must be one of the route's.
+    if (!stopName) return { route, stop: null };
+    const stop =RiderService.stopOf(route, stopName);
     if (!stop) throw ApiError.badRequest("Choose one of the stops of this route", "STOP_NOT_FOUND", [{ path: "stopName", message: "Choose one of the stops of this route" }]);
     return { route, stop };
   }
@@ -172,7 +174,7 @@ export class RiderService {
     const student = Types.ObjectId.isValid(input.studentId) ? await Student.findOne({ _id: input.studentId, tenantId: school, status: "active" }).select("_id").lean() : null;
     if (!student) throw ApiError.badRequest("Choose a student of your school", "STUDENT_NOT_FOUND", [{ path: "studentId", message: "Choose a student of your school" }]);
     const { stop } = await RiderService.boarding(school, routeId, input.stopName);
-    await RiderService.place(school, student._id, route._id, stop.name);
+    await RiderService.place(school, student._id, route._id, stop?.name ?? "");
     return RiderService.list(tenantId, routeId);
   }
 

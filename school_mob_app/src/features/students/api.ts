@@ -2,6 +2,7 @@ import { authedApi, unwrap } from '@/core/network/apiClient';
 import { ApiEndpoints } from '@/core/network/endpoints';
 import {
   listParams,
+  type BusChoice,
   type ClassItem,
   type InactiveStudent,
   type ListPage,
@@ -35,4 +36,14 @@ export const studentsApi = {
     ),
   detail: (id: string) => get<StudentDetail>(ApiEndpoints.student(id)),
   profile: (id: string) => get<StudentProfile>(ApiEndpoints.studentProfile(id)),
+  busChoices: async () =>
+    (await get<{ items?: BusChoice[] }>(ApiEndpoints.studentBusChoices))
+      ?.items ?? [],
+  /** Puts the child on a route (no boarding stop is asked), or takes them off the bus (null). */
+  setBus: async (id: string, routeId: string | null) => {
+    await authedApi.patch(
+      ApiEndpoints.student(id),
+      routeId ? { busRouteId: routeId } : { busRouteId: null, busStop: null },
+    );
+  },
 };

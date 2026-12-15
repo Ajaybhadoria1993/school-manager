@@ -52,7 +52,6 @@ describe("choosing the school bus when a student is admitted", () => {
     const stop = await post({ busRouteId: mine.route, busStop: "Nowhere" });
     expect(stop.status).toBe(400);
     expect(stop.body.code).toBe("STOP_NOT_FOUND");
-    expect((await post({ busRouteId: mine.route })).status).toBe(400); // a route needs its stop
     await request(app).patch(`${transport}/routes/${mine.route}`).set(auth(s.token)).send({ isActive: false });
     expect((await post({ busRouteId: mine.route, busStop: "Arera Colony" })).status).toBe(409);
     expect((await request(app).get("/api/v1/students").set(auth(s.token))).body.data.total ?? 0).toBe(0);
@@ -66,6 +65,29 @@ describe("choosing the school bus when a student is admitted", () => {
     expect(res.status).toBe(200);
     expect(res.body.data.items).toEqual([{ id: r.route, name: "Arera Colony to School", vehicle: "BUS 1", stops: ["Arera Colony", "Shahpura"] }]);
     expect((await request(app).get("/api/v1/students/bus-choices")).status).toBe(401);
+  });
+});
+
+describe("a bus without a boarding stop (2026-12-15, owner: the person knows the route; the school tells the family where the bus stops)", () => {
+  it("admits a child on a route with no stop, and the child is on the route with the stop left empty", async () => {
+    const s = await feeSchool();
+    const r = await withRoute(s.token);
+    const asha = await admit(s.token, s.c1, "Asha", undefined, { busRouteId: r.route });
+    expect(await riders(s.token, r.route)).toMatchObject([{ studentId: asha.id, stopName: "" }]);
+    const page = (await student(s.token, asha.id)).body.data;
+    expect(page.bus).toEqual({ routeId: r.route, routeName: "Arera Colony to School", stop: "", vehicle: "BUS 1" });
+    expect(page.transportRoute).toBe("Arera Colony to School");
+  });
+
+  it("gives a child already in the school a route with no stop; a stop that is sent is still checked", async () => {
+    const s = await feeSchool();
+    const r = await withRoute(s.token);
+    const asha = await admit(s.token, s.c1, "Asha");
+    const given = await request(app).patch(`/api/v1/students/${asha.id}`).set(auth(s.token)).send({ busRouteId: r.route });
+    expect(given.status, JSON.stringify(given.body)).toBe(200);
+    expect(given.body.data.bus).toMatchObject({ routeName: "Arera Colony to School", stop: "" });
+    const wrong = await request(app).patch(`/api/v1/students/${asha.id}`).set(auth(s.token)).send({ busRouteId: r.route, busStop: "Nowhere" });
+    expect(wrong.body.code).toBe("STOP_NOT_FOUND");
   });
 });
 
@@ -106,7 +128,6 @@ describe("giving a student already in the school a bus, changing it and taking i
 
     expect((await patch(s.token, asha.id, { busRouteId: theirs.route, busStop: "Arera Colony" })).status).toBe(404);
     expect((await patch(s.token, asha.id, { busRouteId: mine.route, busStop: "Nowhere" })).body.code).toBe("STOP_NOT_FOUND");
-    expect((await patch(s.token, asha.id, { busRouteId: mine.route })).status).toBe(400);
     await request(app).patch(`${transport}/routes/${mine.route}`).set(auth(s.token)).send({ isActive: false });
     expect((await patch(s.token, asha.id, { busRouteId: mine.route, busStop: "Shahpura" })).status).toBe(409);
     expect(await riders(s.token, mine.route)).toMatchObject([{ studentId: asha.id, stopName: "Arera Colony" }]);

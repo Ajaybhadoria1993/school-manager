@@ -2,7 +2,8 @@ import { TimeBox } from "../ui/TimeBox";
 import { useState } from "react";
 import { ArrowDown, ArrowUp, Plus, Route as RouteIcon, Trash2 } from "lucide-react";
 import { useCreateRouteMutation, useGetCrewQuery, useGetVehiclesQuery, useUpdateRouteMutation } from "../../redux/api/transportApi";
-import type { RouteBody, TransportRoute } from "../../types";
+import type { CrewMember, RouteBody, TransportRoute } from "../../types";
+import { CrewDialog } from "./CrewDialog";
 import { getApiError } from "../../utils/apiErrors";
 import { AppModal, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
@@ -14,6 +15,7 @@ import { useToast } from "../ui/toast-context";
 import { fieldErrorsOf } from "../../utils/transport";
 
 const NONE = "";
+const ADD_DRIVER = "__add_driver__";
 const emptyStop = () => ({ name: "", pickupTime: "", dropTime: "", fee: "" });
 
 const bodyOf = (r?: TransportRoute): RouteBody =>
@@ -45,6 +47,8 @@ export function RouteDialog({ route, onClose }: { route?: TransportRoute; onClos
   const [problem, setProblem] = useState<string | null>(null);
   // The stop whose name box takes the cursor (the one just added).
   const [focusAt, setFocusAt] = useState<number | null>(null);
+  const [addingDriver, setAddingDriver] = useState(false);
+  const [added, setAdded] = useState<CrewMember[]>([]);
   const vehicles = useGetVehiclesQuery({ status: "active" }).data?.data.items ?? [];
   const crew = useGetCrewQuery({ status: "active", role: "driver" }).data?.data.items;
   const [create, creating] = useCreateRouteMutation();
@@ -68,9 +72,12 @@ export function RouteDialog({ route, onClose }: { route?: TransportRoute; onClos
   // The route's driver is the vehicle's: shown when it has one; when it has none, one is chosen here (a driver on no other vehicle).
   const chosen = vehicles.find((v) => v.id === form.vehicleId);
   const usual = form.vehicleId ? (chosen ? chosen.driver : route?.vehicleId === form.vehicleId ? route.driver : null) : null;
+  // A driver made from here is listed at once, before the school's list is read again.
+  const everyone = [...(crew ?? []), ...added.filter((a) => !(crew ?? []).some((c) => c.id === a.id))];
   const freeDrivers = [
     { value: NONE, label: "Choose a driver" },
-    ...(crew ?? []).filter((c) => c.role === "driver" && c.isActive && !c.vehicle).sort((x, y) => x.name.localeCompare(y.name)).map((c) => ({ value: c.id, label: `${c.name} · ${c.mobile}` })),
+    ...everyone.filter((c) => c.role === "driver" && c.isActive && !c.vehicle).sort((x, y) => x.name.localeCompare(y.name)).map((c) => ({ value: c.id, label: `${c.name} · ${c.mobile}` })),
+    { value: ADD_DRIVER, label: "Add driver" },
   ];
   const setStop = (i: number, patch: Partial<RouteBody["stops"][number]>) => set("stops", form.stops.map((s, at) => (at === i ? { ...s, ...patch } : s)));
   const move = (i: number, by: -1 | 1) => {
@@ -135,7 +142,7 @@ export function RouteDialog({ route, onClose }: { route?: TransportRoute; onClos
           {usual ? (
             <Input id="route-driver" value={`${usual.name} · ${usual.mobile}`} disabled readOnly />
           ) : (
-            <Select id="route-driver" value={form.driverId ?? NONE} onChange={(v) => set("driverId", v || null)} options={freeDrivers} disabled={!form.vehicleId} />
+            <Select id="route-driver" value={form.driverId ?? NONE} onChange={(v) => (v === ADD_DRIVER ? setAddingDriver(true) : set("driverId", v || null))} options={freeDrivers} disabled={!form.vehicleId} />
           )}
         </Field>
         <Field id="route-afternoonStart" label="Leaves the school at" optional error={errors.afternoonStart}>
@@ -202,6 +209,16 @@ export function RouteDialog({ route, onClose }: { route?: TransportRoute; onClos
         </Switch>
       )}
       <ModalError message={problem} />
+      {addingDriver && (
+        <CrewDialog
+          role="driver"
+          onClose={() => setAddingDriver(false)}
+          onAdded={(made) => {
+            setAdded((list) => [...list, made]);
+            set("driverId", made.id);
+          }}
+        />
+      )}
     </AppModal>
   );
 }

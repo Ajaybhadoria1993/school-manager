@@ -22,6 +22,7 @@ import { PageScreen } from '@/shared/ui/Screen';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import { inquiryApi } from '@/features/inquiries/api';
+import { SchoolBusFields } from '../../ui/SchoolBusFields';
 import { admitApi, refusalOf, type AdmitSetup } from '../api';
 import {
   afterParents,
@@ -717,6 +718,15 @@ function Form({
           }}
         />
       )}
+      <SchoolBusFields
+        on={values.busOn}
+        routeId={values.busRouteId}
+        error={err('busRouteId')}
+        onChange={bus => {
+          set({ busOn: bus.on, busRouteId: bus.routeId });
+          clear('busRouteId');
+        }}
+      />
       {placed('academic')}
     </>
   );

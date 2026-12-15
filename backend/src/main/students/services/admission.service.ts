@@ -141,8 +141,8 @@ export class AdmissionService {
     await assertRollNumberFree(school, year._id, placement, rollNumber);
 
     // The bus is checked here, with the rest, so a wrong route leaves nothing behind.
-    const boarding = input.busRouteId && input.busStop ? await RiderService.boarding(school, input.busRouteId, input.busStop) : null;
-    const bus = boarding ? { routeId: boarding.route._id, routeName: boarding.route.name, stopName: boarding.stop.name } : null;
+    const boarding = input.busRouteId ? await RiderService.boarding(school, input.busRouteId, input.busStop) : null;
+    const bus = boarding ? { routeId: boarding.route._id, routeName: boarding.route.name, stopName: boarding.stop?.name ?? "" } : null;
     const linked = await linkedGuardians(school, input.guardians);
     const nameKey = nameKeyOf(input.firstName, input.lastName);
     const primary = input.guardians.find((g) => g.isPrimary)!;
@@ -274,7 +274,7 @@ export class AdmissionService {
         staffWard: ward,
         ...recordsOf(input),
         // The words on the student follow the bus they were given.
-        ...(bus ? { transportRoute: bus.routeName, transportStop: bus.stopName } : {}),
+        ...(bus ? { transportRoute: bus.routeName, transportStop: bus.stopName || null } : {}),
         custom: customAnswersOf(input.custom).set,
         guardians: links,
         status: "active" as const,

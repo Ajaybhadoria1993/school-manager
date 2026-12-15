@@ -9,9 +9,11 @@ import { FORM_GRID } from "./formGrid";
 
 /**
  * The school bus (2026-12-15, owner: "bus facility chahiye to tick karke bus assign; purane aur bulk upload wale bachchon ko bhi"): the child
- * takes a bus of the school. Switched on, the route is chosen from the school's open routes (with the bus number), then the stop the child
- * boards at. Saved with the student, the child is on that route and their parent sees the bus in the parent app. Used when a student is
- * admitted and when one already in the school is edited. Not shown while the school has no route to choose and the child has no bus.
+ * takes a bus of the school. Switched on, the route is chosen from the school's open routes (with the bus number); the stops the route has are
+ * shown under it, as they are written. No boarding stop is asked (owner: the person knows the route, the parent follows the bus on the map, and
+ * the school tells the family where it stops). Saved with the student, the child is on that route and their parent sees the bus in the parent
+ * app. Used when a student is admitted and when one already in the school is edited. Not shown while the school has no route to choose and the
+ * child has no bus.
  */
 export function SchoolBusCard({ form, index }: { form: StudentForm; index: number }) {
   const bus = form.values.schoolBus;
@@ -20,10 +22,8 @@ export function SchoolBusCard({ form, index }: { form: StudentForm; index: numbe
   const options = routes.map((r) => ({ value: r.id, label: r.vehicle ? `${r.name} · ${r.vehicle}` : r.name }));
   // A route closed since stays shown as saved.
   const saved = bus.routeId && !routes.some((r) => r.id === bus.routeId) && !isFetching ? [{ value: bus.routeId, label: "Route chosen earlier" }] : [];
-  const chosen = routes.find((r) => r.id === bus.routeId);
-  const stops = [...(chosen?.stops ?? []), ...(bus.stop && !chosen?.stops.includes(bus.stop) && bus.stop ? [bus.stop] : [])];
+  const stops = routes.find((r) => r.id === bus.routeId)?.stops ?? [];
   const routeError = form.errorOf("schoolBus.routeId") ?? form.errorOf("busRouteId");
-  const stopError = form.errorOf("schoolBus.stop") ?? form.errorOf("busStop");
 
   if (!bus.on && routes.length === 0) return null;
   return (
@@ -56,17 +56,19 @@ export function SchoolBusCard({ form, index }: { form: StudentForm; index: numbe
                 }}
               />
             </Field>
-            <Field id={fieldId("schoolBus.stop")} label="Boarding stop" error={stopError}>
-              <Select
-                id={fieldId("schoolBus.stop")}
-                value={bus.stop}
-                options={stops.map((s) => ({ value: s, label: s }))}
-                placeholder={bus.routeId ? "Choose the stop" : "Choose the route first"}
-                disabled={!bus.routeId}
-                invalid={!!stopError}
-                onChange={(stop) => form.set("schoolBus.stop", stop)}
-              />
-            </Field>
+            {stops.length > 0 && (
+              <div>
+                <p className="mb-1.5 text-body-label font-semibold text-foreground">Stops</p>
+                <ol aria-label="Stops on this route" className="flex flex-wrap gap-2">
+                  {stops.map((s, i) => (
+                    <li key={`${i}-${s}`} className="flex items-center gap-2 rounded-full border border-border bg-surface-muted/40 py-1 pl-1 pr-3 text-sm">
+                      <span className="flex size-6 items-center justify-center rounded-full bg-primary-soft text-xs font-bold text-primary">{i + 1}</span>
+                      {s}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
           </div>
         )}
       </div>

@@ -66,6 +66,8 @@ export const ApiEndpoints = {
   inactiveStudents: '/students/inactive',
   student: (id: string) => `/students/${id}`,
   studentProfile: (id: string) => `/students/${id}/profile`,
+  /** The school's open routes with their bus and stops, for the School bus box of a student. */
+  studentBusChoices: '/students/bus-choices',
   classStructure: '/academics/structure',
   /** Change requests (docs/requests.md). */
   requests: '/requests',
