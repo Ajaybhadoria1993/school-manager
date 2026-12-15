@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- The driver's trip (TripService): the position is read only while a trip the driver started runs, with its notice showing. -->
@@ -25,7 +25,7 @@
       <!-- A push message of the server that the app is closed for rings on this channel (made in MainApplication). -->
       <meta-data
         android:name="com.google.firebase.messaging.default_notification_channel_id"
-        android:value="educentrex_default" />
+        android:value="educentrex_default" tools:replace="android:value" />
       <activity
         android:name=".MainActivity"
         android:label="@string/app_name"
