@@ -142,7 +142,7 @@ describe("Add staff", () => {
     expect(screen.queryByLabelText(/^Password/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add staff" })).toBeInTheDocument();
     // The Role list: the roles the school named (2026-11-26) and who may be given (2026-12-14), nothing else.
-    await waitFor(() => expect(calls.map((c) => `${c.method} ${c.path}`).sort()).toEqual(["GET /permissions/roles", "GET /staff/members/leader-options"]));
+    await waitFor(() => expect(calls.map((c) => `${c.method} ${c.path}`).sort()).toEqual(["GET /permissions/roles", "GET /staff/bus-choices", "GET /staff/members/leader-options"]));
   });
 
   it("ticked, the email is needed: nothing is sent without it", async () => {

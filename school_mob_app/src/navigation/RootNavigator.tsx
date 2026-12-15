@@ -35,6 +35,7 @@ import { EventScreen } from '@/features/events/ui/EventScreen';
 import { EventsScreen } from '@/features/events/ui/EventsScreen';
 import { MakeLetterScreen } from '@/features/office/ui/MakeLetterScreen';
 import { MyDocumentsScreen } from '@/features/office/ui/MyDocumentsScreen';
+import { MyBusScreen } from '@/features/personbus/ui/MyBusScreen';
 import { RequestsScreen } from '@/features/requests/ui/RequestsScreen';
 import { MyClassScreen } from '@/features/myclass/ui/MyClassScreen';
 import { AddTeacherScreen } from '@/features/teachers/add/ui/AddTeacherScreen';
@@ -231,6 +232,11 @@ export function RootNavigator() {
             <Stack.Screen name="Requests">
               {({ navigation }) => (
                 <RequestsScreen onBack={() => navigation.goBack()} />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="MyBus">
+              {({ navigation }) => (
+                <MyBusScreen onBack={() => navigation.goBack()} />
               )}
             </Stack.Screen>
             <Stack.Screen name="MyDocuments">

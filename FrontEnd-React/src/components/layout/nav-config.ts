@@ -82,6 +82,8 @@ export interface NavItem {
   schoolWide?: boolean;
   /** Only for a person who holds a post in a class (`holdsClass`): their class's Attendance. */
   ofClass?: boolean;
+  /** Only while the person has a school bus of their own (`useHasBus`): My bus. */
+  ridersOnly?: boolean;
   /** Only for a teacher's sign-in (a page the server gives to nobody else, whatever their permissions say). */
   teachersOnly?: boolean;
   /** Only for whoever answers change requests: the school admin, and the principal when the admin allows it (docs/requests.md). */
@@ -623,6 +625,15 @@ export const NAV_ITEMS: NavItem[] = [
     group: "My work",
   },
   {
+    // The school bus the school gave them, and where it is while it is live (2026-12-15); only while they have one.
+    label: "My bus",
+    href: "/my-bus",
+    icon: Bus,
+    roles: ["teacher", "principal", "accountant", "receptionist", "management", "staff"],
+    ridersOnly: true,
+    group: "My work",
+  },
+  {
     // Their own joining documents: what the school has, and upload the rest (docs/profiles.md, 2026-12-05).
     label: "My documents",
     href: "/my-documents",
@@ -658,7 +669,8 @@ export const NAV_ITEMS: NavItem[] = [
 ];
 
 /** Whether this person's menu has the entry: by their role, or (for anyone but the people who run the school and the platform team) by a permission. */
-export function navVisible(item: NavItem, user: AuthUser): boolean {
+export function navVisible(item: NavItem, user: AuthUser, own: { hasBus?: boolean } = {}): boolean {
+  if (item.ridersOnly && !own.hasBus) return false;
   if (item.group === "My work" && isDriver(user)) return false; // a driver has no leave, letters, documents or salary pages here
   if (item.ofClass && !user.holdsClass) return false;
   if (item.teachersOnly && user.role !== "teacher") return false;

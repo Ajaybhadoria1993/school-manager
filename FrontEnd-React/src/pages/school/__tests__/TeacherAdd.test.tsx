@@ -254,7 +254,7 @@ describe("Add teacher: the steps", () => {
     await next(user);
     await next(user);
     expect(await screen.findByRole("button", { name: "Mathematics" })).toBeInTheDocument();
-    expect(reads(calls).map((c) => c.path)).toEqual(["/staff/teachers/settings", "/subjects"]);
+    expect(reads(calls).map((c) => c.path).sort()).toEqual(["/staff/bus-choices", "/staff/teachers/settings", "/subjects"]);
   });
 });
 

@@ -10,6 +10,8 @@ import { StaffForm } from "../../components/staff/StaffForm";
 import { StaffMediumsBlock } from "../../components/people/StaffMediumsBlock";
 import { PersonPhotoField } from "../../components/profile/PersonPhotoField";
 import { FormActionBar } from "../../components/students/form/FormActionBar";
+import { PersonBusCard } from "../../components/transport/PersonBusCard";
+import { usePersonBus } from "../../hooks/usePersonBus";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { ModalError } from "../../components/ui/AppModal";
 import { Button } from "../../components/ui/Button";
@@ -81,7 +83,10 @@ function EditForm({ member }: { member: StaffMember }) {
 
   const problems = staffProblems(values, { editing: true });
   const errors: StaffProblems = { ...Object.fromEntries([...revealed].flatMap((k) => (problems[k] ? [[k, problems[k]]] : []))), ...refused };
-  const changed = JSON.stringify(values) !== JSON.stringify(initial);
+  const bus = usePersonBus("staff", member.id);
+  const [busShown, setBusShown] = useState(false);
+  const formChanged = JSON.stringify(values) !== JSON.stringify(initial);
+  const changed = formChanged || bus.changed;
 
   const change = <K extends StaffFormKey>(key: K, value: StaffFormValues[K]) => {
     setValues((now) => ({ ...now, [key]: value }));
@@ -111,8 +116,14 @@ function EditForm({ member }: { member: StaffMember }) {
       focus(wrong[0]);
       return;
     }
+    if (bus.missing) {
+      setBusShown(true);
+      setFormError("Choose the school bus route, or switch the bus off.");
+      return;
+    }
     try {
-      await update({ id: member.id, ...toStaffInput(values, { editing: true }), ...accessToSend(values, leaders, member) }).unwrap();
+      if (formChanged) await update({ id: member.id, ...toStaffInput(values, { editing: true }), ...accessToSend(values, leaders, member) }).unwrap();
+      await bus.save(member.id);
       push("success", `${values.name.trim()} is saved`);
       navigate("/staff");
     } catch (err) {
@@ -169,6 +180,7 @@ function EditForm({ member }: { member: StaffMember }) {
         lockedEmail={emailLocked(member.login) && !!member.email}
         photo={<PersonPhotoField kind="staff" id={member.id} name={member.name} canChange label="Photo" />}
       />
+      <PersonBusCard bus={bus} index={6} showError={busShown} />
       <FormActionBar>
         <span />
         <Button type="submit" size="lg" loading={saving} disabled={!changed}>

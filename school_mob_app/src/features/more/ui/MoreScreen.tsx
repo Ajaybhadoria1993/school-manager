@@ -10,6 +10,7 @@ import { AppText } from '@/shared/ui/AppText';
 import { Card, IconTile, ListRow, SectionTitle, Tiles } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
 import { useMaySeeHistory } from '@/features/history/ui/HistoryButton';
+import { useHasBus } from '@/features/personbus/useHasBus';
 import { menuFor } from '../menu';
 
 /** Which board or branch is open, for a school with more than one. */
@@ -52,6 +53,7 @@ export function MoreScreen() {
   const signOut = useSession(s => s.signOut);
   // Who changed what in the whole school (2026-12-08, owner: "mobile se bhi pata chal jaye kisne kya kab kiya").
   const maySeeHistory = useMaySeeHistory();
+  const hasBus = useHasBus(user);
 
   const askSignOut = () =>
     Alert.alert('Sign out?', undefined, [
@@ -77,7 +79,7 @@ export function MoreScreen() {
         </View>
       </Card>
       <Sides />
-      {menuFor(user).map(({ group, entries }) => (
+      {menuFor(user, { hasBus }).map(({ group, entries }) => (
         <React.Fragment key={group}>
           <SectionTitle title={group} />
           <Tiles

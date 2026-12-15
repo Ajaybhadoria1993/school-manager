@@ -21,6 +21,8 @@ import { Card, SectionTitle } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
+import { personBusApi } from '@/features/personbus/api';
+import { PersonBusFields } from '@/features/personbus/ui/PersonBusFields';
 import { staffAddApi, type AddedStaff, type StaffSetup } from '../api';
 import {
   allAccess,
@@ -68,6 +70,7 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
   const [formError, setFormError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [added, setAdded] = useState<AddedStaff | null>(null);
+  const [bus, setBus] = useState({ on: false, routeId: '' });
 
   // The school's own roles before Other, as on the website.
   const roles = useMemo(
@@ -116,6 +119,10 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
       setFormError(WRONG);
       return;
     }
+    if (bus.on && !bus.routeId) {
+      setFormError('Choose the school bus route, or switch the bus off.');
+      return;
+    }
     setProblems({});
     setSending(true);
     setFormError(null);
@@ -123,6 +130,16 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
       const done = await staffAddApi.add(
         toInput(values, setup.named, setup.leaders),
       );
+      if (bus.on && bus.routeId) {
+        // The person is added already; a bus that did not save is said, and set from their row.
+        await personBusApi
+          .set('staff', done.id, bus.routeId)
+          .catch(() =>
+            showToast(
+              'Added, but the school bus did not save. Set it from the Staff list.',
+            ),
+          );
+      }
       void client.invalidateQueries({ queryKey: ['staff'] });
       void client.invalidateQueries({ queryKey: ['page'] });
       showToast(`${done.name} added`);
@@ -166,6 +183,7 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
           icon="plus"
           onPress={() => {
             setValues(emptyStaff());
+            setBus({ on: false, routeId: '' });
             setProblems({});
             setAdded(null);
           }}
@@ -317,6 +335,15 @@ function Form({ setup, onBack }: { setup: StaffSetup; onBack: () => void }) {
             ))}
           </>
         )}
+
+        <PersonBusFields
+          on={bus.on}
+          routeId={bus.routeId}
+          onChange={next => {
+            setBus(next);
+            setFormError(null);
+          }}
+        />
 
         <SectionTitle title="Address" />
         {text('House and street', 'addressLine1', { maxLength: 200 })}

@@ -81,7 +81,7 @@ describe("Change staff", () => {
     expect(screen.getByLabelText(/^Designation/)).toHaveValue("Front desk");
     expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
     // The person, their photo, and the Role list's roles: the ones the school named (2026-11-26) and who may be given (2026-12-14).
-    await waitFor(() => expect(calls.map((c) => `${c.method} ${c.path}`).sort()).toEqual(["GET /permissions/roles", "GET /staff/members/asha", "GET /staff/members/asha/photo", "GET /staff/members/leader-options"]));
+    await waitFor(() => expect(calls.map((c) => `${c.method} ${c.path}`).sort()).toEqual(["GET /permissions/roles", "GET /staff/bus-choices", "GET /staff/members/asha", "GET /staff/members/asha/bus", "GET /staff/members/asha/photo", "GET /staff/members/leader-options"]));
   });
 
   it("saves in one request without any login, goes back to Staff, and says it is saved", async () => {

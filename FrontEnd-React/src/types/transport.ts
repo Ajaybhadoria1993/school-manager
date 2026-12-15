@@ -324,3 +324,38 @@ export interface MyTrip {
   drivers: { id: string; name: string }[];
   running: { vehicleId: string; startedAt: string; paused: { since: string; reason: string } | null } | null;
 }
+
+/** The bus a teacher or a staff member rides (GET /staff/teachers/:id/bus, /staff/members/:id/bus). */
+export interface PersonBus {
+  routeId: string;
+  routeName: string;
+  vehicle: string | null;
+}
+
+/** Whose bus it is: a Teacher record or a StaffMember record. */
+export type PersonBusKind = "teacher" | "staff";
+
+/**
+ * The bus of whoever is signed in (GET /transport/my-bus): the route with its stops, the bus, who drives it today and where it is while it is
+ * live. The same shape a parent gets for their child, with no boarding stop.
+ */
+export interface MyBus {
+  assigned: boolean;
+  route?: {
+    name: string;
+    from: string | null;
+    to: string | null;
+    morningStart: string | null;
+    afternoonStart: string | null;
+    stops: { name: string; pickupTime: string | null; dropTime: string | null }[];
+  };
+  vehicle?: { number: string; registrationNumber: string } | null;
+  driver?: { name: string; mobile: string } | null;
+  attendant?: { name: string; mobile: string } | null;
+  tracking?: {
+    enabled: boolean;
+    live: { lat: number; lng: number; speedKmph: number | null; heading: number | null; recordedAt: string; ageSeconds: number } | null;
+    lastSeenSeconds: number | null;
+    paused: { reason: string } | null;
+  };
+}

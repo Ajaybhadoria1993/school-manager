@@ -22,6 +22,8 @@ import { Card, SectionTitle } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
 import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
+import { personBusApi } from '@/features/personbus/api';
+import { PersonBusFields } from '@/features/personbus/ui/PersonBusFields';
 import { teacherAddApi, type AddedTeacher, type TeacherSetup } from '../api';
 import {
   check,
@@ -73,6 +75,7 @@ function Form({ setup, onBack }: { setup: TeacherSetup; onBack: () => void }) {
   const [furthest, setFurthest] = useState(0);
   const [sending, setSending] = useState(false);
   const [added, setAdded] = useState<AddedTeacher | null>(null);
+  const [bus, setBus] = useState({ on: false, routeId: '' });
 
   const steps = useMemo(() => stepsFor(settings), [settings]);
   const step = steps[Math.min(at, steps.length - 1)];
@@ -125,6 +128,16 @@ function Form({ setup, onBack }: { setup: TeacherSetup; onBack: () => void }) {
     setFormError(null);
     try {
       const done = await teacherAddApi.add(toInput(values, settings));
+      if (bus.on && bus.routeId) {
+        // The teacher is added already; a bus that did not save is said, and set from their row.
+        await personBusApi
+          .set('teacher', done.id, bus.routeId)
+          .catch(() =>
+            showToast(
+              'Added, but the school bus did not save. Set it from the Teachers list.',
+            ),
+          );
+      }
       void client.invalidateQueries({ queryKey: ['staff'] });
       void client.invalidateQueries({ queryKey: ['page'] });
       showToast(`${done.name} added`);
@@ -165,6 +178,11 @@ function Form({ setup, onBack }: { setup: TeacherSetup; onBack: () => void }) {
       );
       return;
     }
+    if (bus.on && !bus.routeId) {
+      setFormError('Choose the school bus route, or switch the bus off.');
+      openStep('teaching');
+      return;
+    }
     setProblems({});
     void send();
   }
@@ -188,6 +206,7 @@ function Form({ setup, onBack }: { setup: TeacherSetup; onBack: () => void }) {
           icon="plus"
           onPress={() => {
             setValues(emptyTeacher());
+            setBus({ on: false, routeId: '' });
             setProblems({});
             setAdded(null);
             setAt(0);
@@ -415,6 +434,14 @@ function Form({ setup, onBack }: { setup: TeacherSetup; onBack: () => void }) {
         values={values.offDays}
         error={problem('offDays')}
         onChange={days => set({ offDays: days }, 'offDays')}
+      />
+      <PersonBusFields
+        on={bus.on}
+        routeId={bus.routeId}
+        onChange={chosen => {
+          setBus(chosen);
+          setFormError(null);
+        }}
       />
     </>
   );

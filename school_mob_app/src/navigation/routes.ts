@@ -24,6 +24,8 @@ export type RootRoutes = {
     kind: 'joining' | 'experience';
   };
   MyDocuments: undefined;
+  /** The school bus the school gave me, with where it is now (features/personbus). */
+  MyBus: undefined;
   /** Change requests for the school admin (features/requests). */
   Requests: undefined;
   /** The joining documents of a teacher or staff member, opened by the school. */
@@ -98,6 +100,8 @@ export function openPage(
     navigation.navigate('MyLeave');
   } else if (title === 'Requests') {
     navigation.navigate('Requests');
+  } else if (title === 'My bus') {
+    navigation.navigate('MyBus');
   } else if (title === 'My documents') {
     navigation.navigate('MyDocuments');
   } else if (title === 'My class') {

@@ -3,6 +3,7 @@ import { Outlet, useLocation, useNavigate } from "react-router";
 import { PageSpinner } from "../components/shared/PageSpinner";
 import { useActivityPing } from "../hooks/useActivityPing";
 import { useAuth } from "../hooks/useAuth";
+import { useHasBus } from "../hooks/useHasBus";
 import { useLiveNotifications } from "../hooks/useLiveNotifications";
 import { usePermissionRefresh } from "../hooks/usePermissionRefresh";
 import { postLoginPath } from "../utils/postLoginPath";
@@ -22,6 +23,7 @@ import { useRootTheme } from "../theme/useRootTheme";
 /** The signed-in app shell. Everything inside it requires a session and an approved school. */
 export default function MainLayout() {
   const { user, tenant, loading, loginPath } = useAuth();
+  const hasBus = useHasBus(user);
   const navigate = useNavigate();
   const location = useLocation();
   const { pathname } = location;
@@ -61,7 +63,7 @@ export default function MainLayout() {
   if (loading || !user || needsOnboarding) return <PageSpinner />;
 
   // A page opened from another menu entry (Add student from Students) keeps that entry lit and its title.
-  const active = activeNavItem(pathForMenu(location), NAV_ITEMS.filter((item) => navVisible(item, user)));
+  const active = activeNavItem(pathForMenu(location), NAV_ITEMS.filter((item) => navVisible(item, user, { hasBus })));
 
   const shell = (
     <div

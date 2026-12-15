@@ -5,6 +5,7 @@ import { AcademicYearService } from "../../academics/services/academicYear.servi
 import { Student } from "../../students/models/Student";
 import { fullName, placeTitle, placesOf } from "../../students/services/shared";
 import { CrewMember } from "../models/CrewMember";
+import { PersonRider } from "../models/PersonRider";
 import { RouteRider } from "../models/RouteRider";
 import { TransportRoute, type ITransportRoute } from "../models/TransportRoute";
 import { Vehicle } from "../models/Vehicle";
@@ -189,6 +190,7 @@ export class RiderService {
   /** A route that is deleted takes its riders off. */
   static async clearRoute(school: Types.ObjectId, routeId: Types.ObjectId) {
     await RouteRider.deleteMany({ tenantId: school, routeId });
+    await PersonRider.deleteMany({ tenantId: school, routeId });
   }
 
   /** Students to choose from: by name or admission number, each word of what is typed must be in one of them. Their class and bus are said so the right child is picked. */
@@ -210,6 +212,14 @@ export class RiderService {
     const rider = await RouteRider.findOne({ tenantId: school, studentId: asId(studentId) }).lean();
     const route = rider ? await TransportRoute.findOne({ _id: rider.routeId, tenantId: school, isActive: true }).lean() : null;
     if (!rider || !route) return { assigned: false };
+    return RiderService.busView(school, route, rider.stopName);
+  }
+
+  /**
+   * An open route as the person who rides it sees it: its stops, the bus, who drives it today and where it is while it is live. Used for a
+   * parent's child and for a teacher or staff member who rides (a person with no boarding stop gets none: `stopName` "").
+   */
+  static async busView(school: Types.ObjectId, route: ITransportRoute & { _id: Types.ObjectId }, stopName: string): Promise<ChildBusDto> {
     const [vehicle, people] = await Promise.all([
       route.vehicleId ? Vehicle.findOne({ _id: route.vehicleId, tenantId: school, isActive: true }).select("number registrationNumber trackingKeyAt appTrackedAt tripKeyAt tripPausedAt tripPauseReason").lean() : null,
       CrewMember.find({ tenantId: school, _id: { $in: route.attendantId ? [route.attendantId] : [] } }).select("name mobile").lean(),
@@ -225,7 +235,7 @@ export class RiderService {
     const enabled = !!vehicle && (vehicle.trackingKeyAt != null || vehicle.appTrackedAt != null);
     const last = enabled ? await VehiclePosition.findOne({ tenantId: school, vehicleId: vehicle!._id }).lean() : null;
     const seen = last ? positionDto(last) : null;
-    const stop = RiderService.stopOf(route, rider.stopName);
+    const stop = stopName ? RiderService.stopOf(route, stopName) : null;
     return {
       assigned: true,
       route: {

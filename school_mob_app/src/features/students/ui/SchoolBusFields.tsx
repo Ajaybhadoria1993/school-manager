@@ -10,6 +10,7 @@ import { useQuery } from '@tanstack/react-query';
 import { colors } from '@/core/theme/theme';
 import { AppText } from '@/shared/ui/AppText';
 import { ChoiceField, ToggleRow } from '@/shared/ui/forms';
+import type { BusChoice } from '../model';
 import { studentsApi } from '../api';
 
 export function SchoolBusFields({
@@ -17,15 +18,18 @@ export function SchoolBusFields({
   routeId,
   error,
   onChange,
+  source,
 }: {
   on: boolean;
   routeId: string;
   error?: string | null;
   onChange: (next: { on: boolean; routeId: string }) => void;
+  /** Where the routes come from; the students' list when none is given (teachers and staff pass their own). */
+  source?: { key: string; load: () => Promise<BusChoice[]> };
 }) {
   const choices = useQuery({
-    queryKey: ['students', 'bus-choices'],
-    queryFn: studentsApi.busChoices,
+    queryKey: [source?.key ?? 'students', 'bus-choices'],
+    queryFn: source?.load ?? studentsApi.busChoices,
     staleTime: 60_000,
   });
   const routes = choices.data ?? [];

@@ -16,6 +16,8 @@ import { PersonPhotoField } from "../../components/profile/PersonPhotoField";
 import { ResumeField } from "../../components/profile/ResumeField";
 import { JobFields, PersonalFields, TeachingFields } from "../../components/teachers/TeacherFields";
 import { FormActionBar } from "../../components/students/form/FormActionBar";
+import { PersonBusCard } from "../../components/transport/PersonBusCard";
+import { usePersonBus } from "../../hooks/usePersonBus";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { ModalError } from "../../components/ui/AppModal";
 import { Button } from "../../components/ui/Button";
@@ -89,6 +91,8 @@ function EditForm({ teacher, fields, rules }: { teacher: Teacher; fields: Custom
   const ownErrors = { ...(ownShown ? ownProblems(fields, ownValues) : {}), ...ownServer };
 
   const problemKeys = Object.keys(form.problems) as TeacherFormKey[];
+  const bus = usePersonBus("teacher", teacher.id);
+  const [busShown, setBusShown] = useState(false);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -103,8 +107,14 @@ function EditForm({ teacher, fields, rules }: { teacher: Teacher; fields: Custom
       setFormError("Some boxes need a change: see the messages in red.");
       return;
     }
+    if (bus.missing) {
+      setBusShown(true);
+      setFormError("Choose the school bus route, or switch the bus off.");
+      return;
+    }
     try {
-      await update({ id: teacher.id, ...toTeacherInput(form.values, WITHOUT_LOGIN), ...(fields.length > 0 ? { custom: ownAnswersOf(fields, ownValues, "change") } : {}) }).unwrap();
+      if (form.changed || ownChanged) await update({ id: teacher.id, ...toTeacherInput(form.values, WITHOUT_LOGIN), ...(fields.length > 0 ? { custom: ownAnswersOf(fields, ownValues, "change") } : {}) }).unwrap();
+      await bus.save(teacher.id);
       push("success", `${form.values.name.trim()} is saved`);
       navigate(`${base}/${teacher.id}`);
     } catch (err) {
@@ -146,10 +156,11 @@ function EditForm({ teacher, fields, rules }: { teacher: Teacher; fields: Custom
         />
       )}
       <TeachingFields form={form} index={3} />
+      <PersonBusCard bus={bus} index={4} showError={busShown} />
 
       <FormActionBar>
         <span />
-        <Button type="submit" size="lg" loading={saving} disabled={!form.changed && !ownChanged}>
+        <Button type="submit" size="lg" loading={saving} disabled={!form.changed && !ownChanged && !bus.changed}>
           {!saving && <Save className="size-4" aria-hidden />}
           Save changes
         </Button>
