@@ -137,5 +137,9 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   student: 'Student',
 };
 
+/** A staff member whose post is Driver: their app is the trip and little else (2026-12-15, the website's isDriver). */
+export const isDriver = (user: AuthUser): boolean =>
+  user.role === 'staff' && user.roleLabel === 'Driver';
+
 export const roleName = (user: AuthUser) =>
   user.roleLabel ?? ROLE_LABELS[user.role];

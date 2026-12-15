@@ -92,6 +92,8 @@ export type StudentFormValues = {
   bpl: boolean;
   /** A child or relative of the school's teacher or staff member: "on", who ("teacher:<id>"), child or relative. */
   staffWard: { on: boolean; person: string; relation: "child" | "relative" };
+  /** The school bus: "on", the route (its id) and the stop they board at. */
+  schoolBus: { on: boolean; routeId: string; stop: string };
   /** The school's own fields, by key, as their boxes hold them: text (a number and a day too) or a tick. */
   custom: Record<string, string | boolean>;
 } & Record<RecordTextKey, string>;
@@ -167,6 +169,7 @@ export const emptyStudentForm = (rules?: FieldRules): StudentFormValues => ({
   rteSeat: false,
   bpl: false,
   staffWard: { on: false, person: "", relation: "child" },
+  schoolBus: { on: false, routeId: "", stop: "" },
   custom: {},
 });
 
@@ -212,6 +215,7 @@ export function formFromStudent(s: StudentDetail): StudentFormValues {
     rteSeat: !!s.rteSeat,
     bpl: !!s.bpl,
     staffWard: s.staffWard ? { on: true, person: `${s.staffWard.kind}:${s.staffWard.personId}`, relation: s.staffWard.relation } : { on: false, person: "", relation: "child" },
+    schoolBus: s.bus ? { on: true, routeId: s.bus.routeId, stop: s.bus.stop } : { on: false, routeId: "", stop: "" },
     custom: Object.fromEntries(Object.entries(s.custom ?? {}).map(([k, v]) => [k, typeof v === "boolean" ? v : String(v)])),
   };
 }
@@ -423,6 +427,8 @@ export function checkStudentForm(
   put("previousSchool.lastClass", textProblem(p.lastClass, "class", 40));
   put("previousSchool.tcNumber", textProblem(p.tcNumber, "TC number", 40));
   if (v.staffWard.on && !v.staffWard.person) put("staffWard.person", "Choose the teacher or staff member");
+  if (v.schoolBus.on && !v.schoolBus.routeId) put("schoolBus.routeId", "Choose the route");
+  if (v.schoolBus.on && v.schoolBus.routeId && !v.schoolBus.stop) put("schoolBus.stop", "Choose the stop where the child boards");
   put("previousSchool.tcDate", dayProblem(p.tcDate, "TC date", MESSAGES.tcInFuture, today, false));
 
   for (const key of RECORD_TEXT_KEYS) {
@@ -503,6 +509,12 @@ function staffWardOf(v: StudentFormValues): StaffWardInput | undefined {
   return { personId, kind: kind as StaffWardInput["kind"], relation: w.relation };
 }
 
+/** The school bus as it is sent: the route and the stop, none when switched off. */
+function busOf(v: StudentFormValues): { busRouteId: string; busStop: string } | undefined {
+  const b = v.schoolBus;
+  return b.on && b.routeId && b.stop ? { busRouteId: b.routeId, busStop: b.stop } : undefined;
+}
+
 /** The address as it is sent: only the parts given (nothing at all when every part is empty). */
 const addressOf = (v: StudentFormValues) => {
   const a = { line1: orUndefined(v.address.line1), line2: orUndefined(v.address.line2), city: orUndefined(v.address.city), state: v.address.state || undefined, pincode: orUndefined(v.address.pincode) };
@@ -531,6 +543,7 @@ export function toAdmission(v: StudentFormValues, flags: { allowOverCapacity: bo
     category: v.category || undefined,
     previousSchool: previousSchoolOf(v),
     staffWard: staffWardOf(v),
+    ...busOf(v),
     ...recordsOf(v),
     classId: v.classId,
     sectionId: v.sectionId || null,
@@ -574,6 +587,7 @@ export function profileChanges(v: StudentFormValues, saved: StudentFormValues, c
   if (v.rteSeat !== saved.rteSeat) changes.rteSeat = v.rteSeat;
   if (v.bpl !== saved.bpl) changes.bpl = v.bpl;
   if (JSON.stringify(staffWardOf(v)) !== JSON.stringify(staffWardOf(saved))) changes.staffWard = staffWardOf(v) ?? null;
+  if (JSON.stringify(busOf(v)) !== JSON.stringify(busOf(saved))) Object.assign(changes, busOf(v) ?? { busRouteId: null, busStop: null });
   return changes;
 }
 

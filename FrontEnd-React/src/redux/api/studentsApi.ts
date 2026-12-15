@@ -1,5 +1,6 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
 import type {
+  BusChoice,
   StaffChoice,
   DocumentsBase,
   AdmitStudentInput,
@@ -161,6 +162,7 @@ export const studentsApi = createApi({
         }
       },
     }),
+    getBusChoices: build.query<ApiResponse<{ items: BusChoice[] }>, void>({ query: () => "/students/bus-choices" }),
     getStaffChoices: build.query<ApiResponse<{ items: StaffChoice[] }>, void>({ query: () => "/students/staff-choices" }),
     getDocumentList: build.query<ApiResponse<{ items: DocumentKind[] }>, void>({
       query: () => "/students/document-list",
@@ -455,6 +457,7 @@ export const {
   useUploadStudentFileMutation,
   useRemoveStudentFileMutation,
   useGetDocumentListQuery,
+  useGetBusChoicesQuery,
   useGetStaffChoicesQuery,
   useSaveDocumentListMutation,
   useGetInactiveQuery,

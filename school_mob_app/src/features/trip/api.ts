@@ -5,6 +5,8 @@ import { tracker } from './tracker';
 
 export interface TripRoute {
   name: string;
+  from: string | null;
+  to: string | null;
   morningStart: string | null;
   afternoonStart: string | null;
   stops: {
@@ -20,6 +22,20 @@ export interface TripVehicle {
   registrationNumber: string;
   routes: string[];
   plan: TripRoute[];
+  /** The driver of this bus (the signed-in driver). */
+  driver: { name: string; mobile: string };
+  /** Children placed on its routes. */
+  students: number;
+  speedLimitKmph: number;
+  /** Where the bus was last seen; null while it has never reported. */
+  position: {
+    lat: number;
+    lng: number;
+    speedKmph: number | null;
+    heading: number | null;
+    recordedAt: string;
+    isLive: boolean;
+  } | null;
   /** Set on a ride another driver passed to this one for today. */
   from: { name: string; reason: string } | null;
 }

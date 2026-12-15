@@ -1,5 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { ApiResponse, CrewBody, CrewMember, CrewRole, DriverSession, LiveTracking, RouteBody, RouteRiders, SpeedingLog, StudentChoice, TransportRoute, TransportStatus, TransportSummary, Vehicle, VehicleBody } from "../../types";
+import type { ApiResponse, CrewBody, CrewMember, CrewRole, DriverSession, LiveTracking, MyTrip, RouteBody, RouteRiders, SpeedingLog, StudentChoice, TransportRoute, TransportStatus, TransportSummary, Vehicle, VehicleBody } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
 /**
@@ -21,6 +21,11 @@ export const transportApi = createApi({
     createVehicle: build.mutation<ApiResponse<Vehicle>, VehicleBody>({ query: (body) => ({ url: "/transport/vehicles", method: "POST", body }), invalidatesTags: ["Transport"] }),
     updateVehicle: build.mutation<ApiResponse<Vehicle>, { id: string; body: Partial<VehicleBody> }>({
       query: ({ id, body }) => ({ url: `/transport/vehicles/${id}`, method: "PATCH", body }),
+      invalidatesTags: ["Transport"],
+    }),
+    /** Emergency: someone else drives this vehicle today only (the reason is optional). Naming its usual driver puts it back. */
+    setDriverToday: build.mutation<ApiResponse<{ vehicleId: string; today: { id: string; name: string; mobile: string; reason: string } | null }>, { id: string; driverId: string; reason: string }>({
+      query: ({ id, ...body }) => ({ url: `/transport/vehicles/${id}/driver-today`, method: "PUT", body }),
       invalidatesTags: ["Transport"],
     }),
     deleteVehicle: build.mutation<ApiResponse<null>, string>({ query: (id) => ({ url: `/transport/vehicles/${id}`, method: "DELETE" }), invalidatesTags: ["Transport"] }),
@@ -47,6 +52,16 @@ export const transportApi = createApi({
       query: (link) => ({ url: "/transport/tracking/stop", method: "POST", headers: { "X-Tracking-Link": link } }),
       extraOptions: { skipAuthRefresh: true },
     }),
+
+    // The driver's own trip, signed in (no Transport permission: being named the vehicle's driver allows it).
+    getMyTrip: build.query<ApiResponse<MyTrip>, void>({ query: () => "/transport/my-trip", providesTags: ["Transport"] }),
+    startMyTrip: build.mutation<ApiResponse<{ key: string; vehicle: { id: string; number: string }; startedAt: string }>, string>({
+      query: (vehicleId) => ({ url: "/transport/my-trip/start", method: "POST", body: { vehicleId } }),
+      invalidatesTags: ["Transport"],
+    }),
+    endMyTrip: build.mutation<ApiResponse<null>, void>({ query: () => ({ url: "/transport/my-trip/end", method: "POST" }), invalidatesTags: ["Transport"] }),
+    pauseMyTrip: build.mutation<ApiResponse<null>, string>({ query: (reason) => ({ url: "/transport/my-trip/pause", method: "POST", body: { reason } }), invalidatesTags: ["Transport"] }),
+    resumeMyTrip: build.mutation<ApiResponse<null>, void>({ query: () => ({ url: "/transport/my-trip/resume", method: "POST" }), invalidatesTags: ["Transport"] }),
 
     getCrew: build.query<ApiResponse<{ items: CrewMember[] }>, { search?: string; status: TransportStatus; role: CrewRole | "all" }>({
       query: (params) => ({ url: "/transport/drivers", params: { ...params, search: params.search || undefined } }),
@@ -90,10 +105,16 @@ export const {
   useGetVehiclesQuery,
   useCreateVehicleMutation,
   useUpdateVehicleMutation,
+  useSetDriverTodayMutation,
   useDeleteVehicleMutation,
   useIssueTrackingKeyMutation,
   useRevokeTrackingKeyMutation,
   useGetLiveTrackingQuery,
+  useGetMyTripQuery,
+  useStartMyTripMutation,
+  useEndMyTripMutation,
+  usePauseMyTripMutation,
+  useResumeMyTripMutation,
   useGetSpeedingQuery,
   useDriverSessionMutation,
   useDriverPingMutation,

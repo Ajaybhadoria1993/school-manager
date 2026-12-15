@@ -28,6 +28,9 @@ export function busState(bus: ChildBus): {
       detail: 'The school has not turned on live tracking for this bus.',
     };
   }
+  if (t.live && t.paused) {
+    return { tone: 'amber', label: 'Bus stopped', detail: t.paused.reason };
+  }
   if (t.live) {
     const updated = `Updated ${agoWords(t.live.ageSeconds)}`;
     return {

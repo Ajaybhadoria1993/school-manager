@@ -24,7 +24,7 @@ export const deleteVehicle = asyncHandler(async (req: Request, res: Response) =>
 });
 
 export const listCrew = asyncHandler(async (req: Request, res: Response) => sendOk(res, await TransportService.listCrew(school(req), query(req))));
-export const createCrew = asyncHandler(async (req: Request, res: Response) => sendCreated(res, await TransportService.createCrew(school(req), body(req)), "Added"));
+export const createCrew = asyncHandler(async (req: Request, res: Response) => sendCreated(res, await TransportService.createCrew(school(req), body(req), req.user), "Added"));
 export const updateCrew = asyncHandler(async (req: Request, res: Response) => sendOk(res, await TransportService.updateCrew(school(req), idOf(req), body(req)), "Saved"));
 export const deleteCrew = asyncHandler(async (req: Request, res: Response) => {
   await TransportService.deleteCrew(school(req), idOf(req));

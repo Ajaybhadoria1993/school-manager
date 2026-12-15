@@ -164,8 +164,16 @@ export interface ChildBus {
   assigned: boolean;
   route?: {
     name: string;
+    from?: string | null;
+    to?: string | null;
     morningStart: string | null;
     afternoonStart: string | null;
+    /** Every stop in order with its times. */
+    stops?: {
+      name: string;
+      pickupTime: string | null;
+      dropTime: string | null;
+    }[];
   };
   stop?: {
     name: string;
@@ -184,6 +192,8 @@ export interface ChildBus {
       ageSeconds: number;
     } | null;
     lastSeenSeconds: number | null;
+    /** Why the live bus is standing (the driver paused the trip). */
+    paused?: { reason: string } | null;
   };
 }
 

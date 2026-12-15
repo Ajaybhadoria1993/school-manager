@@ -1,10 +1,10 @@
-import { Router } from "express";
+import { Router, type NextFunction, type Request, type Response } from "express";
 import { requireAuth } from "../../../../middleware/auth";
 import { trackingPingLimiter } from "../../../../middleware/rateLimit";
-import { requireSchoolPermission } from "../../../../middleware/permission";
+import { requirePermission, requireSchoolPermission } from "../../../../middleware/permission";
 import { validate } from "../../../../middleware/validate";
 import { addRider, listRiders, removeRider, searchStudents } from "../../controllers/riders.controller";
-import { driverPing, driverSession, driverStop, endTrip, getLive, getSpeeding, handoverRide, issueKey, myTrip, pauseTrip, resumeTrip, revokeKey, startTrip, takeBackRide } from "../../controllers/tracking.controller";
+import { driverPing, driverSession, driverToday, driverStop, endTrip, getLive, getSpeeding, handoverRide, issueKey, myTrip, pauseTrip, resumeTrip, revokeKey, startTrip, takeBackRide } from "../../controllers/tracking.controller";
 import {
   createCrew,
   createRoute,
@@ -25,6 +25,7 @@ import {
   createCrewSchema,
   createRouteSchema,
   createVehicleSchema,
+  driverTodaySchema,
   handoverSchema,
   idParamSchema,
   listCrewQuerySchema,
@@ -71,6 +72,7 @@ router.get("/summary", see, getSummary);
 
 router.get("/vehicles", see, validate(listVehiclesQuerySchema, "query"), listVehicles);
 router.post("/vehicles", change, validate(createVehicleSchema), createVehicle);
+router.put("/vehicles/:id/driver-today", change, validate(idParamSchema, "params"), validate(driverTodaySchema), driverToday);
 router.patch("/vehicles/:id", change, validate(idParamSchema, "params"), validate(updateVehicleSchema), updateVehicle);
 router.delete("/vehicles/:id", change, validate(idParamSchema, "params"), deleteVehicle);
 
@@ -80,7 +82,9 @@ router.get("/tracking/live", see, getLive);
 router.get("/tracking/speeding", see, validate(speedingQuerySchema, "query"), getSpeeding);
 
 router.get("/drivers", see, validate(listCrewQuerySchema, "query"), listCrew);
-router.post("/drivers", change, validate(createCrewSchema), createCrew);
+// A login is a staff record: ticking it needs "add staff" as well as managing transport.
+const addStaffToo = (req: Request, res: Response, next: NextFunction) => (req.validatedBody && (req.validatedBody as { giveLogin?: boolean }).giveLogin ? requirePermission("staff.add")(req, res, next) : next());
+router.post("/drivers", change, validate(createCrewSchema), addStaffToo, createCrew);
 router.patch("/drivers/:id", change, validate(idParamSchema, "params"), validate(updateCrewSchema), updateCrew);
 router.delete("/drivers/:id", change, validate(idParamSchema, "params"), deleteCrew);
 

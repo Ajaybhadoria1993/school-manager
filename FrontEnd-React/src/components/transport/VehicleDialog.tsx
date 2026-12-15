@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Bus } from "lucide-react";
-import { useCreateVehicleMutation, useUpdateVehicleMutation } from "../../redux/api/transportApi";
+import { useCreateVehicleMutation, useGetCrewQuery, useUpdateVehicleMutation } from "../../redux/api/transportApi";
 import type { Vehicle, VehicleBody, VehicleType } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { AppModal, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
-import { Input, Textarea } from "../ui/Input";
+import { Input } from "../ui/Input";
 import { Select } from "../ui/Select";
 import { Switch } from "../ui/Switch";
 import { useToast } from "../ui/toast-context";
@@ -20,7 +20,7 @@ const TYPES: { value: VehicleType; label: string }[] = [
   { value: "other", label: "Other" },
 ];
 
-const emptyBody = (): VehicleBody => ({ number: "", registrationNumber: "", type: "bus", seats: "", model: "", insuranceExpiry: "", fitnessExpiry: "", pollutionExpiry: "", permitExpiry: "", notes: "", speedLimitKmph: "" });
+const emptyBody = (): VehicleBody => ({ number: "", registrationNumber: "", type: "bus", seats: "", model: "", insuranceExpiry: "", fitnessExpiry: "", pollutionExpiry: "", permitExpiry: "", notes: "", speedLimitKmph: "", driverId: "" });
 const bodyOf = (v: Vehicle): VehicleBody => ({
   number: v.number,
   registrationNumber: v.registrationNumber,
@@ -33,10 +33,11 @@ const bodyOf = (v: Vehicle): VehicleBody => ({
   permitExpiry: v.permitExpiry ?? "",
   notes: v.notes ?? "",
   speedLimitKmph: v.speedLimitKmph ?? "",
+  driverId: v.driverId ?? "",
   isActive: v.isActive,
 });
 
-/** Add a vehicle, or change one: its number and plate, the kind and the seats, and the last day of each paper it must keep valid. */
+/** Add a vehicle, or change one: its number and plate, the kind and the seats, its driver, make and model, the speed limit, and the last day of its insurance, fitness and pollution papers. */
 export function VehicleDialog({ vehicle, onClose }: { vehicle?: Vehicle; onClose: () => void }) {
   const [form, setForm] = useState<VehicleBody>(() => (vehicle ? bodyOf(vehicle) : emptyBody()));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -45,6 +46,12 @@ export function VehicleDialog({ vehicle, onClose }: { vehicle?: Vehicle; onClose
   const [update, updating] = useUpdateVehicleMutation();
   const { push } = useToast();
   const busy = creating.isLoading || updating.isLoading;
+  // The drivers to choose from: working, and on no other vehicle (the server checks it again). This vehicle's own driver stays in the list.
+  const crew = useGetCrewQuery({ status: "active", role: "driver" }).data?.data.items;
+  const drivers = [
+    { value: "", label: "No driver yet" },
+    ...(crew ?? []).filter((c) => c.role === "driver" && c.isActive && (!c.vehicle || c.vehicle.id === vehicle?.id)).sort((x, y) => x.name.localeCompare(y.name)).map((c) => ({ value: c.id, label: `${c.name} · ${c.mobile}` })),
+  ];
   const set = <K extends keyof VehicleBody>(key: K, value: VehicleBody[K]) => setForm((f) => ({ ...f, [key]: value }));
 
   async function save() {
@@ -67,7 +74,7 @@ export function VehicleDialog({ vehicle, onClose }: { vehicle?: Vehicle; onClose
     }
   }
 
-  const day = (key: "insuranceExpiry" | "fitnessExpiry" | "pollutionExpiry" | "permitExpiry", label: string) => (
+  const day = (key: "insuranceExpiry" | "fitnessExpiry" | "pollutionExpiry", label: string) => (
     <Field id={`vehicle-${key}`} label={label} optional error={errors[key]} hint="The last day it is valid">
       <Input id={`vehicle-${key}`} type="date" value={form[key]} onChange={(e) => set(key, e.target.value)} />
     </Field>
@@ -104,19 +111,18 @@ export function VehicleDialog({ vehicle, onClose }: { vehicle?: Vehicle; onClose
         <Field id="vehicle-seats" label="Seats" error={errors.seats} hint="How many children it can carry">
           <Input id="vehicle-seats" type="number" min={1} max={120} inputMode="numeric" value={form.seats} onChange={(e) => set("seats", e.target.value)} placeholder="40" />
         </Field>
-        <Field id="vehicle-model" label="Make and model" optional error={errors.model} className="sm:col-span-2">
+        <Field id="vehicle-driverId" label="Driver" optional error={errors.driverId} className="sm:col-span-2">
+          <Select id="vehicle-driverId" value={form.driverId} onChange={(v) => set("driverId", v)} options={drivers} />
+        </Field>
+        <Field id="vehicle-model" label="Make and model" optional error={errors.model}>
           <Input id="vehicle-model" value={form.model} onChange={(e) => set("model", e.target.value)} placeholder="Tata Starbus" maxLength={60} />
         </Field>
-        <Field id="vehicle-speedLimitKmph" label="Speed limit (km/h)" optional error={errors.speedLimitKmph} hint="Faster than this is marked on the live map. Empty means 40" className="sm:col-span-2">
+        <Field id="vehicle-speedLimitKmph" label="Speed limit (km/h)" optional error={errors.speedLimitKmph} hint="Faster than this is marked on the live map. Empty means 40">
           <Input id="vehicle-speedLimitKmph" type="number" min={10} max={120} inputMode="numeric" value={form.speedLimitKmph} onChange={(e) => set("speedLimitKmph", e.target.value)} placeholder="40" />
         </Field>
         {day("insuranceExpiry", "Insurance")}
         {day("fitnessExpiry", "Fitness certificate")}
         {day("pollutionExpiry", "Pollution certificate (PUC)")}
-        {day("permitExpiry", "Permit")}
-        <Field id="vehicle-notes" label="Note" optional error={errors.notes} className="sm:col-span-2">
-          <Textarea id="vehicle-notes" rows={2} value={form.notes} onChange={(e) => set("notes", e.target.value)} maxLength={300} />
-        </Field>
       </div>
       {vehicle && (
         <Switch checked={form.isActive ?? true} onChange={(on) => set("isActive", on)}>

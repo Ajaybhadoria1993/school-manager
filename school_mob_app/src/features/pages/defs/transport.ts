@@ -48,6 +48,7 @@ interface Vehicle {
   model: string | null;
   isActive: boolean;
   trackingOn: boolean;
+  driver?: { name: string; mobile: string } | null;
   papers: Paper[];
   routes: string[];
 }
@@ -97,6 +98,7 @@ export const vehicles: PageDef = {
                 : undefined,
               tone: worst ? PAPER_TONE[worst.status] : 'green',
               details: [
+                ['Driver', v.driver ? dot(v.driver.name, v.driver.mobile) : 'No driver yet'],
                 ['Registration', v.registrationNumber],
                 ['Model', v.model ?? ''],
                 ['Live tracking', v.trackingOn ? 'On' : ''],
@@ -115,10 +117,13 @@ interface Crew {
   name: string;
   role: 'driver' | 'attendant';
   mobile: string;
+  email?: string | null;
   emergencyMobile: string | null;
   licenseNumber: string | null;
   license: Paper | null;
+  address?: string | null;
   joiningDate: string | null;
+  vehicle?: { number: string } | null;
   routes: string[];
 }
 
@@ -149,10 +154,13 @@ export const drivers: PageDef = {
                 : undefined,
             tone: c.license ? PAPER_TONE[c.license.status] : 'grey',
             details: [
-              ['Emergency mobile', c.emergencyMobile ?? ''],
+              ['Email', c.email ?? ''],
+              ['Alternate number', c.emergencyMobile ?? ''],
+              ['Vehicle', c.role === 'driver' ? c.vehicle?.number ?? 'None yet' : ''],
               ['Licence no.', c.licenseNumber ?? ''],
               ...(c.license ? [paperLine(c.license)] : []),
               ['Joined', fullDay(c.joiningDate)],
+              ['Address', c.address ?? ''],
             ].filter(([, x]) => x) as [string, string][],
           })),
         },
@@ -166,6 +174,8 @@ interface Route {
   name: string;
   vehicle: { number: string } | null;
   driver: { name: string; mobile: string } | null;
+  /** Who drives it today instead of the usual driver. */
+  cover?: { name: string; mobile: string; reason: string } | null;
   attendant: { name: string } | null;
   morningStart: string | null;
   afternoonStart: string | null;
@@ -196,16 +206,24 @@ export const routes: PageDef = {
             title: r.name,
             sub: dot(
               r.vehicle?.number ?? 'No vehicle',
-              r.driver?.name ?? 'No driver',
+              r.cover
+                ? `${r.cover.name} today`
+                : r.driver?.name ?? 'No driver',
               plural(r.stops.length, 'stop'),
             ),
             tag: plural(r.riders, 'rider'),
             tone: 'blue',
             details: [
+              [
+                'Driver today',
+                r.cover
+                  ? dot(r.cover.name, r.cover.mobile, r.cover.reason)
+                  : '',
+              ],
               ['Attendant', r.attendant?.name ?? ''],
               ['Morning start', r.morningStart ? clock12(r.morningStart) : ''],
               [
-                'Afternoon start',
+                'Leaves school',
                 r.afternoonStart ? clock12(r.afternoonStart) : '',
               ],
               ...r.stops.map(
@@ -213,7 +231,7 @@ export const routes: PageDef = {
                   [
                     s.name,
                     dot(
-                      s.pickupTime ? `pick ${clock12(s.pickupTime)}` : '',
+                      s.pickupTime ? clock12(s.pickupTime) : '',
                       s.dropTime ? `drop ${clock12(s.dropTime)}` : '',
                     ),
                   ] as [string, string],

@@ -13,6 +13,7 @@
     "mail:test": "tsx src/scripts/mailTest.ts",
     "migrate:academic-years": "tsx src/scripts/migrateAcademicYears.ts",
     "migrate:inactive-students": "tsx src/scripts/migrateInactiveStudents.ts",
+    "migrate:route-drivers": "tsx src/scripts/migrateRouteDrivers.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },

@@ -17,7 +17,9 @@ import { useToast } from "../ui/toast-context";
  * makes the staff record (post Driver, the same mobile number) if there is none, or gives the one there is its login.
  */
 export function AppLoginDialog({ person, onClose }: { person: CrewMember; onClose: () => void }) {
-  const [email, setEmail] = useState(person.appLogin.email ?? "");
+  const [email, setEmail] = useState(person.appLogin.email ?? person.email ?? "");
+  // The email the school gave is the login: it is not changed.
+  const locked = !!(person.appLogin.email ?? person.email);
   const [error, setError] = useState<string | undefined>();
   const [problem, setProblem] = useState<string | null>(null);
   const [create, creating] = useCreateStaffMemberMutation();
@@ -64,8 +66,8 @@ export function AppLoginDialog({ person, onClose }: { person: CrewMember; onClos
       <p className="text-sm text-foreground-muted">
         The driver chooses a password from the invitation, then signs in to the EduCentrex app and sees their bus, route and Start trip.
       </p>
-      <Field id="app-login-email" label="Email" error={error} hint="The driver's own email">
-        <Input id="app-login-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ramesh@example.com" maxLength={120} />
+      <Field id="app-login-email" label="Email" error={error} hint={locked ? "Once given, the email cannot be changed" : "The driver's own email"}>
+        <Input id="app-login-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ramesh@example.com" maxLength={120} disabled={locked} />
       </Field>
       <ModalError message={problem} />
     </AppModal>

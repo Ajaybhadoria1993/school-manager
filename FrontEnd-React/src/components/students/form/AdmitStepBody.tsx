@@ -10,6 +10,7 @@ import { GuardiansCard } from "./GuardiansCard";
 import { PlacedFields } from "./PlacedFields";
 import { PlacementFields } from "./PlacementFields";
 import { PreviousSchoolFields } from "./RecordsFields";
+import { SchoolBusCard } from "./SchoolBusCard";
 import { StaffWardCard } from "./StaffWardCard";
 import { StudentFields } from "./StudentFields";
 
@@ -62,7 +63,8 @@ export function AdmitStepBody({
         )}
         <AdmissionCard form={form} index={1} />
         <PreviousSchoolFields form={form} index={2} />
-        <PlacedFields form={form} step="academic" placements={placements} index={3} />
+        <SchoolBusCard form={form} index={3} />
+        <PlacedFields form={form} step="academic" placements={placements} index={4} />
       </>
     );
   }

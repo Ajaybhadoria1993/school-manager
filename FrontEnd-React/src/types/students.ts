@@ -117,6 +117,20 @@ export interface StaffWard {
   name: string;
   relation: "child" | "relative";
 }
+/** The school bus a student rides (on their page). */
+export interface StudentBus {
+  routeId: string;
+  routeName: string;
+  stop: string;
+  vehicle: string | null;
+}
+/** An open bus route to put a new student on (GET /students/bus-choices). */
+export interface BusChoice {
+  id: string;
+  name: string;
+  vehicle: string | null;
+  stops: string[];
+}
 /** A teacher or staff member to choose from (GET /students/staff-choices). */
 export interface StaffChoice {
   personId: string;
@@ -128,6 +142,8 @@ export type StaffWardInput = Omit<StaffWard, "name">;
 
 export interface StudentDetail extends Omit<StudentRow, "primaryGuardian">, StudentRecords {
   staffWard?: StaffWard | null;
+  /** The school bus the child rides; null when none. */
+  bus?: StudentBus | null;
   address: StudentAddress;
   bloodGroup: string | null;
   category: string | null;
@@ -235,6 +251,9 @@ export type CustomAnswers = Record<string, string | number | boolean>;
 export type RecordsInput = { [K in RecordTextKey]?: string | null } & { rteSeat?: boolean; bpl?: boolean };
 
 export interface AdmitStudentInput extends RecordsInput {
+  /** The school bus the child takes: the route and the stop they board at. */
+  busRouteId?: string;
+  busStop?: string;
   firstName: string;
   lastName: string;
   gender: Gender;
@@ -271,6 +290,9 @@ export interface UpdateStudentInput extends RecordsInput {
   category?: string | null;
   previousSchool?: AdmitStudentInput["previousSchool"] | null;
   staffWard?: StaffWardInput | null;
+  /** A route and the stop to put the child on it (or change it); both null take them off the bus. */
+  busRouteId?: string | null;
+  busStop?: string | null;
   /** Only the answers that changed; null takes one away. */
   custom?: Record<string, string | number | boolean | null>;
 }

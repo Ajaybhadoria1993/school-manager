@@ -1,3 +1,4 @@
+import { driversOfVehicles } from "./vehicleDriver";
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
@@ -19,7 +20,15 @@ const SEARCH_LIMIT = 15;
 /** What a parent learns of their child's bus. Where the vehicle is comes only while it is live: its parking place at night is nobody's business. */
 export interface ChildBusDto {
   assigned: boolean;
-  route?: { name: string; morningStart: string | null; afternoonStart: string | null };
+  route?: {
+    name: string;
+    from: string | null;
+    to: string | null;
+    morningStart: string | null;
+    afternoonStart: string | null;
+    /** Every stop in order with its times (no fee: that is between the school and the family). */
+    stops: { name: string; pickupTime: string | null; dropTime: string | null }[];
+  };
   stop?: { name: string; pickupTime: string | null; dropTime: string | null; fee: number | null } | null;
   vehicle?: { number: string; registrationNumber: string } | null;
   driver?: { name: string; mobile: string } | null;
@@ -31,6 +40,8 @@ export interface ChildBusDto {
     live: { lat: number; lng: number; speedKmph: number | null; heading: number | null; recordedAt: string; ageSeconds: number } | null;
     /** Seconds since it last reported, for "last seen 3 hours ago"; null when it never did. */
     lastSeenSeconds: number | null;
+    /** Why a live bus is standing (the driver paused the trip); null while it moves. */
+    paused: { reason: string } | null;
   };
 }
 
@@ -113,6 +124,46 @@ export class RiderService {
     return { route: { id: route._id.toString(), name: route.name, isActive: route.isActive, stops: route.stops.map((s) => s.name) }, seats: vehicle?.seats ?? null, items };
   }
 
+  /**
+   * The checks of putting a child on a route at a stop, with nothing written: the route is the school's (404) and open (409), the stop is
+   * one of its stops (400). Used by a route's riders and by an admission that says which bus the child takes.
+   */
+  static async boarding(school: Types.ObjectId, routeId: string, stopName: string) {
+    const route = await RiderService.routeOf(school, routeId);
+    if (!route.isActive) throw ApiError.conflict("This route is closed. Open it first, or choose another route.", "ROUTE_CLOSED");
+    const stop = RiderService.stopOf(route, stopName);
+    if (!stop) throw ApiError.badRequest("Choose one of the stops of this route", "STOP_NOT_FOUND", [{ path: "stopName", message: "Choose one of the stops of this route" }]);
+    return { route, stop };
+  }
+
+  /** Puts the child on the route at the stop (taking them off any other bus). Two at once can both try to make the row: the unique index lets one win, the other just updates it. */
+  static async place(school: Types.ObjectId, studentId: Types.ObjectId, routeId: Types.ObjectId, stopName: string) {
+    const save = () => RouteRider.findOneAndUpdate({ tenantId: school, studentId }, { $set: { routeId, stopName } }, { upsert: true, new: true });
+    await save().catch((err) => ((err as { code?: number }).code === 11000 ? save() : Promise.reject(err)));
+  }
+
+  /** The bus a child rides, as their page says it (null when none, or the route has since been closed). */
+  static async busOf(school: Types.ObjectId, studentId: Types.ObjectId) {
+    const rider = await RouteRider.findOne({ tenantId: school, studentId }).lean();
+    const route = rider ? await TransportRoute.findOne({ _id: rider.routeId, tenantId: school, isActive: true }).select("name vehicleId").lean() : null;
+    if (!rider || !route) return null;
+    const vehicle = route.vehicleId ? await Vehicle.findOne({ _id: route.vehicleId, tenantId: school }).select("number").lean() : null;
+    return { routeId: route._id.toString(), routeName: route.name, stop: rider.stopName, vehicle: vehicle?.number ?? null };
+  }
+
+  /** Takes a child off whatever bus they were on. */
+  static async unplace(school: Types.ObjectId, studentId: Types.ObjectId) {
+    await RouteRider.deleteOne({ tenantId: school, studentId });
+  }
+
+  /** The open routes a child can be put on, with their bus and stops: for the admission form (a person who adds students may not have the Transport pages). */
+  static async choices(school: Types.ObjectId) {
+    const routes = await TransportRoute.find({ tenantId: school, isActive: true }).select("name vehicleId stops").sort({ name: 1 }).lean();
+    const vehicles = routes.length ? await Vehicle.find({ tenantId: school, _id: { $in: routes.flatMap((r) => (r.vehicleId ? [r.vehicleId] : [])) } }).select("number").lean() : [];
+    const numberOf = new Map(vehicles.map((v) => [v._id.toString(), v.number]));
+    return routes.map((r) => ({ id: r._id.toString(), name: r.name, vehicle: r.vehicleId ? (numberOf.get(r.vehicleId.toString()) ?? null) : null, stops: r.stops.map((s) => s.name) }));
+  }
+
   /** Puts a student on a route at a stop of it, taking them off the bus they were on. */
   static async add(tenantId: string, routeId: string, input: { studentId: string; stopName: string }) {
     const school = asId(tenantId);
@@ -120,11 +171,8 @@ export class RiderService {
     if (!route.isActive) throw ApiError.conflict("This route is closed. Open it first, or choose another route.", "ROUTE_CLOSED");
     const student = Types.ObjectId.isValid(input.studentId) ? await Student.findOne({ _id: input.studentId, tenantId: school, status: "active" }).select("_id").lean() : null;
     if (!student) throw ApiError.badRequest("Choose a student of your school", "STUDENT_NOT_FOUND", [{ path: "studentId", message: "Choose a student of your school" }]);
-    const stop = RiderService.stopOf(route, input.stopName);
-    if (!stop) throw ApiError.badRequest("Choose one of the stops of this route", "STOP_NOT_FOUND", [{ path: "stopName", message: "Choose one of the stops of this route" }]);
-    const save = () => RouteRider.findOneAndUpdate({ tenantId: school, studentId: student._id }, { $set: { routeId: route._id, stopName: stop.name } }, { upsert: true, new: true });
-    // Two adds of the same student at once can both try to make the row: the unique index lets one win, the other just updates it.
-    await save().catch((err) => ((err as { code?: number }).code === 11000 ? save() : Promise.reject(err)));
+    const { stop } = await RiderService.boarding(school, routeId, input.stopName);
+    await RiderService.place(school, student._id, route._id, stop.name);
     return RiderService.list(tenantId, routeId);
   }
 
@@ -161,9 +209,13 @@ export class RiderService {
     const route = rider ? await TransportRoute.findOne({ _id: rider.routeId, tenantId: school, isActive: true }).lean() : null;
     if (!rider || !route) return { assigned: false };
     const [vehicle, people] = await Promise.all([
-      route.vehicleId ? Vehicle.findOne({ _id: route.vehicleId, tenantId: school, isActive: true }).select("number registrationNumber trackingKeyAt appTrackedAt").lean() : null,
-      CrewMember.find({ tenantId: school, _id: { $in: [route.driverId, route.attendantId].filter((id): id is Types.ObjectId => !!id) } }).select("name mobile").lean(),
+      route.vehicleId ? Vehicle.findOne({ _id: route.vehicleId, tenantId: school, isActive: true }).select("number registrationNumber trackingKeyAt appTrackedAt tripKeyAt tripPausedAt tripPauseReason").lean() : null,
+      CrewMember.find({ tenantId: school, _id: { $in: route.attendantId ? [route.attendantId] : [] } }).select("name mobile").lean(),
     ]);
+    // Who drives it today: the vehicle's driver, or whoever stands in for them for the day.
+    const drivers = route.vehicleId ? await driversOfVehicles(school, [route.vehicleId]) : new Map();
+    const driving = route.vehicleId ? drivers.get(route.vehicleId.toString()) : undefined;
+    const atWheel = driving ? (driving.today ?? driving.owner) : null;
     const person = (id: Types.ObjectId | null) => {
       const p = id ? people.find((x) => x._id.equals(id)) : undefined;
       return p ? { name: p.name, mobile: p.mobile } : null;
@@ -174,15 +226,23 @@ export class RiderService {
     const stop = RiderService.stopOf(route, rider.stopName);
     return {
       assigned: true,
-      route: { name: route.name, morningStart: route.morningStart, afternoonStart: route.afternoonStart },
+      route: {
+        name: route.name,
+        from: route.from,
+        to: route.to,
+        morningStart: route.morningStart,
+        afternoonStart: route.afternoonStart,
+        stops: route.stops.map((s) => ({ name: s.name, pickupTime: s.pickupTime, dropTime: s.dropTime })),
+      },
       stop: stop ? { name: stop.name, pickupTime: stop.pickupTime, dropTime: stop.dropTime, fee: stop.fee } : null,
       vehicle: vehicle ? { number: vehicle.number, registrationNumber: vehicle.registrationNumber } : null,
-      driver: person(route.driverId),
+      driver: atWheel ? { name: atWheel.name, mobile: atWheel.mobile } : null,
       attendant: person(route.attendantId),
       tracking: {
         enabled,
         live: seen && seen.status === "live" ? { lat: seen.lat, lng: seen.lng, speedKmph: seen.speedKmph, heading: seen.heading, recordedAt: seen.recordedAt, ageSeconds: seen.ageSeconds } : null,
         lastSeenSeconds: seen ? seen.ageSeconds : null,
+        paused: enabled && seen?.status === "live" && vehicle!.tripKeyAt != null && vehicle!.tripPausedAt != null ? { reason: vehicle!.tripPauseReason ?? "" } : null,
       },
     };
   }

@@ -201,3 +201,27 @@ describe("a child or relative of the school's staff (2026-12-07, owner)", () => 
     expect(profileChanges(filled({ staffWard: { on: false, person: "staff:m1", relation: "child" } }), saved).staffWard).toBeNull();
   });
 });
+
+describe("the school bus of a student (2026-12-15, owner)", () => {
+  const filled = (over: Partial<StudentFormValues> = {}): StudentFormValues => ({ ...emptyStudentForm(), firstName: "Asha", lastName: "Verma", gender: "Female", dateOfBirth: "2016-05-14", classId: "c1", ...over });
+  const flags = { allowOverCapacity: false, confirmNotDuplicate: false };
+  const check = (v: StudentFormValues) => checkStudentForm(v, { classHasSections: false, admissionDateRequired: false, rules: DEFAULT_FIELD_RULES });
+
+  it("is sent as the route and the stop only when switched on; the route and the stop are asked for", () => {
+    expect(toAdmission(filled(), flags).busRouteId).toBeUndefined();
+    const on = filled({ schoolBus: { on: true, routeId: "r1", stop: "Shahpura" } });
+    expect(toAdmission(on, flags)).toMatchObject({ busRouteId: "r1", busStop: "Shahpura" });
+    expect(check(filled({ schoolBus: { on: true, routeId: "", stop: "" } }))["schoolBus.routeId"]).toBe("Choose the route");
+    expect(check(filled({ schoolBus: { on: true, routeId: "r1", stop: "" } }))["schoolBus.stop"]).toBe("Choose the stop where the child boards");
+    expect(check(on)["schoolBus.routeId"]).toBeUndefined();
+  });
+
+  it("a change sends the new bus, nulls when it is switched off, and nothing when it did not change", () => {
+    const saved = filled({ schoolBus: { on: true, routeId: "r1", stop: "Shahpura" } });
+    expect(profileChanges(saved, saved).busRouteId).toBeUndefined();
+    expect(profileChanges(filled({ schoolBus: { on: true, routeId: "r2", stop: "Kolar" } }), saved)).toMatchObject({ busRouteId: "r2", busStop: "Kolar" });
+    expect(profileChanges(filled(), saved)).toMatchObject({ busRouteId: null, busStop: null });
+    // A child with no bus given one.
+    expect(profileChanges(saved, filled())).toMatchObject({ busRouteId: "r1", busStop: "Shahpura" });
+  });
+});

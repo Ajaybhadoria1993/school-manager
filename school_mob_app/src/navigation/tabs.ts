@@ -1,6 +1,11 @@
 /** The bottom bar of each kind of person, as drawn in Figma. */
 import type { AuthUser } from '@/core/session/types';
-import { can, canOnSchool, type AppKind } from '@/core/utils/permissions';
+import {
+  can,
+  canOnSchool,
+  isDriver,
+  type AppKind,
+} from '@/core/utils/permissions';
 import type { BarItem } from '@/shared/ui/BottomBar';
 
 export type TabKey =
@@ -20,7 +25,9 @@ const MORE: BarItem<TabKey> = { key: 'more', label: 'More', icon: 'grid' };
 
 export function tabsFor(kind: AppKind, user: AuthUser): BarItem<TabKey>[] {
   const middle: (BarItem<TabKey> | false)[] =
-    kind === 'admin'
+    kind === 'staff' && isDriver(user)
+      ? [can(user, 'calendar.view') && { key: 'calendar', label: 'Calendar', icon: 'cal' }]
+      : kind === 'admin'
       ? [
           canOnSchool(user, 'students.view') && {
             key: 'students',

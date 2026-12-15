@@ -37,9 +37,9 @@ async function demoSchool(): Promise<string> {
 async function demoBus(tenantId: string, bus: (typeof BUSES)[number]): Promise<string> {
   const known = await Vehicle.findOne({ tenantId, number: bus.number }).select("_id").lean();
   if (known) return known._id.toString();
-  const vehicle = await TransportService.createVehicle(tenantId, { number: bus.number, registrationNumber: bus.plate, type: "bus", seats: 40, model: null, insuranceExpiry: null, fitnessExpiry: null, pollutionExpiry: null, permitExpiry: null, notes: "Demo" } as never);
   const driver = await TransportService.createCrew(tenantId, { name: bus.driver, role: "driver", mobile: bus.mobile, emergencyMobile: null, licenseNumber: null, licenseExpiry: null, address: null, joiningDate: null, notes: "Demo" } as never);
-  await TransportService.createRoute(tenantId, { name: `${bus.number} route`, vehicleId: vehicle.id, driverId: driver.id, attendantId: null, morningStart: null, afternoonStart: null, notes: "Demo", stops: [{ name: "Demo stop", pickupTime: null, dropTime: null, fee: null }] } as never);
+  const vehicle = await TransportService.createVehicle(tenantId, { driverId: driver.id, number: bus.number, registrationNumber: bus.plate, type: "bus", seats: 40, model: null, insuranceExpiry: null, fitnessExpiry: null, pollutionExpiry: null, permitExpiry: null, notes: "Demo" } as never);
+  await TransportService.createRoute(tenantId, { name: `${bus.number} route`, vehicleId: vehicle.id, attendantId: null, morningStart: null, afternoonStart: null, notes: "Demo", stops: [{ name: "Demo stop", pickupTime: null, dropTime: null, fee: null }] } as never);
   return vehicle.id;
 }
 

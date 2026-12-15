@@ -196,6 +196,12 @@ describe("the menu of the people who run a school", () => {
     expect(activeNavItem("/my-results")?.href).toBe("/my-results");
   });
 
+  it("a driver (staff post Driver) keeps the Dashboard, the Calendar and Settings only: no leave, letters, documents or salary (2026-12-15)", () => {
+    const driver: AuthUser = { ...person("staff"), roleLabel: "Driver" };
+    expect(labelsOf(driver)).toEqual(["Dashboard", "Calendar", "Settings"]);
+    expect(labelsOf({ ...person("staff"), roleLabel: "Librarian" })).toContain("My salary"); // another staff post keeps its pages
+  });
+
   it("gives the staff who work for the school without teaching (2026-11-07) the Dashboard and the Calendar, and nothing of the school's setup; Staff and Permissions are for the people who run the school", () => {
     // The director (management) also looks at the fees (2026-12-07, owner: "sirf dekhna"; the server's default).
     expect(labelsOf(person("management"))).toEqual(["Dashboard", "Calendar", "Fee structure", "My leave", "My letters", "My documents", "My salary", "Settings"]);

@@ -1,3 +1,4 @@
+import { driversOfVehicles } from "./vehicleDriver";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
@@ -155,10 +156,9 @@ export class TrackingService {
     ]);
     const byVehicle = new Map(positions.map((p) => [p.vehicleId.toString(), p]));
     const ids = vehicles.map((v) => v._id);
-    const routes = ids.length ? await TransportRoute.find({ tenantId: school, isActive: true, vehicleId: { $in: ids } }).select("name vehicleId driverId").sort({ name: 1 }).lean() : [];
-    const driverIds = [...new Set(routes.map((r) => r.driverId?.toString()).filter((d): d is string => !!d))].map(asId);
-    const drivers = driverIds.length ? await CrewMember.find({ tenantId: school, _id: { $in: driverIds } }).select("name mobile").lean() : [];
-    const driverOf = new Map(drivers.map((d) => [d._id.toString(), { name: d.name, mobile: d.mobile }]));
+    const routes = ids.length ? await TransportRoute.find({ tenantId: school, isActive: true, vehicleId: { $in: ids } }).select("name vehicleId").sort({ name: 1 }).lean() : [];
+    // A vehicle's driver of the day: its own, or whoever stands in for them today.
+    const drivers = await driversOfVehicles(school, ids);
     // Who is on the road now: a ride passed to another driver is theirs, not the route's.
     const onTrip = vehicles.flatMap((v) => (v.tripUserId && tripStillRunning(v.tripKeyAt) ? [v.tripUserId] : []));
     const members = onTrip.length ? await StaffMember.find({ tenantId: school, userId: { $in: onTrip } }).select("name mobile userId").lean() : [];
@@ -168,7 +168,8 @@ export class TrackingService {
       liveWithinSeconds: LIVE_WITHIN_SECONDS,
       items: vehicles.map((v) => {
         const mine = routes.filter((r) => r.vehicleId?.toString() === v._id.toString());
-        const driverId = mine.find((r) => r.driverId)?.driverId?.toString();
+        const driving = drivers.get(v._id.toString());
+        const atDesk = driving ? (driving.today ?? driving.owner) : null;
         const p = byVehicle.get(v._id.toString());
         return {
           vehicleId: v._id.toString(),
@@ -176,7 +177,7 @@ export class TrackingService {
           registrationNumber: v.registrationNumber,
           type: v.type,
           routes: mine.map((r) => r.name),
-          driver: (v.tripUserId && tripStillRunning(v.tripKeyAt) ? atWheel.get(v.tripUserId.toString()) : undefined) ?? (driverId ? (driverOf.get(driverId) ?? null) : null),
+          driver: (v.tripUserId && tripStillRunning(v.tripKeyAt) ? atWheel.get(v.tripUserId.toString()) : undefined) ?? (atDesk ? { name: atDesk.name, mobile: atDesk.mobile } : null),
           paused: pausedOf(v),
           position: p ? positionDto(p, now) : null,
           speedLimitKmph: limitOf(v),

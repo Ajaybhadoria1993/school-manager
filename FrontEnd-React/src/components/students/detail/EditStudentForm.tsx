@@ -24,6 +24,7 @@ import { AskDialog } from "../form/AskDialog";
 import { CustomFields } from "../form/CustomFields";
 import { FormActionBar } from "../form/FormActionBar";
 import { GuardiansCard } from "../form/GuardiansCard";
+import { SchoolBusCard } from "../form/SchoolBusCard";
 import { StaffWardCard } from "../form/StaffWardCard";
 import { MoreFields } from "../form/MoreFields";
 import { PlacementFields } from "../form/PlacementFields";
@@ -228,11 +229,12 @@ export function EditStudentForm({
             />
             <GuardiansCard form={form} mode="edit" index={2} />
             <StaffWardCard form={form} index={3} />
-            <AddressFields form={form} index={4} />
-            <IdFields form={form} index={5} />
-            <PreviousSchoolFields form={form} index={6} />
-            <MoreFields form={form} startOpen={false} index={7} />
-            <CustomFields form={form} index={8} />
+            <SchoolBusCard form={form} index={4} />
+            <AddressFields form={form} index={5} />
+            <IdFields form={form} index={6} />
+            <PreviousSchoolFields form={form} index={7} />
+            <MoreFields form={form} startOpen={false} index={8} />
+            <CustomFields form={form} index={9} />
           </Card>
           </BoxedControls>
           <EditSidebar student={student} />

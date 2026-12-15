@@ -1,3 +1,4 @@
+import { driversOfVehicles } from "./vehicleDriver";
 import { Types } from "mongoose";
 import { instantAt, indiaNow } from "../../../utils/clock";
 import { Notify } from "../../notifications/services/events";
@@ -114,9 +115,9 @@ export class SpeedService {
       const member = await StaffMember.findOne({ tenantId: vehicle.tenantId, userId: vehicle.tripUserId }).select("name").lean();
       if (member) return [member.name];
     }
-    const routes = await TransportRoute.find({ tenantId: vehicle.tenantId, vehicleId: vehicle._id, isActive: true }).select("driverId").lean();
-    const drivers = await CrewMember.find({ tenantId: vehicle.tenantId, _id: { $in: routes.flatMap((r) => (r.driverId ? [r.driverId] : [])) } }).select("name").lean();
-    return drivers.map((d) => d.name);
+    const driving = (await driversOfVehicles(vehicle.tenantId, [vehicle._id])).get(vehicle._id.toString());
+    const atWheel = driving ? (driving.today ?? driving.owner) : null;
+    return atWheel ? [atWheel.name] : [];
   }
 
   /** Today's figures of every vehicle of the school, by vehicle id. */

@@ -5,6 +5,8 @@ import { AcademicYear, type IAcademicYear } from "../../academics/models/Academi
 import { isDuplicateKey } from "../../academics/services/shared";
 import { AdmissionCounter } from "../models/AdmissionCounter";
 import { Enrolment } from "../models/Enrolment";
+import { RiderService } from "../../transport/services/rider.service";
+import { RouteRider } from "../../transport/models/RouteRider";
 import { Guardian, type IGuardian } from "../models/Guardian";
 import { Student, type IGuardianLink } from "../models/Student";
 import { todayInIndia, type AdmitStudentInput, type GuardianEntryInput } from "../schemas/students.schemas";
@@ -32,6 +34,8 @@ export interface AdmissionPlan {
   /** The guardians picked by id, by their index in the request. */
   linked: Map<number, IGuardian>;
   nameKey: string;
+  /** The bus the child takes, checked: the route and the stop (names as the route spells them); null when none. */
+  bus: { routeId: Types.ObjectId; routeName: string; stopName: string } | null;
 }
 
 /** 409: a guardian with this mobile number is already in the school, and the request did not say to use them. */
@@ -136,6 +140,9 @@ export class AdmissionService {
     const rollNumber = input.rollNumber ?? null;
     await assertRollNumberFree(school, year._id, placement, rollNumber);
 
+    // The bus is checked here, with the rest, so a wrong route leaves nothing behind.
+    const boarding = input.busRouteId && input.busStop ? await RiderService.boarding(school, input.busRouteId, input.busStop) : null;
+    const bus = boarding ? { routeId: boarding.route._id, routeName: boarding.route.name, stopName: boarding.stop.name } : null;
     const linked = await linkedGuardians(school, input.guardians);
     const nameKey = nameKeyOf(input.firstName, input.lastName);
     const primary = input.guardians.find((g) => g.isPrimary)!;
@@ -182,7 +189,7 @@ export class AdmissionService {
       const existing = await Guardian.findOne({ tenantId: school, mobile: entry.mobile }).lean();
       if (existing) throw await guardianExists(school, index, existing);
     }
-    return { placement, raiseSeatsTo, rollNumber, linked, nameKey };
+    return { placement, raiseSeatsTo, rollNumber, linked, nameKey, bus };
   }
 
   /**
@@ -199,7 +206,7 @@ export class AdmissionService {
     const own = options.admissionNumber ?? null;
 
     // 1. Checks. Nothing has been written yet, so a refusal leaves nothing behind.
-    const { placement, raiseSeatsTo, rollNumber, linked, nameKey } = await AdmissionService.plan(school, year, input, own);
+    const { placement, raiseSeatsTo, rollNumber, linked, nameKey, bus } = await AdmissionService.plan(school, year, input, own);
     const ward = await staffWardOf(school, input.staffWard ?? null);
 
     // 2. Writes, each one only adding. 3. What this request made is taken away again if a later step fails.
@@ -210,6 +217,7 @@ export class AdmissionService {
     let seats: SeatRaise | null = null;
     const undo = async () => {
       try {
+        if (studentId) await RouteRider.deleteOne({ tenantId: school, studentId });
         if (enrolmentId) await Enrolment.deleteOne({ _id: enrolmentId, tenantId: school });
         await seats?.undo();
         if (studentId) await Student.deleteOne({ _id: studentId, tenantId: school });
@@ -265,6 +273,8 @@ export class AdmissionService {
         previousSchool: input.previousSchool ?? null,
         staffWard: ward,
         ...recordsOf(input),
+        // The words on the student follow the bus they were given.
+        ...(bus ? { transportRoute: bus.routeName, transportStop: bus.stopName } : {}),
         custom: customAnswersOf(input.custom).set,
         guardians: links,
         status: "active" as const,
@@ -299,6 +309,8 @@ export class AdmissionService {
           enrolledAt: new Date(),
         })
       )._id;
+
+      if (bus) await RiderService.place(school, studentId, bus.routeId, bus.stopName);
 
       if (!input.allowOverCapacity) {
         const seat = await seatHeld(school, year._id, placement, enrolmentId);

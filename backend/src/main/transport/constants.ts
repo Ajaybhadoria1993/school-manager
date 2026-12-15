@@ -28,6 +28,8 @@ export const MAX_CREW = 300;
 export const MAX_ROUTES = 200;
 export const MAX_STOPS = 60;
 export const MAX_NAME = 60;
+/** A place a route starts from or ends at: two of them and " to " make the route's name (up to 100 characters). */
+export const MAX_PLACE = 45;
 export const MAX_NOTES = 300;
 export const MAX_SEATS = 120;
 

@@ -3,6 +3,7 @@ import { Bus, Clock3, MapPin, Pencil, Plus, Route as RouteIcon, UserRoundCog, Us
 import { ListBar } from "../../components/transport/TransportBits";
 import { clock } from "../../utils/transport";
 import { RidersDialog } from "../../components/transport/RidersDialog";
+import { ChangeDriverDialog } from "../../components/transport/ChangeDriverDialog";
 import { RouteDialog } from "../../components/transport/RouteDialog";
 import { StatTile } from "../../components/dashboard/school/StatTile";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
@@ -17,8 +18,8 @@ import type { TransportRoute, TransportStatus } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 
 /**
- * Transport > Routes (`/transport/routes`): each route as a card: which vehicle, driver and attendant run it, when it leaves in the morning and
- * in the afternoon, and its stops in order with the time it comes and goes and the monthly fee of each. A person who may change transport
+ * Transport > Routes (`/transport/routes`): each route as a card: which vehicle, driver and attendant run it, when it leaves the school after
+ * the day, and its stops in order with the approximate time it comes to each. A person who may change transport
  * adds and changes routes.
  */
 export default function RoutesPage() {
@@ -27,6 +28,7 @@ export default function RoutesPage() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<TransportStatus>("active");
   const [dialog, setDialog] = useState<{ route?: TransportRoute } | null>(null);
+  const [driverOf, setDriverOf] = useState<TransportRoute | null>(null);
   const [ridersOf, setRidersOf] = useState<TransportRoute | null>(null);
   const res = useGetRoutesQuery({ search: search.trim(), status });
   const summary = useGetTransportSummaryQuery().data?.data;
@@ -74,13 +76,12 @@ export default function RoutesPage() {
                   <div className="min-w-0">
                     <h2 className="text-section-heading truncate">{r.name}</h2>
                     <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm text-foreground-muted">
-                      {r.morningStart && (
+                      {r.afternoonStart && (
                         <span className="inline-flex items-center gap-1">
                           <Clock3 className="size-3.5" aria-hidden />
-                          Morning {clock(r.morningStart)}
+                          Leaves school {clock(r.afternoonStart)}
                         </span>
                       )}
-                      {r.afternoonStart && <span>Afternoon {clock(r.afternoonStart)}</span>}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
@@ -99,19 +100,41 @@ export default function RoutesPage() {
                   </div>
                 </div>
 
-                <dl className="mt-3 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
+                <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
                   <div>
                     <dt className="text-caption-subtle">Vehicle</dt>
                     <dd className="font-semibold">{r.vehicle ? `${r.vehicle.number} · ${r.vehicle.registrationNumber}` : <span className="font-normal text-foreground-muted">None yet</span>}</dd>
                   </div>
                   <div>
                     <dt className="text-caption-subtle">Driver</dt>
-                    <dd className="font-semibold">{r.driver ? `${r.driver.name} · ${r.driver.mobile}` : <span className="font-normal text-foreground-muted">None yet</span>}</dd>
+                    <dd className="flex flex-col items-start font-semibold">
+                      {r.cover ? (
+                        <>
+                          <span>{`${r.cover.name} · ${r.cover.mobile}`}</span>
+                          <span className="block text-xs font-normal text-foreground-muted">
+                            Today only{r.driver ? `, instead of ${r.driver.name}` : ""}
+                            {r.cover.reason ? ` (${r.cover.reason})` : ""}
+                          </span>
+                        </>
+                      ) : r.driver ? (
+                        `${r.driver.name} · ${r.driver.mobile}`
+                      ) : (
+                        <span className="font-normal text-foreground-muted">None yet</span>
+                      )}
+                      {mayChange && r.vehicle && r.isActive && (
+                        <Button variant="outline" size="sm" className="mt-1.5 h-8 px-2.5 text-xs" aria-label={`Change driver of ${r.name}`} onClick={() => setDriverOf(r)}>
+                          <UserRoundCog className="size-3.5" aria-hidden />
+                          Change driver
+                        </Button>
+                      )}
+                    </dd>
                   </div>
-                  <div>
-                    <dt className="text-caption-subtle">Attendant</dt>
-                    <dd className="font-semibold">{r.attendant ? `${r.attendant.name} · ${r.attendant.mobile}` : <span className="font-normal text-foreground-muted">None yet</span>}</dd>
-                  </div>
+                  {r.attendant && (
+                    <div>
+                      <dt className="text-caption-subtle">Attendant</dt>
+                      <dd className="font-semibold">{`${r.attendant.name} · ${r.attendant.mobile}`}</dd>
+                    </div>
+                  )}
                 </dl>
 
                 {r.stops.length > 0 ? (
@@ -120,7 +143,7 @@ export default function RoutesPage() {
                       <li key={`${s.name}-${i}`} className="flex items-baseline gap-3">
                         <span className="w-5 shrink-0 text-right text-xs font-bold text-foreground-muted">{i + 1}</span>
                         <span className="min-w-0 flex-1 truncate font-semibold">{s.name}</span>
-                        <span className="shrink-0 text-xs text-foreground-muted">{[s.pickupTime && clock(s.pickupTime), s.dropTime && `back ${clock(s.dropTime)}`, s.fee !== null && `₹${s.fee.toLocaleString("en-IN")}/month`].filter(Boolean).join(" · ")}</span>
+                        <span className="shrink-0 text-xs text-foreground-muted">{[s.pickupTime && clock(s.pickupTime), s.dropTime && `drop ${clock(s.dropTime)}`].filter(Boolean).join(" · ")}</span>
                       </li>
                     ))}
                   </ol>
@@ -134,6 +157,7 @@ export default function RoutesPage() {
       )}
 
       {dialog && <RouteDialog route={dialog.route} onClose={() => setDialog(null)} />}
+      {driverOf && <ChangeDriverDialog route={driverOf} onClose={() => setDriverOf(null)} />}
       {ridersOf && <RidersDialog route={ridersOf} onClose={() => setRidersOf(null)} />}
     </div>
   );
