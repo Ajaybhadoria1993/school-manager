@@ -7,13 +7,10 @@ interface ImportMetaEnv {
   readonly VITE_GOOGLE_CLIENT_ID?: string;
   /** Cloudflare Turnstile site key. Empty = no captcha. */
   readonly VITE_TURNSTILE_SITE_KEY?: string;
-  /** Google Maps JavaScript API key for the live map. Empty = the Leaflet / OpenStreetMap fallback. */
+  /** Google Maps JavaScript API key for the live map. Empty = the live map says it is not set up. */
   readonly VITE_GOOGLE_MAPS_API_KEY?: string;
   /** Google Cloud Map ID (the live map's pins need one). Empty = Google's "DEMO_MAP_ID", for trials only. */
   readonly VITE_GOOGLE_MAP_ID?: string;
-  /** Leaflet fallback: tile URL (with {z}/{x}/{y}) and its credit line. */
-  readonly VITE_MAP_TILE_URL?: string;
-  readonly VITE_MAP_ATTRIBUTION?: string;
 }
 
 /** Google Identity Services, added by components/shared/GoogleButton. */

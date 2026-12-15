@@ -10,14 +10,14 @@ const INDIA: LatLng = { lat: 22.5, lng: 79 };
 
 interface GoogleProps extends LiveMapProps {
   apiKey: string;
-  /** Called when Google cannot be used (the script did not load, or the key was refused): the page falls back to the Leaflet map. */
+  /** Called when Google cannot be used (the script did not load, or the key was refused): the page shows that the map is unavailable. */
   onFail: () => void;
 }
 
 /** Google calls this global when the key is wrong, not allowed for this address, or billing is off. */
 type AuthWindow = Window & { gm_authFailure?: () => void };
 
-/** Moves the map to the chosen vehicle, and fits all of them the first time there are any (or when asked). Same behaviour as the Leaflet map. */
+/** Moves the map to the chosen vehicle, and fits all of them the first time there are any (or when asked). */
 function Camera({ vehicles, selectedId, fitSignal, follow }: Pick<LiveMapProps, "vehicles" | "selectedId" | "fitSignal"> & { follow: boolean }) {
   const map = useMap();
   const first = vehicles.length > 0;

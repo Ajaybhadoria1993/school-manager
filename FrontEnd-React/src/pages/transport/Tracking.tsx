@@ -22,7 +22,7 @@ import { cn } from "../../utils/helpers";
 const TICK_MS = 5_000;
 
 /**
- * Transport > Live tracking (`/transport/tracking`): where each of the school's vehicles is now, on an OpenStreetMap map. A vehicle shows once its
+ * Transport > Live tracking (`/transport/tracking`): where each of the school's vehicles is now, on a Google map. A vehicle shows once its
  * driver opens the private link on a phone and starts the trip (the Vehicles page makes the link). The first answer is read once; after that every
  * new position arrives on the socket (the same line as the bell), and the pin glides to it. A vehicle that goes quiet turns grey on its own.
  */

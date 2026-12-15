@@ -38,7 +38,7 @@ export function resolveEnv(values: {
 export const env = resolveEnv(Config ?? {});
 
 /**
- * Google Maps key for the bus map (from `.env` at build time). Empty = the map falls back to OpenStreetMap. It is a browser-style key (the
+ * Google Maps key for the bus map (from `.env` at build time). Empty = the bus screen says the map is unavailable. It is a browser-style key (the
  * map is a web view), so restrict it in the Google Cloud console to the school server's address, never leave it open.
  */
 export const mapsKey: string = (Config?.GOOGLE_MAPS_KEY ?? '').trim();

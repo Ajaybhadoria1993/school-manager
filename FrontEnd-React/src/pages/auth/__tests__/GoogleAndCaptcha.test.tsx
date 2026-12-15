@@ -27,16 +27,17 @@ let answerCaptcha: (token: string) => void;
 beforeEach(() => {
   vi.stubEnv("VITE_GOOGLE_CLIENT_ID", "test-client");
   vi.stubEnv("VITE_TURNSTILE_SITE_KEY", "test-site");
+  // Only the sign-in part of `google` is faked (the Maps types make the full `google` object required).
   window.google = {
     accounts: {
       id: {
-        initialize: ({ callback }) => {
+        initialize: ({ callback }: { callback: (response: { credential: string }) => void }) => {
           pressGoogle = (credential) => callback({ credential });
         },
         renderButton: () => {},
       },
     },
-  };
+  } as unknown as typeof window.google;
   window.turnstile = {
     render: (_box, options) => {
       answerCaptcha = options.callback;
@@ -54,7 +55,7 @@ afterEach(() => {
   store.dispatch(signedOut());
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
-  delete window.google;
+  delete (window as { google?: unknown }).google;
   delete window.turnstile;
 });
 

@@ -1,8 +1,8 @@
 # Maps (live bus tracking)
 
-The live map (website: Transport > Live tracking; parent app: School bus) runs on **Google Maps** when a key is set. With no key, or if Google
-refuses the key (wrong key, billing off, address not allowed), it falls back to the **OpenStreetMap** map by itself, so a page never shows a
-grey box. OpenStreetMap's own server is for light use only, so a school should have the Google key.
+The live map (website: Transport > Live tracking; parent app: School bus) runs on **Google Maps only**. There is no other map. With no key, or if
+Google refuses the key (wrong key, billing off, address not allowed), the map area says the map is unavailable (the website's vehicle list
+and the parent app's other screens keep working), so set the key and Map ID before deploying.
 
 Where the bus is comes from the driver's phone GPS, not from the map. The map only draws it. (The backend already refuses a position that
 jumps impossibly far and stores each fix's `accuracy`: `tracking.service.ts`.)
@@ -49,11 +49,11 @@ If the bill ever matters, the parent app's map can move to the native Android Ma
 ## Checking it works
 
 - Website: open Live tracking. Right-click the map: it is Google's map (Google logo bottom left). In the browser console there must be no
-  `RefererNotAllowedMapError` or `ApiNotActivatedMapError`; if there is, the page shows the OpenStreetMap map instead.
+  `RefererNotAllowedMapError` or `ApiNotActivatedMapError`; if there is, the map area shows "Google Maps could not load".
 - Parent app: a child with a running trip > School bus > the map shows the bus; it glides to each new position.
 
 ## Files
 
-- Website: `FrontEnd-React/src/components/transport/` `LiveMap.tsx` (picks the map), `GoogleLiveMap.tsx`, `LeafletLiveMap.tsx` (fallback),
+- Website: `FrontEnd-React/src/components/transport/` `LiveMap.tsx` (the notice when there is no key or Google refuses it), `GoogleLiveMap.tsx`,
   `mapConfig.ts`.
 - Parent app: `src/features/bus/BusMap.tsx` and `busMapPage.ts` (the page inside the web view), `src/core/config/env.ts` (`mapsKey`, `mapsId`).

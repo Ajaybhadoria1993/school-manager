@@ -1,6 +1,6 @@
-/** Which map the live-tracking page draws, and the small pure helpers the Google map needs. */
+/** The live-tracking map is Google Maps only: its key and Map ID, and the small pure helpers the map needs. */
 
-/** Browser key for the Maps JavaScript API (restrict it to this site's address in the Google Cloud console). Empty = use the Leaflet fallback. */
+/** Browser key for the Maps JavaScript API (restrict it to this site's address in the Google Cloud console). Empty = the page says the map is not set up. */
 export const GOOGLE_MAPS_KEY: string = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY ?? "").trim();
 
 /**
@@ -8,13 +8,6 @@ export const GOOGLE_MAPS_KEY: string = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY
  * can switch it off, so set a real one for a school.
  */
 export const GOOGLE_MAP_ID: string = (import.meta.env.VITE_GOOGLE_MAP_ID ?? "").trim() || "DEMO_MAP_ID";
-
-export type MapProvider = "google" | "leaflet";
-
-/** Google when there is a key and Google has not refused it (wrong key, billing off, address not allowed); otherwise the Leaflet fallback. */
-export function mapProviderOf(key: string, googleFailed: boolean): MapProvider {
-  return key.trim() !== "" && !googleFailed ? "google" : "leaflet";
-}
 
 export interface LatLng {
   lat: number;

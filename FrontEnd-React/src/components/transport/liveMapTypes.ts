@@ -7,7 +7,7 @@ export interface MapVehicle {
   stamped: Stamped;
 }
 
-/** What every map (Google, or the Leaflet fallback) is given; the two are interchangeable. */
+/** What the live map is given. */
 export interface LiveMapProps {
   vehicles: MapVehicle[];
   liveWithinSeconds: number;

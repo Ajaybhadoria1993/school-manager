@@ -1,20 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { glide, mapProviderOf } from "../mapConfig";
-
-describe("mapProviderOf", () => {
-  it("uses Google when there is a key and Google has not refused it", () => {
-    expect(mapProviderOf("AIza-key", false)).toBe("google");
-  });
-
-  it("falls back to Leaflet with no key, or a key of only spaces", () => {
-    expect(mapProviderOf("", false)).toBe("leaflet");
-    expect(mapProviderOf("   ", false)).toBe("leaflet");
-  });
-
-  it("falls back to Leaflet once Google has refused the key", () => {
-    expect(mapProviderOf("AIza-key", true)).toBe("leaflet");
-  });
-});
+import { glide } from "../mapConfig";
 
 describe("glide", () => {
   const from = { lat: 10, lng: 20 };
