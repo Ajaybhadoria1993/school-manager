@@ -67,3 +67,14 @@ jest.mock('@react-native-documents/picker', () => ({
   errorCodes: { OPERATION_CANCELED: 'OPERATION_CANCELED' },
   isErrorWithCode: (e) => !!e && typeof e === 'object' && 'code' in e,
 }));
+
+// Phone push (core/services/pushService.ts): no test talks to Firebase.
+jest.mock('@react-native-firebase/messaging', () => ({
+  getMessaging: jest.fn(() => ({})),
+  getToken: jest.fn(async () => 'test-phone-token-0123456789abcdef'),
+  deleteToken: jest.fn(async () => undefined),
+  onTokenRefresh: jest.fn(() => jest.fn()),
+  onNotificationOpenedApp: jest.fn(() => jest.fn()),
+  getInitialNotification: jest.fn(async () => null),
+  setBackgroundMessageHandler: jest.fn(),
+}));

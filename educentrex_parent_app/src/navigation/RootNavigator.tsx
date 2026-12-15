@@ -4,6 +4,7 @@ import { AppState, StyleSheet, View } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useQueryClient } from '@tanstack/react-query';
+import { startPush } from '@/core/services/pushService';
 import { connectLive, disconnectLive } from '@/core/services/socketService';
 import { useSession } from '@/core/session/sessionStore';
 import { colors } from '@/core/theme/theme';
@@ -16,6 +17,7 @@ import { CalendarScreen } from '@/features/calendar/CalendarScreen';
 import { FeesScreen } from '@/features/fees/FeesScreen';
 import { LeaveScreen } from '@/features/leave/LeaveScreen';
 import { NotificationsScreen } from '@/features/notifications/NotificationsScreen';
+import { usePushTaps } from '@/features/notifications/usePushTaps';
 import { PerformanceScreen } from '@/features/performance/PerformanceScreen';
 import {
   AdmitCardScreen,
@@ -75,6 +77,12 @@ function Offline() {
 export function RootNavigator() {
   const status = useSession(s => s.status);
   useLive(status === 'signedIn');
+  usePushTaps(status === 'signedIn');
+  useEffect(() => {
+    if (status === 'signedIn') {
+      void startPush();
+    }
+  }, [status]);
 
   if (status === 'loading') {
     return <SplashScreen />;

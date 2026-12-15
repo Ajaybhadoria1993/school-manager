@@ -44,6 +44,8 @@ SMTP_PASS=
 # WhatsApp codes for the parent app. Without both, parents cannot sign in.
 WHATSAPP_ACCESS_TOKEN=
 WHATSAPP_PHONE_NUMBER_ID=
+# Phone push: base64 of the Firebase Admin service-account key (docs/notifications.md > Phone push). Empty = no phone push.
+FIREBASE_SERVICE_ACCOUNT_BASE64=
 EOF
   echo "api.env made: fill in the empty values before starting"
 fi

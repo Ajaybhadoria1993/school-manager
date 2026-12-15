@@ -70,13 +70,25 @@ Nobody has to reload: whatever anyone saves reaches every open screen of the sch
 - **A new module**: add its address to `BY_AREA` in `liveData.ts`, and give every query a `providesTags`.
 - **A form that copies server data into its own boxes** must keep what was typed when the data is read again (`hooks/useMarksDraft.ts`, `ClassSubjectsEditor`, `ClassWeek`).
 
+## Phone push
+
+2026-12-15 (owner: "push notification aana chahiye phone me"). Every line that reaches a person's bell also rings their phones, in the parent app and the staff app (Android), also while the app is closed.
+
+- **Where**: `NotificationService.send` (the one place the bell is written) calls `PushService.deliver` (`backend/src/main/notifications/services/push.service.ts`) after the lines are saved and sent on the socket. So every `Notify.*`, and the activity lines, reach phones with no change of their own. The same rule as the bell: only the people it was made for, never the one who did it.
+- **Phones**: `DeviceToken` (one row per phone token, unique on the whole platform, gone after 90 days unused). After sign-in the app asks the phone for permission (Android 13+) and its Firebase token and posts it to `POST /notifications/devices` `{ token, app: "parent" | "staff" }`; every start of the app does it again, and Firebase's token refresh too. Signing out posts `/notifications/devices/remove`. A token belongs to one person: another login on the same phone takes it over, so a shared phone never rings for the first person. A token that Firebase says is gone is deleted after the send.
+- **Message**: the bell line's title and body as the notification, and `data` { id, kind, link, childId } (all text). Android channel `educentrex_default` (made in `MainApplication`, high importance, so a banner and a sound). Tapping it: the parent app opens the page of the line (the same `targetOf` as the bell, `features/notifications/open.ts`) or the Notifications page; the staff app opens its Notifications page.
+- **Server key**: `FIREBASE_SERVICE_ACCOUNT_BASE64` (base64 of the Firebase Admin service-account JSON; in Coolify it is a runtime variable, `deploy/docker-compose.coolify.yml` passes it). **Empty = no phone push and nothing else changes.** A push that fails is logged and never fails the action.
+- **Firebase project**: the Firebase side of the Google Cloud project `edushiksha` (EduCentrex), Blaze plan (billing was already on; FCM itself is free), Analytics off. Two Android apps: `com.educentrex.parent` and `com.educentrex.school`. Each app's `android/app/google-services.json` (one file with both apps, from Firebase console > Project settings) is **not in git**; without it the app still builds but cannot receive push. The Gradle plugin is applied only when the file exists.
+- **Foreground**: while the app is open the live socket already shows the line (toast and bell), so nothing is shown twice.
+- **Not built**: iPhone (APNs key and an iOS build), a switch to turn a kind off (the Android system setting for the "School updates" channel does it for now), a badge count on the icon.
+
 ## Not built yet
 
 - **A school waiting for approval** has no live line (the socket refuses it), so its status page does not change by itself.
 - **Two people editing the same thing**: in a marks box the typed value is kept and the one who saves last wins. In a class timetable or subject list, when someone else's save changes that same one, your unsaved edits are replaced by theirs.
 
 - **Several API instances**: they need the Socket.IO Redis adapter, so a push reaches sockets held by another process. One instance needs nothing.
-- **Phone push (mobile app)**: needs FCM / APNs. The same `Notify.*` calls are the place to add it.
+- **Phone push on iPhones**: Android only so far (APNs key and an iOS build are needed).
 - **Platform super admin**: has no bell.
 - **Saving a whole allotment list** (the timetable's bulk save) tells nobody. Only the one-subject change and the teachers box's Save on Timetable & teachers do (a new main teacher: `subject.assigned` "You teach ..."; a new backup teacher: `subject.assigned` "You are the backup teacher of ...").
 - **Choosing what to hear**: there is no switch to turn a kind of notification off. The app shows at most four toasts at a time.

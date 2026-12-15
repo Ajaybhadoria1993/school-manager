@@ -8,6 +8,7 @@ import {
   type SessionEndReason,
 } from '@/core/network/apiClient';
 import { queryClient } from '@/core/query/queryClient';
+import { stopPush } from '@/core/services/pushService';
 import { disconnectLive } from '@/core/services/socketService';
 import { tokenStorage } from '@/core/session/tokenStorage';
 import type { AuthUser, Me, Session, Tenant } from '@/core/session/types';
@@ -107,6 +108,8 @@ export const useSession = create<SessionState>((set, get) => {
     },
 
     async signOut() {
+      // While the session still works: this phone stops ringing for this parent.
+      await stopPush(true);
       const refreshToken = await tokenStorage.readRefreshToken();
       if (refreshToken) {
         // Signing out works without a network too.
@@ -117,6 +120,8 @@ export const useSession = create<SessionState>((set, get) => {
     },
 
     end(reason) {
+      // The session is over already: the server cannot be asked, the phone's token is just thrown away.
+      void stopPush(false);
       signedOut(END_MESSAGES[reason]);
     },
   };

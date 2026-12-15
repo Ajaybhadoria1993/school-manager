@@ -1,4 +1,8 @@
-import { useNavigation, type NavigationProp } from '@react-navigation/native';
+import {
+  createNavigationContainerRef,
+  useNavigation,
+  type NavigationProp,
+} from '@react-navigation/native';
 import type { DiaryItem } from '@/features/classwork/model';
 import type { TakeMoney } from '@/features/events/ui/EventScreen';
 import type { SheetRef } from '@/features/exams/model';
@@ -120,6 +124,9 @@ export function openPage(
     navigation.navigate('ComingSoon', { title });
   }
 }
+
+/** The navigator, for what happens outside a page (a tap on a push notification). */
+export const navigationRef = createNavigationContainerRef<RootRoutes>();
 
 export const useRootNavigation = () =>
   useNavigation<NavigationProp<RootRoutes>>();

@@ -28,6 +28,7 @@ import { ExamMark } from "../main/exams/models/ExamMark";
 import { ClassTest } from "../main/classroom/models/ClassWork";
 import { ExamPaper } from "../main/exams/models/ExamPaper";
 import { Notification } from "../main/notifications/models/Notification";
+import { DeviceToken } from "../main/notifications/models/DeviceToken";
 import { NotificationService } from "../main/notifications/services/notification.service";
 import { HistoryService } from "../main/history/services/history.service";
 import { FeeStructure } from "../main/fees/models/FeeStructure";
@@ -76,6 +77,7 @@ beforeAll(async () => {
     PersonPhoto.syncIndexes(),
     TeacherResume.syncIndexes(),
     Notification.syncIndexes(),
+    DeviceToken.syncIndexes(),
     FeeStructure.syncIndexes(),
     FeeReminder.syncIndexes(),
     FeeLayout.syncIndexes(),
