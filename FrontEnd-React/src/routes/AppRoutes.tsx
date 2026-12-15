@@ -18,8 +18,8 @@ const routes: RouteObject[] = [
     element: <RootLayout />,
     hydrateFallbackElement: <PageSpinner />,
     children: [
-      // Public pages. The home address is the sign-in page (there is no landing page): the redirect is answered before anything is drawn,
-      // and what comes after the "/" (?reason=expired) goes with it.
+      // Public pages. On the live site "/" is the landing page (../website, served by Caddy before this app). Inside this app the home
+      // address is the sign-in page: the redirect is answered before anything is drawn, and what comes after the "/" goes with it.
       { path: "/", loader: ({ request }) => redirect(`/login${new URL(request.url).search}`) },
       { path: "login", ...lazyRoute(() => import("../pages/auth/Login")) },
       { path: "signup", ...lazyRoute(() => import("../pages/auth/Signup")) },

@@ -1,22 +1,4 @@
-/* The live map's bus pins. A vehicle's pin glides to each new position instead of jumping (the marker's own transform is what Leaflet moves). */
-.leaflet-container .bus-marker {
-  background: transparent;
-  border: 0;
-  transition: transform 1s linear;
-}
-/* While the map zooms, follow Leaflet's own zoom animation so the pins do not lag behind the tiles. */
-.leaflet-zoom-anim .bus-marker {
-  transition: transform 0.25s cubic-bezier(0, 0, 0.25, 1);
-}
-.leaflet-dragging .bus-marker {
-  transition: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .leaflet-container .bus-marker {
-    transition: none;
-  }
-}
-
+/* The live map's bus pins (Google Maps markers). A pin glides to each new position in code (useGliding), not with CSS. */
 .bus-pin {
   position: relative;
   display: flex;

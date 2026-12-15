@@ -80,7 +80,7 @@ and an attendant and a route (picking from the lists), the vehicle says which ro
 
 - **Driver:** Vehicles > **Track** makes a private link for that vehicle (shown once; a new one replaces it; **Switch off** ends it). The driver opens it on their phone (`/driver-track#<link>`, no sign-in), starts the trip and
   keeps the page open; the phone sends its GPS position every few seconds. A browser gives GPS only on **https** (or localhost), so on a plain http address the driver's page cannot read the position.
-- **Office:** **Transport > Live tracking** (`transport.view`) shows every vehicle with a link on a map (OpenStreetMap tiles), new positions over the socket. Quiet for 2 minutes, or trip ended: offline.
+- **Office:** **Transport > Live tracking** (`transport.view`) shows every vehicle with a link on a Google map, new positions over the socket. Quiet for 2 minutes, or trip ended: offline.
 - **App:** More > Live tracking and the **Buses** tile of the admin home list when each vehicle was last seen (no map).
 - **Server:** `POST /transport/tracking/session|ping|stop` (the link in `X-Tracking-Link`), `GET /transport/tracking/live`, `POST|DELETE /vehicles/:id/tracking-key`. Only the link's hash is kept, and the History panel never shows it.
   One row per vehicle (`VehiclePosition`); a jump faster than 300 km/h is refused. Tests: `transport/__tests__/tracking.test.ts`, web `pages/transport/__tests__/Tracking.test.tsx`, `pages/driver/__tests__/DriverTrack.test.tsx`.

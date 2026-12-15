@@ -10,7 +10,7 @@ import { signInAs, signOut } from "../../../test/session";
 import type { LiveTracking, SpeedingLog, VehiclePosition } from "../../../types";
 import TrackingPage from "../Tracking";
 
-// The map itself (Leaflet) needs a real browser; the page's own work is what is tested: which vehicles show, what each says, and how pushes change them.
+// The map itself (Google Maps) needs a real browser; the page's own work is what is tested: which vehicles show, what each says, and how pushes change them.
 const onMap = vi.fn();
 vi.mock("../../../components/transport/LiveMap", () => ({
   LiveMap: (props: { vehicles: { item: { number: string } }[] }) => {
