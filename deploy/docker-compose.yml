@@ -50,6 +50,8 @@ services:
       args:
         VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
         VITE_TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+        VITE_GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
+        VITE_GOOGLE_MAP_ID: ${GOOGLE_MAP_ID:-}
     restart: unless-stopped
     environment:
       DOMAIN: ${DOMAIN:?run setup-env.sh first}
