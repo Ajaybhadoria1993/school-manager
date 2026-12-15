@@ -88,6 +88,10 @@ export const env = {
     languageCode: process.env.WHATSAPP_LANGUAGE_CODE || "en",
   },
 
+  // Phone push (Firebase Cloud Messaging): the Firebase Admin service-account key of the Firebase project, as JSON or as base64 of that JSON
+  // (FIREBASE_SERVICE_ACCOUNT_BASE64 is easier to keep in a host's env page). Empty = no phone push; the bell and the socket work as before.
+  firebaseServiceAccount: (process.env.FIREBASE_SERVICE_ACCOUNT_BASE64 ?? "").trim() || (process.env.FIREBASE_SERVICE_ACCOUNT ?? "").trim(),
+
   // For trying the parent app before WhatsApp is set up: these 6 digits are then the code of every registered parent and nothing is sent.
   // Never used on a live server (ParentAuthService.sendCode).
   parentTestOtp: /^\d{6}$/.test(process.env.PARENT_TEST_OTP ?? "") ? String(process.env.PARENT_TEST_OTP) : "",

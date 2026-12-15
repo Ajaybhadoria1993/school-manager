@@ -14,6 +14,8 @@ export const ApiEndpoints = {
   notifications: '/notifications',
   readAllNotifications: '/notifications/read-all',
   readNotification: (id: string) => `/notifications/${id}/read`,
+  registerDevice: '/notifications/devices',
+  removeDevice: '/notifications/devices/remove',
   /** Who changed what and when (the History screen, docs/history.md). */
   history: '/history',
   /** "The app is open" (Login activity, docs/login-activity.md). */

@@ -81,6 +81,7 @@ const YEAR_FREE_MODELS: Record<string, string> = {
   SchoolLogo: "the school's logo is the same every year",
   PhoneUpload: "a Scan from phone code lives ten minutes; it is not a record of a session",
   Notification: "a line in one person's bell, kept 90 days whatever the session; the record it is about keeps its own year",
+  DeviceToken: "the phone a person signed in on, so it can ring for their notifications; it belongs to the login, not to a session, and goes after 90 days unused",
 };
 
 const modulesDir = resolve(__dirname, "../..");

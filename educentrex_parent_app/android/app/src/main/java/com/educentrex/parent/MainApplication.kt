@@ -1,6 +1,9 @@
 package com.educentrex.parent
 
 import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.os.Build
 import androidx.appcompat.app.AppCompatDelegate
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
@@ -27,6 +30,19 @@ class MainApplication : Application(), ReactApplication {
     // The app is always light (styles.xml). On a phone in dark mode React Native would otherwise draw Android's
     // Back / Home / Recents buttons white, which cannot be seen on the light pages.
     AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
+    makeNotificationChannel()
     loadReactNative(this)
+  }
+
+  /**
+   * The channel the server's push messages ring on (`ANDROID_CHANNEL` in the backend's push.service.ts). From Android 8 a notification
+   * needs a channel, and only one of high importance shows a banner and makes a sound.
+   */
+  private fun makeNotificationChannel() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+    val channel =
+      NotificationChannel("educentrex_default", "School updates", NotificationManager.IMPORTANCE_HIGH)
+    channel.description = "Fees, attendance, homework, marks, leave and other news from the school"
+    getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
   }
 }

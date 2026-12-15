@@ -18,6 +18,8 @@ export const ApiEndpoints = {
   notifications: '/notifications',
   readAllNotifications: '/notifications/read-all',
   readNotification: (id: string) => `/notifications/${id}/read`,
+  registerDevice: '/notifications/devices',
+  removeDevice: '/notifications/devices/remove',
   calendar: '/classroom/calendar',
 
   children: '/parent/children',

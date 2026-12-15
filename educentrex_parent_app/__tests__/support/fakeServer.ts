@@ -71,6 +71,8 @@ const paper = {
 
 const ANSWERS: Record<string, unknown> = {
   '/auth/me': { user: session.user, tenant: session.tenant },
+  '/notifications/devices': { registered: true },
+  '/notifications/devices/remove': { removed: true },
   '/notifications': {
     items: [
       {

@@ -69,3 +69,9 @@ dependencies {
         implementation jscFlavor
     }
 }
+
+// Phone push (Firebase): the Google services plugin reads google-services.json, which is not in git (Firebase console > Project settings >
+// the app > google-services.json, kept in android/app/). Without the file the app still builds; it just cannot receive push.
+if (file("google-services.json").exists()) {
+    apply plugin: "com.google.gms.google-services"
+}

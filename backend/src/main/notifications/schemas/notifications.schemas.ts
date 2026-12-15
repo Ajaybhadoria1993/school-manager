@@ -10,3 +10,13 @@ export const bellQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 export type BellQueryInput = z.infer<typeof bellQuerySchema>;
+
+/** A phone of the signed-in person: the FCM token the app got, and which app it is. */
+export const deviceSchema = z.object({
+  token: z.string().trim().min(20, "Invalid device token").max(4096, "Invalid device token"),
+  app: z.enum(["parent", "staff"]),
+});
+export type DeviceInput = z.infer<typeof deviceSchema>;
+
+/** The phone that signed out. */
+export const deviceRemoveSchema = z.object({ token: z.string().trim().min(20).max(4096) });

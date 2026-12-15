@@ -50,9 +50,10 @@ import { Backdrop } from '@/shared/ui/Gradient';
 import { Card, IconTile } from '@/shared/ui/kit';
 import { ComingSoon } from './ComingSoon';
 import { MainScreen } from './MainScreen';
-import type { RootRoutes } from './routes';
+import { navigationRef, type RootRoutes } from './routes';
 import { useActivityPing } from './useActivityPing';
 import { useLiveUpdates } from './useLiveUpdates';
+import { usePush } from './usePush';
 
 const Stack = createNativeStackNavigator<RootRoutes>();
 
@@ -80,6 +81,7 @@ export function RootNavigator() {
   const status = useSession(s => s.status);
   useLiveUpdates();
   useActivityPing();
+  usePush();
 
   if (status === 'loading') {
     return <SplashScreen />;
@@ -88,7 +90,7 @@ export function RootNavigator() {
     return <Offline />;
   }
   return (
-    <NavigationContainer>
+    <NavigationContainer ref={navigationRef}>
       <Stack.Navigator
         screenOptions={{ headerShown: false, animation: 'slide_from_right' }}
       >

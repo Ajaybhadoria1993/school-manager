@@ -6,6 +6,7 @@ import { Tenant } from "../../tenants/models/Tenant";
 import { recordsOfSchool } from "../../tenants/services/schoolSides";
 import { User } from "../../users/models/User";
 import { Notification, type INotification, type NotificationKind } from "../models/Notification";
+import { PushService } from "./push.service";
 
 // The people who run the school (RUNNER_ROLES of classroom/services/access.ts, kept here so this file imports no service).
 const RUNNER_ROLES: readonly string[] = ["school_admin", "principal"];
@@ -120,6 +121,8 @@ export class NotificationService {
     if (docs.length === 0) return;
     const made = await Notification.insertMany(docs);
     for (const n of made) pushTo(n.userId.toString(), "notification", toDto(n.toObject()));
+    // The same lines ring the people's phones (PushService.deliver never throws: it logs its own errors).
+    await PushService.deliver(made.map((n) => n.toObject()));
   }
 
   /** A person's bell: newest first, `limit` at a time (`before` = the last id of the page above), with how many are unread. */
