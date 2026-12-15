@@ -78,3 +78,16 @@ jest.mock('@react-native-firebase/messaging', () => ({
   getInitialNotification: jest.fn(async () => null),
   setBackgroundMessageHandler: jest.fn(),
 }));
+
+// The bus map (features/personbus): a plain view in tests.
+jest.mock('react-native-webview', () => {
+  const { View } = require('react-native');
+  return {
+    __esModule: true,
+    WebView: props =>
+      require('react').createElement(View, {
+        testID: 'bus-map',
+        source: props.source,
+      }),
+  };
+});

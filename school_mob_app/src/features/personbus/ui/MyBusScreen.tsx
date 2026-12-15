@@ -1,7 +1,7 @@
 /**
  * My bus (2026-12-15, owner): the bus the school gave a teacher or a staff member. What it is doing now (live, stopped, not running), the
- * bus and its driver with a call button, a button that opens its live place in Google Maps, and the route's stops. It reads again every
- * ten seconds while it is open.
+ * bus and its driver with a call button, its live place on a Google map in the page (the bus moves as each new position comes), a button
+ * that opens it in the Google Maps app, and the route's stops. It reads again every ten seconds while it is open.
  */
 import React from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
@@ -15,6 +15,7 @@ import { PageScreen } from '@/shared/ui/Screen';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { personBusApi } from '../api';
 import { busState, type Crew } from '../model';
+import { BusMap } from './BusMap';
 
 const call = (mobile: string) =>
   void Linking.openURL(`tel:${mobile}`).catch(() => undefined);
@@ -96,6 +97,8 @@ export function MyBusScreen({ onBack }: { onBack: () => void }) {
                     ? `The bus is moving at ${Math.round(live.speedKmph)} km/h.`
                     : 'The bus is on the road.'}
                 </AppText>
+                {/* The map stays on screen; each reading (every ten seconds) moves the bus on it. */}
+                <BusMap lat={live.lat} lng={live.lng} />
                 <CardAction
                   icon="pin"
                   title="Open in Google Maps"

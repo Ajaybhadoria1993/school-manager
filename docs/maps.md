@@ -1,6 +1,6 @@
 # Maps (live bus tracking)
 
-The live map (website: Transport > Live tracking; parent app: School bus) runs on **Google Maps only**. There is no other map. With no key, or if
+The live map (website: Transport > Live tracking; parent app: School bus; staff app: More > My bus) runs on **Google Maps only**. There is no other map. With no key, or if
 Google refuses the key (wrong key, billing off, address not allowed), the map area says the map is unavailable (the website's vehicle list
 and the parent app's other screens keep working), so set the key and Map ID before deploying.
 
@@ -30,6 +30,7 @@ jumps impossibly far and stores each fix's `accuracy`: `tracking.service.ts`.)
 | Server `deploy/.env` (or Coolify's variables) | `GOOGLE_MAPS_API_KEY` | the API key |
 | Same | `GOOGLE_MAP_ID` | the map ID |
 | Parent app `educentrex_parent_app/.env` | `GOOGLE_MAPS_KEY`, `GOOGLE_MAP_ID` | the same two values |
+| Staff app `school_mob_app/.env` | `GOOGLE_MAPS_KEY`, `GOOGLE_MAP_ID` | the same two values (My bus, for a teacher or staff member who was given a bus) |
 | Website dev (`FrontEnd-React/.env.local`) | `VITE_GOOGLE_MAPS_API_KEY`, `VITE_GOOGLE_MAP_ID` | only to try it on localhost (add `http://localhost:5173/*` to the key's referrers) |
 
 The website reads them at **build** time (`deploy/Dockerfile.web`): rebuild the `web` service after a change. The parent app reads them at build
@@ -51,9 +52,11 @@ If the bill ever matters, the parent app's map can move to the native Android Ma
 - Website: open Live tracking. Right-click the map: it is Google's map (Google logo bottom left). In the browser console there must be no
   `RefererNotAllowedMapError` or `ApiNotActivatedMapError`; if there is, the map area shows "Google Maps could not load".
 - Parent app: a child with a running trip > School bus > the map shows the bus; it glides to each new position.
+- Staff app: a teacher or staff member with a bus and a running trip > More > My bus > Live bus location: the same map, moved on each reading (every 10 seconds); below it "Open in Google Maps" still opens the Maps app.
 
 ## Files
 
 - Website: `FrontEnd-React/src/components/transport/` `LiveMap.tsx` (the notice when there is no key or Google refuses it), `GoogleLiveMap.tsx`,
   `mapConfig.ts`.
 - Parent app: `src/features/bus/BusMap.tsx` and `busMapPage.ts` (the page inside the web view), `src/core/config/env.ts` (`mapsKey`, `mapsId`).
+- Staff app: `src/features/personbus/ui/BusMap.tsx` and `personbus/busMapPage.ts` (the same two files), `src/core/config/env.ts`; `react-native-webview` is a native module, so the app needs a new build.
