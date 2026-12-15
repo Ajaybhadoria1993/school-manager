@@ -49,6 +49,10 @@ export const NOTIFICATION_KINDS = [
   "timetable.published",
   "request.sent",
   "request.decided",
+  "transport.speeding",
+  "transport.trip_paused",
+  "transport.trip_resumed",
+  "transport.handover",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 

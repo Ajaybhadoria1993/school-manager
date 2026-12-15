@@ -33,6 +33,8 @@ export interface Vehicle {
   isActive: boolean;
   /** True while the vehicle has a driver link in force (the live map listens for it). */
   trackingOn: boolean;
+  /** The speed it should not go over (km/h); null for the usual school-bus limit, 40. */
+  speedLimitKmph: number | null;
   papers: Paper[];
   /** The names of the routes it runs. */
   routes: string[];
@@ -53,6 +55,8 @@ export interface CrewMember {
   notes: string | null;
   isActive: boolean;
   routes: string[];
+  /** Whether this driver can sign in to the app, and the staff record the login belongs to. */
+  appLogin: { state: "none" | "invited" | "active"; staffId: string | null; email: string | null };
 }
 
 export interface RouteStop {
@@ -143,6 +147,8 @@ export interface VehicleBody {
   pollutionExpiry: string;
   permitExpiry: string;
   notes: string;
+  /** Empty for the usual school-bus limit. */
+  speedLimitKmph: number | string;
   isActive?: boolean;
 }
 
@@ -191,6 +197,29 @@ export interface VehiclePosition {
   status: PositionStatus;
 }
 
+/** How fast a vehicle has been today: its top speed and how many times it went over its limit. */
+export interface SpeedToday {
+  topSpeedKmph: number;
+  overCount: number;
+}
+
+/** One vehicle's day with speeding in it. A "spell" is one stretch over the limit, placed where it was fastest. */
+export interface SpeedingDay {
+  vehicleId: string;
+  number: string;
+  registrationNumber: string;
+  /** "2026-12-14", India. */
+  date: string;
+  limitKmph: number;
+  topSpeedKmph: number;
+  spells: { from: string; to: string; topSpeedKmph: number; lat: number; lng: number }[];
+}
+
+export interface SpeedingLog {
+  days: number;
+  items: SpeedingDay[];
+}
+
 /** A vehicle with a driver link, with who runs it and where it was last seen (null while it has never reported). */
 export interface LiveVehicle {
   vehicleId: string;
@@ -200,6 +229,15 @@ export interface LiveVehicle {
   routes: string[];
   driver: { name: string; mobile: string } | null;
   position: VehiclePosition | null;
+  speedLimitKmph: number;
+  today: SpeedToday;
+  /** Set while the running trip is paused: since when, and the driver's reason. */
+  paused: PausedTrip | null;
+}
+
+export interface PausedTrip {
+  since: string;
+  reason: string;
 }
 
 export interface LiveTracking {
@@ -212,6 +250,9 @@ export interface LiveTracking {
 export interface PositionPush {
   vehicleId: string;
   position: VehiclePosition;
+  /** Today's figures, when the push comes from the phone (not from a trip ending). */
+  today?: SpeedToday;
+  paused?: PausedTrip | null;
 }
 
 /** What the driver's page learns once its link is accepted. */

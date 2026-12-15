@@ -1,7 +1,7 @@
 import { isPersonName, nameLettersMessage } from "../../../utils/personName";
 import { z } from "zod";
 import { isRealDay } from "../../../utils/calendarDay";
-import { CREW_ROLES, MAX_NAME, MAX_NOTES, MAX_SEATS, MAX_STOPS, VEHICLE_TYPES } from "../constants";
+import { CREW_ROLES, MAX_NAME, MAX_NOTES, MAX_SEATS, MAX_STOPS, VEHICLE_TYPES, MIN_SPEED_LIMIT_KMPH, MAX_SPEED_LIMIT_KMPH, SPEED_LOG_KEEP_DAYS } from "../constants";
 
 const OBJECT_ID = /^[a-f\d]{24}$/i;
 export const objectId = z.string().regex(OBJECT_ID, "Invalid id");
@@ -82,6 +82,18 @@ export const vehicleBody = z.object({
   pollutionExpiry: day("pollution (PUC) end day"),
   permitExpiry: day("permit end day"),
   notes: note("note", MAX_NOTES),
+  // An empty box is the usual school-bus limit (null). Not sent at all leaves the vehicle's limit as it is.
+  speedLimitKmph: z
+    .preprocess(
+      (v) => (v === "" ? null : v),
+      z.coerce
+        .number({ invalid_type_error: "The speed limit is a number" })
+        .int("The speed limit is a whole number")
+        .min(MIN_SPEED_LIMIT_KMPH, `The speed limit is at least ${MIN_SPEED_LIMIT_KMPH} km/h`)
+        .max(MAX_SPEED_LIMIT_KMPH, `The speed limit is up to ${MAX_SPEED_LIMIT_KMPH} km/h`)
+        .nullable()
+    )
+    .optional(),
 });
 export const createVehicleSchema = vehicleBody;
 export const updateVehicleSchema = vehicleBody.partial().extend({ isActive: z.boolean().optional() }).refine((v) => Object.keys(v).length > 0, "Nothing to change");
@@ -139,6 +151,16 @@ export const addRiderSchema = z.object({
 });
 export const searchStudentsQuerySchema = z.object({ q: z.string().trim().max(60).default("") });
 export type AddRiderInput = z.output<typeof addRiderSchema>;
+
+export const speedingQuerySchema = z.object({ days: z.coerce.number().int().min(1).max(SPEED_LOG_KEEP_DAYS).default(7) });
+
+export const startTripSchema = z.object({ vehicleId: objectId });
+export const takeBackSchema = startTripSchema;
+/** Why the bus stopped, or why the ride goes to another driver: the school reads it. */
+const why = label("reason", 200);
+export const pauseTripSchema = z.object({ reason: why });
+export const handoverSchema = z.object({ vehicleId: objectId, toDriverId: objectId, reason: why });
+export type HandoverInput = z.output<typeof handoverSchema>;
 
 // ---- live tracking -------------------------------------------------------------------------------------------------------------------
 const optionalNumber = (what: string, min: number, max: number) =>

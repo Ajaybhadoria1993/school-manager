@@ -20,7 +20,7 @@ const TYPES: { value: VehicleType; label: string }[] = [
   { value: "other", label: "Other" },
 ];
 
-const emptyBody = (): VehicleBody => ({ number: "", registrationNumber: "", type: "bus", seats: "", model: "", insuranceExpiry: "", fitnessExpiry: "", pollutionExpiry: "", permitExpiry: "", notes: "" });
+const emptyBody = (): VehicleBody => ({ number: "", registrationNumber: "", type: "bus", seats: "", model: "", insuranceExpiry: "", fitnessExpiry: "", pollutionExpiry: "", permitExpiry: "", notes: "", speedLimitKmph: "" });
 const bodyOf = (v: Vehicle): VehicleBody => ({
   number: v.number,
   registrationNumber: v.registrationNumber,
@@ -32,6 +32,7 @@ const bodyOf = (v: Vehicle): VehicleBody => ({
   pollutionExpiry: v.pollutionExpiry ?? "",
   permitExpiry: v.permitExpiry ?? "",
   notes: v.notes ?? "",
+  speedLimitKmph: v.speedLimitKmph ?? "",
   isActive: v.isActive,
 });
 
@@ -105,6 +106,9 @@ export function VehicleDialog({ vehicle, onClose }: { vehicle?: Vehicle; onClose
         </Field>
         <Field id="vehicle-model" label="Make and model" optional error={errors.model} className="sm:col-span-2">
           <Input id="vehicle-model" value={form.model} onChange={(e) => set("model", e.target.value)} placeholder="Tata Starbus" maxLength={60} />
+        </Field>
+        <Field id="vehicle-speedLimitKmph" label="Speed limit (km/h)" optional error={errors.speedLimitKmph} hint="Faster than this is marked on the live map. Empty means 40" className="sm:col-span-2">
+          <Input id="vehicle-speedLimitKmph" type="number" min={10} max={120} inputMode="numeric" value={form.speedLimitKmph} onChange={(e) => set("speedLimitKmph", e.target.value)} placeholder="40" />
         </Field>
         {day("insuranceExpiry", "Insurance")}
         {day("fitnessExpiry", "Fitness certificate")}

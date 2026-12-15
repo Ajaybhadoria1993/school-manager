@@ -161,14 +161,14 @@ export class RiderService {
     const route = rider ? await TransportRoute.findOne({ _id: rider.routeId, tenantId: school, isActive: true }).lean() : null;
     if (!rider || !route) return { assigned: false };
     const [vehicle, people] = await Promise.all([
-      route.vehicleId ? Vehicle.findOne({ _id: route.vehicleId, tenantId: school, isActive: true }).select("number registrationNumber trackingKeyAt").lean() : null,
+      route.vehicleId ? Vehicle.findOne({ _id: route.vehicleId, tenantId: school, isActive: true }).select("number registrationNumber trackingKeyAt appTrackedAt").lean() : null,
       CrewMember.find({ tenantId: school, _id: { $in: [route.driverId, route.attendantId].filter((id): id is Types.ObjectId => !!id) } }).select("name mobile").lean(),
     ]);
     const person = (id: Types.ObjectId | null) => {
       const p = id ? people.find((x) => x._id.equals(id)) : undefined;
       return p ? { name: p.name, mobile: p.mobile } : null;
     };
-    const enabled = !!vehicle && vehicle.trackingKeyAt != null;
+    const enabled = !!vehicle && (vehicle.trackingKeyAt != null || vehicle.appTrackedAt != null);
     const last = enabled ? await VehiclePosition.findOne({ tenantId: school, vehicleId: vehicle!._id }).lean() : null;
     const seen = last ? positionDto(last) : null;
     const stop = RiderService.stopOf(route, rider.stopName);

@@ -41,7 +41,11 @@ export type NotificationKind =
   | "person.undid"
   | "school.activity"
   | "class.student"
-  | "timetable.published";
+  | "timetable.published"
+  | "transport.speeding"
+  | "transport.trip_paused"
+  | "transport.trip_resumed"
+  | "transport.handover";
 
 /** One line of the signed-in person's bell. `link` is the page it opens; `childId` the child it is about (for a parent). */
 export interface NotificationItem {

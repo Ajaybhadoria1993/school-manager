@@ -24,6 +24,7 @@ function areasOf(kind: string): string[] {
   // What somebody did is announced by the save itself (data:changed).
   if (kind === "school.activity") return [];
   if (kind.startsWith("letter.")) return ["letters"];
+  if (kind.startsWith("transport.")) return ["transport"];
   return ["classroom"];
 }
 

@@ -1,5 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { ApiResponse, CrewBody, CrewMember, CrewRole, DriverSession, LiveTracking, RouteBody, RouteRiders, StudentChoice, TransportRoute, TransportStatus, TransportSummary, Vehicle, VehicleBody } from "../../types";
+import type { ApiResponse, CrewBody, CrewMember, CrewRole, DriverSession, LiveTracking, RouteBody, RouteRiders, SpeedingLog, StudentChoice, TransportRoute, TransportStatus, TransportSummary, Vehicle, VehicleBody } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
 /**
@@ -30,6 +30,8 @@ export const transportApi = createApi({
     revokeTrackingKey: build.mutation<ApiResponse<null>, string>({ query: (id) => ({ url: `/transport/vehicles/${id}/tracking-key`, method: "DELETE" }), invalidatesTags: ["Transport"] }),
     /** Every vehicle with a driver link and its last position; the socket brings each new one after this. */
     getLiveTracking: build.query<ApiResponse<LiveTracking>, void>({ query: () => "/transport/tracking/live", providesTags: ["Transport"] }),
+    /** The days on which a vehicle went over its speed limit, newest first. */
+    getSpeeding: build.query<ApiResponse<SpeedingLog>, { days: number }>({ query: (params) => ({ url: "/transport/tracking/speeding", params }), providesTags: ["Transport"] }),
 
     // The driver's phone has no sign-in: the private link goes in X-Tracking-Link (the Authorization header is a signed-in person's own), and a 401
     // is an answer ("this link is no longer valid"), not an expired session.
@@ -92,6 +94,7 @@ export const {
   useIssueTrackingKeyMutation,
   useRevokeTrackingKeyMutation,
   useGetLiveTrackingQuery,
+  useGetSpeedingQuery,
   useDriverSessionMutation,
   useDriverPingMutation,
   useDriverStopMutation,

@@ -21,6 +21,8 @@ export interface IVehiclePosition {
   /** When the server received it (the phone's clock is not trusted). */
   recordedAt: Date;
   isLive: boolean;
+  /** When the vehicle was first seen at this point: a phone's repeated fix does not move it, so speed can be worked out honestly. */
+  movedAt: Date | null;
 }
 
 const positionSchema = new Schema<IVehiclePosition>({
@@ -32,6 +34,7 @@ const positionSchema = new Schema<IVehiclePosition>({
   accuracy: { type: Number, default: null, min: 0 },
   recordedAt: { type: Date, required: true },
   isLive: { type: Boolean, default: true },
+  movedAt: { type: Date, default: null },
 });
 
 positionSchema.plugin(tenantScope);

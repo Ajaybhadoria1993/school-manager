@@ -1,12 +1,14 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServer, type Server } from "http";
 import type { AddressInfo } from "net";
 import request from "supertest";
 import { io as connect, type Socket } from "socket.io-client";
 import app from "../../../app";
 import { startRealtime, stopRealtime } from "../../../realtime/socket";
+import { NotificationService } from "../../notifications/services/notification.service";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { addColleague, createSchool } from "../../../test/schools";
+import { clock } from "../../../utils/clock";
 import { LIVE_WITHIN_SECONDS } from "../constants";
 import { VehiclePosition } from "../models/VehiclePosition";
 import { positionDto } from "../services/tracking.service";
@@ -253,5 +255,122 @@ describe("tracking and the History panel", () => {
     expect(text).not.toContain("trackingKeyHash");
     expect(text).not.toContain("tracking/ping");
     expect(text).not.toContain("23.2599");
+  });
+});
+
+describe("speed", () => {
+  const speeding = (token: string, query = "") => request(app).get(`${api}/tracking/speeding${query}`).set(auth(token));
+  // 0.0003 of latitude is about 33 m: each reading is a new point a few seconds further down the road.
+  const START = Date.parse("2026-12-14T02:00:00.000Z"); // 7:30 in the morning in India
+  const at = (seconds: number) => vi.spyOn(clock, "now").mockReturnValue(new Date(START + seconds * 1000));
+  const drive = async (link: string, seconds: number, step: number, speedKmph: number | null, accuracy = 10) => {
+    at(seconds);
+    expect((await ping(link, { lat: 23.26 + step * 0.0003, lng: 77.41, speedKmph, accuracy })).status).toBe(200);
+  };
+  const setUp = async (vehicle: object = BUS) => {
+    const s = await createSchool("Sunrise Public School");
+    const id = await vehicleOf(s.token, vehicle);
+    return { s, id, link: await linkOf(s.token, id) };
+  };
+  const onMap = async (token: string) => (await live(token)).body.data.items[0];
+  afterEach(() => vi.restoreAllMocks());
+
+  it("records the top speed and each stretch over the school-bus limit, with where it was fastest", async () => {
+    const { s, id, link } = await setUp();
+    await drive(link, 0, 0, 30);
+    await drive(link, 5, 1, 36);
+    await drive(link, 10, 2, 52);
+    await drive(link, 15, 3, 58); // held 52: over
+    await drive(link, 20, 4, 55); // held 55: same stretch, faster
+    await drive(link, 25, 5, 30);
+    expect(await onMap(s.token)).toMatchObject({ speedLimitKmph: 40, today: { topSpeedKmph: 55, overCount: 1 } });
+
+    const { items } = (await speeding(s.token)).body.data;
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ vehicleId: id, number: "Bus 1", date: "2026-12-14", limitKmph: 40, topSpeedKmph: 55 });
+    expect(items[0].spells).toHaveLength(1);
+    expect(items[0].spells[0]).toMatchObject({ topSpeedKmph: 55, lat: 23.26 + 4 * 0.0003 });
+
+    // Three minutes later is another stretch.
+    await drive(link, 200, 6, 48);
+    await drive(link, 205, 7, 47);
+    expect((await onMap(s.token)).today.overCount).toBe(2);
+  });
+
+  it("does not hold one wrong reading, a repeated fix or a poor fix against the driver", async () => {
+    const { s, link } = await setUp();
+    await drive(link, 0, 0, 30);
+    await drive(link, 5, 1, 110); // one wild reading
+    await drive(link, 10, 2, 31);
+    await drive(link, 15, 3, 70);
+    await drive(link, 20, 3, 70); // the phone sent the same fix again
+    await drive(link, 25, 4, 30);
+    await drive(link, 30, 5, 80, 400);
+    await drive(link, 35, 6, 80, 400);
+    expect((await onMap(s.token)).today.overCount).toBe(0);
+    expect((await speeding(s.token)).body.data.items).toEqual([]);
+  });
+
+  it("works the speed out for a phone that gives none", async () => {
+    const { s, link } = await setUp();
+    await drive(link, 0, 0, null);
+    await drive(link, 5, 2, null); // about 67 m in 5 s
+    const first = (await onMap(s.token)).position.speedKmph as number;
+    expect(first).toBeGreaterThan(45);
+    expect(first).toBeLessThan(51);
+    await drive(link, 10, 2, null); // still waiting for a new fix: the same figure
+    expect((await onMap(s.token)).position.speedKmph).toBe(first);
+    await drive(link, 15, 6, null); // 133 m since the point was first seen, 10 s ago
+    expect((await onMap(s.token)).today.overCount).toBe(1);
+    await drive(link, 60, 6, null);
+    expect((await onMap(s.token)).position.speedKmph).toBe(0);
+  });
+
+  it("uses the vehicle's own limit, which an empty box turns back into the usual one", async () => {
+    const { s, id, link } = await setUp({ ...BUS, speedLimitKmph: 60 });
+    await drive(link, 0, 0, 55);
+    await drive(link, 5, 1, 55);
+    expect(await onMap(s.token)).toMatchObject({ speedLimitKmph: 60, today: { topSpeedKmph: 55, overCount: 0 } });
+
+    const change = (body: object) => request(app).patch(`${api}/vehicles/${id}`).set(auth(s.token)).send(body);
+    expect((await change({ seats: 41 })).body.data.speedLimitKmph).toBe(60);
+    expect((await change({ speedLimitKmph: "" })).body.data.speedLimitKmph).toBe(null);
+    expect((await change({ speedLimitKmph: 500 })).status).toBe(400);
+  });
+
+  it("rings the bell of those who run the school, at most once in ten minutes for a vehicle", async () => {
+    const { s, id, link } = await setUp();
+    const driver = await request(app).post(`${api}/drivers`).set(auth(s.token)).send({ name: "Ramesh Kumar", role: "driver", mobile: "9876543210" });
+    expect((await request(app).post(`${api}/routes`).set(auth(s.token)).send({ name: "North", vehicleId: id, driverId: driver.body.data.id, stops: [{ name: "Gate" }] })).status).toBe(201);
+    const reception = await addColleague(s.tenantId, "management");
+    const bell = async (token: string) => {
+      await NotificationService.idle();
+      const { items } = (await request(app).get("/api/v1/notifications").set(auth(token))).body.data as { items: { kind: string }[] };
+      return items.filter((i) => i.kind === "transport.speeding");
+    };
+
+    await drive(link, 0, 0, 36);
+    await drive(link, 5, 1, 38);
+    expect(await bell(s.token)).toEqual([]);
+    await drive(link, 10, 2, 52);
+    await drive(link, 15, 3, 58); // held 52: over
+    expect(await bell(s.token)).toMatchObject([{ title: "Bus 1 is going too fast: 52 km/h", body: "Limit 40 km/h · Driver Ramesh Kumar", link: "/transport/tracking" }]);
+    expect(await bell(reception)).toEqual([]);
+
+    await drive(link, 20, 4, 60); // still at it
+    await drive(link, 300, 5, 55);
+    await drive(link, 305, 6, 55); // a new stretch, five minutes on
+    expect(await bell(s.token)).toHaveLength(1);
+    await drive(link, 700, 7, 50);
+    await drive(link, 705, 8, 50);
+    expect(await bell(s.token)).toHaveLength(2);
+  });
+
+  it("is only for those who may see Transport", async () => {
+    const { s } = await setUp();
+    expect((await request(app).get(`${api}/tracking/speeding`)).status).toBe(401);
+    const teacher = await addColleague(s.tenantId, "teacher");
+    expect((await speeding(teacher)).status).toBe(403);
+    expect((await speeding(s.token, "?days=0")).status).toBe(400);
   });
 });

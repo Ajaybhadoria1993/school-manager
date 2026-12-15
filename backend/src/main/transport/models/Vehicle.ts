@@ -26,10 +26,21 @@ export interface IVehicle {
   permitExpiry: string | null;
   notes: string | null;
   isActive: boolean;
+  /** The speed it should not go over (km/h); null for the usual school-bus limit (DEFAULT_SPEED_LIMIT_KMPH). */
+  speedLimitKmph: number | null;
   /** SHA-256 of the secret in the driver's tracking link (never the secret itself); null when no link is issued. Not read unless asked for. */
   trackingKeyHash: string | null;
   /** When the current driver link was made; null when none is in force. */
   trackingKeyAt: Date | null;
+  /** The trip a driver started in the staff app (services/trip.service.ts): the hash of its key, when it began and whose it is. */
+  tripKeyHash: string | null;
+  tripKeyAt: Date | null;
+  tripUserId: Types.ObjectId | null;
+  /** Set while the running trip is paused (a puncture): since when, and why. */
+  tripPausedAt: Date | null;
+  tripPauseReason: string | null;
+  /** When a driver last started a trip in the app; set, the vehicle stays on the live map between trips. */
+  appTrackedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -49,8 +60,15 @@ const vehicleSchema = new Schema<IVehicle>(
     permitExpiry: { type: String, default: null },
     notes: { type: String, default: null, trim: true, maxlength: MAX_NOTES },
     isActive: { type: Boolean, default: true },
+    speedLimitKmph: { type: Number, default: null },
     trackingKeyHash: { type: String, default: null, select: false },
     trackingKeyAt: { type: Date, default: null },
+    tripKeyHash: { type: String, default: null, select: false },
+    tripKeyAt: { type: Date, default: null },
+    tripUserId: { type: Schema.Types.ObjectId, ref: "User", default: null },
+    tripPausedAt: { type: Date, default: null },
+    tripPauseReason: { type: String, default: null, maxlength: 200 },
+    appTrackedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

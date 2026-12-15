@@ -19,6 +19,7 @@ class MainApplication : Application(), ReactApplication {
           // add(MyReactNativePackage())
           add(AppSplashPackage())
           add(DownloadsPackage())
+          add(TripPackage())
         },
     )
   }

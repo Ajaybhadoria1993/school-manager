@@ -66,6 +66,8 @@ const YEAR_FREE_MODELS: Record<string, string> = {
   CrewMember: "a driver or an attendant is the same person every year; the routes they run are the school's own list",
   AttendanceQr: "the code printed at the school's gate; it works until the school makes a new one, whatever the session",
   VehiclePosition: "where a vehicle was last seen is a moment, one row per vehicle that is replaced by the next ping; it belongs to no session",
+  TripHandover: "a driver's ride passed to another driver for one calendar day, dropped on its own after three months; it belongs to the date, not to a session",
+  SpeedDay: "how fast a vehicle went on a calendar day, dropped on its own after three months; it belongs to the date, not to a session",
   TransportRoute: "a route with its stops is the school's own list and lasts across sessions",
   DocumentSettings: "how the school grades and what it passes is the school's own rule, the same every session",
   StudentFile: "a child's admission papers (birth certificate, TC...) are the child's, the same every session until the school changes them",

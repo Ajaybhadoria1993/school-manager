@@ -4,7 +4,7 @@ import { trackingPingLimiter } from "../../../../middleware/rateLimit";
 import { requireSchoolPermission } from "../../../../middleware/permission";
 import { validate } from "../../../../middleware/validate";
 import { addRider, listRiders, removeRider, searchStudents } from "../../controllers/riders.controller";
-import { driverPing, driverSession, driverStop, getLive, issueKey, revokeKey } from "../../controllers/tracking.controller";
+import { driverPing, driverSession, driverStop, endTrip, getLive, getSpeeding, handoverRide, issueKey, myTrip, pauseTrip, resumeTrip, revokeKey, startTrip, takeBackRide } from "../../controllers/tracking.controller";
 import {
   createCrew,
   createRoute,
@@ -25,13 +25,18 @@ import {
   createCrewSchema,
   createRouteSchema,
   createVehicleSchema,
+  handoverSchema,
   idParamSchema,
   listCrewQuerySchema,
   listRoutesQuerySchema,
   listVehiclesQuerySchema,
+  pauseTripSchema,
   pingSchema,
   riderParamsSchema,
   searchStudentsQuerySchema,
+  speedingQuerySchema,
+  startTripSchema,
+  takeBackSchema,
   updateCrewSchema,
   updateRouteSchema,
   updateVehicleSchema,
@@ -50,6 +55,15 @@ router.post("/tracking/stop", trackingPingLimiter, driverStop);
 
 router.use(requireAuth);
 
+// The driver's own trip from the staff app. No Transport permission: the school naming them the driver of a route is what allows it.
+router.get("/my-trip", myTrip);
+router.post("/my-trip/start", validate(startTripSchema), startTrip);
+router.post("/my-trip/end", endTrip);
+router.post("/my-trip/pause", validate(pauseTripSchema), pauseTrip);
+router.post("/my-trip/resume", resumeTrip);
+router.post("/my-trip/handover", validate(handoverSchema), handoverRide);
+router.post("/my-trip/take-back", validate(takeBackSchema), takeBackRide);
+
 const see = requireSchoolPermission("transport.view");
 const change = requireSchoolPermission("transport.manage");
 
@@ -63,6 +77,7 @@ router.delete("/vehicles/:id", change, validate(idParamSchema, "params"), delete
 router.post("/vehicles/:id/tracking-key", change, validate(idParamSchema, "params"), issueKey);
 router.delete("/vehicles/:id/tracking-key", change, validate(idParamSchema, "params"), revokeKey);
 router.get("/tracking/live", see, getLive);
+router.get("/tracking/speeding", see, validate(speedingQuerySchema, "query"), getSpeeding);
 
 router.get("/drivers", see, validate(listCrewQuerySchema, "query"), listCrew);
 router.post("/drivers", change, validate(createCrewSchema), createCrew);

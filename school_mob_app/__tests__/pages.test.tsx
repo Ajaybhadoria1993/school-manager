@@ -1,6 +1,6 @@
 /** Every data page of the More menu reads the school's API and shows what comes back. */
 import React from 'react';
-import { Text, TextInput } from 'react-native';
+import { Linking, Text, TextInput } from 'react-native';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { authedApi } from '@/core/network/apiClient';
@@ -625,10 +625,12 @@ const answers: Record<string, unknown> = {
         position: {
           lat: 23.2,
           lng: 77.4,
-          speedKmph: 30,
+          speedKmph: 52,
           recordedAt: new Date().toISOString(),
           ageSeconds: 10,
         },
+        speedLimitKmph: 40,
+        today: { topSpeedKmph: 55, overCount: 2 },
       },
     ],
   },
@@ -1084,4 +1086,32 @@ describe('Student fees search (QA 2026-12-12)', () => {
     expect(row.title).toBe('Kabir Rao');
     expect(row.tag).toBe('No fees set');
   });
+});
+it('Live tracking marks a bus that is over its limit and opens its place on a map', async () => {
+  const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+  await show('Live tracking');
+  expect(words()).toContain('Too fast');
+  expect(words()).toContain('52 km/h');
+  const row = tree.root
+    .findAll(
+      node =>
+        node.props.accessibilityRole === 'button' &&
+        typeof node.props.onPress === 'function',
+    )
+    .at(-1);
+  await act(async () => row?.props.onPress());
+  expect(words()).toContain('55 km/h');
+  expect(words()).toContain('2 times');
+  const map = tree.root
+    .findAll(
+      node =>
+        node.props.title === 'Open in Google Maps' &&
+        typeof node.props.onPress === 'function',
+    )
+    .at(0);
+  await act(async () => map?.props.onPress());
+  expect(open).toHaveBeenCalledWith(
+    'https://www.google.com/maps/search/?api=1&query=23.2,77.4',
+  );
+  open.mockRestore();
 });

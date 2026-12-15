@@ -77,6 +77,34 @@ and an attendant and a route (picking from the lists), the vehicle says which ro
 - **Server:** `POST /transport/tracking/session|ping|stop` (the link in `X-Tracking-Link`), `GET /transport/tracking/live`, `POST|DELETE /vehicles/:id/tracking-key`. Only the link's hash is kept, and the History panel never shows it.
   One row per vehicle (`VehiclePosition`); a jump faster than 300 km/h is refused. Tests: `transport/__tests__/tracking.test.ts`, web `pages/transport/__tests__/Tracking.test.tsx`, `pages/driver/__tests__/DriverTrack.test.tsx`.
 
+## The driver's trip in the staff app (2026-12-14, owner: "driver login krega aur start trip krega")
+
+- **Set up once:** Add staff > role **Driver** with their mobile number and email (their login), and the **same mobile number** in Transport > Drivers; put that driver and a vehicle on a route. The mobile number is what joins the two records.
+- **Driver:** signs in to the app; the home has **My trip** with **Start trip** / **End trip** (only for a driver). No match: the card says in words what is missing.
+- **With the screen off:** Android service `TripService.kt` (foreground, type location, its own notice "Trip running") reads the GPS and posts to `/transport/tracking/ping` every 5 s itself, with the trip's key. No "background location" permission: it starts while the app is open. **Android only**; an iPhone says so.
+- **Server:** `GET /transport/my-trip`, `POST /transport/my-trip/start` `{ vehicleId }`, `POST /transport/my-trip/end` (signed in; no Transport permission: being the route's driver allows it, `services/trip.service.ts`). The key's hash and owner are on the Vehicle (`tripKeyHash`, `tripKeyAt`, `tripUserId`); `appTrackedAt` keeps the bus on the map between trips. A key ends with End trip, a new start, sign out, the login closed, **Switch off** on the vehicle, or after 12 hours.
+- The web driver link (below) still works beside it.
+- Some phones (battery savers) still stop background apps: the card has a **Battery settings** button.
+
+## The driver's panel: pause, resume, passing today's ride (2026-12-14, owner)
+
+- **Login:** a driver signs in like any staff member (their email, an invitation). Transport > Drivers has an **App login** column: **Give app login** asks the email and makes the staff record (post Driver, same mobile) or gives the existing one its login. It needs `staff.add` / `staff.edit`. The **driver link** (no login) stays as it was, for a driver who has none.
+- **Panel** (staff app home, "My trip"): the bus, the route with its stops and times, Start, Pause, Resume and End, each asked once more.
+- **Pause** (`POST /transport/my-trip/pause {reason}`, `/resume`): the trip stays on and the position is still shared, so a bus with a puncture stays on the map. The school admin and principal get `transport.trip_paused` / `trip_resumed`; Live tracking shows **Paused** and the reason. A new start or the end clears it.
+- **Passing today's ride** (`POST /transport/my-trip/handover {vehicleId, toDriverId, reason}`, `/take-back`): only to a working driver who can sign in. Kept in `TripHandover` for that day (India) only; the route is not changed. A trip the giver is running ends; nothing changes hands while another driver's trip of that vehicle runs. The receiver can pass it on or back; the giver can take it back. The receiver and the admins are told. Live tracking and the speed alert name whoever is driving.
+- The driver's web link page has no pause or handover, and the parent's screen does not show the pause.
+
+## Speed (2026-12-14, owner: "approx speed mil jaye, rush driving ka idea lage")
+
+- **Limit:** each vehicle has `speedLimitKmph` (Vehicle dialog > Speed limit), empty = **40 km/h** (`DEFAULT_SPEED_LIMIT_KMPH`).
+- **No speed from the phone:** the server works one out from the distance moved and the time (`estimateSpeed`, `services/speed.service.ts`); only with a fix good to 30 m.
+- **What is counted:** a speed the vehicle held over two different points (the lower of the two), so one wrong GPS fix, a repeated fix or a fix worse than 100 m records nothing. So a single short burst is not recorded.
+- **Kept:** `SpeedDay`, one row per vehicle per India day: top speed and the stretches over the limit (from, to, highest speed, where). Over again within 2 minutes is the same stretch. Dropped after 90 days. The trail itself is still not kept.
+- **Screens:** Live tracking: a red **Too fast** pin and badge, "Today: top 55 km/h, over 40 twice", a tile "Over the limit today" and the card **Speeding, last 7 days** (`GET /transport/tracking/speeding?days=`, `transport.view`). Admin app > Live tracking: speed, Too fast, top speed today, Open in Google Maps.
+- **Telling the school:** the school admin and principal get `transport.speeding` on the bell (with a toast): the vehicle, the speed, the limit and the route's driver; it opens Live tracking. One vehicle rings at most once in 10 minutes (`SPEED_ALERT_GAP_MINUTES`, `SpeedDay.alertedAt`), however long it stays over. There is no phone push yet, so nothing rings while the app and the website are closed.
+- The parent's screen is unchanged: the bus on the map with its speed.
+- A phone's GPS speed is approximate: it is a guide for the office, not proof of an offence.
+
 ## Not built (later)
 
 - The **seats left** on a vehicle as a hard limit (the dialog shows seats used and turns red above them, nothing refuses), a student's **morning and afternoon on different routes**, the transport **fee billed** in the fees module (the

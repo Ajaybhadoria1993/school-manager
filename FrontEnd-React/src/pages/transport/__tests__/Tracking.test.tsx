@@ -7,7 +7,7 @@ import store from "../../../redux/store";
 import type { TrackingHandlers } from "../../../realtime/trackingSocket";
 import { fakeApi } from "../../../test/fakeApi";
 import { signInAs, signOut } from "../../../test/session";
-import type { LiveTracking, VehiclePosition } from "../../../types";
+import type { LiveTracking, SpeedingLog, VehiclePosition } from "../../../types";
 import TrackingPage from "../Tracking";
 
 // The map itself (Leaflet) needs a real browser; the page's own work is what is tested: which vehicles show, what each says, and how pushes change them.
@@ -32,15 +32,20 @@ const at = (over: Partial<VehiclePosition> = {}): VehiclePosition => ({ lat: 23.
 const LIVE: LiveTracking = {
   liveWithinSeconds: 120,
   items: [
-    { vehicleId: "v1", number: "Bus 1", registrationNumber: "MP09 AB 1234", type: "bus", routes: ["Route 1"], driver: { name: "Ramesh Yadav", mobile: "9876543210" }, position: at() },
-    { vehicleId: "v2", number: "Bus 2", registrationNumber: "MP09 AB 5678", type: "bus", routes: [], driver: null, position: null },
-    { vehicleId: "v3", number: "Van 3", registrationNumber: "MP09 AB 9999", type: "van", routes: [], driver: null, position: at({ status: "offline", ageSeconds: 900, speedKmph: null }) },
+    { vehicleId: "v1", number: "Bus 1", registrationNumber: "MP09 AB 1234", type: "bus", routes: ["Route 1"], driver: { name: "Ramesh Yadav", mobile: "9876543210" }, position: at(), speedLimitKmph: 40, today: { topSpeedKmph: 36, overCount: 0 }, paused: null },
+    { vehicleId: "v2", number: "Bus 2", registrationNumber: "MP09 AB 5678", type: "bus", routes: [], driver: null, position: null, speedLimitKmph: 40, today: { topSpeedKmph: 0, overCount: 0 }, paused: null },
+    { vehicleId: "v3", number: "Van 3", registrationNumber: "MP09 AB 9999", type: "van", routes: [], driver: null, position: at({ status: "offline", ageSeconds: 900, speedKmph: null }), speedLimitKmph: 40, today: { topSpeedKmph: 0, overCount: 0 }, paused: null },
   ],
+};
+
+const SPEEDING: SpeedingLog = {
+  days: 7,
+  items: [{ vehicleId: "v1", number: "Bus 1", registrationNumber: "MP09 AB 1234", date: "2026-12-14", limitKmph: 40, topSpeedKmph: 58, spells: [{ from: "2026-12-14T02:02:00.000Z", to: "2026-12-14T02:03:00.000Z", topSpeedKmph: 58, lat: 23.26, lng: 77.41 }] }],
 };
 
 function open(data: LiveTracking = LIVE, permissions?: string[]) {
   signInAs("school_admin", permissions);
-  const calls = fakeApi({ "GET /transport/tracking/live": () => data });
+  const calls = fakeApi({ "GET /transport/tracking/live": () => data, "GET /transport/tracking/speeding": () => SPEEDING });
   render(
     <Provider store={store}>
       <MemoryRouter>
@@ -63,6 +68,13 @@ afterEach(() => {
 });
 
 describe("Transport > Live tracking", () => {
+  it("says a paused trip and why", async () => {
+    open({ ...LIVE, items: [{ ...LIVE.items[0], paused: { since: "2026-11-19T08:00:00.000Z", reason: "Puncture near the gate" } }] });
+    await screen.findByTestId("map");
+    expect(within(row("Bus 1")).getByText("Paused")).toBeInTheDocument();
+    expect(within(row("Bus 1")).getByText("Paused: Puncture near the gate")).toBeInTheDocument();
+  });
+
   it("lists each vehicle with a driver link: live, offline, and not started; and puts only those that have reported on the map", async () => {
     open();
     expect(await screen.findByTestId("map")).toHaveTextContent("Bus 1,Van 3");
@@ -77,13 +89,36 @@ describe("Transport > Live tracking", () => {
     expect(screen.getByRole("button", { name: /Bus 2/ })).toBeDisabled();
   });
 
+  it("marks a vehicle that goes over its limit, keeps today's figures, and drops the mark when it slows down", async () => {
+    open();
+    await screen.findByTestId("map");
+    expect(within(row("Bus 1")).getByText("Today: top 36 km/h")).toBeInTheDocument();
+    expect(within(row("Bus 1")).queryByText("Too fast")).not.toBeInTheDocument();
+
+    act(() => handlers!.onPosition({ vehicleId: "v1", position: at({ ageSeconds: 0, speedKmph: 57 }), today: { topSpeedKmph: 55, overCount: 1 } }));
+    expect(within(row("Bus 1")).getByText("Too fast")).toBeInTheDocument();
+    expect(within(row("Bus 1")).getByText("Today: top 55 km/h, over 40 once")).toBeInTheDocument();
+
+    act(() => handlers!.onPosition({ vehicleId: "v1", position: at({ ageSeconds: 0, speedKmph: 22 }) }));
+    expect(within(row("Bus 1")).queryByText("Too fast")).not.toBeInTheDocument();
+    expect(within(row("Bus 1")).getByText("Today: top 55 km/h, over 40 once")).toBeInTheDocument();
+  });
+
+  it("lists the speeding of the last week with the time, the speed and where it was", async () => {
+    open();
+    const card = await screen.findByRole("region", { name: "Speeding, last 7 days" });
+    expect(await within(card).findByText(/top 58 km\/h, limit 40/)).toBeInTheDocument();
+    expect(within(card).getByText(/7:32 am/)).toBeInTheDocument();
+    expect(within(card).getByRole("link", { name: /where/i })).toHaveAttribute("href", "https://www.google.com/maps/search/?api=1&query=23.26,77.41");
+  });
+
   it("counts the vehicles that are live and those that are not", async () => {
     open();
     await screen.findByTestId("map");
     const tiles = screen.getByLabelText("About the vehicles");
     // The numbers count up on screen, so they are waited for.
     await waitFor(() => {
-      expect(within(tiles).getByText("Vehicles with a driver link").closest("div")).toHaveTextContent("3");
+      expect(within(tiles).getByText("Vehicles tracked").closest("div")).toHaveTextContent("3");
       expect(within(tiles).getByText("Live now").closest("div")).toHaveTextContent("1");
       expect(within(tiles).getByText("Not reporting").closest("div")).toHaveTextContent("2");
     });
@@ -129,7 +164,7 @@ describe("Transport > Live tracking", () => {
 
   it("says how to start when no vehicle has a link, and offers the Vehicles page to a person who may make one", async () => {
     open({ liveWithinSeconds: 120, items: [] });
-    expect(await screen.findByText("No vehicle has a driver link yet")).toBeInTheDocument();
+    expect(await screen.findByText("No vehicle is being tracked yet")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /make a driver link/i })).toHaveAttribute("href", "/transport/vehicles");
   });
 });

@@ -1,4 +1,5 @@
 /** Vehicles, drivers, routes and live tracking (Money and transport menu). */
+import { Linking } from 'react-native';
 import type { Tone } from '@/core/theme/theme';
 import { ago, clock12, initialsOf } from '@/core/utils/dates';
 import { dot, fullDay, plural, sentence } from '../format';
@@ -239,6 +240,9 @@ interface Live {
       recordedAt: string;
       ageSeconds: number;
     } | null;
+    speedLimitKmph: number;
+    today: { topSpeedKmph: number; overCount: number };
+    paused?: { since: string; reason: string } | null;
   }[];
 }
 
@@ -251,46 +255,81 @@ export const tracking: PageDef = {
       v => v.position && v.position.ageSeconds <= t.liveWithinSeconds,
     ).length;
     return {
-      note: 'Map view is on the website. Here: when each vehicle was last seen.',
+      note: 'The map of all vehicles together is on the website. Here: each one’s speed, and where it was last seen.',
       stats: [
         { value: live, label: 'Live now', tone: 'green' },
         { value: t.items.length, label: 'Vehicles', tone: 'blue' },
+        {
+          value: t.items.filter(v => v.today.overCount > 0).length,
+          label: 'Too fast today',
+          tone: 'red',
+        },
       ],
       sections: [
         {
           empty: 'No vehicle has live tracking.',
           rows: t.items.map(v => {
-            const on =
-              !!v.position && v.position.ageSeconds <= t.liveWithinSeconds;
+            const at = v.position;
+            const on = !!at && at.ageSeconds <= t.liveWithinSeconds;
+            const speed =
+              at?.speedKmph != null ? Math.round(at.speedKmph) : null;
+            const fast = on && speed != null && speed > v.speedLimitKmph;
+            const { topSpeedKmph, overCount } = v.today;
             return {
               id: v.vehicleId,
               title: v.number,
               sub: dot(
                 v.routes.join(', '),
                 v.driver?.name,
-                v.position
-                  ? `seen ${ago(v.position.recordedAt)}`
-                  : 'never reported',
+                on && speed != null ? `${speed} km/h` : '',
+                at ? `seen ${ago(at.recordedAt)}` : 'never reported',
               ),
-              tag: on ? 'Live' : 'Offline',
-              tone: on ? 'green' : 'grey',
-              details: v.position
+              tag: fast
+                ? 'Too fast'
+                : on
+                ? v.paused
+                  ? 'Paused'
+                  : 'Live'
+                : 'Offline',
+              tone: fast
+                ? 'red'
+                : on
+                ? v.paused
+                  ? 'amber'
+                  : 'green'
+                : 'grey',
+              details: at
                 ? ([
+                    ['Paused', on && v.paused ? v.paused.reason : ''],
+                    ['Speed', speed != null ? `${speed} km/h` : ''],
+                    ['Speed limit', `${v.speedLimitKmph} km/h`],
                     [
-                      'Speed',
-                      v.position.speedKmph != null
-                        ? `${Math.round(v.position.speedKmph)} km/h`
+                      'Top speed today',
+                      topSpeedKmph > 0
+                        ? `${Math.round(topSpeedKmph)} km/h`
                         : '',
                     ],
-                    ['Driver mobile', v.driver?.mobile ?? ''],
                     [
-                      'Position',
-                      `${v.position.lat.toFixed(4)}, ${v.position.lng.toFixed(
-                        4,
-                      )}`,
+                      'Over the limit today',
+                      overCount > 0 ? plural(overCount, 'time') : '',
                     ],
+                    ['Driver mobile', v.driver?.mobile ?? ''],
                   ].filter(([, x]) => x) as [string, string][])
                 : [],
+              actions: at
+                ? [
+                    {
+                      label: 'Open in Google Maps',
+                      needs: ['transport.view'],
+                      run: async () => {
+                        await Linking.openURL(
+                          `https://www.google.com/maps/search/?api=1&query=${at.lat},${at.lng}`,
+                        );
+                        return '';
+                      },
+                    },
+                  ]
+                : undefined,
             };
           }),
         },

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { CircleAlert, IdCard, Pencil, Plus, UserRoundCog, UsersRound } from "lucide-react";
 import { AttentionCard, ListBar, PaperPill } from "../../components/transport/TransportBits";
+import { AppLoginDialog } from "../../components/transport/AppLoginDialog";
 import { CrewDialog } from "../../components/transport/CrewDialog";
 import { StatTile } from "../../components/dashboard/school/StatTile";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
@@ -36,6 +37,9 @@ export default function DriversPage() {
   const [role, setRole] = useState<CrewRole | "all">("all");
   const [dialog, setDialog] = useState<{ person?: CrewMember; role?: CrewRole } | null>(null);
   const res = useGetCrewQuery({ search: search.trim(), status, role });
+  const [loginFor, setLoginFor] = useState<CrewMember | null>(null);
+  // A new staff record needs "add staff"; a login for the one there is needs "change staff".
+  const mayGiveLogin = (p: CrewMember) => can(p.appLogin.staffId ? "staff.edit" : "staff.add");
   const summary = useGetTransportSummaryQuery().data?.data;
   const people = res.data?.data.items;
 
@@ -105,6 +109,7 @@ export default function DriversPage() {
                 <th scope="col" className={TH}>Mobile</th>
                 <th scope="col" className={TH}>Licence</th>
                 <th scope="col" className={TH}>Routes</th>
+                <th scope="col" className={TH}>App login</th>
                 <th scope="col" className={TH}>Status</th>
                 {mayChange && <th scope="col" className="w-14 px-2"><span className="sr-only">Change</span></th>}
               </tr>
@@ -132,6 +137,23 @@ export default function DriversPage() {
                   </td>
                   <td className="px-4 py-3 align-top text-foreground-muted">{p.routes.length > 0 ? p.routes.join(", ") : "None yet"}</td>
                   <td className="px-4 py-3 align-top">
+                    {p.role !== "driver" ? (
+                      <span className="text-foreground-muted">-</span>
+                    ) : p.appLogin.state === "active" ? (
+                      <Badge tone="success">Can sign in</Badge>
+                    ) : (
+                      <span className="flex flex-col items-start gap-1.5">
+                        {p.appLogin.state === "invited" && <Badge tone="warning">Invited</Badge>}
+                        {p.isActive && mayGiveLogin(p) && (
+                          <Button variant="outline" size="sm" aria-label={`${p.appLogin.state === "invited" ? "Send invitation again to" : "Give app login to"} ${p.name}`} onClick={() => setLoginFor(p)}>
+                            {p.appLogin.state === "invited" ? "Send again" : "Give app login"}
+                          </Button>
+                        )}
+                        {p.appLogin.state === "none" && !(p.isActive && mayGiveLogin(p)) && <span className="text-foreground-muted">No login</span>}
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 align-top">
                     <Badge tone={p.isActive ? "success" : "neutral"}>{p.isActive ? "Working" : "Left"}</Badge>
                   </td>
                   {mayChange && (
@@ -149,6 +171,7 @@ export default function DriversPage() {
       )}
 
       {dialog && <CrewDialog person={dialog.person} role={dialog.role} onClose={() => setDialog(null)} />}
+      {loginFor && <AppLoginDialog person={loginFor} onClose={() => setLoginFor(null)} />}
     </div>
   );
 }

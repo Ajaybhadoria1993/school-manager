@@ -1,7 +1,9 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
+import { StaffMember } from "../../staff/models/StaffMember";
 import { assertOneSchool } from "../../staff/services/oneSchool";
 import { todayInIndia } from "../../students/schemas/students.schemas";
+import { User } from "../../users/models/User";
 import { EXPIRY_SOON_DAYS, MAX_CREW, MAX_ROUTES, MAX_VEHICLES, VEHICLE_DOCUMENTS, VEHICLE_TYPE_LABELS } from "../constants";
 import { CrewMember, type ICrewMember } from "../models/CrewMember";
 import { TransportRoute, type ITransportRoute } from "../models/TransportRoute";
@@ -22,6 +24,13 @@ export interface PaperDto {
 const keyOf = (text: string) => text.toLowerCase().replace(/\s+/g, " ").trim();
 const plateKey = (text: string) => text.toUpperCase().replace(/[^A-Z0-9]/g, "");
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(id.toString());
+/** Whether a driver can sign in to the app, and the staff record their login belongs to. */
+interface CrewLogin {
+  state: "none" | "invited" | "active";
+  staffId: string | null;
+  email: string | null;
+}
+const NO_LOGIN: CrewLogin = { state: "none", staffId: null, email: null };
 const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const dayNumber = (value: string) => Math.floor(new Date(`${value}T00:00:00.000Z`).getTime() / 86_400_000);
 
@@ -60,6 +69,8 @@ export class TransportService {
       isActive: v.isActive,
       /** True while the vehicle has a driver link in force (the link itself is shown only once, when it is made). */
       trackingOn: v.trackingKeyAt != null,
+      /** The limit the school gave this vehicle; null for the usual school-bus limit. */
+      speedLimitKmph: v.speedLimitKmph ?? null,
       papers,
       routes: routes.map((r) => r.name),
     };
@@ -124,8 +135,9 @@ export class TransportService {
   }
 
   // ---- drivers and attendants ---------------------------------------------------------------------------------------------------------
-  private static crewDto(c: ICrewMember, routes: { name: string }[] = []) {
+  private static crewDto(c: ICrewMember, routes: { name: string }[] = [], appLogin: CrewLogin = NO_LOGIN) {
     return {
+      appLogin,
       id: c._id.toString(),
       name: c.name,
       role: c.role,
@@ -156,7 +168,26 @@ export class TransportService {
       TransportRoute.find({ tenantId: school }).select("name driverId attendantId").lean(),
     ]);
     const onRoutes = (id: Types.ObjectId) => routes.filter((r) => r.driverId?.equals(id) || r.attendantId?.equals(id));
-    return { items: people.map((c) => TransportService.crewDto(c, onRoutes(c._id))) };
+    const logins = await TransportService.appLogins(school, people);
+    return { items: people.map((c) => TransportService.crewDto(c, onRoutes(c._id), logins.get(c.mobile))) };
+  }
+
+  /**
+   * The staff record with a driver's mobile number is how they sign in to the app (services/trip.service.ts): whether it has a login, and
+   * whether that login waits for its invitation to be opened.
+   */
+  private static async appLogins(school: Types.ObjectId, people: { role: string; mobile: string }[]): Promise<Map<string, CrewLogin>> {
+    const mobiles = people.filter((p) => p.role === "driver").map((p) => p.mobile);
+    if (mobiles.length === 0) return new Map();
+    const members = await StaffMember.find({ tenantId: school, status: { $ne: "inactive" }, mobile: { $in: mobiles } }).select("mobile email userId").lean();
+    const users = await User.find({ tenantId: school, _id: { $in: members.flatMap((m) => (m.userId ? [m.userId] : [])) }, isActive: true }).select("invitePending").lean();
+    const userOf = new Map(users.map((u) => [u._id.toString(), u]));
+    return new Map(
+      members.map((m) => {
+        const user = m.userId ? userOf.get(m.userId.toString()) : undefined;
+        return [m.mobile!, { state: user ? (user.invitePending ? ("invited" as const) : ("active" as const)) : ("none" as const), staffId: m._id.toString(), email: m.email ?? null }];
+      })
+    );
   }
 
   static async createCrew(tenantId: string, input: CrewInput) {

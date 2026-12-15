@@ -30,6 +30,7 @@ const BUS: Vehicle = {
   notes: null,
   isActive: true,
   trackingOn: false,
+  speedLimitKmph: null,
   papers: [
     paper("insuranceExpiry", "Insurance", "ok", "2027-06-30", 232),
     paper("fitnessExpiry", "Fitness certificate", "soon", "2026-11-20", 10),
@@ -52,6 +53,7 @@ const RAMESH: CrewMember = {
   notes: null,
   isActive: true,
   routes: ["Route 1 - Arera Colony"],
+  appLogin: { state: "none", staffId: null, email: null },
 };
 const SUNITA: CrewMember = { ...RAMESH, id: "d2", name: "Sunita Bai", role: "attendant", mobile: "9876543211", emergencyMobile: null, licenseNumber: null, licenseExpiry: null, license: null, joiningDate: null, routes: [] };
 const ROUTE: TransportRoute = {
@@ -266,6 +268,18 @@ describe("Transport > Drivers", () => {
     const renew = await screen.findByLabelText("Papers to renew");
     expect(within(renew).getByText("1 paper to renew")).toBeInTheDocument();
     expect(within(renew).queryByText(/Bus 1/)).not.toBeInTheDocument();
+  });
+
+  it("gives a driver with no staff record an app login by their email: a staff member of the post Driver", async () => {
+    const { calls, user } = open("drivers", { "POST /staff/members": () => ({}) });
+    await user.click(await screen.findByRole("button", { name: "Give app login to Ramesh Yadav" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Send invitation" }));
+    expect(within(dialog).getByText("Enter the email: the login invitation is sent to it")).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText(/^Email/), "ramesh@example.com");
+    await user.click(within(dialog).getByRole("button", { name: "Send invitation" }));
+    await waitFor(() => expect(posted(calls, "POST", "/staff/members")).toHaveLength(1));
+    expect(posted(calls, "POST", "/staff/members")[0].body).toEqual({ name: "Ramesh Yadav", role: "driver", mobile: "9876543210", email: "ramesh@example.com", giveLogin: true });
   });
 
   it("the chips ask for drivers or attendants only", async () => {

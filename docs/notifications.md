@@ -15,6 +15,7 @@ Rule: the people who run the school (school admin, principal) hear of **everythi
 | Leave approved / declined | Child's parents: "Leave approved: Asha Verma" (with the note) | Class teacher (when the school answered) | Yes (when the class teacher answered) |
 | Attendance saved | Only when their child was marked **absent** or **late**, once per change | Class teacher (when the school saved it) | Yes, with the counts |
 | A teacher or staff member comes or leaves (their own button, or the school's QR; 2026-12-05, `person.came` / `person.left`) | | | "Meena Singh came at 8:40 AM" (post, "late by 10 min") and "Meena Singh left at 2:25 PM"; a later scan out says nothing more. The open sheets also refresh |
+| A school vehicle goes over its speed limit (2026-12-14, `transport.speeding`; docs/transport.md > Speed), at most once in 10 minutes for a vehicle | | | "Bus 5 is going too fast: 58 km/h", the limit and the driver; opens Live tracking |
 | A class's timetable published (`timetable.published`) | | The class teacher and subject teachers of that class | Yes (as activity) |
 | A student admitted or moved into a class (`class.student`) | | That class's class teacher: "New student in your class: ..." | Yes (as activity) |
 | The school marks or corrects a teacher's day | | The teacher (if they have a login): "Your attendance of 5 Nov is marked Leave", the note, by whom | |

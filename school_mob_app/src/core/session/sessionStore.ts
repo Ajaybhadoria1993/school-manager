@@ -16,6 +16,8 @@ import { tokenStorage } from '@/core/session/tokenStorage';
 import type { AuthUser, Me, Tenant } from '@/core/session/types';
 import { prefs } from '@/core/storage/prefs';
 import { appRefusal } from '@/core/utils/permissions';
+import { tripApi } from '@/features/trip/api';
+import { tracker } from '@/features/trip/tracker';
 
 const MEDIUM_KEY = 'school_medium_id';
 
@@ -47,6 +49,8 @@ interface SessionState {
 }
 
 function forget() {
+  // Signed out: this phone stops sharing where it is.
+  void tracker.stop();
   disconnectLive();
   queryClient.clear();
   requestContext.mediumId = null;
@@ -126,6 +130,10 @@ export const useSession = create<SessionState>((set, get) => {
     },
 
     async signOut() {
+      // A running trip ends with the sign-out, while this login can still tell the school.
+      if ((await tracker.status())?.running) {
+        await tripApi.end().catch(() => undefined);
+      }
       const refreshToken = await tokenStorage.readRefreshToken();
       if (refreshToken) {
         // Signing out works without a network too.

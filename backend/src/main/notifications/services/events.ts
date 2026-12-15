@@ -516,6 +516,40 @@ export const Notify = {
     });
   },
 
+  // ---- Transport ----------------------------------------------------------------------------------------------------------------------
+
+  /** A vehicle went over its speed limit: the people who run the school hear which, how fast and who drives it. */
+  vehicleSpeeding(tenantId: string, find: () => Promise<{ number: string; speedKmph: number; limitKmph: number; drivers: string[] }>) {
+    NotificationService.later(tenantId, null, async () => {
+      const { number, speedKmph, limitKmph, drivers } = await find();
+      return [{ kind: "transport.speeding" as const, title: `${number} is going too fast: ${speedKmph} km/h`, body: joined(`Limit ${limitKmph} km/h`, drivers.length > 0 ? `Driver ${joinNames(drivers)}` : null), link: "/transport/tracking", to: "admins" as const }];
+    });
+  },
+
+  /** A driver paused the running trip (a puncture, a breakdown): the school hears which vehicle, who and why. */
+  tripPaused(tenantId: string, actorId: string, facts: { number: string; reason: string }) {
+    NotificationService.later(tenantId, actorId, async () => [{ kind: "transport.trip_paused" as const, title: `${facts.number}: trip paused`, body: joined(facts.reason), link: "/transport/tracking", to: "admins" as const }]);
+  },
+
+  tripResumed(tenantId: string, actorId: string, facts: { number: string; minutes: number }) {
+    NotificationService.later(tenantId, actorId, async () => [{ kind: "transport.trip_resumed" as const, title: `${facts.number}: trip resumed`, body: `Stopped for ${facts.minutes} min`, link: "/transport/tracking", to: "admins" as const }]);
+  },
+
+  /** Today's ride went to another driver: that driver and the school. */
+  rideGiven(tenantId: string, actorId: string, facts: { number: string; from: string; to: string; toLogin: string; reason: string }) {
+    NotificationService.later(tenantId, actorId, async () => [
+      { kind: "transport.handover" as const, title: `Today's ride is yours: ${facts.number}`, body: joined(`From ${facts.from}`, facts.reason), link: "/dashboard", to: [facts.toLogin] },
+      { kind: "transport.handover" as const, title: `${facts.number}: today's ride given to ${facts.to}`, body: joined(`By ${facts.from}`, facts.reason), link: "/transport/tracking", to: "admins" as const },
+    ]);
+  },
+
+  rideTakenBack(tenantId: string, actorId: string, facts: { number: string; by: string; holderLogin: string | null }) {
+    NotificationService.later(tenantId, actorId, async () => [
+      { kind: "transport.handover" as const, title: `${facts.by} took back today's ride: ${facts.number}`, link: "/dashboard", to: facts.holderLogin ? [facts.holderLogin] : [] },
+      { kind: "transport.handover" as const, title: `${facts.number}: ${facts.by} took today's ride back`, link: "/transport/tracking", to: "admins" as const },
+    ]);
+  },
+
   // ---- The calendar ------------------------------------------------------------------------------------------------------------------
 
   /** A holiday or an event was put on, changed or taken off the calendar: everyone of the school. */

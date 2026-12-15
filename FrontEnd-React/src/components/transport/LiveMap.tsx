@@ -4,7 +4,7 @@ import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import "./liveMap.css";
 import type { LiveVehicle } from "../../types";
-import { agoLabel, escapeHtml, standing, type Stamped } from "../../utils/tracking";
+import { agoLabel, escapeHtml, standing, tooFast, type Stamped } from "../../utils/tracking";
 
 /**
  * The map tiles come from OpenStreetMap by default. Their own server is for light use only: set VITE_MAP_TILE_URL (and the credit line in
@@ -21,9 +21,9 @@ export interface MapVehicle {
   stamped: Stamped;
 }
 
-/** A bus pin: a coloured disc with an arrow that turns to the heading, and the vehicle's number under it. Green while live, grey when offline. */
-function pinOf(number: string, live: boolean, heading: number | null, selected: boolean): L.DivIcon {
-  const colour = live ? "var(--color-success)" : "var(--color-foreground-muted)";
+/** A bus pin: a coloured disc with an arrow that turns to the heading, and the vehicle's number under it. Green while live, red while over its speed limit, grey when offline. */
+function pinOf(number: string, live: boolean, fast: boolean, heading: number | null, selected: boolean): L.DivIcon {
+  const colour = fast ? "var(--color-danger)" : live ? "var(--color-success)" : "var(--color-foreground-muted)";
   const arrow = heading == null ? "" : `<span class="bus-arrow" style="transform:rotate(${heading}deg)"></span>`;
   return L.divIcon({
     className: `bus-marker${selected ? " bus-marker-selected" : ""}`,
@@ -89,7 +89,7 @@ export function LiveMap({
       new Map(
         vehicles.map((v) => {
           const { status } = standing(v.stamped, liveWithinSeconds, now);
-          return [v.item.vehicleId, pinOf(v.item.number, status === "live", v.stamped.position.heading, v.item.vehicleId === selectedId)] as const;
+          return [v.item.vehicleId, pinOf(v.item.number, status === "live", tooFast(status, v.stamped.position.speedKmph, v.item.speedLimitKmph), v.stamped.position.heading, v.item.vehicleId === selectedId)] as const;
         }),
       ),
     [vehicles, liveWithinSeconds, now, selectedId],
@@ -111,7 +111,9 @@ export function LiveMap({
                 <p>
                   {status === "live" ? "Live" : "Offline"}, {agoLabel(ageSeconds)}
                 </p>
-                <p>Speed: {p.speedKmph == null ? "not known" : `${Math.round(p.speedKmph)} km/h`}</p>
+                <p className={tooFast(status, p.speedKmph, v.item.speedLimitKmph) ? "font-bold text-danger" : undefined}>
+                  Speed: {p.speedKmph == null ? "not known" : `${Math.round(p.speedKmph)} km/h`} (limit {v.item.speedLimitKmph})
+                </p>
                 {v.item.driver && (
                   <p>
                     Driver: {v.item.driver.name} ({v.item.driver.mobile})

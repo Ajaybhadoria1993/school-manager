@@ -2,6 +2,7 @@ import React from 'react';
 import { useUser } from '@/core/session/sessionStore';
 import { can } from '@/core/utils/permissions';
 import { allowedForYou } from '@/features/more/menu';
+import { MyTripCard } from '@/features/trip/ui/MyTripCard';
 import { openPage, useRootNavigation } from '@/navigation/routes';
 import {
   IconTile,
@@ -50,6 +51,7 @@ export function StaffHome({
 
   return (
     <HomeShell onProfile={onProfile}>
+      <MyTripCard />
       <MyDayCard who="staff" />
       <Tiles items={tiles} />
       {allowed.length > 0 && (

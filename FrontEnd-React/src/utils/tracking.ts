@@ -1,4 +1,4 @@
-import type { LiveVehicle, VehiclePosition } from "../types";
+import type { LiveVehicle, PausedTrip, SpeedToday, VehiclePosition } from "../types";
 
 /** Live tracking helpers: the map's words and numbers, and the private link the driver's phone keeps (it has no sign-in: the link is the proof; the calls are in redux/api/transportApi.ts). */
 
@@ -34,6 +34,10 @@ export interface Stamped {
   position: VehiclePosition;
   /** `Date.now()` when this page received it. */
   at: number;
+  /** Today's speed figures as they stood with this position. */
+  today?: SpeedToday;
+  /** Whether the trip was paused then; not said when the push is only a trip ending. */
+  paused?: PausedTrip | null;
 }
 
 /**
@@ -44,6 +48,19 @@ export function standing(stamped: Stamped, liveWithinSeconds: number, now = Date
   const ageSeconds = Math.max(0, stamped.position.ageSeconds + Math.round((now - stamped.at) / 1000));
   return { status: stamped.position.status === "live" && ageSeconds <= liveWithinSeconds ? "live" : "offline", ageSeconds };
 }
+
+/** Over its limit right now: only said of a vehicle that is live (an old reading is not "now"). */
+export function tooFast(status: VehiclePosition["status"], speedKmph: number | null, limitKmph: number): boolean {
+  return status === "live" && speedKmph != null && Math.round(speedKmph) > limitKmph;
+}
+
+/** "7:32 am", Indian time whatever the computer's clock is set to. */
+export function indiaTime(iso: string): string {
+  return new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }).format(new Date(iso)).toLowerCase();
+}
+
+/** A point on Google Maps, for "where was that". */
+export const mapLink = (lat: number, lng: number) => `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
 
 /** Escapes text for the HTML of a map marker (a vehicle's number is typed by a person). */
 export function escapeHtml(text: string): string {
