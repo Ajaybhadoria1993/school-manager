@@ -3,6 +3,7 @@ import { initialsOf } from '@/core/utils/dates';
 import { dot, fullDay, plural } from '../format';
 import { read } from '../http';
 import { ApiEndpoints } from '@/core/network/endpoints';
+import { askPersonBus } from '@/features/personbus/asks';
 import type { PageDef, PRow } from '../types';
 
 interface TeacherItem {
@@ -73,6 +74,16 @@ export const teachers: PageDef = {
         name: t.name,
         needs: ['teachers.add', 'teachers.edit'],
       },
+      actions: t.isActive
+        ? [
+            {
+              label: 'School bus',
+              icon: 'bus',
+              needs: ['teachers.add', 'teachers.edit'],
+              ask: () => askPersonBus('teacher', t.id, t.name),
+            },
+          ]
+        : undefined,
       tag: loginWord(t.login),
       tone: !t.login
         ? 'grey'
@@ -176,6 +187,17 @@ export const staff: PageDef = {
               name: s.name,
               needs: ['staff.add', 'staff.edit'],
             },
+            actions:
+              s.status === 'inactive'
+                ? undefined
+                : [
+                    {
+                      label: 'School bus',
+                      icon: 'bus',
+                      needs: ['staff.add', 'staff.edit'],
+                      ask: () => askPersonBus('staff', s.id, s.name),
+                    },
+                  ],
             sub: dot(s.roleLabel, s.mobile),
             tag:
               s.status === 'active'

@@ -8,6 +8,8 @@ import { documentFile } from "../../../../middleware/uploadDocument";
 import { yearView } from "../../../../middleware/yearView";
 import { importFile } from "../../../../middleware/uploadSheet";
 import { validate } from "../../../../middleware/validate";
+import { getStaffBus, getTeacherBus, personBusChoices, putStaffBus, putTeacherBus } from "../../../transport/controllers/riders.controller";
+import { personBusSchema } from "../../../transport/schemas/transport.schemas";
 import {
   addTeacherToMedium,
   addStaffToMedium,
@@ -84,6 +86,14 @@ router.get("/teachers/summary", seeTeachers, getTeacherSummary);
 // Staff: the people who work for the school without teaching. A login is their email, given with an invitation (2026-11-26).
 router.get("/members", seeStaff, validate(listStaffMembersQuerySchema, "query"), listStaffMembers);
 router.post("/members", addStaff, validate(createStaffMemberSchema), createStaffMember);
+// The school bus of a teacher or a staff member (2026-12-15): given where they are added or changed, so the key is the one that adds or changes them.
+const changeTeachers = requirePermission("teachers.add", "teachers.edit");
+const changeStaff = requirePermission("staff.add", "staff.edit");
+router.get("/bus-choices", requirePermission("teachers.add", "teachers.edit", "staff.add", "staff.edit"), personBusChoices);
+router.get("/teachers/:id/bus", changeTeachers, validate(idParamSchema, "params"), teacherExists, getTeacherBus);
+router.put("/teachers/:id/bus", changeTeachers, validate(idParamSchema, "params"), teacherExists, validate(personBusSchema), putTeacherBus);
+router.get("/members/:id/bus", changeStaff, validate(idParamSchema, "params"), staffMemberExists, getStaffBus);
+router.put("/members/:id/bus", changeStaff, validate(idParamSchema, "params"), staffMemberExists, validate(personBusSchema), putStaffBus);
 router.get("/members/leader-options", requirePermission("staff.add", "staff.edit"), getLeaderOptions);
 router.get("/members/:id", seeStaff, validate(idParamSchema, "params"), getStaffMember);
 router.patch("/members/:id", editStaff, validate(idParamSchema, "params"), staffMemberExists, validate(updateStaffMemberSchema), updateStaffMember);

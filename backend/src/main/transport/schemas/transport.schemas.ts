@@ -186,6 +186,9 @@ export const addRiderSchema = z.object({
   studentId: objectId,
   stopName: label("stop"),
 });
+/** The bus of a teacher or a staff member: a route, or null to take them off the bus. */
+export const personBusSchema = z.object({ routeId: z.preprocess((v) => (v === "" ? null : v), objectId.nullable()) });
+export type PersonBusInput = z.output<typeof personBusSchema>;
 export const searchStudentsQuerySchema = z.object({ q: z.string().trim().max(60).default("") });
 export type AddRiderInput = z.output<typeof addRiderSchema>;
 

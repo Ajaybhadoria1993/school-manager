@@ -40,6 +40,11 @@ const structure = {
   classes: [{ id: 'c5', name: 'Class 5', sections: [{ id: 's5a', name: 'A' }] }],
 };
 
+const ROUTES = [
+  { id: 'r1', name: 'Arera Colony to School', vehicle: 'BUS 1', stops: ['Arera Colony', 'Shahpura'] },
+  { id: 'r2', name: 'Kolar Road to School', vehicle: null, stops: [] },
+];
+let routes: typeof ROUTES = [];
 let tree: ReactTestRenderer.ReactTestRenderer;
 let client: QueryClient;
 let posted: { url: string; body: Record<string, unknown> }[] = [];
@@ -111,6 +116,7 @@ async function fillPersonal() {
 }
 
 beforeEach(() => {
+  routes = [];
   posted = [];
   refuse = null;
   done.mockClear();
@@ -126,6 +132,8 @@ beforeEach(() => {
           ? structure
           : url === '/students/settings'
           ? settings
+          : url === '/students/bus-choices'
+          ? { items: routes }
           : null;
     } else {
       posted.push({ url, body: config.data ? JSON.parse(String(config.data)) : {} });
@@ -224,6 +232,44 @@ describe('AdmitStudentScreen', () => {
     });
     expect(posted.map(p => p.url)).toContain('/students/guardians/lookup');
     expect(done).toHaveBeenCalledWith('st1');
+  });
+
+  it('School bus: no card where the school has no route; with routes, the route is chosen, its stops are shown, and the admission carries the route only', async () => {
+    await open();
+    await fillPersonal();
+    await press('Next');
+    expect(words()).not.toContain('School bus needed');
+    await act(async () => tree.unmount());
+    client.clear();
+
+    routes = ROUTES;
+    await open();
+    await fillPersonal();
+    await press('Next');
+    await pick('Class *', 'Class 5');
+    await typeIn('School name *', 'Little Flower School');
+    expect(words()).toContain('School bus needed');
+    expect(words()).not.toContain('Boarding stop');
+    // Switched on and no route chosen: asked for, in the server's words.
+    await act(async () =>
+      tree.root.find(n => n.props.accessibilityLabel === 'School bus needed' && typeof n.props.onValueChange === 'function').props.onValueChange(true),
+    );
+    await press('Next');
+    expect(words()).toContain('Choose the route');
+    await pick('Route *', 'Arera Colony to School · BUS 1');
+    expect(words()).toContain('1. Arera Colony');
+    expect(words()).toContain('2. Shahpura');
+    await press('Next');
+    await pick('Relation *', 'Father');
+    await typeIn('Mobile number *', '9876500011');
+    await typeIn('Name *', 'Ravi Verma');
+    await press('Next');
+    await pick('Religion', 'Hindu');
+    await press('Admit');
+    await settle();
+    const sent = posted.find(p => p.url === '/students')!;
+    expect(sent.body.busRouteId).toBe('r1');
+    expect(sent.body.busStop).toBeUndefined();
   });
 
   it('Next stays on the step and shows what is wrong', async () => {

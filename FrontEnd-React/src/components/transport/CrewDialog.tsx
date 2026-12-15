@@ -21,7 +21,7 @@ const bodyOf = (p: CrewMember | undefined, role: CrewRole): CrewBody =>
  * Add a driver or an attendant, or change one. A driver asks for: name, mobile number, email, alternate number, driving licence, licence valid
  * till, joined on and address. An attendant asks the same without the licence.
  */
-export function CrewDialog({ person, role = "driver", onClose }: { person?: CrewMember; role?: CrewRole; onClose: () => void }) {
+export function CrewDialog({ person, role = "driver", onClose, onAdded }: { person?: CrewMember; role?: CrewRole; onClose: () => void; onAdded?: (made: CrewMember) => void }) {
   const [form, setForm] = useState<CrewBody>(() => bodyOf(person, role));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
@@ -54,6 +54,7 @@ export function CrewDialog({ person, role = "driver", onClose }: { person?: Crew
       if (person) await update({ id: person.id, body }).unwrap();
       else {
         const made = await create(body).unwrap();
+        onAdded?.(made.data);
         const invite = made.data.invite;
         if (invite) {
           push(invite.emailSent ? "success" : "error", invite.emailSent ? `Driver added. Invitation sent to ${invite.email}` : `Driver added, but the email to ${invite.email} could not be sent. Use Send again.`);

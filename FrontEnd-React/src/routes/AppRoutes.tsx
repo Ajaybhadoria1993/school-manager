@@ -56,6 +56,8 @@ const routes: RouteObject[] = [
           { path: "leaves", ...lazyRoute(() => import("../pages/leaves/LeavesPage")) },
           // A teacher's or a staff member's own leave (2026-11-24): they apply and see the answer; the API says who may.
           { path: "my-leave", ...lazyRoute(() => import("../pages/leaves/MyLeavePage")) },
+          // The school bus a teacher or a staff member rides, live (2026-12-15); the API says whose bus it is.
+          { path: "my-bus", ...lazyRoute(() => import("../pages/transport/MyBus")) },
           { path: "my-salary", ...lazyRoute(() => import("../pages/accounts/MySalary")) },
           // The letters the school made for the signed-in teacher or staff member (docs/letters.md).
           { path: "my-letters", ...lazyRoute(() => import("../pages/letters/MyLetters")) },

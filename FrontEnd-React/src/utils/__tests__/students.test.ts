@@ -207,12 +207,15 @@ describe("the school bus of a student (2026-12-15, owner)", () => {
   const flags = { allowOverCapacity: false, confirmNotDuplicate: false };
   const check = (v: StudentFormValues) => checkStudentForm(v, { classHasSections: false, admissionDateRequired: false, rules: DEFAULT_FIELD_RULES });
 
-  it("is sent as the route and the stop only when switched on; the route and the stop are asked for", () => {
+  it("is sent as the route only when switched on; only the route is asked for (no boarding stop), and a stop the child already has is kept", () => {
     expect(toAdmission(filled(), flags).busRouteId).toBeUndefined();
     const on = filled({ schoolBus: { on: true, routeId: "r1", stop: "Shahpura" } });
     expect(toAdmission(on, flags)).toMatchObject({ busRouteId: "r1", busStop: "Shahpura" });
+    const routeOnly = toAdmission(filled({ schoolBus: { on: true, routeId: "r1", stop: "" } }), flags);
+    expect(routeOnly.busRouteId).toBe("r1");
+    expect(routeOnly.busStop).toBeUndefined();
     expect(check(filled({ schoolBus: { on: true, routeId: "", stop: "" } }))["schoolBus.routeId"]).toBe("Choose the route");
-    expect(check(filled({ schoolBus: { on: true, routeId: "r1", stop: "" } }))["schoolBus.stop"]).toBe("Choose the stop where the child boards");
+    expect(check(filled({ schoolBus: { on: true, routeId: "r1", stop: "" } }))["schoolBus.stop"]).toBeUndefined();
     expect(check(on)["schoolBus.routeId"]).toBeUndefined();
   });
 
@@ -221,6 +224,10 @@ describe("the school bus of a student (2026-12-15, owner)", () => {
     expect(profileChanges(saved, saved).busRouteId).toBeUndefined();
     expect(profileChanges(filled({ schoolBus: { on: true, routeId: "r2", stop: "Kolar" } }), saved)).toMatchObject({ busRouteId: "r2", busStop: "Kolar" });
     expect(profileChanges(filled(), saved)).toMatchObject({ busRouteId: null, busStop: null });
+    // A route with no stop given to a child with no bus: the route only.
+    const given = profileChanges(filled({ schoolBus: { on: true, routeId: "r2", stop: "" } }), filled());
+    expect(given.busRouteId).toBe("r2");
+    expect(given.busStop).toBeUndefined();
     // A child with no bus given one.
     expect(profileChanges(saved, filled())).toMatchObject({ busRouteId: "r1", busStop: "Shahpura" });
   });

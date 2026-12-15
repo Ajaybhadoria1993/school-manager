@@ -73,6 +73,7 @@ const YEAR_FREE_MODELS: Record<string, string> = {
   StudentFile: "a child's admission papers (birth certificate, TC...) are the child's, the same every session until the school changes them",
   StudentPhoto: "a child's photo is the child's, not a session's: it is the same on every card until the school changes it",
   RouteRider: "a child keeps their bus and stop from one session to the next until the school changes it, like the route itself; a fee a session bills for it would carry the year",
+  PersonRider: "a teacher or staff member keeps their bus from one session to the next until the school changes it, like the route itself",
   FeeLayout: "the names, order and kinds of the sections a school writes its fees in are its own way of working; the fees in them are a session's FeeStructure",
   FeeReminder: "when the school reminds parents of a due date is its way of working, the same every session; the dates themselves are in a session's FeeStructure",
   Subject: "the school's list of subjects (Mathematics, Art) lasts across years; which class studies it in a year is an Allotment",

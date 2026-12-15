@@ -4,6 +4,7 @@ import { ChevronDown, ChevronsLeft, ChevronsRight, X } from "lucide-react";
 import { cn } from "../../utils/helpers";
 import { useAuth } from "../../hooks/useAuth";
 import { useSidebarCollapsed } from "../../hooks/useSidebarCollapsed";
+import { useHasBus } from "../../hooks/useHasBus";
 import { BrandMark } from "../brand/BrandMark";
 import { NAV_ITEMS, SUBMENUS, activeNavItem, groupLabel, navVisible, pathForMenu, type NavItem } from "./nav-config";
 import { usePending } from "../../hooks/usePending";
@@ -28,7 +29,8 @@ export function Sidebar({
   // A look other than Classic has a deep menu (index.css, .app-sidebar): the wordmark is the one for dark backgrounds.
   const deepMenu = useThemeScope() !== "classic";
 
-  const items = user ? NAV_ITEMS.filter((item) => navVisible(item, user)) : [];
+  const hasBus = useHasBus(user);
+  const items = user ? NAV_ITEMS.filter((item) => navVisible(item, user, { hasBus })) : [];
   const current = activeNavItem(pathForMenu(location), items);
 
   // What the person opened or closed by hand; until then a submenu row is open exactly when one of its pages is showing.

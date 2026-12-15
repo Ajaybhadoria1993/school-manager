@@ -68,6 +68,14 @@ export const ApiEndpoints = {
   inactiveStudents: '/students/inactive',
   student: (id: string) => `/students/${id}`,
   studentProfile: (id: string) => `/students/${id}/profile`,
+  /** The school's open routes with their bus and stops, for the School bus box of a student. */
+  studentBusChoices: '/students/bus-choices',
+  /** The school's open routes, for the School bus box of a teacher or a staff member. */
+  personBusChoices: '/staff/bus-choices',
+  teacherBus: (id: string) => `/staff/teachers/${id}/bus`,
+  staffMemberBus: (id: string) => `/staff/members/${id}/bus`,
+  /** The bus of whoever is signed in. */
+  myBus: '/transport/my-bus',
   classStructure: '/academics/structure',
   /** Change requests (docs/requests.md). */
   requests: '/requests',

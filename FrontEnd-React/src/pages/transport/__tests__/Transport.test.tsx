@@ -686,6 +686,41 @@ describe("Transport > Routes", () => {
     expect(posted(calls, "POST", "/transport/routes")[0].body).toMatchObject({ vehicleId: "v2", driverId: "d3" });
   });
 
+  it("a vehicle with no driver and no free driver: the driver list offers Add driver, the new driver is made right there and chosen for the route", async () => {
+    const NO_DRIVER: Vehicle = { ...BUS, id: "v2", number: "Bus 2", registrationNumber: "MP09 AB 2222", driverId: null, driver: null, routes: [] };
+    const NEW_DRIVER: CrewMember = { ...MOHAN, id: "d9", name: "Kamal Singh", mobile: "9822233344" };
+    const { calls, user } = open("routes", {
+      "GET /transport/vehicles": () => ({ items: [NO_DRIVER] }),
+      "GET /transport/drivers": () => ({ items: [] }), // not one driver in the school yet
+      "POST /transport/drivers": () => NEW_DRIVER,
+      "POST /transport/routes": (body) => ({ ...ROUTE, ...(body as object), id: "r2" }),
+    });
+    await screen.findByRole("group", { name: "Arera Colony to School" });
+    await user.click(screen.getByRole("button", { name: "Add route" }));
+    const route = await screen.findByRole("dialog", { name: "Add route" });
+    await user.type(within(route).getByLabelText(/^From/), "Kolar");
+    await user.type(within(route).getByLabelText(/^To/), "School");
+    await user.click(within(route).getByRole("button", { name: /Vehicle/ }));
+    await user.click(await screen.findByRole("option", { name: /Bus 2/ }));
+    await user.click(within(route).getByRole("button", { name: /Driver/ }));
+    await user.click(await screen.findByRole("option", { name: "Add driver" }));
+
+    const crew = await screen.findByRole("dialog", { name: "Add driver" });
+    await user.type(within(crew).getByLabelText(/^Name/), "Kamal Singh");
+    await user.type(within(crew).getByLabelText(/^Mobile number/), "9822233344");
+    await user.click(within(crew).getByRole("button", { name: "Add" }));
+    await screen.findByText("Driver added");
+    expect(posted(calls, "POST", "/transport/drivers")).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add driver" })).not.toBeInTheDocument());
+
+    // Back in the route, the new driver is already chosen; the route keeps what was typed.
+    expect(within(route).getByRole("button", { name: /Driver/ })).toHaveTextContent("Kamal Singh");
+    expect(within(route).getByLabelText(/^From/)).toHaveValue("Kolar");
+    await user.click(within(route).getByRole("button", { name: "Add route" }));
+    await screen.findByText("Route added");
+    expect(posted(calls, "POST", "/transport/routes")[0].body).toMatchObject({ vehicleId: "v2", driverId: "d9" });
+  });
+
   it("Enter in the last stop name adds the next stop and moves the cursor to it", async () => {
     const { user } = open("routes");
     await screen.findByRole("group", { name: "Arera Colony to School" });

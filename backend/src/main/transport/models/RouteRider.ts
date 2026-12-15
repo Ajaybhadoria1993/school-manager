@@ -22,7 +22,8 @@ const riderSchema = new Schema<IRouteRider>(
   {
     studentId: { type: Schema.Types.ObjectId, ref: "Student", required: true, immutable: true },
     routeId: { type: Schema.Types.ObjectId, ref: "TransportRoute", required: true },
-    stopName: { type: String, required: true, trim: true, maxlength: MAX_NAME },
+    // "" = rides the route with no boarding stop (the school only says which route; 2026-12-15).
+    stopName: { type: String, default: "", trim: true, maxlength: MAX_NAME },
   },
   { timestamps: true }
 );

@@ -253,6 +253,9 @@ export type Values = {
   };
   rteSeat: boolean;
   bpl: boolean;
+  /** The school bus: switched on, and the route (no boarding stop is asked). */
+  busOn: boolean;
+  busRouteId: string;
   custom: Record<string, string | boolean>;
 } & Record<RecordKey, string>;
 
@@ -300,6 +303,8 @@ export function emptyValues(rules: Record<string, FieldMode>): Values {
     previousSchool: { name: '', lastClass: '', tcNumber: '', tcDate: '' },
     rteSeat: false,
     bpl: false,
+    busOn: false,
+    busRouteId: '',
     custom: {},
     ...records,
   };
@@ -541,6 +546,7 @@ const ACADEMIC = new Set([
   'admissionDate',
   'previousSchool',
   'studentType',
+  'busRouteId',
 ]);
 const PERSONAL = new Set([
   'firstName',
@@ -757,6 +763,10 @@ export function check(
     }
   }
 
+  if (v.busOn && !v.busRouteId) {
+    put('busRouteId', 'Choose the route');
+  }
+
   const mobiles = new Set<string>();
   const parents = new Set<string>();
   v.guardians.forEach((g, i) => {
@@ -961,6 +971,7 @@ export function toAdmission(
     ...records,
     ...(v.rteSeat ? { rteSeat: true } : {}),
     ...(v.bpl ? { bpl: true } : {}),
+    ...(v.busOn && v.busRouteId ? { busRouteId: v.busRouteId } : {}),
     classId: v.classId,
     sectionId: v.sectionId || null,
     rollNumber: v.rollNumber.trim() ? Number(v.rollNumber) : undefined,

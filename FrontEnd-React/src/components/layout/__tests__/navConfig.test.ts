@@ -507,3 +507,21 @@ describe("Subscription (2026-12-14)", () => {
     expect(sees("staff", ["calendar.view"])).toBe(false);
   });
 });
+
+describe("My bus (2026-12-15)", () => {
+  const withBus = (user: AuthUser) => NAV_ITEMS.filter((i) => navVisible(i, user, { hasBus: true })).map((i) => i.label);
+
+  it("is in the menu of a teacher or a staff member only while the school has given them a bus", () => {
+    for (const role of ["teacher", "receptionist", "accountant", "staff"] as const) {
+      expect(labelsOf(person(role))).not.toContain("My bus");
+      expect(withBus(person(role))).toContain("My bus");
+    }
+  });
+
+  it("is never in the menu of the people who run the school, a parent or the platform team, with a bus or without", () => {
+    for (const role of ["school_admin", "super_admin", "parent"] as const) {
+      expect(labelsOf(person(role))).not.toContain("My bus");
+      expect(withBus(person(role))).not.toContain("My bus");
+    }
+  });
+});

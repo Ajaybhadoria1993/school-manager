@@ -3,7 +3,7 @@ import { requireAuth } from "../../../../middleware/auth";
 import { trackingPingLimiter } from "../../../../middleware/rateLimit";
 import { requirePermission, requireSchoolPermission } from "../../../../middleware/permission";
 import { validate } from "../../../../middleware/validate";
-import { addRider, listRiders, removeRider, searchStudents } from "../../controllers/riders.controller";
+import { addRider, listRiders, myBus, removeRider, searchStudents } from "../../controllers/riders.controller";
 import { driverPing, driverSession, driverToday, driverStop, endTrip, getLive, getSpeeding, handoverRide, issueKey, myTrip, pauseTrip, resumeTrip, revokeKey, startTrip, takeBackRide } from "../../controllers/tracking.controller";
 import {
   createCrew,
@@ -64,6 +64,9 @@ router.post("/my-trip/pause", validate(pauseTripSchema), pauseTrip);
 router.post("/my-trip/resume", resumeTrip);
 router.post("/my-trip/handover", validate(handoverSchema), handoverRide);
 router.post("/my-trip/take-back", validate(takeBackSchema), takeBackRide);
+
+// The bus of a teacher or a staff member who rides one (2026-12-15): no Transport permission, the school giving them a route is what allows it.
+router.get("/my-bus", myBus);
 
 const see = requireSchoolPermission("transport.view");
 const change = requireSchoolPermission("transport.manage");

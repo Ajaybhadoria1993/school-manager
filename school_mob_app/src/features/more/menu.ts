@@ -43,6 +43,8 @@ export interface MenuEntry {
   decidersOnly?: boolean;
   /** For whoever pays the subscription (maySubscribe), whatever their role. */
   subscribers?: boolean;
+  /** Only a person the school gave a school bus (teacher or staff). */
+  ridersOnly?: boolean;
 }
 
 const HEADS: UserRole[] = ['school_admin', 'principal'];
@@ -64,6 +66,7 @@ type Extra = Partial<
     | 'teachersOnly'
     | 'decidersOnly'
     | 'subscribers'
+    | 'ridersOnly'
   >
 >;
 
@@ -450,6 +453,9 @@ export const MENU: MenuEntry[] = [
     { subscribers: true },
   ),
 
+  entry('My work', 'My bus', 'My bus', 'bus', 'amber', EMPLOYED, {
+    ridersOnly: true,
+  }),
   entry('My work', 'My leave', 'My leave', 'file', 'sky', EMPLOYED),
   entry('My work', 'My letters', 'My letters', 'mail', 'violet', EMPLOYED),
   entry('My work', 'My documents', 'My documents', 'folder', 'green', EMPLOYED),
@@ -462,7 +468,14 @@ export const MENU: MenuEntry[] = [
   ]),
 ];
 
-export function menuVisible(item: MenuEntry, user: AuthUser): boolean {
+export function menuVisible(
+  item: MenuEntry,
+  user: AuthUser,
+  own: { hasBus?: boolean } = {},
+): boolean {
+  if (item.ridersOnly && !own.hasBus) {
+    return false;
+  }
   // A driver has no leave, letters, documents or salary pages here.
   if (item.group === 'My work' && isDriver(user)) {
     return false;
@@ -495,10 +508,10 @@ export function menuVisible(item: MenuEntry, user: AuthUser): boolean {
 }
 
 /** The person's pages under their headings; empty headings are left out. */
-export function menuFor(user: AuthUser) {
+export function menuFor(user: AuthUser, own: { hasBus?: boolean } = {}) {
   const groups = new Map<MenuGroup, MenuEntry[]>();
   for (const item of MENU) {
-    if (menuVisible(item, user)) {
+    if (menuVisible(item, user, own)) {
       groups.set(item.group, [...(groups.get(item.group) ?? []), item]);
     }
   }

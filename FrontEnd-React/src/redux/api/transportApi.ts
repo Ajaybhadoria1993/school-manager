@@ -1,5 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { ApiResponse, CrewBody, CrewMember, CrewRole, DriverSession, LiveTracking, MyTrip, RouteBody, RouteRiders, SpeedingLog, StudentChoice, TransportRoute, TransportStatus, TransportSummary, Vehicle, VehicleBody } from "../../types";
+import type { ApiResponse, BusChoice, CrewBody, CrewMember, CrewRole, DriverSession, LiveTracking, MyBus, MyTrip, PersonBus, PersonBusKind, RouteBody, RouteRiders, SpeedingLog, StudentChoice, TransportRoute, TransportStatus, TransportSummary, Vehicle, VehicleBody } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
 /**
@@ -53,6 +53,19 @@ export const transportApi = createApi({
       extraOptions: { skipAuthRefresh: true },
     }),
 
+    /** The bus of whoever is signed in, a teacher or a staff member who rides one (read again every few seconds by the page while it is open). */
+    getMyBus: build.query<ApiResponse<MyBus>, void>({ query: () => "/transport/my-bus", providesTags: ["Transport"] }),
+    /** The school's open routes with their bus and stops, for the School bus box of a teacher or a staff member. */
+    getPersonBusChoices: build.query<ApiResponse<{ items: BusChoice[] }>, void>({ query: () => "/staff/bus-choices", providesTags: ["Transport"] }),
+    getPersonBus: build.query<ApiResponse<{ bus: PersonBus | null }>, { kind: PersonBusKind; id: string }>({
+      query: ({ kind, id }) => `/staff/${kind === "teacher" ? "teachers" : "members"}/${id}/bus`,
+      providesTags: ["Transport"],
+    }),
+    /** Gives a teacher or a staff member a route, or takes them off the bus (routeId null). */
+    setPersonBus: build.mutation<ApiResponse<{ bus: PersonBus | null }>, { kind: PersonBusKind; id: string; routeId: string | null }>({
+      query: ({ kind, id, routeId }) => ({ url: `/staff/${kind === "teacher" ? "teachers" : "members"}/${id}/bus`, method: "PUT", body: { routeId } }),
+      invalidatesTags: ["Transport"],
+    }),
     // The driver's own trip, signed in (no Transport permission: being named the vehicle's driver allows it).
     getMyTrip: build.query<ApiResponse<MyTrip>, void>({ query: () => "/transport/my-trip", providesTags: ["Transport"] }),
     startMyTrip: build.mutation<ApiResponse<{ key: string; vehicle: { id: string; number: string }; startedAt: string }>, string>({
@@ -110,6 +123,10 @@ export const {
   useIssueTrackingKeyMutation,
   useRevokeTrackingKeyMutation,
   useGetLiveTrackingQuery,
+  useGetMyBusQuery,
+  useGetPersonBusChoicesQuery,
+  useGetPersonBusQuery,
+  useSetPersonBusMutation,
   useGetMyTripQuery,
   useStartMyTripMutation,
   useEndMyTripMutation,

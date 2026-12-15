@@ -394,8 +394,8 @@ export class StudentService {
     if (input.staffWard !== undefined) set.staffWard = await staffWardOf(school, input.staffWard);
     for (const key of RECORD_FIELDS) if (input[key] !== undefined) set[key] = input[key];
     // The school bus: checked now (nothing is written on a refusal), put on after the rest is saved. null takes the child off it.
-    const boarding = input.busRouteId && input.busStop ? await RiderService.boarding(school, input.busRouteId, input.busStop) : null;
-    if (boarding) Object.assign(set, { transportRoute: boarding.route.name, transportStop: boarding.stop.name });
+    const boarding = input.busRouteId ? await RiderService.boarding(school, input.busRouteId, input.busStop) : null;
+    if (boarding) Object.assign(set, { transportRoute: boarding.route.name, transportStop: boarding.stop?.name ?? null });
     else if (input.busRouteId === null) Object.assign(set, { transportRoute: null, transportStop: null });
     if (input.rteSeat !== undefined) set.rteSeat = input.rteSeat;
     if (input.bpl !== undefined) set.bpl = input.bpl;
@@ -427,7 +427,7 @@ export class StudentService {
       if (isDuplicateKey(err) && input.aadhaarNumber) throw aadhaarTaken(input.aadhaarNumber);
       throw err;
     }
-    if (boarding) await RiderService.place(school, current._id, boarding.route._id, boarding.stop.name);
+    if (boarding) await RiderService.place(school, current._id, boarding.route._id, boarding.stop?.name ?? "");
     else if (input.busRouteId === null) await RiderService.unplace(school, current._id);
     return StudentService.get(tenantId, current._id);
   }

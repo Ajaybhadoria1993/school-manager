@@ -12,11 +12,14 @@ import { SidesPicker } from "../../components/people/SidesPicker";
 import { useChosenSides } from "../../hooks/useChosenSides";
 import { NotAddedNote } from "../../components/people/NotAddedNote";
 import { FormActionBar } from "../../components/students/form/FormActionBar";
+import { PersonBusCard } from "../../components/transport/PersonBusCard";
+import { usePersonBus } from "../../hooks/usePersonBus";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { InviteSentCard } from "../../components/logins/InviteSentCard";
 import { ModalError } from "../../components/ui/AppModal";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
+import { useToast } from "../../components/ui/toast-context";
 
 const outlineLink =
   "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold text-foreground shadow-sm transition-all duration-150 hover:border-[#cbd5e1] hover:bg-background focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
@@ -31,6 +34,7 @@ const freshForm = (): StaffFormValues => emptyStaffForm();
  */
 export default function StaffAddPage() {
   const [create, { isLoading: sending }] = useCreateStaffMemberMutation();
+  const { push } = useToast();
   const leaders = useGetLeaderOptionsQuery().data?.data;
   const [values, setValues] = useState<StaffFormValues>(freshForm);
   const [revealed, setRevealed] = useState<ReadonlySet<StaffFormKey>>(new Set());
@@ -40,6 +44,8 @@ export default function StaffAddPage() {
   // Optional: kept until the person is made, then saved for them.
   const photo = useNewPhoto();
   const [sides, setSides] = useState<string[]>([]);
+  const bus = usePersonBus("staff");
+  const [busShown, setBusShown] = useState(false);
   const chosen = useChosenSides(sides, values.giveLogin);
 
   const problems = staffProblems(values);
@@ -63,9 +69,16 @@ export default function StaffAddPage() {
       focus(wrong[0]);
       return;
     }
+    if (bus.missing) {
+      setBusShown(true);
+      setFormError("Choose the school bus route, or switch the bus off.");
+      return;
+    }
     try {
       const made = (await create({ ...toStaffInput(values), ...accessToSend(values, leaders), ...chosen }).unwrap()).data;
       await photo.saveFor({ kind: "staff", id: made.id });
+      // The person is made; a bus that is refused is said, and given again on their Change page.
+      await bus.save(made.id).catch(() => push("error", `${made.name} is added, but the school bus was not saved. Give it on their Change page.`));
       setAdded(made);
     } catch (err) {
       const error = getApiError(err);
@@ -132,6 +145,7 @@ export default function StaffAddPage() {
         photo={<PhotoPicker label="Photo" optional name={values.name} photo={photo.preview} onPick={photo.pick} onRemove={photo.clear} />}
         afterLogin={<SidesPicker className="mt-4" value={sides} onChange={setSides} login={values.giveLogin} />}
       />
+      <PersonBusCard bus={bus} index={6} showError={busShown} />
       <FormActionBar>
         <span />
         <Button type="submit" size="lg" loading={sending}>

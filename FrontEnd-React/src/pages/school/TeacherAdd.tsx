@@ -23,10 +23,13 @@ import { JobFields, PersonalFields, TeachingFields } from "../../components/teac
 import { ManageFieldsLink } from "../../components/students/export/ManageFieldsLink";
 import { AskDialog } from "../../components/students/form/AskDialog";
 import { FormActionBar } from "../../components/students/form/FormActionBar";
+import { PersonBusCard } from "../../components/transport/PersonBusCard";
+import { usePersonBus } from "../../hooks/usePersonBus";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { ModalError } from "../../components/ui/AppModal";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
+import { useToast } from "../../components/ui/toast-context";
 import { Steps } from "../../components/ui/Steps";
 
 /** A teacher added here needs the details of Add teacher, and the email when login access is ticked. (Stable, so the form does not check itself again each time.) */
@@ -46,6 +49,7 @@ export default function TeacherAddPage() {
   const { base, label } = useTeacherBase();
   const crumbs = [{ label, to: base }];
   const [create, { isLoading: sending }] = useCreateTeacherMutation();
+  const { push } = useToast();
   // What the school asks (Teacher > Manage fields): the usual details (needed, optional or not asked) and its own fields.
   const settings = useGetTeacherSettingsQuery().data?.data;
   const rules = useMemo(() => ({ ...DEFAULT_TEACHER_RULES, ...settings?.fields }), [settings?.fields]);
@@ -70,6 +74,8 @@ export default function TeacherAddPage() {
   const photo = useNewPhoto();
   const resume = useNewResume();
   const [sides, setSides] = useState<string[]>([]);
+  const bus = usePersonBus("teacher");
+  const [busShown, setBusShown] = useState(false);
   const chosen = useChosenSides(sides, form.values.giveLogin);
 
   // "Manage fields" at the top: leaving clears what was typed or chosen, so it is asked first.
@@ -124,10 +130,18 @@ export default function TeacherAddPage() {
 
   async function send() {
     setFormError(null);
+    if (bus.missing) {
+      setBusShown(true);
+      setFormError("Choose the school bus route, or switch the bus off.");
+      openStep(steps.findIndex((s) => s.key === "teaching"));
+      return;
+    }
     try {
       const res = await create({ ...toTeacherInput(form.values, WITH_LOGIN), ...(own.length > 0 ? { custom: ownAnswersOf(own, ownValues, "add") } : {}), ...chosen }).unwrap();
       await photo.saveFor({ kind: "teacher", id: res.data.id });
       await resume.saveFor(res.data.id);
+      // The teacher is made; a bus that is refused is said, and given again on their Change page.
+      await bus.save(res.data.id).catch(() => push("error", `${res.data.name} is added, but the school bus was not saved. Give it on their Change page.`));
       setAdded(res.data);
     } catch (err) {
       const error = getApiError(err);
@@ -278,7 +292,12 @@ export default function TeacherAddPage() {
             )}
           </>
         )}
-        {step.key === "teaching" && <TeachingFields form={form} />}
+        {step.key === "teaching" && (
+          <>
+            <TeachingFields form={form} />
+            <PersonBusCard bus={bus} index={1} showError={busShown} />
+          </>
+        )}
       </div>
 
       <FormActionBar>
