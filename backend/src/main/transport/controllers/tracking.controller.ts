@@ -2,7 +2,7 @@ import type { Request, Response } from "express";
 import { ApiError } from "../../../utils/ApiError";
 import { asyncHandler } from "../../../utils/asyncHandler";
 import { sendCreated, sendOk } from "../../../utils/response";
-import type { HandoverInput, PingInput } from "../schemas/transport.schemas";
+import type { DriverTodayInput, HandoverInput, PingInput } from "../schemas/transport.schemas";
 import { SpeedService } from "../services/speed.service";
 import { TrackingService } from "../services/tracking.service";
 import { TripService } from "../services/trip.service";
@@ -65,4 +65,10 @@ export const driverPing = asyncHandler(async (req: Request, res: Response) => {
 export const driverStop = asyncHandler(async (req: Request, res: Response) => {
   await TrackingService.stop(linkOf(req));
   return sendOk(res, null, "Trip ended");
+});
+
+/** The school puts another driver on a vehicle for today only (an emergency); the reason is optional. */
+export const driverToday = asyncHandler(async (req: Request, res: Response) => {
+  const id = (req.validatedParams as { id: string }).id;
+  return sendOk(res, await TripService.coverToday(school(req), req.user!.userId, id, req.validatedBody as DriverTodayInput), "Driver changed for today");
 });

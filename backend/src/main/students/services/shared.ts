@@ -180,6 +180,8 @@ export interface StudentDetailDto extends Omit<StudentRowDto, "primaryGuardian">
   category: IStudent["category"];
   previousSchool: { name: string; lastClass: string | null; tcNumber: string | null; tcDate: string | null } | null;
   staffWard: { personId: string; kind: "teacher" | "staff"; name: string; relation: "child" | "relative" } | null;
+  /** The school bus the child rides (the route, the stop they board at and the vehicle); null when none. */
+  bus: { routeId: string; routeName: string; stop: string; vehicle: string | null } | null;
   /** The answers to the school's own fields, by their key. */
   custom: Record<string, string | number | boolean>;
   guardians: StudentGuardianDto[];

@@ -3,6 +3,8 @@ import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
+import { ALL_TENANTS } from "../../tenants/plugins/tenantScope";
+import { Vehicle } from "../../transport/models/Vehicle";
 
 /**
  * A parent reads their own child's school bus (2026-11-19). Ravi is Asha's father (Class 5 - A); Sita is Kabir's mother (the
@@ -23,11 +25,12 @@ async function withBus() {
   const s = await classroomSchool();
   const vehicle = (await request(app).post(`${transport}/vehicles`).set(auth(s.token)).send({ number: "Bus 1", registrationNumber: "MP09 AB 1234", seats: 40 })).body.data.id as string;
   const driver = (await request(app).post(`${transport}/drivers`).set(auth(s.token)).send({ name: "Ramesh Yadav", mobile: "9876543210" })).body.data.id as string;
+  await request(app).patch(`${transport}/vehicles/${vehicle}`).set(auth(s.token)).send({ driverId: driver });
   const route = (
     await request(app)
       .post(`${transport}/routes`)
       .set(auth(s.token))
-      .send({ name: "Route 1", vehicleId: vehicle, driverId: driver, morningStart: "07:00", afternoonStart: "14:15", stops: [{ name: "Arera Colony", pickupTime: "07:10", dropTime: "14:40", fee: "900" }] })
+      .send({ name: "Route 1", vehicleId: vehicle, morningStart: "07:00", afternoonStart: "14:15", stops: [{ name: "Arera Colony", pickupTime: "07:10", dropTime: "14:40", fee: "900" }] })
   ).body.data.id as string;
   const link = (await request(app).post(`${transport}/vehicles/${vehicle}/tracking-key`).set(auth(s.token))).body.data.key as string;
   const ping = (body: object) => request(app).post(`${transport}/tracking/ping`).set({ "X-Tracking-Link": link }).send(body);
@@ -71,11 +74,25 @@ describe("the child's school bus", () => {
     expect(JSON.stringify(after.body)).not.toContain("77.4126");
   });
 
+  it("gives the whole route (from, to, every stop with its times, no fee) and says why a live bus is stopped", async () => {
+    const s = await withBus();
+    await board(s, s.asha.id);
+    const out = (await bus(s.tokens.ravi, s.asha.id)).body.data;
+    expect(out.route).toMatchObject({ name: "Route 1", from: null, to: null, stops: [{ name: "Arera Colony", pickupTime: "07:10", dropTime: "14:40" }] });
+    expect(JSON.stringify(out.route)).not.toContain("900");
+    expect(out.tracking.paused).toBeNull();
+
+    // The driver pauses the running trip with a reason: the parents are told the bus is standing, and why.
+    await s.ping({ lat: 23.2599, lng: 77.4126, speedKmph: 0 });
+    await Vehicle.updateOne({ _id: s.vehicle }, { $set: { tripKeyAt: new Date(), tripPausedAt: new Date(), tripPauseReason: "Puncture" } }).setOptions(ALL_TENANTS);
+    expect((await bus(s.tokens.ravi, s.asha.id)).body.data.tracking.paused).toEqual({ reason: "Puncture" });
+  });
+
   it("a route with no driver link has no tracking, and a closed route is no bus at all", async () => {
     const s = await withBus();
     await board(s, s.asha.id);
     await request(app).delete(`${transport}/vehicles/${s.vehicle}/tracking-key`).set(auth(s.token));
-    expect((await bus(s.tokens.ravi, s.asha.id)).body.data.tracking).toEqual({ enabled: false, live: null, lastSeenSeconds: null });
+    expect((await bus(s.tokens.ravi, s.asha.id)).body.data.tracking).toEqual({ enabled: false, live: null, lastSeenSeconds: null, paused: null });
     await request(app).patch(`${transport}/routes/${s.route}`).set(auth(s.token)).send({ isActive: false });
     expect((await bus(s.tokens.ravi, s.asha.id)).body.data).toEqual({ assigned: false });
   });

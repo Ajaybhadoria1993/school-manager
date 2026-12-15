@@ -10,6 +10,7 @@ import {
   admitStudent,
   approvePromotion,
   getDocumentList,
+  getBusChoices,
   getStaffChoices,
   saveDocumentList,
   getStudentProfile,
@@ -115,6 +116,7 @@ router.put("/settings", settingsMakers, validate(updateStudentSettingsSchema), u
 router.get("/document-list", readers, getDocumentList);
 // Teachers and staff, to name a student as the child or relative of one (Add student, Edit).
 router.get("/staff-choices", requirePermission("students.add", "students.edit"), getStaffChoices);
+router.get("/bus-choices", requirePermission("students.add", "students.edit"), getBusChoices);
 router.put("/document-list", settingsMakers, validate(documentListSchema), saveDocumentList);
 // Active and inactive students: a student who leaves is made inactive (never deleted) and is active again with one click.
 router.post("/deactivate", leavers, validate(deactivateStudentsSchema), deactivateStudents);

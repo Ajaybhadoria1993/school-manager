@@ -15,7 +15,8 @@ itKeepsSchoolsApart("transport", {
   seed: async (a) => {
     const vehicle = (await request(app).post(`${api}/vehicles`).set(auth(a.token)).send({ number: "Bus 1", registrationNumber: "MP09 AB 1234", seats: 40 })).body.data.id as string;
     const driver = (await request(app).post(`${api}/drivers`).set(auth(a.token)).send({ name: "Ramesh Yadav", mobile: "9876543210" })).body.data.id as string;
-    const route = (await request(app).post(`${api}/routes`).set(auth(a.token)).send({ name: "Route 1", vehicleId: vehicle, driverId: driver, stops: [{ name: "Arera" }] })).body.data.id as string;
+    await request(app).patch(`${api}/vehicles/${vehicle}`).set(auth(a.token)).send({ driverId: driver });
+    const route = (await request(app).post(`${api}/routes`).set(auth(a.token)).send({ name: "Route 1", vehicleId: vehicle, stops: [{ name: "Arera" }] })).body.data.id as string;
     // The vehicle has a driver link and has reported once, so school B has something of school A's to try to reach.
     const link = (await request(app).post(`${api}/vehicles/${vehicle}/tracking-key`).set(auth(a.token))).body.data.key as string;
     // Two readings over the limit at two points: school A then has a speeding record to keep to itself.

@@ -46,7 +46,7 @@ import {
   Activity,
 } from "lucide-react";
 import type { AuthUser, UserRole } from "../../types";
-import { FULL_ACCESS_ROLES, can, canOnSchool, maySubscribe } from "../../utils/permissions";
+import { FULL_ACCESS_ROLES, can, canOnSchool, isDriver, maySubscribe } from "../../utils/permissions";
 import { decidesRequests } from "../../utils/changeRequests";
 
 /**
@@ -659,6 +659,7 @@ export const NAV_ITEMS: NavItem[] = [
 
 /** Whether this person's menu has the entry: by their role, or (for anyone but the people who run the school and the platform team) by a permission. */
 export function navVisible(item: NavItem, user: AuthUser): boolean {
+  if (item.group === "My work" && isDriver(user)) return false; // a driver has no leave, letters, documents or salary pages here
   if (item.ofClass && !user.holdsClass) return false;
   if (item.teachersOnly && user.role !== "teacher") return false;
   if (item.decidersOnly && !decidesRequests(user)) return false;

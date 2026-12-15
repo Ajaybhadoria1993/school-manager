@@ -93,7 +93,22 @@ it.each<[TabKey, string[]]>([
 it.each<[keyof RootStackParamList, object | undefined, string[]]>([
   ['Timetable', undefined, ['English', 'Meena Sharma', 'Lunch', '9:00 AM']],
   ['Performance', undefined, ['Class test average', 'Maths', 'Half Yearly']],
-  ['Bus', undefined, ['On the way', 'MG Road', 'Ramesh', 'MP04 AB 1234']],
+  [
+    'Bus',
+    undefined,
+    [
+      'On the way',
+      'MG Road',
+      'Ramesh',
+      'MP04 AB 1234',
+      'Arera Colony → School',
+      'Live bus location',
+      'Bus details',
+      'Route details',
+      'Your stop',
+      'School gate',
+    ],
+  ],
   ['Fees', undefined, ['Tuition fee', '₹1,25,000', 'RC-1']],
   ['Leave', undefined, ['Family function', 'Waiting', 'Apply leave']],
   ['Calendar', undefined, ['Founders Day', 'Holiday']],

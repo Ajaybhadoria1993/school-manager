@@ -3,10 +3,11 @@ import React, { useCallback, useState } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useUser } from '@/core/session/sessionStore';
-import { appKindOf, canOnSchool } from '@/core/utils/permissions';
+import { appKindOf, canOnSchool, isDriver } from '@/core/utils/permissions';
 import { CalendarScreen } from '@/features/calendar/ui/CalendarScreen';
 import { AttendanceScreen } from '@/features/attendance/ui/AttendanceScreen';
 import { AdminHome } from '@/features/home/ui/AdminHome';
+import { DriverHome } from '@/features/home/ui/DriverHome';
 import { ReceptionHome } from '@/features/home/ui/ReceptionHome';
 import { StaffHome } from '@/features/home/ui/StaffHome';
 import { TeacherHome } from '@/features/home/ui/TeacherHome';
@@ -72,6 +73,8 @@ export function MainScreen() {
           ) ? (
           // The front desk's day (2026-12-07), like the website's ReceptionHome.
           <ReceptionHome onProfile={profile} onLeave={() => open('leave')} />
+        ) : isDriver(user) ? (
+          <DriverHome onProfile={profile} />
         ) : (
           <StaffHome onProfile={profile} onLeave={() => open('leave')} />
         );

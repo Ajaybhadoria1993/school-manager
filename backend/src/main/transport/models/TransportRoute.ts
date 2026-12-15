@@ -1,6 +1,6 @@
 import { Schema, model, Types } from "mongoose";
 import { tenantScope } from "../../tenants/plugins/tenantScope";
-import { MAX_NAME, MAX_NOTES } from "../constants";
+import { MAX_NAME, MAX_NOTES, MAX_PLACE } from "../constants";
 
 /** One stop of a route, in the order the vehicle reaches it. Times are "HH:MM" (24 hours) or null. */
 export interface IStop {
@@ -12,16 +12,19 @@ export interface IStop {
 }
 
 /**
- * A route: the stops in order, when it starts in the morning and in the afternoon, and who runs it (a vehicle, a driver, an attendant:
- * each may be missing while the school decides). A vehicle or a person may be on more than one route (a morning and an evening one).
+ * A route: "from a place to a place" (the name is made of the two), the stops in order up to the last student's stop, when it starts in the
+ * morning and in the afternoon, and its vehicle and attendant (each may be missing while the school decides). A route has no driver of its own:
+ * it is driven by the driver of its vehicle (Vehicle.driverId). A vehicle may be on more than one route (a morning and an evening one).
  */
 export interface ITransportRoute {
   _id: Types.ObjectId;
   tenantId: Types.ObjectId;
   name: string;
   nameKey: string;
+  /** Where it starts and where it ends ("Arera Colony", "Shahpura"); null on a route made before they were asked (it keeps its own name). */
+  from: string | null;
+  to: string | null;
   vehicleId: Types.ObjectId | null;
-  driverId: Types.ObjectId | null;
   attendantId: Types.ObjectId | null;
   /** When the vehicle leaves its first stop to bring the children to school. */
   morningStart: string | null;
@@ -46,10 +49,11 @@ const stopSchema = new Schema<IStop>(
 
 const routeSchema = new Schema<ITransportRoute>(
   {
-    name: { type: String, required: true, trim: true, maxlength: MAX_NAME },
+    name: { type: String, required: true, trim: true, maxlength: 100 },
     nameKey: { type: String, required: true },
+    from: { type: String, default: null, trim: true, maxlength: MAX_PLACE },
+    to: { type: String, default: null, trim: true, maxlength: MAX_PLACE },
     vehicleId: { type: Schema.Types.ObjectId, ref: "Vehicle", default: null },
-    driverId: { type: Schema.Types.ObjectId, ref: "CrewMember", default: null },
     attendantId: { type: Schema.Types.ObjectId, ref: "CrewMember", default: null },
     morningStart: { type: String, default: null },
     afternoonStart: { type: String, default: null },

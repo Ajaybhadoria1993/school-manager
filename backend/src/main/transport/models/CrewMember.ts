@@ -13,7 +13,9 @@ export interface ICrewMember {
   role: CrewRole;
   /** 10 digits; one person per number in the school. */
   mobile: string;
-  /** Someone to call about them (a family member). */
+  /** Their own email, lowercase; the driver's login invitation can go to it. */
+  email: string | null;
+  /** The alternate number: someone to call about them (a family member). */
   emergencyMobile: string | null;
   licenseNumber: string | null;
   licenseExpiry: string | null;
@@ -30,6 +32,7 @@ const crewSchema = new Schema<ICrewMember>(
     name: { type: String, required: true, trim: true, maxlength: MAX_NAME },
     role: { type: String, enum: CREW_ROLES, required: true, default: "driver" },
     mobile: { type: String, required: true },
+    email: { type: String, default: null, trim: true, lowercase: true, maxlength: 254 },
     emergencyMobile: { type: String, default: null },
     licenseNumber: { type: String, default: null, trim: true, uppercase: true, maxlength: 25 },
     licenseExpiry: { type: String, default: null },

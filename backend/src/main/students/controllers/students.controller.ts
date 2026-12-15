@@ -1,4 +1,5 @@
 import { Types } from "mongoose";
+import { RiderService } from "../../transport/services/rider.service";
 import { staffChoices } from "../services/staffWard";
 import { NextFunction, Request, Response } from "express";
 import type { ZodTypeAny } from "zod";
@@ -294,6 +295,11 @@ export const getStudentFile = asyncHandler(async (req: Request, res: Response) =
 export const removeStudentFile = asyncHandler(async (req: Request, res: Response) => {
   const caller = { userId: req.user!.userId, role: req.user!.role };
   return sendOk(res, await StudentFileService.remove(tenantOf(req), caller, idOf(req), String(req.params.key), sideOf(req)), "Removed");
+});
+
+/** The open bus routes with their stops, to give a new student a bus (transport/services/rider.service.ts). */
+export const getBusChoices = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, { items: await RiderService.choices(new Types.ObjectId(tenantOf(req))) });
 });
 
 /** The school's teachers and staff, to say a student is the child or relative of one of them (services/staffWard.ts). */

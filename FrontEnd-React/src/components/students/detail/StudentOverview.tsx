@@ -273,7 +273,7 @@ export function StudentOverview({ student, custom = [] }: { student: StudentDeta
           <Row label="RTE seat">{student.rteSeat ? "Yes" : "No"}</Row>
           <Row label="BPL family">{student.bpl ? "Yes" : "No"}</Row>
           <Row label="Fee concession">{student.feeConcession ?? none}</Row>
-          <Row label="Transport">{student.transportRoute || student.transportStop ? [student.transportRoute, student.transportStop].filter(Boolean).join(" · ") : none}</Row>
+          <Row label="Transport">{student.bus ? [student.bus.routeName, student.bus.stop, student.bus.vehicle].filter(Boolean).join(" · ") : student.transportRoute || student.transportStop ? [student.transportRoute, student.transportStop].filter(Boolean).join(" · ") : none}</Row>
         </dl>
       </Block>
 

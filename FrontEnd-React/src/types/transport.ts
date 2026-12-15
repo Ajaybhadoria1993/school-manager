@@ -1,5 +1,7 @@
 /** The school's transport (backend/src/main/transport): vehicles, the people who run them, and routes with stops. */
 
+import type { LoginInvite } from "./staff";
+
 export type VehicleType = "bus" | "mini_bus" | "van" | "auto" | "other";
 export type CrewRole = "driver" | "attendant";
 export type PaperStatus = "ok" | "soon" | "expired" | "missing";
@@ -31,6 +33,9 @@ export interface Vehicle {
   permitExpiry: string | null;
   notes: string | null;
   isActive: boolean;
+  /** Its own driver; one driver is on one vehicle at a time. */
+  driverId: string | null;
+  driver: { id: string; name: string; mobile: string; isActive: boolean } | null;
   /** True while the vehicle has a driver link in force (the live map listens for it). */
   trackingOn: boolean;
   /** The speed it should not go over (km/h); null for the usual school-bus limit, 40. */
@@ -45,6 +50,10 @@ export interface CrewMember {
   name: string;
   role: CrewRole;
   mobile: string;
+  email: string | null;
+  /** The vehicle they drive (a driver is on one at most); null for an attendant or a driver on none. */
+  vehicle: { id: string; number: string } | null;
+  /** The alternate number (the API keeps its first name). */
   emergencyMobile: string | null;
   licenseNumber: string | null;
   licenseExpiry: string | null;
@@ -57,6 +66,8 @@ export interface CrewMember {
   routes: string[];
   /** Whether this driver can sign in to the app, and the staff record the login belongs to. */
   appLogin: { state: "none" | "invited" | "active"; staffId: string | null; email: string | null };
+  /** Only in the answer to Add driver with Give login access ticked: where the invitation went. */
+  invite?: LoginInvite;
 }
 
 export interface RouteStop {
@@ -70,11 +81,18 @@ export interface RouteStop {
 
 export interface TransportRoute {
   id: string;
+  /** "Arera Colony to School": made from the two places. */
   name: string;
+  /** The two places; null on an older route that has only a name. */
+  from: string | null;
+  to: string | null;
   vehicleId: string | null;
   vehicle: { id: string; number: string; registrationNumber: string; seats: number; isActive: boolean } | null;
   driverId: string | null;
+  /** The driver of the route's vehicle (a route has none of its own). */
   driver: { id: string; name: string; mobile: string; isActive: boolean } | null;
+  /** Who drives it today instead, with the reason (empty when none was given); null on a day with the usual driver. */
+  cover: { id: string; name: string; mobile: string; isActive: boolean; reason: string } | null;
   attendantId: string | null;
   attendant: { id: string; name: string; mobile: string; isActive: boolean } | null;
   morningStart: string | null;
@@ -149,6 +167,8 @@ export interface VehicleBody {
   notes: string;
   /** Empty for the usual school-bus limit. */
   speedLimitKmph: number | string;
+  /** The vehicle's own driver; empty for none yet. */
+  driverId: string;
   isActive?: boolean;
 }
 
@@ -156,19 +176,24 @@ export interface CrewBody {
   name: string;
   role: CrewRole;
   mobile: string;
+  email: string;
+  /** The alternate number (the API keeps its first name). */
   emergencyMobile: string;
   licenseNumber: string;
   licenseExpiry: string;
   address: string;
   joiningDate: string;
-  notes: string;
   isActive?: boolean;
+  /** Only when adding a driver: make them a staff member with an app login; their email gets the invitation. */
+  giveLogin?: boolean;
 }
 
 export interface RouteBody {
-  name: string;
+  from: string;
+  to: string;
   vehicleId: string | null;
-  driverId: string | null;
+  /** Only for a vehicle that has no driver yet: this driver becomes the vehicle's driver. */
+  driverId?: string | null;
   attendantId: string | null;
   morningStart: string;
   afternoonStart: string;
@@ -259,4 +284,43 @@ export interface PositionPush {
 export interface DriverSession {
   vehicle: { id: string; number: string; registrationNumber: string };
   routes: string[];
+}
+
+// ---- the driver's own trip (backend/src/main/transport/services/trip.service.ts) -------------------------------------------------------
+
+export interface TripRoute {
+  name: string;
+  from: string | null;
+  to: string | null;
+  morningStart: string | null;
+  afternoonStart: string | null;
+  stops: { name: string; pickupTime: string | null; dropTime: string | null }[];
+}
+
+export interface TripVehicle {
+  id: string;
+  number: string;
+  registrationNumber: string;
+  routes: string[];
+  plan: TripRoute[];
+  /** The driver of this vehicle (the signed-in driver). */
+  driver: { name: string; mobile: string };
+  /** Children placed on its routes. */
+  students: number;
+  speedLimitKmph: number;
+  /** Where the vehicle was last seen; null while it has never reported. */
+  position: { lat: number; lng: number; speedKmph: number | null; heading: number | null; recordedAt: string; isLive: boolean } | null;
+  /** Set on a ride another driver passed to this one for today. */
+  from: { name: string; reason: string } | null;
+}
+
+/** What a signed-in driver sees on their home: the vehicles they drive today, and the trip they are running (if any). */
+export interface MyTrip {
+  isDriver: boolean;
+  /** Why a driver has no vehicle to start, in words. */
+  message: string | null;
+  vehicles: TripVehicle[];
+  givenAway: { vehicleId: string; number: string; toName: string; reason: string }[];
+  drivers: { id: string; name: string }[];
+  running: { vehicleId: string; startedAt: string; paused: { since: string; reason: string } | null } | null;
 }

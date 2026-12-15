@@ -1,0 +1,49 @@
+import type { TripRoute } from "../types";
+
+/** Minutes since midnight of a "HH:MM" (24 hours) time; null when there is none. */
+export function minutesOf(time: string | null | undefined): number | null {
+  if (!time) return null;
+  const [h, m] = time.split(":").map(Number);
+  return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
+}
+
+/** When the bus is due at a stop: the pick-up time, or the drop time when the stop has no pick-up. */
+const dueAt = (s: TripRoute["stops"][number]) => s.pickupTime ?? s.dropTime;
+
+export interface TimelineStop {
+  name: string;
+  time: string | null;
+  kind: "start" | "stop" | "end";
+  /** The first stop the bus has not reached by its time. */
+  next: boolean;
+}
+
+/** A route's stops for the Route details list: the first is the start, the last the end, and the next one the bus is due at is marked. */
+export function timeline(route: TripRoute, nowMinutes: number): TimelineStop[] {
+  const next = route.stops.findIndex((s) => (minutesOf(dueAt(s)) ?? -1) > nowMinutes);
+  return route.stops.map((s, i) => ({
+    name: s.name,
+    time: dueAt(s),
+    kind: i === 0 ? "start" : i === route.stops.length - 1 ? "end" : "stop",
+    next: i === next,
+  }));
+}
+
+/** Minutes until the bus is due at the last stop (the school); null when it has no time or it has passed. */
+export function etaMinutes(route: TripRoute, nowMinutes: number): number | null {
+  const last = minutesOf(dueAt(route.stops[route.stops.length - 1] ?? { name: "", pickupTime: null, dropTime: null }));
+  return last != null && last > nowMinutes ? last - nowMinutes : null;
+}
+
+/** The route to show now: the first one with a stop still ahead, else the first. */
+export function pickRoute(plan: TripRoute[], nowMinutes: number): TripRoute | null {
+  return plan.find((r) => timeline(r, nowMinutes).some((s) => s.next)) ?? plan[0] ?? null;
+}
+
+/** "~45 min", "~1 hr 5 min": a wait the way a person says it. */
+export function inWords(minutes: number): string {
+  if (minutes < 60) return `~${minutes} min`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `~${h} hr ${m} min` : `~${h} hr`;
+}

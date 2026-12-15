@@ -1,7 +1,7 @@
 import { isPersonName, nameLettersMessage } from "../../../utils/personName";
 import { z } from "zod";
 import { isRealDay } from "../../../utils/calendarDay";
-import { CREW_ROLES, MAX_NAME, MAX_NOTES, MAX_SEATS, MAX_STOPS, VEHICLE_TYPES, MIN_SPEED_LIMIT_KMPH, MAX_SPEED_LIMIT_KMPH, SPEED_LOG_KEEP_DAYS } from "../constants";
+import { CREW_ROLES, MAX_NAME, MAX_NOTES, MAX_PLACE, MAX_SEATS, MAX_STOPS, VEHICLE_TYPES, MIN_SPEED_LIMIT_KMPH, MAX_SPEED_LIMIT_KMPH, SPEED_LOG_KEEP_DAYS } from "../constants";
 
 const OBJECT_ID = /^[a-f\d]{24}$/i;
 export const objectId = z.string().regex(OBJECT_ID, "Invalid id");
@@ -60,6 +60,16 @@ const optionalMobile = (what: string) =>
     .transform((v) => (v ? v.replace(/[\s-]/g, "").replace(/^(\+91|0)(?=\d{10}$)/, "") : null))
     .refine((v) => v === null || /^[6-9]\d{9}$/.test(v), `The ${what} is 10 digits, starting with 6, 7, 8 or 9`);
 
+/** An optional email: lowercase, empty means none. */
+const optionalEmail = z
+  .string({ invalid_type_error: "The email must be text" })
+  .trim()
+  .toLowerCase()
+  .max(254, "Keep the email under 254 characters")
+  .nullish()
+  .refine((v) => !v || z.string().email().safeParse(v).success, "Enter a valid email address")
+  .transform((v) => v || null);
+
 /** The plate: letters, digits, spaces and dashes, 6 to 20 characters. */
 export const PLATE_MESSAGE = "Write the number on the plate, like MP09 AB 1234 (letters and digits)";
 const plate = z
@@ -82,6 +92,8 @@ export const vehicleBody = z.object({
   pollutionExpiry: day("pollution (PUC) end day"),
   permitExpiry: day("permit end day"),
   notes: note("note", MAX_NOTES),
+  // The vehicle's own driver; an empty box is none. The server checks it is a working driver of the school who is on no other vehicle.
+  driverId: z.preprocess((v) => (v === "" ? null : v), objectId.nullish().transform((v) => v ?? null)),
   // An empty box is the usual school-bus limit (null). Not sent at all leaves the vehicle's limit as it is.
   speedLimitKmph: z
     .preprocess(
@@ -106,14 +118,25 @@ export const crewBody = z.object({
   name: label("name").refine((v) => v === "" || isPersonName(v), nameLettersMessage("name")),
   role: z.enum(CREW_ROLES, { errorMap: () => ({ message: "Choose driver or attendant" }) }).default("driver"),
   mobile: mobile("mobile number"),
-  emergencyMobile: optionalMobile("emergency number"),
+  email: optionalEmail,
+  emergencyMobile: optionalMobile("alternate number"),
   licenseNumber: note("licence number", 25),
   licenseExpiry: day("licence end day"),
   address: note("address", 200),
   joiningDate: day("joining day"),
   notes: note("note", MAX_NOTES),
 });
-export const createCrewSchema = crewBody;
+/** Said under the email box when the app login is ticked and the email is empty (the same words as Add staff). */
+export const NEEDS_EMAIL_MESSAGE = "Enter the email: the login invitation is sent to it";
+/**
+ * `POST /transport/drivers`. `giveLogin` (2026-12-15) makes the driver a staff member (post Driver) with an app login in the same step: their
+ * email is the login and the invitation goes to it, so it is then needed. Only a driver signs in.
+ */
+export const createCrewSchema = crewBody.extend({ giveLogin: z.boolean().optional() }).superRefine((value, ctx) => {
+  if (!value.giveLogin) return;
+  if (value.role !== "driver") ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["giveLogin"], message: "Only a driver gets an app login" });
+  else if (!value.email) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["email"], message: NEEDS_EMAIL_MESSAGE });
+});
 export const updateCrewSchema = crewBody.partial().extend({ isActive: z.boolean().optional() }).refine((v) => Object.keys(v).length > 0, "Nothing to change");
 export const listCrewQuerySchema = z.object({ search: z.string().trim().max(60).optional(), status, role: z.enum(["driver", "attendant", "all"]).default("all") });
 export type CrewInput = z.infer<typeof createCrewSchema>;
@@ -127,9 +150,18 @@ const stop = z.object({
   // An empty box is no fee (null), not 0.
   fee: z.preprocess((v) => (v === "" || v === undefined ? null : v), z.coerce.number({ invalid_type_error: "The fee is a number" }).min(0, "The fee cannot be below 0").max(100000, "The fee is too large").nullable()),
 });
-export const routeBody = z.object({
-  name: label("route name"),
+/** A place a route starts from or ends at; an empty box is not given. */
+const place = (what: string) => z.preprocess((v) => (v === "" || v === null ? undefined : v), label(what, MAX_PLACE).optional());
+export const FROM_MESSAGE = "Enter the place the route starts from";
+export const TO_MESSAGE = "Enter the place the route goes to";
+export const VEHICLE_MESSAGE = "Choose the vehicle";
+const routeFields = z.object({
+  // The route's name is "<from> to <to>" (2026-12-15). A name alone is still read, for a route made before the two places were asked.
+  name: z.preprocess((v) => (v === "" || v === null ? undefined : v), label("route name", 100).optional()),
+  from: place("place the route starts from"),
+  to: place("place the route goes to"),
   vehicleId: objectId.nullish().transform((v) => v ?? null),
+  /** Given to the route's vehicle when it has none (it is the vehicle's driver, not the route's); not kept on the route. */
   driverId: objectId.nullish().transform((v) => v ?? null),
   attendantId: objectId.nullish().transform((v) => v ?? null),
   morningStart: time("morning start time"),
@@ -137,8 +169,13 @@ export const routeBody = z.object({
   stops: z.array(stop).max(MAX_STOPS, `A route has up to ${MAX_STOPS} stops`).default([]),
   notes: note("note", MAX_NOTES),
 });
-export const createRouteSchema = routeBody;
-export const updateRouteSchema = routeBody.partial().extend({ isActive: z.boolean().optional() }).refine((v) => Object.keys(v).length > 0, "Nothing to change");
+export const createRouteSchema = routeFields.superRefine((v, ctx) => {
+  if (v.name) return; // an older route, made with a name only, needed no vehicle
+  if (!v.vehicleId) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["vehicleId"], message: VEHICLE_MESSAGE });
+  if (!v.from) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["from"], message: FROM_MESSAGE });
+  if (!v.to) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["to"], message: TO_MESSAGE });
+});
+export const updateRouteSchema = routeFields.partial().extend({ isActive: z.boolean().optional() }).refine((v) => Object.keys(v).length > 0, "Nothing to change");
 export const listRoutesQuerySchema = z.object({ search: z.string().trim().max(60).optional(), status });
 export type RouteInput = z.infer<typeof createRouteSchema>;
 export type RouteUpdate = z.infer<typeof updateRouteSchema>;
@@ -156,11 +193,15 @@ export const speedingQuerySchema = z.object({ days: z.coerce.number().int().min(
 
 export const startTripSchema = z.object({ vehicleId: objectId });
 export const takeBackSchema = startTripSchema;
-/** Why the bus stopped, or why the ride goes to another driver: the school reads it. */
+/** Why the bus stopped: the school reads it. */
 const why = label("reason", 200);
 export const pauseTripSchema = z.object({ reason: why });
-export const handoverSchema = z.object({ vehicleId: objectId, toDriverId: objectId, reason: why });
+/** Why a ride goes to another driver is optional (an emergency has no time to explain): empty means none. */
+export const handoverSchema = z.object({ vehicleId: objectId, toDriverId: objectId, reason: note("reason", 200) });
 export type HandoverInput = z.output<typeof handoverSchema>;
+/** `PUT /transport/vehicles/:id/driver-today`: the school puts another driver on the vehicle for today only (the vehicle's own driver again to undo it). */
+export const driverTodaySchema = z.object({ driverId: objectId, reason: note("reason", 200) });
+export type DriverTodayInput = z.output<typeof driverTodaySchema>;
 
 // ---- live tracking -------------------------------------------------------------------------------------------------------------------
 const optionalNumber = (what: string, min: number, max: number) =>

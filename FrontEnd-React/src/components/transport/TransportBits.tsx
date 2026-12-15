@@ -9,10 +9,10 @@ import { Input } from "../ui/Input";
 const TONE = { ok: "success", soon: "warning", expired: "danger", missing: "neutral" } as const;
 
 /** One paper as a pill: its name and how it stands (green valid, amber ending soon, red ended, grey not given). */
-export function PaperPill({ paper }: { paper: Paper }) {
+export function PaperPill({ paper, bare }: { paper: Paper; /** Without its name, where the column already says it. */ bare?: boolean }) {
   return (
     <Badge tone={TONE[paper.status]} title={paperWords(paper)} className="h-auto min-h-6 flex-wrap gap-x-1 py-0.5 text-[11px]">
-      <span className="font-bold">{paper.label}</span>
+      {!bare && <span className="font-bold">{paper.label}</span>}
       <span className="font-medium">{paperWords(paper)}</span>
     </Badge>
   );

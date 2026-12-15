@@ -424,10 +424,14 @@ export const admitStudentSchema = z
      * the student in. It must leave room for the student; the server raises the seats only when it is really full.
      */
     raiseSeatsTo: raiseSeatsTo.optional(),
+    /** The school bus the child takes (2026-12-15): the route and the stop they board at, put on the child in the same request. */
+    busRouteId: z.preprocess((v) => (v === "" ? null : v), objectId.nullish()),
+    busStop: z.preprocess((v) => (typeof v === "string" ? v.trim() || null : v), z.string().max(100).nullish()),
     /** The person saw the possible duplicate (same name, birthday and primary mobile) and says it is a different child. */
     confirmNotDuplicate: z.boolean().default(false),
   })
   .superRefine((input, ctx) => {
+    if (input.busRouteId && !input.busStop) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["busStop"], message: "Choose the stop where the child boards" });
     const primaries = input.guardians.filter((g) => g.isPrimary).length;
     if (primaries === 0) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["guardians"], message: "Choose one primary guardian" });
     if (primaries > 1) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["guardians"], message: "Only one guardian can be the primary guardian" });
@@ -487,11 +491,15 @@ export const updateStudentSchema = z
     // null (or every box empty) clears it.
     previousSchool: previousSchool.nullable().optional(),
     staffWard,
+    /** The school bus (2026-12-15): a route and the stop to put the child on it (or change it), both null to take them off the bus. */
+    busRouteId: z.preprocess((v) => (v === "" ? null : v), objectId.nullish()),
+    busStop: z.preprocess((v) => (typeof v === "string" ? v.trim() || null : v), z.string().max(100).nullish()),
     ...recordsClearable,
     rteSeat: yesNo,
     bpl: yesNo,
     custom: customAnswers,
   })
+  .refine((v) => !v.busRouteId || !!v.busStop, { path: ["busStop"], message: "Choose the stop where the child boards" })
   .refine(hasAChange, NOTHING_TO_CHANGE);
 
 /**

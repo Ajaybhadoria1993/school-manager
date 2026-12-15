@@ -26,6 +26,11 @@ export interface IVehicle {
   permitExpiry: string | null;
   notes: string | null;
   isActive: boolean;
+  /**
+   * Its own driver (a working CrewMember, role driver), or null. One driver is on one vehicle at a time (a unique index); a vehicle made
+   * inactive, or a driver made inactive, lets go of the other.
+   */
+  driverId: Types.ObjectId | null;
   /** The speed it should not go over (km/h); null for the usual school-bus limit (DEFAULT_SPEED_LIMIT_KMPH). */
   speedLimitKmph: number | null;
   /** SHA-256 of the secret in the driver's tracking link (never the secret itself); null when no link is issued. Not read unless asked for. */
@@ -60,6 +65,7 @@ const vehicleSchema = new Schema<IVehicle>(
     permitExpiry: { type: String, default: null },
     notes: { type: String, default: null, trim: true, maxlength: MAX_NOTES },
     isActive: { type: Boolean, default: true },
+    driverId: { type: Schema.Types.ObjectId, ref: "CrewMember", default: null },
     speedLimitKmph: { type: Number, default: null },
     trackingKeyHash: { type: String, default: null, select: false },
     trackingKeyAt: { type: Date, default: null },
@@ -76,5 +82,7 @@ const vehicleSchema = new Schema<IVehicle>(
 vehicleSchema.plugin(tenantScope);
 vehicleSchema.index({ tenantId: 1, numberKey: 1 }, { unique: true, name: "one_vehicle_per_number" });
 vehicleSchema.index({ tenantId: 1, registrationKey: 1 }, { unique: true, name: "one_vehicle_per_plate" });
+// One driver on one vehicle at a time (only vehicles that have a driver count).
+vehicleSchema.index({ tenantId: 1, driverId: 1 }, { unique: true, partialFilterExpression: { driverId: { $type: "objectId" } }, name: "one_vehicle_per_driver" });
 
 export const Vehicle = model<IVehicle>("Vehicle", vehicleSchema);

@@ -70,12 +70,13 @@ export default function VehiclesPage() {
         <StudentsNotice icon={Bus} tone="primary" title={search || status !== "active" ? "No vehicle matches" : "No vehicles yet"} actions={mayChange && !search && status === "active" ? add : undefined} />
       ) : (
         <Card className="overflow-x-auto">
-          <table aria-label="Vehicles" className="w-full min-w-[56rem] border-collapse text-sm">
+          <table aria-label="Vehicles" className="w-full min-w-[62rem] border-collapse text-sm">
             <thead>
               <tr className="border-b border-border bg-surface-muted/60">
                 <th scope="col" className={TH}>Vehicle</th>
                 <th scope="col" className={TH}>Kind</th>
                 <th scope="col" className={TH}>Seats</th>
+                <th scope="col" className={TH}>Driver</th>
                 <th scope="col" className={TH}>Papers</th>
                 <th scope="col" className={TH}>Routes</th>
                 <th scope="col" className={TH}>Status</th>
@@ -93,8 +94,19 @@ export default function VehiclesPage() {
                   <td className="px-4 py-3 align-top">{v.typeLabel}</td>
                   <td className="px-4 py-3 align-top font-semibold">{v.seats}</td>
                   <td className="px-4 py-3 align-top">
+                    {v.driver ? (
+                      <>
+                        <span className="block font-semibold text-foreground">{v.driver.name}</span>
+                        <span className="block text-xs tabular-nums text-foreground-muted">{v.driver.mobile}</span>
+                      </>
+                    ) : (
+                      <span className="text-foreground-muted">No driver yet</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 align-top">
                     <ul aria-label={`Papers of ${v.number}`} className="flex max-w-md flex-wrap gap-1.5">
-                      {v.papers.map((p) => (
+                      {/* The permit is not asked in the form any more: shown only for a vehicle that already has one. */}
+                      {v.papers.filter((p) => p.key !== "permitExpiry" || p.expiry).map((p) => (
                         <li key={p.key}>
                           <PaperPill paper={p} />
                         </li>

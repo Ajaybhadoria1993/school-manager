@@ -108,6 +108,9 @@ export function toggled(list: readonly string[], key: string, on: boolean): stri
 export const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((k) => b.includes(k));
 
 /** The school's subscription: its administrator, and whoever of the people who run the school was given it (full access alone is not it). */
+/** A staff member whose post is Driver: their home is My trip, and the menu keeps only what a driver needs (2026-12-15). */
+export const isDriver = (user: AuthUser | null | undefined): boolean => user?.role === "staff" && user.roleLabel === "Driver";
+
 export const maySubscribe = (user: AuthUser | null | undefined): boolean => user?.role === "school_admin" || !!user?.permissions?.includes("subscription.manage");
 
 /** Writing an inquiry: the desk only (2026-12-06). The school admin and the principal read them and never write one, whatever the list says. */

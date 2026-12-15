@@ -6,23 +6,21 @@ import { getApiError } from "../../utils/apiErrors";
 import { AppModal, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
 import { Field } from "../ui/Field";
-import { Input, Textarea } from "../ui/Input";
-import { Select } from "../ui/Select";
-import { Switch } from "../ui/Switch";
+import { Input } from "../ui/Input";
+import { LoginAccessBox } from "../logins/LoginAccessBox";
+import { useCan } from "../../hooks/useCan";
 import { useToast } from "../ui/toast-context";
-import { fieldErrorsOf } from "../../utils/transport";
-
-const ROLES: { value: CrewRole; label: string }[] = [
-  { value: "driver", label: "Driver" },
-  { value: "attendant", label: "Attendant (conductor, bus aunty / uncle)" },
-];
+import { fieldErrorsOf, mobileDigits, mobileProblem } from "../../utils/transport";
 
 const bodyOf = (p: CrewMember | undefined, role: CrewRole): CrewBody =>
   p
-    ? { name: p.name, role: p.role, mobile: p.mobile, emergencyMobile: p.emergencyMobile ?? "", licenseNumber: p.licenseNumber ?? "", licenseExpiry: p.licenseExpiry ?? "", address: p.address ?? "", joiningDate: p.joiningDate ?? "", notes: p.notes ?? "", isActive: p.isActive }
-    : { name: "", role, mobile: "", emergencyMobile: "", licenseNumber: "", licenseExpiry: "", address: "", joiningDate: "", notes: "" };
+    ? { name: p.name, role: p.role, mobile: p.mobile, email: p.email ?? p.appLogin.email ?? "", emergencyMobile: p.emergencyMobile ?? "", licenseNumber: p.licenseNumber ?? "", licenseExpiry: p.licenseExpiry ?? "", address: p.address ?? "", joiningDate: p.joiningDate ?? "" }
+    : { name: "", role, mobile: "", email: "", emergencyMobile: "", licenseNumber: "", licenseExpiry: "", address: "", joiningDate: "" };
 
-/** Add a driver or an attendant, or change one: who they are, how to reach them, and a driver's licence. */
+/**
+ * Add a driver or an attendant, or change one. A driver asks for: name, mobile number, email, alternate number, driving licence, licence valid
+ * till, joined on and address. An attendant asks the same without the licence.
+ */
 export function CrewDialog({ person, role = "driver", onClose }: { person?: CrewMember; role?: CrewRole; onClose: () => void }) {
   const [form, setForm] = useState<CrewBody>(() => bodyOf(person, role));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -30,22 +28,38 @@ export function CrewDialog({ person, role = "driver", onClose }: { person?: Crew
   const [create, creating] = useCreateCrewMutation();
   const [update, updating] = useUpdateCrewMutation();
   const { push } = useToast();
+  // A login is a staff record: only a person who may add staff gets the box (the server asks the same).
+  const mayGiveLogin = useCan()("staff.add");
   const busy = creating.isLoading || updating.isLoading;
   const set = <K extends keyof CrewBody>(key: K, value: CrewBody[K]) => setForm((f) => ({ ...f, [key]: value }));
   const driver = form.role === "driver";
+  // The email is the driver's login: once it is given (here, or on the staff record their app login belongs to) it is not changed.
+  const emailGiven = !!(person && (person.email || person.appLogin.email));
 
   async function save() {
     setProblem(null);
     const local: Record<string, string> = {};
     if (!form.name.trim()) local.name = "Enter the name";
-    if (form.mobile.replace(/\D/g, "").length < 10) local.mobile = "Enter the 10-digit mobile number";
+    const badMobile = mobileProblem("mobile number", form.mobile, true);
+    if (badMobile) local.mobile = badMobile;
+    const badAlternate = mobileProblem("alternate number", form.emergencyMobile, false);
+    if (badAlternate) local.emergencyMobile = badAlternate;
+    if (form.giveLogin && !form.email.trim()) local.email = "Enter the email: the login invitation is sent to it";
+    else if (form.email.trim() && !/^\S+@\S+\.\S+$/.test(form.email.trim())) local.email = "Enter a valid email address";
     setErrors(local);
     if (Object.keys(local).length > 0) return;
     try {
       // An attendant has no licence.
       const body = driver ? form : { ...form, licenseNumber: "", licenseExpiry: "" };
       if (person) await update({ id: person.id, body }).unwrap();
-      else await create(body).unwrap();
+      else {
+        const made = await create(body).unwrap();
+        const invite = made.data.invite;
+        if (invite) {
+          push(invite.emailSent ? "success" : "error", invite.emailSent ? `Driver added. Invitation sent to ${invite.email}` : `Driver added, but the email to ${invite.email} could not be sent. Use Send again.`);
+          return onClose();
+        }
+      }
       push("success", person ? "Saved" : driver ? "Driver added" : "Attendant added");
       onClose();
     } catch (err) {
@@ -56,7 +70,7 @@ export function CrewDialog({ person, role = "driver", onClose }: { person?: Crew
 
   return (
     <AppModal
-      title={person ? `Change ${person.name}` : form.role === "driver" ? "Add driver" : "Add attendant"}
+      title={person ? `Change ${person.name}` : driver ? "Add driver" : "Add attendant"}
       icon={UserRoundCog}
       size="lg"
       busy={busy}
@@ -76,21 +90,21 @@ export function CrewDialog({ person, role = "driver", onClose }: { person?: Crew
         <Field id="crew-name" label="Name" error={errors.name}>
           <Input id="crew-name" value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="Ramesh Yadav" maxLength={60} />
         </Field>
-        <Field id="crew-role" label="Works as" error={errors.role}>
-          <Select id="crew-role" value={form.role} onChange={(v) => set("role", v as CrewRole)} options={ROLES} />
-        </Field>
         <Field id="crew-mobile" label="Mobile number" error={errors.mobile}>
-          <Input id="crew-mobile" type="tel" inputMode="numeric" value={form.mobile} onChange={(e) => set("mobile", e.target.value)} placeholder="98765 43210" maxLength={16} />
+          <Input id="crew-mobile" type="tel" inputMode="numeric" autoComplete="off" value={form.mobile} onChange={(e) => set("mobile", mobileDigits(e.target.value))} placeholder="9876543210" />
         </Field>
-        <Field id="crew-emergencyMobile" label="Emergency number" optional error={errors.emergencyMobile} hint="A family member to call">
-          <Input id="crew-emergencyMobile" type="tel" inputMode="numeric" value={form.emergencyMobile} onChange={(e) => set("emergencyMobile", e.target.value)} maxLength={16} />
+        <Field id="crew-email" label="Email" optional={!form.giveLogin && !emailGiven} error={errors.email} hint={emailGiven ? "Once given, the email cannot be changed" : undefined}>
+          <Input id="crew-email" type="email" value={form.email} onChange={(e) => set("email", e.target.value)} placeholder="ramesh@example.com" maxLength={120} disabled={emailGiven} />
+        </Field>
+        <Field id="crew-emergencyMobile" label="Alternate number" optional error={errors.emergencyMobile}>
+          <Input id="crew-emergencyMobile" type="tel" inputMode="numeric" autoComplete="off" value={form.emergencyMobile} onChange={(e) => set("emergencyMobile", mobileDigits(e.target.value))} placeholder="9876543210" />
         </Field>
         {driver && (
           <>
             <Field id="crew-licenseNumber" label="Driving licence number" optional error={errors.licenseNumber}>
               <Input id="crew-licenseNumber" value={form.licenseNumber} onChange={(e) => set("licenseNumber", e.target.value.toUpperCase())} placeholder="MP09 20110012345" maxLength={25} />
             </Field>
-            <Field id="crew-licenseExpiry" label="Licence valid till" optional error={errors.licenseExpiry} hint="The last day it is valid">
+            <Field id="crew-licenseExpiry" label="Licence valid till" optional error={errors.licenseExpiry}>
               <Input id="crew-licenseExpiry" type="date" value={form.licenseExpiry} onChange={(e) => set("licenseExpiry", e.target.value)} />
             </Field>
           </>
@@ -101,15 +115,10 @@ export function CrewDialog({ person, role = "driver", onClose }: { person?: Crew
         <Field id="crew-address" label="Address" optional error={errors.address}>
           <Input id="crew-address" value={form.address} onChange={(e) => set("address", e.target.value)} maxLength={200} />
         </Field>
-        <Field id="crew-notes" label="Note" optional error={errors.notes} className="sm:col-span-2">
-          <Textarea id="crew-notes" rows={2} value={form.notes} onChange={(e) => set("notes", e.target.value)} maxLength={300} />
-        </Field>
+        {!person && driver && mayGiveLogin && (
+          <LoginAccessBox id="crew-giveLogin" className="w-fit sm:col-span-2" checked={!!form.giveLogin} onChange={(on) => set("giveLogin", on)} />
+        )}
       </div>
-      {person && (
-        <Switch checked={form.isActive ?? true} onChange={(on) => set("isActive", on)}>
-          Working with the school (switch off when they leave)
-        </Switch>
-      )}
       <ModalError message={problem} />
     </AppModal>
   );

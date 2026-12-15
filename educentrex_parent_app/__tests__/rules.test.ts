@@ -26,6 +26,18 @@ it('says what the bus is doing', () => {
   expect(busState(bus(null, null)).label).toBe('Not started');
   expect(busState(bus(null, 7200)).detail).toBe('Last seen 2 h ago.');
   expect(busState({ assigned: true }).label).toBe('Tracking off');
+  // A live bus the driver has paused is standing, and the reason is told.
+  const standing = busState({
+    assigned: true,
+    tracking: {
+      enabled: true,
+      live: { lat: 1, lng: 2, speedKmph: 0, ageSeconds: 4 },
+      lastSeenSeconds: 4,
+      paused: { reason: 'Puncture' },
+    },
+  });
+  expect(standing.label).toBe('Bus stopped');
+  expect(standing.detail).toBe('Puncture');
 });
 
 it('averages each subject over exams and tests, best first', () => {

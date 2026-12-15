@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Types } from "mongoose";
 import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
@@ -8,6 +9,7 @@ import { clock } from "../../../utils/clock";
 import { StaffMember } from "../../staff/models/StaffMember";
 import { User } from "../../users/models/User";
 import { TRIP_MAX_HOURS } from "../constants";
+import { RouteRider } from "../models/RouteRider";
 
 /** A driver signed in to the staff app starts and ends the trip of their own bus; the phone then sends positions with that trip's key. */
 const api = "/api/v1/transport";
@@ -33,14 +35,15 @@ async function setUp({ mobile = MOBILE as string | null, crew = true, route = tr
   await StaffMember.create({ tenantId: school.tenantId, name: "Ramesh Yadav", nameKey: "ramesh yadav", role: "driver", mobile, status: "active", userId: user!._id });
   const vehicle = (await post(school.token, "/vehicles", BUS)).body.data.id as string;
   const crewId = crew ? ((await post(school.token, "/drivers", { name: "Ramesh Yadav", mobile: MOBILE })).body.data.id as string) : null;
-  if (route) await post(school.token, "/routes", { name: "Route 1", vehicleId: vehicle, driverId: crewId, stops: [{ name: "Arera" }] });
+  if (crewId) await request(app).patch(`${api}/vehicles/${vehicle}`).set(auth(school.token)).send({ driverId: crewId });
+  if (route) await post(school.token, "/routes", { name: "Route 1", vehicleId: vehicle, stops: [{ name: "Arera" }] });
   return { school, driver, vehicle, userId: user!._id };
 }
 
 describe("the driver's trip from the app", () => {
   it("shows the driver their bus, starts the trip, carries its positions to the school and ends it", async () => {
     const { school, driver, vehicle } = await setUp();
-    expect(await myTrip(driver)).toEqual({ isDriver: true, message: null, running: null, givenAway: [], drivers: [], vehicles: [{ id: vehicle, number: "Bus 1", registrationNumber: "MP09 AB 1234", routes: ["Route 1"], plan: [{ name: "Route 1", morningStart: null, afternoonStart: null, stops: [{ name: "Arera", pickupTime: null, dropTime: null }] }], from: null }] });
+    expect(await myTrip(driver)).toEqual({ isDriver: true, message: null, running: null, givenAway: [], drivers: [], vehicles: [{ id: vehicle, number: "Bus 1", registrationNumber: "MP09 AB 1234", routes: ["Route 1"], plan: [{ name: "Route 1", from: null, to: null, morningStart: null, afternoonStart: null, stops: [{ name: "Arera", pickupTime: null, dropTime: null }] }], from: null, driver: { name: "Ramesh Yadav", mobile: MOBILE }, students: 0, speedLimitKmph: expect.any(Number), position: null }] });
     expect(await onMap(school.token)).toEqual([]);
 
     const started = await post(driver, "/my-trip/start", { vehicleId: vehicle });
@@ -51,6 +54,12 @@ describe("the driver's trip from the app", () => {
     expect((await onMap(school.token))[0]).toMatchObject({ vehicleId: vehicle, position: { status: "live", speedKmph: 22 } });
     expect(JSON.stringify((await request(app).get(`${api}/vehicles`).set(auth(school.token))).body)).not.toContain(key.split(".")[1]);
 
+    // Students on the bus = the children placed on its routes.
+    const routeId = (await request(app).get(`${api}/routes`).set(auth(school.token))).body.data.items[0].id as string;
+    await RouteRider.create({ tenantId: school.tenantId, studentId: new Types.ObjectId(), routeId, stopName: "Arera" });
+    expect((await myTrip(driver)).vehicles[0].students).toBe(1);
+    // The driver reads where the bus was last seen, so their map opens on it.
+    expect((await myTrip(driver)).vehicles[0].position).toMatchObject({ lat: 23.26, lng: 77.41, speedKmph: 22, isLive: true });
     expect((await post(driver, "/my-trip/end")).status).toBe(200);
     expect((await ping(key)).status).toBe(401);
     expect((await myTrip(driver)).running).toBeNull();
@@ -151,7 +160,7 @@ describe("passing today's ride to another driver", () => {
     expect((await myTrip(driver)).drivers).toEqual([{ id: other.crewId, name: "Suresh Pal" }]);
     const key = (await post(driver, "/my-trip/start", { vehicleId: vehicle })).body.data.key as string;
 
-    expect((await post(driver, "/my-trip/handover", { vehicleId: vehicle, toDriverId: other.crewId })).status).toBe(400);
+    expect((await post(driver, "/my-trip/handover", { vehicleId: vehicle })).status).toBe(400); // who gets it is needed; the reason is not (2026-12-15)
     expect((await post(driver, "/my-trip/handover", { vehicleId: vehicle, toDriverId: other.crewId, reason: "Fever" })).status).toBe(200);
     expect((await ping(key)).status).toBe(401);
     expect(await myTrip(driver)).toMatchObject({ running: null, message: null, vehicles: [], givenAway: [{ vehicleId: vehicle, number: "Bus 1", toName: "Suresh Pal", reason: "Fever" }] });
@@ -169,6 +178,13 @@ describe("passing today's ride to another driver", () => {
     expect(await myTrip(driver)).toMatchObject({ givenAway: [], vehicles: [{ id: vehicle, from: null }] });
     expect((await myTrip(other.token)).vehicles).toEqual([]);
     expect((await post(driver, "/my-trip/take-back", { vehicleId: vehicle })).status).toBe(404);
+  });
+
+  it("needs no reason to pass the ride", async () => {
+    const { school, driver, vehicle } = await setUp();
+    const other = await secondDriver(school);
+    expect((await post(driver, "/my-trip/handover", { vehicleId: vehicle, toDriverId: other.crewId })).status).toBe(200);
+    expect((await myTrip(other.token)).vehicles).toMatchObject([{ id: vehicle, from: { name: "Ramesh Yadav", reason: "" } }]);
   });
 
   it("can be handed back by the one who got it, and lasts only that day", async () => {

@@ -536,9 +536,9 @@ export const Notify = {
   },
 
   /** Today's ride went to another driver: that driver and the school. */
-  rideGiven(tenantId: string, actorId: string, facts: { number: string; from: string; to: string; toLogin: string; reason: string }) {
+  rideGiven(tenantId: string, actorId: string, facts: { number: string; from: string; to: string; toLogin: string | null; reason: string }) {
     NotificationService.later(tenantId, actorId, async () => [
-      { kind: "transport.handover" as const, title: `Today's ride is yours: ${facts.number}`, body: joined(`From ${facts.from}`, facts.reason), link: "/dashboard", to: [facts.toLogin] },
+      { kind: "transport.handover" as const, title: `Today's ride is yours: ${facts.number}`, body: joined(`From ${facts.from}`, facts.reason), link: "/dashboard", to: facts.toLogin ? [facts.toLogin] : [] },
       { kind: "transport.handover" as const, title: `${facts.number}: today's ride given to ${facts.to}`, body: joined(`By ${facts.from}`, facts.reason), link: "/transport/tracking", to: "admins" as const },
     ]);
   },

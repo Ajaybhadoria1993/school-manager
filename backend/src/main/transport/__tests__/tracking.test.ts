@@ -132,7 +132,8 @@ describe("positions", () => {
     const s = await createSchool("Sunrise Public School");
     const id = await vehicleOf(s.token);
     const driver = (await request(app).post(`${api}/drivers`).set(auth(s.token)).send({ name: "Ramesh Yadav", mobile: "9876543210" })).body.data.id as string;
-    await request(app).post(`${api}/routes`).set(auth(s.token)).send({ name: "Route 1", vehicleId: id, driverId: driver, stops: [{ name: "Arera" }] });
+    await request(app).patch(`${api}/vehicles/${id}`).set(auth(s.token)).send({ driverId: driver });
+    await request(app).post(`${api}/routes`).set(auth(s.token)).send({ name: "Route 1", vehicleId: id, stops: [{ name: "Arera" }] });
     const link = await linkOf(s.token, id);
 
     // Linked but never reported: on the list, with no position.
@@ -341,7 +342,8 @@ describe("speed", () => {
   it("rings the bell of those who run the school, at most once in ten minutes for a vehicle", async () => {
     const { s, id, link } = await setUp();
     const driver = await request(app).post(`${api}/drivers`).set(auth(s.token)).send({ name: "Ramesh Kumar", role: "driver", mobile: "9876543210" });
-    expect((await request(app).post(`${api}/routes`).set(auth(s.token)).send({ name: "North", vehicleId: id, driverId: driver.body.data.id, stops: [{ name: "Gate" }] })).status).toBe(201);
+    await request(app).patch(`${api}/vehicles/${id}`).set(auth(s.token)).send({ driverId: driver.body.data.id });
+    expect((await request(app).post(`${api}/routes`).set(auth(s.token)).send({ name: "North", vehicleId: id, stops: [{ name: "Gate" }] })).status).toBe(201);
     const reception = await addColleague(s.tenantId, "management");
     const bell = async (token: string) => {
       await NotificationService.idle();

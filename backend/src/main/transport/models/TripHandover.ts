@@ -16,6 +16,7 @@ export interface ITripHandover {
   ownerCrewId: Types.ObjectId;
   fromCrewId: Types.ObjectId;
   toCrewId: Types.ObjectId;
+  /** Why (the school or the driver may say nothing: empty). */
   reason: string;
   createdAt: Date;
 }
@@ -26,7 +27,7 @@ const handoverSchema = new Schema<ITripHandover>({
   ownerCrewId: { type: Schema.Types.ObjectId, ref: "CrewMember", required: true },
   fromCrewId: { type: Schema.Types.ObjectId, ref: "CrewMember", required: true },
   toCrewId: { type: Schema.Types.ObjectId, ref: "CrewMember", required: true },
-  reason: { type: String, required: true, maxlength: 200 },
+  reason: { type: String, default: "", maxlength: 200 },
   createdAt: { type: Date, default: Date.now },
 });
 

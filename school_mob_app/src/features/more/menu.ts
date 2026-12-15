@@ -10,6 +10,7 @@ import {
   can,
   canOnSchool,
   FULL_ACCESS_ROLES,
+  isDriver,
   maySubscribe,
 } from '@/core/utils/permissions';
 import { decidesRequests } from '@/features/requests/model';
@@ -462,6 +463,10 @@ export const MENU: MenuEntry[] = [
 ];
 
 export function menuVisible(item: MenuEntry, user: AuthUser): boolean {
+  // A driver has no leave, letters, documents or salary pages here.
+  if (item.group === 'My work' && isDriver(user)) {
+    return false;
+  }
   if (item.decidersOnly && !decidesRequests(user)) {
     return false;
   }

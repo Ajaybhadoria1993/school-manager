@@ -213,7 +213,18 @@ const ANSWERS: Record<string, unknown> = {
   },
   '/parent/children/c1/bus': {
     assigned: true,
-    route: { name: 'Route 1', morningStart: '07:00', afternoonStart: '14:00' },
+    route: {
+      name: 'Route 1',
+      from: 'Arera Colony',
+      to: 'School',
+      morningStart: '07:00',
+      afternoonStart: '14:00',
+      stops: [
+        { name: 'Arera Colony', pickupTime: '07:05', dropTime: '14:40' },
+        { name: 'MG Road', pickupTime: '07:15', dropTime: '14:30' },
+        { name: 'School gate', pickupTime: '07:40', dropTime: null },
+      ],
+    },
     stop: { name: 'MG Road', pickupTime: '07:15', dropTime: '14:30' },
     vehicle: { number: 'Bus 3', registrationNumber: 'MP04 AB 1234' },
     driver: { name: 'Ramesh', mobile: '9111111111' },
@@ -222,6 +233,7 @@ const ANSWERS: Record<string, unknown> = {
       enabled: true,
       live: { lat: 23.25, lng: 77.41, speedKmph: 30, ageSeconds: 5 },
       lastSeenSeconds: 5,
+      paused: null,
     },
   },
   '/parent/children/c1/fees': {

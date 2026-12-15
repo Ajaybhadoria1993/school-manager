@@ -23,6 +23,7 @@ import {
   seatsTakenIn,
 } from "./placement";
 import { raiseSeats } from "./seatRaise";
+import { RiderService } from "../../transport/services/rider.service";
 import { staffWardDto, staffWardOf } from "./staffWard";
 import { assertNotActiveElsewhere, parentMobilesOf } from "./oneSchool";
 import {
@@ -107,7 +108,7 @@ export class StudentService {
     if (!student) throw STUDENT_NOT_FOUND();
 
     const guardianIds = student.guardians.map((g) => g.guardianId);
-    const [year, guardians, enrolments, siblings, changes] = await Promise.all([
+    const [year, guardians, enrolments, siblings, changes, bus] = await Promise.all([
       shownYear(school),
       Guardian.find({ tenantId: school, _id: { $in: guardianIds } }).lean(),
       Enrolment.find({ tenantId: school, studentId: student._id }).lean(),
@@ -116,6 +117,7 @@ export class StudentService {
         .sort({ nameKey: 1, _id: 1 })
         .lean(),
       EnrolmentChange.find({ tenantId: school, studentId: student._id }).sort({ createdAt: -1, _id: -1 }).limit(100).lean(),
+      RiderService.busOf(school, student._id),
     ]);
     const [years, classes, sections, siblingPlaces] = await Promise.all([
       AcademicYear.find({ tenantId: school, _id: { $in: enrolments.map((e) => e.academicYearId) } }).select("name status startDate").lean(),
@@ -175,6 +177,7 @@ export class StudentService {
       ...recordsOf(student),
       custom: customOf(student.custom),
       staffWard: staffWardDto(student.staffWard),
+      bus,
       previousSchool: student.previousSchool
         ? {
             name: student.previousSchool.name,
@@ -390,6 +393,10 @@ export class StudentService {
     if (input.previousSchool !== undefined) set.previousSchool = input.previousSchool;
     if (input.staffWard !== undefined) set.staffWard = await staffWardOf(school, input.staffWard);
     for (const key of RECORD_FIELDS) if (input[key] !== undefined) set[key] = input[key];
+    // The school bus: checked now (nothing is written on a refusal), put on after the rest is saved. null takes the child off it.
+    const boarding = input.busRouteId && input.busStop ? await RiderService.boarding(school, input.busRouteId, input.busStop) : null;
+    if (boarding) Object.assign(set, { transportRoute: boarding.route.name, transportStop: boarding.stop.name });
+    else if (input.busRouteId === null) Object.assign(set, { transportRoute: null, transportStop: null });
     if (input.rteSeat !== undefined) set.rteSeat = input.rteSeat;
     if (input.bpl !== undefined) set.bpl = input.bpl;
     // The school's own fields: each answer sent is set, each cleared one taken away; the others stay as they are.
@@ -420,6 +427,8 @@ export class StudentService {
       if (isDuplicateKey(err) && input.aadhaarNumber) throw aadhaarTaken(input.aadhaarNumber);
       throw err;
     }
+    if (boarding) await RiderService.place(school, current._id, boarding.route._id, boarding.stop.name);
+    else if (input.busRouteId === null) await RiderService.unplace(school, current._id);
     return StudentService.get(tenantId, current._id);
   }
 

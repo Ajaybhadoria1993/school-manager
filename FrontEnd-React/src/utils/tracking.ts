@@ -113,3 +113,47 @@ function safeStorage(): Storage | null {
     return null;
   }
 }
+
+// ---- the signed-in driver's trip on this browser ------------------------------------------------------------------------------------------
+const TRIP_KEY_STORAGE = "school_erp_trip_key";
+
+/** The key a started trip is sent positions with (shown once by the server) is kept here while the trip runs, so a reload does not lose it. */
+export function rememberTripKey(vehicleId: string, key: string): void {
+  try {
+    window.localStorage.setItem(TRIP_KEY_STORAGE, JSON.stringify({ vehicleId, key }));
+  } catch {
+    // storage blocked: the trip still runs until the page is closed
+  }
+}
+
+export function readTripKey(vehicleId: string): string | null {
+  try {
+    const kept = JSON.parse(window.localStorage.getItem(TRIP_KEY_STORAGE) ?? "null") as { vehicleId?: string; key?: string } | null;
+    return kept?.vehicleId === vehicleId && typeof kept.key === "string" ? kept.key : null;
+  } catch {
+    return null;
+  }
+}
+
+export function forgetTripKey(): void {
+  try {
+    window.localStorage.removeItem(TRIP_KEY_STORAGE);
+  } catch {
+    // nothing kept
+  }
+}
+
+/** The browser's location now, or the words to show when it cannot be read (a trip is never started that could send nothing). */
+export function readLocation(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      reject(new Error("This browser cannot read the location. Open the website in Chrome."));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      () => resolve(),
+      (err) => reject(new Error(err.code === err.PERMISSION_DENIED ? "Location is blocked. Allow location for this page in the browser settings, then start again." : "Could not find the location. Move to an open place and try again.")),
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 20_000 },
+    );
+  });
+}

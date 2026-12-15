@@ -25,7 +25,11 @@ const BUS = {
   number: 'Bus 5',
   registrationNumber: 'MP09 AB 1234',
   routes: ['Route A'],
-  plan: [{ name: 'Route A', morningStart: '07:00', afternoonStart: null, stops: [{ name: 'Arera', pickupTime: '07:10', dropTime: null }] }],
+  plan: [{ name: 'Route A', from: 'Arera', to: 'School', morningStart: '07:00', afternoonStart: '14:30', stops: [{ name: 'Arera', pickupTime: '07:10', dropTime: '14:40' }, { name: 'School gate', pickupTime: '07:50', dropTime: null }] }],
+  driver: { name: 'Ramesh', mobile: '9876543210' },
+  students: 7,
+  speedLimitKmph: 40,
+  position: null,
   from: null,
 };
 const IDLE = { isDriver: true, message: null, vehicles: [BUS], givenAway: [], drivers: [{ id: 'd2', name: 'Suresh' }], running: null };
@@ -92,13 +96,16 @@ afterEach(async () => {
 
 it('starts the trip on the phone’s service and ends it', async () => {
   await show();
-  expect(words()).toContain('Bus 5 · MP09 AB 1234 · Route A');
+  const text = words();
+  for (const part of ['Bus 5', 'MP09 AB 1234', 'Arera → School', 'Leaves school 2:30 PM', 'Arera', 'Departure: 7:10 AM', 'Arrival: 7:50 AM', 'Current location', 'Due at school', 'Bus details', '9876543210', 'Route details', 'Students on this bus', '7']) {
+    expect(text).toContain(part);
+  }
   expect(words()).toContain('Not started');
 
   await press('Start trip');
   expect(posted[0]).toEqual({ url: '/transport/my-trip/start', data: { vehicleId: 'v1' } });
   expect(native.start).toHaveBeenCalledWith(`${ApiEndpoints.baseUrl}/transport/tracking/ping`, 'v1.secret', 'Bus 5');
-  expect(words()).toContain('Trip running');
+  expect(words()).toContain('Running');
 
   await press('End trip');
   expect(asked).toEqual(['Start the trip of Bus 5?', 'End the trip?']);
@@ -148,9 +155,9 @@ it('shows the route, and pauses with a reason before it can resume', async () =>
   phone.running = true;
   mine = { ...IDLE, running: { vehicleId: 'v1', startedAt: '2026-12-14T02:00:00.000Z', paused: null } };
   await show();
-  const open = tree.root.findAll(n => n.props.accessibilityRole === 'button' && typeof n.props.onPress === 'function' && n.findAllByType(Text).some(t => String(t.props.children).startsWith('Show route'))).at(0);
-  await act(async () => open?.props.onPress());
-  expect(words()).toContain('1. Arera · pick up 7:10 AM');
+  // The route is always open: it is what the driver came to read.
+  expect(words()).toContain('Arera');
+  expect(words()).toContain('Departure: 7:10 AM');
 
   await press('Pause trip');
   // The window's own button sends nothing until a reason is given.
@@ -174,6 +181,17 @@ it('shows the route, and pauses with a reason before it can resume', async () =>
   expect(posted.at(-1)?.url).toBe('/transport/my-trip/resume');
 });
 
+it('gives today’s ride without any reason too (an emergency has no time to explain)', async () => {
+  await show();
+  await press('Give today\'s ride to another driver');
+  const choose = tree.root.findAll(n => n.props.label === 'Which driver?' && typeof n.props.onChange === 'function').at(0);
+  await act(async () => choose?.props.onChange('d2'));
+  const save = tree.root.findAll(n => n.props.title === 'Give ride' && typeof n.props.onPress === 'function').at(0);
+  await act(async () => save?.props.onPress());
+  await settle();
+  expect(posted).toEqual([{ url: '/transport/my-trip/handover', data: { vehicleId: 'v1', toDriverId: 'd2', reason: '' } }]);
+});
+
 it('gives today’s ride to another driver with a reason, and takes it back', async () => {
   await show();
   await press('Give today\'s ride to another driver');
@@ -182,7 +200,7 @@ it('gives today’s ride to another driver with a reason, and takes it back', as
   expect(posted).toEqual([]);
   const choose = tree.root.findAll(n => n.props.label === 'Which driver?' && typeof n.props.onChange === 'function').at(0);
   await act(async () => choose?.props.onChange('d2'));
-  await type('Reason', 'Fever');
+  await type('Reason (optional)', 'Fever');
   await act(async () => save()?.props.onPress());
   await settle();
   expect(posted).toEqual([{ url: '/transport/my-trip/handover', data: { vehicleId: 'v1', toDriverId: 'd2', reason: 'Fever' } }]);
