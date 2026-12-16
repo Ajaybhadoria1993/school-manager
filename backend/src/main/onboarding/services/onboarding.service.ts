@@ -102,6 +102,14 @@ const plainBranch = (b: IOtherBranch): IOtherBranch => {
   return typeof doc.toObject === "function" ? doc.toObject() : b;
 };
 
+/** The map pin, when both halves of it were given. */
+const pinOf = (b: { latitude?: number; longitude?: number }) => (b.latitude !== undefined && b.longitude !== undefined ? { latitude: b.latitude, longitude: b.longitude } : {});
+/** The same, for saving field by field: a form sent without a pin takes the old one away. */
+const pinSet = (b: { latitude?: number; longitude?: number }) => {
+  const pin = pinOf(b);
+  return { "address.latitude": pin.latitude ?? null, "address.longitude": pin.longitude ?? null };
+};
+
 /**
  * The other branches as step 1 describes them, each keeping the boards it already had (a branch is known by its key, so renaming or
  * reordering loses nothing). A branch the form has just added gets its key here. Every branch has the school's own email.
@@ -113,7 +121,7 @@ function otherBranchesFrom(input: Step1Input["branches"], saved: readonly IOther
     return {
       key: known ? known.key : newBranchKey(),
       name: b.branchName,
-      address: { line1: b.addressLine1, line2: b.addressLine2 ?? "", city: b.city, state: b.state, division: b.division ?? "", district: b.district, pincode: b.pincode },
+      address: { line1: b.addressLine1, line2: b.addressLine2 ?? "", city: b.city, state: b.state, division: b.division ?? "", district: b.district, pincode: b.pincode, ...pinOf(b) },
       contactPhone: b.schoolPhone,
       schoolEmail,
       website: b.website ?? "",
@@ -125,7 +133,7 @@ function otherBranchesFrom(input: Step1Input["branches"], saved: readonly IOther
 
 /** Where a branch of an approved school is and how to reach it, from its boxes. Its email is the school's own, whatever was sent. */
 const placeOf = (b: BranchPlaceInput, school: Pick<ITenant, "schoolEmail" | "contactEmail">) => ({
-  address: { line1: b.addressLine1, line2: b.addressLine2 ?? "", city: b.city, state: b.state, division: b.division, district: b.district, pincode: b.pincode },
+  address: { line1: b.addressLine1, line2: b.addressLine2 ?? "", city: b.city, state: b.state, division: b.division, district: b.district, pincode: b.pincode, ...pinOf(b) },
   contactPhone: b.schoolPhone,
   schoolEmail: school.schoolEmail ?? school.contactEmail,
   website: b.website ?? "",
@@ -182,6 +190,7 @@ export class OnboardingService {
       set["address.division"] = d.division ?? "";
       set["address.district"] = d.district;
       set["address.pincode"] = d.pincode;
+      Object.assign(set, pinSet(d));
       set["contactPhone"] = d.schoolPhone;
       // The school's email is the one the sign-up link went to (and the administrator signs in with): it is not changed from the form.
       set["schoolEmail"] = tenant.contactEmail;
@@ -307,6 +316,7 @@ export class OnboardingService {
       "address.division": input.division ?? "",
       "address.district": input.district,
       "address.pincode": input.pincode,
+      ...pinSet(input),
       contactPhone: input.schoolPhone,
       // No `schoolEmail` here: the school's email cannot be changed.
       website: input.website ?? "",

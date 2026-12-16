@@ -50,6 +50,8 @@ export interface ITenantAddress {
   division?: string;
   district?: string;
   pincode?: string;
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 type IBoardEntry = NonNullable<NonNullable<ITenant["profile"]>["boardEntries"]>[number];
@@ -236,6 +238,9 @@ const addressFields = {
   division: { type: String, trim: true, maxlength: 80 },
   district: { type: String, trim: true, maxlength: 80 },
   pincode: { type: String, trim: true, maxlength: 6 },
+  // The school's exact spot on the map; null or missing when no pin was set.
+  latitude: { type: Number, min: -90, max: 90 },
+  longitude: { type: Number, min: -180, max: 180 },
 };
 
 const boardEntrySchema = new Schema(

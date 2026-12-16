@@ -33,7 +33,7 @@ export const emptyBranch = (): BranchDetails => ({
 });
 
 /** The boxes of a branch's place that every branch has (the first branch's are the school's own boxes). */
-export type PlaceValues = Pick<BranchDetails, "addressLine1" | "addressLine2" | "city" | "state" | "pincode" | "division" | "district" | "schoolPhone" | "schoolEmail" | "website" | "udiseCode">;
+export type PlaceValues = Pick<BranchDetails, "addressLine1" | "addressLine2" | "city" | "state" | "pincode" | "division" | "district" | "schoolPhone" | "schoolEmail" | "website" | "udiseCode" | "latitude" | "longitude">;
 
 /** What is wrong with a branch's address and contact, by the name of the box after `prefix` ("" for the first branch, "branches.0." for the next). */
 export function placeErrors(v: PlaceValues, prefix = ""): Record<string, string> {

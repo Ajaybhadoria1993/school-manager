@@ -1,4 +1,6 @@
 import { SCHOOL_TYPES, STATES } from "../../constants/schoolOptions";
+import { SchoolLocation } from "../location/SchoolLocation";
+import { SIDE_GRID } from "../students/form/formGrid";
 import type { ProfileDraft } from "../../utils/schoolProfile";
 import { Field } from "../ui/Field";
 import { Input } from "../ui/Input";
@@ -13,6 +15,9 @@ export interface AddressDraft {
   district: string;
   division: string;
   pincode: string;
+  /** The map pin as text; "" or absent when none. */
+  latitude?: string;
+  longitude?: string;
   schoolPhone: string;
   schoolEmail: string;
   website: string;
@@ -45,49 +50,51 @@ export function AddressContactFields<T extends AddressDraft & { branchName?: str
   return (
     <section className="space-y-3">
       <h3 className="text-sm font-bold text-foreground">{title}</h3>
-      <div className="grid gap-4 sm:grid-cols-2">
-        {withBranchName && (
-          <Field id={id("branch-name")} label="Branch name" optional error={errors.branchName} className="sm:col-span-2">
-            <Input id={id("branch-name")} value={draft.branchName ?? ""} onChange={(e) => set({ branchName: e.target.value } as Partial<T>)} minLength={2} maxLength={80} aria-invalid={!!errors.branchName} />
+      <SchoolLocation id={id("location")} values={draft} onPatch={(patch) => set(patch as Partial<T>)}>
+        <div className={SIDE_GRID}>
+          {withBranchName && (
+            <Field id={id("branch-name")} label="Branch name" optional error={errors.branchName} className="col-span-full">
+              <Input id={id("branch-name")} value={draft.branchName ?? ""} onChange={(e) => set({ branchName: e.target.value } as Partial<T>)} minLength={2} maxLength={80} aria-invalid={!!errors.branchName} />
+            </Field>
+          )}
+          <Field id={id("address1")} label="Address line 1" error={errors.addressLine1} className="col-span-full">
+            <Input id={id("address1")} value={draft.addressLine1} onChange={(e) => set({ addressLine1: e.target.value } as Partial<T>)} required maxLength={200} />
           </Field>
-        )}
-        <Field id={id("address1")} label="Address line 1" error={errors.addressLine1} className="sm:col-span-2">
-          <Input id={id("address1")} value={draft.addressLine1} onChange={(e) => set({ addressLine1: e.target.value } as Partial<T>)} required maxLength={200} />
-        </Field>
-        <Field id={id("address2")} label="Address line 2" optional className="sm:col-span-2">
-          <Input id={id("address2")} value={draft.addressLine2} onChange={(e) => set({ addressLine2: e.target.value } as Partial<T>)} maxLength={200} />
-        </Field>
-        <Field id={id("city")} label="City" error={errors.city}>
-          <Input id={id("city")} value={draft.city} onChange={(e) => set({ city: e.target.value } as Partial<T>)} required maxLength={80} />
-        </Field>
-        <Field id={id("state")} label="State or union territory" error={errors.state}>
-          <Select id={id("state")} value={draft.state} options={STATES} onChange={(state) => set({ state } as Partial<T>)} placeholder="Choose state" />
-        </Field>
-        <Field id={id("district")} label="District" error={errors.district}>
-          <Input id={id("district")} value={draft.district} onChange={(e) => set({ district: e.target.value } as Partial<T>)} required maxLength={80} />
-        </Field>
-        <Field id={id("division")} label="Division" error={errors.division}>
-          <Input id={id("division")} value={draft.division} onChange={(e) => set({ division: e.target.value } as Partial<T>)} required minLength={2} maxLength={80} aria-invalid={!!errors.division} />
-        </Field>
-        <Field id={id("pincode")} label="PIN code" error={errors.pincode}>
-          <Input id={id("pincode")} value={draft.pincode} onChange={(e) => set({ pincode: e.target.value } as Partial<T>)} required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} />
-        </Field>
-        <Field id={id("phone")} label={withBranchName ? "Branch phone" : "School phone"} error={errors.schoolPhone}>
-          <Input id={id("phone")} type="tel" value={draft.schoolPhone} onChange={(e) => set({ schoolPhone: e.target.value } as Partial<T>)} required />
-        </Field>
-        {/* One email for the whole school, every branch of it: the one it signed up with. Shown, never changed. */}
-        <Field id={id("email")} label="School email" error={errors.schoolEmail} hint="The email you signed up with. It cannot be changed.">
-          <Input id={id("email")} type="email" value={draft.schoolEmail} disabled readOnly />
-        </Field>
-        <Field id={id("website")} label="Website" optional error={errors.website} className={withUdise ? undefined : "sm:col-span-2"}>
-          <Input id={id("website")} type="url" value={draft.website} onChange={(e) => set({ website: e.target.value } as Partial<T>)} placeholder="https://school.in" maxLength={200} />
-        </Field>
-        {withUdise && (
-          <Field id={id("udise")} label="UDISE+ code" optional error={errors.udiseCode}>
-            <Input id={id("udise")} value={draft.udiseCode ?? ""} onChange={(e) => set({ udiseCode: e.target.value } as Partial<T>)} inputMode="numeric" pattern="[0-9]{11}" maxLength={11} />
+          <Field id={id("address2")} label="Address line 2" optional className="col-span-full">
+            <Input id={id("address2")} value={draft.addressLine2} onChange={(e) => set({ addressLine2: e.target.value } as Partial<T>)} maxLength={200} />
           </Field>
-        )}
-      </div>
+          <Field id={id("city")} label="City" error={errors.city}>
+            <Input id={id("city")} value={draft.city} onChange={(e) => set({ city: e.target.value } as Partial<T>)} required maxLength={80} />
+          </Field>
+          <Field id={id("state")} label="State or union territory" error={errors.state}>
+            <Select id={id("state")} value={draft.state} options={STATES} onChange={(state) => set({ state } as Partial<T>)} placeholder="Choose state" />
+          </Field>
+          <Field id={id("district")} label="District" error={errors.district}>
+            <Input id={id("district")} value={draft.district} onChange={(e) => set({ district: e.target.value } as Partial<T>)} required maxLength={80} />
+          </Field>
+          <Field id={id("division")} label="Division" error={errors.division}>
+            <Input id={id("division")} value={draft.division} onChange={(e) => set({ division: e.target.value } as Partial<T>)} required minLength={2} maxLength={80} aria-invalid={!!errors.division} />
+          </Field>
+          <Field id={id("pincode")} label="PIN code" error={errors.pincode}>
+            <Input id={id("pincode")} value={draft.pincode} onChange={(e) => set({ pincode: e.target.value } as Partial<T>)} required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} />
+          </Field>
+          <Field id={id("phone")} label={withBranchName ? "Branch phone" : "School phone"} error={errors.schoolPhone}>
+            <Input id={id("phone")} type="tel" value={draft.schoolPhone} onChange={(e) => set({ schoolPhone: e.target.value } as Partial<T>)} required />
+          </Field>
+          {/* One email for the whole school, every branch of it: the one it signed up with. Shown, never changed. */}
+          <Field id={id("email")} label="School email" error={errors.schoolEmail} hint="The email you signed up with. It cannot be changed.">
+            <Input id={id("email")} type="email" value={draft.schoolEmail} disabled readOnly />
+          </Field>
+          <Field id={id("website")} label="Website" optional error={errors.website} className={withUdise ? undefined : "col-span-full"}>
+            <Input id={id("website")} type="url" value={draft.website} onChange={(e) => set({ website: e.target.value } as Partial<T>)} placeholder="https://school.in" maxLength={200} />
+          </Field>
+          {withUdise && (
+            <Field id={id("udise")} label="UDISE+ code" optional error={errors.udiseCode}>
+              <Input id={id("udise")} value={draft.udiseCode ?? ""} onChange={(e) => set({ udiseCode: e.target.value } as Partial<T>)} inputMode="numeric" pattern="[0-9]{11}" maxLength={11} />
+            </Field>
+          )}
+        </div>
+      </SchoolLocation>
     </section>
   );
 }

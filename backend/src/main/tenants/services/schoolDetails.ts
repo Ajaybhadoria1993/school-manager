@@ -61,6 +61,8 @@ export interface BranchDetailsDto {
   schoolEmail: string;
   website: string;
   udiseCode: string;
+  latitude?: string;
+  longitude?: string;
 }
 
 type BoardEntry = NonNullable<NonNullable<ITenant["profile"]>["boardEntries"]>[number];
@@ -74,7 +76,12 @@ const toBoardDto = (entry: BoardEntry): BoardDto => ({
   plans: (entry.plans ?? []).map(toPlanDto),
 });
 
+/** The map pin as the form's boxes hold it; nothing when no pin was set. */
+const pinBoxes = (address: { latitude?: number | null; longitude?: number | null } | undefined) =>
+  address?.latitude != null && address.longitude != null ? { latitude: String(address.latitude), longitude: String(address.longitude) } : {};
+
 const toBranchDetails = (b: IOtherBranch): BranchDetailsDto => ({
+  ...pinBoxes(b.address),
   key: b.key,
   branchName: b.name,
   addressLine1: b.address?.line1 ?? "",
@@ -137,6 +144,9 @@ export interface SchoolSteps {
     branchName: string;
     /** The school's other branches; empty for a school with one. */
     branches: BranchDetailsDto[];
+    /** The pin on the map; missing when none was set. */
+    latitude?: string;
+    longitude?: string;
   };
   3: {
     adminName: string;
@@ -182,6 +192,7 @@ export function buildSchoolSteps(tenant: ITenant, admin: AdminLike | null, year:
       logoUrl: profile.logoUpdatedAt ? `/public/schools/${tenant._id.toString()}/logo?v=${new Date(profile.logoUpdatedAt).getTime()}` : "",
     },
     2: {
+      ...pinBoxes(address),
       addressLine1: address.line1 ?? "",
       addressLine2: address.line2 ?? "",
       city: address.city ?? "",

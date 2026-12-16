@@ -98,6 +98,9 @@ const addressShape = {
   division: z.string().trim().min(2, "Enter the division").max(80).regex(/^[^<>]*$/, "This cannot contain < or >"),
   district: z.string().trim().min(2, "Enter the district").max(80).regex(/^[^<>]*$/, "This cannot contain < or >"),
   pincode: z.string().trim().regex(/^\d{6}$/, "PIN code is 6 digits"),
+  // The pin on the map (from "Use my location", a search or a drag). Optional; kept only when both are given.
+  latitude: optional(z.coerce.number({ message: "Set the pin on the map again" }).min(-90, "Set the pin on the map again").max(90, "Set the pin on the map again")),
+  longitude: optional(z.coerce.number({ message: "Set the pin on the map again" }).min(-180, "Set the pin on the map again").max(180, "Set the pin on the map again")),
   schoolPhone: phoneNumber("Enter a 10-digit phone number"),
   schoolEmail: z.string().trim().toLowerCase().email("Enter a valid email address").max(254),
   website: optional(z.string().trim().url("Enter a full web address, like https://school.in").max(200)),

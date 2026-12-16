@@ -609,6 +609,20 @@ describe("onboarding form", () => {
     expect(state.steps[4]).toEqual({ confirmed: true });
   });
 
+  it("keeps the school's map pin exactly, takes it away when the form has none, and refuses half a place", async () => {
+    const { session } = await selfRegister();
+    const token = session.accessToken;
+    const read = async () => (await request(app).get("/api/v1/onboarding").set(auth(token))).body.data.steps[2];
+
+    expect((await put(token, 1, { ...step1, latitude: "18.5204303", longitude: "73.8567437" })).status).toBe(200);
+    expect((await Tenant.findOne())?.address).toMatchObject({ latitude: 18.5204303, longitude: 73.8567437 });
+    expect(await read()).toMatchObject({ latitude: "18.5204303", longitude: "73.8567437" });
+
+    expect((await put(token, 1, { ...step1, latitude: "95", longitude: "73.8" })).status).toBe(400);
+    expect((await put(token, 1, { ...step1, latitude: "", longitude: "" })).status).toBe(200);
+    expect(await read()).not.toHaveProperty("latitude");
+  });
+
   it("a step saves only its own answers: step 1 leaves the boards alone, step 2 leaves the address alone", async () => {
     const { session } = await selfRegister();
     const token = session.accessToken;

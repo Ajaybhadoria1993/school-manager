@@ -147,6 +147,10 @@ export default function AddBranch() {
           setTyped({ ...typed, [field]: value });
           clear(`branch.${field}`);
         }}
+        onPatch={(patch) => {
+          setTyped((t) => ({ ...t, ...patch }));
+          Object.keys(patch).forEach((field) => clear(`branch.${field}`));
+        }}
       />
 
       <OnboardSection icon={BookOpen} title="Board and medium">

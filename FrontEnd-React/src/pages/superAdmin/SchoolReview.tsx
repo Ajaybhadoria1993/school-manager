@@ -24,6 +24,8 @@ import { Skeleton } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/toast-context";
 import type { TenantDecision } from "../../types";
 import { formatDayRange } from "../../utils/academicYear";
+import { mapsLink, readPoint } from "../../utils/placeAddress";
+import { PinLink } from "../../components/location/PinLink";
 
 /** What the toast says once each decision has gone through. */
 const DECISION_DONE: Record<TenantDecision, string> = {
@@ -210,15 +212,22 @@ export default function SchoolReviewPage() {
           {branches.map(({ name, place }, i) => {
             const street = [place.addressLine1, place.addressLine2].filter(Boolean).join(", ");
             const fullAddress = [street, place.city, place.district, place.state, place.pincode].filter(Boolean).join(", ");
+            // The pin the school set is the exact spot; without one, the written address is searched.
+            const pin = readPoint(place.latitude, place.longitude);
             return (
           <DetailCard key={i} icon={MapPin} title={many ? `Address and contact · ${name}` : "Address and contact"} subtitle="Where it is and how to reach it" tone="info" index={7}>
             <DetailRow
               label="Address"
               copyText={fullAddress}
-              actions={<ActionLink href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fullAddress)}`} label="Open in Maps" icon={MapPin} external />}
+              actions={<ActionLink href={pin ? mapsLink(pin) : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(fullAddress)}`} label="Open in Maps" icon={MapPin} external />}
             >
               {street}
             </DetailRow>
+            {pin && (
+              <DetailRow label="Map pin" mono copyText={`${pin.lat}, ${pin.lng}`}>
+                <PinLink latitude={place.latitude} longitude={place.longitude} />
+              </DetailRow>
+            )}
             <DetailRow label="City or town">{place.city}</DetailRow>
             <DetailRow label="District">{place.district}</DetailRow>
             <DetailRow label="Division">{place.division}</DetailRow>
