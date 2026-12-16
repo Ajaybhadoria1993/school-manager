@@ -48,6 +48,9 @@ services:
       WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
       WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
       FIREBASE_SERVICE_ACCOUNT_BASE64: ${FIREBASE_SERVICE_ACCOUNT_BASE64:-}
+      # The Play Store reviewer's demo number and its fixed code (docs/parent-app-login.md). Both empty = off.
+      PARENT_REVIEW_MOBILE: ${PARENT_REVIEW_MOBILE:-}
+      PARENT_REVIEW_OTP: ${PARENT_REVIEW_OTP:-}
     depends_on:
       mongo:
         condition: service_healthy

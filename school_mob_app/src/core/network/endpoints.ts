@@ -6,6 +6,7 @@ export const ApiEndpoints = {
   socketOrigin: env.origin,
 
   login: '/auth/login',
+  googleLogin: '/auth/google',
   refreshToken: '/auth/refresh',
   logout: '/auth/logout',
   me: '/auth/me',

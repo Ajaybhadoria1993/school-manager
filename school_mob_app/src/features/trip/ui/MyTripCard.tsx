@@ -581,7 +581,7 @@ export function MyTripCard() {
               onPress={() =>
                 sure(
                   `Start the trip of ${v.number}?`,
-                  'The school and the parents on this route will see where the bus is.',
+                  "While the trip runs, this phone's location is shared with the school and the parents on this route, even when the app is in the background or the screen is off. It stops when you end the trip.",
                   'Start trip',
                   () => start.mutate(v),
                 )

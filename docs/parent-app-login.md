@@ -116,6 +116,17 @@ Put `PARENT_TEST_OTP=000000` in `backend/.env` and restart the backend: every re
 sent. A code must be asked for first, and it opens nothing for a number that is no parent's. It is ignored on a live server (`NODE_ENV` not
 `development` or `test`). Remove the line once WhatsApp works.
 
+## Store reviewer's sign-in (works on the live server)
+
+Google's (and Apple's) reviewer cannot receive our WhatsApp. Set both in the server's environment (Coolify) and redeploy:
+
+- `PARENT_REVIEW_MOBILE`: a made-up 10 digit number, saved as a parent's number **only in the demo school**. Never a real person's number, and
+  never add it to a real school: anyone who knows the code could open that child.
+- `PARENT_REVIEW_OTP`: 6 digits of your choice (not 000000 or 123456).
+
+For that number nothing is sent, the code is never in an answer, and the usual limits on tries and on asking still apply. Every other number
+works as before. Put the number and code in Play Console > App content > App access. Clear both variables to turn it off.
+
 ## Server setup (WhatsApp, Meta Cloud API)
 
 In `backend/.env` (see `.env.example`): `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, and when they differ from the defaults

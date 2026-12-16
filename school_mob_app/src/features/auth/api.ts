@@ -17,6 +17,14 @@ export const authApi = {
     });
     return unwrap<Session>(res.data);
   },
+  /** "Continue with Google": the server checks Google's token and matches its email to an existing account. */
+  async googleLogin(credential: string): Promise<Session> {
+    const res = await api.post(ApiEndpoints.googleLogin, {
+      credential,
+      device: Platform.OS === 'ios' ? 'ios' : 'android',
+    });
+    return unwrap<Session>(res.data);
+  },
   async me(): Promise<Me> {
     const res = await authedApi.get(ApiEndpoints.me);
     return unwrap<Me>(res.data);

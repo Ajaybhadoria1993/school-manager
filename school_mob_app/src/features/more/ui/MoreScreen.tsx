@@ -4,6 +4,7 @@ import DeviceInfo from 'react-native-device-info';
 import { useSession, useUser } from '@/core/session/sessionStore';
 import { colors, glass } from '@/core/theme/theme';
 import { initialsOf } from '@/core/utils/dates';
+import { openPrivacy, openTerms } from '@/core/utils/legal';
 import { roleName } from '@/core/utils/permissions';
 import { openPage, useRootNavigation } from '@/navigation/routes';
 import { AppText } from '@/shared/ui/AppText';
@@ -118,6 +119,16 @@ export function MoreScreen() {
         lead={<IconTile icon="gear" tone="grey" />}
         title="Settings"
         onPress={() => openPage(navigation, 'Settings')}
+      />
+      <ListRow
+        lead={<IconTile icon="file" tone="grey" />}
+        title="Privacy Policy"
+        onPress={openPrivacy}
+      />
+      <ListRow
+        lead={<IconTile icon="file" tone="grey" />}
+        title="Terms of Service"
+        onPress={openTerms}
       />
       <ListRow
         lead={<IconTile icon="out" tone="red" />}

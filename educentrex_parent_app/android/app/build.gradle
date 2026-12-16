@@ -43,6 +43,14 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        if (System.getenv("EDUCENTREX_UPLOAD_STORE_FILE")) {
+            upload {
+                storeFile file(System.getenv("EDUCENTREX_UPLOAD_STORE_FILE"))
+                storePassword System.getenv("EDUCENTREX_UPLOAD_PASSWORD")
+                keyAlias System.getenv("EDUCENTREX_UPLOAD_ALIAS") ?: "educentrex-upload"
+                keyPassword System.getenv("EDUCENTREX_UPLOAD_PASSWORD")
+            }
+        }
     }
     buildTypes {
         debug {
@@ -50,8 +58,9 @@ android {
             manifestPlaceholders = [appCleartext: "true"]
         }
         release {
-            // TODO(owner): replace with the upload keystore (android/key.properties) before shipping.
-            signingConfig signingConfigs.debug
+            // Play Store build: signed with the upload key when EDUCENTREX_UPLOAD_* are set in the environment (the key and its password
+            // are never in git). Without them the release is signed with the debug key, for phone tests only.
+            signingConfig System.getenv("EDUCENTREX_UPLOAD_STORE_FILE") ? signingConfigs.upload : signingConfigs.debug
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
             manifestPlaceholders = [appCleartext: releaseCleartext]

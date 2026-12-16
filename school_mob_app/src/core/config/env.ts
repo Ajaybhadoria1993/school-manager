@@ -42,6 +42,11 @@ export const env = resolveEnv(Config ?? {});
  * (the map is a web view), so restrict it in the Google Cloud console to the school server's address, never leave it open (docs/maps.md).
  */
 export const mapsKey: string = (Config?.GOOGLE_MAPS_KEY ?? '').trim();
+/**
+ * The OAuth *Web* client ID of the school server (the same value as the server's GOOGLE_CLIENT_ID; it is public). The Google button asks Google for
+ * a token made for this client, and the server accepts only tokens made for it. Empty = "Continue with Google" says it is not set up.
+ */
+export const googleClientId: string = (Config?.GOOGLE_CLIENT_ID ?? '').trim();
 /** A Cloud Map ID (free to make in the Google Cloud console); "DEMO_MAP_ID" only for trials. */
 export const mapsId: string =
   (Config?.GOOGLE_MAP_ID ?? '').trim() || 'DEMO_MAP_ID';

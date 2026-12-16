@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiErrorMessage } from '@/core/network/apiClient';
 import { useSession } from '@/core/session/sessionStore';
 import { colors, font } from '@/core/theme/theme';
+import { openPrivacy, openTerms } from '@/core/utils/legal';
 import { useRootNavigation } from '@/navigation/routes';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
@@ -119,14 +120,25 @@ export function LoginScreen() {
           />
 
           <View style={styles.spacer} />
-          {/* Words only until the two pages are written. */}
           <AppText size={13} color={colors.muted} style={styles.terms}>
             By continuing, you agree to our{'\n'}
-            <AppText size={13} weight={700} color={colors.link}>
+            <AppText
+              size={13}
+              weight={700}
+              color={colors.link}
+              accessibilityRole="link"
+              onPress={openTerms}
+            >
               Terms & Conditions
             </AppText>{' '}
             and{' '}
-            <AppText size={13} weight={700} color={colors.link}>
+            <AppText
+              size={13}
+              weight={700}
+              color={colors.link}
+              accessibilityRole="link"
+              onPress={openPrivacy}
+            >
               Privacy Policy
             </AppText>
           </AppText>
