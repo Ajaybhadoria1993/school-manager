@@ -42,6 +42,8 @@ export interface TenantState {
   rejectionReason: string | null;
   /** The sides the school's administrator can move between (English Medium, Hindi Medium). Empty when there is nothing to switch. */
   mediums?: SchoolSide[];
+  /** Features the super admin switched off for this school. */
+  disabledFeatures?: string[];
   /** Only for the administrator of an approved school: how its subscription stands. */
   subscription?: SessionSubscription;
 }
@@ -133,3 +135,9 @@ export interface InviteSchoolInput {
 
 /** The four decisions the super admin can take on a school. */
 export type TenantDecision = "approve" | "reject" | "suspend" | "reactivate";
+
+/** A school's feature switches, as the super admin sees them. */
+export interface SchoolFeatures {
+  features: { key: string; group: string; label: string; hint: string }[];
+  disabled: string[];
+}

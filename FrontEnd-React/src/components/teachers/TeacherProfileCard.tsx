@@ -203,7 +203,7 @@ export function TeacherProfileCard({ teacher, editHref, mayChange, mayGive = fal
       <h3 className="mt-5 border-t border-border pt-4 text-sm font-bold text-foreground">Documents</h3>
       <ul aria-label="Documents" className="divide-y divide-border/70">
         <Item label="Teacher photo" done={hasPhoto}>
-          {(mayChange || (mayGive && !hasPhoto)) && <Choose label="Teacher photo" accept="image/png,image/jpeg,image/webp" again={hasPhoto} busy={working === "photo"} disabled={busy} onFile={(f) => void sendPhoto(f)} />}
+          {(mayChange || (mayGive && !hasPhoto)) && <Choose feature="photoUpload" label="Teacher photo" accept="image/png,image/jpeg,image/webp" again={hasPhoto} busy={working === "photo"} disabled={busy} onFile={(f) => void sendPhoto(f)} />}
         </Item>
         <Item label="Resume" done={!!resume} note={resume ? resume.name : undefined}>
           {resume

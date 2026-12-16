@@ -193,6 +193,7 @@ export function AdminHome({
             label: 'Attendance',
             icon: 'usercheck',
             tone: 'blue',
+            page: 'Student attendance',
             onPress: onAttendance,
           } as const,
         ]
@@ -203,6 +204,7 @@ export function AdminHome({
             label: 'Leave',
             icon: 'swap',
             tone: 'amber',
+            page: 'Leave & arrangements',
             onPress: open('Leave & arrangements'),
           } as const,
         ]
@@ -213,17 +215,19 @@ export function AdminHome({
             label: 'Collect fee',
             icon: 'rupee',
             tone: 'green',
+            page: 'Student fees',
             onPress: open('Student fees'),
           } as const,
         ]
       : []),
-    ...(canOnSchool(user, 'transport.view') ? [{ label: 'Buses', icon: 'bus', tone: 'sky', onPress: open('Live tracking') } as const] : []),
+    ...(canOnSchool(user, 'transport.view') ? [{ label: 'Buses', icon: 'bus', tone: 'sky', page: 'Live tracking', onPress: open('Live tracking') } as const] : []),
     ...(canOnSchool(user, 'events.view', 'events.collect', 'events.manage')
       ? [
           {
             label: 'Events',
             icon: 'cal',
             tone: 'violet',
+            page: 'Events & functions',
             onPress: open('Events & functions'),
           } as const,
         ]
@@ -238,6 +242,7 @@ export function AdminHome({
             label: 'Fees',
             icon: 'rupee',
             tone: 'blue',
+            page: 'Student fees',
             onPress: open('Student fees'),
           } as const,
         ]
@@ -248,6 +253,7 @@ export function AdminHome({
             label: 'Expenses',
             icon: 'card',
             tone: 'red',
+            page: 'Expenses',
             onPress: open('Expenses'),
           } as const,
         ]

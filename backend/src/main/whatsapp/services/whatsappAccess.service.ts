@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
+import { isFeatureOff } from "../../features/services/featureAccess.service";
 import { Tenant } from "../../tenants/models/Tenant";
 import { clockToMinutes, minutesToClock } from "../../timetable/time";
 import { DEFAULT_REPORT_TIME } from "../constants";
@@ -63,7 +64,8 @@ export class WhatsAppAccessService {
     const school = await rootOf(tenantId);
     if (!school || school.approvalStatus !== "approved" || !school.isActive) return null;
     const { allowed, enabled } = toAccess(school.whatsapp);
-    return allowed && enabled ? school.name : null;
+    if (!allowed || !enabled || (await isFeatureOff(school._id, "whatsapp"))) return null;
+    return school.name;
   }
 
   /** The super admin gives or takes back the feature. The school's own choice is kept for when it is given again. */

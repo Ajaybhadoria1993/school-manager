@@ -2,6 +2,7 @@
  * A driver's home (2026-12-15, owner: only the main things for a driver login): the school's name, then the trip: the bus the school gave,
  * its route with the stops and times, Start / Pause / Resume / End. No leave, letters, documents or salary here; the day's attendance stays.
  */
+import { FeatureGate } from '@/shared/ui/FeatureGate';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSession, useUser } from '@/core/session/sessionStore';
@@ -34,7 +35,9 @@ export function DriverHome({ onProfile }: { onProfile: () => void }) {
           </AppText>
         </View>
       </Card>
-      <MyTripCard />
+      <FeatureGate features={['transport', 'busTracking']}>
+        <MyTripCard />
+      </FeatureGate>
       <MyDayCard who="staff" />
     </HomeShell>
   );

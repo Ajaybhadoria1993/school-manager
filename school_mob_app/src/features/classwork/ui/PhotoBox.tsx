@@ -1,4 +1,5 @@
 /** The photos of one half of a diary (class work or homework), or of an exam's syllabus: saved, new, and the buttons to add. */
+import { FeatureGate } from '@/shared/ui/FeatureGate';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -229,6 +230,7 @@ export function PhotoBox<T extends SavedPhoto>({
         </ScrollView>
       )}
       {!closed && (
+        <FeatureGate features={['photoUpload']}>
         <View style={styles.buttons}>
           <Pressable
             disabled={left <= 0}
@@ -260,6 +262,7 @@ export function PhotoBox<T extends SavedPhoto>({
             {left > 0 ? `${left} more` : 'Up to 3'}
           </AppText>
         </View>
+        </FeatureGate>
       )}
       {viewing && (
         <Viewer part={part} file={viewing} onClose={() => setViewing(null)} />

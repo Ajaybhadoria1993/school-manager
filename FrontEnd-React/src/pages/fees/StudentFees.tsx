@@ -1,3 +1,4 @@
+import { FeatureGate } from "../../features/FeatureGate";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { CalendarX2, ChevronLeft, ChevronRight, CircleCheck, IndianRupee, MessageCircle, RotateCcw, Search, Users, Wallet } from "lucide-react";
@@ -131,6 +132,7 @@ function Students({
                 <td className="px-3 py-1.5 text-right">
                   <span className="inline-flex gap-1.5">
                     {owed > 0 && r.guardian?.mobile && !r.left && (
+                      <FeatureGate feature="whatsapp">
                       <a
                         href={whatsappLink(r.guardian.mobile, message)}
                         target="_blank"
@@ -141,6 +143,7 @@ function Students({
                       >
                         <MessageCircle className="size-4" aria-hidden />
                       </a>
+                      </FeatureGate>
                     )}
                     {mayCollect && r.due + r.previousDue > 0 && (
                       <Button size="sm" aria-label={`Collect fee of ${r.name}`} onClick={() => open(r.studentId, true)}>

@@ -3,6 +3,7 @@
  * uploaded shows too. Each paper has an optional back side (2026-12-08). A paper given is locked (docs/requests.md): "Are you sure?" before
  * it goes, and a new photo afterwards needs a request the school admin accepts.
  */
+import { FeatureGate } from '@/shared/ui/FeatureGate';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -224,7 +225,7 @@ function Row({
             <LockedActions state={state} target={target} label={doc.label} />
           )}
           {mayChange && (
-            <>
+            <FeatureGate features={['documentUpload']} style={styles.actions}>
               <AppButton
                 title={doc.file ? 'Take a new photo' : 'Take a photo'}
                 icon="camera"
@@ -241,7 +242,7 @@ function Row({
               <AppText size={11.5} color={colors.muted}>
                 A photo up to 2 MB. A PDF is added on the website.
               </AppText>
-            </>
+            </FeatureGate>
           )}
         </Card>
       )}

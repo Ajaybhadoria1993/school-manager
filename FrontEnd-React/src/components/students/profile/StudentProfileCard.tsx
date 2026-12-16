@@ -183,7 +183,7 @@ export function StudentProfileCard({ student, readOnlyYear, onEdit }: { student:
       </div>
       <ul aria-label="Documents" className="divide-y divide-border/70">
         <Item label="Student photo" done={hasPhoto}>
-          {mayChange && <Choose label="Student photo" accept="image/png,image/jpeg,image/webp" again={hasPhoto} busy={working === "photo"} disabled={working !== null} onFile={(f) => void sendPhoto(f)} />}
+          {mayChange && <Choose feature="photoUpload" label="Student photo" accept="image/png,image/jpeg,image/webp" again={hasPhoto} busy={working === "photo"} disabled={working !== null} onFile={(f) => void sendPhoto(f)} />}
         </Item>
         {profile.documents.map((d) => (
           <DocumentRows key={d.key} label={d.label} front={d.file} back={d.back ?? null}>

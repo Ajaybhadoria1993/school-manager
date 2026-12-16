@@ -1,3 +1,4 @@
+import { FeatureGate } from "../../features/FeatureGate";
 import { useSearchParams } from "react-router";
 import { Building2, Check, MailOpen, Moon, Palette, Sun, UserRound, type LucideIcon } from "lucide-react";
 import { PROFILE_ROLES } from "../../constants/profile";
@@ -64,7 +65,9 @@ export default function SettingsPage() {
         {tab === "school" && (
           <div className="min-w-0 space-y-5">
             <SchoolDetailsTab />
-            <WhatsAppSettingCard />
+            <FeatureGate feature="whatsapp" className="block">
+              <WhatsAppSettingCard />
+            </FeatureGate>
           </div>
         )}
         {tab === "personal" && <PersonalDetailsTab />}

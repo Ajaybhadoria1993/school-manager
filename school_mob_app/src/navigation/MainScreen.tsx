@@ -17,14 +17,27 @@ import { MyLeaveScreen } from '@/features/leave/ui/MyLeaveScreen';
 import { MyClassScreen } from '@/features/myclass/ui/MyClassScreen';
 import { StudentsScreen } from '@/features/students/ui/StudentsScreen';
 import { TimeTableScreen } from '@/features/timetable/ui/TimeTableScreen';
+import { useFeaturesOff } from '@/core/features/features';
 import { BottomBar } from '@/shared/ui/BottomBar';
 import { ComingSoon } from './ComingSoon';
 import { tabsFor, type TabKey } from './tabs';
 
+const TAB_FEATURE: Partial<Record<TabKey, string>> = {
+  attendance: 'studentAttendance',
+  chat: 'chat',
+  leave: 'leave',
+  calendar: 'calendar',
+  timetable: 'timetable',
+};
+
 export function MainScreen() {
   const user = useUser();
   const kind = appKindOf(user);
-  const tabs = tabsFor(kind, user);
+  const off = useFeaturesOff();
+  const tabs = tabsFor(kind, user).map(t => ({
+    ...t,
+    off: !!TAB_FEATURE[t.key] && off.includes(TAB_FEATURE[t.key]!),
+  }));
   const [active, setActive] = useState<TabKey>('home');
   const [visited, setVisited] = useState<TabKey[]>(['home']);
 
@@ -50,6 +63,10 @@ export function MainScreen() {
   const profile = () => open('more');
 
   const page = (key: TabKey) => {
+    const tab = tabs.find(t => t.key === key);
+    if (tab?.off) {
+      return <ComingSoon tab off title={tab.label} />;
+    }
     switch (key) {
       case 'home':
         return kind === 'admin' ? (

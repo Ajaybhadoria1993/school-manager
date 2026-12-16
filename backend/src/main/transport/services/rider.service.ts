@@ -1,4 +1,5 @@
 import { driversOfVehicles } from "./vehicleDriver";
+import { disabledFeaturesOf } from "../../features/services/featureAccess.service";
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
@@ -232,7 +233,9 @@ export class RiderService {
       const p = id ? people.find((x) => x._id.equals(id)) : undefined;
       return p ? { name: p.name, mobile: p.mobile } : null;
     };
-    const enabled = !!vehicle && (vehicle.trackingKeyAt != null || vehicle.appTrackedAt != null);
+    // Tracking switched off for the school (docs/feature-switches.md): said at once, not left looking like a bus that has not started.
+    const off = await disabledFeaturesOf(school);
+    const enabled = !off.includes("busTracking") && !off.includes("transport") && !!vehicle && (vehicle.trackingKeyAt != null || vehicle.appTrackedAt != null);
     const last = enabled ? await VehiclePosition.findOne({ tenantId: school, vehicleId: vehicle!._id }).lean() : null;
     const seen = last ? positionDto(last) : null;
     const stop = stopName ? RiderService.stopOf(route, stopName) : null;

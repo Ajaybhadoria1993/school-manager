@@ -43,6 +43,8 @@ interface SessionState {
   /** Said on the sign-in page after the app signed the person out. */
   notice: string | null;
   restore: () => Promise<void>;
+  /** Reads the school's feature switches again; nothing changes when they are the same. */
+  refreshFeatures: () => Promise<void>;
   signIn: (identifier: string, password: string) => Promise<void>;
   /** "Continue with Google": `credential` is the ID token Google gave the phone. */
   signInWithGoogle: (credential: string) => Promise<void>;
@@ -129,6 +131,18 @@ export const useSession = create<SessionState>((set, get) => {
           requestContext.mediumId = null;
         }
         set({ status: 'offline', notice: apiErrorMessage(e) });
+      }
+    },
+
+    async refreshFeatures() {
+      const me = await authApi.me().catch(() => null);
+      const now = get().tenant;
+      if (!me?.tenant || !now || get().status !== 'signedIn') {
+        return;
+      }
+      const next = me.tenant.disabledFeatures ?? [];
+      if (next.join() !== (now.disabledFeatures ?? []).join()) {
+        set({ tenant: { ...now, disabledFeatures: next } });
       }
     },
 

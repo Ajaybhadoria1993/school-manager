@@ -1,4 +1,5 @@
 /** One screen for every page that shows the school's data: tabs, day, search, figures, rows. */
+import { useFeaturesOff } from '@/core/features/features';
 import React, { useEffect, useState } from 'react';
 import { Alert, Linking, StyleSheet, View } from 'react-native';
 import {
@@ -187,6 +188,7 @@ function useAsking() {
 /** The buttons that change the opened record, for whoever may. */
 function ActionButtons({ actions }: { actions: RowAction[] }) {
   const { open, opening, window } = useAsking();
+  const off = useFeaturesOff();
   const client = useQueryClient();
   const run = useMutation({
     mutationFn: (a: RowAction) => a.run!(),
@@ -206,7 +208,9 @@ function ActionButtons({ actions }: { actions: RowAction[] }) {
           title={a.label}
           icon={a.icon}
           ghost
-          disabled={opening || run.isPending}
+          disabled={
+            opening || run.isPending || !!a.features?.some(f => off.includes(f))
+          }
           loading={run.isPending && run.variables?.label === a.label}
           onPress={() => (a.ask ? void open(a.ask) : run.mutate(a))}
         />

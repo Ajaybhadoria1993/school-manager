@@ -1,3 +1,4 @@
+import { refuseFilesWhenOff } from "../../../features/services/featureAccess.service";
 import { Router } from "express";
 import { requireAuth, requireRole } from "../../../../middleware/auth";
 import { requirePermission, requireSchoolPermission } from "../../../../middleware/permission";
@@ -93,7 +94,7 @@ router.get("/teacher/class-results", requireRole("teacher"), classReaders, valid
 router.get("/my-duties", listMyDuties);
 router.get("/papers/:paperId/marks", classReaders, validate(paperIdParamSchema, "params"), validate(marksSheetQuerySchema, "query"), getMarksSheet);
 // The chapters of a paper for one class: the subject's teacher (or the school) writes them (2026-12-09); no admin approval (2026-12-10).
-router.put("/papers/:paperId/chapters", requireRole("teacher", "school_admin", "principal"), validate(paperIdParamSchema, "params"), chapterFiles, validate(examChaptersSchema), writeChapters);
+router.put("/papers/:paperId/chapters", requireRole("teacher", "school_admin", "principal"), validate(paperIdParamSchema, "params"), chapterFiles, refuseFilesWhenOff, validate(examChaptersSchema), writeChapters);
 // The photos of a syllabus (2026-12-10).
 router.get("/chapter-files/:id", requireRole("teacher", "school_admin", "principal"), openChapterFile);
 router.put("/papers/:paperId/marks", markers, validate(paperIdParamSchema, "params"), validate(saveExamMarksSchema), saveMarks);

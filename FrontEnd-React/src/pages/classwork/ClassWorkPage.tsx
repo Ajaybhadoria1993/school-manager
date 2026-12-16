@@ -1,3 +1,5 @@
+import { useFeaturesOff } from "../../features/featureFlags";
+import { FeatureOffNotice } from "../../features/FeatureGate";
 import { useParams, useSearchParams } from "react-router";
 import { BookOpenText, CalendarCheck2, ClipboardList, GraduationCap } from "lucide-react";
 import { useAuth } from "../../hooks/useAuth";
@@ -18,6 +20,8 @@ import { sectionedName } from "../../utils/academics";
 
 type Tab = "attendance" | "diary" | "tests" | "exams";
 
+const TAB_FEATURE: Record<Tab, string> = { attendance: "studentAttendance", diary: "classwork", tests: "classTests", exams: "exams" };
+
 /**
  * A class's work (`/class-work/:classId?section=&tab=`, docs/parent-teacher-flow.md): for a teacher, one of their classes (from their
  * home); for the people who run the school, any class (from School Class). Four tabs: **Attendance** (the class teacher takes it, the school looks),
@@ -30,6 +34,7 @@ export default function ClassWorkPage() {
   const sectionId = params.get("section");
   const { user } = useAuth();
   const can = useCan();
+  const featuresOff = useFeaturesOff();
   // Works on every class (the people who run the school, and staff the school allowed to take attendance); a teacher on their own classes.
   const runsSchool = !!user && user.role !== "teacher" && user.role !== "parent" && user.role !== "student" && user.role !== "super_admin";
   const mine = useGetMyClassesQuery(undefined, { skip: runsSchool });
@@ -59,6 +64,9 @@ export default function ClassWorkPage() {
   ];
   const asked = params.get("tab") as Tab | null;
   const tab: Tab | undefined = asked && tabs.some((t) => t.id === asked) ? asked : tabs[0]?.id;
+
+  // A tab of a switched off feature stays in the row; opening it says so.
+  const tabOff = !!tab && featuresOff.includes(TAB_FEATURE[tab]);
 
   if (!runsSchool && mine.isLoading) return <Skeleton className="h-64 rounded-2xl" />;
   if (tabs.length === 0) {
@@ -90,10 +98,11 @@ export default function ClassWorkPage() {
       />
       <TabPanel tab={tab ?? tabs[0].id} role="tabpanel" aria-label={tabs.find((t) => t.id === tab)?.label}>
         {/* One thing (2026-12-01, the owner): the day's sheet. The whole day in one Save (the class teacher, or the teacher given today), or only to look at (the school). */}
-        {tab === "attendance" && <AttendancePanel classId={classId} sectionId={sectionId} canMark={((isClassTeacher || isHelper) && !withheld) || coversToday} {...(coversToday ? { date: todayInIndia() } : {})} />}
-        {tab === "diary" && <DiaryPanel classId={classId} sectionId={sectionId} />}
-        {tab === "tests" && <TestsPanel classId={classId} sectionId={sectionId} subjects={testSubjects} />}
-        {tab === "exams" && <ExamsPanel classId={classId} sectionId={sectionId} />}
+        {tabOff && <FeatureOffNotice />}
+        {!tabOff && tab === "attendance" && <AttendancePanel classId={classId} sectionId={sectionId} canMark={((isClassTeacher || isHelper) && !withheld) || coversToday} {...(coversToday ? { date: todayInIndia() } : {})} />}
+        {!tabOff && tab === "diary" && <DiaryPanel classId={classId} sectionId={sectionId} />}
+        {!tabOff && tab === "tests" && <TestsPanel classId={classId} sectionId={sectionId} subjects={testSubjects} />}
+        {!tabOff && tab === "exams" && <ExamsPanel classId={classId} sectionId={sectionId} />}
       </TabPanel>
     </div>
   );

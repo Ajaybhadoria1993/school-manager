@@ -19,6 +19,7 @@ import { ReviewStats } from "../../components/review/ReviewStats";
 import { ReviewTimeline } from "../../components/review/ReviewTimeline";
 import { ActionLink } from "../../components/review/RowActions";
 import { WhatsAppPermissionCard } from "../../components/review/WhatsAppPermissionCard";
+import { SchoolFeaturesCard } from "../../components/review/SchoolFeaturesCard";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/toast-context";
 import type { TenantDecision } from "../../types";
@@ -176,6 +177,7 @@ export default function SchoolReviewPage() {
             onReactivate={() => openDialog("reactivate")}
           />
           {tenant.approvalStatus === "approved" && <WhatsAppPermissionCard schoolId={tenant.id} access={data.whatsapp} />}
+          {tenant.approvalStatus === "approved" && <SchoolFeaturesCard schoolId={tenant.id} />}
           <ReviewChecklist signals={signals} submitted={["pending", "approved", "rejected"].includes(tenant.approvalStatus)} index={3} />
         </div>
 

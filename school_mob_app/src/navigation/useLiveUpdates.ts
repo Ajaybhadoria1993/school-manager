@@ -39,6 +39,7 @@ export function useLiveUpdates() {
     const app = AppState.addEventListener('change', state => {
       if (state === 'active') {
         everything();
+        void useSession.getState().refreshFeatures();
       }
     });
     return () => {

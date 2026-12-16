@@ -1,3 +1,4 @@
+import { FEATURE_OFF, disabledFeaturesOf } from "../../features/services/featureAccess.service";
 import { driversOfVehicles } from "./vehicleDriver";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { Types } from "mongoose";
@@ -82,6 +83,9 @@ export class TrackingService {
     if (!id || !secret || extra.length > 0 || !OBJECT_ID.test(id)) throw KEY_INVALID();
     const vehicle = await Vehicle.findOne({ _id: id }).select("+trackingKeyHash +tripKeyHash tripKeyAt tripUserId tripPausedAt tripPauseReason tenantId number registrationNumber isActive speedLimitKmph").setOptions(ALL_TENANTS).lean();
     if (!vehicle?.isActive) throw KEY_INVALID();
+    // The driver's link needs no sign-in, so the school's switches are looked at here.
+    const off = await disabledFeaturesOf(vehicle.tenantId);
+    if (off.includes("busTracking") || off.includes("transport")) throw FEATURE_OFF();
     const given = Buffer.from(sha256(secret), "hex");
     const matches = (hash: string | null | undefined) => {
       const kept = Buffer.from(hash ?? "", "hex");

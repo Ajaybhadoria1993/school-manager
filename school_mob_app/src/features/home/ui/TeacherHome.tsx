@@ -27,6 +27,7 @@ export function TeacherHome({
             label: 'Attendance',
             icon: 'usercheck',
             tone: 'blue',
+            page: 'Class attendance',
             onPress: open('Class attendance'),
           } as const,
         ]
@@ -37,6 +38,7 @@ export function TeacherHome({
             label: 'CW & HW',
             icon: 'book',
             tone: 'amber',
+            page: 'CW & Homework',
             onPress: open('CW & Homework'),
           } as const,
         ]
@@ -47,6 +49,7 @@ export function TeacherHome({
             label: 'Marks',
             icon: 'award',
             tone: 'green',
+            page: 'Result',
             onPress: open('Result'),
           } as const,
         ]
@@ -55,6 +58,7 @@ export function TeacherHome({
       label: 'Leave',
       icon: 'file',
       tone: 'sky',
+      page: 'My leave',
       onPress: open('My leave'),
     },
   ];

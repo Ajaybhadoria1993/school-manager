@@ -1,3 +1,4 @@
+import { FEATURE_OFF, isFeatureOff } from "../../features/services/featureAccess.service";
 import { createHash, randomBytes } from "crypto";
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
@@ -73,6 +74,7 @@ export class PhoneUploadService {
   static async receive(link: string, file: { buffer: Buffer; originalname: string } | undefined) {
     const found = await PhoneUploadService.byLink(link);
     if (found.status !== "waiting") throw USED();
+    if (await isFeatureOff(found.tenantId, "photoUpload")) throw FEATURE_OFF();
     const buffer = file?.buffer ?? Buffer.alloc(0);
     const contentType = diaryFileType(buffer);
     // One file a code: the status is part of the filter, so of two sends at once only one is taken.
