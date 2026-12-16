@@ -17,6 +17,14 @@ A second, separate copy of the product on the same server as the live one, to tr
 
 `test` is never merged into `main`: it may hold work that is not ready.
 
+Steps 2 and 4 are one command each, from the project folder (they need the server's SSH key, `~/.ssh/contabo-school`):
+
+    powershell -ExecutionPolicy RemoteSigned -File deploy\push-test.ps1 feature/xyz     # merge into test, push, redeploy
+    powershell -ExecutionPolicy RemoteSigned -File deploy\push-live.ps1 feature/xyz     # backup, merge into main, push, redeploy
+
+Without a branch name they take the one you are on; `-DryRun` only checks. `push-live.ps1` refuses a branch that is not yet on
+`test`, takes a backup of the live database first and asks you to type LIVE.
+
 ## Why the test server cannot touch live data
 
 - **Its own database**: another MongoDB container, another volume (`educentrex_test_mongo_data`), other passwords.
