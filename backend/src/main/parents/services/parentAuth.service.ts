@@ -47,7 +47,9 @@ const sameHash = (a: string, b: string) => a.length === b.length && timingSafeEq
 export class ParentAuthService {
   /** Sends a code to a registered number. `again`: the app's Resend, which needs a code asked for before. */
   static async sendCode(mobile: string, { again = false }: { again?: boolean } = {}): Promise<OtpSentDto> {
-    if (!isWhatsAppConfigured() && env.isProduction) {
+    // The store reviewer's demo number (env.parentReview): a code the owner gave them, nothing sent. Every limit below still holds.
+    const reviewCode = env.parentReview.mobile === mobile ? env.parentReview.otp : "";
+    if (!reviewCode && !isWhatsAppConfigured() && env.isProduction) {
       throw new ApiError(503, "Sign-in codes cannot be sent right now. Please try again later.", undefined, "OTP_UNAVAILABLE");
     }
     const before = await ParentOtp.findOne({ mobile }).lean();
@@ -55,8 +57,10 @@ export class ParentAuthService {
     const registered = (await ParentAccess.placesOf(mobile)).length > 0;
 
     const testCode = env.isProduction ? "" : env.parentTestOtp;
-    const code = testCode || String(randomInt(0, 1_000_000)).padStart(6, "0");
+    const code = reviewCode || testCode || String(randomInt(0, 1_000_000)).padStart(6, "0");
     const id = await ParentAuthService.keep(mobile, code, before);
+
+    if (reviewCode) return { expiresInSeconds: OTP.ttlSeconds, resendAfterSeconds: OTP.resendAfterSeconds };
 
     // A number no school has gets the very same answer, and the same limits (the record above), but no message and a code nobody knows: the
     // answer must not tell anyone which numbers are parents'. A test server shows a code in both cases; the one for this number opens nothing.

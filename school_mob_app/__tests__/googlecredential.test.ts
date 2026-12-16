@@ -24,12 +24,28 @@ it('gives the ID token of the account the person picked', async () => {
   });
 });
 
-it('gives null when the person closes the list', async () => {
+it('gives null when the person closes the list after a while', async () => {
+  const { googleCredential } = load('web-client');
+  const now = jest.spyOn(Date, 'now');
+  let t = 1000;
+  now.mockImplementation(() => t);
+  signIn.mockImplementation(async () => {
+    t += 6000;
+    return { type: 'cancelled', data: null };
+  });
+  await expect(googleCredential()).resolves.toBeNull();
+  signIn.mockImplementation(async () => {
+    t += 6000;
+    throw { code: 'SIGN_IN_CANCELLED' };
+  });
+  await expect(googleCredential()).resolves.toBeNull();
+  now.mockRestore();
+});
+
+it('says so when Google "cancels" at once, because the list never opened', async () => {
   const { googleCredential } = load('web-client');
   signIn.mockResolvedValue({ type: 'cancelled', data: null });
-  await expect(googleCredential()).resolves.toBeNull();
-  signIn.mockRejectedValue({ code: 'SIGN_IN_CANCELLED' });
-  await expect(googleCredential()).resolves.toBeNull();
+  await expect(googleCredential()).rejects.toThrow('could not open');
 });
 
 it('says what is wrong instead of failing silently', async () => {
@@ -37,7 +53,9 @@ it('says what is wrong instead of failing silently', async () => {
   signIn.mockResolvedValue({ type: 'success', data: { idToken: null } });
   await expect(googleCredential()).rejects.toThrow('did not work');
   signIn.mockRejectedValue({ code: '10' });
-  await expect(googleCredential()).rejects.toThrow('did not work');
+  await expect(googleCredential()).rejects.toThrow('error 10');
+  signIn.mockRejectedValue({ code: '7' });
+  await expect(googleCredential()).rejects.toThrow('(7)');
   hasPlayServices.mockRejectedValue({ code: 'PLAY_SERVICES_NOT_AVAILABLE' });
   await expect(googleCredential()).rejects.toThrow('Google Play services');
 });

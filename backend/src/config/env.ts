@@ -95,6 +95,13 @@ export const env = {
   // For trying the parent app before WhatsApp is set up: these 6 digits are then the code of every registered parent and nothing is sent.
   // Never used on a live server (ParentAuthService.sendCode).
   parentTestOtp: /^\d{6}$/.test(process.env.PARENT_TEST_OTP ?? "") ? String(process.env.PARENT_TEST_OTP) : "",
+
+  // For the Play Store / App Store reviewer, who cannot receive our WhatsApp: ONE made-up parent number (of the demo school) whose code is
+  // always PARENT_REVIEW_OTP, on the live server too. Nothing is sent and the code is never in an answer. Both must be set; empty = off.
+  parentReview: {
+    mobile: /^\d{10}$/.test(process.env.PARENT_REVIEW_MOBILE ?? "") ? String(process.env.PARENT_REVIEW_MOBILE) : "",
+    otp: /^\d{6}$/.test(process.env.PARENT_REVIEW_OTP ?? "") ? String(process.env.PARENT_REVIEW_OTP) : "",
+  },
 };
 
 export const isSmtpConfigured = Boolean(env.smtp.host && env.smtp.user && env.smtp.pass);

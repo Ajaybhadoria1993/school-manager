@@ -11,6 +11,7 @@ import {
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiErrorMessage } from '@/core/network/apiClient';
+import { openPrivacy, openTerms } from '@/core/utils/legal';
 import { useSession } from '@/core/session/sessionStore';
 import { colors, shadows } from '@/core/theme/theme';
 import { useRootNavigation } from '@/navigation/routes';
@@ -216,15 +217,26 @@ export function LoginScreen() {
               </AppText>
             </Pressable>
           </View>
-          {/* Words only until the two pages are written. */}
           <View style={styles.legal}>
-            <AppText size={12} weight={600} color={colors.white}>
+            <AppText
+              size={12}
+              weight={600}
+              color={colors.white}
+              accessibilityRole="link"
+              onPress={openPrivacy}
+            >
               Privacy Policy
             </AppText>
             <AppText size={12} color={colors.onHeader}>
               ·
             </AppText>
-            <AppText size={12} weight={600} color={colors.white}>
+            <AppText
+              size={12}
+              weight={600}
+              color={colors.white}
+              accessibilityRole="link"
+              onPress={openTerms}
+            >
               Terms of Service
             </AppText>
           </View>

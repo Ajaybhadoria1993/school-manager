@@ -76,6 +76,8 @@ const signIn = async (mobile: string) => verify(mobile, await codeFor(mobile));
 beforeEach(async () => {
   // Whatever this computer's .env says, a test starts with no fixed code.
   env.parentTestOtp = "";
+  env.parentReview.mobile = "";
+  env.parentReview.otp = "";
   await seedSuperAdmin();
 });
 afterEach(() => {
@@ -84,6 +86,8 @@ afterEach(() => {
   env.whatsapp.phoneNumberId = "";
   (env as { isProduction: boolean }).isProduction = false;
   env.parentTestOtp = "";
+  env.parentReview.mobile = "";
+  env.parentReview.otp = "";
 });
 
 describe("a parent asks for a code", () => {
@@ -470,5 +474,52 @@ describe("the fixed code for trying the app", () => {
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body.data.devOtp).toBeUndefined();
     expect(whatsapp).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** The Play Store reviewer cannot receive our WhatsApp: one demo number has a fixed code, also on the live server. */
+describe("the store reviewer's demo number", () => {
+  const REVIEW = "246810";
+  const live = () => {
+    (env as { isProduction: boolean }).isProduction = true;
+    env.parentReview.mobile = FATHER;
+    env.parentReview.otp = REVIEW;
+  };
+
+  it("signs in with the fixed code on a live server, with nothing sent and the code never in the answer", async () => {
+    const s = await school();
+    await admit(s, "Asha");
+    live();
+    const sent = vi.fn();
+    vi.stubGlobal("fetch", sent);
+    const res = await send(FATHER);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.data).toEqual({ expiresInSeconds: 600, resendAfterSeconds: 60 });
+    expect(sent).not.toHaveBeenCalled();
+    const wrong = await verify(FATHER, "000000");
+    expect([wrong.status, wrong.body.code]).toEqual([400, "OTP_INVALID"]);
+    const ok = await verify(FATHER, REVIEW);
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    expect(ok.body.data.accessToken).toEqual(expect.any(String));
+  });
+
+  it("is only for that number: another parent on the live server gets no fixed code", async () => {
+    const s = await school();
+    await admit(s, "Asha", [RAVI, parent("Sita Verma", "Mother", MOTHER)]);
+    live();
+    // No WhatsApp on this server, so any other number cannot be sent a code.
+    const other = await send(MOTHER);
+    expect([other.status, other.body.code]).toEqual([503, "OTP_UNAVAILABLE"]);
+    const tried = await verify(MOTHER, REVIEW);
+    expect(tried.status).toBe(400);
+  });
+
+  it("is off unless both the number and the code are set", async () => {
+    const s = await school();
+    await admit(s, "Asha");
+    live();
+    env.parentReview.otp = "";
+    const res = await send(FATHER);
+    expect([res.status, res.body.code]).toEqual([503, "OTP_UNAVAILABLE"]);
   });
 });
