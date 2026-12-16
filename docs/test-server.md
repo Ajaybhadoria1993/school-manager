@@ -37,5 +37,6 @@ Never copy live data to the test server: it is real children's data. Fill it wit
    redeploy fails.
 3. Coolify: a new app "EduCentrex Test" in the project, this repository, branch `test`, Docker Compose, base directory
    `/deploy`, file `/docker-compose.staging.yml`, proxy "Custom". Coolify makes the `SERVICE_...` passwords itself. Fill in
-   `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` (at least 8 characters) for the test sign-in.
+   `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` for the test sign-in (8 characters or more, with a capital letter,
+   a small letter, a number and a special character; a weaker one is refused and no super admin is made).
 4. Redeploy the live app once, so its Caddy starts handing `test.educentrex.in` over.
