@@ -104,20 +104,42 @@ describe("The sign-in page's look (the school's new picture, the form in its cir
     expect(copies[0].className).not.toMatch(/blur|mask|scale-/);
     expect(copies[0]).toHaveAttribute("alt", "");
     // Its own size, so the browser knows the shape before it has loaded.
-    expect(copies[0]).toHaveAttribute("width", "3952");
-    expect(copies[0]).toHaveAttribute("height", "1882");
+    expect(copies[0]).toHaveAttribute("width", "2944");
+    expect(copies[0]).toHaveAttribute("height", "1400");
     // Nothing narrows the page to a box of its own (the margins of the earlier stage are gone).
     expect(document.querySelector(".login-stage")).toBeNull();
   });
 
-  it("puts the round form on the picture's circle by the picture's own numbers (3952 x 1882, the circle at 76.75% across and half way down), so it stays in the circle however the window is shaped", () => {
+  it("puts the round form on the picture's circle by the picture's own numbers (2944 x 1400, the circle at 76.75% across and half way down), so it stays in the circle however the window is shaped", () => {
     // The geometry lives in index.css; a window is not available here, so what is checked is that it is written from the picture's own size.
-    expect(css).toContain("calc(3952 / 1882)");
+    expect(css).toContain("calc(2944 / 1400)");
     expect(css).toMatch(/--cx:[^;]*0\.7675/);
     expect(css).toMatch(/--cy:[^;]*0\.5/);
     expect(css).toMatch(/\.login-main\s*\{[^}]*border-radius:\s*9999px/);
-    // A circle only where there is room for one: a window wide (3:2 at least) and tall enough; a phone or a 4:3 window gets the card.
-    expect(css).toMatch(/@media \(min-width: 1024px\) and \(min-height: 560px\) and \(min-aspect-ratio: 3\/2\)/);
+    // A circle only where there is room for one: a laptop's window, also a small one; a phone or an upright window gets the card.
+    expect(css).toMatch(/@media \(min-width: 1024px\) and \(min-height: 560px\) and \(min-aspect-ratio: 19\/10\)/);
+  });
+
+  it("fills the window with the picture as it is (no sky above it), and drops the picture when the window is not wide enough for its ring", () => {
+    expect(css).toContain("--Hd: max(100dvh, calc(100vw / (1.05 * var(--R))));");
+    expect(css).toContain("--Wd: 100vw;");
+    expect(css).toContain("--cx: calc(var(--Wd) * 0.7675);");
+    expect(css).not.toMatch(/--gap\b[^;]*100dvh/);
+    expect(css).not.toContain("mask-image: linear-gradient(180deg, transparent");
+  });
+
+  it("on a small screen has no picture, only a sky-blue to white gradient, and the card in the middle", async () => {
+    expect(css).toMatch(/\n\.login-picture\s*\{\s*display: none;\s*\}/);
+    expect(css).toMatch(/\n\.login-page\s*\{\s*background: linear-gradient\(180deg,[^;]*#ffffff 100%\);/);
+    openPage();
+    const card = (await screen.findByRole("heading", { name: "Login to Your Account" })).closest("main");
+    expect(card?.parentElement?.className).not.toMatch(/justify-end/);
+  });
+
+  it("makes the circle bigger than the picture's ring in a short window, so the form stays readable and is not shrunk into it", () => {
+    expect(css).toContain("--Df: min(max(calc(var(--Hd) * 0.662), min(calc(var(--Hd) * 0.9), 33rem)), 36rem, 45vw, calc(2 * (100dvh - var(--cy)) - 1rem));");
+    // A short window has no room for the line under the title of the sign-in and sign-up pages.
+    expect(css).toMatch(/max-height: 760px\)[^{]*\{\s*\.login-main \.login-subtitle--extra\s*\{\s*display: none;/);
   });
 
   it("sizes the form by the height of the screen (a window on a laptop is not tall), so it never fills it", async () => {

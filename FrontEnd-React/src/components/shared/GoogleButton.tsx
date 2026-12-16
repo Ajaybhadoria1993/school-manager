@@ -20,30 +20,35 @@ export function GoogleButton({ text, onCredential }: { text: "signin_with" | "si
   useEffect(() => {
     if (!clientId) return;
     let gone = false;
+    let watch: ResizeObserver | undefined;
     const target = box.current;
     loadScript(SCRIPT)
       .then(() => {
         const google = window.google?.accounts.id;
         if (gone || !target || !google) return;
         google.initialize({ client_id: clientId, callback: ({ credential }) => latest.current(credential) });
-        google.renderButton(target, {
-          type: "standard",
-          theme: "outline",
-          size: "large",
-          shape: "pill",
-          text,
-          // Google draws the button itself, between 200 and 400 pixels wide.
-          width: Math.min(400, Math.max(200, target.offsetWidth)),
-        });
+        let drawn = 0;
+        const draw = () => {
+          // Google draws the button itself, between 200 and 400 pixels wide, and never resizes it: a new width is a new button.
+          const width = Math.min(400, Math.max(200, target.offsetWidth));
+          if (width === drawn) return;
+          drawn = width;
+          target.replaceChildren();
+          google.renderButton(target, { type: "standard", theme: "outline", size: "large", shape: "pill", text, width });
+        };
+        draw();
+        watch = new ResizeObserver(draw);
+        watch.observe(target);
       })
       .catch(() => setFailed(true));
     return () => {
       gone = true;
+      watch?.disconnect();
       target?.replaceChildren();
     };
   }, [clientId, text]);
 
   if (!clientId) return null;
   if (failed) return <p className="text-center text-xs text-foreground-muted">Google sign-in could not load. Check your connection.</p>;
-  return <div ref={box} className="flex min-h-10 w-full justify-center" />;
+  return <div ref={box} className="flex min-h-10 w-full min-w-0 justify-center overflow-hidden" />;
 }

@@ -80,6 +80,7 @@ export default function Login() {
       title="Login to Your Account"
       // A reason for being here takes the place of the line under the title: the form still fits its circle.
       subtitle={notice ? undefined : "Access your dashboard and explore more"}
+      extraSubtitle
       footer={
         // Where the design has "or / Login as Student": students have no login of their own, so this is the way to a new school
         // (the landing page, which used to lead there, is gone).
