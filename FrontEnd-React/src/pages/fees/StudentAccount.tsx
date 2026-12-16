@@ -1,3 +1,4 @@
+import { FeatureGate } from "../../features/FeatureGate";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { AlarmClock, BadgePercent, Bus, CalendarRange, CircleCheck, FileDown, IndianRupee, ListChecks, ListPlus, MessageCircle, Printer, ReceiptText, RotateCcw, Undo2, UserRound, Wallet } from "lucide-react";
@@ -375,10 +376,12 @@ export default function StudentAccountPage() {
             Fee bill
           </Button>
           {sends && totals.dueNow > 0 && parent?.mobile && (
+            <FeatureGate feature="whatsapp">
             <a href={whatsappLink(parent.mobile, message)} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-sm font-semibold shadow-sm hover:bg-background">
               <MessageCircle className="size-4 text-success" aria-hidden />
               WhatsApp
             </a>
+            </FeatureGate>
           )}
         </div>
       </header>

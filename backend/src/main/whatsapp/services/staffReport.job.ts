@@ -83,6 +83,7 @@ export class StaffReportJob {
       isActive: true,
       "whatsapp.allowed": true,
       "whatsapp.enabled": { $ne: false },
+      disabledFeatures: { $ne: "whatsapp" },
       "whatsapp.staffReport.mobile": { $type: "string" },
     })
       .select("name whatsapp.staffReport")

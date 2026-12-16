@@ -1,3 +1,4 @@
+import { FeatureGate } from '@/shared/ui/FeatureGate';
 import React from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import DeviceInfo from 'react-native-device-info';
@@ -89,17 +90,20 @@ export function MoreScreen() {
               label: item.label,
               icon: item.icon,
               tone: item.tone,
+              page: item.title,
               onPress: () => openPage(navigation, item.title),
             }))}
           />
         </React.Fragment>
       ))}
       <SectionTitle title="Account" />
-      <ListRow
-        lead={<IconTile icon="cal" tone="sky" />}
-        title="Calendar"
-        onPress={() => navigation.navigate('Calendar')}
-      />
+      <FeatureGate features={['calendar']}>
+        <ListRow
+          lead={<IconTile icon="cal" tone="sky" />}
+          title="Calendar"
+          onPress={() => navigation.navigate('Calendar')}
+        />
+      </FeatureGate>
       <ListRow
         lead={<IconTile icon="bell" tone="amber" />}
         title="Notifications"

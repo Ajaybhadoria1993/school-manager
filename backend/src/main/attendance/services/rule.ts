@@ -1,4 +1,5 @@
 import { ApiError } from "../../../utils/ApiError";
+import { isFeatureOff } from "../../features/services/featureAccess.service";
 import { Tenant } from "../../tenants/models/Tenant";
 import { AttendanceQr } from "../models/AttendanceQr";
 import { USUAL_RULE, type AttendanceRule } from "./selfMark";
@@ -15,5 +16,7 @@ export async function placeOf(tenantId: string) {
 export async function attendanceRule(tenantId: string): Promise<AttendanceRule> {
   const place = await placeOf(tenantId);
   const qr = await AttendanceQr.findOne({ tenantId: place.rootId, branchKey: place.branchKey }).select("method scanOut").lean();
-  return { method: qr?.method ?? USUAL_RULE.method, scanOut: qr?.scanOut ?? USUAL_RULE.scanOut };
+  // With the QR switched off for the school, the button is the way, or nobody could mark themselves present.
+  const off = qr?.method === "qr" && (await isFeatureOff(place.rootId, "qrAttendance"));
+  return { method: off ? "button" : (qr?.method ?? USUAL_RULE.method), scanOut: qr?.scanOut ?? USUAL_RULE.scanOut };
 }

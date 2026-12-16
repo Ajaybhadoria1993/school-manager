@@ -1,3 +1,4 @@
+import { FEATURE_OFF, isFeatureOff } from "../../features/services/featureAccess.service";
 import { randomBytes } from "node:crypto";
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
@@ -72,6 +73,8 @@ export class AttendanceQrService {
     const rootId = new Types.ObjectId(home.rootId);
     const sides = await Tenant.find({ $or: [{ _id: rootId }, { parentTenantId: rootId }] }).select("branch").lean();
     const teaching = user.role === "teacher";
+    // The scan marks a teacher's or a staff member's attendance, so it follows that switch too.
+    if (await isFeatureOff(home.rootId, teaching ? "teacherAttendance" : "staffAttendance")) throw FEATURE_OFF();
     const userId = new Types.ObjectId(user.userId);
     const mine: string[] = [];
     for (const side of sides.filter((s) => (s.branch?.key ?? "main") === qr.branchKey)) {

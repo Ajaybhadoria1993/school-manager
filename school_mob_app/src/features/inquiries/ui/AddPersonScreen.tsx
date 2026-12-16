@@ -2,6 +2,7 @@
  * Add a teacher, a staff member or anyone else who came (2026-12-08, owner: "teacher jitne aate h unka data ... same for others"): the name, the
  * mobile number, what they came for and a note, with a resume from the phone's files if they left one (optional). Saved, it offers the next one.
  */
+import { FeatureGate } from '@/shared/ui/FeatureGate';
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
@@ -214,12 +215,14 @@ export function AddPersonScreen({
                 />
               </Card>
             ) : (
+              <FeatureGate features={['documentUpload']}>
               <AppButton
                 title="Choose resume"
                 icon="file"
                 ghost
                 onPress={() => void chooseResume()}
               />
+              </FeatureGate>
             )}
             {!!resumeError && (
               <AppText size={12} color={colors.danger}>

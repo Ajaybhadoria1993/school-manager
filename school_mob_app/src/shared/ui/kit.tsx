@@ -1,4 +1,5 @@
 /** The building blocks of the design: glass cards, one row per card, pills, tiles. */
+import { pageOff, useFeaturesOff } from '@/core/features/features';
 import React from 'react';
 import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import { colors, glass, tones, type Tone } from '@/core/theme/theme';
@@ -286,6 +287,8 @@ export interface Shortcut {
   icon: IconName;
   tone: Tone;
   onPress: () => void;
+  /** The page it opens (its menu title): greyed when that feature is switched off. */
+  page?: string;
 }
 
 /**
@@ -299,23 +302,33 @@ export function Tiles({
   items: Shortcut[];
   stacked?: boolean;
 }) {
+  const off = useFeaturesOff();
   return (
     <View style={styles.tiles}>
-      {items.map(item => (
+      {items.map(item => {
+        const dead = !!item.page && pageOff(item.page, off);
+        return (
         <View key={item.label} style={styles.tileCell}>
           <Pressable
             onPress={item.onPress}
+            disabled={dead}
+            accessibilityState={{ disabled: dead }}
             accessibilityRole="button"
             accessibilityLabel={item.label}
-            style={state => [styles.tile, pressed(state)]}
+            style={state => [styles.tile, pressed(state), dead && styles.tileOff]}
           >
-            <IconTile icon={item.icon} tone={item.tone} size={44} />
+            <IconTile
+              icon={item.icon}
+              tone={dead ? 'grey' : item.tone}
+              size={44}
+            />
             <AppText size={11} weight={700} style={styles.tileText}>
               {stacked ? item.label.replace(' ', '\n') : item.label}
             </AppText>
           </Pressable>
         </View>
-      ))}
+        );
+      })}
     </View>
   );
 }
@@ -438,6 +451,7 @@ const styles = StyleSheet.create({
   change: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 4 },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', margin: -5 },
   tileCell: { width: '25%', padding: 5 },
+  tileOff: { opacity: 0.45 },
   tile: {
     ...glass,
     flex: 1,

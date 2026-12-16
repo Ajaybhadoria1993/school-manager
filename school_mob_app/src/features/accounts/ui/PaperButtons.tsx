@@ -2,6 +2,7 @@
  * What the school does with a paper (fee receipt, salary slip, voucher): download the PDF into the phone, send it on WhatsApp, or tell the parents in
  * their app. The file comes through a link that works 30 days.
  */
+import { FeatureGate } from '@/shared/ui/FeatureGate';
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { apiErrorMessage } from '@/core/network/apiClient';
@@ -53,6 +54,7 @@ export function PaperButtons({
       </View>
       {paper.mobile ? (
         <View style={styles.half}>
+          <FeatureGate features={['whatsapp']}>
           <AppButton
             title="WhatsApp"
             icon="send"
@@ -61,6 +63,7 @@ export function PaperButtons({
             disabled={doing !== null}
             onPress={() => void run('whatsapp', () => whatsappPaper(paper))}
           />
+          </FeatureGate>
         </View>
       ) : null}
       {paper.tellApp ? (

@@ -1,3 +1,4 @@
+import { FeatureGate } from "../../features/FeatureGate";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router";
 import { Camera, Check, ChevronLeft, ChevronRight, Eye, Search, UserCheck, X } from "lucide-react";
@@ -240,6 +241,7 @@ function ReleaseDialog({ student, onClose, onSaved }: { student: PickupStudent; 
           <Textarea id="pickup-note" rows={2} maxLength={200} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Add a short note" />
         </Field>
         <Field id="pickup-photo" label="Photo of the person collecting" optional hint="Use the camera on a phone, or choose a picture. The image is kept with this register entry.">
+          <FeatureGate feature="photoUpload" className="block">
           <input
             id="pickup-photo"
             type="file"
@@ -248,6 +250,7 @@ function ReleaseDialog({ student, onClose, onSaved }: { student: PickupStudent; 
             onChange={(event) => void choosePhoto(event.currentTarget.files?.[0])}
             className="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-primary-soft file:px-3 file:py-1.5 file:font-semibold file:text-primary"
           />
+          </FeatureGate>
           {preparingPhoto && <p className="mt-1 text-xs text-foreground-muted">Preparing photo…</p>}
           {photoProblem && <p className="mt-1 text-xs font-medium text-danger">{photoProblem}</p>}
           {preview && <img src={preview} alt="Selected person collecting the student" className="mt-3 size-24 rounded-xl object-cover" />}

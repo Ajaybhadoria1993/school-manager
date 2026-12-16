@@ -3,6 +3,7 @@
  * leave, and "Marked by mistake?" for 30 minutes after. With the school's QR: one tap opens the scanner (the leave ticks first on a day of
  * leave); there is no button.
  */
+import { FeatureGate } from '@/shared/ui/FeatureGate';
 import React, { useContext, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { NavigationContext } from '@react-navigation/native';
@@ -95,6 +96,9 @@ export function MyDayCard({ who }: { who: MyDayOf }) {
   };
 
   return (
+    <FeatureGate
+      features={[who === 'teacher' ? 'teacherAttendance' : 'staffAttendance']}
+    >
     <Card style={styles.card}>
       <View style={styles.top}>
         <IconTile icon="usercheck" tone={dayLook(day.status).tone} size={48} />
@@ -165,6 +169,7 @@ export function MyDayCard({ who }: { who: MyDayOf }) {
         />
       )}
     </Card>
+    </FeatureGate>
   );
 }
 

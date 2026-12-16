@@ -72,6 +72,8 @@ export interface IOtherBranch {
 }
 
 export interface ITenant {
+  /** Features the super admin switched off (features/catalog.ts), on the school's own record only. Missing: everything is on. */
+  disabledFeatures?: string[];
   _id: Types.ObjectId;
   name: string;
   /** Lower-cased, trimmed name: makes "Sunrise School" and "sunrise  school" the same school. */
@@ -299,6 +301,8 @@ const tenantSchema = new Schema<ITenant>(
     settings: {
       sectionDetailsRequired: { type: Boolean },
     },
+
+    disabledFeatures: { type: [String], default: undefined },
 
     whatsapp: {
       allowed: { type: Boolean },

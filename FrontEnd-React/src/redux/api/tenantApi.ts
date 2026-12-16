@@ -9,6 +9,7 @@ import type {
   StatusCounts,
   TenantDecision,
   TenantListItem,
+  SchoolFeatures,
   WhatsAppAccess,
 } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
@@ -77,10 +78,22 @@ export const tenantApi = createApi({
       query: ({ id, allowed }) => ({ url: `/tenants/${id}/whatsapp`, method: "PUT", body: { allowed } }),
       invalidatesTags: (_result, _error, { id }) => [{ type: "Review", id }],
     }),
+
+    getSchoolFeatures: build.query<ApiResponse<SchoolFeatures>, string>({
+      query: (id) => `/tenants/${id}/features`,
+      providesTags: (_result, _error, id) => [{ type: "Review", id }],
+    }),
+
+    setSchoolFeatures: build.mutation<ApiResponse<SchoolFeatures>, { id: string; disabled: string[] }>({
+      query: ({ id, disabled }) => ({ url: `/tenants/${id}/features`, method: "PUT", body: { disabled } }),
+      invalidatesTags: (_result, _error, { id }) => [{ type: "Review", id }],
+    }),
   }),
 });
 
 export const {
+  useGetSchoolFeaturesQuery,
+  useSetSchoolFeaturesMutation,
   useGetTenantsQuery,
   useGetTenantCountsQuery,
   useGetTenantOverviewQuery,

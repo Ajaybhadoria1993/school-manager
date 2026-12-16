@@ -1,3 +1,4 @@
+import { FeatureGate } from "../../features/FeatureGate";
 import { useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { getApiError } from "../../utils/apiErrors";
@@ -78,10 +79,12 @@ export function PhotoPicker({
         </span>
         {(onPick || locked) && (
           <div className="flex flex-wrap items-center gap-2">
+            <FeatureGate feature="photoUpload">
             <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" aria-label="Choose a photo" className="sr-only" onChange={(e) => void choose(e.target.files?.[0])} />
             <Button type="button" variant="outline" size="sm" loading={saving} disabled={busy || locked} onClick={() => input.current?.click()}>
               {photo ? "Change photo" : "Add photo"}
             </Button>
+            </FeatureGate>
             {photo && onRemove && (
               <Button type="button" variant="ghost" size="sm" aria-label="Remove the photo" loading={removing} disabled={busy} onClick={() => void run(onRemove, "The photo could not be removed. Please try again.")}>
                 <Trash2 className="size-4" aria-hidden />

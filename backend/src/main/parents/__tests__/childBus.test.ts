@@ -5,6 +5,7 @@ import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
 import { ALL_TENANTS } from "../../tenants/plugins/tenantScope";
 import { Vehicle } from "../../transport/models/Vehicle";
+import { Tenant } from "../../tenants/models/Tenant";
 
 /**
  * A parent reads their own child's school bus (2026-11-19). Ravi is Asha's father (Class 5 - A); Sita is Kabir's mother (the
@@ -86,6 +87,22 @@ describe("the child's school bus", () => {
     await s.ping({ lat: 23.2599, lng: 77.4126, speedKmph: 0 });
     await Vehicle.updateOne({ _id: s.vehicle }, { $set: { tripKeyAt: new Date(), tripPausedAt: new Date(), tripPauseReason: "Puncture" } }).setOptions(ALL_TENANTS);
     expect((await bus(s.tokens.ravi, s.asha.id)).body.data.tracking.paused).toEqual({ reason: "Puncture" });
+  });
+
+  it("says tracking is off at once when the super admin switches it off, though the bus was just out", async () => {
+    const s = await withBus();
+    await board(s, s.asha.id);
+    await s.ping({ lat: 23.2599, lng: 77.4126, speedKmph: 28 });
+
+    for (const feature of ["busTracking", "transport"]) {
+      await Tenant.updateOne({ _id: s.tenantId }, { $set: { disabledFeatures: [feature] } });
+      const res = await bus(s.tokens.ravi, s.asha.id);
+      expect(res.body.data.tracking, feature).toEqual({ enabled: false, live: null, lastSeenSeconds: null, paused: null });
+      expect(res.body.data.route.name).toBe("Route 1");
+    }
+
+    await Tenant.updateOne({ _id: s.tenantId }, { $set: { disabledFeatures: [] } });
+    expect((await bus(s.tokens.ravi, s.asha.id)).body.data.tracking.enabled).toBe(true);
   });
 
   it("a route with no driver link has no tracking, and a closed route is no bus at all", async () => {

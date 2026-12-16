@@ -38,6 +38,8 @@ export interface Tenant {
   isActive: boolean;
   approvalStatus: string;
   mediums?: SchoolSide[];
+  /** Features the super admin switched off for this school. */
+  disabledFeatures?: string[];
 }
 
 export interface Me {

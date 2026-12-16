@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useLocation } from "react-router";
 import { ChevronDown, ChevronsLeft, ChevronsRight, X } from "lucide-react";
 import { cn } from "../../utils/helpers";
+import { isPathOff, useFeaturesOff } from "../../features/featureFlags";
 import { useAuth } from "../../hooks/useAuth";
 import { useSidebarCollapsed } from "../../hooks/useSidebarCollapsed";
 import { useHasBus } from "../../hooks/useHasBus";
@@ -30,6 +31,7 @@ export function Sidebar({
   const deepMenu = useThemeScope() !== "classic";
 
   const hasBus = useHasBus(user);
+  const featuresOff = useFeaturesOff();
   const items = user ? NAV_ITEMS.filter((item) => navVisible(item, user, { hasBus })) : [];
   const current = activeNavItem(pathForMenu(location), items);
 
@@ -78,6 +80,8 @@ export function Sidebar({
           to={item.href}
           onClick={onClose}
           aria-current={active ? "page" : undefined}
+          aria-disabled={isPathOff(item.href, featuresOff) || undefined}
+          tabIndex={isPathOff(item.href, featuresOff) ? -1 : undefined}
           title={compact ? (item.title ?? item.label) : undefined}
           className={cn(
             "group relative flex items-center gap-3 rounded-xl text-[15px] font-medium transition-all duration-200",
@@ -146,17 +150,21 @@ export function Sidebar({
     const Icon = SUBMENUS[name].icon;
     const hasCurrent = subItems.includes(current as NavItem);
     const open = chosen[name] ?? hasCurrent;
+    // Every page under the row is switched off: the row is greyed too. It still opens, so the school sees what it holds.
+    const allOff = subItems.every((item) => isPathOff(item.href, featuresOff));
     const panelId = `fold-sub-${name.toLowerCase().replace(/\W+/g, "-")}`;
     return (
       <li key={name}>
         <button
           type="button"
           aria-expanded={open}
+          data-feature-off={allOff ? name : undefined}
           aria-controls={panelId}
           onClick={() => setChosen((c) => ({ ...c, [name]: !open }))}
           className={cn(
             "group flex w-full items-center gap-3 rounded-xl px-2 py-1.5 text-[15px] font-medium transition-all duration-200",
             hasCurrent || open ? "bg-surface-muted text-foreground" : "text-foreground-muted hover:bg-surface-muted hover:text-foreground",
+            allOff && "opacity-40 grayscale",
           )}
         >
           <span

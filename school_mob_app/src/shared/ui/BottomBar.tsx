@@ -20,6 +20,8 @@ export interface BarItem<K extends string = string> {
   key: K;
   label: string;
   icon: IconName;
+  /** Switched off for the school: greyed and cannot be pressed. */
+  off?: boolean;
 }
 
 const CIRCLE = 54;
@@ -80,10 +82,11 @@ export function BottomBar<K extends string>({
           <Pressable
             key={item.key}
             onPress={() => onSelect(item.key)}
+            disabled={item.off}
             accessibilityRole="tab"
             accessibilityLabel={item.label}
-            accessibilityState={{ selected: on }}
-            style={styles.item}
+            accessibilityState={{ selected: on, ...(item.off && { disabled: true }) }}
+            style={[styles.item, item.off && styles.off]}
           >
             {/* The open tab's icon is up in the circle. */}
             <View style={styles.icon}>
@@ -139,6 +142,7 @@ const styles = StyleSheet.create({
     borderColor: '#cfdcff',
     ...shadows.barItem,
   },
+  off: { opacity: 0.35 },
   item: {
     flex: 1,
     alignItems: 'center',

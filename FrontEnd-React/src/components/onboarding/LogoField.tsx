@@ -1,3 +1,4 @@
+import { FeatureGate } from "../../features/FeatureGate";
 import { useRef, useState } from "react";
 import { ImagePlus, Loader2, Trash2 } from "lucide-react";
 import { useRemoveLogoMutation, useSaveLogoMutation } from "../../redux/api/onboardingApi";
@@ -55,6 +56,7 @@ export function LogoField({ logoUrl }: { logoUrl: string }) {
         School logo <span className="font-normal text-foreground-muted">(optional)</span>
       </p>
       <div className="flex items-center gap-2">
+        <FeatureGate feature="photoUpload">
         <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" aria-label="Choose a logo" className="sr-only" onChange={(e) => choose(e.target.files?.[0])} />
         <button
           type="button"
@@ -75,6 +77,7 @@ export function LogoField({ logoUrl }: { logoUrl: string }) {
             <ImagePlus className="size-5" aria-hidden />
           )}
         </button>
+        </FeatureGate>
         {logoUrl && (
           <button
             type="button"

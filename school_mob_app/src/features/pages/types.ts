@@ -36,6 +36,8 @@ export interface RowAction {
   needs: string[];
   /** The school admin and the principal only read this (inquiries). */
   notHeads?: boolean;
+  /** The super admin's switches that grey this button. */
+  features?: string[];
   /** The window's boxes; read first when they need something from the server (a person's salary). */
   ask?: () => AskSpec | Promise<AskSpec>;
 }
