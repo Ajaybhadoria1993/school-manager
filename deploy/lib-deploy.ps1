@@ -12,6 +12,17 @@ function Invoke-Git {
     if ($LASTEXITCODE -ne 0) { throw "git $($args -join ' ') nahi chala (upar ka message dekhein)." }
 }
 
+# Changes the branch and makes sure it really changed: on Windows another program (editor, antivirus) can hold .git/HEAD for a
+# moment, and git then leaves you on the old branch with the new files. Trying again settles it.
+function Switch-Branch([string]$Name) {
+    foreach ($try in 1..5) {
+        & git checkout $Name
+        if ($LASTEXITCODE -eq 0 -and (& git branch --show-current) -eq $Name) { return }
+        Start-Sleep -Seconds 2
+    }
+    throw "'$Name' branch par nahi ja paye. 'git status' dekhein, kuch nahi bheja gaya."
+}
+
 # Runs bash lines on the server. Sent as base64 so that no quote or line ending gets changed on the way.
 function Invoke-Server([string]$Lines) {
     $packed = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Lines.Replace("`r", "") + "`n"))
@@ -34,7 +45,7 @@ function Get-WorkBranch([string]$Branch) {
 
 # Merges the branch into main or test and pushes it. A conflict or a refused push leaves the branch as it was.
 function Send-Branch([string]$Target, [string]$Branch) {
-    Invoke-Git checkout $Target
+    Switch-Branch $Target
     Invoke-Git merge --ff-only "origin/$Target"
     if (& git rev-list "origin/$Target..$Target") {
         throw "Aapke computer ke '$Target' mein aise commits hain jo GitHub par nahi. Pehle unhe dekhein: git log origin/$Target..$Target"

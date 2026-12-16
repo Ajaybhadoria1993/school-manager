@@ -31,7 +31,7 @@ try {
     Write-Host "RUKA: $($_.Exception.Message)" -ForegroundColor Red
     $failed = $true
 } finally {
-    if ((& git branch --show-current) -ne $start) { & git checkout $start }
+    if ((& git branch --show-current) -ne $start) { Switch-Branch $start }
     Pop-Location
 }
 if ($failed) { exit 1 }
