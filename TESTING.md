@@ -74,6 +74,8 @@ Tab tak poore tests nahi chalte. Har badlaav ke saath sirf usse jude chhote test
 
 ## Poore test baaki
 
+- **Privacy page: teacher/staff attendance location (2026-12-16)**: website privacy text aur policy date badli (Location, Google, device permissions). Chala: website tsc. Page browser mein dekhna baaki.
+
 Naya badlaav hote hi uski ek line yahan judti hai. (2026-12-03: "SAB TEST CHALAO" ke baad sab lines "Pass ho chuka" mein gayi; neeche sirf wo kaam jo abhi bhi khula hai.)
 
 | # | Kya khula hai | Kyun |
