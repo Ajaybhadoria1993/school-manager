@@ -20,6 +20,7 @@ import { AppTextInput, type TextInputRef } from '@/shared/ui/AppTextInput';
 import { BrandLoader } from '@/shared/ui/BrandLoader';
 import { Gradient } from '@/shared/ui/Gradient';
 import { Note } from '@/shared/ui/kit';
+import { googleCredential } from '../google';
 import { loginProblems } from '../model';
 import { BrandName, GoogleMark, Logo } from './Brand';
 
@@ -66,6 +67,7 @@ export function LoginScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useRootNavigation();
   const signIn = useSession(s => s.signIn);
+  const signInWithGoogle = useSession(s => s.signInWithGoogle);
   const notice = useSession(s => s.notice);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -90,6 +92,25 @@ export function LoginScreen() {
       setError(apiErrorMessage(e));
       setBusy(false);
     }
+  };
+
+  const withGoogle = async () => {
+    if (busy) {
+      return;
+    }
+    setError(null);
+    setBusy(true);
+    try {
+      const credential = await googleCredential();
+      if (credential) {
+        // On success the app swaps to the signed-in screens by itself.
+        await signInWithGoogle(credential);
+        return;
+      }
+    } catch (e) {
+      setError(apiErrorMessage(e));
+    }
+    setBusy(false);
   };
 
   const said = error ?? notice;
@@ -182,9 +203,9 @@ export function LoginScreen() {
               </AppText>
               <View style={styles.line} />
             </View>
-            {/* Not wired yet (owner, 2026-12-11: the working part comes later). */}
             <Pressable
-              onPress={() => {}}
+              onPress={() => void withGoogle()}
+              disabled={busy}
               accessibilityRole="button"
               accessibilityLabel="Continue with Google"
               style={({ pressed }) => [styles.google, pressed && styles.pressed]}

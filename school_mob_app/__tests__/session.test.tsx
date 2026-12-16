@@ -88,3 +88,22 @@ it('refuses a parent and ends that sign-in on the server', async () => {
   expect(await tokenStorage.readAccessToken()).toBeNull();
   expect(asked).toEqual(['/auth/login', '/auth/logout']);
 });
+
+it('signs in with a Google token the same way and keeps the sign-in', async () => {
+  serveSignIn('teacher');
+  await useSession.getState().signInWithGoogle('google-id-token');
+  expect(asked[0]).toBe('/auth/google');
+  expect(useSession.getState().status).toBe('signedIn');
+  expect(await tokenStorage.readAccessToken()).toBe('access');
+  await useSession.getState().signOut();
+});
+
+it('refuses a parent who comes in with Google, as with a password', async () => {
+  serveSignIn('parent');
+  useSession.setState({ status: 'signedOut' });
+  await expect(
+    useSession.getState().signInWithGoogle('google-id-token'),
+  ).rejects.toThrow('school staff');
+  expect(useSession.getState().status).toBe('signedOut');
+  expect(asked).toEqual(['/auth/google', '/auth/logout']);
+});

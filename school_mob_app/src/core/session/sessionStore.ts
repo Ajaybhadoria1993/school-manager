@@ -3,7 +3,7 @@
  * tokens, cached reads and the live line are always cleared together.
  */
 import { create } from 'zustand';
-import { authApi } from '@/features/auth/api';
+import { authApi, type Session } from '@/features/auth/api';
 import {
   apiErrorMessage,
   errorCode,
@@ -44,6 +44,8 @@ interface SessionState {
   notice: string | null;
   restore: () => Promise<void>;
   signIn: (identifier: string, password: string) => Promise<void>;
+  /** "Continue with Google": `credential` is the ID token Google gave the phone. */
+  signInWithGoogle: (credential: string) => Promise<void>;
   signOut: () => Promise<void>;
   end: (reason: SessionEndReason) => void;
   chooseMedium: (id: string | null) => Promise<void>;
@@ -67,6 +69,17 @@ export const useSession = create<SessionState>((set, get) => {
       mediumId: null,
       notice,
     });
+  };
+
+  /** A password or Google sign-in worked: the same checks and the same start for both. */
+  const begin = async (session: Session) => {
+    const refusal = appRefusal(session.user, session.tenant?.approvalStatus);
+    if (refusal) {
+      await authApi.logout(session.refreshToken).catch(() => undefined);
+      throw new Error(refusal);
+    }
+    await tokenStorage.writeTokens(session.accessToken, session.refreshToken);
+    await enter({ user: session.user, tenant: session.tenant });
   };
 
   const enter = async (me: Me) => {
@@ -120,14 +133,11 @@ export const useSession = create<SessionState>((set, get) => {
     },
 
     async signIn(identifier, password) {
-      const session = await authApi.login(identifier, password);
-      const refusal = appRefusal(session.user, session.tenant?.approvalStatus);
-      if (refusal) {
-        await authApi.logout(session.refreshToken).catch(() => undefined);
-        throw new Error(refusal);
-      }
-      await tokenStorage.writeTokens(session.accessToken, session.refreshToken);
-      await enter({ user: session.user, tenant: session.tenant });
+      await begin(await authApi.login(identifier, password));
+    },
+
+    async signInWithGoogle(credential) {
+      await begin(await authApi.googleLogin(credential));
     },
 
     async signOut() {

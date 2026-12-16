@@ -35,6 +35,22 @@ jest.mock('@react-native-async-storage/async-storage', () => {
 
 jest.mock('react-native-config', () => ({ __esModule: true, default: {} }));
 
+// "Continue with Google" (features/auth/google.ts): a test sets what the account picker answers.
+jest.mock('@react-native-google-signin/google-signin', () => ({
+  GoogleSignin: {
+    configure: jest.fn(),
+    hasPlayServices: jest.fn(async () => true),
+    signOut: jest.fn(async () => null),
+    signIn: jest.fn(),
+  },
+  statusCodes: {
+    SIGN_IN_CANCELLED: 'SIGN_IN_CANCELLED',
+    PLAY_SERVICES_NOT_AVAILABLE: 'PLAY_SERVICES_NOT_AVAILABLE',
+  },
+  isErrorWithCode: e => typeof e?.code === 'string',
+  isSuccessResponse: r => r?.type === 'success',
+}));
+
 jest.mock('react-native-device-info', () => ({
   __esModule: true,
   default: { getVersion: () => '1.0.0' },
