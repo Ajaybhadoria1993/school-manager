@@ -3,6 +3,7 @@
  * (iPhone) `supported` is false and the card says so.
  */
 import { NativeModules, PermissionsAndroid, Platform } from 'react-native';
+import { allowPreciseLocation } from '@/core/device/location';
 
 export interface TripStatus {
   running: boolean;
@@ -32,10 +33,7 @@ export const tracker = {
   /** Asks for what a trip needs; the words of what is missing, or null when it can start. */
   async missing(): Promise<string | null> {
     if (Platform.OS === 'android') {
-      const location = await PermissionsAndroid.request(
-        PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
-      );
-      if (location !== PermissionsAndroid.RESULTS.GRANTED) {
+      if (!(await allowPreciseLocation())) {
         return 'Allow location (precise) for this app, then start the trip.';
       }
       if (Number(Platform.Version) >= 33) {

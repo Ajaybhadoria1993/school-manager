@@ -16,7 +16,8 @@ The super admin switches features of one approved school off and on: **Schools >
 
 - **QR attendance off**: a school that marks by QR falls back to the "I am present" button.
 - **WhatsApp off**: no automatic messages and no WhatsApp buttons. The separate "Allow for this school" switch (docs/whatsapp.md) still decides whether automatic messages are sent at all. The parent app's sign-in code is not affected.
-- **Live tracking or Transport off**: drivers cannot start a trip and the driver link stops; ending a running trip still works. The parent app says "Tracking off" for the bus at once; the route, stop and driver stay.
+- **Live tracking or Transport off**: drivers cannot start a trip and the driver link stops; ending a running trip still works (the driver's card, web and app, shows only End trip, and the phone stops sharing). The parent app says "Tracking off" for the bus at once; the route, stop and driver stay.
+- **Documents off**: ID cards and certificates stop; adding and removing a student's photo goes by the photo switch only.
 - **Chat off**: the school side cannot read or send. A parent can still write from the parent app.
 - **Always on**: sign-in, dashboard, settings, subscription, permissions, students, teachers, staff, classes, academic years.
 

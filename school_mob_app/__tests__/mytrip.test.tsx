@@ -5,6 +5,7 @@ import ReactTestRenderer, { act } from 'react-test-renderer';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { authedApi } from '@/core/network/apiClient';
 import { ApiEndpoints } from '@/core/network/endpoints';
+import { useSession } from '@/core/session/sessionStore';
 import { MyTripCard } from '@/features/trip/ui/MyTripCard';
 
 const phone = { running: false, sent: 0, lastSentAt: 0, speedKmph: null as number | null, problem: null as string | null };
@@ -92,6 +93,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => tree?.unmount());
   client?.clear();
+  useSession.setState({ tenant: null });
 });
 
 it('starts the trip on the phone’s service and ends it', async () => {
@@ -112,6 +114,18 @@ it('starts the trip on the phone’s service and ends it', async () => {
   expect(native.stop).toHaveBeenCalled();
   expect(posted.at(-1)?.url).toBe('/transport/my-trip/end');
   expect(words()).toContain('Not started');
+});
+
+it('can still end a running trip after the school’s tracking is switched off, and stops sharing', async () => {
+  phone.running = true;
+  mine = { ...IDLE, running: { vehicleId: 'v1', paused: null } };
+  useSession.setState({ tenant: { disabledFeatures: ['busTracking'] } as never });
+  await show();
+  expect(native.stop).toHaveBeenCalled();
+  expect(words()).toContain('turned off for your school');
+  expect(words()).not.toContain('Pause trip');
+  await press('End trip');
+  expect(posted.at(-1)?.url).toBe('/transport/my-trip/end');
 });
 
 it('does not start when Location is off', async () => {

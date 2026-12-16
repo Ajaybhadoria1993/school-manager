@@ -18,6 +18,8 @@ import { Field } from "../ui/Field";
 import { Input } from "../ui/Input";
 import { Select } from "../ui/Select";
 import { useToast } from "../ui/toast-context";
+import { FeatureGate } from "../../features/FeatureGate";
+import { useFeaturesOff } from "../../features/featureFlags";
 
 import { LiveMap, type MapVehicle } from "./LiveMap";
 /** A reading older than this is shown as offline on the driver's own map. */
@@ -33,6 +35,8 @@ const hello = (hour: number) => (hour < 12 ? "Good morning" : hour < 17 ? "Good 
  * school's live map while the page stays open (`useTripPings`). Nothing is shown to a person who is not the driver of a vehicle.
  */
 export function MyTripPanel({ firstName }: { firstName?: string }) {
+  // The switch that takes the trip away from this school, if one is off.
+  const off = useFeaturesOff().find((key) => key === "transport" || key === "busTracking");
   const [running, setRunning] = useState(false);
   const { data } = useGetMyTripQuery(undefined, { pollingInterval: running ? REFRESH_WHILE_RUNNING_MS : 0 });
   const trip = data?.data;
@@ -51,7 +55,7 @@ export function MyTripPanel({ firstName }: { firstName?: string }) {
   const [fitSignal] = useState(0);
   const live = trip?.running ?? null;
   const tripKey = live ? readTripKey(live.vehicleId) : null;
-  const sending = useTripPings(tripKey, () => {
+  const sending = useTripPings(off ? null : tripKey, () => {
     forgetTripKey();
     push("error", "This trip has ended. Start it again to share the position.");
   });
@@ -122,7 +126,39 @@ export function MyTripPanel({ firstName }: { firstName?: string }) {
   const nextStop = stops.find((s) => s.next);
   const nextIn = nextStop ? (minutesOf(nextStop.time) ?? 0) - nowMinutes : null;
 
-  return (
+  const endDialog = ending && (
+    <ConfirmModal
+      title="End trip"
+      confirmLabel="End trip"
+      icon={Square}
+      onClose={() => setEnding(false)}
+      onConfirm={async () => {
+        await end().unwrap();
+        forgetTripKey();
+        push("success", "Trip ended");
+      }}
+    >
+      <p className="text-sm">The school stops seeing this vehicle on the map.</p>
+    </ConfirmModal>
+  );
+
+  // A trip that was running when the school switched this off can still be ended; everything else is greyed.
+  if (off && live) {
+    return (
+      <section aria-label="My trip">
+        <Card className="space-y-3 px-5 py-4">
+          <p className="text-sm text-warning">Live tracking is turned off for your school. Your location is not shared. End the trip.</p>
+          <Button variant="danger" className="h-12 px-5 text-base" onClick={() => setEnding(true)}>
+            <Square className="size-5" aria-hidden />
+            End trip
+          </Button>
+        </Card>
+        {endDialog}
+      </section>
+    );
+  }
+
+  const panel = (
     <section aria-label="My trip" className="space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-4">
@@ -295,22 +331,15 @@ export function MyTripPanel({ firstName }: { firstName?: string }) {
       )}
 
       {pausing && <PauseDialog onClose={() => setPausing(false)} onPause={async (reason) => void (await pause(reason).unwrap(), push("success", "Trip paused"))} />}
-      {ending && (
-        <ConfirmModal
-          title="End trip"
-          confirmLabel="End trip"
-          icon={Square}
-          onClose={() => setEnding(false)}
-          onConfirm={async () => {
-            await end().unwrap();
-            forgetTripKey();
-            push("success", "Trip ended");
-          }}
-        >
-          <p className="text-sm">The school stops seeing this vehicle on the map.</p>
-        </ConfirmModal>
-      )}
+      {endDialog}
     </section>
+  );
+  return off ? (
+    <FeatureGate feature={off} className="block">
+      {panel}
+    </FeatureGate>
+  ) : (
+    panel
   );
 }
 

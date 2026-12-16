@@ -9,6 +9,7 @@ import { fakeApi, type Call, type Handler } from "../../../test/fakeApi";
 import { signInAs, signOut } from "../../../test/session";
 import type { MyTrip } from "../../../types";
 import { MyTripPanel } from "../MyTripPanel";
+import { FeaturesOffContext } from "../../../features/featureFlags";
 
 vi.mock("../LiveMap", () => ({ LiveMap: ({ vehicles }: { vehicles: { item: { number: string } }[] }) => <div aria-label="Map of the bus">pin {vehicles[0].item.number}</div> }));
 
@@ -25,13 +26,15 @@ const IDLE: MyTrip = {
 const RUNNING: MyTrip = { ...IDLE, running: { vehicleId: "v1", startedAt: "2026-12-15T02:00:00.000Z", paused: null } };
 const PAUSED: MyTrip = { ...IDLE, running: { vehicleId: "v1", startedAt: "2026-12-15T02:00:00.000Z", paused: { since: "2026-12-15T02:30:00.000Z", reason: "Puncture" } } };
 
-function open(trip: MyTrip, extra: Record<string, Handler> = {}) {
+function open(trip: MyTrip, extra: Record<string, Handler> = {}, off: string[] = []) {
   signInAs("staff");
   const calls = fakeApi({ "GET /transport/my-trip": () => trip, ...extra });
   render(
     <Provider store={store}>
       <ToastProvider>
-        <MyTripPanel firstName="Hemant" />
+        <FeaturesOffContext.Provider value={off}>
+          <MyTripPanel firstName="Hemant" />
+        </FeaturesOffContext.Provider>
       </ToastProvider>
     </Provider>
   );
@@ -174,4 +177,19 @@ describe("My trip (the driver's home on the website)", () => {
     await screen.findByText("", {}, { timeout: 50 }).catch(() => undefined);
     expect(screen.queryByRole("region", { name: "My trip" })).not.toBeInTheDocument();
   });
+});
+
+it("can still end a running trip after tracking is switched off, and greys the rest when no trip runs", async () => {
+  const { calls, user } = open(RUNNING, { "POST /transport/my-trip/end": () => null }, ["busTracking"]);
+  await screen.findByText(/turned off for your school/);
+  expect(screen.queryByRole("button", { name: /Pause trip/ })).toBeNull();
+  await user.click(screen.getByRole("button", { name: /End trip/ }));
+  await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: /End trip/ }));
+  expect(posted(calls, "/transport/my-trip/end")).toHaveLength(1);
+});
+
+it("is grey and dead for a school with tracking switched off and no trip", async () => {
+  open(IDLE, {}, ["transport"]);
+  const start = await screen.findByRole("button", { name: /Start trip/, hidden: true });
+  expect(start.closest("[inert]")).not.toBeNull();
 });

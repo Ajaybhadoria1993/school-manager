@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { Link, MemoryRouter } from "react-router";
 import { UpgradeHint } from "../UpgradeHint";
 import { describe, expect, it } from "vitest";
 import { FeatureGate } from "../FeatureGate";
@@ -42,6 +42,24 @@ describe("feature switches", () => {
     fireEvent.mouseOver(screen.getByText("Students"));
     expect(screen.getByTestId("upgrade-hint")).toHaveAttribute("aria-hidden", "true");
     expect(fireEvent.click(screen.getByText("Student fees"))).toBe(false);
+  });
+
+  it("show the cover again on the same row after the page changes under the mouse", () => {
+    render(
+      <MemoryRouter>
+        <FeaturesOffContext.Provider value={["fees"]}>
+          <a href="/fees">Fees</a>
+          <Link to="/students">Go elsewhere</Link>
+          <UpgradeHint />
+        </FeaturesOffContext.Provider>
+      </MemoryRouter>
+    );
+    fireEvent.mouseOver(screen.getByText("Fees"));
+    // By the keyboard or the Back button: the mouse does not move.
+    fireEvent.click(screen.getByText("Go elsewhere"));
+    expect(screen.getByTestId("upgrade-hint")).toHaveAttribute("aria-hidden", "true");
+    fireEvent.mouseOver(screen.getByText("Fees"));
+    expect(screen.getByTestId("upgrade-hint")).toHaveAttribute("aria-hidden", "false");
   });
 
   it("leave a control grey and dead while off, and as it is while on", () => {

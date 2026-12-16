@@ -102,7 +102,8 @@ const RULES: Rule[] = [
 
   { features: ["inquiries"], path: under("/inquiries") },
   { features: ["letters"], path: under("/letters") },
-  { features: ["documents"], path: under("/documents"), reads: /^\/documents\/students\/[^/]+\/photo\/?$/i },
+  // A student's photo lives under /documents but belongs to the photo switch, not to this one.
+  { features: ["documents"], path: under("/documents"), stays: /^\/documents\/students\/[^/]+\/photo\/?$/i },
   { features: ["requests"], path: under("/requests"), reads: /^\/requests\/(mine|settings)\/?$/i },
   { features: ["promotion"], path: under("/students/promotions") },
   // The ping that records the time stays; reading the report is what goes.

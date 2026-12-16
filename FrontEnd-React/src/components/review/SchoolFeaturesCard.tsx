@@ -22,7 +22,9 @@ export function SchoolFeaturesCard({ schoolId }: { schoolId: string }) {
     }
   }
 
-  const off = saving.isLoading && saving.originalArgs ? saving.originalArgs.disabled : (data?.disabled ?? []);
+  // Until the list is read again after a save, what was sent is what the school has: the next switch must be built from it.
+  const busy = saving.isLoading || (saving.isSuccess && res.isFetching);
+  const off = busy && saving.originalArgs?.id === schoolId ? saving.originalArgs.disabled : (data?.disabled ?? []);
   const groups = [...new Set(data?.features.map((f) => f.group))];
 
   return (
@@ -33,7 +35,7 @@ export function SchoolFeaturesCard({ schoolId }: { schoolId: string }) {
         {off.length > 0 && (
           <>
             <span className="text-sm text-foreground-muted">{off.length} off</span>
-            <Button variant="outline" size="sm" className="ml-auto" disabled={saving.isLoading} onClick={() => void put([], "All features turned on.")}>
+            <Button variant="outline" size="sm" className="ml-auto" disabled={busy} onClick={() => void put([], "All features turned on.")}>
               Turn all on
             </Button>
           </>
@@ -59,7 +61,7 @@ export function SchoolFeaturesCard({ schoolId }: { schoolId: string }) {
                   <li key={f.key} className="py-2.5">
                     <Switch
                       checked={!off.includes(f.key)}
-                      busy={saving.isLoading}
+                      busy={busy}
                       onChange={(on) => void put(on ? off.filter((k) => k !== f.key) : [...off, f.key], `${f.label} turned ${on ? "on" : "off"}.`)}
                     >
                       {f.label}

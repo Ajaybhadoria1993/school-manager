@@ -23,6 +23,9 @@ function serve() {
 }
 
 const current = jest.fn(async () => SPOT);
+const { ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION } = PermissionsAndroid.PERMISSIONS;
+const answers = (fine: 'granted' | 'denied') =>
+  ({ [ACCESS_FINE_LOCATION]: fine, [ACCESS_COARSE_LOCATION]: 'granted' }) as Awaited<ReturnType<typeof PermissionsAndroid.requestMultiple>>;
 let permission: jest.SpyInstance;
 
 beforeEach(() => {
@@ -30,7 +33,7 @@ beforeEach(() => {
   sent.length = 0;
   current.mockClear();
   NativeModules.DeviceLocation = { current };
-  permission = jest.spyOn(PermissionsAndroid, 'request').mockResolvedValue(PermissionsAndroid.RESULTS.GRANTED);
+  permission = jest.spyOn(PermissionsAndroid, 'requestMultiple').mockResolvedValue(answers(PermissionsAndroid.RESULTS.GRANTED));
   serve();
 });
 afterEach(() => {
@@ -44,8 +47,14 @@ it('reads the location when asked, and sends the button and the QR again with it
   expect(sent).toEqual([{}, { location: SPOT }, { code: 'educentrex-attendance:x' }, { code: 'educentrex-attendance:x', location: SPOT }]);
 });
 
+it('asks for the rough and the precise location together, or Android 12 shows no window', async () => {
+  await homeApi.markPresent('staff');
+  expect(permission).toHaveBeenCalledWith([ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION]);
+});
+
 it('says what to do when location is not allowed, and sends nothing more', async () => {
-  permission.mockResolvedValue(PermissionsAndroid.RESULTS.DENIED);
+  // "Approximate" chosen: the rough one is allowed, the precise one is not.
+  permission.mockResolvedValue(answers(PermissionsAndroid.RESULTS.DENIED));
   await expect(homeApi.markPresent('teacher')).rejects.toThrow('Allow location (precise)');
   expect(sent).toEqual([{}]);
   expect(current).not.toHaveBeenCalled();

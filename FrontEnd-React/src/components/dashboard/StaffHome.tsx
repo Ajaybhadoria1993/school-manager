@@ -1,4 +1,3 @@
-import { FeatureGate } from "../../features/FeatureGate";
 import { UserRound } from "lucide-react";
 import { useAuth } from "../../hooks/useAuth";
 import { isDriver } from "../../utils/permissions";
@@ -20,11 +19,7 @@ export function StaffHome() {
   return (
     <div className="space-y-6">
       {isDriver(user) ? (
-        <FeatureGate feature="transport" className="block">
-          <FeatureGate feature="busTracking" className="block">
-            <MyTripPanel firstName={user.name.split(" ")[0]} />
-          </FeatureGate>
-        </FeatureGate>
+        <MyTripPanel firstName={user.name.split(" ")[0]} />
       ) : <WelcomeHeader firstName={user.name.split(" ")[0]} schoolName={tenant?.name ?? "your school"} shortcuts={false} />}
       {/* Their own attendance (2026-11-22): they mark themselves present, like a teacher; the school sees it on Attendance > Staff. */}
       <MyAttendanceCard who="staff" />

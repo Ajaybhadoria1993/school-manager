@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { useState } from "react";
 import type { LocationValues } from "../../../types/location";
 import { SchoolLocation } from "../SchoolLocation";
-import type { PickerProps } from "../GooglePlacePicker";
+import type { PickerProps } from "../../../types/location";
 
 // Google itself is never loaded: a stand-in map that picks a place from its "search".
 const config = vi.hoisted(() => ({ GOOGLE_MAPS_KEY: "", GOOGLE_MAP_ID: "DEMO_MAP_ID" }));

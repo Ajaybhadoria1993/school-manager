@@ -1,3 +1,5 @@
+import http from "http";
+import type { AddressInfo } from "net";
 import { beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import app from "../../../app";
@@ -30,6 +32,13 @@ describe("which request needs which feature", () => {
     expect(featuresNeeded("GET", "/attendance/teachers/me")).toEqual([]);
     expect(featuresNeeded("POST", "/attendance/teachers/me/present")).toEqual(["teacherAttendance"]);
   });
+
+  it("leaves a student's photo to the photo switch when Documents is off", () => {
+    expect(featuresNeeded("PUT", "/documents/students/1/photo")).toEqual(["photoUpload"]);
+    expect(featuresNeeded("DELETE", "/documents/students/1/photo")).toEqual([]);
+    expect(featuresNeeded("GET", "/documents/students/1/photo")).toEqual([]);
+    expect(featuresNeeded("GET", "/documents/status")).toEqual(["documents"]);
+  });
 });
 
 describe("the super admin's switches", () => {
@@ -51,6 +60,26 @@ describe("the super admin's switches", () => {
 
     await set(s.tenantId, []);
     expect((await request(app).get("/api/v1/fees/structure").set(auth(s.token))).status).not.toBe(403);
+  });
+
+  it("refuses a request whose line names the whole address", async () => {
+    const s = await createSchool("Long Line School");
+    await set(s.tenantId, ["fees"]);
+    const server = app.listen(0);
+    try {
+      const { port } = server.address() as AddressInfo;
+      const status = await new Promise<number>((resolve, reject) => {
+        http
+          .get({ port, path: `http://127.0.0.1:${port}/api/v1/fees/structure`, headers: auth(s.token) }, (res) => {
+            res.resume();
+            resolve(res.statusCode ?? 0);
+          })
+          .on("error", reject);
+      });
+      expect(status).toBe(403);
+    } finally {
+      server.close();
+    }
   });
 
   it("leaves parents as they were", async () => {

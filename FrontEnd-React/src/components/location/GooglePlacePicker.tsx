@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AdvancedMarker, APIProvider, Map as GoogleMap, useMap, useMapsLibrary } from "@vis.gl/react-google-maps";
 import { Search } from "lucide-react";
 import { GOOGLE_MAP_ID, GOOGLE_MAPS_KEY } from "../transport/mapConfig";
-import type { GeoPoint, GooglePart } from "../../types/location";
+import type { GeoPoint, GooglePart, PickerProps, PlaceSuggestion } from "../../types/location";
 import { cn } from "../../utils/helpers";
 
 /** Where the map opens with no pin yet: the middle of India, zoomed out. */
@@ -10,36 +10,13 @@ const INDIA: GeoPoint = { lat: 22.5, lng: 79 };
 /** Close enough to see the gate of a school. */
 const PIN_ZOOM = 17;
 
-export interface PickerProps {
-  id: string;
-  point: GeoPoint | null;
-  /** The latest answer of "Use my location"; `n` changes with every answer. */
-  gps: { point: GeoPoint; n: number } | null;
-  /** A pin put or dragged by hand. */
-  onPoint: (point: GeoPoint) => void;
-  /** A place picked from the search: its pin and its address, together. */
-  onChosen: (point: GeoPoint, parts: GooglePart[]) => void;
-  /** The address at the pin, answered later; `replace` for "Use my location", false for a moved pin. */
-  onFound: (parts: GooglePart[], replace: boolean) => void;
-  onFail: () => void;
-  /** The "Use my location" button, placed beside the search box. */
-  locateButton: ReactNode;
-}
-
 type AuthWindow = Window & { gm_authFailure?: () => void };
-
-interface Suggestion {
-  id: string;
-  name: string;
-  address: string;
-  prediction: google.maps.places.PlacePrediction;
-}
 
 /** The search box with Google's suggestions under it: each with the place's name and its address. */
 function PlaceSearch({ id, onChosen }: { id: string; onChosen: (point: GeoPoint, parts: GooglePart[]) => void }) {
   const places = useMapsLibrary("places");
   const [text, setText] = useState("");
-  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const [problem, setProblem] = useState<string | null>(null);
@@ -75,7 +52,7 @@ function PlaceSearch({ id, onChosen }: { id: string; onChosen: (point: GeoPoint,
     return () => clearTimeout(timer);
   }, [text, open, places]);
 
-  async function choose(suggestion: Suggestion) {
+  async function choose(suggestion: PlaceSuggestion) {
     setOpen(false);
     setText([suggestion.name, suggestion.address].filter(Boolean).join(", "));
     try {

@@ -129,7 +129,8 @@ async function openMedium(req: Request): Promise<void> {
 async function refuseSwitchedOff(req: Request): Promise<void> {
   const user = req.user;
   if (!user?.tenantId || user.role === "parent" || user.role === "super_admin") return;
-  const needed = featuresNeeded(req.method, req.originalUrl.split("?")[0].replace(/^\/api\/v1/i, ""));
+  // The router's own reading of the address: `originalUrl` also carries "http://host" when the request line names the whole address.
+  const needed = featuresNeeded(req.method, `${req.baseUrl}${req.path}`.replace(/^\/api\/v1/i, ""));
   if (needed.length === 0) return;
   const off = await disabledFeaturesOf(user.tenantId);
   if (needed.some((feature) => off.includes(feature))) throw FEATURE_OFF();

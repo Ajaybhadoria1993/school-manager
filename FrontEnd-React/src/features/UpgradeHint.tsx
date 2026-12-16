@@ -2,15 +2,14 @@ import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
 import { Lock } from "lucide-react";
 import { cn } from "../utils/helpers";
+import type { CoverBox } from "../types/features";
 import { UPGRADE_WORDS, isPathOff, useFeaturesOff } from "./featureFlags";
 
 /** The smallest the cover is drawn, so its words fit over a small icon too. */
 const MIN_WIDTH = 160;
 const MIN_HEIGHT = 34;
 
-type Box = { top: number; left: number; width: number; height: number };
-
-function boxOf(element: Element): Box {
+function boxOf(element: Element): CoverBox {
   const r = element.getBoundingClientRect();
   const width = Math.max(r.width, MIN_WIDTH);
   const height = Math.max(r.height, MIN_HEIGHT);
@@ -26,7 +25,7 @@ function boxOf(element: Element): Box {
 export function UpgradeHint() {
   const off = useFeaturesOff();
   const { pathname } = useLocation();
-  const [box, setBox] = useState<Box | null>(null);
+  const [box, setBox] = useState<CoverBox | null>(null);
   const [shown, setShown] = useState(false);
 
   useEffect(() => {
@@ -74,7 +73,8 @@ export function UpgradeHint() {
       window.removeEventListener("scroll", hide, true);
       window.removeEventListener("resize", hide);
     };
-  }, [off]);
+    // A new page starts the watching afresh, so the same row under the mouse is covered again.
+  }, [off, pathname]);
 
   if (off.length === 0 || !box) return null;
   return (

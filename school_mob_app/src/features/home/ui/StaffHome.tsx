@@ -1,4 +1,3 @@
-import { FeatureGate } from '@/shared/ui/FeatureGate';
 import React from 'react';
 import { useUser } from '@/core/session/sessionStore';
 import { can } from '@/core/utils/permissions';
@@ -55,9 +54,7 @@ export function StaffHome({
 
   return (
     <HomeShell onProfile={onProfile}>
-      <FeatureGate features={['transport', 'busTracking']}>
-        <MyTripCard />
-      </FeatureGate>
+      <MyTripCard />
       <MyDayCard who="staff" />
       <Tiles items={tiles} />
       {allowed.length > 0 && (

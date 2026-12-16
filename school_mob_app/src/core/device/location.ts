@@ -15,22 +15,23 @@ interface NativeLocation {
   current(): Promise<DeviceSpot>;
 }
 
+/**
+ * Precise location, asked together with the rough one: from Android 12 a request for the precise one alone is ignored and no window shows.
+ * True only when the precise one is allowed.
+ */
+export async function allowPreciseLocation(): Promise<boolean> {
+  const { ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION } = PermissionsAndroid.PERMISSIONS;
+  const answers = await PermissionsAndroid.requestMultiple([ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION]);
+  return answers[ACCESS_FINE_LOCATION] === PermissionsAndroid.RESULTS.GRANTED;
+}
+
 /** The position now; the error's words say what to do. */
 export async function readSpot(): Promise<DeviceSpot> {
   const native = NativeModules.DeviceLocation as NativeLocation | undefined;
   if (Platform.OS !== 'android' || !native) {
     throw new Error('This phone cannot send its location. Ask the school to mark you.');
   }
-  const answer = await PermissionsAndroid.request(
-    PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
-    {
-      title: 'Use your location',
-      message: 'Your school marks attendance only at school, so EduCentrex checks where you are when you mark.',
-      buttonPositive: 'Allow',
-      buttonNegative: 'Not now',
-    },
-  );
-  if (answer !== PermissionsAndroid.RESULTS.GRANTED) {
+  if (!(await allowPreciseLocation())) {
     throw new Error('Allow location (precise) for this app, then try again.');
   }
   return native.current();
