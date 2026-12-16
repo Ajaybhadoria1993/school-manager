@@ -111,6 +111,7 @@ export function SchoolLocation({ id, values, onPatch, children }: { id: string; 
                     Remove pin
                   </button>
                 </p>
+                <p>Teachers and staff can mark attendance only within 50 m of this pin.</p>
                 {accuracy !== null && accuracy <= ROUGH_METRES && <p>Found to within about {accuracy} m. Drag the pin if it is not on your school.</p>}
                 {accuracy !== null && accuracy > ROUGH_METRES && (
                   <p className="font-medium text-warning">

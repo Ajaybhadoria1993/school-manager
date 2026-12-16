@@ -55,6 +55,35 @@ async function pressPresent(user: ReturnType<typeof userEvent.setup>, ticks = ["
 
 const refusal = (message: string, code: string, status = 409) => () => new Response(JSON.stringify({ success: false, message, code }), { status, headers: { "Content-Type": "application/json" } });
 
+describe("a school that marks only at school", () => {
+  const needed = "Attendance is marked only at school: allow location and try again.";
+
+  it("reads the location when the server asks for it, and sends the mark again with it", async () => {
+    Object.defineProperty(navigator, "geolocation", {
+      configurable: true,
+      value: { watchPosition: (ok: PositionCallback) => (ok({ coords: { latitude: 23.2, longitude: 77.4, accuracy: 9 } } as GeolocationPosition), 1), clearWatch: () => undefined },
+    });
+    const { calls, user } = show({
+      "POST /attendance/teachers/me/present": (body) => ((body as { location?: object }).location ? { ...marked("08:10", 0), alreadyMarked: false } : refusal(needed, "LOCATION_NEEDED")()),
+    });
+    await pressPresent(user);
+    await screen.findByRole("dialog", { name: "You are marked present" });
+    expect(posts(calls).map((c) => c.body)).toEqual([{}, { location: { latitude: 23.2, longitude: 77.4, accuracy: 9 } }]);
+  });
+
+  it("says what to do when location is blocked, and sends nothing more", async () => {
+    Object.defineProperty(navigator, "geolocation", {
+      configurable: true,
+      value: { watchPosition: (_ok: PositionCallback, fail: PositionErrorCallback) => (fail({ code: 1, PERMISSION_DENIED: 1 } as GeolocationPositionError), 1), clearWatch: () => undefined },
+    });
+    const { calls, user } = show({ "POST /attendance/teachers/me/present": refusal(needed, "LOCATION_NEEDED") });
+    await pressPresent(user);
+    const failed = await screen.findByRole("dialog", { name: "Could not mark you present" });
+    expect(failed).toHaveTextContent("Location is blocked");
+    expect(posts(calls)).toHaveLength(1);
+  });
+});
+
 describe("a teacher who has not marked yet", () => {
   it("sees the day, that it is not marked, the school's hours, and one button; one read", async () => {
     const { calls } = show();

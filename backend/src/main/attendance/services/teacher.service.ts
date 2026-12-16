@@ -19,6 +19,7 @@ import { schoolDays, type SchoolDay } from "./schoolDays";
 import { StaffLeaveService } from "./staffLeave.service";
 import { mirrorDay, unmirrorDay } from "./sharedPerson";
 import { leftUpdate, secondScan, type ScanMark } from "./leaving";
+import { assertAtSchool } from "./atSchool";
 import { attendanceRule } from "./rule";
 import { ON_LEAVE_MESSAGE, USUAL_RULE, mayUndo, onlyThisWay, undoUntil, type AttendanceRule } from "./selfMark";
 
@@ -256,6 +257,9 @@ export class TeacherAttendanceService {
     if (!yearId) throw ApiError.conflict("Your school has no running academic year yet.", "NO_ACADEMIC_YEAR");
     const onLeave = (await StaffLeaveService.leaveDays(tenantId, "teacher", [teacher._id], now.date, now.date)).get(teacher._id.toString())?.has(now.date) ?? false;
     if (onLeave && !input.evenOnLeave) throw ApiError.conflict(ON_LEAVE_MESSAGE, "ON_LEAVE");
+
+    // A scan was checked at the gate (AttendanceQrService.scan).
+    if (input.via !== "qr") await assertAtSchool(tenantId, input.location);
 
     const user = await User.findById(userId).select("name").lean();
     const by = { name: user?.name ?? teacher.name, role: "teacher" };

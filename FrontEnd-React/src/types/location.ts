@@ -14,3 +14,10 @@ export interface GooglePart {
   types: string[];
   text: string;
 }
+
+/** Where a phone or computer says it is, and how many metres it may be out. Sent when marking attendance. */
+export interface DeviceSpot {
+  latitude: number;
+  longitude: number;
+  accuracy: number;
+}

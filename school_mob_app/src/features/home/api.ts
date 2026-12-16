@@ -1,4 +1,5 @@
-import { authedApi, unwrap } from '@/core/network/apiClient';
+import { readSpot, type DeviceSpot } from '@/core/device/location';
+import { authedApi, errorCode, unwrap } from '@/core/network/apiClient';
 import { ApiEndpoints } from '@/core/network/endpoints';
 import type {
   CalendarItem,
@@ -12,6 +13,21 @@ import type {
 
 export type MyDayOf = 'teacher' | 'staff';
 
+/**
+ * Sends a mark. A school with a map pin answers that it needs the location: it is read then, and the mark sent again. Nobody else is asked
+ * for it.
+ */
+async function atSchool<T>(send: (location?: DeviceSpot) => Promise<T>): Promise<T> {
+  try {
+    return await send();
+  } catch (e) {
+    if (errorCode(e) !== 'LOCATION_NEEDED') {
+      throw e;
+    }
+    return send(await readSpot());
+  }
+}
+
 export const homeApi = {
   async myDay(who: MyDayOf): Promise<MyDay> {
     const res = await authedApi.get(
@@ -20,13 +36,15 @@ export const homeApi = {
     return unwrap<MyDay>(res.data);
   },
   async markPresent(who: MyDayOf, evenOnLeave = false): Promise<MyDay> {
-    const res = await authedApi.post(
-      who === 'staff'
-        ? ApiEndpoints.markStaffPresent
-        : ApiEndpoints.markTeacherPresent,
-      evenOnLeave ? { evenOnLeave } : {},
-    );
-    return unwrap<MyDay>(res.data);
+    return atSchool(async location => {
+      const res = await authedApi.post(
+        who === 'staff'
+          ? ApiEndpoints.markStaffPresent
+          : ApiEndpoints.markTeacherPresent,
+        { ...(evenOnLeave ? { evenOnLeave } : {}), ...(location ? { location } : {}) },
+      );
+      return unwrap<MyDay>(res.data);
+    });
   },
   /** Takes back one's own present mark, within 30 minutes, with why (2026-12-08). */
   async undoPresent(who: MyDayOf, reason: string): Promise<MyDay> {
@@ -40,8 +58,13 @@ export const homeApi = {
   },
   /** The text read from the school's QR picture. */
   async scanQr(code: string): Promise<ScanResult> {
-    const res = await authedApi.post(ApiEndpoints.scanQr, { code });
-    return unwrap<ScanResult>(res.data);
+    return atSchool(async location => {
+      const res = await authedApi.post(ApiEndpoints.scanQr, {
+        code,
+        ...(location ? { location } : {}),
+      });
+      return unwrap<ScanResult>(res.data);
+    });
   },
   async periods(date: string): Promise<PeriodsDay> {
     const res = await authedApi.get(ApiEndpoints.myDayPeriods, {

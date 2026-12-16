@@ -5,7 +5,7 @@ import { sendCreated, sendOk } from "../../../utils/response";
 import { Types } from "mongoose";
 import { FULL_ACCESS_ROLES } from "../../permissions/constants";
 import { Teacher } from "../../staff/models/Teacher";
-import type { AttendanceRuleInput, MarkPresentInput, UndoPresentInput } from "../schemas/attendance.schemas";
+import type { AttendanceRuleInput, MarkPresentInput, ScanQrInput, UndoPresentInput } from "../schemas/attendance.schemas";
 import type { ApplyStaffLeaveInput, DayQuery, DecideStaffLeaveInput, MonthQuery, MyDayQuery, SetTeacherDayInput, StaffLeaveQuery, StaffSheetQuery, StudentsQuery, TeacherSheetQuery } from "../schemas/attendance.schemas";
 import { StaffLeaveService } from "../services/staffLeave.service";
 import { AttendanceQrService } from "../services/qr.service";
@@ -26,7 +26,8 @@ export const scanAttendanceQr = asyncHandler(async (req: Request, res: Response)
   const { userId } = who(req);
   // Their own side of the school: a teacher's open medium does not change whose gate they came through.
   const tenantId = req.user!.homeTenantId ?? who(req).tenantId;
-  const done = await AttendanceQrService.scan(tenantId, { userId, role: req.user!.role }, (req.body as { code: string }).code);
+  const { code, location } = req.validatedBody as ScanQrInput;
+  const done = await AttendanceQrService.scan(tenantId, { userId, role: req.user!.role }, code, location);
   return sendOk(res, done, SCANNED[done.action]);
 });
 

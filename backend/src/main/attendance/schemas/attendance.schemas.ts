@@ -137,10 +137,18 @@ export type DecideStaffLeaveInput = z.infer<typeof decideStaffLeaveSchema>;
 export const leaveIdParamSchema = z.object({ id: objectId });
 
 /** What the app read from the QR picture. */
-export const scanQrSchema = z.object({ code: z.string({ required_error: "Scan the QR code" }).trim().min(1, "Scan the QR code").max(300, "This is not your school's attendance QR code.") });
+/** Where the phone is (2026-12-16): sent when the school has a pin and marking is tied to it (services/atSchool.ts). */
+const spotSchema = z.object({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  accuracy: z.number().min(0),
+});
+
+export const scanQrSchema = z.object({ location: spotSchema.optional(), code: z.string({ required_error: "Scan the QR code" }).trim().min(1, "Scan the QR code").max(300, "This is not your school's attendance QR code.") });
+export type ScanQrInput = z.infer<typeof scanQrSchema>;
 
 /** "I am present" (2026-12-08): on a day of approved leave the person ticks that they came anyway. */
-export const markPresentSchema = z.object({ evenOnLeave: z.boolean({ invalid_type_error: "Tick or untick it" }).optional().default(false) }).default({});
+export const markPresentSchema = z.object({ location: spotSchema.optional(), evenOnLeave: z.boolean({ invalid_type_error: "Tick or untick it" }).optional().default(false) }).default({});
 export type MarkPresentInput = z.infer<typeof markPresentSchema>;
 
 /** Taking back one's own present mark, within 30 minutes: why (2026-12-08). */
