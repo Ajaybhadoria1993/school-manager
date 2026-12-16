@@ -268,7 +268,8 @@ Owner: teacher and staff attendance is valid only within 50 m of the school's lo
 - Holds for both ways of marking: the "I am present" button (app and website) and the QR scan (coming and leaving).
 - The place is the map pin of Settings > School details (`address.latitude` / `longitude`), each branch its own. **No pin set = no check**,
   so a school that has not placed one marks as before.
-- 50 m is `AT_SCHOOL_METRES` in `services/atSchool.ts`. A fix worse than 100 m accuracy is refused as not exact.
+- 50 m is `AT_SCHOOL_METRES` in `services/atSchool.ts`. A fix worse than 50 m accuracy is refused as not exact
+  (2026-12-16: was 100 m, which let someone well outside the 50 m be counted in now and then).
 - What the school does itself (marking or correcting a day) is never checked. Taking one's own mark back is not either.
 - The server answers `LOCATION_NEEDED` to a mark without a location; the client reads it then and sends again, so only schools with a pin
   are ever asked. `NOT_AT_SCHOOL` (says how far), `LOCATION_NOT_EXACT`.

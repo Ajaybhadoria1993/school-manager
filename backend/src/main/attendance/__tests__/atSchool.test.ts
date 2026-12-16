@@ -53,9 +53,9 @@ describe("attendance only at school", () => {
       const far = await mark(token, who, away(80));
       expect(far.body.code).toBe("NOT_AT_SCHOOL");
       expect(far.body.message).toMatch(/about 80 m from school.*within 50 m/);
-      expect((await mark(token, who, away(10, 400))).body.code).toBe("LOCATION_NOT_EXACT");
+      expect((await mark(token, who, away(10, 60))).body.code).toBe("LOCATION_NOT_EXACT");
 
-      const near = await mark(token, who, away(40));
+      const near = await mark(token, who, away(40, 50));
       expect(near.status, JSON.stringify(near.body)).toBe(201);
     });
   }

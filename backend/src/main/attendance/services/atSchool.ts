@@ -8,7 +8,7 @@ import { kmBetween } from "../../../utils/geo";
  */
 export const AT_SCHOOL_METRES = 50;
 /** A fix rougher than this says nothing about 50 metres (Wi-Fi or a mobile tower instead of GPS). */
-export const ROUGHEST_METRES = 100;
+export const ROUGHEST_METRES = 50;
 
 export interface Spot {
   latitude: number;
