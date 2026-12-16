@@ -1,0 +1,15 @@
+# The test server's web container. HTTPS ends at the live server's Caddy, which passes the requests here over "edge".
+{
+	auto_https off
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+import Caddyfile.app
+
+:80 {
+	# Search engines must never list the test copy.
+	header X-Robots-Tag "noindex, nofollow"
+	import app
+}

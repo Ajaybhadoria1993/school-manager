@@ -1,2 +1,4 @@
 # Files that run on the Linux server keep Unix line endings.
 deploy/** text eol=lf
+# Every change adds a line to TESTING.md; merging two branches keeps both lines instead of stopping.
+TESTING.md merge=union

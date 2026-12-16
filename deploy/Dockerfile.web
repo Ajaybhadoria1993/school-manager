@@ -24,6 +24,9 @@ COPY website/ ./
 RUN npm run build
 
 FROM caddy:2-alpine
-COPY deploy/Caddyfile /etc/caddy/Caddyfile
+# The live server's file by default; the test server builds with deploy/Caddyfile.staging.
+ARG CADDYFILE=deploy/Caddyfile
+COPY ${CADDYFILE} /etc/caddy/Caddyfile
+COPY deploy/Caddyfile.app /etc/caddy/Caddyfile.app
 COPY --from=build /app/dist /srv
 COPY --from=site /site/out /srv-site
