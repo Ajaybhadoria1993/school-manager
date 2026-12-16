@@ -28,6 +28,8 @@ services:
     restart: unless-stopped
     environment:
       NODE_ENV: production
+      # The database is marked with this, and a server of another kind refuses it (docs/test-server.md).
+      APP_ENV: production
       PORT: "5000"
       CLIENT_URL: https://${DOMAIN:?}
       MONGODB_URI: mongodb://school_app:${MONGO_APP_PASSWORD:?}@mongo:27017/school_erp?authSource=school_erp
@@ -74,6 +76,10 @@ services:
     restart: unless-stopped
     environment:
       DOMAIN: ${DOMAIN:?}
+    # "edge" is only so that Caddy can reach the test server's web container (docs/test-server.md).
+    networks:
+      - default
+      - edge
     ports:
       - "80:80"
       - "443:443"
@@ -82,6 +88,12 @@ services:
       - caddy_config:/config
     depends_on:
       - api
+
+# Made once on the server: docker network create educentrex_edge. The database and the API are not on it.
+networks:
+  edge:
+    external: true
+    name: educentrex_edge
 
 volumes:
   mongo_data:

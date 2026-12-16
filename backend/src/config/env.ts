@@ -1,4 +1,5 @@
 import dotenv from "dotenv";
+import { readAppEnvironment } from "./appEnvironment";
 
 dotenv.config();
 
@@ -30,6 +31,8 @@ export const env = {
   port: positiveInt("PORT", 5000),
   nodeEnv,
   isProduction,
+  // Which copy this is (local, test, production); its database is marked with it (config/appEnvironment.ts).
+  appEnv: readAppEnvironment(process.env.APP_ENV, isProduction),
   appName: process.env.APP_NAME ?? "EduCentrex",
   /** Where people are told to write for help; replies to the app's emails go here too. */
   supportEmail: process.env.SUPPORT_EMAIL || "support@alphatechnoit.com",
