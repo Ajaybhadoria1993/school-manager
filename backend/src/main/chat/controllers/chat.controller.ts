@@ -10,7 +10,11 @@ function me(req: Request): { tenantId: string; userId: string } {
   return { tenantId: req.user.tenantId, userId: req.user.userId };
 }
 
-const otherOf = (req: Request) => req.params.userId as string;
+/**
+ * The other person's id as the database writes it (24 lowercase hex letters). An id typed in capitals is the same person to MongoDB, but the
+ * conversation's key (`pair`) and the "is it me?" check compare text, so one kept as typed would be a conversation nobody reads.
+ */
+const otherOf = (req: Request) => (req.params.userId as string).toLowerCase();
 
 /** 404 before 400: the person is checked before the message. */
 export const personExists = asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {

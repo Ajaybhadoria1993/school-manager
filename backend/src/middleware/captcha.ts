@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "crypto";
 import type { NextFunction, Request, Response } from "express";
 import { env } from "../config/env";
 import { ApiError } from "../utils/ApiError";
@@ -7,18 +8,29 @@ const VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 
 /** The header the web app sends the widget's answer in. */
 export const CAPTCHA_HEADER = "x-captcha-token";
+/** The header the mobile app sends APP_CLIENT_KEY in. */
+export const APP_KEY_HEADER = "x-app-key";
+
+/** True when no key is asked for, or the request carries it. Compared in constant time, so the key cannot be found by timing. */
+function isTheApp(req: Request): boolean {
+  if (!env.appClientKey) return true;
+  const sent = Buffer.from(req.header(APP_KEY_HEADER) ?? "");
+  const kept = Buffer.from(env.appClientKey);
+  return sent.length === kept.length && timingSafeEqual(sent, kept);
+}
 
 /**
  * Cloudflare Turnstile. Off until TURNSTILE_SECRET_KEY is set.
  *
  * `allowApp`: the mobile app cannot show the widget, so on the routes it uses, a request with no `Origin` header (a browser
- * always sends one on a POST) passes without it. A script can leave that header out too, so on those routes this stops bots
- * that drive a browser, and the rate limiters remain the guard against the rest.
+ * always sends one on a POST) passes without it. A script can leave that header out too, so while APP_CLIENT_KEY is empty this
+ * stops only bots that drive a browser, and the rate limiters remain the guard against the rest. With APP_CLIENT_KEY set, the
+ * request must also carry that key in `x-app-key` (the app sends it); one without it is asked for the captcha like a browser.
  */
 export function requireCaptcha(options: { allowApp?: boolean } = {}) {
   return async (req: Request, _res: Response, next: NextFunction) => {
     if (!env.turnstileSecretKey) return next();
-    if (options.allowApp && !req.headers.origin) return next();
+    if (options.allowApp && !req.headers.origin && isTheApp(req)) return next();
 
     const token = req.header(CAPTCHA_HEADER);
     if (!token || token.length > 2048) {

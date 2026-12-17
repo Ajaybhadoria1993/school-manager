@@ -53,11 +53,24 @@ export function PaperActions({
   }
 
   async function onWhatsapp() {
+    // The window is opened now, while the click is still happening: Safari and iPhone browsers drop a window opened after waiting for the
+    // server (the link is made there), and the button would seem to do nothing. It is sent to WhatsApp once the link is here.
+    const tab = window.open("", "_blank");
+    if (tab) tab.opener = null;
     setBusy("whatsapp");
     try {
       const link = await linkFor(false);
-      window.open(whatsappLink(mobile!, `${message ?? "Paper from the school"}\n${link.url}`), "_blank", "noopener");
+      const text = `${message ?? "Paper from the school"}\n${link.url}`;
+      const target = whatsappLink(mobile!, text);
+      if (tab && !tab.closed) {
+        tab.location.href = target;
+      } else if (!window.open(target, "_blank", "noopener")) {
+        // Nothing may be opened (a pop-up blocker): the message and its link are copied so the school can paste them in WhatsApp.
+        await navigator.clipboard.writeText(text).catch(() => undefined);
+        push("info", "Your browser did not open WhatsApp. The message and link are copied: paste them in WhatsApp.");
+      }
     } catch (err) {
+      tab?.close();
       fail(err);
     } finally {
       setBusy(null);

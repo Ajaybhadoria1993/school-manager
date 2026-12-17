@@ -47,6 +47,11 @@ export const mapsKey: string = (Config?.GOOGLE_MAPS_KEY ?? '').trim();
  * a token made for this client, and the server accepts only tokens made for it. Empty = "Continue with Google" says it is not set up.
  */
 export const googleClientId: string = (Config?.GOOGLE_CLIENT_ID ?? '').trim();
+/**
+ * The key the app sends as `x-app-key` so that sign-in and "forgot password" need no captcha (the server's APP_CLIENT_KEY, empty = not asked
+ * for yet). It is built into the app, so it only keeps out scripts that do not look at the app; the rate limits are the guard against the rest.
+ */
+export const appClientKey: string = (Config?.APP_CLIENT_KEY ?? '').trim();
 /** A Cloud Map ID (free to make in the Google Cloud console); "DEMO_MAP_ID" only for trials. */
 export const mapsId: string =
   (Config?.GOOGLE_MAP_ID ?? '').trim() || 'DEMO_MAP_ID';

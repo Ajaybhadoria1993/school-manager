@@ -10,6 +10,7 @@ import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { addColleague, createSchool } from "../../../test/schools";
 import { clock } from "../../../utils/clock";
 import { LIVE_WITHIN_SECONDS } from "../constants";
+import { Tenant } from "../../tenants/models/Tenant";
 import { VehiclePosition } from "../models/VehiclePosition";
 import { positionDto } from "../services/tracking.service";
 
@@ -113,6 +114,24 @@ describe("the driver's link", () => {
     const link = await linkOf(s.token, id);
     await request(app).patch(`${api}/vehicles/${id}`).set(auth(s.token)).send({ isActive: false });
     expect((await ping(link)).status).toBe(401);
+  });
+
+  it("a suspended school's driver link stops working, and works again when the school is switched back on", async () => {
+    const s = await createSchool("Sunrise Public School");
+    const id = await vehicleOf(s.token);
+    const link = await linkOf(s.token, id);
+    expect((await ping(link)).status).toBe(200);
+
+    await Tenant.updateOne({ _id: s.tenantId }, { isActive: false });
+    for (const answer of [await ping(link), await request(app).post(`${api}/tracking/session`).set(asLink(link))]) {
+      expect(answer.status).toBe(403);
+      expect(answer.body.code).toBe("TENANT_INACTIVE");
+    }
+
+    await Tenant.updateOne({ _id: s.tenantId }, { isActive: true, approvalStatus: "pending" });
+    expect((await ping(link)).body.code).toBe("TENANT_INACTIVE");
+    await Tenant.updateOne({ _id: s.tenantId }, { approvalStatus: "approved" });
+    expect((await ping(link)).status).toBe(200);
   });
 
   it("the page of the driver's phone learns which vehicle it is, and refuses a bad link", async () => {

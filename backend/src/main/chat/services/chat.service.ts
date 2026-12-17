@@ -39,6 +39,7 @@ export interface ChatMessageDto {
 const roleWord = (role: string) => role.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 const pairOf = (a: string, b: string) => [a, b].sort().join(":");
 const asId = (id: string) => new Types.ObjectId(id);
+const HEX_ID = /^[a-f\d]{24}$/;
 
 const toDto = (m: Pick<IChatMessage, "_id" | "fromId" | "toId" | "text" | "readAt" | "createdAt">): ChatMessageDto => ({
   id: m._id.toString(),
@@ -94,7 +95,8 @@ export class ChatService {
   /** The person written to: someone else of this school with an open login, or "not found" (also for another school's). */
   static async personOf(tenantId: string, me: string, otherId: string): Promise<void> {
     const { logins } = await schoolOf(tenantId);
-    const found = Types.ObjectId.isValid(otherId) && otherId !== me && (await User.exists({ ...logins, _id: asId(otherId) }));
+    // `isValid` also takes any 12 characters, and the raw text is what `pair` is made of: only the id's own spelling is a person.
+    const found = HEX_ID.test(otherId) && otherId !== me && (await User.exists({ ...logins, _id: asId(otherId) }));
     if (!found) throw ApiError.notFound("Person not found", "CHAT_PERSON_NOT_FOUND");
   }
 

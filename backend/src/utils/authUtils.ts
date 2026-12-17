@@ -73,8 +73,9 @@ export function signAccessToken(payload: AccessTokenPayload): string {
   });
 }
 
-export function verifyAccessToken(token: string): AccessTokenPayload & { iat?: number; exp?: number } {
-  return jwt.verify(token, env.jwtSecret) as AccessTokenPayload & { iat?: number; exp?: number };
+/** `ignoreExpiration`: only for a socket that is already open (src/realtime/socket.ts), which asks "is this session still alive?", not "is this token fresh?". */
+export function verifyAccessToken(token: string, ignoreExpiration = false): AccessTokenPayload & { iat?: number; exp?: number } {
+  return jwt.verify(token, env.jwtSecret, { ignoreExpiration }) as AccessTokenPayload & { iat?: number; exp?: number };
 }
 
 /**
@@ -109,3 +110,12 @@ export function verifyRefreshToken(token: string): RefreshTokenPayload & { iat?:
 export const PASSWORD_POLICY_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^\w\s]).{8,72}$/;
 export const PASSWORD_POLICY_MESSAGE =
   "Password must be 8-72 characters with an uppercase letter, a lowercase letter, a number and a special character";
+
+/**
+ * bcrypt reads only the first 72 BYTES of a password and ignores the rest, and a letter outside the English alphabet takes 2 to 4 bytes.
+ * Without this check a long password of such letters would be accepted and then silently cut short, so a different password with the same
+ * start would sign in too.
+ */
+export const PASSWORD_MAX_BYTES = 72;
+export const PASSWORD_TOO_LONG_MESSAGE = "Password is too long: use at most 72 bytes (letters outside English count as 2 to 4 each)";
+export const passwordFitsBcrypt = (plain: string) => Buffer.byteLength(plain, "utf8") <= PASSWORD_MAX_BYTES;

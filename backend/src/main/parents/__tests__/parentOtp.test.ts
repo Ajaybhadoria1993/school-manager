@@ -10,6 +10,7 @@ import { Tenant } from "../../tenants/models/Tenant";
 import { ALL_TENANTS } from "../../tenants/plugins/tenantScope";
 import { User } from "../../users/models/User";
 import { ParentOtp } from "../models/ParentOtp";
+import { ParentAuthService } from "../services/parentAuth.service";
 
 /**
  * The parent app's sign-in (2026-12-01, the owner): the parent types the mobile number the school registered (father's, mother's or
@@ -384,6 +385,7 @@ describe("the WhatsApp message", () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ messages: [{ id: "wamid.1" }] }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     const res = await send(FATHER);
+    await ParentAuthService.idle();
     expect(res.status).toBe(200);
     expect(res.body.data).toEqual({ expiresInSeconds: 600, resendAfterSeconds: 60 });
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
@@ -410,17 +412,50 @@ describe("the WhatsApp message", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("that cannot be sent says so, leaves no code behind, and can be asked again at once", async () => {
+  // 2026-12-17 (code review): the answer must not wait for WhatsApp or say it failed, or it would tell a registered number from the others.
+  it("that cannot be sent gives the very same answer, leaves no code behind, and can be asked again at once", async () => {
     const s = await school();
     await admit(s, "Asha");
     configured();
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: { message: "template not found" } }), { status: 404 })));
     const res = await send(FATHER);
-    expect(res.status).toBe(502);
-    expect(res.body.code).toBe("OTP_NOT_SENT");
-    expect((await ParentOtp.findOne({ mobile: FATHER }).lean())?.codeHash ?? null).toBeNull();
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({ expiresInSeconds: 600, resendAfterSeconds: 60 });
+    await ParentAuthService.idle();
+    const kept = await ParentOtp.findOne({ mobile: FATHER }).lean();
+    expect(kept?.codeHash ?? null).toBeNull();
+    expect(kept?.sends).toBe(0);
     vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
     expect((await send(FATHER)).status).toBe(200);
+  });
+
+  it("is not waited for: the answer comes before WhatsApp has answered", async () => {
+    const s = await school();
+    await admit(s, "Asha");
+    configured();
+    let release: () => void = () => undefined;
+    const slow = vi.fn(() => new Promise<Response>((resolve) => (release = () => resolve(new Response("{}", { status: 200 })))));
+    vi.stubGlobal("fetch", slow);
+    const res = await send(FATHER);
+    expect(res.status).toBe(200);
+    expect(slow).toHaveBeenCalledTimes(1);
+    release();
+    await ParentAuthService.idle();
+  });
+
+  it("a failure that comes late does not take away a code asked for since", async () => {
+    const s = await school();
+    await admit(s, "Asha");
+    configured();
+    let fail: () => void = () => undefined;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => (fail = () => resolve(new Response("{}", { status: 404 }))))));
+    expect((await send(FATHER)).status).toBe(200);
+    await waitedOut(FATHER);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    expect((await resend(FATHER)).status).toBe(200);
+    fail();
+    await ParentAuthService.idle();
+    expect((await ParentOtp.findOne({ mobile: FATHER }).lean())?.codeHash).toEqual(expect.any(String));
   });
 
   it("without WhatsApp set up, a live server sends no code and shows none", async () => {
@@ -471,6 +506,7 @@ describe("the fixed code for trying the app", () => {
     const whatsapp = vi.fn(async () => new Response(JSON.stringify({ messages: [{ id: "m" }] }), { status: 200 }));
     vi.stubGlobal("fetch", whatsapp);
     const res = await send(FATHER);
+    await ParentAuthService.idle();
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body.data.devOtp).toBeUndefined();
     expect(whatsapp).toHaveBeenCalledTimes(1);

@@ -4,10 +4,13 @@
  * Swap the body of `reportError` for an error-monitoring SDK later; every
  * unhandled error already flows through it via middleware/errorHandler.ts.
  */
-const isTest = process.env.NODE_ENV === "test";
-const isProd = process.env.NODE_ENV === "production";
+// The same rule as config/env.ts `isProduction`: a NODE_ENV that is missing or mistyped is production, so the logs are JSON on exactly the
+// servers that run with production behaviour. Read on each line (not once at start): .env is loaded after this file may have been imported.
+const nodeEnv = () => process.env.NODE_ENV ?? "production";
 
 function write(level: "info" | "warn" | "error", message: string, meta?: Record<string, unknown>) {
+  const isTest = nodeEnv() === "test";
+  const isProd = !isTest && nodeEnv() !== "development";
   if (isTest && level !== "error") return;
   const sink = level === "error" ? console.error : level === "warn" ? console.warn : console.log;
   if (isProd) {

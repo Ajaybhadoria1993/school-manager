@@ -35,9 +35,18 @@ describe("which request needs which feature", () => {
 
   it("leaves a student's photo to the photo switch when Documents is off", () => {
     expect(featuresNeeded("PUT", "/documents/students/1/photo")).toEqual(["photoUpload"]);
-    expect(featuresNeeded("DELETE", "/documents/students/1/photo")).toEqual([]);
+    expect(featuresNeeded("DELETE", "/documents/students/1/photo")).toEqual(["photoUpload"]);
     expect(featuresNeeded("GET", "/documents/students/1/photo")).toEqual([]);
     expect(featuresNeeded("GET", "/documents/status")).toEqual(["documents"]);
+  });
+
+  it("refuses removing an upload as it refuses adding one, and still lets it be read", () => {
+    for (const path of ["/staff/teachers/1/photo", "/profile/photo", "/staff/teachers/1/documents/2", "/students/1/files/2", "/profile/resume"]) {
+      const feature = /photo/.test(path) ? "photoUpload" : "documentUpload";
+      expect(featuresNeeded("DELETE", path), path).toEqual([feature]);
+      expect(featuresNeeded("PUT", path), path).toEqual([feature]);
+      expect(featuresNeeded("GET", path), path).toEqual([]);
+    }
   });
 });
 

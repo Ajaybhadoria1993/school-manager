@@ -46,6 +46,24 @@ describe("who can be written to", () => {
     expect((await people(s.tokens.ravi)).status).toBe(403);
     expect((await say(s.tokens.meena, meenaId, "Me")).status).toBe(404);
   });
+
+  // The id in the address may be typed in capitals: it is still the same person, and must not make a conversation nobody reads.
+  it("is the same person whether the id is typed in capitals or not: never a thread of its own, never oneself", async () => {
+    const { s, meenaId, devId } = await setUp();
+    expect((await say(s.tokens.meena, meenaId.toUpperCase(), "Me")).status).toBe(404);
+    expect((await say(s.tokens.meena, "abcdefghijkl", "Odd")).status).toBe(404);
+
+    const sent = await say(s.tokens.meena, devId.toUpperCase(), "Hello Dev");
+    expect(sent.status, JSON.stringify(sent.body)).toBe(201);
+    expect(sent.body.data.toId).toBe(devId);
+    // Dev finds it in the thread and in the unread count, however either of them spells the id.
+    expect(await unread(s.tokens.dev)).toBe(1);
+    for (const spelling of [meenaId, meenaId.toUpperCase()]) {
+      const seen = await thread(s.tokens.dev, spelling);
+      expect(seen.body.data.items.map((m: { text: string }) => m.text)).toEqual(["Hello Dev"]);
+    }
+    expect((await thread(s.tokens.meena, devId.toUpperCase())).body.data.items).toHaveLength(1);
+  });
 });
 
 describe("a teacher with no login", () => {

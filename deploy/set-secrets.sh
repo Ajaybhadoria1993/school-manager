@@ -9,9 +9,10 @@ umask 077
 check() {
   case "$1" in
     SUPER_ADMIN_PASSWORD)
-      # The same rule as the app's: PASSWORD_POLICY_REGEX in backend/src/utils/authUtils.ts.
-      [[ ${#2} -ge 8 && ${#2} -le 72 && "$2" =~ [a-z] && "$2" =~ [A-Z] && "$2" =~ [0-9] && "$2" =~ [^A-Za-z0-9_[:space:]] ]] ||
-        echo "needs 8 or more characters with a capital, a small letter, a number and a special character like @ # ! \$"
+      # The same rule as the app's: PASSWORD_POLICY_REGEX in backend/src/utils/authUtils.ts. The 72 limit is in BYTES (bcrypt cuts a longer
+      # password), so a letter outside English counts 2 to 4: `wc -c` counts bytes, ${#2} counts characters.
+      [[ ${#2} -ge 8 && $(printf %s "$2" | wc -c) -le 72 && "$2" =~ [a-z] && "$2" =~ [A-Z] && "$2" =~ [0-9] && "$2" =~ [^A-Za-z0-9_[:space:]] ]] ||
+        echo "needs 8 or more characters (at most 72 bytes) with a capital, a small letter, a number and a special character like @ # ! \$"
       ;;
     TURNSTILE_SECRET_KEY)
       if printf 'secret=%s&response=check' "$2" | curl -s -m 20 --data @- https://challenges.cloudflare.com/turnstile/v0/siteverify | grep -q invalid-input-secret; then
