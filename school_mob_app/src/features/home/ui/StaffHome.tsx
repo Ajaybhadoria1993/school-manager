@@ -28,23 +28,26 @@ export function StaffHome({
   const allowed = allowedForYou(user);
 
   const tiles: Shortcut[] = [
-    { label: 'My leave', icon: 'file', tone: 'sky', onPress: onLeave },
+    { label: 'My leave', icon: 'file', tone: 'sky', page: 'My leave', onPress: onLeave },
     {
       label: 'Letters',
       icon: 'mail',
       tone: 'violet',
+      page: 'My letters',
       onPress: open('My letters'),
     },
     {
       label: 'Documents',
       icon: 'folder',
       tone: 'green',
+      page: 'My documents',
       onPress: open('My documents'),
     },
     {
       label: 'Calendar',
       icon: 'cal',
       tone: 'amber',
+      page: 'Calendar',
       onPress: () => navigation.navigate('Calendar'),
     },
   ];

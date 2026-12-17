@@ -1,3 +1,4 @@
+import { refuseFilesWhenOff } from "../../../features/services/featureAccess.service";
 import { Router } from "express";
 import { requireAuth, requireRole } from "../../../../middleware/auth";
 import { requirePermission, requireSchoolPermission } from "../../../../middleware/permission";
@@ -133,7 +134,7 @@ router.put("/attendance/student", requirePermission("attendance.mark"), validate
 
 // ---- Diary: what was taught and the homework, per subject and day (the subject's teacher, the class teacher, the school) --------------
 router.get("/diary", requirePermission("classwork.view"), validate(unitDayQuerySchema, "query"), diaryDay);
-router.put("/diary", requirePermission("classwork.manage"), diaryFiles, validate(saveDiarySchema), saveDiary);
+router.put("/diary", requirePermission("classwork.manage"), diaryFiles, refuseFilesWhenOff, validate(saveDiarySchema), saveDiary);
 
 // ---- Chapters of a subject, and teaching progress (docs/teaching-progress.md) ---------------------------------------------------------
 router.put("/syllabus", requirePermission("classwork.manage"), validate(saveSyllabusSchema), saveSyllabus);

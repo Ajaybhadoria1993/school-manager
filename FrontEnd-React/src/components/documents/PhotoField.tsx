@@ -1,3 +1,4 @@
+import { FeatureGate } from "../../features/FeatureGate";
 import { useRef, useState } from "react";
 import { ImagePlus, Trash2 } from "lucide-react";
 import { useGetStudentPhotoQuery, useRemoveStudentPhotoMutation, useSaveStudentPhotoMutation } from "../../redux/api/documentsApi";
@@ -53,10 +54,12 @@ export function PhotoField({ studentId, name, canChange }: { studentId: string; 
       {canChange && (
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
+            <FeatureGate feature="photoUpload">
             <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" aria-label="Choose a photo" className="sr-only" onChange={(e) => void choose(e.target.files?.[0])} />
             <Button type="button" variant="outline" size="sm" loading={saving.isLoading} disabled={busy} onClick={() => input.current?.click()}>
               {photo ? "Change photo" : "Add photo"}
             </Button>
+            </FeatureGate>
             {photo && (
               <Button type="button" variant="ghost" size="sm" aria-label="Remove the photo" loading={removing.isLoading} disabled={busy} onClick={() => void take()}>
                 <Trash2 className="size-4" aria-hidden />

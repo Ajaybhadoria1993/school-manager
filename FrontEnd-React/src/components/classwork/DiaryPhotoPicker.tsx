@@ -1,3 +1,4 @@
+import { FeatureGate } from "../../features/FeatureGate";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { Camera, ChevronRight, Upload } from "lucide-react";
 import { DIARY_FILE_ACCEPT, prepareDiaryFile } from "../../utils/diaryFiles";
@@ -98,6 +99,7 @@ export function DiaryPhotoPicker({ onPick }: { onPick: (file: File) => void }) {
   }
 
   return (
+    <FeatureGate feature="photoUpload" className="block">
     <div className="space-y-3">
       <label
         onDragOver={(e) => {
@@ -142,5 +144,6 @@ export function DiaryPhotoPicker({ onPick }: { onPick: (file: File) => void }) {
         </p>
       )}
     </div>
+    </FeatureGate>
   );
 }

@@ -10,6 +10,8 @@ import { parentIsOpen } from "../main/parents/services/parentIsOpen";
 import { worksOn } from "../main/staff/services/worksOn";
 import { sidesOfSchool } from "../main/tenants/services/schoolSides";
 import { Tenant } from "../main/tenants/models/Tenant";
+import { featuresNeeded } from "../main/features/catalog";
+import { FEATURE_OFF, disabledFeaturesOf } from "../main/features/services/featureAccess.service";
 
 function bearerToken(req: Request): string | null {
   const header = req.headers.authorization;
@@ -120,10 +122,25 @@ async function openMedium(req: Request): Promise<void> {
   user.tenantId = wanted;
 }
 
+/**
+ * A feature the super admin switched off for the school is refused here, for every module at once (features/catalog.ts says which address
+ * belongs to which feature). Parents are left as they were.
+ */
+async function refuseSwitchedOff(req: Request): Promise<void> {
+  const user = req.user;
+  if (!user?.tenantId || user.role === "parent" || user.role === "super_admin") return;
+  // The router's own reading of the address: `originalUrl` also carries "http://host" when the request line names the whole address.
+  const needed = featuresNeeded(req.method, `${req.baseUrl}${req.path}`.replace(/^\/api\/v1/i, ""));
+  if (needed.length === 0) return;
+  const off = await disabledFeaturesOf(user.tenantId);
+  if (needed.some((feature) => off.includes(feature))) throw FEATURE_OFF();
+}
+
 /** Default guard for business routes: signed in, account active, the school is approved, and on the medium the request names. */
 export const requireAuth = asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
   await authenticate(req, true);
   await openMedium(req);
+  await refuseSwitchedOff(req);
   next();
 });
 
@@ -133,6 +150,7 @@ export const requireAuth = asyncHandler(async (req: Request, _res: Response, nex
  */
 export const requireAuthLoose = asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
   await authenticate(req, false);
+  await refuseSwitchedOff(req);
   next();
 });
 

@@ -10,20 +10,32 @@ A second, separate copy of the product on the same server as the live one, to tr
 
 ## Working with it
 
-1. Make the change on a feature branch.
-2. Merge it into `test`, push, and press **Redeploy** on "EduCentrex Test" in Coolify.
-3. Try it on test.educentrex.in.
-4. Merge the feature branch (not `test`) into `main`, push, and Redeploy the live app.
+The first command decides where the work goes: `git checkout test` for the test server, `git checkout main` for the live one.
+Run from the project folder, one line at a time.
 
-`test` is never merged into `main`: it may hold work that is not ready.
+Test:
 
-Steps 2 and 4 are one command each, from the project folder (they need the server's SSH key, `~/.ssh/contabo-school`):
+    git checkout test
+    git pull
+    git add .
+    git commit -m "what changed"
+    npm --prefix backend run build
+    npm --prefix FrontEnd-React run build
+    git push
+    powershell -ExecutionPolicy RemoteSigned -File deploy\deploy.ps1 test
 
-    powershell -ExecutionPolicy RemoteSigned -File deploy\push-test.ps1 feature/xyz     # merge into test, push, redeploy
-    powershell -ExecutionPolicy RemoteSigned -File deploy\push-live.ps1 feature/xyz     # backup, merge into main, push, redeploy
+Live, once the change is right on test.educentrex.in:
 
-Without a branch name they take the one you are on; `-DryRun` only checks. `push-live.ps1` refuses a branch that is not yet on
-`test`, takes a backup of the live database first and asks you to type LIVE.
+    git checkout main
+    git pull
+    git merge test
+    npm --prefix backend run build
+    npm --prefix FrontEnd-React run build
+    git push
+    powershell -ExecutionPolicy RemoteSigned -File deploy\deploy.ps1 live
+
+`git merge test` takes **everything** on `test` to the live server. When `test` holds work that is not ready, send one feature
+branch instead: `deploy\push-live.ps1 feature/xyz` (and `deploy\push-test.ps1 feature/xyz` to put it on test).
 
 ## Why the test server cannot touch live data
 

@@ -27,6 +27,7 @@ import type {
 const setOnly = (params: Record<string, string | undefined>) => Object.fromEntries(Object.entries(params).filter((e): e is [string, string] => !!e[1]));
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 import { timetableApi } from "./timetableApi";
+import type { DeviceSpot } from "../../types/location";
 
 /**
  * Attendance for the people who run the school (2026-11-06): the students of any class and the teachers for any days (read here; the
@@ -61,7 +62,7 @@ export const attendanceApi = createApi({
       providesTags: ["MyStaffAttendance"],
     }),
     /** The signed-in staff member marks themselves present now. */
-    markMeStaffPresent: build.mutation<ApiResponse<MyDay>, { evenOnLeave?: boolean } | void>({
+    markMeStaffPresent: build.mutation<ApiResponse<MyDay>, { evenOnLeave?: boolean; location?: DeviceSpot } | void>({
       query: (body) => ({ url: "/attendance/staff/me/present", method: "POST", body: body ?? {} }),
       invalidatesTags: ["MyStaffAttendance"],
     }),
@@ -152,7 +153,7 @@ export const attendanceApi = createApi({
       },
     }),
     /** The signed-in teacher marks themselves present now. */
-    markMePresent: build.mutation<ApiResponse<MyDay>, { evenOnLeave?: boolean } | void>({
+    markMePresent: build.mutation<ApiResponse<MyDay>, { evenOnLeave?: boolean; location?: DeviceSpot } | void>({
       query: (body) => ({ url: "/attendance/teachers/me/present", method: "POST", body: body ?? {} }),
       invalidatesTags: ["MyAttendance"],
     }),

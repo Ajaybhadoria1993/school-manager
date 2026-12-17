@@ -44,7 +44,7 @@ export default function Privacy() {
                   <tr><td>Teachers and staff</td><td>Profile and contact details, qualifications, uploaded documents and resume, attendance and leave, salary and payment records, letters.</td></tr>
                   <tr><td>School work</td><td>Attendance, class work and homework (including photos), tests, exam marks, timetable, fees and receipts, expenses, events, enquiries, visitor and student-pickup entries (with photo), staff chat messages, notifications.</td></tr>
                   <tr><td>Use of the service</td><td>Change history (who changed what and when), sign-in times and active minutes of teachers and staff, technical logs such as IP address and request time.</td></tr>
-                  <tr><td>Location</td><td>The driver&apos;s phone position, only while a bus trip they started is running. Nobody else&apos;s location is read.</td></tr>
+                  <tr><td>Location</td><td>The driver&apos;s phone position while a bus trip they started is running. The position of a teacher or staff member at the moment they mark their own attendance, where the school has set its location: it is used to check that they are at school (within 50 metres) and is not stored. The school&apos;s own map location. Students&apos; and parents&apos; phone positions are not read.</td></tr>
                 </tbody>
               </table>
             </>
@@ -99,8 +99,7 @@ export default function Privacy() {
                   <tr><td>Hostinger</td><td>Sending and receiving our email.</td></tr>
                   <tr><td>Meta (WhatsApp Business Platform)</td><td>Sign-in codes to parents and, where a school turns it on, fee reminders, receipts and a staff attendance report.</td></tr>
                   <tr><td>Cloudflare Turnstile</td><td>Captcha on sign-in, sign-up and password forms.</td></tr>
-                  <tr><td>Google</td><td>Optional &quot;Sign in with Google&quot;, and opening a location in Google Maps when you press that link.</td></tr>
-                  <tr><td>OpenStreetMap</td><td>Map pictures on the live tracking screen; your browser requests them directly.</td></tr>
+                  <tr><td>Google</td><td>Optional &quot;Sign in with Google&quot;, maps (live bus tracking and setting the school&apos;s location) and delivering phone notifications (Firebase Cloud Messaging).</td></tr>
                 </tbody>
               </table>
               <p>Some of these may process data outside India. We may also disclose data when a law, court or government authority requires it.</p>
@@ -115,7 +114,7 @@ export default function Privacy() {
               <li>This public website sets <strong>no cookies</strong>.</li>
               <li>The web application uses three necessary cookies to keep you signed in (access token, refresh token and your &quot;remember me&quot; choice), and browser storage for display preferences such as theme and list view.</li>
               <li>Sign-in pages may load Cloudflare&apos;s captcha and Google&apos;s sign-in button, which follow their own policies.</li>
-              <li>The mobile apps keep sign-in tokens in the phone&apos;s secure storage. The staff app asks for camera or photos to attach pictures and scan QR codes, and for location only for a driver&apos;s trip. The parent app asks only for internet access.</li>
+              <li>The mobile apps keep sign-in tokens in the phone&apos;s secure storage. The staff app asks for camera or photos to attach pictures and scan QR codes, and for location during a driver&apos;s trip or when a teacher or staff member marks attendance at a school that has set its location. The staff app does not read location in the background except during a driver&apos;s running trip. Both apps may ask to show notifications; the parent app asks for nothing else besides internet access.</li>
             </ul>
           ),
         },

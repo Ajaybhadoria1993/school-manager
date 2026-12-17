@@ -11,8 +11,8 @@ const EVERY_MS = 15_000;
  * What the person may do, to tell a change: what works on the whole school too, since a staff member who also teaches can be given a key their
  * teacher's list already has (2026-11-26).
  */
-const signature = (u: Pick<AuthUser, "role" | "permissions" | "schoolPermissions" | "holdsClass"> | null | undefined) =>
-  JSON.stringify([u?.role, u?.permissions ?? null, u?.schoolPermissions ?? null, u?.holdsClass ?? false]);
+const signature = (u: Pick<AuthUser, "role" | "permissions" | "schoolPermissions" | "holdsClass"> | null | undefined, off: string[] | undefined) =>
+  JSON.stringify([u?.role, u?.permissions ?? null, u?.schoolPermissions ?? null, u?.holdsClass ?? false, off ?? []]);
 
 /**
  * Reads the session once more and stores it only when what the person may do changed. For the window being opened again (below) and for
@@ -21,8 +21,9 @@ const signature = (u: Pick<AuthUser, "role" | "permissions" | "schoolPermissions
 export function useReadSessionAgain() {
   const dispatch = useAppDispatch();
   const user = useAppSelector((state) => state.auth.user);
+  const tenant = useAppSelector((state) => state.auth.tenant);
   const seen = useRef<string>("");
-  seen.current = signature(user);
+  seen.current = signature(user, tenant?.disabledFeatures);
   const signedIn = !!user && user.role !== "super_admin";
   const allowed = useRef(signedIn);
   allowed.current = signedIn;
@@ -31,7 +32,7 @@ export function useReadSessionAgain() {
     if (!allowed.current) return;
     try {
       const res = await dispatch(authApi.endpoints.getMe.initiate(undefined, { forceRefetch: true, subscribe: false })).unwrap();
-      if (signature(res.data.user) !== seen.current) dispatch(profileLoaded(res.data));
+      if (signature(res.data.user, res.data.tenant?.disabledFeatures) !== seen.current) dispatch(profileLoaded(res.data));
     } catch {
       // A session that is over was already ended by the request layer; a server that cannot be reached is tried again next time.
     }

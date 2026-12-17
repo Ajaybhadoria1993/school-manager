@@ -1,3 +1,4 @@
+import { FeatureGate } from "../../features/FeatureGate";
 import { useState } from "react";
 import { Download, Link2, MessageCircle, Smartphone } from "lucide-react";
 import { useDownloadPaperMutation, useSharePaperMutation } from "../../redux/api/accountsApi";
@@ -95,10 +96,12 @@ export function PaperActions({
         Download
       </Button>
       {mobile && (
+        <FeatureGate feature="whatsapp">
         <Button variant="outline" size={size} onClick={() => void onWhatsapp()} loading={sharing.isLoading && busy === "whatsapp"} aria-label="Send on WhatsApp">
           <MessageCircle className="size-4" aria-hidden />
           WhatsApp
         </Button>
+        </FeatureGate>
       )}
       {tellApp && (
         <Button variant="outline" size={size} onClick={() => void onApp()} loading={sharing.isLoading && busy === "app"} aria-label="Send to the parents' app">

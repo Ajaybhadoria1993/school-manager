@@ -26,6 +26,9 @@ import {
 import { allowWhatsApp } from "../../../whatsapp/controllers/whatsapp.controller";
 import { whatsappAllowSchema } from "../../../whatsapp/schemas/whatsapp.schemas";
 
+import { getSchoolFeatures, setSchoolFeatures } from "../../../features/controllers/features.controller";
+import { featuresSchema } from "../../../features/schemas/features.schemas";
+
 const router = Router();
 
 // Everything here is for the platform owner only.
@@ -44,5 +47,7 @@ router.post("/:id/reject", validate(tenantIdParamSchema, "params"), validate(rej
 router.post("/:id/suspend", validate(tenantIdParamSchema, "params"), validate(suspendSchema), suspendSchool);
 router.post("/:id/reactivate", validate(tenantIdParamSchema, "params"), validate(reactivateSchema), reactivateSchool);
 router.put("/:id/whatsapp", validate(tenantIdParamSchema, "params"), validate(whatsappAllowSchema), allowWhatsApp);
+router.get("/:id/features", validate(tenantIdParamSchema, "params"), getSchoolFeatures);
+router.put("/:id/features", validate(tenantIdParamSchema, "params"), validate(featuresSchema), setSchoolFeatures);
 
 export default router;

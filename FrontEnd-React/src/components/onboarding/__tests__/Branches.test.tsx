@@ -159,6 +159,23 @@ describe("School Details with branches", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
+  it("each branch saves its own map pin", async () => {
+    let spot = { latitude: 22.7196, longitude: 75.8577, accuracy: 5 };
+    Object.defineProperty(navigator, "geolocation", {
+      configurable: true,
+      value: { watchPosition: (ok: PositionCallback) => (ok({ coords: spot } as GeolocationPosition), 1), clearWatch: () => undefined },
+    });
+    const { user, onSubmit } = showSchool({ ...school(), ...address({ branchName: "Vijay Nagar", branches: [palasia] }) });
+    await user.click(screen.getByRole("button", { name: "Use my location" }));
+    await user.click(tab("Palasia"));
+    spot = { latitude: 22.7244, longitude: 75.8839, accuracy: 5 };
+    await user.click(screen.getByRole("button", { name: "Use my location" }));
+    await save(user);
+    const sent = onSubmit.mock.calls[0][0];
+    expect([sent.latitude, sent.longitude]).toEqual(["22.7196000", "75.8577000"]);
+    expect([sent.branches[0].latitude, sent.branches[0].longitude, sent.branches[0].addressLine1]).toEqual(["22.7244000", "75.8839000", "5 AB Road"]);
+  });
+
   it("two branches cannot share a name", async () => {
     const { user, onSubmit } = showSchool({ ...school(), ...address({ branchName: "Palasia", branches: [palasia] }) });
     await save(user);

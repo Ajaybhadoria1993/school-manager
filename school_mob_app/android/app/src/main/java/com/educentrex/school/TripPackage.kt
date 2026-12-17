@@ -68,7 +68,7 @@ class TripModule(private val app: ReactApplicationContext) : ReactContextBaseJav
 class TripPackage : ReactPackage {
   @Deprecated("Needed by the interop layer for classic native modules")
   override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> =
-      listOf(TripModule(reactContext))
+      listOf(TripModule(reactContext), LocationModule(reactContext))
 
   override fun createViewManagers(
       reactContext: ReactApplicationContext

@@ -1,3 +1,5 @@
+import { kmBetween } from "../../../utils/geo";
+import { FEATURE_OFF, disabledFeaturesOf } from "../../features/services/featureAccess.service";
 import { driversOfVehicles } from "./vehicleDriver";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { Types } from "mongoose";
@@ -23,13 +25,6 @@ const KEY_INVALID = () => ApiError.unauthorized("This tracking link is not valid
 /** The most a road vehicle can average between two readings, and the distance below which no reading is doubted (GPS noise). */
 const MAX_SPEED_KMPH = 300;
 const MIN_JUMP_KM = 5;
-
-/** Great-circle distance in km (haversine). */
-function kmBetween(lat1: number, lng1: number, lat2: number, lng2: number): number {
-  const rad = (d: number) => (d * Math.PI) / 180;
-  const a = Math.sin(rad(lat2 - lat1) / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lng2 - lng1) / 2) ** 2;
-  return 2 * 6371 * Math.asin(Math.sqrt(a));
-}
 
 export type PositionStatus = "live" | "offline";
 
@@ -82,6 +77,9 @@ export class TrackingService {
     if (!id || !secret || extra.length > 0 || !OBJECT_ID.test(id)) throw KEY_INVALID();
     const vehicle = await Vehicle.findOne({ _id: id }).select("+trackingKeyHash +tripKeyHash tripKeyAt tripUserId tripPausedAt tripPauseReason tenantId number registrationNumber isActive speedLimitKmph").setOptions(ALL_TENANTS).lean();
     if (!vehicle?.isActive) throw KEY_INVALID();
+    // The driver's link needs no sign-in, so the school's switches are looked at here.
+    const off = await disabledFeaturesOf(vehicle.tenantId);
+    if (off.includes("busTracking") || off.includes("transport")) throw FEATURE_OFF();
     const given = Buffer.from(sha256(secret), "hex");
     const matches = (hash: string | null | undefined) => {
       const kept = Buffer.from(hash ?? "", "hex");

@@ -5,6 +5,7 @@
  * their own fees, optional and bus fees, new or old student; for one who left the final fee). Whoever may only look (fees.view) only looks;
  * changing needs fees.manage, and the server checks it again.
  */
+import { FeatureGate } from '@/shared/ui/FeatureGate';
 import React, { useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { useSession } from '@/core/session/sessionStore';
@@ -279,6 +280,7 @@ export function StudentFeesScreen({
               </View>
               {a.totals.dueNow > 0 && mobile && (
                 <View style={styles.flex}>
+                  <FeatureGate features={['whatsapp']}>
                   <AppButton
                     title="Remind"
                     icon="send"
@@ -301,6 +303,7 @@ export function StudentFeesScreen({
                       )
                     }
                   />
+                  </FeatureGate>
                 </View>
               )}
             </View>

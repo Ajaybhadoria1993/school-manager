@@ -19,6 +19,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui/Ca
 import { AppModal, ModalError } from "../../components/ui/AppModal";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { Skeleton } from "../../components/ui/Skeleton";
+import { PinLink } from "../../components/location/PinLink";
+import { readPoint } from "../../utils/placeAddress";
 
 function Detail({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -187,6 +189,12 @@ export default function SchoolProfilePage() {
                   <div className="rounded-xl border border-border bg-surface-muted/40 p-4">
                     <p className="text-[11px] font-bold uppercase tracking-wide text-foreground-muted">Location</p>
                     <p className="mt-1 text-sm font-semibold text-foreground">{[s[2].city, s[2].district, s[2].division, s[2].state, s[2].pincode].filter(Boolean).join(", ") || "Not provided"}</p>
+                    {readPoint(s[2].latitude, s[2].longitude) && (
+                      <p className="mt-2 flex items-center gap-1.5">
+                        <MapPin className="size-3.5 shrink-0 text-success" aria-hidden />
+                        <PinLink latitude={s[2].latitude} longitude={s[2].longitude} />
+                      </p>
+                    )}
                   </div>
                 </CardContent>
               </Card>

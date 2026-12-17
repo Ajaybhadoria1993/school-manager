@@ -88,6 +88,7 @@ export function ReceptionHome({
       label: 'Inquiry',
       icon: 'chat',
       tone: 'amber',
+      page: 'Inquiries',
       onPress: () => navigation.navigate('AddInquiry'),
     },
     {
@@ -96,11 +97,12 @@ export function ReceptionHome({
       tone: 'blue',
       onPress: () => navigation.navigate('Students'),
     },
-    { label: 'My leave', icon: 'file', tone: 'sky', onPress: onLeave },
+    { label: 'My leave', icon: 'file', tone: 'sky', page: 'My leave', onPress: onLeave },
     {
       label: 'Calendar',
       icon: 'cal',
       tone: 'violet',
+      page: 'Calendar',
       onPress: () => navigation.navigate('Calendar'),
     },
   ];

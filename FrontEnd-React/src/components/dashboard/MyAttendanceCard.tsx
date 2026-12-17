@@ -1,3 +1,4 @@
+import { FeatureGate } from "../../features/FeatureGate";
 import { useState } from "react";
 import { CalendarCheck2, UserRoundCheck } from "lucide-react";
 import { useGetMyAttendanceQuery, useGetMyMonthQuery, useGetMyStaffDayQuery, useGetMyStaffMonthQuery } from "../../redux/api/attendanceApi";
@@ -31,6 +32,7 @@ export function MyAttendanceCard({ who = "teacher" }: { who?: DaysOf }) {
   if (getApiError(res.error)?.code === "NOT_STAFF_MEMBER") return null;
 
   return (
+    <FeatureGate feature={who === "teacher" ? "teacherAttendance" : "staffAttendance"} className="block">
     <section aria-label="My attendance" className="space-y-3">
       <h2 className="text-section-heading flex items-center gap-2">
         <CalendarCheck2 className="size-5 text-primary" aria-hidden />
@@ -82,6 +84,7 @@ export function MyAttendanceCard({ who = "teacher" }: { who?: DaysOf }) {
       {showMonth && <MyDays who={who} onClose={() => setShowMonth(false)} />}
       {modal}
     </section>
+    </FeatureGate>
   );
 }
 

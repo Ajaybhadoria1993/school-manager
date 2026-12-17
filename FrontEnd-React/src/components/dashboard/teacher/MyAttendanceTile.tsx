@@ -1,3 +1,4 @@
+import { FeatureGate } from "../../../features/FeatureGate";
 import { useState } from "react";
 import { CalendarCheck2, UserRoundCheck } from "lucide-react";
 import { useMarkPresent } from "../../../hooks/useMarkPresent";
@@ -43,6 +44,7 @@ export function MyAttendanceTile({ date, today }: { date: string; today: string 
   const tone = (record && TONES[record.status]) || QUIET;
 
   return (
+    <FeatureGate feature="teacherAttendance" className="grid">
     <section aria-label="My attendance" className={STAT_FRAME}>
       <StatHead icon={<CalendarCheck2 className="size-[18px]" />} iconClass={tone.icon} label="My attendance" />
       {/* The whole word, never cut: a long one ("Added after school hours") is written smaller and goes to a second line. */}
@@ -68,5 +70,6 @@ export function MyAttendanceTile({ date, today }: { date: string; today: string 
       {showMonth && <MyDays who="teacher" onClose={() => setShowMonth(false)} />}
       {modal}
     </section>
+    </FeatureGate>
   );
 }

@@ -1,3 +1,4 @@
+import { FeatureGate } from "../../features/FeatureGate";
 import { useRef, useState, type ReactNode } from "react";
 import { Download, FileText, Trash2, Upload } from "lucide-react";
 import { getApiError } from "../../utils/apiErrors";
@@ -93,13 +94,13 @@ export function ResumePicker({
           )}
           {file && lockSlot}
           {(onPick || locked) && (!file || changeOpen) && (
-            <>
+            <FeatureGate feature="documentUpload">
               <input ref={input} type="file" accept={RESUME_ACCEPT} aria-label="Choose a resume" className="sr-only" onChange={(e) => void choose(e.target.files?.[0])} />
               <Button type="button" variant="outline" size="sm" loading={saving} disabled={busy || locked} onClick={() => input.current?.click()}>
                 <Upload className="size-4" aria-hidden />
                 {file ? "Replace" : "Upload resume"}
               </Button>
-            </>
+            </FeatureGate>
           )}
           {file && onRemove && changeOpen && (
             <Button type="button" variant="ghost" size="sm" aria-label="Remove the resume" loading={removing} disabled={busy} onClick={() => void run(onRemove, "The resume could not be removed.")}>

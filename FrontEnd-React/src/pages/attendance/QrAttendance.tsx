@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { MousePointerClick, Printer, QrCode, RefreshCw } from "lucide-react";
+import { MapPin, MousePointerClick, Printer, QrCode, RefreshCw } from "lucide-react";
+import { Link } from "react-router";
 import { QRCodeSVG } from "qrcode.react";
 import { PrintPortal } from "../../components/documents/PrintPortal";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
@@ -72,6 +73,17 @@ function AttendanceWayCard({ qr }: { qr: AttendanceQr }) {
           Scan again when leaving (keeps the time they left)
         </label>
       )}
+      <p className="flex items-start gap-2 rounded-xl bg-surface-muted p-3 text-xs text-foreground-muted">
+        <MapPin aria-hidden className="mt-px size-4 shrink-0 text-primary" />
+        <span>
+          {qr.pinSet
+            ? `Either way, they can mark only within ${qr.withinMetres} m of the school's map pin, with location on. `
+            : "The school has no map pin, so they can mark from anywhere. "}
+          <Link to="/settings?tab=school" className="font-semibold text-primary underline">
+            {qr.pinSet ? "Check the pin" : "Set the pin"}
+          </Link>
+        </span>
+      </p>
       <div className="flex justify-end">
         <Button loading={saving} disabled={!changed} onClick={() => void saveWay()}>
           Save

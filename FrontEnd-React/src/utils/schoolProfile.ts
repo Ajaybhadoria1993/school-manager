@@ -20,6 +20,8 @@ export function draftFrom(steps: SchoolSteps): ProfileDraft {
     division: steps[2].division,
     district: steps[2].district,
     pincode: steps[2].pincode,
+    latitude: steps[2].latitude ?? "",
+    longitude: steps[2].longitude ?? "",
     schoolPhone: steps[2].schoolPhone,
     schoolEmail: steps[2].schoolEmail,
     website: steps[2].website,

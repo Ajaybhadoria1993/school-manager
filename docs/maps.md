@@ -1,4 +1,4 @@
-# Maps (live bus tracking)
+# Maps (live bus tracking and the school's location)
 
 The live map (website: Transport > Live tracking; parent app: School bus; staff app: More > My bus) runs on **Google Maps only**. There is no other map. With no key, or if
 Google refuses the key (wrong key, billing off, address not allowed), the map area says the map is unavailable (the website's vehicle list
@@ -7,13 +7,24 @@ and the parent app's other screens keep working), so set the key and Map ID befo
 Where the bus is comes from the driver's phone GPS, not from the map. The map only draws it. (The backend already refuses a position that
 jumps impossibly far and stores each fix's `accuracy`: `tracking.service.ts`.)
 
+## The school's location
+
+Onboarding (School Details, one per branch), Settings > School details and Add a branch show a map beside the address boxes: search with
+suggestions (Places API (New)), "Use my location", tap or drag the pin; the address boxes are filled from the place (Places / Geocoding API).
+The exact spot is saved as `address.latitude` and `address.longitude` (optional). With no key, or a refused one, "Use my location" still
+saves the pin and the address is typed. It needs the same key, Map ID and APIs as below. The browser gives the location only on `https` (or
+localhost), and a computer without GPS may be hundreds of metres out (the form says so).
+
+Files: `FrontEnd-React/src/components/location/` (`SchoolLocation.tsx`, `GooglePlacePicker.tsx`, `useMyLocation.ts`),
+`src/utils/placeAddress.ts` (Google's address parts to the form's boxes).
+
 ## One-time setup (Google Cloud console)
 
 1. Make a project and **turn on billing** (the free monthly allowance still applies; billing must be on for the map to load).
 2. APIs & Services > Library: turn on **Maps JavaScript API**.
 3. Google Maps Platform > Map Management > **Create map ID** (type: JavaScript, Vector or Raster). Copy its ID.
 4. APIs & Services > Credentials > **Create API key**, then edit it:
-   - Application restriction: **Websites** (HTTP referrers) with `https://educentrex.in/*`. The parent app's map is a web view that
+   - Application restriction: **Websites** (HTTP referrers) with `https://educentrex.in/*` (and `https://test.educentrex.in/*` for the test server). The parent app's map is a web view that
      identifies itself as the school server (`SERVER_ORIGIN`), so the same restriction covers both.
    - API restriction: only what bus tracking and staff attendance location need from a browser: **Maps JavaScript API** (the map),
      **Geocoding API** (address to a point, for stops and the school's place), **Places API (New)** (address search) and **Routes API**

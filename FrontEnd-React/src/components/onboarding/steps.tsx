@@ -30,7 +30,9 @@ import { boardFromApi, boardToApi, planErrors } from "../../utils/mediumPlans";
 import { isIndianMobile } from "../../utils/validators";
 import { SHARED_WITH_FIRST, branchBoardsDrafts, branchBoardsToApi, branchNameErrors, defaultBranchName, emptyBranch, firstBranchWithProblem, placeErrors, problemsByBranch, type PlaceValues } from "../../utils/branches";
 import type { BoardDraft, BranchBoardsDraft, BranchDetails, MediumPlanDraft, SchoolSteps } from "../../types";
-import { PAGE_GRID } from "../students/form/formGrid";
+import type { LocationValues } from "../../types/location";
+import { SchoolLocation } from "../location/SchoolLocation";
+import { PAGE_GRID, SIDE_GRID } from "../students/form/formGrid";
 import { AcademicYearFields } from "./AcademicYearFields";
 import { BoardsField, emptyBoard } from "./BoardsField";
 import { BRANCH_COUNTS, BranchTabs } from "./BranchTabs";
@@ -99,6 +101,7 @@ export function BranchPlace({
   values,
   errors,
   onChange,
+  onPatch,
   many,
   position,
 }: {
@@ -106,6 +109,8 @@ export function BranchPlace({
   values: PlaceValues & { branchName: string };
   errors: FieldErrors;
   onChange: (field: keyof PlaceValues | "branchName", value: string) => void;
+  /** Several boxes at once: a place chosen on the map. */
+  onPatch: (patch: Partial<LocationValues>) => void;
   many: boolean;
   /** Which branch this is (0 the first): what it is called while its name is empty. */
   position: number;
@@ -115,34 +120,36 @@ export function BranchPlace({
   return (
     <>
       <OnboardSection icon={MapPin} title="Location">
-        <div className={PAGE_GRID}>
-          {many && (
-            <Field id={id("branchName")} label="Branch name" optional error={err("branchName")} className="sm:col-span-2" hint={`For example Vijay Nagar. Left empty, it is called ${defaultBranchName(position)}.`}>
-              <Input id={id("branchName")} icon={Building2} value={values.branchName} onChange={(e) => onChange("branchName", e.target.value)} maxLength={80} placeholder={defaultBranchName(position)} aria-invalid={!!err("branchName")} />
+        <SchoolLocation id={`${prefix}location`} values={values} onPatch={onPatch}>
+          <div className={SIDE_GRID}>
+            {many && (
+              <Field id={id("branchName")} label="Branch name" optional error={err("branchName")} className="col-span-full" hint={`For example Vijay Nagar. Left empty, it is called ${defaultBranchName(position)}.`}>
+                <Input id={id("branchName")} icon={Building2} value={values.branchName} onChange={(e) => onChange("branchName", e.target.value)} maxLength={80} placeholder={defaultBranchName(position)} aria-invalid={!!err("branchName")} />
+              </Field>
+            )}
+            <Field id={id("addressLine1")} label="Street address" error={err("addressLine1")} className="col-span-full">
+              <Input id={id("addressLine1")} icon={MapPin} value={values.addressLine1} onChange={(e) => onChange("addressLine1", e.target.value)} autoComplete="address-line1" aria-invalid={!!err("addressLine1")} />
             </Field>
-          )}
-          <Field id={id("addressLine1")} label="Street address" error={err("addressLine1")} className="sm:col-span-2">
-            <Input id={id("addressLine1")} icon={MapPin} value={values.addressLine1} onChange={(e) => onChange("addressLine1", e.target.value)} autoComplete="address-line1" aria-invalid={!!err("addressLine1")} />
-          </Field>
-          <Field id={id("addressLine2")} label="Area, landmark" optional error={err("addressLine2")}>
-            <Input id={id("addressLine2")} icon={MapPinned} value={values.addressLine2} onChange={(e) => onChange("addressLine2", e.target.value)} autoComplete="address-line2" />
-          </Field>
-          <Field id={id("pincode")} label="PIN code" error={err("pincode")}>
-            <Input id={id("pincode")} icon={Hash} value={values.pincode} onChange={(e) => onChange("pincode", e.target.value.replace(/\D/g, ""))} inputMode="numeric" maxLength={6} autoComplete="postal-code" aria-invalid={!!err("pincode")} />
-          </Field>
-          <Field id={id("state")} label="State" error={err("state")}>
-            <Select id={id("state")} icon={Map} value={values.state} onChange={(value) => onChange("state", value)} options={STATES} placeholder="Choose state" invalid={!!err("state")} />
-          </Field>
-          <Field id={id("division")} label="Division" error={err("division")}>
-            <Input id={id("division")} icon={Landmark} value={values.division} onChange={(e) => onChange("division", e.target.value)} maxLength={80} placeholder="For example Bhopal" aria-invalid={!!err("division")} />
-          </Field>
-          <Field id={id("district")} label="District" error={err("district")}>
-            <Input id={id("district")} icon={MapPinned} value={values.district} onChange={(e) => onChange("district", e.target.value)} maxLength={80} aria-invalid={!!err("district")} />
-          </Field>
-          <Field id={id("city")} label="City / town" error={err("city")}>
-            <Input id={id("city")} icon={Building} value={values.city} onChange={(e) => onChange("city", e.target.value)} autoComplete="address-level2" aria-invalid={!!err("city")} />
-          </Field>
-        </div>
+            <Field id={id("addressLine2")} label="Area, landmark" optional error={err("addressLine2")}>
+              <Input id={id("addressLine2")} icon={MapPinned} value={values.addressLine2} onChange={(e) => onChange("addressLine2", e.target.value)} autoComplete="address-line2" />
+            </Field>
+            <Field id={id("pincode")} label="PIN code" error={err("pincode")}>
+              <Input id={id("pincode")} icon={Hash} value={values.pincode} onChange={(e) => onChange("pincode", e.target.value.replace(/\D/g, ""))} inputMode="numeric" maxLength={6} autoComplete="postal-code" aria-invalid={!!err("pincode")} />
+            </Field>
+            <Field id={id("state")} label="State" error={err("state")}>
+              <Select id={id("state")} icon={Map} value={values.state} onChange={(value) => onChange("state", value)} options={STATES} placeholder="Choose state" invalid={!!err("state")} />
+            </Field>
+            <Field id={id("division")} label="Division" error={err("division")}>
+              <Input id={id("division")} icon={Landmark} value={values.division} onChange={(e) => onChange("division", e.target.value)} maxLength={80} placeholder="For example Bhopal" aria-invalid={!!err("division")} />
+            </Field>
+            <Field id={id("district")} label="District" error={err("district")}>
+              <Input id={id("district")} icon={MapPinned} value={values.district} onChange={(e) => onChange("district", e.target.value)} maxLength={80} aria-invalid={!!err("district")} />
+            </Field>
+            <Field id={id("city")} label="City / town" error={err("city")}>
+              <Input id={id("city")} icon={Building} value={values.city} onChange={(e) => onChange("city", e.target.value)} autoComplete="address-level2" aria-invalid={!!err("city")} />
+            </Field>
+          </div>
+        </SchoolLocation>
       </OnboardSection>
 
       <OnboardSection icon={Phone} title="Contact">
@@ -186,6 +193,8 @@ export function StepSchool({ initial, draft, onSubmit, saving }: StepProps<Schoo
       division: initial.division ?? "",
       district: initial.district ?? "",
       city: initial.city ?? "",
+      latitude: initial.latitude ?? "",
+      longitude: initial.longitude ?? "",
       schoolPhone: initial.schoolPhone ?? "",
       schoolEmail: initial.schoolEmail ?? "",
       website: initial.website ?? "",
@@ -236,6 +245,19 @@ export function StepSchool({ initial, draft, onSubmit, saving }: StepProps<Schoo
     const box = `branches.${index}.${field}`;
     f.setErrors(Object.fromEntries(Object.entries(errors).filter(([k]) => k !== box)));
   };
+
+  /** What the map filled in for the open branch: its boxes change together, and their messages go. */
+  function patchPlace(patch: Partial<LocationValues>) {
+    const boxes = Object.keys(patch) as (keyof LocationValues)[];
+    if (open === 0) {
+      boxes.forEach((box) => set(box, patch[box] ?? ""));
+      return;
+    }
+    const index = open - 1;
+    boxes.forEach((box) => typedIn.current.add(`${index}.${box}`));
+    set("branches", branches.map((b, i) => (i === index ? { ...b, ...patch } : b)));
+    f.setErrors(Object.fromEntries(Object.entries(errors).filter(([k]) => !boxes.some((box) => k === `branches.${index}.${box}`))));
+  }
 
   /** Shows the branch with the first problem, then brings the problem into view. */
   function showProblems(found: FieldErrors) {
@@ -301,6 +323,7 @@ export function StepSchool({ initial, draft, onSubmit, saving }: StepProps<Schoo
           many={many}
           position={open}
           onChange={(field, value) => (open === 0 ? set(field, value) : setBranch(open - 1, field, value))}
+          onPatch={patchPlace}
         />
       </div>
 

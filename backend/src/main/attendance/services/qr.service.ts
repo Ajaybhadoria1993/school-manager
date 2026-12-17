@@ -1,3 +1,4 @@
+import { FEATURE_OFF, isFeatureOff } from "../../features/services/featureAccess.service";
 import { randomBytes } from "node:crypto";
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
@@ -5,6 +6,7 @@ import { StaffMember } from "../../staff/models/StaffMember";
 import { Teacher } from "../../staff/models/Teacher";
 import { Tenant } from "../../tenants/models/Tenant";
 import { AttendanceQr } from "../models/AttendanceQr";
+import { AT_SCHOOL_METRES, assertAtSchool, hasSchoolPin, type Spot } from "./atSchool";
 import type { ScanMark } from "./leaving";
 import { placeOf } from "./rule";
 import { USUAL_RULE, onlyThisWay, type AttendanceRule } from "./selfMark";
@@ -21,6 +23,9 @@ export interface QrDto {
   /** Null until the school has made it. */
   code: string | null;
   createdAt: string | null;
+  /** Whether marking is tied to the school's map pin, and within how many metres of it. */
+  pinSet: boolean;
+  withinMetres: number;
   /** How the teachers and staff mark (2026-12-08): the button or this QR; with the QR, whether a later scan is leaving. */
   method: AttendanceRule["method"];
   scanOut: boolean;
@@ -37,6 +42,8 @@ export class AttendanceQrService {
       branchName: place.branchName,
       code: qr?.code ?? null,
       createdAt: qr?.code ? qr.updatedAt.toISOString() : null,
+      pinSet: await hasSchoolPin(tenantId),
+      withinMetres: AT_SCHOOL_METRES,
       method: qr?.method ?? USUAL_RULE.method,
       scanOut: qr?.scanOut ?? USUAL_RULE.scanOut,
     };
@@ -64,7 +71,7 @@ export class AttendanceQrService {
    * A teacher or a staff member scanned a code. Only a code of their own school marks anything. Someone who works in two mediums of the
    * branch is marked in both: they came through its one gate.
    */
-  static async scan(tenantId: string, user: { userId: string; role: string }, code: string): Promise<ScanMark & { schoolName: string; branchName: string | null }> {
+  static async scan(tenantId: string, user: { userId: string; role: string }, code: string, location?: Spot): Promise<ScanMark & { schoolName: string; branchName: string | null }> {
     const home = await placeOf(tenantId);
     const qr = await AttendanceQr.findOne({ tenantId: home.rootId, code }).lean();
     if (!qr) throw ApiError.notFound("This is not your school's attendance QR code.", "QR_NOT_YOURS");
@@ -72,6 +79,8 @@ export class AttendanceQrService {
     const rootId = new Types.ObjectId(home.rootId);
     const sides = await Tenant.find({ $or: [{ _id: rootId }, { parentTenantId: rootId }] }).select("branch").lean();
     const teaching = user.role === "teacher";
+    // The scan marks a teacher's or a staff member's attendance, so it follows that switch too.
+    if (await isFeatureOff(home.rootId, teaching ? "teacherAttendance" : "staffAttendance")) throw FEATURE_OFF();
     const userId = new Types.ObjectId(user.userId);
     const mine: string[] = [];
     for (const side of sides.filter((s) => (s.branch?.key ?? "main") === qr.branchKey)) {
@@ -88,6 +97,8 @@ export class AttendanceQrService {
     // The branch scans its QR only when it chose the QR (2026-12-08).
     const rule: AttendanceRule = { method: qr.method ?? USUAL_RULE.method, scanOut: qr.scanOut ?? USUAL_RULE.scanOut };
     onlyThisWay(rule, "qr");
+    // A picture of the QR can be scanned from anywhere, so the scan is held to the school too (coming and leaving).
+    await assertAtSchool(mine[0], location);
 
     let done: ScanMark | null = null;
     let refused: ApiError | null = null;

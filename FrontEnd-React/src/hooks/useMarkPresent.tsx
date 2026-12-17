@@ -6,6 +6,7 @@ import { useMarkMePresentMutation, useMarkMeStaffPresentMutation, useUndoMePrese
 import type { MyDay } from "../types/attendance";
 import { getApiError } from "../utils/apiErrors";
 import { lateText } from "../utils/attendance";
+import { readSpot } from "../utils/deviceLocation";
 import { clock12 } from "../utils/exams";
 
 /**
@@ -26,17 +27,29 @@ export function useMarkPresent(who: DaysOf) {
   const [asking, setAsking] = useState<MyDay | null>(null);
   const [takingBack, setTakingBack] = useState<MyDay | null>(null);
 
+  /** Sends the mark. A school with a map pin answers that it needs the location: it is read then, and the mark sent again. */
+  async function send(evenOnLeave: boolean) {
+    const body = evenOnLeave ? { evenOnLeave } : undefined;
+    try {
+      return await mark(body).unwrap();
+    } catch (err) {
+      if (getApiError(err)?.code !== "LOCATION_NEEDED") throw err;
+      return mark({ ...body, location: await readSpot() }).unwrap();
+    }
+  }
+
   async function present(evenOnLeave: boolean) {
     if (sending.current) return;
     sending.current = true;
     try {
-      const saved = (await mark(evenOnLeave ? { evenOnLeave } : undefined).unwrap()).data;
+      const saved = (await send(evenOnLeave)).data;
       const at = saved.checkedInTime ? clock12(saved.checkedInTime) : "";
       const late = saved.status === "late" ? ` ${lateText(saved.lateByMinutes)}.` : "";
       if (saved.alreadyMarked) result.done("You are already marked present", `You were marked at ${at}.${late}`);
       else result.done("You are marked present", `Marked at ${at}.${late} Marked by mistake? You can take it back for 30 minutes.`);
     } catch (err) {
-      result.failed("Could not mark you present", getApiError(err)?.message ?? "Please try again.");
+      // A location that could not be read says so itself.
+      result.failed("Could not mark you present", getApiError(err)?.message ?? (err instanceof Error ? err.message : "Please try again."));
     } finally {
       sending.current = false;
       setAsking(null);

@@ -6,6 +6,8 @@ import {
 import type { DiaryItem } from '@/features/classwork/model';
 import type { TakeMoney } from '@/features/events/ui/EventScreen';
 import type { SheetRef } from '@/features/exams/model';
+import { FEATURE_OFF_WORDS, isPageOff } from '@/core/features/features';
+import { showToast } from '@/shared/ui/toast';
 import { PAGES } from '@/features/pages/registry';
 import type { DiaryReading } from '@/features/pages/types';
 import type { HistoryScope } from '@/features/history/scope';
@@ -98,6 +100,10 @@ export function openPage(
   navigation: Pick<NavigationProp<RootRoutes>, 'navigate'>,
   title: string,
 ) {
+  if (isPageOff(title)) {
+    showToast(FEATURE_OFF_WORDS, true);
+    return;
+  }
   if (title === 'Students') {
     navigation.navigate('Students');
   } else if (title === 'My leave') {

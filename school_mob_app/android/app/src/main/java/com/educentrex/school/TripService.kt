@@ -161,6 +161,8 @@ class TripService : Service(), LocationListener {
       }
       when {
         status == 401 -> end("This trip was ended by the school, or started on another phone.")
+        // The super admin switched tracking off: no position will be taken, so stop reading the location.
+        status == 403 && switchedOff(connection) -> end("Live tracking is turned off for your school.")
         status in 200..299 -> {
           val edit = saved.edit()
               .putInt("sent", saved.getInt("sent", 0) + 1)
@@ -175,6 +177,9 @@ class TripService : Service(), LocationListener {
       connection.disconnect()
     }
   }
+
+  private fun switchedOff(connection: HttpURLConnection) =
+      connection.errorStream?.bufferedReader()?.use { it.readText() }?.contains("FEATURE_DISABLED") == true
 
   private fun note(problem: String) {
     val saved = prefs(this)

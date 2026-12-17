@@ -305,4 +305,7 @@ export interface AttendanceQr {
   /** How the teachers and staff mark (2026-12-08), and whether a later scan of the day is leaving. */
   method: AttendanceMethod;
   scanOut: boolean;
+  /** Whether marking is tied to the school's map pin, and within how many metres of it. */
+  pinSet: boolean;
+  withinMetres: number;
 }

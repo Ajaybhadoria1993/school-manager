@@ -1,3 +1,4 @@
+import { FeatureGate } from "../../../features/FeatureGate";
 import { useRef } from "react";
 import { Circle, CircleCheck, Upload } from "lucide-react";
 import { cn } from "../../../utils/helpers";
@@ -14,7 +15,10 @@ export function Choose({
   again,
   onFile,
   name = `Upload ${label}`,
+  feature = "documentUpload",
 }: {
+  /** Which switch of the super admin turns this chooser off. */
+  feature?: "documentUpload" | "photoUpload";
   label: string;
   accept: string;
   disabled: boolean;
@@ -26,7 +30,7 @@ export function Choose({
 }) {
   const input = useRef<HTMLInputElement>(null);
   return (
-    <>
+    <FeatureGate feature={feature}>
       <input
         ref={input}
         type="file"
@@ -50,7 +54,7 @@ export function Choose({
           Upload
         </Button>
       )}
-    </>
+    </FeatureGate>
   );
 }
 

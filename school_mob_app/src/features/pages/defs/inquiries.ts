@@ -157,6 +157,7 @@ const personRow = (p: Person): PRow => ({
       : {
           ...DESK,
           label: 'Add resume',
+          features: ['documentUpload'],
           icon: 'file',
           run: () => addResume(p),
         },

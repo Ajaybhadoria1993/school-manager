@@ -260,3 +260,20 @@ react-native-camera-kit); after coming, **Scan when leaving** when the school as
 reason window. The camera permission is asked before the scanner and before every camera photo (`core/device/camera.ts`): with the scanner
 installed Android asks it of image-picker too. Tests: `selfMarkRules.test.ts`, web `MyAttendanceCard.test.tsx` + `QrAttendance.test.tsx`,
 app `presentmark.test.tsx`.
+
+## Only at school (2026-12-16)
+
+Owner: teacher and staff attendance is valid only within 50 m of the school's location.
+
+- Holds for both ways of marking: the "I am present" button (app and website) and the QR scan (coming and leaving).
+- The place is the map pin of Settings > School details (`address.latitude` / `longitude`), each branch its own. **No pin set = no check**,
+  so a school that has not placed one marks as before.
+- 50 m is `AT_SCHOOL_METRES` in `services/atSchool.ts`. A fix worse than 50 m accuracy is refused as not exact
+  (2026-12-16: was 100 m, which let someone well outside the 50 m be counted in now and then).
+- What the school does itself (marking or correcting a day) is never checked. Taking one's own mark back is not either.
+- The server answers `LOCATION_NEEDED` to a mark without a location; the client reads it then and sends again, so only schools with a pin
+  are ever asked. `NOT_AT_SCHOOL` (says how far), `LOCATION_NOT_EXACT`.
+- Staff app: Android `LocationModule.kt` (no Google Play services needed; refuses a "fake location" app) and `core/device/location.ts`.
+  **An app built before this cannot send a location**: once its school has a pin, it is refused until updated. Ship the APK first.
+- A computer without GPS is usually refused; people mark from their phones. The location comes from the device, so this stops ordinary
+  misuse, not someone who calls the API with made-up numbers.

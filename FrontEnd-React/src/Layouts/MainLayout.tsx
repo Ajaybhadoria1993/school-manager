@@ -1,5 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router";
+import { FeatureLinkStyles, FeatureOffNotice } from "../features/FeatureGate";
+import { UpgradeHint } from "../features/UpgradeHint";
+import { FeaturesOffContext, featuresOffFor, isPathOff } from "../features/featureFlags";
 import { PageSpinner } from "../components/shared/PageSpinner";
 import { useActivityPing } from "../hooks/useActivityPing";
 import { useAuth } from "../hooks/useAuth";
@@ -65,6 +68,9 @@ export default function MainLayout() {
   // A page opened from another menu entry (Add student from Students) keeps that entry lit and its title.
   const active = activeNavItem(pathForMenu(location), NAV_ITEMS.filter((item) => navVisible(item, user, { hasBus })));
 
+  // What the super admin switched off for this school: greyed in the menu, on links, pages and controls.
+  const featuresOff = featuresOffFor(user, tenant);
+
   const shell = (
     <div
       data-theme={appearance.theme}
@@ -101,7 +107,7 @@ export default function MainLayout() {
           <main ref={mainRef} className="relative flex min-h-0 w-full flex-1 flex-col overflow-y-auto p-4 [scrollbar-gutter:stable] lg:px-8 lg:py-5 print:block print:overflow-visible print:p-0">
             {/* A new key on every page, so each page eases in instead of snapping. */}
             <div key={pathname} className="rise-in shrink-0">
-              <Outlet />
+              {isPathOff(pathname, featuresOff) ? <FeatureOffNotice /> : <Outlet />}
             </div>
             {/* The bar of a form's buttons (student forms): pushed to the bottom of the pane when the page is short and kept there while
                 it scrolls (`sticky`), at the same distance from the edge as the pane's own padding, so it never jumps at the end of the
@@ -123,5 +129,11 @@ export default function MainLayout() {
   );
 
   // The boxes and the menu inside read the look from this scope (CSS reads it from the data-theme above).
-  return <ThemeScope theme={appearance.theme}>{shell}</ThemeScope>;
+  return (
+    <FeaturesOffContext.Provider value={featuresOff}>
+      <FeatureLinkStyles />
+      <UpgradeHint />
+      <ThemeScope theme={appearance.theme}>{shell}</ThemeScope>
+    </FeaturesOffContext.Provider>
+  );
 }

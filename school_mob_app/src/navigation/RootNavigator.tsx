@@ -50,6 +50,7 @@ import { AppText } from '@/shared/ui/AppText';
 import { Backdrop } from '@/shared/ui/Gradient';
 import { Card, IconTile } from '@/shared/ui/kit';
 import { ComingSoon } from './ComingSoon';
+import { FeatureScreen } from './FeatureScreen';
 import { MainScreen } from './MainScreen';
 import { navigationRef, type RootRoutes } from './routes';
 import { useActivityPing } from './useActivityPing';
@@ -94,6 +95,15 @@ export function RootNavigator() {
     <NavigationContainer ref={navigationRef}>
       <Stack.Navigator
         screenOptions={{ headerShown: false, animation: 'slide_from_right' }}
+        screenLayout={({ children, route, navigation }) => (
+          <FeatureScreen
+            name={route.name}
+            params={route.params}
+            onBack={() => navigation.goBack()}
+          >
+            {children}
+          </FeatureScreen>
+        )}
       >
         {status === 'signedOut' ? (
           <>

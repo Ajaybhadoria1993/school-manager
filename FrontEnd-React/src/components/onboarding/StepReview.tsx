@@ -8,6 +8,8 @@ import { plural } from "../../utils/academics";
 import { defaultBranchName } from "../../utils/branches";
 import { planFacts, type PlanFacts } from "../../utils/mediumPlans";
 import { cn } from "../../utils/helpers";
+import { readPoint } from "../../utils/placeAddress";
+import { PinLink } from "../location/PinLink";
 import type { BoardEntry, SchoolSteps } from "../../types";
 
 type Answer = string | number | null | undefined;
@@ -226,6 +228,11 @@ export function StepReview({
                     <Line label="Division" value={place.division} />
                     <Line label="State" value={place.state} />
                     <Line label="PIN code" value={place.pincode} />
+                    {readPoint(place.latitude, place.longitude) && (
+                      <Line label="Map pin">
+                        <PinLink latitude={place.latitude} longitude={place.longitude} />
+                      </Line>
+                    )}
                     <Line label="Phone" value={formatPhone(place.schoolPhone)} />
                     <Line label="Email" value={place.schoolEmail} />
                     <Line label="Website" value={place.website} />
@@ -250,6 +257,14 @@ export function StepReview({
                 <Fact label="District" value={s2.district} />
                 <Fact label="Division" value={s2.division} />
                 <Fact label="State" value={s2.state} />
+                {readPoint(s2.latitude, s2.longitude) && (
+                  <div className="min-w-0 space-y-1">
+                    <dt className={LABEL}>Map pin</dt>
+                    <dd>
+                      <PinLink latitude={s2.latitude} longitude={s2.longitude} />
+                    </dd>
+                  </div>
+                )}
                 <Fact label="Phone" value={formatPhone(s2.schoolPhone)} />
                 <Fact label="Email" value={s2.schoolEmail} wide />
                 <Fact label="Website" value={s2.website} wide />

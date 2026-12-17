@@ -84,6 +84,9 @@ export interface BranchDetails {
   schoolEmail: string;
   website: string;
   udiseCode: string;
+  /** The map pin, as text; absent or "" when none was set. */
+  latitude?: string;
+  longitude?: string;
 }
 
 /** The boards of a branch other than the first, as saved. */
@@ -131,6 +134,9 @@ export interface SchoolSteps {
     /** Not every state has divisions; "" when the school has none to name. */
     division: string;
     district: string;
+    /** The map pin, as text; absent when none was set. */
+    latitude?: string;
+    longitude?: string;
     /** The 10 digits after +91. */
     schoolPhone: string;
     schoolEmail: string;
@@ -187,6 +193,9 @@ export interface UpdateSchoolProfileInput {
   division: string;
   district: string;
   pincode: string;
+  /** The map pin; "" takes it away. */
+  latitude?: string;
+  longitude?: string;
   schoolPhone: string;
   schoolEmail: string;
   website: string;
