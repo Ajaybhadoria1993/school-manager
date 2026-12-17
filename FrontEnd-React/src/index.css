@@ -584,7 +584,8 @@ body {
  * In the circle the form's sizes follow the circle (`--Df`), not the window.
  */
 .login-page {
-  background: linear-gradient(180deg, #bfe4fd 0%, #e8f6ff 50%, #ffffff 100%);
+  /* Sky blue all the way down: a white end showed as an empty strip under the card on a phone (2026-12-17). */
+  background: linear-gradient(180deg, #bfe4fd 0%, #d6ebfb 55%, #c4e5fc 100%);
 }
 .login-picture {
   display: none;

@@ -75,6 +75,8 @@ Tab tak poore tests nahi chalte. Har badlaav ke saath sirf usse jude chhote test
 ## Poore test baaki
 
 - **Privacy page: teacher/staff attendance location (2026-12-16)**: website privacy text aur policy date badli (Location, Google, device permissions). Chala: website tsc. Page browser mein dekhna baaki.
+- **Login page: phone par card ke neeche safed patti (2026-12-17)**: chhoti screen ka background ab neeche tak aasmani (pehle #ffffff par khatam hota tha). Chala: `Login.test.tsx` 20/20. Asli phone par dekhna baaki.
+- **App: QR ek baar mein nahi padhta tha (2026-12-17)**: scanner sirf 300 × 150 ki patti ke andar poora QR hone par padhta tha; ab poori screen se padhta hai, beech ka chaukor box sirf guide. Chala: app `presentmark` test, tsc. Phone par nayi build se scan karke dekhna baaki.
 
 Naya badlaav hote hi uski ek line yahan judti hai. (2026-12-03: "SAB TEST CHALAO" ke baad sab lines "Pass ho chuka" mein gayi; neeche sirf wo kaam jo abhi bhi khula hai.)
 

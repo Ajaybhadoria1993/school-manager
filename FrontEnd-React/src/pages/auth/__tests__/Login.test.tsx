@@ -128,9 +128,12 @@ describe("The sign-in page's look (the school's new picture, the form in its cir
     expect(css).not.toContain("mask-image: linear-gradient(180deg, transparent");
   });
 
-  it("on a small screen has no picture, only a sky-blue to white gradient, and the card in the middle", async () => {
+  it("on a small screen has no picture, only a sky-blue gradient that never ends in white, and the card in the middle", async () => {
     expect(css).toMatch(/\n\.login-picture\s*\{\s*display: none;\s*\}/);
-    expect(css).toMatch(/\n\.login-page\s*\{\s*background: linear-gradient\(180deg,[^;]*#ffffff 100%\);/);
+    // Sky blue all the way down: a white end showed as an empty strip under the card on a phone.
+    const bg = css.match(/\n\.login-page\s*\{\s*(?:\/\*[\s\S]*?\*\/\s*)?background: (linear-gradient\(180deg,[^;]*\));/);
+    expect(bg).not.toBeNull();
+    expect(bg![1]).not.toMatch(/#fff/i);
     openPage();
     const card = (await screen.findByRole("heading", { name: "Login to Your Account" })).closest("main");
     expect(card?.parentElement?.className).not.toMatch(/justify-end/);
