@@ -201,6 +201,18 @@ this student (and a change of the class never touches a fee with money on it eit
   yearly fee must be paid.
 - Each payment makes a **receipt** numbered per school and year (`2026-2027/0001`), with the school's name, logo and address, the fees it paid, the amount in
   words and the mode. The **fee bill** prints every fee, discount, payment and what is due now. Both print or save as PDF from the print window.
+- The receipt also shows **where the session stands on the day it is made**: every fee with its due date, amount, paid, due and state, what is **due now**
+  and the **next payment** (date, amount, which fees). "Powered by EduCentrex" stands small at the foot.
+- The table is one session; what is **still asked counts every session**: an earlier year's unpaid fee has its own "Also to pay for 2025-2026" line, is in
+  "Due now" / "Next payment" (the fee says its session), and "No further amount is due" is written only when nothing at all is. A cheque not cleared yet is
+  noted beside it. The server works this out once (`coming` on the account) for the PDF, the screen, WhatsApp and the app notification.
+- The school's **logo** goes on the PDF when it is a PNG or JPEG the server can safely draw (`utils/pdf/logo.ts`): a damaged one, or a PNG over
+  2048 x 2048 pixels, is left out, and the upload refuses the latter (`LOGO_TOO_BIG`). The website draws a WebP, or a picture over 500 KB or 1024
+  pixels, again at 512 pixels or less (a JPEG stays a JPEG, the rest become PNG).
+  A WebP logo uploaded before 2026-12-17 has to be uploaded again to show on PDFs.
+- A student name with no English letters: the file is named after the admission number. A line with Hindi in it is written in Noto Sans Devanagari (`backend/assets/fonts`), on every PDF the server makes.
+- The parent gets that PDF on **WhatsApp by itself** when the school takes the payment (a cheque or draft: when it is marked cleared), if the school has
+  WhatsApp messages (docs/whatsapp.md). Payments entered from a file send nothing.
 - A wrong receipt is **cancelled with a reason**, never deleted: it stays crossed out, its money is due again, its number is not used again. It is refused while
   that money was given back.
 

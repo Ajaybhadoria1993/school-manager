@@ -28,7 +28,7 @@ export const FEATURE_PATHS: Record<FeatureKey, string[]> = {
   fees: ["/fees"],
   expenses: ["/accounts/expenses"],
   payroll: ["/accounts/payroll", "/my-salary"],
-  dayBook: ["/accounts/day-book"],
+  dayBook: ["/accounts/day-book", "/accounts/overview"],
   events: ["/events"],
   inquiries: ["/inquiries"],
   letters: ["/letters", "/my-letters"],

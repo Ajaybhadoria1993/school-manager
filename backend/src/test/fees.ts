@@ -85,6 +85,7 @@ export type Account = {
   school: { name: string };
   year: { id: string; name: string; status: string };
   years: { id: string; name: string; due: number }[];
+  coming: { due: number; now: number; next: { date: string; amount: number; names: string[] } | null; cheques: { number: string; amount: number }[] };
   today: string;
   type: string;
   custom: boolean;

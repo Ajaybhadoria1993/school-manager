@@ -3,6 +3,7 @@ import { ApiError } from "../../../utils/ApiError";
 import type { IAcademicYear } from "../../academics/models/AcademicYear";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { logger } from "../../../utils/logger";
+import { MAX_LOGO_SIDE, tooBigToDraw } from "../../../utils/pdf/logo";
 import { MAIN_BRANCH, MAX_OTHER_BRANCHES, ONBOARDING_STEP_COUNT, DATA_STEPS, defaultBranchName } from "../../tenants/constants";
 import { MediumService } from "../../tenants/services/medium.service";
 import { SchoolLogo } from "../../tenants/models/SchoolLogo";
@@ -437,6 +438,8 @@ export class OnboardingService {
     if (!file || file.length === 0) throw ApiError.badRequest("Choose a picture for the logo.", "LOGO_MISSING", [{ path: "logo", message: "Choose a picture for the logo." }]);
     const contentType = pictureType(file);
     if (!contentType) throw ApiError.badRequest("The logo must be a PNG, JPG or WebP picture.", "LOGO_NOT_IMAGE", [{ path: "logo", message: "The logo must be a PNG, JPG or WebP picture." }]);
+    const tooBig = `The logo is too big in pixels. Use a picture up to ${MAX_LOGO_SIDE} x ${MAX_LOGO_SIDE}.`;
+    if (tooBigToDraw(file)) throw ApiError.badRequest(tooBig, "LOGO_TOO_BIG", [{ path: "logo", message: tooBig }]);
     await SchoolLogo.findOneAndUpdate({ tenantId: tenant._id }, { $set: { data: file, contentType } }, { upsert: true, setDefaultsOnInsert: true });
     await Tenant.updateMany(wholeSchool(tenant._id), { $set: { "profile.logoUpdatedAt": new Date() } });
     return OnboardingService.getState(caller);

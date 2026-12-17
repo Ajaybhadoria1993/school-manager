@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { letterhead, pdfBuffer, pdfDay, rs, rupeesInWords, stamp, table } from "../pdfKit";
+import { letterhead, note, pairs, pdfBuffer, pdfDay, poweredBy, rs, rupeesInWords, signature, stamp, table } from "../pdfKit";
 
 describe("money in the papers", () => {
   it("writes rupees with Indian grouping and no rupee sign (the PDF fonts have none)", () => {
@@ -64,5 +66,32 @@ describe("a stamp", () => {
       after = doc.y;
     });
     expect(after).toBe(before);
+  });
+});
+
+describe("Hindi on a paper", () => {
+  const paper = (name: string) =>
+    pdfBuffer("Test", (doc) => {
+      letterhead(doc, { name, address: "12 MG Road, भोपाल" }, "Fee receipt", "No. 1");
+      pairs(doc, [["Student", name], ["Class", "5"]]);
+      table(doc, [{ label: "Fee", weight: 1 }], [[`Tuition (${name}) & more`]], ["Total"]);
+      note(doc, `Note: ${name}`, true);
+      signature(doc, name, "Accountant");
+      poweredBy(doc);
+    });
+  const fonts = (pdf: Buffer) => [...new Set([...pdf.toString("latin1").matchAll(/\/BaseFont \/(?:[A-Z]{6}\+)?([A-Za-z-]+)/g)].map((m) => m[1]))].sort();
+
+  it("uses the Hindi font for the lines that have Hindi, in every part of the paper", async () => {
+    expect(fonts(await paper("आशा विद्या मंदिर"))).toEqual(["Helvetica", "Helvetica-Bold", "NotoSansDevanagari-Bold", "NotoSansDevanagari-Regular"]);
+  });
+
+  it("adds no font to a paper all in English", async () => {
+    const pdf = await pdfBuffer("Test", (doc) => letterhead(doc, { name: "Sunrise Public School", address: "Bhopal" }, "Fee receipt"));
+    expect(fonts(pdf)).toEqual(["Helvetica", "Helvetica-Bold"]);
+  });
+
+  it("is in the server's image too: the fonts are not code, so the build does not carry them by itself", () => {
+    const dockerfile = readFileSync(path.resolve(__dirname, "../../../../../deploy/Dockerfile.api"), "utf8");
+    expect(dockerfile).toContain("COPY --from=build /app/assets ./assets");
   });
 });

@@ -52,6 +52,61 @@ function Who({ account, extra }: { account: FeeAccount; extra: [string, string][
   );
 }
 
+const STATUS_TEXT = { paid: "Paid", upcoming: "To come", due: "Due", late: "Overdue" } as const;
+
+/** Where the whole session stands today, under a receipt: every fee, what is paid and due, and what comes next. */
+function SessionFees({ account }: { account: FeeAccount }) {
+  const { now, next, cheques } = account.coming;
+  return (
+    <>
+      <h3 style={{ margin: "14px 0 0", fontSize: 13 }}>{`Fees of ${account.year.name} as on ${formatDay(account.today)}`}</h3>
+      <table style={TABLE} aria-label={`Fees of ${account.year.name}`}>
+        <thead>
+          <tr>
+            <th style={CELL}>Fee</th>
+            <th style={CELL}>Due date</th>
+            <th style={RIGHT}>Amount</th>
+            <th style={RIGHT}>Paid</th>
+            <th style={RIGHT}>Due</th>
+            <th style={CELL}>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {account.lines.map((l) => (
+            <tr key={l.id}>
+              <td style={CELL}>{l.name}</td>
+              <td style={CELL}>{formatDay(l.dueDate)}</td>
+              <td style={RIGHT}>{rupees(l.net)}</td>
+              <td style={RIGHT}>{rupees(l.paid)}</td>
+              <td style={RIGHT}>{rupees(l.due)}</td>
+              <td style={CELL}>{STATUS_TEXT[l.status]}</td>
+            </tr>
+          ))}
+          <tr>
+            <th style={CELL} colSpan={2}>
+              Total
+            </th>
+            <th style={RIGHT}>{rupees(account.totals.total)}</th>
+            <th style={RIGHT}>{rupees(account.totals.paid)}</th>
+            <th style={RIGHT}>{rupees(account.totals.due)}</th>
+            <th style={CELL} />
+          </tr>
+        </tbody>
+      </table>
+      {/* The table is one session; what is asked for below counts every session. */}
+      {account.years
+        .filter((y) => y.id !== account.year.id && y.due > 0)
+        .map((y) => (
+          <p key={y.id} style={{ margin: "6px 0 0" }}>{`Also to pay for ${y.name}: ${rupees(y.due)}`}</p>
+        ))}
+      {now > 0 && <p style={{ margin: "6px 0 0", fontWeight: 700 }}>{`Due now: ${rupees(now)}`}</p>}
+      {next && <p style={{ margin: "4px 0 0", fontWeight: 700 }}>{`Next payment: ${rupees(next.amount)} by ${formatDay(next.date)} (${next.names.join(", ")})`}</p>}
+      {!now && !next && <p style={{ margin: "6px 0 0", fontWeight: 700 }}>No further amount is due</p>}
+      {cheques.length > 0 && <p style={{ margin: "4px 0 0" }}>{`Cheques not cleared yet (not counted as paid): ${cheques.map((c) => `${c.number} ${rupees(c.amount)}`).join(", ")}`}</p>}
+    </>
+  );
+}
+
 export function ReceiptSheet({ account, payment }: { account: FeeAccount; payment: FeePayment }) {
   const cancelled = payment.status === "cancelled" || payment.status === "bounced";
   const discount = payment.off > 0;
@@ -95,10 +150,12 @@ export function ReceiptSheet({ account, payment }: { account: FeeAccount; paymen
       <p style={{ margin: "4px 0 0" }}>{`Paid by ${modeLabel(payment.mode)}${payment.reference ? ` (${payment.reference})` : ""}${payment.note ? `  ·  ${payment.note}` : ""}`}</p>
       <p style={{ margin: "4px 0 0" }}>{`Still to pay for ${account.year.name}: ${rupees(account.totals.due)}`}</p>
       {account.totals.advance > 0 && <p style={{ margin: "4px 0 0" }}>{`Advance with the school: ${rupees(account.totals.advance)}`}</p>}
+      <SessionFees account={account} />
       <div style={{ display: "flex", justifyContent: "space-between", marginTop: 36 }}>
         <span>{`Received by ${payment.receivedBy}`}</span>
         <span style={{ borderTop: "1px solid #555", paddingTop: 2, minWidth: 160, textAlign: "center" }}>Signature</span>
       </div>
+      <p style={{ margin: "20px 0 0", textAlign: "center", opacity: 0.55, fontSize: 9 }}>Powered by EduCentrex</p>
     </section>
   );
 }

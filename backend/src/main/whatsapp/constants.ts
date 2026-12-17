@@ -1,7 +1,11 @@
 /** The UTILITY templates approved on Meta for EduCentrex (docs/whatsapp.md). The words live there; only the values are sent. */
 export const WHATSAPP_TEMPLATES = {
   feeDue: "fee_due_reminder",
+  /** With the receipt's PDF; `feeReceipt` (words only) goes when Meta refuses this one. */
+  feeReceiptPdf: "fee_receipt_pdf",
   feeReceipt: "fee_receipt",
+  /** Names the fee asked for; `feeDue` goes when Meta refuses this one. */
+  feeDueNamed: "fee_due_instalment",
   staffAttendance: "staff_attendance_report",
 } as const;
 

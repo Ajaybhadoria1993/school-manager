@@ -107,8 +107,11 @@ month by month, by mode. Cancelled receipts, expenses and reopened slips are not
 
 ## Where it is
 
-- **Website**: Finance & transport > **Accounts** (Expenses, Payroll, Day book); My work > **My salary**; a fee receipt and fee bill window on a student's fees
-  have **PDF / WhatsApp / Send to app / Copy link**.
+- **Website**: Finance & transport > **Accounts** (Expenses, Payroll, Money overview, Day book); My work > **My salary**; a fee receipt and fee bill
+  window on a student's fees have **PDF / WhatsApp / Send to app / Copy link**.
+- **Money overview** (website, `accounts.reports`): one page of the money. In, out and balance for the days chosen, where it came from and where it
+  went (salary and each expense head), read from `/accounts/summary`. Below it, what parents still have to pay this session, class by class
+  (`/fees/students`): only for someone with `fees.collect` or `fees.manage` (not `fees.view` alone), and only while the school's fees feature is on.
 - **Phone** (More > Money and transport; since 2026-12-12 it does what the website does, owner: "jo web se kar sakte hain wo mobile se bhi kare"):
   **Expenses** (any days, by head, cancelled ones; Add, Cancel; voucher; **Vendors** tab: add, change, stop using), **Payroll** (set or change a salary),
   **Day book** (any days, by way of paying, **Summary** tab, PDF), **Fee structure** (a class's fees added, changed, removed; the instalments; the discount for
