@@ -12,7 +12,7 @@ const STRUCTURE: AcademicStructure = {
   classes: [{ id: "c1", name: "Class 1", order: 1, departmentId: null, capacity: null, sections: [] }],
   totals: { departments: 0, classes: 1, sections: 0, seats: 0 },
 };
-const HOUSE = { key: "c_house1", label: "House", type: "choice" as const, options: ["Red", "Blue"], mode: "optional" as const };
+const HOUSE = { key: "c_house1", label: "Club", type: "choice" as const, options: ["Red", "Blue"], mode: "optional" as const };
 
 describe('the "+" panel of the table', () => {
   const panel = (choices = columnChoices(["state", "dateOfBirth", "address"], [HOUSE], STRUCTURE)) => {
@@ -47,8 +47,8 @@ describe('the "+" panel of the table', () => {
   it("offers the school's own fields, and a new field when the one wanted is not there", async () => {
     const { user, onAdd, onCreate, onClose } = panel();
     await user.click(screen.getByRole("button", { name: /The detail of the new column$/ }));
-    await user.click(await screen.findByRole("option", { name: "House (your own)" }));
-    await user.click(screen.getByRole("button", { name: /House \(your own\) for every row$/ }));
+    await user.click(await screen.findByRole("option", { name: "Club (your own)" }));
+    await user.click(screen.getByRole("button", { name: /Club \(your own\) for every row$/ }));
     await user.click(await screen.findByRole("option", { name: "Blue" }));
     await user.click(screen.getByRole("button", { name: "Add column" }));
     expect(onAdd).toHaveBeenCalledWith("c_house1", "Blue");

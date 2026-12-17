@@ -10,9 +10,10 @@ import { EXAM_TYPE_INFO, type ExamType } from "../constants";
 import { Exam } from "../models/Exam";
 import { ExamMark } from "../models/ExamMark";
 import { ExamPaper } from "../models/ExamPaper";
+import { ExamRoom } from "../models/ExamRoom";
 import type { CreateExamInput, ListExamsQuery, UpdateExamInput } from "../schemas/exams.schemas";
 import { EXAM_NOT_FOUND, asId, countPapers, describePapers, factsOf, fromDay, toDay, toExamDto, type ExamDetailDto, type ExamDto } from "./dto";
-import { LIVE } from "./live";
+import { LIVE, refuseClosedYear } from "./live";
 import { audienceOf, cleanWhom, isInAudience, schoolLayout, type SchoolLayout, type Whom } from "./audience";
 import { eachDay } from "../../attendance/services/schoolDays";
 import { DAY_PASSED, dayOffNames, dayPassed, daysOffBetween } from "./holidays";
@@ -61,7 +62,7 @@ export class ExamService {
     const school = asId(tenantId);
     const [exams, papers, layout] = await Promise.all([
       Exam.find({ tenantId: school, academicYearId: yearId }).lean(),
-      ExamPaper.find({ tenantId: school, academicYearId: yearId }).select("examId classIds").lean(),
+      ExamPaper.find({ ...LIVE, tenantId: school, academicYearId: yearId }).select("examId classIds").lean(),
       schoolLayout(tenantId),
     ]);
     const counts = countPapers(papers);
@@ -74,8 +75,10 @@ export class ExamService {
 
   static async get(tenantId: string, id: string): Promise<ExamDetailDto> {
     const exam = await ExamService.find(tenantId, id);
-    const [papers, layout] = await Promise.all([ExamPaper.find({ tenantId: asId(tenantId), examId: exam._id }).lean(), schoolLayout(tenantId)]);
-    const described = await describePapers(tenantId, papers);
+    const [every, layout] = await Promise.all([ExamPaper.find({ tenantId: asId(tenantId), examId: exam._id }).lean(), schoolLayout(tenantId)]);
+    // The papers taken off are listed apart, to be brought back; every count and day below is of the papers that stand.
+    const papers = every.filter((p) => !p.inactiveAt);
+    const [described, inactivePapers] = await Promise.all([describePapers(tenantId, papers), describePapers(tenantId, every.filter((p) => p.inactiveAt))]);
     // A day declared off after a paper was set does not undo it: the paper says so, and the school moves it.
     const holidays = await dayOffNames(tenantId, described);
     // The days of the exam without school (the Sundays the page knows itself): it does not offer them, and the server refuses a paper on one.
@@ -86,11 +89,12 @@ export class ExamService {
     const open = range.filter((day) => off(day)?.kind !== "sunday");
     const dayHolidays = open.flatMap((date) => (off(date) ? [{ date, name: off(date)!.name }] : []));
     const classHolidays = open.filter((date) => !off(date)).flatMap((date) => classesOfExam.flatMap((c) => (off(date, c.id) ? [{ classId: c.id, date, name: off(date, c.id)!.name }] : [])));
-    const marked = await ExamMark.aggregate<{ n: number }>([{ $match: { tenantId: asId(tenantId), examId: exam._id } }, { $group: { _id: "$studentId" } }, { $count: "n" }]);
+    const marked = await ExamMark.aggregate<{ n: number }>([{ $match: { tenantId: asId(tenantId), examId: exam._id, paperId: { $in: papers.map((p) => p._id) } } }, { $group: { _id: "$studentId" } }, { $count: "n" }]);
     return {
       markedStudents: marked[0]?.n ?? 0,
       ...toExamDto(exam, countPapers(papers).get(exam._id.toString()), todayInIndia(), audienceOf(exam, layout)),
       papers: described.map((p, i) => ({ ...p, holiday: holidays[i] })),
+      inactivePapers,
       holidays: dayHolidays,
       classHolidays,
     };
@@ -174,7 +178,10 @@ export class ExamService {
           current
         )
       : null;
-    if (whom) await ExamService.papersStayInside(tenantId, current._id, whom, layout);
+    if (whom) {
+      await ExamService.papersStayInside(tenantId, current._id, whom, layout);
+      await ExamService.roomsStayInside(tenantId, current._id, whom, layout);
+    }
     // Asked only when the days or the classes really change (the form sends them every time): two exams that already share them can still be
     // renamed, and moved apart.
     const classesOf = (w: Whom) => audienceOf(w, layout).classes.map((c) => c.id).join();
@@ -198,7 +205,7 @@ export class ExamService {
     try {
       const updated = await Exam.findOneAndUpdate({ _id: id, tenantId: asId(tenantId) }, { $set: set }, { new: true }).lean();
       if (!updated) throw EXAM_NOT_FOUND();
-      const papers = await ExamPaper.find({ tenantId: asId(tenantId), examId: updated._id }).select("examId classIds").lean();
+      const papers = await ExamPaper.find({ ...LIVE, tenantId: asId(tenantId), examId: updated._id }).select("examId classIds").lean();
       const dto = toExamDto(updated, countPapers(papers).get(updated._id.toString()), todayInIndia(), audienceOf(updated, layout));
       // Everyone hears what the exam is now, but only when its name, kind, days, school hours or time to come really changed (a note, or the same save again, tells nobody).
       const differs =
@@ -224,6 +231,7 @@ export class ExamService {
   static async setActive(tenantId: string, id: string, active: boolean, actorId: string): Promise<ExamDetailDto> {
     const school = asId(tenantId);
     const exam = await ExamService.find(tenantId, id);
+    await refuseClosedYear(tenantId, exam.academicYearId);
     if (!exam.inactiveAt !== active) {
       if (active) {
         const shape: Shape = { type: exam.type, startDate: toDay(exam.startDate), endDate: toDay(exam.endDate), schoolStart: exam.schoolStart, schoolEnd: exam.schoolEnd };
@@ -306,19 +314,31 @@ export class ExamService {
 
   /** Refuses a new scope that leaves out a class that has papers in the exam (the first such class in the school's order is named). */
   private static async papersStayInside(tenantId: string, examId: unknown, whom: Whom, layout: SchoolLayout): Promise<void> {
-    const papers = await ExamPaper.find({ tenantId: asId(tenantId), examId: asId(String(examId)) }).select("classIds").lean();
+    const papers = await ExamPaper.find({ ...LIVE, tenantId: asId(tenantId), examId: asId(String(examId)) }).select("classIds").lean();
     const used = new Set(papers.flatMap((p) => p.classIds.map(String)));
     const outside = layout.classes.find((c) => used.has(c._id.toString()) && !isInAudience(whom, c));
     if (outside) throw ApiError.conflict(`${outside.name} has papers in this exam: take them off first`, "PAPERS_OUTSIDE");
   }
 
+  /**
+   * Refuses a new scope that leaves out a class that has a room in the exam: the Rooms page lists only the exam's classes, so a room of a class
+   * that left could not be edited or taken off any more, and its duty teacher would stay on duty for no one. Its rooms are taken off first (the duty goes with
+   * its last room).
+   */
+  private static async roomsStayInside(tenantId: string, examId: unknown, whom: Whom, layout: SchoolLayout): Promise<void> {
+    const rooms = await ExamRoom.find({ tenantId: asId(tenantId), examId: asId(String(examId)) }).select("classId").lean();
+    const used = new Set(rooms.map((r) => r.classId.toString()));
+    const outside = layout.classes.find((c) => used.has(c._id.toString()) && !isInAudience(whom, c));
+    if (outside) throw ApiError.conflict(`${outside.name} has rooms in this exam: take them off first`, "ROOMS_OUTSIDE");
+  }
+
   /** Refuses new days or school hours that leave papers of the exam outside them. */
   private static async papersStillFit(tenantId: string, examId: unknown, shape: Shape): Promise<void> {
-    const papers = await ExamPaper.find({ tenantId: asId(tenantId), examId: asId(String(examId)) }).select("date start duration").lean();
+    const papers = await ExamPaper.find({ ...LIVE, tenantId: asId(tenantId), examId: asId(String(examId)) }).select("date start duration").lean();
     const count = (what: (p: (typeof papers)[number]) => boolean) => papers.filter(what).length;
     const outsideDays = count((p) => toDay(p.date) < shape.startDate || toDay(p.date) > shape.endDate);
     const outsideHours = shape.schoolStart === null || shape.schoolEnd === null ? 0 : count((p) => p.start < shape.schoolStart! || p.start + p.duration > shape.schoolEnd!);
-    const say = (n: number, where: string) => `${n} ${n === 1 ? "paper falls" : "papers fall"} outside ${where}: move or delete ${n === 1 ? "it" : "them"} first`;
+    const say = (n: number, where: string) => `${n} ${n === 1 ? "paper falls" : "papers fall"} outside ${where}: move or take off ${n === 1 ? "it" : "them"} first`;
     if (outsideDays > 0) throw ApiError.conflict(say(outsideDays, "these days"), "PAPERS_OUTSIDE");
     if (outsideHours > 0) throw ApiError.conflict(say(outsideHours, "these school hours"), "PAPERS_OUTSIDE");
   }

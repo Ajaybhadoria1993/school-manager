@@ -19,6 +19,11 @@ export interface IExamPaper {
   duration: number;
   maxMarks: number | null;
   topic: string | null;
+  /**
+   * A paper is never deleted (2026-12-17, the owner): taking it off makes it inactive, and bringing it back clears this. Its marks, chapters, photos and
+   * marks sheets all stay. Every read of papers asks for `LIVE` ones (exams/services/live.ts); a missing field is live too.
+   */
+  inactiveAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -34,6 +39,7 @@ const examPaperSchema = new Schema<IExamPaper>(
     duration: { type: Number, required: true, min: 1, max: 1440 },
     maxMarks: { type: Number, default: null, min: 1, max: 1000 },
     topic: { type: String, default: null, trim: true, maxlength: MAX_TOPIC },
+    inactiveAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

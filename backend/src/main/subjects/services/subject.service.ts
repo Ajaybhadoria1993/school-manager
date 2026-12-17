@@ -144,7 +144,7 @@ export class SubjectService {
 
     if (input.isActive === false && current.isActive) {
       // Papers of exams still to come: an exam page cannot be left with a subject the school no longer has (past papers keep their subject).
-      const coming = await ExamPaper.countDocuments({ tenantId: new Types.ObjectId(tenantId), subjectId: current._id, date: { $gte: new Date(`${todayInIndia()}T00:00:00.000Z`) } });
+      const coming = await ExamPaper.countDocuments({ inactiveAt: null, tenantId: new Types.ObjectId(tenantId), subjectId: current._id, date: { $gte: new Date(`${todayInIndia()}T00:00:00.000Z`) } });
       if (coming > 0) {
         throw ApiError.conflict(`${current.name} has ${coming} paper${coming === 1 ? "" : "s"} still to come in exams. Take ${coming === 1 ? "it" : "them"} out first.`, "SUBJECT_IN_USE");
       }

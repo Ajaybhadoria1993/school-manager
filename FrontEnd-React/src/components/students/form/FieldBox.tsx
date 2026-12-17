@@ -25,6 +25,7 @@ const BOXES: Record<MovableKey, Box> = {
   apaarId: { kind: "digits", digits: 12, placeholder: "12 digits" },
   pen: { kind: "digits", digits: 11, placeholder: "11 digits" },
   srNumber: { kind: "text", maxLength: 30, placeholder: "From the old register" },
+  house: { kind: "text", maxLength: 40, placeholder: "For example Blue House" },
   nationality: { kind: "text", maxLength: 40, placeholder: "Indian" },
   emergencyMobile: { kind: "mobile" },
   disability: { kind: "choice", options: DISABILITIES, placeholder: "Select" },

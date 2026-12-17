@@ -11,7 +11,7 @@ const get = (token: string) => request(app).get(`${api}/settings`).set(auth(toke
 const put = (token: string, body: object) => request(app).put(`${api}/settings`).set(auth(token)).send(body);
 const details = (res: request.Response) => res.body.details as { path: string; message: string }[];
 const keys = (res: request.Response) => (res.body.data.exportColumns as { key: string }[]).map((c) => c.key);
-const HOUSE = { key: "c_house1", label: "House", type: "choice", options: ["Red", "Blue"], mode: "optional" };
+const HOUSE = { key: "c_house1", label: "Club", type: "choice", options: ["Red", "Blue"], mode: "optional" };
 
 beforeEach(async () => {
   await seedSuperAdmin();
@@ -56,10 +56,10 @@ describe("the form and the Excel: independent, but a mandatory detail is in both
     expect(ok.status).toBe(200);
     expect(keys(ok)).not.toContain("aadhaarNumber");
     // A field of the school's own is held to the same rule.
-    await put(s.token, { customFields: [{ ...HOUSE, mode: "required" }], exportColumns: [...layout, { key: "c_house1", heading: "House" }] });
+    await put(s.token, { customFields: [{ ...HOUSE, mode: "required" }], exportColumns: [...layout, { key: "c_house1", heading: "Club" }] });
     const own = await put(s.token, { exportColumns: layout });
     expect(own.status).toBe(400);
-    expect(details(own)).toEqual([{ path: "exportColumns", message: "House is mandatory, so it is in every export: make it optional first" }]);
+    expect(details(own)).toEqual([{ path: "exportColumns", message: "Club is mandatory, so it is in every export: make it optional first" }]);
   });
 
   it("the form and the Excel are independent for what is optional: asked but not a column, a column but not asked", async () => {
@@ -89,7 +89,7 @@ describe("the form and the Excel: independent, but a mandatory detail is in both
     expect(a.status).toBe(200);
     expect(a.body.data.customFields[0].mode).toBe("optional");
     expect(keys(a)).not.toContain("c_house1");
-    const b = await put(s.token, { customFields: [{ ...HOUSE, mode: "hidden" }], exportColumns: [...layout, { key: "c_house1", heading: "House" }] });
+    const b = await put(s.token, { customFields: [{ ...HOUSE, mode: "hidden" }], exportColumns: [...layout, { key: "c_house1", heading: "Club" }] });
     expect(b.status).toBe(200);
     expect(b.body.data.customFields[0].mode).toBe("hidden");
     expect(keys(b)).toContain("c_house1");

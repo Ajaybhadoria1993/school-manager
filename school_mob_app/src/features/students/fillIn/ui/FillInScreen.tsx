@@ -20,6 +20,7 @@ import {
   boxesFor,
   checkFill,
   leftForWebsite,
+  nothingToSend,
   requestsFor,
   type FillValues,
 } from '../model';
@@ -63,7 +64,7 @@ export function FillInScreen({
       return;
     }
     const sent = requestsFor(boxes, values, data);
-    if (!sent.patch && sent.guardians.length === 0 && !sent.add) {
+    if (nothingToSend(sent)) {
       showToast('Fill in at least one detail', true);
       return;
     }

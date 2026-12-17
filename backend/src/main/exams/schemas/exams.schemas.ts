@@ -2,14 +2,15 @@ import { listedOnce } from "../../../utils/listedOnce";
 import { MAX_CHAPTER_FILES, MAX_EXAM_CHAPTERS } from "../models/ExamChapters";
 import { z } from "zod";
 import { clockToMinutes } from "../../timetable/time";
-import { MAX_ROLL_NUMBER } from "../../students/constants";
+import { MAX_ROLL_NUMBER, ROLL_NUMBER_MESSAGE } from "../../students/constants";
 import { EXAM_SCOPES, EXAM_TYPES, MAX_DURATION, MAX_DUTY_TEACHERS, MAX_EXAM_NAME, MAX_NOTE, MAX_PAPERS_AT_ONCE, MAX_REPORT_BEFORE, MAX_ROLLS_AT_ONCE, MAX_ROOM, MAX_TOPIC, MIN_DURATION, MIN_REPORT_BEFORE } from "../constants";
 
 /** The request shapes of Test & Exam. The rules that need the school's records (inside the year, clashes) are the service's, in the same words. */
 
 const OBJECT_ID = /^[a-f\d]{24}$/i;
 export const examIdParamSchema = z.object({ id: z.string().regex(OBJECT_ID, "Invalid id") });
-export const paperParamsSchema = z.object({ id: z.string().regex(OBJECT_ID, "Invalid id"), paperId: z.string().regex(OBJECT_ID, "Invalid id") });
+export const fileIdParamSchema = z.object({ id: z.string().regex(OBJECT_ID, "Invalid id") });
+export const paperParamsSchema =z.object({ id: z.string().regex(OBJECT_ID, "Invalid id"), paperId: z.string().regex(OBJECT_ID, "Invalid id") });
 
 /** A calendar day as "2026-09-15" (a real day, not "2026-02-31"). */
 const day = (message: string) =>
@@ -144,7 +145,7 @@ export const rosterQuerySchema = z
   });
 export type RosterQuery = z.infer<typeof rosterQuerySchema>;
 
-const ROLL = `A roll number is 1 to ${MAX_ROLL_NUMBER}`;
+const ROLL = ROLL_NUMBER_MESSAGE;
 const rollNumber = z.number({ invalid_type_error: ROLL }).int(ROLL).min(1, ROLL).max(MAX_ROLL_NUMBER, ROLL);
 
 /** Roll numbers of some children at once (null clears one): each child's own in their class or section. */

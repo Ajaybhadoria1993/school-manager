@@ -91,7 +91,12 @@ export async function moveSectionStudents(
       if (roll !== null) used.add(roll);
     }
   }
-  const lowestFree = () => Array.from({ length: MAX_ROLL_NUMBER }, (_, i) => i + 1).find((n) => !used.has(n)) ?? null;
+  // The lowest number not in use: the numbers in use are few, so this stops within a few steps (a roll number may have 12 digits).
+  const lowestFree = () => {
+    let n = 1;
+    while (used.has(n)) n += 1;
+    return n <= MAX_ROLL_NUMBER ? n : null;
+  };
   for (const e of taken) {
     const after = Math.max(0, ...used) + 1;
     const roll = after <= MAX_ROLL_NUMBER ? after : lowestFree();

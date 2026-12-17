@@ -42,6 +42,10 @@ export function AdmitCardView({ card }: { card: AdmitCard }) {
           <dd>{s.rollNumber ?? "-"}</dd>
         </div>
         <div>
+          <dt>Exam room</dt>
+          <dd>{s.room ?? "-"}</dd>
+        </div>
+        <div>
           <dt>Date of birth</dt>
           <dd>{formatDay(s.dateOfBirth)}</dd>
         </div>

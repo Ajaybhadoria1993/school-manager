@@ -223,10 +223,17 @@ export class SeatingService {
       })
         .select("studentId classId sectionId rollNumber")
         .lean();
-      const holder = holders[0];
-      if (holder) {
-        const who = await Student.findOne({ tenantId: school, _id: holder.studentId }).select("firstName lastName").lean();
-        throw ApiError.conflict(`Roll number ${holder.rollNumber} of ${placeOf(holder)} is ${who ? fullName(who) : "another child"}'s`, "ROLL_NUMBER_TAKEN");
+      if (holders.length > 0) {
+        const owners = await Student.find({ tenantId: school, _id: { $in: holders.map((h) => h.studentId) } }).select("firstName lastName").lean();
+        const ownerName = new Map(owners.map((o) => [o._id.toString(), fullName(o)]));
+        const said = (h: (typeof holders)[number]) => `Roll number ${h.rollNumber} of ${placeOf(h)} is ${ownerName.get(h.studentId.toString()) ?? "another child"}'s`;
+        // Each number that is taken is told under the box of the child who asked for it (a screen reads the row from the path).
+        const taken = input.rows.flatMap((row, i) => {
+          const e = enrolmentOf.get(row.studentId)!;
+          const holder = row.rollNumber === null ? undefined : holders.find((h) => h.classId.equals(e.classId) && String(h.sectionId ?? "") === String(e.sectionId ?? "") && h.rollNumber === row.rollNumber);
+          return holder ? [{ path: `rows.${i}.rollNumber`, message: said(holder) }] : [];
+        });
+        throw ApiError.conflict(taken[0]?.message ?? said(holders[0]), "ROLL_NUMBER_TAKEN", taken);
       }
     }
 

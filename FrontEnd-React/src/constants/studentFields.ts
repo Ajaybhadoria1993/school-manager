@@ -32,6 +32,7 @@ export const STUDENT_FORM_FIELDS = [
   { key: "admissionDate", label: "Admission date", group: "Student", default: "hidden", message: "Choose the admission date" },
   { key: "category", label: "Category", group: "Student", default: "required", message: "Choose the category" },
   { key: "bloodGroup", label: "Blood group", group: "Student", default: "optional", message: "Choose the blood group" },
+  { key: "house", label: "House", group: "Student", default: "optional", message: "Enter the house" },
   { key: "secondParent", label: "Both parents (father and mother)", group: "Parents", default: "required", message: "Add both parents: the father and the mother (a name is enough for the one without a mobile number)" },
   { key: "guardianOccupation", label: "Parent's occupation", group: "Parents", default: "required", message: "Enter the occupation" },
   { key: "addressLine1", label: "House and street", group: "Address", default: "required", message: "Enter the street address" },
@@ -101,6 +102,7 @@ export const EXPORT_COLUMNS = [
   { key: "state", heading: "State", group: "Address", locked: true },
   { key: "pincode", heading: "PIN Code", group: "Address", locked: true },
   { key: "bloodGroup", heading: "Blood Group", group: "More" },
+  { key: "house", heading: "House", group: "More" },
   { key: "aadhaarNumber", heading: "Aadhaar No.", group: "IDs" },
   { key: "samagraId", heading: "Samagra ID", group: "IDs" },
   { key: "apaarId", heading: "APAAR ID", group: "IDs" },
@@ -208,6 +210,7 @@ export function effectiveSteps(saved: readonly StepDef[] | null | undefined): St
 
 export const MOVABLE_FIELDS = [
   { key: "bloodGroup", step: "personal" },
+  { key: "house", step: "academic" },
   { key: "srNumber", step: "academic" },
   { key: "pen", step: "academic" },
   { key: "aadhaarNumber", step: "academic" },

@@ -8,7 +8,7 @@ import { avatarTone, formatMobile, genderAge, placeLabel } from "../../utils/stu
 import type { StudentRow } from "../../types";
 import { Skeleton } from "../ui/Skeleton";
 import { MissingBadge } from "./MissingBadge";
-import { StudentAvatar } from "./StudentAvatar";
+import { StudentFace } from "./StudentFace";
 
 const TH = "px-4 py-3 text-left text-[13.5px] font-semibold text-foreground";
 
@@ -154,7 +154,7 @@ export function StudentTable({
               )}
               <td className="px-4 py-3 align-middle">
                 <div className="flex items-center gap-3">
-                  <StudentAvatar name={student.name} seed={student.admissionNumber} size="sm" className={cn("transition-transform duration-200 group-hover:scale-105", boxed && "size-11 text-sm")} />
+                  <StudentFace gender={student.gender} size="sm" className={cn("transition-transform duration-200 group-hover:scale-105", boxed && "size-11")} />
                   <div className="min-w-0">
                     {onOpen ? (
                       <button type="button" onClick={() => onOpen(student)} aria-label={`${student.name}, ${student.admissionNumber}, ${where(student)}`} className={NAME}>

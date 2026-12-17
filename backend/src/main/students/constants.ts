@@ -59,7 +59,10 @@ export const MAX_GUARDIANS = 4;
 /** The youngest and the oldest a student may be on the day of admission (a guard against a mistyped year, not a policy). */
 export const MIN_AGE = 2;
 export const MAX_AGE = 25;
-export const MAX_ROLL_NUMBER = 999;
+/** A roll number is a whole number of up to 12 digits (2026-12-17, the owner's rule: some schools number students like an enrolment number). */
+export const MAX_ROLL_DIGITS = 12;
+export const MAX_ROLL_NUMBER = 10 ** MAX_ROLL_DIGITS - 1;
+export const ROLL_NUMBER_MESSAGE = `The roll number must be a whole number of up to ${MAX_ROLL_DIGITS} digits`;
 
 /** A bulk import: the most students one file may hold, and the most rows one request may carry (the screen sends a file in parts). */
 export const MAX_IMPORT_ROWS = 1000;
@@ -83,7 +86,7 @@ export const STUDENT_SHEET_COLUMNS = [
   { key: "dateOfBirth", header: "Date of Birth", kind: "required", width: 15, note: "Required. DD-MM-YYYY, for example 14-05-2016. The student must be 2 to 25 years old on the admission date." },
   { key: "className", header: "Class", kind: "required", width: 14, note: "Required. A class of your school, as written in the Classes sheet: Nursery, LKG, Class 5..." },
   { key: "sectionName", header: "Section", kind: "optional", width: 10, note: "Required when the class has sections this year (see the Classes sheet), for example A. Leave it empty for a class without sections." },
-  { key: "rollNumber", header: "Roll No.", kind: "optional", width: 10, note: "Optional. A whole number from 1 to 999, used once in a section." },
+  { key: "rollNumber", header: "Roll No.", kind: "optional", width: 10, note: "Optional. A whole number of up to 12 digits, used once in a section." },
   { key: "admissionDate", header: "Admission Date", kind: "optional", width: 15, note: "Optional. DD-MM-YYYY. Leave it empty for today." },
   { key: "fatherName", header: "Father's Name", kind: "parent", width: 20, note: "Father, Mother or Guardian: at least one with a name and a mobile number. The first of them with a mobile number is the primary contact." },
   { key: "fatherMobile", header: "Father's Mobile", kind: "parent", width: 16, note: "10 digits starting with 6, 7, 8 or 9. A parent already in your school (another child) is found by this number and linked, not copied." },
@@ -111,6 +114,7 @@ export const STUDENT_SHEET_COLUMNS = [
   { key: "apaarId", header: "APAAR ID", kind: "optional", width: 15, note: "12 digits." },
   { key: "pen", header: "PEN", kind: "optional", width: 14, note: "The 11-digit Permanent Education Number (UDISE+)." },
   { key: "srNumber", header: "SR / Scholar No.", kind: "optional", width: 15, note: "The number in the school's old register." },
+  { key: "house", header: "House", kind: "optional", width: 14, note: "The house the student belongs to, for example Blue House." },
   { key: "religion", header: "Religion", kind: "optional", width: 14, note: "As in the list." },
   { key: "nationality", header: "Nationality", kind: "optional", width: 13, note: "For example Indian." },
   { key: "emergencyMobile", header: "Emergency / WhatsApp No.", kind: "optional", width: 18, note: "10 digits starting with 6, 7, 8 or 9." },
@@ -158,6 +162,7 @@ export const STUDENT_FORM_FIELDS = [
   { key: "admissionDate", label: "Admission date", group: "Student", default: "hidden", message: "Choose the admission date" },
   { key: "category", label: "Category", group: "Student", default: "required", message: "Choose the category" },
   { key: "bloodGroup", label: "Blood group", group: "Student", default: "optional", message: "Choose the blood group" },
+  { key: "house", label: "House", group: "Student", default: "optional", message: "Enter the house" },
   { key: "secondParent", label: "Both parents (father and mother)", group: "Parents", default: "required", message: "Add both parents: the father and the mother (a name is enough for the one without a mobile number)" },
   { key: "guardianOccupation", label: "Parent's occupation", group: "Parents", default: "required", message: "Enter the occupation" },
   { key: "addressLine1", label: "House and street", group: "Address", default: "required", message: "Enter the street address" },
@@ -267,6 +272,7 @@ export const EXPORT_COLUMNS = [
   { key: "state", heading: "State", locked: true },
   { key: "pincode", heading: "PIN Code", locked: true },
   { key: "bloodGroup", heading: "Blood Group" },
+  { key: "house", heading: "House" },
   { key: "aadhaarNumber", heading: "Aadhaar No." },
   { key: "samagraId", heading: "Samagra ID" },
   { key: "apaarId", heading: "APAAR ID" },
@@ -300,6 +306,7 @@ export const RULE_OF_COLUMN: Partial<Record<ExportColumnKey, FormFieldKey>> = {
   admissionDate: "admissionDate",
   category: "category",
   bloodGroup: "bloodGroup",
+  house: "house",
   motherName: "secondParent",
   fatherOccupation: "guardianOccupation",
   motherOccupation: "guardianOccupation",
@@ -378,6 +385,8 @@ export type CustomFieldType = (typeof CUSTOM_FIELD_TYPES)[number];
 export const CUSTOM_KEY = /^c_[a-z0-9]{4,16}$/;
 export const MAX_CUSTOM_FIELDS = 20;
 export const MAX_CUSTOM_LABEL = 40;
+/** Names that joined the list of fields after schools had made fields of their own with them: such a field is kept, a new one may not take the name. */
+export const OLD_OWN_NAMES = ["House"];
 export const MAX_CUSTOM_OPTIONS = 30;
 export const MAX_CUSTOM_OPTION = 40;
 export const MAX_CUSTOM_TEXT = 200;
@@ -413,6 +422,7 @@ export const ADMIT_STEPS = ["personal", "academic", "parents", "more"] as const;
 export type AdmitStep = (typeof ADMIT_STEPS)[number];
 export const MOVABLE_FIELDS = [
   { key: "bloodGroup", step: "personal" },
+  { key: "house", step: "academic" },
   { key: "srNumber", step: "academic" },
   { key: "pen", step: "academic" },
   { key: "aadhaarNumber", step: "academic" },

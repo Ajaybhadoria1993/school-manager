@@ -74,18 +74,18 @@ function ExamDocumentDialog({ studentId, kind, mayRemark, onClose }: { studentId
  * to read, print and issue. The photo is changed by a person who may edit students; the documents are for a person the school allowed to print them, and
  * remarks and certificates for one allowed to manage them (Permissions > Documents). A student who has left has only the transfer certificate.
  */
-export function StudentDocumentsCard({ student, readOnlyYear }: { student: StudentDetail; readOnlyYear: boolean }) {
+export function StudentDocumentsCard({ student, readOnlyYear, withPhoto = true }: { student: StudentDetail; readOnlyYear: boolean; withPhoto?: boolean }) {
   const can = useCan();
   const left = student.status === "inactive";
   const mayPrint = can("documents.view");
   const mayManage = can("documents.manage") && !readOnlyYear;
-  const mayPhoto = can("students.edit") && !readOnlyYear && !left;
+  const mayPhoto = withPhoto && can("students.edit") && !readOnlyYear && !left;
   const [open, setOpen] = useState<"id" | "report" | "admit" | "issue" | null>(null);
   const [issued, setIssued] = useState<string | null>(null);
   if (left ? !mayManage : !mayPrint && !mayPhoto) return null;
   return (
     <Card className="flex flex-wrap items-center justify-between gap-4 p-4" aria-label="Photo and documents" role="group">
-      {!left && <PhotoField studentId={student.id} name={student.name} canChange={mayPhoto} />}
+      {!left && withPhoto && <PhotoField studentId={student.id} name={student.name} canChange={mayPhoto} gender={student.gender} />}
       <div className="flex flex-wrap items-center gap-2">
         {!left && mayPrint && (
           <>

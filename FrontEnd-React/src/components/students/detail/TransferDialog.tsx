@@ -6,7 +6,7 @@ import { useLeaveFlow } from "../../../hooks/useLeaveFlow";
 import { useLeavingFees } from "../../../hooks/useLeavingFees";
 import { useGetStructureQuery } from "../../../redux/api/academicsApi";
 import { useMoveStudentMutation, useTransferOutStudentMutation } from "../../../redux/api/studentsApi";
-import { MAX_ROLL_NUMBER } from "../../../constants/students";
+import { MAX_ROLL_DIGITS, MAX_ROLL_NUMBER } from "../../../constants/students";
 import { cn } from "../../../utils/helpers";
 import { todayInIndia } from "../../../utils/students";
 import type { StudentDetail } from "../../../types";
@@ -83,7 +83,7 @@ export function TransferDialog({ student, onClose }: { student: StudentDetail; o
     if (klass.sections.length > 0 && !sectionId) return setProblem({ field: "sectionId", message: "Choose the section" });
     const rollNumber = roll.trim() ? Number(roll) : null;
     if (rollNumber !== null && (!Number.isInteger(rollNumber) || rollNumber < 1 || rollNumber > MAX_ROLL_NUMBER)) {
-      return setProblem({ field: "roll", message: `The roll number is 1 to ${MAX_ROLL_NUMBER}` });
+      return setProblem({ field: "roll", message: `The roll number is up to ${MAX_ROLL_DIGITS} digits` });
     }
     if (klass.id === student.place?.classId && (sectionId || null) === (student.place?.sectionId ?? null) && rollNumber === null) {
       return setProblem({ field: "classId", message: "Choose a different class or section" });
@@ -201,8 +201,8 @@ export function TransferDialog({ student, onClose }: { student: StudentDetail; o
               />
             </Field>
           )}
-          <Field id="transfer-roll" label="Roll number" optional hint="Leave it empty to give none (a roll number is per section)." error={problem?.field === "roll" ? problem.message : undefined}>
-            <Input id="transfer-roll" inputMode="numeric" maxLength={3} value={roll} onChange={(e) => setRoll(e.target.value.replace(/\D/g, ""))} />
+          <Field id="transfer-roll" label="Roll number" optional hint="A roll number is per section. If you leave it empty, give one later on the student's page." error={problem?.field === "roll" ? problem.message : undefined}>
+            <Input id="transfer-roll" inputMode="numeric" maxLength={MAX_ROLL_DIGITS} value={roll} onChange={(e) => setRoll(e.target.value.replace(/\D/g, ""))} />
           </Field>
           <Field id="transfer-reason" label="Reason" optional>
             <Input id="transfer-reason" maxLength={200} placeholder="For example: parents asked for the morning section" value={reason} onChange={(e) => setReason(e.target.value)} />

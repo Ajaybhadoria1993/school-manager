@@ -25,7 +25,7 @@ import { formatDay } from "../../../utils/academicYear";
 import { cn } from "../../../utils/helpers";
 import { MovesList } from "./MovesList";
 import { customFieldIsFor } from "../../../utils/fieldRules";
-import { ageText, avatarTone, formatAadhaar, formatMobile, placeLabel } from "../../../utils/students";
+import { ageText, formatAadhaar, formatMobile, placeLabel } from "../../../utils/students";
 import type { StudentDetail } from "../../../types";
 import { Card } from "../../ui/Card";
 import { InfoTip } from "../../ui/Hint";
@@ -75,7 +75,6 @@ function ownAnswer(field: CustomFieldDef, answer: string | number | boolean | un
 export function StudentOverview({ student, custom = [] }: { student: StudentDetail; custom?: CustomFieldDef[] }) {
   // A field for some classes only (Subject group: Class 11 and 12) is listed for a student of those, and for any student who has an answer to it.
   const own = custom.filter((f) => (f.mode !== "hidden" && customFieldIsFor(f, student.place?.className)) || student.custom?.[f.key] !== undefined);
-  const t = TONES[avatarTone(student.admissionNumber)];
   const place = student.place;
   const a = student.address;
   const addressLines = [a.line1, a.line2, [a.city, [a.state, a.pincode].filter(Boolean).join(" ")].filter(Boolean).join(", ")].filter(Boolean) as string[];
@@ -83,26 +82,7 @@ export function StudentOverview({ student, custom = [] }: { student: StudentDeta
 
   return (
     <div className="grid gap-5 @2xl:grid-cols-2">
-      <Block icon={FolderTree} tone="success" title="This year" index={0} tip="The class and section of the current academic year. Moving the student changes this year only; earlier years stay in the history below.">
-        {place ? (
-          <>
-            <div className="flex flex-wrap items-center gap-3">
-              <span className={cn("rounded-xl px-4 py-2 text-lg font-bold ring-1 ring-inset", t.chip)}>{placeLabel(place)}</span>
-              <span className="text-sm text-foreground-muted">{place.rollNumber != null ? `Roll number ${place.rollNumber}` : "No roll number yet"}</span>
-            </div>
-            {current && (
-              <dl className="mt-4">
-                <Row label="Academic year">{current.academicYear?.name ?? "This year"}</Row>
-                <Row label="In this class since">{formatDay(current.enrolledAt.slice(0, 10))}</Row>
-              </dl>
-            )}
-          </>
-        ) : (
-          <p className="text-sm text-foreground-muted">No class in the current academic year.</p>
-        )}
-      </Block>
-
-      <Block icon={UserRound} tone="primary" title="About" index={1}>
+      <Block icon={UserRound} tone="primary" title="Personal Information" index={0}>
         <dl>
           <Row label="Admission number">
             <span className="font-mono">{student.admissionNumber}</span>
@@ -115,6 +95,21 @@ export function StudentOverview({ student, custom = [] }: { student: StudentDeta
           <Row label="Blood group">{student.bloodGroup ?? none}</Row>
           <Row label="Category">{student.category ?? none}</Row>
         </dl>
+      </Block>
+
+      <Block icon={FolderTree} tone="success" title="Academic Details" index={1}>
+        {place ? (
+          <dl>
+            <Row label="Class">{place.className}</Row>
+            <Row label="Academic year">{current?.academicYear?.name ?? "This year"}</Row>
+            {place.sectionCount > 1 && place.sectionName && <Row label="Section">{place.sectionName}</Row>}
+            <Row label="Roll number">{place.rollNumber != null ? place.rollNumber : none}</Row>
+            <Row label="House">{student.house ?? none}</Row>
+            {current && <Row label="In this class since">{formatDay(current.enrolledAt.slice(0, 10))}</Row>}
+          </dl>
+        ) : (
+          <p className="text-sm text-foreground-muted">No class in the current academic year.</p>
+        )}
       </Block>
 
       <Block

@@ -121,6 +121,7 @@ export const RECORD_FIELDS = [
   "apaarId",
   "pen",
   "srNumber",
+  "house",
   "religion",
   "nationality",
   "emergencyMobile",

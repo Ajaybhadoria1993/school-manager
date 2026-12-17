@@ -40,6 +40,7 @@ const ASHA: StudentDetail = {
   apaarId: null,
   pen: null,
   srNumber: null,
+  house: null,
   religion: null,
   nationality: null,
   emergencyMobile: null,
@@ -153,6 +154,14 @@ describe("a student's page: transferring the student", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect((await screen.findAllByText(/Class 6/)).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Class 6 - A|Class 6A/)).not.toBeInTheDocument();
+  });
+
+  it("says that a moved student left without a roll number is given one later on their page", async () => {
+    const { user } = openPage();
+    await user.click(await screen.findByRole("button", { name: "Transfer" }));
+    const dialog = await screen.findByRole("dialog", { name: "Transfer Asha Verma" });
+    expect(within(dialog).getByText("A roll number is per section. If you leave it empty, give one later on the student's page.")).toBeInTheDocument();
+    expect(within(dialog).queryByText(/to give none/)).not.toBeInTheDocument();
   });
 
   it("asks for something to change; a class with one section asks for no section", async () => {

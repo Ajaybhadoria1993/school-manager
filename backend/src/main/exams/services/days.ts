@@ -51,7 +51,7 @@ export function weekOf(day: string): { from: string; to: string } {
 export async function examWeekOf(tenantId: string, yearId: Types.ObjectId, classId: string, date: string): Promise<ExamWeekDto> {
   const { from, to } = weekOf(date);
   const school = asId(tenantId);
-  const papers = await ExamPaper.find({ tenantId: school, academicYearId: yearId, classIds: asId(classId), date: { $gte: fromDay(from), $lte: fromDay(to) } })
+  const papers = await ExamPaper.find({ ...LIVE, tenantId: school, academicYearId: yearId, classIds: asId(classId), date: { $gte: fromDay(from), $lte: fromDay(to) } })
     .sort({ date: 1, start: 1 })
     .lean();
   if (papers.length === 0) return { from, to, days: [] };

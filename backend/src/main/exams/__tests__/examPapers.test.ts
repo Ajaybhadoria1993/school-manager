@@ -253,9 +253,13 @@ describe("changing and taking away a paper", () => {
     const emptied = await request(app).patch(`${api}/${exam.id}/papers/${made.id}`).set(auth(s.token)).send({ topic: null, maxMarks: null });
     expect(emptied.body.data).toMatchObject({ topic: null, maxMarks: null });
 
-    expect((await request(app).delete(`${api}/${exam.id}/papers/${made.id}`).set(auth(s.token))).status).toBe(200);
+    // A paper is never deleted (2026-12-17): taken off, it is inactive and listed apart; it comes back as it was (docs/exams.md).
+    expect((await request(app).post(`${api}/${exam.id}/papers/${made.id}/deactivate`).set(auth(s.token))).status).toBe(200);
     expect((await detail()).papers).toHaveLength(1);
-    expect((await request(app).delete(`${api}/${exam.id}/papers/${made.id}`).set(auth(s.token))).body.code).toBe("PAPER_NOT_FOUND");
+    expect((await detail()).inactivePapers).toHaveLength(1);
+    expect((await request(app).post(`${api}/${exam.id}/papers/${made.id}/reactivate`).set(auth(s.token))).status).toBe(200);
+    expect((await detail()).papers).toHaveLength(2);
+    expect((await detail()).inactivePapers).toHaveLength(0);
   });
 
   it("an exam cannot be shortened, or its school hours narrowed, past a paper that is already in it", async () => {
@@ -263,7 +267,7 @@ describe("changing and taking away a paper", () => {
     await add([s.class5.id], [paper(s.maths, "2026-09-24", "09:00", 180)]);
     const shorter = await request(app).patch(`${api}/${exam.id}`).set(auth(s.token)).send({ endDate: "2026-09-19" });
     expect(shorter.status).toBe(409);
-    expect(shorter.body).toMatchObject({ code: "PAPERS_OUTSIDE", message: "1 paper falls outside these days: move or delete it first" });
+    expect(shorter.body).toMatchObject({ code: "PAPERS_OUTSIDE", message: "1 paper falls outside these days: move or take off it first" });
     const narrower = await request(app).patch(`${api}/${exam.id}`).set(auth(s.token)).send({ schoolEnd: "11:00" });
     expect(narrower.status).toBe(409);
     expect(narrower.body.code).toBe("PAPERS_OUTSIDE");
@@ -298,7 +302,8 @@ describe("changing and taking away a paper", () => {
     for (const token of [s.tokens.meena, s.tokens.ravi]) {
       expect((await add([s.class5.id], [paper(s.english, "2026-09-16")], exam.id, token)).status).toBe(403);
       expect((await request(app).patch(`${api}/${exam.id}/papers/${made.id}`).set(auth(token)).send({ topic: "x" })).status).toBe(403);
-      expect((await request(app).delete(`${api}/${exam.id}/papers/${made.id}`).set(auth(token))).status).toBe(403);
+      expect((await request(app).post(`${api}/${exam.id}/papers/${made.id}/deactivate`).set(auth(token))).status).toBe(403);
+      expect((await request(app).post(`${api}/${exam.id}/papers/${made.id}/reactivate`).set(auth(token))).status).toBe(403);
       expect((await request(app).post(`${api}/${exam.id}/deactivate`).set(auth(token))).status).toBe(403);
     }
   });

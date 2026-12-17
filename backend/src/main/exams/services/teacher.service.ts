@@ -75,7 +75,7 @@ export class TeacherExamsService {
     const school = asId(tenantId);
     const yearId = await AcademicYearService.activeYearId(tenantId);
     const [exams, papers, layout] = yearId
-      ? await Promise.all([Exam.find({ ...LIVE, tenantId: school, academicYearId: yearId }).lean(), ExamPaper.find({ tenantId: school, academicYearId: yearId }).lean(), schoolLayout(tenantId)])
+      ? await Promise.all([Exam.find({ ...LIVE, tenantId: school, academicYearId: yearId }).lean(), ExamPaper.find({ ...LIVE, tenantId: school, academicYearId: yearId }).lean(), schoolLayout(tenantId)])
       : [[], [], { classes: [], departments: [] } as SchoolLayout];
     const counts = countPapers(papers);
     const today = todayInIndia();

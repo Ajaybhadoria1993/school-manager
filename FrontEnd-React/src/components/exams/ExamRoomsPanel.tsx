@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ChevronDown, DoorOpen, Pencil, Plus, Trash2, TriangleAlert, UserRound } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
+import { MAX_ROLL_NUMBER, MESSAGES } from "../../constants/students";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
 import {
   useAddExamRoomMutation,
@@ -24,7 +25,7 @@ import { Skeleton } from "../ui/Skeleton";
 import { useToast } from "../ui/toast-context";
 
 /** The highest roll number a school gives (the server's MAX_ROLL_NUMBER). */
-const MAX_ROLL = 999;
+const MAX_ROLL = MAX_ROLL_NUMBER;
 /** How many roll numbers a new run takes by default: a room of thirty. */
 const ROOM_SIZE = 30;
 /** The most teachers on duty in a room (the server's MAX_DUTY_TEACHERS). */
@@ -159,7 +160,7 @@ export function ExamRoomsPanel({ exam, examPicker }: { exam: ExamDetail; examPic
         section: sections.length > 0 && draft.sectionId === "" ? "Choose the section" : undefined,
         rolls:
           !Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < 1 || from > MAX_ROLL || to > MAX_ROLL
-            ? `A roll number is 1 to ${MAX_ROLL}`
+            ? MESSAGES.rollNumber
             : to < from
               ? "The last roll number cannot be before the first"
               : taken
@@ -296,9 +297,9 @@ export function ExamRoomsPanel({ exam, examPicker }: { exam: ExamDetail; examPic
         </td>
         <td className="px-3 py-2.5">
           <div className="flex items-center gap-1.5">
-            <Input type="number" aria-label="From roll" min={1} max={MAX_ROLL} value={draft.fromRoll} aria-invalid={shown("rolls") ? true : undefined} onChange={(e) => setDraft({ ...draft, fromRoll: e.target.value })} className="w-24" />
+            <Input type="number" aria-label="From roll" min={1} max={MAX_ROLL} value={draft.fromRoll} aria-invalid={shown("rolls") ? true : undefined} onChange={(e) => setDraft({ ...draft, fromRoll: e.target.value })} className="w-40" />
             <span className="text-foreground-muted">to</span>
-            <Input type="number" aria-label="To roll" min={1} max={MAX_ROLL} value={draft.toRoll} aria-invalid={shown("rolls") ? true : undefined} onChange={(e) => setDraft({ ...draft, toRoll: e.target.value })} className="w-24" />
+            <Input type="number" aria-label="To roll" min={1} max={MAX_ROLL} value={draft.toRoll} aria-invalid={shown("rolls") ? true : undefined} onChange={(e) => setDraft({ ...draft, toRoll: e.target.value })} className="w-40" />
           </div>
           {shown("rolls") && <p className="mt-1 text-xs font-medium text-danger">{shown("rolls")}</p>}
         </td>
@@ -371,7 +372,7 @@ export function ExamRoomsPanel({ exam, examPicker }: { exam: ExamDetail; examPic
                 <col className="w-48" />
                 <col className="w-72" />
                 <col className="w-60" />
-                <col className="w-24" />
+                <col className="w-40" />
                 <col className="w-72" />
                 <col className="w-36" />
               </colgroup>

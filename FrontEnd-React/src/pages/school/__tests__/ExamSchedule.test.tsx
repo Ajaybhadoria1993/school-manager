@@ -290,14 +290,63 @@ describe("Exam timetable for the one who runs the exams (2026-12-09)", () => {
     expect(writes(calls)[0]).toMatchObject({ method: "PATCH", path: "/exams/e1/papers/p3", body: { topic: "Fractions and decimals, then ratio", date: "2026-11-10" } });
   });
 
-  it("taken off the class: a paper of this class alone goes; one it shares only loses this class", async () => {
-    const { calls, user } = openPage(undefined, { "DELETE /exams/e1/papers/p1": () => ({}), "PATCH /exams/e1/papers/p2": () => ({ ...P2, classIds: ["c2"], classes: [C2] }) });
+  it("taken off the class: a paper of this class alone is made inactive (never deleted); one it shares only loses this class", async () => {
+    const { calls, user } = openPage(undefined, { "POST /exams/e1/papers/p1/deactivate": () => P1, "PATCH /exams/e1/papers/p2": () => ({ ...P2, classIds: ["c2"], classes: [C2] }) });
     const t = await table();
     await user.click(within(rowOf(t, "09.11.2026")).getByRole("button", { name: "Take English off Class 1" }));
     const ask = await screen.findByRole("dialog", { name: "Take English off Class 1?" });
     await user.click(within(ask).getByRole("button", { name: "Take off" }));
     await waitFor(() => expect(writes(calls)).toHaveLength(1));
     expect(writes(calls)[0]).toMatchObject({ method: "PATCH", path: "/exams/e1/papers/p2", body: { classIds: ["c2"] } });
+
+    await user.click(within(rowOf(t, "06.11.2026")).getByRole("button", { name: "Take Mathematics off Class 1" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Take Mathematics off Class 1?" })).getByRole("button", { name: "Take off" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(2));
+    expect(writes(calls)[1]).toMatchObject({ method: "POST", path: "/exams/e1/papers/p1/deactivate" });
+  });
+
+  it("a paper that has marks can be taken off too: the window says its marks stay safe, and the paper is made inactive, not deleted", async () => {
+    const { calls, user } = openPage([paper("p1", { marked: 12 }), P2, P3], { "POST /exams/e1/papers/p1/deactivate": () => P1 });
+    const t = await table();
+    await user.click(within(rowOf(t, "06.11.2026")).getByRole("button", { name: "Take Mathematics off Class 1" }));
+    const ask = await screen.findByRole("dialog", { name: "Take Mathematics off Class 1?" });
+    expect(ask).toHaveTextContent("Its marks stay safe. You can bring it back.");
+    await user.click(within(ask).getByRole("button", { name: "Take off" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0]).toMatchObject({ method: "POST", path: "/exams/e1/papers/p1/deactivate" });
+  });
+
+  describe("the papers taken off the class", () => {
+    const OFF = paper("p9", { subject: { id: "s4", name: "Hindi" }, date: "2026-11-12", marked: 12 });
+    const ELSEWHERE = paper("p8", { classIds: ["c2"], classes: [C2], subject: { id: "s5", name: "Science" }, date: "2026-11-13" });
+    const withOff = (extra: Record<string, Handler> = {}) => openPage(undefined, { "GET /exams/e1": () => ({ ...detail([P1, P2, P3]), inactivePapers: [OFF, ELSEWHERE] }), ...extra });
+
+    it("are listed under the table with how many are marked, and Bring back puts one back; another class's are not there", async () => {
+      const { calls, user } = withOff({ "POST /exams/e1/papers/p9/reactivate": () => OFF });
+      const list = await screen.findByRole("region", { name: "Taken off Class 1" });
+      expect(list).toHaveTextContent("Hindi");
+      expect(list).toHaveTextContent("12 marked");
+      expect(list).not.toHaveTextContent("Science");
+      await user.click(within(list).getByRole("button", { name: "Bring Hindi back to Class 1" }));
+      await waitFor(() => expect(writes(calls)).toHaveLength(1));
+      expect(writes(calls)[0]).toMatchObject({ method: "POST", path: "/exams/e1/papers/p9/reactivate" });
+    });
+
+    it("are not listed when there are none", async () => {
+      openPage();
+      await table();
+      expect(screen.queryByRole("region", { name: "Taken off Class 1" })).not.toBeInTheDocument();
+    });
+
+    it("a paper that cannot come back says why and stays listed", async () => {
+      const why = "Hindi cannot be brought back: Class 1 already has English from 9:00 AM to 9:40 AM on 12 Nov (Unit Test 2)";
+      const { calls, user } = withOff({ "POST /exams/e1/papers/p9/reactivate": () => new Response(JSON.stringify({ success: false, message: why, code: "PAPER_CANNOT_RESTORE" }), { status: 409, headers: { "Content-Type": "application/json" } }) });
+      const list = await screen.findByRole("region", { name: "Taken off Class 1" });
+      await user.click(within(list).getByRole("button", { name: "Bring Hindi back to Class 1" }));
+      expect(await screen.findByText(why)).toBeInTheDocument();
+      expect(writes(calls)).toHaveLength(1);
+      expect(screen.getByRole("region", { name: "Taken off Class 1" })).toHaveTextContent("Hindi");
+    });
   });
 
   it("Add another subject (the button at the right of the line) opens a row below the last paper: the next school day, the time of the class's papers", async () => {

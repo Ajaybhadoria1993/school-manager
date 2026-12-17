@@ -12,7 +12,7 @@ import { ExamPaper } from "../models/ExamPaper";
 import type { ExamChaptersInput } from "../schemas/exams.schemas";
 import { chapterFileInfos, dropFiles, pickFiles, TOO_MANY_CHAPTER_FILES, type ChapterFileInfo } from "./chapterFiles";
 import { asId } from "./dto";
-import { LIVE } from "./live";
+import { LIVE, refuseClosedYear } from "./live";
 
 /**
  * The chapters of a paper for one class (2026-12-09, the owner; docs/exams.md > Chapters of a paper): the subject's teacher in that class
@@ -82,9 +82,10 @@ export class ExamChaptersService {
   static async write(tenantId: string, caller: Caller, paperId: string, input: ExamChaptersInput, uploads: Express.Multer.File[]): Promise<ChaptersDto> {
     const school = asId(tenantId);
     const { classId, text } = input;
-    const paper = Types.ObjectId.isValid(paperId) ? await ExamPaper.findOne({ tenantId: school, _id: asId(paperId) }).lean() : null;
+    const paper = Types.ObjectId.isValid(paperId) ? await ExamPaper.findOne({ ...LIVE, tenantId: school, _id: asId(paperId) }).lean() : null;
     if (!paper || !(await Exam.exists({ ...LIVE, tenantId: school, _id: paper.examId }))) throw PAPER_NOT_FOUND();
     if (!paper.classIds.some((c) => c.toString() === classId)) throw ApiError.notFound("This class does not sit this paper", "CLASS_NOT_IN_PAPER");
+    await refuseClosedYear(school, paper.academicYearId);
 
     const runs = RUNNER_ROLES.includes(caller.role);
     if (!runs) {
@@ -121,11 +122,23 @@ export class ExamChaptersService {
     }
   }
 
-  /** One photo of a syllabus to open, for the school's teachers and the people who run it. */
+  /**
+   * The chapters of a paper go, with their photos: all of them (the paper is deleted, or its subject changed), or only those of these classes (taken
+   * off the paper). They are one subject's syllabus for one class, so they cannot stay under another subject, or for a class that left.
+   */
+  static async dropOf(tenantId: string | Types.ObjectId, paperId: Types.ObjectId, classIds?: Types.ObjectId[]): Promise<void> {
+    if (classIds && classIds.length === 0) return;
+    const filter = { tenantId: asId(tenantId), paperId, ...(classIds ? { classId: { $in: classIds } } : {}) };
+    await ExamChapterFile.deleteMany(filter);
+    await ExamChapters.deleteMany(filter);
+  }
+
+  /** One photo of a syllabus to open, for whoever reads the exam timetable: a photo of an exam that is on (an inactive exam is not shown). */
   static async file(tenantId: string, id: string) {
     const school = asId(tenantId);
     const found = Types.ObjectId.isValid(id) ? await ExamChapterFile.findOne({ tenantId: school, _id: asId(id) }).lean() : null;
-    if (!found) throw FILE_NOT_FOUND();
+    const paper = found ? await ExamPaper.findOne({ ...LIVE, tenantId: school, _id: found.paperId }).select("examId").lean() : null;
+    if (!found || !paper || !(await Exam.exists({ ...LIVE, tenantId: school, _id: paper.examId }))) throw FILE_NOT_FOUND();
     return { buffer: diaryBytes(found.data), fileName: found.fileName, contentType: found.contentType };
   }
 }

@@ -73,12 +73,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("Bulk upload holds the file to what the school made mandatory", () => {
-  it("adds the column, shows the empty boxes red and fills them all at once", async () => {
+// 2026-12-17, owner: a bulk upload never stops. What the school made mandatory and the file leaves empty is listed above the table (to fill now or later
+// on the student's page); the rows are still uploaded.
+describe("Bulk upload lists what the school made mandatory and the file leaves empty, and still uploads the rows", () => {
+  it("adds the column, lists the empty boxes, and fills them all at once", async () => {
     api(TWO, { "GET /students/settings": () => settings({ addressArea: "required" }) });
     const user = await openFile();
-    expect(uploadButton()).toHaveTextContent("Upload 0 students");
-    expect(box("Area or landmark", 2)).toHaveAttribute("aria-invalid", "true");
+    expect(uploadButton()).toHaveTextContent("Upload 2 students");
+    expect(box("Area or landmark", 2)).not.toHaveAttribute("aria-invalid");
     const panel = screen.getByRole("region", { name: "Fill what your school needs" });
     expect(panel).toHaveTextContent("Area or landmark · 2 rows empty");
 
@@ -96,9 +98,9 @@ describe("Bulk upload holds the file to what the school made mandatory", () => {
       "POST /students/import/match": () => ({ matches: [], knownParents: ["9876543210"] }),
     });
     await openFile();
-    // Asha's father is in the school: only Sara waits for an occupation.
-    await waitFor(() => expect(uploadButton()).toHaveTextContent("Upload 1 student"));
-    expect(screen.getByRole("region", { name: "Fill what your school needs" })).toHaveTextContent("Father's occupation · 1 row empty");
+    // Asha's father is in the school: only Sara is listed as waiting for an occupation (both are uploaded all the same).
+    await waitFor(() => expect(screen.getByRole("region", { name: "Fill what your school needs" })).toHaveTextContent("Father's occupation · 1 row empty"));
+    expect(uploadButton()).toHaveTextContent("Upload 2 students");
     expect(calls.find((c) => c.path === "/students/import/match")?.body).toMatchObject({ parentMobiles: ["9876543210", "9866677788"] });
   });
 });
@@ -119,20 +121,20 @@ describe("a red box goes back to normal as soon as what is typed in it is right"
     return { matches: rows.flatMap((r) => (owners[r.admissionNumber ?? ""] ? [{ row: r.row, kind: "number", student: { ...holder(owners[r.admissionNumber!]), admissionNumber: r.admissionNumber } }] : [])) };
   };
 
-  it("without leaving the box: the red goes, the row is ready, and the cursor stays where it is", async () => {
+  it("a box that is typed in keeps the cursor, and its row leaves the list of what is needed once the box is left; the rows stay uploadable all along", async () => {
     api(TWO, { "GET /students/settings": () => settings({ addressArea: "required" }) });
     const user = await openFile();
-    expect(box("Area or landmark", 2)).toHaveAttribute("aria-invalid", "true");
+    const panel = () => screen.getByRole("region", { name: "Fill what your school needs" });
+    expect(panel()).toHaveTextContent("Area or landmark · 2 rows empty");
     await user.type(box("Area or landmark", 2), "Arera");
-    // No Tab, no click elsewhere.
-    expect(box("Area or landmark", 2)).not.toHaveAttribute("aria-invalid");
+    // No Tab, no click elsewhere: the cursor stays in the box.
     expect(box("Area or landmark", 2)).toHaveFocus();
-    expect(uploadButton()).toHaveTextContent("Upload 1 student");
+    expect(uploadButton()).toHaveTextContent("Upload 2 students");
     await user.type(box("Area or landmark", 2), " Colony");
     await user.tab();
     expect(box("Area or landmark", 2)).toHaveValue("Arera Colony");
-    // The same change for the other empty row is still offered once the box is left.
-    expect(screen.getByRole("button", { name: "Change it" })).toBeInTheDocument();
+    expect(panel()).toHaveTextContent("Area or landmark · 1 row empty");
+    expect(uploadButton()).toHaveTextContent("Upload 2 students");
   });
 
   it("an admission number that is another student's: the warning goes as another is typed, and the school is asked about the new one when the box is left", async () => {

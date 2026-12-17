@@ -65,7 +65,8 @@ itKeepsSchoolsApart("exams", {
     { name: "changing its paper", method: "patch", path: (c) => `${api}/${c.examId}/papers/${c.paperId}`, body: () => ({ topic: "Hacked" }) },
     { name: "writing the chapters of its paper", method: "put", path: (c) => `${api}/papers/${c.paperId}/chapters`, body: (c) => ({ classId: c.classId, text: "Hacked" }) },
     { name: "opening a photo of its syllabus", method: "get", path: (c) => `${api}/chapter-files/${c.fileId}` },
-    { name: "taking its paper away", method: "delete", path: (c) => `${api}/${c.examId}/papers/${c.paperId}` },
+    { name: "taking its paper off", method: "post", path: (c) => `${api}/${c.examId}/papers/${c.paperId}/deactivate` },
+    { name: "bringing its paper back", method: "post", path: (c) => `${api}/${c.examId}/papers/${c.paperId}/reactivate` },
     // The teachers' side: a class's exams, and the marks (2026-11-06).
     { name: "reading the exams of its class", method: "get", path: (c) => `${api}/class?classId=${c.classId}&sectionId=none` },
     { name: "reading the marks sheet of its paper", method: "get", path: (c) => `${api}/papers/${c.paperId}/marks?classId=${c.classId}&sectionId=none` },

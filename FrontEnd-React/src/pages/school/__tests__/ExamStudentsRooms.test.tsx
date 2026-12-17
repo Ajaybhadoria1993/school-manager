@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Provider } from "react-redux";
 import { RouterProvider, createMemoryRouter } from "react-router";
@@ -252,6 +252,18 @@ describe("Exam > Students", () => {
     await user.type(rollBox("Kabir Rao"), "5");
     await user.click(screen.getByRole("button", { name: "Save roll numbers" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Roll number 5 of Class 1 is Dev Patel's");
+  });
+
+  it("text the number box cannot read (like 1e) does not clear a saved roll number: Save refuses it and says so under the box", async () => {
+    const { calls, user } = openPage("students");
+    await screen.findByRole("table", { name: "Children of the exam" });
+    const box = rollBox("Asha Verma");
+    // A number box holding "1e" reports an empty value and says so in validity.badInput; jsdom does not do that on its own.
+    Object.defineProperty(box, "validity", { value: { badInput: true }, configurable: true });
+    fireEvent.change(box, { target: { value: "" } });
+    await user.click(screen.getByRole("button", { name: "Save roll numbers" }));
+    expect(await screen.findByText(/must be a whole number/)).toBeInTheDocument();
+    expect(writes(calls)).toHaveLength(0);
   });
 
   it("the same number in two classes is fine; a wrong box that is filtered away is named above the table", async () => {

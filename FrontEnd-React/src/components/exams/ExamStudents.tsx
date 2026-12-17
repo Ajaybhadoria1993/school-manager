@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { ListOrdered, Save, Search } from "lucide-react";
+import { MAX_ROLL_NUMBER, MESSAGES } from "../../constants/students";
 import { useGetExamRosterQuery, useSaveRollNumbersMutation } from "../../redux/api/examsApi";
 import type { ExamDetail, ExamRoster, RosterRow } from "../../types";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
@@ -20,7 +21,12 @@ const ALL = "all";
 /** Children on one page of the table. */
 const PAGE = 50;
 /** The highest roll number a school gives (the server's MAX_ROLL_NUMBER). */
-const MAX_ROLL = 999;
+const MAX_ROLL = MAX_ROLL_NUMBER;
+/**
+ * What a number box holds when it has text it cannot read (like "1e"): the browser then reports an empty value, which Save would take as "clear
+ * this child's roll number" (code review, 2026-12-17). This stands in for it: it is not a number, so Save refuses it under the box.
+ */
+const UNREADABLE = "not a number";
 
 const countOf = (n: number) => `${n} ${n === 1 ? "child" : "children"}`;
 
@@ -133,7 +139,7 @@ function Roster({ examId, roster, examPicker }: { examId: string; roster: ExamRo
       const value = valueOf(row);
       if (value === null) continue;
       if (!Number.isInteger(value) || value < 1 || value > MAX_ROLL) {
-        found[row.id] = `A roll number is 1 to ${MAX_ROLL}`;
+        found[row.id] = MESSAGES.rollNumber;
         continue;
       }
       const key = `${unitOf(row)}:${value}`;
@@ -263,8 +269,8 @@ function Roster({ examId, roster, examPicker }: { examId: string; roster: ExamRo
                             placeholder="Give"
                             value={boxOf(row)}
                             aria-invalid={problems[row.id] ? true : undefined}
-                            onChange={(e) => type(row, e.target.value)}
-                            className="w-24"
+                            onChange={(e) => type(row, e.target.validity.badInput ? UNREADABLE : e.target.value)}
+                            className="w-40"
                           />
                           {problems[row.id] && <p className="mt-1 text-xs font-medium text-danger">{problems[row.id]}</p>}
                         </>

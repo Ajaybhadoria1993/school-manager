@@ -204,17 +204,34 @@ describe("a timetable added, a paper changed or taken away", () => {
     expect(await examKinds(s.tokens.ravi)).toEqual(["exam.paper_changed"]);
   });
 
-  it("taking a paper away tells the parents and teachers of its classes", async () => {
+  it("taking a paper off tells the parents and teachers of its classes; saying it again tells nobody twice", async () => {
     const { s, schedule, addPapers, paper } = await setUp();
     const exam = (await schedule()).body.data;
     const made = (await addPapers(exam.id, [s.class5.id], [paper(s.maths, "2027-03-15")])).body.data.items[0];
     await NotificationService.idle();
     await Notification.deleteMany({ tenantId: s.tenantId });
-    expect((await request(app).delete(`${api}/${exam.id}/papers/${made.id}`).set(auth(s.token))).status).toBe(200);
-    const ravi = (await bell(s.tokens.ravi)).find((i) => i.kind === "exam.paper_removed")!;
-    expect(ravi.title).toBe("Mathematics paper on 15 Mar is taken off: Asha Verma");
-    expect(ravi.body).toBe("Half-Yearly Exam");
+    expect((await request(app).post(`${api}/${exam.id}/papers/${made.id}/deactivate`).set(auth(s.token))).status).toBe(200);
+    expect((await request(app).post(`${api}/${exam.id}/papers/${made.id}/deactivate`).set(auth(s.token))).status).toBe(200);
+    const ravi = (await bell(s.tokens.ravi)).filter((i) => i.kind === "exam.paper_removed");
+    expect(ravi).toHaveLength(1);
+    expect(ravi[0].title).toBe("Mathematics paper on 15 Mar is taken off: Asha Verma");
+    expect(ravi[0].body).toBe("Half-Yearly Exam");
     expect(await examKinds(s.tokens.meena)).toEqual(["exam.paper_removed"]);
+    expect(await examKinds(s.tokens.anil)).toEqual([]);
+  });
+
+  it("bringing a paper back tells them what it is now, as a changed paper", async () => {
+    const { s, schedule, addPapers, paper } = await setUp();
+    const exam = (await schedule()).body.data;
+    const made = (await addPapers(exam.id, [s.class5.id], [paper(s.maths, "2027-03-15")])).body.data.items[0];
+    await request(app).post(`${api}/${exam.id}/papers/${made.id}/deactivate`).set(auth(s.token));
+    await NotificationService.idle();
+    await Notification.deleteMany({ tenantId: s.tenantId });
+    expect((await request(app).post(`${api}/${exam.id}/papers/${made.id}/reactivate`).set(auth(s.token))).status).toBe(200);
+    const ravi = (await bell(s.tokens.ravi)).filter((i) => i.kind.startsWith("exam."));
+    expect(ravi.map((i) => i.kind)).toEqual(["exam.paper_changed"]);
+    expect(ravi[0].title).toBe("Mathematics paper changed: Asha Verma");
+    expect(await examKinds(s.tokens.meena)).toEqual(["exam.paper_changed"]);
     expect(await examKinds(s.tokens.anil)).toEqual([]);
   });
 

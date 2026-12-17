@@ -26,6 +26,7 @@ import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import { studentsApi } from '../api';
 import { classLabel, profilePercent, type StudentDetail } from '../model';
+import { missingLabel } from '../fillIn/model';
 import { Avatar } from './Avatar';
 import { SchoolBusFields } from './SchoolBusFields';
 
@@ -59,9 +60,12 @@ function Facts({ title, facts }: { title: string; facts: Fact[] }) {
 /** What the student still lacks (a bulk upload never stops for it): the details to fill in, and the button that asks for them. */
 function MissingCard({
   missing,
+  parents,
   onFillIn,
 }: {
   missing: string[];
+  /** The relations of the parents the student has: tells which one a school that needs both is still lacking. */
+  parents: string[];
   onFillIn?: () => void;
 }) {
   return (
@@ -74,7 +78,7 @@ function MissingCard({
       </View>
       <View style={styles.chips}>
         {missing.map(m => (
-          <Pill key={m} text={m} tone="amber" />
+          <Pill key={m} text={missingLabel(m, parents)} tone="amber" />
         ))}
       </View>
       {onFillIn && <AppButton title="Fill in" onPress={onFillIn} />}
@@ -349,6 +353,7 @@ export function StudentDetailScreen({
           {data.status === 'active' && (data.missing?.length ?? 0) > 0 && (
             <MissingCard
               missing={data.missing ?? []}
+              parents={data.guardians.map(g => g.relation)}
               onFillIn={
                 onFillIn && user && canOnSchool(user, 'students.add', 'students.edit')
                   ? onFillIn

@@ -13,8 +13,8 @@ import type { StudentDetail } from "../../types";
 import { EditStudentForm } from "../../components/students/detail/EditStudentForm";
 import { StudentDocumentsCard } from "../../components/students/detail/StudentDocumentsCard";
 import { StudentFeesCard } from "../../components/students/detail/StudentFeesCard";
-import { AddParentDialog } from "../../components/students/detail/AddParentDialog";
 import { MissingDetailsCard } from "../../components/students/detail/MissingDetailsCard";
+import { StudentHeroCard, StudentStatusCard, StudentTiles } from "../../components/students/detail/StudentHero";
 import { StudentOverview } from "../../components/students/detail/StudentOverview";
 import { StudentProfileCard } from "../../components/students/profile/StudentProfileCard";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
@@ -45,6 +45,8 @@ export default function StudentDetailPage() {
   const navigate = useNavigate();
   const justAdmitted = !!(useLocation().state as Arrived | null)?.admitted;
   const [editing, setEditing] = useState(false);
+  // Fill in (on the card of what is lacking) opens the same form and points at the boxes still empty.
+  const [pointAtEmpty, setPointAtEmpty] = useState(false);
   const studentRes = useGetStudentQuery(id);
   // Only the edit form needs these.
   const structureRes = useGetStructureQuery(undefined, { skip: !editing });
@@ -100,7 +102,7 @@ export default function StudentDetailPage() {
         </div>
       );
     }
-    return <EditStudentForm key={student.id} student={student} structure={structure} capacity={capacityRes.data?.data} rules={rules} custom={custom} onDone={() => setEditing(false)} />;
+    return <EditStudentForm key={student.id} student={student} structure={structure} capacity={capacityRes.data?.data} rules={rules} custom={custom} pointAtEmpty={pointAtEmpty} onDone={() => setEditing(false)} />;
   }
 
   return (
@@ -108,7 +110,14 @@ export default function StudentDetailPage() {
       student={student}
       custom={settingsRes.data?.data.customFields ?? []}
       justAdmitted={justAdmitted}
-      onEdit={() => setEditing(true)}
+      onEdit={() => {
+        setPointAtEmpty(false);
+        setEditing(true);
+      }}
+      onFill={() => {
+        setPointAtEmpty(true);
+        setEditing(true);
+      }}
       onSibling={(family) => navigate("/school/students/new", { state: { siblingOf: family } })}
     />
   );
@@ -119,16 +128,17 @@ function StudentView({
   custom,
   justAdmitted,
   onEdit,
+  onFill,
   onSibling,
 }: {
   student: StudentDetail;
   custom: CustomFieldDef[];
   justAdmitted: boolean;
   onEdit: () => void;
+  onFill: () => void;
   onSibling: (family: SiblingOf) => void;
 }) {
   const [asking, setAsking] = useState(false);
-  const [addingParent, setAddingParent] = useState(false);
   const [transferring, setTransferring] = useState(false);
   const [placing, setPlacing] = useState(false);
   const [working, setWorking] = useState(false);
@@ -167,8 +177,8 @@ function StudentView({
   return (
     <div className="space-y-6">
       <StudentFormHeader
-        title={student.name}
-        subtitle={[student.admissionNumber, inactive ? "Inactive" : placeLabel(student.place), !inactive && student.place?.rollNumber != null ? `Roll ${student.place.rollNumber}` : null].filter(Boolean).join(" · ")}
+        title="Student details"
+        current={student.name}
         actions={
           readOnly ? undefined : inactive ? (
             can("students.status") ? (
@@ -256,29 +266,37 @@ function StudentView({
         </Card>
       )}
 
-      {/* What a bulk upload left empty: listed here with the way to fill it in (nothing for a complete student). */}
-      {!inactive && (
-        <MissingDetailsCard
-          missing={student.missing ?? []}
-          onFill={can("students.edit") && !readOnly ? onEdit : undefined}
-          onAddParent={can("students.edit") && !readOnly ? () => setAddingParent(true) : undefined}
-        />
-      )}
+      {/*
+        The photo and facts with the state of the student beside them; under them the tiles and what is still to fill in, then the record. At the right, under the
+        state, how complete the profile is: it starts at the tiles and stays in view as the record is read (on a phone it comes after what is to fill in).
+      */}
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <StudentHeroCard student={student} canPhoto={can("students.edit") && !readOnly && !inactive} />
+        <StudentStatusCard student={student} />
 
-      {/* The record at the left, how complete it is at the right, staying in view as the record is read (on top on a phone). */}
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="@container min-w-0 space-y-6">
-          <StudentDocumentsCard student={student} readOnlyYear={readOnly} />
+        <div className="@container min-w-0 space-y-4">
+          <StudentTiles student={student} />
+          {/* What a bulk upload left empty: listed here with the way to fill it in (nothing for a complete student). */}
+          {!inactive && (
+            <MissingDetailsCard
+              missing={student.missing ?? []}
+              parents={student.guardians.map((g) => g.relation)}
+              onFill={can("students.edit") && !readOnly ? onFill : undefined}
+            />
+          )}
+        </div>
+        <aside className="lg:sticky lg:top-0 lg:col-start-2 lg:row-span-2 lg:row-start-2 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto">
+          <StudentProfileCard student={student} readOnlyYear={readOnly} onEdit={onEdit} />
+        </aside>
+
+        <div className="@container min-w-0 space-y-6 lg:col-start-1">
+          <StudentDocumentsCard student={student} readOnlyYear={readOnly} withPhoto={false} />
           <StudentOverview student={student} custom={custom} />
           {/* Under the details: this year's fees and the way to the student's fee page, for whoever may see the fees (never a teacher). */}
           <StudentFeesCard studentId={student.id} />
         </div>
-        <aside className="row-start-1 lg:sticky lg:top-0 lg:row-start-auto lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
-          <StudentProfileCard student={student} readOnlyYear={readOnly} onEdit={onEdit} />
-        </aside>
       </div>
 
-      {addingParent && <AddParentDialog student={student} onClose={() => setAddingParent(false)} />}
       {asking && <DeactivateDialog students={[student]} onClose={() => setAsking(false)} />}
       {transferring && <TransferDialog student={student} onClose={() => setTransferring(false)} />}
       {placing && <PlacementDialog students={[student]} onClose={() => setPlacing(false)} />}

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_FIELD_RULES } from "../../constants/studentFields";
+import type { CustomFieldDef } from "../../constants/studentFields";
 import type { Relation } from "../../types";
-import { checkStudentForm, profileChanges, toAdmission, emptyGuardian, emptyStudentForm, admitLink, importLink, manageStudentsLink, formatMoment, istDay, freeRelation, namesPreview, takenRelations, type StudentFormValues } from "../students";
+import { checkStudentForm, profileChanges, toAdmission, emptyGuardian, emptyStudentForm, admitLink, importLink, manageStudentsLink, formatMoment, istDay, freeRelation, isBlankGuardian, withMissingParents, pathsToFill, namesPreview, takenRelations, type StudentFormValues } from "../students";
 
 /** An admission with every detail a new school needs by default, and these parents. */
 function admission(parents: { relation: Relation | ""; mobile?: string; name?: string; isPrimary?: boolean }[]): StudentFormValues {
@@ -230,5 +231,137 @@ describe("the school bus of a student (2026-12-15, owner)", () => {
     expect(given.busStop).toBeUndefined();
     // A child with no bus given one.
     expect(profileChanges(saved, filled())).toMatchObject({ busRouteId: "r1", busStop: "Shahpura" });
+  });
+});
+
+describe("the parents a student's edit form asks for (a bulk upload brings students without them)", () => {
+  const SAVED = (relations: Relation[]) => ({
+    ...emptyStudentForm(),
+    guardians: relations.map((r, i) => ({ ...emptyGuardian(i === 0, r), id: `g${i}`, key: `g${i}`, name: `${r} Verma`, mobile: "9876543210", occupation: "x" })),
+  });
+  const REQUIRED = { ...DEFAULT_FIELD_RULES, secondParent: "required" as const };
+  const OPTIONAL = { ...DEFAULT_FIELD_RULES, secondParent: "optional" as const };
+
+  it("adds a blank place for the mother under the father, when the school needs both and the student has only the father", () => {
+    const form = withMissingParents(SAVED(["Father"]), REQUIRED);
+    expect(form.guardians.map((g) => [g.relation, g.id, g.isPrimary])).toEqual([["Father", "g0", true], ["Mother", null, false]]);
+  });
+
+  it("adds the father when only the mother is there, and nobody when both are", () => {
+    expect(withMissingParents(SAVED(["Mother"]), REQUIRED).guardians.map((g) => g.relation)).toEqual(["Mother", "Father"]);
+    expect(withMissingParents(SAVED(["Father", "Mother"]), REQUIRED).guardians).toHaveLength(2);
+  });
+
+  it("asks for a first parent (and the second when the school needs both) for a student who has none", () => {
+    const none = { ...emptyStudentForm(), guardians: [] };
+    expect(withMissingParents(none, OPTIONAL).guardians.map((g) => [g.relation, g.isPrimary])).toEqual([["Father", true]]);
+    expect(withMissingParents(none, REQUIRED).guardians.map((g) => [g.relation, g.isPrimary])).toEqual([["Father", true], ["Mother", false]]);
+  });
+
+  it("leaves a school that does not need both parents alone when the student has one", () => {
+    expect(withMissingParents(SAVED(["Father"]), OPTIONAL).guardians).toHaveLength(1);
+  });
+
+  it("does not hold the form back for a place left blank, but checks it once something is typed in it", () => {
+    const form = withMissingParents(SAVED(["Father"]), REQUIRED);
+    const options = { classHasSections: false, admissionDateRequired: true, rules: REQUIRED, saved: form };
+    const filled = { ...form, firstName: "Asha", lastName: "Verma", gender: "Female" as const, dateOfBirth: "2016-05-14", admissionDate: "2026-06-01", classId: "c1" };
+    const blank = checkStudentForm(filled, options);
+    expect(Object.keys(blank).filter((k) => k.startsWith("guardians"))).toEqual([]);
+    const typed = { ...filled, guardians: [form.guardians[0], { ...form.guardians[1], mobile: "12345" }] };
+    expect(checkStudentForm(typed, options)["guardians.1.mobile"]).toBeDefined();
+    expect(checkStudentForm(typed, options)["guardians.1.name"]).toBeDefined();
+  });
+
+  it("knows a blank guardian", () => {
+    expect(isBlankGuardian(emptyGuardian(false, "Mother"))).toBe(true);
+    expect(isBlankGuardian({ ...emptyGuardian(false, "Mother"), occupation: "Teacher" })).toBe(false);
+  });
+});
+
+describe("a student's edit form takes what is filled and does not ask for the rest (2026-12-17)", () => {
+  /** A student that came from a bulk upload with only a name, a class and a father's name. */
+  const bare = (): StudentFormValues => {
+    const v = admission([{ relation: "Father", name: "Ravi Verma", mobile: "" }]);
+    return { ...v, admissionDate: "2026-04-01", lastName: "", gender: "", dateOfBirth: "", guardians: v.guardians.map((g) => ({ ...g, id: "g1", occupation: "" })) };
+  };
+
+  it("one detail typed is enough: the gender, birthday, last name and mobile that were never given do not stop the Save", () => {
+    const saved = bare();
+    expect(check({ ...saved, bloodGroup: "B+" }, saved)).toEqual({});
+  });
+
+  it("a mother with only her name typed is taken (her mobile and work can come later)", () => {
+    const saved = bare();
+    const mother = { ...emptyGuardian(false, "Mother"), name: "Sita Verma" };
+    expect(check({ ...saved, guardians: [...saved.guardians, mother] }, saved)).toEqual({});
+  });
+
+  it("what is typed is still checked: a birthday in the future, or a mobile that cannot be one, says so", () => {
+    const saved = bare();
+    expect(check({ ...saved, dateOfBirth: "2030-01-01" }, saved).dateOfBirth).toBeTruthy();
+    expect(check({ ...saved, guardians: [{ ...saved.guardians[0], mobile: "12345" }] }, saved)["guardians.0.mobile"]).toBeTruthy();
+  });
+
+  it("a detail that WAS given still cannot be emptied", () => {
+    const full = { ...admission([{ relation: "Father", name: "Ravi Verma" }]), admissionDate: "2026-04-01" };
+    const saved = { ...full, guardians: full.guardians.map((g) => ({ ...g, id: "g1" })) };
+    expect(check({ ...saved, lastName: "" }, saved).lastName).toBeTruthy();
+    expect(check({ ...saved, dateOfBirth: "" }, saved).dateOfBirth).toBeTruthy();
+    expect(check({ ...saved, guardians: [{ ...saved.guardians[0], mobile: "" }] }, saved)["guardians.0.mobile"]).toBeTruthy();
+  });
+
+  it("an admission is as strict as before", () => {
+    const v = bare();
+    const errors = check({ ...v, guardians: v.guardians.map((g) => ({ ...g, id: null })) });
+    expect(errors.lastName).toBeTruthy();
+    expect(errors.gender).toBeTruthy();
+    expect(errors.dateOfBirth).toBeTruthy();
+    expect(errors["guardians.0.mobile"]).toBeTruthy();
+  });
+});
+
+describe("the boxes Fill in points at (2026-12-17)", () => {
+  const person = (): StudentFormValues => {
+    const v = admission([{ relation: "Father", name: "Ravi Verma", mobile: "" }]);
+    return { ...v, lastName: "", gender: "", dateOfBirth: "", guardians: v.guardians.map((g) => ({ ...g, id: "g1", occupation: "" })) };
+  };
+
+  it("names the box of each thing the student lacks", () => {
+    const paths = pathsToFill(["Last name", "Gender", "Date of birth", "Parent's mobile number"], person(), []);
+    expect(paths).toEqual(["lastName", "gender", "dateOfBirth", "guardians.0.mobile"]);
+  });
+
+  it("a parent the student lacks: the name box of the place offered; the occupation the school needs: that box", () => {
+    const v = person();
+    const mother = emptyGuardian(false, "Mother");
+    expect(pathsToFill(["Father and mother"], { ...v, guardians: [...v.guardians, mother] }, [])).toEqual(["guardians.1.name"]);
+    expect(pathsToFill(["Parent's occupation"], v, [])).toEqual(["guardians.0.occupation"]);
+  });
+
+  it("a detail the school needs (by its label on Manage fields) and the school's own field", () => {
+    const own = [{ key: "house", label: "Club", type: "text", mode: "required", options: [] }] as unknown as CustomFieldDef[];
+    expect(pathsToFill(["Aadhaar number", "City or village", "Club"], person(), own)).toEqual(["aadhaarNumber", "address.city", "custom.house"]);
+  });
+
+  it("a box that is filled is not pointed at any more", () => {
+    const v = { ...person(), gender: "Male" as const };
+    expect(pathsToFill(["Last name", "Gender"], v, [])).toEqual(["lastName"]);
+  });
+});
+
+describe("the roll number (2026-12-17)", () => {
+  const given = (): StudentFormValues => ({ ...admission([{ relation: "Father", name: "Ravi Verma" }]), admissionDate: "2026-04-01", rollNumber: "7" });
+
+  it("a student that has one cannot have it emptied (every student needs one); an admission may leave it for the student's page", () => {
+    const saved = given();
+    expect(check({ ...saved, rollNumber: "" }, saved).rollNumber).toBe("Enter the roll number: every student needs one");
+    expect(check({ ...saved, rollNumber: "12" }, saved).rollNumber).toBeUndefined();
+    expect(check({ ...given(), rollNumber: "" }).rollNumber).toBeUndefined();
+  });
+
+  it("a student who never had one is not stopped from saving something else", () => {
+    const saved = { ...given(), rollNumber: "" };
+    expect(check({ ...saved, bloodGroup: "B+" }, saved).rollNumber).toBeUndefined();
   });
 });

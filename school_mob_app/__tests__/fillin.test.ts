@@ -3,6 +3,9 @@ import {
   boxesFor,
   checkFill,
   leftForWebsite,
+  lackingParent,
+  missingLabel,
+  nothingToSend,
   requestsFor,
   type FillStudent,
 } from '@/features/students/fillIn/model';
@@ -124,5 +127,49 @@ describe('leftForWebsite', () => {
   it('names only what the phone has no box for', () => {
     expect(leftForWebsite(['Gender', "Parent's name", 'House', 'Smoker'], [...custom, { key: 'c_smoke', label: 'Smoker', type: 'yesNo' as const, options: [], mode: 'required' as const }])).toEqual(['Smoker']);
     expect(leftForWebsite(['Gender', 'Religion'], [])).toEqual(['Religion']);
+  });
+});
+
+describe('which parent is lacking', () => {
+  it('names the mother or the father the student does not have, and keeps the words when there is nobody to name', () => {
+    expect(lackingParent(['Father'])).toBe('Mother');
+    expect(lackingParent(['Mother', 'Guardian'])).toBe('Father');
+    expect(lackingParent(['Father', 'Mother'])).toBeNull();
+    expect(lackingParent([])).toBeNull();
+    expect(missingLabel('Father and mother', ['Father'])).toBe("Mother's details");
+    expect(missingLabel('Father and mother', [])).toBe('Father and mother');
+    expect(missingLabel('Gender', ['Father'])).toBe('Gender');
+  });
+});
+
+describe('the roll number (2026-12-17)', () => {
+  it('is asked like the website does: a box of its own, a whole number from 1 to 999', () => {
+    const boxes = boxesFor(['Roll number'], student(), []);
+    expect(boxes.map(b => [b.key, b.label, b.kind])).toEqual([['rollNumber', 'Roll number', 'text']]);
+    expect(leftForWebsite(['Roll number'], [])).toEqual([]);
+    expect(checkFill(boxes, { rollNumber: '0' }).rollNumber).toBe('The roll number must be a whole number of up to 12 digits');
+    expect(checkFill(boxes, { rollNumber: '12a' }).rollNumber).toBeTruthy();
+    expect(checkFill(boxes, { rollNumber: '1000' }).rollNumber).toBeUndefined();
+    expect(checkFill(boxes, { rollNumber: '123456789012' }).rollNumber).toBeUndefined();
+    expect(checkFill(boxes, { rollNumber: '1234567890123' }).rollNumber).toBeTruthy();
+    expect(checkFill(boxes, { rollNumber: '' })).toEqual({});
+    expect(checkFill(boxes, { rollNumber: '12' })).toEqual({});
+  });
+
+  it('is sent on its own (the placement), never with the student details', () => {
+    const boxes = boxesFor(['Gender', 'Roll number'], student(), []);
+    const sent = requestsFor(boxes, { gender: 'Male', rollNumber: '12' }, student());
+    expect(sent.patch).toEqual({ gender: 'Male' });
+    expect(sent.roll).toBe(12);
+    expect(requestsFor(boxes, { gender: 'Male', rollNumber: '' }, student()).roll).toBeUndefined();
+  });
+
+  it('alone is something to save (a student who lacks only the roll number)', () => {
+    const boxes = boxesFor(['Roll number'], student(), []);
+    expect(nothingToSend(requestsFor(boxes, { rollNumber: '12' }, student()))).toBe(false);
+    expect(nothingToSend(requestsFor(boxes, { rollNumber: '' }, student()))).toBe(true);
+    const more = boxesFor(['Gender'], student(), []);
+    expect(nothingToSend(requestsFor(more, { gender: 'Male' }, student()))).toBe(false);
+    expect(nothingToSend(requestsFor(more, {}, student()))).toBe(true);
   });
 });

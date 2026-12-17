@@ -67,6 +67,8 @@ describe("the children of an exam", () => {
     const taken = await rolls([{ studentId: s.asha.id, rollNumber: 1 }]);
     expect(taken.status).toBe(409);
     expect(taken.body).toMatchObject({ code: "ROLL_NUMBER_TAKEN", message: "Roll number 1 of Class 5 is Kabir Rao's" });
+    // The screen is told which child's box it is, so the words stand under that box (code review, 2026-12-17).
+    expect(details(taken)).toEqual([{ path: "rows.0.rollNumber", message: "Roll number 1 of Class 5 is Kabir Rao's" }]);
     // Nothing was changed by a refusal.
     expect(await order()).toEqual([["Asha Verma", 2], ["Kabir Rao", 1]]);
 

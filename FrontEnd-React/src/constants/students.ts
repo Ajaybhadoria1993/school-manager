@@ -21,7 +21,9 @@ export const CATEGORIES = ["General", "OBC", "SC", "ST", "EWS", "Prefer not to s
 export const MAX_GUARDIANS = 4;
 export const MIN_AGE = 2;
 export const MAX_AGE = 25;
-export const MAX_ROLL_NUMBER = 999;
+/** A roll number is a whole number of up to 12 digits (the server's MAX_ROLL_NUMBER). */
+export const MAX_ROLL_DIGITS = 12;
+export const MAX_ROLL_NUMBER = 10 ** MAX_ROLL_DIGITS - 1;
 
 /** Rows per page of the student cards (three across on a wide screen). */
 export const STUDENT_PAGE_SIZES = [12, 24, 48] as const;
@@ -57,7 +59,8 @@ export const MESSAGES = {
   pincode: "PIN code is 6 digits",
   className: "Choose the class",
   section: "Choose the section",
-  rollNumber: `The roll number must be a whole number from 1 to ${MAX_ROLL_NUMBER}`,
+  rollNumberNeeded: "Enter the roll number: every student needs one",
+  rollNumber: `The roll number must be a whole number of up to ${MAX_ROLL_DIGITS} digits`,
   onePrimary: "Choose one primary guardian",
   relation: "Choose the relation",
   mobileMissing: "Enter the mobile number",

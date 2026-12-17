@@ -51,6 +51,7 @@ export type ImportField =
   | "apaarId"
   | "pen"
   | "srNumber"
+  | "house"
   | "religion"
   | "nationality"
   | "emergencyMobile"
@@ -87,7 +88,7 @@ export const IMPORT_FIELDS: readonly FieldDef[] = [
   { key: "className", label: "Class", kind: "required", input: "class", hint: "V, 5th, Class 5 or 5-A", synonyms: ["class", "classname", "std", "standard", "grade", "classsection", "classandsection", "currentclass", "admittedclass", "classsec", "classdivision", "classdiv", "classwithsection", "classstd", "कक्षा"] },
   { key: "stream", label: "Stream", kind: "optional", input: "stream", hint: "Class 11 and 12: Science, Commerce...", synonyms: ["stream", "streamname", "group", "subjectgroup", "faculty"] },
   { key: "sectionName", label: "Section", kind: "optional", input: "section", hint: "Chosen for you when empty", synonyms: ["section", "sec", "div", "division", "sectionname", "सेक्शन", "अनुभाग"] },
-  { key: "rollNumber", label: "Roll no.", kind: "optional", input: "text", hint: "1 to 999, once in a section", synonyms: ["rollno", "rollnumber", "roll", "rollnum", "रोलनंबर", "अनुक्रमांक"] },
+  { key: "rollNumber", label: "Roll no.", kind: "optional", input: "text", hint: "Up to 12 digits, once in a section", synonyms: ["rollno", "rollnumber", "roll", "rollnum", "रोलनंबर", "अनुक्रमांक"] },
   { key: "admissionDate", label: "Admission date", kind: "optional", input: "date", hint: "DD-MM-YYYY; empty is today", synonyms: ["admissiondate", "dateofadmission", "doa", "joiningdate", "dateofjoining", "admissiondateddmmyyyy"] },
   { key: "fatherName", label: "Father's name", kind: "parent", input: "text", hint: "", synonyms: ["fathersname", "fathername", "father", "nameoffather", "fatherfullname", "parentname", "parentsname", "parentguardianname", "पिताकानाम", "पिता"] },
   { key: "fatherMobile", label: "Father's mobile", kind: "parent", input: "text", hint: "10 digits; +91 or a leading 0 is fine", synonyms: ["fathersmobile", "fathermobile", "fatherphone", "fathersphone", "fathercontact", "fathermobileno", "fathersmobileno", "fathercontactno", "mobile", "mobileno", "phone", "phoneno", "contact", "contactno", "parentmobile", "parentsmobile", "parentphone", "whatsapp", "whatsappno", "contactnumber", "phonenumber", "mobilenumber", "mobno", "mobnumber", "contactno1", "mobile1", "mobileno1", "phone1", "cellno", "cellphone", "parentmobileno", "parentsmobileno", "parentcontact", "parentscontact", "parentcontactno", "parentphoneno", "fathermobilenumber", "fathersmobilenumber", "fathercontactnumber", "fatherscontact", "fatherscontactno", "मोबाइल", "मोबाइलनंबर", "मोबाइलनं", "मोबाइलक्रमांक", "संपर्कनंबर"] },
@@ -116,6 +117,7 @@ export const IMPORT_FIELDS: readonly FieldDef[] = [
   { key: "apaarId", label: "APAAR ID", kind: "optional", input: "text", hint: "12 digits", synonyms: ["apaarid", "apaar", "apaarno", "aparid", "apar", "abcid"] },
   { key: "pen", label: "PEN", kind: "optional", input: "text", hint: "11 digits (UDISE+)", synonyms: ["pen", "penno", "pennumber", "permanenteducationnumber", "udisepen", "studentpen"] },
   { key: "srNumber", label: "SR / Scholar no.", kind: "optional", input: "text", hint: "The old register's number", synonyms: ["srscholarno", "srno", "srnumber", "scholarno", "scholarnumber", "scholarregisterno"] },
+  { key: "house", label: "House", kind: "optional", input: "text", hint: "For example Blue House", synonyms: ["house", "housename", "schoolhouse", "studenthouse"] },
   { key: "religion", label: "Religion", kind: "optional", input: "religion", hint: "Hindu, Muslim, Sikh...", synonyms: ["religion", "dharm", "dharma", "धर्म"] },
   { key: "nationality", label: "Nationality", kind: "optional", input: "text", hint: "Indian", synonyms: ["nationality", "citizenship"] },
   { key: "emergencyMobile", label: "Emergency / WhatsApp no.", kind: "optional", input: "text", hint: "10 digits", synonyms: ["emergencywhatsappno", "emergencyno", "emergencynumber", "emergencymobile", "emergencycontact", "emergencycontactno", "whatsappnumber"] },
@@ -150,6 +152,7 @@ const RULE_OF_FIELD: Partial<Record<ImportField, FormFieldKey>> = {
   apaarId: "apaarId",
   pen: "pen",
   srNumber: "srNumber",
+  house: "house",
   religion: "religion",
   nationality: "nationality",
   emergencyMobile: "emergencyMobile",
@@ -768,6 +771,7 @@ const PATH_FIELDS: Record<string, ImportField[]> = {
   apaarId: ["apaarId"],
   pen: ["pen"],
   srNumber: ["srNumber"],
+  house: ["house"],
   religion: ["religion"],
   nationality: ["nationality"],
   emergencyMobile: ["emergencyMobile"],
@@ -977,6 +981,7 @@ export function prepareRow(
     apaarId: idDigits(get("apaarId")),
     pen: idDigits(get("pen")),
     srNumber: get("srNumber"),
+    house: get("house"),
     religion: normaliseReligion(get("religion")),
     nationality: get("nationality"),
     emergencyMobile: get("emergencyMobile") ? normaliseMobile(get("emergencyMobile")) : "",
@@ -1086,7 +1091,7 @@ const SCHOOL_PATHS = new Set<string>(STUDENT_FORM_FIELDS.map((f) => pathOfRule(f
 /** The details that are often the same for many students, so one value can fill every empty box (never a name or an ID number). */
 export const FILL_TOGETHER: ReadonlySet<string> = new Set<ImportField>([
   "admissionDate", "category", "address", "area", "city", "state", "pincode", "previousSchool", "lastClass", "tcDate", "bloodGroup",
-  "fatherOccupation", "motherOccupation", "guardianOccupation", "religion", "nationality", "disability", "medicalNotes",
+  "fatherOccupation", "motherOccupation", "guardianOccupation", "house", "religion", "nationality", "disability", "medicalNotes",
   "feeConcession", "transportRoute", "transportStop",
 ]);
 

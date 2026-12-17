@@ -65,6 +65,8 @@ export interface PaperDto {
 
 export interface ExamDetailDto extends ExamDto {
   papers: PaperDto[];
+  /** The papers taken off (inactive): their marks stay, and the school brings one back. Only the school's Exam page reads them. */
+  inactivePapers: PaperDto[];
   /** How many children have a result in the exam: what is kept (and hidden) when it is made inactive. */
   markedStudents: number;
   /** The days of the exam the whole school has off (a holiday, a day without classes, the weekly off; Sundays aside): nothing is set on them. */
@@ -85,6 +87,7 @@ export const EXAM_NOT_FOUND = () => ApiError.notFound("This exam is not on the s
 export const ownOutOf = (rows: { outOf?: number | null }[]): number | null => rows.find((r) => r.outOf)?.outOf ?? null;
 
 export const PAPER_NOT_FOUND =() => ApiError.notFound("This paper is not in the exam any more", "PAPER_NOT_FOUND");
+export const PAPER_INACTIVE = () => ApiError.conflict("This paper is taken off. Bring it back first.", "PAPER_INACTIVE");
 /** What lets a teacher who is also on the staff (a Coordinator who takes a class) see and mark every class's exams: their role's exams.manage. */
 export const EXAMS_SCHOOL_WIDE: readonly string[] = ["exams.manage"];
 

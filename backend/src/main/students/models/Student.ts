@@ -61,6 +61,8 @@ export interface IStudent {
   pen: string | null;
   /** The number in the school's old admission register (SR / Scholar register). */
   srNumber: string | null;
+  /** The house (a group of students, such as Blue House) the student belongs to, when the school has houses. */
+  house: string | null;
   religion: (typeof RELIGIONS)[number] | null;
   nationality: string | null;
   /** A number to call in an emergency or to message on WhatsApp, when it is not a parent's own. */
@@ -161,6 +163,7 @@ const studentSchema = new Schema<IStudent>(
     apaarId: { type: String, default: null, match: /^\d{12}$/ },
     pen: { type: String, default: null, match: /^\d{11}$/ },
     srNumber: { type: String, default: null, trim: true, maxlength: 30 },
+    house: { type: String, default: null, trim: true, maxlength: 40 },
     religion: { type: String, enum: [...RELIGIONS, null], default: null },
     nationality: { type: String, default: null, trim: true, maxlength: 40 },
     emergencyMobile: { type: String, default: null, match: /^[6-9]\d{9}$/ },

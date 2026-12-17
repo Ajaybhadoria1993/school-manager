@@ -61,7 +61,8 @@ the Documents page of the school in the browser (covered by its tests), and a re
   card, the parent's too. It is written in the report card window of the student's page (*Class teacher's remark* + *Save remark*).
 * **The admit card** (hall ticket): `GET /documents/students/:id/admit-card?examId=`, `GET /documents/classes/:id/admit-cards?examId=[&sectionId=]`, parent `GET /parent/children/:id/admit-card?examId=`. The school's header, the
   student with their photo, the **class's papers in the order they are written** (date, day, subject, start and end), what to bring and what is not allowed (four fixed lines), the principal's line. A class with no paper in the
-  exam gets a card saying the timetable is not made yet.
+  exam gets a card saying the timetable is not made yet. The card also names the child's **exam room** (`student.room`, from the exam's rooms and the child's roll number; "-" when none is given), and a
+  card is made only from an exam of the **running year** (an exam of another year is `404 EXAM_NOT_FOUND`; the report card follows the same rule). Code review round 2, 2026-12-17.
 * **Certificates** (`Certificate`, the school's register): a **bonafide** (what it is needed for), a **character certificate** (the conduct, "good" when not said) for a student who is here, and a **transfer certificate (TC)**
   for a student who has **left** (inactive; 409 `STUDENT_NOT_LEFT` / `STUDENT_LEFT` the other way round). `POST /documents/students/:id/certificates { type, purpose?, conduct? }` (`documents.manage`) issues the next number of its
   kind in the running session (`BON/2026-2027/0001`, `CHR/...`, `TC/...`; the highest + 1 with a unique index, so two at once never share a number) and keeps what it said about the student **as it was that day** (names, parents,

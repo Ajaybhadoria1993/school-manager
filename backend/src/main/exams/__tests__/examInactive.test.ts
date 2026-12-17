@@ -93,7 +93,8 @@ describe("an exam made inactive", () => {
       await marks(),
       await request(app).patch(`${api}/${exam.id}`).set(auth(s.token)).send({ name: "Another name" }),
       await request(app).post(`${api}/${exam.id}/papers`).set(auth(s.token)).send({ classIds: [s.class5.id], papers: [{ subjectId: s.maths, date: PAST, startTime: "11:00", durationMinutes: 60 }] }),
-      await request(app).delete(`${api}/${exam.id}/papers/${paper.id}`).set(auth(s.token)),
+      await request(app).post(`${api}/${exam.id}/papers/${paper.id}/deactivate`).set(auth(s.token)),
+      await request(app).post(`${api}/${exam.id}/papers/${paper.id}/reactivate`).set(auth(s.token)),
       await request(app).post(`${api}/${exam.id}/rooms`).set(auth(s.token)).send({ room: "Room 1", classId: s.a.classId, sectionId: s.a.sectionId, from: 1, to: 2 }),
     ];
     for (const res of refused) expect([res.status, res.body.code], JSON.stringify(res.body)).toEqual([409, "EXAM_INACTIVE"]);
