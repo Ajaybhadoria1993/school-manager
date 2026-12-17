@@ -320,7 +320,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
-  roll: { width: 22 },
+  roll: { minWidth: 22 },
   markBox: {
     ...font(700),
     fontSize: 14,

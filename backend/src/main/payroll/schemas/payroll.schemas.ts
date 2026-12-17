@@ -60,13 +60,13 @@ export const paySchema = z.object(payFields).superRefine(needsNumber);
 export const payAllSchema = z.object({ ...payFields, slipIds: z.array(objectId).max(500).optional() }).superRefine(needsNumber);
 export const batchParamSchema = z.object({ batch: objectId });
 
-/** A month's salary given without a slip: to the people named (with another amount if it differs), or to everyone left when none are named. */
+/** A month's salary given without a slip: to the people named (with another amount if it differs; `final` when less is all they get), or to everyone left. */
 export const salaryPaymentSchema = z
   .object({
     month: z.string({ required_error: "Choose the month" }).refine(isMonth, "Choose the month"),
     ...payFields,
     people: z
-      .array(z.object({ type: z.enum(PERSON_TYPES), id: objectId, amount: money("amount").refine((v) => v > 0, "Enter an amount above 0").optional() }))
+      .array(z.object({ type: z.enum(PERSON_TYPES), id: objectId, amount: money("amount").refine((v) => v > 0, "Enter an amount above 0").optional(), final: z.boolean().optional() }))
       .min(1, "Choose who is paid")
       .max(500)
       .optional(),

@@ -100,7 +100,12 @@ export function PayDialog({ slip, month, count, total, onClose }: { slip?: Paysl
  */
 export function GiveSalaryDialog({ person, month, due, onClose }: { person?: PayPerson; month: string; due: { people: number; amount: number }; onClose: () => void }) {
   const today = todayInIndia();
-  const [amount, setAmount] = useState(person?.salary ? String(person.salary.gross) : "");
+  // What this month still asks for: the whole salary, or what is left after a part of it.
+  const toGive = person?.paid?.left ?? person?.salary?.gross ?? 0;
+  const [amount, setAmount] = useState(toGive ? String(toGive) : "");
+  const [final, setFinal] = useState(false);
+  const short = Math.round((toGive - Number(amount)) * 100) / 100;
+  const less = Number(amount) > 0 && short > 0;
   const [form, setForm] = useState({ paidOn: today, mode: "cash" as PayMode, reference: "" });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<string | null>(null);
@@ -124,7 +129,7 @@ export function GiveSalaryDialog({ person, month, due, onClose }: { person?: Pay
         paidOn: form.paidOn,
         mode: form.mode,
         ...(form.reference.trim() && { reference: form.reference.trim() }),
-        ...(person && { people: [{ type: person.type, id: person.id, amount: value }] }),
+        ...(person && { people: [{ type: person.type, id: person.id, amount: value, ...(less && final && { final: true }) }] }),
       }).unwrap();
       push("success", person ? `Salary of ${person.name} paid` : `Salary paid to ${done.data.paid}`);
       onClose();
@@ -153,11 +158,25 @@ export function GiveSalaryDialog({ person, month, due, onClose }: { person?: Pay
       }
     >
       <p className="text-sm font-semibold">{person ? monthTitle(month) : `${due.people} ${due.people === 1 ? "person" : "people"} · ${rupees(due.amount)}`}</p>
+      {person?.paid && (
+        <p className="text-sm text-foreground-muted">
+          {rupees(person.paid.amount)} already paid, {rupees(person.paid.left)} left.
+        </p>
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
         {person && (
           <Field id="give-amount" label="Amount (₹)" error={errors.amount} className="sm:col-span-2">
             <Input id="give-amount" type="number" min={0} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} />
           </Field>
+        )}
+        {person && less && (
+          <div className="space-y-1.5 rounded-xl bg-warning-soft px-4 py-2.5 text-sm font-medium text-warning sm:col-span-2">
+            <p>{final ? `${rupees(short)} will not be paid. The month is marked Paid.` : `${rupees(short)} will stay to be paid.`}</p>
+            <label className="flex items-center gap-2 text-foreground">
+              <input type="checkbox" className="size-4 accent-primary" checked={final} onChange={(e) => setFinal(e.target.checked)} />
+              Nothing more to pay (advance or leave cut)
+            </label>
+          </div>
         )}
         <Field id="give-day" label="Paid on" error={errors.paidOn}>
           <DateBox id="give-day" label="Day paid" value={form.paidOn} onChange={(d) => setForm((f) => ({ ...f, paidOn: d }))} min={`${month}-01`} max={today} clearable={false} invalid={!!errors.paidOn} />

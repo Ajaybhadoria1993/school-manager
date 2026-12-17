@@ -152,7 +152,7 @@ export function MoveStudentsDialog({
                     <label className={cn("flex cursor-pointer items-center gap-3 px-3.5 py-2.5 transition-colors", on ? "bg-primary-soft/60" : "hover:bg-surface-muted")}>
                       <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={on} onChange={() => toggle(student.id)} />
                       {numbered && (
-                        <span className="w-14 shrink-0 text-xs font-semibold tabular-nums text-foreground-muted">{student.rollNumber === null ? "-" : `Roll ${student.rollNumber}`}</span>
+                        <span className="min-w-14 shrink-0 text-xs font-semibold tabular-nums text-foreground-muted">{student.rollNumber === null ? "-" : `Roll ${student.rollNumber}`}</span>
                       )}
                       <span className="min-w-0 flex-1 truncate font-medium text-foreground">{student.name}</span>
                       <span className="shrink-0 text-xs text-foreground-muted">{student.admissionNumber}</span>
