@@ -18,9 +18,23 @@ RUN npx vite build
 FROM node:24-slim AS site
 WORKDIR /site
 ENV NEXT_TELEMETRY_DISABLED=1
+# Google Analytics 4 id of the website and the help guide; empty = no analytics at all.
+ARG NEXT_PUBLIC_GA_ID=
+ENV NEXT_PUBLIC_GA_ID=$NEXT_PUBLIC_GA_ID
 COPY website/package.json website/package-lock.json ./
 RUN npm ci
 COPY website/ ./
+RUN npm run build
+
+# The help guide (docs-site/, served at docs.<domain>): plain files too.
+FROM node:24-slim AS docs
+WORKDIR /docs
+ENV NEXT_TELEMETRY_DISABLED=1
+ARG NEXT_PUBLIC_GA_ID=
+ENV NEXT_PUBLIC_GA_ID=$NEXT_PUBLIC_GA_ID
+COPY docs-site/package.json docs-site/package-lock.json ./
+RUN npm ci
+COPY docs-site/ ./
 RUN npm run build
 
 FROM caddy:2-alpine
@@ -30,3 +44,4 @@ COPY ${CADDYFILE} /etc/caddy/Caddyfile
 COPY deploy/Caddyfile.app /etc/caddy/Caddyfile.app
 COPY --from=build /app/dist /srv
 COPY --from=site /site/out /srv-site
+COPY --from=docs /docs/out /srv-docs

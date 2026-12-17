@@ -11,5 +11,19 @@ import Caddyfile.app
 :80 {
 	# Search engines must never list the test copy.
 	header X-Robots-Tag "noindex, nofollow"
-	import app
+	@docs header_regexp Host ^docs\.
+	handle @docs {
+		import docs
+	}
+	handle {
+		import app
+	}
+	handle_errors {
+		@docs_missing header_regexp Host ^docs\.
+		handle @docs_missing {
+			root * /srv-docs
+			rewrite * /404.html
+			file_server
+		}
+	}
 }

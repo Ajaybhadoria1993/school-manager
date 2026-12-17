@@ -3,6 +3,8 @@
 **/dist
 website/.next
 website/out
+docs-site/.next
+docs-site/out
 **/.env
 **/.env.local
 deploy/api.env

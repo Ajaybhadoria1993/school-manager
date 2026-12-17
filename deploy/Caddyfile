@@ -10,6 +10,22 @@ www.{$DOMAIN} {
 	import app
 }
 
+# The help guide. Its DNS record (docs) must point here too; until it does, only this address fails.
+docs.{$DOMAIN} {
+	header Strict-Transport-Security "max-age=31536000"
+	import docs
+	handle_errors {
+		root * /srv-docs
+		rewrite * /404.html
+		file_server
+	}
+}
+
+# The test server's copy of the help guide (DNS record docs.test).
+docs.test.{$DOMAIN} {
+	reverse_proxy test-web:80
+}
+
 # The test server (docker-compose.staging.yml) has its own database, API and pages; this only hands its visitors over. When it
 # is not running, only this address fails.
 test.{$DOMAIN} {

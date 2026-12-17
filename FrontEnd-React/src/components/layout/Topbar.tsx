@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { Building2, Check, ChevronDown, LogOut, Menu, Moon, Sun } from "lucide-react";
+import { Building2, Check, ChevronDown, CircleHelp, LogOut, Menu, Moon, Sun } from "lucide-react";
+import { HELP_GUIDE_URL } from "../../constants/contact";
 import { PROFILE_ROLES } from "../../constants/profile";
 import { useAuth } from "../../hooks/useAuth";
 import { useGetMyPhotoQuery } from "../../redux/api/profileApi";
@@ -125,6 +126,18 @@ function UserMenu() {
           </>
           )}
           <div className="my-1 h-px bg-border" />
+          {/* A new tab, so that whatever is half filled in here stays. */}
+          <a
+            role="menuitem"
+            href={HELP_GUIDE_URL}
+            target="_blank"
+            rel="noreferrer"
+            onClick={() => setOpen(false)}
+            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-surface-muted"
+          >
+            <CircleHelp className="size-4 text-foreground-muted" aria-hidden />
+            Help guide
+          </a>
           <button
             role="menuitem"
             onClick={() => logout()}

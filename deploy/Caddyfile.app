@@ -56,3 +56,25 @@
 		file_server
 	}
 }
+
+# The help guide (docs-site/), at docs.<domain>: plain files only, all public.
+(docs) {
+	encode zstd gzip
+	@slash path_regexp slash ^(/[a-z0-9-]+)/$
+	redir @slash {re.slash.1} permanent
+
+	root * /srv-docs
+	header X-Content-Type-Options nosniff
+	header Referrer-Policy strict-origin-when-cross-origin
+	header X-Frame-Options SAMEORIGIN
+	@hashed path /_next/static/*
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+	@pictures path /shots/*
+	header @pictures Cache-Control "public, max-age=86400"
+	@changing not path /_next/static/* /shots/*
+	header @changing Cache-Control "no-cache"
+	@markdown path /md/*
+	header @markdown Content-Type "text/markdown; charset=utf-8"
+	try_files {path} {path}.html {path}/index.html
+	file_server
+}

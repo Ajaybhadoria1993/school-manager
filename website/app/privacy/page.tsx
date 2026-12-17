@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { LegalPage } from "@/components/LegalPage";
 import { pageMeta } from "@/lib/seo";
-import { SITE } from "@/lib/site";
+import { GA_ID, SITE } from "@/lib/site";
 
 export const metadata = pageMeta("Privacy Policy", "How EduCentrex collects, uses, shares and keeps data of schools, staff, students and parents on its website, web app and mobile apps.", "/privacy");
 
@@ -14,6 +14,7 @@ export default function Privacy() {
       title="Privacy Policy"
       lead="What we collect, why, who else touches it, how long it stays and what you can ask of us."
       path="/privacy"
+      updated={GA_ID ? "17 December 2026" : undefined}
       art="security"
       sections={[
         {
@@ -69,7 +70,11 @@ export default function Privacy() {
           body: (
             <ul>
               <li>We do not sell personal data.</li>
-              <li>We do not show advertisements, and the apps and this website carry no advertising or analytics trackers.</li>
+              {GA_ID ? (
+                <li>We do not show advertisements. The signed-in web app and the mobile apps carry no advertising or analytics trackers. This website and our help guide count visits with Google Analytics (see Cookies and device storage).</li>
+              ) : (
+                <li>We do not show advertisements, and the apps and this website carry no advertising or analytics trackers.</li>
+              )}
               <li>We do not use children&apos;s data for tracking, behavioural monitoring or targeted advertising.</li>
             </ul>
           ),
@@ -99,7 +104,7 @@ export default function Privacy() {
                   <tr><td>Hostinger</td><td>Sending and receiving our email.</td></tr>
                   <tr><td>Meta (WhatsApp Business Platform)</td><td>Sign-in codes to parents and, where a school turns it on, fee reminders, receipts and a staff attendance report.</td></tr>
                   <tr><td>Cloudflare Turnstile</td><td>Captcha on sign-in, sign-up and password forms.</td></tr>
-                  <tr><td>Google</td><td>Optional &quot;Sign in with Google&quot;, maps (live bus tracking and setting the school&apos;s location) and delivering phone notifications (Firebase Cloud Messaging).</td></tr>
+                  <tr><td>Google</td><td>Optional &quot;Sign in with Google&quot;, maps (live bus tracking and setting the school&apos;s location) and delivering phone notifications (Firebase Cloud Messaging).{GA_ID && " On this website and the help guide, counting visits (Google Analytics)."}</td></tr>
                 </tbody>
               </table>
               <p>Some of these may process data outside India. We may also disclose data when a law, court or government authority requires it.</p>
@@ -111,7 +116,13 @@ export default function Privacy() {
           heading: "Cookies and device storage",
           body: (
             <ul>
-              <li>This public website sets <strong>no cookies</strong>.</li>
+              {GA_ID ? (
+                <li>
+                  This website and the help guide (docs.educentrex.in) use <strong>Google Analytics</strong>, which sets cookies (names starting with _ga) to count visits and see which pages people use. Google receives the address of the page, the kind of device and browser, an approximate location, clicks on Sign in and Register, and the words typed in the help guide&apos;s search box. We do not use it for advertising, and it is not on any signed-in page. You can block or delete these cookies in your browser&apos;s settings.
+                </li>
+              ) : (
+                <li>This public website sets <strong>no cookies</strong>.</li>
+              )}
               <li>The web application uses three necessary cookies to keep you signed in (access token, refresh token and your &quot;remember me&quot; choice), and browser storage for display preferences such as theme and list view.</li>
               <li>Sign-in pages may load Cloudflare&apos;s captcha and Google&apos;s sign-in button, which follow their own policies.</li>
               <li>The mobile apps keep sign-in tokens in the phone&apos;s secure storage. The staff app asks for camera or photos to attach pictures and scan QR codes, and for location during a driver&apos;s trip or when a teacher or staff member marks attendance at a school that has set its location. The staff app does not read location in the background except during a driver&apos;s running trip. Both apps may ask to show notifications; the parent app asks for nothing else besides internet access.</li>

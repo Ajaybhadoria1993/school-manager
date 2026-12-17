@@ -1,0 +1,170 @@
+{
+  "fee-reminder": {
+    "date": "2026-12-17",
+    "steps": 5
+  },
+  "day-book": {
+    "date": "2026-12-17",
+    "steps": 5
+  },
+  "salary": {
+    "date": "2026-12-17",
+    "steps": 7
+  },
+  "add-vehicle": {
+    "date": "2026-12-17",
+    "steps": 8
+  },
+  "bus-route": {
+    "date": "2026-12-17",
+    "steps": 6
+  },
+  "live-tracking": {
+    "date": "2026-12-17",
+    "steps": 4
+  },
+  "school-event": {
+    "date": "2026-12-17",
+    "steps": 6
+  },
+  "joining-letter": {
+    "date": "2026-12-17",
+    "steps": 4
+  },
+  "chat": {
+    "date": "2026-12-17",
+    "steps": 4
+  },
+  "forgot-password": {
+    "date": "2026-12-17",
+    "steps": 3
+  },
+  "add-class": {
+    "date": "2026-12-17",
+    "steps": 7
+  },
+  "add-student": {
+    "date": "2026-12-17",
+    "steps": 14
+  },
+  "find-student": {
+    "date": "2026-12-17",
+    "steps": 6
+  },
+  "new-inquiry": {
+    "date": "2026-12-17",
+    "steps": 9
+  },
+  "take-attendance": {
+    "date": "2026-12-17",
+    "steps": 6
+  },
+  "apply-leave": {
+    "date": "2026-12-17",
+    "steps": 7
+  },
+  "homework": {
+    "date": "2026-12-17",
+    "steps": 5
+  },
+  "class-test": {
+    "date": "2026-12-17",
+    "steps": 7
+  },
+  "enter-marks": {
+    "date": "2026-12-17",
+    "steps": 4
+  },
+  "add-expense": {
+    "date": "2026-12-17",
+    "steps": 8
+  },
+  "add-driver": {
+    "date": "2026-12-17",
+    "steps": 7
+  },
+  "add-holiday": {
+    "date": "2026-12-17",
+    "steps": 7
+  },
+  "home-screen": {
+    "date": "2026-12-17",
+    "steps": 6
+  },
+  "school-details": {
+    "date": "2026-12-17",
+    "steps": 5
+  },
+  "school-timings": {
+    "date": "2026-12-17",
+    "steps": 6
+  },
+  "class-timetable": {
+    "date": "2026-12-17",
+    "steps": 6
+  },
+  "permissions": {
+    "date": "2026-12-17",
+    "steps": 4
+  },
+  "academic-year": {
+    "date": "2026-12-17",
+    "steps": 4
+  },
+  "add-teacher": {
+    "date": "2026-12-17",
+    "steps": 10
+  },
+  "add-staff": {
+    "date": "2026-12-17",
+    "steps": 7
+  },
+  "password-link": {
+    "date": "2026-12-17",
+    "steps": 3
+  },
+  "bulk-upload": {
+    "date": "2026-12-17",
+    "steps": 5
+  },
+  "promote-students": {
+    "date": "2026-12-17",
+    "steps": 4
+  },
+  "teacher-attendance": {
+    "date": "2026-12-17",
+    "steps": 5
+  },
+  "qr-attendance": {
+    "date": "2026-12-17",
+    "steps": 6
+  },
+  "approve-leave": {
+    "date": "2026-12-17",
+    "steps": 4
+  },
+  "schedule-exam": {
+    "date": "2026-12-17",
+    "steps": 6
+  },
+  "print-documents": {
+    "date": "2026-12-17",
+    "steps": 4
+  },
+  "fee-structure": {
+    "date": "2026-12-17",
+    "steps": 6
+  },
+  "collect-fee": {
+    "date": "2026-12-17",
+    "steps": 8
+  },
+  "sign-in": {
+    "date": "2026-12-17",
+    "steps": 4
+  },
+  "exam-timetable": {
+    "date": "2026-12-17",
+    "steps": 6
+  }
+}

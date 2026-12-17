@@ -74,6 +74,8 @@ services:
         VITE_TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
         VITE_GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
         VITE_GOOGLE_MAP_ID: ${GOOGLE_MAP_ID:-}
+        # Google Analytics of the website and help guide only (not the app). The id is public: it is in every page.
+        NEXT_PUBLIC_GA_ID: ${GA_ID:-G-XW721QFFHX}
     restart: unless-stopped
     environment:
       DOMAIN: ${DOMAIN:?}

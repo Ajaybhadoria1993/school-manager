@@ -8,6 +8,8 @@ One Linux server with Docker runs everything: MongoDB, the API and the web app, 
 |---|---|---|
 | A | `@` | the server's IPv4 address |
 | A (or CNAME to `educentrex.in`) | `www` | the server's IPv4 address |
+| A | `docs` | the server's IPv4 address (the help guide, `docs-site/`) |
+| A | `docs.test` | the server's IPv4 address (the test copy of the guide) |
 
 Remove other A / AAAA records of `@` and `www` (the parking page). HTTPS starts working only after this.
 
@@ -69,6 +71,8 @@ base directory `/deploy`, file `/docker-compose.coolify.yml`, proxy "Custom" (Ca
 - Passwords and keys are the app's Environment Variables in Coolify. `set-secrets.sh` and `docker compose up` are for the setup
   without Coolify (the sections above); on this server `docker-compose.yml` is renamed so the two cannot run together.
 - To go back: stop the app in Coolify, rename the file back in `/opt/educentrex/deploy`, and `docker compose up -d`.
+- Google Analytics runs on the live website and help guide, never in the signed-in app. Its id is the default of `GA_ID` in the
+  compose file (public, it is in every page); the test server has none. It is built into the pages, so Redeploy after changing it.
 - `backup.sh`, `pull-backup.ps1` and `import-data.sh` work either way.
 
 Coolify itself is in `/data/coolify`. Ports 8000, 6001, 6002 and 8080 are dropped from the internet by `coolify-lockdown.service`

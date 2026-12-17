@@ -44,6 +44,7 @@ export function Footer() {
             <li><Link href="/about" className={link}>About</Link></li>
             <li><Link href="/pricing" className={link}>Pricing</Link></li>
             <li><Link href="/faq" className={link}>FAQ</Link></li>
+            <li><a href={SITE.docs} className={link}>Help guide</a></li>
             <li><Link href="/contact" className={link}>Contact</Link></li>
             <li><a href={APP.login} className={link}>Sign in</a></li>
             <li><a href={APP.register} className={link}>Register your school</a></li>

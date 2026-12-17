@@ -1,0 +1,60 @@
+@import "@fontsource-variable/outfit";
+@import "tailwindcss";
+
+/* The brand: navy and orange from the logo, the app's blue for actions, green for money and offers (the creatives). */
+@theme {
+  --font-sans: "Outfit Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-ink: #0f172a;
+  --color-muted: #556377;
+  --color-line: #e2e8f0;
+  --color-canvas: #f6f8fc;
+  --color-navy: #033083;
+  --color-navy-deep: #06215c;
+  --color-blue: #2563eb;
+  --color-blue-soft: #eef4ff;
+  --color-orange: #fd8d05;
+  --color-orange-ink: #a85a00;
+  --color-orange-soft: #fff4e6;
+  --color-green: #15803d;
+  --color-green-soft: #eaf7ee;
+}
+
+html { scroll-behavior: smooth; }
+body { background: #fff; color: var(--color-ink); -webkit-font-smoothing: antialiased; }
+h1, h2, h3 { letter-spacing: -0.015em; text-wrap: balance; }
+:focus-visible { outline: 3px solid var(--color-blue); outline-offset: 2px; }
+
+@layer components {
+  .wrap { @apply mx-auto w-full max-w-6xl px-5 sm:px-8; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-base font-semibold transition; }
+  .btn-primary { @apply bg-blue text-white shadow-lg shadow-blue/25 hover:bg-navy; }
+  .btn-ghost { @apply border border-line bg-white text-navy hover:border-blue hover:text-blue; }
+  .eyebrow { @apply text-sm font-semibold uppercase tracking-wider text-orange-ink; }
+  .h2 { @apply text-3xl font-bold text-navy sm:text-4xl; }
+  .lead { @apply text-lg leading-relaxed text-muted; }
+  .card { @apply rounded-2xl border border-line bg-white p-6; }
+  /* Policy pages: plain, readable text. */
+  .prose-page h2 { @apply mt-10 mb-3 scroll-mt-24 text-2xl font-bold text-navy; }
+  .prose-page h3 { @apply mt-6 mb-2 text-lg font-semibold text-ink; }
+  .prose-page p, .prose-page li { @apply leading-relaxed text-muted; }
+  .prose-page p { @apply mb-3; }
+  .prose-page ul { @apply mb-4 list-disc space-y-1.5 pl-6; }
+  .prose-page a { @apply font-medium text-blue underline underline-offset-2; }
+  .prose-page strong { @apply font-semibold text-ink; }
+  .prose-page table { @apply mb-4 w-full border-collapse text-left text-sm; }
+  .prose-page th { @apply border border-line bg-canvas px-3 py-2 font-semibold text-ink; }
+  .prose-page td { @apply border border-line px-3 py-2 align-top leading-relaxed text-muted; }
+}
+
+/* A picture opened big: it can be moved around on a small screen. */
+.help-zoom { margin: auto; max-width: 96vw; max-height: 92vh; overflow: auto; border: 0; border-radius: 1rem; padding: 0; }
+.help-zoom::backdrop { background: rgb(3 13 40 / 0.8); }
+.help-zoom img { width: max(96vw, 900px); max-width: 1366px; height: auto; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+/* Printing a guide: only the guide, with every step. */
+@media print {
+  header, footer, aside { display: none !important; }
+  .help-step[hidden] { display: block !important; }
+  .help-step { break-inside: avoid; }
+}
