@@ -486,7 +486,7 @@ describe("the export in the school's own layout", () => {
   it("lets a school add fields of its own: asked, checked by kind, kept, changed, exported, and deleted", async () => {
     const s = await school("Sunrise Public School", "classic");
     const own = [
-      { key: "c_house1", label: "House", type: "choice", options: ["Red", "Blue"], mode: "required" },
+      { key: "c_house1", label: "Club", type: "choice", options: ["Red", "Blue"], mode: "required" },
       { key: "c_bus001", label: "Bus pass no.", type: "text", mode: "optional" },
       { key: "c_fee001", label: "Fee paid", type: "yesNo", mode: "optional" },
       { key: "c_hgt001", label: "Height (cm)", type: "number", mode: "optional" },
@@ -496,7 +496,7 @@ describe("the export in the school's own layout", () => {
     const usual = (await get(s.token, "/settings")).body.data.exportColumns as { key: string; heading: string }[];
     const layout = [
       ...usual,
-      { key: "c_house1", heading: "House" },
+      { key: "c_house1", heading: "Club" },
       { key: "c_join01", heading: "Hostel from" },
       { key: "c_fee001", heading: "Fee paid" },
     ];
@@ -506,11 +506,11 @@ describe("the export in the school's own layout", () => {
 
     // Asked and checked by kind, with the form's words.
     const missingHouse = await post(s.token, "", complete(s.class5));
-    expect(details(missingHouse)).toContainEqual({ path: "custom.c_house1", message: "Choose the House" });
+    expect(details(missingHouse)).toContainEqual({ path: "custom.c_house1", message: "Choose the Club" });
     const wrong = await post(s.token, "", complete(s.class5, { custom: { c_house1: "Green", c_hgt001: "12", c_join01: "2026-02-30", c_fee001: "yes", c_other1: "x" } }));
     expect(details(wrong)).toEqual(
       expect.arrayContaining([
-        { path: "custom.c_house1", message: "Choose the House from the list" },
+        { path: "custom.c_house1", message: "Choose the Club from the list" },
         { path: "custom.c_hgt001", message: "Enter a number for Height (cm)" },
         { path: "custom.c_join01", message: "Choose a valid date for Hostel from" },
         { path: "custom.c_fee001", message: "Say yes or no" },
@@ -523,7 +523,7 @@ describe("the export in the school's own layout", () => {
 
     // A needed one cannot be cleared; an optional one can; the others stay.
     const id = ok.body.data.id;
-    expect(details(await patch(s.token, `/${id}`, { custom: { c_house1: null } }))).toContainEqual({ path: "custom.c_house1", message: "Choose the House" });
+    expect(details(await patch(s.token, `/${id}`, { custom: { c_house1: null } }))).toContainEqual({ path: "custom.c_house1", message: "Choose the Club" });
     const changed = await patch(s.token, `/${id}`, { custom: { c_house1: "Blue", c_bus001: null } });
     expect(changed.status, JSON.stringify(changed.body)).toBe(200);
     expect(changed.body.data.custom).toEqual({ c_house1: "Blue", c_fee001: true, c_hgt001: 132, c_join01: "2026-04-01" });
@@ -537,7 +537,7 @@ describe("the export in the school's own layout", () => {
     const headings = (sheet.getRow(1).values as unknown[]).slice(1);
     expect(headings).toEqual(layout.map((c) => c.heading));
     const first = Object.fromEntries(headings.map((h, i) => [h as string, (sheet.getRow(2).values as unknown[])[i + 1]]));
-    expect(first).toMatchObject({ "Student Name": "Asha Verma", Class: "Class 5", House: "Blue", "Hostel from": "01-04-2026", "Fee paid": "Yes" });
+    expect(first).toMatchObject({ "Student Name": "Asha Verma", Class: "Class 5", Club: "Blue", "Hostel from": "01-04-2026", "Fee paid": "Yes" });
 
     // What cannot be: a field's kind changed, a name of the list or twice, a list without choices, a needed tick, a column of no field.
     const refused = await put(s.token, "/settings", {
@@ -546,7 +546,7 @@ describe("the export in the school's own layout", () => {
         { key: "c_bus001", label: "Religion", type: "text", mode: "optional" },
         { key: "c_fee001", label: "Fee paid", type: "yesNo", mode: "required" },
         { key: "c_hgt001", label: "Height (cm)", type: "text", mode: "optional" },
-        { key: "c_new001", label: "house", type: "choice", options: [], mode: "optional" },
+        { key: "c_new001", label: "club", type: "choice", options: [], mode: "optional" },
       ],
     });
     expect(details(refused)).toEqual(
@@ -671,7 +671,7 @@ describe("a bulk import and the school's needs", () => {
 
   it("lists what the school made mandatory and a row lacks, by the form's labels, and still admits the row", async () => {
     const s = await school();
-    await put(s.token, "/settings", { customFields: [{ key: "c_house1", label: "House", type: "choice", options: ["Red", "Blue"], mode: "required" }] });
+    await put(s.token, "/settings", { customFields: [{ key: "c_house1", label: "Club", type: "choice", options: ["Red", "Blue"], mode: "required" }] });
     // A check says what is missing, and nobody is written.
     expect((await upload(s.token, bare(s.class5), true)).body.data.results[0].missing).toHaveLength(13);
     expect(await Student.countDocuments({ tenantId: s.tenantId })).toBe(0);
@@ -691,15 +691,15 @@ describe("a bulk import and the school's needs", () => {
       "TC number",
       "Parent's occupation",
       "Father and mother",
-      "House",
+      "Club",
     ]);
     expect(await Student.countDocuments({ tenantId: s.tenantId })).toBe(1);
 
     // An answer to a field of the school's own that is given wrong is left out, with a warning.
     const wrong = await upload(s.token, complete(s.class5, { firstName: "Bani", custom: { c_house1: "Green" } }), true);
     expect(wrong.body.data.results[0]).toMatchObject({ ok: true, errors: [] });
-    expect(wrong.body.data.results[0].warnings).toContain("House: Choose the House from the list (left empty)");
-    expect(wrong.body.data.results[0].missing).toContain("House");
+    expect(wrong.body.data.results[0].warnings).toContain("Club: Choose the Club from the list (left empty)");
+    expect(wrong.body.data.results[0].missing).toContain("Club");
 
     // Everything the school needs: nothing is missing.
     const done = await upload(s.token, complete(s.class5, { firstName: "Cara", rollNumber: 5, guardians: [{ name: "Anil Rao", relation: "Father", isPrimary: true, mobile: "9111111111", occupation: "Driver" }, { name: "Sita Rao", relation: "Mother", isPrimary: false, occupation: "Teacher" }], custom: { c_house1: "Red" } }));

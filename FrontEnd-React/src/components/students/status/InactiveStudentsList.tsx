@@ -13,7 +13,7 @@ import { Card } from "../../ui/Card";
 import { Input } from "../../ui/Input";
 import { Skeleton } from "../../ui/Skeleton";
 import { useToast } from "../../ui/toast-context";
-import { StudentAvatar } from "../StudentAvatar";
+import { StudentFace } from "../StudentFace";
 import { StudentsNotice } from "../StudentsNotice";
 import { PlacementDialog } from "./PlacementDialog";
 
@@ -183,7 +183,7 @@ export function InactiveStudentsList() {
                       )}
                       <td className="px-4 py-3 align-middle">
                         <div className="flex items-center gap-3">
-                          <StudentAvatar name={s.name} seed={s.admissionNumber} size="sm" />
+                          <StudentFace gender={s.gender} size="sm" />
                           <div className="min-w-0">
                             <Link to={`/school/students/${s.id}`} className="block truncate font-bold text-foreground hover:text-primary-deep focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20">
                               {s.name}

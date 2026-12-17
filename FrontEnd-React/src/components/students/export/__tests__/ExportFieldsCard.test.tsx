@@ -50,13 +50,13 @@ describe("the Excel's columns", () => {
 
   it("a field of the school's own says so, and its kind: a list says how many choices", () => {
     const own = [
-      { key: "c_house1", label: "House", type: "choice" as const, options: ["Red", "Blue"], mode: "required" as const },
+      { key: "c_house1", label: "Club", type: "choice" as const, options: ["Red", "Blue"], mode: "required" as const },
       { key: "c_bus001", label: "Bus pass no.", type: "text" as const, options: [], mode: "optional" as const },
     ];
-    const base = draftOf({ ...SETTINGS, customFields: own, exportColumns: [...defaultLayout(), { key: "c_house1", heading: "School House" }] });
+    const base = draftOf({ ...SETTINGS, customFields: own, exportColumns: [...defaultLayout(), { key: "c_house1", heading: "School Club" }] });
     card({ draft: base });
     const group = (name: string) => within(rowByName(name)).getByTestId("column-group").textContent;
-    expect(group("School House")).toBe("Your own field · List of choices (2)");
+    expect(group("School Club")).toBe("Your own field · List of choices (2)");
     // Out of the file, but still one of the school's own.
     expect(group("Bus pass no.")).toBe("Your own field · Text");
   });

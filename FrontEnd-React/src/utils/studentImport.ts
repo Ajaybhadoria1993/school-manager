@@ -51,6 +51,7 @@ export type ImportField =
   | "apaarId"
   | "pen"
   | "srNumber"
+  | "house"
   | "religion"
   | "nationality"
   | "emergencyMobile"
@@ -116,6 +117,7 @@ export const IMPORT_FIELDS: readonly FieldDef[] = [
   { key: "apaarId", label: "APAAR ID", kind: "optional", input: "text", hint: "12 digits", synonyms: ["apaarid", "apaar", "apaarno", "aparid", "apar", "abcid"] },
   { key: "pen", label: "PEN", kind: "optional", input: "text", hint: "11 digits (UDISE+)", synonyms: ["pen", "penno", "pennumber", "permanenteducationnumber", "udisepen", "studentpen"] },
   { key: "srNumber", label: "SR / Scholar no.", kind: "optional", input: "text", hint: "The old register's number", synonyms: ["srscholarno", "srno", "srnumber", "scholarno", "scholarnumber", "scholarregisterno"] },
+  { key: "house", label: "House", kind: "optional", input: "text", hint: "For example Blue House", synonyms: ["house", "housename", "schoolhouse", "studenthouse"] },
   { key: "religion", label: "Religion", kind: "optional", input: "religion", hint: "Hindu, Muslim, Sikh...", synonyms: ["religion", "dharm", "dharma", "धर्म"] },
   { key: "nationality", label: "Nationality", kind: "optional", input: "text", hint: "Indian", synonyms: ["nationality", "citizenship"] },
   { key: "emergencyMobile", label: "Emergency / WhatsApp no.", kind: "optional", input: "text", hint: "10 digits", synonyms: ["emergencywhatsappno", "emergencyno", "emergencynumber", "emergencymobile", "emergencycontact", "emergencycontactno", "whatsappnumber"] },
@@ -150,6 +152,7 @@ const RULE_OF_FIELD: Partial<Record<ImportField, FormFieldKey>> = {
   apaarId: "apaarId",
   pen: "pen",
   srNumber: "srNumber",
+  house: "house",
   religion: "religion",
   nationality: "nationality",
   emergencyMobile: "emergencyMobile",
@@ -768,6 +771,7 @@ const PATH_FIELDS: Record<string, ImportField[]> = {
   apaarId: ["apaarId"],
   pen: ["pen"],
   srNumber: ["srNumber"],
+  house: ["house"],
   religion: ["religion"],
   nationality: ["nationality"],
   emergencyMobile: ["emergencyMobile"],
@@ -977,6 +981,7 @@ export function prepareRow(
     apaarId: idDigits(get("apaarId")),
     pen: idDigits(get("pen")),
     srNumber: get("srNumber"),
+    house: get("house"),
     religion: normaliseReligion(get("religion")),
     nationality: get("nationality"),
     emergencyMobile: get("emergencyMobile") ? normaliseMobile(get("emergencyMobile")) : "",
@@ -1086,7 +1091,7 @@ const SCHOOL_PATHS = new Set<string>(STUDENT_FORM_FIELDS.map((f) => pathOfRule(f
 /** The details that are often the same for many students, so one value can fill every empty box (never a name or an ID number). */
 export const FILL_TOGETHER: ReadonlySet<string> = new Set<ImportField>([
   "admissionDate", "category", "address", "area", "city", "state", "pincode", "previousSchool", "lastClass", "tcDate", "bloodGroup",
-  "fatherOccupation", "motherOccupation", "guardianOccupation", "religion", "nationality", "disability", "medicalNotes",
+  "fatherOccupation", "motherOccupation", "guardianOccupation", "house", "religion", "nationality", "disability", "medicalNotes",
   "feeConcession", "transportRoute", "transportStop",
 ]);
 

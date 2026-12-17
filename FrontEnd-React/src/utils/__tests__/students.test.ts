@@ -340,8 +340,8 @@ describe("the boxes Fill in points at (2026-12-17)", () => {
   });
 
   it("a detail the school needs (by its label on Manage fields) and the school's own field", () => {
-    const own = [{ key: "house", label: "House", type: "text", mode: "required", options: [] }] as unknown as CustomFieldDef[];
-    expect(pathsToFill(["Aadhaar number", "City or village", "House"], person(), own)).toEqual(["aadhaarNumber", "address.city", "custom.house"]);
+    const own = [{ key: "house", label: "Club", type: "text", mode: "required", options: [] }] as unknown as CustomFieldDef[];
+    expect(pathsToFill(["Aadhaar number", "City or village", "Club"], person(), own)).toEqual(["aadhaarNumber", "address.city", "custom.house"]);
   });
 
   it("a box that is filled is not pointed at any more", () => {

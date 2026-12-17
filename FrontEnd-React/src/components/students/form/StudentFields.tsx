@@ -15,9 +15,9 @@ import { FORM_GRID } from "./formGrid";
 
 /**
  * The student, in rows of three like a new-patient form: first name, last name and gender; date of birth, admission date and the
- * age they come to (worked out, not typed); category, blood group and religion (each as the school wants it, or not asked).
+ * age they come to (worked out, not typed); category, blood group, religion and house (each as the school wants it, or not asked).
  * `admissionDate={false}` leaves the admission date out (the admission page asks it in its Academic step); `extras={false}` leaves the
- * blood group and the religion out (the admission page asks them where the school placed them).
+ * blood group, religion and house out (the admission page asks them where the school placed them).
  */
 export function StudentFields({
   form,
@@ -93,6 +93,7 @@ export function StudentFields({
         )}
         {extras && <FieldBox form={form} rule="bloodGroup" />}
         {extras && <FieldBox form={form} rule="religion" />}
+        {extras && <FieldBox form={form} rule="house" />}
       </div>
     </FormSection>
   );

@@ -58,6 +58,11 @@ export interface FillRequests {
   roll?: number;
 }
 
+/** Nothing was filled: no change of the student, no parent, no new parent and no roll number. */
+export function nothingToSend(sent: FillRequests): boolean {
+  return !sent.patch && sent.guardians.length === 0 && !sent.add && sent.roll === undefined;
+}
+
 /** The boxes of a student's own, in the order the website's form has them: the label the server lists, the box it asks. */
 const OWN: { label: string; key: string; kind: FillKind; options?: string[] }[] = [
   { label: 'Last name', key: 'lastName', kind: 'text' },

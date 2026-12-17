@@ -23,6 +23,7 @@ import {
   FIELD_MODES,
   MAX_CUSTOM_FIELDS,
   MAX_CUSTOM_LABEL,
+  OLD_OWN_NAMES,
   MAX_CUSTOM_OPTION,
   MAX_CUSTOM_OPTIONS,
   MAX_CUSTOM_TEXT,
@@ -264,6 +265,7 @@ const recordBoxes = {
   apaarId: digits(/^\d{12}$/, "APAAR ID is 12 digits"),
   pen: digits(/^\d{11}$/, "PEN is 11 digits"),
   srNumber: textBox("SR / Scholar number", 30),
+  house: textBox("house", 40),
   religion: z.enum(RELIGIONS, { message: "Choose a religion from the list" }),
   nationality: textBox("nationality", 40),
   emergencyMobile: phoneNumber(MOBILE_MESSAGE, INDIAN_MOBILE),
@@ -283,6 +285,7 @@ const recordsOptional = {
   apaarId: optional(r.apaarId),
   pen: optional(r.pen),
   srNumber: optional(r.srNumber),
+  house: optional(r.house),
   religion: optional(r.religion),
   nationality: optional(r.nationality),
   emergencyMobile: optional(r.emergencyMobile),
@@ -301,6 +304,7 @@ const recordsClearable = {
   apaarId: clearable(r.apaarId),
   pen: clearable(r.pen),
   srNumber: clearable(r.srNumber),
+  house: clearable(r.house),
   religion: clearable(r.religion),
   nationality: clearable(r.nationality),
   emergencyMobile: clearable(r.emergencyMobile),
@@ -1041,6 +1045,9 @@ const LIST_NAMES = new Map<string, string>([
   ...EXPORT_COLUMNS.map((c) => [c.heading.toLowerCase(), c.heading] as [string, string]),
   ...STUDENT_FORM_FIELDS.map((f) => [f.label.toLowerCase(), f.label] as [string, string]),
 ]);
+// "House" became a field of the list in 2026-12-17: a school that already had its own field of that name keeps it (its fields can still be saved), and the
+// service refuses it as the name of a new one (`OLD_OWN_NAMES`).
+for (const name of OLD_OWN_NAMES) LIST_NAMES.delete(name.toLowerCase());
 const tidyText = (v: unknown) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ") : "");
 
 /**

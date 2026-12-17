@@ -131,6 +131,7 @@ export class StudentFileService {
       ["apaarId", "APAAR ID"],
       ["pen", "PEN"],
       ["srNumber", "SR / Scholar number"],
+      ["house", "House"],
       ["religion", "Religion"],
       ["nationality", "Nationality"],
       ["emergencyMobile", "Emergency number"],

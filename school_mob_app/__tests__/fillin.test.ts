@@ -5,6 +5,7 @@ import {
   leftForWebsite,
   lackingParent,
   missingLabel,
+  nothingToSend,
   requestsFor,
   type FillStudent,
 } from '@/features/students/fillIn/model';
@@ -161,5 +162,14 @@ describe('the roll number (2026-12-17)', () => {
     expect(sent.patch).toEqual({ gender: 'Male' });
     expect(sent.roll).toBe(12);
     expect(requestsFor(boxes, { gender: 'Male', rollNumber: '' }, student()).roll).toBeUndefined();
+  });
+
+  it('alone is something to save (a student who lacks only the roll number)', () => {
+    const boxes = boxesFor(['Roll number'], student(), []);
+    expect(nothingToSend(requestsFor(boxes, { rollNumber: '12' }, student()))).toBe(false);
+    expect(nothingToSend(requestsFor(boxes, { rollNumber: '' }, student()))).toBe(true);
+    const more = boxesFor(['Gender'], student(), []);
+    expect(nothingToSend(requestsFor(more, { gender: 'Male' }, student()))).toBe(false);
+    expect(nothingToSend(requestsFor(more, {}, student()))).toBe(true);
   });
 });

@@ -4,7 +4,7 @@ import { firstStepWithProblems, problemPathsOf, stepKeyOfPath, stepsFor } from "
 import { customForClass } from "../fieldRules";
 import { placeIn } from "../placement";
 
-const own = (mode: CustomFieldDef["mode"]): CustomFieldDef => ({ key: "c_house1", label: "House", type: "text", options: [], mode });
+const own = (mode: CustomFieldDef["mode"]): CustomFieldDef => ({ key: "c_house1", label: "Club", type: "text", options: [], mode });
 const MORE: StepDef = { key: "more", name: "More details" };
 const HEALTH: StepDef = { key: "s_health1", name: "Health" };
 

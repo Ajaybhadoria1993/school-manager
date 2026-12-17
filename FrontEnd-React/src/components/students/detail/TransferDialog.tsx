@@ -201,7 +201,7 @@ export function TransferDialog({ student, onClose }: { student: StudentDetail; o
               />
             </Field>
           )}
-          <Field id="transfer-roll" label="Roll number" optional hint="Leave it empty to give none (a roll number is per section)." error={problem?.field === "roll" ? problem.message : undefined}>
+          <Field id="transfer-roll" label="Roll number" optional hint="A roll number is per section. If you leave it empty, give one later on the student's page." error={problem?.field === "roll" ? problem.message : undefined}>
             <Input id="transfer-roll" inputMode="numeric" maxLength={MAX_ROLL_DIGITS} value={roll} onChange={(e) => setRoll(e.target.value.replace(/\D/g, ""))} />
           </Field>
           <Field id="transfer-reason" label="Reason" optional>

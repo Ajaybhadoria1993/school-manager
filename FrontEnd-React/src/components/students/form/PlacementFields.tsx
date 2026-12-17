@@ -117,6 +117,7 @@ export function PlacementFields({
   pickOnlySection = "withRoom",
   canAddStream = false,
   studentId,
+  rollKept = false,
   index = 0,
 }: {
   form: StudentForm;
@@ -140,6 +141,8 @@ export function PlacementFields({
   canAddStream?: boolean;
   /** On a student's page: the student (their own roll number is not a clash with themselves). */
   studentId?: string;
+  /** The student already has a roll number: it can be changed, not emptied (so the box is not "optional"). Not given on the admission page. */
+  rollKept?: boolean;
   index?: number;
 }) {
   const name = useId();
@@ -439,7 +442,7 @@ export function PlacementFields({
               </div>
             </Field>
 
-            <Field id={fieldId("rollNumber")} label="Roll number" optional={!studentId} error={form.errorOf("rollNumber")} hint={`Up to ${MAX_ROLL_DIGITS} digits, once in a section.`}>
+            <Field id={fieldId("rollNumber")} label="Roll number" optional={!rollKept} error={form.errorOf("rollNumber")} hint={`Up to ${MAX_ROLL_DIGITS} digits, once in a section.`}>
               <div className="space-y-2">
                 <div className="relative">
                   <Input {...form.bind("rollNumber", "digits")} icon={Hash} inputMode="numeric" maxLength={MAX_ROLL_DIGITS} placeholder="For example 12" className="pr-9" />

@@ -82,8 +82,9 @@ export function GuardianFields({
         )}
 
         <Field id={fieldId(at("relation"))} label={mode === "edit" ? "Relation to this student" : "Relation"} error={form.errorOf(at("relation"))}>
-          {mode === "edit" ? (
-            // A relation does not change after admission (a child's father stays the father): shown as a box that cannot be typed in.
+          {mode === "edit" && g.id ? (
+            // A saved parent's relation does not change (a child's father stays the father): shown as a box that cannot be typed in. A place for a parent
+            // not added yet (a student who came with none) lets the relation be chosen, like the admission page does.
             <p
               id={fieldId(at("relation"))}
               tabIndex={-1}

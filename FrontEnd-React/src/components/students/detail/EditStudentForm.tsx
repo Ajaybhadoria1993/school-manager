@@ -258,6 +258,7 @@ export function EditStudentForm({
               ownSectionId={student.place?.sectionId ?? null}
               canAddStream={can("classes.manage")}
               studentId={student.id}
+              rollKept={student.place?.rollNumber != null}
               index={1}
               onPickFull={(section, load) => setAsk({ kind: "full-pick", section, load })}
             />

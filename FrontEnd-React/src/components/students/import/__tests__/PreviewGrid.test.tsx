@@ -17,9 +17,9 @@ const STRUCTURE: AcademicStructure = {
   ],
   totals: { departments: 0, classes: 2, sections: 1, seats: 30 },
 };
-const HOUSE: CustomFieldDef = { key: "c_house1", label: "House", type: "choice", options: ["Red", "Blue"], mode: "optional" };
+const HOUSE: CustomFieldDef = { key: "c_house1", label: "Club", type: "choice", options: ["Red", "Blue"], mode: "optional" };
 
-const HEADERS = ["S.No", "Student Name", "Class", "Sec", "Gender", "DOB", "Father Name", "Mobile No", "House", "Address", "City", "State", "PIN", "Previous School"];
+const HEADERS = ["S.No", "Student Name", "Class", "Sec", "Gender", "DOB", "Father Name", "Mobile No", "Club", "Address", "City", "State", "PIN", "Previous School"];
 /** Every row has the address and the school it comes from (the details every school needs), so only what a test is about is wrong. */
 const HOME = ["12 MG Road", "Bhopal", "MP", "462001", "Little Flower School"];
 const FILE = [
@@ -131,7 +131,7 @@ describe("the table of the file", () => {
     expect(screen.getByRole("combobox", { name: /What the column "Class" is$/ })).toHaveValue("Class");
     expect(screen.getByRole("combobox", { name: /What the column "Student Name" is$/ })).toHaveValue("Student name (whole)");
     expect(screen.getByRole("combobox", { name: /What the column "S.No" is$/ })).toHaveValue("Not uploaded");
-    expect(screen.getByRole("combobox", { name: /What the column "House" is$/ })).toHaveValue("House (your own)");
+    expect(screen.getByRole("combobox", { name: /What the column "Club" is$/ })).toHaveValue("Club (your own)");
     expect(box("Student Name", 4)).toHaveValue("Asha Verma");
     expect(box("DOB", 4)).toHaveAttribute("placeholder", "DD-MM-YYYY");
     expect(screen.getAllByText("Ready")).toHaveLength(2);
@@ -223,7 +223,7 @@ describe("the table of the file", () => {
     setup();
     const classes = document.getElementById(box("Class", 4).getAttribute("list")!);
     expect([...classes!.querySelectorAll("option")].map((o) => o.value)).toEqual(["Class 1", "Class 6"]);
-    const houses = document.getElementById(box("House", 4).getAttribute("list")!);
+    const houses = document.getElementById(box("Club", 4).getAttribute("list")!);
     expect([...houses!.querySelectorAll("option")].map((o) => o.value)).toEqual(["Red", "Blue"]);
   });
 
@@ -270,7 +270,7 @@ describe("the table of the file", () => {
     const { user } = setup();
     await user.click(screen.getByRole("combobox", { name: /What the column "Class" is$/ }));
     const names = (await screen.findAllByRole("option")).map((o) => o.textContent);
-    expect(names).toEqual(expect.arrayContaining(["Not uploaded", "Roll no.", "Class", "Gender", "House (your own)"]));
+    expect(names).toEqual(expect.arrayContaining(["Not uploaded", "Roll no.", "Class", "Gender", "Club (your own)"]));
     expect(names.at(-1)).toBe("Add a new field…");
     expect(screen.getByRole("option", { name: "Class" })).toHaveAttribute("aria-selected", "true");
   });

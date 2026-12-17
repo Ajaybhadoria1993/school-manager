@@ -114,6 +114,7 @@ export const STUDENT_SHEET_COLUMNS = [
   { key: "apaarId", header: "APAAR ID", kind: "optional", width: 15, note: "12 digits." },
   { key: "pen", header: "PEN", kind: "optional", width: 14, note: "The 11-digit Permanent Education Number (UDISE+)." },
   { key: "srNumber", header: "SR / Scholar No.", kind: "optional", width: 15, note: "The number in the school's old register." },
+  { key: "house", header: "House", kind: "optional", width: 14, note: "The house the student belongs to, for example Blue House." },
   { key: "religion", header: "Religion", kind: "optional", width: 14, note: "As in the list." },
   { key: "nationality", header: "Nationality", kind: "optional", width: 13, note: "For example Indian." },
   { key: "emergencyMobile", header: "Emergency / WhatsApp No.", kind: "optional", width: 18, note: "10 digits starting with 6, 7, 8 or 9." },
@@ -161,6 +162,7 @@ export const STUDENT_FORM_FIELDS = [
   { key: "admissionDate", label: "Admission date", group: "Student", default: "hidden", message: "Choose the admission date" },
   { key: "category", label: "Category", group: "Student", default: "required", message: "Choose the category" },
   { key: "bloodGroup", label: "Blood group", group: "Student", default: "optional", message: "Choose the blood group" },
+  { key: "house", label: "House", group: "Student", default: "optional", message: "Enter the house" },
   { key: "secondParent", label: "Both parents (father and mother)", group: "Parents", default: "required", message: "Add both parents: the father and the mother (a name is enough for the one without a mobile number)" },
   { key: "guardianOccupation", label: "Parent's occupation", group: "Parents", default: "required", message: "Enter the occupation" },
   { key: "addressLine1", label: "House and street", group: "Address", default: "required", message: "Enter the street address" },
@@ -270,6 +272,7 @@ export const EXPORT_COLUMNS = [
   { key: "state", heading: "State", locked: true },
   { key: "pincode", heading: "PIN Code", locked: true },
   { key: "bloodGroup", heading: "Blood Group" },
+  { key: "house", heading: "House" },
   { key: "aadhaarNumber", heading: "Aadhaar No." },
   { key: "samagraId", heading: "Samagra ID" },
   { key: "apaarId", heading: "APAAR ID" },
@@ -303,6 +306,7 @@ export const RULE_OF_COLUMN: Partial<Record<ExportColumnKey, FormFieldKey>> = {
   admissionDate: "admissionDate",
   category: "category",
   bloodGroup: "bloodGroup",
+  house: "house",
   motherName: "secondParent",
   fatherOccupation: "guardianOccupation",
   motherOccupation: "guardianOccupation",
@@ -381,6 +385,8 @@ export type CustomFieldType = (typeof CUSTOM_FIELD_TYPES)[number];
 export const CUSTOM_KEY = /^c_[a-z0-9]{4,16}$/;
 export const MAX_CUSTOM_FIELDS = 20;
 export const MAX_CUSTOM_LABEL = 40;
+/** Names that joined the list of fields after schools had made fields of their own with them: such a field is kept, a new one may not take the name. */
+export const OLD_OWN_NAMES = ["House"];
 export const MAX_CUSTOM_OPTIONS = 30;
 export const MAX_CUSTOM_OPTION = 40;
 export const MAX_CUSTOM_TEXT = 200;
@@ -416,6 +422,7 @@ export const ADMIT_STEPS = ["personal", "academic", "parents", "more"] as const;
 export type AdmitStep = (typeof ADMIT_STEPS)[number];
 export const MOVABLE_FIELDS = [
   { key: "bloodGroup", step: "personal" },
+  { key: "house", step: "academic" },
   { key: "srNumber", step: "academic" },
   { key: "pen", step: "academic" },
   { key: "aadhaarNumber", step: "academic" },

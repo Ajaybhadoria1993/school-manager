@@ -288,21 +288,21 @@ describe("Bulk upload: Preview & fix is just the table", () => {
     await user.click(screen.getByRole("button", { name: "Add a column" }));
     await user.click(screen.getByRole("button", { name: "Not in the list? Create a new field of your own" }));
     const dialog = await screen.findByRole("dialog");
-    await user.type(within(dialog).getByLabelText(/Name of the field/), "House");
+    await user.type(within(dialog).getByLabelText(/Name of the field/), "Club");
     await user.click(within(dialog).getByRole("radio", { name: "List of choices" }));
     await user.type(within(dialog).getByLabelText(/Choices/), "Red{Enter}Blue");
     await user.click(within(dialog).getByRole("button", { name: "Add the field" }));
 
-    expect(await screen.findByRole("combobox", { name: /What the column "House" is$/ })).toHaveValue("House (your own)");
+    expect(await screen.findByRole("combobox", { name: /What the column "Club" is$/ })).toHaveValue("Club (your own)");
     const put = calls.filter((c) => c.method === "PUT");
     expect(put).toHaveLength(1);
     const sent = put[0].body as { customFields: { key: string; label: string; options: string[] }[]; exportColumns: { key: string; heading: string }[] };
-    expect(sent.customFields).toEqual([expect.objectContaining({ label: "House", type: "choice", options: ["Red", "Blue"], mode: "optional" })]);
+    expect(sent.customFields).toEqual([expect.objectContaining({ label: "Club", type: "choice", options: ["Red", "Blue"], mode: "optional" })]);
     const key = sent.customFields[0].key;
-    expect(sent.exportColumns).toEqual([...defaultLayout(), { key, heading: "House" }]);
+    expect(sent.exportColumns).toEqual([...defaultLayout(), { key, heading: "Club" }]);
     // The person is put in the new column's first box.
-    expect(box("House", 2)).toHaveFocus();
-    await user.type(box("House", 2), "red");
+    expect(box("Club", 2)).toHaveFocus();
+    await user.type(box("Club", 2), "red");
     await user.tab();
 
     await user.click(uploadButton());

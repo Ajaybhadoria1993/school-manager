@@ -14,6 +14,7 @@ import { EditStudentForm } from "../../components/students/detail/EditStudentFor
 import { StudentDocumentsCard } from "../../components/students/detail/StudentDocumentsCard";
 import { StudentFeesCard } from "../../components/students/detail/StudentFeesCard";
 import { MissingDetailsCard } from "../../components/students/detail/MissingDetailsCard";
+import { StudentHeroCard, StudentStatusCard, StudentTiles } from "../../components/students/detail/StudentHero";
 import { StudentOverview } from "../../components/students/detail/StudentOverview";
 import { StudentProfileCard } from "../../components/students/profile/StudentProfileCard";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
@@ -176,8 +177,8 @@ function StudentView({
   return (
     <div className="space-y-6">
       <StudentFormHeader
-        title={student.name}
-        subtitle={[student.admissionNumber, inactive ? "Inactive" : placeLabel(student.place), !inactive && student.place?.rollNumber != null ? `Roll ${student.place.rollNumber}` : null].filter(Boolean).join(" · ")}
+        title="Student details"
+        current={student.name}
         actions={
           readOnly ? undefined : inactive ? (
             can("students.status") ? (
@@ -265,26 +266,35 @@ function StudentView({
         </Card>
       )}
 
-      {/* What a bulk upload left empty: listed here with the way to fill it in (nothing for a complete student). */}
-      {!inactive && (
-        <MissingDetailsCard
-          missing={student.missing ?? []}
-          parents={student.guardians.map((g) => g.relation)}
-          onFill={can("students.edit") && !readOnly ? onFill : undefined}
-        />
-      )}
+      {/*
+        The photo and facts with the state of the student beside them; under them the tiles and what is still to fill in, then the record. At the right, under the
+        state, how complete the profile is: it starts at the tiles and stays in view as the record is read (on a phone it comes after what is to fill in).
+      */}
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <StudentHeroCard student={student} canPhoto={can("students.edit") && !readOnly && !inactive} />
+        <StudentStatusCard student={student} />
 
-      {/* The record at the left, how complete it is at the right, staying in view as the record is read (on top on a phone). */}
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="@container min-w-0 space-y-6">
-          <StudentDocumentsCard student={student} readOnlyYear={readOnly} />
+        <div className="@container min-w-0 space-y-4">
+          <StudentTiles student={student} />
+          {/* What a bulk upload left empty: listed here with the way to fill it in (nothing for a complete student). */}
+          {!inactive && (
+            <MissingDetailsCard
+              missing={student.missing ?? []}
+              parents={student.guardians.map((g) => g.relation)}
+              onFill={can("students.edit") && !readOnly ? onFill : undefined}
+            />
+          )}
+        </div>
+        <aside className="lg:sticky lg:top-0 lg:col-start-2 lg:row-span-2 lg:row-start-2 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto">
+          <StudentProfileCard student={student} readOnlyYear={readOnly} onEdit={onEdit} />
+        </aside>
+
+        <div className="@container min-w-0 space-y-6 lg:col-start-1">
+          <StudentDocumentsCard student={student} readOnlyYear={readOnly} withPhoto={false} />
           <StudentOverview student={student} custom={custom} />
           {/* Under the details: this year's fees and the way to the student's fee page, for whoever may see the fees (never a teacher). */}
           <StudentFeesCard studentId={student.id} />
         </div>
-        <aside className="row-start-1 lg:sticky lg:top-0 lg:row-start-auto lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
-          <StudentProfileCard student={student} readOnlyYear={readOnly} onEdit={onEdit} />
-        </aside>
       </div>
 
       {asking && <DeactivateDialog students={[student]} onClose={() => setAsking(false)} />}

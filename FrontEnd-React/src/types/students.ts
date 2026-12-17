@@ -33,6 +33,8 @@ export interface StudentRecords {
   apaarId: string | null;
   pen: string | null;
   srNumber: string | null;
+  /** The house (a group such as Blue House) the student belongs to. */
+  house: string | null;
   religion: string | null;
   nationality: string | null;
   emergencyMobile: string | null;

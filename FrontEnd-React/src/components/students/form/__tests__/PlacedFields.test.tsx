@@ -7,7 +7,7 @@ import { emptyStudentForm } from "../../../../utils/students";
 import { placeIn } from "../../../../utils/placement";
 import { PlacedFields } from "../PlacedFields";
 
-const HOUSE: CustomFieldDef = { key: "c_house1", label: "House", type: "choice", options: ["Red", "Blue"], mode: "required" };
+const HOUSE: CustomFieldDef = { key: "c_house1", label: "Club", type: "choice", options: ["Red", "Blue"], mode: "required" };
 const ROOM: CustomFieldDef = { key: "c_roomno1", label: "Room number", type: "number", options: [], mode: "optional" };
 const JOINED: CustomFieldDef = { key: "c_joined1", label: "Joined on", type: "date", options: [], mode: "optional" };
 const HOSTEL: CustomFieldDef = { key: "c_hostel1", label: "Hostel", type: "yesNo", options: [], mode: "optional" };
@@ -42,7 +42,7 @@ describe("the details placed in a step of Add student", () => {
     unmount();
     render(<Step step="academic" rules={rules} placements={placements} />);
     // The Aadhaar number is asked by a new school, and a new school has it in Academic.
-    expect(idsInOrder()).toEqual(["student-aadhaarNumber", "student-pen"]);
+    expect(idsInOrder()).toEqual(["student-house", "student-aadhaarNumber", "student-pen"]);
   });
 
   it("is no card at all when nothing the school asks is placed in the step", () => {
@@ -88,13 +88,13 @@ describe("the details placed in a step of Add student", () => {
     const user = userEvent.setup();
     const custom = [HOUSE, ROOM, JOINED, HOSTEL, OFF];
     render(<Step step="more" rules={DEFAULT_FIELD_RULES} custom={custom} />);
-    expect(screen.getByRole("button", { name: /House/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Club/ })).toBeInTheDocument();
     await user.type(screen.getByLabelText(/^Room number/), "12");
     expect(screen.getByLabelText(/^Room number/)).toHaveValue("12");
     expect(screen.getByLabelText(/^Joined on/)).toHaveAttribute("type", "date");
     expect(screen.getByRole("switch", { name: /Hostel/ })).toBeInTheDocument();
     expect(screen.queryByText(/Not asked/)).not.toBeInTheDocument();
-    expect(screen.getByText("House").parentElement).toHaveTextContent("*");
+    expect(screen.getByText("Club").parentElement).toHaveTextContent("*");
   });
 
   it("an own field for Class 11 and 12 only is asked once such a class is picked, and not before or for any other class", async () => {
@@ -135,7 +135,7 @@ describe("the details placed in a step of Add student", () => {
     expect(idsInOrder()).toEqual([]);
     unmount();
     render(<Step step="academic" rules={DEFAULT_FIELD_RULES} custom={[ROOM]} placements={placements} />);
-    expect(idsInOrder()).toEqual(["student-aadhaarNumber", "student-custom-c_roomno1"]);
+    expect(idsInOrder()).toEqual(["student-house", "student-aadhaarNumber", "student-custom-c_roomno1"]);
   });
 
   it("the ticks come after the boxes, in one row, whatever their place among them", () => {

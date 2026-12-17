@@ -112,7 +112,7 @@ describe("the sample template", () => {
       .send({
         fields: { aadhaarNumber: "required", category: "required", secondParent: "required" },
         customFields: [
-          { key: "c_house1", label: "House", type: "choice", options: ["Red", "Blue"], mode: "required" },
+          { key: "c_house1", label: "Club", type: "choice", options: ["Red", "Blue"], mode: "required" },
           { key: "c_bus001", label: "Bus pass no.", type: "text", options: [], mode: "optional" },
         ],
       });
@@ -134,11 +134,11 @@ describe("the sample template", () => {
       "Category *",
       "Previous School *",
       "Aadhaar No. *",
-      "House *",
+      "Club *",
     ]);
     // Only a mandatory field of the school's own gets a column here.
     expect(titles.some((t) => t.startsWith("Bus pass no."))).toBe(false);
-    expect(String(sheet.getRow(2).getCell(titles.indexOf("House *")).note)).toContain("Red, Blue");
+    expect(String(sheet.getRow(2).getCell(titles.indexOf("Club *")).note)).toContain("Red, Blue");
   });
 
   it("is for the people who admit students only", async () => {
@@ -569,7 +569,7 @@ describe("an upload is never stopped by a missing or wrong detail (2026-12-17)",
 describe("the school's own fields in a bulk upload", () => {
   const settingsOf = async (token: string) => (await request(app).get(`${api}/settings`).set(auth(token))).body.data;  const putSettings = (token: string, body: object) => request(app).put(`${api}/settings`).set(auth(token)).send(body);
   const OWN = [
-    { key: "c_house1", label: "House", type: "choice", options: ["Red", "Blue"], mode: "optional" },
+    { key: "c_house1", label: "Club", type: "choice", options: ["Red", "Blue"], mode: "optional" },
     { key: "c_bus001", label: "Bus pass no.", type: "text", options: [], mode: "optional" },
     { key: "c_fee001", label: "Fee paid", type: "yesNo", options: [], mode: "optional" },
     { key: "c_hgt001", label: "Height (cm)", type: "number", options: [], mode: "optional" },
@@ -580,10 +580,10 @@ describe("the school's own fields in a bulk upload", () => {
     const s = await school();
     const before = await settingsOf(s.token);
     // What the table's "Create a new field" sends: the school's fields plus the new one, and its column after the layout's last.
-    const saved = await putSettings(s.token, { customFields: [...before.customFields, OWN[0]], exportColumns: [...before.exportColumns, { key: "c_house1", heading: "House" }] });
+    const saved = await putSettings(s.token, { customFields: [...before.customFields, OWN[0]], exportColumns: [...before.exportColumns, { key: "c_house1", heading: "Club" }] });
     expect(saved.status, JSON.stringify(saved.body)).toBe(200);
     expect(saved.body.data.customFields).toEqual([OWN[0]]);
-    expect(saved.body.data.exportColumns).toEqual([...before.exportColumns, { key: "c_house1", heading: "House" }]);
+    expect(saved.body.data.exportColumns).toEqual([...before.exportColumns, { key: "c_house1", heading: "Club" }]);
     // Nothing else about the school's fields changes.
     expect(saved.body.data.fields).toEqual(before.fields);
 
@@ -596,13 +596,13 @@ describe("the school's own fields in a bulk upload", () => {
     });
     // An answer that is not one of the field's choices is left out with a warning; the student is admitted.
     expect(res.body.data.results.map((r: { ok: boolean }) => r.ok)).toEqual([true, true]);
-    expect(res.body.data.results[1].warnings).toEqual(["House: Choose the House from the list (left empty)"]);
+    expect(res.body.data.results[1].warnings).toEqual(["Club: Choose the Club from the list (left empty)"]);
     const asha = await request(app).get(`${api}/${res.body.data.results[0].student.id}`).set(auth(s.token));
     expect(asha.body.data.custom).toEqual({ c_house1: "Red" });
 
     const sheet = (await workbookOf((await download(s.token, "/export")).body)).getWorksheet("Students")!;
     const headings = (sheet.getRow(1).values as unknown[]).slice(1);
-    expect(headings.at(-1)).toBe("House");
+    expect(headings.at(-1)).toBe("Club");
     expect((sheet.getRow(2).values as unknown[]).slice(1).at(-1)).toBe("Red");
   });
 
@@ -623,14 +623,14 @@ describe("the school's own fields in a bulk upload", () => {
     const file = (await download(s.token, "/export")).body as Buffer;
     const sheet = (await workbookOf(file)).getWorksheet("Students")!;
     const exported = Object.fromEntries(layout.map((c, i) => [c.heading, (sheet.getRow(2).values as unknown[])[i + 1]]));
-    expect(exported).toMatchObject({ "Student Name": "Asha Verma", Class: "Class 5", Section: "A", House: "Blue", "Bus pass no.": "BP 12", "Fee paid": "Yes", "Height (cm)": 132, "Hostel from": "01-04-2026" });
+    expect(exported).toMatchObject({ "Student Name": "Asha Verma", Class: "Class 5", Section: "A", Club: "Blue", "Bus pass no.": "BP 12", "Fee paid": "Yes", "Height (cm)": 132, "Hostel from": "01-04-2026" });
 
     // The same file uploaded back: the school's headings and the values as text, for the table to read them again.
     const read = await upload(s.token, "export.xlsx", file);
     expect(read.status).toBe(200);
     expect(read.body.data.headers).toEqual(layout.map((c) => c.heading));
     const cells = Object.fromEntries(layout.map((c, i) => [c.heading, read.body.data.rows[0].cells[i]]));
-    expect(cells).toMatchObject({ "Student Name": "Asha Verma", Class: "Class 5", Section: "A", House: "Blue", "Bus pass no.": "BP 12", "Fee paid": "Yes", "Height (cm)": "132", "Hostel from": "01-04-2026" });
+    expect(cells).toMatchObject({ "Student Name": "Asha Verma", Class: "Class 5", Section: "A", Club: "Blue", "Bus pass no.": "BP 12", "Fee paid": "Yes", "Height (cm)": "132", "Hostel from": "01-04-2026" });
     expect(read.body.data.rows).toHaveLength(1);
   });
 
