@@ -10,8 +10,8 @@ export const CERTIFICATE_CODE: Record<CertificateType, string> = { bonafide: "BO
 export interface ICertificateFacts {
   studentName: string;
   admissionNumber: string;
-  gender: string;
-  dateOfBirth: string;
+  gender: string | null;
+  dateOfBirth: string | null;
   fatherName: string | null;
   motherName: string | null;
   admissionDate: string;

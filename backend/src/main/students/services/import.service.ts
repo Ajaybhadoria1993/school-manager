@@ -4,19 +4,22 @@ import { SchoolClass } from "../../academics/models/SchoolClass";
 import { Section } from "../../academics/models/Section";
 import { seatsHeldBySections } from "../../academics/services/seats";
 import { Guardian } from "../models/Guardian";
-import { needsForClass, type SchoolNeeds } from "../constants";
+import { Student } from "../models/Student";
+import { needsForClass, STUDENT_FORM_FIELDS, type SchoolNeeds } from "../constants";
 import {
-  admitStudentSchema,
   customIssues,
   importAdmissionNumberSchema,
-  missingForSchool,
-  type AdmitStudentInput,
+  importStudentSchema,
+  RULE_OF_PATH,
+  type AdmissionInput,
   type ImportStudentsInput,
 } from "../schemas/students.schemas";
 import { AdmissionService, type AdmissionYear } from "./admission.service";
 import { classNameOf } from "./classNames";
+import { missingFrom } from "./missingDetails";
 import { classSeatsTaken, seatsTaken } from "./placement";
 import { StudentSettingsService } from "./settings.service";
+import { fullName } from "./shared";
 
 type Problem = { path: string; message: string };
 
@@ -29,8 +32,10 @@ export interface ImportRowResult {
   code?: string;
   /** Why it cannot be (or was not) admitted, by box ("firstName", "guardians.0.mobile"...; "" for the row as a whole). */
   errors: Problem[];
-  /** Things the person should know that do not stop the admission (a parent already in the school is linked). */
+  /** Things the person should know that do not stop the admission (a parent already in the school is linked, a wrong value was left out). */
   warnings: string[];
+  /** What the student still lacks (a bulk upload never stops for it): the student's page lists the same (services/missingDetails.ts). */
+  missing?: string[];
   /** Import only: the student who was admitted. */
   student?: { id: string; name: string; admissionNumber: string };
 }
@@ -88,6 +93,119 @@ function classesOfAdmitted(input: ImportStudentsInput, results: ImportRowResult[
   const admitted = new Set(results.filter((r) => r.ok).map((r) => r.row));
   return [...new Set(input.rows.filter((r) => admitted.has(r.row) && !r.student.sectionId && r.student.classId).map((r) => String(r.student.classId)))];
 }
+
+
+/** The boxes a row cannot do without: with no name or no class there is no student to admit. Every other box is left out when it is wrong. */
+const HARD_BOXES = new Set(["firstName", "classId"]);
+/** The most boxes of one row that are dropped one by one before the row is given up on (a safety stop, never reached by a real row). */
+const MAX_DROPS = 60;
+
+const BOX_LABELS: Record<string, string> = {
+  gender: "Gender",
+  dateOfBirth: "Date of birth",
+  lastName: "Last name",
+  admissionDate: "Admission date",
+  category: "Category",
+  bloodGroup: "Blood group",
+  rollNumber: "Roll number",
+  address: "Address",
+  previousSchool: "Previous school",
+  guardians: "Parents",
+};
+const GUARDIAN_LABELS: Record<string, string> = {
+  name: "Parent's name",
+  mobile: "Parent's mobile number",
+  alternateMobile: "Parent's other number",
+  email: "Parent's email",
+  relation: "Parent's relation",
+  occupation: "Parent's occupation",
+};
+
+/** A box's path ("guardians.0.mobile", "address.pincode") in the words of the form. */
+function labelOfBox(path: (string | number)[], custom: { key: string; label: string }[]): string {
+  const [first, second, third] = path;
+  if (first === "guardians") return GUARDIAN_LABELS[String(third)] ?? "Parents";
+  if (first === "custom") return custom.find((f) => f.key === second)?.label ?? String(second);
+  const rule = RULE_OF_PATH[path.join(".")] ?? String(first);
+  return STUDENT_FORM_FIELDS.find((f) => f.key === rule)?.label ?? BOX_LABELS[String(first)] ?? String(first);
+}
+
+type Loose = Record<string, unknown>;
+
+/** Takes the value at `path` out of the row; false when there was nothing there. */
+function takeOut(root: Loose, path: (string | number)[]): boolean {
+  let at: unknown = root;
+  for (const key of path.slice(0, -1)) {
+    if (!at || typeof at !== "object") return false;
+    at = (at as Loose)[String(key)];
+  }
+  const last = String(path[path.length - 1]);
+  if (!at || typeof at !== "object" || (at as Loose)[last] === undefined) return false;
+  delete (at as Loose)[last];
+  return true;
+}
+
+/**
+ * The row as the schema will read it: a parent with a mobile number and no name is called by the relation ("Father"), one primary
+ * parent is chosen (the first with a mobile number), a last name of spaces is none.
+ */
+function tidyRow(student: Loose): Loose {
+  const row: Loose = { ...student };
+  if (!Array.isArray(row.guardians)) return row;
+  const guardians = (row.guardians as unknown[]).filter((g): g is Loose => !!g && typeof g === "object").map((g) => ({ ...g }));
+  for (const g of guardians) if (typeof g.name !== "string" || !g.name.trim()) g.name = typeof g.relation === "string" && g.relation ? g.relation : "Guardian";
+  const primary = Math.max(0, guardians.findIndex((g) => g.mobile));
+  guardians.forEach((g, i) => (g.isPrimary = i === primary));
+  row.guardians = guardians;
+  return row;
+}
+
+/**
+ * One row of a bulk upload as an admission that never stops for a missing or wrong detail (the owner's rule, 2026-12-17): only a first name
+ * and a class are needed. A box that is given and wrong (a mobile of 5 digits, a state that does not exist, a birthday that makes the
+ * student 36) is taken out of the row and said in a warning; the student is admitted without it and their page lists it as missing.
+ */
+function readRow(
+  raw: Loose,
+  custom: { key: string; label: string }[],
+  allowOverCapacity: boolean,
+  customFields: Parameters<typeof customIssues>[1]
+): { student: AdmissionInput; warnings: string[] } | { errors: Problem[] } {
+  const warnings: string[] = [];
+  const row = tidyRow(raw);
+  for (let drops = 0; drops <= MAX_DROPS; drops += 1) {
+    const parsed = importStudentSchema.safeParse({ ...row, allowOverCapacity, confirmNotDuplicate: false });
+    const issues = parsed.success
+      ? customIssues(parsed.data.custom, customFields, "format").map((i) => ({ path: i.path, message: i.message }))
+      : parsed.error.issues.map((i) => ({ path: i.path, message: i.message }));
+    if (parsed.success && issues.length === 0) return { student: parsed.data, warnings };
+    const hard = issues.filter((i) => HARD_BOXES.has(String(i.path[0])));
+    if (hard.length > 0) return { errors: fromIssues(hard) };
+    for (const issue of issues) {
+      const [first, second, third] = issue.path;
+      warnings.push(`${labelOfBox(issue.path, custom)}: ${issue.message} (left empty)`);
+      if (first === "guardians" && issue.path.length === 1 && Array.isArray(row.guardians) && row.guardians.length > 4) {
+        row.guardians = (row.guardians as unknown[]).slice(0, 4);
+        continue;
+      }
+      // Two fathers: the second is a guardian. Any other wrong box is taken out, and when it is already gone, the box around it.
+      if (first === "guardians" && third === "relation" && Array.isArray(row.guardians)) {
+        const g = (row.guardians as Loose[])[Number(second)];
+        if (g) {
+          g.relation = "Guardian";
+          continue;
+        }
+      }
+      let path = issue.path;
+      while (path.length > 0 && !takeOut(row, path)) path = path.slice(0, -1);
+      if (path.length === 0) return { errors: fromIssues([issue]) };
+    }
+  }
+  return { errors: [{ path: "", message: "This row could not be read" }] };
+}
+
+/** The warnings of an admitted row, and whose brother or sister the child is when a parent was already in the school. */
+const withSiblings = (warnings: string[], siblings: string[]) => (siblings.length > 0 ? [...warnings, `Sibling of ${siblings.join(", ")} (the same parent).`] : warnings);
 
 export class ImportService {
   /**
@@ -188,44 +306,53 @@ export class ImportService {
     const errors: Problem[] = [];
     const warnings: string[] = [];
 
+    // The school's own number, when it is fine; a number that is not is said and the next one of the software is used.
     let admissionNumber: string | null = null;
     if (row.admissionNumber !== undefined && row.admissionNumber !== null && row.admissionNumber !== "") {
       const parsed = importAdmissionNumberSchema.safeParse(row.admissionNumber);
       if (parsed.success) admissionNumber = parsed.data;
-      else errors.push(...fromIssues(parsed.error.issues).map((p) => ({ ...p, path: "admissionNumber" })));
+      else warnings.push(`Admission number: ${parsed.error.issues[0]?.message ?? "not usable"} (the software gives its own)`);
     }
-    const parsed = admitStudentSchema.safeParse({ ...row.student, allowOverCapacity: input.allowOverCapacity, confirmNotDuplicate: false });
-    if (!parsed.success) errors.push(...fromIssues(parsed.error.issues));
-    // Answers to the school's own fields are checked like the form's (a row that gives one wrong is refused; one not given is said below).
-    if (parsed.success) errors.push(...fromIssues(customIssues(parsed.data.custom, needs.custom, "format")));
-    if (!parsed.success || errors.length > 0) return { row: row.row, ok: false, errors, warnings };
+    const read = readRow(row.student as Loose, needs.custom, input.allowOverCapacity, needs.custom);
+    if ("errors" in read) return { row: row.row, ok: false, errors: read.errors, warnings };
+    warnings.push(...read.warnings);
 
-    const student: AdmitStudentInput = parsed.data;
+    const student: AdmissionInput = read.student;
     // A parent the school already has (another child, or a brother earlier in this file) is linked as saved.
+    const occupations = new Map<number, string | null>();
+    // Another child of a parent the school already has is a brother or a sister: said on the row once it is admitted.
+    const siblings: string[] = [];
     for (const [index, guardian] of student.guardians.entries()) {
       if (guardian.guardianId || !guardian.mobile) continue;
-      const existing = await Guardian.findOne({ tenantId: school, mobile: guardian.mobile }).select("name").lean();
+      const existing = await Guardian.findOne({ tenantId: school, mobile: guardian.mobile }).select("name occupation").lean();
       if (!existing) continue;
       student.guardians[index] = { ...guardian, guardianId: existing._id.toString(), updateDetails: false, name: existing.name };
+      occupations.set(index, existing.occupation ?? null);
       const otherName = tidy(guardian.name).toLowerCase() !== existing.name.toLowerCase() ? ` The name in the file (${guardian.name}) is not used.` : "";
       warnings.push(`${existing.name} (${guardian.mobile}) is already in your school: linked as saved.${otherName}`);
+      const others = await Student.find({ tenantId: school, "guardians.guardianId": existing._id }).select("firstName lastName").limit(3).lean();
+      for (const other of others) if (!siblings.includes(fullName(other))) siblings.push(fullName(other));
     }
 
-    // What the school made mandatory (Manage fields) and the row lacks, as on Add student: the row waits until it is filled in. Asked
-    // after the parents are linked, so a parent the school has is not asked again; the previous school and a field of the school's own
-    // for some classes only are asked by the row's class.
-    const forClass = needsForClass(needs, await className(student.classId));
-    const lacking = [...missingForSchool(student, forClass.rules), ...customIssues(student.custom, forClass.custom, "admit")];
-    if (lacking.length > 0) return { row: row.row, ok: false, errors: fromIssues(lacking), warnings };
+    // What the student still lacks of what every student has and of what the school made mandatory (Manage fields), by the row's class:
+    // never a reason to refuse the row, listed on the student to be filled in later.
+    const missing = missingFrom(
+      {
+        ...student,
+        guardians: student.guardians.map((g, i) => ({ relation: g.relation, name: g.name, mobile: g.mobile ?? null, occupation: occupations.has(i) ? occupations.get(i) : (g.occupation ?? null) })),
+      },
+      await className(student.classId),
+      needs
+    );
 
     try {
       if (input.dryRun) {
         // Every check of an admission, without the seats (they are counted for the whole file on the screen) and without writing.
         await AdmissionService.plan(school, year, { ...student, allowOverCapacity: true }, admissionNumber);
-        return { row: row.row, ok: true, errors, warnings };
+        return { row: row.row, ok: true, errors, warnings: withSiblings(warnings, siblings), missing };
       }
       const made = await AdmissionService.admitOne(tenantId, student, { admissionNumber });
-      return { row: row.row, ok: true, errors, warnings, student: { id: made.id.toString(), name: made.name, admissionNumber: made.admissionNumber } };
+      return { row: row.row, ok: true, errors, warnings: withSiblings(warnings, siblings), missing, student: { id: made.id.toString(), name: made.name, admissionNumber: made.admissionNumber } };
     } catch (err) {
       if (err instanceof ApiError) return { row: row.row, ok: false, code: err.code, errors: fromApiError(err), warnings };
       throw err;

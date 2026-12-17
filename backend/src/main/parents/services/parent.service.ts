@@ -25,8 +25,8 @@ export interface ChildSummaryDto {
   id: string;
   name: string;
   admissionNumber: string;
-  gender: string;
-  dateOfBirth: string;
+  gender: string | null;
+  dateOfBirth: string | null;
   place: ChildPlaceDto | null;
 }
 
@@ -95,7 +95,7 @@ export class ParentService {
         name: fullName(k),
         admissionNumber: k.admissionNumber,
         gender: k.gender,
-        dateOfBirth: k.dateOfBirth.toISOString().slice(0, 10),
+        dateOfBirth: k.dateOfBirth ? k.dateOfBirth.toISOString().slice(0, 10) : null,
         place: placeOf(places.get(k._id.toString()) ?? null),
       }))
       .sort((a, b) => a.name.localeCompare(b.name));

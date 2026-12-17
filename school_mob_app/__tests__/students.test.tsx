@@ -13,6 +13,7 @@ import {
   listParams,
   profilePercent,
 } from '@/features/students/model';
+import { FillInScreen } from '@/features/students/fillIn/ui/FillInScreen';
 import { StudentDetailScreen } from '@/features/students/ui/StudentDetailScreen';
 import { StudentsScreen } from '@/features/students/ui/StudentsScreen';
 import { ListRow } from '@/shared/ui/kit';
@@ -96,11 +97,19 @@ const asked: { url: string; params: Record<string, unknown> }[] = [];
 const patched: { url: string; body: Record<string, unknown> }[] = [];
 let busRoutes: { id: string; name: string; vehicle: string | null; stops: string[] }[] = [];
 let ridingNow: object | null = null;
+/** What the student lacks, as the server lists it (a bulk upload brings students without details). */
+let lacking: string[] = [];
+let withoutBasics = false;
+const posted: { url: string; body: Record<string, unknown> }[] = [];
 
 function serve() {
   authedApi.defaults.adapter = async config => {
     const url = String(config.url);
     const params = (config.params ?? {}) as Record<string, unknown>;
+    if (config.method === 'post') {
+      posted.push({ url, body: JSON.parse(String(config.data)) });
+      return { status: 200, statusText: '', headers: {}, config, data: { success: true, data: {} } };
+    }
     if (config.method === 'patch') {
       patched.push({ url, body: JSON.parse(String(config.data)) });
       return { status: 200, statusText: '', headers: {}, config, data: { success: true, data: {} } };
@@ -119,13 +128,24 @@ function serve() {
     } else if (url === '/students') {
       const page = Number(params.page);
       data = {
-        items: [page === 1 ? row('1', 'Asha Verma') : row('2', 'Rohit Jain')],
+        items: [
+          page === 1
+            ? { ...row('1', 'Asha Verma'), ...(lacking.length > 0 ? { missingCount: lacking.length } : {}) }
+            : row('2', 'Rohit Jain'),
+        ],
         page,
         total: 2,
         totalPages: 2,
       };
     } else if (url === '/students/1') {
-      data = { ...detail, bus: ridingNow };
+      data = {
+        ...detail,
+        bus: ridingNow,
+        missing: lacking,
+        ...(withoutBasics ? { gender: null, dateOfBirth: null, guardians: [] } : {}),
+      };
+    } else if (url === '/students/settings') {
+      data = { fields: {}, customFields: [], steps: [], placements: [] };
     } else if (url === '/students/1/profile') {
       data = {
         photo: false,
@@ -187,6 +207,9 @@ beforeEach(async () => {
   patched.length = 0;
   busRoutes = [];
   ridingNow = null;
+  lacking = [];
+  withoutBasics = false;
+  posted.length = 0;
   mockNavigate.mockClear();
   serve();
   await tokenStorage.writeTokens('access', 'refresh');
@@ -288,6 +311,58 @@ describe('the list', () => {
       .find(node => node.props.title === 'Asha Verma');
     await act(async () => asha?.props.onPress());
     expect(mockNavigate).toHaveBeenCalledWith('Student', { id: '1' });
+  });
+});
+
+describe('a student who lacks details (a bulk upload brings them so)', () => {
+  it('marks the student in the list with how many details are to fill in', async () => {
+    lacking = ['Gender', 'Date of birth', "Parent's name"];
+    await show(<StudentsScreen tab />);
+    expect(words()).toContain('3 to fill in');
+  });
+
+  it('lists on the student page what is missing, shows no empty birthday, and opens Fill in', async () => {
+    lacking = ['Gender', 'Date of birth', "Parent's name"];
+    withoutBasics = true;
+    const fill = jest.fn();
+    await show(<StudentDetailScreen id="1" onBack={jest.fn()} onFillIn={fill} />);
+    const text = words();
+    expect(text).toContain('3 details to fill in');
+    expect(text).toContain("Parent's name");
+    expect(text).not.toContain('Invalid');
+    await press('Fill in');
+    expect(fill).toHaveBeenCalled();
+  });
+
+  it('shows no card for a student who lacks nothing', async () => {
+    await show(<StudentDetailScreen id="1" onBack={jest.fn()} onFillIn={jest.fn()} />);
+    expect(words()).not.toContain('to fill in');
+  });
+
+  it('Fill in asks only for what is missing and adds the parent', async () => {
+    lacking = ['Gender', "Parent's name"];
+    withoutBasics = true;
+    await show(<FillInScreen id="1" onBack={jest.fn()} />);
+    const text = words();
+    expect(text).toContain('Gender');
+    expect(text).toContain("Parent's name");
+    expect(text).not.toContain('PIN code');
+    const name = tree.root.find(n => n.props.label === "Parent's name" && typeof n.props.onChangeText === 'function');
+    await act(async () => name.props.onChangeText('Sita Verma'));
+    await press('Save');
+    expect(posted).toEqual([{ url: '/students/1/guardians', body: { name: 'Sita Verma', relation: 'Father' } }]);
+    expect(patched).toEqual([]);
+  });
+
+  it('Fill in says what is wrong and sends nothing', async () => {
+    lacking = ["Parent's name", "Parent's mobile number"];
+    withoutBasics = true;
+    await show(<FillInScreen id="1" onBack={jest.fn()} />);
+    const mobile = tree.root.find(n => n.props.label === "Parent's mobile number" && typeof n.props.onChangeText === 'function');
+    await act(async () => mobile.props.onChangeText('12345'));
+    await press('Save');
+    expect(words()).toContain('Enter the name');
+    expect(posted).toEqual([]);
   });
 });
 

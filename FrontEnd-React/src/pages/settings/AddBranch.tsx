@@ -20,6 +20,7 @@ import type { BoardDraft, BranchDetails, MediumPlanDraft } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { MAX_BRANCHES, SHARED_WITH_FIRST, defaultBranchName, emptyBranch, placeErrors } from "../../utils/branches";
 import { boardToApi, planErrors } from "../../utils/mediumPlans";
+import { showFirstProblem } from "../../utils/showFirstProblem";
 
 type Errors = Record<string, string>;
 
@@ -85,10 +86,6 @@ export default function AddBranch() {
     clear(`boards.${b}.plans.${p}`);
   };
   const plans = boards.flatMap((entry, b) => entry.plans.map((plan, p) => ({ entry, plan, b, p })));
-
-  function showFirstProblem() {
-    requestAnimationFrame(() => document.querySelector('[aria-invalid="true"], [data-invalid="true"], form [role="alert"]')?.scrollIntoView?.({ block: "center", behavior: "smooth" }));
-  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

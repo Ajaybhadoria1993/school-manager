@@ -74,7 +74,7 @@ function Id({ child }: { child: ChildSummary }) {
               ['Class', card.student.classLabel],
               ['Roll number', card.student.rollNumber],
               ['Admission number', card.student.admissionNumber],
-              ['Date of birth', longDay(card.student.dateOfBirth)],
+              ['Date of birth', card.student.dateOfBirth ? longDay(card.student.dateOfBirth) : null],
               ['Blood group', card.student.bloodGroup],
               ['Address', card.student.address],
               [

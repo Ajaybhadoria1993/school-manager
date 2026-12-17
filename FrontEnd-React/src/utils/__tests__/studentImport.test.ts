@@ -109,7 +109,8 @@ const AARAV: Partial<Record<Title, string>> = {
 };
 const MAPPING = autoMap(HEADERS);
 const prepare = (values: Partial<Record<Title, string>>, row = 4) => prepareRow(sheetRow(row, values), MAPPING, STRUCTURE);
-const problemFor = (p: ReturnType<typeof prepare>, field: string) => p.problems.filter((x) => x.fields.includes(field));
+/** The boxes a row is told about by a cell: what stops it (name, class) and the gaps that do not (everything else). */
+const problemFor = (p: ReturnType<typeof prepare>, field: string) => [...p.problems, ...p.gaps].filter((x) => x.fields.includes(field));
 
 // ---- The school's own fields -------------------------------------------------------------------------------------------------
 
@@ -427,9 +428,23 @@ describe("one row of the file as an admission", () => {
     }
   });
 
-  it("a detail that IS given is still checked and goes with the row: a PIN code of 5 digits is a problem, a previous school is kept", () => {
-    expect(prepare({ ...AARAV, Pin: "4620" }).problems).toEqual([{ label: "PIN code", message: "PIN code is 6 digits", fields: ["pincode"] }]);
+  it("a detail that IS given is still checked and goes with the row: a PIN code of 5 digits is a gap (never a stop), a previous school is kept", () => {
+    expect(prepare({ ...AARAV, Pin: "4620" }).problems).toEqual([]);
+    expect(prepare({ ...AARAV, Pin: "4620" }).gaps).toEqual([{ label: "PIN code", message: "PIN code is 6 digits", fields: ["pincode"] }]);
     expect(prepare(AARAV).input.student.previousSchool).toMatchObject({ name: "Little Flower School" });
+  });
+
+  it("a row with only a name and a class is ready: everything else is a gap, and the server is sent no gender, birthday or parent", () => {
+    const p = prepare({ "Student Name": "Riya Das", Class: "Class 1", Sec: "", Gender: "", DOB: "", "Father Name": "", "Mobile No": "", "Mother Name": "" });
+    expect(p.problems).toEqual([]);
+    expect(p.gaps.length).toBeGreaterThan(0);
+    expect(p.input.student).toMatchObject({ firstName: "Riya", lastName: "Das" });
+    expect(p.input.student.guardians).toEqual([]);
+  });
+
+  it("a row with no name, or no class, is still stopped", () => {
+    expect(problemFor(prepare({ ...AARAV, "Student Name": "" }), "fullName").length).toBeGreaterThan(0);
+    expect(prepare({ ...AARAV, Class: "", Sec: "" }).problems.length).toBeGreaterThan(0);
   });
 
   it('a class the school does not have says so in the Class cell, once ("Class 9")', () => {
@@ -525,7 +540,8 @@ describe("one row of the file as an admission", () => {
 
   it("a row without any parent asks for one with a mobile number", () => {
     const p = prepare({ ...AARAV, "Father Name": "", "Mobile No": "", "Mother Name": "" });
-    expect(p.problems).toContainEqual(expect.objectContaining({ label: "Parents", message: "Add at least one parent with a mobile number" }));
+    expect(p.problems).toEqual([]);
+    expect(p.gaps).toContainEqual(expect.objectContaining({ label: "Parents", message: "Add at least one parent with a mobile number" }));
   });
 
   it("a guardian written down as a second Father (or Mother) is a problem in the Guardian's relation cell: a child has one of each", () => {
@@ -533,14 +549,14 @@ describe("one row of the file as an admission", () => {
     const mapping = autoMap(headers);
     const base = { "Student Name": "Asha Verma", Class: "Class 1", Gender: "F", DOB: "14-05-2016", "Father Name": "Ravi Verma", "Mobile No": "9876543210", "Mother Name": "Sita Verma", "Guardian Name": "Mohan Verma", "Guardian Mobile": "9876543211", Address: "12 MG Road", Village: "Bhopal", State: "MP", Pin: "462001", "Previous School": "Little Flower School" };
     const prepareWith = (relation: string) => prepareRow(sheetRow(2, { ...base, "Guardian Relation": relation } as never, headers), mapping, STRUCTURE);
-    expect(prepareWith("Father").problems).toEqual([
+    expect(prepareWith("Father").gaps).toEqual([
       { label: "Guardian's relation", message: "A child has only one father: choose Guardian or Other for this one", fields: ["guardianRelation"] },
     ]);
-    expect(prepareWith("mother").problems).toEqual([
+    expect(prepareWith("mother").gaps).toEqual([
       { label: "Guardian's relation", message: "A child has only one mother: choose Guardian or Other for this one", fields: ["guardianRelation"] },
     ]);
     // An uncle, written as the guardian, or nothing at all (Guardian), is fine.
-    expect(prepareWith("Guardian").problems).toEqual([]);
+    expect(prepareWith("Guardian").gaps).toEqual([]);
     expect(prepareWith("").problems).toEqual([]);
     expect(prepareWith("Uncle").problems).toEqual([]);
   });
@@ -770,6 +786,37 @@ describe("a row with no section is placed in one of its class's sections (never 
   });
 });
 
+describe("the same child twice in one file: the same name and the same father", () => {
+  const headers = [...HEADERS];
+  const mapping = autoMap(headers);
+  const make = (row: number, values: Record<string, string>) => prepareRow(sheetRow(row, { ...AARAV, "Adm No": "", ...values } as never, headers), mapping, STRUCTURE);
+
+  it("says the later row is the same student, even with no birthday, another class or another mobile, and ignores spaces and capitals", () => {
+    const found = crossCheck([
+      make(4, { DOB: "" }),
+      make(5, { DOB: "", Class: "IV", "Mobile No": "9000000000", "Father Name": "  ramesh   SHARMA " }),
+    ]);
+    expect(found.get(4)).toBeUndefined();
+    expect(found.get(5)).toEqual([{ label: "Row", message: "The same student as row 4: the same name and the same father", fields: [] }]);
+  });
+
+  it("keeps two children of the same name apart when they have no birthday and no mobile but another father", () => {
+    const bare = { DOB: "", "Mobile No": "" };
+    expect(crossCheck([make(4, { ...bare }), make(5, { ...bare, "Father Name": "Anil Sharma" })]).size).toBe(0);
+  });
+
+  it("still takes two rows with the same name and nothing else to tell them by (no father, no birthday, no mobile) in the same class as one child", () => {
+    const bare = { DOB: "", "Mobile No": "", "Father Name": "" };
+    expect(crossCheck([make(4, { ...bare }), make(5, { ...bare })]).get(5)).toEqual([{ label: "Row", message: "The same student as row 4", fields: [] }]);
+    expect(crossCheck([make(4, { ...bare }), make(5, { ...bare, Class: "IV" })]).size).toBe(0);
+  });
+
+  it("keeps two children of the same name apart when their fathers, or their birthdays, are not the same", () => {
+    expect(crossCheck([make(4, { DOB: "" }), make(5, { DOB: "", "Father Name": "Anil Sharma", "Mobile No": "9000000000" })]).size).toBe(0);
+    expect(crossCheck([make(4, {}), make(5, { DOB: "01-02-2019", Class: "II", "Mobile No": "9000000000" })]).size).toBe(0);
+  });
+});
+
 describe("what only the whole file shows", () => {
   it("the same student twice, an admission number twice, a roll number twice in one section", () => {
     const headers = [...HEADERS, "Roll No"];
@@ -815,17 +862,25 @@ describe("a file against the students the school already has", () => {
   it("asks only about what tells one child from another: the name, the birthday, the parent's mobile, the school's number, the Aadhaar number", () => {
     const p = make(4, { "Aadhaar No": "2345 6789 0124" });
     expect(matchInputOf([p])).toEqual([
-      { row: 4, firstName: "Aarav Kumar", lastName: "Sharma", dateOfBirth: "2016-05-14", mobile: "9876543210", admissionNumber: "2019/45", aadhaarNumber: "234567890124" },
+      { row: 4, firstName: "Aarav Kumar", lastName: "Sharma", dateOfBirth: "2016-05-14", fatherName: "Ramesh Sharma", mobile: "9876543210", admissionNumber: "2019/45", aadhaarNumber: "234567890124" },
     ]);
   });
 
   it("leaves out what a row does not have (no number, no Aadhaar, no mobile)", () => {
     const p = make(4, { "Adm No": "", "Mobile No": "", "Aadhaar No": "" });
-    expect(matchInputOf([p])).toEqual([{ row: 4, firstName: "Aarav Kumar", lastName: "Sharma", dateOfBirth: "2016-05-14" }]);
+    expect(matchInputOf([p])).toEqual([{ row: 4, firstName: "Aarav Kumar", lastName: "Sharma", dateOfBirth: "2016-05-14", fatherName: "Ramesh Sharma" }]);
   });
 
-  it("does not ask about a row with no name or no real birthday: it needs a fix first, and nobody can be matched on it", () => {
-    expect(matchInputOf([make(4, { "Student Name": "" }), make(5, { DOB: "31-02-2016" }), make(6, { DOB: "" }), make(7, { "Student Name": "Asha" })])).toEqual([]);
+  it("does not ask about a row with no name, or with neither a real birthday nor a father's name: nobody can be matched on it", () => {
+    const bare = { "Father Name": "", "Mobile No": "" };
+    expect(matchInputOf([make(4, { "Student Name": "" }), make(5, { DOB: "31-02-2016", ...bare }), make(6, { DOB: "", ...bare }), make(7, { "Student Name": "Asha", DOB: "", ...bare })])).toEqual([]);
+  });
+
+  it("asks about a row with a name and a father but no birthday (and no last name): the same name and the same father is the same child", () => {
+    expect(matchInputOf([make(4, { DOB: "" }), make(5, { "Student Name": "Asha", DOB: "" })])).toEqual([
+      { row: 4, firstName: "Aarav Kumar", lastName: "Sharma", fatherName: "Ramesh Sharma", mobile: "9876543210", admissionNumber: "2019/45" },
+      { row: 5, firstName: "Asha", lastName: "", fatherName: "Ramesh Sharma", mobile: "9876543210", admissionNumber: "2019/45" },
+    ]);
   });
 
   it("says, for a student already in the school, who they are and where", () => {

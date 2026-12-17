@@ -15,6 +15,7 @@ import StudentDetailPage from "../StudentDetail";
 /** Asha of Class 1 (no sections). Class 6 has a section A. */
 const ASHA: StudentDetail = {
   id: "s1",
+  missing: [],
   firstName: "Asha",
   lastName: "Verma",
   name: "Asha Verma",

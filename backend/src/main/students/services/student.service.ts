@@ -23,6 +23,8 @@ import {
   seatsTakenIn,
 } from "./placement";
 import { raiseSeats } from "./seatRaise";
+import { missingForStudents, missingOf } from "./missingDetails";
+import { StudentSettingsService } from "./settings.service";
 import { RiderService } from "../../transport/services/rider.service";
 import { staffWardDto, staffWardOf } from "./staffWard";
 import { assertNotActiveElsewhere, parentMobilesOf } from "./oneSchool";
@@ -72,7 +74,7 @@ const summaryOf = (s: IStudent) => ({
   name: fullName(s),
   gender: s.gender,
   admissionNumber: s.admissionNumber,
-  dateOfBirth: day(s.dateOfBirth),
+  dateOfBirth: s.dateOfBirth ? day(s.dateOfBirth) : null,
   admissionDate: day(s.admissionDate),
   status: s.status,
 });
@@ -160,6 +162,7 @@ export class StudentService {
 
     return {
       ...summaryOf(student),
+      missing: missingOf(student, guardians, current?.className ?? null, await StudentSettingsService.needs(tenantId)),
       place: current
         ? {
             enrolmentId: current.id,
@@ -334,11 +337,20 @@ export class StudentService {
       pipeline
     ).collation({ locale: "en", numericOrdering: true });
     const total = result?.total[0]?.n ?? 0;
+    // What each student of this page still lacks (a count: the student's page lists it).
+    const pageRows = result?.items ?? [];
+    const lacking = await missingForStudents(
+      school,
+      pageRows.map((row) => row.student._id),
+      new Map(pageRows.map((row) => [row.student._id.toString(), row.klass?.name ?? null])),
+      await StudentSettingsService.needs(tenantId)
+    );
 
     return {
       academicYear: { id: year._id.toString(), name: year.name },
-      items: (result?.items ?? []).map((row) => ({
+      items: pageRows.map((row) => ({
         ...summaryOf(row.student),
+        missingCount: lacking.get(row.student._id.toString())?.length ?? 0,
         place: {
           enrolmentId: row._id.toString(),
           classId: row.classId.toString(),
@@ -373,8 +385,9 @@ export class StudentService {
     const current = await Student.findOne({ _id: id, tenantId: school, status: "active" }).lean();
     if (!current) throw STUDENT_NOT_FOUND();
 
-    if (input.dateOfBirth || input.admissionDate) {
-      const problem = ageProblem(input.dateOfBirth ?? current.dateOfBirth, input.admissionDate ?? current.admissionDate);
+    const born = input.dateOfBirth ?? current.dateOfBirth;
+    if (born && (input.dateOfBirth || input.admissionDate)) {
+      const problem = ageProblem(born, input.admissionDate ?? current.admissionDate);
       if (problem) throw invalid(input.dateOfBirth ? "dateOfBirth" : "admissionDate", problem);
     }
 

@@ -4,9 +4,10 @@ import { ChevronRight, Phone } from "lucide-react";
 import { TONES } from "../../constants/tones";
 import { formatDay } from "../../utils/academicYear";
 import { cn } from "../../utils/helpers";
-import { ageText, avatarTone, formatMobile, placeLabel } from "../../utils/students";
+import { avatarTone, formatMobile, genderAge, placeLabel } from "../../utils/students";
 import type { StudentRow } from "../../types";
 import { Skeleton } from "../ui/Skeleton";
+import { MissingBadge } from "./MissingBadge";
 import { StudentAvatar } from "./StudentAvatar";
 
 const TH = "px-4 py-3 text-left text-[13.5px] font-semibold text-foreground";
@@ -165,6 +166,11 @@ export function StudentTable({
                       </Link>
                     )}
                     <span className="block truncate font-mono text-xs font-semibold text-foreground-muted">{student.admissionNumber}</span>
+                    {student.missingCount ? (
+                      <span className="mt-1 block">
+                        <MissingBadge count={student.missingCount} />
+                      </span>
+                    ) : null}
                     {/* The columns that are hidden on a phone, under the name. */}
                     <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 md:hidden">
                       <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-bold ring-1 ring-inset", TONES[boxed ? "primary" : avatarTone(student.admissionNumber)].chip)}>
@@ -189,7 +195,7 @@ export function StudentTable({
               <td className="hidden px-4 py-3 align-middle lg:table-cell">
                 <span className="block text-sm font-semibold text-foreground">{formatDay(student.admissionDate)}</span>
                 <span className="block text-xs text-foreground-muted">
-                  {student.gender} · {ageText(student.dateOfBirth)}
+                  {genderAge(student.gender, student.dateOfBirth)}
                 </span>
               </td>
               <td className="pr-3 text-right align-middle">

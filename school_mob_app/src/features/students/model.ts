@@ -20,6 +20,8 @@ export interface StudentRow {
   admissionNumber: string;
   status: 'active' | 'inactive';
   place: StudentPlace | null;
+  /** How many details the student still lacks (a bulk upload brings students without them); the list marks the student. */
+  missingCount?: number;
 }
 
 export interface InactiveStudent {
@@ -78,8 +80,11 @@ export interface StudentBus {
 export interface StudentDetail extends StudentRow {
   /** The school bus the child takes (null: none). */
   bus?: StudentBus | null;
-  gender: string;
-  dateOfBirth: string;
+  /** Empty for a student who came from a bulk upload without them. */
+  gender: string | null;
+  dateOfBirth: string | null;
+  /** What the student still lacks, in the website's words (computed by the server, never stored). */
+  missing?: string[];
   admissionDate: string;
   address: {
     line1: string | null;
@@ -109,6 +114,7 @@ export interface StudentDetail extends StudentRow {
     name: string;
     lastClass: string | null;
     tcNumber: string | null;
+    tcDate?: string | null;
   } | null;
   guardians: Guardian[];
   enrolments: {

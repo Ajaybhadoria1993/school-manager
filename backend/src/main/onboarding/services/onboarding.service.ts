@@ -9,6 +9,7 @@ import { SchoolLogo } from "../../tenants/models/SchoolLogo";
 import { Tenant, type ApprovalStatus, type IOtherBranch, type ITenant } from "../../tenants/models/Tenant";
 import { notifySuperAdminsOfSubmission } from "../../tenants/services/notifications";
 import { buildSchoolSteps, type SchoolSteps } from "../../tenants/services/schoolDetails";
+import { assertAdminMobileFree, assertSchoolPhoneFree } from "../../tenants/services/phoneRules";
 import { nameKeyOf, SCHOOL_EXISTS } from "../../tenants/services/tenantFactory";
 import {
   toOnboardingProgress,
@@ -177,6 +178,11 @@ export class OnboardingService {
 
     if (step === 1) {
       const d = step1Schema.parse(body);
+      // A number the school already saved is not asked again, only a new or changed one.
+      await assertSchoolPhoneFree(tenant._id, d.schoolPhone, "schoolPhone", tenant.contactPhone);
+      for (const [i, b] of d.branches.entries()) {
+        await assertSchoolPhoneFree(tenant._id, b.schoolPhone, `branches.${i}.schoolPhone`, savedBranches.find((x) => x.key === b.key)?.contactPhone);
+      }
       set["name"] = d.schoolName;
       set["nameKey"] = nameKeyOf(d.schoolName);
       set["profile.schoolType"] = d.schoolType;
@@ -213,6 +219,7 @@ export class OnboardingService {
       yearInput = d.academicYear;
     } else if (step === 3) {
       const d = step3Schema.parse(body);
+      await assertAdminMobileFree(tenant._id, admin._id, d.mobile, "mobile", admin.phone);
       adminUpdate = {
         name: d.adminName,
         designation: d.designation,
@@ -302,6 +309,7 @@ export class OnboardingService {
     const renamesFirst = firstName !== null && firstName !== tenant.profile?.branchName;
     if (renamesFirst) assertFreeBranchName(others.map((b) => b.name), firstName, "branchName");
 
+    await assertSchoolPhoneFree(tenant._id, input.schoolPhone, "schoolPhone", tenant.contactPhone);
     const set: Record<string, unknown> = {
       name: input.schoolName,
       nameKey: nameKeyOf(input.schoolName),
@@ -364,6 +372,7 @@ export class OnboardingService {
     if (position < 0) throw ApiError.notFound("This branch is not part of your school.", "BRANCH_NOT_FOUND");
     const name = input.branchName ?? defaultBranchName(position + 1);
     assertFreeBranchName([tenant.profile?.branchName, ...others.filter((b) => b.key !== key).map((b) => b.name)], name, "branchName");
+    await assertSchoolPhoneFree(tenant._id, input.schoolPhone, "schoolPhone", others[position].contactPhone);
     const place = placeOf(input, tenant);
     const saved = await Tenant.updateOne(
       { _id: tenant._id, approvalStatus: "approved", "profile.otherBranches.key": key },
@@ -404,6 +413,7 @@ export class OnboardingService {
     assertFreeBranchName([firstName, ...others.map((b) => b.name)], name, "branch.branchName");
 
     const key = newBranchKey();
+    await assertSchoolPhoneFree(tenant._id, input.branch.schoolPhone, "branch.schoolPhone");
     const branch: IOtherBranch = { key, name, ...placeOf(input.branch, tenant), boardEntries: input.boards as IOtherBranch["boardEntries"] };
     // The limit is checked again by the write itself, so two adds at the same moment cannot pass it.
     const added = await Tenant.updateOne(

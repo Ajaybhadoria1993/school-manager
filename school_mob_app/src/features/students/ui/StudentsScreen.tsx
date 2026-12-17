@@ -17,7 +17,7 @@ import {
   Segments,
   useSettled,
 } from '@/shared/ui/filters';
-import { ListRow } from '@/shared/ui/kit';
+import { ListRow, Pill } from '@/shared/ui/kit';
 import { HeaderButton, PageScreen } from '@/shared/ui/Screen';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { studentsApi } from '../api';
@@ -150,6 +150,11 @@ export function StudentsScreen({
               lead={<Avatar text={initialsOf(student.name)} />}
               title={student.name}
               sub={subLine(student)}
+              right={
+                'missingCount' in student && student.missingCount ? (
+                  <Pill text={`${student.missingCount} to fill in`} tone="amber" />
+                ) : undefined
+              }
               onPress={() => navigation.navigate('Student', { id: student.id })}
             />
           ))}

@@ -15,6 +15,7 @@ import StudentDetailPage from "../StudentDetail";
 
 const ASHA: StudentDetail = {
   id: "s1",
+  missing: [],
   firstName: "Asha",
   lastName: "Verma",
   name: "Asha Verma",
@@ -111,6 +112,54 @@ describe("a parent's card on a student's page", () => {
     expect(card).toHaveTextContent("Father");
     expect(card).not.toHaveTextContent(/login|username|password/i);
     expect(within(card).queryByRole("button", { name: /login|username|password/i })).not.toBeInTheDocument();
+  });
+});
+
+describe("what a student still lacks (an upload brings students with only a name and a class)", () => {
+  const BARE: StudentDetail = { ...ASHA, gender: null, dateOfBirth: null, missing: ["Gender", "Date of birth", "Parent's name", "Parent's mobile number"] };
+
+  it("lists it in a card, and shows a student with no gender or birthday without breaking", async () => {
+    openPage({ "GET /students/s1": () => BARE });
+    const card = await screen.findByLabelText("Details to fill in");
+    expect(card).toHaveTextContent("4 details to fill in");
+    for (const label of BARE.missing) expect(within(card).getByText(label)).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Fill in" })).toBeInTheDocument();
+  });
+
+  it("has no card for a complete student", async () => {
+    openPage();
+    await screen.findByRole("heading", { name: "Asha Verma" });
+    expect(screen.queryByLabelText("Details to fill in")).not.toBeInTheDocument();
+  });
+
+  it("adds a parent in one request, with the relation, the name and the mobile number", async () => {
+    const RAVI = { id: "g1", name: "Ravi Verma", relation: "Father" as const, isPrimary: true, mobile: "9876543210", mobileVerified: false, alternateMobile: null, email: null, occupation: null };
+    const { calls, user } = openPage({
+      "GET /students/s1": () => BARE,
+      "POST /students/s1/guardians": () => ({ ...BARE, guardians: [RAVI], missing: ["Gender", "Date of birth"] }),
+    });
+    const card = await screen.findByLabelText("Details to fill in");
+    await user.click(within(card).getByRole("button", { name: "Add parent" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a parent of Asha Verma" });
+    await user.type(within(dialog).getByRole("textbox", { name: /Name/ }), "Ravi Verma");
+    await user.type(within(dialog).getByRole("textbox", { name: /Mobile number/ }), "98765 43210");
+    await user.click(within(dialog).getByRole("button", { name: "Add parent" }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(1));
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ name: "Ravi Verma", relation: "Father", mobile: "9876543210" });
+    // The page now has what the server answered: the parent is not asked for any more.
+    await waitFor(() => expect(screen.getByLabelText("Details to fill in")).toHaveTextContent("2 details to fill in"));
+    expect(screen.queryByRole("button", { name: "Add parent" })).not.toBeInTheDocument();
+  });
+
+  it("does not take a mobile number that cannot be one: nothing is sent", async () => {
+    const { calls, user } = openPage({ "GET /students/s1": () => BARE });
+    await user.click(within(await screen.findByLabelText("Details to fill in")).getByRole("button", { name: "Add parent" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a parent of Asha Verma" });
+    await user.type(within(dialog).getByRole("textbox", { name: /Name/ }), "Ravi Verma");
+    await user.type(within(dialog).getByRole("textbox", { name: /Mobile number/ }), "12345");
+    await user.click(within(dialog).getByRole("button", { name: "Add parent" }));
+    expect(await within(dialog).findByText(/10-digit mobile number/)).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
   });
 });
 

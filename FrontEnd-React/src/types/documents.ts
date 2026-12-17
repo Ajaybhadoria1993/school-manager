@@ -22,8 +22,8 @@ export interface IdCard {
     admissionNumber: string;
     rollNumber: number | null;
     classLabel: string | null;
-    dateOfBirth: string;
-    gender: string;
+    dateOfBirth: string | null;
+    gender: string | null;
     bloodGroup: string | null;
     address: string | null;
     /** `data:image/...;base64,...` or null when the school has not added one. */
@@ -56,8 +56,8 @@ export interface ReportCard {
     sectionName: string | null;
     /** How many sections the class has that year: with one (or none) the section is not named (`sectionedName`). */
     sectionCount: number;
-    dateOfBirth: string;
-    gender: string;
+    dateOfBirth: string | null;
+    gender: string | null;
     fatherName: string | null;
     motherName: string | null;
     photo: string | null;
@@ -96,7 +96,7 @@ export interface AdmitCard {
   school: SchoolHeader;
   year: { name: string };
   exam: { id: string; name: string; kind: string; startDate: string; endDate: string };
-  student: { id: string; name: string; admissionNumber: string; rollNumber: number | null; classLabel: string | null; dateOfBirth: string; gender: string; fatherName: string | null; photo: string | null };
+  student: { id: string; name: string; admissionNumber: string; rollNumber: number | null; classLabel: string | null; dateOfBirth: string | null; gender: string | null; fatherName: string | null; photo: string | null };
   /** The class's papers in the order they are written; times are 24 hours ("09:00"). */
   papers: { date: string; day: string; subject: string; start: string; end: string; durationMinutes: number; maxMarks: number | null }[];
   principalName: string | null;
@@ -119,8 +119,8 @@ export interface Certificate {
   facts: {
     studentName: string;
     admissionNumber: string;
-    gender: string;
-    dateOfBirth: string;
+    gender: string | null;
+    dateOfBirth: string | null;
     fatherName: string | null;
     motherName: string | null;
     admissionDate: string;

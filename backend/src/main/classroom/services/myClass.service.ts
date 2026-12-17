@@ -37,7 +37,7 @@ function rowOf(s: IStudent, place: PlaceDto | null, guardians: Map<string, IGuar
     name: fullName(s),
     gender: s.gender,
     admissionNumber: s.admissionNumber,
-    dateOfBirth: day(s.dateOfBirth),
+    dateOfBirth: s.dateOfBirth ? day(s.dateOfBirth) : null,
     admissionDate: day(s.admissionDate),
     status: s.status,
     place,

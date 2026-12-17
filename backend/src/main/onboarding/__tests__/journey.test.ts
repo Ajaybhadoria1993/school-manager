@@ -26,6 +26,7 @@ import { plannedClasses } from "../../academics/constants";
 import { AcademicYear } from "../../academics/models/AcademicYear";
 import { Section } from "../../academics/models/Section";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
+import { createSchool } from "../../../test/schools";
 import { Tenant } from "../../tenants/models/Tenant";
 import { User } from "../../users/models/User";
 
@@ -123,11 +124,21 @@ async function fillAll(token: string, overrides: { step1?: object; step2?: objec
   return put(token, 4, { confirmed: true });
 }
 
+/** A phone and a mobile no other test school has (a counter, so two can never be the same). */
+let numberCount = 0;
+function numbersFor(): { phone?: string; mobile?: string } {
+  numberCount += 1;
+  const n = String(numberCount).padStart(8, "0");
+  return { phone: `20${n}`, mobile: `98${n}` };
+}
+
 /** A school that finished the form and is waiting for the super admin. */
 async function submittedSchool(schoolName = "Sunrise Public School", email = "principal@sunrise.example") {
   const { session } = await selfRegister(schoolName, email);
   const token = session.accessToken as string;
-  await fillAll(token, { step1: { schoolName } });
+  // A second school has numbers of its own: a phone or a mobile an approved school holds is refused (phoneRules).
+  const own = email === "principal@sunrise.example" ? {} : numbersFor();
+  await fillAll(token, { step1: { schoolName, ...(own.phone ? { schoolPhone: own.phone } : {}) }, step3: own.mobile ? { mobile: own.mobile } : {} });
   const res = await request(app).post("/api/v1/onboarding/submit").set(auth(token));
   expect(res.status).toBe(200);
   return { token, tenantId: session.tenant.id as string, session };
@@ -1119,5 +1130,43 @@ describe("the academic year (named in step 2, switched on by the approval)", () 
     expect(sections.map((s) => String(s.academicYearId))).toEqual([String(year._id), String(year._id)]);
     const structure = (await request(app).get("/api/v1/academics/structure").set(auth(token))).body.data;
     expect(structure.academicYear).toEqual({ id: String(year._id), name: "2026-2027" });
+  });
+});
+
+describe("whose phone number is whose", () => {
+  it("step 1 refuses the phone of another approved school, and takes another", async () => {
+    const other = await createSchool("Alpha School");
+    await Tenant.updateOne({ _id: other.tenantId }, { $set: { contactPhone: step1.schoolPhone } });
+    const { session } = await selfRegister();
+    const token = session.accessToken as string;
+    const res = await put(token, 1, step1);
+    expect(res.status, JSON.stringify(res.body)).toBe(409);
+    expect(res.body.code).toBe("PHONE_UNAVAILABLE");
+    expect(res.body.details).toEqual([{ path: "schoolPhone", message: "This number cannot be used. Try another number." }]);
+    expect((await put(token, 1, { ...step1, schoolPhone: "2012345679" })).status).toBe(200);
+  });
+
+  it("step 3 refuses the mobile of another approved school's administrator, and takes another", async () => {
+    const other = await createSchool("Alpha School");
+    await User.updateOne({ tenantId: other.tenantId, role: "school_admin" }, { $set: { phone: step3.mobile } });
+    const { session } = await selfRegister();
+    const token = session.accessToken as string;
+    const res = await put(token, 3, step3);
+    expect(res.status, JSON.stringify(res.body)).toBe(409);
+    expect(res.body.details).toEqual([{ path: "mobile", message: "This number cannot be used. Try another number." }]);
+    expect((await put(token, 3, { ...step3, mobile: "9876543211" })).status).toBe(200);
+  });
+
+  it("the super admin cannot approve a second school that saved the same phone while both waited", async () => {
+    const first = await submittedSchool("First Public School", "head@first.example");
+    const second = await submittedSchool("Second Public School", "head@second.example");
+    // Both were free when they were saved; now they hold the same number.
+    await Tenant.updateMany({ _id: { $in: [first.tenantId, second.tenantId] } }, { $set: { contactPhone: "2055550000" } });
+    const su = await superToken();
+    expect((await request(app).post(`/api/v1/tenants/${first.tenantId}/approve`).set(auth(su)).send({})).status).toBe(200);
+    const res = await request(app).post(`/api/v1/tenants/${second.tenantId}/approve`).set(auth(su)).send({});
+    expect(res.status, JSON.stringify(res.body)).toBe(409);
+    expect(res.body.code).toBe("PHONE_UNAVAILABLE");
+    expect((await Tenant.findById(second.tenantId))?.approvalStatus).toBe("pending");
   });
 });

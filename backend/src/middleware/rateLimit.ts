@@ -84,6 +84,18 @@ export const loginIpLimiter = limiter({
   message: tooMany("Too many login attempts from this network. Please wait a few minutes and try again."),
 });
 
+// A school's phone, a branch's phone and an administrator's mobile are refused when another school or a parent has the number (phoneRules).
+// Whoever keeps trying numbers could list who has which, so each person gets a few refusals in a while. Only refusals count (the error
+// handler marks them): saving a form, even many times, never uses the allowance up. The route runs after requireAuth.
+export const numberTryLimiter = limiter({
+  windowMs: 15 * MINUTE,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  requestWasSuccessful: (_req, res) => res.locals.numberRefused !== true,
+  keyGenerator: (req) => `user:${req.user?.userId ?? ipOf(req)}`,
+  message: tooMany("Too many numbers tried. Please wait a few minutes and try again."),
+});
+
 // Sending invitations costs real email, so cap it per signed-in user (the route runs after requireAuth).
 export const inviteLimiter = limiter({
   windowMs: 60 * MINUTE,

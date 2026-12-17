@@ -88,7 +88,7 @@ export class CertificateService {
       studentName: `${student.firstName} ${student.lastName}`.trim(),
       admissionNumber: student.admissionNumber,
       gender: student.gender,
-      dateOfBirth: dayOf(student.dateOfBirth),
+      dateOfBirth: student.dateOfBirth ? dayOf(student.dateOfBirth) : null,
       fatherName: nameOf("Father"),
       motherName: nameOf("Mother"),
       admissionDate: dayOf(student.admissionDate),

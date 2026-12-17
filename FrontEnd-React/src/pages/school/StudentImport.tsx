@@ -297,7 +297,7 @@ export default function StudentImportPage() {
     const own = blank || already ? [] : [...p.problems, ...(crossed.get(p.row) ?? []), ...(meetsProblem ? [meetsProblem] : [])];
     const server = !already && answer ? answer.problems : [];
     const notes = [...p.warnings, ...(meetsNote ? [meetsNote] : []), ...(alike.has(p.row) ? [alike.get(p.row)!] : []), ...(answer?.warnings ?? [])];
-    return { p, cells, blank, already, own, problems: blank || already ? [] : [...own, ...server], warnings: already ? [] : notes, seatsOnly: !!answer?.seats };
+    return { p, cells, blank, already, own, problems: blank || already ? [] : [...own, ...server], gaps: blank || already ? [] : p.gaps, warnings: already ? [] : notes, seatsOnly: !!answer?.seats };
   });
   const filled = rows.filter((r) => !r.blank);
   const skipped = filled.filter((r) => r.already);
@@ -395,6 +395,7 @@ export default function StudentImportPage() {
       cells: r.cells,
       blank: r.blank,
       problems: r.problems,
+      gaps: r.gaps,
       warnings: r.warnings,
       already: r.already,
       // Where a student with no section of their own goes (the file names none): said under Ready.
@@ -754,7 +755,8 @@ export default function StudentImportPage() {
               admissionNumber: result.student?.admissionNumber ?? null,
               classLabel: p.classLabel,
               parentLabel: p.parentLabel,
-              warnings: result.warnings,
+              // What is still to be filled in is said on the result too (the student's page lists the same).
+              warnings: [...result.warnings, ...(result.missing && result.missing.length > 0 ? [`Still to fill in: ${result.missing.join(", ")}`] : [])],
               studentId: result.student?.id,
               source: p,
             });

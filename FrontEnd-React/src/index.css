@@ -200,6 +200,32 @@ body {
     transform: none;
   }
 }
+/* A message that must be seen: it shakes sideways once (a form's problem, each time Save is pressed). */
+@keyframes shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  15%,
+  55% {
+    transform: translateX(-7px);
+  }
+  35%,
+  75% {
+    transform: translateX(7px);
+  }
+  90% {
+    transform: translateX(-3px);
+  }
+}
+.shake {
+  animation: shake 0.5s ease-in-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .shake {
+    animation: none;
+  }
+}
 /* The waiting picture breathes (BrandLoader). */
 @keyframes brand-beat {
   from {

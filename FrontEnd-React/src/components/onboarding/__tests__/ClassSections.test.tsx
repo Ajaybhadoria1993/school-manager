@@ -62,6 +62,25 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("a timing that does not work", () => {
+  const lunchInPeriod3 = (): MediumPlan => ({ ...savedPlan(), week: { days: [1, 2, 3, 4, 5], usual: generateDay({ ...DEFAULT_SETUP, lunchStart: "10:20", lunchEnd: "11:00" }).slots, saturday: null } });
+  const message = () => screen.getAllByRole("alert").find((el) => /Fix the warning above/.test(el.textContent ?? ""));
+
+  it("is not saved: Save & Continue says to fix the warning, and shakes the message every time it is pressed", async () => {
+    const { user, onSubmit } = show(initial([lunchInPeriod3()]));
+    await save(user);
+    await waitFor(() => expect(message()).toHaveClass("shake"));
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(message()).toHaveTextContent("lunch starts in the middle of Period 3, so every period cannot be 40 min");
+
+    // The shake ends by itself; the next press shakes again, though the words are the same.
+    await waitFor(() => expect(message()).not.toHaveClass("shake"), { timeout: 2000 });
+    await save(user);
+    await waitFor(() => expect(message()).toHaveClass("shake"));
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+});
+
 describe("the bar above the cards", () => {
   it("shows the academic year, which goes back to the Academic Year screen when pressed", async () => {
     const { user, onEditYear } = show(initial());

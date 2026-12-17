@@ -44,7 +44,7 @@ function Summary({ student }: { student: StudentDetail }) {
         </Row>
         <Row label="Class">{placeLabel(student.place)}</Row>
         <Row label="Age">{ageText(student.dateOfBirth)}</Row>
-        <Row label="Gender">{student.gender}</Row>
+        <Row label="Gender">{student.gender ?? "-"}</Row>
         <Row label="Parent" title={parent?.name}>
           {parent ? parent.name : "None"}
         </Row>

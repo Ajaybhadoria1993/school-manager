@@ -4,8 +4,8 @@ export interface ChildSummary {
   id: string;
   name: string;
   admissionNumber: string;
-  gender: string;
-  dateOfBirth: string;
+  gender: string | null;
+  dateOfBirth: string | null;
   place: {
     className: string;
     sectionName: string | null;
@@ -254,7 +254,7 @@ export interface IdCard {
     admissionNumber: string;
     rollNumber: number | null;
     classLabel: string | null;
-    dateOfBirth: string;
+    dateOfBirth: string | null;
     bloodGroup: string | null;
     address: string | null;
     photo: string | null;

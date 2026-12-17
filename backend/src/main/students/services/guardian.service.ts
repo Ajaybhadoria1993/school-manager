@@ -1,12 +1,15 @@
 import { Types } from "mongoose";
+import { assertNotASchoolPhone } from "../../tenants/services/phoneRules";
 import { ApiError } from "../../../utils/ApiError";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { isDuplicateKey } from "../../academics/services/shared";
 import { TeacherLogin } from "../../staff/services/teacherLogin.service";
 import { Guardian, type IGuardian } from "../models/Guardian";
 import { Student } from "../models/Student";
-import type { UpdateGuardianInput } from "../schemas/students.schemas";
-import { fullName, GUARDIAN_NOT_FOUND, invalid, placesOf, type GuardianMatchDto } from "./shared";
+import { MAX_GUARDIANS } from "../constants";
+import type { AddGuardianInput, UpdateGuardianInput } from "../schemas/students.schemas";
+import { StudentService } from "./student.service";
+import { fullName, GUARDIAN_NOT_FOUND, invalid, placesOf, STUDENT_NOT_FOUND, type GuardianMatchDto } from "./shared";
 
 const MOBILE_TAKEN = () =>
   ApiError.conflict("Another guardian in your school has this mobile number.", "GUARDIAN_MOBILE_TAKEN", [
@@ -14,6 +17,57 @@ const MOBILE_TAKEN = () =>
   ]);
 
 export class GuardianService {
+  /**
+   * A parent for a student who came without one (a bulk upload needs only a name and a class). A parent the school already has by this
+   * mobile number is LINKED as saved (never copied, never changed); a new one is made. The first parent of a student is the primary
+   * contact. A child has one father and one mother, up to four guardians in all, and a parent is linked once.
+   */
+  static async addToStudent(tenantId: string, studentId: string, input: AddGuardianInput) {
+    const school = new Types.ObjectId(tenantId);
+    const student = await Student.findOne({ _id: studentId, tenantId: school, status: "active" }).select("guardians").lean();
+    if (!student) throw STUDENT_NOT_FOUND();
+    if (student.guardians.length >= MAX_GUARDIANS) throw invalid("name", `A student can have at most ${MAX_GUARDIANS} guardians`);
+
+    const same = input.mobile ? await Guardian.findOne({ tenantId: school, mobile: input.mobile }).lean() : null;
+    if (same && student.guardians.some((g) => g.guardianId.equals(same._id))) {
+      throw ApiError.conflict(`${same.name} is already a parent of this student.`, "GUARDIAN_ALREADY_LINKED", [{ path: "mobile", message: "This parent is already added" }]);
+    }
+    if ((input.relation === "Father" || input.relation === "Mother") && student.guardians.some((g) => g.relation === input.relation)) {
+      throw invalid("relation", `A child has only one ${input.relation.toLowerCase()}: choose Guardian or Other for this one`);
+    }
+    // A school's phone is never a parent's number; a parent the school has keeps the numbers it saved.
+    if (!same) await assertNotASchoolPhone([{ path: "mobile", value: input.mobile }, { path: "alternateMobile", value: input.alternateMobile }]);
+
+    let made: Types.ObjectId | null = null;
+    try {
+      let guardianId = same?._id;
+      if (!guardianId) {
+        guardianId = (
+          await Guardian.create({
+            tenantId: school,
+            name: input.name,
+            mobile: input.mobile ?? null,
+            alternateMobile: input.alternateMobile ?? null,
+            email: input.email ?? null,
+            occupation: input.occupation ?? null,
+          })
+        )._id;
+        made = guardianId;
+      }
+      // The student may have gained a parent a moment ago: the link is only added to a list that still has room, and the first one is primary.
+      const added = await Student.updateOne(
+        { _id: student._id, tenantId: school, "guardians.guardianId": { $ne: guardianId }, [`guardians.${MAX_GUARDIANS - 1}`]: { $exists: false } },
+        { $push: { guardians: { guardianId, relation: input.relation, isPrimary: student.guardians.length === 0 } } }
+      );
+      if (added.modifiedCount === 0) throw ApiError.conflict("Someone changed this student's parents a moment ago. Open the student and try again.", "ALREADY_EXISTS");
+    } catch (err) {
+      if (made) await Guardian.deleteOne({ _id: made, tenantId: school });
+      if (isDuplicateKey(err)) throw MOBILE_TAKEN();
+      throw err;
+    }
+    return StudentService.get(tenantId, studentId);
+  }
+
   /**
    * The guardian of this school with this mobile number, with their children here (name, admission number, this year's class),
    * or null. This is how a second child of a family is admitted: the screen finds the parent and links them instead of typing
@@ -71,6 +125,13 @@ export class GuardianService {
     if (mobile && alternate && mobile === alternate) {
       throw invalid("alternateMobile", "The alternate number must differ from the mobile number");
     }
+
+    // A school's phone is never a parent's number.
+    // Only a number that changes is asked about: an older one may already be the same as a school's.
+    await assertNotASchoolPhone([
+      { path: "mobile", value: input.mobile !== undefined && input.mobile !== current.mobile ? input.mobile : null },
+      { path: "alternateMobile", value: input.alternateMobile != null && input.alternateMobile !== current.alternateMobile ? input.alternateMobile : null },
+    ]);
 
     const set: Record<string, unknown> = {};
     if (input.name !== undefined) set.name = input.name;

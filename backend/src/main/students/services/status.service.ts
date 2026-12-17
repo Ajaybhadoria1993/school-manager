@@ -23,7 +23,7 @@ export interface InactiveStudentDto {
   name: string;
   gender: IStudent["gender"];
   admissionNumber: string;
-  dateOfBirth: string;
+  dateOfBirth: string | null;
   className: string | null;
   sectionName: string | null;
   sectionCount: number;
@@ -189,7 +189,7 @@ export class StudentStatusService {
           name: fullName(s),
           gender: s.gender,
           admissionNumber: s.admissionNumber,
-          dateOfBirth: day(s.dateOfBirth),
+          dateOfBirth: s.dateOfBirth ? day(s.dateOfBirth) : null,
           className: place?.className ?? null,
           sectionName: place?.sectionName ?? null,
           sectionCount: place?.sectionCount ?? 0,

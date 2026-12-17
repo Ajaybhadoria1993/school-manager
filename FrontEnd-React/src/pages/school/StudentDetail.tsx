@@ -13,6 +13,8 @@ import type { StudentDetail } from "../../types";
 import { EditStudentForm } from "../../components/students/detail/EditStudentForm";
 import { StudentDocumentsCard } from "../../components/students/detail/StudentDocumentsCard";
 import { StudentFeesCard } from "../../components/students/detail/StudentFeesCard";
+import { AddParentDialog } from "../../components/students/detail/AddParentDialog";
+import { MissingDetailsCard } from "../../components/students/detail/MissingDetailsCard";
 import { StudentOverview } from "../../components/students/detail/StudentOverview";
 import { StudentProfileCard } from "../../components/students/profile/StudentProfileCard";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
@@ -126,6 +128,7 @@ function StudentView({
   onSibling: (family: SiblingOf) => void;
 }) {
   const [asking, setAsking] = useState(false);
+  const [addingParent, setAddingParent] = useState(false);
   const [transferring, setTransferring] = useState(false);
   const [placing, setPlacing] = useState(false);
   const [working, setWorking] = useState(false);
@@ -253,6 +256,15 @@ function StudentView({
         </Card>
       )}
 
+      {/* What a bulk upload left empty: listed here with the way to fill it in (nothing for a complete student). */}
+      {!inactive && (
+        <MissingDetailsCard
+          missing={student.missing ?? []}
+          onFill={can("students.edit") && !readOnly ? onEdit : undefined}
+          onAddParent={can("students.edit") && !readOnly ? () => setAddingParent(true) : undefined}
+        />
+      )}
+
       {/* The record at the left, how complete it is at the right, staying in view as the record is read (on top on a phone). */}
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="@container min-w-0 space-y-6">
@@ -266,6 +278,7 @@ function StudentView({
         </aside>
       </div>
 
+      {addingParent && <AddParentDialog student={student} onClose={() => setAddingParent(false)} />}
       {asking && <DeactivateDialog students={[student]} onClose={() => setAsking(false)} />}
       {transferring && <TransferDialog student={student} onClose={() => setTransferring(false)} />}
       {placing && <PlacementDialog students={[student]} onClose={() => setPlacing(false)} />}

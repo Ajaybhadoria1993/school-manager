@@ -6,6 +6,7 @@ import { RefreshToken } from "../../auth/models/RefreshToken";
 import { User } from "../../users/models/User";
 import { Tenant, type ITenant } from "../models/Tenant";
 import { MediumService } from "./medium.service";
+import { assertReadyToApprove } from "./phoneRules";
 import { SubscriptionService } from "../../subscription/services/subscription.service";
 import { notifySchoolApproved, notifySchoolReactivated, notifySchoolRejected, notifySchoolSuspended } from "./notifications";
 import { buildSchoolSteps, type SchoolSteps } from "./schoolDetails";
@@ -127,6 +128,8 @@ export class ReviewService {
   }
 
   static async approve(tenantId: string, reviewerId: string, note?: string, freeMonths?: number): Promise<TenantListItem> {
+    // Two schools that were both waiting may have saved the same number: the second one to be approved is stopped here.
+    if (await Tenant.exists({ _id: tenantId, approvalStatus: "pending" })) await assertReadyToApprove(tenantId);
     const now = new Date();
     const tenant = await decide(tenantId, {
       approvalStatus: "approved",

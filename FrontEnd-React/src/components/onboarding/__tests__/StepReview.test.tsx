@@ -94,7 +94,7 @@ describe("a card for each step", () => {
     expect(card.getByText("10 sections · 300 seats in all")).toBeInTheDocument();
     expect(card.getByText("2 of 5 classes have a room")).toBeInTheDocument();
     expect(card.getByText("Mon to Sat")).toBeInTheDocument();
-    expect(card.getByText(/^\d\d:\d\d to \d\d:\d\d$/)).toBeInTheDocument();
+    expect(card.getByText(/^\d{1,2}:\d\d (AM|PM) to \d{1,2}:\d\d (AM|PM)$/)).toBeInTheDocument();
   });
 
   it("each medium of a school with two boards is its own box, named with its board", () => {

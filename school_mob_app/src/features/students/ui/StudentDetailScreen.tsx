@@ -56,6 +56,32 @@ function Facts({ title, facts }: { title: string; facts: Fact[] }) {
   );
 }
 
+/** What the student still lacks (a bulk upload never stops for it): the details to fill in, and the button that asks for them. */
+function MissingCard({
+  missing,
+  onFillIn,
+}: {
+  missing: string[];
+  onFillIn?: () => void;
+}) {
+  return (
+    <Card style={styles.facts}>
+      <View style={styles.missingHead}>
+        <Icon name="bell" size={18} color={tones.amber[0]} />
+        <AppText size={14} weight={700} color={tones.amber[0]} style={styles.missingTitle}>
+          {`${missing.length} ${missing.length === 1 ? 'detail' : 'details'} to fill in`}
+        </AppText>
+      </View>
+      <View style={styles.chips}>
+        {missing.map(m => (
+          <Pill key={m} text={m} tone="amber" />
+        ))}
+      </View>
+      {onFillIn && <AppButton title="Fill in" onPress={onFillIn} />}
+    </Card>
+  );
+}
+
 function call(mobile: string) {
   Linking.openURL(`tel:${mobile}`).catch(() =>
     showToast('This phone cannot make the call.', true),
@@ -108,7 +134,7 @@ function Record({ student }: { student: StudentDetail }) {
         facts={[
           ['Admission no.', student.admissionNumber],
           ['Admission date', longDay(student.admissionDate)],
-          ['Date of birth', longDay(student.dateOfBirth)],
+          ['Date of birth', student.dateOfBirth ? longDay(student.dateOfBirth) : null],
           ['Gender', student.gender],
           ['Blood group', student.bloodGroup],
           ['Category', student.category],
@@ -221,6 +247,7 @@ export function StudentDetailScreen({
   onBack,
   onDocuments,
   onFees,
+  onFillIn,
 }: {
   id: string;
   onBack: () => void;
@@ -228,6 +255,8 @@ export function StudentDetailScreen({
   onDocuments?: (name: string) => void;
   /** Opens the student's fees (whoever may see the fees; never a teacher). */
   onFees?: (name: string) => void;
+  /** Opens the page that asks for what the student lacks (whoever may add or change students). */
+  onFillIn?: () => void;
 }) {
   const user = useSession(s => s.user);
   const student = useQuery({
@@ -317,6 +346,16 @@ export function StudentDetailScreen({
                 onPress={() => onDocuments(data.name)}
               />
             )}
+          {data.status === 'active' && (data.missing?.length ?? 0) > 0 && (
+            <MissingCard
+              missing={data.missing ?? []}
+              onFillIn={
+                onFillIn && user && canOnSchool(user, 'students.add', 'students.edit')
+                  ? onFillIn
+                  : undefined
+              }
+            />
+          )}
           <Record student={data} />
           {data.status === 'active' &&
             user &&
@@ -341,6 +380,9 @@ const styles = StyleSheet.create({
   who: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   whoText: { flex: 1, gap: 3 },
   facts: { gap: 10 },
+  missingHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  missingTitle: { flex: 1 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   fact: { flexDirection: 'row', gap: 12 },
   factLabel: { width: 112 },
   factValue: { flex: 1 },
