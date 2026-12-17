@@ -10,6 +10,7 @@ import { yearViewChanged } from "../../../redux/slices/yearViewSlice";
 import type { StudentDetail } from "../../../types";
 import { fakeApi, type Handler } from "../../../test/fakeApi";
 import { ACCOUNT } from "../../../test/feeAccounts";
+import { CAPACITY, SETTINGS, STRUCTURE } from "../../../test/fixtures";
 import { signInAs, signOut } from "../../../test/session";
 import StudentDetailPage from "../StudentDetail";
 
@@ -132,34 +133,116 @@ describe("what a student still lacks (an upload brings students with only a name
     expect(screen.queryByLabelText("Details to fill in")).not.toBeInTheDocument();
   });
 
-  it("adds a parent in one request, with the relation, the name and the mobile number", async () => {
-    const RAVI = { id: "g1", name: "Ravi Verma", relation: "Father" as const, isPrimary: true, mobile: "9876543210", mobileVerified: false, alternateMobile: null, email: null, occupation: null };
-    const { calls, user } = openPage({
-      "GET /students/s1": () => BARE,
-      "POST /students/s1/guardians": () => ({ ...BARE, guardians: [RAVI], missing: ["Gender", "Date of birth"] }),
-    });
+  it("has only Fill in on its card (a parent is added in the edit form, never from a button of its own)", async () => {
+    openPage({ "GET /students/s1": () => BARE });
     const card = await screen.findByLabelText("Details to fill in");
-    await user.click(within(card).getByRole("button", { name: "Add parent" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add a parent of Asha Verma" });
-    await user.type(within(dialog).getByRole("textbox", { name: /Name/ }), "Ravi Verma");
-    await user.type(within(dialog).getByRole("textbox", { name: /Mobile number/ }), "98765 43210");
-    await user.click(within(dialog).getByRole("button", { name: "Add parent" }));
-    await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(1));
-    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ name: "Ravi Verma", relation: "Father", mobile: "9876543210" });
-    // The page now has what the server answered: the parent is not asked for any more.
-    await waitFor(() => expect(screen.getByLabelText("Details to fill in")).toHaveTextContent("2 details to fill in"));
-    expect(screen.queryByRole("button", { name: "Add parent" })).not.toBeInTheDocument();
+    expect(within(card).getAllByRole("button").map((b) => b.textContent)).toEqual(["Fill in"]);
   });
 
-  it("does not take a mobile number that cannot be one: nothing is sent", async () => {
-    const { calls, user } = openPage({ "GET /students/s1": () => BARE });
-    await user.click(within(await screen.findByLabelText("Details to fill in")).getByRole("button", { name: "Add parent" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add a parent of Asha Verma" });
-    await user.type(within(dialog).getByRole("textbox", { name: /Name/ }), "Ravi Verma");
-    await user.type(within(dialog).getByRole("textbox", { name: /Mobile number/ }), "12345");
-    await user.click(within(dialog).getByRole("button", { name: "Add parent" }));
-    expect(await within(dialog).findByText(/10-digit mobile number/)).toBeInTheDocument();
+  it("says which parent is lacking when the school needs both", async () => {
+    const RAVI = { id: "g1", name: "Ravi Verma", relation: "Father" as const, isPrimary: true, mobile: "9876543210", mobileVerified: false, alternateMobile: null, email: null, occupation: "Police" };
+    openPage({ "GET /students/s1": () => ({ ...ASHA, guardians: [RAVI], missing: ["Father and mother"] }) });
+    const card = await screen.findByLabelText("Details to fill in");
+    expect(card).toHaveTextContent("Mother's details");
+    expect(card).not.toHaveTextContent("Father and mother");
+  });
+
+  it("Fill in opens the edit form with the mother's boxes under the father's, and Save adds her in one request", async () => {
+    const RAVI = { id: "g1", name: "Ravi Verma", relation: "Father" as const, isPrimary: true, mobile: "9876543210", mobileVerified: false, alternateMobile: null, email: null, occupation: "Police" };
+    const SITA = { ...RAVI, id: "g2", name: "Sita Verma", relation: "Mother" as const, isPrimary: false, mobile: "9876543211", occupation: "Teacher" };
+    const ONE: StudentDetail = { ...ASHA, guardians: [RAVI], missing: ["Father and mother"] };
+    const { calls, user } = openPage({
+      "GET /students/s1": () => ONE,
+      "GET /academics/structure": () => STRUCTURE,
+      "GET /students/capacity": () => CAPACITY,
+      "GET /students/settings": () => SETTINGS,
+      "POST /students/s1/guardians": () => ({ ...ONE, guardians: [RAVI, SITA], missing: [] }),
+    });
+    await user.click(within(await screen.findByLabelText("Details to fill in")).getByRole("button", { name: "Fill in" }));
+    const names = await screen.findAllByRole("textbox", { name: /Full name/ });
+    expect(names).toHaveLength(2);
+    expect(names[0]).toHaveValue("Ravi Verma");
+    expect(names[1]).toHaveValue("");
+    // The relation of a place cannot be typed over.
+    expect(screen.getAllByText("Mother").length).toBeGreaterThan(0);
+    await user.type(names[1], "Sita Verma");
+    const mobiles = screen.getAllByRole("textbox", { name: /Mobile number/ });
+    await user.type(mobiles[1], "9876543211");
+    const occupations = screen.getAllByRole("textbox", { name: /Occupation/ });
+    await user.type(occupations[1], "Teacher");
+    await user.click(screen.getByRole("button", { name: /Save changes/ }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(1));
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ name: "Sita Verma", relation: "Mother", mobile: "9876543211", occupation: "Teacher" });
+    expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(0);
+  });
+
+  it("Save works with one detail filled: the gender, birthday and parents that were never given do not have to be", async () => {
+    const { calls, user } = openPage({
+      "GET /students/s1": () => BARE,
+      "GET /academics/structure": () => STRUCTURE,
+      "GET /students/capacity": () => CAPACITY,
+      "GET /students/settings": () => SETTINGS,
+      "PATCH /students/s1": () => ({ ...BARE, firstName: "Asha K" }),
+    });
+    await user.click(within(await screen.findByLabelText("Details to fill in")).getByRole("button", { name: "Fill in" }));
+    const first = await screen.findByRole("textbox", { name: /First name/ });
+    await user.clear(first);
+    await user.type(first, "Asha K");
+    await user.click(screen.getByRole("button", { name: /Save changes/ }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(1));
+    expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ firstName: "Asha K" });
+    expect(screen.queryByText(/Select the gender|Enter the date of birth/i)).not.toBeInTheDocument();
+  });
+
+  it("Fill in rings the boxes still empty, and a ring goes when its box is filled; the Edit button rings nothing", async () => {
+    const extra = {
+      "GET /students/s1": () => BARE,
+      "GET /academics/structure": () => STRUCTURE,
+      "GET /students/capacity": () => CAPACITY,
+      "GET /students/settings": () => SETTINGS,
+    };
+    const { user } = openPage(extra);
+    await user.click(within(await screen.findByLabelText("Details to fill in")).getByRole("button", { name: "Fill in" }));
+    const date = await screen.findByLabelText(/Date of birth/);
+    const ringed = () => Array.from(document.querySelectorAll("[data-fill-in]")).map((el) => el.querySelector("label")?.textContent ?? "");
+    expect(ringed().some((t) => t.startsWith("Gender"))).toBe(true);
+    expect(ringed().some((t) => t.startsWith("Date of birth"))).toBe(true);
+    expect(ringed().some((t) => t.startsWith("First name"))).toBe(false);
+    await user.type(date, "2016-05-14");
+    expect(ringed().some((t) => t.startsWith("Date of birth"))).toBe(false);
+    expect(ringed().some((t) => t.startsWith("Gender"))).toBe(true);
+  });
+
+  it("the Edit button opens the form with no ring", async () => {
+    const { user } = openPage({
+      "GET /students/s1": () => BARE,
+      "GET /academics/structure": () => STRUCTURE,
+      "GET /students/capacity": () => CAPACITY,
+      "GET /students/settings": () => SETTINGS,
+    });
+    await user.click(await screen.findByRole("button", { name: /^Edit$/ }));
+    await screen.findByLabelText(/Date of birth/);
+    expect(document.querySelectorAll("[data-fill-in]")).toHaveLength(0);
+  });
+
+  it("does not stop other changes for the mother's boxes left blank", async () => {
+    const RAVI = { id: "g1", name: "Ravi Verma", relation: "Father" as const, isPrimary: true, mobile: "9876543210", mobileVerified: false, alternateMobile: null, email: null, occupation: "Police" };
+    const ONE: StudentDetail = { ...ASHA, guardians: [RAVI], missing: ["Father and mother"] };
+    const { calls, user } = openPage({
+      "GET /students/s1": () => ONE,
+      "GET /academics/structure": () => STRUCTURE,
+      "GET /students/capacity": () => CAPACITY,
+      "GET /students/settings": () => SETTINGS,
+      "PATCH /students/guardians/g1": () => ({ ...RAVI, children: [] }),
+    });
+    await user.click(within(await screen.findByLabelText("Details to fill in")).getByRole("button", { name: "Fill in" }));
+    const occupations = await screen.findAllByRole("textbox", { name: /Occupation/ });
+    await user.clear(occupations[0]);
+    await user.type(occupations[0], "Farmer");
+    await user.click(screen.getByRole("button", { name: /Save changes/ }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(1));
     expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+    expect(screen.queryByText(/Enter the name|Enter the guardian/)).not.toBeInTheDocument();
   });
 });
 

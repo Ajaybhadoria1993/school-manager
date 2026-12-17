@@ -13,6 +13,9 @@ export const fillInApi = {
     if (sent.patch) {
       await authedApi.patch(`/students/${studentId}`, sent.patch);
     }
+    if (sent.roll !== undefined) {
+      await authedApi.patch(`/students/${studentId}/enrolment`, { rollNumber: sent.roll });
+    }
     for (const g of sent.guardians) {
       await authedApi.patch(`/students/guardians/${g.id}`, g.body);
     }

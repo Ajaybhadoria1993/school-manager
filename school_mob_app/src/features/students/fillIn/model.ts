@@ -54,6 +54,8 @@ export interface FillRequests {
   patch: Record<string, unknown> | null;
   guardians: { id: string; body: { mobile?: string; occupation?: string } }[];
   add: { name: string; relation: string; mobile?: string } | null;
+  /** The roll number (a change of the student's place, not of the student): when it was filled. */
+  roll?: number;
 }
 
 /** The boxes of a student's own, in the order the website's form has them: the label the server lists, the box it asks. */
@@ -61,6 +63,7 @@ const OWN: { label: string; key: string; kind: FillKind; options?: string[] }[] 
   { label: 'Last name', key: 'lastName', kind: 'text' },
   { label: 'Gender', key: 'gender', kind: 'choice', options: [...GENDERS] },
   { label: 'Date of birth', key: 'dateOfBirth', kind: 'date' },
+  { label: 'Roll number', key: 'rollNumber', kind: 'text' },
   { label: 'Category', key: 'category', kind: 'choice', options: CATEGORIES },
   { label: 'Blood group', key: 'bloodGroup', kind: 'choice', options: BLOOD_GROUPS },
   { label: 'House and street', key: 'address.line1', kind: 'text' },
@@ -140,6 +143,7 @@ export function checkFill(boxes: FillBox[], values: FillValues): Record<string, 
     const v = filled(values, b.key);
     if (b.key === 'address.pincode' && v && !/^\d{6}$/.test(v)) errors[b.key] = 'PIN code is 6 digits';
     if (b.key.endsWith('.mobile') && v && !MOBILE.test(v)) errors[b.key] = MOBILE_MESSAGE;
+    if (b.key === 'rollNumber' && v && !(/^\d{1,12}$/.test(v) && Number(v) >= 1)) errors[b.key] = 'The roll number must be a whole number of up to 12 digits';
   }
   if (boxes.some(b => b.key === 'add.name')) {
     const name = filled(values, 'add.name');
@@ -165,7 +169,8 @@ export function requestsFor(boxes: FillBox[], values: FillValues, student: FillS
     else if (b.key.startsWith('g.')) {
       const [, id, field] = b.key.split('.');
       guardians.set(id, { ...(guardians.get(id) ?? {}), [field]: v });
-    } else if (!b.key.startsWith('add.')) patch[b.key] = v;
+    } else if (b.key === 'rollNumber') continue;
+    else if (!b.key.startsWith('add.')) patch[b.key] = v;
   }
   if (Object.keys(address).length > 0) {
     patch.address = { ...student.address, ...address };
@@ -184,7 +189,9 @@ export function requestsFor(boxes: FillBox[], values: FillValues, student: FillS
   const name = filled(values, 'add.name');
   const mobile = filled(values, 'add.mobile');
   const fixed = boxes.find(b => b.key === 'add.name')?.relation;
+  const roll = filled(values, 'rollNumber');
   return {
+    ...(roll ? { roll: Number(roll) } : {}),
     patch: Object.keys(patch).length > 0 ? patch : null,
     guardians: [...guardians].map(([id, body]) => ({ id, body })),
     add: name
@@ -203,4 +210,21 @@ export function leftForWebsite(missing: string[], customFields: CustomFieldDef[]
     ...customFields.filter(f => f.type !== 'yesNo').map(f => f.label),
   ]);
   return missing.filter(m => !asked.has(m));
+}
+
+/** The parent a student lacks when the school needs both: "Father" or "Mother"; null when they have both, or none (then a first parent is asked). */
+export function lackingParent(relations: string[]): 'Father' | 'Mother' | null {
+  if (relations.length === 0) {
+    return null;
+  }
+  if (!relations.includes('Father')) {
+    return 'Father';
+  }
+  return relations.includes('Mother') ? null : 'Mother';
+}
+
+/** What the card says for a missing detail: "Father and mother" says which one is lacking ("Mother's details"). */
+export function missingLabel(label: string, relations: string[]): string {
+  const lacking = lackingParent(relations);
+  return label === 'Father and mother' && lacking ? `${lacking}'s details` : label;
 }

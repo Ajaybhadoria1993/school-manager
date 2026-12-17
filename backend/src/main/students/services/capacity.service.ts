@@ -13,7 +13,7 @@ export interface SectionLoadDto {
   capacity: number | null;
   enrolled: number;
   seatsLeft: number | null;
-  /** The roll number after the highest one given in this section this year (1 when none is given yet); null past the last (999). */
+  /** The roll number after the highest one given in this section this year (1 when none is given yet); null past the last (12 digits). */
   nextRollNumber: number | null;
 }
 

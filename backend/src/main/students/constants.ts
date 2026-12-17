@@ -59,7 +59,10 @@ export const MAX_GUARDIANS = 4;
 /** The youngest and the oldest a student may be on the day of admission (a guard against a mistyped year, not a policy). */
 export const MIN_AGE = 2;
 export const MAX_AGE = 25;
-export const MAX_ROLL_NUMBER = 999;
+/** A roll number is a whole number of up to 12 digits (2026-12-17, the owner's rule: some schools number students like an enrolment number). */
+export const MAX_ROLL_DIGITS = 12;
+export const MAX_ROLL_NUMBER = 10 ** MAX_ROLL_DIGITS - 1;
+export const ROLL_NUMBER_MESSAGE = `The roll number must be a whole number of up to ${MAX_ROLL_DIGITS} digits`;
 
 /** A bulk import: the most students one file may hold, and the most rows one request may carry (the screen sends a file in parts). */
 export const MAX_IMPORT_ROWS = 1000;
@@ -83,7 +86,7 @@ export const STUDENT_SHEET_COLUMNS = [
   { key: "dateOfBirth", header: "Date of Birth", kind: "required", width: 15, note: "Required. DD-MM-YYYY, for example 14-05-2016. The student must be 2 to 25 years old on the admission date." },
   { key: "className", header: "Class", kind: "required", width: 14, note: "Required. A class of your school, as written in the Classes sheet: Nursery, LKG, Class 5..." },
   { key: "sectionName", header: "Section", kind: "optional", width: 10, note: "Required when the class has sections this year (see the Classes sheet), for example A. Leave it empty for a class without sections." },
-  { key: "rollNumber", header: "Roll No.", kind: "optional", width: 10, note: "Optional. A whole number from 1 to 999, used once in a section." },
+  { key: "rollNumber", header: "Roll No.", kind: "optional", width: 10, note: "Optional. A whole number of up to 12 digits, used once in a section." },
   { key: "admissionDate", header: "Admission Date", kind: "optional", width: 15, note: "Optional. DD-MM-YYYY. Leave it empty for today." },
   { key: "fatherName", header: "Father's Name", kind: "parent", width: 20, note: "Father, Mother or Guardian: at least one with a name and a mobile number. The first of them with a mobile number is the primary contact." },
   { key: "fatherMobile", header: "Father's Mobile", kind: "parent", width: 16, note: "10 digits starting with 6, 7, 8 or 9. A parent already in your school (another child) is found by this number and linked, not copied." },

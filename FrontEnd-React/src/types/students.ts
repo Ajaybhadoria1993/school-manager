@@ -215,8 +215,21 @@ export interface SectionLoad {
   capacity: number | null;
   enrolled: number;
   seatsLeft: number | null;
-  /** The roll number after the highest one given in the section this year (1 when none yet); null past the last (999). */
+  /** The roll number after the highest one given in the section this year (1 when none yet); null past the last (12 digits). */
   nextRollNumber: number | null;
+}
+
+/** GET /students/roll-check: who has a roll number this year (the one who clashes, and the ones of other classes with the same number). */
+export interface RollCheck {
+  sameSection: { id: string; name: string } | null;
+  others: { id: string; name: string; className: string; sectionName: string | null }[];
+}
+export interface RollCheckQuery {
+  rollNumber: number;
+  classId: string;
+  sectionId?: string;
+  /** The student whose own box it is. */
+  studentId?: string;
 }
 
 export interface StudentCapacity {
@@ -483,6 +496,9 @@ export interface AddGuardianInput {
   name: string;
   relation: Relation;
   mobile?: string;
+  alternateMobile?: string;
+  email?: string;
+  occupation?: string;
 }
 
 export interface UpdateGuardianInput {

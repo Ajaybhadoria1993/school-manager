@@ -83,7 +83,13 @@ export function GuardianFields({
 
         <Field id={fieldId(at("relation"))} label={mode === "edit" ? "Relation to this student" : "Relation"} error={form.errorOf(at("relation"))}>
           {mode === "edit" ? (
-            <p id={fieldId(at("relation"))} tabIndex={-1} className="flex h-12 items-center text-sm font-semibold text-foreground outline-none">
+            // A relation does not change after admission (a child's father stays the father): shown as a box that cannot be typed in.
+            <p
+              id={fieldId(at("relation"))}
+              tabIndex={-1}
+              aria-readonly="true"
+              className="flex h-12 items-center rounded-xl border border-border bg-surface-muted px-3.5 text-sm font-semibold text-foreground-muted outline-none"
+            >
               {g.relation}
             </p>
           ) : (

@@ -673,12 +673,13 @@ describe("a bulk import and the school's needs", () => {
     const s = await school();
     await put(s.token, "/settings", { customFields: [{ key: "c_house1", label: "House", type: "choice", options: ["Red", "Blue"], mode: "required" }] });
     // A check says what is missing, and nobody is written.
-    expect((await upload(s.token, bare(s.class5), true)).body.data.results[0].missing).toHaveLength(12);
+    expect((await upload(s.token, bare(s.class5), true)).body.data.results[0].missing).toHaveLength(13);
     expect(await Student.countDocuments({ tenantId: s.tenantId })).toBe(0);
     const res = await upload(s.token, bare(s.class5));
     expect(res.status).toBe(200);
     expect(res.body.data.results[0]).toMatchObject({ ok: true, warnings: [], errors: [] });
     expect(res.body.data.results[0].missing).toEqual([
+      "Roll number",
       "Category",
       "House and street",
       "Area or landmark",
@@ -701,13 +702,13 @@ describe("a bulk import and the school's needs", () => {
     expect(wrong.body.data.results[0].missing).toContain("House");
 
     // Everything the school needs: nothing is missing.
-    const done = await upload(s.token, complete(s.class5, { firstName: "Cara", guardians: [{ name: "Anil Rao", relation: "Father", isPrimary: true, mobile: "9111111111", occupation: "Driver" }, { name: "Sita Rao", relation: "Mother", isPrimary: false, occupation: "Teacher" }], custom: { c_house1: "Red" } }));
+    const done = await upload(s.token, complete(s.class5, { firstName: "Cara", rollNumber: 5, guardians: [{ name: "Anil Rao", relation: "Father", isPrimary: true, mobile: "9111111111", occupation: "Driver" }, { name: "Sita Rao", relation: "Mother", isPrimary: false, occupation: "Teacher" }], custom: { c_house1: "Red" } }));
     expect(done.body.data.results[0], JSON.stringify(done.body)).toMatchObject({ ok: true, errors: [], missing: [] });
   });
 
   it("lists only what is mandatory today: a detail made optional on Manage fields is no longer missing", async () => {
     const s = await school();
-    const row = complete(s.class5, { category: undefined });
+    const row = complete(s.class5, { category: undefined, rollNumber: 9 });
     expect((await upload(s.token, row, true)).body.data.results[0]).toMatchObject({ ok: true, missing: ["Category"] });
     expect((await put(s.token, "/settings", { fields: { category: "optional" } })).status).toBe(200);
     expect((await upload(s.token, row)).body.data.results[0]).toMatchObject({ ok: true, missing: [] });

@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { Check, CircleCheck, FolderTree, Hash, Plus, Users, Wand2 } from "lucide-react";
-import { MAX_ROLL_NUMBER } from "../../../constants/students";
+import { MAX_ROLL_DIGITS, MAX_ROLL_NUMBER } from "../../../constants/students";
+import { RollNumberNote } from "./RollNumberNote";
 import { fieldId, type StudentForm } from "../../../hooks/useStudentForm";
 import { plural, sectionedName } from "../../../utils/academics";
 import { classNumber, streamOf } from "../../../utils/classNumber";
@@ -115,6 +116,7 @@ export function PlacementFields({
   raisedTo = null,
   pickOnlySection = "withRoom",
   canAddStream = false,
+  studentId,
   index = 0,
 }: {
   form: StudentForm;
@@ -136,6 +138,8 @@ export function PlacementFields({
   pickOnlySection?: "always" | "withRoom";
   /** The person may make classes: a stream of Class 11 or 12 the school lacks can be added right here. */
   canAddStream?: boolean;
+  /** On a student's page: the student (their own roll number is not a clash with themselves). */
+  studentId?: string;
   index?: number;
 }) {
   const name = useId();
@@ -163,6 +167,11 @@ export function PlacementFields({
         : null;
   const roll = values.rollNumber.trim();
   const rollOk = /^\d+$/.test(roll) && Number(roll) >= 1 && Number(roll) <= MAX_ROLL_NUMBER && !form.errorOf("rollNumber");
+  // Who has this number already: asked only when the class (and its section, if it has them) is picked.
+  const rollQuery =
+    rollOk && klass && (klass.sections.length === 0 || picked)
+      ? { rollNumber: Number(roll), classId: klass.id, ...(picked ? { sectionId: picked.id } : {}), ...(studentId ? { studentId } : {}) }
+      : null;
 
   function pickClass(id: string, fromStream = false) {
     if (!fromStream) setAsked(null);
@@ -430,10 +439,10 @@ export function PlacementFields({
               </div>
             </Field>
 
-            <Field id={fieldId("rollNumber")} label="Roll number" optional error={form.errorOf("rollNumber")} hint={`1 to ${MAX_ROLL_NUMBER}, once in a section.`}>
+            <Field id={fieldId("rollNumber")} label="Roll number" optional={!studentId} error={form.errorOf("rollNumber")} hint={`Up to ${MAX_ROLL_DIGITS} digits, once in a section.`}>
               <div className="space-y-2">
                 <div className="relative">
-                  <Input {...form.bind("rollNumber", "digits")} icon={Hash} inputMode="numeric" maxLength={3} placeholder="For example 12" className="pr-9" />
+                  <Input {...form.bind("rollNumber", "digits")} icon={Hash} inputMode="numeric" maxLength={MAX_ROLL_DIGITS} placeholder="For example 12" className="pr-9" />
                   {rollOk && <CircleCheck className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-success" aria-hidden />}
                 </div>
                 <div className="flex items-center justify-between gap-2">
@@ -454,6 +463,7 @@ export function PlacementFields({
                     Auto-assign
                   </button>
                 </div>
+                <RollNumberNote query={rollQuery} />
               </div>
             </Field>
           </div>

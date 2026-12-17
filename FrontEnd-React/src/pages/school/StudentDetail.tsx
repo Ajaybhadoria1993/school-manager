@@ -13,7 +13,6 @@ import type { StudentDetail } from "../../types";
 import { EditStudentForm } from "../../components/students/detail/EditStudentForm";
 import { StudentDocumentsCard } from "../../components/students/detail/StudentDocumentsCard";
 import { StudentFeesCard } from "../../components/students/detail/StudentFeesCard";
-import { AddParentDialog } from "../../components/students/detail/AddParentDialog";
 import { MissingDetailsCard } from "../../components/students/detail/MissingDetailsCard";
 import { StudentOverview } from "../../components/students/detail/StudentOverview";
 import { StudentProfileCard } from "../../components/students/profile/StudentProfileCard";
@@ -45,6 +44,8 @@ export default function StudentDetailPage() {
   const navigate = useNavigate();
   const justAdmitted = !!(useLocation().state as Arrived | null)?.admitted;
   const [editing, setEditing] = useState(false);
+  // Fill in (on the card of what is lacking) opens the same form and points at the boxes still empty.
+  const [pointAtEmpty, setPointAtEmpty] = useState(false);
   const studentRes = useGetStudentQuery(id);
   // Only the edit form needs these.
   const structureRes = useGetStructureQuery(undefined, { skip: !editing });
@@ -100,7 +101,7 @@ export default function StudentDetailPage() {
         </div>
       );
     }
-    return <EditStudentForm key={student.id} student={student} structure={structure} capacity={capacityRes.data?.data} rules={rules} custom={custom} onDone={() => setEditing(false)} />;
+    return <EditStudentForm key={student.id} student={student} structure={structure} capacity={capacityRes.data?.data} rules={rules} custom={custom} pointAtEmpty={pointAtEmpty} onDone={() => setEditing(false)} />;
   }
 
   return (
@@ -108,7 +109,14 @@ export default function StudentDetailPage() {
       student={student}
       custom={settingsRes.data?.data.customFields ?? []}
       justAdmitted={justAdmitted}
-      onEdit={() => setEditing(true)}
+      onEdit={() => {
+        setPointAtEmpty(false);
+        setEditing(true);
+      }}
+      onFill={() => {
+        setPointAtEmpty(true);
+        setEditing(true);
+      }}
       onSibling={(family) => navigate("/school/students/new", { state: { siblingOf: family } })}
     />
   );
@@ -119,16 +127,17 @@ function StudentView({
   custom,
   justAdmitted,
   onEdit,
+  onFill,
   onSibling,
 }: {
   student: StudentDetail;
   custom: CustomFieldDef[];
   justAdmitted: boolean;
   onEdit: () => void;
+  onFill: () => void;
   onSibling: (family: SiblingOf) => void;
 }) {
   const [asking, setAsking] = useState(false);
-  const [addingParent, setAddingParent] = useState(false);
   const [transferring, setTransferring] = useState(false);
   const [placing, setPlacing] = useState(false);
   const [working, setWorking] = useState(false);
@@ -260,8 +269,8 @@ function StudentView({
       {!inactive && (
         <MissingDetailsCard
           missing={student.missing ?? []}
-          onFill={can("students.edit") && !readOnly ? onEdit : undefined}
-          onAddParent={can("students.edit") && !readOnly ? () => setAddingParent(true) : undefined}
+          parents={student.guardians.map((g) => g.relation)}
+          onFill={can("students.edit") && !readOnly ? onFill : undefined}
         />
       )}
 
@@ -278,7 +287,6 @@ function StudentView({
         </aside>
       </div>
 
-      {addingParent && <AddParentDialog student={student} onClose={() => setAddingParent(false)} />}
       {asking && <DeactivateDialog students={[student]} onClose={() => setAsking(false)} />}
       {transferring && <TransferDialog student={student} onClose={() => setTransferring(false)} />}
       {placing && <PlacementDialog students={[student]} onClose={() => setPlacing(false)} />}

@@ -162,7 +162,7 @@ export class StudentService {
 
     return {
       ...summaryOf(student),
-      missing: missingOf(student, guardians, current?.className ?? null, await StudentSettingsService.needs(tenantId)),
+      missing: missingOf(student, guardians, current?.className ?? null, await StudentSettingsService.needs(tenantId), current ? current.rollNumber : undefined),
       place: current
         ? {
             enrolmentId: current.id,
@@ -343,7 +343,8 @@ export class StudentService {
       school,
       pageRows.map((row) => row.student._id),
       new Map(pageRows.map((row) => [row.student._id.toString(), row.klass?.name ?? null])),
-      await StudentSettingsService.needs(tenantId)
+      await StudentSettingsService.needs(tenantId),
+      new Map(pageRows.map((row) => [row.student._id.toString(), row.rollNumber ?? null]))
     );
 
     return {

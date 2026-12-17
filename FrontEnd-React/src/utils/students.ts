@@ -1,5 +1,5 @@
 import { isPersonName, nameLettersMessage } from "./personName";
-import { MAX_AGE, MAX_ROLL_NUMBER, MESSAGES, MIN_AGE } from "../constants/students";
+import { MAX_AGE, MAX_GUARDIANS, MAX_ROLL_NUMBER, MESSAGES, MIN_AGE } from "../constants/students";
 import { DEFAULT_FIELD_RULES, MAX_CUSTOM_TEXT, STUDENT_FORM_FIELDS, type CustomFieldDef, type FieldRules, type FormFieldKey } from "../constants/studentFields";
 import type { Tone } from "../constants/tones";
 import type {
@@ -173,6 +173,26 @@ export const emptyStudentForm = (rules?: FieldRules): StudentFormValues => ({
   custom: {},
 });
 
+/** A guardian's place with nothing typed in it. */
+export const isBlankGuardian = (g: GuardianDraft) => !tidy(g.name) && !g.mobile && !g.alternateMobile && !tidy(g.email) && !tidy(g.occupation);
+
+/**
+ * The edit form, like the admission form, has a place for each parent the student lacks (2026-12-17, owner): a student who came from a
+ * bulk upload may have no parent, or only the father. A student with none gets the father's place (and the mother's when the school
+ * needs both); a student with one parent gets the other's place when the school needs both. A place left blank is not a problem and is
+ * not sent; Save adds a parent whose boxes were filled in.
+ */
+export function withMissingParents(values: StudentFormValues, rules?: FieldRules): StudentFormValues {
+  const both = rules?.secondParent === "required";
+  let guardians = values.guardians;
+  if (guardians.length === 0) guardians = both ? [emptyGuardian(true, "Father"), emptyGuardian(false, "Mother")] : [emptyGuardian(true, "Father")];
+  else if (both && guardians.length < MAX_GUARDIANS) {
+    const next = freeRelation(guardians);
+    if (next !== "Guardian") guardians = [...guardians, emptyGuardian(false, next)];
+  }
+  return guardians === values.guardians ? values : { ...values, guardians };
+}
+
 /** A student's saved details as the edit form's starting point (the boxes show exactly what is saved). */
 export function formFromStudent(s: StudentDetail): StudentFormValues {
   return {
@@ -330,6 +350,41 @@ const RULE_PATHS: Partial<Record<FormFieldKey, string>> = {
 /** The path of a box a school decides about ("addressCity" -> "address.city", "aadhaarNumber" -> "aadhaarNumber"). */
 export const pathOfRule = (key: FormFieldKey) => RULE_PATHS[key] ?? key;
 
+/**
+ * The boxes "Fill in" points at: for each thing a student lacks (the labels of `missing`), the box that takes it, if it is still empty
+ * as typed. A parent the student lacks is the name box of the place the form offers; a needed occupation is every parent's empty one.
+ */
+export function pathsToFill(missing: string[], v: StudentFormValues, custom: CustomFieldDef[]): string[] {
+  const out: string[] = [];
+  const add = (path: string) => {
+    if (!out.includes(path)) out.push(path);
+  };
+  const empty = (path: string) => !tidy(String(getAt(v, path) ?? ""));
+  const fixed: Record<string, string> = { "Last name": "lastName", Gender: "gender", "Date of birth": "dateOfBirth", "Roll number": "rollNumber" };
+  for (const label of missing) {
+    if (fixed[label]) {
+      if (empty(fixed[label])) add(fixed[label]);
+    } else if (label === "Father and mother" || label === "Parent's name") {
+      v.guardians.forEach((g, i) => {
+        if (!g.id && !tidy(g.name)) add(`guardians.${i}.name`);
+      });
+    } else if (label === "Parent's mobile number") {
+      const i = Math.max(0, v.guardians.findIndex((g) => g.isPrimary));
+      if (v.guardians[i] && !v.guardians[i].mobile) add(`guardians.${i}.mobile`);
+    } else if (label === "Parent's occupation") {
+      v.guardians.forEach((g, i) => {
+        if (!tidy(g.occupation) && !isBlankGuardian(g)) add(`guardians.${i}.occupation`);
+      });
+    } else {
+      const own = custom.find((f) => f.label === label);
+      const key = STUDENT_FORM_FIELDS.find((f) => f.label === label)?.key;
+      const path = own ? `custom.${own.key}` : key ? pathOfRule(key) : null;
+      if (path && empty(path)) add(path);
+    }
+  }
+  return out;
+}
+
 /** The box whose rule a guardian follows: a parent the school has, kept as they are, has nothing to check but the relation. */
 export const keepsDetails = (g: GuardianDraft) => !!g.match && g.choice === "use";
 
@@ -359,13 +414,17 @@ export function checkStudentForm(
     if (message && !errors[path]) errors[path] = message;
   };
 
+  // A student's edit form: a detail the student never had (a bulk upload leaves them out) is not asked for, only checked when typed.
+  // A detail that was given cannot be emptied, and an admission asks for all of them.
+  const neverGiven = (value: string, before: string | undefined) => !!options.saved && !tidy(value) && !tidy(before ?? "");
   put("firstName", studentNameProblem(v.firstName, "first name", 50));
-  put("lastName", studentNameProblem(v.lastName, "last name", 50));
-  if (!v.gender) put("gender", MESSAGES.gender);
-  put("dateOfBirth", dayProblem(v.dateOfBirth, "date of birth", MESSAGES.bornInFuture, today));
+  if (!neverGiven(v.lastName, options.saved?.lastName)) put("lastName", studentNameProblem(v.lastName, "last name", 50));
+  if (!v.gender && !neverGiven(v.gender, options.saved?.gender)) put("gender", MESSAGES.gender);
+  if (!neverGiven(v.dateOfBirth, options.saved?.dateOfBirth)) put("dateOfBirth", dayProblem(v.dateOfBirth, "date of birth", MESSAGES.bornInFuture, today));
+  else put("dateOfBirth", undefined);
   // An admission may leave it empty (the server takes today) unless the school needs it; a saved student keeps one.
   put("admissionDate", dayProblem(v.admissionDate, "admission date", MESSAGES.admittedInFuture, today, options.admissionDateRequired || needs("admissionDate")));
-  if (!errors.dateOfBirth && !errors.admissionDate) {
+  if (v.dateOfBirth && !errors.dateOfBirth && !errors.admissionDate) {
     const age = ageOn(v.dateOfBirth, v.admissionDate || today);
     if (age < MIN_AGE || age > MAX_AGE) put("dateOfBirth", MESSAGES.age(age, v.admissionDate || today));
   }
@@ -375,6 +434,9 @@ export function checkStudentForm(
   if (v.rollNumber.trim()) {
     const roll = Number(v.rollNumber);
     if (!Number.isInteger(roll) || roll < 1 || roll > MAX_ROLL_NUMBER) put("rollNumber", MESSAGES.rollNumber);
+  } else if (options.saved && tidy(options.saved.rollNumber)) {
+    // Every student needs one: a saved roll number can be changed, not taken away (one never given is asked for on the page, not forced).
+    put("rollNumber", MESSAGES.rollNumberNeeded);
   }
 
   const primaries = v.guardians.filter((g) => g.isPrimary).length;
@@ -384,6 +446,8 @@ export function checkStudentForm(
   const parentsSeen = new Set<string>();
   v.guardians.forEach((g, i) => {
     const at = (field: string) => `guardians.${i}.${field}`;
+    // A place the edit form offers for a parent the student lacks: nothing typed in it, nothing to check.
+    if (options.saved && !g.id && isBlankGuardian(g)) return;
     if (!options.saved && (g.relation === "Father" || g.relation === "Mother")) {
       if (parentsSeen.has(g.relation)) put(at("relation"), onlyOne(g.relation));
       parentsSeen.add(g.relation);
@@ -392,7 +456,7 @@ export function checkStudentForm(
       if (!isIndianMobile(g.mobile)) put(at("mobile"), MESSAGES.mobile);
       else if (mobiles.has(g.mobile)) put(at("mobile"), MESSAGES.sameMobile);
       mobiles.add(g.mobile);
-    } else if (g.isPrimary) {
+    } else if (g.isPrimary && !neverGiven(g.mobile, options.saved?.guardians.find((s) => s.id === g.id && g.id)?.mobile)) {
       put(at("mobile"), MESSAGES.mobileMissing);
     }
     if (!g.relation) put(at("relation"), MESSAGES.relation);

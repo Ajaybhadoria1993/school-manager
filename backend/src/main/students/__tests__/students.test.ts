@@ -245,8 +245,8 @@ describe("admitting a student", () => {
       [{ previousSchool: { tcNumber: "TC/1" } }, "previousSchool.name", "Enter the previous school's name"],
       [{ previousSchool: { name: "Old School", tcDate: tomorrow } }, "previousSchool.tcDate", "The TC date cannot be in the future"],
       [{ classId: "" }, "classId", "Choose the class"],
-      [{ rollNumber: 0 }, "rollNumber", "The roll number must be a whole number from 1 to 999"],
-      [{ rollNumber: 2.5 }, "rollNumber", "The roll number must be a whole number from 1 to 999"],
+      [{ rollNumber: 0 }, "rollNumber", "The roll number must be a whole number of up to 12 digits"],
+      [{ rollNumber: 2.5 }, "rollNumber", "The roll number must be a whole number of up to 12 digits"],
       [{ guardians: [] }, "guardians", "Add at least one guardian"],
       [{ guardians: undefined }, "guardians", "Add at least one guardian"],
       [{ guardians: [{ name: "Ravi", relation: "Father", isPrimary: false, mobile: "9876543210" }] }, "guardians", "Choose one primary guardian"],
@@ -624,14 +624,14 @@ describe("seats", () => {
     expect((await post(s.token, "", admission(s.class5.id, s.a, { firstName: "Roll Seven", rollNumber: 7, ...family(11) }))).status).toBe(201);
     expect((await post(s.token, "", admission(s.class5.id, s.a, { firstName: "Roll Three", rollNumber: 3, ...family(12) }))).status).toBe(201);
     expect((await post(s.token, "", admission(s.class5.id, s.a, { firstName: "No Roll", ...family(13) }))).status).toBe(201);
-    expect((await post(s.token, "", admission(s.class1.id, null, { firstName: "Whole Class", rollNumber: 998, ...family(14) }))).status).toBe(201);
-    expect((await post(s.token, "", admission(s.class1.id, null, { firstName: "Last Roll", rollNumber: 999, ...family(15) }))).status).toBe(201);
+    expect((await post(s.token, "", admission(s.class1.id, null, { firstName: "Whole Class", rollNumber: 999999999998, ...family(14) }))).status).toBe(201);
+    expect((await post(s.token, "", admission(s.class1.id, null, { firstName: "Last Roll", rollNumber: 999999999999, ...family(15) }))).status).toBe(201);
 
     const capacity = (await get(s.token, "/capacity")).body.data;
     const section = (id: string) => capacity.sections.find((x: { sectionId: string }) => x.sectionId === id);
     expect(section(s.a).nextRollNumber).toBe(8);
     expect(section(s.b).nextRollNumber).toBe(1);
-    // 999 is the last roll number: nothing comes after it.
+    // 999999999999 (12 digits) is the last roll number: nothing comes after it.
     expect(capacity.classes.find((c: { classId: string }) => c.classId === s.class1.id).nextRollNumber).toBeNull();
   });
 

@@ -758,8 +758,8 @@ export function check(
   }
   if (v.rollNumber.trim()) {
     const roll = Number(v.rollNumber);
-    if (!Number.isInteger(roll) || roll < 1 || roll > 999) {
-      put('rollNumber', 'The roll number must be a whole number from 1 to 999');
+    if (!Number.isInteger(roll) || roll < 1 || roll > 999999999999) {
+      put('rollNumber', 'The roll number must be a whole number of up to 12 digits');
     }
   }
 

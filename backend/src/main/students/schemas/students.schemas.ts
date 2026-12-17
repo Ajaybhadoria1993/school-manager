@@ -52,6 +52,7 @@ import {
   OWN_DOCUMENT_KEY,
   STUDENT_DOCUMENTS,
   MAX_ROLL_NUMBER,
+  ROLL_NUMBER_MESSAGE,
   MIN_AGE,
   MIN_GUARDIANS,
   RELATIONS,
@@ -374,14 +375,14 @@ const guardianEntry = z
 /** What a second father or mother is told (the admission form says the same). */
 const onlyOne = (relation: "Father" | "Mother") => `A child has only one ${relation.toLowerCase()}: choose Guardian or Other for this one`;
 
-/** A roll number: a whole number from 1 to 999, or nothing. */
+/** A roll number: a whole number of up to 12 digits, or nothing. */
 const rollNumber = z.preprocess(
   (v) => (v === "" ? null : v),
   z
-    .number({ invalid_type_error: `The roll number must be a whole number from 1 to ${MAX_ROLL_NUMBER}` })
-    .int(`The roll number must be a whole number from 1 to ${MAX_ROLL_NUMBER}`)
-    .min(1, `The roll number must be a whole number from 1 to ${MAX_ROLL_NUMBER}`)
-    .max(MAX_ROLL_NUMBER, `The roll number must be a whole number from 1 to ${MAX_ROLL_NUMBER}`)
+    .number({ invalid_type_error: ROLL_NUMBER_MESSAGE })
+    .int(ROLL_NUMBER_MESSAGE)
+    .min(1, ROLL_NUMBER_MESSAGE)
+    .max(MAX_ROLL_NUMBER, ROLL_NUMBER_MESSAGE)
     .nullable()
     .optional()
 );
@@ -588,6 +589,16 @@ export const listStudentsQuerySchema = z.object({
   page: z.coerce.number().int().min(1).max(1000).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(12),
 });
+
+/** Who has this roll number (see RollCheckService): the number, and the class and section it is typed for. */
+export const rollCheckQuerySchema = z.object({
+  rollNumber: z.coerce.number({ invalid_type_error: "Enter the roll number" }).int("Enter a whole number").min(1, "Enter the roll number").max(MAX_ROLL_NUMBER, ROLL_NUMBER_MESSAGE),
+  classId: objectId,
+  sectionId: objectId.optional(),
+  /** The student whose own box it is: they do not clash with themselves. */
+  studentId: objectId.optional(),
+});
+export type RollCheckQuery = z.infer<typeof rollCheckQuerySchema>;
 
 /** The classes at a glance: only the classes that match (a department, one class, part of a class name). */
 export const classOverviewQuerySchema = z.object({

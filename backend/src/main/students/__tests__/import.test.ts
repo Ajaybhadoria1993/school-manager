@@ -439,18 +439,18 @@ describe("the details every school has, in a bulk upload", () => {
     const res = await importRows(s.token, { dryRun: false, rows });
     const byRow = Object.fromEntries(res.body.data.results.map((r: { row: number }) => [r.row, r])) as Record<number, { ok: boolean; errors: { path: string }[]; warnings: string[]; missing: string[] }>;
     expect(res.body.data).toMatchObject({ ok: 4, failed: 0 });
-    // Class 1 needs a previous school; Nursery does not; the address is needed for everyone.
-    expect(byRow[3].missing).toEqual(["Previous school"]);
-    expect(byRow[4].missing).toEqual([]);
-    expect(byRow[5].missing).toEqual(["House and street", "City or village", "State", "PIN code"]);
-    expect(byRow[6]).toMatchObject({ ok: true, warnings: [], missing: [] });
+    // Class 1 needs a previous school; Nursery does not; the address is needed for everyone. (These rows have no roll number.)
+    expect(byRow[3].missing).toEqual(["Roll number", "Previous school"]);
+    expect(byRow[4].missing).toEqual(["Roll number"]);
+    expect(byRow[5].missing).toEqual(["Roll number", "House and street", "City or village", "State", "PIN code"]);
+    expect(byRow[6]).toMatchObject({ ok: true, warnings: [], missing: ["Roll number"] });
     expect(await Student.countDocuments({ tenantId: s.tenantId })).toBe(4);
   });
 
   it("an address that is given and wrong is left out with a warning: a PIN code of 5 digits", async () => {
     const s = await school();
     const res = await importRows(s.token, { dryRun: false, rows: [row(3, studentBody(s.class1, null, { address: { line1: "12 MG Road", city: "Bhopal", state: "Madhya Pradesh", pincode: "4620" } }))] });
-    expect(res.body.data.results[0]).toMatchObject({ ok: true, missing: ["PIN code"] });
+    expect(res.body.data.results[0]).toMatchObject({ ok: true, missing: ["Roll number", "PIN code"] });
     expect(res.body.data.results[0].warnings.join(" ")).toContain("PIN code is 6 digits");
     expect((await Student.findOne({ tenantId: s.tenantId }).lean())?.address).toMatchObject({ line1: "12 MG Road", pincode: null });
   });
@@ -561,7 +561,7 @@ describe("an upload is never stopped by a missing or wrong detail (2026-12-17)",
     expect(before).toEqual(expect.arrayContaining(["Gender", "Date of birth"]));
     expect(after).not.toContain("Gender");
     expect(after).not.toContain("Date of birth");
-    const whole = await request(app).post(api).set(auth(s.token)).send(studentBody(s.class5, s.a, { firstName: "Zoya", ...family("Imran Ali", "9222222222") }));
+    const whole = await request(app).post(api).set(auth(s.token)).send(studentBody(s.class5, s.a, { firstName: "Zoya", rollNumber: 1, ...family("Imran Ali", "9222222222") }));
     expect((await detail(s.token, whole.body.data.id)).body.data.missing).toEqual([]);
   });
 });
