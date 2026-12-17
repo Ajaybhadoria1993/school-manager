@@ -102,7 +102,7 @@ Each part follows the school's Permissions (kind Parent): `user.permissions` lis
 | `OTP_TOO_SOON` | 429 | asked again within a minute (`details.retryAfterSeconds`) |
 | `OTP_LIMIT` | 429 | five codes in ten minutes |
 | `OTP_NOT_ASKED` | 400 | resend before any code was asked for |
-| `OTP_NOT_SENT` | 502 | WhatsApp did not take the message; try again at once |
+| ~~`OTP_NOT_SENT`~~ | | No longer answered (2026-12-17): the code is handed to WhatsApp after the answer, so the answer is the same, and as quick, for a number no school has. When WhatsApp does not take the message the code is dropped and not counted, so Resend works at once |
 | `OTP_UNAVAILABLE` | 503 | a live server with no WhatsApp set up |
 | `OTP_INVALID` | 400 | wrong code |
 | `OTP_LOCKED` | 429 | five wrong tries: ask for a new code |

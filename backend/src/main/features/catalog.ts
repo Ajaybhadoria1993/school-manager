@@ -61,7 +61,8 @@ interface Rule {
   stays?: RegExp;
 }
 
-const WRITE = ["PUT", "POST", "PATCH"];
+/** Every method that changes something: removing a photo or a document goes by the same switch as adding it. */
+const WRITE = ["PUT", "POST", "PATCH", "DELETE"];
 /** A rule for an address and everything under it. Express ignores letter case and a last slash, so these do too. */
 const under = (prefix: string): RegExp => new RegExp(`^${prefix}(/|$)`, "i");
 

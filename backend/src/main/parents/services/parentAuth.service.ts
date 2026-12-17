@@ -33,6 +33,9 @@ const LIMIT = () => new ApiError(429, "Too many codes asked for this number. Ple
 const SELECTION_EXPIRED = () => ApiError.badRequest("Please sign in again.", "SELECTION_EXPIRED");
 const SCHOOL_NOT_AVAILABLE = () => ApiError.forbidden("That school is not open to this mobile number.", "SCHOOL_NOT_AVAILABLE");
 
+/** The codes being handed to WhatsApp now (`queueSend`). */
+const inFlight = new Set<Promise<void>>();
+
 const inSeconds = (from: Date, seconds: number) => new Date(from.getTime() + seconds * 1000);
 
 /** With a key the database does not hold: six digits alone could be found from their plain hash. */
@@ -70,15 +73,31 @@ export class ParentAuthService {
       return { expiresInSeconds: OTP.ttlSeconds, resendAfterSeconds: OTP.resendAfterSeconds, devOtp: code };
     }
     if (!registered) return { expiresInSeconds: OTP.ttlSeconds, resendAfterSeconds: OTP.resendAfterSeconds };
-    try {
-      await sendWhatsAppCode(mobile, code);
-    } catch (err) {
-      logger.error(`Could not send a parent's sign-in code to ...${mobile.slice(-4)}`, err);
-      // A code nobody received is no use: it goes, it is not counted, and another can be asked for at once.
-      await ParentOtp.updateOne({ _id: id }, { $set: { codeHash: null, sentAt: new Date(0) }, $inc: { sends: -1 } });
-      throw new ApiError(502, "We could not send the code on WhatsApp. Please try again.", undefined, "OTP_NOT_SENT");
-    }
+    // Sent after the answer: waiting for WhatsApp (a second or more) would be the one thing that tells a registered number from the others.
+    ParentAuthService.queueSend(mobile, code, id);
     return { expiresInSeconds: OTP.ttlSeconds, resendAfterSeconds: OTP.resendAfterSeconds };
+  }
+
+  /**
+   * Sends the code on WhatsApp without the request waiting for it, and never says it failed: an answer that did would tell a registered number
+   * from the others. A code nobody received is no use, so on failure it goes, it is not counted, and another can be asked for at once (the
+   * person simply asks again; the app's Resend does).
+   */
+  private static queueSend(mobile: string, code: string, id: IParentOtp["_id"]): void {
+    const job: Promise<void> = sendWhatsAppCode(mobile, code)
+      .catch(async (err) => {
+        logger.error(`Could not send a parent's sign-in code to ...${mobile.slice(-4)}`, err);
+        // Only this very code: one asked for since is not touched.
+        await ParentOtp.updateOne({ _id: id, codeHash: hashCode(mobile, code) }, { $set: { codeHash: null, sentAt: new Date(0) }, $inc: { sends: -1 } });
+      })
+      .catch((err) => logger.error("Could not undo a sign-in code that was not sent", err))
+      .finally(() => inFlight.delete(job));
+    inFlight.add(job);
+  }
+
+  /** Resolves once every code started by `sendCode` has been handed to WhatsApp, or has failed and been undone (tests wait on this). */
+  static async idle(): Promise<void> {
+    await Promise.all([...inFlight]);
   }
 
   /** Records the new code (the one before stops working), within the limits on asking. Two requests at once make one code. */

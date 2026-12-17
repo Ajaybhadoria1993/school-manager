@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PASSWORD_POLICY_MESSAGE, PASSWORD_POLICY_REGEX } from "../../../utils/authUtils";
+import { PASSWORD_POLICY_MESSAGE, PASSWORD_POLICY_REGEX, PASSWORD_TOO_LONG_MESSAGE, passwordFitsBcrypt } from "../../../utils/authUtils";
 import { schoolNameSchema } from "../../../utils/schoolName";
 
 const emailSchema = z.string().trim().toLowerCase().email("Enter a valid email address").max(254);
@@ -15,7 +15,10 @@ const identifierSchema = z
   .max(254, "Enter a valid email address or username")
   .refine((value) => (value.includes("@") ? emailSchema.safeParse(value).success : USERNAME_REGEX.test(value)), "Enter a valid email address or username");
 
-export const passwordSchema = z.string().regex(PASSWORD_POLICY_REGEX, PASSWORD_POLICY_MESSAGE);
+export const passwordSchema = z
+  .string()
+  .regex(PASSWORD_POLICY_REGEX, PASSWORD_POLICY_MESSAGE)
+  .refine(passwordFitsBcrypt, PASSWORD_TOO_LONG_MESSAGE);
 
 export const platformSchema = z.enum(["web", "ios", "android"]);
 

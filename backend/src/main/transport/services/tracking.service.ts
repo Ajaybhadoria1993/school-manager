@@ -3,8 +3,10 @@ import { FEATURE_OFF, disabledFeaturesOf } from "../../features/services/feature
 import { driversOfVehicles } from "./vehicleDriver";
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { Types } from "mongoose";
+import { env } from "../../../config/env";
 import { ApiError } from "../../../utils/ApiError";
 import { pushToTracking } from "../../../realtime/socket";
+import { Tenant } from "../../tenants/models/Tenant";
 import { StaffMember } from "../../staff/models/StaffMember";
 import { User } from "../../users/models/User";
 import { clock } from "../../../utils/clock";
@@ -77,7 +79,13 @@ export class TrackingService {
     if (!id || !secret || extra.length > 0 || !OBJECT_ID.test(id)) throw KEY_INVALID();
     const vehicle = await Vehicle.findOne({ _id: id }).select("+trackingKeyHash +tripKeyHash tripKeyAt tripUserId tripPausedAt tripPauseReason tenantId number registrationNumber isActive speedLimitKmph").setOptions(ALL_TENANTS).lean();
     if (!vehicle?.isActive) throw KEY_INVALID();
-    // The driver's link needs no sign-in, so the school's switches are looked at here.
+    // The driver's link needs no sign-in, so what a sign-in is checked for (requireAuth, userFromToken) is looked at here: the school must
+    // be live, or a suspended school's phones would keep sending positions and its live map would keep moving.
+    const school = await Tenant.findById(vehicle.tenantId).select("isActive approvalStatus").lean();
+    if (!school || !school.isActive || school.approvalStatus !== "approved") {
+      throw ApiError.forbidden(`This school account is suspended. Please contact ${env.supportEmail}.`, "TENANT_INACTIVE");
+    }
+    // ... and the school's switches.
     const off = await disabledFeaturesOf(vehicle.tenantId);
     if (off.includes("busTracking") || off.includes("transport")) throw FEATURE_OFF();
     const given = Buffer.from(sha256(secret), "hex");

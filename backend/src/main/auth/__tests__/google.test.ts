@@ -180,4 +180,29 @@ describe("captcha", () => {
     expect((await login()).status).toBe(200);
     expect((await request(app).post("/api/v1/auth/forgot-password").send({ email: "a@b.in" })).status).toBe(200);
   });
+
+  describe("with APP_CLIENT_KEY set", () => {
+    beforeEach(() => {
+      env.appClientKey = "app-key-1234567890";
+    });
+    afterEach(() => {
+      env.appClientKey = "";
+    });
+
+    it("lets the app in only with its key: a script that just leaves the Origin out is asked for the captcha", async () => {
+      expect((await login()).body.code).toBe("CAPTCHA_REQUIRED");
+      expect((await login().set("x-app-key", "wrong-key-0987654321")).body.code).toBe("CAPTCHA_REQUIRED");
+      expect((await login().set("x-app-key", "short")).body.code).toBe("CAPTCHA_REQUIRED");
+      expect((await request(app).post("/api/v1/auth/forgot-password").send({ email: "a@b.in" })).body.code).toBe("CAPTCHA_REQUIRED");
+
+      expect((await login().set("x-app-key", "app-key-1234567890")).status).toBe(200);
+      expect((await request(app).post("/api/v1/auth/forgot-password").set("x-app-key", "app-key-1234567890").send({ email: "a@b.in" })).status).toBe(200);
+    });
+
+    it("does not change what a browser does, and the key is no way past the sign-up captcha", async () => {
+      expect((await login().set("Origin", WEB).set("x-app-key", "app-key-1234567890")).body.code).toBe("CAPTCHA_REQUIRED");
+      expect((await signup().set("x-app-key", "app-key-1234567890")).body.code).toBe("CAPTCHA_REQUIRED");
+      expect((await login().set("Origin", WEB).set("x-captcha-token", "ok")).status).toBe(200);
+    });
+  });
 });

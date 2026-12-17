@@ -36,13 +36,21 @@ async function authenticate(req: Request, requireApproved: boolean): Promise<voi
 /**
  * The checks of `authenticate` for an access token that did not come in a header (the notification socket's handshake,
  * src/realtime/socket.ts): the same answers, so a socket is refused exactly when a request would be.
+ *
+ * `ignoreExpiry`: the socket's own re-check of a line that is already open. The access token it signed in with has long run out by then
+ * (the app gets a new one for its requests), so only the session is asked about: closed account, suspended school, a parent with no
+ * child, a signed-out or replaced session.
  */
-export async function userFromToken(token: string | null | undefined, requireApproved: boolean): Promise<NonNullable<Request["user"]>> {
+export async function userFromToken(
+  token: string | null | undefined,
+  requireApproved: boolean,
+  { ignoreExpiry = false }: { ignoreExpiry?: boolean } = {}
+): Promise<NonNullable<Request["user"]>> {
   if (!token) throw ApiError.unauthorized("Authentication token missing", "TOKEN_MISSING");
 
   let payload;
   try {
-    payload = verifyAccessToken(token);
+    payload = verifyAccessToken(token, ignoreExpiry);
   } catch {
     throw ApiError.unauthorized("Invalid or expired session", "TOKEN_INVALID");
   }

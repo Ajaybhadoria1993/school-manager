@@ -1,6 +1,6 @@
 import type { Server as HttpServer } from "http";
 import { isValidObjectId } from "mongoose";
-import { Server } from "socket.io";
+import { Server, type Socket } from "socket.io";
 import { env } from "../config/env";
 import { userFromToken } from "../middleware/auth";
 import { FULL_ACCESS_ROLES } from "../main/permissions/constants";
@@ -19,6 +19,10 @@ import { logger } from "../utils/logger";
  *    else's, in any school.
  *  - It also joins its school's room (all mediums of a school are one), or the platform's for the super admin, where "something changed"
  *    is said (realtime/dataChanges.ts). That names a module and carries no data. Parents (the app) are not in it.
+ *  - The token is checked once at the handshake, so a line that is already open is looked at again every RECHECK_MS (`recheckSockets`):
+ *    one whose person was switched off, whose school was suspended, whose parent has no child at school now, or whose session was signed
+ *    out is closed. The close carries no event: the app does not reconnect on a close from the server, and its next request is refused
+ *    with the real reason (ACCOUNT_DISABLED, TENANT_INACTIVE, ...). Suspending a school closes its lines at once (`closeLines`).
  *  - The server only pushes; the browser never sends anything that is acted on. Everything a push says is also kept in MongoDB and read
  *    with GET /notifications, so a closed tab misses nothing.
  *
@@ -26,6 +30,12 @@ import { logger } from "../utils/logger";
  * Redis adapter so a push reaches sockets held by the other processes too.
  */
 let io: Server | null = null;
+let rechecking: ReturnType<typeof setInterval> | null = null;
+
+/** How long an open line may outlive the end of its session. */
+const RECHECK_MS = 60_000;
+/** How many different sign-ins are looked up at the same moment: the database is asked three or four things for each. */
+const RECHECK_AT_ONCE = 25;
 
 const roomOf = (userId: string) => `user:${userId}`;
 const trackingRoomOf = (tenantId: string) => `tenant:${tenantId}:tracking`;
@@ -92,10 +102,45 @@ export function startRealtime(httpServer: HttpServer): Server {
       .catch((err) => logger.warn("Socket tracking right not read", { error: err instanceof Error ? err.message : String(err) }));
   });
 
+  rechecking = setInterval(() => void recheckSockets(), RECHECK_MS);
+  rechecking.unref();
   return io;
 }
 
+/**
+ * Looks again at every open line, once. The ones whose session is over are closed; a database that cannot answer closes nothing. Tabs of
+ * one person share a sign-in, so each sign-in is looked up once. Run by a timer; the tests call it themselves.
+ */
+export async function recheckSockets(): Promise<void> {
+  if (!io) return;
+  const byToken = new Map<string, Socket[]>();
+  for (const socket of io.sockets.sockets.values()) {
+    const token = (socket.handshake.auth as { token?: unknown } | undefined)?.token;
+    if (typeof token !== "string") {
+      socket.disconnect(true);
+      continue;
+    }
+    byToken.set(token, [...(byToken.get(token) ?? []), socket]);
+  }
+  const tokens = [...byToken.keys()];
+  for (let from = 0; from < tokens.length; from += RECHECK_AT_ONCE) {
+    await Promise.all(
+      tokens.slice(from, from + RECHECK_AT_ONCE).map(async (token) => {
+        try {
+          // The access token the line signed in with has probably run out; what is asked is whether the session is still open.
+          await userFromToken(token, true, { ignoreExpiry: true });
+        } catch (err) {
+          if (err instanceof ApiError) for (const socket of byToken.get(token) ?? []) socket.disconnect(true);
+          else logger.warn("Socket re-check failed", { error: err instanceof Error ? err.message : String(err) });
+        }
+      })
+    );
+  }
+}
+
 export async function stopRealtime(): Promise<void> {
+  if (rechecking) clearInterval(rechecking);
+  rechecking = null;
   if (!io) return;
   const closing = io;
   io = null;
@@ -114,6 +159,14 @@ export function pushTo(userId: string, event: string, payload: unknown): void {
 export function signOutNow(userId: string, reason: "disabled" | "reset" = "disabled"): void {
   io?.to(roomOf(userId)).emit("session:ended", { reason });
   io?.in(roomOf(userId)).disconnectSockets(true);
+}
+
+/**
+ * Closes every open line of these people, with no event: a school was suspended (ReviewService.suspend), so nothing more is sent to
+ * them. Unlike `signOutNow` the app is not told to sign out; its next request is refused with the real reason (TENANT_INACTIVE).
+ */
+export function closeLines(userIds: string[]): void {
+  if (userIds.length > 0) io?.in(userIds.map(roomOf)).disconnectSockets(true);
 }
 
 /** Sends an event to every open socket of the school's people who may watch the vehicles. Does nothing when no socket server runs. */

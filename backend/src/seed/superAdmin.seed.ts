@@ -2,7 +2,7 @@ import mongoose from "mongoose";
 import { z } from "zod";
 import { connectDB } from "../config/db";
 import { getSuperAdminEnv } from "../config/env";
-import { PASSWORD_POLICY_MESSAGE, PASSWORD_POLICY_REGEX, hashPassword } from "../utils/authUtils";
+import { PASSWORD_POLICY_MESSAGE, PASSWORD_POLICY_REGEX, PASSWORD_TOO_LONG_MESSAGE, hashPassword, passwordFitsBcrypt } from "../utils/authUtils";
 import { logger } from "../utils/logger";
 import { User } from "../main/users/models/User";
 import { TokenService } from "../main/auth/services/token.service";
@@ -21,6 +21,7 @@ export async function seedSuperAdmin(options: { resetPassword?: boolean } = {}):
   if (!PASSWORD_POLICY_REGEX.test(password)) {
     throw new Error(`SUPER_ADMIN_PASSWORD does not meet the password policy. ${PASSWORD_POLICY_MESSAGE}.`);
   }
+  if (!passwordFitsBcrypt(password)) throw new Error(`SUPER_ADMIN_PASSWORD does not meet the password policy. ${PASSWORD_TOO_LONG_MESSAGE}.`);
 
   const existing = await User.findOne({ email });
 

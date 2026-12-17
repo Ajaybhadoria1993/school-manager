@@ -7,7 +7,7 @@
  *    refresh token the session ends. A refresh that could not reach the server
  *    keeps the session. A closed account or suspended school ends it at once.
  *    A 403 for a missing permission just fails the request.
- *  - every client sends `x-app-version`; the chosen board/branch goes as
+ *  - every client sends `x-app-version` and, when the build has one, `x-app-key` (the server then skips the captcha for this app); the chosen board/branch goes as
  *    `X-School-Medium`, this app's socket as `X-Socket-Id`.
  */
 import axios, {
@@ -16,6 +16,7 @@ import axios, {
   type InternalAxiosRequestConfig,
 } from 'axios';
 import DeviceInfo from 'react-native-device-info';
+import { appClientKey } from '@/core/config/env';
 import { ApiException } from './apiException';
 import { ApiEndpoints } from './endpoints';
 import { redactSensitive } from './redact';
@@ -39,6 +40,9 @@ function addCommonHeaders(instance: AxiosInstance) {
       config.headers['x-app-version'] = DeviceInfo.getVersion();
     } catch {
       // Informational only; never block a request over it.
+    }
+    if (appClientKey) {
+      config.headers['x-app-key'] = appClientKey;
     }
     return config;
   });

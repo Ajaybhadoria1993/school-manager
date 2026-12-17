@@ -34,6 +34,19 @@
 
 	handle {
 		root * /srv
+		# The web app keeps its sign-in in cookies its own script can read (FrontEnd-React/src/utils/auth.ts), so what a page may load and
+		# run is limited: a script only from this site and from the three services the app uses (Google sign-in, Google Maps for the live bus
+		# map, Cloudflare Turnstile). A new service the app talks to is added here, or the browser refuses it.
+		#  - style-src 'unsafe-inline': the components set styles on elements; scripts get no such exception.
+		#  - img-src https:: photos and logos may come from any https address; an image cannot run anything.
+		#  - frame-ancestors 'self' (with X-Frame-Options for old browsers): nobody else may put the app in a frame.
+		#  - frame-src blob: / 'self': the diary's PDF preview; the rest are the sign-in and the captcha boxes.
+		header {
+			X-Content-Type-Options nosniff
+			Referrer-Policy strict-origin-when-cross-origin
+			X-Frame-Options SAMEORIGIN
+			Content-Security-Policy "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client https://challenges.cloudflare.com https://*.googleapis.com https://*.gstatic.com https://*.google.com blob:; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' wss://{host} https://accounts.google.com/gsi/ https://challenges.cloudflare.com https://*.googleapis.com https://*.gstatic.com https://*.google.com data: blob:; frame-src 'self' blob: https://accounts.google.com/gsi/ https://challenges.cloudflare.com https://*.google.com; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+		}
 		# Built files carry a hash in their name, so they never change; the page that names them must be asked for again.
 		@built path /assets/*
 		header @built Cache-Control "public, max-age=31536000, immutable"

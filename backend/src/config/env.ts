@@ -81,6 +81,10 @@ export const env = {
   googleClientId: (process.env.GOOGLE_CLIENT_ID ?? "").trim(),
   // Cloudflare Turnstile (captcha) on login, sign-up and forgot password. Empty = no captcha.
   turnstileSecretKey: (process.env.TURNSTILE_SECRET_KEY ?? "").trim(),
+  // The staff mobile app cannot show the captcha, so it sends this key instead (the `x-app-key` header, built into the app: school_mob_app
+  // APP_CLIENT_KEY). Set it only after the app versions that send it are out: from then on a request with no Origin and no key gets the
+  // captcha like a browser does. Empty = a request with no Origin passes (middleware/captcha.ts).
+  appClientKey: (process.env.APP_CLIENT_KEY ?? "").trim(),
 
   // WhatsApp (Meta Cloud API): the codes the parent app signs in with go out on an approved AUTHENTICATION template with a "Copy code" button.
   whatsapp: {
