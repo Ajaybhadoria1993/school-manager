@@ -2,6 +2,7 @@ import { beforeEach } from "vitest";
 import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
+import { admit } from "../../../test/classroom";
 import { itKeepsSchoolsApart } from "../../../test/tenantIsolation";
 import { addClass, addSubject, addTeacher, auth } from "../../../test/timetable";
 
@@ -34,7 +35,10 @@ itKeepsSchoolsApart("exams", {
       .set(auth(a.token))
       .field("data", JSON.stringify({ classId: klass.id, text: "Ch 1 to 4" }))
       .attach("files", Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from("a page")]), "page.jpg");
-    return { examId: exam.id as string, paperId: paper.id as string, classId: klass.id as string, subjectId, roomId: room.id as string, teacherId, fileId: chapters.body.data.approvedFiles[0].id as string };
+    // A child in the class, whose report card a remark is written on (2026-12-17).
+    const mobile = `9${String(Math.floor(Math.random() * 1e9)).padStart(9, "0")}`;
+    const child = (await admit(a.token, klass.id, null, "Asha", "Verma", { name: "Ravi Verma", relation: "Father", isPrimary: true, mobile })).body.data;
+    return { examId: exam.id as string, studentId: child.id as string, paperId: paper.id as string, classId: klass.id as string, subjectId, roomId: room.id as string, teacherId, fileId: chapters.body.data.approvedFiles[0].id as string };
   },
 
   snapshot: async (a, c) => ({
@@ -47,6 +51,8 @@ itKeepsSchoolsApart("exams", {
     roster: (await request(app).get(`${api}/${c.examId}/students?classId=${c.classId}`).set(auth(a.token))).body.data,
     // Every child of the exam, and the classes to filter by (2026-12-03).
     everyone: (await request(app).get(`${api}/${c.examId}/students`).set(auth(a.token))).body.data,
+    // Whether the class's report cards are published (2026-12-17).
+    reportCards: (await request(app).get(`${api}/${c.examId}/class-report-cards?classId=${c.classId}&sectionId=none`).set(auth(a.token))).body,
   }),
 
   lists: [{ name: "the exams", path: api, showsRecords: (body) => body.data.items.length > 0 }],
@@ -91,5 +97,10 @@ itKeepsSchoolsApart("exams", {
     // Exam duty (2026-11-27).
     { name: "reading the teachers for its exam", method: "get", path: (c) => `${api}/${c.examId}/teachers` },
     { name: "naming the duty of its room", method: "put", path: (c) => `${api}/${c.examId}/duties`, body: (c) => ({ room: "Room 101", teacherIds: [c.teacherId] }) },
+    // Publishing the report cards (2026-12-17).
+    { name: "previewing the report cards of its class", method: "get", path: (c) => `${api}/${c.examId}/class-report-cards?classId=${c.classId}&sectionId=none` },
+    { name: "publishing the report cards of its class", method: "post", path: (c) => `${api}/${c.examId}/publish`, body: (c) => ({ classId: c.classId, sectionId: null }) },
+    { name: "taking back the report cards of its class", method: "post", path: (c) => `${api}/${c.examId}/unpublish`, body: (c) => ({ classId: c.classId, sectionId: null }) },
+    { name: "writing a remark on a report card of its class", method: "put", path: (c) => `${api}/${c.examId}/remarks`, body: (c) => ({ classId: c.classId, sectionId: null, studentId: c.studentId, remark: "Hacked" }) },
   ],
 });

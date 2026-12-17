@@ -23,6 +23,7 @@ on a credit-card-sized card (85.6 x 54 mm) and an A4 page, and the browser print
 `GET /classes/:id/id-cards[?sectionId=]` · `GET /classes/:id/report-cards?examId=[&sectionId=]` (a whole class or section at once, in roll order, at most 200: 400 `TOO_MANY_STUDENTS`) ·
 `GET|PUT|DELETE /students/:id/photo` (PUT is a file in the `photo` field). Parent: `GET /parent/children/:id/id-card`, `GET /parent/children/:id/report-card?examId=` (the child must be the
 parent's own: 404 otherwise).
+**Since 2026-12-17** the parent's report card also needs the class teacher to have published the class for that exam: `409 REPORT_NOT_PUBLISHED` before (docs/exams.md, "Publishing the report cards"). The school's Documents page still prints any class.
 
 * **The photo** (`StudentPhoto`, one per student, in MongoDB, year-free): PNG, JPG or WebP checked by its first bytes (not its name), at most **300 KB** (the app shrinks it to 480 px as a JPEG before
   sending). A child's face has **no address of its own**: it travels inside the answers (`data:image/...;base64`) of people who may see the student, never at a public URL (the school's logo is public;

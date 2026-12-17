@@ -274,7 +274,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: tones.blue[1],
+    backgroundColor: tones.brand[1],
   },
   second: { marginLeft: -9 },
   off: { opacity: 0.35 },
@@ -286,7 +286,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  inside: { backgroundColor: tones.blue[1] },
+  inside: { backgroundColor: tones.brand[1] },
   day: {
     width: 40,
     height: 40,

@@ -211,6 +211,24 @@ export const paperIdParamSchema = z.object({ paperId: z.string().regex(OBJECT_ID
 export const marksSheetQuerySchema = classExamsQuerySchema.pick({ classId: true, sectionId: true });
 export type MarksSheetQuery = z.infer<typeof marksSheetQuerySchema>;
 
+/** Publishing a class's report cards (2026-12-17), and taking it back: the class (section) of the exam. */
+export const publishReportsSchema = z.object({
+  classId: z.string({ required_error: "Choose a class" }).regex(OBJECT_ID, "Invalid id"),
+  sectionId: z.string().regex(OBJECT_ID, "Invalid id").nullable(),
+});
+export type PublishReportsInput = z.infer<typeof publishReportsSchema>;
+
+/** The class teacher's remark on one child's report card: the words of the school's own remark (up to 300 letters, no < or >); empty takes it away. */
+export const classRemarkSchema = publishReportsSchema.extend({
+  studentId: z.string({ required_error: "Choose a child" }).regex(OBJECT_ID, "Invalid id"),
+  remark: z
+    .string({ invalid_type_error: "The remark must be text" })
+    .trim()
+    .max(300, "Keep the remark under 300 characters")
+    .regex(/^[^<>]*$/, "The remark cannot contain < or >"),
+});
+export type ClassRemarkInput = z.infer<typeof classRemarkSchema>;
+
 const MARK_STEP = "Marks are whole or half marks";
 /** Marks of the children of one class or section in one paper: a number, or absent. A child left out keeps what they had; marks and no absence, or neither, clears them. */
 export const saveExamMarksSchema = z.object({

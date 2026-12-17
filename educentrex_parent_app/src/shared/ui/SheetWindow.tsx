@@ -73,7 +73,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#f1f5f9',
+    backgroundColor: '#f3f0f9',
   },
   body: { gap: 12, paddingBottom: 12 },
 });

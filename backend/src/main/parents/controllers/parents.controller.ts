@@ -7,6 +7,7 @@ import { AttendanceService } from "../../classroom/services/attendance.service";
 import { LeaveService } from "../../classroom/services/leave.service";
 import { WorkService } from "../../classroom/services/work.service";
 import type { ChildExamsQuery } from "../../exams/schemas/exams.schemas";
+import { PublishService } from "../../exams/services/publish.service";
 import { ChildExamsService } from "../../exams/services/view.service";
 import { RiderService } from "../../transport/services/rider.service";
 import { DocumentsService } from "../../documents/services/documents.service";
@@ -104,6 +105,8 @@ export const getChildIdCard = asyncHandler(async (req: Request, res: Response) =
 export const getChildReportCard = asyncHandler(async (req: Request, res: Response) => {
   const { tenantId, userId } = who(req);
   await ParentService.childOf(tenantId, userId, idOf(req));
+  // Only once the class teacher has published the class (2026-12-17).
+  await PublishService.refuseUnlessPublished(tenantId, idOf(req), (req.validatedQuery as { examId: string }).examId);
   return sendOk(res, await DocumentsService.reportCard(tenantId, idOf(req), (req.validatedQuery as { examId: string }).examId));
 });
 

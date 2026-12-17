@@ -54,12 +54,12 @@ function Month({ child }: { child: ChildSummary }) {
                   {
                     label: 'Leave',
                     value: data.monthTally.leave,
-                    tone: 'violet',
+                    tone: 'pink',
                   },
                   {
                     label: 'This year',
                     value: percent === null ? '—' : `${percent}%`,
-                    tone: 'blue',
+                    tone: 'brand',
                     icon: 'chart',
                   },
                 ]}

@@ -8,7 +8,7 @@ import { allApiSlices } from "../../../redux/api/apiRoot";
 import store from "../../../redux/store";
 import { fakeApi, type Handler } from "../../../test/fakeApi";
 import { signInAs, signOut } from "../../../test/session";
-import type { ClassResult, Exam, MarksSheet, TeacherMarksheet } from "../../../types";
+import type { ClassResult, Exam, MarksSheet, ReportState, TeacherMarksheet } from "../../../types";
 import MyResultPage from "../MyResultPage";
 
 /**
@@ -55,7 +55,11 @@ const FIVE = row("p1", "c5", "Class 5", "English");
 const EIGHT = row("p1", "c8", "Class 8", "English", { marked: 2 });
 const LATER = row("p2", "c5", "Class 5", "Hindi", { date: "2027-02-20", held: false });
 
-const CLASS5: ClassResult = {
+/** Hindi is still to come in Class 5, so its report cards are not ready (2026-12-17). */
+const WAITING: ReportState = { ready: false, waiting: [{ subject: "Hindi", left: 2 }], canPublish: true, published: null };
+
+const CLASS5: ClassResult & { report: ReportState } = {
+  report: WAITING,
   classId: "c5",
   sectionId: null,
   label: "Class 5",

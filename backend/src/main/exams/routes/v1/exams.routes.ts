@@ -27,6 +27,10 @@ import {
   getTeacherExams,
   getTeacherResults,
   getTeacherClassResults,
+  previewClassReportCards,
+  publishClassReports,
+  unpublishClassReports,
+  writeClassRemark,
   listDutyTeachers,
   listExams,
   listMyDuties,
@@ -52,6 +56,8 @@ import {
   paperIdParamSchema,
   examChaptersSchema,
   paperParamsSchema,
+  classRemarkSchema,
+  publishReportsSchema,
   resultSearchQuerySchema,
   rollNumbersSchema,
   roomParamsSchema,
@@ -110,6 +116,13 @@ router.get("/:id", readers, validate(examIdParamSchema, "params"), getExam);
 router.get("/:id/results", readers, validate(examIdParamSchema, "params"), getExamResults);
 router.get("/:id/results/class", readers, validate(examIdParamSchema, "params"), validate(marksSheetQuerySchema, "query"), getClassResult);
 router.get("/:id/results/students", readers, validate(examIdParamSchema, "params"), validate(resultSearchQuerySchema, "query"), searchResults);
+// The report cards of a class (2026-12-17, the owner: "class teacher preview dekhe, publish kare tabhi parent ko dikhe"): the class teacher (or the school) looks at
+// them, publishes them once every mark is in, and takes them back. The service checks whose class it is (publish.service.ts).
+const reportPeople = [requireRole("teacher", "school_admin", "principal"), classReaders];
+router.get("/:id/class-report-cards", ...reportPeople, validate(examIdParamSchema, "params"), validate(marksSheetQuerySchema, "query"), previewClassReportCards);
+router.post("/:id/publish", ...reportPeople, validate(examIdParamSchema, "params"), examIsActive, validate(publishReportsSchema), publishClassReports);
+router.post("/:id/unpublish", ...reportPeople, validate(examIdParamSchema, "params"), examIsActive, validate(publishReportsSchema), unpublishClassReports);
+router.put("/:id/remarks", ...reportPeople, validate(examIdParamSchema, "params"), examIsActive, validate(classRemarkSchema), writeClassRemark);
 router.patch("/:id", writers, validate(examIdParamSchema, "params"), examIsActive, validate(updateExamSchema), updateExam);
 // An exam is never deleted (2026-12-04): it is made inactive, and active again.
 router.post("/:id/deactivate", writers, validate(examIdParamSchema, "params"), deactivateExam);

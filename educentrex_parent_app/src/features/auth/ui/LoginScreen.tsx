@@ -171,7 +171,7 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: '#f7f9fe',
+    backgroundColor: '#f9f7fe',
   },
   divider: { width: 1, height: 24, backgroundColor: colors.border },
   input: {
@@ -194,6 +194,6 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: '#f7f9fe',
+    backgroundColor: '#f9f7fe',
   },
 });

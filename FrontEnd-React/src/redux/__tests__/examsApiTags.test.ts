@@ -16,6 +16,7 @@ const READS = {
   duties: "/exams/my-duties",
   rooms: "/exams/e1/rooms",
   classExams: "/exams/class",
+  results: "/exams/teacher/class-results",
 } as const;
 
 /** Reads the screens keep open, so a change they depend on makes them ask again. */
@@ -25,6 +26,7 @@ const open = () => {
     examsApi.endpoints.getMyExamDuties.initiate(),
     examsApi.endpoints.getExamRooms.initiate("e1"),
     examsApi.endpoints.getClassExams.initiate({ classId: "c1", sectionId: null }),
+    examsApi.endpoints.getTeacherClassResults.initiate("e1"),
   ].map((start) => store.dispatch(start as never) as unknown as { unsubscribe: () => void });
   return () => subscribed.forEach((s) => s.unsubscribe());
 };
@@ -46,6 +48,8 @@ const HANDLERS = Object.fromEntries(
     "PUT /exams/e1/duties",
     "PUT /exams/e1/roll-numbers",
     "PUT /exams/papers/p1/chapters",
+    "POST /exams/e1/publish",
+    "POST /exams/e1/unpublish",
   ].map((key) => [key, () => ({ items: [] })])
 );
 
@@ -62,6 +66,9 @@ const CHANGES: readonly (readonly [string, () => unknown, readonly (keyof typeof
   ["a room taken away", () => examsApi.endpoints.deleteExamRoom.initiate({ examId: "e1", roomId: "r1" }), ["teacher", "duties"]],
   ["a duty given", () => examsApi.endpoints.saveExamDuty.initiate({ examId: "e1", room: "R1", teacherIds: ["t1"] }), ["teacher", "duties", "rooms"]],
   ["roll numbers saved", () => examsApi.endpoints.saveRollNumbers.initiate({ examId: "e1", rows: [{ studentId: "s1", rollNumber: 1 }] }), ["teacher", "duties", "rooms"]],
+  // The class teacher's marksheet shows where a class's report cards stand (2026-12-17).
+  ["report cards published", () => examsApi.endpoints.setReportsPublished.initiate({ examId: "e1", classId: "c1", sectionId: null, published: true }), ["results"]],
+  ["report cards taken back", () => examsApi.endpoints.setReportsPublished.initiate({ examId: "e1", classId: "c1", sectionId: null, published: false }), ["results"]],
   ["chapters written", () => examsApi.endpoints.writeExamChapters.initiate({ paperId: "p1", classId: "c1", text: "Ch 1" }), ["teacher", "classExams"]],
 ];
 

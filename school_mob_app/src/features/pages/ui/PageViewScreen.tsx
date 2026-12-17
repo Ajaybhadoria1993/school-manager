@@ -51,6 +51,14 @@ const matches = (row: PRow, words: string) =>
 /** A row that opens another screen (a marks sheet, a letter, a day's class work): the only kind that needs the navigator. */
 function MarksRow({ row }: { row: PRow }) {
   const navigation = useRootNavigation();
+  const user = useSession(s => s.user);
+  // Buttons under the row (a class teacher's Publish): the same rule as everywhere, a teacher's own work needs no school permission.
+  const under = (row.under ?? []).filter(
+    a =>
+      user &&
+      (a.own || canOnSchool(user, ...a.needs)) &&
+      !(a.notHeads && FULL_ACCESS_ROLES.includes(user.role)),
+  );
   return (
     <View style={styles.rowBox}>
       <ListRow
@@ -66,6 +74,8 @@ function MarksRow({ row }: { row: PRow }) {
             ? navigation.navigate('ClassTestMarks', row.classTest)
             : row.marks
             ? navigation.navigate('ExamMarks', row.marks)
+            : row.reportCards
+            ? navigation.navigate('ReportCards', row.reportCards)
             : row.timetable
             ? navigation.navigate('ClassTimetable', row.timetable)
             : row.exam
@@ -77,6 +87,7 @@ function MarksRow({ row }: { row: PRow }) {
             : row.letter && navigation.navigate('Letter', row.letter)
         }
       />
+      {under.length > 0 && <ActionButtons actions={under} />}
     </View>
   );
 }
@@ -235,6 +246,7 @@ function Row({ row }: { row: PRow }) {
   if (
     row.classTest ||
     row.marks ||
+    row.reportCards ||
     row.letter ||
     row.diary ||
     row.timetable ||
@@ -272,7 +284,7 @@ function Row({ row }: { row: PRow }) {
     list.filter(
       a =>
         user &&
-        canOnSchool(user, ...a.needs) &&
+        (a.own || canOnSchool(user, ...a.needs)) &&
         !(a.notHeads && FULL_ACCESS_ROLES.includes(user.role)),
     );
   const actions = allowed(row.actions);

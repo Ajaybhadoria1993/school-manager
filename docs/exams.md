@@ -134,6 +134,9 @@ result (`{ marks, absent, percent }` or null) and the exam's **summary** (`{ mar
 (`components/parent/ChildExams.tsx`), between the tests and the attendance: the papers, "45 / 50 · 90%", "Absent", "Marks not in yet" for a paper
 that was held, and a *Total 125 / 150 · 83%* chip.
 
+**Since 2026-12-17 a parent sees the marks only after the class teacher publishes the class** ("Publishing the report cards", at the end of this file): before that every paper
+has `result: null` and `summary: null`, `published` is false, and the child page says "No marks yet".
+
 ### The class timetable gives way on exam days
 
 Both reads above also return `week`: the **Monday-to-Sunday week** that holds `date` (today's by default) with, for each day the class has a paper,
@@ -570,3 +573,37 @@ timing, only Sunday is off. A special day with classes opens a weekly off. Refus
   no-classes special day the test's subject teacher is told (`test.holiday`). A change of the timings tells nobody, it only shows the badge.
 - **Marks count:** `marked` counts the children in the class now; `hasMarks` (any marks, also of one who left) keeps the test from being taken away.
 - **Kind "Class test":** no new exam is of this kind (teachers add class tests under Class tests); one made before keeps it.
+
+## Publishing the report cards (2026-12-17)
+
+The owner asked: once every subject teacher of a class has put in the marks, the **class teacher** gets a *Preview* of the school's report card, and when the class
+teacher *Publishes*, the parents see their own child's marks and report card. Not before: **a parent never sees marks straight from the subject teacher.**
+
+* **Record:** `ExamPublish` (tenantScope, `academicYearId`), one per (exam, class, section) with `publishedAt`, `publishedBy`, `withdrawnAt`. Never deleted: *Take back* sets
+  `withdrawnAt`, publishing again clears it. A class with one section is the unit with `sectionId` null.
+* **Routes** (teacher, school admin, principal; `examIsActive` first): `GET /exams/:id/class-report-cards?classId&sectionId=none` (the preview: every child's report card of the
+  class, in the school's own format, plus the state), `POST /exams/:id/publish`, `POST /exams/:id/unpublish` (body `{ classId, sectionId }`). The class list
+  `GET /exams/teacher/class-results` now carries `report: { ready, waiting[{ subject, left }], canPublish, published }` for each class.
+* **Who:** the class teacher and the mother teacher of that class (section) only (`403 NOT_CLASS_TEACHER`: "Only the class teacher publishes the report cards."); the helper teacher may
+  read and **preview** (the preview says `canPublish: false`), not publish and not write a remark. School admin and principal may publish any class (no permission tick: the class teacher and the school always may). **The school's button (2026-12-17, owner: "admin ke liye bhi publish button")**: `GET /exams/:id/results` (the Result list) now carries `report` for every class, with `canPublish` true only for admin and principal (a staff member who just reads results gets false); web, the Result page has a *Report cards* column (Waiting / Ready / Published) and an opened class has the same bar as the class teacher's (Preview, Publish, Take back); app, *School results* has a *Report cards* section with a row per class (what waits, Publish / Take back, opens the cards with the remark boxes).
+* **Strict gate:** every active child of the class must have a result (marks or *absent*) in every live paper of the class, else `409 MARKS_NOT_IN` ("These marks are still to come:
+  English (2 children)."); also `NO_PAPERS`, `NO_STUDENTS`. Publishing twice is harmless (one bell). Inactive papers do not count.
+* **Parent:** the child's exams show marks and summary only if the exam is published for the child's current class (section) **or** for a class where the child has marks
+  (a moved child keeps what was written in the old class once that class is published). `GET /parent/children/:id/report-card` is `409 REPORT_NOT_PUBLISHED` before that.
+  `ChildExam.published` says which.
+* **Bells:** staff (admin and class teacher "Marks of X") are told of every mark as before; **parents are told of a mark only once the class is published**, plus one
+  "<Child>: <Exam> results are out" bell on Publish (kind `exam.marks`, opens the child's page) and "Report cards published" for the admins (link `/documents?kind=report-cards`). After
+  publishing, a changed mark tells the parent again as before.
+* **Screens:** web, *Result* page: a bar above each class table (waiting subjects / *Preview report cards* / *Publish* / *Take back*; `components/exams/ClassReportBar.tsx`). Teacher app,
+  *Result* page: a *Report cards* row with the same states and a Publish / Take back button; pressing the row opens every child's card (`ReportCardsScreen`, a simple card per child, not the
+  printed A4). The parent app needed no change.
+* **The class teacher's remark from her own login (same day, owner: "pehla tareeka bana do, web aur app dono mein"):** `PUT /exams/:id/remarks` `{ classId, sectionId, studentId, remark }` (class or mother
+  teacher of that class, or the school; a helper, a subject teacher and a parent are `403 NOT_CLASS_TEACHER`: "Only the class teacher writes the remark."). It writes the **same `ReportRemark`** the
+  school's Documents page writes (up to 300 letters, no `<` `>`; empty takes it away; one per child and exam), so whoever wrote last is what the card prints. The child must sit in that class (section) now,
+  else `404 STUDENT_NOT_FOUND`. It may be written before the marks are in and changed after the class is published (the parent reads the new line; no bell). Screens: a *Class teacher's remark* box with
+  *Save remark* under each child's card in the web Preview (not printed) and on the app's Report cards screen; the card shows the new line at once, the cards are not read again. Only the people who may
+  write see the box (`report.canPublish`).
+* **Not built:** a permission to hand publishing to someone else; a remark box before every mark is in (the Preview opens only once they are). The Documents page still prints any class (it is not blocked).
+* **Existing exams:** marks entered before this change stay hidden from parents until each class is published.
+* Tests: `backend/src/main/exams/__tests__/examPublish.test.ts` (state, gate, roles, parent before and after, bells, take back, preview, the helper's preview, the remark); old tests that read a parent's marks call
+  `publishAllClasses` (`backend/src/test/publish.ts`) first. Web `pages/exams/__tests__/MyResultReports.test.tsx` and `pages/school/__tests__/ExamResults.test.tsx` (the school's side); app `__tests__/reportcards.test.tsx`.

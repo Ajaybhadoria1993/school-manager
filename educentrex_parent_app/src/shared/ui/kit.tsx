@@ -20,7 +20,7 @@ export function Card({
 
 export function IconTile({
   icon,
-  tone = 'blue',
+  tone = 'brand',
   size = 42,
 }: {
   icon: IconName;
@@ -47,7 +47,7 @@ export function Badge({ text, hot }: { text: string; hot?: boolean }) {
       style={[
         styles.center,
         styles.badge,
-        { backgroundColor: hot ? colors.orange : tones.blue[1] },
+        { backgroundColor: hot ? colors.orange : tones.brand[1] },
       ]}
     >
       <AppText size={13} weight={700} color={hot ? colors.ink : colors.navy}>
@@ -57,7 +57,7 @@ export function Badge({ text, hot }: { text: string; hot?: boolean }) {
   );
 }
 
-export function Pill({ text, tone = 'blue' }: { text: string; tone?: Tone }) {
+export function Pill({ text, tone = 'brand' }: { text: string; tone?: Tone }) {
   const [ink, soft] = tones[tone];
   return (
     <View style={[styles.pill, { backgroundColor: soft }]}>
@@ -115,7 +115,7 @@ export function ListRow({
                 styles.barFill,
                 {
                   width: `${Math.min(1, bar) * 100}%`,
-                  backgroundColor: tones.blue[0],
+                  backgroundColor: tones.brand[0],
                 },
               ]}
             />
@@ -174,28 +174,28 @@ export const fullAmount = (value: string | number): string => {
 };
 
 const MONEY_ICON: Record<Tone, IconName> = {
-  blue: 'wallet',
+  brand: 'wallet',
   green: 'wallet',
   amber: 'banknote',
   red: 'banknote',
   sky: 'wallet',
-  violet: 'cal',
+  pink: 'cal',
   grey: 'wallet',
 };
 const COUNT_ICON: Record<Tone, IconName> = {
-  blue: 'chart',
+  brand: 'chart',
   green: 'check',
   amber: 'clock',
   red: 'userx',
   sky: 'users',
-  violet: 'cal',
+  pink: 'cal',
   grey: 'users',
 };
 
 function StatCard({ item, wide }: { item: StatItem; wide: boolean }) {
   const shown = fullAmount(item.value);
   const money = /^-?₹/.test(shown);
-  const tone = item.tone ?? 'blue';
+  const tone = item.tone ?? 'brand';
   const icon = item.icon ?? (money ? MONEY_ICON : COUNT_ICON)[tone];
   const tint = item.pill ? tones[item.pill.good ? 'green' : 'red'] : null;
   const change = item.change;
@@ -466,8 +466,8 @@ const styles = StyleSheet.create({
   progressTrack: {
     height: 8,
     borderRadius: 99,
-    backgroundColor: '#e3e9f6',
+    backgroundColor: '#e6e0f5',
     overflow: 'hidden',
   },
-  progressFill: { height: 8, borderRadius: 99, backgroundColor: '#2563eb' },
+  progressFill: { height: 8, borderRadius: 99, backgroundColor: '#7c3aed' },
 });

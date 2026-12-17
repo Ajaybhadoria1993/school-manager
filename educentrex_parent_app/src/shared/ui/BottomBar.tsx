@@ -1,5 +1,5 @@
 /**
- * The blue bar at the foot (2026-12-10, owner's reference): the open tab's icon stands in a white circle above the bar, with an orange dot under
+ * The purple bar at the foot (2026-12-10, owner's reference): the open tab's icon stands in a white circle above the bar, with an orange dot under
  * its name; the circle slides to the tab that is tapped. It stands above Android's own buttons, whose strip the page draws (Screen.tsx).
  */
 import React, { useEffect, useState } from 'react';
@@ -139,7 +139,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.white,
     borderWidth: 4,
-    borderColor: '#cfdcff',
+    borderColor: '#d9cdff',
     ...shadows.barItem,
   },
   item: {

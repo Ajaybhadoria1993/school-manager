@@ -1,0 +1,147 @@
+import { Types } from "mongoose";
+import { ApiError } from "../../../utils/ApiError";
+import { RUNNER_ROLES, sameUnit } from "../../classroom/services/access";
+import type { Caller } from "../../classroom/services/leave.service";
+import { myClassesOf } from "../../classroom/services/myClass.service";
+import { DocumentsService, type ReportCardDto } from "../../documents/services/documents.service";
+import { Notify } from "../../notifications/services/events";
+import { resolveUnit, shownName } from "../../timetable/services/unit";
+import { personOf } from "../../users/services/personOf";
+import { ExamPublish, type IExamPublish } from "../models/ExamPublish";
+import { asId } from "./dto";
+import { ExamService } from "./exam.service";
+import { PUBLISHED, REPORT_NOT_PUBLISHED, reportIsPublishedFor, stateOf, waitingOf, waitingWords, type ReportStateDto } from "./published";
+import { AcademicYearService } from "../../academics/services/academicYear.service";
+import { placesOf } from "../../students/services/shared";
+import { Exam } from "../models/Exam";
+import { ResultsService } from "./results.service";
+import { childrenOf } from "../../classroom/services/children";
+
+/** What a caller of a class's report cards wants to do: read them, or write (publish, take back, a remark). */
+type Want = "read" | "publish" | "remark";
+
+const NOT_CLASS_TEACHER = (want: Want) =>
+  ApiError.forbidden(
+    want === "publish" ? "Only the class teacher publishes the report cards." : want === "remark" ? "Only the class teacher writes the remark." : "These report cards are for the class teacher.",
+    "NOT_CLASS_TEACHER"
+  );
+
+/** The posts that publish and write the remark: the class teacher (a Mother teacher is the class teacher of a Pre-Primary class). A helper only reads. */
+const PUBLISHING_POSTS = ["class_teacher", "mother_teacher"];
+const READING_POSTS = [...PUBLISHING_POSTS, "helper_teacher"];
+
+/**
+ * Publishing the report cards of a class (section) for an exam (2026-12-17, docs/exams.md > Publishing the report cards): the class teacher (or the school)
+ * looks at every child's report card, and once every child has a result in every paper, publishes. Only then do the parents see their child's marks, the
+ * report card, and hear of it. Taking it back hides them again; nothing is deleted.
+ */
+export class PublishService {
+  /**
+   * The class teacher of this unit, or the school, may do everything; a helper teacher may read; anyone else with a part in the class is told whose it is.
+   * Answers whether the caller may publish (and write the remark), for the state the screens show.
+   */
+  private static async mayAct(tenantId: string, caller: Caller, unit: { classId: string; sectionId: string | null }, want: Want): Promise<boolean> {
+    if (RUNNER_ROLES.includes(caller.role)) return true;
+    const mine = caller.role === "teacher" ? await myClassesOf(tenantId, caller.userId) : null;
+    const post = mine?.classes.find((c) => c.post !== null && sameUnit(c, unit))?.post ?? null;
+    const writes = post !== null && PUBLISHING_POSTS.includes(post);
+    if (!(want === "read" ? post !== null && READING_POSTS.includes(post) : writes)) throw NOT_CLASS_TEACHER(want);
+    return writes;
+  }
+
+  private static async open(tenantId: string, caller: Caller, examId: string, input: { classId: string; sectionId: string | null }, want: Want = "publish") {
+    // 404 first: an exam or a class that is not this school's is said so before who may.
+    const exam = await ExamService.find(tenantId, examId);
+    const unit = await resolveUnit(tenantId, input.classId, input.sectionId);
+    const writes = await PublishService.mayAct(tenantId, caller, unit, want);
+    return { exam, unit, writes };
+  }
+
+  private static async stateFor(tenantId: string, examId: string, unit: { classId: string; sectionId: string | null }, canPublish = true): Promise<ReportStateDto> {
+    const [result, record] = await Promise.all([
+      ResultsService.ofClass(tenantId, examId, { classId: unit.classId, sectionId: unit.sectionId ?? "none" }),
+      ExamPublish.findOne({ tenantId: asId(tenantId), examId: asId(examId), classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null }).lean(),
+    ]);
+    return stateOf(result, record, canPublish);
+  }
+
+  /** Every child's report card of the class for this exam, and where the publishing stands (the class teacher's Preview). */
+  static async preview(tenantId: string, caller: Caller, examId: string, input: { classId: string; sectionId: string | null }): Promise<{ report: ReportStateDto; items: ReportCardDto[] }> {
+    const { unit, writes } = await PublishService.open(tenantId, caller, examId, input, "read");
+    const [report, cards] = await Promise.all([PublishService.stateFor(tenantId, examId, unit, writes), DocumentsService.reportCardsOfClass(tenantId, unit.classId, examId, unit.sectionId ?? undefined)]);
+    return { report, items: cards.items };
+  }
+
+  /** Publishes the class: refused while a child lacks a result; done again with no change and no second bell. */
+  static async publish(tenantId: string, caller: Caller, examId: string, input: { classId: string; sectionId: string | null }): Promise<ReportStateDto> {
+    const { exam, unit } = await PublishService.open(tenantId, caller, examId, input);
+    const result = await ResultsService.ofClass(tenantId, examId, { classId: unit.classId, sectionId: unit.sectionId ?? "none" });
+    if (result.papers.length === 0) throw ApiError.conflict("This class has no paper in this exam.", "NO_PAPERS");
+    if (result.students.length === 0) throw ApiError.conflict("This class has no children yet.", "NO_STUDENTS");
+    const waiting = waitingOf(result);
+    if (waiting.length > 0) throw ApiError.conflict(`These marks are still to come: ${waitingWords(waiting)}.`, "MARKS_NOT_IN");
+
+    const school = asId(tenantId);
+    const key = { tenantId: school, examId: exam._id, classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null };
+    const by = { ...(await personOf(caller.userId)), role: caller.role };
+    const now = new Date();
+    // Taken back before: it comes alive again. Never published: the first record. Already published, or a race lost: nothing changes and nobody is told twice.
+    let record = (await ExamPublish.findOneAndUpdate({ ...key, withdrawnAt: { $ne: null } }, { $set: { publishedAt: now, publishedBy: by, withdrawnAt: null } }, { new: true }).lean()) as IExamPublish | null;
+    let fresh = !!record;
+    if (!record) {
+      try {
+        record = (await ExamPublish.create({ ...key, academicYearId: exam.academicYearId, publishedAt: now, publishedBy: by, withdrawnAt: null })).toObject() as IExamPublish;
+        fresh = true;
+      } catch (err) {
+        if ((err as { code?: number }).code !== 11000) throw err;
+        record = (await ExamPublish.findOne(key).lean()) as IExamPublish | null;
+      }
+    }
+    if (fresh) {
+      const label = await shownName(tenantId, unit);
+      Notify.examPublished(tenantId, caller.userId, {
+        unit: { classId: unit.classId, sectionId: unit.sectionId, label },
+        examName: exam.name,
+        by: by.name,
+        children: await childrenOf(tenantId, unit),
+      });
+    }
+    return stateOf(result, record, true);
+  }
+
+  /**
+   * A parent's read of a child's report card (2026-12-17): only once the class is published. An exam that is not there is left to the report card itself to
+   * answer 404, so a parent learns nothing from the order of the answers.
+   */
+  static async refuseUnlessPublished(tenantId: string, studentId: string, examId: string): Promise<void> {
+    const school = asId(tenantId);
+    const yearId = await AcademicYearService.activeYearId(school);
+    const exam = yearId && Types.ObjectId.isValid(examId) ? await Exam.findOne({ inactiveAt: null, _id: examId, tenantId: school, academicYearId: yearId }).select("_id").lean() : null;
+    if (!yearId || !exam) return;
+    const student = asId(studentId);
+    const place = (await placesOf(school, yearId, [student])).get(studentId);
+    if (!(await reportIsPublishedFor(school, yearId, exam._id, student, place))) throw REPORT_NOT_PUBLISHED();
+  }
+
+  /**
+   * The class teacher's remark on one child's report card (2026-12-17, the owner: "class teacher apne login se remark likh sake"): the same line the school's Documents
+   * page writes (`ReportRemark`, one per child and exam), but written by the class teacher of the child's own class without the school's `documents.manage`. Written empty
+   * it goes. It can be written before the marks are in and changed after the class is published (the parent reads the new line).
+   */
+  static async writeRemark(tenantId: string, caller: Caller, examId: string, input: { classId: string; sectionId: string | null; studentId: string; remark: string }): Promise<{ remark: string | null }> {
+    const { unit } = await PublishService.open(tenantId, caller, examId, input, "remark");
+    // Only a child who sits in this class (section) now: a class teacher never writes on another class's card.
+    if (!(await childrenOf(tenantId, unit)).some((c) => c.id === input.studentId)) throw ApiError.notFound("Student not found", "STUDENT_NOT_FOUND");
+    return DocumentsService.saveRemark(tenantId, caller.userId, { studentId: input.studentId, examId, remark: input.remark });
+  }
+
+  /** Hides the results from the parents again. The record stays (who published, when); publishing again brings it back. */
+  static async unpublish(tenantId: string, caller: Caller, examId: string, input: { classId: string; sectionId: string | null }): Promise<ReportStateDto> {
+    const { exam, unit } = await PublishService.open(tenantId, caller, examId, input);
+    await ExamPublish.updateOne(
+      { tenantId: asId(tenantId), examId: exam._id, classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null, ...PUBLISHED },
+      { $set: { withdrawnAt: new Date() } }
+    );
+    return PublishService.stateFor(tenantId, examId, unit);
+  }
+}
