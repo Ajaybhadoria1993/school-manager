@@ -9,7 +9,8 @@ import { EXAM_SCOPES, EXAM_TYPES, MAX_DURATION, MAX_DUTY_TEACHERS, MAX_EXAM_NAME
 
 const OBJECT_ID = /^[a-f\d]{24}$/i;
 export const examIdParamSchema = z.object({ id: z.string().regex(OBJECT_ID, "Invalid id") });
-export const paperParamsSchema = z.object({ id: z.string().regex(OBJECT_ID, "Invalid id"), paperId: z.string().regex(OBJECT_ID, "Invalid id") });
+export const fileIdParamSchema = z.object({ id: z.string().regex(OBJECT_ID, "Invalid id") });
+export const paperParamsSchema =z.object({ id: z.string().regex(OBJECT_ID, "Invalid id"), paperId: z.string().regex(OBJECT_ID, "Invalid id") });
 
 /** A calendar day as "2026-09-15" (a real day, not "2026-02-31"). */
 const day = (message: string) =>

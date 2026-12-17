@@ -13,7 +13,8 @@ import {
   deactivateExam,
   reactivateExam,
   examIsActive,
-  deletePaper,
+  deactivatePaper,
+  reactivatePaper,
   deleteRoom,
   examExists,
   getClassExams,
@@ -45,6 +46,7 @@ import {
   createExamSchema,
   dutySchema,
   examIdParamSchema,
+  fileIdParamSchema,
   listExamsQuerySchema,
   marksSheetQuerySchema,
   paperIdParamSchema,
@@ -84,7 +86,8 @@ const markers = requirePermission("exams.marks", "exams.manage");
 // A class's exams, its papers with the marks counts, and the exam days of its week; a paper's marks sheet and the marks (2026-11-06).
 // Declared before "/:id" so "class" and "papers" are not taken for an exam's id.
 // A class's exam days: whoever makes its timetable sees them too (the week gives way on those days).
-router.get("/class", requirePermission("exams.view", "exams.manage", "timetable.edit"), validate(classExamsQuerySchema, "query"), getClassExams);
+const timetableReaders = requirePermission("exams.view", "exams.manage", "timetable.edit");
+router.get("/class", timetableReaders, validate(classExamsQuerySchema, "query"), getClassExams);
 // Every teacher's Exams page: the year's exams, one's timetable and its rooms with who is on duty (2026-12-03).
 router.get("/teacher", requireRole("teacher"), classReaders, validate(teacherExamsQuerySchema, "query"), getTeacherExams);
 // Their marksheets of one exam: a paper in a class of a subject they teach (2026-12-04).
@@ -95,8 +98,9 @@ router.get("/my-duties", listMyDuties);
 router.get("/papers/:paperId/marks", classReaders, validate(paperIdParamSchema, "params"), validate(marksSheetQuerySchema, "query"), getMarksSheet);
 // The chapters of a paper for one class: the subject's teacher (or the school) writes them (2026-12-09); no admin approval (2026-12-10).
 router.put("/papers/:paperId/chapters", requireRole("teacher", "school_admin", "principal"), validate(paperIdParamSchema, "params"), chapterFiles, refuseFilesWhenOff, validate(examChaptersSchema), writeChapters);
-// The photos of a syllabus (2026-12-10).
-router.get("/chapter-files/:id", requireRole("teacher", "school_admin", "principal"), openChapterFile);
+// The photos of a syllabus (2026-12-10): open to whoever the class's exams list shows them to (the same permissions as "/class" above), not by
+// role, and only while their exam is on (code review, 2026-12-17).
+router.get("/chapter-files/:id", timetableReaders, validate(fileIdParamSchema, "params"), openChapterFile);
 router.put("/papers/:paperId/marks", markers, validate(paperIdParamSchema, "params"), validate(saveExamMarksSchema), saveMarks);
 
 router.get("/", readers, validate(listExamsQuerySchema, "query"), listExams);
@@ -114,7 +118,9 @@ router.post("/:id/reactivate", writers, validate(examIdParamSchema, "params"), r
 // The papers of an exam: a timetable for some classes added at once, then changed or taken away one by one.
 router.post("/:id/papers", writers, validate(examIdParamSchema, "params"), examIsActive, validate(addPapersSchema), addPapers);
 router.patch("/:id/papers/:paperId", writers, validate(paperParamsSchema, "params"), examIsActive, validate(updatePaperSchema), updatePaper);
-router.delete("/:id/papers/:paperId", writers, validate(paperParamsSchema, "params"), examIsActive, deletePaper);
+// A paper is never deleted (2026-12-17, the owner): it is taken off (inactive, its marks stay) and brought back.
+router.post("/:id/papers/:paperId/deactivate", writers, validate(paperParamsSchema, "params"), examIsActive, deactivatePaper);
+router.post("/:id/papers/:paperId/reactivate", writers, validate(paperParamsSchema, "params"), examIsActive, reactivatePaper);
 
 // The children of an exam (all, a class, or one section): their father's name, roll number and room; roll numbers given; the rooms (2026-11-27).
 router.get("/:id/students", readers, validate(examIdParamSchema, "params"), examExists, validate(rosterQuerySchema, "query"), getRoster);

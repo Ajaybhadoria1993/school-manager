@@ -94,7 +94,7 @@ describe("taking a subject out while it has papers", () => {
     const art = await addSubject(s.token, "Art");
     const future = await addPaper([s.class5.id], art, FUTURE);
     expect((await request(app).patch(`/api/v1/subjects/${art}`).set(auth(s.token)).send({ isActive: false })).status).toBe(409);
-    await request(app).delete(`${api}/${exam.id}/papers/${future.id}`).set(auth(s.token));
+    await request(app).post(`${api}/${exam.id}/papers/${future.id}/deactivate`).set(auth(s.token));
     expect((await request(app).patch(`/api/v1/subjects/${art}`).set(auth(s.token)).send({ isActive: false })).status).toBe(200);
   });
 
@@ -230,10 +230,18 @@ describe("the whole journey, as the people of a school live it", () => {
     expect((await bell(s.tokens.ravi)).filter((i) => i.kind === "exam.marks")).toHaveLength(3);
     expect((await bell(s.tokens.sita)).filter((i) => i.kind === "exam.marks")).toHaveLength(2);
 
-    // 7. The school takes the Maths paper away: its marks go from the result, the English ones stay.
-    expect((await request(app).delete(`${api}/${exam.id}/papers/${maths5.id}`).set(auth(s.token))).status).toBe(200);
-    const after = (await request(app).get(`/api/v1/parent/children/${s.asha.id}/exams`).set(auth(s.tokens.ravi))).body.data.items[0];
-    expect(after.papers.map((p: { subject: { name: string } }) => p.subject.name)).toEqual(["English"]);
-    expect(after.summary).toEqual({ marks: 80, outOf: 100, percent: 80, papers: 1 });
+    // 7. The school takes the Maths paper off by mistake (2026-12-17, the owner: nothing is deleted, marks must survive): it is inactive, so it is not in the
+    //    result, and the marks are all still there. Brought back, the result is exactly what it was.
+    const parentOf = async () => (await request(app).get(`/api/v1/parent/children/${s.asha.id}/exams`).set(auth(s.tokens.ravi))).body.data.items[0];
+    const before = await parentOf();
+    expect((await request(app).post(`${api}/${exam.id}/papers/${maths5.id}/deactivate`).set(auth(s.token))).status).toBe(200);
+    const during = await parentOf();
+    expect(during.papers.map((p: { subject: { name: string } }) => p.subject.name)).toEqual(["English"]);
+    expect(during.summary).toEqual({ marks: 80, outOf: 100, percent: 80, papers: 1 });
+    expect((await request(app).post(`${api}/${exam.id}/papers/${maths5.id}/reactivate`).set(auth(s.token))).status).toBe(200);
+    const after = await parentOf();
+    expect(after.papers.map((p: { subject: { name: string } }) => p.subject.name)).toEqual(["Mathematics", "English"]);
+    expect(after.summary).toEqual(before.summary);
+    expect(after.summary).toMatchObject({ marks: 127, outOf: 150, papers: 2 });
   });
 });

@@ -31,7 +31,8 @@ and results.** Described after round 1.
 * **API** `/api/v1/exams` (school admin / principal: `EXAM_WRITERS` / `EXAM_READERS` in `exams/constants.ts`): `GET /` (this year's
   exams: the one that is on first, then the next, then the ones over; `paperCount`, `classCount`), `POST /`, `GET /:id` (with `papers`,
   in date and time order, each with its classes in the school's order), `PATCH /:id`, `POST /:id/deactivate`, `POST /:id/reactivate` (no `DELETE`: see *Inactive, never deleted*), `POST /:id/papers`,
-  `PATCH /:id/papers/:paperId`, `DELETE /:id/papers/:paperId`. 404 before 400 (`examExists`), tenantScope on the models, isolation test.
+  `PATCH /:id/papers/:paperId`, `POST /:id/papers/:paperId/deactivate`, `POST /:id/papers/:paperId/reactivate` (no `DELETE` of a paper either: see
+  *A paper is never deleted* below). 404 before 400 (`examExists`), tenantScope on the models, isolation test.
   All the models carry `academicYearId`: a new session starts with no exams.
 * **Pages** (menu *Test & Exam*, `/school/exams`): the list (cards, status filter All / Running / Upcoming / Over from the one list read,
   *Schedule exam*) (2026-12-09: a card has no page inside it, only the pencil and *Make inactive*; `/school/exams/:id` goes to Timetable > Exam timetable, the text below on the exam page is OLD) and one exam: about the exam, then the timetable **By class** (classes that write the same
@@ -74,8 +75,42 @@ The user: "delete ki jagah inactive kar do, jab active karna ho kar sakein ... e
   44.5 yes, 33.3 no) / "Marks cannot be below 0", `NOT_IN_CLASS`.
 * **A paper with marks is held steady** (`PaperService.marksStillFit`, 409): its subject cannot change, a class that has marks cannot be taken
   off it (`PAPER_HAS_MARKS`), it cannot be moved to a day that has not come (`PAPER_HAS_MARKS`), its out-of cannot go below a mark already
-  entered (`MARKS_ABOVE_MAX`) or be cleared. Its time may change. Taking a paper away takes its marks with it (the page asks:
-  "The marks of 38 children go with it"). An exam itself is never deleted.
+  entered (`MARKS_ABOVE_MAX`) or be cleared. Its time may change. An exam is never deleted (**Inactive** hides it and stops all writes, **Active**
+  brings it back with every mark and date as they were), and **neither is a paper**: the bullets below, up to *Tests*, are the rules of that.
+* **A paper is never deleted (2026-12-17)**: the owner (after the code review): "paper ko inactive aur restore wala bhi kar do" ("exam/test kabhi delete
+  nahi, inactive karo; galti se ho to active kar sakun; marks aur date bachne chahiye"). First (the same day) a paper with marks was only refused on
+  delete (`PAPER_HAS_MARKS`); then it became inactive/restore, which is what stands.
+* `ExamPaper.inactiveAt` (null = on; a missing field is on). `POST /exams/:id/papers/:paperId/deactivate` and `/reactivate` (the exam's writers;
+  `examIsActive`, so an inactive exam is `EXAM_INACTIVE` and a closed year `YEAR_READ_ONLY`); there is **no `DELETE`**. Taking a paper off, with or
+  without marks, **drops nothing**: marks, marks sheets, chapters and their photos stay, and are all there when it is brought back. The same state
+  twice is 200 and tells nobody twice. Taking off tells the parents and teachers of its classes (`exam.paper_removed`, as before); bringing back
+  tells them as a changed paper (`exam.paper_changed`, "<Subject> paper changed: <Class or child>"; no new bell kind, so the apps need nothing).
+* Inactive, a paper is in **no read**: not the class's list or week, the marks sheet (404 `PAPER_NOT_FOUND`), the Result pages, the parent's
+  exams and totals, the report and admit cards, the teacher's Exams, exam duty, a day's exams, the timetable's exam days, the exam's counts, or its syllabus photos (they
+  do not open). Every such read asks for `LIVE` papers (`exams/services/live.ts`, the same `{ inactiveAt: null }` as exams). Its marks stay in
+  the database, so they are in nobody's total until it is back. It is not changed (409 `PAPER_INACTIVE`, "Bring it back first") and marks are not entered.
+* It **holds no day and no subject**: the clash check (`PAPER_CLASH`) and the "a subject once in an exam" check (`PAPER_SUBJECT_TWICE`) ignore it, the
+  exam's days and school hours may be cut short past it, and a subject whose only paper to come is inactive can be made inactive (`SUBJECT_IN_USE`).
+* **Bringing it back checks it fits again** (`PaperService.mayComeBack`): its classes are in the exam, its subject is in use, its day is in the exam's
+  days and hours, no other paper of the class clashes, the class has no paper of that subject. A refusal is 409: `PAPER_CLASH`, `PAPER_SUBJECT_TWICE`, or
+  `PAPER_CANNOT_RESTORE` ("Mathematics cannot be brought back: <why>"). A day that has passed, or was declared off since, does not stop it (as for a
+  change that keeps its day).
+* `GET /exams/:id` has `papers` (the ones that stand) and **`inactivePapers`** (those taken off, each with `marked`); `markedStudents` and every
+  count are of the papers that stand. Only the school's Exam page reads `inactivePapers`.
+* **Web**: a class's date sheet lists its inactive papers under the table in a **Taken off** box (subject, day, "12 marked", **Bring back**; hidden in a past year,
+  where nothing is written). The bin of a paper of the class alone takes it off (dialog "Take <Subject> off <Class>?" and "Its marks stay safe. You can bring
+  it back."); a paper shared with other classes only loses this class, as before (`PAPER_HAS_MARKS` still refuses a class that has marks, because its marks
+  would be left on a class that is not in the paper). The app of the school and the parents' app do not show inactive papers (the server leaves them out).
+* *Tests* of that: backend `exams/__tests__/examPaperInactive.test.ts` (7), changed `examMarks`, `examPaperCleanup`, `examPapers`, `examInactive`, `examScenarios`,
+  `examNotifications` and `academics/__tests__/yearView`; web `ExamSchedule.test.tsx` (take off, marks, the Taken off list, a refusal), `redux/__tests__/examsApiTags.test.ts`.
+* **A closed year is read only for every write** (code review round 2): the server refuses (409 `YEAR_READ_ONLY`, "<Year> is over, so it can only be
+  looked at...") a write by id on an exam, paper, room, duty or marks of a closed year, whether or not the page sent `X-Academic-Year`
+  (`examIsActive` for the exam's routes, `refuseClosedYear` in `exams/services/live.ts` for the marks save, the chapters write and Inactive/Active).
+* **Who may enter marks**: `canWrite` (the class list and the marks sheet) is the old subject rule **and** `mayEnterMarks`: the school's
+  principal/admin, or a person with `exams.marks` or `exams.manage`. A staff member with only `timetable.edit` reads the sheet and sees no Save
+  (`services/markers.ts`). A teacher has `exams.marks` by default.
+* **A child who changed section** keeps the marks entered while they were in the old one: the marks sheet reads the marks by child, so the
+  child shows with their marks in the section they are in now (`MarksSheetService.sheet`).
 * **Totals**: a child's exam total is the marks of the papers they have a result in, out of what those papers are out of, and the
   percentage. An **absent paper counts as 0 out of its full marks** (2026-12-04, user: "total 130 hai to 130 se hi calculate karo"; before, it
   was left out). A paper nobody has entered yet is not in the total. The same in Result, the parent's page, the report card and the rank. The
@@ -143,7 +178,10 @@ their usual time."
   `Choose the classes` for none). The list and an exam's page carry `audience` (`label` "Whole school" / "Primary and Middle" / "Class 9 and Class 10",
   `departments`, `classes` in the school's order: every active class, the active classes of its departments, or the classes it names). Papers only for
   those classes (400 path `classIds` "Class 9 is not in this exam"); narrowing the scope past a class that has papers is 409 `PAPERS_OUTSIDE`
-  "Class 9 has papers in this exam: take them off first". A department's classes are worked out when asked, so a class put in the department later is in.
+  "Class 9 has papers in this exam: take them off first"; past a class that has a room (Rooms tab) is 409 `ROOMS_OUTSIDE` "Class 9 has rooms in this
+  exam: take them off first" (its duty goes with its last room), as the Rooms page lists only the exam's classes. A change that sends only an empty list
+  (`{ classIds: [] }` on a classes exam, `{ departmentIds: [] }` on a departments exam) is the same 400 as scheduling one (`cleanWhom`): an exam is
+  never for no one. A department's classes are worked out when asked, so a class put in the department later is in.
 * **The time is each paper's**: the dialog's "School hours while it is on" is gone (saving an older exam lets its hours go: `schoolStart/End: null`); a
   paper is **Starts – Ends** (the minutes are worked out). **The school's time on an exam day** (`days.ts`): a class's day of a full exam has the
   exam's own hours when an older exam kept them, else **the span of that class's papers that day** (9:00 to 12:00; two papers 9–11 and 12–1 make
@@ -159,7 +197,7 @@ green tick on the ones that have papers; `?class=`), **Same for several classes*
 `components/exams/ClassExamTable.tsx`: **a row for every day of the exam** (`examDates`; a Sunday says so), each paper of the class with subject, time
 (9:00 AM to 12:00 PM, the length), marks, topic. **Add subject** on an empty day (or **+** for another paper that day) and a paper's pencil open the row
 for writing: Subject, Starts to Ends, Marks, Topic, **Save** / Cancel; a new paper takes the time of the class's paper before it (`classDayDefaults`).
-The bin takes the paper **off this class** (PATCH `classIds` without it when it is shared, else DELETE). Errors (no subject, end before start, a
+The bin takes the paper **off this class** (PATCH `classIds` without it when it is shared, else `POST .../deactivate`: a paper is made inactive, never deleted, and waits in the **Taken off** box under the table). Errors (no subject, end before start, a
 clash from the server) show in the row, which stays open. The subjects are read the first time a day is clicked. The exam's own page keeps the
 By class / By date views (`ExamTimetable`).
 
@@ -178,6 +216,9 @@ ek tab Room number: kitne se kitne bacche kis room mein; yeh sab parent ko bhi j
   **child's own** (`Enrolment.rollNumber`, the admission's, used once in a section in a year); a child not in a class of the exam is 400; a number twice
   in the list is 400 "Roll number 3 is given twice in Class 5 - A"; another child's is 409 `ROLL_NUMBER_TAKEN` "Roll number 1 of Class 5 - A is Kabir
   Rao's" (inactive children's numbers stay theirs); everything is checked first, then the numbers are freed and given, so two children can swap.
+  The 409 lists **every** row whose number is held in `details` (`[{ path: "rows.<i>.rollNumber", message }]`), so the page puts each message under
+  its child's box (a Number the rest that runs into an inactive child's number says which children, not only the first). A number box holding text
+  it cannot read (like `1e`) is not a clear: Save refuses it under the box (`ExamStudents` `UNREADABLE`).
 * **Rooms** (`ExamRoomsPanel`, model **`ExamRoom`** `{ examId, room, classId, sectionId, fromRoll, toRoll }`, tenantScope, academicYearId): a room
   holds a run of roll numbers of a class (or one section of a class that has sections); several classes can share a room. The table: Room, Class,
   Roll numbers, Children (counted from the roll numbers now); **Add room** / pencil write a row (Room, Class, Section, From, To: a new run starts after
@@ -353,7 +394,12 @@ On 2026-12-09 a teacher's chapters waited for the school admin to accept them; t
     principal) writes them as often as needed. `changesLeft` comes from the server; the screens only show it.
   * **Photos of the syllabus**: up to 3 (JPG, PNG, WebP, PDF, 2 MB), with the words or alone (`ExamChapterFile`, `services/chapterFiles.ts`).
     The same `PUT` as a form: `data` = `{ classId, text, keep }`, `files`. A JSON save keeps the photos. Replaced photos are removed.
-* **`GET /exams/chapter-files/:id`**: a photo, for the school's teachers, admin and principal.
+* **What goes with a paper** (code review, 2026-12-17): the chapters, their photos and the marks sheets belong to the paper, its subject and its
+  class (`ExamChaptersService.dropOf`, `PaperService.dropWhatBelonged`). A paper taken off (inactive) drops none of them: they wait with it. A paper whose **subject**
+  changes (only possible while no marks are entered) drops all its chapters, photos and sheets, so the new subject starts clean and shows no old
+  syllabus; a class taken off a shared paper drops that class's only. A new time, topic or marks changes none of it.
+* **`GET /exams/chapter-files/:id`**: a photo, for whoever the class's exams are shown to (`exams.view`, `exams.manage` or `timetable.edit`, the
+  same as `GET /exams/class`, so a Topic button never opens a 403), by a real id (400), and only while its exam is on (404 for an inactive exam).
 * **Where they show**:
   * `GET /exams/teacher` → `exam.myPapers`: one line per paper and class where the reader teaches the subject, with date, time, come-by
     time, holiday, the class's `rooms` (from the exam's rooms), `chapters` `{approved, approvedFiles, changesLeft, writtenAt, changedAt, writtenBy}` and `canWriteChapters`

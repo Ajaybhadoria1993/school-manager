@@ -177,7 +177,9 @@ describe("her work, done for real (not only reached)", () => {
     const made = await send("post", desk, "/inquiries", { parentName: "Rohit Sharma", mobile: "9876500001", childName: "Aarav Sharma", source: "walk_in" });
     expect(made.status, JSON.stringify(made.body)).toBe(201);
     const id = made.body.data.id;
-    const talk = await send("post", desk, `/inquiries/${id}/follow-ups`, { note: "Will visit on Monday", status: "follow_up", nextFollowUp: "2026-12-14" });
+    // A follow-up day cannot be before today: two days on, whatever today is (it was a fixed 2026-12-14, which went by).
+    const nextFollowUp = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+    const talk = await send("post", desk, `/inquiries/${id}/follow-ups`, { note: "Will visit on Monday", status: "follow_up", nextFollowUp });
     expect(talk.status, JSON.stringify(talk.body)).toBeLessThan(300);
     const seen = await get(school.token, `/inquiries/${id}`);
     expect(seen.status).toBe(200);

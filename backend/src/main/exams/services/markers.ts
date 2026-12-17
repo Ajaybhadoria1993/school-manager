@@ -1,8 +1,15 @@
-import { accessTo } from "../../classroom/services/access";
+import { RUNNER_ROLES, accessTo } from "../../classroom/services/access";
 import type { Caller } from "../../classroom/services/leave.service";
 import { myClassesOf } from "../../classroom/services/myClass.service";
 import type { resolveUnit } from "../../timetable/services/unit";
 import { EXAMS_SCHOOL_WIDE } from "./dto";
+
+/**
+ * Whether the caller's login may enter exam marks at all: the school admin and the principal always, anyone else only with the permission the
+ * marks route asks for (a teacher's "Enter exam marks", the staff's "exams.manage"). A screen shows its marks box only when this and the class and
+ * the subject (`writesMarks`) say yes, so a Save button never ends in a 403.
+ */
+export const mayEnterMarks = (caller: Caller): boolean => RUNNER_ROLES.includes(caller.role) || (caller.permissions ?? []).some((key) => key === "exams.marks" || key === "exams.manage");
 
 /**
  * Whether the caller writes the marks of this subject in this class (section); a caller with no part in the class at all is refused. The class's

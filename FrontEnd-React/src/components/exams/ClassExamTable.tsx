@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactElement, type Ref } from "react";
 import { Pencil, Plus, Trash2, X } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
-import { useAddPapersMutation, useDeletePaperMutation, useUpdatePaperMutation } from "../../redux/api/examsApi";
+import { useAddPapersMutation, useSetPaperActiveMutation, useUpdatePaperMutation } from "../../redux/api/examsApi";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
 import { useCreateSubjectMutation, useGetAllotmentsQuery, useGetSubjectsQuery } from "../../redux/api/timetableApi";
 import type { ExamClassRef, ExamDetail, ExamPaper, TestOnDay } from "../../types";
@@ -70,7 +70,7 @@ function serverMessage(err: unknown): string {
  * when the subject's teacher gave them); a Time column only while the papers' times differ or a row is being written. A click on a day, or Add another
  * subject, opens a row to write (the subject, from when to when: the school's time for the class that day, the marks and the topic); as many rows as
  * wanted can be open, and the one Save under the table (2026-12-09, the user: "niche ek Save button do jisse y time table save ho jaye") sends them all.
- * A paper's pencil changes it the same way, its bin takes it off the class (a paper shared with other classes only loses this one). The subjects are
+ * A paper's pencil changes it the same way, its bin takes it off the class (a paper shared with other classes only loses this one; one of the class alone is made inactive, never deleted, and waits under the table to be brought back). The subjects are
  * read the first time a row is opened. A year that is over is only looked at.
  */
 export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDetail; klass: ExamClassRef; /** Tells the page when no day is left for another subject. */ onFull?: (full: boolean) => void; /** "Add another subject" of the page above the sheet: opens a row at the day after the class's last paper (the exam's first day when it has none). */ handle?: Ref<ClassExamHandle> }) {
@@ -94,9 +94,11 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
   const [made, setMade] = useState<{ id: string; name: string }[]>([]);
   const [add, adding] = useAddPapersMutation();
   const [change, changing] = useUpdatePaperMutation();
-  const [remove, removing] = useDeletePaperMutation();
+  const [switchPaper, switching] = useSetPaperActiveMutation();
   const busy = adding.isLoading || changing.isLoading;
   const papers = exam.papers.filter((p) => p.classIds.includes(klass.id));
+  // The papers taken off this class: a paper is never deleted, so each waits here with its marks to be brought back.
+  const takenOff = (exam.inactivePapers ?? []).filter((p) => p.classIds.includes(klass.id));
   const school = subjects.data?.data.items ?? [];
   const known = [...school, ...made.filter((m) => !school.some((s) => s.id === m.id))];
   const subjectOptions = known.sort((a, b) => a.name.localeCompare(b.name)).map((s) => ({ value: s.id, label: s.name }));
@@ -258,14 +260,23 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
     if (!asking) return;
     const paper = asking;
     try {
-      // A paper the class shares with others only loses this class; one of this class alone goes.
+      // A paper the class shares with others only loses this class; one of this class alone is taken off (inactive: its marks stay, it can be brought back).
       if (paper.classIds.length > 1) await change({ examId: exam.id, paperId: paper.id, classIds: paper.classIds.filter((c) => c !== klass.id) }).unwrap();
-      else await remove({ examId: exam.id, paperId: paper.id }).unwrap();
+      else await switchPaper({ examId: exam.id, paperId: paper.id, active: false }).unwrap();
       toast.push("success", `${paper.subject.name} is off ${klass.name}.`);
     } catch (err) {
       toast.push("error", serverMessage(err));
     }
     setAsking(null);
+  }
+
+  async function bringBack(paper: ExamPaper) {
+    try {
+      await switchPaper({ examId: exam.id, paperId: paper.id, active: true }).unwrap();
+      toast.push("success", `${paper.subject.name} is back on ${klass.name}.`);
+    } catch (err) {
+      toast.push("error", serverMessage(err));
+    }
   }
 
   const time = commonTime(papers);
@@ -503,6 +514,26 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
           </tbody>
         </table>
         </div>
+        {/* A paper is never deleted (the owner, 2026-12-17): the ones taken off wait here, with their marks, to be brought back. */}
+        {takenOff.length > 0 && (
+          <section aria-label={`Taken off ${klass.name}`} className="mt-4 overflow-hidden rounded-xl border border-border">
+            <h3 className="border-b border-border bg-surface-muted/50 px-4 py-2 text-sm font-semibold text-foreground">Taken off</h3>
+            <ul className="divide-y divide-border">
+              {takenOff.map((p) => (
+                <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-sm">
+                  <span className="font-semibold text-foreground">{p.subject.name}</span>
+                  <span className="text-foreground-muted">{sheetDate(p.date)}</span>
+                  {p.marked > 0 && <span className="text-foreground-muted">{p.marked} marked</span>}
+                  {!readOnly && (
+                    <Button size="sm" variant="secondary" className="ml-auto" aria-label={`Bring ${p.subject.name} back to ${klass.name}`} onClick={() => void bringBack(p)} disabled={switching.isLoading}>
+                      Bring back
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </DateSheet>
 
       {asking && (
@@ -511,22 +542,25 @@ export function ClassExamTable({ exam, klass, handle, onFull }: { exam: ExamDeta
           icon={Trash2}
           tone="danger"
           size="sm"
-          busy={removing.isLoading || changing.isLoading}
+          busy={switching.isLoading || changing.isLoading}
           onClose={() => setAsking(null)}
           footer={
             <>
-              <HeroButton variant="secondary" onPress={() => setAsking(null)} isDisabled={removing.isLoading || changing.isLoading}>
+              <HeroButton variant="secondary" onPress={() => setAsking(null)} isDisabled={switching.isLoading || changing.isLoading}>
                 Cancel
               </HeroButton>
-              <HeroButton variant="danger" isPending={removing.isLoading || changing.isLoading} onPress={() => void takeOff()}>
+              <HeroButton variant="danger" isPending={switching.isLoading || changing.isLoading} onPress={() => void takeOff()}>
                 Take off
               </HeroButton>
             </>
           }
         >
           <p className="text-sm text-foreground">
-            {asking.classIds.length > 1 ? `The other classes keep it (${asking.classes.filter((c) => c.id !== klass.id).map((c) => c.name).join(", ")}).` : "It goes from the exam."}
-            {asking.marked > 0 && ` Marks entered for it go with it.`}
+            {asking.classIds.length > 1
+              ? `The other classes keep it (${asking.classes.filter((c) => c.id !== klass.id).map((c) => c.name).join(", ")}).`
+              : asking.marked > 0
+                ? "Its marks stay safe. You can bring it back."
+                : "You can bring it back."}
           </p>
         </AppModal>
       )}

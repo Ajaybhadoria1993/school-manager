@@ -2,6 +2,7 @@ import { Types } from "mongoose";
 import { Subject } from "../../subjects/models/Subject";
 import { ExamMark } from "../models/ExamMark";
 import { ExamPaper } from "../models/ExamPaper";
+import { LIVE } from "./live";
 
 /** What one exam says about one student, for the promotion list. */
 export interface ExamVerdict {
@@ -25,7 +26,7 @@ export async function examVerdicts(
   passPercent: number
 ): Promise<Map<string, ExamVerdict>> {
   const [papers, marks] = await Promise.all([
-    ExamPaper.find({ tenantId: school, examId }).select("classIds subjectId maxMarks").lean(),
+    ExamPaper.find({ ...LIVE, tenantId: school, examId }).select("classIds subjectId maxMarks").lean(),
     ExamMark.find({ tenantId: school, examId, studentId: { $in: students.map((s) => s.studentId) } }).select("paperId studentId marks absent outOf").lean(),
   ]);
   const subjects = await Subject.find({ tenantId: school, _id: { $in: papers.map((p) => p.subjectId) } }).select("name").lean();

@@ -7,13 +7,15 @@ import { Subject } from "../../subjects/models/Subject";
 import { clockToMinutes, overlaps } from "../../timetable/time";
 import { Exam, type IExam } from "../models/Exam";
 import { ExamMark } from "../models/ExamMark";
+import { ExamMarkSheet } from "../models/ExamMarkSheet";
 import { ExamPaper, type IExamPaper } from "../models/ExamPaper";
 import type { AddPapersInput, UpdatePaperInput } from "../schemas/exams.schemas";
-import { PAPER_NOT_FOUND, asId, describePapers, fromDay, toDay, type PaperDto } from "./dto";
+import { PAPER_INACTIVE, PAPER_NOT_FOUND, asId, describePapers, fromDay, toDay, type PaperDto } from "./dto";
 import { isInAudience, type Whom } from "./audience";
+import { ExamChaptersService } from "./chapters.service";
 import { ExamService } from "./exam.service";
 import { clock12, shortDay } from "./text";
-import { inactiveExamIds } from "./live";
+import { LIVE, inactiveExamIds } from "./live";
 import { DAY_PASSED, dayPassed, daysOffBetween } from "./holidays";
 import { testsOnPaperDays, type TestOnDay } from "./testsOnDay";
 
@@ -75,6 +77,7 @@ export class PaperService {
   static async update(tenantId: string, examId: string, paperId: string, input: UpdatePaperInput, actorId: string): Promise<PaperDto & { testsThatDay: TestOnDay[] }> {
     const exam = await ExamService.find(tenantId, examId);
     const current = await PaperService.findPaper(tenantId, exam._id, paperId);
+    if (current.inactiveAt) throw PAPER_INACTIVE();
     const classIds = input.classIds ?? current.classIds.map((c) => c.toString());
     const row: Row = {
       subjectId: input.subjectId ?? current.subjectId.toString(),
@@ -107,6 +110,8 @@ export class PaperService {
     // Whoever the paper is (still) for hears what it is now; the classes taken off it hear it is taken off. Saving the same again tells nobody.
     const same = (a: unknown, b: unknown) => String(a ?? "") === String(b ?? "");
     const wasClasses = current.classIds.map((c) => c.toString());
+    // What was written for the old subject, or for a class that is off the paper now, goes (no marks hold the paper here: `marksStillFit`).
+    await PaperService.dropWhatBelonged(tenantId, current._id, !same(current.subjectId, updated.subjectId), wasClasses.filter((c) => !classIds.includes(c)));
     const differs =
       !same(current.subjectId, updated.subjectId) ||
       toDay(current.date) !== toDay(updated.date) ||
@@ -148,6 +153,17 @@ export class PaperService {
     if (typeof next.maxMarks === "number" && top > next.maxMarks) throw ApiError.conflict(`Marks up to ${top} are entered: the paper cannot be out of less than ${top}`, "MARKS_ABOVE_MAX");
   }
 
+  /**
+   * A paper's chapters, their photos and its marks sheets belong to its subject and its classes: all of them go when the subject changed, those of
+   * the classes taken off go otherwise. (A paper made inactive drops nothing: `setActive`.)
+   */
+  private static async dropWhatBelonged(tenantId: string, paperId: Types.ObjectId, subjectChanged: boolean, takenOff: string[]): Promise<void> {
+    const classes = subjectChanged ? undefined : takenOff.map(asId);
+    if (classes && classes.length === 0) return;
+    await ExamChaptersService.dropOf(tenantId, paperId, classes);
+    await ExamMarkSheet.deleteMany({ tenantId: asId(tenantId), paperId, ...(classes ? { classId: { $in: classes } } : {}) });
+  }
+
   /** These classes with their names, in the school's order. */
   private static async namedClasses(tenantId: string, ids: string[]): Promise<{ id: string; name: string }[]> {
     if (ids.length === 0) return [];
@@ -155,16 +171,50 @@ export class PaperService {
     return classes.map((c) => ({ id: c._id.toString(), name: c.name }));
   }
 
-  static async remove(tenantId: string, examId: string, paperId: string, actorId: string): Promise<void> {
+  /**
+   * A paper is never deleted (the owner, 2026-12-17: "exam delete nahi, inactive karo, galti se ho to active kar sakun; marks aur date bachne chahiye"):
+   * it is made inactive, with its marks, chapters, photos and sheet untouched, and brought back the same way. Inactive, it is in no list, result or card
+   * and holds no day or subject, so it comes back only while it still fits (its day in the exam, its classes in it, its subject on, no clash). The same
+   * state twice is not an error and tells nobody twice.
+   */
+  static async setActive(tenantId: string, examId: string, paperId: string, active: boolean, actorId: string): Promise<PaperDto> {
     const exam = await ExamService.find(tenantId, examId);
     const current = await PaperService.findPaper(tenantId, exam._id, paperId);
-    await ExamMark.deleteMany({ tenantId: asId(tenantId), paperId: current._id });
-    await ExamPaper.deleteOne({ _id: current._id, tenantId: asId(tenantId), examId: exam._id });
-    const [subject, classes] = await Promise.all([
-      Subject.findOne({ tenantId: asId(tenantId), _id: current.subjectId }).select("name").lean(),
-      PaperService.namedClasses(tenantId, current.classIds.map((c) => c.toString())),
-    ]);
-    Notify.examPaperRemoved(tenantId, actorId, { exam: { id: exam._id.toString(), name: exam.name }, yearId: exam.academicYearId, subjectName: subject?.name ?? "A subject", day: toDay(current.date), classes });
+    const already = async () => (await describePapers(tenantId, [current]))[0];
+    if (!current.inactiveAt === active) return already();
+    if (active) await PaperService.mayComeBack(tenantId, exam, current);
+    const done = await ExamPaper.findOneAndUpdate(
+      { _id: current._id, tenantId: asId(tenantId), examId: exam._id, inactiveAt: active ? { $ne: null } : null },
+      { $set: { inactiveAt: active ? null : new Date() } },
+      { new: true }
+    ).lean();
+    // Someone else did it a moment ago.
+    if (!done) return already();
+    const dto = (await describePapers(tenantId, [done]))[0];
+    const facts = { exam: { id: exam._id.toString(), name: exam.name }, yearId: exam.academicYearId, subjectName: dto.subject.name, day: dto.date };
+    const classes = dto.classes.map((c) => ({ id: c.id, name: c.name }));
+    if (active) Notify.examPaperChanged(tenantId, actorId, { ...facts, when: `${shortDay(dto.date)}, ${clock12(done.start)} to ${clock12(done.start + done.duration)}`, now: classes, taken: [] });
+    else Notify.examPaperRemoved(tenantId, actorId, { ...facts, classes });
+    return dto;
+  }
+
+  /** What stops a paper from coming back: the same rules as setting it, said as why this one cannot come back. */
+  private static async mayComeBack(tenantId: string, exam: IExam, paper: IExamPaper): Promise<void> {
+    const classIds = paper.classIds.map((c) => c.toString());
+    const row: Row = { subjectId: paper.subjectId.toString(), date: toDay(paper.date), start: paper.start, duration: paper.duration };
+    try {
+      const classNames = await PaperService.checkClassesAndSubjects(tenantId, exam, classIds, [row.subjectId], (_i, f) => f);
+      PaperService.checkRows(exam, [row], (_i, f) => f);
+      // A day that has passed, or was declared off since, does not stop it: it comes back to the day it had (as a change that keeps its day).
+      await PaperService.checkClashes(exam, classIds, classNames, [row], paper._id);
+      await PaperService.checkSubjectsOnce(exam, classIds, classNames, [row], paper._id);
+    } catch (err) {
+      if (!(err instanceof ApiError) || err.code !== "VALIDATION_ERROR") throw err;
+      const problems = err.details as Detail[];
+      const subject = await Subject.findOne({ tenantId: asId(tenantId), _id: paper.subjectId }).select("name").lean();
+      const why = problems.some((p) => p.path === "subjectId") ? "its subject is not in use any more" : (problems[0]?.message ?? "it does not fit the exam any more");
+      throw ApiError.conflict(`${subject?.name ?? "This paper"} cannot be brought back: ${why}`, "PAPER_CANNOT_RESTORE");
+    }
   }
 
   private static async findPaper(tenantId: string, examId: Types.ObjectId, paperId: string): Promise<IExamPaper> {
@@ -241,6 +291,7 @@ export class PaperService {
     const school = asId(String(exam.tenantId));
     const twice = rows.find((r, i) => rows.findIndex((x) => x.subjectId === r.subjectId) !== i);
     const existing = await ExamPaper.find({
+      ...LIVE,
       tenantId: school,
       examId: exam._id,
       classIds: { $in: classIds.map(asId) },
@@ -276,6 +327,7 @@ export class PaperService {
     }
     const school = asId(String(exam.tenantId));
     const existing = await ExamPaper.find({
+      ...LIVE,
       tenantId: school,
       examId: { $nin: await inactiveExamIds(school) },
       academicYearId: exam.academicYearId,

@@ -48,11 +48,12 @@ export const examsApi = createApi({
     }),
     createExam: build.mutation<ApiResponse<Exam>, ExamInput>({
       query: (body) => ({ url: "/exams", method: "POST", body }),
-      invalidatesTags: ["Exams", "ClassExams", "Results"],
+      invalidatesTags: ["Exams", "ClassExams", "Results", "TeacherExams"],
     }),
     updateExam: build.mutation<ApiResponse<Exam>, { id: string } & Partial<ExamInput>>({
       query: ({ id, ...body }) => ({ url: `/exams/${id}`, method: "PATCH", body }),
-      invalidatesTags: (_result, _error, { id }) => ["Exams", "ClassExams", "MarksSheet", "Results", { type: "Exam", id }],
+      // Its name and days show on a teacher's Exams page and on the duties of their rooms too.
+      invalidatesTags: (_result, _error, { id }) => ["Exams", "ClassExams", "MarksSheet", "Results", "TeacherExams", "MyExamDuties", { type: "Exam", id }],
     }),
     /** An exam is never deleted: it is made inactive, and active again. */
     setExamActive: build.mutation<ApiResponse<ExamDetail>, { id: string; active: boolean }>({
@@ -63,16 +64,17 @@ export const examsApi = createApi({
     // ---- Papers: a timetable for some classes at once, then one paper at a time ---------------------------------------------------------
     addPapers: build.mutation<ApiResponse<{ items: ExamPaper[]; testsThatDay?: TestOnDay[] }>, { examId: string; classIds: string[]; papers: PaperInput[] }>({
       query: ({ examId, ...body }) => ({ url: `/exams/${examId}/papers`, method: "POST", body }),
-      invalidatesTags: (_result, _error, { examId }) => ["Exams", "ClassExams", "Results", { type: "Exam", id: examId }],
+      invalidatesTags: (_result, _error, { examId }) => ["Exams", "ClassExams", "Results", "TeacherExams", "MyExamDuties", { type: "Exam", id: examId }],
     }),
     updatePaper: build.mutation<ApiResponse<ExamPaper & { testsThatDay?: TestOnDay[] }>, { examId: string; paperId: string; classIds?: string[] } & Partial<PaperInput>>({
       query: ({ examId, paperId, ...body }) => ({ url: `/exams/${examId}/papers/${paperId}`, method: "PATCH", body }),
       // Its out-of, day or time show on the marks sheet too.
-      invalidatesTags: (_result, _error, { examId }) => ["Exams", "ClassExams", "MarksSheet", "Results", { type: "Exam", id: examId }],
+      invalidatesTags: (_result, _error, { examId }) => ["Exams", "ClassExams", "MarksSheet", "Results", "TeacherExams", "MyExamDuties", { type: "Exam", id: examId }],
     }),
-    deletePaper: build.mutation<ApiResponse<{ id: string }>, { examId: string; paperId: string }>({
-      query: ({ examId, paperId }) => ({ url: `/exams/${examId}/papers/${paperId}`, method: "DELETE" }),
-      invalidatesTags: (_result, _error, { examId }) => ["Exams", "ClassExams", "MarksSheet", "Results", { type: "Exam", id: examId }],
+    /** A paper is never deleted (2026-12-17): it is taken off (inactive, its marks stay) and brought back, like an exam. */
+    setPaperActive: build.mutation<ApiResponse<ExamPaper>, { examId: string; paperId: string; active: boolean }>({
+      query: ({ examId, paperId, active }) => ({ url: `/exams/${examId}/papers/${paperId}/${active ? "reactivate" : "deactivate"}`, method: "POST" }),
+      invalidatesTags: (_result, _error, { examId }) => ["Exams", "ClassExams", "MarksSheet", "Results", "TeacherExams", "MyExamDuties", { type: "Exam", id: examId }],
     }),
 
     // ---- The children of an exam, their roll numbers and rooms (2026-11-27) ----------------------------------------------------------
@@ -84,7 +86,7 @@ export const examsApi = createApi({
     saveRollNumbers: build.mutation<ApiResponse<{ updated: number }>, { examId: string; rows: { studentId: string; rollNumber: number | null }[] }>({
       query: ({ examId, rows }) => ({ url: `/exams/${examId}/roll-numbers`, method: "PUT", body: { rows } }),
       // A roll number finds its room, and a child's class sheets list it too.
-      invalidatesTags: ["ExamRoster", "ExamRooms", "ClassExams", "MarksSheet", "Results"],
+      invalidatesTags: ["ExamRoster", "ExamRooms", "ClassExams", "MarksSheet", "Results", "TeacherExams", "MyExamDuties"],
     }),
     getExamRooms: build.query<ApiResponse<ExamRooms>, string>({
       query: (examId) => `/exams/${examId}/rooms`,
@@ -92,15 +94,15 @@ export const examsApi = createApi({
     }),
     addExamRoom: build.mutation<ApiResponse<ExamRoom>, { examId: string } & ExamRoomInput>({
       query: ({ examId, ...body }) => ({ url: `/exams/${examId}/rooms`, method: "POST", body }),
-      invalidatesTags: ["ExamRooms", "ExamRoster"],
+      invalidatesTags: ["ExamRooms", "ExamRoster", "TeacherExams", "MyExamDuties"],
     }),
     updateExamRoom: build.mutation<ApiResponse<ExamRoom>, { examId: string; roomId: string } & ExamRoomInput>({
       query: ({ examId, roomId, ...body }) => ({ url: `/exams/${examId}/rooms/${roomId}`, method: "PATCH", body }),
-      invalidatesTags: ["ExamRooms", "ExamRoster"],
+      invalidatesTags: ["ExamRooms", "ExamRoster", "TeacherExams", "MyExamDuties"],
     }),
     deleteExamRoom: build.mutation<ApiResponse<{ id: string }>, { examId: string; roomId: string }>({
       query: ({ examId, roomId }) => ({ url: `/exams/${examId}/rooms/${roomId}`, method: "DELETE" }),
-      invalidatesTags: ["ExamRooms", "ExamRoster"],
+      invalidatesTags: ["ExamRooms", "ExamRoster", "TeacherExams", "MyExamDuties"],
     }),
 
     // ---- Exam duty: the teachers who watch a room (2026-11-27) -------------------------------------------------------------------------
@@ -111,7 +113,7 @@ export const examsApi = createApi({
     }),
     saveExamDuty: build.mutation<ApiResponse<ExamRoomDuty>, { examId: string; room: string; teacherIds: string[] }>({
       query: ({ examId, ...body }) => ({ url: `/exams/${examId}/duties`, method: "PUT", body }),
-      invalidatesTags: ["ExamRooms"],
+      invalidatesTags: ["ExamRooms", "MyExamDuties", "TeacherExams"],
     }),
     /** The rooms the signed-in teacher watches (their home). */
     getMyExamDuties: build.query<ApiResponse<{ items: MyExamDuty[] }>, void>({
@@ -136,7 +138,8 @@ export const examsApi = createApi({
         for (const file of files) body.append("files", file, file.name);
         return { url, method: "PUT", body };
       },
-      invalidatesTags: ["TeacherExams", "Exam"],
+      // The class's list shows the chapters too (what a teacher of the class reads before the marks sheet).
+      invalidatesTags: ["TeacherExams", "Exam", "ClassExams"],
     }),
     openChapterFile: build.mutation<string, string>({
       async queryFn(id, _api, _extra, baseQuery) {
@@ -201,7 +204,7 @@ export const {
   useSetExamActiveMutation,
   useAddPapersMutation,
   useUpdatePaperMutation,
-  useDeletePaperMutation,
+  useSetPaperActiveMutation,
   useGetExamRosterQuery,
   useSaveRollNumbersMutation,
   useGetExamRoomsQuery,

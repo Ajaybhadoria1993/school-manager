@@ -157,7 +157,7 @@ export class DutyService {
     const exams = (await Exam.find({ ...LIVE, tenantId: school, _id: { $in: duties.map((d) => d.examId) } }).lean()).filter((e) => toDay(e.endDate) >= today);
     if (exams.length === 0) return { items: [] };
     const examIds = exams.map((e) => e._id);
-    const [runs, papers] = await Promise.all([ExamRoom.find({ tenantId: school, examId: { $in: examIds } }).lean(), ExamPaper.find({ tenantId: school, examId: { $in: examIds } }).lean()]);
+    const [runs, papers] = await Promise.all([ExamRoom.find({ tenantId: school, examId: { $in: examIds } }).lean(), ExamPaper.find({ ...LIVE, tenantId: school, examId: { $in: examIds } }).lean()]);
     const classIds = [...new Set(runs.map((r) => r.classId.toString()))].map(asId);
     const [classes, sections, enrolments, subjects, names] = await Promise.all([
       SchoolClass.find({ tenantId: school, _id: { $in: classIds } }).select("name order").lean(),

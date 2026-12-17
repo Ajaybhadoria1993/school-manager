@@ -77,6 +77,8 @@ export interface ExamPaper {
 
 export interface ExamDetail extends Exam {
   papers: ExamPaper[];
+  /** The papers taken off (a paper is never deleted: its marks stay), to be brought back. Only the school's Exam page gets them. */
+  inactivePapers?: ExamPaper[];
   /** How many children have marks in the exam. */
   markedStudents?: number;
   /** The days of the exam the whole school has off (Sundays aside): no paper is set on them. */

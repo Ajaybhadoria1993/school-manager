@@ -21,6 +21,7 @@ import { ExamRoom } from "../models/ExamRoom";
 import type { ChildExamsQuery, ClassExamsQuery } from "../schemas/exams.schemas";
 import { isInAudience } from "./audience";
 import { examWeekOf, weekOf, type ExamWeekDto } from "./days";
+import { mayEnterMarks } from "./markers";
 import { roomFor } from "./seating.service";
 import { EXAMS_SCHOOL_WIDE, asId, reportTimeOf, toDay, toExamDto, type ExamDto } from "./dto";
 import { dayOffNames } from "./holidays";
@@ -129,11 +130,12 @@ export class ClassExamsService {
   static async get(tenantId: string, caller: Caller, query: ClassExamsQuery): Promise<{ label: string; items: ClassExamDto[]; week: ExamWeekDto }> {
     const unit = await resolveUnit(tenantId, query.classId, query.sectionId === "none" ? null : query.sectionId);
     const access = await accessTo(tenantId, caller, unit, EXAMS_SCHOOL_WIDE);
+    const mayMark = mayEnterMarks(caller);
     const school = asId(tenantId);
     const place = { classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null };
     const [allExams, papers, children, marked, klass] = await Promise.all([
       Exam.find({ ...LIVE, tenantId: school, academicYearId: unit.yearId }).lean(),
-      ExamPaper.find({ tenantId: school, academicYearId: unit.yearId, classIds: place.classId, examId: { $nin: await inactiveExamIds(school) } }).lean(),
+      ExamPaper.find({ ...LIVE, tenantId: school, academicYearId: unit.yearId, classIds: place.classId, examId: { $nin: await inactiveExamIds(school) } }).lean(),
       childrenOf(tenantId, unit),
       ExamMark.aggregate<{ _id: Types.ObjectId; n: number; outOf: number | null }>([{ $match: { tenantId: school, academicYearId: unit.yearId, ...place } }, { $group: { _id: "$paperId", n: { $sum: 1 }, outOf: { $max: "$outOf" } } }]),
       SchoolClass.findOne({ tenantId: school, _id: place.classId }).select("departmentId").lean(),
@@ -157,7 +159,7 @@ export class ClassExamsService {
         ...baseOf(p, names, before, chapters),
         maxMarks: ownBy.get(p._id.toString()) ?? p.maxMarks ?? null,
         held: toDay(p.date) <= today,
-        canWrite: access.all || access.subjects.has(p.subjectId.toString()),
+        canWrite: mayMark && (access.all || access.subjects.has(p.subjectId.toString())),
         marked: markedBy.get(p._id.toString()) ?? 0,
         children: children.length,
         holiday: offOf.get(p._id.toString()) ?? null,
@@ -183,6 +185,7 @@ export class ChildExamsService {
     const [allExams, papers, klass] = await Promise.all([
       Exam.find({ ...LIVE, tenantId: school, academicYearId: yearId }).lean(),
       ExamPaper.find({
+        ...LIVE,
         tenantId: school,
         academicYearId: yearId,
         examId: { $nin: await inactiveExamIds(school) },

@@ -96,7 +96,7 @@ export interface AdmitCard {
   school: SchoolHeader;
   year: { name: string };
   exam: { id: string; name: string; kind: string; startDate: string; endDate: string };
-  student: { id: string; name: string; admissionNumber: string; rollNumber: number | null; classLabel: string | null; dateOfBirth: string | null; gender: string | null; fatherName: string | null; photo: string | null };
+  student: { id: string; name: string; admissionNumber: string; rollNumber: number | null; /** The exam room they sit in; null while none is set for their roll number. */ room: string | null; classLabel: string | null; dateOfBirth: string | null; gender: string | null; fatherName: string | null; photo: string | null };
   /** The class's papers in the order they are written; times are 24 hours ("09:00"). */
   papers: { date: string; day: string; subject: string; start: string; end: string; durationMinutes: number; maxMarks: number | null }[];
   principalName: string | null;

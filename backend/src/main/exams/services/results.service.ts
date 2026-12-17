@@ -79,7 +79,7 @@ const sameUnit = (row: Pick<IExamMark, "classId" | "sectionId">, unit: { classId
 
 /** The papers of an exam in the order they are written, with their subjects' names. */
 async function papersOf(school: Types.ObjectId, examId: Types.ObjectId) {
-  const papers = await ExamPaper.find({ tenantId: school, examId }).lean();
+  const papers = await ExamPaper.find({ ...LIVE, tenantId: school, examId }).lean();
   const subjects = await Subject.find({ tenantId: school, _id: { $in: papers.map((p) => p.subjectId) } }).select("name").lean();
   const names = new Map(subjects.map((s) => [s._id.toString(), s.name]));
   const nameOf = (p: IExamPaper) => names.get(p.subjectId.toString()) ?? "A subject";

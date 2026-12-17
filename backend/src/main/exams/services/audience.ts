@@ -89,6 +89,10 @@ export function cleanWhom(
   kept: Whom | null
 ): { scope: ExamScope; departmentIds: Types.ObjectId[]; classIds: Types.ObjectId[] } {
   const had = (list: Types.ObjectId[] | undefined, id: string) => (list ?? []).some((x) => x.toString() === id);
+  // An exam is for someone: the schema asks for the list when a scope is sent, but a change that sends only the list (`{ classIds: [] }`) reaches here.
+  const none = (path: "departmentIds" | "classIds", message: string) => ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path, message }]);
+  if (input.scope === "departments" && input.departmentIds.length === 0) throw none("departmentIds", "Choose the departments");
+  if (input.scope === "classes" && input.classIds.length === 0) throw none("classIds", "Choose the classes");
   if (input.scope === "departments") {
     const ok = input.departmentIds.every((id) => layout.departments.some((d) => d._id.toString() === id && (isActive(d) || had(kept?.departmentIds, id))));
     if (!ok) throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "departmentIds", message: "Choose departments of this school" }]);
