@@ -370,7 +370,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  roll: { width: 22 },
+  roll: { minWidth: 22 },
   markBox: {
     ...font(700),
     fontSize: 14,

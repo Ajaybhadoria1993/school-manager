@@ -59,8 +59,13 @@ function monthsOpen(year: MoneyYear) {
 const joinedBy = (p: PayPerson, month: string) => !p.joiningDate || p.joiningDate.slice(0, 7) <= month;
 
 export interface PaidSalary {
+  /** The latest payment: the one Undo takes back. */
   id: string;
+  /** Everything given for the month, and what the latest payment was. */
   amount: number;
+  last: number;
+  /** What is still to be given; 0 when the month is done. */
+  left: number;
   on: string;
   mode: string;
   reference: string | null;
@@ -71,12 +76,43 @@ export interface PaidSalary {
   canUndo: boolean;
 }
 
-/** Who has the salary of a month already: given here, or paid on a slip made before slips were paused. */
-export async function paidOfMonth(school: Types.ObjectId, month: string, anyTime = false): Promise<Map<string, PaidSalary>> {
+/** A month's payments of one person, with what the next part needs. */
+type Month = PaidSalary & { of: number | null; nextPart: number };
+
+/** One or more payments of one person for one month, as one: the latest speaks for it, and it is done when any payment closed it. */
+function monthPayments(list: ISalaryPayment[], anyTime: boolean): Month {
+  const inOrder = [...list].sort((a, b) => (a.part ?? 0) - (b.part ?? 0));
+  const p = inOrder[inOrder.length - 1];
+  const amount = total(inOrder);
+  // Payments written before parts have no `of`: they are whole.
+  const closed = inOrder.some((x) => x.of === null || x.of === undefined);
+  return {
+    id: p._id.toString(),
+    amount,
+    last: p.amount,
+    left: closed ? 0 : Math.max(0, round(p.of! - amount)),
+    on: dayText(p.paidOn),
+    mode: p.mode,
+    reference: p.reference,
+    by: p.by.name,
+    undoUntil: undoUntil(p),
+    canUndo: mayUndo(p, anyTime),
+    of: p.of ?? null,
+    nextPart: (p.part ?? 0) + 1,
+  };
+}
+
+/** Who has the salary of a month already: given here (whole or in part), or paid on a slip made before slips were paused. */
+export async function paidOfMonth(school: Types.ObjectId, month: string, anyTime = false): Promise<Map<string, Month>> {
   const [given, slips] = await Promise.all([SalaryPayment.find({ tenantId: school, month, active: true }).lean<ISalaryPayment[]>(), Payslip.find({ tenantId: school, month, status: "paid" }).lean()]);
-  return new Map<string, PaidSalary>([
-    ...slips.map((s): [string, PaidSalary] => [keyOf(s.personType, s.personId), { id: s._id.toString(), amount: s.net, on: dayText(s.paid!.on), mode: s.paid!.mode, reference: s.paid!.reference, by: s.paid!.by.name, undoUntil: null, canUndo: false }]),
-    ...given.map((p): [string, PaidSalary] => [keyOf(p.personType, p.personId), { id: p._id.toString(), amount: p.amount, on: dayText(p.paidOn), mode: p.mode, reference: p.reference, by: p.by.name, undoUntil: undoUntil(p), canUndo: mayUndo(p, anyTime) }]),
+  const together = new Map<string, ISalaryPayment[]>();
+  for (const p of given) {
+    const key = keyOf(p.personType, p.personId);
+    together.set(key, [...(together.get(key) ?? []), p]);
+  }
+  return new Map<string, Month>([
+    ...slips.map((s): [string, Month] => [keyOf(s.personType, s.personId), { id: s._id.toString(), amount: s.net, last: s.net, left: 0, on: dayText(s.paid!.on), mode: s.paid!.mode, reference: s.paid!.reference, by: s.paid!.by.name, undoUntil: null, canUndo: false, of: null, nextPart: 1 }]),
+    ...[...together].map(([key, list]): [string, Month] => [key, monthPayments(list, anyTime)]),
   ]);
 }
 
@@ -110,12 +146,12 @@ export class SalaryPaymentService {
     ]);
     const range = year ? monthsOpen(year) : { first: month, last: month };
     const open = !!year && month >= range.first && month <= range.last;
-    const canPay = (p: PayPerson) => open && salaryOf.has(keyOf(p.type, p.id)) && !paid.has(keyOf(p.type, p.id)) && joinedBy(p, month);
-    const due = people.filter((p) => p.working && canPay(p)).map((p) => ({ amount: salaryOf.get(keyOf(p.type, p.id))! }));
+    const canPay = (p: PayPerson) => open && salaryOf.has(keyOf(p.type, p.id)) && paid.get(keyOf(p.type, p.id))?.left !== 0 && joinedBy(p, month);
+    const due = people.filter((p) => p.working && canPay(p)).map((p) => ({ amount: paid.get(keyOf(p.type, p.id))?.left ?? salaryOf.get(keyOf(p.type, p.id))! }));
     const latest = batches.find((b) => mayUndo(b, anyTime));
     const together = latest ? batches.filter((b) => b.batch!.equals(latest.batch!)) : [];
     return {
-      paid,
+      paid: new Map<string, PaidSalary>([...paid].map(([key, { of: _of, nextPart: _next, ...shown }]) => [key, shown])),
       canPay,
       summary: {
         month,
@@ -135,7 +171,7 @@ export class SalaryPaymentService {
     const named = input.people?.map((want) => {
       const person = all.find((p) => p.type === want.type && p.id.toString() === want.id);
       if (!person) throw ApiError.notFound("This person is not in your school.", "PERSON_NOT_FOUND");
-      return { person, amount: want.amount };
+      return { person, amount: want.amount, final: want.final };
     });
     const year = await runningYearOf(school);
     const range = monthsOpen(year);
@@ -145,25 +181,35 @@ export class SalaryPaymentService {
 
     const [structures, paid] = await Promise.all([SalaryStructure.find({ tenantId: school }).lean(), paidOfMonth(school, input.month)]);
     const salaryOf = new Map(structures.map((s) => [keyOf(s.personType, s.personId), round(s.basic + s.allowances.reduce((t, a) => t + a.amount, 0))]));
+    // A first payment below the salary leaves the rest to be given; a later part keeps the same month's figure.
+    const toGive = (person: PayPerson, value: number, final = false) => {
+      const key = keyOf(person.type, person.id);
+      const before = paid.get(key);
+      const salary = salaryOf.get(key);
+      const of = final ? null : before ? before.of : salary && value < salary ? salary : null;
+      return { person, amount: value, part: before?.nextPart ?? 0, of };
+    };
     const chosen = named
-      ? named.map(({ person, amount }) => {
+      ? named.map(({ person, amount, final }) => {
           const key = keyOf(person.type, person.id);
-          if (paid.has(key)) throw ApiError.conflict(`${person.name} already has this month's salary`, "SALARY_ALREADY_PAID");
+          const before = paid.get(key);
+          if (before && before.left <= 0) throw ApiError.conflict(`${person.name} already has this month's salary`, "SALARY_ALREADY_PAID");
           if (!joinedBy(person, input.month)) throw ApiError.conflict(`${person.name} had not joined in that month`, "NOT_JOINED_YET");
-          const value = amount ?? salaryOf.get(key);
+          const value = amount ?? before?.left ?? salaryOf.get(key);
           if (!value) throw invalid("amount", "Enter the amount");
-          return { person, amount: value };
+          if (before && value > before.left) throw invalid("amount", `Only ${inRupees(before.left)} is left for this month`);
+          return toGive(person, value, final);
         })
       : all
-          .filter((p) => p.working && joinedBy(p, input.month) && salaryOf.has(keyOf(p.type, p.id)) && !paid.has(keyOf(p.type, p.id)))
-          .map((person) => ({ person, amount: salaryOf.get(keyOf(person.type, person.id))! }));
+          .filter((p) => p.working && joinedBy(p, input.month) && salaryOf.has(keyOf(p.type, p.id)) && paid.get(keyOf(p.type, p.id))?.left !== 0)
+          .map((person) => toGive(person, paid.get(keyOf(person.type, person.id))?.left ?? salaryOf.get(keyOf(person.type, person.id))!));
     if (chosen.length === 0) throw ApiError.conflict("Nobody is left to pay for this month", "NOTHING_TO_PAY");
 
     const by = await personOf(userId);
     const numbers = await reserveNumbers(school, year, chosen.length);
     const batch = named ? null : new Types.ObjectId();
     const at = clock.now();
-    const docs = chosen.map(({ person, amount }, i) => ({
+    const docs = chosen.map(({ person, amount, part, of }, i) => ({
       _id: new Types.ObjectId(),
       tenantId: school,
       academicYearId: year._id,
@@ -176,6 +222,8 @@ export class SalaryPaymentService {
       post: person.post,
       employeeCode: person.employeeCode,
       amount,
+      part,
+      of,
       paidOn: dayDate(input.paidOn),
       mode: input.mode,
       reference: input.reference ?? null,

@@ -133,7 +133,7 @@
   print-color-adjust: exact;
 }
 .id-back-body {
-  padding: 3mm;
+  padding: 2mm 3mm;
 }
 .id-back-body h4 {
   margin: 0 0 0.6mm;
@@ -142,7 +142,7 @@
   font-weight: 600;
 }
 .id-back-body p {
-  margin: 0 0 2mm;
+  margin: 0 0 1.2mm;
   font-weight: 600;
 }
 
@@ -247,12 +247,18 @@
   color: #475569;
 }
 
+/* 54mm card - 11mm band - 2mm padding above - 3mm below the code - the 14mm code = 24mm down to where the code begins. */
+.id-qr-push {
+  float: right;
+  width: 0;
+  height: 24mm;
+}
 .id-qr {
-  position: absolute;
-  right: 3mm;
-  bottom: 3mm;
+  float: right;
+  clear: right;
   width: 14mm;
   height: 14mm;
+  margin-left: 2mm;
 }
 .id-qr svg {
   width: 100%;

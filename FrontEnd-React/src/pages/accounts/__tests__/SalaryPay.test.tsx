@@ -25,8 +25,8 @@ const PAY = {
   items: [
     { type: "teacher", id: "t1", name: "Kavita Rao", post: "Teacher", employeeCode: "T-01", working: true, salary: salary(35000), paid: null, canPay: true },
     { type: "staff", id: "f1", name: "Ramesh Peon", post: "Peon", employeeCode: null, working: true, salary: null, paid: null, canPay: false },
-    { type: "staff", id: "f2", name: "Sita Devi", post: "Receptionist", employeeCode: null, working: true, salary: salary(15000), paid: { id: "p1", amount: 15000, on: `${MONTH}-05`, mode: "cash", reference: null, by: "Meena", undoUntil: "2099-01-01T00:00:00.000Z", canUndo: true }, canPay: false },
-    { type: "staff", id: "f3", name: "Mohan Guard", post: "Guard", employeeCode: null, working: true, salary: salary(9000), paid: { id: "p2", amount: 9000, on: `${MONTH}-02`, mode: "cash", reference: null, by: "Meena", undoUntil: null, canUndo: false }, canPay: false },
+    { type: "staff", id: "f2", name: "Sita Devi", post: "Receptionist", employeeCode: null, working: true, salary: salary(15000), paid: { id: "p1", amount: 15000, last: 15000, left: 0, on: `${MONTH}-05`, mode: "cash", reference: null, by: "Meena", undoUntil: "2099-01-01T00:00:00.000Z", canUndo: true }, canPay: false },
+    { type: "staff", id: "f3", name: "Mohan Guard", post: "Guard", employeeCode: null, working: true, salary: salary(9000), paid: { id: "p2", amount: 9000, last: 9000, left: 0, on: `${MONTH}-02`, mode: "cash", reference: null, by: "Meena", undoUntil: null, canUndo: false }, canPay: false },
   ],
   month: { month: MONTH, first: "2000-01", last: MONTH, paid: { people: 2, amount: 24000 }, due: { people: 1, amount: 35000 }, batch: { id: "b1", people: 2, amount: 24000, undoUntil: "2099-01-01T00:00:00.000Z" } },
 };
@@ -126,5 +126,36 @@ describe("giving a month's salary", () => {
     openPage(["payroll.view"]);
     expect(await screen.findByText("Kavita Rao")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /pay|undo/i })).toBeNull();
+  });
+
+  // 2026-12-17: ₹1 of ₹1,000 showed the month as "Paid".
+  it("shows a part-paid month as part paid, and pays only what is left", async () => {
+    const part = { id: "p3", amount: 1000, last: 1000, left: 34000, on: `${MONTH}-05`, mode: "cash", reference: null, by: "Meena", undoUntil: "2099-01-01T00:00:00.000Z", canUndo: true };
+    const { calls, user } = openPage(undefined, { ...PAY, items: [{ ...PAY.items[0], paid: part }] });
+    const row = (await screen.findByText("Kavita Rao")).closest("tr")!;
+    expect(within(row).getByText("Part paid")).toBeInTheDocument();
+    expect(within(row).getByText("₹1,000 paid, ₹34,000 left")).toBeInTheDocument();
+    await user.click(within(row).getByRole("button", { name: "Pay salary of Kavita Rao" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByLabelText(/^Amount/)).toHaveValue(34000);
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0].body).toMatchObject({ people: [{ type: "teacher", id: "t1", amount: 34000 }] });
+    expect(writes(calls)[0].body).not.toHaveProperty("people.0.final");
+  });
+
+  it("says what stays to be paid when less is given, or closes the month with less", async () => {
+    const { calls, user } = openPage();
+    await user.click(await screen.findByRole("button", { name: "Pay salary of Kavita Rao" }));
+    const dialog = await screen.findByRole("dialog");
+    const amount = within(dialog).getByLabelText(/^Amount/);
+    await user.clear(amount);
+    await user.type(amount, "30000");
+    expect(within(dialog).getByText("₹5,000 will stay to be paid.")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("checkbox", { name: /nothing more to pay/i }));
+    expect(within(dialog).getByText("₹5,000 will not be paid. The month is marked Paid.")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect(writes(calls)[0].body).toMatchObject({ people: [{ type: "teacher", id: "t1", amount: 30000, final: true }] });
   });
 });

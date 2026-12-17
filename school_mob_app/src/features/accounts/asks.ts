@@ -181,17 +181,33 @@ function giveSalary(spec: {
   note: string;
   month: string;
   /** One person; without it everyone left is paid (Pay all). */
-  person?: { type: string; id: string; gross: number };
+  person?: { type: string; id: string; gross: number; left?: number };
 }): AskSpec {
   const { person, month } = spec;
   const today = todayInIndia();
+  // What this month still asks for: the whole salary, or what is left after a part of it.
+  const toGive = person?.left ?? person?.gross ?? 0;
+  const less = (amount: string) => Number(amount) > 0 && Number(amount) < toGive;
   return {
     title: spec.title,
     note: spec.note,
-    start: { amount: person ? String(person.gross) : '', paidOn: today, mode: 'cash' },
+    start: { amount: person ? String(toGive) : '', paidOn: today, mode: 'cash', rest: 'later' },
     fields: v => [
       ...(person
         ? [{ key: 'amount', label: 'Amount (₹)', kind: 'amount' as const }]
+        : []),
+      ...(person && less(v.text.amount)
+        ? [
+            {
+              key: 'rest',
+              label: `The other ${rupees(Math.round((toGive - Number(v.text.amount)) * 100) / 100)}`,
+              kind: 'choice' as const,
+              options: [
+                { id: 'later', label: 'Pay later' },
+                { id: 'none', label: 'Nothing more to pay' },
+              ],
+            },
+          ]
         : []),
       {
         key: 'paidOn',
@@ -232,7 +248,16 @@ function giveSalary(spec: {
           ? { reference: v.text.reference.trim() }
           : {}),
         ...(person
-          ? { people: [{ type: person.type, id: person.id, amount: Number(v.text.amount) }] }
+          ? {
+              people: [
+                {
+                  type: person.type,
+                  id: person.id,
+                  amount: Number(v.text.amount),
+                  ...(less(v.text.amount) && v.text.rest === 'none' ? { final: true } : {}),
+                },
+              ],
+            }
           : {}),
       }),
     done: 'Salary paid',
@@ -240,7 +265,7 @@ function giveSalary(spec: {
 }
 
 export const askGiveSalary = (
-  person: { type: string; id: string; name: string; gross: number },
+  person: { type: string; id: string; name: string; gross: number; left?: number },
   month: string,
   monthName: string,
 ): AskSpec =>

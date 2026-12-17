@@ -101,6 +101,58 @@ describe("salary given to one person", () => {
   });
 });
 
+// 2026-12-17: ₹1 of ₹1,000 showed the month as "Paid" with nothing left.
+describe("salary given in parts", () => {
+  const part = (amount?: number, final?: boolean) => pay(accountant, { people: [{ type: "teacher", id: meena, ...(amount && { amount }), ...(final && { final }) }] });
+  const meenaRow = () => row("Meena Singh");
+  const undo = (id: string) => request(app).post(`${api}/payments/${id}/undo`).set(auth(accountant)).send({});
+
+  it("keeps what was not given to be paid, and gives it later", async () => {
+    expect((await part(1000)).status).toBe(201);
+    expect(await meenaRow()).toMatchObject({ canPay: true, paid: { amount: 1000, left: 24000 } });
+    expect((await people()).month).toMatchObject({ paid: { people: 1, amount: 1000 }, due: { people: 2, amount: 39000 } });
+
+    // With no amount, what is left is given.
+    expect((await part()).body.data).toMatchObject({ paid: 1, amount: 24000 });
+    expect(await meenaRow()).toMatchObject({ canPay: false, paid: { amount: 25000, last: 24000, left: 0 } });
+    expect((await dayBook()).totals.salary).toBe(25000);
+    expect((await part(1)).body.code).toBe("SALARY_ALREADY_PAID");
+  });
+
+  it("is done with less when nothing more is to be paid", async () => {
+    await part(22000, true);
+    expect(await meenaRow()).toMatchObject({ canPay: false, paid: { amount: 22000, left: 0 } });
+    expect((await people()).month).toMatchObject({ due: { people: 1, amount: 15000 } });
+  });
+
+  it("refuses more than what is left of a part-paid month", async () => {
+    await part(20000);
+    const over = await part(25000);
+    expect(over.status).toBe(400);
+    expect(over.body.details[0]).toMatchObject({ path: "amount", message: "Only ₹5,000 is left for this month" });
+  });
+
+  it("undoes the latest part only, and it can be given again", async () => {
+    await part(10000);
+    await part(5000);
+    expect((await undo((await meenaRow()).paid.id)).status).toBe(200);
+    expect(await meenaRow()).toMatchObject({ canPay: true, paid: { amount: 10000, left: 15000 } });
+    expect((await part(15000)).status).toBe(201);
+    expect(await meenaRow()).toMatchObject({ canPay: false, paid: { amount: 25000, left: 0 } });
+  });
+
+  it("is completed by Pay all with only what is left", async () => {
+    await part(20000);
+    expect((await pay(accountant)).body.data).toMatchObject({ paid: 2, amount: 20000 });
+    expect((await people()).month).toMatchObject({ paid: { people: 2, amount: 40000 }, due: { people: 0, amount: 0 } });
+  });
+
+  it("writes one part when two taps land together", async () => {
+    await Promise.all([part(10000), part(10000)]);
+    expect((await dayBook()).totals.salary).toBe(10000);
+  });
+});
+
 describe("Pay all", () => {
   it("gives everyone with a salary their own, leaving out who has it and who has none", async () => {
     await pay(accountant, { people: teacherOf(meena) });

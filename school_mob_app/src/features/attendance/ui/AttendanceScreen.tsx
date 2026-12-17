@@ -310,7 +310,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     backgroundColor: '#f6f9ff',
   },
-  roll: { width: 24 },
+  roll: { minWidth: 24 },
   childText: { flex: 1, gap: 2 },
   mark: {
     width: 34,

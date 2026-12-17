@@ -30,7 +30,7 @@ function ChildLine({ child: s, taken }: { child: StudentsDayLine; taken: boolean
   return (
     <li aria-label={s.name} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2 transition-colors hover:bg-background/70">
       {/* A child with no roll number is shown under the place in the class (the server says it), never renumbered by a search. */}
-      <span className="w-7 shrink-0 text-sm font-semibold text-foreground-muted">{String(s.rollNumber ?? s.position).padStart(2, "0")}</span>
+      <span className="min-w-7 shrink-0 text-sm font-semibold tabular-nums text-foreground-muted">{String(s.rollNumber ?? s.position).padStart(2, "0")}</span>
       <StudentAvatar name={s.name} seed={s.admissionNumber} size="sm" />
       <span className="min-w-0 flex-1 basis-36 sm:w-52 sm:flex-none">
         <span className="block truncate font-semibold text-foreground">{s.name}</span>

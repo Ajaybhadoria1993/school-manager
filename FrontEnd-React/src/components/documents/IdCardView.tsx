@@ -61,6 +61,12 @@ export function IdCardView({ card }: { card: IdCard }) {
       <article className="id-card" aria-label="Back">
         <Band school={school} />
         <div className="id-back-body">
+          {/* The school and the admission number, for a scanner at the gate or the library. It floats in the bottom corner (the empty span pushes it
+              down), so the lines beside it wrap before it instead of running behind it. */}
+          <span className="id-qr-push" aria-hidden />
+          <div className="id-qr" aria-label={`QR code of ${s.admissionNumber}`} role="img">
+            <QRCodeSVG value={`${school.name}|${s.admissionNumber}`} size={56} level="M" marginSize={0} />
+          </div>
           {guardian && (
             <>
               <h4>{guardian.relation}</h4>
@@ -79,10 +85,6 @@ export function IdCardView({ card }: { card: IdCard }) {
           <h4>School</h4>
           <p>{[school.address, school.phone].filter(Boolean).join(" · ") || school.name}</p>
           <p style={{ fontWeight: 400, color: "#475569", maxWidth: "58mm" }}>If found, please return this card to the school.</p>
-        </div>
-        {/* The school and the admission number, for a scanner at the gate or the library. */}
-        <div className="id-qr" aria-label={`QR code of ${s.admissionNumber}`} role="img">
-          <QRCodeSVG value={`${school.name}|${s.admissionNumber}`} size={56} level="M" marginSize={0} />
         </div>
       </article>
     </div>
