@@ -2,6 +2,7 @@ import { NextFunction, Request, Response } from "express";
 import { ApiError } from "../../../utils/ApiError";
 import { asyncHandler } from "../../../utils/asyncHandler";
 import { sendCreated, sendFile, sendOk } from "../../../utils/response";
+import { RUNNER_ROLES } from "../../classroom/services/access";
 import type { Caller } from "../../classroom/services/leave.service";
 import type {
   ExamChaptersInput,
@@ -11,6 +12,8 @@ import type {
   DutyInput,
   ListExamsQuery,
   MarksSheetQuery,
+  ClassRemarkInput,
+  PublishReportsInput,
   ResultSearchQuery,
   RollNumbersInput,
   RoomInput,
@@ -26,6 +29,7 @@ import { ExamChaptersService } from "../services/chapters.service";
 import { ExamService } from "../services/exam.service";
 import { MarksService } from "../services/marks.service";
 import { PaperService } from "../services/paper.service";
+import { PublishService } from "../services/publish.service";
 import { ResultsService } from "../services/results.service";
 import { EXAM_INACTIVE, refuseClosedYear } from "../services/live";
 import { SeatingService } from "../services/seating.service";
@@ -92,7 +96,16 @@ export const getTeacherExams = asyncHandler(async (req: Request, res: Response) 
 // ---- Result (2026-12-04): a teacher's marksheets, and how each class did ---------------------------------------------------------------
 export const getTeacherResults = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResultsService.teacher(tenantOf(req), req.user!.userId, (req.validatedQuery as TeacherResultsQuery).examId)));
 export const getTeacherClassResults = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResultsService.teacherClasses(tenantOf(req), req.user!.userId, (req.validatedQuery as TeacherResultsQuery).examId)));
-export const getExamResults = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResultsService.school(tenantOf(req), String(req.params.id))));
+// ---- The report cards of a class: preview, publish, take back (2026-12-17) ----------------------------------------------------------------
+const unitOfQuery = (req: Request) => {
+  const q = req.validatedQuery as MarksSheetQuery;
+  return { classId: q.classId, sectionId: q.sectionId === "none" ? null : q.sectionId };
+};
+export const previewClassReportCards = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PublishService.preview(tenantOf(req), callerOf(req), idOf(req), unitOfQuery(req))));
+export const publishClassReports = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PublishService.publish(tenantOf(req), callerOf(req), idOf(req), body<PublishReportsInput>(req)), "Report cards published"));
+export const unpublishClassReports = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PublishService.unpublish(tenantOf(req), callerOf(req), idOf(req), body<PublishReportsInput>(req)), "Report cards taken back"));
+export const writeClassRemark = asyncHandler(async (req: Request, res: Response) => sendOk(res, await PublishService.writeRemark(tenantOf(req), callerOf(req), idOf(req), body<ClassRemarkInput>(req)), "Remark saved"));
+export const getExamResults = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResultsService.school(tenantOf(req), String(req.params.id), RUNNER_ROLES.includes(req.user!.role))));
 export const getClassResult = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResultsService.ofClass(tenantOf(req), String(req.params.id), req.validatedQuery as MarksSheetQuery)));
 export const searchResults = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ResultsService.search(tenantOf(req), String(req.params.id), (req.validatedQuery as ResultSearchQuery).q)));
 

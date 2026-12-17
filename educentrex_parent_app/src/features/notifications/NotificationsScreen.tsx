@@ -65,7 +65,7 @@ export function NotificationsScreen() {
         data.items.map(item => (
           <ListRow
             key={item.id}
-            lead={<IconTile icon="bell" tone={item.readAt ? 'grey' : 'blue'} />}
+            lead={<IconTile icon="bell" tone={item.readAt ? 'grey' : 'brand'} />}
             title={item.title}
             sub={[item.body, ago(item.createdAt)].filter(Boolean).join(' · ')}
             onPress={() => open(item)}

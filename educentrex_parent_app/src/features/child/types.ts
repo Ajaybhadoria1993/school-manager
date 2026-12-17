@@ -148,6 +148,8 @@ export interface ChildExam {
   startDate: string;
   endDate: string;
   papers: ExamPaper[];
+  /** The class teacher has published the class: only then do the papers carry the child's result and the exam a total (2026-12-17). */
+  published?: boolean;
   summary: {
     marks: number;
     outOf: number;

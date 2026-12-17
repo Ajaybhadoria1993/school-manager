@@ -18,6 +18,8 @@ import { EXAM_INACTIVE, LIVE, refuseClosedYear } from "./live";
 import { mayEnterMarks, writesMarks } from "./markers";
 import { ChangeRequestService } from "../../requests/services/changeRequest.service";
 import { OUT_OF_LOCKED, changesNothing, changesResult, savesOf } from "./marksRules";
+import { PUBLISHED } from "./published";
+import { ExamPublish } from "../models/ExamPublish";
 
 const NOT_THEIRS = () => ApiError.forbidden("Only this subject's teacher or the school enters these marks.", "NOT_THEIR_SUBJECT");
 
@@ -205,6 +207,8 @@ export class MarksService {
         average: saved.average,
         by: by.name,
         changed,
+        // The parents hear a mark only once the class is published (2026-12-17); before that only the class teacher and the school do.
+        toParents: !!(await ExamPublish.exists({ tenantId: school, examId: paper.examId, classId: place.classId, sectionId: place.sectionId, ...PUBLISHED })),
       });
     }
     return saved;

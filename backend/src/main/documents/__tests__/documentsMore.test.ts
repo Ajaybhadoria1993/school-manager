@@ -3,6 +3,7 @@ import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
+import { publishAllClasses } from "../../../test/publish";
 import { addColleague } from "../../../test/schools";
 import { auth } from "../../../test/timetable";
 
@@ -110,6 +111,7 @@ describe("the class rank", () => {
 describe("the class teacher's remark", () => {
   it("is written for one child and one exam, shows on the report card (the parent's too), is changed by writing again and goes when it is emptied", async () => {
     const s = await school();
+    await publishAllClasses(s.tenantId, s.exam);
     const saved = await put(s.token, "/remarks", { studentId: s.asha.id, examId: s.exam, remark: "Works hard. Needs to write neatly." });
     expect(saved.status, JSON.stringify(saved.body)).toBe(200);
     expect((await card(s.token, s.asha.id, s.exam)).remark).toBe("Works hard. Needs to write neatly.");

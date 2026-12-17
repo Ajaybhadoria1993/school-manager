@@ -2,7 +2,12 @@ import { authedApi, unwrap } from '@/core/network/apiClient';
 import { toBase64 } from '@/features/classwork/api';
 import type { NewPhoto } from '@/features/classwork/model';
 import { ApiEndpoints } from '@/core/network/endpoints';
-import type { MarksSheet, SheetRef } from './model';
+import type {
+  ClassReportCards,
+  MarksSheet,
+  ReportState,
+  SheetRef,
+} from './model';
 
 export const examsApi = {
   /** One class's chapters of a paper, with the new photos: a form when there are any (backend: middleware/uploadDiary.ts). */
@@ -36,6 +41,43 @@ export const examsApi = {
       responseType: 'arraybuffer',
     });
     return `data:${contentType};base64,${toBase64(new Uint8Array(res.data))}`;
+  },
+  /** Every child's report card of one class (section), with where its publishing stands. */
+  async reportCards(
+    examId: string,
+    ref: { classId: string; sectionId: string | null },
+  ): Promise<ClassReportCards> {
+    const res = await authedApi.get(ApiEndpoints.examReportCards(examId), {
+      params: { classId: ref.classId, sectionId: ref.sectionId ?? 'none' },
+    });
+    return unwrap<ClassReportCards>(res.data);
+  },
+  /** The parents see the class's marks and report cards from now on (`on`), or no longer. */
+  async setPublished(
+    examId: string,
+    ref: { classId: string; sectionId: string | null },
+    on: boolean,
+  ): Promise<ReportState> {
+    const res = await authedApi.post(ApiEndpoints.examPublish(examId, on), {
+      classId: ref.classId,
+      sectionId: ref.sectionId,
+    });
+    return unwrap<ReportState>(res.data);
+  },
+  /** The class teacher's remark on one child's card; empty takes it away. Answers the line as saved. */
+  async saveRemark(
+    examId: string,
+    ref: { classId: string; sectionId: string | null },
+    studentId: string,
+    remark: string,
+  ): Promise<{ remark: string | null }> {
+    const res = await authedApi.put(ApiEndpoints.examRemarks(examId), {
+      classId: ref.classId,
+      sectionId: ref.sectionId,
+      studentId,
+      remark,
+    });
+    return unwrap<{ remark: string | null }>(res.data);
   },
   async sheet(ref: SheetRef): Promise<MarksSheet> {
     const res = await authedApi.get(ApiEndpoints.examMarks(ref.paperId), {

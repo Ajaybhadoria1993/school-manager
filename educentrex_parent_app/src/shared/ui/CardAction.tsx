@@ -22,7 +22,7 @@ export function CardAction({
       hitSlop={6}
       style={({ pressed }) => [styles.button, pressed && styles.pressed]}
     >
-      <AppText size={12.5} weight={700} color={tones.blue[0]}>
+      <AppText size={12.5} weight={700} color={tones.brand[0]}>
         {title}
       </AppText>
     </Pressable>
@@ -35,7 +35,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 14,
     borderRadius: 12,
-    backgroundColor: tones.blue[1],
+    backgroundColor: tones.brand[1],
   },
   pressed: { opacity: 0.7 },
 });

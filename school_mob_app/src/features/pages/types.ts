@@ -34,6 +34,8 @@ export interface RowAction {
   icon?: IconName;
   /** The school permissions that show it (the server checks again). */
   needs: string[];
+  /** A teacher's own work (publishing the report cards of the class they are the class teacher of): shown with no school permission; the server checks the class. */
+  own?: boolean;
   /** The school admin and the principal only read this (inquiries). */
   notHeads?: boolean;
   /** The super admin's switches that grey this button. */
@@ -67,6 +69,13 @@ export interface PRow {
   only?: Record<string, string>;
   /** Opens the marks of a paper for a class (a teacher’s Result) instead of the lines. */
   marks?: { sheet: SheetRef; title: string };
+  /** Opens every child's report card of a class the class teacher holds, to look at before publishing (a teacher's Result > My class). */
+  reportCards?: {
+    examId: string;
+    classId: string;
+    sectionId: string | null;
+    label: string;
+  };
   /** Lines read only when the row is opened (an exam's time table), so the list costs one request. */
   lazy?: {
     key: string;

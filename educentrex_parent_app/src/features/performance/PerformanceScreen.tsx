@@ -49,7 +49,7 @@ function Body({ child }: { child: ChildSummary }) {
     stats.push({
       label: 'Attendance this year',
       value: `${present}%`,
-      tone: 'blue',
+      tone: 'brand',
     });
   }
   const average = tests.data?.average;
@@ -57,7 +57,7 @@ function Body({ child }: { child: ChildSummary }) {
     stats.push({
       label: 'Class test average',
       value: `${average}%`,
-      tone: 'violet',
+      tone: 'pink',
     });
   }
 

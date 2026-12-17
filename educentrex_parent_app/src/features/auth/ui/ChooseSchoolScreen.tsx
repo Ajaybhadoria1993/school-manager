@@ -116,7 +116,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: '#f7f9fe',
+    backgroundColor: '#f9f7fe',
   },
   words: { flex: 1, gap: 2 },
 });

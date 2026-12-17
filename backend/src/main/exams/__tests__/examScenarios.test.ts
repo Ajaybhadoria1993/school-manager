@@ -3,6 +3,7 @@ import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
+import { publishAllClasses } from "../../../test/publish";
 import { addColleague } from "../../../test/schools";
 import { addSubject, auth } from "../../../test/timetable";
 import { NotificationService } from "../../notifications/services/notification.service";
@@ -209,6 +210,9 @@ describe("the whole journey, as the people of a school live it", () => {
     const view = (await request(app).get(`${api}/class?classId=${s.a.classId}&sectionId=${s.a.sectionId}&date=${PAST}`).set(auth(s.tokens.meena))).body.data;
     expect(view.items[0].papers.map((p: { subject: { name: string }; held: boolean }) => `${p.subject.name}:${p.held}`)).toEqual(["Mathematics:true", "English:true"]);
     expect(view.week.days.map((d: { date: string; replacesLessons: boolean }) => [d.date, d.replacesLessons])).toEqual([[PAST, true], ["2026-09-16", true]]);
+
+    // The class is published (2026-12-17): the parents see their child's marks only then (the rule: examPublish.test.ts).
+    await publishAllClasses(s.tenantId, exam.id);
 
     // 4. The subject teachers enter their own marks; the class teacher may not be refused the other's subject.
     expect((await marks(maths5.id, [{ studentId: s.asha.id, marks: 45, absent: false }, { studentId: s.kabir.id, marks: null, absent: true }])).status).toBe(200);

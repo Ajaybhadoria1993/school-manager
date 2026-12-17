@@ -4,6 +4,7 @@ import { getApiError } from "../../utils/apiErrors";
 import { matchesStudent } from "../../utils/exams";
 import { Card } from "../ui/Card";
 import { Skeleton } from "../ui/Skeleton";
+import { ClassReportBar } from "./ClassReportBar";
 import { ClassTable } from "./ClassTable";
 import { StudentSearch } from "./StudentSearch";
 
@@ -39,6 +40,7 @@ export function TeacherClassSheet({ examId, examPicker }: { examId: string; exam
           return (
             <section key={`${c.classId}:${c.sectionId ?? "none"}`} aria-label={c.label} className="space-y-2">
               {classes.length > 1 && <h2 className="text-sm font-bold text-foreground">{c.label}</h2>}
+              <ClassReportBar examId={examId} unit={{ classId: c.classId, sectionId: c.sectionId, label: c.label, students: c.students.length, report: c.report }} />
               {c.students.length === 0 ? <Card className={note}>{`No children in ${c.label} yet`}</Card> : students.length === 0 ? <Card className={note}>No student of this class matches that</Card> : <ClassTable result={{ ...c, students }} />}
             </section>
           );

@@ -103,7 +103,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  focused: { borderColor: '#3b7bf6' },
+  focused: { borderColor: '#8b5cf6' },
   wrong: { borderColor: colors.danger },
   input: {
     flex: 1,

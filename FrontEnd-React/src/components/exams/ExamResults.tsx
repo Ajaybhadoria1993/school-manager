@@ -5,7 +5,9 @@ import { useGetClassResultQuery, useGetExamResultsQuery, useSearchExamResultsQue
 import type { ClassResult, ClassSummary } from "../../types";
 import { getApiError } from "../../utils/apiErrors";
 import { RESULT_TABLE, matchesStudent } from "../../utils/exams";
+import { ClassReportBar } from "./ClassReportBar";
 import { ClassTable, RESULT_HEAD as head } from "./ClassTable";
+import { Badge } from "../ui/Badge";
 import { Card } from "../ui/Card";
 import { Field } from "../ui/Field";
 import { SearchSelect } from "../ui/SearchSelect";
@@ -17,11 +19,15 @@ const keyOf = (c: { classId: string; sectionId: string | null }) => `${c.classId
 const percent = (v: number | null) => (v === null ? "–" : `${v}%`);
 const note = "px-5 py-12 text-center text-sm font-semibold text-foreground-muted";
 
+/** Where a class's report cards stand, in one word: Published, Ready to publish (every mark is in) or Waiting for marks. */
+const standing = (report: ClassSummary["report"]) => (report.published ? { word: "Published", tone: "success" as const } : report.ready ? { word: "Ready", tone: "info" as const } : { word: "Waiting", tone: "warning" as const });
+
 /**
  * The body of the Result page (2026-12-04, user: "admin side bhi Result tab: sab bachchon ka result, kis class ka kaisa gaya"): how each class did in the exam, and,
  * with a class chosen (from its row or the Class list on the exam's line), every child of it with their marks paper by paper, total and percent.
  * A student is found by name from either view: on all classes the matches are shown under their own class (each class has its own subjects),
- * in a class its table is narrowed. Read only: the marks are the teachers'.
+ * in a class its table is narrowed. The marks are the teachers' (read only); the report cards are the school's to publish too (2026-12-17): a column says where
+ * each class stands, and an opened class has the class teacher's bar (Preview, Publish, Take back).
  */
 export function ExamResults({ examId, examPicker }: { examId: string; examPicker: ReactNode }) {
   const [params, setParams] = useSearchParams();
@@ -79,13 +85,16 @@ export function ExamResults({ examId, examPicker }: { examId: string; examPicker
       ) : classes.length === 0 ? (
         <Card className={note}>No paper has been set yet</Card>
       ) : chosen ? (
-        <OfClass examId={examId} classId={chosen.classId} sectionId={chosen.sectionId} search={search} />
+        <div className="space-y-4">
+          <ClassReportBar examId={examId} unit={chosen} />
+          <OfClass examId={examId} classId={chosen.classId} sectionId={chosen.sectionId} search={search} />
+        </div>
       ) : search.trim().length >= 2 ? (
         <Found examId={examId} search={search.trim()} typed={typed} onClass={(c) => choose(classes.find((x) => keyOf(x) === keyOf(c)) ?? null)} />
       ) : (
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
-            <table aria-label="How each class did" className={`${RESULT_TABLE} min-w-[34rem]`}>
+            <table aria-label="How each class did" className={`${RESULT_TABLE} min-w-[40rem]`}>
               <thead className={head}>
                 <tr>
                   <th scope="col" className="px-5 py-3">Class</th>
@@ -93,6 +102,7 @@ export function ExamResults({ examId, examPicker }: { examId: string; examPicker
                   <th scope="col" className="px-4 py-3">Subjects marked</th>
                   <th scope="col" className="px-4 py-3">Class average</th>
                   <th scope="col" className="px-4 py-3">Highest</th>
+                  <th scope="col" className="px-4 py-3">Report cards</th>
                 </tr>
               </thead>
               <tbody>
@@ -107,6 +117,9 @@ export function ExamResults({ examId, examPicker }: { examId: string; examPicker
                     <td className="px-4 py-2.5 text-foreground">{`${c.done} of ${c.subjects}`}</td>
                     <td className="px-4 py-2.5 font-semibold text-foreground">{percent(c.average)}</td>
                     <td className="px-4 py-2.5 text-foreground">{percent(c.highest)}</td>
+                    <td className="px-4 py-2.5">
+                      <Badge tone={standing(c.report).tone}>{standing(c.report).word}</Badge>
+                    </td>
                   </tr>
                 ))}
               </tbody>

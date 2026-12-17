@@ -3,7 +3,9 @@ import type {
   ApiResponse,
   ChaptersState,
   ClassExams,
+  ClassReportCards,
   ClassResult,
+  ReportState,
   ClassSummary,
   DutyTeacher,
   Exam,
@@ -25,6 +27,7 @@ import type {
   TeacherClassResults, TestOnDay
 } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
+import { documentsApi } from "./documentsApi";
 
 /**
  * Exam (the menu's own row; it was Test & Exam under Manage school): the year's exams and tests, and each one's papers. The list is one read (its tag "Exams"); an exam's page is
@@ -177,6 +180,37 @@ export const examsApi = createApi({
       query: (examId) => ({ url: "/exams/teacher/class-results", params: { examId } }),
       providesTags: ["Results"],
     }),
+    /** Every child's report card of a class the signed-in class teacher (or the school) holds, with where the publishing stands (2026-12-17). */
+    getClassReportCards: build.query<ApiResponse<ClassReportCards>, { examId: string; classId: string; sectionId: string | null }>({
+      query: ({ examId, classId, sectionId }) => ({ url: `/exams/${examId}/class-report-cards`, params: { classId, sectionId: sectionId ?? "none" } }),
+      providesTags: ["Results"],
+    }),
+    /** Publishes a class's report cards (the parents then see their child's marks), or takes them back. Nothing is deleted. */
+    setReportsPublished: build.mutation<ApiResponse<ReportState>, { examId: string; classId: string; sectionId: string | null; published: boolean }>({
+      query: ({ examId, published, ...unit }) => ({ url: `/exams/${examId}/${published ? "publish" : "unpublish"}`, method: "POST", body: unit }),
+      invalidatesTags: ["Results"],
+    }),
+    /**
+     * The class teacher's remark on one child's report card (the school's own remark, written from her own login). It changes only that card: the open preview is
+     * updated in place (no second read of every card), and the school's Documents reads are told, which asks only the ones that are open.
+     */
+    saveClassRemark: build.mutation<ApiResponse<{ remark: string | null }>, { examId: string; classId: string; sectionId: string | null; studentId: string; remark: string }>({
+      query: ({ examId, ...body }) => ({ url: `/exams/${examId}/remarks`, method: "PUT", body }),
+      async onQueryStarted({ examId, classId, sectionId, studentId }, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(
+            examsApi.util.updateQueryData("getClassReportCards", { examId, classId, sectionId }, (draft) => {
+              const card = draft.data.items.find((c) => c.student.id === studentId);
+              if (card) card.remark = data.data.remark;
+            })
+          );
+          dispatch(documentsApi.util.invalidateTags(["Documents"]));
+        } catch {
+          // The box shows the server's reason.
+        }
+      },
+    }),
     /** How each class did. */
     getExamResults: build.query<ApiResponse<{ classes: ClassSummary[] }>, string>({
       query: (examId) => `/exams/${examId}/results`,
@@ -220,6 +254,9 @@ export const {
   useGetTeacherExamsQuery,
   useGetTeacherResultsQuery,
   useGetTeacherClassResultsQuery,
+  useGetClassReportCardsQuery,
+  useSaveClassRemarkMutation,
+  useSetReportsPublishedMutation,
   useGetExamResultsQuery,
   useGetClassResultQuery,
   useSearchExamResultsQuery,

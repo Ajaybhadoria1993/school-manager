@@ -190,6 +190,19 @@ describe('a school that marks by its QR', () => {
 });
 
 describe('the scanner', () => {
+  // 2026-12-17, owner: the box made the phone have to be held far from the QR ("koi shape na rahe, camera open ho aur direct scan"). The camera
+  // library only reads a code that lies wholly inside its frame when showFrame is on, so there must be no frame: a QR anywhere in the view reads.
+  it('has no scan box, so a QR anywhere in the camera view is read', async () => {
+    await mount(<QrScanScreen onBack={() => {}} />);
+    const camera = tree.root.findAll(n => n.props.testID === 'qr-camera').at(0);
+    if (!camera) {
+      throw new Error('no camera');
+    }
+    expect(camera.props.scanBarcode).toBe(true);
+    expect(camera.props.allowedBarcodeTypes).toEqual(['qr']);
+    expect(camera.props.showFrame).toBeFalsy();
+  });
+
   const read = async (code: string) => {
     const camera = tree.root.findAll(n => n.props.testID === 'qr-camera').at(0);
     if (!camera) {

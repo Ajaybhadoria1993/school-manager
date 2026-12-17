@@ -27,6 +27,7 @@ import { EXAMS_SCHOOL_WIDE, asId, reportTimeOf, toDay, toExamDto, type ExamDto }
 import { dayOffNames } from "./holidays";
 import { sortExams } from "./status";
 import { LIVE, inactiveExamIds } from "./live";
+import { publishedExamIdsOfChild } from "./published";
 
 /** What a paper is, as a class's teacher or a child's parent reads it. */
 interface PaperBase {
@@ -65,6 +66,8 @@ export interface ChildPaperDto extends PaperBase {
 }
 export interface ChildExamDto extends ExamDto {
   papers: ChildPaperDto[];
+  /** The class teacher published this exam's results for the child's class (2026-12-17): until then the child has no result and no total here, and no report card. */
+  published: boolean;
   /** The marks of the papers with a result (an absent one is 0), out of what those papers are out of; null when there is none. */
   summary: { marks: number; outOf: number; percent: number; papers: number } | null;
   /** Where the child sits for it (2026-11-27): their roll number in their class and the room that holds it; null for a child with no class this year. */
@@ -182,6 +185,8 @@ export class ChildExamsService {
     // The child's results stay theirs when they change class: their marked papers are read whatever class they are in now.
     const results = await ExamMark.find({ tenantId: school, academicYearId: yearId, studentId: student._id }).lean();
     const resultOf = new Map(results.map((r) => [r.paperId.toString(), r]));
+    // A parent sees their child's marks only for an exam published for the class (section) the child sits in, or was marked in (2026-12-17).
+    const published = await publishedExamIdsOfChild(school, yearId, place, results);
     const [allExams, papers, klass] = await Promise.all([
       Exam.find({ ...LIVE, tenantId: school, academicYearId: yearId }).lean(),
       ExamPaper.find({
@@ -206,7 +211,7 @@ export class ChildExamsService {
     const items = examsWith<ChildPaperDto>(
       exams,
       groupByExam(papers, (p) => {
-        const mine = resultOf.get(p._id.toString());
+        const mine = published.has(p.examId.toString()) ? resultOf.get(p._id.toString()) : undefined;
         const max = mine?.outOf ?? p.maxMarks ?? null;
         return {
           ...baseOf(p, names, reportBeforeOf(allExams), chapters),
@@ -219,7 +224,7 @@ export class ChildExamsService {
       const counted = e.papers.filter((p) => p.result && (p.result.absent || p.result.marks !== null) && p.maxMarks);
       const marks = counted.reduce((sum, p) => sum + (p.result!.marks ?? 0), 0);
       const outOf = counted.reduce((sum, p) => sum + p.maxMarks!, 0);
-      return { ...e, summary: counted.length === 0 ? null : { marks, outOf, percent: percentOf(marks, outOf), papers: counted.length }, seat: seatOf(e.id) };
+      return { ...e, published: published.has(e.id), summary: counted.length === 0 ? null : { marks, outOf, percent: percentOf(marks, outOf), papers: counted.length }, seat: seatOf(e.id) };
     });
     const week = place ? await examWeekOf(tenantId, yearId, place.classId, query.date ?? today) : { ...weekOf(query.date ?? today), days: [] };
     return { items, week };

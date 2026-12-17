@@ -3,6 +3,7 @@ import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool as makeSchool } from "../../../test/classroom";
+import { publishAllClasses } from "../../../test/publish";
 import { addColleague } from "../../../test/schools";
 import { addSubject, auth } from "../../../test/timetable";
 import { Notification } from "../models/Notification";
@@ -254,6 +255,8 @@ describe("marks", () => {
     const ctx = await setUp();
     const exam = (await ctx.schedule()).body.data;
     const made = (await ctx.addPapers(exam.id, [ctx.s.class5.id], [ctx.paper(ctx.s.maths, PAST)])).body.data.items[0];
+    // The parents hear a mark once the class is published (2026-12-17; the rule: exams/__tests__/examPublish.test.ts).
+    await publishAllClasses(ctx.s.tenantId, exam.id);
     await NotificationService.idle();
     await Notification.deleteMany({ tenantId: ctx.s.tenantId });
     const put = (marks: object[], token = ctx.s.tokens.meena) =>
