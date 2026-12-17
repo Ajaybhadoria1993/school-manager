@@ -41,8 +41,8 @@ export function MyStudentWindow({ student, classLabel, onClose }: { student: Stu
         </div>
       </div>
       <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-        <Line label="Date of birth">{`${formatDay(student.dateOfBirth)} (${ageText(student.dateOfBirth)})`}</Line>
-        <Line label="Gender">{student.gender}</Line>
+        <Line label="Date of birth">{student.dateOfBirth ? `${formatDay(student.dateOfBirth)} (${ageText(student.dateOfBirth)})` : "-"}</Line>
+        <Line label="Gender">{student.gender ?? "-"}</Line>
         <Line label="Admitted">{formatDay(student.admissionDate)}</Line>
         {home && detail && (
           <>

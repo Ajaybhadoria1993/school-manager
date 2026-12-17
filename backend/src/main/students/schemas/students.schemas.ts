@@ -402,8 +402,7 @@ const raiseSeatsTo = z
  * class and section rules that need the database (the section belongs to that class and year, a seat is free...) are checked by
  * the service; everything that can be checked from the request alone is checked here, so the person gets every message at once.
  */
-export const admitStudentSchema = z
-  .object({
+const admitShape = {
     ...profileShape,
     // Today when not given (a school usually admits on the day).
     admissionDate: optional(profileShape.admissionDate),
@@ -429,10 +428,28 @@ export const admitStudentSchema = z
     busStop: z.preprocess((v) => (typeof v === "string" ? v.trim() || null : v), z.string().max(100).nullish()),
     /** The person saw the possible duplicate (same name, birthday and primary mobile) and says it is a different child. */
     confirmNotDuplicate: z.boolean().default(false),
-  })
-  .superRefine((input, ctx) => {
+};
+const admitObject = z.object(admitShape);
+
+/**
+ * A row of a bulk upload (2026-12-17, the owner's rule: an upload is never stopped by a missing detail): the same boxes, but a student
+ * needs only a first name and a class. No gender, birthday, last name or parent is asked for; what is missing is listed on the student
+ * (`missingOf`) to be filled in later. A box that is given and wrong is dropped by the import with a warning (services/import.service.ts).
+ */
+const importObject = z.object({
+  ...admitShape,
+  lastName: z.preprocess((v) => (typeof v === "string" && !v.trim() ? undefined : v), profileShape.lastName.optional()),
+  gender: optional(profileShape.gender),
+  dateOfBirth: optional(profileShape.dateOfBirth),
+  guardians: z.array(guardianEntry, { invalid_type_error: "Check the parents" }).max(MAX_GUARDIANS, `A student can have at most ${MAX_GUARDIANS} guardians`).default([]),
+});
+
+/** The rules across boxes; `lenient` (an import) lets a parent be without a mobile number and a child be without parents. */
+const admitRules =
+  (lenient: boolean) =>
+  (input: z.infer<typeof importObject>, ctx: z.RefinementCtx) => {
     const primaries = input.guardians.filter((g) => g.isPrimary).length;
-    if (primaries === 0) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["guardians"], message: "Choose one primary guardian" });
+    if (primaries === 0 && !lenient) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["guardians"], message: "Choose one primary guardian" });
     if (primaries > 1) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["guardians"], message: "Only one guardian can be the primary guardian" });
 
     const mobiles = new Set<string>();
@@ -446,7 +463,7 @@ export const admitStudentSchema = z
         }
         parents.add(g.relation);
       }
-      if (g.isPrimary && !g.mobile) {
+      if (g.isPrimary && !g.mobile && !lenient) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["guardians", i, "mobile"], message: "Enter the mobile number" });
       }
       if (g.mobile) {
@@ -468,7 +485,12 @@ export const admitStudentSchema = z
       const problem = ageProblem(input.dateOfBirth, admittedOn);
       if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["dateOfBirth"], message: problem });
     }
-  });
+  };
+
+/** One admission: what the form and POST /students are held to. */
+export const admitStudentSchema = admitObject.superRefine(admitRules(false) as (input: z.infer<typeof admitObject>, ctx: z.RefinementCtx) => void);
+/** One row of a bulk upload (see `importObject`). */
+export const importStudentSchema = importObject.superRefine(admitRules(true));
 
 const hasAChange = (value: object) => Object.values(value).some((v) => v !== undefined);
 const NOTHING_TO_CHANGE = { message: "Nothing to change" };
@@ -785,7 +807,9 @@ export const matchImportSchema = z.object({
         row: z.number({ invalid_type_error: "A row number" }).int().min(1).max(1_000_000),
         firstName: z.string({ required_error: "Enter the first name", invalid_type_error: "Enter the first name" }).trim().min(1, "Enter the first name").max(100),
         lastName: z.string({ invalid_type_error: "Enter the last name" }).trim().max(100).default(""),
-        dateOfBirth: dayText("date of birth"),
+        /** A row with no birthday is matched on its name and its father's name. */
+        dateOfBirth: dayText("date of birth").optional(),
+        fatherName: z.string().trim().max(150).optional(),
         mobile: z.unknown().optional(),
         admissionNumber: z.unknown().optional(),
         aadhaarNumber: z.unknown().optional(),
@@ -1171,6 +1195,8 @@ export const updateStudentSettingsSchema = z
 
 export type UpdateStudentSettingsInput = z.infer<typeof updateStudentSettingsSchema>;
 export type AdmitStudentInput = z.infer<typeof admitStudentSchema>;
+/** What the admission service takes: a form's admission, or a bulk upload's row (no gender, birthday or parent needed). */
+export type AdmissionInput = z.infer<typeof importStudentSchema>;
 export type ImportStudentsInput = z.infer<typeof importStudentsSchema>;
 export type MatchImportInput = z.infer<typeof matchImportSchema>;
 export type ExportStudentsQuery = z.infer<typeof exportStudentsQuerySchema>;
@@ -1178,6 +1204,10 @@ export type GuardianEntryInput = AdmitStudentInput["guardians"][number];
 export type UpdateStudentInput = z.infer<typeof updateStudentSchema>;
 export type MoveStudentInput = z.infer<typeof moveStudentSchema>;
 export type UpdateGuardianInput = z.infer<typeof updateGuardianSchema>;
+
+/** A parent added to a student who has none, or fewer than they should (2026-12-17: an upload may bring a student with no parent). */
+export const addGuardianSchema = guardianEntry;
+export type AddGuardianInput = z.infer<typeof addGuardianSchema>;
 export type LookupGuardianInput = z.infer<typeof lookupGuardianSchema>;
 export type ListStudentsQuery = z.infer<typeof listStudentsQuerySchema>;
 export type ClassOverviewQuery = z.infer<typeof classOverviewQuerySchema>;

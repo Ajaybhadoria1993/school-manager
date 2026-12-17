@@ -51,9 +51,10 @@ describe("the columns a file gets for what the school made mandatory", () => {
 });
 
 describe("a row and what the school made mandatory", () => {
-  it("says every empty box in the form's words and lists them", () => {
+  it("says every empty box in the form's words and lists them as gaps: the row is never stopped by them", () => {
     const row = prepare(FULL, [...ASHA, ...REST.map(() => "")]);
-    expect(row.problems.map((p) => [p.label, p.message])).toEqual(
+    expect(row.problems).toEqual([]);
+    expect(row.gaps.map((p) => [p.label, p.message])).toEqual(
       expect.arrayContaining([
         ["Category", "Choose the category"],
         ["Address", "Enter the street address"],
@@ -68,9 +69,9 @@ describe("a row and what the school made mandatory", () => {
         ["Parents", "Add both parents: the father and the mother (a name is enough for the one without a mobile number)"],
       ])
     );
-    expect(row.problems).toHaveLength(11);
-    // Both parents: only the missing one's name box is red.
-    expect(row.problems.find((p) => p.label === "Parents")?.fields).toEqual(["motherName"]);
+    expect(row.gaps).toHaveLength(11);
+    // Both parents: only the missing one's name box is marked.
+    expect(row.gaps.find((p) => p.label === "Parents")?.fields).toEqual(["motherName"]);
     expect([...(row.lacking ?? [])].sort()).toEqual(
       ["address", "area", "category", "city", "fatherOccupation", "lastClass", "motherName", "pincode", "previousSchool", "state", "tcNumber"].sort()
     );
@@ -91,10 +92,11 @@ describe("a row and what the school made mandatory", () => {
     expect(prepareRow({ row: 2, cells: ASHA }, autoMap(BASIC), STRUCTURE).problems).toEqual([]);
   });
 
-  it("holds a row to a mandatory field of the school's own, even when its column was taken away", () => {
+  it("lists a mandatory field of the school's own that has no answer as a gap, even when its column was taken away", () => {
     const house: CustomFieldDef = { key: "c_house1", label: "House", type: "choice", options: ["Red", "Blue"], mode: "required" };
     const row = prepare(FULL, [...ASHA, ...REST], { rules: DEFAULT_FIELD_RULES, custom: [house] });
-    expect(row.problems).toEqual([{ label: "House", message: "Choose the House", fields: ["c_house1"] }]);
+    expect(row.problems).toEqual([]);
+    expect(row.gaps).toEqual([{ label: "House", message: "Choose the House", fields: ["c_house1"] }]);
     expect(row.lacking).toEqual(["c_house1"]);
   });
 });
@@ -106,17 +108,18 @@ describe("a parent the school already has", () => {
     const row = prepare(FULL, noOccupation);
     expect(row.occupationOf).toEqual({ fatherOccupation: "9876543210" });
     const [forgiven] = forgiveKnownParents([row], new Set(["9876543210"]));
-    expect(forgiven.problems).toEqual([]);
+    expect(forgiven.gaps).toEqual([]);
     expect(forgiven.lacking).toEqual([]);
-    expect(forgiveKnownParents([row], new Set())[0].problems).toHaveLength(1);
+    expect(forgiveKnownParents([row], new Set())[0].gaps).toHaveLength(1);
   });
 
   it("counts the parents an earlier ready row of the file brings (a brother or sister), not those of a row that needs a fix", () => {
     const first = prepare(FULL, [...ASHA, ...REST], NEEDS, 2);
     const second = prepare(FULL, noOccupation, NEEDS, 3);
-    expect(forgiveKnownParents([first, second], new Set())[1].problems).toEqual([]);
-    const broken = prepare(FULL, [...ASHA, ...REST.slice(0, 3), "", ...REST.slice(4)], NEEDS, 2);
-    expect(forgiveKnownParents([broken, second], new Set())[1].problems).toHaveLength(1);
+    expect(forgiveKnownParents([first, second], new Set())[1].gaps).toEqual([]);
+    // A row with no name is not uploaded, so its parents are not "in the school" for the rows after it.
+    const broken = prepare(FULL, ["", ...ASHA.slice(1), ...REST], NEEDS, 2);
+    expect(forgiveKnownParents([broken, second], new Set())[1].gaps).toHaveLength(1);
   });
 
   it("lists every parent's mobile once, to ask the school about", () => {

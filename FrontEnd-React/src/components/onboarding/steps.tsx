@@ -27,6 +27,7 @@ import { Select } from "../ui/Select";
 import { DESIGNATIONS, OTHER_CHOICE, SCHOOL_TYPES, STATES, STATE_BOARD_CHOICE, boardLabel } from "../../constants/schoolOptions";
 import { checkAcademicYear } from "../../utils/academicYear";
 import { boardFromApi, boardToApi, planErrors } from "../../utils/mediumPlans";
+import { showFirstProblem } from "../../utils/showFirstProblem";
 import { isIndianMobile } from "../../utils/validators";
 import { SHARED_WITH_FIRST, branchBoardsDrafts, branchBoardsToApi, branchNameErrors, defaultBranchName, emptyBranch, firstBranchWithProblem, placeErrors, problemsByBranch, type PlaceValues } from "../../utils/branches";
 import type { BoardDraft, BranchBoardsDraft, BranchDetails, MediumPlanDraft, SchoolSteps } from "../../types";
@@ -85,11 +86,6 @@ function ErrorSummary({ message }: { message?: string }) {
       {message}
     </p>
   );
-}
-
-/** The form is long: a problem far up the page is brought into view, or the school would only see that nothing happened. */
-function showFirstProblem() {
-  requestAnimationFrame(() => document.querySelector('[aria-invalid="true"], [data-invalid="true"], form [role="alert"]')?.scrollIntoView?.({ block: "center", behavior: "smooth" }));
 }
 
 /**

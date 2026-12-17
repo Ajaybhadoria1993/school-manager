@@ -200,6 +200,32 @@ body {
     transform: none;
   }
 }
+/* A message that must be seen: it shakes sideways once (a form's problem, each time Save is pressed). */
+@keyframes shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  15%,
+  55% {
+    transform: translateX(-7px);
+  }
+  35%,
+  75% {
+    transform: translateX(7px);
+  }
+  90% {
+    transform: translateX(-3px);
+  }
+}
+.shake {
+  animation: shake 0.5s ease-in-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .shake {
+    animation: none;
+  }
+}
 /* The waiting picture breathes (BrandLoader). */
 @keyframes brand-beat {
   from {
@@ -567,44 +593,47 @@ body {
 }
 
 /*
- * The sign-in page (LoginShell, 2026-11-21). The picture is 3952 x 1882 (about 2.1:1): the logo and the children at the left, a big
+ * The sign-in page (LoginShell, 2026-11-21). The picture is 2944 x 1400 (about 2.1:1): the logo and the children at the left, a big
  * circle at the right. The form is a round white card ON that circle, found from the picture's own numbers so it stays on it however the
  * window is shaped.
  *
- * Small screen (a phone, a window too short or too narrow for a circle): the picture covers the screen from its left (the logo and the
- * children) and the form is a card in the middle (at the right on a wide window). A circle is only for a window at least 1024 x 560 and at
- * least 3:2 wide (a 4:3 window would put the circle over the children).
+ * Small or narrower window (a phone, a tablet, under 1024 x 560, or less than 19:10 wide, such as with the developer tools open): no
+ * picture, only a sky-blue to white gradient with the form as a card in the middle (2026-12-16, the owner: "image normal rakho, width kam
+ * hone par image hata do").
  *
- * A window with room: the picture keeps its shape within 5% (a squeeze or a stretch too small to see; the user turned
- * down margins, blur and a 15% stretch). `--Hd` x `--Wd` is the picture as shown: as tall as the window, or as wide as it, whichever the
- * 5% allows; what is left over is trimmed, a third of it at the top, the rest at the bottom (a window narrower than the picture loses a
- * strip at its right instead). The circle is at 76.75% across the picture and half way down; its ring is 72% of the picture's height, and the
- * form is 92% of that (66.2%), at most 36rem. `--cx` keeps the form whole: in a window so narrow that the picture's circle is cut at the
- * right, the form slides left until it is whole. In the circle the form's sizes follow the circle (`--Df`), not the window.
+ * A wide window (at least 1024 x 560 and 19:10): the picture fills it, as wide as the window and at least as tall, so it is never cut at a
+ * side and its ring stays behind the form. At 19:10 it is squeezed by under 10%; a window wider than 2.2:1 trims it, a third at the top
+ * (the user turned down blur, a 15% stretch, and a picture pushed to the bottom with sky above it).
+ * The circle is at 76.75% across the picture and half way down; its ring is 72% of the picture's height, and the form is 92% of that
+ * (66.2%), at most 36rem. In a small window that would be too small to read, so there the form's circle is bigger than the ring and
+ * covers it: up to 90% of the picture's height or 33rem, never more than 45% of the window's width, and never past the window's bottom.
+ * In the circle the form's sizes follow the circle (`--Df`), not the window.
  */
-.login-picture {
-  left: 0;
-  top: 0;
-  width: 100%;
-  height: 100%;
-  max-width: none;
-  object-fit: cover;
-  object-position: left center;
+.login-page {
+  /* Sky blue all the way down: a white end showed as an empty strip under the card on a phone (2026-12-17). */
+  background: linear-gradient(180deg, #bfe4fd 0%, #d6ebfb 55%, #c4e5fc 100%);
 }
-@media (min-width: 1024px) and (min-height: 560px) and (min-aspect-ratio: 3/2) {
+.login-picture {
+  display: none;
+}
+@media (min-width: 1024px) and (min-height: 560px) and (min-aspect-ratio: 19/10) {
   .login-page {
-    --R: calc(3952 / 1882);
+    --R: calc(2944 / 1400);
     --Hd: max(100dvh, calc(100vw / (1.05 * var(--R))));
-    --Wd: max(100vw, calc(var(--Hd) * var(--R) / 1.05));
+    --Wd: 100vw;
     --oy: calc((100dvh - var(--Hd)) * 0.35);
-    --Df: min(calc(var(--Hd) * 0.662), 36rem);
-    --cx: min(calc(var(--Wd) * 0.7675), calc(100vw - var(--Df) / 2 - 1.5rem));
+    --Df: min(max(calc(var(--Hd) * 0.662), min(calc(var(--Hd) * 0.9), 33rem)), 36rem, 45vw, calc(2 * (100dvh - var(--cy)) - 1rem));
+    --cx: calc(var(--Wd) * 0.7675);
     --cy: calc(var(--oy) + var(--Hd) * 0.5);
   }
   .login-picture {
+    display: block;
+    position: absolute;
+    left: 0;
     top: var(--oy);
     width: var(--Wd);
     height: var(--Hd);
+    max-width: none;
     object-fit: fill;
   }
   /* The ring's own square: the form is centred in it. */
@@ -651,7 +680,7 @@ body {
     display: none;
   }
   .login-footer {
-    font-size: calc(var(--Df) * 0.027);
+    font-size: max(0.8125rem, calc(var(--Df) * 0.027));
   }
   /* The rules of a password in a wrapping row, so its form stays short. */
   .login-main .password-rules {
@@ -664,7 +693,7 @@ body {
     margin: 0;
   }
   .login-main .login-subtitle {
-    font-size: calc(var(--Df) * 0.028);
+    font-size: max(0.75rem, calc(var(--Df) * 0.028));
   }
   /* A notice or an error takes the circle's own size of words. */
   .login-main .login-notice {
@@ -678,5 +707,12 @@ body {
     width: fit-content;
     margin-inline: auto;
     padding-inline: 1.75rem;
+  }
+}
+
+/* A circle in a short window (a laptop at 125%) has no room for a line that only welcomes. */
+@media (min-width: 1024px) and (min-height: 560px) and (max-height: 760px) and (min-aspect-ratio: 19/10) {
+  .login-main .login-subtitle--extra {
+    display: none;
   }
 }

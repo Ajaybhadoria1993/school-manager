@@ -12,7 +12,8 @@ import { Student } from "../models/Student";
  */
 export interface ChildIdentity {
   nameKey: string;
-  dateOfBirth: Date;
+  /** null for a student with no birthday yet: then the national numbers, or the name with a parent's mobile number, tell who they are. */
+  dateOfBirth: Date | null;
   parentMobiles: string[];
   aadhaarNumber?: string | null;
   apaarId?: string | null;
@@ -31,7 +32,9 @@ async function foundElsewhere(own: Types.ObjectId[], child: ChildIdentity): Prom
     if (value && (await Student.exists({ ...elsewhere, [field]: value }).setOptions(ALL_TENANTS))) return field;
   }
   if (child.parentMobiles.length === 0) return null;
-  const namesakes = await Student.find({ ...elsewhere, nameKey: child.nameKey, dateOfBirth: child.dateOfBirth }).select("guardians").setOptions(ALL_TENANTS).lean();
+  // With no birthday (or with a school that has none on record) the name and a parent's mobile number tell who the child is.
+  const born = child.dateOfBirth ? { dateOfBirth: { $in: [child.dateOfBirth, null] } } : {};
+  const namesakes = await Student.find({ ...elsewhere, nameKey: child.nameKey, ...born }).select("guardians").setOptions(ALL_TENANTS).lean();
   const ids = namesakes.flatMap((s) => s.guardians.map((g) => g.guardianId));
   if (ids.length === 0) return null;
   const family = await Guardian.exists({ _id: { $in: ids }, mobile: { $in: child.parentMobiles } }).setOptions(ALL_TENANTS);

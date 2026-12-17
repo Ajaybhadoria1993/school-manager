@@ -48,6 +48,8 @@ export interface GridRow {
   /** A row of the typed table with nothing in it yet. */
   blank?: boolean;
   problems: RowProblem[];
+  /** Details that are missing or wrong: the row is uploaded without them and they are filled in later (never a reason to stop). */
+  gaps?: RowProblem[];
   warnings: string[];
   /** The student of this row is already in the school: said in Status in place of Ready (the row is not uploaded). */
   already?: { label: string; detail: string };
@@ -299,6 +301,16 @@ export function PreviewGrid({
                     </ul>
                   )}
                   {r.placed && !r.already && <p className="mt-0.5 text-[11px] text-foreground-muted">Goes to {r.placed}</p>}
+                  {!r.already && !r.blank && r.gaps && r.gaps.length > 0 && (
+                    // Uploaded all the same: what is missing is filled in later, from the student's page.
+                    <p className="mt-1 flex items-start gap-1.5 text-[11px] text-warning" title={r.gaps.map((g) => `${g.label}: ${g.message}`).join("\n")}>
+                      <Info className="mt-px size-3 shrink-0" aria-hidden />
+                      <span>
+                        {r.gaps.length} detail{r.gaps.length === 1 ? "" : "s"} to fill in later
+                        <span className="sr-only">: {r.gaps.map((g) => g.label).join(", ")}</span>
+                      </span>
+                    </p>
+                  )}
                   {r.warnings.map((w, i) => (
                     <p key={i} className="mt-1 flex items-start gap-1.5 text-[11px] text-warning">
                       <Info className="mt-px size-3 shrink-0" aria-hidden />

@@ -1,7 +1,8 @@
 const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** "2026-04-01" -> "1 Apr 2026". The day is a calendar day, so it is read as written, never shifted by the time zone. */
-export function formatDay(day: string): string {
+/** "2026-04-01" -> "1 Apr 2026" ("-" for a day that is not known). The day is a calendar day, so it is read as written, never shifted by the time zone. */
+export function formatDay(day: string | null | undefined): string {
+  if (!day) return "-";
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
   if (!match) return day;
   return `${Number(match[3])} ${MONTHS_SHORT[Number(match[2]) - 1]} ${match[1]}`;

@@ -140,7 +140,7 @@ describe("Bulk upload: Preview & fix is just the table", () => {
     expect(uploadButton()).toHaveTextContent("Upload 2 students");
   });
 
-  it("a file without the address or the previous school gets those columns, empty, and its rows wait for them (no school can switch them off)", async () => {
+  it("a file without the address or the previous school gets those columns, empty, and its rows are uploaded all the same, each saying what it lacks", async () => {
     fakeApi({
       "POST /students/import/read": () => ({
         fileName: "bare.csv",
@@ -159,7 +159,9 @@ describe("Bulk upload: Preview & fix is just the table", () => {
       expect(screen.getByRole("combobox", { name: new RegExp(`What the column "${added}" is$`) }), added).toBeInTheDocument();
     }
     expect(screen.getByRole("region", { name: "Fill what your school needs" })).toHaveTextContent("City · 2 rows empty");
-    expect(uploadButton()).toHaveTextContent("Upload 0 students");
+    // Nothing stops the rows: both are ready, and each says it has details to fill in later.
+    expect(uploadButton()).toHaveTextContent("Upload 2 students");
+    expect(screen.getAllByText(/details? to fill in later/)).toHaveLength(2);
   });
 
   it("fixes in place: a class changed once and the same change offered for the other row", async () => {
@@ -584,9 +586,9 @@ describe("Bulk upload: students the school already has", () => {
     await waitFor(() => expect(calls.filter((c) => c.path === "/students/import/match")).toHaveLength(1));
     const asked = calls.find((c) => c.path === "/students/import/match")!.body as { rows: Record<string, unknown>[] };
     expect(asked.rows).toHaveLength(4);
-    expect(asked.rows[0]).toEqual({ row: 2, firstName: "Asha", lastName: "Verma", dateOfBirth: "2016-05-14", mobile: "9876543210", admissionNumber: "2019/45" });
-    // No number in the register for Bina: none is sent. Nothing else of the row (the address, the class) leaves the screen.
-    expect(asked.rows[1]).toEqual({ row: 3, firstName: "Bina", lastName: "Rao", dateOfBirth: "2016-02-02", mobile: "9111111111" });
+    expect(asked.rows[0]).toEqual({ row: 2, firstName: "Asha", lastName: "Verma", dateOfBirth: "2016-05-14", fatherName: "Ravi Verma", mobile: "9876543210", admissionNumber: "2019/45" });
+    // No number in the register for Bina: none is sent. Nothing else of the row (the address, the class) leaves the screen; the father's name goes, as the same name with the same father is the same child.
+    expect(asked.rows[1]).toEqual({ row: 3, firstName: "Bina", lastName: "Rao", dateOfBirth: "2016-02-02", fatherName: "Anil Rao", mobile: "9111111111" });
   });
 
   it("another file chosen after the first is asked about too, with its own answer (the first file's answer is forgotten)", async () => {

@@ -15,6 +15,8 @@ function hasProp<K extends string>(value: unknown, key: K): value is Record<K, u
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function errorHandler(err: unknown, req: Request, res: Response, _next: NextFunction) {
   if (err instanceof ApiError) {
+    // A refused phone number is counted by the limiter that stops anyone trying number after number (numberTryLimiter).
+    if (err.code === "PHONE_UNAVAILABLE") res.locals.numberRefused = true;
     return res.status(err.statusCode).json({
       success: false,
       message: err.message,

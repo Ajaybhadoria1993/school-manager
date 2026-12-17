@@ -1,4 +1,5 @@
 import { Types } from "mongoose";
+import { assertNotASchoolPhone } from "../../tenants/services/phoneRules";
 import { ApiError } from "../../../utils/ApiError";
 import { logger } from "../../../utils/logger";
 import { AcademicYear, type IAcademicYear } from "../../academics/models/AcademicYear";
@@ -9,7 +10,7 @@ import { RiderService } from "../../transport/services/rider.service";
 import { RouteRider } from "../../transport/models/RouteRider";
 import { Guardian, type IGuardian } from "../models/Guardian";
 import { Student, type IGuardianLink } from "../models/Student";
-import { todayInIndia, type AdmitStudentInput, type GuardianEntryInput } from "../schemas/students.schemas";
+import { todayInIndia, type AdmissionInput, type AdmitStudentInput, type GuardianEntryInput } from "../schemas/students.schemas";
 import { nextAdmissionNumber } from "./admissionNumber";
 import { GuardianService } from "./guardian.service";
 import { assertRollNumberFree, assertSeat, resolvePlacement, rollNumberTaken, seatsFull, seatHeld, type Placement } from "./placement";
@@ -56,6 +57,48 @@ async function findDuplicate(school: Types.ObjectId, nameKey: string, dateOfBirt
   const primaries = candidates.flatMap((c) => c.guardians.filter((g) => g.isPrimary).map((g) => g.guardianId));
   const sameMobile = await Guardian.find({ tenantId: school, _id: { $in: primaries }, mobile: primaryMobile }).select("_id").lean();
   return candidates.find((c) => c.guardians.some((g) => g.isPrimary && sameMobile.some((m) => m._id.equals(g.guardianId)))) ?? null;
+}
+
+/** "born on 2016-05-14, " or nothing when the student has no birthday on record. */
+const born = (s: { dateOfBirth: Date | null }) => (s.dateOfBirth ? `born on ${day(s.dateOfBirth)}, ` : "");
+
+/** A father's name as it is compared: no case, one space between words; null for none, or for the relation used in place of a name. */
+export const fatherKey = (name: string | null | undefined): string | null => {
+  const key = (name ?? "").toLowerCase().replace(/\s+/g, " ").trim();
+  return key && key !== "father" ? key : null;
+};
+
+/** Why a student is taken as the one being admitted. */
+type SameChild = { student: Pick<IStudentLean, "_id" | "firstName" | "lastName" | "admissionNumber" | "dateOfBirth" | "status">; why: "father" | "class" | "mobile" };
+type IStudentLean = { _id: Types.ObjectId; firstName: string; lastName: string; admissionNumber: string; dateOfBirth: Date | null; status: string; guardians: { guardianId: Types.ObjectId; relation: string }[] };
+
+/**
+ * The same child admitted again (the owner, 2026-12-17: the same name is fine, the same name with the same father is the same child, a file
+ * uploaded twice must not admit anyone twice). Looked at in this school only, whatever the class, the year or the status:
+ *  - `father`: the same name and the same father's name; not when both have a birthday and the birthdays are not the same day;
+ *  - `class`: no birthday, the same name in the same class this year, when a father's name cannot tell them apart.
+ * A father's name that is another father's keeps two children of the same name apart.
+ */
+async function findSameChild(school: Types.ObjectId, yearId: Types.ObjectId, nameKey: string, classId: string, dateOfBirth: Date | null, fatherName: string | null): Promise<SameChild | null> {
+  const candidates = (await Student.find({ tenantId: school, nameKey }).select("firstName lastName admissionNumber dateOfBirth guardians status").lean()) as unknown as IStudentLean[];
+  if (candidates.length === 0) return null;
+  const links = candidates.flatMap((c) => c.guardians.filter((g) => g.relation === "Father").map((g) => g.guardianId));
+  const names = new Map((await Guardian.find({ tenantId: school, _id: { $in: links } }).select("name").lean()).map((g) => [g._id.toString(), fatherKey(g.name)]));
+  const fatherOf = (c: IStudentLean) => {
+    const link = c.guardians.find((g) => g.relation === "Father");
+    return link ? (names.get(link.guardianId.toString()) ?? null) : null;
+  };
+  const mine = fatherKey(fatherName);
+  if (mine) {
+    const same = candidates.find((c) => fatherOf(c) === mine && (!dateOfBirth || !c.dateOfBirth || c.dateOfBirth.getTime() === dateOfBirth.getTime()));
+    if (same) return { student: same, why: "father" };
+  }
+  if (dateOfBirth) return null;
+  const nobirthday = candidates.filter((c) => !c.dateOfBirth && !(mine && fatherOf(c)));
+  if (nobirthday.length === 0) return null;
+  const seated = await Enrolment.find({ tenantId: school, academicYearId: yearId, classId, studentId: { $in: nobirthday.map((c) => c._id) } }).select("studentId").lean();
+  const inClass = nobirthday.find((c) => seated.some((e) => e.studentId.equals(c._id)));
+  return inClass ? { student: inClass, why: "class" } : null;
 }
 
 /** The guardians the request points at by id (found by their mobile number on the screen): each must be this school's. */
@@ -126,7 +169,7 @@ export class AdmissionService {
    * use it, so a row of a spreadsheet is judged exactly like a typed admission. `admissionNumber` is a number the school brings with
    * the student (a bulk import of students it already has); it must not be used yet.
    */
-  static async plan(school: Types.ObjectId, year: AdmissionYear, input: AdmitStudentInput, admissionNumber: string | null = null): Promise<AdmissionPlan> {
+  static async plan(school: Types.ObjectId, year: AdmissionYear, input: AdmissionInput, admissionNumber: string | null = null): Promise<AdmissionPlan> {
     if (admissionNumber) {
       const holder = await Student.findOne({ tenantId: school, admissionNumber }).select("firstName lastName status").lean();
       if (holder) throw admissionNumberTaken(admissionNumber, fullName(holder), holder.status === "inactive");
@@ -144,42 +187,61 @@ export class AdmissionService {
     const boarding = input.busRouteId ? await RiderService.boarding(school, input.busRouteId, input.busStop) : null;
     const bus = boarding ? { routeId: boarding.route._id, routeName: boarding.route.name, stopName: boarding.stop?.name ?? "" } : null;
     const linked = await linkedGuardians(school, input.guardians);
-    const nameKey = nameKeyOf(input.firstName, input.lastName);
-    const primary = input.guardians.find((g) => g.isPrimary)!;
-    const primaryMobile = primary.mobile ?? linked.get(input.guardians.indexOf(primary))?.mobile ?? null;
-    if (!input.confirmNotDuplicate && primaryMobile) {
-      const duplicate = await findDuplicate(school, nameKey, input.dateOfBirth, primaryMobile);
-      if (duplicate) {
-        const place = (await placesOf(school, year._id, [duplicate._id])).get(duplicate._id.toString());
-        const where = place ? ` (${placeTitle(place.className, place.sectionName, place.sectionCount)})` : "";
-        const inactive = duplicate.status === "inactive";
-        throw ApiError.conflict(
-          inactive
-            ? `${fullName(duplicate)}, born on ${day(duplicate.dateOfBirth)}, is in your school as an inactive student with the same primary guardian's mobile number: ${duplicate.admissionNumber}${where}. Make them active again instead of admitting them twice.`
-            : `${fullName(duplicate)}, born on ${day(duplicate.dateOfBirth)}, is already in your school with the same primary guardian's mobile number: ${duplicate.admissionNumber}${where}.`,
-          "DUPLICATE_STUDENT",
-          [
-            {
-              path: "confirmNotDuplicate",
-              message: inactive ? "This child is already in your school, as an inactive student" : "This child may already be admitted",
-              student: {
-                id: duplicate._id.toString(),
-                name: fullName(duplicate),
-                admissionNumber: duplicate.admissionNumber,
-                dateOfBirth: day(duplicate.dateOfBirth),
-                className: place?.className ?? null,
-                sectionName: place?.sectionName ?? null,
-                sectionCount: place?.sectionCount ?? 0,
-                inactive,
-              },
-            },
-          ]
-        );
+    // A school's phone is never a parent's number. A parent the school already has keeps their saved numbers: only a new guardian's
+    // numbers, or an alternate number about to be changed, are asked about.
+    await assertNotASchoolPhone(
+      input.guardians.flatMap((g, i) => {
+        const known = linked.get(i);
+        if (!known) return [{ path: `guardians.${i}.mobile`, value: g.mobile }, { path: `guardians.${i}.alternateMobile`, value: g.alternateMobile }];
+        return [{ path: `guardians.${i}.alternateMobile`, value: g.updateDetails && g.alternateMobile !== known.alternateMobile ? g.alternateMobile : null }];
+      })
+    );
+    const nameKey = nameKeyOf(input.firstName, input.lastName ?? "");
+    const primary = input.guardians.find((g) => g.isPrimary) ?? input.guardians[0];
+    const primaryMobile = primary ? (primary.mobile ?? linked.get(input.guardians.indexOf(primary))?.mobile ?? null) : null;
+    // The same child again: the same name and the same father (or, with no birthday and no father to tell them by, the same name in the
+    // same class). A child with the same name and another father is another child.
+    let duplicate: SameChild | null = null;
+    if (!input.confirmNotDuplicate) {
+      const fatherName = input.guardians.find((g) => g.relation === "Father")?.name ?? null;
+      duplicate = await findSameChild(school, year._id, nameKey, input.classId, input.dateOfBirth ? new Date(input.dateOfBirth) : null, fatherName);
+      if (!duplicate && primaryMobile && input.dateOfBirth) {
+        const byMobile = await findDuplicate(school, nameKey, input.dateOfBirth, primaryMobile);
+        if (byMobile) duplicate = { student: byMobile as SameChild["student"], why: "mobile" };
       }
+    }
+    if (duplicate) {
+      const found = duplicate.student;
+      const place = (await placesOf(school, year._id, [found._id])).get(found._id.toString());
+      const where = place ? ` (${placeTitle(place.className, place.sectionName, place.sectionCount)})` : "";
+      const inactive = found.status === "inactive";
+      const same = { mobile: "with the same primary guardian's mobile number", father: "with the same name and the same father", class: "in the same class" }[duplicate.why];
+      throw ApiError.conflict(
+        inactive
+          ? `${fullName(found)}, ${born(found)}is in your school as an inactive student ${same}: ${found.admissionNumber}${where}. Make them active again instead of admitting them twice.`
+          : `${fullName(found)}, ${born(found)}is already in your school ${same}: ${found.admissionNumber}${where}.`,
+        "DUPLICATE_STUDENT",
+        [
+          {
+            path: "confirmNotDuplicate",
+            message: inactive ? "This child is already in your school, as an inactive student" : "This child may already be admitted",
+            student: {
+              id: found._id.toString(),
+              name: fullName(found),
+              admissionNumber: found.admissionNumber,
+              dateOfBirth: found.dateOfBirth ? day(found.dateOfBirth) : null,
+              className: place?.className ?? null,
+              sectionName: place?.sectionName ?? null,
+              sectionCount: place?.sectionCount ?? 0,
+              inactive,
+            },
+          },
+        ]
+      );
     }
     await assertNotActiveElsewhere(school, {
       nameKey,
-      dateOfBirth: input.dateOfBirth,
+      dateOfBirth: input.dateOfBirth ?? null,
       parentMobiles: input.guardians.flatMap((g, i) => g.mobile ?? linked.get(i)?.mobile ?? []),
       ...recordsOf(input),
     });
@@ -198,7 +260,7 @@ export class AdmissionService {
    */
   static async admitOne(
     tenantId: string,
-    input: AdmitStudentInput,
+    input: AdmissionInput,
     options: { admissionNumber?: string | null } = {}
   ): Promise<{ id: Types.ObjectId; name: string; admissionNumber: string }> {
     const school = new Types.ObjectId(tenantId);
@@ -262,10 +324,10 @@ export class AdmissionService {
       const student = {
         tenantId: school,
         firstName: input.firstName,
-        lastName: input.lastName,
+        lastName: input.lastName ?? "",
         nameKey,
-        gender: input.gender,
-        dateOfBirth: input.dateOfBirth,
+        gender: input.gender ?? null,
+        dateOfBirth: input.dateOfBirth ?? null,
         admissionDate: input.admissionDate ?? new Date(`${todayInIndia()}T00:00:00.000Z`),
         address: addressOf(input.address),
         bloodGroup: input.bloodGroup ?? null,
@@ -339,7 +401,7 @@ export class AdmissionService {
       throw translate(err, placement, rollNumber, own);
     }
 
-    return { id: studentId!, name: `${input.firstName} ${input.lastName}`.trim(), admissionNumber: admissionNumber! };
+    return { id: studentId!, name: `${input.firstName} ${input.lastName ?? ""}`.trim(), admissionNumber: admissionNumber! };
   }
 }
 

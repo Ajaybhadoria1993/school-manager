@@ -43,6 +43,7 @@ import { AddStaffScreen } from '@/features/staff/add/ui/AddStaffScreen';
 import { AddInquiryScreen } from '@/features/inquiries/ui/AddInquiryScreen';
 import { AddPersonScreen } from '@/features/inquiries/ui/AddPersonScreen';
 import { AdmitStudentScreen } from '@/features/students/admit/ui/AdmitStudentScreen';
+import { FillInScreen } from '@/features/students/fillIn/ui/FillInScreen';
 import { StudentDetailScreen } from '@/features/students/ui/StudentDetailScreen';
 import { StudentsScreen } from '@/features/students/ui/StudentsScreen';
 import { AppButton } from '@/shared/ui/AppButton';
@@ -292,6 +293,17 @@ export function RootNavigator() {
                       name,
                     })
                   }
+                  onFillIn={() =>
+                    navigation.navigate('StudentFillIn', { id: route.params.id })
+                  }
+                />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="StudentFillIn">
+              {({ navigation, route }) => (
+                <FillInScreen
+                  id={route.params.id}
+                  onBack={() => navigation.goBack()}
                 />
               )}
             </Stack.Screen>

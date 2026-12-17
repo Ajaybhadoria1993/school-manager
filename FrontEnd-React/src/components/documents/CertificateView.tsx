@@ -6,7 +6,7 @@ import "./documents.css";
 export const CERTIFICATE_TITLE: Record<CertificateType, string> = { bonafide: "BONAFIDE CERTIFICATE", character: "CHARACTER CERTIFICATE", transfer: "TRANSFER CERTIFICATE" };
 
 /** "son of", "daughter of" by the student's gender, and the pronoun that goes with it. */
-function wordsFor(gender: string) {
+function wordsFor(gender: string | null) {
   if (gender === "Male") return { child: "son", he: "He", his: "his" };
   if (gender === "Female") return { child: "daughter", he: "She", his: "her" };
   return { child: "child", he: "The student", his: "their" };

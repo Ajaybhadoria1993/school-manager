@@ -23,6 +23,7 @@ import type {
   PromotionChange,
   ReactivatePlacement,
   StudentCapacity,
+  AddGuardianInput,
   StudentDetail,
   StudentListQuery,
   StudentPage,
@@ -414,6 +415,20 @@ export const studentsApi = createApi({
       invalidatesTags: ["StudentPromotion"],
     }),
 
+    /** A parent for a student who has none (a bulk upload brings students with only a name and a class); a parent the school has is linked. */
+    addStudentGuardian: build.mutation<ApiResponse<StudentDetail>, { id: string } & AddGuardianInput>({
+      query: ({ id, ...body }) => ({ url: `/students/${id}/guardians`, method: "POST", body }),
+      invalidatesTags: (result) => (result ? ["StudentList", "StudentProfile", ...result.data.siblings.map((s) => ({ type: "Student" as const, id: s.id }))] : []),
+      async onQueryStarted({ id }, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          dispatch(studentsApi.util.upsertQueryData("getStudent", id, data));
+        } catch {
+          // The dialog shows the reason.
+        }
+      },
+    }),
+
     /** A guardian's own details: every child of theirs shows them, and the list shows the primary guardian's name and number. */
     updateGuardian: build.mutation<ApiResponse<GuardianMatch>, { id: string; refresh?: boolean } & UpdateGuardianInput>({
       query: ({ id, refresh: _refresh, ...body }) => ({ url: `/students/guardians/${id}`, method: "PATCH", body }),
@@ -453,6 +468,7 @@ export const {
   useUpdateStudentMutation,
   useMoveStudentMutation,
   useUpdateGuardianMutation,
+  useAddStudentGuardianMutation,
   useGetStudentProfileQuery,
   useUploadStudentFileMutation,
   useRemoveStudentFileMutation,

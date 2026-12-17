@@ -59,12 +59,15 @@ export interface StudentRow {
   firstName: string;
   lastName: string;
   name: string;
-  gender: Gender;
+  gender: Gender | null;
   /** Made by the server ("ADM-2026-0001"), never typed, never changed. */
   admissionNumber: string;
-  dateOfBirth: string;
+  /** null for a student an upload brought without one: filled in later. */
+  dateOfBirth: string | null;
   admissionDate: string;
   status: "active" | "inactive";
+  /** How many details the student still lacks (the list only); 0 or none is a complete student. */
+  missingCount?: number;
   place: StudentPlace | null;
   primaryGuardian: { id: string; name: string; relation: Relation; mobile: string | null } | null;
 }
@@ -141,6 +144,8 @@ export interface StaffChoice {
 export type StaffWardInput = Omit<StaffWard, "name">;
 
 export interface StudentDetail extends Omit<StudentRow, "primaryGuardian">, StudentRecords {
+  /** What the student still lacks, in the form's words (the same names as the boxes of the form); empty for a complete student. */
+  missing: string[];
   staffWard?: StaffWard | null;
   /** The school bus the child rides; null when none. */
   bus?: StudentBus | null;
@@ -383,6 +388,8 @@ export interface ImportRowResult {
   /** By box ("firstName", "guardians.0.mobile"...; "" for the row as a whole). */
   errors: { path: string; message: string }[];
   warnings: string[];
+  /** What the student still lacks (an upload is never stopped by it): the student's page lists the same. */
+  missing?: string[];
   student?: { id: string; name: string; admissionNumber: string };
 }
 
@@ -446,8 +453,10 @@ export interface ImportMatchRow {
   row: number;
   firstName: string;
   lastName: string;
-  /** "2016-05-14". */
-  dateOfBirth: string;
+  /** "2016-05-14"; none for a row with no birthday (it is matched on its name and its father's name). */
+  dateOfBirth?: string;
+  /** The father's name: the same name with the same father is the same child. */
+  fatherName?: string;
   mobile?: string;
   admissionNumber?: string;
   aadhaarNumber?: string;
@@ -460,13 +469,20 @@ export interface ImportMatch {
     id: string;
     name: string;
     admissionNumber: string;
-    dateOfBirth: string;
+    dateOfBirth: string | null;
     className: string | null;
     sectionName: string | null;
     /** How many sections the class has that year: with one (or none) the section is not named (`sectionedName`). */
     sectionCount: number;
     inactive: boolean;
   };
+}
+
+/** A parent added to a student who has none (POST /students/:id/guardians): the first one is the primary contact. */
+export interface AddGuardianInput {
+  name: string;
+  relation: Relation;
+  mobile?: string;
 }
 
 export interface UpdateGuardianInput {
@@ -528,9 +544,9 @@ export interface ExportPreview {
 export interface InactiveStudent {
   id: string;
   name: string;
-  gender: Gender;
+  gender: Gender | null;
   admissionNumber: string;
-  dateOfBirth: string;
+  dateOfBirth: string | null;
   className: string | null;
   sectionName: string | null;
   /** How many sections the class has that year: with one (or none) the section is not named (`sectionedName`). */

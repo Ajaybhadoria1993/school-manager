@@ -107,9 +107,9 @@ export function StudentOverview({ student, custom = [] }: { student: StudentDeta
           <Row label="Admission number">
             <span className="font-mono">{student.admissionNumber}</span>
           </Row>
-          <Row label="Gender">{student.gender}</Row>
+          <Row label="Gender">{student.gender ?? "-"}</Row>
           <Row label="Date of birth">
-            {formatDay(student.dateOfBirth)} <span className="font-normal text-foreground-muted">({ageText(student.dateOfBirth)})</span>
+            {formatDay(student.dateOfBirth)} {student.dateOfBirth && <span className="font-normal text-foreground-muted">({ageText(student.dateOfBirth)})</span>}
           </Row>
           <Row label="Admitted on">{formatDay(student.admissionDate)}</Row>
           <Row label="Blood group">{student.bloodGroup ?? none}</Row>

@@ -40,7 +40,7 @@ function NeededLine({ detail, onFill }: { detail: NeededDetail; onFill: (key: st
           </Button>
         </>
       ) : (
-        <p className="text-xs text-foreground-muted sm:col-span-2">Type it in the table, in the red boxes.</p>
+        <p className="text-xs text-foreground-muted sm:col-span-2">Type it in the table.</p>
       )}
     </li>
   );
@@ -56,7 +56,7 @@ export function NeededPanel({ details, onFill }: { details: NeededDetail[]; onFi
     <section aria-label="Fill what your school needs" className="fade-in rounded-2xl border border-warning-line bg-warning-soft/60 p-4">
       <p className="flex items-center gap-2 text-sm font-bold text-warning">
         <TriangleAlert className="size-4 shrink-0" aria-hidden />
-        Your school needs these details: fill them, one value for every empty row or in the table
+        Your school needs these details. Fill them now, or later on each student's page
       </p>
       <ul className="mt-3 max-h-72 space-y-2.5 overflow-y-auto pr-1">
         {details.map((detail) => (

@@ -40,9 +40,10 @@ export interface IStudent {
   lastName: string;
   /** "asha verma": the full name lower-cased, for the search and the duplicate check. */
   nameKey: string;
-  gender: Gender;
+  /** null for a student a bulk upload brought without one: filled in later (services/missingDetails.ts). */
+  gender: Gender | null;
   /** Calendar days, stored as midnight UTC of that day. */
-  dateOfBirth: Date;
+  dateOfBirth: Date | null;
   admissionDate: Date;
   /** Made by the server ("ADM-2026-0001"), unique in the school, never typed and never changed. */
   admissionNumber: string;
@@ -80,7 +81,7 @@ export interface IStudent {
    * field the school deletes later leaves its answer here, unread.
    */
   custom: Record<string, string | number | boolean>;
-  /** One to four; exactly one is primary. */
+  /** None (a bulk upload without parents) to four; exactly one is primary when there are any. */
   guardians: IGuardianLink[];
   /** A child or relative of a teacher or staff member of the school (services/staffWard.ts); null: not. */
   staffWard: { personId: Types.ObjectId; kind: "teacher" | "staff"; name: string; relation: "child" | "relative" } | null;
@@ -118,8 +119,8 @@ const studentSchema = new Schema<IStudent>(
     // Empty for a child known by one name.
     lastName: { type: String, default: "", trim: true, maxlength: 50 },
     nameKey: { type: String, required: true },
-    gender: { type: String, enum: GENDERS, required: true },
-    dateOfBirth: { type: Date, required: true },
+    gender: { type: String, enum: [...GENDERS, null], default: null },
+    dateOfBirth: { type: Date, default: null },
     admissionDate: { type: Date, required: true },
     admissionNumber: { type: String, required: true, immutable: true },
     address: {
@@ -172,7 +173,7 @@ const studentSchema = new Schema<IStudent>(
     transportStop: { type: String, default: null, trim: true, maxlength: 60 },
     // Checked against the school's own fields before it is written (schemas: customIssues); kept as it came.
     custom: { type: Schema.Types.Mixed, default: () => ({}) },
-    guardians: { type: [guardianLinkSchema], required: true },
+    guardians: { type: [guardianLinkSchema], default: [] },
     status: { type: String, enum: STUDENT_STATUSES, required: true, default: "active" },
     inactive: {
       type: new Schema(

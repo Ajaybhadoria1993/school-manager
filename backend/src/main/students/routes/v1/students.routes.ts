@@ -45,6 +45,7 @@ import {
   studentExists,
   submitPromotion,
   transferOutStudent,
+  addStudentGuardian,
   updateGuardian,
   updatePromotion,
   updateSettings,
@@ -77,6 +78,7 @@ import {
   startPromotionSchema,
   transferOutSchema,
   updateGuardianSchemaFor,
+  addGuardianSchema,
   updatePromotionSchema,
   updateSchemaFor,
   updateStudentSettingsSchema,
@@ -160,6 +162,7 @@ router.get("/:id/files/:key", readers, validate(documentKeyParamSchema, "params"
 router.delete("/:id/files/:key", editors, validate(documentKeyParamSchema, "params"), side, studentExists, removeStudentFile);
 // Leaving for another school: inactive, with the transfer certificate kept (nothing is deleted).
 router.post("/:id/transfer-out", leavers, validate(idParamSchema, "params"), studentExists, validate(transferOutSchema), transferOutStudent);
+router.post("/:id/guardians", editors, validate(idParamSchema, "params"), studentExists, validate(addGuardianSchema), addStudentGuardian);
 router.patch("/:id/enrolment", editors, validate(idParamSchema, "params"), studentExists, validate(moveStudentSchema), moveStudent);
 
 export default router;

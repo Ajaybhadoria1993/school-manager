@@ -602,14 +602,16 @@ describe("the export in the school's own layout", () => {
     expect(details(await patch(s.token, `/${ok.body.data.id}`, { custom: { c_group1: null } }))).toContainEqual({ path: "custom.c_group1", message: "Enter the Subject group" });
     expect((await patch(s.token, `/${five.body.data.id}`, { custom: { c_group1: null } })).status).toBe(200);
 
-    // A file's row lacking it waits for it in Class 11 only.
+    // A file's row lacking it lists it as missing in Class 11 only (an upload is never stopped).
     const row = (n: number, classId: string, mobile: string, name: string) => ({
       row: n,
       student: complete(classId, { firstName: name, aadhaarNumber: undefined, guardians: [{ name: "Anil Das", relation: "Father", isPrimary: true, mobile }] }),
     });
     const file = await post(s.token, "/import", { dryRun: true, rows: [row(3, lkg, "9333333333", "Dev"), row(4, eleven, "9444444444", "Eli")] });
     expect(file.body.data.results[0], JSON.stringify(file.body)).toMatchObject({ ok: true, errors: [] });
-    expect(file.body.data.results[1]).toMatchObject({ ok: false, errors: [{ path: "custom.c_group1", message: "Enter the Subject group" }] });
+    expect(file.body.data.results[0].missing).not.toContain("Subject group");
+    expect(file.body.data.results[1]).toMatchObject({ ok: true, errors: [] });
+    expect(file.body.data.results[1].missing).toContain("Subject group");
   });
 
   it("refuses classes that are not Class 1 to 12 for a field of the school's own; an empty list means every class", async () => {
@@ -667,44 +669,48 @@ describe("a bulk import and the school's needs", () => {
   });
   const upload = (token: string, student: object, dryRun = false) => post(token, "/import", { dryRun, rows: [{ row: 3, student }] });
 
-  it("holds a row to what the school made mandatory, box by box, in the form's words, and admits it once all of it is there", async () => {
+  it("lists what the school made mandatory and a row lacks, by the form's labels, and still admits the row", async () => {
     const s = await school();
     await put(s.token, "/settings", { customFields: [{ key: "c_house1", label: "House", type: "choice", options: ["Red", "Blue"], mode: "required" }] });
+    // A check says what is missing, and nobody is written.
+    expect((await upload(s.token, bare(s.class5), true)).body.data.results[0].missing).toHaveLength(12);
+    expect(await Student.countDocuments({ tenantId: s.tenantId })).toBe(0);
     const res = await upload(s.token, bare(s.class5));
     expect(res.status).toBe(200);
-    expect(res.body.data.results[0]).toMatchObject({ ok: false, warnings: [] });
-    expect(res.body.data.results[0].errors).toEqual([
-      { path: "category", message: "Choose the category" },
-      { path: "address.line1", message: "Enter the street address" },
-      { path: "address.line2", message: "Enter the area or landmark" },
-      { path: "address.city", message: "Enter the city" },
-      { path: "address.state", message: "Choose the state" },
-      { path: "address.pincode", message: "PIN code is 6 digits" },
-      { path: "previousSchool.name", message: "Enter the previous school's name" },
-      { path: "previousSchool.lastClass", message: "Enter the last class at the previous school" },
-      { path: "previousSchool.tcNumber", message: "Enter the TC number" },
-      { path: "guardians.0.occupation", message: "Enter the occupation" },
-      { path: "guardians", message: "Add both parents: the father and the mother (a name is enough for the one without a mobile number)" },
-      { path: "custom.c_house1", message: "Choose the House" },
+    expect(res.body.data.results[0]).toMatchObject({ ok: true, warnings: [], errors: [] });
+    expect(res.body.data.results[0].missing).toEqual([
+      "Category",
+      "House and street",
+      "Area or landmark",
+      "City or village",
+      "State",
+      "PIN code",
+      "Previous school",
+      "Last class there",
+      "TC number",
+      "Parent's occupation",
+      "Father and mother",
+      "House",
     ]);
-    // A check says the same, and nobody is written.
-    expect((await upload(s.token, bare(s.class5), true)).body.data.results[0].errors).toHaveLength(12);
-    expect(await Student.countDocuments({ tenantId: s.tenantId })).toBe(0);
+    expect(await Student.countDocuments({ tenantId: s.tenantId })).toBe(1);
 
-    // An answer to a field of the school's own that is given wrong refuses the row.
-    const wrong = await upload(s.token, complete(s.class5, { custom: { c_house1: "Green" } }), true);
-    expect(wrong.body.data.results[0]).toMatchObject({ ok: false, errors: [{ path: "custom.c_house1", message: "Choose the House from the list" }] });
+    // An answer to a field of the school's own that is given wrong is left out, with a warning.
+    const wrong = await upload(s.token, complete(s.class5, { firstName: "Bani", custom: { c_house1: "Green" } }), true);
+    expect(wrong.body.data.results[0]).toMatchObject({ ok: true, errors: [] });
+    expect(wrong.body.data.results[0].warnings).toContain("House: Choose the House from the list (left empty)");
+    expect(wrong.body.data.results[0].missing).toContain("House");
 
-    const done = await upload(s.token, complete(s.class5, { custom: { c_house1: "Red" } }));
-    expect(done.body.data.results[0], JSON.stringify(done.body)).toMatchObject({ ok: true, errors: [] });
+    // Everything the school needs: nothing is missing.
+    const done = await upload(s.token, complete(s.class5, { firstName: "Cara", guardians: [{ name: "Anil Rao", relation: "Father", isPrimary: true, mobile: "9111111111", occupation: "Driver" }, { name: "Sita Rao", relation: "Mother", isPrimary: false, occupation: "Teacher" }], custom: { c_house1: "Red" } }));
+    expect(done.body.data.results[0], JSON.stringify(done.body)).toMatchObject({ ok: true, errors: [], missing: [] });
   });
 
-  it("asks only for what is mandatory today: a detail made optional on Manage fields may be left out of the file", async () => {
+  it("lists only what is mandatory today: a detail made optional on Manage fields is no longer missing", async () => {
     const s = await school();
     const row = complete(s.class5, { category: undefined });
-    expect((await upload(s.token, row, true)).body.data.results[0]).toMatchObject({ ok: false, errors: [{ path: "category", message: "Choose the category" }] });
+    expect((await upload(s.token, row, true)).body.data.results[0]).toMatchObject({ ok: true, missing: ["Category"] });
     expect((await put(s.token, "/settings", { fields: { category: "optional" } })).status).toBe(200);
-    expect((await upload(s.token, row)).body.data.results[0]).toMatchObject({ ok: true });
+    expect((await upload(s.token, row)).body.data.results[0]).toMatchObject({ ok: true, missing: [] });
   });
 
   it("does not ask again for the occupation of a parent the school already has (a brother or sister)", async () => {

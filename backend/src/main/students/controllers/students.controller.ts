@@ -30,6 +30,7 @@ import type {
   RejectPromotionInput,
   StartPromotionInput,
   TransferOutInput,
+  AddGuardianInput,
   UpdateGuardianInput,
   UpdatePromotionInput,
   CheckResultsInput,
@@ -263,6 +264,10 @@ export const updateSettings = asyncHandler(async (req: Request, res: Response) =
 /** The first students of the export (every column's value) and how many there are, for the Export screen's preview. */
 export const exportPreview = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(res, await SpreadsheetService.rows(tenantOf(req), req.validatedQuery as ExportStudentsQuery, EXPORT_PREVIEW_ROWS));
+});
+
+export const addStudentGuardian = asyncHandler(async (req: Request, res: Response) => {
+  return sendCreated(res, await GuardianService.addToStudent(tenantOf(req), idOf(req), body<AddGuardianInput>(req)), "Parent added");
 });
 
 export const updateGuardian = asyncHandler(async (req: Request, res: Response) => {

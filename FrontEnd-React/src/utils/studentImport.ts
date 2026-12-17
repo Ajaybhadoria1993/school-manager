@@ -68,7 +68,7 @@ export type CellInput = "text" | "date" | "gender" | "class" | "stream" | "secti
 export interface FieldDef {
   key: ImportField;
   label: string;
-  /** required: needed for every row; parent: at least one parent's mobile is needed; optional. */
+  /** required: needed for every row (only the first name and the class); parent: at least one parent's mobile is needed; optional. */
   kind: "required" | "parent" | "optional";
   /** What to type, shown under the column heading and in Add column. */
   hint: string;
@@ -81,9 +81,9 @@ export const IMPORT_FIELDS: readonly FieldDef[] = [
   { key: "admissionNumber", label: "Admission no.", kind: "optional", input: "text", hint: "Your school's own number; empty gets the next one", synonyms: ["admissionno", "admissionnumber", "admno", "admnno", "admissionnum", "srno", "scholarno", "scholarnumber", "regno", "registrationno", "registrationnumber", "enrollmentno", "enrolmentno", "grno", "enrollmentnumber", "enrolmentnumber", "प्रवेशक्रमांक", "प्रवेशसंख्या"] },
   { key: "fullName", label: "Student name (whole)", kind: "optional", input: "text", hint: "The last word becomes the last name", synonyms: ["studentname", "name", "nameofstudent", "fullname", "studentsname", "nameofthestudent", "studentfullname", "pupilname", "candidatename", "childname", "nameofchild", "nameofpupil", "studentsfullname", "छात्रकानाम", "विद्यार्थीकानाम", "नाम"] },
   { key: "firstName", label: "First name", kind: "required", input: "text", hint: "An initial is fine", synonyms: ["firstname", "fname", "givenname", "studentfirstname", "first"] },
-  { key: "lastName", label: "Last name", kind: "required", input: "text", hint: "An initial is fine", synonyms: ["lastname", "lname", "surname", "familyname", "studentlastname", "last"] },
-  { key: "gender", label: "Gender", kind: "required", input: "gender", hint: "Male, Female, Other (M, F, Boy, Girl work)", synonyms: ["gender", "sex", "mf", "boygirl", "gendermf", "लिंग"] },
-  { key: "dateOfBirth", label: "Date of birth", kind: "required", input: "date", hint: "DD-MM-YYYY", synonyms: ["dateofbirth", "dob", "birthdate", "dateofbirthddmmyyyy", "dobddmmyyyy", "birthday", "birthdt", "dateofbirthddmmyy", "जन्मतिथि", "जन्मदिनांक", "जन्मतारीख"] },
+  { key: "lastName", label: "Last name", kind: "optional", input: "text", hint: "An initial is fine", synonyms: ["lastname", "lname", "surname", "familyname", "studentlastname", "last"] },
+  { key: "gender", label: "Gender", kind: "optional", input: "gender", hint: "Male, Female, Other (M, F, Boy, Girl work)", synonyms: ["gender", "sex", "mf", "boygirl", "gendermf", "लिंग"] },
+  { key: "dateOfBirth", label: "Date of birth", kind: "optional", input: "date", hint: "DD-MM-YYYY", synonyms: ["dateofbirth", "dob", "birthdate", "dateofbirthddmmyyyy", "dobddmmyyyy", "birthday", "birthdt", "dateofbirthddmmyy", "जन्मतिथि", "जन्मदिनांक", "जन्मतारीख"] },
   { key: "className", label: "Class", kind: "required", input: "class", hint: "V, 5th, Class 5 or 5-A", synonyms: ["class", "classname", "std", "standard", "grade", "classsection", "classandsection", "currentclass", "admittedclass", "classsec", "classdivision", "classdiv", "classwithsection", "classstd", "कक्षा"] },
   { key: "stream", label: "Stream", kind: "optional", input: "stream", hint: "Class 11 and 12: Science, Commerce...", synonyms: ["stream", "streamname", "group", "subjectgroup", "faculty"] },
   { key: "sectionName", label: "Section", kind: "optional", input: "section", hint: "Chosen for you when empty", synonyms: ["section", "sec", "div", "division", "sectionname", "सेक्शन", "अनुभाग"] },
@@ -721,7 +721,13 @@ export interface PreparedRow {
   autoSection: { word: string } | null;
   /** What is sent to the server. */
   input: ImportRowInput;
+  /** What stops the row: no name, no class (or a stream, section or class the file is not for). Only a row with none is uploaded. */
   problems: RowProblem[];
+  /**
+   * Details that are missing or wrong (2026-12-17, the owner's rule: an upload is never stopped by them): the row is uploaded without
+   * them, a wrong value is left out by the server, and the student's page lists what is still to be filled in.
+   */
+  gaps: RowProblem[];
   warnings: string[];
   /** Where each guardian of the body came from, to name a problem by its column ("Father's mobile"). */
   guardianSources: GuardianSource[];
@@ -837,6 +843,7 @@ export function prepareRow(
     return column !== null ? tidy(sheetRow.cells[column] ?? "") : "";
   };
   const problems: RowProblem[] = [];
+  const gaps: RowProblem[] = [];
   const warnings: string[] = [];
 
   // The name: first and last name columns, or the whole name split at its last word.
@@ -983,16 +990,16 @@ export function prepareRow(
   };
 
   const admissionNumber = get("admissionNumber").toUpperCase();
-  if (admissionNumber && !ADMISSION_NUMBER.test(admissionNumber)) problems.push({ label: "Admission no.", message: ADMISSION_NUMBER_MESSAGE, fields: ["admissionNumber"] });
+  if (admissionNumber && !ADMISSION_NUMBER.test(admissionNumber)) gaps.push({ label: "Admission no.", message: ADMISSION_NUMBER_MESSAGE, fields: ["admissionNumber"] });
   // The lists the form offers as a dropdown (its check never sees a value outside them there): the server's words, or what to write.
-  if (values.gender && !(GENDERS as readonly string[]).includes(values.gender)) problems.push({ label: "Gender", message: "Write Male, Female or Other", fields: ["gender"] });
-  if (values.address.state && !(STATES as readonly string[]).includes(values.address.state)) problems.push({ label: "State", message: "Choose a state from the list", fields: ["state"] });
-  if (values.bloodGroup && !(BLOOD_GROUPS as readonly string[]).includes(values.bloodGroup)) problems.push({ label: "Blood group", message: "Choose a blood group from the list", fields: ["bloodGroup"] });
-  if (values.category && !(CATEGORIES as readonly string[]).includes(values.category)) problems.push({ label: "Category", message: "Choose a category from the list", fields: ["category"] });
-  if (values.religion && !(RELIGIONS as readonly string[]).includes(values.religion)) problems.push({ label: "Religion", message: "Choose a religion from the list", fields: ["religion"] });
-  if (values.disability && !(DISABILITIES as readonly string[]).includes(values.disability)) problems.push({ label: "Disability (CWSN)", message: "Choose a disability from the list", fields: ["disability"] });
+  if (values.gender && !(GENDERS as readonly string[]).includes(values.gender)) gaps.push({ label: "Gender", message: "Write Male, Female or Other", fields: ["gender"] });
+  if (values.address.state && !(STATES as readonly string[]).includes(values.address.state)) gaps.push({ label: "State", message: "Choose a state from the list", fields: ["state"] });
+  if (values.bloodGroup && !(BLOOD_GROUPS as readonly string[]).includes(values.bloodGroup)) gaps.push({ label: "Blood group", message: "Choose a blood group from the list", fields: ["bloodGroup"] });
+  if (values.category && !(CATEGORIES as readonly string[]).includes(values.category)) gaps.push({ label: "Category", message: "Choose a category from the list", fields: ["category"] });
+  if (values.religion && !(RELIGIONS as readonly string[]).includes(values.religion)) gaps.push({ label: "Religion", message: "Choose a religion from the list", fields: ["religion"] });
+  if (values.disability && !(DISABILITIES as readonly string[]).includes(values.disability)) gaps.push({ label: "Disability (CWSN)", message: "Choose a disability from the list", fields: ["disability"] });
   for (const key of ["rteSeat", "bpl"] as const) {
-    if (normaliseYesNo(get(key)) === null) problems.push({ label: fieldDef(key).label, message: "Write Yes or No", fields: [key] });
+    if (normaliseYesNo(get(key)) === null) gaps.push({ label: fieldDef(key).label, message: "Write Yes or No", fields: [key] });
   }
 
   // What the school made mandatory is needed of this row, by its class.
@@ -1005,7 +1012,7 @@ export function prepareRow(
     if (!raw) continue;
     if (field.type === "yesNo") {
       const yes = normaliseYesNo(raw);
-      if (yes === null) problems.push({ label: field.label, message: "Write Yes or No", fields: [field.key] });
+      if (yes === null) gaps.push({ label: field.label, message: "Write Yes or No", fields: [field.key] });
       else values.custom[field.key] = yes;
     } else if (field.type === "date") values.custom[field.key] = normaliseDay(raw);
     else if (field.type === "choice") values.custom[field.key] = field.options.find((o) => o.toLowerCase() === raw.toLowerCase()) ?? raw;
@@ -1036,7 +1043,8 @@ export function prepareRow(
       const missing = (["Father", "Mother"] as const).filter((relation) => !guardians.some((g) => g.relation === relation));
       problem = { ...problem, fields: missing.map((relation) => (relation === "Father" ? "fatherName" : "motherName")) };
     }
-    problems.push(problem);
+    // Only a missing name or class stops the row; everything else is a gap, filled in later.
+    (path === "firstName" || path === "classId" || path === "sectionId" ? problems : gaps).push(problem);
     // A mandatory box left empty.
     const occupation = /^guardians\.(\d+)\.occupation$/.exec(path);
     if (!ownField && !occupation && !bothParents && !SCHOOL_PATHS.has(path)) continue;
@@ -1063,6 +1071,7 @@ export function prepareRow(
       student: toAdmission(values, { allowOverCapacity: false, confirmNotDuplicate: false }, ownFields),
     },
     problems,
+    gaps,
     warnings,
     guardianSources: sources,
     ...(lacking.length > 0 ? { lacking } : {}),
@@ -1089,10 +1098,10 @@ export function forgiveKnownParents(rows: readonly PreparedRow[], known: Readonl
   const have = new Set(known);
   return rows.map((row) => {
     const forgiven = Object.entries(row.occupationOf ?? {}).flatMap(([field, mobile]) => (mobile && have.has(mobile) ? [field] : []));
-    const problems = forgiven.length === 0 ? row.problems : row.problems.filter((p) => !(p.fields.length === 1 && forgiven.includes(p.fields[0])));
+    const gaps = forgiven.length === 0 ? row.gaps : row.gaps.filter((p) => !(p.fields.length === 1 && forgiven.includes(p.fields[0])));
     // Only a row that can be uploaded brings its parents for the rows after it.
-    if (problems.length === 0) for (const g of row.input.student.guardians) if (g.mobile) have.add(g.mobile);
-    return forgiven.length === 0 ? row : { ...row, problems, lacking: (row.lacking ?? []).filter((f) => !forgiven.includes(f)) };
+    if (row.problems.length === 0) for (const g of row.input.student.guardians) if (g.mobile) have.add(g.mobile);
+    return forgiven.length === 0 ? row : { ...row, gaps, lacking: (row.lacking ?? []).filter((f) => !forgiven.includes(f)) };
   });
 }
 
@@ -1218,12 +1227,16 @@ export function placeInSections(
   });
 }
 
+/** A row's father's name as it is compared: no case, one space between words; "" when the row has none. */
+const fatherKeyOf = (s: { guardians: { relation: string; name: string }[] }) => tidy(s.guardians.find((g) => g.relation === "Father")?.name ?? "").toLowerCase();
+
 /**
  * Problems only the whole file shows: the same student twice (name, birthday and primary mobile), the same admission number twice, the
  * same Aadhaar number twice and a roll number used twice in a section. The later row gets the problem (the server would refuse it
  * anyway). The same student twice is said once, as the same student, not again as a repeated number.
  */
 export function crossCheck(rows: readonly PreparedRow[]): Map<number, RowProblem[]> {
+  const fathers = new Map<string, { row: number; day: string }[]>();
   const found = new Map<number, RowProblem[]>();
   const add = (row: number, problem: RowProblem) => found.set(row, [...(found.get(row) ?? []), problem]);
   const students = new Map<string, number>();
@@ -1233,10 +1246,26 @@ export function crossCheck(rows: readonly PreparedRow[]): Map<number, RowProblem
   for (const r of rows) {
     const s = r.input.student;
     const primary = s.guardians.find((g) => g.isPrimary)?.mobile ?? "";
-    const who = `${tidy(s.firstName).toLowerCase()} ${tidy(s.lastName).toLowerCase()}|${s.dateOfBirth}|${primary}`;
-    const earlier = students.get(who);
+    // With no birthday and no mobile, the father tells children of one name apart; with none of the three, only the class does.
+    const bareKey = !isRealDay(s.dateOfBirth) && !primary;
+    const who = `${tidy(s.firstName).toLowerCase()} ${tidy(s.lastName).toLowerCase()}|${s.dateOfBirth}|${primary}${bareKey ? (fatherKeyOf(s) ? `|father:${fatherKeyOf(s)}` : `|class:${r.classId}`) : ""}`;
+    let earlier = students.get(who);
     if (earlier !== undefined) add(r.row, { label: "Row", message: `The same student as row ${earlier}`, fields: [] });
-    else students.set(who, r.row);
+    else {
+      students.set(who, r.row);
+      // The same name and the same father is the same child (whatever the class or the mobile), unless both have a birthday and it differs.
+      const dad = fatherKeyOf(s);
+      const name = `${tidy(s.firstName).toLowerCase()} ${tidy(s.lastName).toLowerCase()}`;
+      if (dad && tidy(s.firstName)) {
+        const seen = fathers.get(`${name}|${dad}`) ?? [];
+        const day = isRealDay(s.dateOfBirth) ? s.dateOfBirth : "";
+        const same = seen.find((x) => !x.day || !day || x.day === day);
+        if (same) {
+          earlier = same.row;
+          add(r.row, { label: "Row", message: `The same student as row ${same.row}: the same name and the same father`, fields: [] });
+        } else fathers.set(`${name}|${dad}`, [...seen, { row: r.row, day }]);
+      }
+    }
     const number = r.input.admissionNumber;
     if (number) {
       const before = numbers.get(number);
@@ -1277,14 +1306,17 @@ export function matchInputOf(rows: readonly PreparedRow[]): ImportMatchRow[] {
     const s = r.input.student;
     const firstName = tidy(s.firstName);
     const lastName = tidy(s.lastName);
-    if (!firstName || !lastName || !isRealDay(s.dateOfBirth)) continue;
+    const fatherName = tidy(s.guardians.find((g) => g.relation === "Father")?.name ?? "");
+    const hasDay = isRealDay(s.dateOfBirth);
+    if (!firstName || (!hasDay && !fatherName)) continue;
     const mobile = s.guardians.find((g) => g.isPrimary)?.mobile;
     const aadhaar = s.aadhaarNumber?.replace(/[\s-]/g, "");
     asked.push({
       row: r.row,
       firstName,
       lastName,
-      dateOfBirth: s.dateOfBirth,
+      ...(hasDay ? { dateOfBirth: s.dateOfBirth } : {}),
+      ...(fatherName ? { fatherName } : {}),
       ...(mobile ? { mobile } : {}),
       ...(r.input.admissionNumber ? { admissionNumber: r.input.admissionNumber } : {}),
       ...(aadhaar ? { aadhaarNumber: aadhaar } : {}),

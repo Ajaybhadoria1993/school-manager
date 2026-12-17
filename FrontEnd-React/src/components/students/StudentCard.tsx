@@ -2,8 +2,9 @@ import { Link } from "react-router";
 import { ChevronRight, Phone } from "lucide-react";
 import { TONES } from "../../constants/tones";
 import { cn } from "../../utils/helpers";
-import { ageText, avatarTone, formatMobile, placeLabel } from "../../utils/students";
+import { avatarTone, formatMobile, genderAge, placeLabel } from "../../utils/students";
 import type { StudentRow } from "../../types";
+import { MissingBadge } from "./MissingBadge";
 import { StudentAvatar } from "./StudentAvatar";
 
 /**
@@ -42,8 +43,9 @@ export function StudentCard({ student, index }: { student: StudentRow; index: nu
             </span>
           )}
           <span className="rounded-lg bg-surface-muted px-2.5 py-1 text-xs font-semibold text-foreground-muted ring-1 ring-inset ring-border">
-            {student.gender} · {ageText(student.dateOfBirth)}
+            {genderAge(student.gender, student.dateOfBirth)}
           </span>
+          <MissingBadge count={student.missingCount} />
         </div>
 
         {guardian && (

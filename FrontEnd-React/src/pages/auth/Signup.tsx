@@ -148,6 +148,7 @@ export default function SignupPage() {
     <AuthShell
       title="Register your school"
       subtitle="We will email you a link to confirm your address. It takes about five minutes."
+      extraSubtitle
       footer={
         <>
           {import.meta.env.VITE_GOOGLE_CLIENT_ID && (

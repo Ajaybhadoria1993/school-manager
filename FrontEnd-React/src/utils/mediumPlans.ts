@@ -1,7 +1,7 @@
 import { span12 } from "./clock";
 import { CLASS_LEVELS, MAX_SENIOR_STREAMS, MAX_STREAM_NAME, boardLabel, formatClassRange } from "../constants/schoolOptions";
 import type { BoardDraft, BoardEntry, MediumPlan, MediumPlanDraft, PlanClass } from "../types";
-import { DEFAULT_SETUP, daysLabel, describeDay, generateDay, setupFromSlots, setupProblems, slotProblems, type DaySetup } from "./timings";
+import { DEFAULT_SETUP, daysLabel, describeDay, formatMinutes, generateDay, setupFromSlots, setupProblems, slotProblems, visibleClash, type DaySetup } from "./timings";
 
 /**
  * Onboarding asks each medium of each board for its own classes (with sections and seats, and a class per stream in 11 and 12) and its own
@@ -155,8 +155,16 @@ export function classRangeSummary(lowest: string, highest: string): string {
 /** One plan for each medium of the board, in the same order: the ones already filled in are kept, a new medium starts empty. */
 export const syncPlans = (plans: readonly MediumPlanDraft[], mediums: readonly string[]): MediumPlanDraft[] => mediums.map((medium) => plans.find((p) => p.medium === medium) ?? emptyPlan(medium));
 
+/**
+ * What is wrong with a day's numbers. A lunch or a short break that starts in the middle of a period is refused here too, as on the timings
+ * page (2026-12-17, the owner: every period the same length): the screen's warning has to be fixed before Save & Continue.
+ */
 function dayProblem(setup: DaySetup): string | null {
-  return setupProblems(setup)[0] ?? slotProblems(generateDay(setup).slots)[0]?.message ?? null;
+  const first = setupProblems(setup)[0];
+  if (first) return first;
+  const clash = visibleClash(setup);
+  if (clash) return `Fix the warning above: ${clash.what} starts in the middle of Period ${clash.period}, so every period cannot be ${formatMinutes(clash.periodMinutes)}.`;
+  return slotProblems(generateDay(setup).slots)[0]?.message ?? null;
 }
 
 /** What is wrong with a plan, by the name of the box it is about (`prefix` is "boards.0.plans.1"). */

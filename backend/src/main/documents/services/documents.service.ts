@@ -55,8 +55,8 @@ export interface IdCardDto {
     admissionNumber: string;
     rollNumber: number | null;
     classLabel: string | null;
-    dateOfBirth: string;
-    gender: string;
+    dateOfBirth: string | null;
+    gender: string | null;
     bloodGroup: string | null;
     address: string | null;
     photo: string | null;
@@ -80,7 +80,7 @@ export interface ReportCardDto {
   school: SchoolHeaderDto;
   year: { name: string };
   exam: { id: string; name: string; kind: string; startDate: string; endDate: string };
-  student: { id: string; name: string; admissionNumber: string; rollNumber: number | null; className: string | null; sectionName: string | null; sectionCount: number; dateOfBirth: string; gender: string; fatherName: string | null; motherName: string | null; photo: string | null };
+  student: { id: string; name: string; admissionNumber: string; rollNumber: number | null; className: string | null; sectionName: string | null; sectionCount: number; dateOfBirth: string | null; gender: string | null; fatherName: string | null; motherName: string | null; photo: string | null };
   subjects: ReportSubjectDto[];
   /** Null while no subject has a mark in. */
   /** "awaited": nothing is failed yet, but a paper of the class has no marks, so it cannot be called a pass. */
@@ -102,7 +102,7 @@ export interface AdmitCardDto {
   school: SchoolHeaderDto;
   year: { name: string };
   exam: { id: string; name: string; kind: string; startDate: string; endDate: string };
-  student: { id: string; name: string; admissionNumber: string; rollNumber: number | null; classLabel: string | null; dateOfBirth: string; gender: string; fatherName: string | null; photo: string | null };
+  student: { id: string; name: string; admissionNumber: string; rollNumber: number | null; classLabel: string | null; dateOfBirth: string | null; gender: string | null; fatherName: string | null; photo: string | null };
   /** The class's papers in this exam, in the order they are written. */
   papers: { date: string; day: string; subject: string; start: string; end: string; durationMinutes: number; maxMarks: number | null }[];
   principalName: string | null;
@@ -217,7 +217,7 @@ export class DocumentsService {
           admissionNumber: s.admissionNumber,
           rollNumber: place?.rollNumber ?? null,
           classLabel: place ? placeTitle(place.className, place.sectionName, place.sectionCount) : null,
-          dateOfBirth: dayOf(s.dateOfBirth),
+          dateOfBirth: s.dateOfBirth ? dayOf(s.dateOfBirth) : null,
           gender: s.gender,
           bloodGroup: s.bloodGroup ?? null,
           address: joined([a?.line1, a?.line2, a?.city, a?.state, a?.pincode]) || null,
@@ -379,7 +379,7 @@ export class DocumentsService {
           className: place?.className ?? null,
           sectionName: place?.sectionName ?? null,
           sectionCount: place?.sectionCount ?? 0,
-          dateOfBirth: dayOf(s.dateOfBirth),
+          dateOfBirth: s.dateOfBirth ? dayOf(s.dateOfBirth) : null,
           gender: s.gender,
           fatherName: father ? (guardianName.get(father.guardianId.toString()) ?? null) : null,
           motherName: mother ? (guardianName.get(mother.guardianId.toString()) ?? null) : null,
@@ -443,7 +443,7 @@ export class DocumentsService {
           admissionNumber: s.admissionNumber,
           rollNumber: place?.rollNumber ?? null,
           classLabel: place ? placeTitle(place.className, place.sectionName, place.sectionCount) : null,
-          dateOfBirth: dayOf(s.dateOfBirth),
+          dateOfBirth: s.dateOfBirth ? dayOf(s.dateOfBirth) : null,
           gender: s.gender,
           fatherName: father ? (guardianName.get(father.guardianId.toString()) ?? null) : null,
           photo: photos.get(s._id.toString()) ?? null,

@@ -3,6 +3,7 @@ import { requireAuth, requireAuthLoose, requireRole } from "../../../../middlewa
 import { photoFile } from "../../../../middleware/uploadPhoto";
 import { resumeFile } from "../../../../middleware/uploadResume";
 import { documentFile } from "../../../../middleware/uploadDocument";
+import { numberTryLimiter } from "../../../../middleware/rateLimit";
 import { validate } from "../../../../middleware/validate";
 import { downloadResume, getDocument, getDocuments, myPersonRecords, saveOwnDocument, getMyPhoto, getMyProfile, getResume, myTeacherRecords, removeMyPhoto, removeResume, saveMyPhoto, saveOwnResume, updateMyProfile } from "../../controllers/profile.controller";
 import { ownProfileSchema } from "../../schemas/profile.schemas";
@@ -21,7 +22,7 @@ router.delete("/photo", requireAuthLoose, staffOfSchool, removeMyPhoto);
 
 // The details of an approved school: while it is being set up, its onboarding form is where they are written.
 router.get("/", requireAuth, staffOfSchool, getMyProfile);
-router.put("/", requireAuth, staffOfSchool, validate(ownProfileSchema), updateMyProfile);
+router.put("/", requireAuth, staffOfSchool, numberTryLimiter, validate(ownProfileSchema), updateMyProfile);
 
 // A teacher's own resume (a staff member who also teaches too).
 router.get("/resume", requireAuth, staffOfSchool, myTeacherRecords, getResume);

@@ -211,6 +211,15 @@ describe("Students, active and inactive", () => {
 });
 
 describe("Students, a school that has students", () => {
+  it("marks a student who still lacks details (an upload brought only a name and a class), and nobody else; a missing gender and birthday do not break the row", async () => {
+    school([{ ...ASHA, gender: null, dateOfBirth: null, missingCount: 3 }, KABIR]);
+    openPage();
+    await screen.findByText("Asha Verma");
+    expect(screen.getAllByText("3 to fill in").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/^0 to fill in/)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/to fill in/).every((el) => /^3 to fill in$/.test(el.textContent ?? ""))).toBe(true);
+  });
+
   it("Add student carries the class and section chosen in the list, so the form opens with them filled in", async () => {
     school([ASHA]);
     openPage("/school/students?class=c6&section=c6-A");

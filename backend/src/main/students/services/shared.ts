@@ -38,9 +38,12 @@ export interface StudentRowDto {
   name: string;
   gender: IStudent["gender"];
   admissionNumber: string;
-  dateOfBirth: string;
+  /** null for a student a bulk upload brought without one (filled in later). */
+  dateOfBirth: string | null;
   admissionDate: string;
   status: IStudent["status"];
+  /** How many details the student still lacks (services/missingDetails.ts); 0 is a complete student. The list only. */
+  missingCount?: number;
   /** This year's place; null for a student who has none this year. */
   place: PlaceDto | null;
   primaryGuardian: GuardianSummaryDto | null;
@@ -185,6 +188,8 @@ export interface StudentDetailDto extends Omit<StudentRowDto, "primaryGuardian">
   /** The answers to the school's own fields, by their key. */
   custom: Record<string, string | number | boolean>;
   guardians: StudentGuardianDto[];
+  /** What the student still lacks, in the form's words (services/missingDetails.ts); empty for a complete student. */
+  missing: string[];
   /** Every year, newest first. */
   enrolments: EnrolmentDto[];
   siblings: SiblingDto[];

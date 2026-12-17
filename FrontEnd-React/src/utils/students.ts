@@ -178,8 +178,8 @@ export function formFromStudent(s: StudentDetail): StudentFormValues {
   return {
     firstName: s.firstName,
     lastName: s.lastName,
-    gender: s.gender,
-    dateOfBirth: s.dateOfBirth,
+    gender: s.gender ?? "",
+    dateOfBirth: s.dateOfBirth ?? "",
     admissionDate: s.admissionDate,
     classId: s.place?.classId ?? "",
     sectionId: s.place?.sectionId ?? "",
@@ -696,8 +696,14 @@ export function avatarTone(seed: string): Tone {
   return AVATAR_TONES[hash % AVATAR_TONES.length];
 }
 
+/** "Female · 8 years" for a card: a gender or birthday the student does not have yet is left out ("-" when both are). */
+export function genderAge(gender: string | null, dateOfBirth: string | null): string {
+  return [gender, dateOfBirth ? ageText(dateOfBirth) : null].filter(Boolean).join(" · ") || "-";
+}
+
 /** "8 years" today. */
-export function ageText(dateOfBirth: string): string {
+export function ageText(dateOfBirth: string | null): string {
+  if (!dateOfBirth) return "-";
   const age = ageOn(dateOfBirth, todayInIndia());
   return `${age} year${age === 1 ? "" : "s"}`;
 }

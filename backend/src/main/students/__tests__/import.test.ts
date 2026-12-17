@@ -250,20 +250,25 @@ describe("checking the rows (dry run)", () => {
     // A brother through the same parent's number: linked, with a warning that says so.
     expect(byRow[3]).toMatchObject({ ok: true, errors: [] });
     expect(byRow[3].warnings[0]).toContain("Ravi Verma (9876543210) is already in your school: linked as saved.");
-    expect(byRow[4]).toMatchObject({ ok: false, errors: [{ path: "gender", message: "Choose the gender" }] });
+    // A wrong gender or a number that cannot be used does not stop the row: it is said, and left out.
+    expect(byRow[4]).toMatchObject({ ok: true, errors: [] });
+    expect(byRow[4].warnings.join(" ")).toContain("Choose the gender");
+    expect(byRow[4].missing).toContain("Gender");
     expect(byRow[5]).toMatchObject({ ok: false, errors: [{ path: "sectionId", message: "Choose the section" }] });
     expect(byRow[6].ok).toBe(false);
     expect(byRow[6].errors[0].message).toContain("Asha Verma, born on 2016-05-14, is already in your school");
-    expect(byRow[7]).toMatchObject({ ok: false, errors: [{ path: "admissionNumber", message: "Use letters, digits and / - . _ in the admission number (up to 30)" }] });
+    expect(byRow[7]).toMatchObject({ ok: true, errors: [] });
+    expect(byRow[7].warnings.join(" ")).toContain("Use letters, digits and / - . _ in the admission number (up to 30)");
+    // A number that is another student's is a real clash, still refused.
     expect(byRow[8]).toMatchObject({ ok: false, errors: [{ path: "admissionNumber", message: "Admission number ADM-2026-0001 is already Asha Verma's" }] });
     expect(byRow[9]).toMatchObject({ ok: true });
-    expect(res.body.data).toMatchObject({ dryRun: true, ok: 2, failed: 5 });
+    expect(res.body.data).toMatchObject({ dryRun: true, ok: 4, failed: 3 });
 
     expect(await Student.countDocuments({ tenantId: s.tenantId })).toBe(1);
     expect(await Guardian.countDocuments({ tenantId: s.tenantId })).toBe(1);
   });
 
-  it("refuses a row that gives a child two fathers or two mothers, naming the second one, and admits the same family written right", async () => {
+  it("a row that gives a child two fathers or two mothers is admitted: the second one is saved as a guardian, and the row says so", async () => {
     const s = await school();
     const parents = (...relations: string[]) => ({ guardians: relations.map((relation, i) => ({ name: `Parent ${letters(i)}`, relation, isPrimary: i === 0, mobile: `98000000${i}0` })) });
     const res = await importRows(s.token, {
@@ -275,10 +280,14 @@ describe("checking the rows (dry run)", () => {
       ],
     });
     const byRow = Object.fromEntries(res.body.data.results.map((r: { row: number }) => [r.row, r]));
-    expect(byRow[3]).toMatchObject({ ok: false, errors: [{ path: "guardians.1.relation", message: "A child has only one father: choose Guardian or Other for this one" }] });
-    expect(byRow[4]).toMatchObject({ ok: false, errors: [{ path: "guardians.2.relation", message: "A child has only one mother: choose Guardian or Other for this one" }] });
-    expect(byRow[5].ok).toBe(true);
-    expect(await Student.countDocuments({ tenantId: s.tenantId })).toBe(1);
+    expect(byRow[3]).toMatchObject({ ok: true, errors: [] });
+    expect(byRow[3].warnings.join(" ")).toContain("A child has only one father: choose Guardian or Other for this one");
+    expect(byRow[4]).toMatchObject({ ok: true, errors: [] });
+    expect(byRow[4].warnings.join(" ")).toContain("A child has only one mother");
+    expect(byRow[5]).toMatchObject({ ok: true });
+    expect(await Student.countDocuments({ tenantId: s.tenantId })).toBe(3);
+    const aman = await Student.findOne({ tenantId: s.tenantId, firstName: "Aman" }).lean();
+    expect(aman?.guardians.map((g) => g.relation)).toEqual(["Father", "Guardian"]);
   });
 
   it("is refused as a whole for a school with no academic year, and for anyone who may not admit", async () => {
@@ -331,17 +340,19 @@ describe("importing the rows", () => {
     expect(await Student.countDocuments({ tenantId: s.tenantId })).toBe(4);
   });
 
-  it("admits rows whose Aadhaar numbers are any 12 digits (a file of made-up or old numbers is not stopped); only a wrong number of digits is refused", async () => {
+  it("admits rows whose Aadhaar numbers are any 12 digits (a file of made-up or old numbers is not stopped); a wrong number of digits is left out with a warning", async () => {
     const s = await school();
     const numbers = ["999900000003", "999900000004", "123456789012", "000000000000", "9999 0000 0008"];
     const rows = numbers.map((aadhaarNumber, i) => row(i + 3, studentBody(s.class5, s.a, { firstName: `Kid${String.fromCharCode(65 + i)}`, aadhaarNumber, ...family(`Parent ${letters(i)}`, `91000000${10 + i}`) })));
     const bad = row(10, studentBody(s.class5, s.a, { firstName: "Short", aadhaarNumber: "99990000", ...family("Parent X", "9100000099") }));
     const res = await importRows(s.token, { dryRun: false, rows: [...rows, bad] });
     expect(res.status).toBe(200);
-    expect(res.body.data).toMatchObject({ ok: 5, failed: 1 });
-    expect(res.body.data.results[5]).toMatchObject({ row: 10, ok: false });
-    expect(JSON.stringify(res.body.data.results[5])).toContain("The Aadhaar number has 12 digits");
-    expect((await Student.find({ tenantId: s.tenantId }).select("aadhaarNumber").lean()).map((x) => x.aadhaarNumber).sort()).toEqual(["000000000000", "123456789012", "999900000003", "999900000004", "999900000008"]);
+    expect(res.body.data).toMatchObject({ ok: 6, failed: 0 });
+    expect(res.body.data.results[5]).toMatchObject({ row: 10, ok: true });
+    expect(JSON.stringify(res.body.data.results[5].warnings)).toContain("The Aadhaar number has 12 digits");
+    const kept = (await Student.find({ tenantId: s.tenantId }).select("aadhaarNumber").lean()).map((x) => x.aadhaarNumber);
+    expect(kept.filter(Boolean).sort()).toEqual(["000000000000", "123456789012", "999900000003", "999900000004", "999900000008"]);
+    expect(kept).toContain(null);
   });
 
   it("keeps a full section full unless the person said to go over, and then goes over", async () => {
@@ -412,7 +423,7 @@ describe("importing the rows", () => {
 describe("the details every school has, in a bulk upload", () => {
   const nursery = async (token: string) => (await request(app).post(`${academics}/classes`).set(auth(token)).send({ name: "Nursery", capacity: 2000, sectionCount: 0 })).body.data.id as string;
 
-  it("a row without the address, or into Class 1 to 12 without the previous school, waits for them, as on Add student", async () => {
+  it("a row without the address, or into Class 1 to 12 without the previous school, is admitted and lists them as missing", async () => {
     const s = await school();
     const small = await nursery(s.token);
     const rows = [
@@ -421,25 +432,137 @@ describe("the details every school has, in a bulk upload", () => {
       row(5, studentBody(small, null, { address: undefined, firstName: "Tara", ...family("Sunil Das", "9333333333") })),
       row(6, studentBody(s.class1, null, { firstName: "Kabir", ...family("Anil Mishra", "9444444444") })),
     ];
-    // A check says the same as the import.
+    // A check says the same as the import: nobody is stopped.
     const check = await importRows(s.token, { dryRun: true, rows });
-    expect(check.body.data.ok).toBe(2);
+    expect(check.body.data.ok).toBe(4);
 
     const res = await importRows(s.token, { dryRun: false, rows });
-    const byRow = Object.fromEntries(res.body.data.results.map((r: { row: number }) => [r.row, r])) as Record<number, { ok: boolean; errors: { path: string }[]; warnings: string[] }>;
-    expect(res.body.data).toMatchObject({ ok: 2, failed: 2 });
+    const byRow = Object.fromEntries(res.body.data.results.map((r: { row: number }) => [r.row, r])) as Record<number, { ok: boolean; errors: { path: string }[]; warnings: string[]; missing: string[] }>;
+    expect(res.body.data).toMatchObject({ ok: 4, failed: 0 });
     // Class 1 needs a previous school; Nursery does not; the address is needed for everyone.
-    expect(byRow[3].errors.map((e) => e.path)).toEqual(["previousSchool.name"]);
-    expect(byRow[4].ok).toBe(true);
-    expect(byRow[5].errors.map((e) => e.path)).toEqual(["address.line1", "address.city", "address.state", "address.pincode"]);
-    expect(byRow[6]).toMatchObject({ ok: true, warnings: [] });
-    expect(await Student.countDocuments({ tenantId: s.tenantId })).toBe(2);
+    expect(byRow[3].missing).toEqual(["Previous school"]);
+    expect(byRow[4].missing).toEqual([]);
+    expect(byRow[5].missing).toEqual(["House and street", "City or village", "State", "PIN code"]);
+    expect(byRow[6]).toMatchObject({ ok: true, warnings: [], missing: [] });
+    expect(await Student.countDocuments({ tenantId: s.tenantId })).toBe(4);
   });
 
-  it("an address that is given is still checked: a PIN code of 5 digits is refused", async () => {
+  it("an address that is given and wrong is left out with a warning: a PIN code of 5 digits", async () => {
     const s = await school();
     const res = await importRows(s.token, { dryRun: false, rows: [row(3, studentBody(s.class1, null, { address: { line1: "12 MG Road", city: "Bhopal", state: "Madhya Pradesh", pincode: "4620" } }))] });
-    expect(res.body.data.results[0]).toMatchObject({ ok: false, errors: [{ path: "address.pincode" }] });
+    expect(res.body.data.results[0]).toMatchObject({ ok: true, missing: ["PIN code"] });
+    expect(res.body.data.results[0].warnings.join(" ")).toContain("PIN code is 6 digits");
+    expect((await Student.findOne({ tenantId: s.tenantId }).lean())?.address).toMatchObject({ line1: "12 MG Road", pincode: null });
+  });
+});
+
+describe("an upload is never stopped by a missing or wrong detail (2026-12-17)", () => {
+  const detail = (token: string, id: string) => request(app).get(`${api}/${id}`).set(auth(token));
+
+  it("admits a row that has only a name and a class: no gender, birthday or parent, and says what is still missing", async () => {
+    const s = await school();
+    const res = await importRows(s.token, { dryRun: false, rows: [row(3, { firstName: "Asha", classId: s.class1 })] });
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ ok: 1, failed: 0 });
+    const made = res.body.data.results[0];
+    expect(made).toMatchObject({ ok: true, errors: [] });
+    expect(made.missing).toEqual(expect.arrayContaining(["Gender", "Date of birth", "Parent's mobile number"]));
+
+    const student = await Student.findOne({ tenantId: s.tenantId }).lean();
+    expect(student).toMatchObject({ firstName: "Asha", lastName: "", gender: null, dateOfBirth: null, guardians: [] });
+    // The student's page says the same, and the list marks the student.
+    const page = await detail(s.token, made.student.id);
+    expect(page.status).toBe(200);
+    expect(page.body.data.missing).toEqual(made.missing);
+    expect(page.body.data).toMatchObject({ gender: null, dateOfBirth: null, guardians: [] });
+    const list = await request(app).get(api).set(auth(s.token));
+    expect(list.body.data.items[0]).toMatchObject({ name: "Asha", missingCount: made.missing.length });
+  });
+
+  it("leaves out a wrong value and says so, instead of refusing the row", async () => {
+    const s = await school();
+    const res = await importRows(s.token, {
+      dryRun: false,
+      rows: [
+        row(3, studentBody(s.class5, s.a, { gender: "Robot", bloodGroup: "Z+", category: "Rich", address: { line1: "12 MG Road", city: "Bhopal", state: "Narnia", pincode: "4620" } })),
+        row(4, studentBody(s.class5, s.a, { firstName: "Kabir", dateOfBirth: "1990-01-01", guardians: [{ name: "Anil Rao", relation: "Father", isPrimary: true, mobile: "12345" }] }), "bad#number"),
+      ],
+    });
+    expect(res.body.data).toMatchObject({ ok: 2, failed: 0 });
+    const [first, second] = res.body.data.results;
+    expect(first.warnings.join(" ")).toContain("Choose the gender");
+    // A wrong blood group or category is said in a warning; it is "missing" only where the school made it mandatory.
+    expect(first.warnings.join(" ")).toContain("Choose a blood group from the list");
+    expect(first.warnings.join(" ")).toContain("Choose a category from the list");
+    expect(first.missing).toEqual(expect.arrayContaining(["Gender", "State", "PIN code"]));
+    expect(second.missing).toEqual(expect.arrayContaining(["Date of birth", "Parent's mobile number"]));
+    const asha = await Student.findOne({ tenantId: s.tenantId, firstName: "Asha" }).lean();
+    expect(asha).toMatchObject({ gender: null, bloodGroup: null, category: null, address: { line1: "12 MG Road", state: null, pincode: null } });
+    const kabir = await Student.findOne({ tenantId: s.tenantId, firstName: "Kabir" }).lean();
+    expect(kabir?.dateOfBirth).toBeNull();
+    expect(kabir?.admissionNumber).toMatch(/^ADM-/);
+  });
+
+  it("does not hold a row to what the school made mandatory: it is listed as missing", async () => {
+    const s = await school();
+    const res = await importRows(s.token, { dryRun: false, rows: [row(3, studentBody(s.class1, null, { address: undefined, previousSchool: undefined }))] });
+    expect(res.body.data.results[0]).toMatchObject({ ok: true, errors: [] });
+    expect(res.body.data.results[0].missing).toEqual(expect.arrayContaining(["House and street", "City or village", "State", "PIN code", "Previous school"]));
+  });
+
+  it("still refuses a row with no name or no class, and a student who is already in the school", async () => {
+    const s = await school();
+    await request(app).post(api).set(auth(s.token)).send(studentBody(s.class5, s.a));
+    const res = await importRows(s.token, {
+      dryRun: false,
+      rows: [row(3, { classId: s.class1 }), row(4, { firstName: "Mira" }), row(5, studentBody(s.class5, s.a))],
+    });
+    const byRow = Object.fromEntries(res.body.data.results.map((r: { row: number }) => [r.row, r]));
+    expect(byRow[3]).toMatchObject({ ok: false, errors: [{ path: "firstName" }] });
+    expect(byRow[4]).toMatchObject({ ok: false, errors: [{ path: "classId" }] });
+    expect(byRow[5]).toMatchObject({ ok: false, code: "DUPLICATE_STUDENT" });
+  });
+
+  it("a parent can be added later to a student who came without one: the first becomes primary, a known number is linked, a second father is refused", async () => {
+    const s = await school();
+    const res = await importRows(s.token, { dryRun: false, rows: [row(3, { firstName: "Asha", classId: s.class1 }), row(4, { firstName: "Kabir", classId: s.class1 })] });
+    const [asha, kabir] = res.body.data.results.map((r: { student: { id: string } }) => r.student.id) as string[];
+    const add = (id: string, body: object) => request(app).post(`${api}/${id}/guardians`).set(auth(s.token)).send(body);
+
+    const first = await add(asha, { name: "Ravi Verma", relation: "Father", mobile: "9876543210" });
+    expect(first.status, JSON.stringify(first.body)).toBe(201);
+    expect(first.body.data.guardians).toMatchObject([{ name: "Ravi Verma", relation: "Father", isPrimary: true, mobile: "9876543210" }]);
+    expect(first.body.data.missing).not.toContain("Parent's mobile number");
+    expect(first.body.data.missing).not.toContain("Parent's name");
+
+    // The same number for a brother: the parent is linked, not copied.
+    const brother = await add(kabir, { name: "Someone Else", relation: "Father", mobile: "9876543210" });
+    expect(brother.status).toBe(201);
+    expect(await Guardian.countDocuments({ tenantId: s.tenantId, mobile: "9876543210" })).toBe(1);
+    expect(brother.body.data.guardians[0].name).toBe("Ravi Verma");
+
+    // Another father for the same child; the same parent twice.
+    expect((await add(asha, { name: "Anil Rao", relation: "Father", mobile: "9111111111" })).status).toBe(400);
+    expect((await add(asha, { name: "Ravi Verma", relation: "Guardian", mobile: "9876543210" })).status).toBe(409);
+    // A mother with no mobile number is saved with her name.
+    const mother = await add(asha, { name: "Sita Verma", relation: "Mother" });
+    expect(mother.status).toBe(201);
+    expect(mother.body.data.guardians.map((g: { isPrimary: boolean }) => g.isPrimary)).toEqual([true, false]);
+  });
+
+  it("a detail filled in later shortens the list, and a complete student has none", async () => {
+    const s = await school();
+    const res = await importRows(s.token, { dryRun: false, rows: [row(3, { firstName: "Asha", classId: s.class1 })] });
+    const id = res.body.data.results[0].student.id as string;
+    const before = (await detail(s.token, id)).body.data.missing as string[];
+    const patch = await request(app).patch(`${api}/${id}`).set(auth(s.token)).send({ gender: "Female", dateOfBirth: "2016-05-14" });
+    expect(patch.status).toBe(200);
+    const after = (await detail(s.token, id)).body.data.missing as string[];
+    expect(before).toEqual(expect.arrayContaining(["Gender", "Date of birth"]));
+    expect(after).not.toContain("Gender");
+    expect(after).not.toContain("Date of birth");
+    const whole = await request(app).post(api).set(auth(s.token)).send(studentBody(s.class5, s.a, { firstName: "Zoya", ...family("Imran Ali", "9222222222") }));
+    expect((await detail(s.token, whole.body.data.id)).body.data.missing).toEqual([]);
   });
 });
 
@@ -471,8 +594,9 @@ describe("the school's own fields in a bulk upload", () => {
         row(4, studentBody(s.class5, s.a, { firstName: "Kabir", ...family("Anil Rao", "9111111111"), custom: { c_house1: "Green" } })),
       ],
     });
-    expect(res.body.data.results.map((r: { ok: boolean }) => r.ok)).toEqual([true, false]);
-    expect(res.body.data.results[1].errors).toEqual([{ path: "custom.c_house1", message: "Choose the House from the list" }]);
+    // An answer that is not one of the field's choices is left out with a warning; the student is admitted.
+    expect(res.body.data.results.map((r: { ok: boolean }) => r.ok)).toEqual([true, true]);
+    expect(res.body.data.results[1].warnings).toEqual(["House: Choose the House from the list (left empty)"]);
     const asha = await request(app).get(`${api}/${res.body.data.results[0].student.id}`).set(auth(s.token));
     expect(asha.body.data.custom).toEqual({ c_house1: "Red" });
 
@@ -510,16 +634,17 @@ describe("the school's own fields in a bulk upload", () => {
     expect(read.body.data.rows).toHaveLength(1);
   });
 
-  it("refuses an answer to a field that is another school's, and admits nobody for it", async () => {
+  it("never keeps an answer to a field that is another school's: it is left out, with a warning", async () => {
     const a = await school("Sunrise Public School");
     const b = await school("Moonrise Public School");
     expect((await putSettings(a.token, { customFields: [OWN[0]] })).status).toBe(200);
     const res = await importRows(b.token, { dryRun: false, rows: [row(3, studentBody(b.class5, b.a, { custom: { c_house1: "Red" } }))] });
-    expect(res.body.data.results[0]).toMatchObject({ ok: false, errors: [{ path: "custom.c_house1", message: "This is not one of your school's fields" }] });
-    expect(await Student.countDocuments({ tenantId: b.tenantId })).toBe(0);
+    expect(res.body.data.results[0]).toMatchObject({ ok: true, errors: [] });
+    expect(res.body.data.results[0].warnings.join(" ")).toContain("This is not one of your school's fields");
+    expect((await Student.findOne({ tenantId: b.tenantId }).lean())?.custom ?? {}).toEqual({});
   });
 
-  it("refuses values outside the form's lists that a sheet can carry (gender, state, blood group, category), with the form's words", async () => {
+  it("leaves out values outside the form's lists that a sheet can carry (gender, state, blood group, category), with the form's words", async () => {
     const s = await school();
     const res = await importRows(s.token, {
       dryRun: true,
@@ -530,14 +655,10 @@ describe("the school's own fields in a bulk upload", () => {
       ],
     });
     const byRow = Object.fromEntries(res.body.data.results.map((r: { row: number }) => [r.row, r]));
-    expect(byRow[3].errors).toEqual([{ path: "gender", message: "Choose the gender" }]);
-    expect(byRow[4].errors).toEqual([{ path: "address.state", message: "Choose the state" }]);
-    expect(byRow[5].errors).toEqual(
-      expect.arrayContaining([
-        { path: "bloodGroup", message: "Choose a blood group from the list" },
-        { path: "category", message: "Choose a category from the list" },
-      ])
-    );
+    expect(byRow[3]).toMatchObject({ ok: true, errors: [], warnings: ["Gender: Choose the gender (left empty)"] });
+    expect(byRow[4]).toMatchObject({ ok: true, errors: [], warnings: ["State: Choose the state (left empty)"] });
+    expect(byRow[5]).toMatchObject({ ok: true, errors: [] });
+    expect(byRow[5].warnings).toEqual(expect.arrayContaining(["Blood group: Choose a blood group from the list (left empty)", "Category: Choose a category from the list (left empty)"]));
   });
 });
 
@@ -688,5 +809,91 @@ describe("reading the files schools really have (2026-11-30)", () => {
     const res = await read("one.xlsx", file);
     expect(res.body.data.headers).toContain("Class");
     expect(res.body.data.rows[0].cells[res.body.data.headers.indexOf("Class")]).toBe("Class 5 - A");
+  });
+});
+
+describe("the same child, a sibling, and a child of another school (2026-12-17)", () => {
+  const father = (name: string, mobile?: string) => ({ guardians: [{ name, relation: "Father", isPrimary: true, ...(mobile ? { mobile } : {}) }] });
+  const bare = (place: [string, string | null], firstName: string, lastName: string, fatherName: string, mobile?: string) => ({ firstName, lastName, classId: place[0], sectionId: place[1], ...father(fatherName, mobile) });
+
+  it("takes the same name and the same father as the same child, even with no birthday, another class or another mobile, and says so", async () => {
+    const s = await school();
+    const first = await importRows(s.token, { dryRun: false, rows: [row(3, bare([s.class5, s.a], "Rohan", "Verma", "Ravi Verma"))] });
+    expect(first.body.data).toMatchObject({ ok: 1, failed: 0 });
+    // The file goes in again, and the same child comes from another class with the father's name written differently.
+    const again = await importRows(s.token, {
+      dryRun: false,
+      rows: [row(3, bare([s.class5, s.a], "Rohan", "Verma", "Ravi Verma")), row(4, bare([s.class1, null], "ROHAN", "verma", "  ravi   verma ", "9876543210"))],
+    });
+    expect(again.body.data).toMatchObject({ ok: 0, failed: 2 });
+    for (const r of again.body.data.results) {
+      expect(r).toMatchObject({ ok: false, code: "DUPLICATE_STUDENT" });
+      expect(r.errors[0].message).toContain("already in your school");
+      expect(r.errors[0].message).toContain("same father");
+    }
+    expect(await Student.countDocuments({ tenantId: s.tenantId })).toBe(1);
+  });
+
+  it("lets the same name come with another father: they are two children", async () => {
+    const s = await school();
+    const res = await importRows(s.token, {
+      dryRun: false,
+      rows: [row(3, bare([s.class5, s.a], "Rohan", "Verma", "Ravi Verma")), row(4, bare([s.class5, s.a], "Rohan", "Verma", "Anil Verma")), row(5, bare([s.class5, s.a], "Rohan", "Verma", "Sunil Verma", "9111111111"))],
+    });
+    expect(res.body.data).toMatchObject({ ok: 3, failed: 0 });
+    expect(await Student.countDocuments({ tenantId: s.tenantId })).toBe(3);
+  });
+
+  it("does not take two children of the same father and the same name for one when their birthdays differ", async () => {
+    const s = await school();
+    const res = await importRows(s.token, {
+      dryRun: false,
+      rows: [row(3, { ...bare([s.class5, s.a], "Rohan", "Verma", "Ravi Verma"), dateOfBirth: "2016-05-14" }), row(4, { ...bare([s.class1, null], "Rohan", "Verma", "Ravi Verma"), dateOfBirth: "2019-02-01" })],
+    });
+    expect(res.body.data).toMatchObject({ ok: 2, failed: 0 });
+  });
+
+  it("admits a brother or sister (the same father, another name) and says whose sibling they are", async () => {
+    const s = await school();
+    const res = await importRows(s.token, {
+      dryRun: false,
+      rows: [row(3, bare([s.class5, s.a], "Rohan", "Verma", "Ravi Verma", "9876543210")), row(4, bare([s.class1, null], "Mira", "Verma", "Ravi Verma", "9876543210"))],
+    });
+    expect(res.body.data).toMatchObject({ ok: 2, failed: 0 });
+    const warnings = res.body.data.results[1].warnings.join(" ");
+    expect(warnings).toContain("Sibling of Rohan Verma");
+    expect(res.body.data.results[0].warnings.join(" ")).not.toContain("Sibling");
+  });
+
+  it("refuses a child who is active in another school even with no birthday, when a parent's mobile and the name are the same", async () => {
+    const a = await school("Sunrise Public School");
+    const b = await school("Moonrise Public School");
+    expect((await importRows(a.token, { dryRun: false, rows: [row(3, bare([a.class5, a.a], "Rohan", "Verma", "Ravi Verma", "9876543210"))] })).body.data).toMatchObject({ ok: 1 });
+    const res = await importRows(b.token, { dryRun: false, rows: [row(3, bare([b.class5, b.a], "Rohan", "Verma", "Ravi Verma", "9876543210")), row(4, bare([b.class5, b.a], "Rohan", "Verma", "Other Verma", "9222222222"))] });
+    expect(res.body.data.results[0]).toMatchObject({ ok: false, code: "PERSON_IN_OTHER_SCHOOL" });
+    expect(res.body.data.results[0].errors[0].message).toContain("already active in another school");
+    // Another family with the same name is another child.
+    expect(res.body.data.results[1]).toMatchObject({ ok: true });
+    expect(await Student.countDocuments({ tenantId: b.tenantId })).toBe(1);
+  });
+
+  it("says in the preview that a row is the same child, from the name and the father alone", async () => {
+    const s = await school();
+    await importRows(s.token, { dryRun: false, rows: [row(3, bare([s.class5, s.a], "Rohan", "Verma", "Ravi Verma"))] });
+    const res = await request(app)
+      .post(`${api}/import/match`)
+      .set(auth(s.token))
+      .send({
+        rows: [
+          { row: 3, firstName: "Rohan", lastName: "Verma", fatherName: "ravi verma" },
+          { row: 4, firstName: "Rohan", lastName: "Verma", fatherName: "Anil Verma" },
+          { row: 5, firstName: "Rohan", lastName: "Verma", dateOfBirth: "2016-05-14", fatherName: "Ravi Verma" },
+        ],
+      });
+    expect(res.status).toBe(200);
+    expect(res.body.data.matches.map((m: { row: number; kind: string }) => [m.row, m.kind])).toEqual([
+      [3, "same"],
+      [5, "same"],
+    ]);
   });
 });

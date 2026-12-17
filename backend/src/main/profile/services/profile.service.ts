@@ -5,6 +5,7 @@ import { Teacher, type ITeacher } from "../../staff/models/Teacher";
 import { staffRoleLabel } from "../../staff/constants";
 import { StaffMemberService } from "../../staff/services/staffMember.service";
 import { TeacherService } from "../../staff/services/teacher.service";
+import { assertAdminMobileFree } from "../../tenants/services/phoneRules";
 import { User } from "../../users/models/User";
 import type { OwnProfileInput } from "../schemas/profile.schemas";
 import { PersonPhotoService, type PhotoOwner } from "./personPhoto.service";
@@ -112,8 +113,10 @@ export class ProfileService {
   }
 
   /** The school's administrator (or anyone with a login only): kept on the login. */
-  private static async updateAccount(user: { _id: Types.ObjectId }, input: OwnProfileInput): Promise<void> {
+  private static async updateAccount(user: { _id: Types.ObjectId; role: string; tenantId: Types.ObjectId | null; phone?: string }, input: OwnProfileInput): Promise<void> {
     if (input.mobile === null) throw wrong("mobile", "Enter a 10-digit mobile number");
+    // A school administrator belongs to one school: no other school's administrator has the same mobile.
+    if (input.mobile && user.role === "school_admin" && user.tenantId) await assertAdminMobileFree(user.tenantId, user._id, input.mobile, "mobile", user.phone);
     const set: Record<string, unknown> = {};
     if (input.name !== undefined) set.name = input.name;
     if (input.mobile !== undefined) set.phone = input.mobile;

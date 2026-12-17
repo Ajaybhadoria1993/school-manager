@@ -41,7 +41,7 @@ function Body({ child }: { child: ChildSummary }) {
             ['Roll number', c.place?.rollNumber?.toString()],
             ['Admission number', c.admissionNumber],
             ['Class teacher', c.classTeacher?.name],
-            ['Date of birth', longDay(c.dateOfBirth)],
+            ['Date of birth', c.dateOfBirth ? longDay(c.dateOfBirth) : null],
             ['Blood group', c.bloodGroup],
             ['Admitted on', longDay(c.admissionDate)],
             ['Address', address],
