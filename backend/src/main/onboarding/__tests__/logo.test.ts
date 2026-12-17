@@ -68,6 +68,16 @@ describe("the school's logo", () => {
     expect((await request(app).get(`/api/v1/public/schools/${s.tenantId}/logo`)).status).toBe(200);
   });
 
+  it("refuses a PNG with more pixels than a paper can take, and keeps the old logo", async () => {
+    const s = await school();
+    await upload(s.token, JPEG, "old.jpg");
+    const huge = Buffer.concat([PNG.subarray(0, 8), Buffer.from([0, 0, 0, 13]), Buffer.from("IHDR"), Buffer.from([0, 0, 0x27, 0x10, 0, 0, 0x27, 0x10, 8, 6, 0, 0, 0]), Buffer.alloc(4)]);
+    const res = await upload(s.token, huge);
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe("LOGO_TOO_BIG");
+    expect((await request(app).get(`/api/v1/public/schools/${s.tenantId}/logo`)).headers["content-type"]).toBe("image/jpeg");
+  });
+
   it("refuses what is not a picture, whatever it is named", async () => {
     const s = await school();
     const res = await upload(s.token, Buffer.from("MZ this is a program"), "logo.png");

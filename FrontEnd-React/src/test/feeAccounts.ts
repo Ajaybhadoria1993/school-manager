@@ -50,6 +50,7 @@ export const ACCOUNT: FeeAccount = {
   school: { name: "Sunrise Public School", address: "12 MG Road, Bhopal", phone: "0755 400000", email: null, board: "CBSE", affiliationNumber: "1030123", logoUrl: "" },
   year: { id: "y1", name: "2026-2027", status: "active", startDate: "2026-04-01", endDate: "2027-03-31" },
   years: [{ id: "y1", name: "2026-2027", due: 15000 }],
+  coming: { due: 15000, now: 10000, next: { date: "2027-01-10", amount: 5000, names: ["Instalment 2 of 2"] }, cheques: [] },
   today: "2026-11-28",
   classId: "c5",
   type: "new",

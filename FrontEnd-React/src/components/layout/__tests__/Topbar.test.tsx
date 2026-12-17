@@ -78,6 +78,14 @@ describe("the top bar", () => {
     expect(screen.getByRole("button", { name: "Account menu" }).querySelector("img")).toBeNull();
   });
 
+  it("has the help guide in the account menu, opening in a new tab so that nothing typed here is lost", () => {
+    openBar({}, null, undefined, "teacher");
+    fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
+    const help = screen.getByRole("menuitem", { name: "Help guide" });
+    expect(help).toHaveAttribute("href", "https://docs.educentrex.in");
+    expect(help).toHaveAttribute("target", "_blank");
+  });
+
   it("names the school and the page at the left", async () => {
     openBar();
     expect(await screen.findByText("Sunrise Public School")).toBeInTheDocument();

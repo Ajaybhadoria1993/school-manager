@@ -2,6 +2,8 @@
 export const SITE = {
   name: "EduCentrex",
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "https://educentrex.in",
+  /** The step-by-step help guide: its own site (docs-site/). */
+  docs: process.env.NEXT_PUBLIC_DOCS_URL ?? "https://docs.educentrex.in",
   tagline: "Learn • Grow • Achieve",
   title: "EduCentrex — School Management Software (School ERP) for Indian Schools",
   description:
@@ -23,6 +25,9 @@ export const SITE = {
   policiesUpdated: "16 December 2026",
 } as const;
 
+/** Google Analytics 4 id (G-XXXXXXX), the same one the help guide uses. Empty: no script is loaded and no cookie is set. */
+export const GA_ID = /^G-[A-Z0-9]+$/.test(process.env.NEXT_PUBLIC_GA_ID ?? "") ? (process.env.NEXT_PUBLIC_GA_ID as string) : "";
+
 /** The signed-in app lives on the same domain (deploy/Caddyfile), so these are plain links, not Next pages. */
 export const APP = { login: "/login", register: "/signup" } as const;
 
@@ -30,6 +35,7 @@ export const NAV = [
   { href: "/features", label: "Features" },
   { href: "/pricing", label: "Pricing" },
   { href: "/security", label: "Security" },
+  { href: SITE.docs, label: "Help" },
   { href: "/faq", label: "FAQ" },
   { href: "/contact", label: "Contact" },
 ] as const;

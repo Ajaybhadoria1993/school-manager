@@ -13,7 +13,7 @@ import { todayInIndia } from "../../students/schemas/students.schemas";
 import { FeeAccount, type IFeeAccount, type IFeePayment } from "../models/FeeAccount";
 import { FeeStructure, type IFeeStructure } from "../models/FeeStructure";
 import { oldAmountOf } from "../constants";
-import { amountFor, discountShares, figure, leftoverOf, onceOffer, sumOf, type LineView } from "./accountCalc";
+import { amountFor, discountShares, dueNext, figure, leftoverOf, onceOffer, sumOf, type LineView } from "./accountCalc";
 import { dayOf, lineOf, moneyFor, purseOfAccount, receiptsOf, structureCalc, type FeeYear } from "./accountSync";
 
 /** A student's account as the screens and the receipts read it. */
@@ -26,6 +26,8 @@ const validRefunds = (account: Pick<IFeeAccount, "refunds">) => account.refunds.
 /** valid; pending: a cheque not cleared yet; bounced: a cheque that came back (cancelled); cancelled. */
 const statusOf = (p: IFeePayment) => (p.clearance?.status === "bounced" ? "bounced" : p.cancelled ? "cancelled" : p.clearance?.status === "pending" ? "pending" : "valid");
 const receipt = (p: IFeePayment) => receiptsOf([p])[0];
+/** Cheques and drafts not cleared yet: money handed over that pays nothing until the bank does. */
+const chequesOf = (account: Pick<IFeeAccount, "payments">) => account.payments.filter((p) => statusOf(p) === "pending").map((p) => ({ number: p.number, amount: p.amount }));
 
 /** The account's fees as they stand today. */
 export function figureOf(account: Pick<IFeeAccount, "lines" | "payments" | "discount">, student: Pick<IStudent, "admissionDate">, today = todayInIndia()) {
@@ -99,6 +101,13 @@ export async function accountDto(school: Types.ObjectId, account: IFeeAccount, s
   ]);
   const years = await AcademicYear.find({ tenantId: school, _id: { $in: all.map((a) => a.academicYearId) } }).select("name startDate").sort({ startDate: -1 }).lean();
   const { lines, totals } = figureOf(account, student, today);
+  const sessions = years.map((y) => {
+    const held = all.find((a) => a.academicYearId.equals(y._id))!;
+    return { y, held, ...figureOf(held, student, today) };
+  });
+  // What the family is still asked for, over every session: an earlier year's unpaid fee is still owed. A fee of another session says which.
+  const everyLine = sessions.flatMap((s) => s.lines.map((l) => (s.y._id.equals(year._id) ? l : { ...l, name: `${l.name} (${s.y.name})` })));
+  const coming = { due: sumOf(everyLine.map((l) => ({ amount: l.due }))), ...dueNext(everyLine), cheques: sessions.flatMap((s) => chequesOf(s.held)) };
   const purse = purseOfAccount(account);
   const money = moneyFor(account.payments);
   const shares = discountShares(account.lines.map(lineOf), money, account.discount);
@@ -127,10 +136,8 @@ export async function accountDto(school: Types.ObjectId, account: IFeeAccount, s
     },
     school: header,
     year: { id: year._id.toString(), name: year.name, status: year.status, startDate: dayOf(year.startDate), endDate: dayOf(year.endDate) },
-    years: years.map((y) => {
-      const held = all.find((a) => a.academicYearId.equals(y._id))!;
-      return { id: y._id.toString(), name: y.name, due: figureOf(held, student, today).totals.due };
-    }),
+    years: sessions.map((s) => ({ id: s.y._id.toString(), name: s.y.name, due: s.totals.due })),
+    coming,
     today,
     classId: account.classId.toString(),
     type: account.type,

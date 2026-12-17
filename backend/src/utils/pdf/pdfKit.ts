@@ -1,4 +1,6 @@
+import path from "node:path";
 import PDFDocument from "pdfkit";
+import { drawableLogo } from "./logo";
 
 /**
  * The small set of tools every invoice of the school is drawn with (fee receipt, fee bill, salary slip, expense voucher, reports): an A4 page, the
@@ -11,6 +13,8 @@ export interface PdfSchool {
   name: string;
   /** One line, already put together ("12 MG Road, Bhopal, Madhya Pradesh 462001"); may be empty. */
   address: string;
+  /** A PNG or JPEG picture of the school's logo, drawn at the left of its name. */
+  logo?: Buffer;
 }
 
 const MARGIN = 40;
@@ -18,11 +22,25 @@ const INK = "#1f2937";
 const MUTED = "#6b7280";
 const LINE = "#d1d5db";
 const BAND = "#f3f4f6";
+const LOGO = 52;
+
+/** The PDF's own fonts write English letters only. A line with Hindi (Devanagari) in it is written in Noto Sans Devanagari, which has both. */
+const FONTS = path.resolve(__dirname, "../../../assets/fonts");
+const HINDI = /[\u0900-\u097F]/;
+
+/** The font for these words, set on the paper. Every piece of text that a school typed goes through here, also when it is only measured. */
+function face(doc: Pdf, text: string, bold = false): Pdf {
+  if (HINDI.test(text)) return doc.font(bold ? "Hindi-Bold" : "Hindi");
+  return doc.font(bold ? "Helvetica-Bold" : "Helvetica");
+}
 
 /** Runs `draw` on a fresh A4 page and gives the finished PDF. */
 export function pdfBuffer(title: string, draw: (doc: Pdf) => void): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: "A4", margin: MARGIN, info: { Title: title, Producer: "EduCentrex" } });
+    // Only named here: a file is read and put into the paper when a line first needs it.
+    doc.registerFont("Hindi", path.join(FONTS, "NotoSansDevanagari-Regular.ttf"));
+    doc.registerFont("Hindi-Bold", path.join(FONTS, "NotoSansDevanagari-Bold.ttf"));
     const parts: Buffer[] = [];
     doc.on("data", (chunk: Buffer) => parts.push(chunk));
     doc.on("end", () => resolve(Buffer.concat(parts)));
@@ -87,14 +105,22 @@ export function pdfDay(day: string | Date | null | undefined): string {
 
 /** The school's name, its address, then the title of the paper and a rule under it. */
 export function letterhead(doc: Pdf, school: PdfSchool, title: string, number?: string) {
-  doc.fillColor(INK).font("Helvetica-Bold").fontSize(16).text(school.name, MARGIN, MARGIN, { align: "center" });
-  if (school.address) doc.font("Helvetica").fontSize(9).fillColor(MUTED).text(school.address, { align: "center" });
+  // A picture that cannot safely be drawn is left out: the paper goes without it.
+  const drawn = !!school.logo && drawableLogo(school.logo);
+  if (drawn) doc.image(school.logo!, MARGIN, MARGIN - 6, { fit: [LOGO, LOGO] });
+  // The name stays in the middle of the page, with the same room on both sides of it.
+  const side = MARGIN + (drawn ? LOGO + 8 : 0);
+  const width = doc.page.width - side * 2;
+  face(doc, school.name, true).fillColor(INK).fontSize(16).text(school.name, side, MARGIN, { align: "center", width });
+  if (school.address) face(doc, school.address).fontSize(9).fillColor(MUTED).text(school.address, { align: "center", width });
+  doc.x = MARGIN;
+  if (drawn) doc.y = Math.max(doc.y, MARGIN + LOGO - 6);
   doc.moveDown(0.6);
   const y = doc.y;
   doc.moveTo(MARGIN, y).lineTo(doc.page.width - MARGIN, y).strokeColor(LINE).stroke();
   doc.moveDown(0.6);
-  doc.font("Helvetica-Bold").fontSize(13).fillColor(INK).text(title.toUpperCase(), { align: "center" });
-  if (number) doc.font("Helvetica").fontSize(10).fillColor(MUTED).text(number, { align: "center" });
+  face(doc, title, true).fontSize(13).fillColor(INK).text(title.toUpperCase(), { align: "center" });
+  if (number) face(doc, number).fontSize(10).fillColor(MUTED).text(number, { align: "center" });
   doc.moveDown(0.8);
 }
 
@@ -108,9 +134,9 @@ export function pairs(doc: Pdf, rows: [string, string][], columns = 2) {
   for (let c = 0; c < columns; c++) {
     let y = startY;
     for (const [label, value] of rows.slice(c * perColumn, (c + 1) * perColumn)) {
-      doc.font("Helvetica").fontSize(8.5).fillColor(MUTED).text(label, MARGIN + c * colWidth, y, { width: colWidth - 10 });
+      face(doc, label).fontSize(8.5).fillColor(MUTED).text(label, MARGIN + c * colWidth, y, { width: colWidth - 10 });
       y = doc.y;
-      doc.font("Helvetica-Bold").fontSize(10).fillColor(INK).text(value || "-", MARGIN + c * colWidth, y, { width: colWidth - 10 });
+      face(doc, value, true).fontSize(10).fillColor(INK).text(value || "-", MARGIN + c * colWidth, y, { width: colWidth - 10 });
       y = doc.y + 4;
     }
     bottom = Math.max(bottom, y);
@@ -127,19 +153,21 @@ export interface Column {
 }
 
 /** A table with a shaded heading; a page break repeats nothing (an invoice is one page; a report may run on). */
-export function table(doc: Pdf, columns: Column[], rows: string[][], foot?: string[]) {
+export function table(doc: Pdf, columns: Column[], rows: string[][], foot?: string[], compact = false) {
+  // The space above and below the words of a row (less for a long list that should stay on one page).
+  const pad = compact ? 2.5 : 4;
   const width = doc.page.width - MARGIN * 2;
   const sum = columns.reduce((s, c) => s + c.weight, 0);
   const widths = columns.map((c) => (c.weight / sum) * width);
   const draw = (cells: string[], bold: boolean, shade: boolean) => {
-    const heights = cells.map((cell, i) => doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(9).heightOfString(cell, { width: widths[i] - 8 }));
-    const h = Math.max(...heights) + 8;
+    const heights = cells.map((cell, i) => face(doc, cell, bold).fontSize(9).heightOfString(cell, { width: widths[i] - 8 }));
+    const h = Math.max(...heights) + pad * 2;
     if (doc.y + h > doc.page.height - MARGIN - 20) doc.addPage();
     const y = doc.y;
     if (shade) doc.rect(MARGIN, y, width, h).fill(BAND);
     let x = MARGIN;
     cells.forEach((cell, i) => {
-      doc.fillColor(INK).font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(9).text(cell, x + 4, y + 4, { width: widths[i] - 8, align: columns[i].align ?? "left" });
+      face(doc, cell, bold).fillColor(INK).fontSize(9).text(cell, x + 4, y + pad, { width: widths[i] - 8, align: columns[i].align ?? "left" });
       x += widths[i];
     });
     doc.moveTo(MARGIN, y + h).lineTo(MARGIN + width, y + h).strokeColor(LINE).stroke();
@@ -155,19 +183,33 @@ export function table(doc: Pdf, columns: Column[], rows: string[][], foot?: stri
 /** A line of words (amount in words, a note); `muted` for a small grey one. */
 export function note(doc: Pdf, text: string, muted = false) {
   doc.x = MARGIN;
-  doc.font(muted ? "Helvetica" : "Helvetica-Bold").fontSize(muted ? 8.5 : 10).fillColor(muted ? MUTED : INK).text(text, MARGIN, doc.y, { width: doc.page.width - MARGIN * 2 });
+  face(doc, text, !muted).fontSize(muted ? 8.5 : 10).fillColor(muted ? MUTED : INK).text(text, MARGIN, doc.y, { width: doc.page.width - MARGIN * 2 });
   doc.moveDown(0.4);
 }
 
 /** The bottom of an invoice: who made it, and a signature line. */
 export function signature(doc: Pdf, left: string, right: string) {
   doc.moveDown(2);
+  // The lines and the words under them stay together: on a full page both go to the next one.
+  if (doc.y + 24 > doc.page.height - MARGIN) doc.addPage();
   const y = doc.y;
   const width = doc.page.width - MARGIN * 2;
   doc.moveTo(MARGIN, y).lineTo(MARGIN + width / 3, y).strokeColor(LINE).stroke();
   doc.moveTo(MARGIN + (width * 2) / 3, y).lineTo(MARGIN + width, y).strokeColor(LINE).stroke();
-  doc.font("Helvetica").fontSize(8.5).fillColor(MUTED).text(left, MARGIN, y + 3, { width: width / 3 });
-  doc.text(right, MARGIN + (width * 2) / 3, y + 3, { width: width / 3, align: "right" });
+  face(doc, left).fontSize(8.5).fillColor(MUTED).text(left, MARGIN, y + 3, { width: width / 3 });
+  face(doc, right).text(right, MARGIN + (width * 2) / 3, y + 3, { width: width / 3, align: "right" });
+}
+
+/** "Powered by EduCentrex", small, in the middle at the very foot of the last page. Call it after everything else. */
+export function poweredBy(doc: Pdf) {
+  const { x, y } = doc;
+  const { bottom } = doc.page.margins;
+  // Below the bottom margin the library would start a new page.
+  doc.page.margins.bottom = 0;
+  doc.font("Helvetica").fontSize(8).fillColor(MUTED).text("Powered by EduCentrex", MARGIN, doc.page.height - 28, { align: "center", width: doc.page.width - MARGIN * 2, lineBreak: false });
+  doc.page.margins.bottom = bottom;
+  doc.x = x;
+  doc.y = y;
 }
 
 /** A red stamp at the right of the title line, under the rule ("CANCELLED"). The writing position is left where it was. */

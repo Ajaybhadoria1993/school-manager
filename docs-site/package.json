@@ -1,0 +1,28 @@
+{
+  "name": "educentrex-docs",
+  "version": "1.0.0",
+  "private": true,
+  "description": "EduCentrex help guide (docs.educentrex.in): step-by-step guides with pictures, Next.js static export",
+  "scripts": {
+    "dev": "next dev --port 3101",
+    "build": "next build && node scripts/fix-export.mjs",
+    "preview": "node scripts/preview.mjs",
+    "typecheck": "next typegen && tsc --noEmit",
+    "shots": "node help-tools/capture.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/outfit": "^5.2.8",
+    "lucide-react": "^0.546.0",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.0"
+  }
+}

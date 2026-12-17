@@ -18,6 +18,7 @@ ${FEATURES.map((f) => `- [${f.nav}](${absolute(`/features/${f.slug}`)}): ${f.ans
 ## Company and policies
 - [Pricing](${absolute("/pricing")}): how billing works
 - [Security](${absolute("/security")}): how school data is protected
+- [Help guide](${SITE.docs}/llms.txt): step-by-step guides with pictures for every part of the app
 - [FAQ](${absolute("/faq")}): common questions
 - [Contact](${absolute("/contact")}): ${SITE.email.contact}, ${SITE.phones.join(", ")}
 - [Privacy Policy](${absolute("/privacy")})

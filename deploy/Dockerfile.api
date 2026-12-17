@@ -13,6 +13,8 @@ WORKDIR /app
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+# The Hindi font of the PDFs (backend/assets/fonts).
+COPY --from=build /app/assets ./assets
 USER node
 EXPOSE 5000
 CMD ["node", "dist/server.js"]

@@ -1,6 +1,6 @@
 import { Types } from "mongoose";
 import { reportError } from "../../../utils/logger";
-import { isWhatsAppConfigured, sendWhatsAppTemplate } from "../../../utils/whatsapp";
+import { isUnusableTemplate, isWhatsAppConfigured, sendWhatsAppDocument, sendWhatsAppTemplate, uploadWhatsAppFile, type UploadedFile } from "../../../utils/whatsapp";
 import { Guardian } from "../../students/models/Guardian";
 import { Student } from "../../students/models/Student";
 import { fullName } from "../../students/services/shared";
@@ -20,9 +20,10 @@ interface Child {
   mobile: string;
 }
 
-async function childrenWithMobile(tenantId: string, studentIds: string[]): Promise<Map<string, Child>> {
+/** `leftToo`: also a child no longer active. Their family still gets the receipt of what it pays; it is not sent reminders. */
+async function childrenWithMobile(tenantId: string, studentIds: string[], leftToo: boolean): Promise<Map<string, Child>> {
   const school = new Types.ObjectId(tenantId);
-  const students = await Student.find({ tenantId: school, _id: { $in: studentIds.map((id) => new Types.ObjectId(id)) }, status: "active" })
+  const students = await Student.find({ tenantId: school, _id: { $in: studentIds.map((id) => new Types.ObjectId(id)) }, ...(leftToo ? {} : { status: "active" }) })
     .select("firstName lastName guardians")
     .lean();
   const primaryOf = new Map(students.flatMap((s) => {
@@ -44,7 +45,48 @@ async function childrenWithMobile(tenantId: string, studentIds: string[]): Promi
 interface Outgoing {
   studentId: string;
   template: string;
-  values: (child: string, school: string) => string[];
+  send: (mobile: string, child: string, school: string) => Promise<void>;
+}
+
+/** What a receipt message says, and the receipt itself. */
+export interface ReceiptMessage {
+  amount: number;
+  number: string;
+  paidOn: string;
+  /** Paid in the receipt's session, and still to pay over every session, as of now. */
+  paid: number;
+  /** The receipt's session when it is not the running one (an earlier year's dues): "paid so far" then says which. */
+  session: string | null;
+  /** Asked just before sending: false once the receipt is cancelled, and then nothing goes. */
+  stands: () => Promise<boolean>;
+  due: number;
+  /** What is due now, and the next date: day "2027-01-10". */
+  dueNow: number;
+  next: { date: string; amount: number } | null;
+  /** Cheques not cleared yet: still counted as due, so the message says they are in hand. */
+  pending: number;
+  /** Draws the receipt. */
+  file: () => Promise<{ filename: string; pdf: Buffer }>;
+}
+
+/** "Rs 5,000 now, then Rs 5,000 by 10 Jan 2027". */
+function nextText({ dueNow, next, pending }: Pick<ReceiptMessage, "dueNow" | "next" | "pending">): string {
+  const now = dueNow > 0 ? `Rs ${amountText(dueNow)} now` : "";
+  const later = next ? `Rs ${amountText(next.amount)} by ${longDay(next.date)}` : "";
+  const asked = [now, later].filter(Boolean).join(", then ") || "No further amount is due";
+  return pending > 0 ? `${asked} (cheque of Rs ${amountText(pending)} not cleared yet)` : asked;
+}
+
+/** The newer template; the older one when Meta cannot use it (not approved yet), so the parent still hears. */
+async function orOlder(tenantId: string, template: string, newer: () => Promise<void>, older: () => Promise<void>) {
+  try {
+    await newer();
+  } catch (err) {
+    // Anything else (a wrong number, too many messages, a time-out) would fail the older one too, or send the parent two.
+    if (!isUnusableTemplate(err)) throw err;
+    reportError(err, { source: "whatsapp", tenantId, template });
+    await older();
+  }
 }
 
 /** Sends still under way (so a test, or a shutdown, can wait for them). */
@@ -56,18 +98,18 @@ const pending = new Set<Promise<void>>();
  * so it cannot undo or slow down what the school was doing.
  */
 export class WhatsAppMessages {
-  private static later(tenantId: string, messages: Outgoing[]): void {
+  private static later(tenantId: string, messages: Outgoing[], { leftToo = false } = {}): void {
     if (messages.length === 0 || !isWhatsAppConfigured()) return;
     const run = (async () => {
       try {
         const school = await WhatsAppAccessService.sendingAs(tenantId);
         if (!school) return;
-        const children = await childrenWithMobile(tenantId, messages.map((m) => m.studentId));
+        const children = await childrenWithMobile(tenantId, messages.map((m) => m.studentId), leftToo);
         for (const message of messages) {
           const child = children.get(message.studentId);
           if (!child) continue;
           try {
-            await sendWhatsAppTemplate(child.mobile, message.template, message.values(child.name, school));
+            await message.send(child.mobile, child.name, school);
           } catch (err) {
             reportError(err, { source: "whatsapp", tenantId, template: message.template });
           }
@@ -80,21 +122,64 @@ export class WhatsAppMessages {
     void run.finally(() => pending.delete(run));
   }
 
-  /** Resolves once every send under way has finished. */
-  static async idle(): Promise<void> {
-    while (pending.size > 0) await Promise.allSettled([...pending]);
+  /** Resolves once every send under way has finished, or after `atMostMs` (a shutdown cannot wait out Meta's retries). */
+  static async idle(atMostMs?: number): Promise<void> {
+    let timer: NodeJS.Timeout | undefined;
+    let late = false;
+    const limit = atMostMs === undefined ? null : new Promise<void>((done) => (timer = setTimeout(() => ((late = true), done()), atMostMs)));
+    while (pending.size > 0 && !late) await Promise.race([Promise.allSettled([...pending]), ...(limit ? [limit] : [])]);
+    clearTimeout(timer);
   }
 
-  /** Fee still to be paid, or falling due: one message for the child, with the earliest of the due dates asked for. */
-  static feeDue(tenantId: string, facts: { studentId: string; amount: number; dueDate: string }) {
+  /**
+   * Fee still to be paid, or falling due: one message for the child, with the names of the fees asked for and the earliest of their due
+   * dates.
+   */
+  static feeDue(tenantId: string, facts: { studentId: string; amount: number; dueDate: string; names: string[] }) {
+    const fee = facts.names.length > 3 ? `${facts.names.slice(0, 3).join(", ")} and ${facts.names.length - 3} more` : facts.names.join(", ");
+    const template = WHATSAPP_TEMPLATES.feeDueNamed;
     WhatsAppMessages.later(tenantId, [
-      { studentId: facts.studentId, template: WHATSAPP_TEMPLATES.feeDue, values: (child, school) => [amountText(facts.amount), child, school, longDay(facts.dueDate)] },
+      {
+        studentId: facts.studentId,
+        template,
+        send: (mobile, child, school) =>
+          orOlder(
+            tenantId,
+            template,
+            () => sendWhatsAppTemplate(mobile, template, [school, child, fee, amountText(facts.amount), longDay(facts.dueDate)]),
+            () => sendWhatsAppTemplate(mobile, WHATSAPP_TEMPLATES.feeDue, [amountText(facts.amount), child, school, longDay(facts.dueDate)])
+          ),
+      },
     ]);
   }
 
-  static feeReceipt(tenantId: string, facts: { studentId: string; amount: number; number: string; paidOn: string }) {
+  /** Money received: the receipt as a PDF, with what is paid, what is left and what comes next. `read` runs only when a message may go. */
+  static feeReceipt(tenantId: string, studentId: string, read: () => Promise<ReceiptMessage>) {
+    const template = WHATSAPP_TEMPLATES.feeReceiptPdf;
     WhatsAppMessages.later(tenantId, [
-      { studentId: facts.studentId, template: WHATSAPP_TEMPLATES.feeReceipt, values: (child, school) => [school, amountText(facts.amount), child, facts.number, longDay(facts.paidOn)] },
-    ]);
+      {
+        studentId,
+        template,
+        send: async (mobile, child, school) => {
+          const r = await read();
+          const first = [school, amountText(r.amount), child, r.number, longDay(r.paidOn)];
+          const wordsOnly = async () => {
+            if (await r.stands()) await sendWhatsAppTemplate(mobile, WHATSAPP_TEMPLATES.feeReceipt, first);
+          };
+          let file: UploadedFile;
+          try {
+            file = await uploadWhatsAppFile(await r.file());
+          } catch (err) {
+            // No PDF to send, and nothing has gone to the parent yet: the words still tell them the money arrived.
+            reportError(err, { source: "whatsapp", tenantId, template });
+            return wordsOnly();
+          }
+          if (!(await r.stands())) return;
+          // The template says "this session": an earlier or later one is named beside the figure.
+          const paid = r.session ? `${amountText(r.paid)} (session ${r.session})` : amountText(r.paid);
+          await orOlder(tenantId, template, () => sendWhatsAppDocument(mobile, template, file, [...first, paid, amountText(r.due), nextText(r)]), wordsOnly);
+        },
+      },
+    ], { leftToo: true });
   }
 }

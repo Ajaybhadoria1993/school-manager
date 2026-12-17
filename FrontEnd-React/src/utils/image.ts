@@ -6,6 +6,8 @@ const LONGEST_SIDE = 480;
 export const MAX_LOGO_BYTES = 500 * 1024;
 /** A logo is printed small (report cards, receipts, the top bar): 512 pixels on its longest side is plenty. */
 const LOGO_LONGEST_SIDE = 512;
+/** A PNG or JPEG with a longer side than this is drawn again: a PDF receipt has to open it while everyone else waits. */
+export const MAX_LOGO_SIDE = 1024;
 
 /** The form a photo is sent in (the server reads the "photo" field). */
 export function photoForm(picture: Blob, fileName: string): FormData {
@@ -14,25 +16,37 @@ export function photoForm(picture: Blob, fileName: string): FormData {
   return body;
 }
 
-/**
- * A picture drawn again with no side longer than `longestSide`, as `type`. When the browser cannot do it (an old one, a picture it cannot
- * read), or the result is not smaller, the picture is given back as it is.
- */
-export async function shrinkPicture(file: File, longestSide: number, type: string, quality: number): Promise<Blob> {
+/** A picture drawn again with no side longer than `longestSide`, as `type`; null when the browser cannot do it (an old one, a file it cannot read). */
+async function redraw(file: File, longestSide: number, type: string, quality: number): Promise<Blob | null> {
   try {
-    if (typeof createImageBitmap !== "function" || typeof document === "undefined") return file;
+    if (typeof createImageBitmap !== "function" || typeof document === "undefined") return null;
     const bitmap = await createImageBitmap(file);
     const scale = Math.min(1, longestSide / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));
     const context = canvas.getContext("2d");
-    if (!context) return file;
+    if (!context) return null;
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
-    return blob && blob.size < file.size ? blob : file;
+    return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
   } catch {
-    return file;
+    return null;
+  }
+}
+
+/** The redrawn picture when it is smaller; otherwise, and when the browser cannot redraw it, the picture as it is. */
+export async function shrinkPicture(file: File, longestSide: number, type: string, quality: number): Promise<Blob> {
+  const blob = await redraw(file, longestSide, type, quality);
+  return blob && blob.size < file.size ? blob : file;
+}
+
+/** The longer of a picture's two sides; 0 when the browser cannot say. */
+async function longestSideOf(file: File): Promise<number> {
+  try {
+    const bitmap = await createImageBitmap(file);
+    return Math.max(bitmap.width, bitmap.height);
+  } catch {
+    return 0;
   }
 }
 
@@ -45,12 +59,18 @@ export function shrinkPhoto(file: File): Promise<Blob> {
 }
 
 /**
- * A school's logo, ready to send. One within the limit goes as it is (its own quality). A bigger one is drawn again at 512 pixels as a WebP,
- * which keeps a see-through background (a JPEG would turn it black), so a 4 MB picture goes as a few dozen KB. null: it could not be made
- * small enough (the browser could not read it).
+ * A school's logo, ready to send. A PNG or JPEG within both limits goes as it is (its own quality). A bigger one, and any WebP, is drawn again,
+ * never as a WebP, which a PDF receipt cannot print: a JPEG stays a JPEG; the rest become PNGs, which keep a see-through background (a JPEG
+ * would turn it black), smaller until one fits (at 256 pixels any picture does). A picture the browser cannot draw goes as it is if it is small
+ * enough, for the server to say what is wrong with it; null: it is too big and could not be made smaller.
  */
 export async function shrinkLogo(file: File): Promise<Blob | null> {
-  if (file.size <= MAX_LOGO_BYTES) return file;
-  const smaller = await shrinkPicture(file, LOGO_LONGEST_SIDE, "image/webp", 0.9);
-  return smaller.size <= MAX_LOGO_BYTES ? smaller : null;
+  const small = file.size <= MAX_LOGO_BYTES;
+  if (small && file.type !== "image/webp" && (await longestSideOf(file)) <= MAX_LOGO_SIDE) return file;
+  const type = file.type === "image/jpeg" ? "image/jpeg" : "image/png";
+  for (const side of [LOGO_LONGEST_SIDE, 384, 256]) {
+    const redrawn = await redraw(file, side, type, 0.9);
+    if (redrawn && redrawn.size <= MAX_LOGO_BYTES) return redrawn;
+  }
+  return small ? file : null;
 }

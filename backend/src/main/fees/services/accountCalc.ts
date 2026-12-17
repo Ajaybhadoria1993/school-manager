@@ -609,3 +609,15 @@ export function withFines(lines: Line[], ctx: { views: LineView[]; money: Money;
   for (const f of fines.filter((x) => !used.has(x.id) && floor(x) > 0)) out.push({ ...f, amount: floor(f) });
   return sortLines([...fees, ...out]);
 }
+
+/** What a family is asked for next: what is due already, and the earliest date still to come with what falls due on it. */
+export function dueNext(lines: Pick<LineView, "name" | "dueDate" | "due" | "status">[]) {
+  const owed = lines.filter((l) => l.due > 0);
+  const later = owed.filter((l) => l.status === "upcoming");
+  const date = later.map((l) => l.dueDate).sort()[0];
+  const on = later.filter((l) => l.dueDate === date);
+  return {
+    now: sumOf(owed.filter((l) => l.status !== "upcoming").map((l) => ({ amount: l.due }))),
+    next: date ? { date, amount: sumOf(on.map((l) => ({ amount: l.due }))), names: on.map((l) => l.name) } : null,
+  };
+}
