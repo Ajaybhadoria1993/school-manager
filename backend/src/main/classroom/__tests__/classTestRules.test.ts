@@ -3,7 +3,7 @@ import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
-import { schoolDayAfter } from "../../../test/schoolDay";
+import { schoolDayAfter, schoolDayOnOrBefore } from "../../../test/schoolDay";
 import { auth } from "../../../test/timetable";
 import { NotificationService } from "../../notifications/services/notification.service";
 import { Enrolment } from "../../students/models/Enrolment";
@@ -28,6 +28,7 @@ const bell = async (token: string) => {
   await NotificationService.idle();
   return (await request(app).get("/api/v1/notifications").set(auth(token))).body.data.items as { kind: string; title: string; body: string }[];
 };
+const res409Words = (res: request.Response) => res.body.message as string;
 const childTests = async (s: School) => (await request(app).get(`/api/v1/parent/children/${s.asha.id}/tests`).set(auth(s.tokens.ravi))).body.data;
 
 beforeEach(async () => {
@@ -81,15 +82,15 @@ describe("changing a class test", () => {
     expect((await change(s.tokens.dev, id, { date: "2026-09-17", topic: "Prose" })).status).toBe(200);
   });
 
-  it("with marks in, does not move to a day still to come or go below a mark given", async () => {
+  it("with marks in, nothing about it changes any more: not its day, its topic or what it is out of (2026-12-18)", async () => {
     const s = await classroomSchool();
     const id = (await addTest(s, "2026-09-17")).body.data.id;
     await mark(s, id, 18);
-    const later = await change(s.tokens.dev, id, { date: ahead });
-    expect([later.status, later.body.code]).toEqual([409, "TEST_HAS_MARKS"]);
-    const low = await change(s.tokens.dev, id, { maxMarks: 15 });
-    expect([low.status, low.body.code, low.body.message]).toEqual([409, "MARKS_ABOVE_MAX", "Marks up to 18 are entered: the test cannot be out of less than 18."]);
-    expect((await change(s.tokens.dev, id, { topic: "Prose", maxMarks: 18, date: "2026-09-18" })).status).toBe(200);
+    for (const body of [{ date: ahead }, { maxMarks: 15 }, { topic: "Prose" }, { topic: "Prose", maxMarks: 18, date: "2026-09-18" }]) {
+      const res = await change(s.tokens.dev, id, body);
+      expect([res.status, res.body.code], JSON.stringify(body)).toEqual([409, "TEST_LOCKED"]);
+    }
+    expect(res409Words(await change(s.tokens.dev, id, { topic: "Prose" }))).toBe("This test has been held, so its day, topic and what it is out of cannot be changed any more. Take it away and set a new one if it did not happen.");
   });
 });
 
@@ -159,5 +160,218 @@ describe("a child who moves to another class or section", () => {
     // The old class's coming test is not the child's any more.
     expect(tests.upcoming).toEqual([]);
     expect(tests.average).toBe(75);
+  });
+});
+
+/**
+ * Class tests, the second round (2026-12-18, the owner: "holidays, event mein koi test nahi, bade exam ho to bhi nahi, message mein bata dena ki exam ya holiday
+ * hai, choose another date"; "marks 2 baar edit ho sakte hain fir lock, request ki zarurat nahi").
+ */
+const soon = (n: number) => schoolDayAfter(todayInIndia(), n);
+const calendar = (s: School, body: object) => request(app).post(`${api}/calendar`).set(auth(s.token)).send(body);
+const func = (s: School, body: object) => request(app).post("/api/v1/school-events").set(auth(s.token)).send({ classIds: [], note: null, charge: null, participation: "compulsory", ...body });
+const daysOff = async (s: School, classId: string, forTest = true) =>
+  ((await request(app).get(`${api}/days-off?classId=${classId}${forTest ? "&for=test" : ""}`).set(auth(s.tokens.dev))).body.data.items as { date: string; reason: string; message: string }[]);
+
+describe("no class test on an event", () => {
+  it("a calendar event refuses a test, and says why and to choose another day", async () => {
+    const s = await classroomSchool();
+    const day = soon(3);
+    expect((await calendar(s, { title: "Sports Day", kind: "event", startDate: day })).status).toBe(201);
+    const res = await addTest(s, day);
+    expect([res.status, res.body.code]).toEqual([409, "EVENT_DAY"]);
+    expect(res.body.message).toMatch(/has Sports Day: choose another day for the test\.$/);
+    expect((await addTest(s, soon(4))).status).toBe(201);
+  });
+
+  it("a function of the school (Events and functions) refuses it for the classes it is for, and for every class when it is for all", async () => {
+    const s = await classroomSchool();
+    const [mine, other, everyone] = [soon(3), soon(4), soon(5)];
+    expect((await func(s, { title: "Class 5 picnic", startDate: mine, classIds: [s.a.classId] })).status).toBe(201);
+    expect((await func(s, { title: "Class 1 picnic", startDate: other, classIds: [s.one.classId] })).status).toBe(201);
+    expect((await func(s, { title: "Annual Function", startDate: everyone })).status).toBe(201);
+
+    const picnic = await addTest(s, mine);
+    expect([picnic.status, picnic.body.code]).toEqual([409, "EVENT_DAY"]);
+    expect(picnic.body.message).toContain("Class 5 picnic");
+    // Another class's function is no reason for Class 5 to lose its day.
+    expect((await addTest(s, other)).status).toBe(201);
+    expect((await addTest(s, everyone)).body.code).toBe("EVENT_DAY");
+  });
+
+  it("a function that lasts some days refuses every day of it", async () => {
+    const s = await classroomSchool();
+    expect((await func(s, { title: "Sports week", startDate: soon(3), endDate: soon(5) })).status).toBe(201);
+    for (const n of [3, 4, 5]) expect((await addTest(s, soon(n))).body.code, String(n)).toBe("EVENT_DAY");
+    expect((await addTest(s, soon(6))).status).toBe(201);
+  });
+
+  it("moving a test on to such a day is refused too", async () => {
+    const s = await classroomSchool();
+    const id = (await addTest(s, soon(2))).body.data.id;
+    await calendar(s, { title: "Sports Day", kind: "event", startDate: soon(3) });
+    expect((await change(s.tokens.dev, id, { date: soon(3) })).body.code).toBe("EVENT_DAY");
+  });
+
+  it("a holiday and a day the class writes a big exam say so in words, and ask for another day", async () => {
+    const s = await classroomSchool();
+    await calendar(s, { title: "Heavy rain", kind: "holiday", startDate: soon(3) });
+    const off = await addTest(s, soon(3));
+    expect([off.body.code, off.body.message]).toEqual(["NOT_A_SCHOOL_DAY", expect.stringMatching(/is a holiday \(Heavy rain\): choose another day for the test\.$/)]);
+
+    const exam = (await request(app).post("/api/v1/exams").set(auth(s.token)).send({ name: "Half-Yearly Exam", type: "half_yearly", startDate: soon(5), endDate: soon(9) })).body.data.id as string;
+    const paper = await request(app).post(`/api/v1/exams/${exam}/papers`).set(auth(s.token)).send({ classIds: [s.a.classId], papers: [{ subjectId: s.maths, date: soon(6), startTime: "09:00", durationMinutes: 120 }] });
+    expect(paper.status, JSON.stringify(paper.body)).toBe(201);
+    const busy = await addTest(s, soon(6));
+    expect([busy.body.code, busy.body.message]).toEqual(["EXAM_DAY", "Class 5 writes Half-Yearly Exam that day. Choose another day for the test."]);
+  });
+});
+
+describe("the days a class test form does not offer", () => {
+  it("lists, for the test form only, the event days and the days the class writes a big exam, each with the words to show", async () => {
+    const s = await classroomSchool();
+    await calendar(s, { title: "Sports Day", kind: "event", startDate: soon(3) });
+    await func(s, { title: "Class 5 picnic", startDate: soon(4), classIds: [s.a.classId] });
+    await func(s, { title: "Class 1 picnic", startDate: soon(5), classIds: [s.one.classId] });
+    const exam = (await request(app).post("/api/v1/exams").set(auth(s.token)).send({ name: "Half-Yearly Exam", type: "half_yearly", startDate: soon(7), endDate: soon(9) })).body.data.id as string;
+    await request(app).post(`/api/v1/exams/${exam}/papers`).set(auth(s.token)).send({ classIds: [s.a.classId], papers: [{ subjectId: s.maths, date: soon(8), startTime: "09:00", durationMinutes: 120 }] });
+
+    const mine = await daysOff(s, s.a.classId);
+    const byDay = new Map(mine.map((d) => [d.date, d]));
+    expect(byDay.get(soon(3))).toMatchObject({ reason: "Sports Day", message: expect.stringContaining("Sports Day") });
+    expect(byDay.get(soon(4))).toMatchObject({ reason: "Class 5 picnic" });
+    expect(byDay.has(soon(5))).toBe(false);
+    expect(byDay.get(soon(8))).toMatchObject({ reason: "Half-Yearly Exam", message: expect.stringContaining("Class 5 writes Half-Yearly Exam") });
+    // Class 1 has no paper that day, and has its own picnic.
+    const one = new Map((await daysOff(s, s.one.classId)).map((d) => [d.date, d]));
+    expect(one.has(soon(8))).toBe(false);
+    expect(one.get(soon(5))).toMatchObject({ reason: "Class 1 picnic" });
+    // The exam form asks for the days without school only: no event, no exam.
+    const plain = (await daysOff(s, s.a.classId, false)).map((d) => d.date);
+    expect([soon(3), soon(4), soon(8)].some((d) => plain.includes(d))).toBe(false);
+  });
+
+  it("still gives a Sunday its words, so the form can say why", async () => {
+    const s = await classroomSchool();
+    const sunday = (await daysOff(s, s.a.classId)).find((d) => d.reason === "Sunday");
+    expect(sunday?.message).toMatch(/is a Sunday$/);
+  });
+});
+
+describe("the marks of a class test: entered once, changed twice, then final", () => {
+  const both = (s: School, id: string, asha: number | null, kabir: number | null) =>
+    request(app)
+      .put(`${api}/tests/${id}/marks`)
+      .set(auth(s.tokens.dev))
+      .send({ marks: [{ studentId: s.asha.id, marks: asha, absent: false }, { studentId: s.kabir.id, marks: kabir, absent: false }] });
+  const one = (s: School, id: string, studentId: string, marks: number) => request(app).put(`${api}/tests/${id}/marks`).set(auth(s.tokens.dev)).send({ marks: [{ studentId, marks, absent: false }] });
+  const read = async (s: School, id: string) => (await request(app).get(`${api}/tests/${id}`).set(auth(s.tokens.dev))).body.data as { editsLeft: number; locked: boolean; students: { id: string; marks: number | null }[] };
+
+  it("the first entry is free, the next two changes are allowed, the third is refused and the marks stay", async () => {
+    const s = await classroomSchool();
+    const id = (await addTest(s, "2026-09-17")).body.data.id;
+    const first = await both(s, id, 15, 12);
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    expect(first.body.data).toMatchObject({ editsLeft: 2, locked: false });
+
+    expect((await one(s, id, s.asha.id, 16)).body.data).toMatchObject({ editsLeft: 1, locked: false });
+    expect((await one(s, id, s.kabir.id, 14)).body.data).toMatchObject({ editsLeft: 0, locked: true });
+
+    const third = await one(s, id, s.asha.id, 17);
+    expect([third.status, third.body.code, third.body.message]).toEqual([409, "MARKS_LOCKED", "The marks of this test have been changed twice, so they are final now."]);
+    const now = await read(s, id);
+    expect(now).toMatchObject({ editsLeft: 0, locked: true });
+    expect(now.students.map((c) => [c.id, c.marks])).toEqual(expect.arrayContaining([[s.asha.id, 16], [s.kabir.id, 14]]));
+  });
+
+  it("saving the same marks again is not a change", async () => {
+    const s = await classroomSchool();
+    const id = (await addTest(s, "2026-09-17")).body.data.id;
+    await both(s, id, 15, 12);
+    expect((await both(s, id, 15, 12)).body.data.editsLeft).toBe(2);
+    expect((await both(s, id, 15, 12)).body.data.editsLeft).toBe(2);
+  });
+
+  it("a child with no mark yet is filled in at any time, as entering and not as changing; once locked, only such blanks can be filled", async () => {
+    const s = await classroomSchool();
+    const id = (await addTest(s, "2026-09-17")).body.data.id;
+    await one(s, id, s.asha.id, 15);
+    await one(s, id, s.asha.id, 16);
+    await one(s, id, s.asha.id, 17);
+    expect((await read(s, id)).locked).toBe(true);
+    // Kabir was never marked: his first mark is an entry, and the lock does not stop it.
+    const filled = await one(s, id, s.kabir.id, 11);
+    expect(filled.status, JSON.stringify(filled.body)).toBe(200);
+    expect((await one(s, id, s.kabir.id, 12)).body.code).toBe("MARKS_LOCKED");
+  });
+
+  it("taking a mark away (clearing it) is a change too", async () => {
+    const s = await classroomSchool();
+    const id = (await addTest(s, "2026-09-17")).body.data.id;
+    await both(s, id, 15, 12);
+    await request(app).put(`${api}/tests/${id}/marks`).set(auth(s.tokens.dev)).send({ marks: [{ studentId: s.asha.id, marks: null, absent: false }] });
+    expect((await read(s, id)).editsLeft).toBe(1);
+  });
+
+  it("the parents hear a changed mark, and a refused save tells nobody", async () => {
+    const s = await classroomSchool();
+    const id = (await addTest(s, "2026-09-17")).body.data.id;
+    await both(s, id, 15, 12);
+    await one(s, id, s.asha.id, 16);
+    await one(s, id, s.asha.id, 17);
+    const before = (await bell(s.tokens.ravi)).filter((n) => n.kind === "marks.saved").length;
+    expect((await one(s, id, s.asha.id, 18)).status).toBe(409);
+    expect((await bell(s.tokens.ravi)).filter((n) => n.kind === "marks.saved")).toHaveLength(before);
+  });
+
+  it("the school and the class teacher only read, so they have no change to make: the same count shows to them", async () => {
+    const s = await classroomSchool();
+    const id = (await addTest(s, "2026-09-17")).body.data.id;
+    await both(s, id, 15, 12);
+    await one(s, id, s.asha.id, 16);
+    for (const token of [s.tokens.admin, s.tokens.meena]) {
+      const seen = (await request(app).get(`${api}/tests/${id}`).set(auth(token))).body.data;
+      expect(seen).toMatchObject({ editsLeft: 1, locked: false });
+    }
+  });
+});
+
+describe("the day, topic and size of a class test close once it is held", () => {
+  const rule = (on: boolean) => {
+    process.env.PAST_EXAM_DAYS = on ? "refuse" : "allow";
+  };
+
+  it("are open before the test, and say so", async () => {
+    const s = await classroomSchool();
+    const made = (await addTest(s, soon(3))).body.data;
+    expect(made.detailsOpen).toBe(true);
+    expect((await change(s.tokens.dev, made.id, { topic: "Prose" })).body.data.detailsOpen).toBe(true);
+  });
+
+  it("are closed for a test whose day has passed, even with no marks: take it away and set a new one", async () => {
+    const s = await classroomSchool();
+    const id = (await addTest(s, "2026-09-17")).body.data.id;
+    rule(true);
+    try {
+      const res = await change(s.tokens.dev, id, { topic: "Prose" });
+      expect([res.status, res.body.code]).toEqual([409, "TEST_LOCKED"]);
+      expect((await request(app).get(`${api}/tests/${id}`).set(auth(s.tokens.dev))).body.data.detailsOpen).toBe(false);
+      expect((await takeAway(s.tokens.dev, id)).status).toBe(200);
+    } finally {
+      rule(false);
+    }
+  });
+
+  // A Sunday has no school day that is today: the test then has nothing to say.
+  it.skipIf(schoolDayOnOrBefore(todayInIndia()) !== todayInIndia())("are still open on the day itself, until marks are in", async () => {
+    const s = await classroomSchool();
+    const day = todayInIndia();
+    const id = (await addTest(s, day)).body.data.id;
+    rule(true);
+    try {
+      expect((await change(s.tokens.dev, id, { topic: "Prose" })).status).toBe(200);
+    } finally {
+      rule(false);
+    }
   });
 });

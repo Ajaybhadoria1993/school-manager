@@ -63,6 +63,7 @@ export function AddClassTestScreen({
     queryFn: () => classTestsApi.daysOff(classId),
   });
   const reasons = new Map((closed.data ?? []).map(d => [d.date, d.reason]));
+  const words = new Map((closed.data ?? []).map(d => [d.date, d.message]));
   // A new test starts on the next school day: today, unless today is off.
   let start = todayInIndia();
   while (reasons.has(start)) {
@@ -119,6 +120,7 @@ export function AddClassTestScreen({
       today: todayInIndia(),
       was: saved.data?.date,
       off: reasons.get(date),
+      offWords: words.get(date),
     });
     setProblems(found);
     setRefused(null);

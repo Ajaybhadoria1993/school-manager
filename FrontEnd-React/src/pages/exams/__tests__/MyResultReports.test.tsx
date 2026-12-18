@@ -148,6 +148,15 @@ describe("the report cards bar on My class", () => {
     expect(calls.find((c) => c.method === "POST")).toMatchObject({ path: "/exams/e1/unpublish", body: { classId: "c5", sectionId: null } });
   });
 
+  it("still says what is missing when a published class is no longer complete, and keeps Take back", async () => {
+    // A child joined after publishing: the parents still see the class, and the teacher is told the new child has no marks.
+    openPage({ ...PUBLISHED, ready: false, waiting: [{ subject: "English", left: 1 }] });
+    const b = await bar();
+    expect(b).toHaveTextContent("Published");
+    expect(b).toHaveTextContent("Marks still to come: English (1 left)");
+    expect(within(b).getByRole("button", { name: "Take back" })).toBeInTheDocument();
+  });
+
   it("lets a helper teacher preview but not publish or take back", async () => {
     openPage({ ...READY, canPublish: false });
     const b = await bar();

@@ -14,6 +14,7 @@
     "migrate:academic-years": "tsx src/scripts/migrateAcademicYears.ts",
     "migrate:inactive-students": "tsx src/scripts/migrateInactiveStudents.ts",
     "migrate:route-drivers": "tsx src/scripts/migrateRouteDrivers.ts",
+    "migrate:exam-publish": "tsx src/scripts/migrateExamPublish.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },

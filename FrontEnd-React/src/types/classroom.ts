@@ -357,6 +357,12 @@ export interface ClassTestItem {
   /** A test still to be held whose day is no longer a school day: the holiday's name, or "Weekly off". */
   holiday?: string | null;
   canWrite: boolean;
+  /** Changes left for marks already in (2026-12-18: marks go in once, then change twice, then they are final). Missing from an older server. */
+  editsLeft?: number;
+  /** Marks are in and no change is left: they are final. */
+  locked?: boolean;
+  /** The day, topic and size may still be changed: no marks in and the day has not passed. */
+  detailsOpen?: boolean;
 }
 
 /** A test in the list across classes (the Class tests tab of Result): its class, who set it and how many children the class has. */

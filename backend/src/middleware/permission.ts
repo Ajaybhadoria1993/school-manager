@@ -1,4 +1,4 @@
-import type { NextFunction, Request, Response } from "express";
+import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { ApiError } from "../utils/ApiError";
 import { asyncHandler } from "../utils/asyncHandler";
 import type { AccessTokenPayload } from "../utils/authUtils";
@@ -38,6 +38,22 @@ export function requireRoleOrPermission(roles: readonly string[], ...keys: strin
   return (req: Request, res: Response, next: NextFunction) => {
     if (req.user && roles.includes(req.user.role)) return next();
     allowed(req, res, next);
+  };
+}
+
+/**
+ * Lets the request through when ANY of the checks above lets it (each is a middleware that answers next() or next(error)); when none does, the last refusal is the
+ * answer. For a route that two kinds of people use for different reasons: the school's staff by a permission, a teacher by their class.
+ */
+export function requireAny(...checks: RequestHandler[]) {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    let refusal: unknown;
+    for (const check of checks) {
+      const outcome = await new Promise<unknown>((resolve) => check(req, res, (err?: unknown) => resolve(err ?? null)));
+      if (outcome === null) return next();
+      refusal = outcome;
+    }
+    next(refusal);
   };
 }
 

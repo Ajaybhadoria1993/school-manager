@@ -25,6 +25,7 @@ import { PersonPhoto } from "../main/profile/models/PersonPhoto";
 import { TeacherResume } from "../main/profile/models/TeacherResume";
 import { Exam } from "../main/exams/models/Exam";
 import { ExamMark } from "../main/exams/models/ExamMark";
+import { ExamPublish } from "../main/exams/models/ExamPublish";
 import { ClassTest } from "../main/classroom/models/ClassWork";
 import { ExamPaper } from "../main/exams/models/ExamPaper";
 import { Notification } from "../main/notifications/models/Notification";
@@ -71,6 +72,7 @@ beforeAll(async () => {
     Exam.syncIndexes(),
     ExamPaper.syncIndexes(),
     ExamMark.syncIndexes(),
+    ExamPublish.syncIndexes(),
     ClassTest.syncIndexes(),
     TeacherAttendance.syncIndexes(),
     ClassworkReminder.syncIndexes(),

@@ -34,6 +34,7 @@ import type {
 import type { StudentsQuery } from "../../attendance/schemas/attendance.schemas";
 import { WorkService, type DiaryUploads } from "../services/work.service";
 import { daysOffAhead } from "../../exams/services/holidays";
+import { testDaysOffAhead } from "../services/testDays";
 import type { DaysOffQuery } from "../schemas/classroom.schemas";
 import { diaryFile } from "../services/diaryFiles";
 import { DayDiaryService } from "../services/dayDiary.service";
@@ -141,7 +142,11 @@ export const saveReminder = asyncHandler(async (req: Request, res: Response) => 
 
 // ---- Tests and marks -----------------------------------------------------------------------------------------------------------------
 export const listTests = asyncHandler(async (req: Request, res: Response) => sendOk(res, await WorkService.tests(tenantOf(req), callerOf(req), req.validatedQuery as UnitQuery)));
-export const listDaysOff = asyncHandler(async (req: Request, res: Response) => sendOk(res, { items: await daysOffAhead(tenantOf(req), (req.validatedQuery as DaysOffQuery).classId) }));
+export const listDaysOff = asyncHandler(async (req: Request, res: Response) => {
+  const { classId, for: purpose } = req.validatedQuery as DaysOffQuery;
+  // A class test's form also leaves out the event days and the days the class writes a full exam (2026-12-18).
+  return sendOk(res, { items: purpose === "test" && classId ? await testDaysOffAhead(tenantOf(req), classId) : await daysOffAhead(tenantOf(req), classId) });
+});
 export const listAllTests = asyncHandler(async (req: Request, res: Response) => sendOk(res, await WorkService.allTests(tenantOf(req), callerOf(req))));
 export const addTest = asyncHandler(async (req: Request, res: Response) => sendCreated(res, await WorkService.addTest(tenantOf(req), callerOf(req), body<AddTestInput>(req)), "Test added"));
 export const getTest = asyncHandler(async (req: Request, res: Response) => sendOk(res, await WorkService.test(tenantOf(req), callerOf(req), idOf(req))));

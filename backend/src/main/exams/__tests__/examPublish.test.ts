@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
@@ -7,6 +7,9 @@ import { classroomSchool } from "../../../test/classroom";
 import { auth } from "../../../test/timetable";
 import { ClassTeacher } from "../../staff/models/ClassTeacher";
 import { addColleague } from "../../../test/schools";
+import { publishAllClasses } from "../../../test/publish";
+import { ExamMark } from "../models/ExamMark";
+import { ExamPublish } from "../models/ExamPublish";
 
 /**
  * Publishing the report cards (2026-12-17, the owner: "class ke saare teachers ne marks daal diye to class teacher ke paas Preview ka button aaye, school
@@ -269,10 +272,10 @@ describe("taking the publishing back", () => {
     expect((await parentExam(s.tokens.ravi, s.asha.id)).published).toBe(false);
     expect((await parentCard(s.tokens.ravi, s.asha.id)).body.code).toBe("REPORT_NOT_PUBLISHED");
 
-    // Nothing was lost: published again, the same marks are there, and the family is told again.
+    // Nothing was lost: published again, the same marks are there. The family was told once already, so it is not told a second time (code review, 2026-12-18).
     expect((await publish(s.tokens.meena)).status).toBe(200);
     expect((await parentExam(s.tokens.ravi, s.asha.id)).summary).toEqual({ marks: 85, outOf: 100, percent: 85, papers: 2 });
-    expect((await bell(s.tokens.ravi)).filter((b) => b.title.includes("results are out"))).toHaveLength(2);
+    expect((await bell(s.tokens.ravi)).filter((b) => b.title.includes("results are out"))).toHaveLength(1);
   });
 
   it("is a no-op when nothing is published", async () => {
@@ -532,5 +535,118 @@ describe("the whole journey, as the apps walk it", () => {
     expect((await publish(s.token, s.one)).status).toBe(200);
     expect(((await parentExam(s.tokens.anil, s.mira.id)) as ParentExam).summary).toMatchObject({ marks: 30 });
     expect(((await school(s.token)).find((c) => c.label === "Class 1"))?.report.published).not.toBeNull();
+  });
+});
+
+describe("the school's staff reading the report cards (2026-12-18, the owner: staff may see which class's children got which marks)", () => {
+  const tell = (token: string, kind: string, permissions: string[]) => request(app).put(`/api/v1/permissions/${kind}`).set(auth(token)).send({ permissions });
+
+  it("a staff member with exams.manage previews any class, like the school does, but cannot publish, take back or write a remark", async () => {
+    const { s, exam, everyMarkIn, preview, publish, unpublish, remark } = await setUp();
+    await everyMarkIn();
+    const staff = await addColleague(s.tenantId, "management");
+    // Their role may not see exams yet: nothing opens.
+    expect((await preview(staff)).status).toBe(403);
+
+    expect((await tell(s.token, "management", ["exams.manage"])).status).toBe(200);
+    const res = await preview(staff);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.data.report).toMatchObject({ ready: true, canPublish: false, published: null });
+    expect((res.body.data.items as { student: { name: string } }[]).map((c) => c.student.name)).toEqual(["Asha Verma", "Kabir Rao"]);
+    // Any class, not only one they hold: Class 1 has no paper, and the answer is still a read.
+    expect((await preview(staff, s.one)).status).toBe(200);
+
+    // Reading only: publishing, taking back and the remark stay the class teacher's and the school's.
+    expect((await publish(staff)).status).toBe(403);
+    expect((await unpublish(staff)).status).toBe(403);
+    expect((await remark(staff, "Well done")).status).toBe(403);
+    // And the school's Result page tells them so: they read, they do not publish.
+    const list = await request(app).get(`${api}/${exam.id}/results`).set(auth(staff));
+    expect(list.status).toBe(200);
+    expect(list.body.data.classes[0].report).toMatchObject({ ready: true, canPublish: false });
+  });
+
+  it("a parent, and a teacher with no post in the class, still cannot open them", async () => {
+    const { s, everyMarkIn, preview } = await setUp();
+    await everyMarkIn();
+    await tell(s.token, "management", ["exams.manage"]);
+    expect((await preview(s.tokens.ravi)).status).toBe(403);
+    expect((await preview(s.tokens.dev)).status).toBe(403);
+  });
+});
+
+describe("after the code review (2026-12-18)", () => {
+  it("a child who moved shows only the marks of a class that is published, not those written in a class that is not", async () => {
+    const { s, exam, addPaper, save, parentExam, parentCard } = await setUp();
+    const maths = await addPaper([s.class5.id], s.maths, PAST);
+    expect((await save(maths.id, s.tokens.meena, [{ studentId: s.asha.id, marks: 45 }, { studentId: s.kabir.id, marks: 30 }])).status).toBe(200);
+    // Asha's mark was written in Class 1, where she was then, and Class 1 is not published; she sits in Class 5 - A now, and that is.
+    await ExamMark.updateOne({ tenantId: s.tenantId, paperId: maths.id, studentId: s.asha.id }, { $set: { classId: s.class1.id, sectionId: null } });
+    await publishAllClasses(s.tenantId, exam.id, s.a);
+
+    const hidden = await parentExam(s.tokens.ravi, s.asha.id);
+    expect(hidden.published).toBe(true);
+    expect(hidden.summary).toBeNull();
+    expect(hidden.papers[0].result).toBeNull();
+    const card = await parentCard(s.tokens.ravi, s.asha.id);
+    expect(card.status).toBe(200);
+    expect(card.body.data.totals).toBeNull();
+    expect(card.body.data.rank).toBeNull();
+    // A child marked in the published class is not touched.
+    expect((await parentExam(s.tokens.sita, s.kabir.id)).summary).toMatchObject({ marks: 30 });
+
+    // Once Class 1 is published too, what was written there is hers to see.
+    await publishAllClasses(s.tenantId, exam.id, s.one);
+    expect((await parentExam(s.tokens.ravi, s.asha.id)).summary).toMatchObject({ marks: 45 });
+    expect((await parentCard(s.tokens.ravi, s.asha.id)).body.data.totals).toMatchObject({ marks: 45 });
+  });
+
+  it("reads only the marks of the children of the class asked for, not the whole school's", async () => {
+    const { s, exam, everyMarkIn } = await setUp();
+    await everyMarkIn();
+    const find = vi.spyOn(ExamMark, "find");
+    try {
+      const res = await request(app).get(`${api}/${exam.id}/results/class?classId=${s.a.classId}&sectionId=${s.a.sectionId}`).set(auth(s.token));
+      expect(res.status).toBe(200);
+      expect(res.body.data.students).toHaveLength(2);
+      const asked = find.mock.calls.map((call) => ((call as unknown[])[0] as { studentId?: { $in: unknown[] } }).studentId?.$in?.length);
+      expect(asked.length).toBeGreaterThan(0);
+      expect(asked.every((n) => n === 2)).toBe(true);
+    } finally {
+      find.mockRestore();
+    }
+  });
+
+  it("rings the parents once: taking a class back and publishing it again sends no second bell", async () => {
+    const { s, everyMarkIn, publish, unpublish, bell } = await setUp();
+    await everyMarkIn();
+    expect((await publish(s.tokens.meena)).status).toBe(200);
+    expect((await unpublish(s.tokens.meena)).status).toBe(200);
+    expect((await publish(s.tokens.meena)).status).toBe(200);
+    expect((await bell(s.tokens.ravi)).filter((b) => b.title.includes("results are out"))).toHaveLength(1);
+    // Published again all the same: the parents see it again.
+    expect(((await request(app).get(`/api/v1/parent/children/${s.asha.id}/exams`).set(auth(s.tokens.ravi))).body.data.items[0] as { published: boolean }).published).toBe(true);
+  });
+
+  it("makes one record and one bell when two publishes arrive together (the unique index settles it)", async () => {
+    const { s, exam, everyMarkIn, publish, bell } = await setUp();
+    await everyMarkIn();
+    const [a, b] = await Promise.all([publish(s.tokens.meena), publish(s.token)]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    expect(await ExamPublish.countDocuments({ tenantId: s.tenantId, examId: exam.id })).toBe(1);
+    expect((await bell(s.tokens.ravi)).filter((x) => x.title.includes("results are out"))).toHaveLength(1);
+  });
+
+  it("follows the school's Permissions: with 'See their classes' exams' taken away from teachers, the class teacher cannot preview or publish, and the school still can", async () => {
+    const { s, everyMarkIn, preview, publish } = await setUp();
+    await everyMarkIn();
+    await request(app).put("/api/v1/permissions/teacher").set(auth(s.token)).send({ permissions: [] });
+    await request(app).put("/api/v1/permissions/class_teacher").set(auth(s.token)).send({ permissions: [] });
+    const refused = await preview(s.tokens.meena);
+    expect(refused.status).toBe(403);
+    expect(refused.body.code).toBe("FORBIDDEN");
+    expect((await publish(s.tokens.meena)).status).toBe(403);
+    expect((await preview(s.token)).status).toBe(200);
+    expect((await publish(s.token)).status).toBe(200);
   });
 });

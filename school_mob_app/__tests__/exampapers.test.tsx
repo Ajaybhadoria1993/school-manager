@@ -1148,3 +1148,234 @@ describe('A day without school (2026-12-13)', () => {
     ).toHaveLength(0);
   });
 });
+
+describe('A day with an event or an exam, and marks that change twice (2026-12-18)', () => {
+  const today = todayInIndia();
+  const eventDay = addDays(today, 3);
+  const sent: { method: string; url: string; params?: unknown; data?: unknown }[] =
+    [];
+  let sheet: Record<string, unknown> = {};
+
+  const child = (id: string, name: string, marks: number | null) => ({
+    id,
+    name,
+    admissionNumber: id.toUpperCase(),
+    rollNumber: 1,
+    marks,
+    absent: false,
+  });
+  const held = (over: Record<string, unknown>, marks: (number | null)[]) => ({
+    id: 't1',
+    subjectName: 'English',
+    topic: 'Poems',
+    date: '2020-01-01',
+    maxMarks: 20,
+    label: 'Class 5',
+    canWrite: true,
+    marked: marks.filter(m => m !== null).length,
+    average: null,
+    students: [child('a', 'Asha Verma', marks[0]), child('k', 'Kabir Rao', marks[1])],
+    ...over,
+  });
+
+  beforeEach(() => {
+    sent.length = 0;
+    sheet = {};
+    authedApi.defaults.adapter = async config => {
+      const url = String(config.url);
+      sent.push({
+        method: String(config.method),
+        url,
+        params: config.params,
+        data: config.data ? JSON.parse(String(config.data)) : undefined,
+      });
+      const data =
+        url === '/classroom/tests/all'
+          ? {
+              items: [],
+              classes: [
+                {
+                  classId: 'c5',
+                  sectionId: null,
+                  label: 'Class 5',
+                  subjects: [{ id: 'eng', name: 'English' }],
+                },
+              ],
+            }
+          : url === '/classroom/days-off'
+          ? {
+              items: [
+                {
+                  date: eventDay,
+                  reason: 'Sports Day',
+                  message: '19 Dec has Sports Day',
+                },
+              ],
+            }
+          : sheet;
+      return {
+        status: 200,
+        statusText: '',
+        headers: {},
+        config,
+        data: { success: true, data },
+      };
+    };
+  });
+
+  const settled = async () => {
+    for (let i = 0; i < 8; i += 1) {
+      await act(async () => {
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+      });
+    }
+  };
+  const show = async (node: React.ReactElement) => {
+    const queries = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    let screen!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      screen = ReactTestRenderer.create(
+        <QueryClientProvider client={queries}>{node}</QueryClientProvider>,
+      );
+    });
+    await settled();
+    return screen;
+  };
+  const shownText = (s: ReactTestRenderer.ReactTestRenderer) =>
+    s.root
+      .findAllByType(Text)
+      .map(n => [n.props.children].flat().join(''))
+      .join('\n');
+  const button = (s: ReactTestRenderer.ReactTestRenderer, label: string) =>
+    s.root.findAll(
+      n =>
+        n.props.accessibilityLabel === label &&
+        typeof n.props.onPress === 'function',
+    );
+  const boxOf = (s: ReactTestRenderer.ReactTestRenderer, name: string) =>
+    s.root.find(
+      n =>
+        n.props.accessibilityLabel === `Marks of ${name}` &&
+        n.props.onChangeText,
+    );
+  const marksScreen = () => (
+    <ClassTestMarksScreen
+      id="t1"
+      title="English: Poems"
+      onBack={jest.fn()}
+      onChange={jest.fn()}
+    />
+  );
+
+  it('says an event or an exam day in the words the server gives, with the old line when it gives none', () => {
+    const form = {
+      unit: 'u',
+      subjectId: 's',
+      date: '2030-01-05',
+      topic: 'Poems',
+      out: '10',
+      today: '2030-01-01',
+      off: 'Sports Day',
+    };
+    expect(
+      newTestProblems({ ...form, offWords: '5 Jan has Sports Day' }).date,
+    ).toBe('5 Jan has Sports Day: choose another day');
+    expect(newTestProblems(form).date).toBe(
+      'No school that day (Sports Day): choose another day',
+    );
+    expect(
+      newTestProblems({ ...form, offWords: '5 Jan has Sports Day', was: '2030-01-05' })
+        .date,
+    ).toBeUndefined();
+  });
+
+  it('asks for the days a test may not stand on, and refuses one in the server’s words', async () => {
+    const screen = await show(<AddClassTestScreen onBack={jest.fn()} />);
+    expect(
+      sent.some(
+        c =>
+          c.url === '/classroom/days-off' &&
+          JSON.stringify(c.params) === JSON.stringify({ classId: 'c5', for: 'test' }),
+      ),
+    ).toBe(true);
+    const field = screen.root.findAll(
+      n => n.props.label === 'Test day *' && typeof n.props.onChange === 'function',
+    )[0];
+    await act(async () => field.props.onChange(eventDay));
+    const inputs = screen.root.findAllByType(TextInput);
+    await act(async () =>
+      inputs.find(i => i.props.placeholder === 'Fractions')!.props.onChangeText('Decimals'),
+    );
+    await act(async () =>
+      inputs.find(i => i.props.placeholder === '20')!.props.onChangeText('25'),
+    );
+    await act(async () => button(screen, 'Add test')[0].props.onPress());
+    await settled();
+    expect(shownText(screen)).toContain('19 Dec has Sports Day: choose another day');
+    expect(sent.filter(c => c.method === 'post')).toHaveLength(0);
+  });
+
+  it('a test with marks in says how many changes are left and has no Change this test', async () => {
+    sheet = held({ editsLeft: 2, locked: false, detailsOpen: false }, [15, 12]);
+    const screen = await show(marksScreen());
+    expect(shownText(screen)).toContain('2 changes left');
+    expect(button(screen, 'Change this test')).toHaveLength(0);
+    sheet = held({ detailsOpen: true }, [null, null]);
+    const again = await show(marksScreen());
+    expect(shownText(again)).not.toContain('changes left');
+    expect(button(again, 'Change this test').length).toBeGreaterThan(0);
+  });
+
+  it('changing a mark already in is said before it is saved, and then it is saved', async () => {
+    sheet = held({ editsLeft: 2, locked: false, detailsOpen: false }, [15, 12]);
+    const question = jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons) => {
+      buttons?.find(b => b.text === 'Save')?.onPress?.();
+    });
+    const screen = await show(marksScreen());
+    await act(async () => boxOf(screen, 'Asha Verma').props.onChangeText('16'));
+    await act(async () => button(screen, 'Save marks')[0].props.onPress());
+    await settled();
+    expect(question).toHaveBeenCalledWith(
+      'This changes marks that are already in',
+      'After this, 1 more change.',
+      expect.anything(),
+    );
+    expect(sent.find(c => c.method === 'put')?.data).toEqual({
+      marks: [
+        { studentId: 'a', marks: 16, absent: false },
+        { studentId: 'k', marks: 12, absent: false },
+      ],
+    });
+    question.mockRestore();
+  });
+
+  it('filling a child with no mark yet is not a change: the usual question is asked', async () => {
+    sheet = held({ editsLeft: 2, locked: false, detailsOpen: false }, [15, null]);
+    const question = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    const screen = await show(marksScreen());
+    await act(async () => boxOf(screen, 'Kabir Rao').props.onChangeText('12'));
+    await act(async () => button(screen, 'Save marks')[0].props.onPress());
+    expect(question).toHaveBeenCalledWith(
+      'Save the marks?',
+      'Please check every child once.',
+      expect.anything(),
+    );
+    question.mockRestore();
+  });
+
+  it('final marks are shut; a child with no mark yet can still be filled in', async () => {
+    sheet = held({ editsLeft: 0, locked: true, detailsOpen: false }, [15, null]);
+    const screen = await show(marksScreen());
+    expect(shownText(screen)).toContain('The marks are final');
+    expect(boxOf(screen, 'Asha Verma').props.editable).toBe(false);
+    expect(boxOf(screen, 'Kabir Rao').props.editable).toBe(true);
+    const absentOf = (name: string) =>
+      screen.root.find(
+        n => n.props.accessibilityLabel === `${name} was absent` && n.props.onPress,
+      );
+    expect(absentOf('Asha Verma').props.disabled).toBe(true);
+    expect(absentOf('Kabir Rao').props.disabled).toBe(false);
+  });
+});

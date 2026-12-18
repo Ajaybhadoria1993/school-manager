@@ -4,8 +4,8 @@ import { Button as HeroButton } from "@heroui/react";
 import { useAddTestMutation, useGetTestsQuery, useRemoveTestMutation, useUpdateTestMutation } from "../../redux/api/classroomApi";
 import { addDays, DAY_PASSED, dayPassed, shortDay } from "../../utils/calendar";
 import { getApiError } from "../../utils/apiErrors";
-import { hasMarks } from "../../utils/classTests";
-import { noSchool, useDaysOff } from "../../hooks/useDaysOff";
+import { changeWarning, editsText, hasMarks } from "../../utils/classTests";
+import { useTestDaysOff } from "../../hooks/useDaysOff";
 import { onlyDigits } from "../../utils/teachers";
 import { todayInIndia } from "../../utils/students";
 import type { ClassTestItem, TestUnit } from "../../types";
@@ -54,12 +54,12 @@ export function TestDialog({ units = [], test, testClassId, onClose, onSaved }: 
   const [tried, setTried] = useState(false);
   const { busy, error, run, clearError } = useSave(() => undefined);
   const out = Number(maxMarks);
-  const off = useDaysOff(test ? testClassId : classId, !(test ? testClassId : classId));
+  const off = useTestDaysOff(test ? testClassId : classId, !(test ? testClassId : classId));
   // The day a test already stands on may stay (a holiday declared since does not stop its other changes).
   const offDay = (d: string) => (d === test?.date ? undefined : off(d));
   const problems = {
     subject: !test && subjectId === "" ? "Choose the subject" : undefined,
-    date: date === "" ? "Choose the test day" : dayPassed(date, today, test?.date) ? DAY_PASSED : offDay(date) ? noSchool(offDay(date)!) : undefined,
+    date: date === "" ? "Choose the test day" : dayPassed(date, today, test?.date) ? DAY_PASSED : offDay(date),
     topic: topic.trim() === "" ? "Write the topic" : undefined,
     maxMarks: !Number.isInteger(out) || out < 1 || out > 1000 ? "1 to 1000" : undefined,
   };
@@ -141,7 +141,7 @@ export function TestDialog({ units = [], test, testClassId, onClose, onSaved }: 
  * class's children, no marks boxes; the marks are entered once the test is held, and only by the teacher of the subject.
  */
 export function MarksDialog({ testId, onClose, onSaved, readOnly = false, held = true }: { testId: string; onClose: () => void; onSaved: (average: number | null) => void; readOnly?: boolean; held?: boolean }) {
-  const { test, marks, setMarks, over, send, busy, error } = useTestMarks(testId);
+  const { test, marks, setMarks, over, send, busy, error, hasEntered, changing, frozen } = useTestMarks(testId);
 
   return (
     <AppModal
@@ -166,7 +166,7 @@ export function MarksDialog({ testId, onClose, onSaved, readOnly = false, held =
         <Skeleton className="h-40 rounded-xl" />
       ) : (
         <>
-          <p className="text-sm text-foreground-muted">{held ? `Out of ${test.maxMarks}` : `${shortDay(test.date)} · out of ${test.maxMarks} · ${test.students.length} ${test.students.length === 1 ? "child" : "children"}`}</p>
+          <p className="text-sm text-foreground-muted">{held ? `Out of ${test.maxMarks}${hasEntered && editsText(test) ? ` · ${editsText(test)}` : ""}` : `${shortDay(test.date)} · out of ${test.maxMarks} · ${test.students.length} ${test.students.length === 1 ? "child" : "children"}`}</p>
           <ul className="divide-y divide-border rounded-xl border border-border">
             {test.students.map((s) => {
               const m = marks[s.id] ?? { marks: "", absent: false };
@@ -178,13 +178,13 @@ export function MarksDialog({ testId, onClose, onSaved, readOnly = false, held =
                       <input
                         aria-label={`Marks of ${s.name}`}
                         inputMode="decimal"
-                        disabled={m.absent || readOnly}
+                        disabled={m.absent || readOnly || frozen(s.id)}
                         value={m.marks}
                         onChange={(e) => setMarks((all) => ({ ...all, [s.id]: { ...m, marks: markText(e.target.value) } }))}
                         className="h-9 w-20 rounded-lg border border-border bg-surface px-2 text-right text-sm focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15 disabled:bg-surface-muted"
                       />
                       <label className="flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-foreground-muted">
-                        <input type="checkbox" aria-label={`${s.name} was absent`} disabled={readOnly} checked={m.absent} onChange={(e) => setMarks((all) => ({ ...all, [s.id]: { marks: "", absent: e.target.checked } }))} className="size-4 accent-primary" />
+                        <input type="checkbox" aria-label={`${s.name} was absent`} disabled={readOnly || frozen(s.id)} checked={m.absent} onChange={(e) => setMarks((all) => ({ ...all, [s.id]: { marks: "", absent: e.target.checked } }))} className="size-4 accent-primary" />
                         Absent
                       </label>
                     </span>
@@ -194,6 +194,11 @@ export function MarksDialog({ testId, onClose, onSaved, readOnly = false, held =
             })}
           </ul>
           {over && <p className="text-sm font-semibold text-danger">Marks are out of {test.maxMarks}</p>}
+          {!readOnly && changing && (
+            <p role="status" className="text-sm font-semibold text-warning">
+              {changeWarning(test.editsLeft)}
+            </p>
+          )}
           <ModalError message={error?.message ?? null} />
         </>
       )}
@@ -275,7 +280,7 @@ export function TestsPanel({ classId, sectionId, subjects }: { classId: string; 
                     View marks
                   </Button>
                 )}
-                {t.canWrite && (
+                {t.canWrite && t.detailsOpen !== false && (
                   <Button size="sm" variant="ghost" aria-label={`Change ${t.subjectName}: ${t.topic}`} onClick={() => setChanging(t)}>
                     <Pencil className="size-4" aria-hidden />
                   </Button>

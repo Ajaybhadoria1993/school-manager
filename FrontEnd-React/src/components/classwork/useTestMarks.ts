@@ -18,6 +18,20 @@ export function useTestMarks(testId: string) {
     return !!m && (m.absent !== s.absent || m.marks !== (s.marks === null ? "" : String(s.marks)));
   });
 
+  // 2026-12-18: marks go in once and may change twice. A child's mark already in is one the school has (a number or absent).
+  const entered = (s: { marks: number | null; absent: boolean }) => s.absent || s.marks !== null;
+  const hasEntered = !!test?.students.some(entered);
+  /** Save would change a mark that is already in: it uses one of the changes. */
+  const changing = !!test?.students.some((s) => {
+    const m = marks[s.id];
+    return entered(s) && !!m && (m.absent !== s.absent || m.marks !== (s.marks === null ? "" : String(s.marks)));
+  });
+  /** The marks are final: a child's mark that is in cannot be typed over; one that is still empty can be filled. */
+  const frozen = (id: string) => {
+    const s = test?.students.find((x) => x.id === id);
+    return !!test?.locked && !!s && entered(s);
+  };
+
   function send(onSaved: (average: number | null) => void) {
     if (!test || over) return;
     void run(async () => {
@@ -34,5 +48,5 @@ export function useTestMarks(testId: string) {
     });
   }
 
-  return { res, test, marks, setMarks, over, dirty, send, busy, error };
+  return { res, test, marks, setMarks, over, dirty, send, busy, error, hasEntered, changing, frozen };
 }

@@ -544,8 +544,8 @@ The owner made a half-yearly exam that started on a Sunday: only a paper was che
 
 - **Change:** `PATCH /classroom/tests/:id` `{date, topic, maxMarks}` (any of the three). Only the subject's teacher; the class and the subject stay.
   Web: the pencil on a test's card. App: "Change this test" on the test.
-- **Marks entered:** the test cannot be taken away (`409 TEST_HAS_MARKS`; empty every mark first), its day cannot move to the future, and it cannot
-  be out of less than the highest mark (`409 MARKS_ABOVE_MAX`).
+- **Marks entered:** the test cannot be taken away (`409 TEST_HAS_MARKS`; empty every mark first). Since 2026-12-18 its day, topic and size are closed too
+  once it has been held (`409 TEST_LOCKED`), and the marks change twice only: see "Class tests, round 2" below (the old `MARKS_ABOVE_MAX` check went with it).
 - **One test a day** for a class, section and subject (`409 TEST_EXISTS`, a unique index).
 - **The day is inside the school year** (400 on `date`), not a day off, and not a day with a full exam paper.
 - **Exam paper put on a class test's day** (full exams only, tests without marks): the paper is saved, the answer carries `testsThatDay`, the web
@@ -585,18 +585,29 @@ teacher *Publishes*, the parents see their own child's marks and report card. No
   class, in the school's own format, plus the state), `POST /exams/:id/publish`, `POST /exams/:id/unpublish` (body `{ classId, sectionId }`). The class list
   `GET /exams/teacher/class-results` now carries `report: { ready, waiting[{ subject, left }], canPublish, published }` for each class.
 * **Who:** the class teacher and the mother teacher of that class (section) only (`403 NOT_CLASS_TEACHER`: "Only the class teacher publishes the report cards."); the helper teacher may
-  read and **preview** (the preview says `canPublish: false`), not publish and not write a remark. School admin and principal may publish any class (no permission tick: the class teacher and the school always may). **The school's button (2026-12-17, owner: "admin ke liye bhi publish button")**: `GET /exams/:id/results` (the Result list) now carries `report` for every class, with `canPublish` true only for admin and principal (a staff member who just reads results gets false); web, the Result page has a *Report cards* column (Waiting / Ready / Published) and an opened class has the same bar as the class teacher's (Preview, Publish, Take back); app, *School results* has a *Report cards* section with a row per class (what waits, Publish / Take back, opens the cards with the remark boxes).
+  read and **preview** (the preview says `canPublish: false`), not publish and not write a remark. School admin and principal may publish any class (the school admin and principal need no permission tick; the class teacher goes through the teacher's **`exams.view`**, which the school can take away on the Permissions page: with it taken away from both the Teacher and the Class teacher lists she gets `403 FORBIDDEN` on Preview, Publish and the remark, because these are exam screens. Code review 2026-12-18: the docs said she "always may"; the check was always there and now is written down and tested). **The school's button (2026-12-17, owner: "admin ke liye bhi publish button")**: `GET /exams/:id/results` (the Result list) now carries `report` for every class, with `canPublish` true only for admin and principal (a staff member who just reads results gets false, and the same staff member **can open the Preview**, see "Who may look" below); web, the Result page has a *Report cards* column (Waiting / Ready / Published) and an opened class has the same bar as the class teacher's (Preview, Publish, Take back); app, *School results* has a *Report cards* section with a row per class (what waits, Publish / Take back, opens the cards with the remark boxes).
+* **Who may look (2026-12-18, owner: "staff ko dekhne ki permission deni chahiye, kis class ke bacchon ke marks kya hain, kisi ke bacche padh rahe honge ya koi relative"):** the Preview
+  (`GET /exams/:id/class-report-cards`) is also open to whoever the school lets read the whole school's results, the permission **`exams.manage`** (a staff member, or a Coordinator who also
+  teaches), for **every class**, as the school does. They only read: `canPublish: false`, no remark box, and Publish, Take back and the remark stay `403`. A staff member whose role has no
+  `exams.manage`, a subject teacher with no post in the class and a parent are still `403`. Before this the Result page offered Preview to such a staff member and the route refused it.
+  Route check: `requireAny(readers, class teacher or helper)` (`middleware/permission.ts`); service: `mayAct(..., "read")` asks `worksOnAllClasses(caller, "exams.manage")`.
+* **Exams marked before the rule keep showing (2026-12-18, owner chose: "purane exams ko backfill karke published maan lein, parents ko kuch badla nahi dikhega"):** a missing record reads
+  "not published", so on the day of the update every parent would have lost the marks they saw the day before. The one-off **`npm run migrate:exam-publish`**
+  (`exams/services/backfillPublish.ts`) gives every class (section) that already has a mark in an exam a published record ("by School", the day its marks were last entered), for every school
+  at once. No bell goes out. Run it again as often as you like: a class that already has a record, even one the class teacher took back, is left alone, and a class with no mark yet gets none
+  (its first marks follow the new rule and wait for Publish). **Run it once when the rule goes live, before the teachers start marking new exams**, or the classes marked in between would be
+  shown as published too. Not an admin override: Publish still needs every child's result.
 * **Strict gate:** every active child of the class must have a result (marks or *absent*) in every live paper of the class, else `409 MARKS_NOT_IN` ("These marks are still to come:
-  English (2 children)."); also `NO_PAPERS`, `NO_STUDENTS`. Publishing twice is harmless (one bell). Inactive papers do not count.
+  English (2 children)."); also `NO_PAPERS`, `NO_STUDENTS`. Publishing twice is harmless (one bell), and so is taking a class back and publishing it again: **no second bell** goes to the parents (2026-12-18, code review; before, each take back + publish rang the whole class again). Two publishes at the same moment make one record and one bell (the unique index settles it). Inactive papers do not count.
 * **Parent:** the child's exams show marks and summary only if the exam is published for the child's current class (section) **or** for a class where the child has marks
-  (a moved child keeps what was written in the old class once that class is published). `GET /parent/children/:id/report-card` is `409 REPORT_NOT_PUBLISHED` before that.
+  (a moved child keeps what was written in the old class once **that** class is published). **Result by result (2026-12-18, code review):** a mark is shown only when the class (section) it was *written in* is published. A child who moved from an unpublished class into a published one sees the new class's marks and not the old class's until that is published too (`published.ts` `publishedForChild(...).shows`); the report card is cut the same way (`DocumentsService.reportCard(..., shows)`) and its rank is left out while some marks are hidden. `GET /parent/children/:id/report-card` is `409 REPORT_NOT_PUBLISHED` before that.
   `ChildExam.published` says which.
 * **Bells:** staff (admin and class teacher "Marks of X") are told of every mark as before; **parents are told of a mark only once the class is published**, plus one
   "<Child>: <Exam> results are out" bell on Publish (kind `exam.marks`, opens the child's page) and "Report cards published" for the admins (link `/documents?kind=report-cards`). After
   publishing, a changed mark tells the parent again as before.
 * **Screens:** web, *Result* page: a bar above each class table (waiting subjects / *Preview report cards* / *Publish* / *Take back*; `components/exams/ClassReportBar.tsx`). Teacher app,
   *Result* page: a *Report cards* row with the same states and a Publish / Take back button; pressing the row opens every child's card (`ReportCardsScreen`, a simple card per child, not the
-  printed A4). The parent app needed no change.
+  printed A4). The parent app needed no change. A published class that stops being complete (a child joined later, a paper was added) keeps its Published badge and also lists what is still missing (web bar, app row, shown amber); the app writes the published day in India time (a class published at 1 am on 18 Dec reads 18 Dec, not 17).
 * **The class teacher's remark from her own login (same day, owner: "pehla tareeka bana do, web aur app dono mein"):** `PUT /exams/:id/remarks` `{ classId, sectionId, studentId, remark }` (class or mother
   teacher of that class, or the school; a helper, a subject teacher and a parent are `403 NOT_CLASS_TEACHER`: "Only the class teacher writes the remark."). It writes the **same `ReportRemark`** the
   school's Documents page writes (up to 300 letters, no `<` `>`; empty takes it away; one per child and exam), so whoever wrote last is what the card prints. The child must sit in that class (section) now,
@@ -607,3 +618,32 @@ teacher *Publishes*, the parents see their own child's marks and report card. No
 * **Existing exams:** marks entered before this change stay hidden from parents until each class is published.
 * Tests: `backend/src/main/exams/__tests__/examPublish.test.ts` (state, gate, roles, parent before and after, bells, take back, preview, the helper's preview, the remark); old tests that read a parent's marks call
   `publishAllClasses` (`backend/src/test/publish.ts`) first. Web `pages/exams/__tests__/MyResultReports.test.tsx` and `pages/school/__tests__/ExamResults.test.tsx` (the school's side); app `__tests__/reportcards.test.tsx`.
+
+## Class tests, round 2 (2026-12-18)
+
+The owner's flow: the subject's teacher puts a test on a day for a class; the parents, the class teacher and the school see it at once; the marks follow after the test with **no Publish step**
+(a class test is not an exam: the marks show to the parents the moment they are saved); the marks may be changed **twice**, then they are final, and **no request** is needed for it. And:
+"holidays, events mein koi test assign na ho; agar koi bada exam ho to bhi nahi; message mein bata dena ki already exam hai ya holiday hai, choose another date".
+
+* **Marks: entered once, changed twice, then final.** `ClassTest.marksChanges` counts. The first entry is free (any number of saves while every mark is new). A save that **changes a mark that
+  is already in** (another number, absent, or cleared) uses one change; saving the same marks again, or giving a mark to a child who has none yet, is free. The **third** such change is refused:
+  `409 MARKS_LOCKED` ("The marks of this test have been changed twice, so they are final now."). After that a child who still has **no mark** can be filled in (a child who joined later), nothing else.
+  Nobody can lift it, the admin included (no request: the owner said none is needed). `testDto` carries `editsLeft` (2 minus the changes, never below 0), `locked` (marks in and no change left).
+* **Day, topic and size close once the test is held.** `PATCH /classroom/tests/:id` is `409 TEST_LOCKED` as soon as any mark is in or the day has passed (it says: take it away and set a new one if it
+  did not happen; a test without marks can still be taken away). `testDto.detailsOpen` is the opposite (no mark in and the day not passed): web and app hide the pencil / "Change this test" when it is `false`.
+  An older server sends none of the three: the screens then behave as before. Taking a test away with marks in is still `409 TEST_HAS_MARKS`.
+* **No test on an event.** A calendar event of the school (`CalendarEvent` kind `event`, whole school) and a school function (`SchoolEvent`: the whole school when it names no class, else the classes
+  it names; a many-day function blocks every day of its range) refuse a class test on that day: `409 EVENT_DAY`, "<19 Dec> has <Sports Day>: choose another day for the test." The earlier rules stay:
+  Sunday, weekly off, holiday or a special day without classes (`NOT_A_SCHOOL_DAY`), and a **full-exam paper of that class** that day (`EXAM_DAY`, "Class 5 writes Half-Yearly Exam that day. Choose another day
+  for the test."). The exam rule is the class's **own paper days**, not the whole exam period: a day inside the exam with no paper of that class is allowed. (Unit tests and other non-full exams never block.)
+* **The days the form does not offer.** `GET /classroom/days-off?classId=&for=test` (`testDaysOffAhead`, `classroom/services/testDays.ts`) returns the holiday and special-day list **plus** the event days and
+  the class's full-exam paper days, sorted. Every item is `{ date, reason, message }` ("19 Dec has Sports Day", "Class 5 writes Half-Yearly Exam on 22 Dec", "13 Dec is a Sunday"). Without `for=test`
+  the list is as before (the exam forms) and only gains the `message`. Web: `useTestDaysOff` (the calendar greys the days, a typed one shows "<message>: choose another day", the old "No school that day (...)" line
+  when an older server sends no message); app: `classTestsApi.daysOff` and `newTestProblems({ off, offWords })`. The server still refuses the day if a form was filled in before the event was made.
+* **Screens.** Web: the marks page and the marks window say "2 changes left" / "1 change left" / "The marks are final" (a badge on the page; only when some mark is in); typing over a mark that is in shows
+  "This changes marks that are already in. After this, 1 more change." (or "... After this the marks are final.") before Save; with the marks final the boxes of children who have a mark are shut. App: the same line
+  under the average, the Save question becomes "This changes marks that are already in" with "After this, 1 more change.", and final rows are shut (`editable` false, the Absent button disabled).
+* **Not built:** a request to the admin to lift the lock (the owner chose none); blocking a test anywhere inside an exam's period (only the class's paper days are blocked); moving a held test to another day (take it
+  away, set a new one). Old tests keep `marksChanges: 0`: the first change to their marks counts as change one, so they too get two.
+* Tests: `backend/src/main/classroom/__tests__/classTestRules.test.ts` (26: events, days-off list, the marks rule, the details lock), `exams/__tests__/daysOff.test.ts` and `pastDays.test.ts` (updated: items carry
+  `message`, a held test is closed); web `pages/exams/__tests__/ClassTestsPage.test.tsx` and `utils/__tests__/classTests.test.ts`; app `__tests__/exampapers.test.tsx` ("2026-12-18").

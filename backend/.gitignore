@@ -2,3 +2,6 @@ node_modules/
 dist/
 .env
 *.log
+
+# Local test-run dumps (vitest --outputFile=.vitest/x.json); never committed (2026-12-18)
+.vitest/

@@ -230,14 +230,19 @@ export class ResultsService {
     const yearId = await AcademicYearService.shownYearId(tenantId);
     const exam = yearId ? await Exam.findOne({ ...LIVE, _id: examId, tenantId: school, academicYearId: yearId }).select("_id").lean() : null;
     if (!yearId || !exam) throw EXAM_NOT_FOUND();
-    const [{ papers, nameOf }, units, marks] = await Promise.all([papersOf(school, exam._id), shownUnits(tenantId), ExamMark.find({ tenantId: school, examId: exam._id }).lean()]);
+    const [{ papers, nameOf }, units] = await Promise.all([papersOf(school, exam._id), shownUnits(tenantId)]);
     const classIds = classId ? [classId].flat() : [...new Set(papers.flatMap((p) => p.classIds.map((c) => c.toString())))];
     const seats = await Enrolment.find({ tenantId: school, academicYearId: yearId, classId: { $in: classIds.map(asId) }, ...seatedIn(yearId) })
       .select("studentId classId sectionId rollNumber")
       .lean();
-    const students = await Student.find({ tenantId: school, _id: { $in: seats.map((s) => s.studentId) }, ...seatedIn(yearId) })
-      .select("firstName lastName admissionNumber")
-      .lean();
+    // Only the marks of the children read here (code review, 2026-12-18): one class's Preview or Publish no longer reads the whole school's marks. Marks are
+    // still read by child, so a child who changed section keeps theirs.
+    const [students, marks] = await Promise.all([
+      Student.find({ tenantId: school, _id: { $in: seats.map((s) => s.studentId) }, ...seatedIn(yearId) })
+        .select("firstName lastName admissionNumber")
+        .lean(),
+      ExamMark.find({ tenantId: school, examId: exam._id, studentId: { $in: seats.map((s) => s.studentId) } }).lean(),
+    ]);
     const resultOf = new Map(marks.map((m) => [`${m.paperId.toString()}:${m.studentId.toString()}`, m]));
     return { papers, nameOf, units, marks, seats, studentOf: new Map(students.map((s) => [s._id.toString(), s])), resultOf, today: todayInIndia() };
   }

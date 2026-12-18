@@ -1,6 +1,6 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
-import { RUNNER_ROLES, sameUnit } from "../../classroom/services/access";
+import { RUNNER_ROLES, sameUnit, worksOnAllClasses } from "../../classroom/services/access";
 import type { Caller } from "../../classroom/services/leave.service";
 import { myClassesOf } from "../../classroom/services/myClass.service";
 import { DocumentsService, type ReportCardDto } from "../../documents/services/documents.service";
@@ -10,7 +10,7 @@ import { personOf } from "../../users/services/personOf";
 import { ExamPublish, type IExamPublish } from "../models/ExamPublish";
 import { asId } from "./dto";
 import { ExamService } from "./exam.service";
-import { PUBLISHED, REPORT_NOT_PUBLISHED, reportIsPublishedFor, stateOf, waitingOf, waitingWords, type ReportStateDto } from "./published";
+import { PUBLISHED, REPORT_NOT_PUBLISHED, publishedReportOf, stateOf, waitingOf, waitingWords, type PublishedForChild, type ReportStateDto } from "./published";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { placesOf } from "../../students/services/shared";
 import { Exam } from "../models/Exam";
@@ -38,14 +38,16 @@ const READING_POSTS = [...PUBLISHING_POSTS, "helper_teacher"];
 export class PublishService {
   /**
    * The class teacher of this unit, or the school, may do everything; a helper teacher may read; anyone else with a part in the class is told whose it is.
-   * Answers whether the caller may publish (and write the remark), for the state the screens show.
+   * Whoever the school lets read all the results (exams.manage: a staff member, a Coordinator) also reads every class's report cards and only reads (2026-12-18, the
+   * owner: staff may see which class's children got which marks). Answers whether the caller may publish (and write the remark), for the state the screens show.
    */
   private static async mayAct(tenantId: string, caller: Caller, unit: { classId: string; sectionId: string | null }, want: Want): Promise<boolean> {
     if (RUNNER_ROLES.includes(caller.role)) return true;
     const mine = caller.role === "teacher" ? await myClassesOf(tenantId, caller.userId) : null;
     const post = mine?.classes.find((c) => c.post !== null && sameUnit(c, unit))?.post ?? null;
     const writes = post !== null && PUBLISHING_POSTS.includes(post);
-    if (!(want === "read" ? post !== null && READING_POSTS.includes(post) : writes)) throw NOT_CLASS_TEACHER(want);
+    const reads = (post !== null && READING_POSTS.includes(post)) || worksOnAllClasses(caller, "exams.manage");
+    if (!(want === "read" ? reads : writes)) throw NOT_CLASS_TEACHER(want);
     return writes;
   }
 
@@ -85,9 +87,11 @@ export class PublishService {
     const key = { tenantId: school, examId: exam._id, classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null };
     const by = { ...(await personOf(caller.userId)), role: caller.role };
     const now = new Date();
-    // Taken back before: it comes alive again. Never published: the first record. Already published, or a race lost: nothing changes and nobody is told twice.
+    // Taken back before: it comes alive again, and the parents are not told a second time (code review, 2026-12-18: a teacher who takes back and publishes
+    // again to mend a typo must not ring the whole class each time). Never published: the first record, and the only bell. Already published, or a race lost:
+    // nothing changes and nobody is told twice.
     let record = (await ExamPublish.findOneAndUpdate({ ...key, withdrawnAt: { $ne: null } }, { $set: { publishedAt: now, publishedBy: by, withdrawnAt: null } }, { new: true }).lean()) as IExamPublish | null;
-    let fresh = !!record;
+    let fresh = false;
     if (!record) {
       try {
         record = (await ExamPublish.create({ ...key, academicYearId: exam.academicYearId, publishedAt: now, publishedBy: by, withdrawnAt: null })).toObject() as IExamPublish;
@@ -111,16 +115,19 @@ export class PublishService {
 
   /**
    * A parent's read of a child's report card (2026-12-17): only once the class is published. An exam that is not there is left to the report card itself to
-   * answer 404, so a parent learns nothing from the order of the answers.
+   * answer 404, so a parent learns nothing from the order of the answers. Answers which results the card may show (2026-12-18): only those written in a published
+   * class; nothing (undefined) for an exam that is not there.
    */
-  static async refuseUnlessPublished(tenantId: string, studentId: string, examId: string): Promise<void> {
+  static async refuseUnlessPublished(tenantId: string, studentId: string, examId: string): Promise<PublishedForChild["shows"] | undefined> {
     const school = asId(tenantId);
     const yearId = await AcademicYearService.activeYearId(school);
     const exam = yearId && Types.ObjectId.isValid(examId) ? await Exam.findOne({ inactiveAt: null, _id: examId, tenantId: school, academicYearId: yearId }).select("_id").lean() : null;
-    if (!yearId || !exam) return;
+    if (!yearId || !exam) return undefined;
     const student = asId(studentId);
     const place = (await placesOf(school, yearId, [student])).get(studentId);
-    if (!(await reportIsPublishedFor(school, yearId, exam._id, student, place))) throw REPORT_NOT_PUBLISHED();
+    const shows = await publishedReportOf(school, yearId, exam._id, student, place);
+    if (!shows) throw REPORT_NOT_PUBLISHED();
+    return shows;
   }
 
   /**

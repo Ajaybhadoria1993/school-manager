@@ -15,7 +15,7 @@ Some things can be given only once. After that, changing or deleting one needs a
   - the out-of of a marks sheet once any child has marks
 - **Not locked:**
   - profile photos
-  - class-test marks (`TestsPanel`)
+  - class-test marks (`TestsPanel`): not locked by a request; they have their own rule since 2026-12-18, entered once and changed twice, then final (docs/exams.md, "Class tests, round 2")
   - the words of the diary, which keep their own edit rule (docs: diary edit rule)
 - **Asked first:** before anything is uploaded or saved, an **"Are you sure?"** window says it cannot be changed or deleted without the
   school admin's permission. On mobile this is an `Alert`.

@@ -175,6 +175,31 @@ describe("the Class tests page", () => {
     expect(router.state.location.pathname).toBe("/class-tests/t2");
   });
 
+  it("a test with marks in says how many changes are left, and warns before a change is saved (2026-12-18)", async () => {
+    const held = { ...DUE, marked: 2, editsLeft: 2, locked: false, detailsOpen: false };
+    const { user, calls } = openTests({
+      extra: { "GET /classroom/tests/t2": () => ({ ...sheetOf(held, [15, 12]), editsLeft: 2, locked: false }), "PUT /classroom/tests/t2/marks": () => ({ ...sheetOf(held, [16, 12]), editsLeft: 1, locked: false }) },
+      at: "/class-tests/t2",
+    });
+    expect(await screen.findByText("2 changes left")).toBeInTheDocument();
+    const box = await screen.findByLabelText("Marks of Asha Verma");
+    expect(screen.queryByText(/This changes marks that are already in/)).not.toBeInTheDocument();
+    await user.clear(box);
+    await user.type(box, "16");
+    expect(await screen.findByText("This changes marks that are already in. After this, 1 more change.")).toHaveAttribute("role", "status");
+    await user.click(screen.getByRole("button", { name: "Save marks" }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1));
+  });
+
+  it("final marks cannot be typed over, a child with no mark yet still can be filled in (2026-12-18)", async () => {
+    const held = { ...DUE, marked: 1, editsLeft: 0, locked: true, detailsOpen: false };
+    openTests({ extra: { "GET /classroom/tests/t2": () => ({ ...sheetOf(held, [15, null]), editsLeft: 0, locked: true }) }, at: "/class-tests/t2" });
+    expect(await screen.findByText("The marks are final")).toBeInTheDocument();
+    expect(await screen.findByLabelText("Marks of Asha Verma")).toBeDisabled();
+    expect(screen.getByLabelText("Asha Verma was absent")).toBeDisabled();
+    expect(screen.getByLabelText("Marks of Kabir Rao")).toBeEnabled();
+  });
+
   it("a test still to come opens with the children's names only", async () => {
     const { user, router } = openTests({ extra: { "GET /classroom/tests/t1": () => sheetOf(COMING, [null, null]) } });
     await user.click(within(await card(/English: Poems/)).getByRole("button", { name: "View list" }));
@@ -267,7 +292,28 @@ describe("the Class tests page", () => {
     await user.click(within(dialog).getByRole("button", { name: "Add test" }));
     expect(await within(dialog).findByText("No school that day (Founders Day): choose another day")).toBeInTheDocument();
     expect(calls.filter((x) => x.method === "POST")).toHaveLength(0);
-    expect(calls.find((x) => x.path === "/classroom/days-off")?.query).toBe("?classId=c5");
+    expect(calls.find((x) => x.path === "/classroom/days-off")?.query).toBe("?classId=c5&for=test");
+  });
+
+  it("says an event or an exam day in the server's words and asks for another day (2026-12-18)", async () => {
+    const off = addDays(today, 4);
+    const { calls, user } = openTests({ extra: { "GET /classroom/days-off": () => ({ items: [{ date: off, reason: "Sports Day", message: "19 Dec has Sports Day" }] }) } });
+    await user.click(await screen.findByRole("button", { name: "Add a test" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a test" });
+    const [year, month, day] = off.split("-");
+    const boxes = within(dialog).getAllByRole("spinbutton");
+    for (const [i, text] of [day, month, year].entries()) await user.type(boxes[i], text);
+    await user.type(within(dialog).getByLabelText(/^Topic/), "Decimals");
+    await user.type(within(dialog).getByLabelText(/^Out of/), "25");
+    await user.click(within(dialog).getByRole("button", { name: "Add test" }));
+    expect(await within(dialog).findByText("19 Dec has Sports Day: choose another day")).toBeInTheDocument();
+    expect(calls.filter((x) => x.method === "POST")).toHaveLength(0);
+  });
+
+  it("has no pencil on a test whose day, topic and size are closed: held, with marks in (2026-12-18)", async () => {
+    openTests({ extra: { "GET /classroom/tests/all": () => ({ items: [{ ...DUE, detailsOpen: false }, { ...COMING, detailsOpen: true }], classes: UNITS }) } });
+    expect(within(await card(/Mathematics: Fractions/)).queryByRole("button", { name: /^Change Mathematics/ })).not.toBeInTheDocument();
+    expect(within(await card(/English: Poems/)).getByRole("button", { name: "Change English: Poems, Class 5" })).toBeInTheDocument();
   });
 
   it("says so when there is no class test yet", async () => {

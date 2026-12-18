@@ -263,7 +263,6 @@ interface ClassResult {
   }[];
 }
 
-/** A class teacher's class as a marksheet (2026-12-09): a row per child, a line per subject, blank until its teacher enters the marks. */
 /**
  * The report cards of a class on the class teacher's My class (2026-12-17, the owner: "Preview ka button aaye, class teacher publish kare tabhi parent ko
  * dikhe"): a row that says what still waits, then opens every child's card once all marks are in, with Publish (or Take back) under it. The school's
@@ -279,16 +278,25 @@ function reportRow(
   const unit = { classId: c.classId ?? '', sectionId: c.sectionId ?? null };
   const open = report.ready || !!report.published;
   const published = !!report.published;
+  const waiting = `Marks still to come: ${report.waiting
+    .map(w => `${w.subject} (${w.left} left)`)
+    .join(', ')}`;
+  // Published and then not complete again (a child joined, a paper was added): the parents still see it, and the teacher is told what is missing.
+  const incomplete = published && !report.ready;
   return {
     id: `report-${unit.classId}-${unit.sectionId ?? ''}`,
     title,
     sub: report.published
-      ? dot(`Published ${fullDay(report.published.at.slice(0, 10))}`, `by ${report.published.by}`)
+      ? dot(
+          `Published ${fullDay(todayInIndia(new Date(report.published.at)))}`,
+          `by ${report.published.by}`,
+          incomplete ? waiting : '',
+        )
       : report.ready
       ? 'All marks are in'
-      : `Marks still to come: ${report.waiting.map(w => `${w.subject} (${w.left} left)`).join(', ')}`,
+      : waiting,
     tag: published ? 'Published' : report.ready ? 'Ready' : 'Waiting',
-    tone: published ? 'green' : report.ready ? 'blue' : 'amber',
+    tone: incomplete ? 'amber' : published ? 'green' : report.ready ? 'blue' : 'amber',
     // The cards are looked at only once every mark is in (or the class is published already).
     ...(open ? { reportCards: { examId, ...unit, label: c.label } } : {}),
     under:
@@ -316,6 +324,7 @@ function reportRow(
   };
 }
 
+/** A class teacher's class as a marksheet (2026-12-09): a row per child, a line per subject, blank until its teacher enters the marks. */
 export function classSheetSections(classes: ClassResult[], examId?: string): PSection[] {
   return classes.map(c => ({
     title: `My class · ${c.label}`,
