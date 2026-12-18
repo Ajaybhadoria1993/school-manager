@@ -94,6 +94,53 @@ describe("whom an exam is for", () => {
     expect(both.status, JSON.stringify(both.body)).toBe(200);
     expect(both.body.data.audience.label).toBe("Primary and Secondary");
   });
+
+  it("cannot be narrowed past a class that has a room in it: the room is taken off first (code review, 2026-12-17)", async () => {
+    const { s, class9, primary, schedule, change } = await setUp();
+    const exam = (await schedule({})).body.data;
+    const room = await request(app).post(`${api}/${exam.id}/rooms`).set(auth(s.token)).send({ room: "Room 9", classId: class9.id, sectionId: null, fromRoll: 1, toRoll: 20 });
+    expect(room.status, JSON.stringify(room.body)).toBe(201);
+    const duty = await request(app).put(`${api}/${exam.id}/duties`).set(auth(s.token)).send({ room: "Room 9", teacherIds: [s.meena] });
+    expect(duty.status, JSON.stringify(duty.body)).toBe(200);
+
+    const narrowed = await change(exam.id, { scope: "departments", departmentIds: [primary] });
+    expect(narrowed.status).toBe(409);
+    expect(narrowed.body).toMatchObject({ code: "ROOMS_OUTSIDE", message: "Class 9 has rooms in this exam: take them off first" });
+    expect((await request(app).get(`${api}/${exam.id}`).set(auth(s.token))).body.data.scope).toBe("school");
+
+    // Its room taken off (its duty goes with it), the exam can be narrowed.
+    expect((await request(app).delete(`${api}/${exam.id}/rooms/${room.body.data.id}`).set(auth(s.token))).status).toBe(200);
+    const done = await change(exam.id, { scope: "departments", departmentIds: [primary] });
+    expect(done.status, JSON.stringify(done.body)).toBe(200);
+  });
+
+  it("a room of a class that stays in the exam does not stop it from being narrowed", async () => {
+    const { s, primary, schedule, change } = await setUp();
+    const exam = (await schedule({})).body.data;
+    await request(app).post(`${api}/${exam.id}/rooms`).set(auth(s.token)).send({ room: "Room 1", classId: s.class1.id, sectionId: null, fromRoll: 1, toRoll: 20 });
+    const narrowed = await change(exam.id, { scope: "departments", departmentIds: [primary] });
+    expect(narrowed.status, JSON.stringify(narrowed.body)).toBe(200);
+  });
+
+  it("is never left for nobody: an empty list of departments or classes is refused, as when it is scheduled", async () => {
+    const { s, class9, primary, schedule, change } = await setUp();
+    const wing = (await schedule({ name: "Primary Unit Test", type: "unit_test", scope: "departments", departmentIds: [primary], startDate: "2026-10-05", endDate: "2026-10-09" })).body.data;
+    const noDepartments = await change(wing.id, { departmentIds: [] });
+    expect(noDepartments.status, JSON.stringify(noDepartments.body)).toBe(400);
+    expect(details(noDepartments)).toContainEqual({ path: "departmentIds", message: "Choose the departments" });
+
+    const some = (await schedule({ name: "Pre-Board", type: "pre_board", scope: "classes", classIds: [class9.id], startDate: "2026-11-02", endDate: "2026-11-06" })).body.data;
+    const noClasses = await change(some.id, { classIds: [] });
+    expect(noClasses.status, JSON.stringify(noClasses.body)).toBe(400);
+    expect(details(noClasses)).toContainEqual({ path: "classIds", message: "Choose the classes" });
+
+    const kept = (await request(app).get(`${api}/${some.id}`).set(auth(s.token))).body.data;
+    expect(kept).toMatchObject({ scope: "classes", audience: { label: "Class 9" } });
+    expect((await request(app).get(`${api}/${wing.id}`).set(auth(s.token))).body.data.audience.label).toBe("Primary");
+    // A whole-school exam has no list to empty: the same body changes nothing.
+    const whole = (await schedule({})).body.data;
+    expect((await change(whole.id, { classIds: [] })).status).toBe(200);
+  });
 });
 
 describe("the school's time on an exam day follows the exam (2026-11-26)", () => {

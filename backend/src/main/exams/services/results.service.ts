@@ -16,6 +16,8 @@ import { ExamMark, type IExamMark } from "../models/ExamMark";
 import { ExamPaper, type IExamPaper } from "../models/ExamPaper";
 import { EXAM_NOT_FOUND, asId, ownOutOf, toDay } from "./dto";
 import { LIVE } from "./live";
+import { ExamPublish } from "../models/ExamPublish";
+import { PUBLISHED, stateOf, type ReportStateDto } from "./published";
 
 /**
  * Result (2026-12-04): a teacher's marksheets (one per paper and class of a subject they teach), and for the school how each class did and every
@@ -49,6 +51,8 @@ export interface ClassSummaryDto {
   done: number;
   average: number | null;
   highest: number | null;
+  /** Where the class's report cards stand, for the school's Result list (2026-12-17): what still waits, and whether the parents can see them. */
+  report: ReportStateDto;
 }
 
 export interface ClassResultDto {
@@ -79,7 +83,7 @@ const sameUnit = (row: Pick<IExamMark, "classId" | "sectionId">, unit: { classId
 
 /** The papers of an exam in the order they are written, with their subjects' names. */
 async function papersOf(school: Types.ObjectId, examId: Types.ObjectId) {
-  const papers = await ExamPaper.find({ tenantId: school, examId }).lean();
+  const papers = await ExamPaper.find({ ...LIVE, tenantId: school, examId }).lean();
   const subjects = await Subject.find({ tenantId: school, _id: { $in: papers.map((p) => p.subjectId) } }).select("name").lean();
   const names = new Map(subjects.map((s) => [s._id.toString(), s.name]));
   const nameOf = (p: IExamPaper) => names.get(p.subjectId.toString()) ?? "A subject";
@@ -139,9 +143,13 @@ export class ResultsService {
     return { exam: { id: exam._id.toString(), name: exam.name }, sheets, heldClasses: mine?.classes.filter((c) => c.post).length ?? 0 };
   }
 
-  /** How each class (section) with a paper in the exam did. */
-  static async school(tenantId: string, examId: string): Promise<{ classes: ClassSummaryDto[] }> {
+  /**
+   * How each class (section) with a paper in the exam did, and where its report cards stand. `canPublish`: the reader is the school itself (admin, principal),
+   * who publishes any class; a staff member who only reads the results is told no.
+   */
+  static async school(tenantId: string, examId: string, canPublish = false): Promise<{ classes: ClassSummaryDto[] }> {
     const read = await ResultsService.read(tenantId, examId);
+    const records = await ExamPublish.find({ tenantId: asId(tenantId), examId: asId(examId), ...PUBLISHED }).lean();
     const classes = read.units
       .filter((u) => read.papers.some((p) => takes(p, u.classId)))
       .map((unit): ClassSummaryDto => {
@@ -156,6 +164,7 @@ export class ResultsService {
           done: result.students.length === 0 ? 0 : result.papers.filter((p) => p.marked === result.students.length).length,
           average: percents.length === 0 ? null : Math.round(percents.reduce((a, b) => a + b, 0) / percents.length),
           highest: percents.length === 0 ? null : Math.max(...percents),
+          report: stateOf(result, records.find((r) => r.classId.toString() === unit.classId && (r.sectionId?.toString() ?? null) === unit.sectionId), canPublish),
         };
       });
     return { classes };
@@ -166,7 +175,7 @@ export class ResultsService {
    * pehle bhi dikhe, marks aate jaye"): every subject of the class as a column and every child as a row, blank until the subject teachers enter marks.
    * A class with no paper in the exam is left out.
    */
-  static async teacherClasses(tenantId: string, userId: string, examId: string): Promise<{ exam: { id: string; name: string }; classes: ClassResultDto[] }> {
+  static async teacherClasses(tenantId: string, userId: string, examId: string): Promise<{ exam: { id: string; name: string }; classes: (ClassResultDto & { report: ReportStateDto })[] }> {
     const school = asId(tenantId);
     const yearId = await AcademicYearService.activeYearId(tenantId);
     const exam = yearId ? await Exam.findOne({ ...LIVE, _id: examId, tenantId: school, academicYearId: yearId }).select("name").lean() : null;
@@ -174,9 +183,16 @@ export class ResultsService {
     const held = (await myClassesOf(tenantId, userId))?.classes.filter((c) => c.post) ?? [];
     if (held.length === 0) return { exam: { id: exam._id.toString(), name: exam.name }, classes: [] };
     const read = await ResultsService.read(tenantId, examId, [...new Set(held.map((c) => c.classId))]);
+    // Where the report cards stand for each class (2026-12-17): what is still to come, and published or not. Only the class teacher (not a helper) publishes.
+    const records = await ExamPublish.find({ tenantId: school, examId: exam._id, ...PUBLISHED }).lean();
     const classes = read.units
       .filter((u) => held.some((c) => c.classId === u.classId && c.sectionId === u.sectionId) && read.papers.some((p) => takes(p, u.classId)))
-      .map((unit) => ResultsService.classOf(read, unit));
+      .map((unit) => {
+        const result = ResultsService.classOf(read, unit);
+        const post = held.find((c) => c.classId === unit.classId && c.sectionId === unit.sectionId)?.post;
+        const record = records.find((r) => r.classId.toString() === unit.classId && (r.sectionId?.toString() ?? null) === unit.sectionId);
+        return { ...result, report: stateOf(result, record, post === "class_teacher" || post === "mother_teacher") };
+      });
     return { exam: { id: exam._id.toString(), name: exam.name }, classes };
   }
 
@@ -214,14 +230,19 @@ export class ResultsService {
     const yearId = await AcademicYearService.shownYearId(tenantId);
     const exam = yearId ? await Exam.findOne({ ...LIVE, _id: examId, tenantId: school, academicYearId: yearId }).select("_id").lean() : null;
     if (!yearId || !exam) throw EXAM_NOT_FOUND();
-    const [{ papers, nameOf }, units, marks] = await Promise.all([papersOf(school, exam._id), shownUnits(tenantId), ExamMark.find({ tenantId: school, examId: exam._id }).lean()]);
+    const [{ papers, nameOf }, units] = await Promise.all([papersOf(school, exam._id), shownUnits(tenantId)]);
     const classIds = classId ? [classId].flat() : [...new Set(papers.flatMap((p) => p.classIds.map((c) => c.toString())))];
     const seats = await Enrolment.find({ tenantId: school, academicYearId: yearId, classId: { $in: classIds.map(asId) }, ...seatedIn(yearId) })
       .select("studentId classId sectionId rollNumber")
       .lean();
-    const students = await Student.find({ tenantId: school, _id: { $in: seats.map((s) => s.studentId) }, ...seatedIn(yearId) })
-      .select("firstName lastName admissionNumber")
-      .lean();
+    // Only the marks of the children read here (code review, 2026-12-18): one class's Preview or Publish no longer reads the whole school's marks. Marks are
+    // still read by child, so a child who changed section keeps theirs.
+    const [students, marks] = await Promise.all([
+      Student.find({ tenantId: school, _id: { $in: seats.map((s) => s.studentId) }, ...seatedIn(yearId) })
+        .select("firstName lastName admissionNumber")
+        .lean(),
+      ExamMark.find({ tenantId: school, examId: exam._id, studentId: { $in: seats.map((s) => s.studentId) } }).lean(),
+    ]);
     const resultOf = new Map(marks.map((m) => [`${m.paperId.toString()}:${m.studentId.toString()}`, m]));
     return { papers, nameOf, units, marks, seats, studentOf: new Map(students.map((s) => [s._id.toString(), s])), resultOf, today: todayInIndia() };
   }

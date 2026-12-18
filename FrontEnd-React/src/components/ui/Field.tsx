@@ -1,5 +1,11 @@
+import { useContext } from "react";
 import { cn } from "../../utils/helpers";
+import { FieldHighlight } from "./fieldHighlight";
 import { Label } from "./Input";
+
+/** A row "Fill in" points at: only its own box is tinted (a light amber border and fill), nothing around it. "!": see Input's border note. */
+const POINTED_AT =
+  "[&_input]:border-warning/60! [&_input]:bg-warning-soft [&_button[aria-haspopup]]:border-warning/60! [&_button[aria-haspopup]]:bg-warning-soft";
 
 /**
  * A labelled form row: the label is tied to the control by `htmlFor`, the hint explains what to type,
@@ -29,8 +35,12 @@ export function Field({
   className?: string;
   children: React.ReactNode;
 }) {
+  const pointedAt = useContext(FieldHighlight).has(id);
   return (
-    <div className={className}>
+    <div
+      className={cn(className, pointedAt && POINTED_AT)}
+      data-fill-in={pointedAt ? "true" : undefined}
+    >
       <Label id={`${id}-label`} htmlFor={id} className={hideLabel ? "sr-only" : undefined}>
         {label}
         {quiet ? null : optional ? (

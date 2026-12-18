@@ -65,7 +65,7 @@ describe("a field of the school's own for some classes only", () => {
   });
 
   it("customForClass keeps the fields of that class, in the school's order", () => {
-    const every = { ...group(), key: "c_every01", label: "House" };
+    const every = { ...group(), key: "c_every01", label: "Club" };
     const list = [group([11, 12]), every];
     expect(customForClass(list, "Class 5").map((f) => f.key)).toEqual(["c_every01"]);
     expect(customForClass(list, "Class 12 Science").map((f) => f.key)).toEqual(["c_group1", "c_every01"]);

@@ -3,6 +3,7 @@ import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
+import { publishAllClasses } from "../../../test/publish";
 import { addColleague } from "../../../test/schools";
 import { auth } from "../../../test/timetable";
 import { gradeOf, GRADE_BANDS, PASS_PERCENT } from "../constants";
@@ -180,6 +181,8 @@ describe("the exam report card", () => {
 describe("what a parent reads", () => {
   it("their own child's ID card and report card; another family's child is not found; each needs the school's leave", async () => {
     const s = await school();
+    // A parent reads the report card once the class is published (2026-12-17).
+    await publishAllClasses(s.tenantId, s.exam);
     const card = await request(app).get(`/api/v1/parent/children/${s.asha.id}/id-card`).set(auth(s.tokens.ravi));
     expect(card.status).toBe(200);
     expect(card.body.data.student.name).toBe("Asha Verma");

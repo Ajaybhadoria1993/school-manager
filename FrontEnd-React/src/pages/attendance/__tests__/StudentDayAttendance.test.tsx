@@ -166,6 +166,15 @@ describe("every class of the day, class by class", () => {
     for (const mark of screen.getAllByRole("radio")) expect(mark).toBeDisabled();
   });
 
+  // 2026-12-17: a 12 digit roll number ran over the photo, as its box had a fixed width.
+  it("gives a long roll number its own room: the box grows with it", async () => {
+    open();
+    await loaded();
+    const roll = within(row("Class 1", "Kabir Rao")).getByText("02");
+    expect(roll.className).toContain("min-w-7");
+    expect(roll.className.split(" ")).not.toContain("w-7");
+  });
+
   it("a child with no roll number is shown under the place in the class", async () => {
     open();
     await loaded();

@@ -6,6 +6,8 @@ import {
   paperSections,
   type MyExamPaper,
 } from '@/features/exams/chaptersModel';
+import { examsApi } from '@/features/exams/api';
+import type { ReportState } from '@/features/exams/model';
 import { read } from '../http';
 import type {
   PageDef,
@@ -235,7 +237,11 @@ export const myExams: PageDef = {
 };
 
 interface ClassResult {
+  classId?: string;
+  sectionId?: string | null;
   label: string;
+  /** Where the class's report cards stand (2026-12-17); an older server leaves it out. */
+  report?: ReportState;
   papers: {
     id: string;
     subject: { name: string };
@@ -257,12 +263,75 @@ interface ClassResult {
   }[];
 }
 
+/**
+ * The report cards of a class on the class teacher's My class (2026-12-17, the owner: "Preview ka button aaye, class teacher publish kare tabhi parent ko
+ * dikhe"): a row that says what still waits, then opens every child's card once all marks are in, with Publish (or Take back) under it. The school's
+ * School results page has the same row for every class (2026-12-17, the owner: "admin ke liye bhi publish button").
+ */
+function reportRow(
+  examId: string,
+  c: Pick<ClassResult, 'classId' | 'sectionId' | 'label'>,
+  report: ReportState,
+  /** The row's name: "Report cards" under a class teacher's own class, the class's name on the school's list. */
+  title = 'Report cards',
+): PRow {
+  const unit = { classId: c.classId ?? '', sectionId: c.sectionId ?? null };
+  const open = report.ready || !!report.published;
+  const published = !!report.published;
+  const waiting = `Marks still to come: ${report.waiting
+    .map(w => `${w.subject} (${w.left} left)`)
+    .join(', ')}`;
+  // Published and then not complete again (a child joined, a paper was added): the parents still see it, and the teacher is told what is missing.
+  const incomplete = published && !report.ready;
+  return {
+    id: `report-${unit.classId}-${unit.sectionId ?? ''}`,
+    title,
+    sub: report.published
+      ? dot(
+          `Published ${fullDay(todayInIndia(new Date(report.published.at)))}`,
+          `by ${report.published.by}`,
+          incomplete ? waiting : '',
+        )
+      : report.ready
+      ? 'All marks are in'
+      : waiting,
+    tag: published ? 'Published' : report.ready ? 'Ready' : 'Waiting',
+    tone: incomplete ? 'amber' : published ? 'green' : report.ready ? 'blue' : 'amber',
+    // The cards are looked at only once every mark is in (or the class is published already).
+    ...(open ? { reportCards: { examId, ...unit, label: c.label } } : {}),
+    under:
+      open && report.canPublish
+        ? [
+            {
+              label: published ? 'Take back' : 'Publish',
+              icon: published ? ('out' as const) : ('send' as const),
+              needs: [],
+              own: true,
+              ask: () => ({
+                title: published
+                  ? `Take back the report cards of ${c.label}?`
+                  : `Publish the report cards of ${c.label}?`,
+                note: published
+                  ? 'The parents will not see their child\'s marks or report card until you publish again. Nothing is deleted.'
+                  : 'Each parent will see their child\'s marks and report card, and will be told. You can take it back later.',
+                send: () => examsApi.setPublished(examId, unit, !published),
+                done: published ? 'Report cards taken back.' : 'Report cards published. The parents can see them now.',
+                save: published ? 'Take back' : 'Publish',
+              }),
+            },
+          ]
+        : [],
+  };
+}
+
 /** A class teacher's class as a marksheet (2026-12-09): a row per child, a line per subject, blank until its teacher enters the marks. */
-export function classSheetSections(classes: ClassResult[]): PSection[] {
+export function classSheetSections(classes: ClassResult[], examId?: string): PSection[] {
   return classes.map(c => ({
     title: `My class · ${c.label}`,
     empty: 'No children in this class yet.',
-    rows: c.students.map(st => ({
+    rows: [
+      ...(examId && c.report && c.students.length > 0 ? [reportRow(examId, c, c.report)] : []),
+      ...c.students.map(st => ({
       id: `class-${c.label}-${st.id}`,
       title: st.name,
       sub: dot(
@@ -285,6 +354,7 @@ export function classSheetSections(classes: ClassResult[]): PSection[] {
         return [p.subject.name, value] as [string, string];
       }),
     })),
+    ],
   }));
 }
 
@@ -491,7 +561,7 @@ export const myResults: PageDef = {
               : 'amber',
           })),
         },
-        ...classSheetSections(mine?.classes ?? []),
+        ...classSheetSections(mine?.classes ?? [], choice),
       ],
     };
   },
@@ -506,6 +576,8 @@ interface ClassSummary {
   done: number;
   average: number | null;
   highest: number | null;
+  /** Where the class's report cards stand; an older server leaves it out. */
+  report?: ReportState;
 }
 
 export const schoolResults: PageDef = {
@@ -544,6 +616,19 @@ export const schoolResults: PageDef = {
                 : [],
           })),
         },
+        // Where each class's report cards stand, and Publish / Take back (the school publishes any class).
+        ...(r.classes.some(c => c.report && c.students > 0)
+          ? [
+              {
+                title: 'Report cards',
+                rows: r.classes.flatMap(c =>
+                  c.report && c.students > 0
+                    ? [reportRow(choice, c, c.report, c.label)]
+                    : [],
+                ),
+              },
+            ]
+          : []),
       ],
     };
   },

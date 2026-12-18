@@ -124,6 +124,7 @@ export const RECORD_FIELDS = [
   "pen",
   "srNumber",
   "formNumber",
+  "house",
   "religion",
   "nationality",
   "emergencyMobile",

@@ -2,6 +2,8 @@
  * Scanning the school's attendance QR (2026-12-08, asked for: "mobile par proper view do jisse single click par hi scanner open ho"). The camera
  * opens at once; the first code it reads is sent, and the answer fills the screen (Present at 8:10 AM, Left at 2:30 PM, or why not). A code is
  * read once: the camera waits until Scan again.
+ * No scan box (2026-12-17, asked for: "koi shape na rahe, camera open ho aur direct scan"): the camera library, with its frame on, reads only a
+ * code that lies wholly inside the frame, so the phone had to be held far from the QR. Without the frame a QR anywhere in the view is read.
  */
 import React, { useEffect, useRef, useState } from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
@@ -85,9 +87,6 @@ export function QrScanScreen({ onBack }: { onBack: () => void }) {
           cameraType={CameraType.Back}
           scanBarcode
           allowedBarcodeTypes={['qr']}
-          showFrame
-          laserColor={tones.amber[0]}
-          frameColor={colors.white}
           onReadCode={(event: { nativeEvent: { codeStringValue?: string } }) =>
             onRead(event.nativeEvent.codeStringValue)
           }

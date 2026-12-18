@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MOVABLE_FIELDS, effectivePlacements, isUsualPlacements, type CustomFieldDef, type StepDef } from "../../constants/studentFields";
 import { allSteps, keysIn, labelOfPlaced, placeIn, stepName, stepOf } from "../placement";
 
-const HOUSE: CustomFieldDef = { key: "c_house1", label: "House", type: "choice", options: ["Red", "Blue"], mode: "optional" };
+const HOUSE: CustomFieldDef = { key: "c_house1", label: "Club", type: "choice", options: ["Red", "Blue"], mode: "optional" };
 const BUS: CustomFieldDef = { key: "c_buspass", label: "Bus pass", type: "text", options: [], mode: "optional" };
 const HEALTH: StepDef = { key: "s_health1", name: "Health" };
 const usual = (custom: CustomFieldDef[] = []) => effectivePlacements(null, custom);
@@ -13,10 +13,10 @@ describe("where the details go on Add student", () => {
     expect(list).toHaveLength(MOVABLE_FIELDS.length + 2);
     // The blood group, the Aadhaar number and the optional form number are what a new school asks: different steps, so the four steps are about as tall.
     expect(keysIn(list, "personal")).toEqual(["bloodGroup"]);
-    expect(keysIn(list, "academic")).toEqual(["formNumber", "srNumber", "pen", "aadhaarNumber"]);
+    expect(keysIn(list, "academic")).toEqual(["formNumber", "house", "srNumber", "pen", "aadhaarNumber"]);
     expect(keysIn(list, "parents")).toEqual(["emergencyMobile", "rteSeat", "bpl"]);
     expect(keysIn(list, "more").slice(0, 3)).toEqual(["religion", "samagraId", "apaarId"]);
-    expect([keysIn(list, "personal").length, keysIn(list, "academic").length, keysIn(list, "parents").length, keysIn(list, "more").length - 2]).toEqual([1, 4, 3, 9]);
+    expect([keysIn(list, "personal").length, keysIn(list, "academic").length, keysIn(list, "parents").length, keysIn(list, "more").length - 2]).toEqual([1, 5, 3, 9]);
     expect(keysIn(list, "more").slice(-3)).toEqual(["transportStop", "c_house1", "c_buspass"]);
     expect(isUsualPlacements(list, [HOUSE, BUS])).toBe(true);
   });
@@ -49,14 +49,14 @@ describe("where the details go on Add student", () => {
     const list = usual();
     const toAcademic = placeIn(list, "bloodGroup", "academic");
     expect(stepOf(toAcademic, "bloodGroup")).toBe("academic");
-    expect(keysIn(toAcademic, "academic")).toEqual(["formNumber", "srNumber", "pen", "aadhaarNumber", "bloodGroup"]);
+    expect(keysIn(toAcademic, "academic")).toEqual(["formNumber", "house", "srNumber", "pen", "aadhaarNumber", "bloodGroup"]);
     expect(keysIn(toAcademic, "personal")).toEqual([]);
     // Before another one of that step.
     const before = placeIn(toAcademic, "aadhaarNumber", "academic", "srNumber");
-    expect(keysIn(before, "academic")).toEqual(["formNumber", "aadhaarNumber", "srNumber", "pen", "bloodGroup"]);
+    expect(keysIn(before, "academic")).toEqual(["formNumber", "house", "aadhaarNumber", "srNumber", "pen", "bloodGroup"]);
     // Within its own step.
     const reordered = placeIn(list, "aadhaarNumber", "academic", "srNumber");
-    expect(keysIn(reordered, "academic")).toEqual(["formNumber", "aadhaarNumber", "srNumber", "pen"]);
+    expect(keysIn(reordered, "academic")).toEqual(["formNumber", "house", "aadhaarNumber", "srNumber", "pen"]);
     // Dropped before itself: nothing moves.
     expect(placeIn(list, "religion", "more", "religion")).toEqual(list);
     // Every detail is still there once.
@@ -84,6 +84,6 @@ describe("where the details go on Add student", () => {
   it("each detail is named as the form names it, an own field by its own name", () => {
     expect(labelOfPlaced("aadhaarNumber", [])).toBe("Aadhaar number");
     expect(labelOfPlaced("emergencyMobile", [])).toBe("Emergency / WhatsApp number");
-    expect(labelOfPlaced("c_house1", [HOUSE])).toBe("House");
+    expect(labelOfPlaced("c_house1", [HOUSE])).toBe("Club");
   });
 });

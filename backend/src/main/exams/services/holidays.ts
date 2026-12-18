@@ -72,17 +72,17 @@ export async function daysOffBetween(tenantId: string, from: string, to: string)
  * Every day without school from today to the end of the running year, with its reason: what the calendar of a form does not offer
  * (2026-12-13: the Sunday and the holiday are not picked and then refused). For one class, or for the whole school.
  */
-export async function daysOffAhead(tenantId: string, classId?: string): Promise<{ date: string; reason: string }[]> {
+export async function daysOffAhead(tenantId: string, classId?: string): Promise<{ date: string; reason: string; message: string }[]> {
   const yearId = await AcademicYearService.activeYearId(tenantId);
   const year = yearId ? await AcademicYear.findOne({ _id: yearId, tenantId: new Types.ObjectId(tenantId) }).select("endDate").lean() : null;
   if (!year) return [];
   const last = year.endDate.toISOString().slice(0, 10);
   const off = await daysOffBetween(tenantId, todayInIndia(), last);
-  const items: { date: string; reason: string }[] = [];
+  const items: { date: string; reason: string; message: string }[] = [];
   for (let t = Date.parse(`${todayInIndia()}T00:00:00Z`); t <= Date.parse(`${last}T00:00:00Z`); t += 86_400_000) {
     const date = new Date(t).toISOString().slice(0, 10);
     const why = off(date, classId);
-    if (why) items.push({ date, reason: why.name });
+    if (why) items.push({ date, reason: why.name, message: why.message });
   }
   return items;
 }

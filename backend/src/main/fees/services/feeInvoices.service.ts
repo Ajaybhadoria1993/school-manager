@@ -1,12 +1,15 @@
 import { MODE_LABELS, type StoredMode } from "../constants";
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
-import { letterhead, note, pairs, pdfBuffer, pdfDay, rs, rupeesInWords, signature, stamp, table } from "../../../utils/pdf/pdfKit";
+import { letterhead, note, pairs, pdfBuffer, pdfDay, poweredBy, rs, rupeesInWords, signature, stamp, table } from "../../../utils/pdf/pdfKit";
 import { AcademicYear } from "../../academics/models/AcademicYear";
 import { Audience } from "../../notifications/services/audience";
 import { NotificationService } from "../../notifications/services/notification.service";
 import { WhatsAppMessages } from "../../whatsapp/services/whatsappMessages";
 import { FeeAccount, type IFeeAccount } from "../models/FeeAccount";
+import { SchoolLogo } from "../../tenants/models/SchoolLogo";
+import { Tenant } from "../../tenants/models/Tenant";
+import { sumOf } from "./accountCalc";
 import { accountDto, type AccountDto } from "./accountView";
 import type { FeeYear } from "./accountSync";
 import { accountOf, studentOf } from "./studentFees.service";
@@ -19,8 +22,20 @@ export interface PdfFile {
 
 const modeText = (mode: string) => MODE_LABELS[mode as StoredMode] ?? mode;
 const safe = (text: string) => text.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");
+/** "Receipt-RC-1-Asha-Rao.pdf". A name with no English letter would leave nothing: the admission number stands for the student then. */
+const fileName = (kind: string, number: string, student: { name: string; admissionNumber: string }, last = "") =>
+  `${[kind, safe(number), safe(student.name) || safe(student.admissionNumber), safe(last)].filter(Boolean).join("-")}.pdf`;
 
-const schoolOf = (dto: AccountDto) => ({ name: dto.school.name, address: [dto.school.address, dto.school.phone ? `Phone ${dto.school.phone}` : ""].filter(Boolean).join("  |  ") });
+const schoolOf = (dto: AccountDto, logo?: Buffer) => ({ name: dto.school.name, address: [dto.school.address, dto.school.phone ? `Phone ${dto.school.phone}` : ""].filter(Boolean).join("  |  "), logo });
+
+/** The school's logo for a paper (another medium shows the school's one logo). A WebP cannot be drawn on a PDF, so it is left out. */
+async function logoOf(school: Types.ObjectId): Promise<Buffer | undefined> {
+  const tenant = await Tenant.findById(school).select("parentTenantId").lean();
+  const logo = await SchoolLogo.findOne({ tenantId: tenant?.parentTenantId ?? school }).select("data contentType").lean();
+  return logo && /^image\/(png|jpeg)$/.test(logo.contentType) ? Buffer.from(logo.data.buffer) : undefined;
+}
+
+const STATUS_TEXT: Record<string, string> = { paid: "Paid", upcoming: "To come", due: "Due", late: "Overdue" };
 
 /** The account that holds a receipt, as the school sees it. */
 async function dtoOfReceipt(school: Types.ObjectId, paymentId: string) {
@@ -32,11 +47,15 @@ async function dtoOfReceipt(school: Types.ObjectId, paymentId: string) {
 
 /** One receipt: who paid for which fees, how, the total in words, and a CANCELLED stamp on a cancelled one. */
 export async function feeReceiptPdf(school: Types.ObjectId, paymentId: string): Promise<PdfFile> {
-  const dto = await dtoOfReceipt(school, paymentId);
+  return drawReceipt(school, await dtoOfReceipt(school, paymentId), paymentId);
+}
+
+async function drawReceipt(school: Types.ObjectId, dto: AccountDto, paymentId: string): Promise<PdfFile> {
+  const logo = await logoOf(school);
   const payment = dto.payments.find((p) => p.id === paymentId)!;
   const parent = dto.student.guardians[0];
   const pdf = await pdfBuffer(`Fee receipt ${payment.number}`, (doc) => {
-    letterhead(doc, schoolOf(dto), "Fee receipt", `Receipt no. ${payment.number}`);
+    letterhead(doc, schoolOf(dto, logo), "Fee receipt", `Receipt no. ${payment.number}`);
     if (payment.status === "cancelled") stamp(doc, "CANCELLED");
     if (payment.status === "bounced") stamp(doc, "BOUNCED");
     if (payment.status === "pending") stamp(doc, "NOT CLEARED YET");
@@ -49,7 +68,7 @@ export async function feeReceiptPdf(school: Types.ObjectId, paymentId: string): 
       ["Session", dto.year.name],
       ["Paid by", modeText(payment.mode) + (payment.reference ? `  ${payment.reference}` : "")],
       ["Received by", payment.receivedBy],
-    ]);
+    ], 4);
     doc.moveDown(0.4);
     table(
       doc,
@@ -69,11 +88,38 @@ export async function feeReceiptPdf(school: Types.ObjectId, paymentId: string): 
     note(doc, rupeesInWords(payment.amount));
     if (payment.note) note(doc, `Note: ${payment.note}`, true);
     if (payment.cancelled) note(doc, `Cancelled on ${pdfDay(payment.cancelled.at)} by ${payment.cancelled.by}: ${payment.cancelled.reason}`, true);
-    note(doc, `Still to pay for ${dto.year.name}: ${rs(dto.totals.due)}`, true);
+    // Where the whole session stands on the day the paper is made (a later download shows later payments too).
+    doc.moveDown(0.4);
+    note(doc, `Fees of ${dto.year.name} as on ${pdfDay(dto.today)}`);
+    table(
+      doc,
+      [
+        { label: "Fee", weight: 4 },
+        { label: "Due date", weight: 2 },
+        { label: "Amount", weight: 2, align: "right" },
+        { label: "Paid", weight: 2, align: "right" },
+        { label: "Due", weight: 2, align: "right" },
+        { label: "Status", weight: 1.6 },
+      ],
+      // "Amount" is after the discount, so that amount = paid + due on each line.
+      dto.lines.map((l) => [l.name, pdfDay(l.dueDate), rs(l.net), rs(l.paid), rs(l.due), STATUS_TEXT[l.status] ?? l.status]),
+      ["Total", "", rs(dto.totals.total), rs(dto.totals.paid), rs(dto.totals.due), ""],
+      true
+    );
+    // The table is one session; what is asked for below counts every session.
+    for (const other of dto.years) {
+      if (other.id !== dto.year.id && other.due > 0) note(doc, `Also to pay for ${other.name}: ${rs(other.due)}`);
+    }
+    const { now, next, cheques } = dto.coming;
+    if (now > 0) note(doc, `Due now: ${rs(now)}`);
+    if (next) note(doc, `Next payment: ${rs(next.amount)} by ${pdfDay(next.date)} (${next.names.join(", ")})`);
+    if (!now && !next) note(doc, "No further amount is due");
+    if (cheques.length) note(doc, `Cheques not cleared yet (not counted as paid): ${cheques.map((c) => `${c.number} ${rs(c.amount)}`).join(", ")}`, true);
     if (dto.totals.advance > 0) note(doc, `Advance with the school: ${rs(dto.totals.advance)}`, true);
     signature(doc, "Parent's signature", "Accountant / authorised signatory");
+    poweredBy(doc);
   });
-  return { filename: `Receipt-${safe(payment.number)}-${safe(dto.student.name)}.pdf`, pdf };
+  return { filename: fileName("Receipt", payment.number, dto.student), pdf };
 }
 
 /** Money given back to a family (caution money, an advance): its own numbered voucher, with a line for the receiver to sign. */
@@ -107,7 +153,7 @@ export async function refundVoucherPdf(school: Types.ObjectId, refundId: string)
     if (back.cancelled) note(doc, `Cancelled on ${pdfDay(back.cancelled.at)} by ${back.cancelled.by}: ${back.cancelled.reason}`, true);
     signature(doc, "Receiver's signature", "Accountant / authorised signatory");
   });
-  return { filename: `Refund-${safe(back.number)}-${safe(dto.student.name)}.pdf`, pdf };
+  return { filename: fileName("Refund", back.number, dto.student), pdf };
 }
 
 /** A student's fee bill for a session: every fee with its date, the discount, what is paid and what is due now. */
@@ -156,15 +202,39 @@ export async function feeBillPdf(school: Types.ObjectId, studentId: string, year
     if (dto.totals.advance > 0) note(doc, `Advance with the school: ${rs(dto.totals.advance)}`, true);
     note(doc, `To pay now: ${rs(dto.totals.dueNow)}`);
   });
-  return { filename: `Fee-bill-${safe(dto.student.name)}-${safe(dto.year.name)}.pdf`, pdf };
+  return { filename: fileName("Fee-bill", "", dto.student, dto.year.name), pdf };
+}
+
+/**
+ * The receipt on WhatsApp, sent the moment the school takes a payment or marks a cheque cleared (docs/whatsapp.md). Returns at once; the
+ * account is read and the PDF drawn behind the request, and only for a school that may send.
+ */
+export function sendReceiptOnWhatsApp(school: Types.ObjectId, studentId: string, paymentId: string): void {
+  WhatsAppMessages.feeReceipt(school.toString(), studentId, async () => {
+    const dto = await dtoOfReceipt(school, paymentId);
+    const payment = dto.payments.find((p) => p.id === paymentId)!;
+    const { due, now, next, cheques } = dto.coming;
+    return {
+      amount: payment.amount,
+      number: payment.number,
+      paidOn: payment.paidOn,
+      paid: dto.totals.paid,
+      session: dto.year.status === "active" ? null : dto.year.name,
+      due,
+      dueNow: now,
+      next,
+      pending: sumOf(cheques),
+      // A wrong receipt cancelled while this was waiting (a slow upload, Meta busy) must not reach the parent as money received.
+      stands: async () => !!(await FeeAccount.exists({ tenantId: school, payments: { $elemMatch: { _id: paymentId, cancelled: null } } })),
+      file: () => drawReceipt(school, dto, paymentId),
+    };
+  });
 }
 
 /** Tells the parents of the student who paid, in their app: "Fee received for Asha: Rs. 5,000". Gives how many parents have a login to hear it. */
 export async function tellParentsOfReceipt(school: Types.ObjectId, paymentId: string): Promise<number> {
   const dto = await dtoOfReceipt(school, paymentId);
   const payment = dto.payments.find((p) => p.id === paymentId)!;
-  // A cheque not cleared yet is not money received: WhatsApp says "has received" only of a payment that counts.
-  if (payment.status === "valid") WhatsAppMessages.feeReceipt(school.toString(), { studentId: dto.student.id, amount: payment.amount, number: payment.number, paidOn: payment.paidOn });
   const parents = (await Audience.parentsOf(school.toString(), [dto.student.id])).get(dto.student.id) ?? [];
   if (parents.length === 0) return 0;
   await NotificationService.send(school.toString(), null, [
@@ -172,7 +242,7 @@ export async function tellParentsOfReceipt(school: Types.ObjectId, paymentId: st
       to: parents,
       kind: "fees.receipt",
       title: `Fee received for ${dto.student.name}: ${rs(payment.amount)}`,
-      body: `Receipt ${payment.number}, ${pdfDay(payment.paidOn)}. ${dto.totals.due > 0 ? `Still to pay: ${rs(dto.totals.due)}.` : "Nothing is due."}`,
+      body: `Receipt ${payment.number}, ${pdfDay(payment.paidOn)}. ${dto.coming.due > 0 ? `Still to pay: ${rs(dto.coming.due)}.` : "Nothing is due."}`,
       link: `/my-children/${dto.student.id}`,
       childId: dto.student.id,
     },

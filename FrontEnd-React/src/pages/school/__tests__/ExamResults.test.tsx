@@ -8,7 +8,7 @@ import { allApiSlices } from "../../../redux/api/apiRoot";
 import store from "../../../redux/store";
 import { fakeApi, type Handler } from "../../../test/fakeApi";
 import { signInAs, signOut } from "../../../test/session";
-import type { ClassResult, ClassSummary, Exam } from "../../../types";
+import type { ClassResult, ClassSummary, Exam, ReportCard, ReportState } from "../../../types";
 import ResultsPage from "../Results";
 
 /** The Result page (2026-12-04; a tab of Exam at first, then its own row of the menu under Exam: user: "admin side bhi Result tab: sab bachchon ka result, kis class ka kaisa gaya"). */
@@ -41,10 +41,16 @@ const EXAM: Exam = {
 /** An exam with no paper yet, first in the list: Result opens on the one that has papers. */
 const BARE: Exam = { ...EXAM, id: "e0", name: "Annual Exam", paperCount: 0, classCount: 0 };
 
-const CLASSES: ClassSummary[] = [
-  { classId: "c1", sectionId: null, label: "Class 1", students: 1, subjects: 1, done: 0, average: null, highest: null },
-  { classId: "c5", sectionId: "a", label: "Class 5", students: 2, subjects: 2, done: 1, average: 64, highest: 87 },
+const READY: ReportState = { ready: true, waiting: [], canPublish: true, published: null };
+const WAITING_ONE: ReportState = { ready: false, waiting: [{ subject: "English", left: 1 }], canPublish: true, published: null };
+const WAITING_TWO: ReportState = { ready: false, waiting: [{ subject: "Mathematics", left: 2 }], canPublish: true, published: null };
+const PUBLISHED: ReportState = { ready: true, waiting: [], canPublish: true, published: { at: "2026-12-17T08:30:00.000Z", by: "Meena Singh" } };
+
+const classes = (five: ReportState): ClassSummary[] => [
+  { classId: "c1", sectionId: null, label: "Class 1", students: 1, subjects: 1, done: 0, average: null, highest: null, report: WAITING_ONE },
+  { classId: "c5", sectionId: "a", label: "Class 5", students: 2, subjects: 2, done: 1, average: 64, highest: 87, report: five },
 ];
+const CLASSES = classes(WAITING_TWO);
 const FIVE: ClassResult = {
   classId: "c5",
   sectionId: "a",
@@ -98,9 +104,9 @@ describe("the school's Result page", () => {
     // No tabs: class tests have a page of their own (2026-12-11) and the exams are not tabs of it.
     expect(screen.queryAllByRole("tab")).toEqual([]);
     expect(rowsOf(table)).toEqual([
-      ["Class", "Students", "Subjects marked", "Class average", "Highest"],
-      ["Class 1", "1", "0 of 1", "–", "–"],
-      ["Class 5", "2", "1 of 2", "64%", "87%"],
+      ["Class", "Students", "Subjects marked", "Class average", "Highest", "Report cards"],
+      ["Class 1", "1", "0 of 1", "–", "–", "Waiting"],
+      ["Class 5", "2", "1 of 2", "64%", "87%", "Waiting"],
     ]);
   });
 
@@ -174,5 +180,106 @@ describe("the school's Result page", () => {
   it("says when no paper has been set", async () => {
     openPage({ extra: { "GET /exams/e1/results": () => ({ classes: [] }) } });
     expect(await screen.findByText("No paper has been set yet")).toBeInTheDocument();
+  });
+});
+
+const SCHOOL = { name: "Sunrise Public School", address: null, phone: null, email: null, board: "CBSE", affiliationNumber: null, logoUrl: "" };
+const card = (id: string, name: string): ReportCard => ({
+  school: SCHOOL,
+  year: { name: "2026-2027" },
+  exam: { id: "e1", name: "Half-Yearly Exam", kind: "half_yearly", startDate: "2027-02-15", endDate: "2027-02-26" },
+  student: { id, name, admissionNumber: "A1", rollNumber: 1, className: "Class 5", sectionName: null, sectionCount: 0, dateOfBirth: null, gender: null, fatherName: null, motherName: null, photo: null },
+  subjects: [{ subject: "English", marks: 18, outOf: 20, absent: false, percent: 90, grade: "A", passed: true }],
+  totals: { marks: 18, outOf: 20, percent: 90, grade: "A", result: "pass" },
+  attendance: { present: 80, absent: 10, late: 5, half_day: 0, leave: 5, days: 100, percent: 85 },
+  classTeacher: "Meena Singh",
+  passPercent: 33,
+  gradeBands: [{ min: 0, grade: "E" }],
+  rank: null,
+  remark: null,
+  principalName: null,
+  generatedOn: "2026-12-17",
+});
+
+/**
+ * The school publishes a class too (2026-12-17, the owner: "admin ke liye bhi publish button"): the list says where each class's report cards stand, and a class opened
+ * from it has the same bar as the class teacher's: what still waits, Preview, Publish, Take back.
+ */
+describe("the school's report cards on the Result page", () => {
+  /** A server that keeps where Class 5 stands: publishing and taking back change it, and the list is read again. */
+  function openWith(initial: ReportState) {
+    let five = initial;
+    return openPage({
+      at: "/school/results?class=c5&section=a",
+      extra: {
+        "GET /exams/e1/results": () => ({ classes: classes(five) }),
+        "GET /exams/e1/class-report-cards": () => ({ report: five, items: [card("a", "Asha Verma"), card("k", "Kabir Rao")] }),
+        "POST /exams/e1/publish": () => (five = PUBLISHED),
+        "POST /exams/e1/unpublish": () => (five = READY),
+      },
+    });
+  }
+  const bar = () => screen.findByRole("group", { name: "Report cards of Class 5" });
+
+  it("shows where every class stands in a column of the list: Waiting, Published", async () => {
+    openPage({ extra: { "GET /exams/e1/results": () => ({ classes: classes(PUBLISHED) }) } });
+    const table = await screen.findByRole("table", { name: "How each class did" });
+    expect(rowsOf(table).map((r) => r.at(-1))).toEqual(["Report cards", "Waiting", "Published"]);
+  });
+
+  it("says Ready for a class whose every mark is in and that is not published yet", async () => {
+    openPage({ extra: { "GET /exams/e1/results": () => ({ classes: classes(READY) }) } });
+    expect(rowsOf(await screen.findByRole("table", { name: "How each class did" })).map((r) => r.at(-1))).toEqual(["Report cards", "Waiting", "Ready"]);
+  });
+
+  it("says which subjects still wait when a class is opened, with no Preview and no Publish yet", async () => {
+    openWith(WAITING_TWO);
+    const b = await bar();
+    expect(b).toHaveTextContent("Marks still to come: Mathematics (2 left)");
+    expect(within(b).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("previews every child's card and publishes after asking, and the list then says Published", async () => {
+    const { calls, user } = openWith(READY);
+    const b = await bar();
+    await user.click(within(b).getByRole("button", { name: "Preview report cards" }));
+    const dialog = await screen.findByRole("dialog", { name: "Report cards · Class 5" });
+    expect(await within(dialog).findByRole("article", { name: "Report card of Asha Verma" })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+    await user.click(within(await bar()).getByRole("button", { name: "Publish" }));
+    const ask = await screen.findByRole("dialog", { name: "Publish the report cards of Class 5?" });
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    await user.click(within(ask).getByRole("button", { name: "Publish" }));
+    expect(await screen.findByText("Published")).toBeInTheDocument();
+    expect(calls.find((c) => c.method === "POST")).toMatchObject({ path: "/exams/e1/publish", body: { classId: "c5", sectionId: "a" } });
+    expect(within(await bar()).getByRole("button", { name: "Take back" })).toBeInTheDocument();
+  });
+
+  it("takes a published class back after asking", async () => {
+    const { calls, user } = openWith(PUBLISHED);
+    await user.click(within(await bar()).getByRole("button", { name: "Take back" }));
+    const ask = await screen.findByRole("dialog", { name: "Take back the report cards of Class 5?" });
+    await user.click(within(ask).getByRole("button", { name: "Take back" }));
+    expect(await within(await bar()).findByRole("button", { name: "Publish" })).toBeInTheDocument();
+    expect(calls.find((c) => c.method === "POST")).toMatchObject({ path: "/exams/e1/unpublish", body: { classId: "c5", sectionId: "a" } });
+  });
+
+  it("offers a staff member who only reads the results the state and Preview, not Publish", async () => {
+    openPage({
+      at: "/school/results?class=c5&section=a",
+      extra: {
+        "GET /exams/e1/results": () => ({ classes: classes({ ...READY, canPublish: false }) }),
+        "GET /exams/e1/class-report-cards": () => ({ report: { ...READY, canPublish: false }, items: [card("a", "Asha Verma")] }),
+      },
+    });
+    const b = await bar();
+    expect(within(b).getByRole("button", { name: "Preview report cards" })).toBeInTheDocument();
+    expect(within(b).queryByRole("button", { name: "Publish" })).not.toBeInTheDocument();
+  });
+
+  it("shows no bar for the whole school, only for a class that is opened", async () => {
+    openPage();
+    await screen.findByRole("table", { name: "How each class did" });
+    expect(screen.queryByRole("group", { name: /Report cards of/ })).not.toBeInTheDocument();
   });
 });

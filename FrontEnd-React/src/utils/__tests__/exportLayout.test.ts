@@ -37,7 +37,7 @@ import {
 } from "../exportLayout";
 import { placeIn } from "../placement";
 
-const HOUSE: CustomFieldDef = { key: "c_house1", label: "House", type: "choice", options: ["Red", "Blue"], mode: "optional" };
+const HOUSE: CustomFieldDef = { key: "c_house1", label: "Club", type: "choice", options: ["Red", "Blue"], mode: "optional" };
 const FEE: CustomFieldDef = { key: "c_fee001", label: "Fee paid", type: "yesNo", options: [], mode: "optional" };
 
 /** The settings of a new school (nothing saved yet), with the school's own fields given. */
@@ -111,7 +111,7 @@ describe("the Excel's columns and the form's details: two lists, one Mandatory",
     const draft = draftOf(fresh([HOUSE]));
     expect(keysOn(draft)).toEqual(DEFAULT_EXPORT_LAYOUT);
     expect(draft.rows).toHaveLength(EXPORT_COLUMNS.length + 1);
-    expect(draft.rows.at(-1)).toEqual({ key: "c_house1", on: false, heading: "House" });
+    expect(draft.rows.at(-1)).toEqual({ key: "c_house1", on: false, heading: "Club" });
   });
 
   it("keeps what the form asks as it is saved, whatever the columns are: asked but not in the Excel, in the Excel but not asked", () => {
@@ -256,8 +256,8 @@ describe("the Excel's columns and the form's details: two lists, one Mandatory",
     let draft = addCustom(draftOf(fresh()), HOUSE);
     expect(keysOn(draft).at(-1)).toBe("c_house1");
     expect(draft.rows[place(draft, "c_house1") + 1]?.on).toBe(false);
-    draft = editCustom(draft, { ...HOUSE, label: "School House" });
-    expect(layoutOf(draft).at(-1)).toEqual({ key: "c_house1", heading: "School House" });
+    draft = editCustom(draft, { ...HOUSE, label: "School Club" });
+    expect(layoutOf(draft).at(-1)).toEqual({ key: "c_house1", heading: "School Club" });
     // A heading the school chose itself stays.
     draft = renameRow(draft, "c_house1", "Ghar");
     draft = editCustom(draft, { ...HOUSE, label: "Houses" });
@@ -350,7 +350,7 @@ describe("the Excel's columns and the form's details: two lists, one Mandatory",
     expect(infoOf("age", []).need).toEqual({ kind: "auto" });
     expect(infoOf("rollNumber", []).need).toEqual({ kind: "optional" });
     expect(infoOf("studentName", []).locked).toBe(true);
-    expect(infoOf("c_house1", [HOUSE])).toMatchObject({ heading: "House", group: OWN_GROUP, need: { kind: "custom" }, locked: false });
+    expect(infoOf("c_house1", [HOUSE])).toMatchObject({ heading: "Club", group: OWN_GROUP, need: { kind: "custom" }, locked: false });
   });
 });
 

@@ -293,8 +293,9 @@ or Leave on a day of leave, and it can be marked again. The school's bell says "
 
 **App.** Home card: the button opens the tick window; with the QR it is **Scan QR code** and one tap opens the camera (`QrScan` screen,
 react-native-camera-kit); after coming, **Scan when leaving** when the school asks for it; **Marked by mistake? Until 8:40 AM** opens the
-reason window. The camera permission is asked before the scanner and before every camera photo (`core/device/camera.ts`): with the scanner
-installed Android asks it of image-picker too. Tests: `selfMarkRules.test.ts`, web `MyAttendanceCard.test.tsx` + `QrAttendance.test.tsx`,
+reason window. The scanner has **no scan box** (2026-12-17): with the library's frame on it reads only a QR that lies wholly inside the frame, which
+made people hold the phone far away; without it a QR anywhere in the camera view is read at once. The camera permission is asked before the scanner and
+before every camera photo (`core/device/camera.ts`): with the scanner installed Android asks it of image-picker too. Tests: `selfMarkRules.test.ts`, web `MyAttendanceCard.test.tsx` + `QrAttendance.test.tsx`,
 app `presentmark.test.tsx`.
 
 ## Only at school (2026-12-16)

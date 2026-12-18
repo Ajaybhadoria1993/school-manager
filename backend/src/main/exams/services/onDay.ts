@@ -47,7 +47,7 @@ const reportAtOf = (start: number, before: number | null | undefined) => (before
 export async function examsOnDay(tenantId: string, yearId: Types.ObjectId, date: string): Promise<ExamsOnDay> {
   const school = asId(tenantId);
   const found: ExamsOnDay = { classes: new Map(), duties: [] };
-  const papers = await ExamPaper.find({ tenantId: school, academicYearId: yearId, date: fromDay(date) }).sort({ start: 1 }).lean();
+  const papers = await ExamPaper.find({ ...LIVE, tenantId: school, academicYearId: yearId, date: fromDay(date) }).sort({ start: 1 }).lean();
   if (papers.length === 0) return found;
   const examIds = [...new Set(papers.map((p) => p.examId.toString()))].map(asId);
   const [exams, duties, rooms] = await Promise.all([

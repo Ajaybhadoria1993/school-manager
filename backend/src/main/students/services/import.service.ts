@@ -349,6 +349,7 @@ export class ImportService {
     const missing = missingFrom(
       {
         ...student,
+        rollNumber: student.rollNumber ?? null,
         guardians: student.guardians.map((g, i) => ({ relation: g.relation, name: g.name, mobile: g.mobile ?? null, occupation: occupations.has(i) ? occupations.get(i) : (g.occupation ?? null) })),
       },
       await className(student.classId),

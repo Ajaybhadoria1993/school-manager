@@ -13,6 +13,7 @@ import { ClassworkScreen } from '@/features/classwork/ui/ClassworkScreen';
 import { AddClassTestScreen } from '@/features/classtests/ui/AddClassTestScreen';
 import { ClassTestMarksScreen } from '@/features/classtests/ui/ClassTestMarksScreen';
 import { ExamMarksScreen } from '@/features/exams/ui/ExamMarksScreen';
+import { ReportCardsScreen } from '@/features/exams/ui/ReportCardsScreen';
 import { DiaryWriteScreen } from '@/features/classwork/ui/DiaryWriteScreen';
 import { ClassTimetableScreen } from '@/features/timetable/ui/ClassTimetableScreen';
 import { ExamTimetableScreen } from '@/features/exams/ui/ExamTimetableScreen';
@@ -444,6 +445,14 @@ export function RootNavigator() {
                 <ExamMarksScreen
                   sheetRef={route.params.sheet}
                   title={route.params.title}
+                  onBack={() => navigation.goBack()}
+                />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="ReportCards">
+              {({ navigation, route }) => (
+                <ReportCardsScreen
+                  {...route.params}
                   onBack={() => navigation.goBack()}
                 />
               )}

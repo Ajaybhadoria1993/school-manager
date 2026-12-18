@@ -13,7 +13,7 @@ import { CAPACITY, SETTINGS, STRUCTURE } from "../../../test/fixtures";
 import { defaultLayout } from "../../../utils/exportLayout";
 import ManageFieldsPage from "../ManageFields";
 
-const HOUSE: CustomFieldDef = { key: "c_house1", label: "House", type: "choice", options: ["Red", "Blue"], mode: "optional" };
+const HOUSE: CustomFieldDef = { key: "c_house1", label: "Club", type: "choice", options: ["Red", "Blue"], mode: "optional" };
 const ROOM: CustomFieldDef = { key: "c_roomno1", label: "Hostel room", type: "text", options: [], mode: "optional" };
 /** A school with fields of its own, asked and in the Excel. */
 const withOwn = (...own: CustomFieldDef[]): StudentSettings => ({
@@ -443,7 +443,7 @@ describe("Manage fields: your own fields are made on the form and are columns of
     const calls = server({}, withOwn(HOUSE, ROOM));
     const { user } = open();
     await ready();
-    await moveTo(user, formRow("More details", "c_house1"), "House", "Academic");
+    await moveTo(user, formRow("More details", "c_house1"), "Club", "Academic");
     expect(inForm("Academic")).toContain("c_house1");
     expect(inForm("More details")).not.toContain("c_house1");
     expect(inForm("More details")).toContain("c_roomno1");
@@ -461,8 +461,8 @@ describe("Manage fields: your own fields are made on the form and are columns of
     const calls = server({}, withOwn(HOUSE));
     const { user } = open();
     await ready();
-    await user.click(within(formRow("More details", "c_house1")).getByRole("switch", { name: "House asked" }));
-    expect(within(excelCard()).getByRole("switch", { name: "House in the Excel" })).toBeChecked();
+    await user.click(within(formRow("More details", "c_house1")).getByRole("switch", { name: "Club asked" }));
+    expect(within(excelCard()).getByRole("switch", { name: "Club in the Excel" })).toBeChecked();
     await user.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByText("All saved");
     const sent = puts(calls)[0].body as { customFields: { key: string; mode: string }[]; exportColumns?: unknown };
@@ -474,12 +474,12 @@ describe("Manage fields: your own fields are made on the form and are columns of
     server({}, withOwn(HOUSE));
     const { user } = open();
     await ready();
-    await user.click(within(formRow("More details", "c_house1")).getByRole("button", { name: "Change or delete House" }));
-    const dialog = await screen.findByRole("dialog", { name: "Change House" });
+    await user.click(within(formRow("More details", "c_house1")).getByRole("button", { name: "Change or delete Club" }));
+    const dialog = await screen.findByRole("dialog", { name: "Change Club" });
     await user.click(within(dialog).getByRole("button", { name: "Delete" }));
     await user.click(within(dialog).getByRole("button", { name: "Delete the field" }));
     expect(inForm("More details")).not.toContain("c_house1");
-    expect(within(excelCard()).queryByRole("switch", { name: "House in the Excel" })).not.toBeInTheDocument();
+    expect(within(excelCard()).queryByRole("switch", { name: "Club in the Excel" })).not.toBeInTheDocument();
   });
 });
 
@@ -489,7 +489,7 @@ describe("Manage fields: the form's steps, the steps a school adds, and the prev
     open();
     await ready();
     expect(inForm("Personal info")).toEqual(["firstName", "lastName", "gender", "dateOfBirth", "category", "addressLine1", "addressArea", "addressCity", "addressState", "addressPincode", "bloodGroup"]);
-    expect(inForm("Academic")).toEqual(["classId", "rollNumber", "admissionDate", "previousSchoolName", "previousSchoolLastClass", "previousSchoolTcNumber", "previousSchoolTcDate", "formNumber", "aadhaarNumber", "srNumber", "pen"]);
+    expect(inForm("Academic")).toEqual(["classId", "rollNumber", "admissionDate", "previousSchoolName", "previousSchoolLastClass", "previousSchoolTcNumber", "previousSchoolTcDate", "formNumber", "house", "aadhaarNumber", "srNumber", "pen"]);
     expect(inForm("Parents")).toEqual(["guardianName", "guardianRelation", "guardianMobile", "guardianAlternate", "guardianOccupation", "guardianEmail", "secondParent", "emergencyMobile", "rteSeat", "bpl"]);
     expect(inForm("More details")).toEqual(["religion", "samagraId", "apaarId", "nationality", "disability", "medicalNotes", "feeConcession", "transportRoute", "transportStop"]);
   });

@@ -14,10 +14,12 @@ import { ExamMarkSheet } from "../models/ExamMarkSheet";
 import { ExamPaper, type IExamPaper } from "../models/ExamPaper";
 import type { MarksSheetQuery, SaveExamMarksInput } from "../schemas/exams.schemas";
 import { PAPER_NOT_FOUND, asId, ownOutOf, toDay } from "./dto";
-import { EXAM_INACTIVE } from "./live";
-import { writesMarks } from "./markers";
+import { EXAM_INACTIVE, LIVE, refuseClosedYear } from "./live";
+import { mayEnterMarks, writesMarks } from "./markers";
 import { ChangeRequestService } from "../../requests/services/changeRequest.service";
 import { OUT_OF_LOCKED, changesNothing, changesResult, savesOf } from "./marksRules";
+import { PUBLISHED } from "./published";
+import { ExamPublish } from "../models/ExamPublish";
 
 const NOT_THEIRS = () => ApiError.forbidden("Only this subject's teacher or the school enters these marks.", "NOT_THEIR_SUBJECT");
 
@@ -53,7 +55,7 @@ export interface MarksSheetDto {
 /** The marks of an exam (2026-11-06): entered class by class after a paper is held, by the subject's teacher, the class teacher or the school. */
 export class MarksService {
   private static async paperFor(tenantId: string, paperId: string, classId: string): Promise<IExamPaper> {
-    const paper = Types.ObjectId.isValid(paperId) ? await ExamPaper.findOne({ _id: paperId, tenantId: asId(tenantId) }).lean() : null;
+    const paper = Types.ObjectId.isValid(paperId) ? await ExamPaper.findOne({ ...LIVE, _id: paperId, tenantId: asId(tenantId) }).lean() : null;
     // A paper that is not for this class is not this class's to see.
     if (!paper || !paper.classIds.some((c) => c.toString() === classId)) throw PAPER_NOT_FOUND();
     if (await Exam.exists({ _id: paper.examId, tenantId: asId(tenantId), inactiveAt: { $ne: null } })) throw EXAM_INACTIVE();
@@ -66,16 +68,20 @@ export class MarksService {
     const school = asId(tenantId);
     const subject = await Subject.findOne({ _id: paper.subjectId, tenantId: school }).select("name").lean();
     const subjectName = subject?.name ?? "A subject";
-    const canWrite = await writesMarks(tenantId, caller, unit, { id: paper.subjectId.toString(), name: subjectName });
-    const [children, exam, rows, record, decides] = await Promise.all([
-      childrenOf(tenantId, unit),
+    // The box is offered only to someone whose permission lets the marks be saved, as well as the class and the subject being theirs.
+    const canWrite = mayEnterMarks(caller) && (await writesMarks(tenantId, caller, unit, { id: paper.subjectId.toString(), name: subjectName }));
+    const place = { classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null };
+    const children = await childrenOf(tenantId, unit);
+    const [exam, written, record, decides] = await Promise.all([
       Exam.findOne({ _id: paper.examId, tenantId: school }).select("name").lean(),
-      ExamMark.find({ tenantId: school, paperId: paper._id, classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null }).lean(),
-      ExamMarkSheet.findOne({ tenantId: school, paperId: paper._id, classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null }).lean(),
+      // The marks written on this sheet, and the marks of its children wherever they were written: a child who changed section keeps what they got.
+      ExamMark.find({ tenantId: school, paperId: paper._id, $or: [place, { studentId: { $in: children.map((c) => asId(c.id)) } }] }).lean(),
+      ExamMarkSheet.findOne({ tenantId: school, paperId: paper._id, ...place }).lean(),
       ChangeRequestService.mayDecide(tenantId, caller.role),
     ]);
+    const rows = written.filter((r) => r.classId.equals(place.classId) && String(r.sectionId ?? "") === String(place.sectionId ?? ""));
     const limited = !decides;
-    const byChild = new Map(rows.map((r) => [r.studentId.toString(), r]));
+    const byChild = new Map(written.map((r) => [r.studentId.toString(), r]));
     const students = children.map((c) => ({ ...c, marks: byChild.get(c.id)?.marks ?? null, absent: byChild.get(c.id)?.absent ?? false, locked: limited && byChild.has(c.id) }));
     const entered = students.filter((c) => c.absent || c.marks !== null);
     const here = new Set(children.map((c) => c.id));
@@ -114,6 +120,7 @@ export class MarksService {
    */
   static async save(tenantId: string, caller: Caller, paperId: string, input: SaveExamMarksInput): Promise<MarksSheetDto> {
     const paper = await MarksService.paperFor(tenantId, paperId, input.classId);
+    await refuseClosedYear(tenantId, paper.academicYearId);
     const unit = await resolveUnit(tenantId, input.classId, input.sectionId ?? null);
     const school = asId(tenantId);
     const subject = await Subject.findOne({ _id: paper.subjectId, tenantId: school }).select("name").lean();
@@ -200,6 +207,8 @@ export class MarksService {
         average: saved.average,
         by: by.name,
         changed,
+        // The parents hear a mark only once the class is published (2026-12-17); before that only the class teacher and the school do.
+        toParents: !!(await ExamPublish.exists({ tenantId: school, examId: paper.examId, classId: place.classId, sectionId: place.sectionId, ...PUBLISHED })),
       });
     }
     return saved;

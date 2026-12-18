@@ -4,6 +4,7 @@ import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
 import { addClass, auth } from "../../../test/timetable";
+import { Enrolment } from "../../students/models/Enrolment";
 import { ExamMark } from "../models/ExamMark";
 
 /**
@@ -238,19 +239,49 @@ describe("what changes a paper once it has marks", () => {
     expect((await request(app).patch(`${api}/${exam.id}/papers/${paper.id}`).set(auth(s.token)).send({ startTime: "10:00" })).status).toBe(200);
   });
 
-  it("taking the paper away takes its marks with it; an inactive exam keeps them", async () => {
-    const { s, exam, addPaper, save } = await setUp();
+  it("a paper that has marks is taken off, never deleted: its marks stay, and are on its sheet again when it is brought back; an inactive exam keeps them too", async () => {
+    const { s, exam, addPaper, save, sheet } = await setUp();
     const paper = await addPaper([s.class5.id], s.maths, PAST);
     await save(paper.id, s.tokens.meena, [{ studentId: s.asha.id, marks: 45, absent: false }]);
-    expect((await request(app).delete(`${api}/${exam.id}/papers/${paper.id}`).set(auth(s.token))).status).toBe(200);
-    const again = await addPaper([s.class5.id], s.maths, PAST);
-    expect(again.id).not.toBe(paper.id);
-    // The new paper starts with no marks (nothing of the old one is left under it).
-    const res = await request(app).get(`${api}/papers/${again.id}/marks?classId=${s.a.classId}&sectionId=${s.a.sectionId}`).set(auth(s.token));
-    expect(res.body.data.marked).toBe(0);
-    await save(again.id, s.tokens.meena, [{ studentId: s.asha.id, marks: 10, absent: false }]);
+    expect((await request(app).post(`${api}/${exam.id}/papers/${paper.id}/deactivate`).set(auth(s.token))).status).toBe(200);
+    // Nothing went: its marks are all there, but its sheet is not read or written while it is off.
+    expect(await ExamMark.countDocuments({ tenantId: s.tenantId })).toBe(1);
+    expect((await sheet(paper.id, s.token)).body.code).toBe("PAPER_NOT_FOUND");
+    expect((await request(app).post(`${api}/${exam.id}/papers/${paper.id}/reactivate`).set(auth(s.token))).status).toBe(200);
+    expect((await sheet(paper.id, s.token)).body.data).toMatchObject({ marked: 1 });
+    // An exam is made inactive, never deleted: that keeps the marks as well, and active again they are back.
     expect((await request(app).post(`${api}/${exam.id}/deactivate`).set(auth(s.token))).status).toBe(200);
     expect(await ExamMark.countDocuments({ tenantId: s.tenantId })).toBe(1);
+    expect((await request(app).post(`${api}/${exam.id}/reactivate`).set(auth(s.token))).status).toBe(200);
+    expect((await sheet(paper.id, s.token)).body.data).toMatchObject({ marked: 1 });
+  });
+
+  it("a paper taken off keeps its marks to itself: a new paper of the same subject and day starts with none, and the old marks wait for the old paper", async () => {
+    const { s, exam, addPaper, save } = await setUp();
+    const paper = await addPaper([s.class5.id], s.maths, PAST);
+    await save(paper.id, s.token, [{ studentId: s.asha.id, marks: 45, absent: false }]);
+    expect((await request(app).post(`${api}/${exam.id}/papers/${paper.id}/deactivate`).set(auth(s.token))).status).toBe(200);
+    const again = await addPaper([s.class5.id], s.maths, PAST);
+    expect(again.id).not.toBe(paper.id);
+    const res = await request(app).get(`${api}/papers/${again.id}/marks?classId=${s.a.classId}&sectionId=${s.a.sectionId}`).set(auth(s.token));
+    expect(res.body.data.marked).toBe(0);
+    expect(await ExamMark.countDocuments({ tenantId: s.tenantId, paperId: paper.id })).toBe(1);
+  });
+
+  it("a child who moves to another section keeps the marks they got: the new section's sheet shows them, not a blank box (code review, 2026-12-17)", async () => {
+    const { s, addPaper, save, sheet } = await setUp();
+    const paper = await addPaper([s.class5.id], s.maths, PAST);
+    await save(paper.id, s.tokens.meena, [{ studentId: s.asha.id, marks: 18, absent: false }]);
+    const made = await request(app).post(`/api/v1/academics/classes/${s.class5.id}/sections`).set(auth(s.token)).send({ name: "B", capacity: 40, room: "R2" });
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    const b = { classId: s.class5.id, sectionId: made.body.data.id as string };
+    await Enrolment.updateOne({ tenantId: s.tenantId, studentId: s.asha.id, status: "active" }, { $set: { sectionId: b.sectionId } });
+    const res = await sheet(paper.id, s.token, b);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.data.students.find((c: { name: string }) => c.name === "Asha Verma")).toMatchObject({ marks: 18, absent: false });
+    expect(res.body.data.marked).toBe(1);
+    // The section she left no longer lists her.
+    expect((await sheet(paper.id, s.token)).body.data.students.map((c: { name: string }) => c.name)).toEqual(["Kabir Rao"]);
   });
 
   it("a class that is made inactive keeps its marks: nothing of a result is thrown away", async () => {

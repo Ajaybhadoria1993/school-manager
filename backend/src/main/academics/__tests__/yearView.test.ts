@@ -5,6 +5,9 @@ import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { clock } from "../../../utils/clock";
 import { addClass, addSubject, addTeacher, auth, saveAllotments, timetableSchool } from "../../../test/timetable";
 import { AttendanceDay } from "../../classroom/models/AttendanceDay";
+import { ExamMark } from "../../exams/models/ExamMark";
+import { ExamPaper } from "../../exams/models/ExamPaper";
+import { Enrolment } from "../../students/models/Enrolment";
 import { Student } from "../../students/models/Student";
 
 /**
@@ -343,6 +346,61 @@ describe("the year in the header is checked", () => {
   it("a page that has nothing to do with the year takes no notice of the header", async () => {
     const s = await twoYears();
     expect((await get(s.token, "/notifications", s.old)).status).toBe(200);
+  });
+});
+
+describe("a closed year's exam is never written to, with the header or without it (code review, 2026-12-17)", () => {
+  /** A paper of the old exam, made as it was while that year ran. */
+  const oldPaper = (s: School) =>
+    ExamPaper.create({ tenantId: s.tenantId, academicYearId: s.old, examId: s.examId, classIds: [s.c6.id], subjectId: s.maths, date: new Date("2026-09-15T00:00:00.000Z"), start: 540, duration: 60, maxMarks: 50 });
+
+  it("its exam, papers, roll numbers, rooms, duties and activity cannot be changed by their id alone", async () => {
+    const s = await twoYears();
+    const id = s.examId;
+    for (const [method, path, body] of [
+      ["patch", `/exams/${id}`, { name: "Renamed" }],
+      ["post", `/exams/${id}/deactivate`, {}],
+      ["post", `/exams/${id}/reactivate`, {}],
+      ["post", `/exams/${id}/papers`, { classIds: [s.c5.id], papers: [{ subjectId: s.maths, date: "2026-09-16", startTime: "09:00", durationMinutes: 60 }] }],
+      ["put", `/exams/${id}/roll-numbers`, { rows: [{ studentId: s.asha, rollNumber: 1 }] }],
+      ["post", `/exams/${id}/rooms`, { room: "Room 1", classId: s.c5.id, sectionId: s.oldA5, fromRoll: 1, toRoll: 10 }],
+      ["put", `/exams/${id}/duties`, { room: "Room 1", teacherIds: [s.meena] }],
+    ] as const) {
+      const res = await send(method, s.token, path, body);
+      expect(res.status, `${method} ${path}: ${JSON.stringify(res.body)}`).toBe(409);
+      expect(res.body.code, `${method} ${path}`).toBe("YEAR_READ_ONLY");
+    }
+    // Looked at, it is still read.
+    expect((await get(s.token, `/exams/${id}`, s.old)).body.data).toMatchObject({ name: "Half-Yearly Exam", active: true });
+  });
+
+  it("its marks and its chapters cannot be written by the paper's id alone, and the marks stay as they were", async () => {
+    const s = await twoYears();
+    const paper = await oldPaper(s);
+    // A classes are year-free, so the old paper names Class 6, and this year's Class 6 - A is where Asha (who went on to it) sits now.
+    const seat = await Enrolment.findOne({ tenantId: s.tenantId, academicYearId: s.now, studentId: s.asha, status: "active" }).select("classId sectionId").lean();
+    expect(String(seat?.classId)).toBe(s.c6.id);
+    const marks = await send("put", s.token, `/exams/papers/${paper._id}/marks`, { classId: s.c6.id, sectionId: String(seat?.sectionId), marks: [{ studentId: s.asha, marks: 40, absent: false }] });
+    expect([marks.status, marks.body.code]).toEqual([409, "YEAR_READ_ONLY"]);
+    const chapters = await send("put", s.token, `/exams/papers/${paper._id}/chapters`, { classId: s.c6.id, text: "Ch 1" });
+    expect([chapters.status, chapters.body.code]).toEqual([409, "YEAR_READ_ONLY"]);
+    // A paper of the old exam is neither taken off nor brought back (2026-12-17).
+    for (const what of ["deactivate", "reactivate"]) {
+      const taken = await send("post", s.token, `/exams/${s.examId}/papers/${paper._id}/${what}`, {});
+      expect([taken.status, taken.body.code], what).toEqual([409, "YEAR_READ_ONLY"]);
+    }
+    expect((await ExamPaper.findOne({ tenantId: s.tenantId, _id: paper._id }).lean())?.inactiveAt ?? null).toBeNull();
+    expect(await ExamMark.countDocuments({ tenantId: s.tenantId })).toBe(0);
+  });
+});
+
+describe("a document of the running year is made only from the running year's exam (code review, 2026-12-17)", () => {
+  it("an admit card or a report card of last year's exam is not found (its class lists are this year's)", async () => {
+    const s = await twoYears();
+    for (const path of [`/documents/students/${s.asha}/admit-card?examId=${s.examId}`, `/documents/students/${s.asha}/report-card?examId=${s.examId}`]) {
+      const res = await get(s.token, path);
+      expect([res.status, res.body.code], path).toEqual([404, "EXAM_NOT_FOUND"]);
+    }
   });
 });
 

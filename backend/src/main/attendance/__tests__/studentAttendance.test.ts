@@ -71,7 +71,7 @@ describe("a class's students, for a range of days", () => {
     await take(s.tokens.meena, "2026-11-03", [{ studentId: s.asha.id, status: "present" }, { studentId: s.kabir.id, status: "absent" }]);
     await take(s.tokens.meena, "2026-11-04", [{ studentId: s.asha.id, status: "late" }, { studentId: s.kabir.id, status: "absent" }]);
     const res = await students(s.token, s.a, "2026-11-01", FRI);
-    expect(res.body.data.summary).toEqual({ students: 2, present: 1, absent: 2, late: 1, leave: 0, percent: 50 });
+    expect(res.body.data.summary).toEqual({ students: 2, present: 1, absent: 2, late: 1, half_day: 0, leave: 0, percent: 50 });
   });
 
   it("the whole class at once (every section), each child with the section they are in; a class with no sections as it is", async () => {

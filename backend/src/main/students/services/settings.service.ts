@@ -19,6 +19,7 @@ import {
   isUsualSteps,
   mandatoryColumnKeys,
   normaliseRules,
+  OLD_OWN_NAMES,
 } from "../constants";
 import { StudentSettings, type IExportColumn } from "../models/StudentSettings";
 import type { UpdateStudentSettingsInput } from "../schemas/students.schemas";
@@ -150,6 +151,13 @@ export class StudentSettingsService {
         return before && before.type !== f.type ? [{ path: `customFields.${i}.type`, message: "A field keeps its kind: add a new field for another kind" }] : [];
       });
       if (changedKind.length > 0) throw ApiError.badRequest("Validation failed", "VALIDATION_ERROR", changedKind);
+      // A name that joined the list later (House) stays on a field the school already had, and is not given to a new one.
+      const oldNames = OLD_OWN_NAMES.map((n) => n.toLowerCase());
+      const newlyTaken = input.customFields.flatMap((f, i) => {
+        const listed = OLD_OWN_NAMES[oldNames.indexOf(f.label.toLowerCase())];
+        return listed && !current.customFields.some((c) => c.key === f.key) ? [{ path: `customFields.${i}.label`, message: `There is already a field called ${listed}: switch it on in the list` }] : [];
+      });
+      if (newlyTaken.length > 0) throw ApiError.badRequest("Validation failed", "VALIDATION_ERROR", newlyTaken);
       set.customFields = input.customFields;
     }
 

@@ -14,8 +14,8 @@ import type { CalendarKind, ChildSummary } from '../child/types';
 
 const KIND: Record<CalendarKind, { label: string; tone: Tone }> = {
   holiday: { label: 'Holiday', tone: 'red' },
-  event: { label: 'Event', tone: 'blue' },
-  special: { label: 'Special day', tone: 'violet' },
+  event: { label: 'Event', tone: 'brand' },
+  special: { label: 'Special day', tone: 'pink' },
 };
 
 function Month({ child }: { child: ChildSummary }) {

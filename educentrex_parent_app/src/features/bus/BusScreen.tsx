@@ -28,7 +28,7 @@ function Figure({
   value,
 }: {
   icon: IconName;
-  tone: 'blue' | 'green' | 'violet' | 'amber';
+  tone: 'brand' | 'green' | 'pink' | 'amber';
   label: string;
   value: string;
 }) {
@@ -89,14 +89,14 @@ function Bus({ bus }: { bus: ChildBus }) {
       <View style={styles.figures}>
         <Figure
           icon="bus"
-          tone="blue"
+          tone="brand"
           label={bus.vehicle?.number ?? 'Bus'}
           value={bus.vehicle?.registrationNumber ?? 'Not decided yet'}
         />
         <Figure icon="pin" tone="green" label="Bus now" value={where} />
         <Figure
           icon="route"
-          tone="violet"
+          tone="pink"
           label="On route"
           value={
             route?.from && route?.to
@@ -233,7 +233,7 @@ function Bus({ bus }: { bus: ChildBus }) {
                     </AppText>
                   ) : null}
                 </View>
-                {mine ? <Pill text="Your stop" tone="blue" /> : null}
+                {mine ? <Pill text="Your stop" tone="brand" /> : null}
               </View>
             );
           })}
@@ -265,9 +265,9 @@ const styles = StyleSheet.create({
   text: { flex: 1, gap: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   stop: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 6 },
-  mine: { backgroundColor: '#e6eeff' },
+  mine: { backgroundColor: '#efe8ff' },
   rail: { width: 22, alignItems: 'center' },
-  dot: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: '#b3bdd3', backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
+  dot: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: '#b9b2cf', backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
   dotStart: { borderColor: '#047857' },
   dotMine: { borderColor: colors.link, backgroundColor: colors.link },
   line: { position: 'absolute', top: 22, height: 36, width: 2, backgroundColor: colors.border },

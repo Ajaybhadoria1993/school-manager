@@ -421,11 +421,22 @@ export const Notify = {
   examMarksSaved(
     tenantId: string,
     actorId: string,
-    facts: { unit: Unit; examName: string; subjectName: string; date: string; maxMarks: number; average: number | null; by: string; changed: { id: string; name: string; marks: number | null; absent: boolean }[] }
+    facts: {
+      unit: Unit;
+      examName: string;
+      subjectName: string;
+      date: string;
+      maxMarks: number;
+      average: number | null;
+      by: string;
+      changed: { id: string; name: string; marks: number | null; absent: boolean }[];
+      /** False until the class's report cards are published (2026-12-17): then the parents hear nothing of marks, the class teacher and the school still do. */
+      toParents?: boolean;
+    }
   ) {
     NotificationService.later(tenantId, actorId, async () => {
       const { unit, subjectName, examName } = facts;
-      const parents = await Audience.parentsOf(tenantId, facts.changed.map((c) => c.id));
+      const parents = facts.toParents === false ? new Map<string, string[]>() : await Audience.parentsOf(tenantId, facts.changed.map((c) => c.id));
       const byId = new Map(facts.changed.map((c) => [c.id, c]));
       const staff = {
         kind: "exam.marks" as const,
@@ -447,6 +458,25 @@ export const Notify = {
         ),
         { ...staff, to: await Audience.classTeachersOf(tenantId, unit) },
         { ...staff, to: "admins" },
+      ];
+    });
+  },
+
+  /**
+   * A class's report cards were published (2026-12-17, the owner: "class teacher publish karega tab parent ko dikhega"): each child's parents hear that the
+   * results are out and open the child's page; the school hears who published (the one who did it hears nothing).
+   */
+  examPublished(tenantId: string, actorId: string, facts: { unit: Unit; examName: string; by: string; children: { id: string; name: string }[] }) {
+    NotificationService.later(tenantId, actorId, async () => {
+      const { unit, examName } = facts;
+      const parents = await Audience.parentsOf(tenantId, facts.children.map((c) => c.id));
+      const nameOf = new Map(facts.children.map((c) => [c.id, c.name]));
+      return [
+        ...toParents(
+          facts.children.map((c) => ({ id: c.id, parents: parents.get(c.id) ?? [] })),
+          (id) => ({ kind: "exam.marks", title: `${nameOf.get(id)}: ${examName} results are out`, body: "Open the report card" })
+        ),
+        { kind: "exam.marks", title: `Report cards published: ${examName}`, body: joined(unit.label, `by ${facts.by}`), link: "/documents?kind=report-cards", to: "admins" },
       ];
     });
   },

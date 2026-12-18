@@ -2,14 +2,15 @@ import { listedOnce } from "../../../utils/listedOnce";
 import { MAX_CHAPTER_FILES, MAX_EXAM_CHAPTERS } from "../models/ExamChapters";
 import { z } from "zod";
 import { clockToMinutes } from "../../timetable/time";
-import { MAX_ROLL_NUMBER } from "../../students/constants";
+import { MAX_ROLL_NUMBER, ROLL_NUMBER_MESSAGE } from "../../students/constants";
 import { EXAM_SCOPES, EXAM_TYPES, MAX_DURATION, MAX_DUTY_TEACHERS, MAX_EXAM_NAME, MAX_NOTE, MAX_PAPERS_AT_ONCE, MAX_REPORT_BEFORE, MAX_ROLLS_AT_ONCE, MAX_ROOM, MAX_TOPIC, MIN_DURATION, MIN_REPORT_BEFORE } from "../constants";
 
 /** The request shapes of Test & Exam. The rules that need the school's records (inside the year, clashes) are the service's, in the same words. */
 
 const OBJECT_ID = /^[a-f\d]{24}$/i;
 export const examIdParamSchema = z.object({ id: z.string().regex(OBJECT_ID, "Invalid id") });
-export const paperParamsSchema = z.object({ id: z.string().regex(OBJECT_ID, "Invalid id"), paperId: z.string().regex(OBJECT_ID, "Invalid id") });
+export const fileIdParamSchema = z.object({ id: z.string().regex(OBJECT_ID, "Invalid id") });
+export const paperParamsSchema =z.object({ id: z.string().regex(OBJECT_ID, "Invalid id"), paperId: z.string().regex(OBJECT_ID, "Invalid id") });
 
 /** A calendar day as "2026-09-15" (a real day, not "2026-02-31"). */
 const day = (message: string) =>
@@ -144,7 +145,7 @@ export const rosterQuerySchema = z
   });
 export type RosterQuery = z.infer<typeof rosterQuerySchema>;
 
-const ROLL = `A roll number is 1 to ${MAX_ROLL_NUMBER}`;
+const ROLL = ROLL_NUMBER_MESSAGE;
 const rollNumber = z.number({ invalid_type_error: ROLL }).int(ROLL).min(1, ROLL).max(MAX_ROLL_NUMBER, ROLL);
 
 /** Roll numbers of some children at once (null clears one): each child's own in their class or section. */
@@ -209,6 +210,24 @@ export type ChildExamsQuery = z.infer<typeof childExamsQuerySchema>;
 export const paperIdParamSchema = z.object({ paperId: z.string().regex(OBJECT_ID, "Invalid id") });
 export const marksSheetQuerySchema = classExamsQuerySchema.pick({ classId: true, sectionId: true });
 export type MarksSheetQuery = z.infer<typeof marksSheetQuerySchema>;
+
+/** Publishing a class's report cards (2026-12-17), and taking it back: the class (section) of the exam. */
+export const publishReportsSchema = z.object({
+  classId: z.string({ required_error: "Choose a class" }).regex(OBJECT_ID, "Invalid id"),
+  sectionId: z.string().regex(OBJECT_ID, "Invalid id").nullable(),
+});
+export type PublishReportsInput = z.infer<typeof publishReportsSchema>;
+
+/** The class teacher's remark on one child's report card: the words of the school's own remark (up to 300 letters, no < or >); empty takes it away. */
+export const classRemarkSchema = publishReportsSchema.extend({
+  studentId: z.string({ required_error: "Choose a child" }).regex(OBJECT_ID, "Invalid id"),
+  remark: z
+    .string({ invalid_type_error: "The remark must be text" })
+    .trim()
+    .max(300, "Keep the remark under 300 characters")
+    .regex(/^[^<>]*$/, "The remark cannot contain < or >"),
+});
+export type ClassRemarkInput = z.infer<typeof classRemarkSchema>;
 
 const MARK_STEP = "Marks are whole or half marks";
 /** Marks of the children of one class or section in one paper: a number, or absent. A child left out keeps what they had; marks and no absence, or neither, clears them. */

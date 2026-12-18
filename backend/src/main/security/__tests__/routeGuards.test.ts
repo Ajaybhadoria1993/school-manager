@@ -15,6 +15,8 @@ const PUBLIC: Record<string, string> = {
   "POST /api/v1/auth/refresh": "its refresh token is the proof",
   "POST /api/v1/auth/logout": "its refresh token is the proof",
   "POST /api/v1/auth/signup": "a school registers",
+  "POST /api/v1/auth/google": "sign in with Google: the token Google signed is the proof",
+  "POST /api/v1/auth/google/signup": "a school registers with Google: the same signed token",
   "POST /api/v1/auth/invite/check": "a one-time link",
   "POST /api/v1/auth/accept-invite": "a one-time link",
   "POST /api/v1/auth/login-invite/check": "a one-time link",

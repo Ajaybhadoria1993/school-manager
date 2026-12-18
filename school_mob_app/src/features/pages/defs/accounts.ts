@@ -267,6 +267,9 @@ interface PayPeople {
     paid?: {
       id: string;
       amount: number;
+      /** The latest payment (what Undo takes back), and what is still to be given for the month. */
+      last: number;
+      left: number;
       on: string;
       mode: string;
       /** Whether you can undo it now: within the 24 hours, or at any time for the school admin. */
@@ -477,11 +480,17 @@ export const payroll: PageDef = {
                 i.employeeCode,
               ),
               tag: i.paid
-                ? `Paid ${fullDay(i.paid.on)}`
+                ? i.paid.left > 0
+                  ? `${rupees(i.paid.left)} left`
+                  : `Paid ${fullDay(i.paid.on)}`
                 : i.salary
                 ? rupees(i.salary.gross)
                 : 'Not set',
-              tone: (i.paid ? 'green' : i.salary ? 'blue' : 'amber') as Tone,
+              tone: (i.paid && !(i.paid.left > 0)
+                ? 'green'
+                : i.salary && !i.paid
+                ? 'blue'
+                : 'amber') as Tone,
               under: [
                 ...(i.canPay && i.salary
                   ? [
@@ -491,7 +500,13 @@ export const payroll: PageDef = {
                         needs: ['payroll.manage'],
                         ask: () =>
                           askGiveSalary(
-                            { type: i.type, id: i.id, name: i.name, gross: i.salary!.gross },
+                            {
+                              type: i.type,
+                              id: i.id,
+                              name: i.name,
+                              gross: i.salary!.gross,
+                              left: i.paid?.left,
+                            },
                             month,
                             monthName(month),
                           ),
@@ -508,7 +523,7 @@ export const payroll: PageDef = {
                           askUndoSalary(
                             { id: i.paid!.id },
                             `Undo salary of ${i.name}?`,
-                            `${rupees(i.paid!.amount)} of ${monthName(month)} becomes unpaid again.`,
+                            `${rupees(i.paid!.last)} of ${monthName(month)} becomes unpaid again.`,
                           ),
                       },
                     ]

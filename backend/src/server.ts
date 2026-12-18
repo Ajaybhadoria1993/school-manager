@@ -6,6 +6,7 @@ import { connectDB } from "./config/db";
 import { getDummyHash } from "./utils/authUtils";
 import { PasswordService } from "./main/auth/services/password.service";
 import { NotificationService } from "./main/notifications/services/notification.service";
+import { WhatsAppMessages } from "./main/whatsapp/services/whatsappMessages";
 import { startReminders } from "./main/classroom/services/reminders.service";
 import { startFeeReminders } from "./main/fees/services/feeReminders.job";
 import { startStaffReports } from "./main/whatsapp/services/staffReport.job";
@@ -68,6 +69,8 @@ async function main() {
     httpServer.close();
     await PasswordService.idle(); // reset emails still being prepared after their response was sent
     await NotificationService.idle(); // notifications still being sent after their response was sent
+    // Fee messages and receipts still going out. Not for longer: the container is killed 10 seconds after it is told to stop.
+    await WhatsAppMessages.idle(5_000);
     await mongoose.disconnect();
     process.exit(0);
   }

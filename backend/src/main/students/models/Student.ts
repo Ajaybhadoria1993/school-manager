@@ -63,6 +63,8 @@ export interface IStudent {
   srNumber: string | null;
   /** The number of this student's form (file) in the school office, so the paper can be found again. Optional; one number is one student in the school. */
   formNumber: string | null;
+  /** The house (a group of students, such as Blue House) the student belongs to, when the school has houses. */
+  house: string | null;
   religion: (typeof RELIGIONS)[number] | null;
   nationality: string | null;
   /** A number to call in an emergency or to message on WhatsApp, when it is not a parent's own. */
@@ -164,6 +166,7 @@ const studentSchema = new Schema<IStudent>(
     pen: { type: String, default: null, match: /^\d{11}$/ },
     srNumber: { type: String, default: null, trim: true, maxlength: 30 },
     formNumber: { type: String, default: null, trim: true, maxlength: 20 },
+    house: { type: String, default: null, trim: true, maxlength: 40 },
     religion: { type: String, enum: [...RELIGIONS, null], default: null },
     nationality: { type: String, default: null, trim: true, maxlength: 40 },
     emergencyMobile: { type: String, default: null, match: /^[6-9]\d{9}$/ },

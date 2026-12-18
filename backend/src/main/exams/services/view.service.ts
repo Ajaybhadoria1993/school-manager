@@ -21,11 +21,13 @@ import { ExamRoom } from "../models/ExamRoom";
 import type { ChildExamsQuery, ClassExamsQuery } from "../schemas/exams.schemas";
 import { isInAudience } from "./audience";
 import { examWeekOf, weekOf, type ExamWeekDto } from "./days";
+import { mayEnterMarks } from "./markers";
 import { roomFor } from "./seating.service";
 import { EXAMS_SCHOOL_WIDE, asId, reportTimeOf, toDay, toExamDto, type ExamDto } from "./dto";
 import { dayOffNames } from "./holidays";
 import { sortExams } from "./status";
 import { LIVE, inactiveExamIds } from "./live";
+import { publishedForChild } from "./published";
 
 /** What a paper is, as a class's teacher or a child's parent reads it. */
 interface PaperBase {
@@ -64,6 +66,8 @@ export interface ChildPaperDto extends PaperBase {
 }
 export interface ChildExamDto extends ExamDto {
   papers: ChildPaperDto[];
+  /** The class teacher published this exam's results for the child's class (2026-12-17): until then the child has no result and no total here, and no report card. */
+  published: boolean;
   /** The marks of the papers with a result (an absent one is 0), out of what those papers are out of; null when there is none. */
   summary: { marks: number; outOf: number; percent: number; papers: number } | null;
   /** Where the child sits for it (2026-11-27): their roll number in their class and the room that holds it; null for a child with no class this year. */
@@ -129,11 +133,12 @@ export class ClassExamsService {
   static async get(tenantId: string, caller: Caller, query: ClassExamsQuery): Promise<{ label: string; items: ClassExamDto[]; week: ExamWeekDto }> {
     const unit = await resolveUnit(tenantId, query.classId, query.sectionId === "none" ? null : query.sectionId);
     const access = await accessTo(tenantId, caller, unit, EXAMS_SCHOOL_WIDE);
+    const mayMark = mayEnterMarks(caller);
     const school = asId(tenantId);
     const place = { classId: asId(unit.classId), sectionId: unit.sectionId ? asId(unit.sectionId) : null };
     const [allExams, papers, children, marked, klass] = await Promise.all([
       Exam.find({ ...LIVE, tenantId: school, academicYearId: unit.yearId }).lean(),
-      ExamPaper.find({ tenantId: school, academicYearId: unit.yearId, classIds: place.classId, examId: { $nin: await inactiveExamIds(school) } }).lean(),
+      ExamPaper.find({ ...LIVE, tenantId: school, academicYearId: unit.yearId, classIds: place.classId, examId: { $nin: await inactiveExamIds(school) } }).lean(),
       childrenOf(tenantId, unit),
       ExamMark.aggregate<{ _id: Types.ObjectId; n: number; outOf: number | null }>([{ $match: { tenantId: school, academicYearId: unit.yearId, ...place } }, { $group: { _id: "$paperId", n: { $sum: 1 }, outOf: { $max: "$outOf" } } }]),
       SchoolClass.findOne({ tenantId: school, _id: place.classId }).select("departmentId").lean(),
@@ -157,7 +162,7 @@ export class ClassExamsService {
         ...baseOf(p, names, before, chapters),
         maxMarks: ownBy.get(p._id.toString()) ?? p.maxMarks ?? null,
         held: toDay(p.date) <= today,
-        canWrite: access.all || access.subjects.has(p.subjectId.toString()),
+        canWrite: mayMark && (access.all || access.subjects.has(p.subjectId.toString())),
         marked: markedBy.get(p._id.toString()) ?? 0,
         children: children.length,
         holiday: offOf.get(p._id.toString()) ?? null,
@@ -180,9 +185,13 @@ export class ChildExamsService {
     // The child's results stay theirs when they change class: their marked papers are read whatever class they are in now.
     const results = await ExamMark.find({ tenantId: school, academicYearId: yearId, studentId: student._id }).lean();
     const resultOf = new Map(results.map((r) => [r.paperId.toString(), r]));
+    // A parent sees their child's marks only for an exam published for the class (section) the child sits in, or was marked in (2026-12-17), and each result
+    // only when the class it was written in is published (2026-12-18).
+    const published = await publishedForChild(school, yearId, place, results);
     const [allExams, papers, klass] = await Promise.all([
       Exam.find({ ...LIVE, tenantId: school, academicYearId: yearId }).lean(),
       ExamPaper.find({
+        ...LIVE,
         tenantId: school,
         academicYearId: yearId,
         examId: { $nin: await inactiveExamIds(school) },
@@ -203,7 +212,8 @@ export class ChildExamsService {
     const items = examsWith<ChildPaperDto>(
       exams,
       groupByExam(papers, (p) => {
-        const mine = resultOf.get(p._id.toString());
+        const written = resultOf.get(p._id.toString());
+        const mine = written && published.shows(written) ? written : undefined;
         const max = mine?.outOf ?? p.maxMarks ?? null;
         return {
           ...baseOf(p, names, reportBeforeOf(allExams), chapters),
@@ -216,7 +226,7 @@ export class ChildExamsService {
       const counted = e.papers.filter((p) => p.result && (p.result.absent || p.result.marks !== null) && p.maxMarks);
       const marks = counted.reduce((sum, p) => sum + (p.result!.marks ?? 0), 0);
       const outOf = counted.reduce((sum, p) => sum + p.maxMarks!, 0);
-      return { ...e, summary: counted.length === 0 ? null : { marks, outOf, percent: percentOf(marks, outOf), papers: counted.length }, seat: seatOf(e.id) };
+      return { ...e, published: published.exams.has(e.id), summary: counted.length === 0 ? null : { marks, outOf, percent: percentOf(marks, outOf), papers: counted.length }, seat: seatOf(e.id) };
     });
     const week = place ? await examWeekOf(tenantId, yearId, place.classId, query.date ?? today) : { ...weekOf(query.date ?? today), days: [] };
     return { items, week };

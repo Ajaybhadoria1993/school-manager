@@ -17,18 +17,57 @@ Messages also stop while the school is suspended.
 
 | Template (Utility, `en`) | When | Values |
 |---|---|---|
-| `fee_due_reminder` | the daily fee reminder (docs/fees.md) | amount, student, school, earliest due date |
-| `fee_receipt` | the office shares a fee receipt with "notify"; not for a cheque still to clear | school, amount, student, receipt number, paid on |
+| `fee_due_instalment` | the daily fee reminder (docs/fees.md) | school, student, the fees asked for (up to 3 names), amount, earliest due date |
+| `fee_due_reminder` | the same, when Meta cannot use `fee_due_instalment` | amount, student, school, earliest due date |
+| `fee_receipt_pdf` (header: Document) | by itself, when the school takes a payment, or marks a cheque or draft cleared; not for an uploaded old payment | school, amount, student, receipt number, paid on, paid so far this session, still to pay, what is next |
+| `fee_receipt` | the same without the PDF: Meta cannot use `fee_receipt_pdf`, or the PDF could not be drawn or uploaded | school, amount, student, receipt number, paid on |
 
 | `staff_attendance_report` | once on each school day, to the school's own number | school, date, present, absent, on leave, not marked (counts), then the names of the absent and of those not marked |
 
 The words of a template live on Meta (WhatsApp Manager > Message templates); a change there needs Meta's review. The code sends only the values.
 
+**Approved by Meta on 2026-12-17** (both Utility, submitted the same day). The two older templates above stay as the fallback.
+
+`fee_receipt_pdf`, Utility, English (`en`), header type **Document**:
+
+```
+Dear Parent,
+{{1}} has received Rs {{2}} towards the fees of {{3}}.
+Receipt no. {{4}} dated {{5}}.
+Paid so far this session: Rs {{6}}
+Still to pay: Rs {{7}}
+Next due: {{8}}
+The receipt is attached as a PDF.
+```
+
+`fee_due_instalment`, Utility, English (`en`), no header:
+
+```
+Dear Parent,
+This is a fee reminder from {{1}} for {{2}}.
+Fee: {{3}}
+Amount: Rs {{4}}
+Due date: {{5}}
+Please pay the fee on time. If you have already paid, please ignore this message.
+```
+
+The PDF is uploaded to Meta for each message (`/{phone number id}/media`) and named by its id in the header. Sharing a receipt with "Send to app"
+sends the app notification only, so a parent is not charged a second WhatsApp message.
+
 Attendance is **not** sent on WhatsApp (the owner, 2026-12-14): parents see it in the parent app. The `attendance_absent` template is approved on
 Meta and unused.
 
 - The fee messages: one message per child, to the **primary guardian's** mobile. It does not need the parent to have used the app.
-- Sent after the school's action has answered; Meta refusing a message is logged and never fails the action. There is no retry.
+- Reminders go only for active students; a **receipt** also goes for one who is no longer active (their family paid).
+- "Still to pay" and "what is next" count every session, and say when a cheque is not cleared yet. A reminder names the session of an earlier year's fee.
+  On a receipt of a session that is not the running one, "paid so far" names it: "5,000 (session 2025-2026)".
+- A receipt cancelled before its message goes is not sent.
+- Sent after the school's action has answered; a failure is logged and never fails the action.
+- **Tried again** (after 2 s and 10 s) only when Meta says it is busy (rate limits `4`, `80007`, `130429`, `131056`, service `131016`, HTTP 429): it said
+  no, so nothing goes twice. The PDF upload is tried twice.
+- **The older template goes** only when Meta cannot use the newer one (`132000`, `132001`, `132005`, `132007`, `132012`, `132015`, `132016`, `131052`,
+  `131053`). A wrong number, a payment problem or a time-out sends nothing more: after a time-out the message may already have gone.
+- A shutdown waits up to 5 seconds for messages still going out; one that takes longer is lost.
 - Parents must have agreed to receive WhatsApp messages from the school (Meta's rule); the school's switch says so.
 - The parent app's **sign-in code** (`otp_verification`) is not under these switches: without it a parent could not sign in (docs/parent-app-login.md).
 

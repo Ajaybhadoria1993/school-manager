@@ -63,6 +63,13 @@ npm run check            # typecheck, lint, tests
 | `src/features` | one folder per page (auth, home, attendance, diary, exams, bus, fees, ...) |
 | `src/navigation` | the five tabs and the pages above them |
 
+## Colour
+
+This app is **purple** (2026-12-17), so it is never mixed up with the staff app (`school_mob_app`), which is blue. Every colour comes from
+`src/core/theme/theme.ts`: `colors`, the `brand` tone (the app's own colour) and the `pink` tone (a category colour for leave and special days,
+kept apart from the purple), the header and button gradients, and the shadows. A screen takes its colours from there, not from a hex of its own;
+`__tests__/theme.test.ts` fails if a blue hex comes back. The splash colour is `android/app/src/main/res/values/colors.xml`.
+
 ## Not built yet
 
 Paying fees online, push notifications when the app is closed, saving or printing

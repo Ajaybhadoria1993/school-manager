@@ -127,6 +127,74 @@ it.each<[keyof RootStackParamList, object | undefined, string[]]>([
   }
 });
 
+/** The Marks view of the Exams tab (a child's marks are theirs to see only once the class teacher has published the class: 2026-12-17). */
+const showMarks = async () => {
+  await tab('exams');
+  const segment = tree.root
+    .findAll(
+      n =>
+        n.props.accessibilityRole === 'tab' &&
+        n.props.accessibilityLabel === 'Marks' &&
+        typeof n.props.onPress === 'function',
+    )
+    .at(0);
+  await act(async () => segment?.props.onPress());
+  await settle();
+};
+
+it('marks: once the class teacher has published, the child\u2019s total, each subject and the Report card button are there', async () => {
+  await open();
+  await showMarks();
+  for (const line of ['Half Yearly', '75%', '60 of 80', '60 / 80', 'Report card']) {
+    await until(line);
+    expect(text()).toContain(line);
+  }
+});
+
+it('marks: before the class teacher publishes, there are no marks and no report card', async () => {
+  serve({
+    '/parent/children/c1/exams': () => ({
+      status: 200,
+      body: {
+        success: true,
+        data: {
+          items: [
+            {
+              id: 'e1',
+              name: 'Half Yearly',
+              startDate: '2099-03-01',
+              endDate: '2099-03-10',
+              published: false,
+              papers: [
+                {
+                  id: 'pa1',
+                  subject: { id: 'sub1', name: 'English' },
+                  date: '2099-03-01',
+                  startTime: '09:00',
+                  endTime: '12:00',
+                  reportTime: '08:30',
+                  topic: null,
+                  chapters: null,
+                  maxMarks: 80,
+                  result: null,
+                },
+              ],
+              summary: null,
+              seat: { rollNumber: 7, room: '12' },
+            },
+          ],
+        },
+      },
+    }),
+  });
+  await open();
+  await showMarks();
+  await until('No marks yet.');
+  expect(text()).toContain('No marks yet.');
+  expect(text()).not.toContain('Report card');
+  expect(text()).not.toContain('75%');
+});
+
 it('leaves out what the school does not let parents see', async () => {
   serve({
     '/auth/me': () => ({

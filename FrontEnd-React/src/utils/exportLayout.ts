@@ -127,6 +127,7 @@ const COLUMN_RULES: Partial<Record<ExportColumnKey, FormFieldKey>> = {
   pen: "pen",
   srNumber: "srNumber",
   formNumber: "formNumber",
+  house: "house",
   previousSchool: "previousSchoolName",
   lastClass: "previousSchoolLastClass",
   tcNumber: "previousSchoolTcNumber",

@@ -1,16 +1,19 @@
 import { FeatureGate } from "../../features/FeatureGate";
 import { useRef, useState } from "react";
-import { ImagePlus, Trash2 } from "lucide-react";
+import { ImagePlus, Pencil, Trash2 } from "lucide-react";
 import { useGetStudentPhotoQuery, useRemoveStudentPhotoMutation, useSaveStudentPhotoMutation } from "../../redux/api/documentsApi";
 import { getApiError } from "../../utils/apiErrors";
 import { MAX_PHOTO_BYTES, shrinkPhoto } from "../../utils/image";
+import type { Gender } from "../../types";
+import { GenderAvatar } from "../students/GenderAvatar";
 import { Button } from "../ui/Button";
 
 /**
  * A student's photo, for their ID card: shown small, with Upload / Change / Remove for a person who may edit students. A chosen picture is made small
- * in the browser first and saved at once, on its own (it is not a box of the student's form).
+ * in the browser first and saved at once, on its own (it is not a box of the student's form). With no photo, a drawn boy or girl shows when the
+ * `gender` is known. `variant="hero"` is the big round picture at the top of the student's page, with a pencil on it that changes the photo.
  */
-export function PhotoField({ studentId, name, canChange }: { studentId: string; name: string; canChange: boolean }) {
+export function PhotoField({ studentId, name, canChange, gender, variant = "card" }: { studentId: string; name: string; canChange: boolean; gender?: Gender | null; variant?: "card" | "hero" }) {
   const input = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const res = useGetStudentPhotoQuery(studentId);
@@ -46,10 +49,47 @@ export function PhotoField({ studentId, name, canChange }: { studentId: string; 
     }
   }
 
+  if (variant === "hero") {
+    return (
+      <div className="flex shrink-0 flex-col items-center gap-1.5">
+        <div className="relative">
+          <span className="flex size-28 items-center justify-center overflow-hidden rounded-full border-4 border-surface bg-surface-muted shadow-card">
+            {photo ? <img src={photo} alt={`Photo of ${name}`} className="size-full object-cover" /> : <GenderAvatar gender={gender} />}
+          </span>
+          {canChange && (
+            <FeatureGate feature="photoUpload">
+              <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" aria-label="Choose a photo" className="sr-only" onChange={(e) => void choose(e.target.files?.[0])} />
+              <button
+                type="button"
+                aria-label={photo ? "Change photo" : "Add photo"}
+                disabled={busy}
+                onClick={() => input.current?.click()}
+                className="absolute bottom-1 right-1 flex size-8 items-center justify-center rounded-full border-2 border-surface bg-primary text-white shadow-card hover:bg-primary-hover disabled:opacity-60"
+              >
+                <Pencil className="size-3.5" aria-hidden />
+              </button>
+            </FeatureGate>
+          )}
+        </div>
+        {canChange && photo && (
+          <button type="button" aria-label="Remove the photo" disabled={busy} onClick={() => void take()} className="inline-flex items-center gap-1 text-xs font-semibold text-foreground-muted hover:text-danger disabled:opacity-60">
+            <Trash2 className="size-3.5" aria-hidden />
+            Remove
+          </button>
+        )}
+        {problem && (
+          <p role="alert" className="max-w-40 text-center text-xs text-danger">
+            {problem}
+          </p>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="flex items-center gap-3">
       <span className="flex h-20 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-surface-muted/60">
-        {photo ? <img src={photo} alt={`Photo of ${name}`} className="size-full object-cover" /> : <ImagePlus className="size-5 text-foreground-muted/60" aria-hidden />}
+        {photo ? <img src={photo} alt={`Photo of ${name}`} className="size-full object-cover" /> : gender !== undefined ? <GenderAvatar gender={gender} /> : <ImagePlus className="size-5 text-foreground-muted/60" aria-hidden />}
       </span>
       {canChange && (
         <div className="space-y-1">

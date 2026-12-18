@@ -55,9 +55,9 @@ describe("the day of every class", () => {
       ["Asha Verma", "present", null],
       ["Kabir Rao", "absent", "Fever"],
     ]);
-    expect(groups[1].counts).toEqual({ present: 1, absent: 1, late: 0, leave: 0 });
+    expect(groups[1].counts).toEqual({ present: 1, absent: 1, late: 0, half_day: 0, leave: 0 });
     expect(groups[0].saved).toBe(false);
-    expect(summary).toEqual({ students: 3, classes: 2, taken: 1, counts: { present: 1, absent: 1, late: 0, leave: 0 } });
+    expect(summary).toEqual({ students: 3, classes: 2, taken: 1, counts: { present: 1, absent: 1, late: 0, half_day: 0, leave: 0 } });
   });
 
   it("a child on an approved leave that day is Leave in a class nobody took (as on one class's sheet)", async () => {
@@ -133,7 +133,7 @@ describe("the day of every class", () => {
       ["Zoya Khan", true],
     ]);
     expect(groups[1]).toMatchObject({ saved: true, total: 3, counts: { present: 1, absent: 1, late: 0, leave: 0 } });
-    expect(summary).toMatchObject({ students: 4, taken: 1, counts: { present: 1, absent: 1, late: 0, leave: 0 } });
+    expect(summary).toMatchObject({ students: 4, taken: 1, counts: { present: 1, absent: 1, late: 0, half_day: 0, leave: 0 } });
   });
 
   it("a class kept the Mother teacher way says so, so its teacher is not called the Class teacher", async () => {

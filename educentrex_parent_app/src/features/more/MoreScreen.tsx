@@ -60,12 +60,12 @@ export function MoreScreen() {
 
   return (
     <PageScreen title="More" sub={tenant?.name} tab>
-      {row('Profile', 'My child', 'user', 'blue')}
+      {row('Profile', 'My child', 'user', 'brand')}
       {row(
         'Timetable',
         'Time table',
         'clock',
-        'violet',
+        'pink',
         may(user, 'child.timetable'),
       )}
       {row(
@@ -88,7 +88,7 @@ export function MoreScreen() {
         may(user, 'calendar.view'),
       )}
       {row('Notifications', 'Notifications', 'bell', 'amber')}
-      {row('IdCard', 'ID card', 'card', 'blue', may(user, 'child.documents'))}
+      {row('IdCard', 'ID card', 'card', 'brand', may(user, 'child.documents'))}
       <ListRow
         lead={<IconTile icon="file" tone="grey" />}
         title="Privacy Policy"

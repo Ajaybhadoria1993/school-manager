@@ -31,7 +31,7 @@ beforeEach(async () => {
     .put("/api/v1/classroom/attendance")
     .set(auth(s.tokens.meena))
     .send({ ...s.a, date, marks: [{ studentId: s.asha.id, status: "present" }, { studentId: s.kabir.id, status: "absent", reason: "Fever" }] });
-  await request(app).put(`/api/v1/attendance/teachers/${s.meena}/day`).set(auth(s.token)).send({ date, status: "present", time: "08:00" });
+  await request(app).put(`/api/v1/attendance/teachers/${s.meena}/day`).set(auth(s.token)).send({ date, status: "present", time: "00:00" });
   await request(app).put(`/api/v1/attendance/teachers/${s.dev}/day`).set(auth(s.token)).send({ date, status: "absent" });
 });
 
@@ -43,7 +43,7 @@ describe("the children of the day", () => {
       total: 3,
       classes: 2,
       taken: 1,
-      counts: { present: 1, late: 0, absent: 1, leave: 0 },
+      counts: { present: 1, late: 0, half_day: 0, absent: 1, leave: 0 },
       notTaken: ["Class 1"],
       absent: [
         {
@@ -64,7 +64,7 @@ describe("the teachers and the staff of the day", () => {
     await postStaff(s.token, { name: "Ramesh Kumar", role: "peon" });
     const data = (await desk(reception)).body.data;
     const meena = data.teachers.people.find((p: { name: string }) => p.name === "Meena Singh");
-    expect(meena).toMatchObject({ status: "present", time: "08:00" });
+    expect(meena).toMatchObject({ status: "present", time: "00:00" });
     expect(data.teachers.people.find((p: { name: string }) => p.name === "Dev Patel")).toMatchObject({ status: "absent", time: null });
     // Kiran has a login and no mark: not in yet (or absent once the school day is over).
     expect(["not_in", "absent"]).toContain(data.teachers.people.find((p: { name: string }) => p.name === "Kiran Rao").status);

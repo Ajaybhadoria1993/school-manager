@@ -27,6 +27,7 @@ const BOXES: Record<MovableKey, Box> = {
   pen: { kind: "digits", digits: 11, placeholder: "11 digits" },
   srNumber: { kind: "text", maxLength: 30, placeholder: "From the old register" },
   formNumber: { kind: "text", maxLength: 20, placeholder: "The number on the form in the office" },
+  house: { kind: "text", maxLength: 40, placeholder: "For example Blue House" },
   nationality: { kind: "text", maxLength: 40, placeholder: "Indian" },
   emergencyMobile: { kind: "mobile" },
   disability: { kind: "choice", options: DISABILITIES, placeholder: "Select" },

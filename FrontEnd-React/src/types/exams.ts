@@ -1,5 +1,7 @@
 /** Exam (the menu's own row since 2026-11-26; it was Test & Exam under Manage school): the school's exams and tests of the year, and what each class writes on which day. */
 
+import type { ReportCard } from "./documents";
+
 export type ExamType = "half_yearly" | "annual" | "quarterly" | "pre_board" | "unit_test" | "monthly_test" | "class_test" | "other";
 
 /** Whether it has come: before its first day, between its first and last day, after its last day. */
@@ -77,6 +79,8 @@ export interface ExamPaper {
 
 export interface ExamDetail extends Exam {
   papers: ExamPaper[];
+  /** The papers taken off (a paper is never deleted: its marks stay), to be brought back. Only the school's Exam page gets them. */
+  inactivePapers?: ExamPaper[];
   /** How many children have marks in the exam. */
   markedStudents?: number;
   /** The days of the exam the whole school has off (Sundays aside): no paper is set on them. */
@@ -212,6 +216,8 @@ export interface ChildPaper extends PaperOfClass {
 
 export interface ChildExam extends Exam {
   papers: ChildPaper[];
+  /** The class teacher published this exam's results for the child's class (2026-12-17): until then there is no result, no total and no report card. */
+  published?: boolean;
   /** The marks of the papers with a result (not absent), out of what those papers are out of; null when there is none yet. */
   summary: { marks: number; outOf: number; percent: number; papers: number } | null;
   /** Where the child sits for it (2026-11-27): their roll number and room; null (or left out by an older server) for a child with no class this year. */
@@ -435,7 +441,23 @@ export interface TeacherResults {
 /** The marksheets of the classes a teacher holds. */
 export interface TeacherClassResults {
   exam: { id: string; name: string };
-  classes: ClassResult[];
+  classes: (ClassResult & { report: ReportState })[];
+}
+
+/** Where a class's report cards stand (2026-12-17): the papers still waiting for children's marks, and whether the class teacher has published them. */
+export interface ReportState {
+  /** Every child has a result in every paper: the report cards are complete and can be published. */
+  ready: boolean;
+  waiting: { subject: string; left: number }[];
+  /** The class teacher (or the school) may publish and take back; a helper teacher only reads. */
+  canPublish: boolean;
+  published: { at: string; by: string } | null;
+}
+
+/** Every child's report card of a class for the class teacher's Preview, with where the publishing stands. */
+export interface ClassReportCards {
+  report: ReportState;
+  items: ReportCard[];
 }
 
 /** How one class (section) did in an exam. */
@@ -449,6 +471,8 @@ export interface ClassSummary {
   done: number;
   average: number | null;
   highest: number | null;
+  /** Where the class's report cards stand, for the school's Result page (2026-12-17). */
+  report: ReportState;
 }
 
 /** One class (section) child by child; `results` are in the papers' order. */

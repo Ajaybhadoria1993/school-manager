@@ -10,6 +10,7 @@ import { yearViewChanged } from "../../../redux/slices/yearViewSlice";
 import type { StudentDetail } from "../../../types";
 import { fakeApi, type Handler } from "../../../test/fakeApi";
 import { ACCOUNT } from "../../../test/feeAccounts";
+import { CAPACITY, SETTINGS, STRUCTURE } from "../../../test/fixtures";
 import { signInAs, signOut } from "../../../test/session";
 import StudentDetailPage from "../StudentDetail";
 
@@ -41,6 +42,7 @@ const ASHA: StudentDetail = {
   pen: null,
   srNumber: null,
   formNumber: null,
+  house: null,
   religion: null,
   nationality: null,
   emergencyMobile: null,
@@ -133,34 +135,171 @@ describe("what a student still lacks (an upload brings students with only a name
     expect(screen.queryByLabelText("Details to fill in")).not.toBeInTheDocument();
   });
 
-  it("adds a parent in one request, with the relation, the name and the mobile number", async () => {
-    const RAVI = { id: "g1", name: "Ravi Verma", relation: "Father" as const, isPrimary: true, mobile: "9876543210", mobileVerified: false, alternateMobile: null, email: null, occupation: null };
-    const { calls, user } = openPage({
-      "GET /students/s1": () => BARE,
-      "POST /students/s1/guardians": () => ({ ...BARE, guardians: [RAVI], missing: ["Gender", "Date of birth"] }),
-    });
+  it("has only Fill in on its card (a parent is added in the edit form, never from a button of its own)", async () => {
+    openPage({ "GET /students/s1": () => BARE });
     const card = await screen.findByLabelText("Details to fill in");
-    await user.click(within(card).getByRole("button", { name: "Add parent" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add a parent of Asha Verma" });
-    await user.type(within(dialog).getByRole("textbox", { name: /Name/ }), "Ravi Verma");
-    await user.type(within(dialog).getByRole("textbox", { name: /Mobile number/ }), "98765 43210");
-    await user.click(within(dialog).getByRole("button", { name: "Add parent" }));
-    await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(1));
-    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ name: "Ravi Verma", relation: "Father", mobile: "9876543210" });
-    // The page now has what the server answered: the parent is not asked for any more.
-    await waitFor(() => expect(screen.getByLabelText("Details to fill in")).toHaveTextContent("2 details to fill in"));
-    expect(screen.queryByRole("button", { name: "Add parent" })).not.toBeInTheDocument();
+    expect(within(card).getAllByRole("button").map((b) => b.textContent)).toEqual(["Fill in"]);
   });
 
-  it("does not take a mobile number that cannot be one: nothing is sent", async () => {
-    const { calls, user } = openPage({ "GET /students/s1": () => BARE });
-    await user.click(within(await screen.findByLabelText("Details to fill in")).getByRole("button", { name: "Add parent" }));
-    const dialog = await screen.findByRole("dialog", { name: "Add a parent of Asha Verma" });
-    await user.type(within(dialog).getByRole("textbox", { name: /Name/ }), "Ravi Verma");
-    await user.type(within(dialog).getByRole("textbox", { name: /Mobile number/ }), "12345");
-    await user.click(within(dialog).getByRole("button", { name: "Add parent" }));
-    expect(await within(dialog).findByText(/10-digit mobile number/)).toBeInTheDocument();
+  it("says which parent is lacking when the school needs both", async () => {
+    const RAVI = { id: "g1", name: "Ravi Verma", relation: "Father" as const, isPrimary: true, mobile: "9876543210", mobileVerified: false, alternateMobile: null, email: null, occupation: "Police" };
+    openPage({ "GET /students/s1": () => ({ ...ASHA, guardians: [RAVI], missing: ["Father and mother"] }) });
+    const card = await screen.findByLabelText("Details to fill in");
+    expect(card).toHaveTextContent("Mother's details");
+    expect(card).not.toHaveTextContent("Father and mother");
+  });
+
+  it("Fill in opens the edit form with the mother's boxes under the father's, and Save adds her in one request", async () => {
+    const RAVI = { id: "g1", name: "Ravi Verma", relation: "Father" as const, isPrimary: true, mobile: "9876543210", mobileVerified: false, alternateMobile: null, email: null, occupation: "Police" };
+    const SITA = { ...RAVI, id: "g2", name: "Sita Verma", relation: "Mother" as const, isPrimary: false, mobile: "9876543211", occupation: "Teacher" };
+    const ONE: StudentDetail = { ...ASHA, guardians: [RAVI], missing: ["Father and mother"] };
+    const { calls, user } = openPage({
+      "GET /students/s1": () => ONE,
+      "GET /academics/structure": () => STRUCTURE,
+      "GET /students/capacity": () => CAPACITY,
+      "GET /students/settings": () => SETTINGS,
+      "POST /students/s1/guardians": () => ({ ...ONE, guardians: [RAVI, SITA], missing: [] }),
+    });
+    await user.click(within(await screen.findByLabelText("Details to fill in")).getByRole("button", { name: "Fill in" }));
+    const names = await screen.findAllByRole("textbox", { name: /Full name/ });
+    expect(names).toHaveLength(2);
+    expect(names[0]).toHaveValue("Ravi Verma");
+    expect(names[1]).toHaveValue("");
+    // The relation of a place cannot be typed over.
+    expect(screen.getAllByText("Mother").length).toBeGreaterThan(0);
+    await user.type(names[1], "Sita Verma");
+    const mobiles = screen.getAllByRole("textbox", { name: /Mobile number/ });
+    await user.type(mobiles[1], "9876543211");
+    const occupations = screen.getAllByRole("textbox", { name: /Occupation/ });
+    await user.type(occupations[1], "Teacher");
+    await user.click(screen.getByRole("button", { name: /Save changes/ }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(1));
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ name: "Sita Verma", relation: "Mother", mobile: "9876543211", occupation: "Teacher" });
+    expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(0);
+  });
+
+  it("Save works with one detail filled: the gender, birthday and parents that were never given do not have to be", async () => {
+    const { calls, user } = openPage({
+      "GET /students/s1": () => BARE,
+      "GET /academics/structure": () => STRUCTURE,
+      "GET /students/capacity": () => CAPACITY,
+      "GET /students/settings": () => SETTINGS,
+      "PATCH /students/s1": () => ({ ...BARE, firstName: "Asha K" }),
+    });
+    await user.click(within(await screen.findByLabelText("Details to fill in")).getByRole("button", { name: "Fill in" }));
+    const first = await screen.findByRole("textbox", { name: /First name/ });
+    await user.clear(first);
+    await user.type(first, "Asha K");
+    await user.click(screen.getByRole("button", { name: /Save changes/ }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(1));
+    expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ firstName: "Asha K" });
+    expect(screen.queryByText(/Select the gender|Enter the date of birth/i)).not.toBeInTheDocument();
+  });
+
+  it("the House is a box of Edit student: it holds the saved house, and a changed one is saved on its own", async () => {
+    const WITH_HOUSE: StudentDetail = { ...ASHA, house: "Blue House" };
+    const { calls, user } = openPage({
+      "GET /students/s1": () => WITH_HOUSE,
+      "GET /academics/structure": () => STRUCTURE,
+      "GET /students/capacity": () => CAPACITY,
+      "GET /students/settings": () => SETTINGS,
+      "PATCH /students/s1": () => ({ ...WITH_HOUSE, house: "Red House" }),
+    });
+    await user.click(await screen.findByRole("button", { name: /^Edit$/ }));
+    const house = await screen.findByRole("textbox", { name: /^House(?! and)/ });
+    expect(house).toHaveValue("Blue House");
+    await user.clear(house);
+    await user.type(house, "Red House");
+    await user.click(screen.getByRole("button", { name: /Save changes/ }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(1));
+    expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ house: "Red House" });
+  });
+
+  it("the Roll number box of Edit is optional for a student who never had one, and needed for one who has it (it can be changed, not emptied)", async () => {
+    const extra = { "GET /academics/structure": () => STRUCTURE, "GET /students/capacity": () => CAPACITY, "GET /students/settings": () => SETTINGS };
+    const { user } = openPage({ ...extra, "GET /students/s1": () => ASHA });
+    await user.click(await screen.findByRole("button", { name: /^Edit$/ }));
+    const empty = await screen.findByLabelText(/^Roll number/);
+    expect(document.getElementById(`${empty.id}-label`)?.textContent).toContain("(optional)");
+    cleanup();
+    for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
+    const withRoll: StudentDetail = { ...ASHA, place: { ...ASHA.place!, rollNumber: 7 } };
+    const second = openPage({ ...extra, "GET /students/s1": () => withRoll });
+    await second.user.click(await screen.findByRole("button", { name: /^Edit$/ }));
+    const box = await screen.findByLabelText(/^Roll number/);
+    expect(box).toHaveValue("7");
+    expect(document.getElementById(`${box.id}-label`)?.textContent).not.toContain("(optional)");
+  });
+
+  it("a student with no parent gets a place whose relation can be chosen (a mother or a grandparent need not be saved as the father)", async () => {
+    const { calls, user } = openPage({
+      "GET /students/s1": () => BARE,
+      "GET /academics/structure": () => STRUCTURE,
+      "GET /students/capacity": () => CAPACITY,
+      // A school that does not need both parents: one place, with every relation to choose from.
+      "GET /students/settings": () => ({ ...SETTINGS, fields: { ...SETTINGS.fields, secondParent: "optional" as const } }),
+      "POST /students/s1/guardians": () => BARE,
+    });
+    await user.click(within(await screen.findByLabelText("Details to fill in")).getByRole("button", { name: "Fill in" }));
+    const name = await screen.findByRole("textbox", { name: /Full name/ });
+    await user.click(document.getElementById("student-guardians-0-relation")!);
+    await user.click(await screen.findByRole("option", { name: "Guardian" }));
+    await user.type(name, "Meena Devi");
+    await user.type(screen.getByRole("textbox", { name: /Mobile number/ }), "9876543299");
+    await user.click(screen.getByRole("button", { name: /Save changes/ }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(1));
+    expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ name: "Meena Devi", relation: "Guardian", mobile: "9876543299" });
+  });
+
+  it("Fill in rings the boxes still empty, and a ring goes when its box is filled; the Edit button rings nothing", async () => {
+    const extra = {
+      "GET /students/s1": () => BARE,
+      "GET /academics/structure": () => STRUCTURE,
+      "GET /students/capacity": () => CAPACITY,
+      "GET /students/settings": () => SETTINGS,
+    };
+    const { user } = openPage(extra);
+    await user.click(within(await screen.findByLabelText("Details to fill in")).getByRole("button", { name: "Fill in" }));
+    const date = await screen.findByLabelText(/Date of birth/);
+    const ringed = () => Array.from(document.querySelectorAll("[data-fill-in]")).map((el) => el.querySelector("label")?.textContent ?? "");
+    expect(ringed().some((t) => t.startsWith("Gender"))).toBe(true);
+    expect(ringed().some((t) => t.startsWith("Date of birth"))).toBe(true);
+    expect(ringed().some((t) => t.startsWith("First name"))).toBe(false);
+    await user.type(date, "2016-05-14");
+    expect(ringed().some((t) => t.startsWith("Date of birth"))).toBe(false);
+    expect(ringed().some((t) => t.startsWith("Gender"))).toBe(true);
+  });
+
+  it("the Edit button opens the form with no ring", async () => {
+    const { user } = openPage({
+      "GET /students/s1": () => BARE,
+      "GET /academics/structure": () => STRUCTURE,
+      "GET /students/capacity": () => CAPACITY,
+      "GET /students/settings": () => SETTINGS,
+    });
+    await user.click(await screen.findByRole("button", { name: /^Edit$/ }));
+    await screen.findByLabelText(/Date of birth/);
+    expect(document.querySelectorAll("[data-fill-in]")).toHaveLength(0);
+  });
+
+  it("does not stop other changes for the mother's boxes left blank", async () => {
+    const RAVI = { id: "g1", name: "Ravi Verma", relation: "Father" as const, isPrimary: true, mobile: "9876543210", mobileVerified: false, alternateMobile: null, email: null, occupation: "Police" };
+    const ONE: StudentDetail = { ...ASHA, guardians: [RAVI], missing: ["Father and mother"] };
+    const { calls, user } = openPage({
+      "GET /students/s1": () => ONE,
+      "GET /academics/structure": () => STRUCTURE,
+      "GET /students/capacity": () => CAPACITY,
+      "GET /students/settings": () => SETTINGS,
+      "PATCH /students/guardians/g1": () => ({ ...RAVI, children: [] }),
+    });
+    await user.click(within(await screen.findByLabelText("Details to fill in")).getByRole("button", { name: "Fill in" }));
+    const occupations = await screen.findAllByRole("textbox", { name: /Occupation/ });
+    await user.clear(occupations[0]);
+    await user.type(occupations[0], "Farmer");
+    await user.click(screen.getByRole("button", { name: /Save changes/ }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(1));
     expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+    expect(screen.queryByText(/Enter the name|Enter the guardian/)).not.toBeInTheDocument();
   });
 });
 
@@ -200,7 +339,7 @@ describe("a student's page while a year that is over is open (read only)", () =>
   it("is only looked at: no Edit, Transfer, Make inactive or Add a sibling", async () => {
     store.dispatch(yearViewChanged("y26"));
     openPage();
-    expect(await screen.findByRole("heading", { name: ASHA.name, level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: ASHA.name, level: 2 })).toBeInTheDocument();
     for (const name of ["Edit", "Transfer", "Make inactive", "Add a sibling"]) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
   });
 });
@@ -246,5 +385,80 @@ describe("a student's fees on their page", () => {
     expect(await screen.findByRole("heading", { name: "Asha Verma" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Fees" })).not.toBeInTheDocument();
     expect(calls.some((c) => c.path.startsWith("/fees/"))).toBe(false);
+  });
+});
+
+// 2026-12-17, owner: new look of the student's page (photo, name, class, an Active card, tiles with the House, Academic Details, no Recent activity),
+// and "profile img khali ho to avatar: ladke ka male wala, ladkiyo ka female wala".
+describe("the top of a student's page", () => {
+  const YEAR = { id: "y26", name: "2026-2027", status: "active" };
+  const WITH_CLASS: StudentDetail = {
+    ...ASHA,
+    house: "Blue House",
+    place: { ...ASHA.place!, rollNumber: 7 },
+    enrolments: [{ id: "e1", academicYear: YEAR, classId: "c1", className: "Class 1", sectionId: null, sectionName: null, sectionCount: 0, rollNumber: 7, status: "active", enrolledAt: "2026-06-01T00:00:00.000Z", current: true }],
+  };
+  const noPhoto = { "GET /documents/students/s1/photo": () => ({ photo: null }) };
+
+  it("shows the name, the class, the main facts, an Active Student card since the day they joined the class, and the tiles with the House", async () => {
+    openPage({ "GET /students/s1": () => WITH_CLASS, ...noPhoto });
+    const top = await screen.findByRole("region", { name: "Student summary" });
+    expect(within(top).getByRole("heading", { name: "Asha Verma", level: 2 })).toBeInTheDocument();
+    expect(within(top).getByText("Class 1")).toBeInTheDocument();
+    expect(within(top).getByText("Admission No : ADM-2026-0001")).toBeInTheDocument();
+    expect(within(top).getByText(/^Date of Birth : 14 May 2016 \(Age: \d+ years?\)$/)).toBeInTheDocument();
+    expect(within(top).getByText("Gender : Female")).toBeInTheDocument();
+    expect(within(top).getByText("Academic Year : 2026-2027")).toBeInTheDocument();
+    const state = screen.getByRole("region", { name: "Student status" });
+    expect(within(state).getByText("Active Student")).toBeInTheDocument();
+    expect(within(state).getByText("In This Class Since")).toBeInTheDocument();
+    expect(within(state).getByText("1 Jun 2026")).toBeInTheDocument();
+    const tiles = screen.getByRole("group", { name: "Student at a glance" });
+    expect(within(tiles).getByText("House").nextElementSibling).toHaveTextContent("Blue House");
+    expect(within(tiles).getByText("Roll No.").nextElementSibling).toHaveTextContent("7");
+    expect(within(tiles).getByText("Admission date").nextElementSibling).toHaveTextContent("1 Jun 2026");
+    expect(within(tiles).getByText("Brothers and sisters").nextElementSibling).toHaveTextContent("0");
+  });
+
+  it("has the Academic Details (class, year, house, roll number) and no Recent activity", async () => {
+    openPage({ "GET /students/s1": () => WITH_CLASS, ...noPhoto });
+    const card = (await screen.findByRole("heading", { name: "Academic Details" })).closest("div")!.parentElement!;
+    expect(within(card).getByText("Class", { selector: "dt" }).nextElementSibling).toHaveTextContent("Class 1");
+    expect(within(card).getByText("House", { selector: "dt" }).nextElementSibling).toHaveTextContent("Blue House");
+    expect(within(card).getByText("Roll number", { selector: "dt" }).nextElementSibling).toHaveTextContent("7");
+    expect(screen.queryByText(/recent activity/i)).not.toBeInTheDocument();
+  });
+
+  it("a student with no photo has a girl drawn for Female, a boy for Male, a plain person for Other; a photo replaces the drawing", async () => {
+    openPage({ "GET /students/s1": () => ASHA, ...noPhoto });
+    const top = await screen.findByRole("region", { name: "Student summary" });
+    await waitFor(() => expect(top.querySelector("svg[data-avatar]")).toHaveAttribute("data-avatar", "girl"));
+    cleanup();
+    for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
+    openPage({ "GET /students/s1": () => ({ ...ASHA, gender: "Male" as const }), ...noPhoto });
+    await waitFor(() => expect(screen.getByRole("region", { name: "Student summary" }).querySelector("svg[data-avatar]")).toHaveAttribute("data-avatar", "boy"));
+    cleanup();
+    for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
+    openPage({ "GET /students/s1": () => ({ ...ASHA, gender: null }), ...noPhoto });
+    await waitFor(() => expect(screen.getByRole("region", { name: "Student summary" }).querySelector("svg[data-avatar]")).toHaveAttribute("data-avatar", "neutral"));
+    cleanup();
+    for (const api of allApiSlices) store.dispatch(api.util.resetApiState());
+    openPage({ "GET /students/s1": () => ASHA, "GET /documents/students/s1/photo": () => ({ photo: "data:image/png;base64,AAAA" }) });
+    expect(await screen.findByAltText("Photo of Asha Verma")).toHaveAttribute("src", "data:image/png;base64,AAAA");
+    expect(screen.getByRole("region", { name: "Student summary" }).querySelector("svg[data-avatar]")).toBeNull();
+  });
+
+  it("the pencil on the photo is the one place to add or change it, for one who may edit students", async () => {
+    openPage({ "GET /students/s1": () => ASHA, ...noPhoto });
+    expect(await screen.findAllByRole("button", { name: "Add photo" })).toHaveLength(1);
+    expect(screen.getByLabelText("Choose a photo")).toBeInTheDocument();
+  });
+
+  it("a student who left shows Inactive Student, with the day, and no way to change the photo", async () => {
+    openPage({ "GET /students/s1": () => ({ ...ASHA, status: "inactive" as const, inactive: { at: "2026-10-25T10:30:00.000Z", by: { name: "Meena Singh", role: "school_admin" }, reason: null, transfer: null } }), ...noPhoto });
+    const state = await screen.findByRole("region", { name: "Student status" });
+    expect(within(state).getByText("Inactive Student")).toBeInTheDocument();
+    expect(within(state).getByText("Inactive Since")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add photo" })).not.toBeInTheDocument();
   });
 });

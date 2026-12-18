@@ -22,6 +22,8 @@ import { DIARY_LOCKED, HOMEWORK_CLOSED, diaryOpenOn, diaryToday, editsOf, entryD
 import { examsOnDay } from "../../exams/services/onDay";
 import { DAY_PASSED, dayOffNames, dayPassed, daysOffBetween } from "../../exams/services/holidays";
 import { shortDay } from "../../exams/services/text";
+import { eventsBetween } from "./testDays";
+import { MARKS_LOCKED, MAX_MARK_CHANGES, TEST_LOCKED } from "./testRules";
 import { SpecialDayService } from "../../timetable/services/specialDay.service";
 import { childrenOf } from "./children";
 import { fromDay, toDay } from "./calendar.service";
@@ -52,6 +54,7 @@ async function offOfTests(tenantId: string, tests: IClassTest[]): Promise<Map<st
 /** `marked` counts the children of `here` (those in the class now); `hasMarks` also the marks of one who has left, which hold the test. */
 function testDto(t: IClassTest, names: Map<string, string>, canWrite: boolean, off: Map<string, string> = new Map(), here?: Set<string>) {
   const entered = t.marks.filter(isEntered);
+  const editsLeft = Math.max(0, MAX_MARK_CHANGES - (t.marksChanges ?? 0));
   return {
     id: t._id.toString(),
     subjectId: t.subjectId.toString(),
@@ -64,6 +67,11 @@ function testDto(t: IClassTest, names: Map<string, string>, canWrite: boolean, o
     average: averageOf(entered.filter((m) => !m.absent).map((m) => percentOf(m.marks, t.maxMarks))),
     holiday: off.get(t._id.toString()) ?? null,
     canWrite,
+    /** How many times marks already entered may still be changed (2026-12-18), and whether they are final now. */
+    editsLeft,
+    locked: entered.length > 0 && editsLeft === 0,
+    /** Whether its day, topic and size may still change: not once marks are in or its day has passed. */
+    detailsOpen: entered.length === 0 && !dayPassed(toDay(t.date)),
   };
 }
 
@@ -318,6 +326,9 @@ export class WorkService {
     if (dayPassed(date)) throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "date", message: DAY_PASSED }]);
     const off = (await daysOffBetween(tenantId, date, date))(date, unit.classId);
     if (off) throw ApiError.conflict(`${off.message}: choose another day for the test.`, "NOT_A_SCHOOL_DAY");
+    // An event (the calendar's, or a function of the school) for this class or for everyone (2026-12-18, the owner: "holidays, event mein koi test nahi").
+    const event = (await eventsBetween(tenantId, date, date))(date, unit.classId);
+    if (event) throw ApiError.conflict(`${shortDay(date)} has ${event.title}: choose another day for the test.`, "EVENT_DAY");
     // A class that writes a full exam that day has no lesson for a test (the exam gives way to nothing; exams/services/onDay.ts).
     const writing = (await examsOnDay(tenantId, unit.yearId, date)).classes.get(unit.classId);
     if (writing) throw ApiError.conflict(`${await shownName(tenantId, unit)} writes ${writing.names.join(" and ")} that day. Choose another day for the test.`, "EXAM_DAY");
@@ -330,11 +341,9 @@ export class WorkService {
     const { test, unit, canWrite } = await WorkService.testWithAccess(tenantId, caller, id);
     if (!canWrite) throw TEST_TEACHER_ONLY();
     const was = toDay(test.date);
+    // Its day, topic and size change until it is held (2026-12-18): not once marks are in or its day has passed.
+    if (test.marks.some(isEntered) || dayPassed(was)) throw TEST_LOCKED();
     const next = { date: input.date ?? was, topic: input.topic ?? test.topic, maxMarks: input.maxMarks ?? test.maxMarks };
-    const entered = test.marks.filter(isEntered);
-    if (entered.length > 0 && next.date !== was && next.date > todayInIndia()) throw ApiError.conflict("Marks are entered for this test, so it cannot move to a day that has not come.", "TEST_HAS_MARKS");
-    const top = entered.reduce((best, m) => (m.marks !== null && m.marks > best ? m.marks : best), 0);
-    if (next.maxMarks < top) throw ApiError.conflict(`Marks up to ${top} are entered: the test cannot be out of less than ${top}.`, "MARKS_ABOVE_MAX");
     // Only a move is checked: a test whose day was declared a holiday afterwards can still have its topic changed.
     if (next.date !== was) await WorkService.checkTestDay(tenantId, unit, test.subjectId.toString(), next.date, test._id);
     if (next.date !== was || next.topic !== test.topic || next.maxMarks !== test.maxMarks) {
@@ -380,12 +389,18 @@ export class WorkService {
     const children = new Set((await childrenOf(tenantId, unit)).map((c) => c.id));
     if (input.marks.some((m) => !children.has(m.studentId))) throw ApiError.badRequest("A child in this list is not in this class.", "NOT_IN_CLASS");
     const given = new Map(input.marks.map((m) => [m.studentId, m]));
+    // A mark that was entered and is now different (or taken away) is a change; a first mark for a child, or the same mark again, is not (2026-12-18).
+    const old = new Map(test.marks.map((m) => [m.studentId.toString(), m]));
+    const changesEntered = input.marks.some((m) => {
+      const was = old.get(m.studentId);
+      return !!was && isEntered(was) && (was.marks !== (m.absent ? null : m.marks) || was.absent !== m.absent);
+    });
+    if (changesEntered && (test.marksChanges ?? 0) >= MAX_MARK_CHANGES) throw MARKS_LOCKED();
     const kept = test.marks.filter((m) => !given.has(m.studentId.toString()));
     const next = [...kept, ...input.marks.map((m) => ({ studentId: new Types.ObjectId(m.studentId), marks: m.absent ? null : m.marks, absent: m.absent }))];
-    await ClassTest.updateOne({ _id: test._id, tenantId: new Types.ObjectId(tenantId) }, { $set: { marks: next } });
+    await ClassTest.updateOne({ _id: test._id, tenantId: new Types.ObjectId(tenantId) }, { $set: { marks: next }, ...(changesEntered ? { $inc: { marksChanges: 1 } } : {}) });
     const saved = await WorkService.test(tenantId, caller, id);
     // The parents of the children whose marks are new or different hear them; the others are not told again.
-    const old = new Map(test.marks.map((m) => [m.studentId.toString(), m]));
     const nameOf = new Map(saved.students.map((c) => [c.id, c.name]));
     const changed = input.marks
       .map((m) => ({ id: m.studentId, name: nameOf.get(m.studentId) ?? "Your child", marks: m.absent ? null : m.marks, absent: m.absent }))

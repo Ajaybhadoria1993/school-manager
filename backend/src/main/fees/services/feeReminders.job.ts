@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
 import { indiaNow } from "../../../utils/clock";
 import { reportError } from "../../../utils/logger";
+import { AcademicYear } from "../../academics/models/AcademicYear";
 import { Audience } from "../../notifications/services/audience";
 import { NotificationService, type Message } from "../../notifications/services/notification.service";
 import { Student } from "../../students/models/Student";
@@ -72,6 +73,13 @@ export class FeeReminderJob {
     // Earlier years' dues are asked for too.
     const accounts = await FeeAccount.find({ tenantId: school }).lean<IFeeAccount[]>();
     if (accounts.length === 0) return;
+    // An earlier year's fee says its year: "Instalment 1 of 2" is otherwise on both.
+    const years = await AcademicYear.find({ tenantId: school, _id: { $in: accounts.map((a) => a.academicYearId) } }).select("name").lean();
+    const yearName = new Map(years.filter((y) => !y._id.equals(year._id)).map((y) => [y._id.toString(), y.name]));
+    const named = (account: IFeeAccount, lines: LineView[]) => {
+      const other = yearName.get(account.academicYearId.toString());
+      return other ? lines.map((l) => ({ ...l, name: `${l.name} (${other})` })) : lines;
+    };
     const students = await Student.find({ tenantId: school, status: "active", _id: { $in: accounts.map((a) => a.studentId) } })
       .select("firstName lastName admissionDate")
       .sort({ firstName: 1, lastName: 1 })
@@ -83,7 +91,7 @@ export class FeeReminderJob {
     }
 
     const found = students.flatMap((student) => {
-      const lines = (accountsOf.get(student._id.toString()) ?? []).flatMap((a) => figureOf(a, student, date).lines).filter((l) => l.due > 0);
+      const lines = (accountsOf.get(student._id.toString()) ?? []).flatMap((a) => named(a, figureOf(a, student, date).lines)).filter((l) => l.due > 0);
       const soon = beforeDays ? lines.filter((l) => l.status === "upcoming" && daysBetween(date, l.dueDate) === beforeDays) : [];
       const owed = lines.filter((l) => l.status !== "upcoming");
       // Counted from the due date, or from the day the fee was written when that is later.
@@ -105,7 +113,7 @@ export class FeeReminderJob {
       const id = student._id.toString();
       const asked = owed.length > 0 ? owed : soon;
       // WhatsApp goes by the guardian's mobile, so a parent who never opened the app is reached too.
-      WhatsAppMessages.feeDue(tenantId, { studentId: id, amount: sumOf(asked.map((l) => ({ amount: l.due }))), dueDate: asked.map((l) => l.dueDate).sort()[0] });
+      WhatsAppMessages.feeDue(tenantId, { studentId: id, amount: sumOf(asked.map((l) => ({ amount: l.due }))), dueDate: asked.map((l) => l.dueDate).sort()[0], names: [...asked].sort((a, b) => a.dueDate.localeCompare(b.dueDate)).map((l) => l.name) });
       const to = parents.get(id) ?? [];
       if (to.length === 0) continue;
       const name = fullName(student);

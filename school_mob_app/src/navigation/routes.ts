@@ -94,6 +94,13 @@ export type RootRoutes = {
   AddClassTest: { id?: string } | undefined;
   /** The marks of one paper for one class (features/exams). */
   ExamMarks: { sheet: SheetRef; title: string };
+  /** Every child's report card of a class the signed-in class teacher holds, to look at before publishing (features/exams). */
+  ReportCards: {
+    examId: string;
+    classId: string;
+    sectionId: string | null;
+    label: string;
+  };
   /** Who changed what and when, for the page it was opened from (features/history). */
   History: HistoryScope;
   /** The school's attendance QR, scanned with the camera (2026-12-08). */

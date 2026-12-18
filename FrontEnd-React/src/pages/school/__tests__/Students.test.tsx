@@ -228,6 +228,14 @@ describe("Students, a school that has students", () => {
     expect(screen.getAllByText(/to fill in/).every((el) => /^3 to fill in$/.test(el.textContent ?? ""))).toBe(true);
   });
 
+  it("shows a drawn girl for a girl, a boy for a boy and a plain person when the gender is not known, in the list (it keeps no photos)", async () => {
+    school([ASHA, { ...KABIR, gender: "Male" }, { ...KABIR, id: "s3", name: "Neel Rao", firstName: "Neel", admissionNumber: "ADM-2026-0003", gender: null }]);
+    openPage();
+    await screen.findByText("Asha Verma");
+    await waitFor(() => expect(document.querySelectorAll("svg[data-avatar]")).toHaveLength(3));
+    expect(Array.from(document.querySelectorAll("svg[data-avatar]")).map((el) => el.getAttribute("data-avatar"))).toEqual(["girl", "boy", "neutral"]);
+  });
+
   it("Add student carries the class and section chosen in the list, so the form opens with them filled in", async () => {
     school([ASHA]);
     openPage("/school/students?class=c6&section=c6-A");

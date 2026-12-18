@@ -1,5 +1,5 @@
 import { authedApi, unwrap } from '@/core/network/apiClient';
-import type { NewTest, TestSheet, TestUnit } from './model';
+import type { DayOff, NewTest, TestSheet, TestUnit } from './model';
 
 export const classTestsApi = {
   /** The classes and subjects the signed-in teacher may set a test for. */
@@ -7,13 +7,15 @@ export const classTestsApi = {
     const res = await authedApi.get('/classroom/tests/all');
     return unwrap<{ classes: TestUnit[] }>(res.data).classes;
   },
-  /** The days without school from today, of a class (or of the whole school): the test day is not one of them. */
-  async daysOff(classId?: string): Promise<{ date: string; reason: string }[]> {
+  /**
+   * The days a test may not stand on, from today: no school, an event of the school, a paper of the class's own exam (2026-12-18). Of a class, or
+   * of the whole school until one is chosen. Each comes with its words ("19 Dec has Sports Day").
+   */
+  async daysOff(classId?: string): Promise<DayOff[]> {
     const res = await authedApi.get('/classroom/days-off', {
-      params: classId ? { classId } : {},
+      params: classId ? { classId, for: 'test' } : {},
     });
-    return unwrap<{ items?: { date: string; reason: string }[] }>(res.data)
-      .items ?? [];
+    return unwrap<{ items?: DayOff[] }>(res.data).items ?? [];
   },
   async sheet(id: string): Promise<TestSheet> {
     const res = await authedApi.get(`/classroom/tests/${id}`);

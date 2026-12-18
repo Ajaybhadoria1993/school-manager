@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
-import { createSchool } from "../../../test/schools";
+import { addColleague, createSchool } from "../../../test/schools";
 import { auth } from "../../../test/timetable";
 
 /**
@@ -185,5 +185,37 @@ describe("photos of the syllabus", () => {
     expect(left.map((f) => f.id)).toEqual([two[1].id]);
     // The one taken off is gone for good.
     expect((await open(s.token, two[0].id)).status).toBe(404);
+  });
+
+  it("open for whoever the exam timetable shows them to (exams.view, timetable.edit), not for everyone with a login (code review, 2026-12-17)", async () => {
+    const { s, mine, send, open } = await setUp();
+    const [paper] = await mine(s.tokens.dev);
+    const file = (await send(s.tokens.dev, paper.paperId, paper.classId, "", [{ bytes: photo, name: "syllabus.jpg" }])).body.data.approvedFiles[0].id as string;
+
+    const staff = await addColleague(s.tenantId, "management");
+    const tell = (permissions: string[]) => request(app).put("/api/v1/permissions/management").set(auth(s.token)).send({ permissions });
+    await tell(["calendar.view"]);
+    expect((await open(staff, file)).status).toBe(403);
+    // The Exam timetable page of a class lists the Topic button and its photos for whoever makes the timetable: they open too.
+    await tell(["timetable.edit"]);
+    expect((await open(staff, file)).status).toBe(200);
+    // A teacher the school took the exam view from does not see the timetable, nor its photos.
+    await request(app).put("/api/v1/permissions/teacher").set(auth(s.token)).send({ permissions: ["classwork.view"] });
+    expect((await open(s.tokens.meena, file)).status).toBe(403);
+    expect((await open(s.token, file)).status).toBe(200);
+  });
+
+  it("a photo is opened only by a real id, and only while its exam is on", async () => {
+    const { s, exam, mine, send, open } = await setUp();
+    const [paper] = await mine(s.tokens.dev);
+    const file = (await send(s.tokens.dev, paper.paperId, paper.classId, "", [{ bytes: photo, name: "syllabus.jpg" }])).body.data.approvedFiles[0].id as string;
+    const bad = await open(s.token, "not-an-id");
+    expect(bad.status).toBe(400);
+    expect((await open(s.token, "a".repeat(24))).status).toBe(404);
+
+    expect((await request(app).post(`${api}/${exam.id}/deactivate`).set(auth(s.token))).status).toBe(200);
+    expect((await open(s.token, file)).status).toBe(404);
+    expect((await request(app).post(`${api}/${exam.id}/reactivate`).set(auth(s.token))).status).toBe(200);
+    expect((await open(s.token, file)).status).toBe(200);
   });
 });

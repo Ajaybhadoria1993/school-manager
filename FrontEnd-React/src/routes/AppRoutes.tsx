@@ -264,7 +264,7 @@ const routes: RouteObject[] = [
             ],
           },
           { element: <PermissionRoute keys={["payroll.view", "payroll.manage"]} schoolWide />, children: [{ path: "accounts/payroll", ...lazyRoute(() => import("../pages/accounts/Payroll")) }] },
-          { element: <PermissionRoute keys={["accounts.reports"]} schoolWide />, children: [{ path: "accounts/day-book", ...lazyRoute(() => import("../pages/accounts/DayBook")) }] },
+          { element: <PermissionRoute keys={["accounts.reports"]} schoolWide />, children: [{ path: "accounts/day-book", ...lazyRoute(() => import("../pages/accounts/DayBook")) }, { path: "accounts/overview", ...lazyRoute(() => import("../pages/accounts/MoneyOverview")) }] },
           // Inquiries: the families that asked about admission, and each one's talks (inquiries.view).
           {
             element: <PermissionRoute keys={["inquiries.view"]} schoolWide />,

@@ -78,6 +78,7 @@ const TEXT_EXPORT_COLUMNS = new Set<ExportColumnKey>([
   "pen",
   "srNumber",
   "formNumber",
+  "house",
   "emergencyMobile",
 ]);
 
@@ -120,6 +121,7 @@ const SAMPLE_ROW: Record<ExportColumnKey, string | number> = {
   pen: "",
   srNumber: "",
   formNumber: "",
+  house: "",
   religion: "",
   nationality: "Indian",
   emergencyMobile: "",
@@ -245,6 +247,7 @@ export class SpreadsheetService {
       "pen",
       "srNumber",
       "formNumber",
+      "house",
       "emergencyMobile",
     ];
     for (const key of textColumns) sheet.getColumn(key).numFmt = "@";
@@ -417,6 +420,7 @@ export class SpreadsheetService {
         pen: s.pen ?? "",
         srNumber: s.srNumber ?? "",
         formNumber: s.formNumber ?? "",
+        house: s.house ?? "",
         religion: s.religion ?? "",
         nationality: s.nationality ?? "",
         emergencyMobile: s.emergencyMobile ?? "",

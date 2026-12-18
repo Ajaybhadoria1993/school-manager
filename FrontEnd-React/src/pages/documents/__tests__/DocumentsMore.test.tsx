@@ -42,7 +42,7 @@ const ADMIT: AdmitCard = {
   school: SCHOOL,
   year: { name: "2026-2027" },
   exam: { id: "e1", name: "Half-Yearly Exam", kind: "half_yearly", startDate: "2026-09-10", endDate: "2026-09-20" },
-  student: { id: "s1", name: "Asha Verma", admissionNumber: "ADM-1", rollNumber: 12, classLabel: "Class 5 - A", dateOfBirth: "2018-05-14", gender: "Female", fatherName: "Ravi Verma", photo: null },
+  student: { id: "s1", name: "Asha Verma", admissionNumber: "ADM-1", rollNumber: 12, room: null, classLabel: "Class 5 - A", dateOfBirth: "2018-05-14", gender: "Female", fatherName: "Ravi Verma", photo: null },
   papers: [
     { date: "2026-09-15", day: "Tuesday", subject: "Mathematics", start: "09:00", end: "10:00", durationMinutes: 60, maxMarks: 100 },
     { date: "2026-09-16", day: "Wednesday", subject: "English", start: "11:00", end: "12:30", durationMinutes: 90, maxMarks: 50 },
@@ -127,6 +127,14 @@ describe("the pieces", () => {
     expect(within(card).getByText("Phones are not allowed in the exam room.")).toBeInTheDocument();
     rerender(<AdmitCardView card={{ ...ADMIT, papers: [] }} />);
     expect(screen.getByText("The timetable of this class is not made yet.")).toBeInTheDocument();
+  });
+
+  it("the admit card says the exam room the child sits in, and a dash while none is set for their roll number", () => {
+    const { rerender } = render(<AdmitCardView card={{ ...ADMIT, student: { ...ADMIT.student, room: "Room 12" } }} />);
+    const room = () => within(screen.getByRole("article", { name: "Admit card of Asha Verma" })).getByText("Exam room").nextElementSibling;
+    expect(room()).toHaveTextContent("Room 12");
+    rerender(<AdmitCardView card={ADMIT} />);
+    expect(room()).toHaveTextContent("-");
   });
 
   it("a bonafide says who the student is, the parents, the class, and what it is for; a character certificate says the conduct, good when none is given", () => {

@@ -1,7 +1,7 @@
 import { refuseFilesWhenOff } from "../../../features/services/featureAccess.service";
 import { Router } from "express";
 import { requireAuth, requireRole } from "../../../../middleware/auth";
-import { requirePermission, requireSchoolPermission } from "../../../../middleware/permission";
+import { requireAny, requirePermission, requireSchoolPermission } from "../../../../middleware/permission";
 import { yearView } from "../../../../middleware/yearView";
 import { chapterFiles } from "../../../../middleware/uploadDiary";
 import { validate } from "../../../../middleware/validate";
@@ -13,7 +13,8 @@ import {
   deactivateExam,
   reactivateExam,
   examIsActive,
-  deletePaper,
+  deactivatePaper,
+  reactivatePaper,
   deleteRoom,
   examExists,
   getClassExams,
@@ -26,6 +27,10 @@ import {
   getTeacherExams,
   getTeacherResults,
   getTeacherClassResults,
+  previewClassReportCards,
+  publishClassReports,
+  unpublishClassReports,
+  writeClassRemark,
   listDutyTeachers,
   listExams,
   listMyDuties,
@@ -45,11 +50,14 @@ import {
   createExamSchema,
   dutySchema,
   examIdParamSchema,
+  fileIdParamSchema,
   listExamsQuerySchema,
   marksSheetQuerySchema,
   paperIdParamSchema,
   examChaptersSchema,
   paperParamsSchema,
+  classRemarkSchema,
+  publishReportsSchema,
   resultSearchQuerySchema,
   rollNumbersSchema,
   roomParamsSchema,
@@ -84,7 +92,8 @@ const markers = requirePermission("exams.marks", "exams.manage");
 // A class's exams, its papers with the marks counts, and the exam days of its week; a paper's marks sheet and the marks (2026-11-06).
 // Declared before "/:id" so "class" and "papers" are not taken for an exam's id.
 // A class's exam days: whoever makes its timetable sees them too (the week gives way on those days).
-router.get("/class", requirePermission("exams.view", "exams.manage", "timetable.edit"), validate(classExamsQuerySchema, "query"), getClassExams);
+const timetableReaders = requirePermission("exams.view", "exams.manage", "timetable.edit");
+router.get("/class", timetableReaders, validate(classExamsQuerySchema, "query"), getClassExams);
 // Every teacher's Exams page: the year's exams, one's timetable and its rooms with who is on duty (2026-12-03).
 router.get("/teacher", requireRole("teacher"), classReaders, validate(teacherExamsQuerySchema, "query"), getTeacherExams);
 // Their marksheets of one exam: a paper in a class of a subject they teach (2026-12-04).
@@ -95,8 +104,9 @@ router.get("/my-duties", listMyDuties);
 router.get("/papers/:paperId/marks", classReaders, validate(paperIdParamSchema, "params"), validate(marksSheetQuerySchema, "query"), getMarksSheet);
 // The chapters of a paper for one class: the subject's teacher (or the school) writes them (2026-12-09); no admin approval (2026-12-10).
 router.put("/papers/:paperId/chapters", requireRole("teacher", "school_admin", "principal"), validate(paperIdParamSchema, "params"), chapterFiles, refuseFilesWhenOff, validate(examChaptersSchema), writeChapters);
-// The photos of a syllabus (2026-12-10).
-router.get("/chapter-files/:id", requireRole("teacher", "school_admin", "principal"), openChapterFile);
+// The photos of a syllabus (2026-12-10): open to whoever the class's exams list shows them to (the same permissions as "/class" above), not by
+// role, and only while their exam is on (code review, 2026-12-17).
+router.get("/chapter-files/:id", timetableReaders, validate(fileIdParamSchema, "params"), openChapterFile);
 router.put("/papers/:paperId/marks", markers, validate(paperIdParamSchema, "params"), validate(saveExamMarksSchema), saveMarks);
 
 router.get("/", readers, validate(listExamsQuerySchema, "query"), listExams);
@@ -106,6 +116,16 @@ router.get("/:id", readers, validate(examIdParamSchema, "params"), getExam);
 router.get("/:id/results", readers, validate(examIdParamSchema, "params"), getExamResults);
 router.get("/:id/results/class", readers, validate(examIdParamSchema, "params"), validate(marksSheetQuerySchema, "query"), getClassResult);
 router.get("/:id/results/students", readers, validate(examIdParamSchema, "params"), validate(resultSearchQuerySchema, "query"), searchResults);
+// The report cards of a class (2026-12-17, the owner: "class teacher preview dekhe, publish kare tabhi parent ko dikhe"): the class teacher (or the school) looks at
+// them, publishes them once every mark is in, and takes them back. The service checks whose class it is (publish.service.ts).
+const reportPeople = [requireRole("teacher", "school_admin", "principal"), classReaders];
+// Looking is wider than publishing (2026-12-18, the owner: staff may see which class's children got which marks): also whoever the school lets read all the results
+// (exams.manage: a staff member, a Coordinator). The service lets them read every class and only read.
+const reportLookers = requireAny(readers, (req, res, next) => reportPeople[0](req, res, (err?: unknown) => (err ? next(err) : reportPeople[1](req, res, next))));
+router.get("/:id/class-report-cards", reportLookers, validate(examIdParamSchema, "params"), validate(marksSheetQuerySchema, "query"), previewClassReportCards);
+router.post("/:id/publish", ...reportPeople, validate(examIdParamSchema, "params"), examIsActive, validate(publishReportsSchema), publishClassReports);
+router.post("/:id/unpublish", ...reportPeople, validate(examIdParamSchema, "params"), examIsActive, validate(publishReportsSchema), unpublishClassReports);
+router.put("/:id/remarks", ...reportPeople, validate(examIdParamSchema, "params"), examIsActive, validate(classRemarkSchema), writeClassRemark);
 router.patch("/:id", writers, validate(examIdParamSchema, "params"), examIsActive, validate(updateExamSchema), updateExam);
 // An exam is never deleted (2026-12-04): it is made inactive, and active again.
 router.post("/:id/deactivate", writers, validate(examIdParamSchema, "params"), deactivateExam);
@@ -114,7 +134,9 @@ router.post("/:id/reactivate", writers, validate(examIdParamSchema, "params"), r
 // The papers of an exam: a timetable for some classes added at once, then changed or taken away one by one.
 router.post("/:id/papers", writers, validate(examIdParamSchema, "params"), examIsActive, validate(addPapersSchema), addPapers);
 router.patch("/:id/papers/:paperId", writers, validate(paperParamsSchema, "params"), examIsActive, validate(updatePaperSchema), updatePaper);
-router.delete("/:id/papers/:paperId", writers, validate(paperParamsSchema, "params"), examIsActive, deletePaper);
+// A paper is never deleted (2026-12-17, the owner): it is taken off (inactive, its marks stay) and brought back.
+router.post("/:id/papers/:paperId/deactivate", writers, validate(paperParamsSchema, "params"), examIsActive, deactivatePaper);
+router.post("/:id/papers/:paperId/reactivate", writers, validate(paperParamsSchema, "params"), examIsActive, reactivatePaper);
 
 // The children of an exam (all, a class, or one section): their father's name, roll number and room; roll numbers given; the rooms (2026-11-27).
 router.get("/:id/students", readers, validate(examIdParamSchema, "params"), examExists, validate(rosterQuerySchema, "query"), getRoster);

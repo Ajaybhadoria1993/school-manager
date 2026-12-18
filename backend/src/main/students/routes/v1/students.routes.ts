@@ -19,6 +19,7 @@ import {
   removeStudentFile,
   cancelPromotion,
   capacity,
+  rollCheck,
   checkResults,
   getPendingResults,
   resolveResult, promoteWaiting,
@@ -60,6 +61,7 @@ import {
   pendingResultParamSchema,
   resolveResultSchema, promoteWaitingSchema,
   classOverviewQuerySchema,
+  rollCheckQuerySchema,
   deactivateStudentsSchema,
   exportStudentsQuerySchema,
   idParamSchema,
@@ -108,6 +110,8 @@ const approvers = requireRole(...STUDENT_APPROVERS);
 router.get("/", readers, validate(listStudentsQuerySchema, "query"), listStudents);
 // Seat counts only (no student is named): See classes needs them too.
 router.get("/capacity", requirePermission("students.view", "classes.view"), capacity);
+// Who has a roll number (the form asks while it is typed): names the students, so the readers of students only.
+router.get("/roll-check", requirePermission("students.add", "students.edit"), validate(rollCheckQuerySchema, "query"), rollCheck);
 // The classes at a glance (students, sections, seats), filtered by the server: a department, one class, part of a class name.
 router.get("/class-overview", requireSchoolPermission("students.view", "attendance.view", "classes.view"), validate(classOverviewQuerySchema, "query"), classOverview);
 // The students as a spreadsheet (with the list's filters).

@@ -1,9 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router";
+import store from "../../../../redux/store";
 import { useStudentForm } from "../../../../hooks/useStudentForm";
-import type { AcademicStructure, ClassItem, StudentCapacity } from "../../../../types";
+import type { AcademicStructure, ClassItem, RollCheck, StudentCapacity } from "../../../../types";
+import { fakeApi } from "../../../../test/fakeApi";
 import { emptyStudentForm } from "../../../../utils/students";
 import { PlacementFields } from "../PlacementFields";
 
@@ -37,6 +40,7 @@ const CAPACITY: StudentCapacity = { academicYear: { id: "y1", name: "2026-2027" 
 function Placement({ classes = SENIOR, classId = "" }: { classes?: AcademicStructure; classId?: string }) {
   const form = useStudentForm({ ...emptyStudentForm(), classId }, { mode: "admit", classHasSections: () => false });
   return (
+    <Provider store={store}>
     <MemoryRouter>
       <PlacementFields form={form} structure={classes} capacity={CAPACITY} onPickFull={() => {}} />
       <output aria-label="the class of the form">{form.values.classId || "none"}</output>
@@ -44,6 +48,7 @@ function Placement({ classes = SENIOR, classId = "" }: { classes?: AcademicStruc
         check
       </button>
     </MemoryRouter>
+    </Provider>
   );
 }
 const chosen = () => screen.getByLabelText("the class of the form").textContent;
@@ -124,5 +129,22 @@ describe("Class 11 and 12 ask for the stream (a student is never put in the clas
     await user.click(screen.getByRole("radio", { name: "Class 5" }));
     expect(chosen()).toBe("c5");
     expect(screen.queryByRole("radiogroup", { name: /^Stream/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("the roll number says who has it already (2026-12-17)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("typing a number asks once and names the same number in other classes under the box; nothing is asked before a class is picked", async () => {
+    const user = userEvent.setup();
+    const calls = fakeApi({
+      "GET /students/roll-check": (): RollCheck => ({ sameSection: null, others: [{ id: "s2", name: "Chitra Verma", className: "Class 1", sectionName: null }] }),
+    });
+    const school = structure([klass("c1", "Class 1", 1), klass("c2", "Class 2", 2)]);
+    render(<Placement classes={school} classId="c2" />);
+    await user.type(screen.getByRole("textbox", { name: /Roll number/ }), "5");
+    expect(await screen.findByText(/Same roll number in other classes: Chitra Verma \(Class 1\)/)).toBeInTheDocument();
+    expect(calls.filter((c) => c.path === "/students/roll-check")).toHaveLength(1);
+    expect(calls[0].query).toContain("classId=c2");
   });
 });

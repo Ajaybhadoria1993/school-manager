@@ -133,7 +133,7 @@ export function ClassTestsBoard() {
                       View marks
                     </Button>
                   )}
-                  {t.canWrite && (
+                  {t.canWrite && t.detailsOpen !== false && (
                     <Button size="sm" variant="ghost" aria-label={`Change ${t.subjectName}: ${t.topic}, ${t.label}`} onClick={() => setChanging(t)}>
                       <Pencil className="size-4" aria-hidden />
                     </Button>

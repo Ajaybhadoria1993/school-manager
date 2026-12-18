@@ -89,7 +89,7 @@ function ComingUp({ child }: { child: ChildSummary }) {
       {items.map(item => (
         <ListRow
           key={item.key}
-          lead={<IconTile icon="cal" tone="violet" />}
+          lead={<IconTile icon="cal" tone="pink" />}
           title={item.title}
           sub={`${weekdayDay(item.date)} · ${item.sub}`}
           onPress={item.open}
@@ -125,7 +125,7 @@ function Today({ child }: { child: ChildSummary }) {
     stats.push({
       label: 'Attendance this year',
       value: percent === null ? '—' : `${percent}%`,
-      tone: 'blue',
+      tone: 'brand',
       icon: 'chart',
     });
   }
@@ -140,13 +140,13 @@ function Today({ child }: { child: ChildSummary }) {
     may(user, 'child.diary') && {
       label: 'CW & HW',
       icon: 'book',
-      tone: 'blue',
+      tone: 'brand',
       onPress: () => tabs.open('diary'),
     },
     may(user, 'child.timetable') && {
       label: 'Time table',
       icon: 'clock',
-      tone: 'violet',
+      tone: 'pink',
       onPress: () => navigation.navigate('Timetable'),
     },
     may(user, 'child.exams') && {
@@ -205,7 +205,7 @@ function Today({ child }: { child: ChildSummary }) {
       )}
       {state && (
         <ListRow
-          lead={<IconTile icon="bus" tone="blue" />}
+          lead={<IconTile icon="bus" tone="brand" />}
           title={bus.data?.route?.name ?? 'School bus'}
           sub={
             bus.data?.stop?.name

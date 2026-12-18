@@ -5,6 +5,52 @@ export const isWhatsAppConfigured = () => Boolean(env.whatsapp.accessToken && en
 
 const TIMEOUT_MS = 10_000;
 
+/** Meta answered and said no: nothing was sent (unlike a time-out, after which the message may still have gone). `code` is Meta's own. */
+export class WhatsAppRefused extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+    readonly code?: number
+  ) {
+    super(message);
+  }
+}
+
+/** The template or the PDF is what Meta refused (not approved yet, paused, other values than it takes): another template may still go. */
+const UNUSABLE = new Set([131052, 131053, 132000, 132001, 132005, 132007, 132012, 132015, 132016]);
+export const isUnusableTemplate = (err: unknown) => err instanceof WhatsAppRefused && err.code !== undefined && UNUSABLE.has(err.code);
+
+/** Too many at once, or Meta's service down for a moment: it said no, so the same message can be tried again without going twice. */
+const BUSY = new Set([4, 80007, 130429, 131016, 131056]);
+const isBusy = (err: unknown) => err instanceof WhatsAppRefused && (err.status === 429 || (err.code !== undefined && BUSY.has(err.code)));
+
+/** How long to wait before each further try (a test makes these nothing). */
+export const WHATSAPP_RETRY = { waitsMs: [2_000, 10_000] };
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+async function whileBusy(send: () => Promise<void>): Promise<void> {
+  for (const wait of WHATSAPP_RETRY.waitsMs) {
+    try {
+      return await send();
+    } catch (err) {
+      if (!isBusy(err)) throw err;
+      await sleep(wait);
+    }
+  }
+  await send();
+}
+
+async function refusal(what: string, response: Response): Promise<WhatsAppRefused> {
+  const said = await response.text().catch(() => "");
+  let code: number | undefined;
+  try {
+    code = (JSON.parse(said) as { error?: { code?: number } }).error?.code;
+  } catch {
+    // Not Meta's usual answer (a gateway's page): there is no code to go by.
+  }
+  return new WhatsAppRefused(`WhatsApp refused the ${what} (${response.status}): ${said.slice(0, 500)}`, response.status, code);
+}
+
 /** One approved template to one Indian mobile (10 digits). Throws when Meta does not accept it; the error carries Meta's reason, never the values. */
 async function post(mobile: string, name: string, components: object[]): Promise<void> {
   const { accessToken, phoneNumberId, apiVersion, languageCode } = env.whatsapp;
@@ -20,7 +66,40 @@ async function post(mobile: string, name: string, components: object[]): Promise
     }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  if (!response.ok) throw new Error(`WhatsApp refused the message (${response.status}): ${(await response.text()).slice(0, 500)}`);
+  if (!response.ok) throw await refusal("message", response);
+}
+
+/** A file on Meta's side: the id a message names it by. */
+export interface UploadedFile {
+  id: string;
+  filename: string;
+}
+
+/** Puts a PDF on Meta's side (kept there for 30 days). Tried twice: putting a file up again sends nothing to anyone. */
+export async function uploadWhatsAppFile(file: { filename: string; pdf: Buffer }): Promise<UploadedFile> {
+  try {
+    return await upload(file);
+  } catch {
+    await sleep(WHATSAPP_RETRY.waitsMs[0]);
+    return upload(file);
+  }
+}
+
+async function upload(file: { filename: string; pdf: Buffer }): Promise<UploadedFile> {
+  const { accessToken, phoneNumberId, apiVersion } = env.whatsapp;
+  const form = new FormData();
+  form.append("messaging_product", "whatsapp");
+  form.append("file", new Blob([new Uint8Array(file.pdf)], { type: "application/pdf" }), file.filename);
+  const response = await fetch(`https://graph.facebook.com/${apiVersion}/${phoneNumberId}/media`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+    body: form,
+    signal: AbortSignal.timeout(TIMEOUT_MS * 3),
+  });
+  if (!response.ok) throw await refusal("file", response);
+  const { id } = (await response.json()) as { id?: string };
+  if (!id) throw new WhatsAppRefused("WhatsApp gave no id for the file");
+  return { id, filename: file.filename };
 }
 
 /** Meta refuses a value with a new line, a tab or a run of spaces in it. */
@@ -39,5 +118,12 @@ export function sendWhatsAppCode(mobile: string, code: string): Promise<void> {
 
 /** A template with only body values, in the order of its {{1}}, {{2}}... (the UTILITY messages: main/whatsapp). */
 export function sendWhatsAppTemplate(mobile: string, name: string, values: string[]): Promise<void> {
-  return post(mobile, name, [{ type: "body", parameters: values.map((value) => ({ type: "text", text: oneLine(value) })) }]);
+  return whileBusy(() => post(mobile, name, [bodyOf(values)]));
+}
+
+const bodyOf = (values: string[]) => ({ type: "body", parameters: values.map((value) => ({ type: "text", text: oneLine(value) })) });
+
+/** A template with a PDF at its head (header type "Document"), then its body values. */
+export function sendWhatsAppDocument(mobile: string, name: string, file: UploadedFile, values: string[]): Promise<void> {
+  return whileBusy(() => post(mobile, name, [{ type: "header", parameters: [{ type: "document", document: { id: file.id, filename: file.filename } }] }, bodyOf(values)]));
 }

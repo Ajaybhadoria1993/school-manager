@@ -56,19 +56,19 @@ function Month({ child }: { child: ChildSummary }) {
                         {
                           label: 'Half day',
                           value: data.monthTally.half_day,
-                          tone: 'blue' as const,
+                          tone: 'brand' as const,
                         },
                       ]
                     : []),
                   {
                     label: 'Leave',
                     value: data.monthTally.leave,
-                    tone: 'violet',
+                    tone: 'pink',
                   },
                   {
                     label: 'This year',
                     value: percent === null ? '—' : `${percent}%`,
-                    tone: 'blue',
+                    tone: 'brand',
                     icon: 'chart',
                   },
                 ]}

@@ -114,7 +114,7 @@ const problemFor = (p: ReturnType<typeof prepare>, field: string) => [...p.probl
 
 // ---- The school's own fields -------------------------------------------------------------------------------------------------
 
-const HOUSE: CustomFieldDef = { key: "c_house1", label: "House", type: "choice", options: ["Red", "Blue"], mode: "required" };
+const HOUSE: CustomFieldDef = { key: "c_house1", label: "Club", type: "choice", options: ["Red", "Blue"], mode: "required" };
 const BUS: CustomFieldDef = { key: "c_bus001", label: "Bus pass no.", type: "text", options: [], mode: "optional" };
 const FEE: CustomFieldDef = { key: "c_fee001", label: "Fee paid", type: "yesNo", options: [], mode: "optional" };
 const HEIGHT: CustomFieldDef = { key: "c_hgt001", label: "Height (cm)", type: "number", options: [], mode: "optional" };
@@ -199,7 +199,7 @@ describe("values are read as a person writes them", () => {
 });
 
 describe("a name a new field of the school's own cannot take (the heading's list says so instead of offering it)", () => {
-  const HOUSE: CustomFieldDef = { key: "c_house1", label: "House", type: "choice", options: ["Red"], mode: "hidden" };
+  const HOUSE: CustomFieldDef = { key: "c_house1", label: "Club", type: "choice", options: ["Red"], mode: "hidden" };
 
   it("Age is worked out from the date of birth, so it is not uploaded; the note says what to do instead", () => {
     for (const typed of ["Age", "age", "  AGE  "]) {
@@ -216,11 +216,11 @@ describe("a name a new field of the school's own cannot take (the heading's list
   });
 
   it("one of the school's own fields too, even a switched-off one (the dialog would refuse it)", () => {
-    expect(takenNameNote("house", [HOUSE])).toBe("“House” is already one of your fields. Choose it from the list, or add yours under another name.");
+    expect(takenNameNote("club", [HOUSE])).toBe("“Club” is already one of your fields. Choose it from the list, or add yours under another name.");
   });
 
   it("a name that is free has no note, and neither has an empty one", () => {
-    for (const typed of ["Age in file", "Locker No", "House no", "", "   "]) expect(takenNameNote(typed, [HOUSE]), typed).toBeNull();
+    for (const typed of ["Age in file", "Locker No", "Club no", "", "   "]) expect(takenNameNote(typed, [HOUSE]), typed).toBeNull();
   });
 });
 
@@ -328,6 +328,13 @@ describe("the columns of a file are recognised by their titles", () => {
     expect([mobiles.fatherMobile, mobiles.motherMobile]).toEqual([1, 2]);
   });
 
+  it("a House column is found by its title; a Group column is the stream's, never the house, even beside a Stream column", () => {
+    for (const title of ["House", "House name", "School House"]) expect(autoMap(["Name", "Class", title]).house, title).toBe(2);
+    const both = autoMap(["Name", "Class", "Stream", "Group"]);
+    expect([both.stream, both.house]).toEqual([2, null]);
+    expect(autoMap(["Name", "Class", "Group"]).house).toBeNull();
+  });
+
   it("the school's export headings first, so a file it exported comes back as it is (the age is not read)", () => {
     const layout: ExportColumn[] = [
       { key: "studentName", heading: "Naam" },
@@ -366,9 +373,9 @@ describe("the columns of a file are recognised by their titles", () => {
 
 describe("the school's own fields in a file", () => {
   it("are found by their name or by their heading in the school's export, once each, never in a column already read", () => {
-    expect(ownColumnsOf(["House", "Bus Pass No"], [HOUSE, BUS], [], new Set())).toEqual({ c_house1: 0, c_bus001: 1 });
-    expect(ownColumnsOf(["School House"], [HOUSE], [{ key: "c_house1", heading: "School House" }], new Set())).toEqual({ c_house1: 0 });
-    expect(ownColumnsOf(["House"], [HOUSE], [], new Set([0]))).toEqual({});
+    expect(ownColumnsOf(["Club", "Bus Pass No"], [HOUSE, BUS], [], new Set())).toEqual({ c_house1: 0, c_bus001: 1 });
+    expect(ownColumnsOf(["School Club"], [HOUSE], [{ key: "c_house1", heading: "School Club" }], new Set())).toEqual({ c_house1: 0 });
+    expect(ownColumnsOf(["Club"], [HOUSE], [], new Set([0]))).toEqual({});
     expect(ownColumnsOf(["Gender"], [HOUSE], [], new Set())).toEqual({});
   });
 });
@@ -612,20 +619,20 @@ describe("one row of the file as an admission", () => {
   });
 
   describe("with the school's own fields", () => {
-    const headers = [...HEADERS, "House", "Bus pass", "Fee paid", "Height", "Hostel from"];
+    const headers = [...HEADERS, "Club", "Bus pass", "Fee paid", "Height", "Hostel from"];
     const mapping = autoMap(headers);
     const own: OwnColumn[] = [HOUSE, BUS, FEE, HEIGHT, JOINED].map((field, i) => ({ field, column: HEADERS.length + i }));
     const withOwn = (values: Record<string, string>) => prepareRow(sheetRow(4, { ...AARAV, ...values } as never, headers), mapping, STRUCTURE, own);
 
     it("reads each by its kind: a choice in any case, Yes / No in any spelling, a number with commas, a day as written", () => {
-      const p = withOwn({ House: "red", "Bus pass": "  BP 12 ", "Fee paid": "haan", Height: "1,200", "Hostel from": "01-04-2026" });
+      const p = withOwn({ Club: "red", "Bus pass": "  BP 12 ", "Fee paid": "haan", Height: "1,200", "Hostel from": "01-04-2026" });
       expect(p.problems).toEqual([]);
       expect(p.input.student.custom).toEqual({ c_house1: "Red", c_bus001: "BP 12", c_fee001: true, c_hgt001: 1200, c_join01: "2026-04-01" });
     });
 
     it("a value that does not fit is a problem in its own cell, named by the field", () => {
-      const p = withOwn({ House: "Purple", "Fee paid": "maybe", Height: "tall", "Hostel from": "31-02-2026" });
-      expect(problemFor(p, "c_house1")).toEqual([{ label: "House", message: "Choose the House from the list", fields: ["c_house1"] }]);
+      const p = withOwn({ Club: "Purple", "Fee paid": "maybe", Height: "tall", "Hostel from": "31-02-2026" });
+      expect(problemFor(p, "c_house1")).toEqual([{ label: "Club", message: "Choose the Club from the list", fields: ["c_house1"] }]);
       expect(problemFor(p, "c_fee001")).toEqual([{ label: "Fee paid", message: "Write Yes or No", fields: ["c_fee001"] }]);
       expect(problemFor(p, "c_hgt001")).toEqual([{ label: "Height (cm)", message: "Enter a number for Height (cm)", fields: ["c_hgt001"] }]);
       expect(problemFor(p, "c_join01")).toEqual([{ label: "Hostel from", message: "Choose a valid date for Hostel from", fields: ["c_join01"] }]);
@@ -961,7 +968,7 @@ describe("what the table offers", () => {
     expect(by.rteSeat.list).toEqual(["Yes", "No"]);
     expect(by.dateOfBirth).toMatchObject({ label: "Date of birth", date: true, list: undefined });
     expect(by.address).toMatchObject({ label: "Address", date: false, list: undefined });
-    expect(by.c_house1).toMatchObject({ label: "House (your own)", list: ["Red", "Blue"] });
+    expect(by.c_house1).toMatchObject({ label: "Club (your own)", list: ["Red", "Blue"] });
     expect(by.c_fee001.list).toEqual(["Yes", "No"]);
     expect(by.c_join01.date).toBe(true);
     expect(choices.map((c) => c.value).slice(-3)).toEqual(["c_house1", "c_fee001", "c_join01"]);

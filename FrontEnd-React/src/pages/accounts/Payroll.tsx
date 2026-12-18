@@ -334,14 +334,30 @@ function SetupTab({ mayWrite, giving = false }: { mayWrite: boolean; giving?: bo
                       <td className="whitespace-nowrap px-4 py-3">
                         {p.paid ? (
                           <div className="flex items-center gap-2">
-                            <Badge tone="success">Paid {formatDay(p.paid.on)}</Badge>
-                            {p.paid.amount !== p.salary?.gross && <span className="text-xs text-foreground-muted">{rupees(p.paid.amount)}</span>}
+                            {p.paid.left > 0 ? (
+                              <>
+                                <Badge tone="warning">Part paid</Badge>
+                                <span className="text-xs text-foreground-muted">
+                                  {rupees(p.paid.amount)} paid, {rupees(p.paid.left)} left
+                                </span>
+                                {mayWrite && p.canPay && (
+                                  <Button size="sm" aria-label={`Pay salary of ${p.name}`} onClick={() => setPaying(p)}>
+                                    Pay
+                                  </Button>
+                                )}
+                              </>
+                            ) : (
+                              <>
+                                <Badge tone="success">Paid {formatDay(p.paid.on)}</Badge>
+                                {p.paid.amount !== p.salary?.gross && <span className="text-xs text-foreground-muted">{rupees(p.paid.amount)}</span>}
+                              </>
+                            )}
                             {mayWrite && p.paid.canUndo && (
                               <Button
                                 variant="ghost"
                                 size="sm"
                                 aria-label={`Undo salary of ${p.name}`}
-                                onClick={() => setUndoing({ target: { id: p.paid!.id }, title: `Undo salary of ${p.name}?`, detail: `${rupees(p.paid!.amount)} of ${monthTitle(month)} becomes unpaid again.` })}
+                                onClick={() => setUndoing({ target: { id: p.paid!.id }, title: `Undo salary of ${p.name}?`, detail: `${rupees(p.paid!.last)} of ${monthTitle(month)} becomes unpaid again.` })}
                               >
                                 <RotateCcw className="size-4" aria-hidden />
                                 Undo

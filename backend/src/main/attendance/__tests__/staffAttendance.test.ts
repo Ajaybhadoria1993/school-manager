@@ -103,7 +103,7 @@ describe("the school's sheet of the staff", () => {
       ["Ramesh Yadav", "Peon / attendant", "absent"],
       ["Ravi Kumar", "Accountant", "late"],
     ]);
-    expect(res.body.data.summary).toEqual({ staff: 3, present: 1, late: 1, absent: 1, leave: 0 });
+    expect(res.body.data.summary).toEqual({ staff: 3, present: 1, late: 1, half_day: 0, absent: 1, leave: 0 });
     // In the order of the roles, with how many each has.
     expect(res.body.data.departments).toEqual([
       { key: "accountant", label: "Accountant", count: 1 },

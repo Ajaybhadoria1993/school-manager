@@ -849,7 +849,7 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   childRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  roll: { width: 22 },
+  roll: { minWidth: 22 },
   marks: { flexDirection: 'row', gap: 4 },
   markButton: {
     minWidth: 30,

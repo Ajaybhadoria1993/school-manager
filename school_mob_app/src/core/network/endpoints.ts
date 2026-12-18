@@ -62,6 +62,13 @@ export const ApiEndpoints = {
   staffDocuments: (id: string) => `/staff/members/${id}/documents`,
   decideLeave: (id: string) => `/classroom/leaves/${id}/decide`,
   examMarks: (paperId: string) => `/exams/papers/${paperId}/marks`,
+  /** Every child's report card of a class, for the class teacher (and the school): `?classId&sectionId`. */
+  examReportCards: (examId: string) => `/exams/${examId}/class-report-cards`,
+  /** Publishes a class's report cards to the parents, or takes them back. */
+  examPublish: (examId: string, on: boolean) =>
+    `/exams/${examId}/${on ? 'publish' : 'unpublish'}`,
+  /** The class teacher's remark on one child's report card (the school's own remark, from her own login). */
+  examRemarks: (examId: string) => `/exams/${examId}/remarks`,
   classRegister: '/classroom/attendance/register',
   classAccess: '/classroom/attendance/access',
   myClassTimetable: '/timetable/my-class',

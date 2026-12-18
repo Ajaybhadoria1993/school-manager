@@ -3,6 +3,7 @@ import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
+import { publishAllClasses } from "../../../test/publish";
 import { addSubject, auth } from "../../../test/timetable";
 
 /**
@@ -94,7 +95,8 @@ describe("the exams of a class, for its teachers and the school", () => {
 
 describe("a child's exams, for the parent", () => {
   it("the exams of the child's class this year with each paper; the child's own marks, the total and the percentage", async () => {
-    const { s, addPaper, marks, childExams } = await setUp();
+    const { s, exam: made, addPaper, marks, childExams } = await setUp();
+    await publishAllClasses(s.tenantId, made.id);
     const maths = await addPaper([s.class5.id], s.maths, PAST);
     const english = await addPaper([s.class5.id], s.english, PAST, { startTime: "11:00", maxMarks: 100 });
     // A third subject: a class writes each subject once in an exam.
@@ -122,7 +124,8 @@ describe("a child's exams, for the parent", () => {
   });
 
   it("an absent child is said absent, and the paper counts as 0 out of its full marks", async () => {
-    const { s, addPaper, marks, childExams } = await setUp();
+    const { s, exam: made, addPaper, marks, childExams } = await setUp();
+    await publishAllClasses(s.tenantId, made.id);
     const maths = await addPaper([s.class5.id], s.maths, PAST);
     const english = await addPaper([s.class5.id], s.english, PAST, { startTime: "11:00" });
     await marks(maths.id, [{ studentId: s.asha.id, marks: null, absent: true }]);
@@ -152,9 +155,11 @@ describe("a child's exams, for the parent", () => {
   });
 
   it("a child's marks stay on their results when the child moves to another class", async () => {
-    const { s, addPaper, marks, childExams } = await setUp();
+    const { s, exam: made, addPaper, marks, childExams } = await setUp();
     const maths = await addPaper([s.class5.id], s.maths, PAST);
     await marks(maths.id, [{ studentId: s.asha.id, marks: 45, absent: false }]);
+    // Only Class 5 - A is published: Asha's marks were written there, so they stay open to her parent after she moves to Class 1 (which is not published).
+    await publishAllClasses(s.tenantId, made.id, s.a);
     const moved = await request(app).patch(`/api/v1/students/${s.asha.id}/enrolment`).set(auth(s.token)).send({ classId: s.class1.id, sectionId: null });
     expect(moved.status, JSON.stringify(moved.body)).toBe(200);
     const exam = (await childExams(s.tokens.ravi, s.asha.id)).body.data.items[0];

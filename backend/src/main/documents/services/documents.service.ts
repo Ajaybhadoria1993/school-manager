@@ -8,8 +8,10 @@ import { AcademicYearService } from "../../academics/services/academicYear.servi
 import { AttendanceDay } from "../../classroom/models/AttendanceDay";
 import { closedDays } from "../../classroom/services/closedDays";
 import { Exam } from "../../exams/models/Exam";
-import { ExamMark } from "../../exams/models/ExamMark";
+import { ExamMark, type IExamMark } from "../../exams/models/ExamMark";
 import { ExamPaper } from "../../exams/models/ExamPaper";
+import { ExamRoom } from "../../exams/models/ExamRoom";
+import { roomFor } from "../../exams/services/seating.service";
 import { ClassTeacher } from "../../staff/models/ClassTeacher";
 import { Teacher } from "../../staff/models/Teacher";
 import { Enrolment } from "../../students/models/Enrolment";
@@ -102,7 +104,7 @@ export interface AdmitCardDto {
   school: SchoolHeaderDto;
   year: { name: string };
   exam: { id: string; name: string; kind: string; startDate: string; endDate: string };
-  student: { id: string; name: string; admissionNumber: string; rollNumber: number | null; classLabel: string | null; dateOfBirth: string | null; gender: string | null; fatherName: string | null; photo: string | null };
+  student: { id: string; name: string; admissionNumber: string; rollNumber: number | null; /** The exam room they sit in; null while none is set for their roll number. */ room: string | null; classLabel: string | null; dateOfBirth: string | null; gender: string | null; fatherName: string | null; photo: string | null };
   /** The class's papers in this exam, in the order they are written. */
   papers: { date: string; day: string; subject: string; start: string; end: string; durationMinutes: number; maxMarks: number | null }[];
   principalName: string | null;
@@ -274,11 +276,12 @@ export class DocumentsService {
    * of its full marks, the same rule as everywhere); a subject passes from PASS_PERCENT up; the exam's result is a pass when every subject with a mark passes.
    * A paper with no marks entered yet is not counted, so the card says what is in. Results are read by child, so a child who changed class keeps theirs.
    */
-  private static async reportsOf(school: Types.ObjectId, students: StudentRow[], examId: string): Promise<ReportCardDto[]> {
+  private static async reportsOf(school: Types.ObjectId, students: StudentRow[], examId: string, shows?: (mark: IExamMark) => boolean): Promise<ReportCardDto[]> {
     if (students.length === 0) return [];
-    const exam = Types.ObjectId.isValid(examId) ? await Exam.findOne({ inactiveAt: null, _id: examId, tenantId: school }).lean() : null;
-    if (!exam) throw ApiError.notFound("This exam is not on the school's list any more", "EXAM_NOT_FOUND");
+    // The running year's exam only: the classes, roll numbers and marks read below are this year's.
     const year = await DocumentsService.runningYear(school);
+    const exam = Types.ObjectId.isValid(examId) ? await Exam.findOne({ inactiveAt: null, _id: examId, tenantId: school, academicYearId: year._id }).lean() : null;
+    if (!exam) throw ApiError.notFound("This exam is not on the school's list any more", "EXAM_NOT_FOUND");
     const ids = students.map((s) => s._id);
     const [settings, remarks, header, places, photos, marks, papers, attendance] = await Promise.all([
       DocumentSettingsService.get(school),
@@ -287,7 +290,7 @@ export class DocumentsService {
       placesOf(school, year._id, ids),
       PhotoService.manyOf(school, ids),
       ExamMark.find({ tenantId: school, examId: exam._id, studentId: { $in: ids } }).lean(),
-      ExamPaper.find({ tenantId: school, examId: exam._id }).lean(),
+      ExamPaper.find({ inactiveAt: null, tenantId: school, examId: exam._id }).lean(),
       AttendanceDay.find({ tenantId: school, academicYearId: year._id, "marks.studentId": { $in: ids } }).select("classId date marks").lean(),
     ]);
     const remarkOf = new Map(remarks.map((r) => [r.studentId.toString(), r.remark]));
@@ -315,7 +318,10 @@ export class DocumentsService {
 
     return students.map((s) => {
       const sid = s._id.toString();
-      const mine = marks.filter((m) => m.studentId.equals(s._id));
+      const written = marks.filter((m) => m.studentId.equals(s._id));
+      // A parent's card shows only the results written in a published class (2026-12-18); the school's own cards show every one.
+      const mine = shows ? written.filter(shows) : written;
+      const someHidden = mine.length !== written.length;
       // Every subject the exam has a paper in for this child's class, even when no mark is in yet.
       const place = places.get(sid);
       const classPapers = papers.filter((p) => (place ? p.classIds.some((c) => c.toString() === place.classId) : false) || mine.some((m) => m.paperId.equals(p._id)));
@@ -392,7 +398,8 @@ export class DocumentsService {
         classTeacher: classTeacherOf(place),
         passPercent: settings.passPercent,
         gradeBands: settings.gradeBands,
-        rank: counted.length === 0 ? null : (standing.get(sid) ?? null),
+        // The place is worked out from every result: with some hidden from the parent it would say more than the card shows.
+        rank: counted.length === 0 || someHidden ? null : (standing.get(sid) ?? null),
         remark: remarkOf.get(sid) ?? null,
         principalName: settings.principalName,
         generatedOn: dayOf(new Date()),
@@ -400,9 +407,10 @@ export class DocumentsService {
     });
   }
 
-  static async reportCard(tenantId: string, studentId: string, examId: string): Promise<ReportCardDto> {
+  /** One child's card. `shows`: the results it may show (a parent's: only those written in a published class); the school's cards omit it. */
+  static async reportCard(tenantId: string, studentId: string, examId: string, shows?: (mark: IExamMark) => boolean): Promise<ReportCardDto> {
     const school = asId(tenantId);
-    return (await DocumentsService.reportsOf(school, [await DocumentsService.studentOf(school, studentId)], examId))[0];
+    return (await DocumentsService.reportsOf(school, [await DocumentsService.studentOf(school, studentId)], examId, shows))[0];
   }
 
   static async reportCardsOfClass(tenantId: string, classId: string, examId: string, sectionId?: string): Promise<{ items: ReportCardDto[] }> {
@@ -414,16 +422,18 @@ export class DocumentsService {
   /** Each child's admit card for one exam: who they are and the class's papers (subject, day, time) in the order they are written. */
   private static async admitsOf(school: Types.ObjectId, students: StudentRow[], examId: string): Promise<AdmitCardDto[]> {
     if (students.length === 0) return [];
-    const exam = Types.ObjectId.isValid(examId) ? await Exam.findOne({ inactiveAt: null, _id: examId, tenantId: school }).lean() : null;
-    if (!exam) throw ApiError.notFound("This exam is not on the school's list any more", "EXAM_NOT_FOUND");
+    // The running year's exam only: the classes and roll numbers read below are this year's.
     const year = await DocumentsService.runningYear(school);
+    const exam = Types.ObjectId.isValid(examId) ? await Exam.findOne({ inactiveAt: null, _id: examId, tenantId: school, academicYearId: year._id }).lean() : null;
+    if (!exam) throw ApiError.notFound("This exam is not on the school's list any more", "EXAM_NOT_FOUND");
     const ids = students.map((s) => s._id);
-    const [settings, header, places, photos, papers] = await Promise.all([
+    const [settings, header, places, photos, papers, rooms] = await Promise.all([
       DocumentSettingsService.get(school),
       DocumentsService.header(school),
       placesOf(school, year._id, ids),
       PhotoService.manyOf(school, ids),
-      ExamPaper.find({ tenantId: school, examId: exam._id }).sort({ date: 1, start: 1 }).lean(),
+      ExamPaper.find({ inactiveAt: null, tenantId: school, examId: exam._id }).sort({ date: 1, start: 1 }).lean(),
+      ExamRoom.find({ tenantId: school, examId: exam._id }).lean(),
     ]);
     const subjects = await Subject.find({ tenantId: school, _id: { $in: papers.map((p) => p.subjectId) } }).select("name").lean();
     const subjectName = new Map(subjects.map((s) => [s._id.toString(), s.name]));
@@ -442,6 +452,8 @@ export class DocumentsService {
           name: fullName(s),
           admissionNumber: s.admissionNumber,
           rollNumber: place?.rollNumber ?? null,
+          // Where the child sits, from the rooms Exam > Rooms set (the same room the parent's app shows); null while there is no room for their number.
+          room: place ? roomFor(rooms, { classId: place.classId, sectionId: place.sectionId }, place.rollNumber ?? null) : null,
           classLabel: place ? placeTitle(place.className, place.sectionName, place.sectionCount) : null,
           dateOfBirth: s.dateOfBirth ? dayOf(s.dateOfBirth) : null,
           gender: s.gender,

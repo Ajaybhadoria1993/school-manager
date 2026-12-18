@@ -40,6 +40,56 @@ export interface MarksSheet {
   students: MarksStudent[];
 }
 
+/** Where a class's report cards stand (backend exams/services/published.ts): what still waits, and whether the parents can see them. */
+export interface ReportState {
+  ready: boolean;
+  waiting: { subject: string; left: number }[];
+  /** The class teacher (or the school) may publish; a helper teacher only reads. */
+  canPublish: boolean;
+  published: { at: string; by: string } | null;
+}
+
+/** One child's report card, as far as the app lays it out. */
+export interface ReportCardData {
+  school: { name: string; address: string | null };
+  year: { name: string };
+  exam: { name: string };
+  student: {
+    id: string;
+    name: string;
+    admissionNumber: string;
+    rollNumber: number | null;
+    className: string | null;
+    sectionName: string | null;
+    sectionCount: number;
+  };
+  subjects: {
+    subject: string;
+    marks: number | null;
+    outOf: number;
+    absent: boolean;
+    grade: string | null;
+    passed: boolean | null;
+  }[];
+  totals: {
+    marks: number;
+    outOf: number;
+    percent: number;
+    grade: string;
+    result: 'pass' | 'fail' | 'awaited';
+  } | null;
+  attendance: { present: number; days: number; percent: number | null };
+  classTeacher: string | null;
+  rank: { position: number; of: number } | null;
+  remark: string | null;
+  principalName: string | null;
+}
+
+export interface ClassReportCards {
+  report: ReportState;
+  items: ReportCardData[];
+}
+
 export interface SheetRef {
   paperId: string;
   classId: string;

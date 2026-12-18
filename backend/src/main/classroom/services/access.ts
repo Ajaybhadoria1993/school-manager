@@ -26,6 +26,8 @@ export interface Caller {
   userId: string;
   role: string;
   schoolPermissions?: readonly string[];
+  /** Every permission this login has (read by requirePermission), for a screen that tells the caller what they may do. */
+  permissions?: readonly string[];
 }
 
 /**

@@ -137,8 +137,13 @@ export interface PayPerson extends PayPersonRef {
   canPay?: boolean;
 }
 export interface PaidSalary {
+  /** The latest payment: the one Undo takes back. */
   id: string;
+  /** Everything given for the month, and what the latest payment was. */
   amount: number;
+  last: number;
+  /** What is still to be given; 0 when the month is done. */
+  left: number;
   on: string;
   mode: PayMode;
   reference: string | null;
@@ -183,7 +188,8 @@ export interface PayPeople {
 export interface GiveSalaryBody extends PayBody {
   month: string;
   /** Not sent by Pay all: then everyone left is paid. */
-  people?: { type: PersonType; id: string; amount?: number }[];
+  /** `final`: the amount is less than what is left, and nothing more is to be paid. */
+  people?: { type: PersonType; id: string; amount?: number; final?: boolean }[];
 }
 export interface PayPersonDetail {
   person: PayPersonRef;

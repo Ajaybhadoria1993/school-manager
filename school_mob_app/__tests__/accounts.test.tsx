@@ -297,6 +297,19 @@ describe('Giving a salary', () => {
     ]);
   });
 
+  it('shows a part-paid month as what is left, and pays only that', async () => {
+    (answers['/payroll/people'] as { items: { paid: unknown; canPay: boolean }[] }).items[0].paid = {
+      ...paid('p3', 1000, null, true),
+      last: 1000,
+      left: 34000,
+    };
+    await showPage('Payroll');
+    expect(words()).toContain('₹34,000 left');
+    await press('Pay salary');
+    await press('Save');
+    expect(posts().at(-1)?.body).toMatchObject({ people: [{ type: 'teacher', id: 't1', amount: 34000 }] });
+  });
+
   it('Pay all says how many and how much, then pays everyone left', async () => {
     await showPage('Payroll');
     await press('Pay all');

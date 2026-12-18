@@ -132,6 +132,7 @@ export class StudentFileService {
       ["pen", "PEN"],
       ["srNumber", "SR / Scholar number"],
       ["formNumber", "Form number"],
+      ["house", "House"],
       ["religion", "Religion"],
       ["nationality", "Nationality"],
       ["emergencyMobile", "Emergency number"],

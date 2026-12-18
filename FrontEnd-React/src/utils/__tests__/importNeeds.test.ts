@@ -43,7 +43,7 @@ describe("the columns a file gets for what the school made mandatory", () => {
   });
 
   it("adds a mandatory field of the school's own, for its classes only", () => {
-    const house: CustomFieldDef = { key: "c_house1", label: "House", type: "choice", options: ["Red"], mode: "required", classNumbers: [11] };
+    const house: CustomFieldDef = { key: "c_house1", label: "Club", type: "choice", options: ["Red"], mode: "required", classNumbers: [11] };
     const own = (name: string) => ownColumnsToAdd({ rules: DEFAULT_FIELD_RULES, custom: [house] }, {}, autoMap(BASIC), [{ cells: ["A B", name] }], CLASSES);
     expect(own("Class 5")).toEqual([]);
     expect(own("11 Science")).toEqual([house]);
@@ -93,10 +93,10 @@ describe("a row and what the school made mandatory", () => {
   });
 
   it("lists a mandatory field of the school's own that has no answer as a gap, even when its column was taken away", () => {
-    const house: CustomFieldDef = { key: "c_house1", label: "House", type: "choice", options: ["Red", "Blue"], mode: "required" };
+    const house: CustomFieldDef = { key: "c_house1", label: "Club", type: "choice", options: ["Red", "Blue"], mode: "required" };
     const row = prepare(FULL, [...ASHA, ...REST], { rules: DEFAULT_FIELD_RULES, custom: [house] });
     expect(row.problems).toEqual([]);
-    expect(row.gaps).toEqual([{ label: "House", message: "Choose the House", fields: ["c_house1"] }]);
+    expect(row.gaps).toEqual([{ label: "Club", message: "Choose the Club", fields: ["c_house1"] }]);
     expect(row.lacking).toEqual(["c_house1"]);
   });
 });

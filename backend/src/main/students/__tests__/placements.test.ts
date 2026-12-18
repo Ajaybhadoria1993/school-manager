@@ -14,7 +14,7 @@ const details = (res: request.Response) => res.body.details as { path: string; m
 
 /** The details a school may move between the steps of Add student, in the order a new school has them. */
 const DEFAULT = MOVABLE_FIELDS.map((f) => ({ key: f.key, step: f.step }));
-const HOUSE = { key: "c_house1", label: "House", type: "choice", options: ["Red", "Blue"], mode: "optional" };
+const HOUSE = { key: "c_house1", label: "Club", type: "choice", options: ["Red", "Blue"], mode: "optional" };
 const BUS = { key: "c_buspass", label: "Bus pass", type: "text", options: [], mode: "optional" };
 
 beforeEach(async () => {

@@ -17,6 +17,7 @@ import type {
   AdmitStudentInput,
   ApprovePromotionInput,
   ClassOverviewQuery,
+  RollCheckQuery,
   DeactivateStudentsInput,
   ExportStudentsQuery,
   ImportStudentsInput,
@@ -47,6 +48,7 @@ import { StudentSettingsService } from "../services/settings.service";
 const EXPORT_PREVIEW_ROWS = 5;
 import { AdmissionService } from "../services/admission.service";
 import { CapacityService } from "../services/capacity.service";
+import { RollCheckService } from "../services/rollCheck.service";
 import { ClassOverviewService } from "../services/classOverview.service";
 import { classNameOf, currentClassNameOf } from "../services/classNames";
 import { GuardianService } from "../services/guardian.service";
@@ -90,6 +92,11 @@ export const listStudents = asyncHandler(async (req: Request, res: Response) => 
 
 export const capacity = asyncHandler(async (req: Request, res: Response) => {
   return sendOk(res, await CapacityService.summary(tenantOf(req)));
+});
+
+/** Who has this roll number in the shown year (the one who clashes and the ones of other classes): the form asks while it is typed. */
+export const rollCheck = asyncHandler(async (req: Request, res: Response) => {
+  return sendOk(res, await RollCheckService.check(tenantOf(req), req.validatedQuery as RollCheckQuery));
 });
 
 /** The classes at a glance, filtered by the department, the class or part of a class name (the School Class page). */

@@ -24,6 +24,8 @@ import type {
   PromotionChange,
   ReactivatePlacement,
   StudentCapacity,
+  RollCheck,
+  RollCheckQuery,
   AddGuardianInput,
   StudentDetail,
   StudentListQuery,
@@ -165,6 +167,11 @@ export const studentsApi = createApi({
       },
     }),
     getBusChoices: build.query<ApiResponse<{ items: BusChoice[] }>, void>({ query: () => "/students/bus-choices" }),
+    // Asked while a roll number is typed: always fresh (a saved student changes the answer), never kept.
+    getRollCheck: build.query<ApiResponse<RollCheck>, RollCheckQuery>({
+      query: (params) => ({ url: "/students/roll-check", params }),
+      keepUnusedDataFor: 0,
+    }),
     getStaffChoices: build.query<ApiResponse<{ items: StaffChoice[] }>, void>({ query: () => "/students/staff-choices" }),
     getDocumentList: build.query<ApiResponse<{ items: DocumentKind[] }>, void>({
       query: () => "/students/document-list",
@@ -481,6 +488,7 @@ export const {
   useRemoveStudentFileMutation,
   useGetDocumentListQuery,
   useGetBusChoicesQuery,
+  useGetRollCheckQuery,
   useGetStaffChoicesQuery,
   useSaveDocumentListMutation,
   useGetInactiveQuery,

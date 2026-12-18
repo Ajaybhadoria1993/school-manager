@@ -77,7 +77,7 @@ const styles = StyleSheet.create({
   ghost: {
     backgroundColor: colors.white,
     borderWidth: 1,
-    borderColor: '#cfdaf0',
+    borderColor: '#d9cff0',
   },
   pressed: { opacity: 0.85 },
   disabled: { opacity: 0.55 },

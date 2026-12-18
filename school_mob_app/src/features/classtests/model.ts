@@ -34,7 +34,20 @@ export interface TestSheet {
   /** Its day is no longer a school day: the holiday's name. */
   holiday?: string | null;
   average: number | null;
+  /** Changes left for marks already in (2026-12-18: they go in once, change twice, then are final). Missing from an older server. */
+  editsLeft?: number;
+  /** Marks are in and no change is left. */
+  locked?: boolean;
+  /** The day, topic and size may still be changed: no marks in and the day has not passed. */
+  detailsOpen?: boolean;
   students: TestStudent[];
+}
+
+/** A day a test may not stand on, with why and its words. */
+export interface DayOff {
+  date: string;
+  reason: string;
+  message?: string;
 }
 
 export interface NewTest {
@@ -75,8 +88,10 @@ export function newTestProblems(form: {
   today?: string;
   /** The day a test being changed already stands on: it may stay there. */
   was?: string;
-  /** Why the chosen day has no school ("Sunday", "Weekly off", a holiday's name); nothing on a school day. */
+  /** Why the chosen day has no school ("Sunday", "Weekly off", a holiday's name, an event); nothing on a school day. */
   off?: string;
+  /** The server's words for that day ("19 Dec has Sports Day"); without them the old no-school line is said. */
+  offWords?: string;
 }): NewTestProblems {
   const found: NewTestProblems = {};
   const out = Number(form.out);
@@ -91,7 +106,9 @@ export function newTestProblems(form: {
   } else if (form.today && form.date < form.today && form.date !== form.was) {
     found.date = 'That day has passed: choose today or a later day';
   } else if (form.off && form.date !== form.was) {
-    found.date = `No school that day (${form.off}): choose another day`;
+    found.date = form.offWords
+      ? `${form.offWords}: choose another day`
+      : `No school that day (${form.off}): choose another day`;
   }
   if (!form.topic.trim()) {
     found.topic = 'Write the topic';
@@ -100,6 +117,50 @@ export function newTestProblems(form: {
     found.out = '1 to 1000';
   }
   return found;
+}
+
+const entered = (s: TestStudent) => s.absent || s.marks !== null;
+
+/** Whether any child has a mark (or absent) in already: the marks have changes to count. */
+export const hasEnteredMarks = (students: TestStudent[]) =>
+  students.some(entered);
+
+/** Under the marks of a test that has some: how many changes are left, or that they are final. Nothing from an older server. */
+export function editsLine(t: {
+  editsLeft?: number;
+  locked?: boolean;
+}): string | null {
+  if (t.locked) {
+    return 'The marks are final';
+  }
+  if (t.editsLeft === undefined) {
+    return null;
+  }
+  return `${t.editsLeft} ${t.editsLeft === 1 ? 'change' : 'changes'} left`;
+}
+
+/** Whether Save would change a mark that is already in (a number, or absent): it uses one of the changes. */
+export function changesMarksIn(
+  students: TestStudent[],
+  typed: (s: TestStudent) => TestEntry,
+): boolean {
+  return students.some(s => {
+    if (!entered(s)) {
+      return false;
+    }
+    const e = typed(s);
+    const was = savedTestEntry(s);
+    return e.absent !== was.absent || e.marks !== was.marks;
+  });
+}
+
+/** What a change to marks already in leaves after it: the question before Save. */
+export function changeAfter(editsLeft: number | undefined): string {
+  const after = (editsLeft ?? 2) - 1;
+  if (after <= 0) {
+    return 'After this the marks are final.';
+  }
+  return `After this, ${after} more ${after === 1 ? 'change' : 'changes'}.`;
 }
 
 /** What is wrong with the marks as typed, in words; null when they can be saved. */

@@ -4,7 +4,7 @@ import { PAY_MODES, PERSON_TYPES, type PayMode, type PersonType } from "../const
 
 /**
  * A month's salary given to one person (docs/accounts.md > Giving salary), without a slip: slips are paused. Never deleted: a wrong one is undone
- * within 24 hours (`active` false) and stays with who undid it. One active payment a person a month.
+ * within 24 hours (`active` false) and stays with who undid it. A month may be given in parts (2026-12-17): each part is its own record.
  */
 export interface ISalaryPayment {
   _id: Types.ObjectId;
@@ -21,6 +21,10 @@ export interface ISalaryPayment {
   post: string;
   employeeCode: string | null;
   amount: number;
+  /** 0 for the month's first payment, 1 for the next part: with it in the index, two taps at the same moment keep one. */
+  part: number;
+  /** The month's salary that the parts count towards; null when nothing more is to be paid (given whole, or closed with less). */
+  of: number | null;
   paidOn: Date;
   mode: PayMode;
   reference: string | null;
@@ -47,6 +51,8 @@ const schema = new Schema<ISalaryPayment>({
   post: { type: String, required: true },
   employeeCode: { type: String, default: null },
   amount: { type: Number, required: true, min: 0.01, immutable: true },
+  part: { type: Number, default: 0, min: 0, immutable: true },
+  of: { type: Number, default: null, immutable: true },
   paidOn: { type: Date, required: true },
   mode: { type: String, enum: PAY_MODES, required: true },
   reference: { type: String, default: null },
@@ -57,7 +63,8 @@ const schema = new Schema<ISalaryPayment>({
   undone: { type: new Schema({ at: { type: Date, required: true }, by: { type: person, required: true } }, { _id: false }), default: null },
 });
 schema.plugin(tenantScope);
-schema.index({ tenantId: 1, month: 1, personType: 1, personId: 1 }, { unique: true, partialFilterExpression: { active: true }, name: "one_salary_per_person_and_month" });
+// The server's `syncIndexes` at start drops the older index, which let a month be paid only once.
+schema.index({ tenantId: 1, month: 1, personType: 1, personId: 1, part: 1 }, { unique: true, partialFilterExpression: { active: true }, name: "one_salary_part_per_person_and_month" });
 schema.index({ tenantId: 1, paidOn: 1 });
 schema.index({ tenantId: 1, batch: 1 });
 

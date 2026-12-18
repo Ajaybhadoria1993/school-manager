@@ -3,6 +3,7 @@ import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
+import { publishAllClasses } from "../../../test/publish";
 import { addColleague } from "../../../test/schools";
 import { auth } from "../../../test/timetable";
 
@@ -110,6 +111,7 @@ describe("the class rank", () => {
 describe("the class teacher's remark", () => {
   it("is written for one child and one exam, shows on the report card (the parent's too), is changed by writing again and goes when it is emptied", async () => {
     const s = await school();
+    await publishAllClasses(s.tenantId, s.exam);
     const saved = await put(s.token, "/remarks", { studentId: s.asha.id, examId: s.exam, remark: "Works hard. Needs to write neatly." });
     expect(saved.status, JSON.stringify(saved.body)).toBe(200);
     expect((await card(s.token, s.asha.id, s.exam)).remark).toBe("Works hard. Needs to write neatly.");
@@ -145,6 +147,23 @@ describe("the admit card", () => {
     expect(res.body.data.instructions.length).toBeGreaterThan(0);
     // Class 1 has no paper in this exam: its child's card has none.
     expect((await get(s.token, `/students/${s.mira.id}/admit-card?examId=${s.exam}`)).body.data.papers).toEqual([]);
+  });
+
+  it("says the room the child sits in when the school has set the rooms, and none when it has not (code review, 2026-12-17)", async () => {
+    const s = await school();
+    const none = (await get(s.token, `/students/${s.asha.id}/admit-card?examId=${s.exam}`)).body.data;
+    expect(none.student.room).toBeNull();
+    const rolls = await request(app).put(`${exams}/${s.exam}/roll-numbers`).set(auth(s.token)).send({ rows: [{ studentId: s.asha.id, rollNumber: 1 }, { studentId: s.kabir.id, rollNumber: 31 }] });
+    expect(rolls.status, JSON.stringify(rolls.body)).toBe(200);
+    const room = await request(app).post(`${exams}/${s.exam}/rooms`).set(auth(s.token)).send({ room: "Room 12", ...s.a, fromRoll: 1, toRoll: 30 });
+    expect(room.status, JSON.stringify(room.body)).toBe(201);
+    expect((await get(s.token, `/students/${s.asha.id}/admit-card?examId=${s.exam}`)).body.data.student).toMatchObject({ rollNumber: 1, room: "Room 12" });
+    // Kabir's number is outside every room's run, and Mira has no number: no room on their cards.
+    expect((await get(s.token, `/students/${s.kabir.id}/admit-card?examId=${s.exam}`)).body.data.student).toMatchObject({ rollNumber: 31, room: null });
+    expect((await get(s.token, `/students/${s.mira.id}/admit-card?examId=${s.exam}`)).body.data.student.room).toBeNull();
+    // The cards of the whole class say it too.
+    const cards = (await get(s.token, `/classes/${s.class5.id}/admit-cards?examId=${s.exam}`)).body.data.items as { student: { name: string; room: string | null } }[];
+    expect(Object.fromEntries(cards.map((c) => [c.student.name, c.student.room]))).toEqual({ "Asha Verma": "Room 12", "Kabir Rao": null });
   });
 
   it("makes the admit cards of a class; an exam that is not the school's is not found; the exam is needed", async () => {

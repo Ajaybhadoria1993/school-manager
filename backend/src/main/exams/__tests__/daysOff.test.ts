@@ -61,7 +61,8 @@ describe("the school's weekly off", () => {
     expect(scheduled.body.details).toEqual([{ path: "startDate", message: `${words}: choose another day` }]);
 
     const id = (await exam(s, next(1))).body.data.id;
-    const put = await paper(s, id, saturday);
+    // A Saturday inside the exam's days (the first Saturday can come before its Monday start, and then the day is refused as outside the exam, not as a day off).
+    const put = await paper(s, id, next(6, 1));
     expect([put.status, put.body.code]).toEqual([409, "PAPER_ON_WEEKLY_OFF"]);
     expect((await paper(s, id, next(2))).status).toBe(201);
   });
@@ -143,9 +144,11 @@ describe("the days without school, for the calendars of the forms", () => {
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     const items = res.body.data.items as { date: string; reason: string }[];
     expect(items.every((d) => d.date >= todayInIndia())).toBe(true);
-    expect(items).toContainEqual({ date: next(6), reason: "Weekly off" });
-    expect(items).toContainEqual({ date: next(0), reason: "Sunday" });
-    expect(items).toContainEqual({ date: next(2), reason: "Founders Day" });
+    expect(items).toContainEqual(expect.objectContaining({ date: next(6), reason: "Weekly off" }));
+    expect(items).toContainEqual(expect.objectContaining({ date: next(0), reason: "Sunday" }));
+    expect(items).toContainEqual(expect.objectContaining({ date: next(2), reason: "Founders Day" }));
+    // 2026-12-18: every day also comes with its words, for the date line of a form.
+    expect(items.every((d) => typeof (d as { message?: string }).message === "string" && (d as { message?: string }).message!.length > 0)).toBe(true);
     expect(items.some((d) => d.date === next(1))).toBe(false);
     expect((await daysOff(s, {}, s.tokens.admin)).status).toBe(200);
     expect((await daysOff(s, {}, s.tokens.ravi)).status).toBe(403);

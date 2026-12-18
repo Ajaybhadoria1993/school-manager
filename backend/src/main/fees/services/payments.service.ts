@@ -11,6 +11,7 @@ import { allocate, allocateOnce, rupees, settleLines, sumOf, type Allocation } f
 import { dayOf, lineOf, moneyFor, newId, storedLine, toDate } from "./accountSync";
 import { figureOf, offerOf, refundedOf, structureOf } from "./accountView";
 import { purseOfAccount, receiptsOf, settleAdvance } from "./advance";
+import { sendReceiptOnWhatsApp } from "./feeInvoices.service";
 import { accountOf, answer, changeAccount, problem, studentOf, type Held } from "./studentFees.service";
 
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(id.toString());
@@ -104,12 +105,15 @@ export class FeePaymentsService {
   /** Records money received and gives its receipt. `source` says whether it was typed or came from an uploaded file. */
   static async record(school: Types.ObjectId, by: Person, studentId: string, input: NewPayment, anyDay: boolean, source: IFeePayment["source"] = "entry") {
     let id = new Types.ObjectId();
+    /** False when this was a payment saved already (the same key sent again). */
+    let added = false;
     let receipt: { seq: number; number: string } | null = null;
     const held = await changeAccount(
       () => accountOf(school, studentId, input.yearId),
       async (now) => {
         // Already saved (sent again after a network failure, or twice at once: the second is made again on the fresh record and finds it).
         const saved = input.key ? now.doc.payments.find((p) => p.key === input.key) : undefined;
+        added = !saved;
         if (saved) {
           if (saved.amount !== input.amount || saved.cancelled) throw ApiError.conflict(`This payment is already saved as receipt ${saved.number}`, "FEE_PAYMENT_ALREADY_SAVED");
           id = saved._id;
@@ -143,12 +147,15 @@ export class FeePaymentsService {
         });
       }
     );
-    return { held, receiptId: id.toString() };
+    return { held, receiptId: id.toString(), added };
   }
 
   static async take(tenantId: string, userId: string, studentId: string, input: PaymentInput, anyDay: boolean) {
     const school = asId(tenantId);
-    const { held, receiptId } = await FeePaymentsService.record(school, await personOf(userId), studentId, input, anyDay);
+    const { held, receiptId, added } = await FeePaymentsService.record(school, await personOf(userId), studentId, input, anyDay);
+    // The parent gets the receipt on WhatsApp. A cheque or a draft waits until it is cleared (`clear`).
+    const taken = held.doc.payments.find((p) => p._id.toString() === receiptId);
+    if (added && !taken?.clearance) sendReceiptOnWhatsApp(school, studentId, receiptId);
     return { receiptId, account: await answer(school, held) };
   }
 
@@ -209,6 +216,7 @@ export class FeePaymentsService {
         payment.allocations.push(...allocations.map((a) => ({ ...a, lineId: asId(a.lineId) })));
       }
     );
+    sendReceiptOnWhatsApp(school, studentId, paymentId);
     return answer(school, held);
   }
 

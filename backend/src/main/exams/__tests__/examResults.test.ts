@@ -3,6 +3,7 @@ import request from "supertest";
 import app from "../../../app";
 import { seedSuperAdmin } from "../../../seed/superAdmin.seed";
 import { classroomSchool } from "../../../test/classroom";
+import { publishAllClasses } from "../../../test/publish";
 import { addTiming, auth } from "../../../test/timetable";
 
 /**
@@ -171,6 +172,7 @@ describe("what a marksheet is out of", () => {
 
   it("is what the class's exam list, the parent and the report card count by", async () => {
     const { s, exam, addPaper, save, got } = await setUp();
+    await publishAllClasses(s.tenantId, exam.id);
     const paper = await addPaper([s.class5.id], s.english, PAST);
     await save(paper.id, s.tokens.dev, [got(s.asha.id, 80)], { maxMarks: 100 });
 
@@ -200,8 +202,8 @@ describe("the school's Result", () => {
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     // Asha: 130 of 150 = 87%. Kabir: 20 of 50 = 40%. Class 1 has nothing in yet. In the school's class order.
     expect(res.body.data.classes).toEqual([
-      { classId: s.class1.id, sectionId: null, label: "Class 1", students: 1, subjects: 1, done: 0, average: null, highest: null },
-      { classId: s.a.classId, sectionId: s.a.sectionId, label: "Class 5", students: 2, subjects: 2, done: 1, average: 64, highest: 87 },
+      { classId: s.class1.id, sectionId: null, label: "Class 1", students: 1, subjects: 1, done: 0, average: null, highest: null, report: { ready: false, waiting: [{ subject: "English", left: 1 }], canPublish: true, published: null } },
+      { classId: s.a.classId, sectionId: s.a.sectionId, label: "Class 5", students: 2, subjects: 2, done: 1, average: 64, highest: 87, report: { ready: false, waiting: [{ subject: "Mathematics", left: 1 }], canPublish: true, published: null } },
     ]);
   });
 

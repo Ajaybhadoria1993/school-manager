@@ -21,7 +21,7 @@ function Side({ title, tone, marks, none }: { title: string; tone: "success" | "
         <ul aria-label={title} className={tone === "success" ? "divide-y divide-border rounded-xl border border-success-line bg-success-soft/30" : "divide-y divide-border rounded-xl border border-danger-line bg-danger-soft/30"}>
           {marks.map((m) => (
             <li key={m.student.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-sm">
-              <span className="w-6 shrink-0 text-foreground-muted">{m.student.rollNumber ?? ""}</span>
+              <span className="min-w-6 shrink-0 tabular-nums text-foreground-muted">{m.student.rollNumber ?? ""}</span>
               <span className="min-w-0 flex-1 truncate font-semibold text-foreground">{m.student.name}</span>
               {m.status === "late" && <Badge tone="warning">Late</Badge>}
               {m.status === "half_day" && <Badge tone="half">Half day</Badge>}

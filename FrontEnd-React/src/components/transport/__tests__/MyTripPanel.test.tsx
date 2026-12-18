@@ -61,6 +61,8 @@ afterEach(() => {
 
 describe("My trip (the driver's home on the website)", () => {
   it("shows the bus, its route and the stops with their times, and only Start trip while no trip runs", async () => {
+    // A set time: before the first pickup its name also shows as the next stop, and the test failed early in the morning.
+    vi.spyOn(Date, "now").mockReturnValue(new Date(2026, 11, 15, 7, 15).getTime());
     open(IDLE);
     const panel = await screen.findByRole("region", { name: "My trip" });
     expect(within(panel).getAllByText("BUS 1").length).toBeGreaterThan(0);
@@ -71,6 +73,7 @@ describe("My trip (the driver's home on the website)", () => {
     expect(within(panel).getByText("Arrival: 7:50 AM")).toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: "Start trip" })).toBeInTheDocument();
     for (const name of ["Pause trip", "Resume trip", "End trip"]) expect(within(panel).queryByRole("button", { name })).not.toBeInTheDocument();
+    vi.restoreAllMocks();
   });
 
   it("is laid out like the Bus Tracking page: greeting, the four figures, bus details, route stops and the students on the bus", async () => {
