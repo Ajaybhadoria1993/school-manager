@@ -147,7 +147,7 @@ export type ChildAttendanceQuery = z.infer<typeof childAttendanceQuerySchema>;
 export const unitQuerySchema = z.object({ classId: objectId, sectionId: sectionOrNone.optional().default("none") });
 export type UnitQuery = z.infer<typeof unitQuerySchema>;
 /** The days without school from today: of one class, or of the whole school. */
-export const daysOffQuerySchema = z.object({ classId: objectId.optional() });
+export const daysOffQuerySchema = z.object({ classId: objectId.optional(), /** "test": for a class test's form, which also leaves out the event days and the days the class writes a full exam (2026-12-18). */ for: z.enum(["test"]).optional() });
 export type DaysOffQuery = z.infer<typeof daysOffQuerySchema>;
 export const unitDayQuerySchema = unitQuerySchema.extend({ date: dayText("day") });
 export type UnitDayQuery = z.infer<typeof unitDayQuerySchema>;

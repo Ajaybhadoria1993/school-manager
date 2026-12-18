@@ -10,7 +10,7 @@ import { useResultModal } from "../../components/ui/ResultModal";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { getApiError } from "../../utils/apiErrors";
 import { shortDay } from "../../utils/calendar";
-import { TEST_STATUS_LABEL, testStatus } from "../../utils/classTests";
+import { TEST_STATUS_LABEL, changeWarning, editsText, testStatus } from "../../utils/classTests";
 import { RESULT_TABLE, weekdayDay } from "../../utils/exams";
 import { todayInIndia } from "../../utils/students";
 
@@ -24,7 +24,7 @@ const TONE = { coming: "info", due: "warning", in: "success" } as const;
 export default function ClassTestPage() {
   const { testId = "" } = useParams();
   const { pathname } = useLocation();
-  const { res, test, marks, setMarks, over, dirty, send, busy, error } = useTestMarks(testId);
+  const { res, test, marks, setMarks, over, dirty, send, busy, error, hasEntered, changing, frozen } = useTestMarks(testId);
   const result = useResultModal();
   const today = todayInIndia();
   const held = !!test && test.date <= today;
@@ -65,7 +65,13 @@ export default function ClassTestPage() {
             {state && <Badge tone={TONE[state]}>{state === "in" && test.average !== null ? `Average ${test.average}%` : TEST_STATUS_LABEL[state]}</Badge>}
             {test.holiday && <Badge tone="warning">Holiday: {test.holiday}</Badge>}
             {!held && <p>{`Marks are entered from ${weekdayDay(test.date)}`}</p>}
+            {hasEntered && editsText(test) && <Badge tone={test.locked ? "danger" : "info"}>{editsText(test)}</Badge>}
           </div>
+          {writable && changing && (
+            <p role="status" className="text-sm font-semibold text-warning">
+              {changeWarning(test.editsLeft)}
+            </p>
+          )}
           {over && (
             <p role="alert" className="text-sm font-semibold text-danger">
               Marks are out of {test.maxMarks}
@@ -109,7 +115,7 @@ export default function ClassTestPage() {
                                     aria-label={`Marks of ${s.name}`}
                                     inputMode="decimal"
                                     className="w-24 text-right"
-                                    disabled={m.absent}
+                                    disabled={m.absent || frozen(s.id)}
                                     aria-invalid={(!m.absent && Number(m.marks) > test.maxMarks) || undefined}
                                     value={m.marks}
                                     onChange={(e) => setMarks((all) => ({ ...all, [s.id]: { marks: markText(e.target.value), absent: false } }))}
@@ -127,6 +133,7 @@ export default function ClassTestPage() {
                                 type="checkbox"
                                 aria-label={`${s.name} was absent`}
                                 checked={m.absent}
+                                disabled={frozen(s.id)}
                                 onChange={(e) => setMarks((all) => ({ ...all, [s.id]: { marks: "", absent: e.target.checked } }))}
                                 className="size-4 accent-primary"
                               />

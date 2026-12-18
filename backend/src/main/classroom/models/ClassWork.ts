@@ -122,6 +122,8 @@ export interface IClassTest {
   maxMarks: number;
   createdBy: { name: string; role: string };
   marks: { studentId: Types.ObjectId; marks: number | null; absent: boolean }[];
+  /** How many times marks that were already entered were changed (2026-12-18): after `MAX_MARK_CHANGES` the marks are final (services/testRules.ts). Missing: none. */
+  marksChanges?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -140,6 +142,7 @@ const classTestSchema = new Schema<IClassTest>(
       type: [new Schema({ studentId: { type: Schema.Types.ObjectId, ref: "Student", required: true }, marks: { type: Number, default: null }, absent: { type: Boolean, default: false } }, { _id: false })],
       default: [],
     },
+    marksChanges: { type: Number, default: 0, min: 0 },
   },
   { timestamps: true }
 );

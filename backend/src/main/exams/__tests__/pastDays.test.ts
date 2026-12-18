@@ -87,7 +87,7 @@ describe("a paper on a day that has passed", () => {
 });
 
 describe("a class test on a day that has passed", () => {
-  it("is not set or moved there; one already there keeps its day and takes other changes", async () => {
+  it("is not set or moved there; one already held is closed (2026-12-18: its day, topic and size change no more)", async () => {
     const { s } = await setUp();
     const set = (date: string) => request(app).post(tests).set(auth(s.tokens.dev)).send({ ...s.a, subjectId: s.english, date, topic: "Poems", maxMarks: 20 });
     const change = (id: string, body: object) => request(app).patch(`${tests}/${id}`).set(auth(s.tokens.dev)).send(body);
@@ -102,6 +102,6 @@ describe("a class test on a day that has passed", () => {
     const held = (await set(ago(7))).body.data.id;
     rule(true);
     const res = await change(held, { date: ago(7), topic: "Prose" });
-    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect([res.status, res.body.code], JSON.stringify(res.body)).toEqual([409, "TEST_LOCKED"]);
   });
 });

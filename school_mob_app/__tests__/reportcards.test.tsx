@@ -55,6 +55,21 @@ describe('the report cards row', () => {
     expect(row.under?.map(a => a.label)).toEqual(['Take back']);
   });
 
+  it('says the day in India time: a class published at 1 am on 18 Dec reads 18 Dec, not 17 Dec', () => {
+    // 19:30 UTC on 17 Dec is 1:00 am on 18 Dec in India.
+    const row = reportOf({ ...READY, published: { at: '2026-12-17T19:30:00.000Z', by: 'Meena Singh' } });
+    expect(row.sub).toBe('Published 18 Dec 2026 · by Meena Singh');
+  });
+
+  it('still says what waits when a published class is no longer complete, and keeps Take back', () => {
+    // A child joined after it was published: the class is live for the parents but the new child has no marks.
+    const row = reportOf({ ...PUBLISHED, ready: false, waiting: [{ subject: 'English', left: 1 }] });
+    expect(row).toMatchObject({ tag: 'Published', tone: 'amber' });
+    expect(row.sub).toContain('Published 17 Dec 2026');
+    expect(row.sub).toContain('Marks still to come: English (1 left)');
+    expect(row.under?.map(a => a.label)).toEqual(['Take back']);
+  });
+
   it('lets a helper teacher open the cards but not publish', () => {
     const row = reportOf({ ...READY, canPublish: false });
     expect(row.reportCards).toBeDefined();

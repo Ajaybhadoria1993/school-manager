@@ -185,7 +185,7 @@ export const classroomApi = createApi({
       providesTags: ["Tests"],
     }),
     /** The days without school from today, for the calendar of a form: a class's, or the whole school's. */
-    getDaysOff: build.query<ApiResponse<{ items: { date: string; reason: string }[] }>, { classId?: string }>({
+    getDaysOff: build.query<ApiResponse<{ items: { date: string; reason: string; message?: string }[] }>, { classId?: string; for?: "test" }>({
       query: (params) => ({ url: "/classroom/days-off", params }),
       providesTags: ["Calendar"],
     }),

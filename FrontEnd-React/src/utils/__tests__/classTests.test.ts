@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ClassTestRow } from "../../types";
-import { classesOfTests, filterTests, testStatus } from "../classTests";
+import { changeWarning, classesOfTests, editsText, filterTests, testStatus } from "../classTests";
 
 const test = (id: string, date: string, marked: number, classId = "c5", sectionId: string | null = null, label = "Class 5"): ClassTestRow => ({
   id,
@@ -35,6 +35,20 @@ describe("class tests", () => {
     expect(filterTests(tests, TODAY, "all", "due").map((t) => t.id)).toEqual(["c", "d"]);
     expect(filterTests(tests, TODAY, "c5:none", "in").map((t) => t.id)).toEqual(["b"]);
     expect(filterTests(tests, TODAY, "c1:none", "coming")).toEqual([]);
+  });
+
+  it("says how many changes the marks have left, or that they are final (2026-12-18)", () => {
+    expect(editsText({ editsLeft: 2, locked: false })).toBe("2 changes left");
+    expect(editsText({ editsLeft: 1, locked: false })).toBe("1 change left");
+    expect(editsText({ editsLeft: 0, locked: true })).toBe("The marks are final");
+    // An older server says nothing of it: nothing is shown.
+    expect(editsText({})).toBeNull();
+  });
+
+  it("warns what a change to marks already in leaves after it (2026-12-18)", () => {
+    expect(changeWarning(2)).toBe("This changes marks that are already in. After this, 1 more change.");
+    expect(changeWarning(1)).toBe("This changes marks that are already in. After this the marks are final.");
+    expect(changeWarning(undefined)).toBe("This changes marks that are already in.");
   });
 
   it("lists the classes that have a test, once each", () => {

@@ -1,6 +1,6 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
-import { ExamMark } from "../models/ExamMark";
+import { ExamMark, type IExamMark } from "../models/ExamMark";
 import { ExamPublish, type IExamPublish } from "../models/ExamPublish";
 import type { ClassResultDto } from "./results.service";
 
@@ -50,34 +50,53 @@ export function stateOf(result: Pick<ClassResultDto, "papers" | "students">, rec
 /** The classes (sections) of an exam that are published now, as "classId:sectionId" keys. */
 export const unitKey = (u: { classId: Types.ObjectId | string; sectionId: Types.ObjectId | string | null }) => `${u.classId.toString()}:${u.sectionId?.toString() ?? ""}`;
 
+/** One result of a child, as far as the publishing rule cares: which exam, and the class (section) it was written in. */
+export type MarkPlace = Pick<IExamMark, "examId" | "classId"> & { sectionId?: Types.ObjectId | null };
+
+/** What a parent may read of a child's results (2026-12-18, code review): a result is theirs to see only when the class (section) it was WRITTEN in is published. */
+export interface PublishedForChild {
+  /** The exams published for the class the child sits in now, or one they were marked in: the exam shows as published, with its summary. */
+  exams: Set<string>;
+  /** Whether this result may be read. A child who moved keeps what was written in an old class once THAT class is published, never before. */
+  shows: (mark: MarkPlace) => boolean;
+}
+
+const markKey = (m: MarkPlace) => `${m.examId.toString()}:${unitKey({ classId: m.classId, sectionId: m.sectionId ?? null })}`;
+
 /**
- * The exams of a child that their parent may read the results of: those published for the class (section) the child sits in now, or for one they were
- * marked in (a child who changed section keeps their marks, so their old class publishing still opens them).
+ * What a parent may read of a child's results: the exams published for the class (section) the child sits in now or one they were marked in, and, result by
+ * result, only those written in a published class. (Before 2026-12-18 an exam published for the new class opened every result of the child's, even those
+ * written in an old class that was never published.)
  */
-export async function publishedExamIdsOfChild(
+export async function publishedForChild(
   school: Types.ObjectId,
   yearId: Types.ObjectId,
   place: { classId: string; sectionId: string | null } | null | undefined,
   marked: { classId: Types.ObjectId; sectionId?: Types.ObjectId | null }[]
-): Promise<Set<string>> {
+): Promise<PublishedForChild> {
   const units = new Map<string, { classId: Types.ObjectId | string; sectionId: Types.ObjectId | string | null }>();
   if (place) units.set(unitKey(place), { classId: new Types.ObjectId(place.classId), sectionId: place.sectionId ? new Types.ObjectId(place.sectionId) : null });
   for (const m of marked) units.set(unitKey({ classId: m.classId, sectionId: m.sectionId ?? null }), { classId: m.classId, sectionId: m.sectionId ?? null });
-  if (units.size === 0) return new Set();
+  if (units.size === 0) return { exams: new Set(), shows: () => false };
   const rows = await ExamPublish.find({ tenantId: school, academicYearId: yearId, ...PUBLISHED, $or: [...units.values()].map((u) => ({ classId: u.classId, sectionId: u.sectionId })) })
-    .select("examId")
+    .select("examId classId sectionId")
     .lean();
-  return new Set(rows.map((r) => r.examId.toString()));
+  const written = new Set(rows.map((r) => markKey(r)));
+  return { exams: new Set(rows.map((r) => r.examId.toString())), shows: (mark) => written.has(markKey(mark)) };
 }
 
-/** Whether the child's parent may read this exam's report card: it is published for the class they sit in, or one they were marked in. */
-export async function reportIsPublishedFor(
+/**
+ * The report card of a child may be read when the exam is published for the class they sit in, or one they were marked in; answers which results it may show
+ * (see PublishedForChild.shows), or null while it may not be read at all.
+ */
+export async function publishedReportOf(
   school: Types.ObjectId,
   yearId: Types.ObjectId,
   examId: Types.ObjectId,
   studentId: Types.ObjectId,
   place: { classId: string; sectionId: string | null } | null | undefined
-): Promise<boolean> {
+): Promise<PublishedForChild["shows"] | null> {
   const marks = await ExamMark.find({ tenantId: school, examId, studentId }).select("classId sectionId").lean();
-  return (await publishedExamIdsOfChild(school, yearId, place, marks)).has(examId.toString());
+  const published = await publishedForChild(school, yearId, place, marks);
+  return published.exams.has(examId.toString()) ? published.shows : null;
 }

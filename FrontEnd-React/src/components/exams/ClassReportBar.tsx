@@ -45,12 +45,16 @@ export function ClassReportBar({ examId, unit }: { examId: string; unit: { class
     <div aria-label={`Report cards of ${unit.label}`} role="group" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-border bg-surface px-4 py-3 shadow-sm">
       <div className="min-w-0 flex-1 text-sm">
         {report.published ? (
-          <p className="flex flex-wrap items-center gap-2">
-            <Badge tone="success">Published</Badge>
-            <span className="font-semibold text-foreground">
-              {dayOf(report.published.at)} by {report.published.by}
-            </span>
-          </p>
+          <>
+            <p className="flex flex-wrap items-center gap-2">
+              <Badge tone="success">Published</Badge>
+              <span className="font-semibold text-foreground">
+                {dayOf(report.published.at)} by {report.published.by}
+              </span>
+            </p>
+            {/* Published and then not complete again (a child joined, a paper was added): the parents still see the class, so the teacher is told what is missing. */}
+            {!report.ready && <p className="mt-1 font-semibold text-foreground-muted">Marks still to come: {waitingLine(report.waiting)}</p>}
+          </>
         ) : report.ready ? (
           <p className="font-semibold text-foreground">All marks are in</p>
         ) : (

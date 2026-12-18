@@ -106,8 +106,9 @@ export const getChildReportCard = asyncHandler(async (req: Request, res: Respons
   const { tenantId, userId } = who(req);
   await ParentService.childOf(tenantId, userId, idOf(req));
   // Only once the class teacher has published the class (2026-12-17).
-  await PublishService.refuseUnlessPublished(tenantId, idOf(req), (req.validatedQuery as { examId: string }).examId);
-  return sendOk(res, await DocumentsService.reportCard(tenantId, idOf(req), (req.validatedQuery as { examId: string }).examId));
+  // The card shows only the results written in a published class (2026-12-18).
+  const shows = await PublishService.refuseUnlessPublished(tenantId, idOf(req), (req.validatedQuery as { examId: string }).examId);
+  return sendOk(res, await DocumentsService.reportCard(tenantId, idOf(req), (req.validatedQuery as { examId: string }).examId, shows));
 });
 
 export const getChildAdmitCard = asyncHandler(async (req: Request, res: Response) => {

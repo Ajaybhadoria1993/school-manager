@@ -19,6 +19,10 @@ import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import { classTestsApi } from '../api';
 import {
+  changeAfter,
+  changesMarksIn,
+  editsLine,
+  hasEnteredMarks,
   savedTestEntry,
   testMarksProblem,
   type TestEntry,
@@ -58,6 +62,10 @@ export function ClassTestMarksScreen({
   const problem = sheet
     ? testMarksProblem(sheet.maxMarks, students.map(entryOf))
     : null;
+  // 2026-12-18: marks go in once and may change twice; a child's mark that is in cannot be typed over once they are final.
+  const changing = changesMarksIn(students, entryOf);
+  const frozen = (s: TestStudent) =>
+    !!sheet?.locked && (s.absent || s.marks !== null);
 
   const done = () => {
     void client.invalidateQueries({ queryKey: ['classtests'] });
@@ -104,10 +112,16 @@ export function ClassTestMarksScreen({
     if (!sheet || problem || save.isPending) {
       return;
     }
-    Alert.alert('Save the marks?', 'Please check every child once.', [
-      { text: 'Check again', style: 'cancel' },
-      { text: 'Save', onPress: () => save.mutate() },
-    ]);
+    Alert.alert(
+      changing ? 'This changes marks that are already in' : 'Save the marks?',
+      changing
+        ? changeAfter(sheet.editsLeft)
+        : 'Please check every child once.',
+      [
+        { text: 'Check again', style: 'cancel' },
+        { text: 'Save', onPress: () => save.mutate() },
+      ],
+    );
   };
 
   const askRemove = () =>
@@ -165,6 +179,15 @@ export function ClassTestMarksScreen({
                   }`
                 : 'No marks yet'}
             </AppText>
+            {hasEnteredMarks(students) && !!editsLine(sheet) && (
+              <AppText
+                size={12}
+                weight={700}
+                color={sheet.locked ? colors.danger : colors.muted}
+              >
+                {editsLine(sheet)}
+              </AppText>
+            )}
           </Card>
           {!!sheet.holiday && (
             <Note text={`Holiday: ${sheet.holiday}`} tone="amber" />
@@ -213,7 +236,7 @@ export function ClassTestMarksScreen({
                   </View>
                   <TextInput
                     value={e.absent ? '' : e.marks}
-                    editable={editable && !e.absent}
+                    editable={editable && !e.absent && !frozen(s)}
                     onChangeText={v =>
                       setRows(r => ({
                         ...r,
@@ -227,7 +250,7 @@ export function ClassTestMarksScreen({
                     maxFontSizeMultiplier={1.3}
                     style={[
                       styles.markBox,
-                      (!editable || e.absent) && styles.off,
+                      (!editable || e.absent || frozen(s)) && styles.off,
                       wrong && styles.wrong,
                     ]}
                   />
@@ -238,11 +261,11 @@ export function ClassTestMarksScreen({
                         [s.id]: { marks: '', absent: !e.absent },
                       }))
                     }
-                    disabled={!editable}
+                    disabled={!editable || frozen(s)}
                     accessibilityRole="checkbox"
                     accessibilityState={{
                       checked: e.absent,
-                      disabled: !editable,
+                      disabled: !editable || frozen(s),
                     }}
                     accessibilityLabel={`${s.name} was absent`}
                     style={[styles.absent, e.absent && styles.absentOn]}
@@ -285,7 +308,7 @@ export function ClassTestMarksScreen({
               />
             </>
           )}
-          {sheet.canWrite && (
+          {sheet.canWrite && sheet.detailsOpen !== false && (
             <AppButton
               title="Change this test"
               ghost
