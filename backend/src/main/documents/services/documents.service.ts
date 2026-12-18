@@ -85,7 +85,7 @@ export interface ReportCardDto {
   /** Null while no subject has a mark in. */
   /** "awaited": nothing is failed yet, but a paper of the class has no marks, so it cannot be called a pass. */
   totals: { marks: number; outOf: number; percent: number; grade: string; result: "pass" | "fail" | "awaited" } | null;
-  attendance: { present: number; absent: number; late: number; leave: number; days: number; percent: number | null };
+  attendance: { present: number; absent: number; late: number; half_day: number; leave: number; days: number; percent: number | null };
   classTeacher: string | null;
   /** Said on the card: the pass mark the result was worked out with, and the school's scale. */
   passPercent: number;
@@ -357,14 +357,14 @@ export class DocumentsService {
       const awaited = classPapers.some((p) => !mine.some((m) => m.paperId.equals(p._id) && (m.absent || m.marks !== null)));
       const result = !counted.every((r) => r.passed) ? "fail" : awaited ? "awaited" : "pass";
 
-      const tally = { present: 0, absent: 0, late: 0, leave: 0 };
+      const tally = { present: 0, absent: 0, late: 0, half_day: 0, leave: 0 };
       for (const day of attendance) {
         const date = dayOf(day.date);
         if (date < dayOf(s.admissionDate) || closed(day.classId.toString(), date)) continue;
         const mark = day.marks.find((m) => m.studentId.equals(s._id));
         if (mark) tally[mark.status as keyof typeof tally] += 1;
       }
-      const days = tally.present + tally.absent + tally.late + tally.leave;
+      const days = tally.present + tally.absent + tally.late + tally.half_day + tally.leave;
       const father = s.guardians.find((g) => g.relation === "Father");
       const mother = s.guardians.find((g) => g.relation === "Mother");
       return {
@@ -387,8 +387,8 @@ export class DocumentsService {
         },
         subjects: rows,
         totals: counted.length === 0 ? null : { marks: round1(total), outOf, percent, grade: gradeOf(percent, settings.gradeBands), result },
-        // Late counts as there (the same rule as the parent's attendance).
-        attendance: { ...tally, days, percent: days === 0 ? null : Math.round(((tally.present + tally.late) / days) * 100) },
+        // Late and half day count as there (the same rule as the parent's attendance).
+        attendance: { ...tally, days, percent: days === 0 ? null : Math.round(((tally.present + tally.late + tally.half_day) / days) * 100) },
         classTeacher: classTeacherOf(place),
         passPercent: settings.passPercent,
         gradeBands: settings.gradeBands,

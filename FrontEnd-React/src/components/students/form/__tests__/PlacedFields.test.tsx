@@ -42,7 +42,7 @@ describe("the details placed in a step of Add student", () => {
     unmount();
     render(<Step step="academic" rules={rules} placements={placements} />);
     // The Aadhaar number is asked by a new school, and a new school has it in Academic.
-    expect(idsInOrder()).toEqual(["student-aadhaarNumber", "student-pen"]);
+    expect(idsInOrder()).toEqual(["student-formNumber", "student-aadhaarNumber", "student-pen"]);
   });
 
   it("is no card at all when nothing the school asks is placed in the step", () => {
@@ -135,7 +135,7 @@ describe("the details placed in a step of Add student", () => {
     expect(idsInOrder()).toEqual([]);
     unmount();
     render(<Step step="academic" rules={DEFAULT_FIELD_RULES} custom={[ROOM]} placements={placements} />);
-    expect(idsInOrder()).toEqual(["student-aadhaarNumber", "student-custom-c_roomno1"]);
+    expect(idsInOrder()).toEqual(["student-formNumber", "student-aadhaarNumber", "student-custom-c_roomno1"]);
   });
 
   it("the ticks come after the boxes, in one row, whatever their place among them", () => {

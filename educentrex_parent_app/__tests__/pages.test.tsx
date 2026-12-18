@@ -3,6 +3,7 @@ import React from 'react';
 import { AppState } from 'react-native';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 import App from '@/App';
+import { todayInIndia } from '@/core/utils/dates';
 import { runFreshInstallGuard } from '@/core/services/freshInstallGuard';
 import { useSession } from '@/core/session/sessionStore';
 import { tokenStorage } from '@/core/session/tokenStorage';
@@ -216,4 +217,24 @@ it('report card: the result is awaited while marks are still to come', async () 
   await until('Awaited');
   expect(text()).toContain('Awaited');
   expect(text()).not.toContain('Fail');
+});
+
+it.each([
+  [{ status: 'half_day', periods: 4, reason: 'Family work' }, ['Half day', '4 periods · Family work']],
+  [{ status: 'late', reason: 'Traffic' }, ['Present · Late', 'Traffic']],
+])('attendance: %j is said in words', async (mark, lines) => {
+  const date = todayInIndia();
+  const count = { present: 0, absent: 0, late: 0, half_day: 0, leave: 0, days: 1, percent: 100 };
+  serve({
+    '/parent/children/c1/attendance': () => ({
+      status: 200,
+      body: { success: true, data: { month: date.slice(0, 7), days: [{ date, ...mark }], monthTally: count, year: count } },
+    }),
+  });
+  await open();
+  await tab('attendance');
+  for (const line of lines) {
+    await until(line);
+    expect(text()).toContain(line);
+  }
 });

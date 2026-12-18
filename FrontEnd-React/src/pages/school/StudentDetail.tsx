@@ -12,6 +12,7 @@ import type { CustomFieldDef } from "../../constants/studentFields";
 import type { StudentDetail } from "../../types";
 import { EditStudentForm } from "../../components/students/detail/EditStudentForm";
 import { StudentDocumentsCard } from "../../components/students/detail/StudentDocumentsCard";
+import { StudentFeedbackCard } from "../../components/students/detail/StudentFeedbackCard";
 import { StudentFeesCard } from "../../components/students/detail/StudentFeesCard";
 import { AddParentDialog } from "../../components/students/detail/AddParentDialog";
 import { MissingDetailsCard } from "../../components/students/detail/MissingDetailsCard";
@@ -272,6 +273,8 @@ function StudentView({
           <StudentOverview student={student} custom={custom} />
           {/* Under the details: this year's fees and the way to the student's fee page, for whoever may see the fees (never a teacher). */}
           <StudentFeesCard studentId={student.id} />
+          {/* What the child's teachers wrote about them: for the people who run the school only. */}
+          <StudentFeedbackCard studentId={student.id} />
         </div>
         <aside className="row-start-1 lg:sticky lg:top-0 lg:row-start-auto lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
           <StudentProfileCard student={student} readOnlyYear={readOnly} onEdit={onEdit} />

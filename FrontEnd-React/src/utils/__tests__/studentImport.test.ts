@@ -313,6 +313,14 @@ describe("the columns of a file are recognised by their titles", () => {
     expect(fieldsByColumn(MAPPING, HEADERS.length)[0]).toBeNull();
   });
 
+  it("the office form number is its own column: Form No., Form Number and Application No. all land on it, and SR / Scholar no. stays apart", () => {
+    const mapping = autoMap(["Name", "Class", "Form No.", "SR / Scholar no."]);
+    expect(mapping.formNumber).toBe(2);
+    expect(mapping.srNumber).toBe(3);
+    expect(autoMap(["Name", "Class", "Form Number"]).formNumber).toBe(2);
+    expect(autoMap(["Name", "Class", "Application No."]).formNumber).toBe(2);
+  });
+
   it("first and last name columns win over a whole-name column; a parent's own mobile over a plain Mobile", () => {
     const names = autoMap(["First Name", "Last Name", "Name"]);
     expect([names.firstName, names.lastName, names.fullName]).toEqual([0, 1, null]);

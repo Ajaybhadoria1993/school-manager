@@ -20,7 +20,7 @@ export function indiaClock(iso: string): string {
   return clock12(`${hh}:${mm}`);
 }
 
-function Tick({
+export function Tick({
   on,
   onChange,
   label,
@@ -49,7 +49,7 @@ function Tick({
   );
 }
 
-function Window({
+export function Window({
   title,
   children,
   onClose,

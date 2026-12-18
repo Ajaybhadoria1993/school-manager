@@ -12,7 +12,7 @@ import { Student } from "../../students/models/Student";
 import { activeUnits, resolveUnit, sectionedName } from "../../timetable/services/unit";
 import type { StudentsQuery } from "../schemas/attendance.schemas";
 import { SpecialDayService } from "../../timetable/services/specialDay.service";
-import { eachDay, schoolDays, weekdayOf } from "./schoolDays";
+import { eachDay, schoolDays, weekdayOf, workingDaysBetween } from "./schoolDays";
 
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(String(id));
 const dayOf = (d: Date) => d.toISOString().slice(0, 10);
@@ -23,12 +23,13 @@ const countOf = (statuses: AttendanceStatus[]): Counts => ({
   present: statuses.filter((s) => s === "present").length,
   absent: statuses.filter((s) => s === "absent").length,
   late: statuses.filter((s) => s === "late").length,
+  half_day: statuses.filter((s) => s === "half_day").length,
   leave: statuses.filter((s) => s === "leave").length,
 });
-/** Late counts as there; leave and absent do not (the same rule as the parent's page). */
+/** Late and half day count as there; leave and absent do not (the same rule as the parent's page). */
 const percentOf = (c: Counts) => {
-  const days = c.present + c.absent + c.late + c.leave;
-  return days === 0 ? null : Math.round(((c.present + c.late) / days) * 100);
+  const days = c.present + c.absent + c.late + c.half_day + c.leave;
+  return days === 0 ? null : Math.round(((c.present + c.late + c.half_day) / days) * 100);
 };
 
 interface Place {
@@ -129,6 +130,8 @@ export class StudentAttendanceService {
       label,
       from: query.from,
       to,
+      // The school's working days of the whole range asked (the days still to come too).
+      workingDays: await workingDaysBetween(tenantId, query.from, query.to),
       days,
       students,
       summary: { students: students.length, ...total, percent: percentOf(total) },

@@ -125,7 +125,7 @@ export const weekdayLetter = (weekday: number): string => "MTWTFSS"[weekday - 1]
  * Did the child come? The school wants two answers, not four (2026-11-17): present and late are a child who came (late is still there),
  * absent and leave a child who did not. The percentage of the server counts the same way.
  */
-export const cameToSchool = (status: AttendanceStatus): boolean => status === "present" || status === "late";
+export const cameToSchool = (status: AttendanceStatus): boolean => status === "present" || status === "late" || status === "half_day";
 
 export interface DayMark {
   student: StudentRangeRow;
@@ -174,11 +174,12 @@ export interface Look {
 
 const LOOKS: Record<TeacherDayStatus, Look> = {
   present: { label: "Present", letter: "P", tone: "bg-success-soft text-success" },
-  late: { label: "Late", letter: "L", tone: "bg-warning-soft text-warning" },
+  late: { label: "Present · Late", letter: "P·L", tone: "bg-warning-soft text-warning" },
+  half_day: { label: "Half day", letter: "H", tone: "bg-half-soft text-half" },
   absent: { label: "Absent", letter: "A", tone: "bg-danger-soft text-danger" },
   leave: { label: "Leave", letter: "Lv", tone: "bg-info-soft text-info" },
   off: { label: "Off", letter: "–", tone: "bg-surface-muted text-foreground-muted" },
-  holiday: { label: "Holiday", letter: "H", tone: "bg-info-soft text-info" },
+  holiday: { label: "Holiday", letter: "Ho", tone: "bg-info-soft text-info" },
   no_login: { label: "No login", letter: "?", tone: "bg-surface-muted text-foreground-muted" },
   pending: { label: "Not yet", letter: "·", tone: "bg-surface-muted text-foreground-muted" },
   upcoming: { label: "Coming", letter: "·", tone: "bg-surface-muted text-foreground-muted" },

@@ -67,6 +67,9 @@ export function PeopleSheetTable({ rows, days, from, to, person, label, onOpen }
                   Late
                 </th>
                 <th scope="col" className={TH}>
+                  Half day
+                </th>
+                <th scope="col" className={TH}>
                   Absent
                 </th>
                 <th scope="col" className={TH}>
@@ -122,6 +125,9 @@ export function PeopleSheetTable({ rows, days, from, to, person, label, onOpen }
                   </td>
                   <td aria-label={`Late: ${t.tally.late}`} className="px-3 py-2 font-semibold text-warning">
                     {t.tally.late}
+                  </td>
+                  <td aria-label={`Half day: ${t.tally.half_day}`} className="px-3 py-2 font-semibold text-half">
+                    {t.tally.half_day}
                   </td>
                   <td aria-label={`Absent: ${t.tally.absent}`} className="px-3 py-2 font-semibold text-danger">
                     {t.tally.absent}

@@ -71,6 +71,15 @@ export const attendanceApi = createApi({
       query: (body) => ({ url: "/attendance/staff/me/undo", method: "POST", body }),
       invalidatesTags: ["MyStaffAttendance"],
     }),
+    /** A half day from their own login (2026-12-18): logged out from now. */
+    takeStaffHalfDay: build.mutation<ApiResponse<MyDay>, { reason: string; told: true }>({
+      query: (body) => ({ url: "/attendance/staff/me/half-day", method: "POST", body }),
+      invalidatesTags: ["MyStaffAttendance"],
+    }),
+    takeMyHalfDay: build.mutation<ApiResponse<MyDay>, { reason: string; told: true }>({
+      query: (body) => ({ url: "/attendance/teachers/me/half-day", method: "POST", body }),
+      invalidatesTags: ["MyAttendance"],
+    }),
     /** The signed-in staff member's own month (this month, or "2026-10"). */
     getMyStaffMonth: build.query<ApiResponse<TeacherMonth>, string | void>({
       query: (month) => ({ url: "/attendance/staff/me/month", params: month ? { month } : {} }),
@@ -179,6 +188,8 @@ export const {
   useSetAttendanceRuleMutation,
   useUndoMePresentMutation,
   useUndoMeStaffPresentMutation,
+  useTakeMyHalfDayMutation,
+  useTakeStaffHalfDayMutation,
   useGetMyMonthQuery,
   useSetTeacherDayMutation,
   useGetMyAttendanceQuery,

@@ -28,7 +28,7 @@ const DAY: ReceptionDashboard = {
     total: 120,
     classes: 6,
     taken: 5,
-    counts: { present: 96, late: 2, absent: 3, leave: 1 },
+    counts: { present: 96, late: 2, half_day: 0, absent: 3, leave: 1 },
     notTaken: ["Class 3"],
     absent: [
       { id: "k1", name: "Kabir Rao", admissionNumber: "A-12", className: "Class 5A", reason: "Fever", parent: { name: "Sita Rao", relation: "Mother", mobile: "9876543210" } },
@@ -37,7 +37,7 @@ const DAY: ReceptionDashboard = {
   },
   teachers: {
     total: 4,
-    counts: { present: 1, late: 1, absent: 1, leave: 0, not_in: 1 },
+    counts: { present: 1, late: 1, half_day: 0, absent: 1, leave: 0, not_in: 1 },
     people: [
       { id: "t1", name: "Meena Singh", post: "TGT", status: "present", time: "07:52", lateBy: null },
       { id: "t2", name: "Dev Patel", post: null, status: "late", time: "08:20", lateBy: 20 },
@@ -45,7 +45,7 @@ const DAY: ReceptionDashboard = {
       { id: "t4", name: "Alok Soni", post: null, status: "not_in", time: null, lateBy: null },
     ],
   },
-  staff: { total: 1, counts: { present: 1, late: 0, absent: 0, leave: 0, not_in: 0 }, people: [{ id: "s1", name: "Ramesh Kumar", post: "Peon", status: "present", time: "07:40", lateBy: null }] },
+  staff: { total: 1, counts: { present: 1, late: 0, half_day: 0, absent: 0, leave: 0, not_in: 0 }, people: [{ id: "s1", name: "Ramesh Kumar", post: "Peon", status: "present", time: "07:40", lateBy: null }] },
   inquiries: {
     today: 2,
     followUpsDue: 2,
@@ -153,7 +153,7 @@ describe("the front desk's home", () => {
   });
 
   it("says when nobody has marked yet, and a holiday", async () => {
-    openPage({ day: { working: false, holiday: "Diwali", start: null, end: null }, students: { ...DAY.students!, taken: 0, counts: { present: 0, late: 0, absent: 0, leave: 0 }, notTaken: [], absent: [] } });
+    openPage({ day: { working: false, holiday: "Diwali", start: null, end: null }, students: { ...DAY.students!, taken: 0, counts: { present: 0, late: 0, half_day: 0, absent: 0, leave: 0 }, notTaken: [], absent: [] } });
     expect(await screen.findByText(/Holiday: Diwali/)).toBeInTheDocument();
     expect(await figure("Students present")).toHaveTextContent("No school today");
     expect(screen.getByRole("region", { name: "Absent children" })).toHaveTextContent("No class has marked attendance yet");

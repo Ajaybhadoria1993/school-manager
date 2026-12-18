@@ -94,6 +94,8 @@ const routes: RouteObject[] = [
               { path: "school/teachers", element: <Navigate to="/teachers" replace /> },
               // Who of the teachers and staff signed in and for how long: the school admin and the principal.
               { path: "login-activity", ...lazyRoute(() => import("../pages/loginActivity/LoginActivity")) },
+              // What the teachers wrote about children: the school admin and the principal read it all (docs/feedback.md).
+              { path: "feedback-inbox", ...lazyRoute(() => import("../pages/feedback/FeedbackInbox")) },
               { path: "school/teachers/export", ...lazyRoute(() => import("../pages/school/TeacherExport")) },
               { path: "school/teachers/:id", ...lazyRoute(() => import("../pages/school/TeacherDetail")) },
               {

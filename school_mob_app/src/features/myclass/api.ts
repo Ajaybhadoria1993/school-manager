@@ -72,12 +72,13 @@ export const myClassApi = {
     students: SheetStudent[],
     marks: Marks,
     reasons: Record<string, string>,
+    periods: Record<string, number>,
   ): Promise<ClassDay> {
     const res = await authedApi.put(ApiEndpoints.classSheet, {
       classId: unit.classId,
       sectionId: unit.sectionId,
       date,
-      marks: marksToSend(students, marks, reasons),
+      marks: marksToSend(students, marks, reasons, periods),
     });
     return unwrap<ClassDay>(res.data);
   },

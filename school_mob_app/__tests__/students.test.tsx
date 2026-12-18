@@ -41,6 +41,7 @@ const row = (id: string, name: string) => ({
   id,
   name,
   admissionNumber: `ADM-${id}`,
+  formNumber: id === '1' ? 'F-77' : null,
   status: 'active',
   place: {
     classId: 'c5',
@@ -274,7 +275,8 @@ describe('the list', () => {
     await show(<StudentsScreen tab />);
     expect(words()).toContain('600 active');
     expect(words()).toContain('Asha Verma');
-    expect(words()).toContain('Class 5A · ADM-1');
+    expect(words()).toContain('Class 5A · ADM-1 · Form F-77');
+    expect(words()).not.toContain('ADM-2 · Form');
     expect(words()).not.toContain('Rohit Jain');
 
     await press('Show more');

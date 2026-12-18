@@ -71,7 +71,7 @@ const CAME: MyClassAttendance = {
   date: today,
   holiday: null,
   saved: true,
-  counts: { present: 1, absent: 1, late: 0, leave: 0 },
+  counts: { present: 1, absent: 1, late: 0, half_day: 0, leave: 0 },
   total: 2,
   students: [
     { id: "p1", name: "Aarav Mishra", admissionNumber: "ADM-p1", rollNumber: 4, status: "present" },
@@ -79,7 +79,7 @@ const CAME: MyClassAttendance = {
   ],
 };
 
-const NOBODY_MARKED: MyClassAttendance = { ...CAME, saved: false, counts: { present: 0, absent: 0, late: 0, leave: 0 }, students: CAME.students.map((s) => ({ ...s, status: null })) };
+const NOBODY_MARKED: MyClassAttendance = { ...CAME, saved: false, counts: { present: 0, absent: 0, late: 0, half_day: 0, leave: 0 }, students: CAME.students.map((s) => ({ ...s, status: null })) };
 
 const ROSTERS: Record<string, MyClassRoster> = { c1: NURSERY, c5: FIVE, c2: LKG };
 

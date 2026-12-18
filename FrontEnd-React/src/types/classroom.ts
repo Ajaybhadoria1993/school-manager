@@ -72,7 +72,8 @@ export interface LeaveInput {
   reason: string;
 }
 
-export type AttendanceStatus = "present" | "absent" | "late" | "leave";
+/** `half_day` (2026-12-18): came and went home early; a child's line then says for how many periods they were there. */
+export type AttendanceStatus = "present" | "absent" | "late" | "half_day" | "leave";
 
 /** A post a teacher holds in a class. */
 export type ClassPost = "class_teacher" | "mother_teacher" | "helper_teacher";
@@ -209,11 +210,40 @@ export interface AttendanceSheet {
   total?: number;
   /** `position`: the child's place in the whole class (1 is the first); missing from an older server. */
   /** `unmarked`: the day was saved with no mark for this child (they joined after it); `status` is then only where the sheet starts them. */
-  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; position?: number; status: AttendanceStatus; reason: string | null; unmarked?: true; leave?: SheetLeave }[];
+  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; position?: number; status: AttendanceStatus; reason: string | null; periods?: number; unmarked?: true; leave?: SheetLeave }[];
   /** Leave of this class's children that starts after today (only for a person who may see leave). */
   upcomingLeaves?: (SheetLeave & { studentId: string; name: string })[];
   /** This person may enter a leave for a child of the class. */
   canRecordLeave?: boolean;
+  /** This person may hand this day to another teacher (today or a day to come): whom it is with now. */
+  handOver?: { given: AttendanceGiven | null };
+}
+
+/** Whom a day's attendance is handed to; `until`: the last day, when it runs beyond that day. */
+export interface AttendanceGiven {
+  id: string;
+  name: string;
+  until?: string | null;
+}
+
+/** A day of a class's attendance, to hand to another teacher: whom it is with, and who can be chosen. */
+export interface AttendanceAccess {
+  classId: string;
+  sectionId: string | null;
+  label: string;
+  date: string;
+  classTeacher: { id: string; name: string } | null;
+  given: AttendanceGiven | null;
+  teachers: { id: string; name: string }[];
+}
+
+/** `teacherId` null takes it back; `toDate`: the last day, when it is for more than one. */
+export interface AttendanceAccessInput {
+  classId: string;
+  sectionId: string | null;
+  date: string;
+  toDate?: string;
+  teacherId: string | null;
 }
 
 export type AttendanceTally = Record<AttendanceStatus, number> & { days: number; percent: number | null };
@@ -221,7 +251,7 @@ export type AttendanceTally = Record<AttendanceStatus, number> & { days: number;
 /** A child's attendance for their parent: the days of a month, that month's tally and the year's. */
 export interface ChildAttendance {
   month: string;
-  days: { date: string; status: AttendanceStatus; reason?: string | null }[];
+  days: { date: string; status: AttendanceStatus; reason?: string | null; periods?: number }[];
   monthTally: AttendanceTally;
   year: AttendanceTally;
 }
@@ -464,6 +494,36 @@ export interface SubjectTargets {
   topicsDone: number;
   topicsTotal: number;
   lines: TargetLine[];
+}
+
+/** A teacher's note about a child (docs/feedback.md): the school reads it on the student's page. */
+export interface FeedbackNote {
+  id: string;
+  text: string;
+  createdAt: string;
+  author: { name: string };
+  /** Written by the signed-in person. */
+  mine: boolean;
+}
+
+/** One note in the school's Feedback Inbox: with the child and the class they were in when it was written. */
+export interface FeedbackInboxItem {
+  id: string;
+  text: string;
+  createdAt: string;
+  author: { name: string };
+  student: { id: string; name: string };
+  classLabel: string;
+}
+
+export interface FeedbackInboxPage {
+  items: FeedbackInboxItem[];
+  more: boolean;
+}
+
+export interface FeedbackList {
+  canSeeAll: boolean;
+  items: FeedbackNote[];
 }
 
 export interface TargetsList {

@@ -5,10 +5,11 @@ import type { AttendanceStatus, StudentRangeRow } from "../../types";
 import { AppModal } from "../ui/AppModal";
 import { Badge } from "../ui/Badge";
 
-const WORD: Record<AttendanceStatus, { label: string; tone: "success" | "danger" | "warning" | "info" }> = {
+const WORD: Record<AttendanceStatus, { label: string; tone: "success" | "danger" | "warning" | "info" | "half" }> = {
   present: { label: "Present", tone: "success" },
   absent: { label: "Absent", tone: "danger" },
-  late: { label: "Late", tone: "warning" },
+  late: { label: "Present · Late", tone: "warning" },
+  half_day: { label: "Half day", tone: "half" },
   leave: { label: "Leave", tone: "info" },
 };
 
@@ -31,7 +32,7 @@ export function StudentDaysDialog({ student, range, onClose }: { student: Studen
         {shortDay(range.from)} to {shortDay(range.to)}
       </p>
       <p className="text-sm font-semibold text-foreground">
-        {t.present} present · {t.absent} absent · {t.late} late · {t.leave} on leave
+        {t.present} present · {t.absent} absent · {t.late} late · {t.half_day ? `${t.half_day} half day · ` : ""}{t.leave} on leave
       </p>
       {away.length === 0 ? (
         <p className="text-sm text-foreground-muted">{student.records.length === 0 ? "No attendance was taken in these days" : "Present on every day attendance was taken"}</p>

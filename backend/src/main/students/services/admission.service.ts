@@ -17,7 +17,7 @@ import { assertRollNumberFree, assertSeat, resolvePlacement, rollNumberTaken, se
 import { raiseSeats, type SeatRaise } from "./seatRaise";
 import { staffWardOf } from "./staffWard";
 import { assertNotActiveElsewhere } from "./oneSchool";
-import { aadhaarTaken, addressOf, customAnswersOf, day, fullName, nameKeyOf, NO_ACTIVE_YEAR, placesOf, placeTitle, recordsOf, type GuardianMatchDto, type StudentDetailDto } from "./shared";
+import { aadhaarTaken, formNumberTaken, addressOf, customAnswersOf, day, fullName, nameKeyOf, NO_ACTIVE_YEAR, placesOf, placeTitle, recordsOf, type GuardianMatchDto, type StudentDetailDto } from "./shared";
 import { StudentService } from "./student.service";
 
 /** How many admission numbers to try when one is somehow taken already (a counter restored from an old backup, say). */
@@ -177,6 +177,10 @@ export class AdmissionService {
     if (input.aadhaarNumber) {
       const holder = await Student.findOne({ tenantId: school, aadhaarNumber: input.aadhaarNumber }).select("firstName lastName admissionNumber status").lean();
       if (holder) throw aadhaarTaken(input.aadhaarNumber, holder);
+    }
+    if (input.formNumber) {
+      const holder = await Student.findOne({ tenantId: school, formNumber: input.formNumber }).select("firstName lastName admissionNumber").lean();
+      if (holder) throw formNumberTaken(input.formNumber, holder);
     }
     const placement = await resolvePlacement(school, year._id, input.classId, input.sectionId);
     const raiseSeatsTo = (await assertSeat(school, year._id, placement, input.allowOverCapacity, undefined, input.raiseSeatsTo)) ? (input.raiseSeatsTo ?? null) : null;
@@ -432,6 +436,10 @@ function translate(err: unknown, placement: Placement, rollNumber: number | null
   if (keys.includes("aadhaarNumber")) {
     const value = (err as { keyValue?: { aadhaarNumber?: string } }).keyValue?.aadhaarNumber;
     return aadhaarTaken(value ?? "");
+  }
+  if (keys.includes("formNumber")) {
+    const value = (err as { keyValue?: { formNumber?: string } }).keyValue?.formNumber;
+    return formNumberTaken(value ?? "");
   }
   if (keys.includes("studentId")) return ApiError.conflict("This student already has a class this year.", "ALREADY_ENROLLED");
   return ApiError.conflict("Someone saved the same details a moment ago. Check the student list and try again.", "ALREADY_EXISTS");

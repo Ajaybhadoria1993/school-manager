@@ -125,6 +125,14 @@ export function daysLabel(d: Days): string {
       )} ${d.to.slice(0, 4)}`;
 }
 
+/** The school's working days of the days chosen: "21 working days", "1 working day", "No working days". */
+export const workingDaysText = (n: number) =>
+  n === 0 ? 'No working days' : `${n} working day${n === 1 ? '' : 's'}`;
+
+/** The home's line: one day says "Working day" (no count), more days the count. */
+export const workingDayTag = (n: number, oneDay: boolean) =>
+  oneDay ? (n === 0 ? 'No working day' : 'Working day') : workingDaysText(n);
+
 /** What the open tab says: "Today, 12 Dec", "Wed, 16 Dec", "14 – 20 Dec", "December 2026", "2026-27", "3 – 9 Dec". */
 export function periodLabel(p: Period, today: string): string {
   if (p.kind === 'day') {

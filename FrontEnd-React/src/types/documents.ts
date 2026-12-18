@@ -65,7 +65,7 @@ export interface ReportCard {
   subjects: ReportSubject[];
   /** Null while no subject has a mark in. */
   totals: { marks: number; outOf: number; percent: number; grade: string; result: "pass" | "fail" | "awaited" } | null;
-  attendance: { present: number; absent: number; late: number; leave: number; days: number; percent: number | null };
+  attendance: { present: number; absent: number; late: number; half_day: number; leave: number; days: number; percent: number | null };
   classTeacher: string | null;
   /** The pass mark the result was worked out with, and the school's scale (best first). */
   passPercent: number;

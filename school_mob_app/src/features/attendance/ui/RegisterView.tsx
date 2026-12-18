@@ -12,8 +12,9 @@ import { Card, Note } from '@/shared/ui/kit';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { attendanceApi } from '../api';
 import {
-  MARK_LETTER,
   MARK_WORD,
+  cameCount,
+  seenLetter,
   type Mark,
   type RegisterStudent,
 } from '../model';
@@ -22,12 +23,13 @@ const MARK_TONE = {
   present: 'green',
   absent: 'red',
   late: 'amber',
+  half_day: 'violet',
   leave: 'sky',
 } as const satisfies Record<Mark, keyof typeof tones>;
 
 /** Days that were not Present, said in words: "Absent 3 Dec, 5 Dec". */
 export const missedLines = (child: Pick<RegisterStudent, 'records'>) =>
-  (['absent', 'late', 'leave'] as const)
+  (['absent', 'late', 'half_day', 'leave'] as const)
     .map(mark => ({
       mark,
       days: child.records.filter(r => r.status === mark).map(r => r.date),
@@ -51,9 +53,11 @@ function Child({ child, open }: { child: RegisterStudent; open: boolean }) {
             {child.name}
           </AppText>
           <AppText size={11.5} color={colors.muted}>
-            {`${tally.present + tally.late} came · ${tally.absent} absent · ${
+            {`${cameCount(tally)} came · ${tally.absent} absent · ${
               tally.leave
-            } leave${tally.late ? ` · ${tally.late} late` : ''}`}
+            } leave${tally.late ? ` · ${tally.late} late` : ''}${
+              tally.half_day ? ` · ${tally.half_day} half day` : ''
+            }`}
           </AppText>
         </View>
         <AppText
@@ -87,7 +91,7 @@ function Child({ child, open }: { child: RegisterStudent; open: boolean }) {
                   {shortDay(r.date)}
                 </AppText>
                 <AppText size={12} weight={800} color={ink}>
-                  {MARK_LETTER[r.status]}
+                  {seenLetter(r.status)}
                 </AppText>
               </View>
             );

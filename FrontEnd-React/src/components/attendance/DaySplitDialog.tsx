@@ -24,6 +24,7 @@ function Side({ title, tone, marks, none }: { title: string; tone: "success" | "
               <span className="w-6 shrink-0 text-foreground-muted">{m.student.rollNumber ?? ""}</span>
               <span className="min-w-0 flex-1 truncate font-semibold text-foreground">{m.student.name}</span>
               {m.status === "late" && <Badge tone="warning">Late</Badge>}
+              {m.status === "half_day" && <Badge tone="half">Half day</Badge>}
               {m.status === "leave" && <Badge tone="info">Leave</Badge>}
               {m.reason && <span className="basis-full pl-8 text-xs text-foreground-muted">{m.reason}</span>}
             </li>

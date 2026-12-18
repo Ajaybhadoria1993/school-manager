@@ -1,7 +1,7 @@
 import { HTMLAttributes } from "react";
 import { cn } from "../../utils/helpers";
 
-type Tone = "neutral" | "primary" | "success" | "warning" | "danger" | "info";
+type Tone = "neutral" | "primary" | "success" | "warning" | "danger" | "info" | "half";
 
 // Pill badges: a tint, a darker text colour and a hairline of the same hue, as the design system defines them.
 const toneClasses: Record<Tone, string> = {
@@ -11,6 +11,7 @@ const toneClasses: Record<Tone, string> = {
   warning: "border-warning-line bg-warning-soft text-warning",
   danger: "border-danger-line bg-danger-soft text-danger",
   info: "border-info-line bg-info-soft text-info",
+  half: "border-half-line bg-half-soft text-half",
 };
 
 export function Badge({
@@ -34,7 +35,7 @@ export const attendanceTone: Record<string, Tone> = {
   present: "success",
   absent: "danger",
   late: "warning",
-  half_day: "info",
+  half_day: "half",
   excused: "neutral",
 };
 

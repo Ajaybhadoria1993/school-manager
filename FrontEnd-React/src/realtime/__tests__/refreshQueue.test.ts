@@ -25,6 +25,11 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("what a changed module makes stale", () => {
+  it("a teacher's feedback (saved in the classroom) makes the Feedback Inbox and the student's Feedback card stale", () => {
+    const tags = staleForAreas(["classroom"]).filter(([slice]) => slice === "classroomApi").flatMap(([, list]) => list);
+    expect(tags).toContain("Feedback");
+  });
+
   it("a student change reaches the screens that count or list students", () => {
     const slices = staleForAreas(["students"]).map(([slice]) => slice);
     expect(slices).toEqual(expect.arrayContaining(["studentsApi", "academicsApi", "classroomApi", "attendanceApi", "feesApi", "dashboardApi"]));

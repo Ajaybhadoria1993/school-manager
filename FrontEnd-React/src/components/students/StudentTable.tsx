@@ -166,6 +166,7 @@ export function StudentTable({
                       </Link>
                     )}
                     <span className="block truncate font-mono text-xs font-semibold text-foreground-muted">{student.admissionNumber}</span>
+                    {student.formNumber ? <span className="block truncate text-xs text-foreground-muted">Form {student.formNumber}</span> : null}
                     {student.missingCount ? (
                       <span className="mt-1 block">
                         <MissingBadge count={student.missingCount} />

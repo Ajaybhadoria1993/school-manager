@@ -83,6 +83,11 @@ export type RootRoutes = {
   DiaryRead: DiaryReading;
   DiaryWrite: { item: DiaryItem; date: string };
   AttendanceDay: undefined;
+  /** Feedback about a child: the children of my class, and one child's notes (features/feedback). */
+  Feedback: undefined;
+  StudentFeedback: { studentId: string; name: string };
+  /** The school's list of all feedback (features/feedback). */
+  FeedbackInbox: undefined;
   /** A class test: its marks entered or read, and the test taken away (features/classtests). */
   ClassTestMarks: { id: string; title: string };
   /** Add a class test, or change the one of `id` (features/classtests). */
@@ -118,6 +123,10 @@ export function openPage(
     navigation.navigate('MyDocuments');
   } else if (title === 'My class') {
     navigation.navigate('MyClass');
+  } else if (title === 'Feedback') {
+    navigation.navigate('Feedback');
+  } else if (title === 'Feedback Inbox') {
+    navigation.navigate('FeedbackInbox');
   } else if (title === 'Class attendance') {
     navigation.navigate('MyClass', { view: 'attendance' });
   } else if (title === 'CW & Homework') {

@@ -69,8 +69,8 @@ export interface SchoolDashboardDto {
   attendance: {
     working: boolean;
     holiday: string | null;
-    students: { present: number; late: number; absent: number; leave: number; percent: number | null; classesTaken: number; classesTotal: number };
-    teachers: { total: number; present: number; late: number; absent: number };
+    students: { present: number; late: number; half_day: number; absent: number; leave: number; percent: number | null; classesTaken: number; classesTotal: number };
+    teachers: { total: number; present: number; late: number; half_day: number; absent: number };
   };
   /** The last months, oldest first, this month last. */
   admissions: { month: string; count: number }[];
@@ -84,11 +84,13 @@ export interface SchoolDashboardDto {
     from: string;
     to: string;
     previous: { from: string; to: string };
+    /** How many of those days the school runs (a weekday of its timings that is not a holiday): the whole range, days still to come too. */
+    workingDays: number;
     students: { admitted: number; admittedBefore: number };
     /** Every child's mark of those days; late is there, leave and absent are not. */
-    attendance: { present: number; late: number; absent: number; leave: number; percent: number | null; before: { absent: number; percent: number | null } };
+    attendance: { present: number; late: number; half_day: number; absent: number; leave: number; percent: number | null; before: { absent: number; percent: number | null } };
     /** Teacher-days of the days school ran, up to today (a teacher who has not marked is absent once school ends). */
-    teachers: { present: number; late: number; absent: number; percent: number | null; before: { percent: number | null } };
+    teachers: { present: number; late: number; half_day: number; absent: number; percent: number | null; before: { percent: number | null } };
     /** The children's leave requests that fall on those days (not declined or cancelled). */
     leaves: { asked: number; askedBefore: number };
     /** The classes with the most absences of those days, most first; only those that had any. */
@@ -113,15 +115,16 @@ export interface SchoolTrendDto {
 interface Marks {
   present: number;
   late: number;
+  half_day: number;
   absent: number;
   leave: number;
   byClass: Map<string, { absent: number; marks: number }>;
 }
 
-/** The share that came, out of every mark: late is there, leave and absent are not; nothing marked is no share (not 0%). */
-const share = (m: { present: number; late: number; absent: number; leave: number }) => {
-  const marked = m.present + m.late + m.absent + m.leave;
-  return marked === 0 ? null : Math.round(((m.present + m.late) / marked) * 100);
+/** The share that came, out of every mark: late and half day are there, leave and absent are not; nothing marked is no share (not 0%). */
+const share = (m: { present: number; late: number; half_day: number; absent: number; leave: number }) => {
+  const marked = m.present + m.late + m.half_day + m.absent + m.leave;
+  return marked === 0 ? null : Math.round(((m.present + m.late + m.half_day) / marked) * 100);
 };
 /** Minutes after midnight as "08:30". */
 const clockOf = (minutes: number | null) => (minutes === null ? null : `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`);
@@ -187,6 +190,8 @@ export class SchoolDashboardService {
       SchoolDashboardService.leavesOn(school, previous.from, previous.to),
       schoolDays(tenantId, now.date, now.date),
     ]);
+    // The teachers' sheet has already counted the school's working days of these days.
+    const workingDays = teachersNow.workingDays;
 
     const gender = await SchoolDashboardService.genderOf(school, capacity.academicYear?.id ?? null);
 
@@ -195,7 +200,8 @@ export class SchoolDashboardService {
     const late = count("late");
     const absent = count("absent");
     const leave = count("leave");
-    const marked = present + late + absent + leave;
+    const half = count("half_day");
+    const marked = present + late + half + absent + leave;
     const names = new Map(classes.map((c) => [c._id.toString(), c.name]));
     const enrolled = new Map(capacity.classes.map((c) => [c.classId, c.enrolled]));
     const byMonth = new Map(admitted.map((a) => [a._id, a.n]));
@@ -233,14 +239,15 @@ export class SchoolDashboardService {
         students: {
           present,
           late,
+          half_day: half,
           absent,
           leave,
-          // Late counts as there; leave and absent do not (the same rule as the class pages).
-          percent: marked === 0 ? null : Math.round(((present + late) / marked) * 100),
+          // Late and half day count as there; leave and absent do not (the same rule as the class pages).
+          percent: marked === 0 ? null : Math.round(((present + late + half) / marked) * 100),
           classesTaken: marksToday.length,
           classesTotal: marksToday.length + today.pending.length,
         },
-        teachers: { total: sheet.summary.teachers, present: sheet.summary.present, late: sheet.summary.late, absent: sheet.summary.absent },
+        teachers: { total: sheet.summary.teachers, present: sheet.summary.present, late: sheet.summary.late, half_day: sheet.summary.half_day, absent: sheet.summary.absent },
       },
       admissions: months.map((month) => ({ month, count: byMonth.get(month) ?? 0 })),
       attention,
@@ -249,10 +256,12 @@ export class SchoolDashboardService {
         from,
         to,
         previous,
+        workingDays,
         students: { admitted: admittedNow, admittedBefore },
         attendance: {
           present: marksNow.present,
           late: marksNow.late,
+          half_day: marksNow.half_day,
           absent: marksNow.absent,
           leave: marksNow.leave,
           percent: share(marksNow),
@@ -298,11 +307,11 @@ export class SchoolDashboardService {
       ]),
       SchoolDashboardService.marksBetween(school, before.from, before.to),
     ]);
-    const byDay = new Map<string, { present: number; late: number; absent: number; leave: number }>();
-    const whole = { present: 0, late: 0, absent: 0, leave: 0 };
+    const byDay = new Map<string, { present: number; late: number; half_day: number; absent: number; leave: number }>();
+    const whole = { present: 0, late: 0, half_day: 0, absent: 0, leave: 0 };
     for (const row of rows) {
       const day = dayOf(row._id.date);
-      const tally = byDay.get(day) ?? { present: 0, late: 0, absent: 0, leave: 0 };
+      const tally = byDay.get(day) ?? { present: 0, late: 0, half_day: 0, absent: 0, leave: 0 };
       const status = row._id.status as keyof typeof whole;
       if (status in tally) {
         tally[status] += row.n;
@@ -314,7 +323,7 @@ export class SchoolDashboardService {
       period: typeof period === "object" ? "days" : period,
       from: range.from,
       to: range.to,
-      points: eachDay(range.from, range.to).map((date) => ({ date, percent: date > now.date ? null : share(byDay.get(date) ?? { present: 0, late: 0, absent: 0, leave: 0 }) })),
+      points: eachDay(range.from, range.to).map((date) => ({ date, percent: date > now.date ? null : share(byDay.get(date) ?? { present: 0, late: 0, half_day: 0, absent: 0, leave: 0 }) })),
       percent: share(whole),
       before: share(previous),
     };
@@ -328,9 +337,9 @@ export class SchoolDashboardService {
       { $unwind: "$marks" },
       { $group: { _id: { classId: "$classId", status: "$marks.status", date: "$date" }, n: { $sum: 1 } } },
     ]);
-    const marks: Marks = { present: 0, late: 0, absent: 0, leave: 0, byClass: new Map() };
+    const marks: Marks = { present: 0, late: 0, half_day: 0, absent: 0, leave: 0, byClass: new Map() };
     for (const row of rows) {
-      const status = row._id.status as "present" | "late" | "absent" | "leave";
+      const status = row._id.status as "present" | "late" | "half_day" | "absent" | "leave";
       if (!(status in marks)) continue;
       // A holiday declared after the day was taken: its marks count for nothing.
       if (closed(row._id.classId.toString(), row._id.date.toISOString().slice(0, 10))) continue;
@@ -435,9 +444,10 @@ async function officeWork(tenantId: string, today: string, may: DashboardAccess)
 }
 
 /** The teachers' days at school of a sheet's summary, and the share of the days that counted (present and late of all three). */
-function teacherTally(summary: { present: number; late: number; absent: number }) {
-  const counted = summary.present + summary.late + summary.absent;
-  return { present: summary.present, late: summary.late, absent: summary.absent, percent: counted === 0 ? null : Math.round(((summary.present + summary.late) / counted) * 100) };
+function teacherTally(summary: { present: number; late: number; half_day: number; absent: number }) {
+  const came = summary.present + summary.late + summary.half_day;
+  const counted = came + summary.absent;
+  return { present: summary.present, late: summary.late, half_day: summary.half_day, absent: summary.absent, percent: counted === 0 ? null : Math.round((came / counted) * 100) };
 }
 
 /** The week (Monday to Sunday) a day is in. */

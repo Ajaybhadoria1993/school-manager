@@ -1,9 +1,10 @@
 import type { AttendanceStatus } from "../../types";
 
-/** The four marks as the ring draws them, in the order round the ring. */
+/** The marks as the ring draws them, in the order round the ring. */
 const SEGMENTS: { status: AttendanceStatus; stroke: string }[] = [
   { status: "present", stroke: "stroke-success" },
   { status: "late", stroke: "stroke-warning" },
+  { status: "half_day", stroke: "stroke-half" },
   { status: "absent", stroke: "stroke-danger" },
   { status: "leave", stroke: "stroke-info" },
 ];
@@ -19,8 +20,9 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
  * whole class absent.
  */
 export function AttendanceDonut({ counts, taken = true }: { counts: Record<AttendanceStatus, number>; taken?: boolean }) {
-  const total = counts.present + counts.absent + counts.late + counts.leave;
-  const percent = total === 0 ? 0 : Math.round(((counts.present + counts.late) / total) * 100);
+  const came = counts.present + counts.late + counts.half_day;
+  const total = came + counts.absent + counts.leave;
+  const percent = total === 0 ? 0 : Math.round((came / total) * 100);
   let used = 0;
   return (
     <div className="relative mx-auto size-40">

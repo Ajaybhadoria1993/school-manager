@@ -40,7 +40,7 @@ describe("the Add student form, step by step, as the form shows it", () => {
     expect(steps.more.fixed).toEqual([]);
     expect(ids(steps.more.asked)).toEqual([]);
     // What a school may move and does not ask is shared out over the four steps, so the steps are about as long as each other.
-    expect(ids(steps.academic.asked)).toEqual(["aadhaarNumber"]);
+    expect(ids(steps.academic.asked)).toEqual(["formNumber", "aadhaarNumber"]);
     expect(ids(steps.academic.notAsked)).toEqual(["srNumber", "pen"]);
     expect(ids(steps.parents.notAsked)).toEqual(["emergencyMobile", "rteSeat", "bpl"]);
     expect(ids(steps.more.notAsked)).toEqual(["religion", "samagraId", "apaarId", "nationality", "disability", "medicalNotes", "feeConcession", "transportRoute", "transportStop"]);
@@ -79,14 +79,14 @@ describe("the Add student form, step by step, as the form shows it", () => {
     expect(ids(formSteps(d).more.asked)).toEqual([]);
     expect(ids(formSteps(d).more.notAsked)).toContain("c_house1");
     d = setPlacements(setAsked(d, { kind: "custom", key: "c_house1" }, true), placeIn(d.placements, "c_house1", "academic"));
-    expect(ids(formSteps(d).academic.asked)).toEqual(["aadhaarNumber", "c_house1"]);
+    expect(ids(formSteps(d).academic.asked)).toEqual(["formNumber", "aadhaarNumber", "c_house1"]);
     expect(ids(formSteps(d).more.notAsked)).not.toContain("c_house1");
   });
 
   it("the order inside a step is the order the school gave; asking a detail moves it up among the asked ones, not in the order", () => {
     let d = setPlacements(draft(), placeIn(draft().placements, "srNumber", "academic", "aadhaarNumber"));
     d = setAsked(d, { kind: "rule", rule: "srNumber" }, true);
-    expect(ids(formSteps(d).academic.asked)).toEqual(["srNumber", "aadhaarNumber"]);
+    expect(ids(formSteps(d).academic.asked)).toEqual(["formNumber", "srNumber", "aadhaarNumber"]);
   });
 
   it("what the form shows follows Mandatory and Asked from the draft", () => {

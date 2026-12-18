@@ -189,9 +189,45 @@ teacher or a staff member applies from their own login; the school answers. Mode
 * Not built: a leave for a part of a day; leave types or balances (sick / casual), a leave of a teacher who has no login (nobody can apply), a limit on how many
   teachers may be off the same day, a reminder when a leave has waited long.
 
+## Attendance handed to another teacher (2026-12-18)
+
+"Kisi din class teacher nahi aaya to class teacher kisi aur ko access de de, jise wo chune; aur admin bhi permission de de."
+
+* **Who gives it:** the class teacher of that class (while the school lets their post take attendance), the school admin and principal, and
+  staff with `timetable.edit`. A subject teacher, and the teacher it was given to, cannot.
+* **To whom:** any active teacher with a login who is not marked Absent / Leave (or on approved leave) on those days. No period in the class is
+  needed and nobody has to be marked away first.
+* **For which days:** today or later, one day or up to 31. The teacher takes that day's sheet and nothing else of the class; the class teacher
+  keeps taking it too. One other teacher per class and day.
+* **Where:** web: the class teacher's attendance sheet and Attendance > Student (each class); app: My class > Attendance and Attendance.
+* **Who hears:** the teacher chosen (or the one it was taken from). When the class teacher does it, the school admin and principal too; when the
+  school does it, the class teacher too. Bell and phone push.
+* **API:** `GET /classroom/attendance/access?classId&sectionId&date`, `PUT /classroom/attendance/access`
+  `{classId, sectionId, date, toDate?, teacherId|null}`. The sheet says `handOver`, the school's day says `canGive` and each class's `given`,
+  `/classroom/my-class` says `given` (today's, for the app).
+* **With the arrangement of an away class teacher** (docs/timetable.md): the same `AttendanceCover` record. One handed over here has
+  `givenBy` and is **not** taken off when the class teacher is marked present; an arrangement still is. Taking the class teacher's approved
+  leave back takes off both for those days.
+
+## Half day, leaving early and late (2026-12-18)
+
+* **Mark:** `half_day`, letter **H**, for students, teachers and staff. A holiday's letter is now **Ho**. **Late** shows **P·L** ("Present · Late"):
+  a late person is present, so P stays lit beside L in the mark buttons. The counts stay apart (Present does not include Late or Half day).
+* **In the sums:** a half day counts as "came" in percentages; payroll counts it as present and **deducts nothing**.
+* **Students:** the class teacher picks H and must say for how many periods (1 to 12) the child was there; the reason is optional. The parent hears
+  "left early (half day)" and the parent app shows the periods.
+* **Teacher / staff, from their own login:** **My leave > Half day today** (web and app): a reason and the tick "I have told the management team".
+  `POST /attendance/teachers/me/half-day`, `POST /attendance/staff/me/half-day` `{ reason, told: true }`. Only after marking present, once, before
+  school ends. It sets the leaving time to now ("logged out") and tells the school. Their own screen has no way to take it back.
+* **Scanning out before school ends** (scan-out switched on): `409 EARLY_REASON_NEEDED`. The app asks "Half day" (with the tick) or another reason and
+  sends the scan again with `early: { halfDay, reason, told }`. "School ends" is the school's time, not a department's teacher timings.
+* **The school** can set a teacher's day to Half day (the day's window); setting Present again clears it. Staff days have no such window.
+* Tests: `backend/src/main/attendance/__tests__/halfDay.test.ts`; app `myclass`, `leave`, `presentmark`; parent app `pages`.
+* An older app build cannot scan out early, and an older **parent app stops** on a child's half day: ship both apps with the server.
+
 ## Not built (ask when wanted)
 
-* A grace time, half days, check-out time, location or school-WiFi checks (a teacher could mark from home), how early a teacher may mark, an alert to the principal when teachers
+* A grace time, location or school-WiFi checks (a teacher could mark from home), how early a teacher may mark, an alert to the principal when teachers
   have not marked by a time (needs a background job; none exists), substitutes.
 * Leave **requests** for teachers and staff are built (see above); leave balances / types are not.
 * A quick-pick list of reasons for an absence (it is free text).
@@ -277,3 +313,15 @@ Owner: teacher and staff attendance is valid only within 50 m of the school's lo
   **An app built before this cannot send a location**: once its school has a pin, it is refused until updated. Ship the APK first.
 - A computer without GPS is usually refused; people mark from their phones. The location comes from the device, so this stops ordinary
   misuse, not someone who calls the API with made-up numbers.
+
+## Working days of the days chosen (2026-12-18)
+
+The owner: the Attendance pages and the dashboard show the school's working days of the days picked (filter wise).
+
+- `workingDaysBetween(tenantId, from, to)` (`attendance/services/schoolDays.ts`) counts the days of `schoolDays` that are working and not a holiday. It is the school's
+  timing history plus holidays (a special day without classes counts as a holiday); with no timing set at all every day but Sunday works. The whole range asked is
+  counted, days still to come included.
+- `workingDays: number` is in the student range, teacher sheet and staff sheet answers, and in `period` of `GET /dashboard/school`.
+- Web: `WorkingDaysPill` beside the date box on the three Attendance tabs; the dashboard's header as a tag beside the year badge, no icon (one day says just 'Working day'; the ranges: This Week, This Month, This Year, Custom: the school year April to March counts as one range). App: a line under the date filter of the
+  admin home. Words: `workingDaysText` ("21 working days", "1 working day", "No working days").
+- One school-wide number on every page: the student page does not use a class's own weekly offs.

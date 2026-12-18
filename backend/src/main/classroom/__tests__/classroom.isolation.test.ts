@@ -8,6 +8,8 @@ import { addClass, addSubject, auth, saveAllotments } from "../../../test/timeta
 import { Tenant } from "../../tenants/models/Tenant";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { ClassTest } from "../models/ClassWork";
+import { StudentFeedback } from "../models/StudentFeedback";
+import { Types } from "mongoose";
 import { clock, instantAt } from "../../../utils/clock";
 
 const api = "/api/v1/classroom";
@@ -63,16 +65,19 @@ itKeepsSchoolsApart("classroom", {
     ).body.data;
     then.mockRestore();
     const photoId = day.subjects[0].entry.files[0].id as string;
+    // A teacher's note about the child (a teacher writes it, the school only reads it: the record is made directly).
+    await StudentFeedback.create({ tenantId: a.tenantId, academicYearId: await AcademicYearService.activeYearId(a.tenantId), studentId: child.id, classId: klass.id, sectionId: klass.sections[0].id, text: "Needs to sit in front", author: { userId: new Types.ObjectId(), teacherId: new Types.ObjectId(), name: "A teacher" } });
     // And its own choice about the diary reminder.
     await request(app).put(`${api}/reminder`).set(auth(a.token)).send({ enabled: false, time: "13:00" });
-    return { eventId: event.id as string, leaveId: leave.id as string, classId: klass.id, sectionId: klass.sections[0].id, subjectId, testId: test.id as string, photoId };
+    return { studentId: child.id as string, eventId: event.id as string, leaveId: leave.id as string, classId: klass.id, sectionId: klass.sections[0].id, subjectId, testId: test.id as string, photoId };
   },
 
-  snapshot: async (a) => ({
+  snapshot: async (a, ctx) => ({
     calendar: (await request(app).get(`${api}/calendar`).set(auth(a.token))).body.data,
     leaves: (await request(app).get(`${api}/leaves`).set(auth(a.token))).body.data,
     progress: (await request(app).get(`${api}/progress?from=2026-11-01&to=2026-11-30`).set(auth(a.token))).body.data,
     reminder: (await request(app).get(`${api}/reminder`).set(auth(a.token))).body.data,
+    feedback: (await request(app).get(`${api}/feedback?studentId=${ctx.studentId}`).set(auth(a.token))).body.data,
   }),
 
   lists: [
@@ -80,6 +85,7 @@ itKeepsSchoolsApart("classroom", {
     { name: "the leaves", path: `${api}/leaves`, showsRecords: (body) => body.data.items.length > 0 },
     { name: "the teaching progress", path: `${api}/progress?from=2026-11-01&to=2026-11-30`, showsRecords: (body) => body.data.rows.length > 0 },
     { name: "the day by day teaching list", path: `${api}/progress/log?from=2026-11-01&to=2026-11-30`, showsRecords: (body) => body.data.items.length > 0 },
+    { name: "the feedback inbox", path: `${api}/feedback/all`, showsRecords: (body) => body.data.items.length > 0 },
     { name: "the targets", path: `${api}/targets`, showsRecords: (body) => body.data.rows.some((r: { lines: unknown[] }) => r.lines.length > 0) },
   ],
 
@@ -88,6 +94,8 @@ itKeepsSchoolsApart("classroom", {
     { name: "taking its holiday off", method: "delete", path: (c) => `${api}/calendar/${c.eventId}` },
     { name: "answering its leave", method: "post", path: (c) => `${api}/leaves/${c.leaveId}/decide`, body: () => ({ status: "approved" }) },
     { name: "reading its class's attendance", method: "get", path: (c) => `${api}/attendance?classId=${c.classId}&sectionId=${c.sectionId}&date=2026-11-02` },
+    { name: "reading whom its class's attendance is with", method: "get", path: (c) => `${api}/attendance/access?classId=${c.classId}&sectionId=${c.sectionId}&date=2026-11-02` },
+    { name: "handing its class's attendance over", method: "put", path: () => `${api}/attendance/access`, body: (c) => ({ classId: c.classId, sectionId: c.sectionId, date: "2027-03-01", teacherId: null }) },
     { name: "taking its class's attendance", method: "put", path: () => `${api}/attendance`, body: (c) => ({ classId: c.classId, sectionId: c.sectionId, date: "2026-11-02", marks: [] }) },
     { name: "reading its class's diary", method: "get", path: (c) => `${api}/diary?classId=${c.classId}&sectionId=${c.sectionId}&date=2026-11-02` },
     { name: "writing its class's diary", method: "put", path: () => `${api}/diary`, body: (c) => ({ classId: c.classId, sectionId: c.sectionId, date: "2026-11-02", subjectId: c.subjectId, taught: "Hacked" }) },
@@ -103,5 +111,6 @@ itKeepsSchoolsApart("classroom", {
     { name: "reading its test", method: "get", path: (c) => `${api}/tests/${c.testId}` },
     { name: "entering its test's marks", method: "put", path: (c) => `${api}/tests/${c.testId}/marks`, body: () => ({ marks: [] }) },
     { name: "taking its test away", method: "delete", path: (c) => `${api}/tests/${c.testId}` },
+    { name: "reading the feedback about its child", method: "get", path: (c) => `${api}/feedback?studentId=${c.studentId}` },
   ],
 });

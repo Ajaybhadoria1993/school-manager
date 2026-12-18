@@ -47,6 +47,7 @@ const tally = {
   present: 1,
   absent: 0,
   late: 0,
+  half_day: 0,
   leave: 0,
   days: 1,
   percent: 92,

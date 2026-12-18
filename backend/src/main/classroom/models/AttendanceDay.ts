@@ -1,7 +1,9 @@
 import { Schema, model, Types } from "mongoose";
 import { tenantScope } from "../../tenants/plugins/tenantScope";
 
-export const ATTENDANCE_STATUSES = ["present", "absent", "late", "leave"] as const;
+/** `half_day` (2026-12-18): the child came and went home early; `periods` says for how many periods they were there. */
+export const ATTENDANCE_STATUSES = ["present", "absent", "late", "half_day", "leave"] as const;
+export const MAX_PERIODS = 12;
 /** Why a child was absent or late ("Fever"): the teacher may say, up to this many letters. */
 export const MAX_REASON = 200;
 export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];
@@ -17,7 +19,7 @@ export interface IAttendanceDay {
   classId: Types.ObjectId;
   sectionId: Types.ObjectId | null;
   date: Date;
-  marks: { studentId: Types.ObjectId; status: AttendanceStatus; reason?: string | null }[];
+  marks: { studentId: Types.ObjectId; status: AttendanceStatus; reason?: string | null; periods?: number | null }[];
   /**
    * Made by the school marking ONE child (the register's cell), so only some children have a mark: not a day that was taken. It stays so until
    * every child has a mark or the day's sheet is saved. Missing (older days) is the same as false.
@@ -35,7 +37,7 @@ const attendanceDaySchema = new Schema<IAttendanceDay>(
     sectionId: { type: Schema.Types.ObjectId, ref: "Section", default: null },
     date: { type: Date, required: true },
     marks: {
-      type: [new Schema({ studentId: { type: Schema.Types.ObjectId, ref: "Student", required: true }, status: { type: String, enum: ATTENDANCE_STATUSES, required: true }, reason: { type: String, default: null, trim: true, maxlength: MAX_REASON } }, { _id: false })],
+      type: [new Schema({ studentId: { type: Schema.Types.ObjectId, ref: "Student", required: true }, status: { type: String, enum: ATTENDANCE_STATUSES, required: true }, reason: { type: String, default: null, trim: true, maxlength: MAX_REASON }, periods: { type: Number, default: null, min: 1, max: MAX_PERIODS } }, { _id: false })],
       default: [],
     },
     partial: { type: Boolean, default: false },

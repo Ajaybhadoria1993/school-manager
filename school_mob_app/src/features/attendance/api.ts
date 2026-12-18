@@ -1,8 +1,37 @@
 import { authedApi, unwrap } from '@/core/network/apiClient';
 import { ApiEndpoints } from '@/core/network/endpoints';
-import { dayParams, type Register, type StudentsDay } from './model';
+import {
+  dayParams,
+  type AttendanceAccess,
+  type Register,
+  type StudentsDay,
+} from './model';
 
 export const attendanceApi = {
+  /** Whom a class's attendance of a day is with, and who it can be given to. */
+  async access(
+    unit: { classId: string; sectionId: string | null },
+    date: string,
+  ): Promise<AttendanceAccess> {
+    const res = await authedApi.get(ApiEndpoints.classAccess, {
+      params: {
+        classId: unit.classId,
+        sectionId: unit.sectionId ?? 'none',
+        date,
+      },
+    });
+    return unwrap<AttendanceAccess>(res.data);
+  },
+  /** `teacherId` null takes it back. */
+  async give(input: {
+    classId: string;
+    sectionId: string | null;
+    date: string;
+    toDate?: string;
+    teacherId: string | null;
+  }): Promise<void> {
+    await authedApi.put(ApiEndpoints.classAccess, input);
+  },
   async day(
     date: string,
     classId: string | null,

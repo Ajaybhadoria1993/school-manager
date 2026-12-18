@@ -15,19 +15,22 @@ import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { useResultModal } from "../ui/ResultModal";
 
-const TONE = { present: "success", late: "warning", absent: "danger", leave: "info", off: "neutral", holiday: "info", no_login: "neutral", pending: "neutral", upcoming: "neutral", before: "neutral", added_late: "neutral" } as const;
-type Mark = "present" | "absent" | "leave";
+const TONE = { present: "success", half_day: "half", late: "warning", absent: "danger", leave: "info", off: "neutral", holiday: "info", no_login: "neutral", pending: "neutral", upcoming: "neutral", before: "neutral", added_late: "neutral" } as const;
+type Mark = "present" | "half_day" | "absent" | "leave";
 const MARKS: { value: Mark; label: string }[] = [
   { value: "present", label: "Present" },
+  { value: "half_day", label: "Half day" },
   { value: "absent", label: "Absent" },
   { value: "leave", label: "Leave" },
 ];
-const markOf = (r: TeacherRecord): Mark => (r.status === "absent" ? "absent" : r.status === "leave" ? "leave" : "present");
+const markOf = (r: TeacherRecord): Mark => (r.status === "absent" || r.status === "leave" || r.status === "half_day" ? r.status : "present");
+/** A day they came has the time they came. */
+const came = (mark: Mark) => mark === "present" || mark === "half_day";
 
 /** One line of a day's log in words: the teacher's own mark, or the school's. */
 function logText(l: LogLine): string {
   if (l.action === "checked_in") return `Marked present at ${clock12(l.time)} by ${l.by.name}`;
-  if (l.action === "checked_out") return `Left at ${clock12(l.time)} by ${l.by.name}`;
+  if (l.action === "checked_out") return `${l.status === "half_day" ? "Half day, left" : "Left"} at ${clock12(l.time)} by ${l.by.name}${l.note ? `: ${l.note}` : ""}`;
   return `${clock12(l.time)} · Marked by ${l.by.name} (school)${l.note ? `: ${l.note}` : ""}`;
 }
 
@@ -49,9 +52,9 @@ function ChangeDayForm({ teacher, record, onDone, onCancel }: { teacher: Teacher
   async function send() {
     setProblem(null);
     try {
-      await save({ teacherId: teacher.id, date: record.date, status, ...(status === "present" && time ? { time } : {}), ...(note.trim() ? { note: note.trim() } : {}) }).unwrap();
+      await save({ teacherId: teacher.id, date: record.date, status, ...(came(status) && time ? { time } : {}), ...(note.trim() ? { note: note.trim() } : {}) }).unwrap();
       const word = MARKS.find((m) => m.value === status)!.label;
-      onDone("Attendance saved", `${teacher.name} is marked ${word} on ${day}${status === "present" && time ? ` at ${clock12(time)}` : ""}.`);
+      onDone("Attendance saved", `${teacher.name} is marked ${word} on ${day}${came(status) && time ? ` at ${clock12(time)}` : ""}.`);
     } catch (err) {
       setProblem(getApiError(err)?.message ?? "Please try again.");
     }
@@ -75,7 +78,7 @@ function ChangeDayForm({ teacher, record, onDone, onCancel }: { teacher: Teacher
         ))}
       </div>
       <div className="grid gap-2 sm:grid-cols-[9rem_minmax(0,1fr)]">
-        {status === "present" && (
+        {came(status) && (
           <TimeBox label="Time" value={time} onChange={setTime} inputClassName="h-9" />
         )}
         <input
@@ -84,7 +87,7 @@ function ChangeDayForm({ teacher, record, onDone, onCancel }: { teacher: Teacher
           maxLength={300}
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          className={cn("h-9 min-w-0 rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground placeholder:text-foreground-muted/70 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15", status !== "present" && "sm:col-span-2")}
+          className={cn("h-9 min-w-0 rounded-lg border border-border bg-surface px-2.5 text-sm text-foreground placeholder:text-foreground-muted/70 focus:border-primary focus:outline-none focus:ring-4 focus:ring-primary/15", !came(status) && "sm:col-span-2")}
         />
       </div>
       {problem && (
@@ -113,7 +116,7 @@ function ChangeDayForm({ teacher, record, onDone, onCancel }: { teacher: Teacher
  */
 export function TeacherDaysDialog({ teacher, title, canChange = false, onClose }: { teacher: TeacherSheetRow; title?: string; canChange?: boolean; onClose: () => void }) {
   const t = teacher.tally;
-  const days = teacher.records.filter((r) => ["present", "late", "absent", "leave", "no_login", "pending"].includes(r.status));
+  const days = teacher.records.filter((r) => ["present", "late", "half_day", "absent", "leave", "no_login", "pending"].includes(r.status));
   const [changing, setChanging] = useState<string | null>(null);
   const result = useResultModal();
   // A year that is over is only looked at: no day of a teacher is changed from there.
@@ -131,7 +134,7 @@ export function TeacherDaysDialog({ teacher, title, canChange = false, onClose }
       }
     >
       <p className="text-sm font-semibold text-foreground">
-        {t.present} present · {t.late} late · {t.absent} absent{t.leave > 0 ? ` · ${t.leave} on leave` : ""}
+        {t.present} present · {t.late} late · {t.half_day ? `${t.half_day} half day · ` : ""}{t.absent} absent{t.leave > 0 ? ` · ${t.leave} on leave` : ""}
       </p>
       {days.length === 0 ? (
         <p className="text-sm text-foreground-muted">No working day in these days</p>
@@ -144,7 +147,7 @@ export function TeacherDaysDialog({ teacher, title, canChange = false, onClose }
                 <span className="flex flex-wrap items-center gap-2">
                   <Badge tone={TONE[r.status]}>{teacherLook(r.status).label}</Badge>
                   {r.checkedInTime && <span className="font-semibold text-foreground">{clock12(r.checkedInTime)}</span>}
-                  {r.status === "late" && <span className="text-warning">{lateText(r.lateByMinutes)}</span>}
+                  {(r.status === "late" || (r.status === "half_day" && !!r.lateByMinutes)) && <span className="text-warning">{lateText(r.lateByMinutes)}</span>}
                   {mayChange && (
                     <Button size="sm" variant="ghost" aria-label={`Change ${shortDay(r.date)}`} onClick={() => setChanging(changing === r.date ? null : r.date)}>
                       <Pencil className="size-4" aria-hidden />

@@ -226,3 +226,26 @@ describe('the scanner', () => {
     expect(tree.root.findAll(n => n.props.testID === 'qr-camera').length).toBeGreaterThan(0);
   });
 });
+
+describe('leaving before school ends (2026-12-18)', () => {
+  it('asks why, then sends the answer with the same code', async () => {
+    scanAnswer = { status: 409, data: { message: 'School ends at 2:20 PM. Say why you are leaving early.', code: 'EARLY_REASON_NEEDED' } };
+    await mount(<QrScanScreen onBack={() => {}} />);
+    const camera = tree.root.findAll(n => n.props.testID === 'qr-camera').at(0)!;
+    await act(async () => camera.props.onReadCode({ nativeEvent: { codeStringValue: 'educentrex-attendance:abc' } }));
+    await settle();
+    expect(words()).toContain('School ends at 2:20 PM. Say why you are leaving early.');
+    expect(words()).not.toContain('Not marked');
+
+    await press('Half day');
+    await press('Submit');
+    expect(posts('/attendance/qr/scan')).toHaveLength(1);
+    expect(words()).toContain('Tick that you have told the management team');
+
+    scanAnswer = { status: 200, data: { action: 'out', date: '2026-11-05', time: '11:00', lateByMinutes: 0, name: 'Meena', schoolName: 'Sunrise Public School', branchName: null } };
+    await press('I have told the management team');
+    await press('Submit');
+    expect(posts('/attendance/qr/scan').at(-1)?.body).toEqual({ code: 'educentrex-attendance:abc', early: { halfDay: true, reason: '', told: true } });
+    expect(words()).toContain('Left at 11:00 AM');
+  });
+});

@@ -1,7 +1,10 @@
 import React from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { queryKeys } from '@/core/query/keys';
 import { useUser } from '@/core/session/sessionStore';
 import { todayInIndia } from '@/core/utils/dates';
 import { can } from '@/core/utils/permissions';
+import { myClassApi } from '@/features/myclass/api';
 import { openPage, useRootNavigation } from '@/navigation/routes';
 import { SectionTitle, Tiles, type Shortcut } from '@/shared/ui/kit';
 import { ComingUp } from './ComingUp';
@@ -19,9 +22,16 @@ export function TeacherHome({
   const user = useUser();
   const navigation = useRootNavigation();
   const open = (title: string) => () => openPage(navigation, title);
+  // A class's day handed to me (2026-12-18): the card is there for that day, class teacher or not.
+  const mine = useQuery({
+    queryKey: queryKeys.myClass(''),
+    queryFn: () => myClassApi.roster(null),
+    enabled: !user.holdsClass,
+  });
+  const takes = user.holdsClass || !!mine.data?.given?.length;
 
   const tiles: Shortcut[] = [
-    ...(user.holdsClass
+    ...(takes
       ? [
           {
             label: 'Attendance',
@@ -60,6 +70,13 @@ export function TeacherHome({
       tone: 'sky',
       page: 'My leave',
       onPress: open('My leave'),
+    },
+    {
+      label: 'Feedback',
+      icon: 'chat',
+      tone: 'violet',
+      page: 'Feedback',
+      onPress: open('Feedback'),
     },
   ];
 

@@ -55,6 +55,7 @@ export function MyAttendanceCard({ who = "teacher" }: { who?: DaysOf }) {
               {day.checkedInTime && <span className="text-base font-semibold text-foreground">{clock12(day.checkedInTime)}</span>}
               {day.checkedInTime && day.lateByMinutes !== null && <span className="text-sm font-semibold text-foreground-muted">{lateText(day.lateByMinutes)}</span>}
             </p>
+            {day.checkedOutTime && <p className="text-sm font-semibold text-foreground">{[`Left at ${clock12(day.checkedOutTime)}`, day.leftReason].filter(Boolean).join(" · ")}</p>}
             {day.why && <p className="text-sm text-foreground-muted">{day.why}</p>}
             {day.school.start && day.school.end && (
               <p className="text-sm text-foreground-muted">

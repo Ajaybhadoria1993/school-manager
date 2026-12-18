@@ -3,7 +3,13 @@
  * from the school's own rules (Students > Fields). Next checks the step's boxes; Admit checks all of them, then sends one admission.
  * The server's refusals (a full section, a student who looks the same, a parent already in the school) are asked about here.
  */
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { colors } from '@/core/theme/theme';
@@ -23,7 +29,12 @@ import { ErrorCard, Skeleton } from '@/shared/ui/states';
 import { showToast } from '@/shared/ui/toast';
 import { inquiryApi } from '@/features/inquiries/api';
 import { SchoolBusFields } from '../../ui/SchoolBusFields';
-import { admitApi, refusalOf, type AdmitSetup } from '../api';
+import {
+  admitApi,
+  refusalOf,
+  type AdmitSetup,
+  type FormNumberHolder,
+} from '../api';
 import {
   afterParents,
   BLOOD_GROUPS,
@@ -59,6 +70,7 @@ import {
 const LABELS: Record<string, string> = {
   bloodGroup: 'Blood group',
   srNumber: 'SR / Scholar number',
+  formNumber: 'Form number',
   pen: 'PEN (UDISE+)',
   aadhaarNumber: 'Aadhaar number',
   emergencyMobile: 'Emergency / WhatsApp number',
@@ -87,6 +99,7 @@ const LENGTH: Record<string, number> = {
   pen: 11,
   emergencyMobile: 10,
   srNumber: 30,
+  formNumber: 20,
   nationality: 40,
   medicalNotes: 300,
 };
@@ -199,6 +212,28 @@ function Form({
     }));
     setFormError(null);
   };
+  // The form number: once it stops changing for a moment, one request asks whether another student has it.
+  const formNumber = values.formNumber.trim();
+  const [holder, setHolder] = useState<{
+    number: string;
+    who: FormNumberHolder | null;
+  } | null>(null);
+  useEffect(() => {
+    if (!formNumber) {
+      return;
+    }
+    let current = true;
+    const wait = setTimeout(() => {
+      admitApi
+        .formNumberHolder(formNumber)
+        .then(who => current && setHolder({ number: formNumber, who }))
+        .catch(() => current && setHolder(null));
+    }, 500);
+    return () => {
+      current = false;
+      clearTimeout(wait);
+    };
+  }, [formNumber]);
   const err = (path: string) => errors[path] ?? null;
   const mode = (key: string): FieldMode => rules[key] ?? 'hidden';
   const asks = (key: string) => mode(key) !== 'hidden';
@@ -407,6 +442,7 @@ function Form({
         />
       );
     }
+    const taken = key === 'formNumber' && holder?.number === formNumber ? holder.who : null;
     return (
       <View key={key}>
         {text(
@@ -429,6 +465,11 @@ function Form({
             maxLength: LENGTH[key] ?? 80,
           },
         )}
+        {taken && !err(key) ? (
+          <AppText size={12} weight={700} color={colors.orange}>
+            {`Form number ${formNumber} is already ${taken.name}'s (${taken.admissionNumber})${taken.inactive ? ', who is inactive' : ''}. Use another number`}
+          </AppText>
+        ) : null}
       </View>
     );
   };

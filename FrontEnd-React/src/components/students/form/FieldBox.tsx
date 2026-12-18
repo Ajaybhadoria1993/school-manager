@@ -7,6 +7,7 @@ import { Field } from "../../ui/Field";
 import { Input } from "../../ui/Input";
 import { Switch } from "../../ui/Switch";
 import { ChoiceSelect } from "./ChoiceSelect";
+import { FormNumberBox } from "./FormNumberBox";
 
 /** How each detail a school may place in any step is asked: the kind of box and its words. One place for every card that shows it. */
 type Box =
@@ -25,6 +26,7 @@ const BOXES: Record<MovableKey, Box> = {
   apaarId: { kind: "digits", digits: 12, placeholder: "12 digits" },
   pen: { kind: "digits", digits: 11, placeholder: "11 digits" },
   srNumber: { kind: "text", maxLength: 30, placeholder: "From the old register" },
+  formNumber: { kind: "text", maxLength: 20, placeholder: "The number on the form in the office" },
   nationality: { kind: "text", maxLength: 40, placeholder: "Indian" },
   emergencyMobile: { kind: "mobile" },
   disability: { kind: "choice", options: DISABILITIES, placeholder: "Select" },
@@ -40,6 +42,8 @@ const BOXES: Record<MovableKey, Box> = {
 export function FieldBox({ form, rule }: { form: StudentForm; rule: MovableKey }) {
   const box = BOXES[rule];
   if (box.kind === "tick" || !asks(form.rules, rule)) return null;
+  // The form number asks the server, while it is typed, whether another student has it.
+  if (rule === "formNumber") return <FormNumberBox form={form} />;
   const label = fieldOf(rule).label;
   return (
     <Field id={fieldId(rule)} label={label} optional={mayLeave(form.rules, rule)} error={form.errorOf(rule)}>

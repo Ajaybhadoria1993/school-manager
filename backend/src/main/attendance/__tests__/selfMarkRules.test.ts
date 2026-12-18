@@ -187,7 +187,9 @@ describe("taking back a mark made by mistake", () => {
     expect((await undo(s.tokens.meena, { reason: "Scanned for a friend's phone test" })).status).toBe(200);
     await scan(s.tokens.meena, code);
     at("08:20");
-    expect((await scan(s.tokens.meena, code)).body.data.action).toBe("out");
+    // Going before school ends says why (2026-12-18).
+    const out = await request(app).post(`${api}/qr/scan`).set(auth(s.tokens.meena)).send({ code, early: { halfDay: false, reason: "Bank work" } });
+    expect(out.body.data.action).toBe("out");
     const res = await undo(s.tokens.meena, { reason: "Mistake" });
     expect(res.status).toBe(409);
     expect(res.body.code).toBe("ALREADY_LEFT");

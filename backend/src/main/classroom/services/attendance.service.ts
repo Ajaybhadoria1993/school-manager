@@ -8,6 +8,7 @@ import { ClassTeacher } from "../../staff/models/ClassTeacher";
 import { Teacher } from "../../staff/models/Teacher";
 import { Enrolment } from "../../students/models/Enrolment";
 import { Student } from "../../students/models/Student";
+import { indiaNow } from "../../../utils/clock";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { fullName } from "../../students/services/shared";
 import { FULL_ACCESS_ROLES } from "../../permissions/constants";
@@ -26,6 +27,7 @@ import { sameUnit, teacherOfUser, unitsAllowing, worksOnAllClasses } from "./acc
 import { CalendarService, fromDay, toDay } from "./calendar.service";
 import { childrenOf } from "./children";
 import { closedDays } from "./closedDays";
+import { givenOn, mayHandOver, type AttendanceGivenDto } from "./handOver";
 import { sheetLeaves, type SheetLeaveDto } from "./sheetLeaves";
 import type { Caller } from "./leave.service";
 
@@ -47,11 +49,13 @@ export interface AttendanceSheetDto {
   total: number;
   /** `position` is the child's place in the whole class (1 is the first), the number a child with no roll number is shown under. */
   /** `unmarked`: the day was saved and has no mark for this child (they joined after it); `status` is then only where the sheet starts them. */
-  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; position: number; status: AttendanceStatus; reason: string | null; unmarked?: true; leave?: SheetLeaveDto }[];
+  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; position: number; status: AttendanceStatus; reason: string | null; periods?: number; unmarked?: true; leave?: SheetLeaveDto }[];
   /** Leave that starts after today, for whoever may see leave; left out when there is none. */
   upcomingLeaves?: (SheetLeaveDto & { studentId: string; name: string })[];
   /** Left out unless this caller may write down a leave for a child of the class. */
   canRecordLeave?: true;
+  /** Left out unless this caller may hand this day to another teacher (today or a day to come): whom it is with now. */
+  handOver?: { given: AttendanceGivenDto | null };
 }
 
 export type AttendanceTally = Record<AttendanceStatus, number> & { days: number; percent: number | null };
@@ -60,12 +64,13 @@ export const countOf = (statuses: AttendanceStatus[]): Record<AttendanceStatus, 
   present: statuses.filter((s) => s === "present").length,
   absent: statuses.filter((s) => s === "absent").length,
   late: statuses.filter((s) => s === "late").length,
+  half_day: statuses.filter((s) => s === "half_day").length,
   leave: statuses.filter((s) => s === "leave").length,
 });
-/** Late is there; leave and absent are not. */
+/** Late and half day are there; leave and absent are not. */
 const tally = (statuses: AttendanceStatus[]): AttendanceTally => {
   const c = countOf(statuses);
-  return { ...c, days: statuses.length, percent: statuses.length === 0 ? null : Math.round(((c.present + c.late) / statuses.length) * 100) };
+  return { ...c, days: statuses.length, percent: statuses.length === 0 ? null : Math.round(((c.present + c.late + c.half_day) / statuses.length) * 100) };
 };
 
 /**
@@ -175,6 +180,8 @@ export class AttendanceService {
     const noClasses = (await SpecialDayService.noClasses(tenantId, query.date))(unit.classId);
     const head = post ? await Teacher.findOne({ _id: post.teacherId, tenantId: school }).select("name").lean() : null;
     const rights = await leaveRights(tenantId, caller, unit);
+    const hands = query.date >= indiaNow().date && (await mayHandOver(tenantId, caller, unit));
+    const given = hands ? await givenOn(tenantId, unit, query.date) : null;
     const leave = await sheetLeaves(tenantId, children, query.date, rights.records);
     const marks = new Map((saved?.marks ?? []).map((m) => [m.studentId.toString(), m]));
     const taken = !!saved && !saved.partial;
@@ -183,6 +190,7 @@ export class AttendanceService {
       position: index + 1,
       status: marks.get(c.id)?.status ?? (leave.onLeave.has(c.id) ? ("leave" as const) : ("present" as const)),
       reason: marks.get(c.id)?.reason ?? null,
+      ...(marks.get(c.id)?.status === "half_day" && marks.get(c.id)?.periods ? { periods: marks.get(c.id)!.periods! } : {}),
       ...(taken && !marks.has(c.id) && !leave.onLeave.has(c.id) ? { unmarked: true as const } : {}),
       ...(rights.sees && leave.of.has(c.id) ? { leave: leave.of.get(c.id)! } : {}),
     }));
@@ -209,6 +217,7 @@ export class AttendanceService {
       students: shown,
       ...(rights.sees && leave.upcoming.length > 0 ? { upcomingLeaves: leave.upcoming } : {}),
       ...(rights.records ? { canRecordLeave: true as const } : {}),
+      ...(hands ? { handOver: { given } } : {}),
     };
   }
 
@@ -255,7 +264,7 @@ export class AttendanceService {
           marks: children.map((c) => {
             const mark = given.get(c.id);
             const status = mark?.status ?? "present";
-            return { studentId: new Types.ObjectId(c.id), status, reason: status === "present" ? null : (mark?.reason ?? null) };
+            return { studentId: new Types.ObjectId(c.id), status, reason: status === "present" ? null : (mark?.reason ?? null), periods: status === "half_day" ? (mark?.periods ?? null) : null };
           }),
           markedBy: { name: user?.name ?? "The school", role: caller.role },
           // The whole sheet was saved: the day was taken, whatever made it before.
@@ -265,7 +274,7 @@ export class AttendanceService {
       { upsert: true, new: true }
     );
     const sheet = await AttendanceService.sheet(tenantId, caller, { classId: unit.classId, sectionId: unit.sectionId ?? "none", date: input.date });
-    const marked = sheet.students.flatMap((c) => ((c.status === "absent" || c.status === "late") && before.get(c.id) !== c.status ? [{ id: c.id, name: c.name, status: c.status, reason: c.reason }] : []));
+    const marked = sheet.students.flatMap((c) => ((c.status === "absent" || c.status === "late" || c.status === "half_day") && before.get(c.id) !== c.status ? [{ id: c.id, name: c.name, status: c.status, reason: c.reason, periods: c.periods }] : []));
     Notify.attendanceSaved(tenantId, caller.userId, { unit, date: input.date, counts: sheet.counts, by: user?.name ?? "The school", marked });
     return sheet;
   }
@@ -303,7 +312,7 @@ export class AttendanceService {
 
     // Change the child's mark if the day has one; else add it (making the day, partly marked, if there is none). Two requests at the same
     // moment for the same day: the unique index lets one make the day, the other goes round again and changes or adds.
-    const change = () => AttendanceDay.updateOne({ ...where, "marks.studentId": studentId }, { $set: { "marks.$.status": input.status, "marks.$.reason": null, markedBy } });
+    const change = () => AttendanceDay.updateOne({ ...where, "marks.studentId": studentId }, { $set: { "marks.$.status": input.status, "marks.$.reason": null, "marks.$.periods": null, markedBy } });
     const add = () =>
       AttendanceDay.updateOne(
         { ...where, "marks.studentId": { $ne: studentId } },
@@ -355,7 +364,10 @@ export class AttendanceService {
     const monthDays = allMonthDays.filter(counts);
     const yearDays = allYearDays.filter(counts);
     const statusIn = (d: { marks: { studentId: Types.ObjectId; status: AttendanceStatus }[] }) => d.marks.find((m) => m.studentId.equals(student._id))?.status ?? "present";
-    const days = monthDays.map((d) => ({ date: toDay(d.date), status: statusIn(d), reason: d.marks.find((m) => m.studentId.equals(student._id))?.reason ?? null }));
+    const days = monthDays.map((d) => {
+      const mark = d.marks.find((m) => m.studentId.equals(student._id));
+      return { date: toDay(d.date), status: statusIn(d), reason: mark?.reason ?? null, ...(mark?.status === "half_day" && mark.periods ? { periods: mark.periods } : {}) };
+    });
     return { month, days, monthTally: tally(days.map((d) => d.status)), year: tally(yearDays.map(statusIn)) };
   }
 }

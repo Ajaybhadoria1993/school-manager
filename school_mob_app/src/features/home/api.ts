@@ -13,6 +13,13 @@ import type {
 
 export type MyDayOf = 'teacher' | 'staff';
 
+/** What a scan out before school ends says: a half day (with the tick), or another reason. */
+export interface LeavingEarly {
+  halfDay: boolean;
+  reason: string;
+  told: boolean;
+}
+
 /**
  * Sends a mark. A school with a map pin answers that it needs the location: it is read then, and the mark sent again. Nobody else is asked
  * for it.
@@ -56,11 +63,22 @@ export const homeApi = {
     );
     return unwrap<MyDay>(res.data);
   },
-  /** The text read from the school's QR picture. */
-  async scanQr(code: string): Promise<ScanResult> {
+  /** "Half day": leaving before school ends, after telling the management team. The server signs the day out. */
+  async halfDay(who: MyDayOf, reason: string): Promise<MyDay> {
+    const res = await authedApi.post(
+      who === 'staff'
+        ? ApiEndpoints.staffHalfDay
+        : ApiEndpoints.teacherHalfDay,
+      { reason, told: true },
+    );
+    return unwrap<MyDay>(res.data);
+  },
+  /** The text read from the school's QR picture; `early`: the answer when the server asked why they leave early. */
+  async scanQr(code: string, early?: LeavingEarly): Promise<ScanResult> {
     return atSchool(async location => {
       const res = await authedApi.post(ApiEndpoints.scanQr, {
         code,
+        ...(early ? { early } : {}),
         ...(location ? { location } : {}),
       });
       return unwrap<ScanResult>(res.data);

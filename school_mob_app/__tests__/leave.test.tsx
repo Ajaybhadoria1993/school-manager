@@ -196,3 +196,21 @@ it('takes back a waiting leave', async () => {
     ).length,
   ).toBe(1);
 });
+
+it('takes a half day only with why and the management team tick', async () => {
+  await press('Half day today');
+  await press('Submit half day');
+  expect(asked.some(a => a.method === 'post')).toBe(false);
+  expect(words()).toContain('Write why you are taking a half day');
+  const box = tree.root.findAllByType(TextInput).find(n => n.props.accessibilityLabel === 'Why are you taking a half day?')!;
+  await act(async () => box.props.onChangeText('Doctor visit'));
+  await press('Submit half day');
+  expect(asked.some(a => a.method === 'post')).toBe(false);
+  expect(words()).toContain('Tick that you have told the management team');
+  await press('I have told the management team');
+  await press('Submit half day');
+  expect(asked.find(a => a.method === 'post')).toMatchObject({
+    url: '/attendance/teachers/me/half-day',
+    body: { reason: 'Doctor visit', told: true },
+  });
+});

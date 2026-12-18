@@ -9,14 +9,15 @@ import { Camera, CameraType } from 'react-native-camera-kit';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { askCamera } from '@/core/device/camera';
-import { apiErrorMessage } from '@/core/network/apiClient';
+import { apiErrorMessage, errorCode } from '@/core/network/apiClient';
 import { queryKeys } from '@/core/query/keys';
 import { colors, tones } from '@/core/theme/theme';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
 import { GlassButton } from '@/shared/ui/GlassButton';
 import { Icon } from '@/shared/ui/Icon';
-import { homeApi } from '@/features/home/api';
+import { homeApi, type LeavingEarly } from '@/features/home/api';
+import { LeavingEarlyPanel } from '@/features/home/ui/LeavingEarlyPanel';
 import { scanWords, type ScanResult } from '@/features/home/model';
 
 type Camera = 'asking' | 'allowed' | 'refused';
@@ -27,7 +28,10 @@ export function QrScanScreen({ onBack }: { onBack: () => void }) {
   const [camera, setCamera] = useState<Camera>('asking');
   const [done, setDone] = useState<ScanResult | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
+  // Scanned on the way out before school ends: the server's question, until it is answered.
+  const [early, setEarly] = useState<string | null>(null);
   const read = useRef(false);
+  const scanned = useRef('');
 
   useEffect(() => {
     let live = true;
@@ -38,12 +42,22 @@ export function QrScanScreen({ onBack }: { onBack: () => void }) {
   }, []);
 
   const scan = useMutation({
-    mutationFn: (code: string) => homeApi.scanQr(code),
+    mutationFn: (answered?: LeavingEarly) =>
+      homeApi.scanQr(scanned.current, answered),
     onSuccess: result => {
+      setEarly(null);
       setDone(result);
       void client.invalidateQueries({ queryKey: queryKeys.myDay });
+      void client.invalidateQueries({ queryKey: ['attendance'] });
     },
-    onError: e => setRefusal(apiErrorMessage(e)),
+    onError: e => {
+      if (errorCode(e) === 'EARLY_REASON_NEEDED') {
+        setEarly(apiErrorMessage(e));
+        return;
+      }
+      setEarly(null);
+      setRefusal(apiErrorMessage(e));
+    },
   });
 
   const onRead = (code: string | undefined) => {
@@ -51,11 +65,13 @@ export function QrScanScreen({ onBack }: { onBack: () => void }) {
       return;
     }
     read.current = true;
-    scan.mutate(code.trim());
+    scanned.current = code.trim();
+    scan.mutate(undefined);
   };
   const again = () => {
     setRefusal(null);
     setDone(null);
+    setEarly(null);
     read.current = false;
   };
 
@@ -63,7 +79,7 @@ export function QrScanScreen({ onBack }: { onBack: () => void }) {
 
   return (
     <View style={styles.page}>
-      {camera === 'allowed' && !done && !refusal ? (
+      {camera === 'allowed' && !done && !refusal && !early ? (
         <Camera
           style={StyleSheet.absoluteFill}
           cameraType={CameraType.Back}
@@ -85,7 +101,7 @@ export function QrScanScreen({ onBack }: { onBack: () => void }) {
         </AppText>
       </View>
 
-      {camera === 'allowed' && !done && !refusal ? (
+      {camera === 'allowed' && !done && !refusal && !early ? (
         <View style={[styles.hint, { bottom: insets.bottom + 40 }]}>
           <AppText
             size={14}
@@ -115,6 +131,17 @@ export function QrScanScreen({ onBack }: { onBack: () => void }) {
             onPress={() => void Linking.openSettings()}
           />
           <AppButton title="Back" ghost onPress={onBack} />
+        </View>
+      ) : null}
+
+      {early ? (
+        <View style={styles.panel} accessibilityLiveRegion="polite">
+          <LeavingEarlyPanel
+            question={early}
+            busy={scan.isPending}
+            onSubmit={scan.mutate}
+            onBack={onBack}
+          />
         </View>
       ) : null}
 

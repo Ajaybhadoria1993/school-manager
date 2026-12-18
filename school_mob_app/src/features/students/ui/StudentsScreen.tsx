@@ -42,7 +42,8 @@ function subLine(student: StudentRow | InactiveStudent) {
           student.sectionName,
           student.sectionCount,
         );
-  return `${label} · ${student.admissionNumber}`;
+  const form = 'formNumber' in student && student.formNumber ? ` · Form ${student.formNumber}` : '';
+  return `${label} · ${student.admissionNumber}${form}`;
 }
 
 export function StudentsScreen({
@@ -123,7 +124,7 @@ export function StudentsScreen({
       <SearchBox
         value={typed}
         onChange={setTyped}
-        placeholder="Search name or admission no."
+        placeholder="Search name, admission or form no."
       />
       {which !== 'inactive' && (
         <ClassChips

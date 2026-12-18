@@ -83,7 +83,7 @@ const classDay = (date: string) => ({
   date,
   holiday: null,
   saved: true,
-  counts: { present: 20, late: 1, absent: 2, leave: 1 },
+  counts: { present: 20, late: 1, half_day: 0, absent: 2, leave: 1 },
   total: 24,
   students: [
     { id: "a", name: "Asha Verma", admissionNumber: "A-1", rollNumber: 1, status: "absent" },

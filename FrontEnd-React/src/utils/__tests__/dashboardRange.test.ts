@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { comparisonLabel, dashboardPresets, dayState, indiaMinutes, percentChange, pointsChange, rangeFor, rangeLabel, stepDays, todayLabel } from "../dashboardRange";
+import { comparisonLabel, dashboardPresets, dayState, indiaMinutes, percentChange, pointsChange, rangeFor, rangeLabel, stepDays, todayLabel, workingDayTag } from "../dashboardRange";
 
 /** 10 Nov 2026 is a Tuesday. */
 const TODAY = "2026-11-10";
@@ -97,5 +97,14 @@ describe("the ready-made ranges of the Custom window (2026-11-17)", () => {
     expect(of("Last 7 Days")).toMatchObject({ from: "2026-11-04", to: TODAY });
     expect(of("This Month")).toMatchObject({ from: "2026-11-01", to: "2026-11-30" });
     expect(of("Last Month")).toMatchObject({ from: "2026-10-01", to: "2026-10-31" });
+  });
+});
+
+describe("workingDayTag", () => {
+  it("says Working day for one day, the count for more days", () => {
+    expect(workingDayTag(1, true)).toBe("Working day");
+    expect(workingDayTag(0, true)).toBe("No working day");
+    expect(workingDayTag(21, false)).toBe("21 working days");
+    expect(workingDayTag(0, false)).toBe("No working days");
   });
 });

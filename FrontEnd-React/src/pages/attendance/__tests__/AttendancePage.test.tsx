@@ -51,13 +51,14 @@ const kid = (id: string, name: string, roll: number, records: StudentRangeRow["r
     rollNumber: roll,
     section: "A",
     records,
-    tally: { present: count("present"), absent: count("absent"), late: count("late"), leave: count("leave"), days, percent: days === 0 ? null : Math.round(((count("present") + count("late")) / days) * 100) },
+    tally: { present: count("present"), absent: count("absent"), late: count("late"), half_day: count("half_day"), leave: count("leave"), days, percent: days === 0 ? null : Math.round(((count("present") + count("late")) / days) * 100) },
     ...over,
   };
 };
 
 const RANGE: StudentRange = {
   label: "Class 5",
+  workingDays: 19,
   // A whole month (more than a week), whatever day the tests run on: it is the month grid.
   from: "2026-11-01",
   to: "2026-11-30",
@@ -72,7 +73,7 @@ const RANGE: StudentRange = {
       { date: "2026-11-04", status: "present", reason: null },
     ], { section: "B" }),
   ],
-  summary: { students: 2, present: 2, absent: 1, late: 1, leave: 0, percent: 75 },
+  summary: { students: 2, present: 2, absent: 1, late: 1, half_day: 0, leave: 0, percent: 75 },
 };
 
 const rec = (date: string, status: TeacherRecord["status"], time: string | null = null, late: number | null = null, log: TeacherRecord["log"] = []): TeacherRecord => ({ date, status, checkedInTime: time, lateByMinutes: late, log, note: null, source: log.length > 0 ? "self" : null });
@@ -80,6 +81,7 @@ const logLine = (time: string, name: string): TeacherRecord["log"][number] => ({
 const TEACHERS: TeacherSheet = {
   from: THIS_MONTH.from,
   to: today,
+  workingDays: 20,
   days: [
     { date: "2026-11-02", weekday: 1, working: true, holiday: null, start: "08:30", end: "14:20" },
     { date: "2026-11-03", weekday: 2, working: true, holiday: null, start: "08:30", end: "14:20" },
@@ -92,7 +94,7 @@ const TEACHERS: TeacherSheet = {
       employeeCode: "T-2",
       designation: "TGT",
       records: [rec("2026-11-02", "late", "09:00", 30, [logLine("09:00", "Dev Patel")]), rec("2026-11-03", "absent"), rec("2026-11-04", "holiday")],
-      tally: { present: 0, late: 1, absent: 1, leave: 0, days: 2, percent: 50 },
+      tally: { present: 0, late: 1, half_day: 0, absent: 1, leave: 0, days: 2, percent: 50 },
     },
     {
       id: "t2",
@@ -100,10 +102,10 @@ const TEACHERS: TeacherSheet = {
       employeeCode: null,
       designation: null,
       records: [rec("2026-11-02", "present", "08:10", 0, [logLine("08:10", "Meena Singh")]), rec("2026-11-03", "pending"), rec("2026-11-04", "holiday")],
-      tally: { present: 1, late: 0, absent: 0, leave: 0, days: 1, percent: 100 },
+      tally: { present: 1, late: 0, half_day: 0, absent: 0, leave: 0, days: 1, percent: 100 },
     },
   ],
-  summary: { teachers: 2, present: 1, late: 1, absent: 1 },
+  summary: { teachers: 2, present: 1, late: 1, half_day: 0, absent: 1 },
 };
 
 function open(path = "/attendance/students", extra: Record<string, Handler> = {}) {
@@ -183,7 +185,7 @@ describe("three pages, no tabs (2026-11-10: they were the three tabs of one page
   });
 
   it("Staff has its own title (built 2026-11-22, it was coming) and asks only for the staff's attendance", async () => {
-    const { calls } = open("/attendance/staff", { "GET /attendance/staff": () => ({ ...TEACHERS, departments: [], staff: [], summary: { staff: 0, present: 0, late: 0, absent: 0, leave: 0 } }) });
+    const { calls } = open("/attendance/staff", { "GET /attendance/staff": () => ({ ...TEACHERS, departments: [], staff: [], summary: { staff: 0, present: 0, late: 0, half_day: 0, absent: 0, leave: 0 } }) });
     expect(await screen.findByRole("heading", { name: "Staff attendance", level: 1 })).toBeInTheDocument();
     expect(screen.queryByText("Staff attendance is coming soon")).not.toBeInTheDocument();
     await waitFor(() => expect(reads(calls, "/attendance/staff")).toHaveLength(1));
@@ -296,6 +298,26 @@ describe("Student: the classes and their children", () => {
   });
 });
 
+describe("the school's working days of the days picked (2026-12-18)", () => {
+  it("Student: beside the date box, as the server counted them for the whole range", async () => {
+    open();
+    expect(await screen.findByText("19 working days")).toBeInTheDocument();
+  });
+
+  it("Teacher: beside the date box", async () => {
+    open("/attendance/teachers");
+    expect(await screen.findByText("20 working days")).toBeInTheDocument();
+  });
+
+  it("Staff: beside the date box, and one day or none is said in the singular or as none", async () => {
+    open("/attendance/staff", { "GET /attendance/staff": () => ({ ...TEACHERS, workingDays: 1, departments: [], staff: [], summary: { staff: 0, present: 0, late: 0, half_day: 0, absent: 0, leave: 0 } }) });
+    expect(await screen.findByText("1 working day")).toBeInTheDocument();
+    cleanup();
+    open("/attendance/staff", { "GET /attendance/staff": () => ({ ...TEACHERS, workingDays: 0, departments: [], staff: [], summary: { staff: 0, present: 0, late: 0, half_day: 0, absent: 0, leave: 0 } }) });
+    expect(await screen.findByText("No working days")).toBeInTheDocument();
+  });
+});
+
 describe("Student: the list", () => {
   it("four numbers of the class: how many children, how many days they were there and not there, and the attendance rate (no Late: late is there)", async () => {
     // A person who wants less motion: the numbers are shown at once instead of counting up.
@@ -369,7 +391,7 @@ describe("Student: the list", () => {
   });
 
   it("a class with no children says so", async () => {
-    open("/attendance/students", { "GET /attendance/students": () => ({ ...RANGE, students: [], summary: { students: 0, present: 0, absent: 0, late: 0, leave: 0, percent: null } }) });
+    open("/attendance/students", { "GET /attendance/students": () => ({ ...RANGE, students: [], summary: { students: 0, present: 0, absent: 0, late: 0, half_day: 0, leave: 0, percent: null } }) });
     expect(await screen.findByText("No student in this class yet")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
@@ -431,7 +453,7 @@ describe("Student: this week, a register for it, and the day in two sides (2026-
   });
 
   it("the Staff page has the same date box, opens on today, keeps a pick in the address and asks the staff's sheet for those days", async () => {
-    const { calls, router, user } = open("/attendance/staff", { "GET /attendance/staff": () => ({ ...TEACHERS, departments: [], staff: [], summary: { staff: 0, present: 0, late: 0, absent: 0, leave: 0 } }) });
+    const { calls, router, user } = open("/attendance/staff", { "GET /attendance/staff": () => ({ ...TEACHERS, departments: [], staff: [], summary: { staff: 0, present: 0, late: 0, half_day: 0, absent: 0, leave: 0 } }) });
     expect(await screen.findByText("No staff yet")).toBeInTheDocument();
     expect(dateBox({ from: today, to: today })).toBeInTheDocument();
     expect(Object.fromEntries(lastQuery(calls, "/attendance/staff"))).toEqual({ from: today, to: today });
@@ -598,7 +620,7 @@ describe("Student: the Filters card, today's column and the pages (2026-11-16)",
     expect(screen.getByText("Showing 1 to 2 of 2 students")).toBeInTheDocument();
     cleanup();
     for (const slice of allApiSlices) store.dispatch(slice.util.resetApiState());
-    open("/attendance/students", { "GET /attendance/students": () => ({ ...RANGE, students: [], summary: { students: 0, present: 0, absent: 0, late: 0, leave: 0, percent: null } }) });
+    open("/attendance/students", { "GET /attendance/students": () => ({ ...RANGE, students: [], summary: { students: 0, present: 0, absent: 0, late: 0, half_day: 0, leave: 0, percent: null } }) });
     await screen.findByText("No student in this class yet");
     expect(screen.queryByRole("navigation", { name: "Pages of students" })).not.toBeInTheDocument();
   });
@@ -714,7 +736,7 @@ describe("Student: the school only looks (2026-11-17)", () => {
     to: "2026-11-17",
     days: [day("2026-11-16", 1), day("2026-11-17", 2, { taken: false })],
     students: [kid("s1", "Asha Verma", 1, [{ date: "2026-11-16", status: "present", reason: null }]), kid("s2", "Kabir Rao", 2, [])],
-    summary: { students: 2, present: 1, absent: 0, late: 0, leave: 0, percent: 100 },
+    summary: { students: 2, present: 1, absent: 0, late: 0, half_day: 0, leave: 0, percent: 100 },
   };
 
   it("a child with no mark on a day up to today says Not taken; the days that have not come say nothing", async () => {
@@ -767,13 +789,13 @@ describe("Student: only what is needed, did the child come or not (2026-11-17)",
       kid("s1", "Asha Verma", 1, [{ date: "2026-11-16", status: "late", reason: "Bus was late" }, { date: "2026-11-17", status: "present", reason: null }]),
       kid("s2", "Kabir Rao", 2, [{ date: "2026-11-16", status: "leave", reason: "Wedding" }, { date: "2026-11-17", status: "absent", reason: null }]),
     ],
-    summary: { students: 2, present: 1, absent: 1, late: 1, leave: 1, percent: 50 },
+    summary: { students: 2, present: 1, absent: 1, late: 1, half_day: 0, leave: 1, percent: 50 },
   };
   const NOTHING_TAKEN: StudentRange = {
     ...MARKED,
     days: [day("2026-11-16", 1, { taken: false }), day("2026-11-17", 2, { taken: false })],
     students: [kid("s1", "Asha Verma", 1, []), kid("s2", "Kabir Rao", 2, [])],
-    summary: { students: 2, present: 0, absent: 0, late: 0, leave: 0, percent: null },
+    summary: { students: 2, present: 0, absent: 0, late: 0, half_day: 0, leave: 0, percent: null },
   };
 
   it("the columns are the days, then Present, Absent and %: no Late, no Leave, no Remarks", async () => {
@@ -924,7 +946,7 @@ describe("Teacher: who came, and when", () => {
     expect(Object.fromEntries(lastQuery(calls, "/attendance/teachers"))).toEqual({ from: THIS_MONTH.from, to: THIS_MONTH.to });
     expect(reads(calls, "/attendance/teachers")).toHaveLength(1);
     const dev = rowOf("Dev Patel");
-    expect(within(dev).getByLabelText("Dev Patel, 2 Nov: Late at 9:00 AM, Late by 30 min")).toHaveTextContent("L");
+    expect(within(dev).getByLabelText("Dev Patel, 2 Nov: Present · Late at 9:00 AM, Late by 30 min")).toHaveTextContent("P·L");
     expect(within(dev).getByLabelText("Dev Patel, 3 Nov: Absent")).toHaveTextContent("A");
     expect(within(dev).getByLabelText("Dev Patel, 4 Nov: Holiday: Diwali")).toHaveTextContent("H");
     const meena = rowOf("Meena Singh");
@@ -970,7 +992,7 @@ describe("Teacher: who came, and when", () => {
     // The days are named in full (Mon 2), not by a letter.
     expect(within(table).getByRole("columnheader", { name: /^Mon 2 Nov/ })).toBeInTheDocument();
     const dev = rowOf("Dev Patel");
-    expect(within(dev).getByLabelText("Dev Patel, 2 Nov: Late at 9:00 AM, Late by 30 min")).toHaveTextContent("L");
+    expect(within(dev).getByLabelText("Dev Patel, 2 Nov: Present · Late at 9:00 AM, Late by 30 min")).toHaveTextContent("P·L");
     expect(dev).toHaveTextContent("9:00 AM");
     expect(rowOf("Meena Singh")).toHaveTextContent("8:10 AM");
     // A day with no check-in has no time.
@@ -982,8 +1004,8 @@ describe("Teacher: who came, and when", () => {
     const november = { from: "2026-11-01", to: "2026-11-30" };
     open(`/attendance/teachers?from=${november.from}&to=${november.to}`, { "GET /attendance/teachers": () => ({ ...TEACHERS, ...november }) });
     await screen.findByRole("table", { name: "Attendance of the teachers" });
-    const mark = within(rowOf("Dev Patel")).getByLabelText("Dev Patel, 2 Nov: Late at 9:00 AM, Late by 30 min");
-    expect(mark).toHaveAttribute("title", "Dev Patel, 2 Nov: Late at 9:00 AM, Late by 30 min");
+    const mark = within(rowOf("Dev Patel")).getByLabelText("Dev Patel, 2 Nov: Present · Late at 9:00 AM, Late by 30 min");
+    expect(mark).toHaveAttribute("title", "Dev Patel, 2 Nov: Present · Late at 9:00 AM, Late by 30 min");
     expect(mark.parentElement).not.toHaveTextContent(/AM|PM/);
   });
 
@@ -1009,7 +1031,7 @@ describe("Teacher: who came, and when", () => {
   });
 
   it("a school with no teacher says so", async () => {
-    open("/attendance/teachers", { "GET /attendance/teachers": () => ({ ...TEACHERS, teachers: [], summary: { teachers: 0, present: 0, late: 0, absent: 0 } }) });
+    open("/attendance/teachers", { "GET /attendance/teachers": () => ({ ...TEACHERS, teachers: [], summary: { teachers: 0, present: 0, late: 0, half_day: 0, absent: 0 } }) });
     expect(await screen.findByText("No teacher yet")).toBeInTheDocument();
   });
 });
@@ -1083,10 +1105,10 @@ describe("the school marks a teacher's day (2026-11-06)", () => {
     return { ...ctx, dialog };
   }
 
-  it("every day in a teacher's window can be changed: the form has Present, Absent and Leave, the time (for Present) and a note", async () => {
+  it("every day in a teacher's window can be changed: the form has Present, Half day, Absent and Leave, the time (for Present) and a note", async () => {
     const { dialog } = await openChange();
     const form = within(dialog).getByRole("group", { name: "Change 3 Nov" });
-    expect(within(form).getAllByRole("radio").map((r) => r.closest("label")?.textContent)).toEqual(["Present", "Absent", "Leave"]);
+    expect(within(form).getAllByRole("radio").map((r) => r.closest("label")?.textContent)).toEqual(["Present", "Half day", "Absent", "Leave"]);
     expect(within(form).getByRole("radio", { name: "Absent" })).toBeChecked(); // what the day is now
     expect(within(form).queryByLabelText("Time")).not.toBeInTheDocument();
     expect(within(form).getByLabelText("Note")).toHaveAttribute("maxlength", "300");
@@ -1121,7 +1143,7 @@ describe("the school marks a teacher's day (2026-11-06)", () => {
     const { calls, user, dialog } = await openChange("3 Nov", {
       "GET /attendance/teachers": () => state,
       "PUT /attendance/teachers/t1/day": () => {
-        state = { ...TEACHERS, teachers: TEACHERS.teachers.map((t) => (t.id === "t1" ? { ...t, records: t.records.map((r) => (r.date === "2026-11-03" ? SAVED : r)), tally: { ...t.tally, present: 1, late: 1, absent: 0, days: 2, percent: 100 } } : t)) };
+        state = { ...TEACHERS, teachers: TEACHERS.teachers.map((t) => (t.id === "t1" ? { ...t, records: t.records.map((r) => (r.date === "2026-11-03" ? SAVED : r)), tally: { ...t.tally, present: 1, late: 1, half_day: 0, absent: 0, days: 2, percent: 100 } } : t)) };
         return SAVED;
       },
     });
@@ -1155,7 +1177,7 @@ describe("the school marks a teacher's day (2026-11-06)", () => {
   });
 
   it("a day of a teacher who has no login can be marked too (it is the only way they are counted)", async () => {
-    const noLogin = { ...TEACHERS, teachers: [{ ...TEACHERS.teachers[0], records: [rec("2026-11-02", "no_login"), rec("2026-11-03", "no_login")], tally: { present: 0, late: 0, absent: 0, leave: 0, days: 0, percent: null } }] };
+    const noLogin = { ...TEACHERS, teachers: [{ ...TEACHERS.teachers[0], records: [rec("2026-11-02", "no_login"), rec("2026-11-03", "no_login")], tally: { present: 0, late: 0, half_day: 0, absent: 0, leave: 0, days: 0, percent: null } }] };
     const { user } = open("/attendance/teachers", { "GET /attendance/teachers": () => noLogin });
     await screen.findByRole("table", { name: "Attendance of the teachers" });
     await user.click(within(rowOf("Dev Patel")).getByRole("button", { name: "Dev Patel" }));

@@ -24,6 +24,7 @@ import type {
   ListStudentsQuery,
   ListInactiveQuery,
   LookupGuardianInput,
+  FormNumberCheckInput,
   MoveStudentInput,
   PromotionQuery,
   ReactivateStudentsInput,
@@ -198,6 +199,12 @@ export const reactivateStudents = asyncHandler(async (req: Request, res: Respons
 export const lookupGuardian = asyncHandler(async (req: Request, res: Response) => {
   const { mobile } = body<LookupGuardianInput>(req);
   return sendOk(res, { guardian: await GuardianService.lookup(tenantOf(req), mobile) });
+});
+
+/** "Is this form number another student's?" while it is typed: whose it is, or nothing. */
+export const checkFormNumber = asyncHandler(async (req: Request, res: Response) => {
+  const { number, studentId } = body<FormNumberCheckInput>(req);
+  return sendOk(res, { taken: await StudentService.formNumberHolder(tenantOf(req), number, studentId) });
 });
 
 /** The sample spreadsheet for a bulk import, made for this school (its classes in the Class dropdown). */

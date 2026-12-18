@@ -19,6 +19,8 @@ export interface StudentRow {
   name: string;
   admissionNumber: string;
   status: 'active' | 'inactive';
+  /** The number of the student's form in the office file (the list; the search finds it). */
+  formNumber?: string | null;
   place: StudentPlace | null;
   /** How many details the student still lacks (a bulk upload brings students without them); the list marks the student. */
   missingCount?: number;
@@ -102,6 +104,7 @@ export interface StudentDetail extends StudentRow {
   apaarId?: string | null;
   pen?: string | null;
   srNumber?: string | null;
+  formNumber?: string | null;
   emergencyMobile?: string | null;
   disability?: string | null;
   medicalNotes?: string | null;

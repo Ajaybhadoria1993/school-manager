@@ -25,7 +25,7 @@ export interface StaffDay {
 }
 
 /** Which line of the report a day's status belongs to; a day that is not theirs (a day off, before they joined) belongs to none. */
-const LINE_OF: Partial<Record<string, keyof StaffDay>> = { present: "present", late: "present", absent: "absent", leave: "leave", pending: "notMarked", no_login: "notMarked" };
+const LINE_OF: Partial<Record<string, keyof StaffDay>> = { present: "present", late: "present", half_day: "present", absent: "absent", leave: "leave", pending: "notMarked", no_login: "notMarked" };
 
 /** "Ravi Sharma, Sunita Rao and 3 more", or "None". */
 function namesLine(names: string[]): string {

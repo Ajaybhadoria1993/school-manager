@@ -15,6 +15,8 @@ export const queryKeys = {
   chatThread: (id: string) => ['chat', 'thread', id] as const,
   myLeaves: ['leave', 'mine'] as const,
   myClass: (unit: string) => ['classroom', 'my-class', unit] as const,
+  feedbackInbox: ['classroom', 'feedback', 'inbox'] as const,
+  feedback: (studentId: string) => ['classroom', 'feedback', studentId] as const,
   classDay: (unit: string, date: string, canMark: boolean) =>
     ['attendance', 'class-day', unit, date, canMark] as const,
   register: (unit: string, from: string, to: string, teacher: boolean) =>

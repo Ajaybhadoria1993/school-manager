@@ -85,6 +85,11 @@ export function rangeLabel(r: Days): string {
   return a.year === b.year ? `${short(r.from)} – ${short(r.to)}` : `${short(r.from)} ${a.year} – ${short(r.to)} ${b.year}`;
 }
 
+/** The dashboard's header tag: one day says "Working day" (no count), more days the count. */
+export const workingDayTag = (n: number, oneDay: boolean): string => (oneDay ? (n === 0 ? "No working day" : "Working day") : workingDaysText(n));
+/** The school's working days of the days picked, in words: "26 working days", "1 working day", "No working days". */
+export const workingDaysText = (n: number): string => (n === 0 ? "No working days" : n === 1 ? "1 working day" : `${n} working days`);
+
 /** What the figures are compared with, in words ("vs yesterday"). */
 export const comparisonLabel = (tab: RangeTab): string => (tab === "today" ? "yesterday" : tab === "week" ? "last week" : tab === "month" ? "last month" : tab === "year" ? "last year" : "previous period");
 

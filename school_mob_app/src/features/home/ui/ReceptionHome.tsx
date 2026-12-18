@@ -30,14 +30,19 @@ import { MyDayCard } from './MyDayCard';
 const call = (mobile: string) =>
   void Linking.openURL(`tel:${mobile.replace(/\D/g, '').slice(-10)}`);
 
+/** Who came today: present, late and half day. */
+const cameIn = (c: { present: number; late: number; half_day?: number }) =>
+  c.present + c.late + (c.half_day ?? 0);
+
 /** Teachers or staff today: who is not in first. */
 function People({ title, d }: { title: string; d: PeopleToday }) {
   const order: Record<string, number> = {
     not_in: 0,
     absent: 1,
     leave: 2,
-    late: 3,
-    present: 4,
+    half_day: 3,
+    late: 4,
+    present: 5,
   };
   const people = [...d.people]
     .sort((a, b) => order[a.status] - order[b.status])
@@ -137,9 +142,9 @@ export function ReceptionHome({
                 ? [
                     {
                       label: 'Students present',
-                      value: `${
-                        d.students.counts.present + d.students.counts.late
-                      } / ${d.students.total}`,
+                      value: `${cameIn(d.students.counts)} / ${
+                        d.students.total
+                      }`,
                       note: `${d.students.counts.absent} absent`,
                       icon: 'usercheck' as const,
                     },
@@ -149,9 +154,9 @@ export function ReceptionHome({
                 ? [
                     {
                       label: 'Teachers in',
-                      value: `${
-                        d.teachers.counts.present + d.teachers.counts.late
-                      } / ${d.teachers.total}`,
+                      value: `${cameIn(d.teachers.counts)} / ${
+                        d.teachers.total
+                      }`,
                       note: peopleHint(d.teachers),
                       icon: 'users' as const,
                       tone: 'violet' as const,
@@ -162,9 +167,7 @@ export function ReceptionHome({
                 ? [
                     {
                       label: 'Staff in',
-                      value: `${d.staff.counts.present + d.staff.counts.late} / ${
-                        d.staff.total
-                      }`,
+                      value: `${cameIn(d.staff.counts)} / ${d.staff.total}`,
                       note: peopleHint(d.staff),
                       icon: 'users' as const,
                       tone: 'sky' as const,

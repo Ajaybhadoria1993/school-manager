@@ -49,6 +49,8 @@ let tree: ReactTestRenderer.ReactTestRenderer;
 let client: QueryClient;
 let posted: { url: string; body: Record<string, unknown> }[] = [];
 let refuse: { code: string; message: string; details: object[] } | null = null;
+/** The form numbers other students have (number -> who), for the live check. */
+let holders: Record<string, { name: string; admissionNumber: string; inactive: boolean }> = {};
 const done = jest.fn();
 
 const settle = async () => {
@@ -119,6 +121,7 @@ beforeEach(() => {
   routes = [];
   posted = [];
   refuse = null;
+  holders = {};
   done.mockClear();
   authedApi.defaults.adapter = async config => {
     const url = String(config.url);
@@ -139,6 +142,8 @@ beforeEach(() => {
       posted.push({ url, body: config.data ? JSON.parse(String(config.data)) : {} });
       if (url === '/students/guardians/lookup') {
         data = { guardian: null };
+      } else if (url === '/students/form-number-check') {
+        data = { taken: holders[(config.data ? JSON.parse(String(config.data)) : {}).number] ?? null };
       } else if (refuse) {
         const failure = refuse;
         throw Object.assign(new Error('refused'), {
@@ -306,5 +311,95 @@ describe('AdmitStudentScreen', () => {
     await settle();
     expect(posted.filter(p => p.url === '/students').at(-1)?.body.raiseSeatsTo).toBe(41);
     expect(done).toHaveBeenCalledWith('st1');
+  });
+});
+
+describe('the form number of the office file', () => {
+  const fields = settings.fields as Record<string, string>;
+  beforeEach(() => {
+    fields.formNumber = 'optional';
+  });
+  afterEach(() => {
+    delete fields.formNumber;
+  });
+
+  async function toTheAcademicStep() {
+    await open();
+    await fillPersonal();
+    await press('Next');
+    await pick('Class *', 'Class 5');
+    await typeIn('School name *', 'Little Flower School');
+  }
+  async function finishFromAcademic() {
+    await press('Next');
+    await pick('Relation *', 'Father');
+    await typeIn('Mobile number *', '9876500011');
+    await typeIn('Name *', 'Ravi Verma');
+    await press('Next');
+    await pick('Religion', 'Hindu');
+    await press('Admit');
+    await settle();
+  }
+
+  const waitForCheck = () =>
+    act(async () => {
+      await new Promise<void>(resolve => setTimeout(resolve, 700));
+    });
+  const checks = () => posted.filter(p => p.url === '/students/form-number-check');
+
+  it('warns while it is typed when another student has the number: one request, the number the person stopped on', async () => {
+    holders = { '5': { name: 'Bina Rao', admissionNumber: 'ADM-2026-0003', inactive: false } };
+    await toTheAcademicStep();
+    await typeIn('Form number', '6');
+    await typeIn('Form number', '65');
+    await typeIn('Form number', '5');
+    await waitForCheck();
+    await settle();
+    expect(checks()).toHaveLength(1);
+    expect(checks()[0].body).toEqual({ number: '5' });
+    expect(words()).toContain("Form number 5 is already Bina Rao's (ADM-2026-0003). Use another number");
+    // Another number is free: the warning goes.
+    await typeIn('Form number', '9');
+    await waitForCheck();
+    await settle();
+    expect(words()).not.toContain('is already Bina Rao');
+  });
+
+  it('asks nothing for an empty box', async () => {
+    await toTheAcademicStep();
+    await waitForCheck();
+    expect(checks()).toHaveLength(0);
+  });
+
+  it('is an optional box in Academic and what is typed goes with the admission', async () => {
+    await toTheAcademicStep();
+    expect(words()).toContain('Form number');
+    await typeIn('Form number', '5');
+    await finishFromAcademic();
+    expect(posted.find(p => p.url === '/students')!.body).toMatchObject({ formNumber: '5' });
+    expect(done).toHaveBeenCalledWith('st1');
+  });
+
+  it('can be left empty: nothing is sent for it', async () => {
+    await toTheAcademicStep();
+    await finishFromAcademic();
+    expect(posted.find(p => p.url === '/students')!.body.formNumber).toBeUndefined();
+  });
+
+  it('a number that is another student’s is refused in the server’s words, under its box in Academic', async () => {
+    await toTheAcademicStep();
+    await typeIn('Form number', '5');
+    await press('Next');
+    await pick('Relation *', 'Father');
+    await typeIn('Mobile number *', '9876500011');
+    await typeIn('Name *', 'Ravi Verma');
+    await press('Next');
+    await pick('Religion', 'Hindu');
+    const taken = "Form number 5 is already Bina Rao's (ADM-2026-0003). Use another number";
+    refuse = { code: 'FORM_NUMBER_TAKEN', message: taken + '.', details: [{ path: 'formNumber', message: taken }] };
+    await press('Admit');
+    await settle();
+    expect(words()).toContain(taken);
+    expect(done).not.toHaveBeenCalled();
   });
 });

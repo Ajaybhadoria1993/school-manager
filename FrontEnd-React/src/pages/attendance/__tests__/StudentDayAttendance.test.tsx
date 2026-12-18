@@ -35,6 +35,7 @@ const counted = (statuses: AttendanceStatus[]) => ({
   present: statuses.filter((s) => s === "present").length,
   absent: statuses.filter((s) => s === "absent").length,
   late: statuses.filter((s) => s === "late").length,
+  half_day: statuses.filter((s) => s === "half_day").length,
   leave: statuses.filter((s) => s === "leave").length,
 });
 const group = (over: Partial<StudentsDayGroup> & Pick<StudentsDayGroup, "classId" | "label" | "students">): StudentsDayGroup => ({
@@ -159,7 +160,7 @@ describe("every class of the day, class by class", () => {
     const kabir = row("Class 1", "Kabir Rao");
     expect(within(kabir).getByText("02")).toBeInTheDocument();
     expect(within(kabir).getByText("ADM-S2")).toBeInTheDocument();
-    expect(within(kabir).getAllByRole("radio").map((m) => m.closest("label")?.textContent)).toEqual(["PPresent", "AAbsent", "LLate", "LvLeave"]);
+    expect(within(kabir).getAllByRole("radio").map((m) => m.closest("label")?.textContent)).toEqual(["PPresent", "AAbsent", "LLate", "HHalf day", "LvLeave"]);
     expect(within(kabir).getByRole("radio", { name: "Absent" })).toBeChecked();
     expect(within(row("Class 1", "Asha Verma")).getByRole("radio", { name: "Present" })).toBeChecked();
     for (const mark of screen.getAllByRole("radio")) expect(mark).toBeDisabled();

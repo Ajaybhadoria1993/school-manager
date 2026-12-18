@@ -85,7 +85,7 @@ export function EditStudentForm({
     return klass ? sectionedName(klass.name, section.name, klass.sections.length) : `Section ${section.name}`;
   };
   const classNameOf = useCallback((id: string) => structure.classes.find((c) => c.id === id)?.name, [structure]);
-  const form = useStudentForm(initial, { mode: "edit", classHasSections, rules, classNameOf, custom: ownFields });
+  const form = useStudentForm(initial, { mode: "edit", studentId: student.id, classHasSections, rules, classNameOf, custom: ownFields });
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [overCapacityFor, setOverCapacityFor] = useState<string | null>(null);

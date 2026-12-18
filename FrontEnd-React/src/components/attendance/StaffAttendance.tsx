@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router";
-import { CalendarOff, CalendarX2, ClockAlert, Search, UserRoundCheck, UsersRound } from "lucide-react";
+import { WorkingDaysPill } from "./WorkingDaysPill";
+import { CalendarOff, CalendarX2, Clock4, ClockAlert, Search, UserRoundCheck, UsersRound } from "lucide-react";
 import { STAFF_ROLES } from "../../constants/staffMembers";
 import { useGetStaffAttendanceQuery } from "../../redux/api/attendanceApi";
 import { useAddressSearch } from "../../hooks/useAddressSearch";
@@ -83,6 +84,7 @@ export function StaffAttendance() {
             options={[{ value: ALL, label: "All departments" }, ...(data?.departments ?? []).map((d) => ({ value: d.key, label: `${d.label} (${d.count})` }))]}
           />
         </Field>
+        {data && <WorkingDaysPill days={data.workingDays} />}
         {oneDay && data.days[0].start && data.days[0].end && (
           <p className="rounded-xl border border-border bg-surface px-3.5 py-2 text-sm font-semibold text-foreground-muted shadow-card">
             {shortDay(data.days[0].date)} · School {clock12(data.days[0].start)} to {clock12(data.days[0].end)}
@@ -96,10 +98,11 @@ export function StaffAttendance() {
         <Card className="px-5 py-10 text-center text-sm text-danger">{getApiError(res.error)?.message ?? "Could not load the attendance."}</Card>
       ) : (
         <div aria-busy={res.isFetching || undefined} className={cn("space-y-5 transition-opacity", res.isFetching && "opacity-70")}>
-          <section aria-label="About the staff's attendance" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          <section aria-label="About the staff's attendance" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
             <StatTile label="Staff" value={data.summary.staff} icon={UsersRound} tone="primary" />
             <StatTile label="Present" value={data.summary.present} icon={UserRoundCheck} tone="success" />
             <StatTile label="Late" value={data.summary.late} icon={ClockAlert} tone="warning" />
+            <StatTile label="Half day" value={data.summary.half_day} icon={Clock4} tone="navy" />
             <StatTile label="Absent" value={data.summary.absent} icon={CalendarX2} tone="danger" />
             <StatTile label="On leave" value={data.summary.leave} icon={CalendarOff} tone="navy" />
           </section>

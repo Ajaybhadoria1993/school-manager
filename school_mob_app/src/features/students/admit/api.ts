@@ -24,6 +24,13 @@ export interface AdmitSetup {
   inquiry?: FromInquiry;
 }
 
+/** The student who already has a form number. */
+export interface FormNumberHolder {
+  name: string;
+  admissionNumber: string;
+  inactive: boolean;
+}
+
 export const admitApi = {
   async setup(inquiryId?: string): Promise<AdmitSetup> {
     const [capacity, structure, settings, inquiry] = await Promise.all([
@@ -46,6 +53,14 @@ export const admitApi = {
         { mobile },
       )
     ).guardian,
+  /** Who has this form number already (null: nobody, or it is the student's own). One request, once the number stops changing. */
+  formNumberHolder: async (number: string, studentId?: string) =>
+    (
+      await post<{ taken: FormNumberHolder | null }>(
+        '/students/form-number-check',
+        studentId ? { number, studentId } : { number },
+      )
+    ).taken,
   admit: (body: Record<string, unknown>) =>
     post<{ id: string; name: string; admissionNumber?: string }>(
       '/students',

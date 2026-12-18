@@ -3,6 +3,9 @@ import { tenantScope } from "../../tenants/plugins/tenantScope";
 
 export const TEACHER_MARKS = ["present", "absent", "leave"] as const;
 export type TeacherMark = (typeof TEACHER_MARKS)[number];
+/** What the school can put on a day, and what a line of its history can say: the marks, and Half day (2026-12-18: a Present day, left early). */
+export const SCHOOL_MARKS = [...TEACHER_MARKS, "half_day"] as const;
+export type SchoolMark = (typeof SCHOOL_MARKS)[number];
 export const MAX_NOTE = 300;
 
 /**
@@ -28,9 +31,13 @@ export interface ITeacherAttendance {
   lateByMinutes: number | null;
   /** Who made the day's mark: the teacher themselves, or the school. */
   source: "self" | "school";
+  /** They came, and were there for half the day only (2026-12-18): they said so themselves, or the school did. */
+  halfDay?: boolean;
+  /** Why they left before school ended. */
+  leftReason?: string | null;
   /** The school's latest note (why a day was marked so). */
   note: string | null;
-  log: { at: Date; action: "checked_in" | "checked_out" | "marked_by_school"; status: TeacherMark; by: { name: string; role: string }; note: string | null }[];
+  log: { at: Date; action: "checked_in" | "checked_out" | "marked_by_school"; status: SchoolMark; by: { name: string; role: string }; note: string | null }[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -45,6 +52,8 @@ const teacherAttendanceSchema = new Schema<ITeacherAttendance>(
     checkedOutAt: { type: Date, default: null },
     lateByMinutes: { type: Number, default: null, min: 0 },
     source: { type: String, enum: ["self", "school"], default: "self", required: true },
+    halfDay: { type: Boolean, default: false },
+    leftReason: { type: String, default: null, maxlength: MAX_NOTE },
     note: { type: String, default: null, maxlength: MAX_NOTE },
     log: {
       type: [
@@ -52,7 +61,7 @@ const teacherAttendanceSchema = new Schema<ITeacherAttendance>(
           {
             at: { type: Date, required: true },
             action: { type: String, enum: ["checked_in", "checked_out", "marked_by_school"], required: true },
-            status: { type: String, enum: TEACHER_MARKS, default: "present" },
+            status: { type: String, enum: SCHOOL_MARKS, default: "present" },
             by: { type: new Schema({ name: String, role: String }, { _id: false }), required: true },
             note: { type: String, default: null, maxlength: MAX_NOTE },
           },

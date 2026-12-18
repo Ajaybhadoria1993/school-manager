@@ -133,3 +133,20 @@ describe("My leave: a teacher or a staff member asks the school for leave", () =
     await waitFor(() => expect(posts(calls, "/attendance/leaves/mine/l1/cancel")).toHaveLength(1));
   });
 });
+
+describe("a half day today (2026-12-18)", () => {
+  it("is sent with why, only once the management team tick is made", async () => {
+    const { calls, user } = openPage([], { "POST /attendance/teachers/me/half-day": () => ({ status: "half_day", checkedOutTime: "11:05" }) });
+    await user.click(await screen.findByRole("button", { name: "Half day today" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Half day today" }));
+    await user.type(dialog.getByRole("textbox", { name: /Reason/ }), "Doctor visit");
+    await user.click(dialog.getByRole("button", { name: "Submit" }));
+    expect(dialog.getByText("Tick that you have told the management team")).toBeInTheDocument();
+    expect(calls.filter((c) => c.method === "POST")).toHaveLength(0);
+    await user.click(dialog.getByRole("checkbox", { name: "I have told the management team" }));
+    await user.click(dialog.getByRole("button", { name: "Submit" }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(1));
+    expect(calls.find((c) => c.method === "POST")!.body).toEqual({ reason: "Doctor visit", told: true });
+    expect(await screen.findByRole("dialog", { name: "Half day saved" })).toHaveTextContent("11:05 AM");
+  });
+});

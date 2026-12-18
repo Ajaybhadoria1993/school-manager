@@ -24,7 +24,7 @@ describe("the headings of the menu and the order under them (2026-11-29)", () =>
   it("the school admin: Main, People, Academics, Attendance & leave, Finance & transport, Office, School setup, Account", () => {
     expect(headingsOf(person("school_admin"))).toEqual([
       ["Main", ["Dashboard", "Calendar"]],
-      ["People", ["Students", "Teachers", "Staff", "Login activity", "Inquiries", "Requests"]],
+      ["People", ["Students", "Teachers", "Staff", "Login activity", "Inquiries", "Feedback Inbox", "Requests"]],
       ["Academics", ["Classes", "Timetable (School timings, Class timetables, Teacher timetable, Exam timetable)", "Teacher Daily Report", "Exam", "Class tests", "Result"]],
       ["Attendance & leave", ["Attendance (Student, Teacher, Staff, QR code)", "Leave & arrangements", "Student pickup", "Student leave"]],
       ["Finance & transport", ["Fees (Fee structure, Student fees)", "Events & functions", "Transport (Vehicles, Drivers, Routes, Live tracking)", "Accounts (Expenses, Payroll, Day book)"]],
@@ -137,6 +137,7 @@ describe("the menu of the people who run a school", () => {
       ["Staff", "/staff"],
       ["Login activity", "/login-activity"],
       ["Inquiries", "/inquiries"],
+      ["Feedback Inbox", "/feedback-inbox"],
       ["Requests", "/requests"],
       ["Classes", "/school-class"],
       ["School timings", "/school/timings"],

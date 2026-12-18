@@ -11,10 +11,10 @@ import { StaffMember, type IStaffMember } from "../../staff/models/StaffMember";
 import { User } from "../../users/models/User";
 import { StaffAttendance, type IStaffAttendance } from "../models/StaffAttendance";
 import type { MarkPresentInput, MonthQuery, MyDayQuery, StaffSheetQuery } from "../schemas/attendance.schemas";
-import { schoolDays } from "./schoolDays";
+import { schoolDays, workingCount } from "./schoolDays";
 import { StaffLeaveService } from "./staffLeave.service";
 import { mirrorDay, unmirrorDay } from "./sharedPerson";
-import { leftUpdate, secondScan, type ScanMark } from "./leaving";
+import { earlyLeaving, halfDayUpdate, leftUpdate, mayTakeHalfDay, secondScan, type LeftEarly, type ScanMark } from "./leaving";
 import { assertAtSchool } from "./atSchool";
 import { attendanceRule } from "./rule";
 import { ON_LEAVE_MESSAGE, USUAL_RULE, mayUndo, onlyThisWay, undoUntil, type AttendanceRule } from "./selfMark";
@@ -115,8 +115,26 @@ export class StaffAttendanceService {
     return { ...(await StaffAttendanceService.myDay(tenantId, userId, {})), alreadyMarked };
   }
 
-  /** A scan of the school's QR: the day's first is coming (the rules of `checkIn`), a later one is leaving. */
-  static async scan(tenantId: string, userId: string, rule: AttendanceRule): Promise<ScanMark> {
+  /** A half day said from their own login (2026-12-18, the rules of `TeacherAttendanceService.halfDay`). */
+  static async halfDay(tenantId: string, userId: string, reason: string): Promise<MyDayDto> {
+    const staff = await StaffAttendanceService.staffOf(tenantId, userId);
+    const now = indiaNow();
+    const [school] = await schoolDays(tenantId, now.date, now.date);
+    const record = await StaffAttendanceService.recordOf(tenantId, staff._id, now.date);
+    mayTakeHalfDay(record, school.end, now.minutes);
+    const user = await User.findById(userId).select("name role").lean();
+    const by = { name: user?.name ?? staff.name, role: user?.role ?? "staff" };
+    const done = await StaffAttendance.updateOne({ tenantId: asId(tenantId), _id: record._id, halfDay: { $ne: true } }, halfDayUpdate(record, now.at, by, reason));
+    if (done.modifiedCount > 0) {
+      await mirrorDay("staff", tenantId, staff._id, fromDay(now.date));
+      void StaffAttendanceService.tellTheSchool(tenantId, now.date, staff._id.toString(), userId);
+      Notify.personMoved(tenantId, userId, { move: "left", name: staff.name, roleLabel: staffRoleLabel(staff.role, staff.roleOther), time: minutesToClock(now.minutes), lateByMinutes: 0, link: "/attendance/staff", note: `Half day: ${reason}` });
+    }
+    return StaffAttendanceService.myDay(tenantId, userId, {});
+  }
+
+  /** A scan of the school's QR: the day's first is coming (the rules of `checkIn`), a later one is leaving (before school ends: why, `said`). */
+  static async scan(tenantId: string, userId: string, rule: AttendanceRule, said?: LeftEarly): Promise<ScanMark> {
     const staff = await StaffAttendanceService.staffOf(tenantId, userId);
     const now = indiaNow();
     const record = await StaffAttendanceService.recordOf(tenantId, staff._id, now.date);
@@ -126,11 +144,14 @@ export class StaffAttendanceService {
     }
     const action = secondScan(record, now.at, rule.scanOut);
     if (action === "out") {
+      const [school] = await schoolDays(tenantId, now.date, now.date);
+      const early = earlyLeaving(record, school.end, now.minutes, said);
       const user = await User.findById(userId).select("role").lean();
-      await StaffAttendance.updateOne({ tenantId: asId(tenantId), _id: record._id }, leftUpdate(now.at, { name: staff.name, role: user?.role ?? "staff" }));
+      await StaffAttendance.updateOne({ tenantId: asId(tenantId), _id: record._id }, leftUpdate(now.at, { name: staff.name, role: user?.role ?? "staff" }, early));
       await mirrorDay("staff", tenantId, staff._id, fromDay(now.date));
       void StaffAttendanceService.tellTheSchool(tenantId, now.date, staff._id.toString(), userId);
-      if (!record.checkedOutAt) Notify.personMoved(tenantId, userId, { move: "left", name: staff.name, roleLabel: staffRoleLabel(staff.role, staff.roleOther), time: minutesToClock(now.minutes), lateByMinutes: 0, link: "/attendance/staff" });
+      const note = early ? `${early.halfDay ? "Half day" : "Left early"}${early.reason ? `: ${early.reason}` : ""}` : undefined;
+      if (!record.checkedOutAt) Notify.personMoved(tenantId, userId, { move: "left", name: staff.name, roleLabel: staffRoleLabel(staff.role, staff.roleOther), time: minutesToClock(now.minutes), lateByMinutes: 0, link: "/attendance/staff", note });
     }
     const at = action === "out" ? now.at : record.checkedInAt!;
     return { action, date: now.date, time: minutesToClock(indiaMinutes(at)), lateByMinutes: record.lateByMinutes ?? 0, name: staff.name };
@@ -172,7 +193,9 @@ export class StaffAttendanceService {
   static async sheet(tenantId: string, query: StaffSheetQuery) {
     const now = indiaNow();
     const to = query.to > now.date ? now.date : query.to;
-    const days = query.from > to ? [] : await schoolDays(tenantId, query.from, to);
+    // The days of the whole range asked, read once: the sheet shows the ones up to today, and counts them all as the school's working days.
+    const all = query.from > query.to ? [] : await schoolDays(tenantId, query.from, query.to);
+    const days = all.filter((d) => d.date <= to);
     const everyone = await StaffMember.find({ tenantId: asId(tenantId), ...ON_THE_SHEET }).lean();
     const departments = STAFF_MEMBER_ROLES.map((r) => ({ key: r.key, label: r.label, count: everyone.filter((s) => s.role === r.key).length })).filter((d) => d.count > 0);
     const staff = query.role ? everyone.filter((s) => s.role === query.role) : everyone;
@@ -180,14 +203,16 @@ export class StaffAttendanceService {
     const leaves = await StaffLeaveService.leaveDays(tenantId, "staff", staff.map((s) => s._id), query.from, to);
     const rows = staff.sort((a, b) => a.name.localeCompare(b.name)).map((s) => ({ ...rowFor(s, days, byKey, now, leaves), department: departmentOf(s) }));
     const word = searchWords(query.search);
-    const sum = (key: "present" | "late" | "absent" | "leave") => rows.reduce((n, r) => n + r.tally[key], 0);
+    const sum = (key: "present" | "late" | "half_day" | "absent" | "leave") => rows.reduce((n, r) => n + r.tally[key], 0);
     return {
       from: query.from,
       to,
+      // The school's working days of the whole range asked (the days still to come too).
+      workingDays: workingCount(all),
       days: days.map((d) => ({ date: d.date, weekday: d.weekday, working: d.working, holiday: d.holiday, start: clockOf(d.start), end: clockOf(d.end) })),
       departments,
       staff: word ? rows.filter((r) => finds(word, r) || r.department.label.toLowerCase().includes(word)) : rows,
-      summary: { staff: rows.length, present: sum("present"), late: sum("late"), absent: sum("absent"), leave: sum("leave") },
+      summary: { staff: rows.length, present: sum("present"), late: sum("late"), half_day: sum("half_day"), absent: sum("absent"), leave: sum("leave") },
     };
   }
 

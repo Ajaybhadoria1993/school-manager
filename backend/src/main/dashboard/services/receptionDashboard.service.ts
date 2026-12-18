@@ -26,7 +26,7 @@ export interface ReceptionAccess {
 }
 
 /** Where a teacher or a staff member is today. "not_in": a working day of theirs with no mark yet (or no login to mark it with). */
-export type PersonToday = "present" | "late" | "absent" | "leave" | "not_in";
+export type PersonToday = "present" | "late" | "half_day" | "absent" | "leave" | "not_in";
 
 export interface PeopleTodayDto {
   /** Everyone who works today (a day off, or a person added after school, is in no count). */
@@ -69,14 +69,14 @@ function personOf(row: SheetRow): PeopleTodayDto["people"][number] | null {
   const r = row.records[0];
   if (!r) return null;
   const status: PersonToday | null =
-    r.status === "present" || r.status === "late" || r.status === "absent" || r.status === "leave" ? r.status : r.status === "pending" || r.status === "no_login" ? "not_in" : null;
+    r.status === "present" || r.status === "late" || r.status === "half_day" || r.status === "absent" || r.status === "leave" ? r.status : r.status === "pending" || r.status === "no_login" ? "not_in" : null;
   if (!status) return null;
   return { id: row.id, name: row.name, post: row.department?.label ?? row.designation ?? null, status, time: r.checkedInTime, lateBy: status === "late" ? r.lateByMinutes : null };
 }
 
 function peopleOf(rows: SheetRow[]): PeopleTodayDto {
   const people = rows.map(personOf).filter((p) => p !== null);
-  const counts: Record<PersonToday, number> = { present: 0, late: 0, absent: 0, leave: 0, not_in: 0 };
+  const counts: Record<PersonToday, number> = { present: 0, late: 0, half_day: 0, absent: 0, leave: 0, not_in: 0 };
   for (const p of people) counts[p.status] += 1;
   return { total: people.length, counts, people };
 }

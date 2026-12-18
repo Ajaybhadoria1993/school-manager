@@ -80,9 +80,9 @@ describe("the children's attendance in the days asked", () => {
     await take(s, THU, "late", "absent");
     at(THU, "10:00");
     const today = (await home(s.token)).body.data.period.attendance;
-    expect(today).toEqual({ present: 0, late: 1, absent: 1, leave: 0, percent: 50, before: { absent: 1, percent: 50 } });
+    expect(today).toEqual({ present: 0, late: 1, half_day: 0, absent: 1, leave: 0, percent: 50, before: { absent: 1, percent: 50 } });
     const two = (await home(s.token, `?from=${WED}&to=${THU}`)).body.data.period.attendance;
-    expect(two).toEqual({ present: 1, late: 1, absent: 2, leave: 0, percent: 50, before: { absent: 0, percent: null } });
+    expect(two).toEqual({ present: 1, late: 1, half_day: 0, absent: 2, leave: 0, percent: 50, before: { absent: 0, percent: null } });
   });
 
   it("names the classes with the most absences, most first, and only those that had any", async () => {
@@ -97,7 +97,7 @@ describe("the children's attendance in the days asked", () => {
 
   it("has no share before anything was marked (not 0%)", async () => {
     const s = await setUp();
-    expect((await home(s.token)).body.data.period.attendance).toEqual({ present: 0, late: 0, absent: 0, leave: 0, percent: null, before: { absent: 0, percent: null } });
+    expect((await home(s.token)).body.data.period.attendance).toEqual({ present: 0, late: 0, half_day: 0, absent: 0, leave: 0, percent: null, before: { absent: 0, percent: null } });
   });
 });
 
@@ -115,7 +115,7 @@ describe("the rest of the days asked", () => {
     await request(app).post("/api/v1/attendance/teachers/me/present").set(auth(s.tokens.meena));
     at(THU, "15:00");
     const { teachers } = (await home(s.token)).body.data.period;
-    expect(teachers).toEqual({ present: 1, late: 0, absent: 2, percent: 33, before: { percent: 0 } });
+    expect(teachers).toEqual({ present: 1, late: 0, half_day: 0, absent: 2, percent: 33, before: { percent: 0 } });
   });
 
   it("counts the leave requests that fall on the days (who is off), and on the days before; a declined one does not count", async () => {

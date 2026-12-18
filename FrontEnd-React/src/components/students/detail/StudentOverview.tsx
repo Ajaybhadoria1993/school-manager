@@ -260,6 +260,7 @@ export function StudentOverview({ student, custom = [] }: { student: StudentDeta
           <Row label="APAAR ID">{student.apaarId ?? none}</Row>
           <Row label="PEN (UDISE+)">{student.pen ?? none}</Row>
           <Row label="SR / Scholar no.">{student.srNumber ?? none}</Row>
+          <Row label="Form no.">{student.formNumber ?? none}</Row>
         </dl>
       </Block>
 

@@ -24,9 +24,9 @@ import TeacherAttendancePage from "../TeacherAttendance";
 const today = todayInIndia();
 const DAYS: SheetDay[] = [{ date: today, weekday: 2, working: true, holiday: null, start: "08:30", end: "14:20" }];
 const rec = (status: TeacherRecord["status"], time: string | null = null, late: number | null = null, note: string | null = null): TeacherRecord => ({ date: today, status, checkedInTime: time, lateByMinutes: late, note, source: null, log: [] });
-const tally = (r: TeacherRecord) => ({ present: +(r.status === "present"), late: +(r.status === "late"), absent: +(r.status === "absent"), leave: +(r.status === "leave"), days: 1, percent: null });
+const tally = (r: TeacherRecord) => ({ present: +(r.status === "present"), late: +(r.status === "late"), half_day: +(r.status === "half_day"), absent: +(r.status === "absent"), leave: +(r.status === "leave"), days: 1, percent: null });
 const person = (id: string, name: string, r: TeacherRecord, over: Partial<TeacherSheetRow> = {}): TeacherSheetRow => ({ id, name, employeeCode: null, designation: null, records: [r], tally: tally(r), ...over });
-const sum = (rows: TeacherSheetRow[], key: "present" | "late" | "absent" | "leave") => rows.reduce((n, r) => n + r.tally[key], 0);
+const sum = (rows: TeacherSheetRow[], key: "present" | "late" | "half_day" | "absent" | "leave") => rows.reduce((n, r) => n + r.tally[key], 0);
 const found = (rows: TeacherSheetRow[], q: URLSearchParams) => rows.filter((r) => r.name.toLowerCase().includes((q.get("search") ?? "").toLowerCase()));
 
 /** Dev and Meena teach Class 5; Kiran teaches nothing. */
@@ -34,7 +34,7 @@ const TEACHERS = [person("t1", "Dev Patel", rec("late", "09:00", 30)), person("t
 const OF_CLASS5 = ["t1", "t3"];
 function teacherSheet(q: URLSearchParams): TeacherSheet {
   const scope = TEACHERS.filter((t) => !q.get("classId") || (q.get("classId") === "c5" && OF_CLASS5.includes(t.id)));
-  return { from: today, to: today, days: DAYS, teachers: found(scope, q), summary: { teachers: scope.length, present: sum(scope, "present"), late: sum(scope, "late"), absent: sum(scope, "absent") } };
+  return { from: today, to: today, workingDays: 1, days: DAYS, teachers: found(scope, q), summary: { teachers: scope.length, present: sum(scope, "present"), late: sum(scope, "late"), half_day: sum(scope, "half_day"), absent: sum(scope, "absent") } };
 }
 
 const dept = (key: string, label: string) => ({ department: { key, label } });
@@ -53,10 +53,11 @@ function staffSheet(q: URLSearchParams): StaffSheet {
   return {
     from: today,
     to: today,
+    workingDays: 1,
     days: DAYS,
     departments: DEPARTMENTS,
     staff: found(scope, q),
-    summary: { staff: scope.length, present: sum(scope, "present"), late: sum(scope, "late"), absent: sum(scope, "absent"), leave: sum(scope, "leave") },
+    summary: { staff: scope.length, present: sum(scope, "present"), late: sum(scope, "late"), half_day: sum(scope, "half_day"), absent: sum(scope, "absent"), leave: sum(scope, "leave") },
   };
 }
 
@@ -220,7 +221,7 @@ describe("Attendance > Staff: the department, the search, and Present / Absent /
   });
 
   it("no staff yet says so", async () => {
-    open("/attendance/staff", { "GET /attendance/staff": (_b, q) => ({ ...staffSheet(q), departments: [], staff: [], summary: { staff: 0, present: 0, late: 0, absent: 0, leave: 0 } }) });
+    open("/attendance/staff", { "GET /attendance/staff": (_b, q) => ({ ...staffSheet(q), departments: [], staff: [], summary: { staff: 0, present: 0, late: 0, half_day: 0, absent: 0, leave: 0 } }) });
     expect(await screen.findByText("No staff yet")).toBeInTheDocument();
   });
 });
