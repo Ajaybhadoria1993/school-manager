@@ -39,7 +39,7 @@ export function ReceptionHome() {
   const d = data?.data;
   const s = d?.students;
   const noSchool = isToday ? "No school today" : "No school on this day";
-  const counted = s ? s.counts.present + s.counts.late + s.counts.absent + s.counts.leave : 0;
+  const counted = s ? s.counts.present + s.counts.late + s.counts.half_day + s.counts.absent + s.counts.leave : 0;
   const figures = d ? [s, d.teachers, d.staff, d.fees, d.inquiries].filter(Boolean).length : 0;
 
   return (
@@ -102,7 +102,7 @@ export function ReceptionHome() {
                 icon={<CalendarCheck2 className="size-[18px]" />}
                 iconClass="bg-primary-soft text-primary"
                 label="Students present"
-                value={counted === 0 ? null : `${s.counts.present + s.counts.late} / ${counted}`}
+                value={counted === 0 ? null : `${s.counts.present + s.counts.late + s.counts.half_day} / ${counted}`}
                 hint={
                   counted === 0
                     ? d.day.working
@@ -118,7 +118,7 @@ export function ReceptionHome() {
                 icon={<UserCheck className="size-[18px]" />}
                 iconClass="bg-info-soft text-info"
                 label="Teachers in"
-                value={d.teachers.total === 0 ? null : `${d.teachers.counts.present + d.teachers.counts.late} / ${d.teachers.total}`}
+                value={d.teachers.total === 0 ? null : `${d.teachers.counts.present + d.teachers.counts.late + d.teachers.counts.half_day} / ${d.teachers.total}`}
                 hint={d.teachers.total === 0 ? noSchool : peopleHint(d.teachers)}
                 href={link("/attendance/teachers")}
               />
@@ -128,7 +128,7 @@ export function ReceptionHome() {
                 icon={<Users className="size-[18px]" />}
                 iconClass="bg-warning-soft text-warning"
                 label="Staff in"
-                value={d.staff.total === 0 ? null : `${d.staff.counts.present + d.staff.counts.late} / ${d.staff.total}`}
+                value={d.staff.total === 0 ? null : `${d.staff.counts.present + d.staff.counts.late + d.staff.counts.half_day} / ${d.staff.total}`}
                 hint={d.staff.total === 0 ? noSchool : peopleHint(d.staff)}
                 href={link("/attendance/staff")}
               />

@@ -230,7 +230,9 @@ export class ImportService {
       return classes.get(classId) ?? null;
     };
     const results: ImportRowResult[] = [];
-    for (const row of input.rows) results.push(await ImportService.one(tenantId, school, year, row, input, needs, className));
+    // The form numbers taken by the rows above (a number may be on one row of a file only).
+    const formsInFile = new Map<string, number>();
+    for (const row of input.rows) results.push(await ImportService.one(tenantId, school, year, row, input, needs, className, formsInFile));
     const ok = results.filter((r) => r.ok).length;
     // The person said to go over the seats: nobody sits beyond them, the seats grow to hold everyone who was admitted.
     const seatsRaised =
@@ -301,7 +303,8 @@ export class ImportService {
     row: ImportStudentsInput["rows"][number],
     input: ImportStudentsInput,
     needs: SchoolNeeds,
-    className: (classId: string) => Promise<string | null>
+    className: (classId: string) => Promise<string | null>,
+    formsInFile: Map<string, number>
   ): Promise<ImportRowResult> {
     const errors: Problem[] = [];
     const warnings: string[] = [];
@@ -318,6 +321,13 @@ export class ImportService {
     warnings.push(...read.warnings);
 
     const student: AdmissionInput = read.student;
+    // A form number already on an earlier row of this file: said now, in the preview too (the school's own students are checked by the admission).
+    const form = student.formNumber ?? null;
+    const earlier = form ? formsInFile.get(form) : undefined;
+    if (form && earlier !== undefined) {
+      const message = `Form number ${form} is also on row ${earlier} of this file. Use another number`;
+      return { row: row.row, ok: false, code: "FORM_NUMBER_TAKEN", errors: [{ path: "formNumber", message }], warnings };
+    }
     // A parent the school already has (another child, or a brother earlier in this file) is linked as saved.
     const occupations = new Map<number, string | null>();
     // Another child of a parent the school already has is a brother or a sister: said on the row once it is admitted.
@@ -350,9 +360,11 @@ export class ImportService {
       if (input.dryRun) {
         // Every check of an admission, without the seats (they are counted for the whole file on the screen) and without writing.
         await AdmissionService.plan(school, year, { ...student, allowOverCapacity: true }, admissionNumber);
+        if (form) formsInFile.set(form, row.row);
         return { row: row.row, ok: true, errors, warnings: withSiblings(warnings, siblings), missing };
       }
       const made = await AdmissionService.admitOne(tenantId, student, { admissionNumber });
+      if (form) formsInFile.set(form, row.row);
       return { row: row.row, ok: true, errors, warnings: withSiblings(warnings, siblings), missing, student: { id: made.id.toString(), name: made.name, admissionNumber: made.admissionNumber } };
     } catch (err) {
       if (err instanceof ApiError) return { row: row.row, ok: false, code: err.code, errors: fromApiError(err), warnings };

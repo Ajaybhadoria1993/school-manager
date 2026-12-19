@@ -10,6 +10,8 @@ import {
   addTest, updateTest, listDaysOff,
   attendanceRegister,
   attendanceSheet,
+  getAttendanceAccess,
+  saveAttendanceAccess,
   createEvent,
   decideLeave,
   deleteEvent,
@@ -27,6 +29,9 @@ import {
   myClassTeachersAttendance,
   listTeachersAway,
   getMyClassStudent,
+  addFeedback,
+  listFeedback,
+  feedbackInbox,
   recordLeave,
   removeLeave,
   listTests,
@@ -64,6 +69,8 @@ import {
   dayDiaryQuerySchema,
   unitQuerySchema,
   attendanceQuerySchema,
+  attendanceAccessQuerySchema,
+  attendanceAccessSchema,
   calendarQuerySchema,
   createEventSchema,
   decideLeaveSchema,
@@ -76,6 +83,9 @@ import {
   recordLeaveSchema,
   studentIdParamSchema,
   myClassQuerySchema,
+  addFeedbackSchema,
+  feedbackQuerySchema,
+  feedbackInboxQuerySchema,
   myClassSearchSchema,
   updateEventSchema,
 } from "../../schemas/classroom.schemas";
@@ -122,6 +132,11 @@ router.get("/my-class/teachers-attendance", requireRole("teacher"), validate(uni
 // The teachers of their class who are away today or have leave ahead (the service gives it to a post holder only).
 router.get("/my-class/teachers-away", requireRole("teacher"), listTeachersAway);
 router.get("/my-class/students/:studentId", requireRole("teacher"), validate(studentIdParamSchema, "params"), getMyClassStudent);
+// Feedback about a child: a teacher of the class writes it (as many as they like); the class teacher and the school read it.
+router.post("/feedback", requireRole("teacher"), validate(addFeedbackSchema), addFeedback);
+router.get("/feedback", requireRole("teacher", "school_admin", "principal"), validate(feedbackQuerySchema, "query"), listFeedback);
+// The school's list of all feedback (the Feedback Inbox): the people who run the school only.
+router.get("/feedback/all", requireRole("school_admin", "principal"), validate(feedbackInboxQuerySchema, "query"), feedbackInbox);
 
 // ---- Attendance: a class's (or section's) day, by its class teacher or the people who run the school ----------------------------------
 router.get("/attendance", requirePermission("attendance.view"), validate(attendanceQuerySchema, "query"), attendanceSheet);
@@ -131,6 +146,11 @@ router.get("/attendance/register", requirePermission("attendance.view"), validat
 router.put("/attendance", requirePermission("attendance.mark"), validate(saveAttendanceSchema), saveAttendance);
 // One child on one day, from a cell of the register: only that child's mark is written.
 router.put("/attendance/student", requirePermission("attendance.mark"), validate(markStudentSchema), markStudentAttendance);
+
+// The class teacher, or the school, hands a day's (or some days') attendance to another teacher and takes it back (the service says who may).
+const HANDS_OVER = requirePermission("attendance.mark", "timetable.edit");
+router.get("/attendance/access", HANDS_OVER, validate(attendanceAccessQuerySchema, "query"), getAttendanceAccess);
+router.put("/attendance/access", HANDS_OVER, validate(attendanceAccessSchema), saveAttendanceAccess);
 
 // ---- Diary: what was taught and the homework, per subject and day (the subject's teacher, the class teacher, the school) --------------
 router.get("/diary", requirePermission("classwork.view"), validate(unitDayQuerySchema, "query"), diaryDay);

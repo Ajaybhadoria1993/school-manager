@@ -859,6 +859,8 @@ it('has a page for every title of the menu that is not an own screen', () => {
     'My documents',
     'My bus',
     'My class',
+    'Feedback',
+    'Feedback Inbox',
     'Class attendance',
     'CW & Homework',
     'Student attendance',

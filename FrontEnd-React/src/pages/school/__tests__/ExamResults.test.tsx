@@ -191,7 +191,7 @@ const card = (id: string, name: string): ReportCard => ({
   student: { id, name, admissionNumber: "A1", rollNumber: 1, className: "Class 5", sectionName: null, sectionCount: 0, dateOfBirth: null, gender: null, fatherName: null, motherName: null, photo: null },
   subjects: [{ subject: "English", marks: 18, outOf: 20, absent: false, percent: 90, grade: "A", passed: true }],
   totals: { marks: 18, outOf: 20, percent: 90, grade: "A", result: "pass" },
-  attendance: { present: 80, absent: 10, late: 5, leave: 5, days: 100, percent: 85 },
+  attendance: { present: 80, absent: 10, late: 5, half_day: 0, leave: 5, days: 100, percent: 85 },
   classTeacher: "Meena Singh",
   passPercent: 33,
   gradeBands: [{ min: 0, grade: "E" }],

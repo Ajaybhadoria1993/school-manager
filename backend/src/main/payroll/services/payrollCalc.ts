@@ -73,7 +73,8 @@ export function slipFigures(i: SlipInput): SlipFigures {
 /** What a person's days of a month come to, from the school's own day statuses (attendance/services/teacher.service.ts `dayStatus`): only present, late, absent and leave count; a holiday, a day off, a day before they were added, a day of a person with no login and days not come yet do not. */
 export function tallyMonth(statuses: string[]) {
   const count = (...of: string[]) => statuses.filter((s) => of.includes(s)).length;
-  return { present: count("present", "late"), absent: count("absent"), leave: count("leave") };
+  // A half day is a day they came: nothing is taken from the pay for it.
+  return { present: count("present", "late", "half_day"), absent: count("absent"), leave: count("leave") };
 }
 
 /** Days of the month "YYYY-MM" before `joined` and after `left` (the person was not here): counted as not paid. */

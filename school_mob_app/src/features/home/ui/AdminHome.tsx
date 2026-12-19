@@ -14,6 +14,7 @@ import {
   periodOf,
   upTo,
   versusWords,
+  workingDayTag,
   type Period,
 } from '@/core/utils/dateRange';
 import { todayInIndia } from '@/core/utils/dates';
@@ -78,9 +79,10 @@ function figures(
   versus: string,
 ): StatItem[] {
   const p = d.period;
-  const teachersAll = p
-    ? p.teachers.present + p.teachers.late + p.teachers.absent
+  const teachersIn = p
+    ? p.teachers.present + p.teachers.late + (p.teachers.half_day ?? 0)
     : 0;
+  const teachersAll = p ? teachersIn + p.teachers.absent : 0;
   const money = office?.money;
   const attendance = moved(
     p
@@ -113,7 +115,7 @@ function figures(
         !p || teachersAll === 0
           ? '–'
           : oneDay
-          ? `${p.teachers.present + p.teachers.late} / ${teachersAll}`
+          ? `${teachersIn} / ${teachersAll}`
           : `${p.teachers.percent ?? 0}%`,
       icon: 'users',
       tone: 'violet',
@@ -269,6 +271,11 @@ export function AdminHome({
   return (
     <HomeShell onProfile={onProfile}>
       <DateFilter value={period} today={today} noFuture onChange={setPeriod} />
+      {p && (
+        <AppText size={12} weight={600} color={colors.muted}>
+          {workingDayTag(p.workingDays, from === to)}
+        </AppText>
+      )}
       {query.isPending ? (
         <>
           <Skeleton height={88} />

@@ -7,7 +7,7 @@ import { Teacher } from "../../staff/models/Teacher";
 import { Tenant } from "../../tenants/models/Tenant";
 import { AttendanceQr } from "../models/AttendanceQr";
 import { AT_SCHOOL_METRES, assertAtSchool, hasSchoolPin, type Spot } from "./atSchool";
-import type { ScanMark } from "./leaving";
+import type { LeftEarly, ScanMark } from "./leaving";
 import { placeOf } from "./rule";
 import { USUAL_RULE, onlyThisWay, type AttendanceRule } from "./selfMark";
 import { StaffAttendanceService } from "./staff.service";
@@ -71,7 +71,7 @@ export class AttendanceQrService {
    * A teacher or a staff member scanned a code. Only a code of their own school marks anything. Someone who works in two mediums of the
    * branch is marked in both: they came through its one gate.
    */
-  static async scan(tenantId: string, user: { userId: string; role: string }, code: string, location?: Spot): Promise<ScanMark & { schoolName: string; branchName: string | null }> {
+  static async scan(tenantId: string, user: { userId: string; role: string }, code: string, location?: Spot, early?: LeftEarly): Promise<ScanMark & { schoolName: string; branchName: string | null }> {
     const home = await placeOf(tenantId);
     const qr = await AttendanceQr.findOne({ tenantId: home.rootId, code }).lean();
     if (!qr) throw ApiError.notFound("This is not your school's attendance QR code.", "QR_NOT_YOURS");
@@ -104,12 +104,13 @@ export class AttendanceQrService {
     let refused: ApiError | null = null;
     for (const side of mine) {
       try {
-        const mark = teaching ? await TeacherAttendanceService.scan(side, user.userId, rule) : await StaffAttendanceService.scan(side, user.userId, rule);
+        const mark = teaching ? await TeacherAttendanceService.scan(side, user.userId, rule, early) : await StaffAttendanceService.scan(side, user.userId, rule, early);
         done = mark;
         break;
       } catch (error) {
         // One medium may be shut today while the other runs.
-        if (!(error instanceof ApiError)) throw error;
+        // The question of leaving early is theirs to answer, not another side's to get round.
+        if (!(error instanceof ApiError) || error.code === "EARLY_REASON_NEEDED") throw error;
         refused ??= error;
       }
     }

@@ -11,12 +11,12 @@ describe("where the details go on Add student", () => {
   it("a school that moved nothing has the details it does not ask shared out over the four steps, and its own fields at the end of More details", () => {
     const list = usual([HOUSE, BUS]);
     expect(list).toHaveLength(MOVABLE_FIELDS.length + 2);
-    // The blood group and the Aadhaar number are the only two a new school asks: different steps, so the four steps are about as tall.
+    // The blood group, the Aadhaar number and the optional form number are what a new school asks: different steps, so the four steps are about as tall.
     expect(keysIn(list, "personal")).toEqual(["bloodGroup"]);
-    expect(keysIn(list, "academic")).toEqual(["house", "srNumber", "pen", "aadhaarNumber"]);
+    expect(keysIn(list, "academic")).toEqual(["formNumber", "house", "srNumber", "pen", "aadhaarNumber"]);
     expect(keysIn(list, "parents")).toEqual(["emergencyMobile", "rteSeat", "bpl"]);
     expect(keysIn(list, "more").slice(0, 3)).toEqual(["religion", "samagraId", "apaarId"]);
-    expect([keysIn(list, "personal").length, keysIn(list, "academic").length, keysIn(list, "parents").length, keysIn(list, "more").length - 2]).toEqual([1, 4, 3, 9]);
+    expect([keysIn(list, "personal").length, keysIn(list, "academic").length, keysIn(list, "parents").length, keysIn(list, "more").length - 2]).toEqual([1, 5, 3, 9]);
     expect(keysIn(list, "more").slice(-3)).toEqual(["transportStop", "c_house1", "c_buspass"]);
     expect(isUsualPlacements(list, [HOUSE, BUS])).toBe(true);
   });
@@ -49,14 +49,14 @@ describe("where the details go on Add student", () => {
     const list = usual();
     const toAcademic = placeIn(list, "bloodGroup", "academic");
     expect(stepOf(toAcademic, "bloodGroup")).toBe("academic");
-    expect(keysIn(toAcademic, "academic")).toEqual(["house", "srNumber", "pen", "aadhaarNumber", "bloodGroup"]);
+    expect(keysIn(toAcademic, "academic")).toEqual(["formNumber", "house", "srNumber", "pen", "aadhaarNumber", "bloodGroup"]);
     expect(keysIn(toAcademic, "personal")).toEqual([]);
     // Before another one of that step.
     const before = placeIn(toAcademic, "aadhaarNumber", "academic", "srNumber");
-    expect(keysIn(before, "academic")).toEqual(["house", "aadhaarNumber", "srNumber", "pen", "bloodGroup"]);
+    expect(keysIn(before, "academic")).toEqual(["formNumber", "house", "aadhaarNumber", "srNumber", "pen", "bloodGroup"]);
     // Within its own step.
     const reordered = placeIn(list, "aadhaarNumber", "academic", "srNumber");
-    expect(keysIn(reordered, "academic")).toEqual(["house", "aadhaarNumber", "srNumber", "pen"]);
+    expect(keysIn(reordered, "academic")).toEqual(["formNumber", "house", "aadhaarNumber", "srNumber", "pen"]);
     // Dropped before itself: nothing moves.
     expect(placeIn(list, "religion", "more", "religion")).toEqual(list);
     // Every detail is still there once.

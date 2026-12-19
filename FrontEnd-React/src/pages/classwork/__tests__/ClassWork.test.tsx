@@ -26,7 +26,7 @@ const SHEET: AttendanceSheet = {
   holiday: null,
   saved: false,
   markedBy: null,
-  counts: { present: 1, absent: 0, late: 0, leave: 1 },
+  counts: { present: 1, absent: 0, late: 0, half_day: 0, leave: 1 },
   students: [
     { id: "s1", name: "Asha Verma", admissionNumber: "ADM-1", rollNumber: 1, status: "present", reason: null },
     { id: "s2", name: "Kabir Rao", admissionNumber: "ADM-2", rollNumber: 2, status: "leave", reason: null },

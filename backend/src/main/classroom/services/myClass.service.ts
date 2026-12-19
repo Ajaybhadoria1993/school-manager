@@ -11,7 +11,7 @@ import { Student, type IStudent } from "../../students/models/Student";
 import { addressOf, day, fullName, placesOf, STUDENT_NOT_FOUND, type PlaceDto, type StudentRowDto } from "../../students/services/shared";
 import { taughtIn, taughtUnits } from "../../timetable/services/myWeek.service";
 import { loadWorld, unitKey } from "../../timetable/services/world";
-import { NO_ACCESS, sameUnit, teacherOfUser, unitsAllowing } from "./access";
+import { coveredToday, NO_ACCESS, sameUnit, teacherOfUser, unitsAllowing } from "./access";
 import { childrenOf } from "./children";
 
 /** How many students one search says. */
@@ -163,13 +163,22 @@ export class MyClassService {
     return { items: found.slice(0, FOUND_LIMIT).map((f) => f.item), more: found.length > FOUND_LIMIT };
   }
 
-  /** My classes, and the students of the one asked for (their own class first when none is asked). */
+  /**
+   * My classes, and the students of the one asked for (their own class first when none is asked). `given`: the classes whose attendance this
+   * teacher was handed for today, held or not (the app opens their day sheet).
+   */
   static async get(tenantId: string, userId: string, query: { classId?: string; sectionId: string }) {
     const mine = await myClassesOf(tenantId, userId);
+    const covered = mine ? await coveredToday(tenantId, mine.teacher._id) : [];
+    const given = covered.length > 0 ? await describeUnits(tenantId, covered.map((u) => ({ ...u, academicYearId: mine!.yearId }))) : [];
     const classes = mine?.classes ?? [];
     const asked = query.classId ? pickClass(classes, { classId: query.classId, sectionId: query.sectionId }) : (classes.find((c) => c.post) ?? classes[0]);
     if (query.classId && !asked) throw NO_ACCESS();
-    return { classes, open: mine && asked ? await rosterOf(tenantId, mine.teacher._id, mine.yearId, asked) : null };
+    return {
+      classes,
+      open: mine && asked ? await rosterOf(tenantId, mine.teacher._id, mine.yearId, asked) : null,
+      ...(given.length > 0 ? { given: given.map((d) => ({ classId: d.ref.classId, sectionId: d.ref.sectionId, label: d.ref.label })) } : {}),
+    };
   }
 
   /** One student of one of my classes; 404 for any other child. */

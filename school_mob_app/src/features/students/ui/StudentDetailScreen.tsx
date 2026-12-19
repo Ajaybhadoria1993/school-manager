@@ -155,6 +155,7 @@ function Record({ student }: { student: StudentDetail }) {
           ['APAAR ID', student.apaarId],
           ['PEN', student.pen],
           ['SR number', student.srNumber],
+          ['Form number', student.formNumber],
           ['Emergency mobile', student.emergencyMobile],
           ['Disability', student.disability],
           ['Medical notes', student.medicalNotes],

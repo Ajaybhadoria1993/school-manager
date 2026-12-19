@@ -77,6 +77,7 @@ const TEXT_EXPORT_COLUMNS = new Set<ExportColumnKey>([
   "apaarId",
   "pen",
   "srNumber",
+  "formNumber",
   "house",
   "emergencyMobile",
 ]);
@@ -119,6 +120,7 @@ const SAMPLE_ROW: Record<ExportColumnKey, string | number> = {
   apaarId: "",
   pen: "",
   srNumber: "",
+  formNumber: "",
   house: "",
   religion: "",
   nationality: "Indian",
@@ -244,6 +246,7 @@ export class SpreadsheetService {
       "apaarId",
       "pen",
       "srNumber",
+      "formNumber",
       "house",
       "emergencyMobile",
     ];
@@ -416,6 +419,7 @@ export class SpreadsheetService {
         apaarId: s.apaarId ?? "",
         pen: s.pen ?? "",
         srNumber: s.srNumber ?? "",
+        formNumber: s.formNumber ?? "",
         house: s.house ?? "",
         religion: s.religion ?? "",
         nationality: s.nationality ?? "",

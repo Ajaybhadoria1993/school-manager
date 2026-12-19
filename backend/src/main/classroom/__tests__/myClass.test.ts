@@ -250,7 +250,7 @@ describe("My class: who came, to look at", () => {
       date: TODAY,
       holiday: null,
       saved: true,
-      counts: { present: 1, absent: 1, late: 0, leave: 0 },
+      counts: { present: 1, absent: 1, late: 0, half_day: 0, leave: 0 },
       total: 2,
       students: [
         { id: s.asha.id, name: "Asha Verma", admissionNumber: s.asha.admissionNumber, rollNumber: s.asha.rollNumber ?? null, status: "present" },
@@ -285,7 +285,7 @@ describe("My class: who came, to look at", () => {
   it("says nobody is marked on a day it was not taken, and when the school is closed", async () => {
     const s = await taken();
     const before = (await attendance(s.tokens.dev, s.a, "2026-11-09")).body.data;
-    expect(before).toMatchObject({ saved: false, counts: { present: 0, absent: 0, late: 0, leave: 0 }, total: 2 });
+    expect(before).toMatchObject({ saved: false, counts: { present: 0, absent: 0, late: 0, half_day: 0, leave: 0 }, total: 2 });
     expect(before.students.map((c: { status: string | null }) => c.status)).toEqual([null, null]);
     expect((await attendance(s.tokens.dev, s.a, "2026-11-08")).body.data).toMatchObject({ closed: true, saved: false });
     await request(app).post(`${API}/classroom/calendar`).set(auth(s.token)).send({ title: "Founders Day", kind: "holiday", startDate: "2026-11-06" });

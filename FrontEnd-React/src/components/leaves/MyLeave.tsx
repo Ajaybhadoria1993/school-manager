@@ -1,6 +1,10 @@
 import { useState } from "react";
 import { CalendarMinus, Undo2 } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
+import { FeatureGate } from "../../features/FeatureGate";
+import { useAuth } from "../../hooks/useAuth";
+import { clock12 } from "../../utils/exams";
+import { HalfDayDialog } from "./HalfDayDialog";
 import { useApplyMyLeaveMutation, useCancelMyLeaveMutation, useGetMyLeavesQuery } from "../../redux/api/attendanceApi";
 import { addDays } from "../../utils/calendar";
 import { getApiError } from "../../utils/apiErrors";
@@ -96,6 +100,8 @@ export function MyLeave() {
   const res = useGetMyLeavesQuery();
   const [cancel, { isLoading: cancelling }] = useCancelMyLeaveMutation();
   const [applying, setApplying] = useState(false);
+  const [halfDay, setHalfDay] = useState(false);
+  const who = useAuth().user?.role === "teacher" ? "teacher" : "staff";
   const [taking, setTaking] = useState<StaffLeave | null>(null);
   const result = useResultModal();
   const leaves = res.currentData?.data.items;
@@ -113,7 +119,12 @@ export function MyLeave() {
 
   return (
     <div className="space-y-5">
-      <div className="flex justify-end">
+      <div className="flex flex-wrap justify-end gap-2">
+        <FeatureGate feature={who === "teacher" ? "teacherAttendance" : "staffAttendance"}>
+          <Button variant="outline" onClick={() => setHalfDay(true)}>
+            Half day today
+          </Button>
+        </FeatureGate>
         <Button onClick={() => setApplying(true)}>Apply for leave</Button>
       </div>
 
@@ -155,6 +166,16 @@ export function MyLeave() {
           onSent={() => {
             setApplying(false);
             result.done("Leave sent", "The school will see it, and you will see its answer here.");
+          }}
+        />
+      )}
+      {halfDay && (
+        <HalfDayDialog
+          who={who}
+          onClose={() => setHalfDay(false)}
+          onSaved={(leftAt) => {
+            setHalfDay(false);
+            result.done("Half day saved", leftAt ? `You are logged out from ${clock12(leftAt)}.` : "Today is a half day.");
           }}
         />
       )}

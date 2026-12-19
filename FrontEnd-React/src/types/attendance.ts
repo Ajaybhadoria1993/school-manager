@@ -46,9 +46,11 @@ export interface StudentRange {
   from: string;
   /** Today at most: nothing after today is asked for. */
   to: string;
+  /** How many days of the range asked the school runs (the days still to come too). */
+  workingDays: number;
   days: StudentRangeDay[];
   students: StudentRangeRow[];
-  summary: { students: number; present: number; absent: number; late: number; leave: number; percent: number | null };
+  summary: { students: number; present: number; absent: number; late: number; half_day: number; leave: number; percent: number | null };
 }
 
 // ---- Teachers ----------------------------------------------------------------------------------------------------------------------------
@@ -58,7 +60,7 @@ export interface StudentRange {
  * has given no login: they cannot mark, so it is not counted), `pending` (today, school still on, not marked),
  * `upcoming`, `before` (they had not joined or were not in the app yet), `added_late` (added to the app that day after school had ended).
  */
-export type TeacherDayStatus = "present" | "late" | "absent" | "leave" | "off" | "holiday" | "no_login" | "pending" | "upcoming" | "before" | "added_late";
+export type TeacherDayStatus = "present" | "late" | "half_day" | "absent" | "leave" | "off" | "holiday" | "no_login" | "pending" | "upcoming" | "before" | "added_late";
 
 export interface LogLine {
   /** "08:42", Indian time. */
@@ -67,7 +69,7 @@ export interface LogLine {
   /** The teacher marked themselves, or the school marked or corrected the day. */
   action: "checked_in" | "checked_out" | "marked_by_school";
   /** What the line set the day to. */
-  status?: "present" | "absent" | "leave";
+  status?: "present" | "absent" | "leave" | "half_day";
   by: { name: string; role: string };
   note: string | null;
 }
@@ -81,6 +83,8 @@ export interface TeacherRecord {
   checkedInTime: string | null;
   /** Minutes after school started (0: in time); null when they did not mark, or the school's start is not known. */
   lateByMinutes: number | null;
+  /** Why they left before school ended, when they said. */
+  leftReason?: string | null;
   /** The school's latest note on the day, and who made the mark (the teacher, or the school). */
   note?: string | null;
   source?: "self" | "school" | null;
@@ -90,6 +94,8 @@ export interface TeacherRecord {
 export interface TeacherTally {
   present: number;
   late: number;
+  /** Came, and was there for half the day. */
+  half_day: number;
   absent: number;
   /** Days on leave: not counted. */
   leave: number;
@@ -128,9 +134,11 @@ export interface SheetDay {
 export interface TeacherSheet {
   from: string;
   to: string;
+  /** How many days of the range asked the school runs (the days still to come too). */
+  workingDays: number;
   days: SheetDay[];
   teachers: TeacherSheetRow[];
-  summary: { teachers: number; present: number; late: number; absent: number };
+  summary: { teachers: number; present: number; late: number; half_day: number; absent: number };
 }
 
 /** A teacher's own day: what it is, and whether they can mark themselves present now (and why not, when they cannot). */
@@ -171,17 +179,19 @@ export interface StaffSheetQuery extends DateRange {
 export interface StaffSheet {
   from: string;
   to: string;
+  /** How many days of the range asked the school runs (the days still to come too). */
+  workingDays: number;
   days: SheetDay[];
   departments: { key: string; label: string; count: number }[];
   staff: TeacherSheetRow[];
-  summary: { staff: number; present: number; late: number; absent: number; leave: number };
+  summary: { staff: number; present: number; late: number; half_day: number; absent: number; leave: number };
 }
 
 /** What the school sets for a teacher's day. */
 export interface TeacherDayInput {
   teacherId: string;
   date: string;
-  status: "present" | "absent" | "leave";
+  status: "present" | "absent" | "leave" | "half_day";
   /** "08:20": the time they came (Present only; left out = now, or the start of school for a day gone by). */
   time?: string;
   note?: string;
@@ -216,6 +226,8 @@ export interface StudentsDayLine {
   /** The day was saved with no mark for this child (they joined after it). */
   unmarked?: true;
   reason: string | null;
+  /** A half day: for how many periods the child was there. */
+  periods?: number;
 }
 
 /** One class (or section) of the day: its children (only the ones a search found), and its own numbers (always the whole class). */
@@ -227,6 +239,8 @@ export interface StudentsDayGroup {
   classTeacher: { id: string; name: string } | null;
   /** Left out unless the week is kept the Mother teacher way: `classTeacher` is then the class's Mother teacher. */
   motherWay?: true;
+  /** The teacher the day's attendance is handed to, when it is. */
+  given?: { id: string; name: string; until: string | null };
   /** The class teacher saved the day: otherwise nothing is a mark yet (the page says Not taken). */
   saved: boolean;
   total: number;
@@ -237,6 +251,8 @@ export interface StudentsDayGroup {
 export interface StudentsDay {
   date: string;
   holiday: { title: string } | null;
+  /** This reader may hand a class's attendance of this day to a teacher. */
+  canGive?: true;
   /** In teaching order; a class with nobody a search found is left out. */
   groups: StudentsDayGroup[];
   /** Of every class asked for (a search never narrows it); the counts are of the classes that were taken. */

@@ -15,6 +15,7 @@ import { STAT_FRAME, STAT_VALUE, StatHead } from "./StatCard";
 const TONES: Record<string, { word: string; icon: string }> = {
   present: { word: "text-success", icon: "bg-success-soft text-success" },
   late: { word: "text-warning", icon: "bg-warning-soft text-warning" },
+  half_day: { word: "text-half", icon: "bg-half-soft text-half" },
   absent: { word: "text-danger", icon: "bg-danger-soft text-danger" },
   leave: { word: "text-info", icon: "bg-info-soft text-info" },
 };

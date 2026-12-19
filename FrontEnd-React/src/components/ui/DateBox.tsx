@@ -41,7 +41,10 @@ export function DateBox({
   shortcuts,
   compact = false,
   clearable = true,
+  leadingIcon = true,
 }: {
+  /** `false`: without the icon at the left (the calendar's button is enough) and with the clear button kept: two boxes side by side in a window. */
+  leadingIcon?: boolean;
   /** For a box in a narrow line, such as a row of a table: without the clear button and the icon at the left (the calendar's button is enough). */
   compact?: boolean;
   /** `false`: no clear button, at the usual height (a day that must always be chosen, like the one a register is opened on). */
@@ -95,7 +98,7 @@ export function DateBox({
             className={cn(
               "relative flex w-full items-center gap-1 rounded-lg border pr-1.5 text-sm text-foreground shadow-none transition-all",
               controlHeight(style),
-              compact ? "pl-3" : iconPadding(style),
+              compact || !leadingIcon ? "pl-3" : iconPadding(style),
               style === "filled"
                 ? "border-transparent bg-primary-soft focus-within:border-primary focus-within:bg-surface focus-within:ring-4 focus-within:ring-primary/15"
                 : style === "soft"
@@ -108,7 +111,7 @@ export function DateBox({
               "group-data-[invalid=true]:border-danger group-data-[invalid=true]:ring-2 group-data-[invalid=true]:ring-danger/30"
             )}
           >
-            {!compact && <ControlIcon icon={CalendarDays} />}
+            {!compact && leadingIcon && <ControlIcon icon={CalendarDays} />}
             {/* px-0 and me-0: HeroUI's own spacing, added to ours, pushed the calendar button over the year in a narrow box. */}
             <DateField.Input className="flex min-w-0 flex-1 items-center px-0">
               {(segment) => (
@@ -136,7 +139,8 @@ export function DateBox({
             </DateField.Suffix>
           </DateField.Group>
           <DatePicker.Popover className="rounded-xl border border-border bg-surface p-3 shadow-float">
-            <Calendar aria-label={label}>
+            {/* Said here too: the calendar has its own first and last day (1900 to 2099), which stood over the box's. */}
+            <Calendar aria-label={label} {...(toCalendarDate(min) ? { minValue: toCalendarDate(min)! } : {})} {...(toCalendarDate(max) ? { maxValue: toCalendarDate(max)! } : {})}>
               <Calendar.Header>
                 <Calendar.YearPickerTrigger>
                   <Calendar.YearPickerTriggerHeading />

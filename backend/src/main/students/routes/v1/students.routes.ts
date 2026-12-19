@@ -37,6 +37,7 @@ import {
   importTemplate,
   listStudents,
   lookupGuardian,
+  checkFormNumber,
   moveStudent,
   listInactive,
   reactivateStudents,
@@ -70,6 +71,7 @@ import {
   listStudentsQuerySchema,
   listInactiveQuerySchema,
   lookupGuardianSchema,
+  formNumberCheckSchema,
   moveStudentSchema,
   documentKeyParamSchema,
   fileSideQuerySchema,
@@ -148,6 +150,7 @@ router.post("/import/read", adders, importFile, readImportFile);
 router.post("/import", adders, validate(importStudentsSchema), importStudents);
 router.post("/import/match", adders, validate(matchImportSchema), matchImportRows);
 // A POST, so a mobile number never appears in an address (or in a log of addresses).
+router.post("/form-number-check", requirePermission("students.add", "students.edit"), validate(formNumberCheckSchema), checkFormNumber);
 router.post("/guardians/lookup", requirePermission("students.add", "students.edit"), validate(lookupGuardianSchema), lookupGuardian);
 router.patch("/guardians/:id", editors, validate(idParamSchema, "params"), guardianExists, validateForSchool(updateGuardianSchemaFor), updateGuardian);
 

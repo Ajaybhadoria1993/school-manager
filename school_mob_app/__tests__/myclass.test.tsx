@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { authedApi } from '@/core/network/apiClient';
 import { useSession } from '@/core/session/sessionStore';
 import type { AuthUser } from '@/core/session/types';
-import { addDays, todayInIndia } from '@/core/utils/dates';
+import { addDays, todayInIndia, weekdayDay } from '@/core/utils/dates';
 import { MyClassScreen } from '@/features/myclass/ui/MyClassScreen';
 
 const mockNavigate = jest.fn();
@@ -54,6 +54,11 @@ const rows = [
 let leaveOfRohit: object | null = null;
 /** Whether the day's attendance is saved already. */
 let daySaved = false;
+/** Whether the sheet says this teacher may hand the day to another. */
+let mayHandOver = false;
+/** A teacher with no class of their own, handed one class's attendance today. */
+let onlyHanded = false;
+let handedBeside = false;
 
 const sheet = (date: string) => ({
   classId: 'c1',
@@ -89,7 +94,29 @@ function serve() {
     const body = config.data ? JSON.parse(String(config.data)) : undefined;
     asked.push({ method, url, params, body });
     let data: unknown;
-    if (url === '/classroom/my-class') {
+    if (url === '/classroom/attendance/access') {
+      data = {
+        classId: 'c1',
+        sectionId: null,
+        label: 'Class 1',
+        date: todayInIndia(),
+        classTeacher: { id: 't', name: 'Poonam Jain' },
+        given: null,
+        teachers: [{ id: 't9', name: 'Kiran Rao' }],
+      };
+    } else if (url === '/classroom/my-class' && onlyHanded) {
+      data = {
+        classes: [],
+        open: null,
+        given: [{ classId: 'c1', sectionId: null, label: 'Class 1' }],
+      };
+    } else if (url === '/classroom/my-class' && handedBeside) {
+      data = {
+        classes: [taught],
+        open: { ...taught, classTeacher: null, helper: null, students: rows },
+        given: [{ classId: 'c1', sectionId: null, label: 'Class 1' }],
+      };
+    } else if (url === '/classroom/my-class') {
       const second = params.classId === 'c2';
       data = {
         classes: [mine, taught],
@@ -293,7 +320,10 @@ function serve() {
         ],
       };
     } else if (url === '/classroom/attendance' && method === 'get') {
-      data = sheet(String(params.date));
+      data = {
+        ...sheet(String(params.date)),
+        ...(mayHandOver ? { handOver: { given: null } } : {}),
+      };
     } else if (url === '/classroom/attendance' && method === 'put') {
       daySaved = true;
       data = {
@@ -428,14 +458,14 @@ const press = async (label: string) => {
   await settle();
 };
 
-async function show() {
+async function show(view?: 'attendance') {
   client = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity } },
   });
   await act(async () => {
     tree = ReactTestRenderer.create(
       <QueryClientProvider client={client}>
-        <MyClassScreen tab />
+        <MyClassScreen tab initialView={view} />
       </QueryClientProvider>,
     );
   });
@@ -446,6 +476,9 @@ beforeEach(() => {
   asked.length = 0;
   leaveOfRohit = null;
   daySaved = false;
+  mayHandOver = false;
+  onlyHanded = false;
+  handedBeside = false;
   serve();
   // "Are you sure?" before attendance is saved: the teacher says Save, unless a test says otherwise.
   jest
@@ -466,6 +499,61 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => tree?.unmount());
   client?.clear();
+});
+
+describe('the attendance handed to another teacher', () => {
+  it('the class teacher chooses the teacher from the day’s sheet', async () => {
+    mayHandOver = true;
+    await show();
+    await press('Attendance');
+    await press('Give to another teacher');
+    await press('Teacher');
+    await press('Kiran Rao');
+    await press('Save');
+    expect(
+      asked.find(
+        a => a.method === 'put' && a.url === '/classroom/attendance/access',
+      )?.body,
+    ).toEqual({
+      classId: 'c1',
+      sectionId: null,
+      date: todayInIndia(),
+      teacherId: 't9',
+    });
+  });
+
+  it('has no button for one who may not', async () => {
+    await show();
+    await press('Attendance');
+    expect(has('Give to another teacher')).toBe(false);
+  });
+
+  it('the teacher it was given to takes that day, with no class of their own', async () => {
+    onlyHanded = true;
+    await show();
+    expect(words()).toContain('Asha Verma');
+    expect(has('Previous day')).toBe(false);
+    // The day being marked is said, though no other can be chosen.
+    expect(words()).toContain(weekdayDay(todayInIndia()));
+    await press('Save attendance');
+    expect(
+      asked.find(a => a.method === 'put' && a.url === '/classroom/attendance')
+        ?.body,
+    ).toMatchObject({ classId: 'c1', date: todayInIndia() });
+  });
+});
+
+describe('a teacher of another class who is handed one', () => {
+  it('opened for attendance, lands on the class handed to them', async () => {
+    handedBeside = true;
+    await show('attendance');
+    expect(words()).toContain('Asha Verma');
+    await press('Save attendance');
+    expect(
+      asked.find(a => a.method === 'put' && a.url === '/classroom/attendance')
+        ?.body,
+    ).toMatchObject({ classId: 'c1' });
+  });
 });
 
 describe('the students', () => {
@@ -794,5 +882,44 @@ describe('the register, only to look at', () => {
     expect(text).toContain('On leave: 5 Dec');
     // Looked at only: no mark buttons, no save.
     expect(has('Save attendance')).toBe(false);
+  });
+});
+
+describe('half day, and late (2026-12-18)', () => {
+  const sentMarks = () =>
+    (
+      asked.find(a => a.method === 'put' && a.url === '/classroom/attendance')
+        ?.body as { marks: object[] } | undefined
+    )?.marks;
+  const lit = (label: string) =>
+    tree.root
+      .findAll(
+        n =>
+          n.props.accessibilityLabel === label &&
+          typeof n.props.onPress === 'function',
+      )
+      .at(-1)!.props.accessibilityState.selected;
+
+  it('lights P beside L for a child who came late', async () => {
+    await show();
+    await press('Attendance');
+    await press('Late of Rohit Jain');
+    expect(lit('Late of Rohit Jain')).toBe(true);
+    expect(lit('Present of Rohit Jain')).toBe(true);
+  });
+
+  it('H asks for the periods the child was there, and will not save without them', async () => {
+    await show();
+    await press('Attendance');
+    await press('Half day of Rohit Jain');
+    await press('Save attendance');
+    expect(sentMarks()).toBeUndefined();
+    await press('4 periods for Rohit Jain');
+    await press('Save attendance');
+    expect(sentMarks()?.[1]).toEqual({
+      studentId: 's2',
+      status: 'half_day',
+      periods: 4,
+    });
   });
 });

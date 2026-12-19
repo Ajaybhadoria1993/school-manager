@@ -30,6 +30,7 @@ import { staffWardDto, staffWardOf } from "./staffWard";
 import { assertNotActiveElsewhere, parentMobilesOf } from "./oneSchool";
 import {
   aadhaarTaken,
+  formNumberTaken,
   addressOf,
   customAnswersOf,
   customOf,
@@ -260,6 +261,7 @@ export class StudentService {
               $or: [
                 { "student.nameKey": { $regex: escapeRegex(query.q.toLowerCase().replace(/\s+/g, " ")) } },
                 { "student.admissionNumber": { $regex: escapeRegex(query.q.toUpperCase().replace(/\s+/g, "")) } },
+                { "student.formNumber": { $regex: escapeRegex(query.q), $options: "i" } },
               ],
             },
           } as PipelineStage,
@@ -297,6 +299,7 @@ export class StudentService {
         nameKey: 1,
         gender: 1,
         admissionNumber: 1,
+        formNumber: 1,
         dateOfBirth: 1,
         admissionDate: 1,
         status: 1,
@@ -351,6 +354,7 @@ export class StudentService {
       academicYear: { id: year._id.toString(), name: year.name },
       items: pageRows.map((row) => ({
         ...summaryOf(row.student),
+        formNumber: row.student.formNumber ?? null,
         missingCount: lacking.get(row.student._id.toString())?.length ?? 0,
         place: {
           enrolmentId: row._id.toString(),
@@ -377,10 +381,23 @@ export class StudentService {
     };
   }
 
-  /**
-   * Changes the student's own details: only what is sent. The age rule is checked on the result (a new birthday with the stored
-   * admission date, and the other way round). The admission number never changes.
-   */
+  /** The student who has this form number (not `exceptId`, the one being edited), or null when it is free (or blank). */
+  static async formNumberHolder(
+    tenantId: string,
+    number: string,
+    exceptId?: string
+  ): Promise<{ name: string; admissionNumber: string; inactive: boolean } | null> {
+    if (!number) return null;
+    const holder = await Student.findOne({
+      tenantId: new Types.ObjectId(tenantId),
+      formNumber: number,
+      ...(exceptId ? { _id: { $ne: new Types.ObjectId(exceptId) } } : {}),
+    })
+      .select("firstName lastName admissionNumber status")
+      .lean();
+    return holder ? { name: fullName(holder), admissionNumber: holder.admissionNumber, inactive: holder.status === "inactive" } : null;
+  }
+
   static async update(tenantId: string, id: string, input: UpdateStudentInput): Promise<StudentDetailDto> {
     const school = new Types.ObjectId(tenantId);
     const current = await Student.findOne({ _id: id, tenantId: school, status: "active" }).lean();
@@ -424,6 +441,12 @@ export class StudentService {
         .lean();
       if (holder) throw aadhaarTaken(input.aadhaarNumber, holder);
     }
+    if (input.formNumber) {
+      const holder = await Student.findOne({ tenantId: school, formNumber: input.formNumber, _id: { $ne: current._id } })
+        .select("firstName lastName admissionNumber")
+        .lean();
+      if (holder) throw formNumberTaken(input.formNumber, holder);
+    }
     // Only an edit that changes who the child is can make them one who is active elsewhere.
     const identity = ["nameKey", "dateOfBirth", "aadhaarNumber", "apaarId", "pen", "samagraId"] as const;
     if (identity.some((key) => set[key] !== undefined && String(set[key]) !== String(current[key]))) {
@@ -439,6 +462,7 @@ export class StudentService {
     } catch (err) {
       // Two changes gave the same number at the same moment: the unique index decided.
       if (isDuplicateKey(err) && input.aadhaarNumber) throw aadhaarTaken(input.aadhaarNumber);
+      if (isDuplicateKey(err) && input.formNumber) throw formNumberTaken(input.formNumber);
       throw err;
     }
     if (boarding) await RiderService.place(school, current._id, boarding.route._id, boarding.stop?.name ?? "");

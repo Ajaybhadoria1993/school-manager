@@ -51,6 +51,15 @@ function Month({ child }: { child: ChildSummary }) {
                     value: data.monthTally.late,
                     tone: 'amber',
                   },
+                  ...(data.monthTally.half_day
+                    ? [
+                        {
+                          label: 'Half day',
+                          value: data.monthTally.half_day,
+                          tone: 'brand' as const,
+                        },
+                      ]
+                    : []),
                   {
                     label: 'Leave',
                     value: data.monthTally.leave,
@@ -112,7 +121,14 @@ function Month({ child }: { child: ChildSummary }) {
                   key={d.date}
                   lead={<IconTile icon="cal" tone={STATUS[d.status].tone} />}
                   title={weekdayDay(d.date)}
-                  sub={d.reason}
+                  sub={[
+                    d.periods
+                      ? `${d.periods} ${d.periods === 1 ? 'period' : 'periods'}`
+                      : '',
+                    d.reason,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                   right={
                     <Pill
                       text={STATUS[d.status].label}

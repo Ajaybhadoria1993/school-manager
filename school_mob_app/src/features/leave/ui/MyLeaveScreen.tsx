@@ -5,9 +5,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiErrorMessage } from '@/core/network/apiClient';
 import { queryKeys } from '@/core/query/keys';
 import { colors, font } from '@/core/theme/theme';
-import { todayInIndia } from '@/core/utils/dates';
+import { useSession } from '@/core/session/sessionStore';
+import { clock12, todayInIndia } from '@/core/utils/dates';
+import { homeApi, type MyDayOf } from '@/features/home/api';
+import { HalfDayWindow } from '@/features/home/ui/HalfDayWindow';
 import { AppButton } from '@/shared/ui/AppButton';
 import { AppText } from '@/shared/ui/AppText';
+import { FeatureGate } from '@/shared/ui/FeatureGate';
 import { DayStepper } from '@/shared/ui/DayStepper';
 import { Card, Pill, SectionTitle } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
@@ -109,6 +113,51 @@ function Apply() {
   );
 }
 
+/** "Half day today": leaving now, after telling the management team. */
+function HalfDay() {
+  const client = useQueryClient();
+  const who: MyDayOf =
+    useSession(st => st.user)?.role === 'teacher' ? 'teacher' : 'staff';
+  const [open, setOpen] = useState(false);
+  const take = useMutation({
+    mutationFn: (reason: string) => homeApi.halfDay(who, reason),
+    onSuccess: day => {
+      setOpen(false);
+      showToast(
+        day.checkedOutTime
+          ? `Half day saved. You are logged out from ${clock12(
+              day.checkedOutTime,
+            )}.`
+          : 'Half day saved.',
+      );
+      void client.invalidateQueries({ queryKey: queryKeys.myDay });
+      void client.invalidateQueries({ queryKey: ['attendance'] });
+    },
+  });
+  return (
+    <FeatureGate
+      features={[who === 'teacher' ? 'teacherAttendance' : 'staffAttendance']}
+    >
+      <AppButton
+        title="Half day today"
+        ghost
+        onPress={() => {
+          take.reset();
+          setOpen(true);
+        }}
+      />
+      {open && (
+        <HalfDayWindow
+          busy={take.isPending}
+          problem={take.error ? apiErrorMessage(take.error) : null}
+          onClose={() => setOpen(false)}
+          onConfirm={reason => take.mutate(reason)}
+        />
+      )}
+    </FeatureGate>
+  );
+}
+
 function Application({ leave }: { leave: StaffLeave }) {
   const client = useQueryClient();
   const cancel = useMutation({
@@ -170,6 +219,7 @@ export function MyLeaveScreen({
       refreshing={query.isRefetching}
       onRefresh={() => void query.refetch()}
     >
+      <HalfDay />
       <Apply />
       <SectionTitle title="My applications" />
       {query.isPending ? (

@@ -69,15 +69,16 @@ export function AbsentChildrenCard({ students, link }: { students: NonNullable<R
   );
 }
 
-const STATUS: Record<PersonToday, { label: string; tone: "success" | "warning" | "danger" | "info" | "neutral" }> = {
+const STATUS: Record<PersonToday, { label: string; tone: "success" | "warning" | "danger" | "info" | "half" | "neutral" }> = {
   not_in: { label: "Not in yet", tone: "neutral" },
   absent: { label: "Absent", tone: "danger" },
   leave: { label: "On leave", tone: "info" },
   late: { label: "Late", tone: "warning" },
+  half_day: { label: "Half day", tone: "half" },
   present: { label: "In", tone: "success" },
 };
 /** The order of the list: who is missing first, who came last. */
-const ORDER: PersonToday[] = ["not_in", "absent", "leave", "late", "present"];
+const ORDER: PersonToday[] = ["not_in", "absent", "leave", "half_day", "late", "present"];
 
 /** Who of the teachers (and the staff) came today, who is late, away or not in yet: one list, a filter by where they are. */
 export function PeopleTodayCard({ teachers, staff, links }: { teachers: PeopleToday | null; staff: PeopleToday | null; links: { teachers: string | null; staff: string | null } }) {
@@ -106,7 +107,7 @@ export function PeopleTodayCard({ teachers, staff, links }: { teachers: PeopleTo
               }}
               className={cn("cursor-pointer rounded-lg px-4 py-1.5 text-sm font-semibold", g.key === group.key ? "bg-surface text-foreground shadow-card" : "text-foreground-muted")}
             >
-              {`${g.label} ${g.data.counts.present + g.data.counts.late}/${g.data.total}`}
+              {`${g.label} ${g.data.counts.present + g.data.counts.late + g.data.counts.half_day}/${g.data.total}`}
             </button>
           ))}
         </div>

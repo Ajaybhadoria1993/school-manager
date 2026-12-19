@@ -131,6 +131,7 @@ describe("the page of a student with no class this year", () => {
       apaarId: null,
       pen: null,
       srNumber: null,
+      formNumber: null,
       religion: null,
       nationality: null,
       emergencyMobile: null,

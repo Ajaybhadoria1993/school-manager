@@ -61,6 +61,8 @@ export interface IStudent {
   pen: string | null;
   /** The number in the school's old admission register (SR / Scholar register). */
   srNumber: string | null;
+  /** The number of this student's form (file) in the school office, so the paper can be found again. Optional; one number is one student in the school. */
+  formNumber: string | null;
   /** The house (a group of students, such as Blue House) the student belongs to, when the school has houses. */
   house: string | null;
   religion: (typeof RELIGIONS)[number] | null;
@@ -163,6 +165,7 @@ const studentSchema = new Schema<IStudent>(
     apaarId: { type: String, default: null, match: /^\d{12}$/ },
     pen: { type: String, default: null, match: /^\d{11}$/ },
     srNumber: { type: String, default: null, trim: true, maxlength: 30 },
+    formNumber: { type: String, default: null, trim: true, maxlength: 20 },
     house: { type: String, default: null, trim: true, maxlength: 40 },
     religion: { type: String, enum: [...RELIGIONS, null], default: null },
     nationality: { type: String, default: null, trim: true, maxlength: 40 },
@@ -226,6 +229,11 @@ studentSchema.index({ aadhaarNumber: 1 }, { partialFilterExpression: { aadhaarNu
 studentSchema.index(
   { tenantId: 1, aadhaarNumber: 1 },
   { unique: true, partialFilterExpression: { aadhaarNumber: { $type: "string" } }, name: "one_student_per_aadhaar_number" }
+);
+// One form number is one student's file in the office: a second student with the same number is refused (the screen says whose it is).
+studentSchema.index(
+  { tenantId: 1, formNumber: 1 },
+  { unique: true, partialFilterExpression: { formNumber: { $type: "string" } }, name: "one_student_per_form_number" }
 );
 // "The children of this guardian" (siblings, the guardian lookup).
 studentSchema.index({ tenantId: 1, "guardians.guardianId": 1 });

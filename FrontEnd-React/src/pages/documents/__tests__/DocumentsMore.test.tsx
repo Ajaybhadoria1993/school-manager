@@ -29,7 +29,7 @@ const REPORT: ReportCard = {
   student: { id: "s1", name: "Asha Verma", admissionNumber: "ADM-1", rollNumber: 12, className: "Class 5", sectionName: "A", sectionCount: 1, dateOfBirth: "2018-05-14", gender: "Female", fatherName: "Ravi Verma", motherName: "Neha Verma", photo: null },
   subjects: [{ subject: "Mathematics", marks: 90, outOf: 100, absent: false, percent: 90, grade: "Excellent", passed: true }],
   totals: { marks: 90, outOf: 100, percent: 90, grade: "Excellent", result: "pass" },
-  attendance: { present: 0, absent: 0, late: 0, leave: 0, days: 0, percent: null },
+  attendance: { present: 0, absent: 0, late: 0, half_day: 0, leave: 0, days: 0, percent: null },
   classTeacher: "Meena Singh",
   passPercent: 40,
   gradeBands: [{ min: 80, grade: "Excellent" }, { min: 50, grade: "Good" }, { min: 0, grade: "Needs work" }],

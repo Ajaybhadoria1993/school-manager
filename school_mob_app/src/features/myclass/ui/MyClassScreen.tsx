@@ -25,9 +25,12 @@ import {
   isSunday,
   leaveWords,
   MARK_LETTER,
+  periodWords,
+  seenLetter,
   type Mark,
   type MarkCounts,
 } from '@/features/attendance/model';
+import { GiveAttendance } from '@/features/attendance/ui/GiveAttendance';
 import { RegisterView } from '@/features/attendance/ui/RegisterView';
 import { Avatar } from '@/features/students/ui/Avatar';
 import { AppButton } from '@/shared/ui/AppButton';
@@ -47,6 +50,7 @@ import {
   unitKey,
   type ClassDay,
   type Marks,
+  MAX_PERIODS,
   REASONS,
   type MyClassRef,
   type SheetStudent,
@@ -58,6 +62,7 @@ const MARKS: { value: Mark; word: string }[] = [
   { value: 'present', word: 'Present' },
   { value: 'absent', word: 'Absent' },
   { value: 'late', word: 'Late' },
+  { value: 'half_day', word: 'Half day' },
   { value: 'leave', word: 'Leave' },
 ];
 
@@ -65,6 +70,7 @@ const MARK_TONE = {
   present: 'green',
   absent: 'red',
   late: 'amber',
+  half_day: 'violet',
   leave: 'sky',
 } as const satisfies Record<Mark, keyof typeof tones>;
 
@@ -149,7 +155,9 @@ function MarkButtons({
   return (
     <View style={styles.marks}>
       {MARKS.map(m => {
-        const on = status === m.value;
+        // Late is present too: P stays lit beside L.
+        const on =
+          status === m.value || (status === 'late' && m.value === 'present');
         const [ink, soft] = tones[MARK_TONE[m.value]];
         return (
           <Pressable
@@ -173,12 +181,27 @@ function MarkButtons({
   );
 }
 
-function Attendance({ unit, canMark }: { unit: MyClassRef; canMark: boolean }) {
+function Attendance({
+  unit,
+  canMark: held,
+  handed,
+  only,
+}: {
+  unit: MyClassRef;
+  canMark: boolean;
+  /** I was handed this class's attendance for today. */
+  handed?: boolean;
+  /** Not one of my classes: only today's sheet, no other day and no register. */
+  only?: boolean;
+}) {
   const client = useQueryClient();
   const today = todayInIndia();
   const [date, setDate] = useState(today);
+  const canMark = held || (!!handed && date === today);
   const [marks, setMarks] = useState<Marks>({});
   const [reasons, setReasons] = useState<Record<string, string>>({});
+  // A half day: the periods the child was there.
+  const [periods, setPeriods] = useState<Record<string, number>>({});
   // A day already saved is only read until the teacher says they want to change it (2026-12-10, the owner).
   const [editing, setEditing] = useState(false);
   // The day sheet, or the register of some days (looked at by everyone who may see this class).
@@ -195,11 +218,13 @@ function Attendance({ unit, canMark }: { unit: MyClassRef; canMark: boolean }) {
   });
   const save = useMutation({
     mutationFn: (day: ClassDay) =>
-      myClassApi.save(unit, date, day.students, marks, reasons),
+      myClassApi.save(unit, date, day.students, marks, reasons, periods),
     onSuccess: saved => {
       const c = saved.counts;
       showToast(
-        `${saved.label}: ${c.present} present, ${c.absent} absent, ${c.late} late, ${c.leave} on leave.`,
+        `${saved.label}: ${c.present} present, ${c.absent} absent, ${c.late} late, ${
+          c.half_day ? `${c.half_day} half day, ` : ''
+        }${c.leave} on leave.`,
       );
       // The saved day at once, so the page does not stand open while it is read again.
       client.setQueryData(
@@ -219,6 +244,7 @@ function Attendance({ unit, canMark }: { unit: MyClassRef; canMark: boolean }) {
     setEditing(false);
     setMarks({});
     setReasons({});
+    setPeriods({});
   };
   const askChange = () =>
     Alert.alert(
@@ -258,17 +284,27 @@ function Attendance({ unit, canMark }: { unit: MyClassRef; canMark: boolean }) {
       },
     ]);
   // The whole class is saved at once, so it is asked first, with the day and the counts to check.
-  const askSave = (sheet: ClassDay) =>
+  const askSave = (sheet: ClassDay) => {
+    const unsaid = sheet.students.find(
+      s => statusOf(s) === 'half_day' && !(periods[s.id] ?? s.periods),
+    );
+    if (unsaid) {
+      showToast(`Choose how many periods ${unsaid.name} was there.`, true);
+      return;
+    }
     Alert.alert(
       'Are you sure?',
       `${unit.label}, ${weekdayDay(date)}: ${counts.present} present, ${
         counts.absent
-      } absent, ${counts.late} late, ${counts.leave} on leave.`,
+      } absent, ${counts.late} late, ${
+        counts.half_day ? `${counts.half_day} half day, ` : ''
+      }${counts.leave} on leave.`,
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Save', onPress: () => save.mutate(sheet) },
       ],
     );
+  };
   const changeDay = (next: string) => {
     setDate(next);
     stopEditing();
@@ -276,7 +312,13 @@ function Attendance({ unit, canMark }: { unit: MyClassRef; canMark: boolean }) {
   const statusOf = (s: SheetStudent): Mark | null =>
     marks[s.id] ?? (s.unmarked && !marking ? null : s.status);
   const taken = canMark || !!day?.saved;
-  const counts: MarkCounts = { present: 0, absent: 0, late: 0, leave: 0 };
+  const counts: MarkCounts = {
+    present: 0,
+    absent: 0,
+    late: 0,
+    half_day: 0,
+    leave: 0,
+  };
   if (day && taken) {
     for (const s of day.students) {
       const status = statusOf(s);
@@ -293,14 +335,16 @@ function Attendance({ unit, canMark }: { unit: MyClassRef; canMark: boolean }) {
 
   return (
     <>
-      <Segments
-        items={[
-          { key: 'day', label: 'Day' },
-          { key: 'register', label: 'Register' },
-        ]}
-        value={mode}
-        onChange={setMode}
-      />
+      {!only && (
+        <Segments
+          items={[
+            { key: 'day', label: 'Day' },
+            { key: 'register', label: 'Register' },
+          ]}
+          value={mode}
+          onChange={setMode}
+        />
+      )}
       {mode === 'register' ? (
         <RegisterView
           classId={unit.classId}
@@ -309,7 +353,27 @@ function Attendance({ unit, canMark }: { unit: MyClassRef; canMark: boolean }) {
         />
       ) : (
         <>
-          <DayStepper date={date} today={today} onChange={changeDay} />
+          {only ? (
+            // Today's sheet only: no other day to step to, and the day being marked is still said.
+            <Card>
+              <View style={styles.today}>
+                <Icon name="cal" size={16} color={colors.link} />
+                <AppText size={14} weight={700}>
+                  {weekdayDay(today)}
+                </AppText>
+              </View>
+            </Card>
+          ) : (
+            <DayStepper date={date} today={today} onChange={changeDay} />
+          )}
+          {day?.handOver && (
+            <GiveAttendance
+              unit={unit}
+              date={day.date}
+              given={day.handOver.given}
+              canChange
+            />
+          )}
           {query.isPending ? (
             <>
               <Skeleton />
@@ -343,6 +407,15 @@ function Attendance({ unit, canMark }: { unit: MyClassRef; canMark: boolean }) {
                     label: 'Late',
                     tone: 'amber',
                   },
+                  ...(counts.half_day
+                    ? [
+                        {
+                          value: counts.half_day,
+                          label: 'Half day',
+                          tone: 'violet' as const,
+                        },
+                      ]
+                    : []),
                   {
                     value: taken ? counts.leave : '-',
                     label: 'Leave',
@@ -379,6 +452,7 @@ function Attendance({ unit, canMark }: { unit: MyClassRef; canMark: boolean }) {
                         setReasons(
                           Object.fromEntries(day.students.map(s => [s.id, ''])),
                         );
+                        setPeriods({});
                       }}
                     />
                   </View>
@@ -389,6 +463,7 @@ function Attendance({ unit, canMark }: { unit: MyClassRef; canMark: boolean }) {
                       onPress={() => {
                         setMarks({});
                         setReasons({});
+                        setPeriods({});
                       }}
                     />
                   </View>
@@ -433,19 +508,72 @@ function Attendance({ unit, canMark }: { unit: MyClassRef; canMark: boolean }) {
                             style={[styles.seenMark, { backgroundColor: soft }]}
                           >
                             <AppText size={12} weight={800} color={ink}>
-                              {status ? MARK_LETTER[status] : '-'}
+                              {status ? seenLetter(status) : '-'}
                             </AppText>
                           </View>
                         )}
                       </View>
-                      {!marking && !!s.reason && status !== 'leave' && (
-                        <AppText
-                          size={12}
-                          color={colors.muted}
-                          style={styles.leaveLine}
+                      {!marking &&
+                        status !== 'leave' &&
+                        !!(s.reason || (status === 'half_day' && s.periods)) && (
+                          <AppText
+                            size={12}
+                            color={colors.muted}
+                            style={styles.leaveLine}
+                          >
+                            {[
+                              status === 'half_day'
+                                ? periodWords(s.periods)
+                                : '',
+                              s.reason,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </AppText>
+                        )}
+                      {marking && status === 'half_day' && (
+                        <ScrollView
+                          horizontal
+                          showsHorizontalScrollIndicator={false}
+                          keyboardShouldPersistTaps="handled"
+                          contentContainerStyle={styles.periodChips}
                         >
-                          {s.reason}
-                        </AppText>
+                          <AppText
+                            size={11.5}
+                            weight={700}
+                            color={colors.muted}
+                          >
+                            Periods
+                          </AppText>
+                          {Array.from(
+                            { length: MAX_PERIODS },
+                            (_, i) => i + 1,
+                          ).map(n => {
+                            const on = (periods[s.id] ?? s.periods) === n;
+                            return (
+                              <Pressable
+                                key={n}
+                                onPress={() =>
+                                  setPeriods(p => ({ ...p, [s.id]: n }))
+                                }
+                                accessibilityRole="button"
+                                accessibilityLabel={`${periodWords(n)} for ${
+                                  s.name
+                                }`}
+                                accessibilityState={{ selected: on }}
+                                style={[styles.period, on && styles.periodOn]}
+                              >
+                                <AppText
+                                  size={12}
+                                  weight={800}
+                                  color={on ? tones.violet[0] : colors.muted}
+                                >
+                                  {n}
+                                </AppText>
+                              </Pressable>
+                            );
+                          })}
+                        </ScrollView>
                       )}
                       {status === 'leave' && s.leave && (
                         <View style={styles.leaveLine}>
@@ -476,7 +604,9 @@ function Attendance({ unit, canMark }: { unit: MyClassRef; canMark: boolean }) {
                         </View>
                       )}
                       {marking &&
-                        (status === 'absent' || status === 'late') && (
+                        (status === 'absent' ||
+                          status === 'late' ||
+                          status === 'half_day') && (
                           <>
                             <TextInput
                               value={reasons[s.id] ?? s.reason ?? ''}
@@ -581,11 +711,42 @@ export function MyClassScreen({
   });
   const classes = query.data?.classes ?? [];
   const open = query.data?.open ?? null;
+  const handed = query.data?.given ?? [];
+  // A class handed to me today that is not one of mine has a chip too, and only its sheet.
+  const extra = handed.filter(
+    g => !classes.some(c => unitKey(c) === unitKey(g)),
+  );
+  const [extraKey, setExtraKey] = useState<string | null>(null);
+  // Opened to take attendance by a teacher who takes none of their own class: the class handed to them is the one meant.
+  const toHanded =
+    classes.length === 0 ||
+    (initialView === 'attendance' && !chosen && !open?.takesAttendance);
+  const extraOpen =
+    extra.find(g => unitKey(g) === extraKey) ??
+    (toHanded ? extra[0] : undefined);
+  const chips = [...classes, ...extra];
+  const shown = extraOpen ?? open;
+  const pickClass = (id: string | null) => {
+    if (extra.some(g => unitKey(g) === id)) {
+      setExtraKey(id);
+      return;
+    }
+    setExtraKey(null);
+    setChosen(classes.find(c => unitKey(c) === id) ?? null);
+  };
+  const classChips = chips.length > 1 && shown && (
+    <ClassChips
+      allLabel={null}
+      classes={chips.map(c => ({ id: unitKey(c), name: c.label }))}
+      value={unitKey(shown)}
+      onChange={pickClass}
+    />
+  );
 
   return (
     <PageScreen
       title="My class"
-      sub={open?.label}
+      sub={shown?.label}
       onBack={onBack}
       tab={tab}
       refreshing={query.isRefetching}
@@ -599,20 +760,22 @@ export function MyClassScreen({
         </>
       ) : !query.data ? (
         <ErrorCard error={query.error} onRetry={() => void query.refetch()} />
+      ) : extraOpen ? (
+        <>
+          {classChips}
+          <Attendance
+            key={unitKey(extraOpen)}
+            unit={{ ...extraOpen, post: null, subjects: [] }}
+            canMark={false}
+            handed
+            only
+          />
+        </>
       ) : classes.length === 0 || !open ? (
         <EmptyCard icon="users" text="No class is given to you yet." />
       ) : (
         <>
-          {classes.length > 1 && (
-            <ClassChips
-              allLabel={null}
-              classes={classes.map(c => ({ id: unitKey(c), name: c.label }))}
-              value={unitKey(open)}
-              onChange={id =>
-                setChosen(classes.find(c => unitKey(c) === id) ?? null)
-              }
-            />
-          )}
+          {classChips}
           <Segments
             items={[
               { key: 'students', label: 'Students' },
@@ -650,6 +813,7 @@ export function MyClassScreen({
               key={unitKey(open)}
               unit={open}
               canMark={!!open.takesAttendance}
+              handed={handed.some(g => unitKey(g) === unitKey(open))}
             />
           )}
         </>
@@ -660,6 +824,12 @@ export function MyClassScreen({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  today: {
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   lead: { paddingHorizontal: 2 },
   call: {
     width: 40,
@@ -680,9 +850,9 @@ const styles = StyleSheet.create({
   },
   childRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   roll: { minWidth: 22 },
-  marks: { flexDirection: 'row', gap: 5 },
+  marks: { flexDirection: 'row', gap: 4 },
   markButton: {
-    minWidth: 36,
+    minWidth: 30,
     height: 36,
     borderRadius: 11,
     alignItems: 'center',
@@ -691,8 +861,24 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.white,
   },
+  periodChips: { gap: 6, alignItems: 'center', paddingLeft: 30 },
+  period: {
+    minWidth: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.white,
+  },
+  periodOn: {
+    backgroundColor: tones.violet[1],
+    borderColor: tones.violet[0],
+  },
   seenMark: {
-    width: 34,
+    minWidth: 34,
+    paddingHorizontal: 4,
     height: 30,
     borderRadius: 10,
     alignItems: 'center',

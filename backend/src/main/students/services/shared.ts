@@ -42,6 +42,8 @@ export interface StudentRowDto {
   dateOfBirth: string | null;
   admissionDate: string;
   status: IStudent["status"];
+  /** The number of the student's form in the office file; the list only (the search finds it, the table shows it). */
+  formNumber?: string | null;
   /** How many details the student still lacks (services/missingDetails.ts); 0 is a complete student. The list only. */
   missingCount?: number;
   /** This year's place; null for a student who has none this year. */
@@ -121,6 +123,7 @@ export const RECORD_FIELDS = [
   "apaarId",
   "pen",
   "srNumber",
+  "formNumber",
   "house",
   "religion",
   "nationality",
@@ -178,7 +181,15 @@ export const aadhaarTaken = (aadhaarNumber: string, holder?: Pick<IStudent, "fir
   return ApiError.conflict(`${message}.`, "AADHAAR_TAKEN", [{ path: "aadhaarNumber", message }]);
 };
 
-export interface StudentDetailDto extends Omit<StudentRowDto, "primaryGuardian">, StudentRecordsDto {
+/** 409: this form number is already another student's (one form in the office, one student). */
+export const formNumberTaken = (formNumber: string, holder?: Pick<IStudent, "firstName" | "lastName" | "admissionNumber">) => {
+  const message = holder
+    ? `Form number ${formNumber} is already ${fullName(holder)}'s (${holder.admissionNumber}). Use another number`
+    : `Form number ${formNumber} is already used in your school. Use another number`;
+  return ApiError.conflict(`${message}.`, "FORM_NUMBER_TAKEN", [{ path: "formNumber", message }]);
+};
+
+export interface StudentDetailDto extends Omit<StudentRowDto, "primaryGuardian" | "formNumber">, StudentRecordsDto {
   address: IStudent["address"];
   bloodGroup: IStudent["bloodGroup"];
   category: IStudent["category"];

@@ -265,6 +265,8 @@ const recordBoxes = {
   apaarId: digits(/^\d{12}$/, "APAAR ID is 12 digits"),
   pen: digits(/^\d{11}$/, "PEN is 11 digits"),
   srNumber: textBox("SR / Scholar number", 30),
+  // Kept in capitals (2026-12-18, code review): b-104 and B-104 are one number, whoever types it and wherever (form, file, check).
+  formNumber: textBox("form number", 20).transform((v) => v.toUpperCase()),
   house: textBox("house", 40),
   religion: z.enum(RELIGIONS, { message: "Choose a religion from the list" }),
   nationality: textBox("nationality", 40),
@@ -285,6 +287,7 @@ const recordsOptional = {
   apaarId: optional(r.apaarId),
   pen: optional(r.pen),
   srNumber: optional(r.srNumber),
+  formNumber: optional(r.formNumber),
   house: optional(r.house),
   religion: optional(r.religion),
   nationality: optional(r.nationality),
@@ -304,6 +307,7 @@ const recordsClearable = {
   apaarId: clearable(r.apaarId),
   pen: clearable(r.pen),
   srNumber: clearable(r.srNumber),
+  formNumber: clearable(r.formNumber),
   house: clearable(r.house),
   religion: clearable(r.religion),
   nationality: clearable(r.nationality),
@@ -569,11 +573,20 @@ export const lookupGuardianSchema = z.object({
   mobile: z.preprocess((v) => v ?? "", phoneNumber(MOBILE_MESSAGE, INDIAN_MOBILE)),
 });
 
+/**
+ * "Is this form number free?" asked while it is typed. The number travels in the body (like the parent lookup); `studentId` is the student
+ * being edited, who may keep their own number. Blank is "nothing to check".
+ */
+export const formNumberCheckSchema = z.object({
+  number: z.preprocess((v) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ").toUpperCase() : v ?? ""), z.string().max(20, "Keep the form number under 20 characters")),
+  studentId: objectId.optional(),
+});
+
 export const STUDENT_SORTS = ["class", "name", "admissionNumber", "admissionDate"] as const;
 
 /** The student list: search, filters, sort and page, all done by the database. */
 export const listStudentsQuerySchema = z.object({
-  /** Part of the name or of the admission number. */
+  /** Part of the name, of the admission number or of the form number. */
   q: z
     .string()
     .trim()
@@ -1227,6 +1240,7 @@ export type UpdateGuardianInput = z.infer<typeof updateGuardianSchema>;
 export const addGuardianSchema = guardianEntry;
 export type AddGuardianInput = z.infer<typeof addGuardianSchema>;
 export type LookupGuardianInput = z.infer<typeof lookupGuardianSchema>;
+export type FormNumberCheckInput = z.infer<typeof formNumberCheckSchema>;
 export type ListStudentsQuery = z.infer<typeof listStudentsQuerySchema>;
 export type ClassOverviewQuery = z.infer<typeof classOverviewQuerySchema>;
 export type DeactivateStudentsInput = z.infer<typeof deactivateStudentsSchema>;

@@ -8,6 +8,7 @@ import type {
   ClassOverviewPage,
   ClassOverviewQuery,
   ExportPreview,
+  FormNumberHolder,
   GuardianMatch,
   ImportMatch,
   ImportMatchRow,
@@ -223,6 +224,11 @@ export const studentsApi = createApi({
     /** "Is this parent already in the school?" One POST when a full mobile number is typed. Nothing is cached. */
     lookupGuardian: build.mutation<ApiResponse<{ guardian: GuardianMatch | null }>, { mobile: string }>({
       query: (body) => ({ url: "/students/guardians/lookup", method: "POST", body }),
+    }),
+
+    /** "Does another student have this form number?" One POST once the number stops changing. Nothing is cached. */
+    checkFormNumber: build.mutation<ApiResponse<{ taken: FormNumberHolder | null }>, { number: string; studentId?: string }>({
+      query: (body) => ({ url: "/students/form-number-check", method: "POST", body }),
     }),
 
     /**
@@ -471,6 +477,7 @@ export const {
   useGetCapacityQuery,
   useGetClassOverviewQuery,
   useLookupGuardianMutation,
+  useCheckFormNumberMutation,
   useAdmitStudentMutation,
   useUpdateStudentMutation,
   useMoveStudentMutation,

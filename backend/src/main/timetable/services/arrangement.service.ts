@@ -446,7 +446,7 @@ export class ArrangementService {
       }
       await Promise.all(
         dates.map((date) =>
-          AttendanceCover.updateOne({ ...where, date }, { $set: { coverTeacherId: new Types.ObjectId(chosen), absentTeacherId: new Types.ObjectId(input.absentTeacherId) }, $setOnInsert: { academicYearId: yearId } }, { upsert: true })
+          AttendanceCover.updateOne({ ...where, date }, { $set: { coverTeacherId: new Types.ObjectId(chosen), absentTeacherId: new Types.ObjectId(input.absentTeacherId), givenBy: null }, $setOnInsert: { academicYearId: yearId } }, { upsert: true })
         )
       );
       if (chosen !== before) {
@@ -471,7 +471,8 @@ export class ArrangementService {
     const [subs, covers] = await Promise.all([
       // A period given away for that one day stays.
       Substitution.find({ tenantId: school, date, absentTeacherId: teacher, planned: { $ne: true } }).lean(),
-      AttendanceCover.find({ tenantId: school, date, absentTeacherId: teacher }).lean(),
+      // One handed over on purpose (`givenBy`) stays: only what the school arranged because she was away is taken off.
+      AttendanceCover.find({ tenantId: school, date, absentTeacherId: teacher, givenBy: null }).lean(),
     ]);
     if (subs.length === 0 && covers.length === 0) return;
     const day = await readDay(tenantId, date, (subs[0] ?? covers[0]).academicYearId);

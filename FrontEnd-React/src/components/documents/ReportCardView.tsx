@@ -138,7 +138,7 @@ export function ReportCardView({ card }: { card: ReportCard }) {
         </p>
       )}
       <p style={{ margin: "1mm 0 0" }}>
-        <b>Attendance:</b> {a.days === 0 ? "not taken yet" : `${a.present + a.late} of ${a.days} days (${a.percent}%)`}
+        <b>Attendance:</b> {a.days === 0 ? "not taken yet" : `${a.present + a.late + a.half_day} of ${a.days} days (${a.percent}%)`}
       </p>
       {card.remark && (
         <p style={{ margin: "3mm 0 0" }}>

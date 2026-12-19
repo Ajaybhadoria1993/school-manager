@@ -211,6 +211,14 @@ describe("Students, active and inactive", () => {
 });
 
 describe("Students, a school that has students", () => {
+  it("shows the office form number under the admission number, only for a student who has one", async () => {
+    school([{ ...ASHA, formNumber: "F-77" }, { ...ASHA, id: "s2", firstName: "Bina", name: "Bina Rao", admissionNumber: "ADM-2026-0002", formNumber: null }]);
+    openPage();
+    await screen.findByText("Asha Verma");
+    expect(screen.getByText("Form F-77")).toBeInTheDocument();
+    expect(screen.getAllByText(/^Form /)).toHaveLength(1);
+  });
+
   it("marks a student who still lacks details (an upload brought only a name and a class), and nobody else; a missing gender and birthday do not break the row", async () => {
     school([{ ...ASHA, gender: null, dateOfBirth: null, missingCount: 3 }, KABIR]);
     openPage();
@@ -317,7 +325,7 @@ describe("Students on ONE page with tabs (2026-11-22): Active students, New admi
     expect(here()).toBe("/school/students?class=c6&q=asha&tab=new");
     expect(tab(/New admissions/)).toHaveAttribute("aria-selected", "true");
     // The same search box and class pickers.
-    expect(screen.getByRole("textbox", { name: "Search students by name or admission number" })).toHaveValue("asha");
+    expect(screen.getByRole("textbox", { name: "Search students by name, admission number or form number" })).toHaveValue("asha");
     expect(screen.getByLabelText("Show the students of a class")).toBeInTheDocument();
     // Going back to Active students takes the filter off again (that list was read a moment ago, so it is shown from what the page holds).
     await user.click(tab(/Active students/));
@@ -348,7 +356,7 @@ describe("Students on ONE page with tabs (2026-11-22): Active students, New admi
     openPage();
     await screen.findByText("Asha Verma");
     const tiles = screen.getByRole("region", { name: "Students at a glance" });
-    const search = screen.getByRole("textbox", { name: "Search students by name or admission number" });
+    const search = screen.getByRole("textbox", { name: "Search students by name, admission number or form number" });
     const follows = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     expect(follows(tiles, tabs())).toBe(true);
     expect(follows(tabs(), search)).toBe(true);

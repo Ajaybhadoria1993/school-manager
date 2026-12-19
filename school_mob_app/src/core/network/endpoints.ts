@@ -29,6 +29,8 @@ export const ApiEndpoints = {
   undoTeacherPresent: '/attendance/teachers/me/undo',
   undoStaffPresent: '/attendance/staff/me/undo',
   scanQr: '/attendance/qr/scan',
+  teacherHalfDay: '/attendance/teachers/me/half-day',
+  staffHalfDay: '/attendance/staff/me/half-day',
 
   myTeacher: '/staff/teachers/me',
   myDayPeriods: '/timetable/my-day',
@@ -48,6 +50,8 @@ export const ApiEndpoints = {
   chapterFile: (id: string) => `/exams/chapter-files/${id}`,
   diaryFile: (id: string) => `/classroom/diary/files/${id}`,
   myClass: '/classroom/my-class',
+  feedback: '/classroom/feedback',
+  feedbackInbox: '/classroom/feedback/all',
   myClassDay: '/classroom/my-class/attendance',
   classSheet: '/classroom/attendance',
   recordLeave: '/classroom/leaves/record',
@@ -66,6 +70,7 @@ export const ApiEndpoints = {
   /** The class teacher's remark on one child's report card (the school's own remark, from her own login). */
   examRemarks: (examId: string) => `/exams/${examId}/remarks`,
   classRegister: '/classroom/attendance/register',
+  classAccess: '/classroom/attendance/access',
   myClassTimetable: '/timetable/my-class',
   myClassAway: '/classroom/my-class/teachers-away',
   myClassTeachers: '/classroom/my-class/teachers-attendance',

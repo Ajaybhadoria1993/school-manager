@@ -221,8 +221,12 @@ function Today({ child }: { child: ChildSummary }) {
       {attendance.data?.monthTally.days ? (
         <AppText size={12} color={colors.muted} style={styles.foot}>
           {`${attendance.data.monthTally.present} present, ${
-            attendance.data.monthTally.absent
-          } absent up to ${shortDay(today)} this month`}
+            attendance.data.monthTally.half_day
+              ? `${attendance.data.monthTally.half_day} half day, `
+              : ''
+          }${attendance.data.monthTally.absent} absent up to ${shortDay(
+            today,
+          )} this month`}
         </AppText>
       ) : null}
     </>

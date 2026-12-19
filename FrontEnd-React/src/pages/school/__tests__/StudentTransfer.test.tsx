@@ -40,6 +40,7 @@ const ASHA: StudentDetail = {
   apaarId: null,
   pen: null,
   srNumber: null,
+  formNumber: null,
   house: null,
   religion: null,
   nationality: null,

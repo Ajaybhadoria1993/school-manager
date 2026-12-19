@@ -391,6 +391,90 @@ describe("Add student is filled in steps, like the school's onboarding", () => {
   });
 });
 
+describe("the form number of the office file", () => {
+  it("is an optional box in Academic: the number typed is sent with the admission, and it can be left empty", async () => {
+    const calls = school({ "POST /students": () => ADMITTED }, withRules(LENIENT_RULES));
+    const { user } = openPage();
+    await addStudent();
+    await personal(user);
+    await waitFor(() => expect(current()).toContain("Academic"));
+    expect(await boxWhenShown("formNumber")).toBeInTheDocument();
+    expect(labelOf("formNumber")).toContain("Form number");
+    expect(labelOf("formNumber")).toContain("optional");
+    await user.type(box("formNumber")!, "5");
+    await academic(user);
+    await parents(user);
+    await waitFor(() => expect(current()).toContain("More details"));
+    await user.click(admitButton());
+    await waitFor(() => expect(posts(calls)).toHaveLength(1));
+    expect(posts(calls)[0].body).toMatchObject({ formNumber: "5" });
+  });
+
+  it("a number that is another student's is refused by the server with whose it is and to use another number, under the box", async () => {
+    const taken = "Form number 5 is already Bina Rao's (ADM-2026-0003). Use another number";
+    const refuse = () =>
+      new Response(JSON.stringify({ success: false, message: taken + ".", code: "FORM_NUMBER_TAKEN", details: [{ path: "formNumber", message: taken }] }), {
+        status: 409,
+        headers: { "Content-Type": "application/json" },
+      });
+    school({ "POST /students": refuse }, withRules(LENIENT_RULES));
+    const { user } = openPage();
+    await addStudent();
+    await personal(user);
+    await waitFor(() => expect(current()).toContain("Academic"));
+    await user.type(await boxWhenShown("formNumber"), "5");
+    await academic(user);
+    await parents(user);
+    await waitFor(() => expect(current()).toContain("More details"));
+    await user.click(admitButton());
+    await waitFor(() => expect(current()).toContain("Academic"));
+    expect(await screen.findByText(taken)).toBeInTheDocument();
+  });
+
+  it("while it is typed, one request asks whether another student has it, and the answer is a warning under the box (not a refusal)", async () => {
+    const calls = school(
+      { "POST /students/form-number-check": (body) => ({ taken: (body as { number: string }).number === "5" ? { name: "Bina Rao", admissionNumber: "ADM-2026-0003", inactive: false } : null }) },
+      withRules(LENIENT_RULES)
+    );
+    const { user } = openPage();
+    await addStudent();
+    await personal(user);
+    await waitFor(() => expect(current()).toContain("Academic"));
+    const asked = () => calls.filter((c) => c.path === "/students/form-number-check");
+    await user.type(await boxWhenShown("formNumber"), "5");
+    expect(await screen.findByText("Form number 5 is already Bina Rao's (ADM-2026-0003). Use another number")).toBeInTheDocument();
+    expect(asked()).toHaveLength(1);
+    expect(asked()[0].body).toEqual({ number: "5" });
+    // Another number is free: the warning goes. Nothing was asked for the half-typed "6" of "65"... only the settled one.
+    await user.clear(box("formNumber")!);
+    await user.type(box("formNumber")!, "65");
+    await waitFor(() => expect(screen.queryByText(/is already Bina Rao/)).not.toBeInTheDocument());
+    await waitFor(() => expect(asked().at(-1)!.body).toEqual({ number: "65" }));
+    expect(asked().some((c) => (c.body as { number: string }).number === "6")).toBe(false);
+  });
+
+  it("asks nothing when the box is empty", async () => {
+    const calls = school({ "POST /students/form-number-check": () => ({ taken: null }) }, withRules(LENIENT_RULES));
+    const { user } = openPage();
+    await addStudent();
+    await personal(user);
+    await waitFor(() => expect(current()).toContain("Academic"));
+    await boxWhenShown("formNumber");
+    await new Promise((r) => setTimeout(r, 700));
+    expect(calls.filter((c) => c.path === "/students/form-number-check")).toHaveLength(0);
+  });
+
+  it("is not asked by a school that turned it off", async () => {
+    school({}, withRules({ ...LENIENT_RULES, formNumber: "hidden" } as FieldRules));
+    const { user } = openPage();
+    await addStudent();
+    await personal(user);
+    await waitFor(() => expect(current()).toContain("Academic"));
+    await boxWhenShown("aadhaarNumber");
+    expect(box("formNumber")).toBeNull();
+  });
+});
+
 describe("Add student opened from a class", () => {
   const toAcademic = async (entry: string) => {
     school({}, withRules(LENIENT_RULES));

@@ -4,7 +4,7 @@ import { useAuth } from "../../hooks/useAuth";
 import { useGetSchoolDashboardQuery, useGetSchoolOfficeQuery } from "../../redux/api/dashboardApi";
 import { attentionRows } from "../../utils/dashboard";
 import { opensForDashboard } from "../../utils/dashboardLinks";
-import { comparisonLabel, percentChange, pointsChange, rangeFor, rangeLabel, type Days, type RangeTab } from "../../utils/dashboardRange";
+import { comparisonLabel, percentChange, pointsChange, rangeFor, rangeLabel, workingDayTag, type Days, type RangeTab } from "../../utils/dashboardRange";
 import { rupees } from "../../utils/fees";
 import { todayInIndia } from "../../utils/students";
 import { Badge } from "../ui/Badge";
@@ -65,6 +65,7 @@ export function SchoolDashboard() {
               Hello {user.name.split(" ")[0]} <span aria-hidden>👋</span>
             </h1>
             {d?.academicYear && <Badge tone="primary">{d.academicYear.name}</Badge>}
+            {p && <Badge tone={p.workingDays > 0 ? "success" : "neutral"}>{workingDayTag(p.workingDays, days.from === days.to)}</Badge>}
           </div>
           <p className="mt-0.5 text-sm text-foreground-muted">{isToday ? `Here's what's happening at ${tenant?.name ?? "your school"} today.` : `School performance · ${rangeLabel(days)}`}</p>
         </div>
@@ -138,7 +139,7 @@ export function SchoolDashboard() {
               icon={<UserCheck className="size-[18px]" />}
               iconClass="bg-info-soft text-info"
               label="Teachers present"
-              value={p.teachers.present + p.teachers.late + p.teachers.absent === 0 ? null : days.from === days.to ? `${p.teachers.present + p.teachers.late} / ${p.teachers.present + p.teachers.late + p.teachers.absent}` : `${p.teachers.percent}%`}
+              value={p.teachers.present + p.teachers.late + p.teachers.half_day + p.teachers.absent === 0 ? null : days.from === days.to ? `${p.teachers.present + p.teachers.late + p.teachers.half_day} / ${p.teachers.present + p.teachers.late + p.teachers.half_day + p.teachers.absent}` : `${p.teachers.percent}%`}
               trend={(() => {
                 const points = pointsChange(p.teachers.percent, p.teachers.before.percent);
                 return points === null ? null : changeOf(points);

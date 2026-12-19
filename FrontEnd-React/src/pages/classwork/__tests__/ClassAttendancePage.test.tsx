@@ -30,7 +30,7 @@ const SHEET: AttendanceSheet = {
   saved: false,
   markedBy: null,
   canRecordLeave: true,
-  counts: { present: 2, absent: 0, late: 0, leave: 1 },
+  counts: { present: 2, absent: 0, late: 0, half_day: 0, leave: 1 },
   students: [
     child("p1", "Aarav Mishra", 1),
     child("p2", "Diya Jain", 2, { status: "leave", leave: leave({}) }),
@@ -265,7 +265,7 @@ describe("a child with no mark on a saved day", () => {
     ...SHEET,
     saved: true,
     markedBy: { name: "Vivek Jain", role: "teacher" },
-    counts: { present: 1, absent: 0, late: 0, leave: 0 },
+    counts: { present: 1, absent: 0, late: 0, half_day: 0, leave: 0 },
     students: [child("p1", "Aarav Mishra", 1), child("p4", "Zoya Khan", 2, { unmarked: true })],
     upcomingLeaves: [],
   };
@@ -364,5 +364,38 @@ describe("saving and changing the day", () => {
     await waitFor(() => expect(radio("Aarav Mishra", "Present")).toBeChecked());
     expect(radio("Aarav Mishra", "Absent")).toBeDisabled();
     expect(press("Change attendance")).toBeInTheDocument();
+  });
+});
+
+describe("half day, and late (2026-12-18)", () => {
+  const save = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole("button", { name: "Save attendance" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Are you sure?" })).getByRole("button", { name: "Save" }));
+  };
+
+  it("lights P beside L for a child who came late", async () => {
+    const { user } = openPage();
+    await sheetList();
+    await user.click(line("Aarav Mishra").getByRole("radio", { name: "Late" }));
+    const lit = (name: string) => line("Aarav Mishra").getByTitle(name).className;
+    expect(lit("Late")).toContain("bg-warning");
+    expect(lit("Present")).toContain("bg-success");
+    expect(line("Aarav Mishra").getByRole("radio", { name: "Late" })).toBeChecked();
+  });
+
+  it("H asks for the periods the child was there, and will not save without them", async () => {
+    const { user, calls } = openPage();
+    await sheetList();
+    await user.click(line("Aarav Mishra").getByRole("radio", { name: "Half day" }));
+    expect(chip("Half day (1)")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save attendance" }));
+    expect(await screen.findByRole("dialog", { name: "Attendance not saved" })).toHaveTextContent("Choose how many periods Aarav Mishra was there.");
+    expect(writes(calls)).toHaveLength(0);
+    await user.click(within(screen.getByRole("dialog", { name: "Attendance not saved" })).getAllByRole("button")[0]);
+    await user.click(line("Aarav Mishra").getByRole("button", { name: /Periods of Aarav Mishra/ }));
+    await user.click(await screen.findByRole("option", { name: "4 periods" }));
+    await save(user);
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    expect((writes(calls)[0].body as { marks: object[] }).marks[0]).toEqual({ studentId: "p1", status: "half_day", periods: 4 });
   });
 });

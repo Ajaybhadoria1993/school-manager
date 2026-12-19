@@ -1,5 +1,6 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { ApiResponse, AttendanceSheet, AwayClass, AttendanceStatus, CalendarDays, CalendarEvent, CalendarEventInput, Chapter, ChapterSource, ClassTestDetail, ClassworkReminder, ClassTestItem, ClassTestRow, TestUnit, DayDiary, DayDiaryView, DiaryDay, Leave, MyClass, MyClassAttendance, MyClassData, MyClassStudent, MyClassTeachersAttendance, MyFoundStudent, RecordLeaveInput, SubjectProgress, TargetsList, TargetWhen } from "../../types";
+import type { ApiResponse, AttendanceAccess, AttendanceAccessInput, AttendanceSheet, AwayClass, AttendanceStatus, CalendarDays, CalendarEvent, CalendarEventInput, Chapter, ChapterSource, ClassTestDetail, ClassworkReminder, ClassTestItem, ClassTestRow, TestUnit, DayDiary, DayDiaryView, DiaryDay, Leave, MyClass, MyClassAttendance, MyClassData, MyClassStudent, MyClassTeachersAttendance, MyFoundStudent, RecordLeaveInput, SubjectProgress, TargetsList, TargetWhen } from "../../types";
+import type { FeedbackInboxPage, FeedbackList } from "../../types";
 import { diaryForm } from "../../utils/diaryFiles";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
@@ -10,7 +11,7 @@ import { baseQueryWithReauth } from "./baseQueryWithReauth";
 export const classroomApi = createApi({
   reducerPath: "classroomApi",
   baseQuery: baseQueryWithReauth,
-  tagTypes: ["Calendar", "Leaves", "MyClasses", "Attendance", "Diary", "Tests", "Progress", "Reminder", "ClassAway", "Targets"],
+  tagTypes: ["Calendar", "Leaves", "MyClasses", "Attendance", "Diary", "Tests", "Progress", "Reminder", "ClassAway", "Targets", "Feedback"],
   refetchOnMountOrArgChange: 60,
   refetchOnReconnect: true,
   endpoints: (build) => ({
@@ -34,6 +35,18 @@ export const classroomApi = createApi({
     setStandardHoliday: build.mutation<ApiResponse<{ key: string; title: string; shown: boolean }>, { key: string; shown: boolean }>({
       query: ({ key, shown }) => ({ url: `/classroom/calendar/standard/${key}`, method: "PUT", body: { shown } }),
       invalidatesTags: ["Calendar"],
+    }),
+
+    // ---- Feedback about a child: the school reads it on the student's page (teachers write it in the app) -----------------------------
+    getStudentFeedback: build.query<ApiResponse<FeedbackList>, string>({
+      query: (studentId) => ({ url: "/classroom/feedback", params: { studentId } }),
+      providesTags: (_result, _error, studentId) => [{ type: "Feedback", id: studentId }],
+    }),
+
+    // The school's list of all feedback (Feedback Inbox): a page, newest first; `before` and `beforeId` are the time and the id of the last note read.
+    getFeedbackInbox: build.query<ApiResponse<FeedbackInboxPage>, { before: string; beforeId: string } | void>({
+      query: (args) => ({ url: "/classroom/feedback/all", params: args ?? {} }),
+      providesTags: ["Feedback"],
     }),
 
     // ---- Leave (the school's side): a class teacher's classes', or every one for the people who run the school ----------------------
@@ -94,6 +107,14 @@ export const classroomApi = createApi({
       query: ({ classId, sectionId, date, search }) => ({ url: "/classroom/attendance", params: { classId, sectionId: sectionId ?? "none", date, ...(search ? { search } : {}) } }),
       providesTags: ["Attendance"],
       keepUnusedDataFor: 0,
+    }),
+    getAttendanceAccess: build.query<ApiResponse<AttendanceAccess>, { classId: string; sectionId: string | null; date: string }>({
+      query: ({ classId, sectionId, date }) => ({ url: "/classroom/attendance/access", params: { classId, sectionId: sectionId ?? "none", date } }),
+      providesTags: ["Attendance"],
+    }),
+    saveAttendanceAccess: build.mutation<ApiResponse<AttendanceAccess>, AttendanceAccessInput>({
+      query: (body) => ({ url: "/classroom/attendance/access", method: "PUT", body }),
+      invalidatesTags: ["Attendance", "MyClasses"],
     }),
     saveAttendance: build.mutation<ApiResponse<AttendanceSheet>, { classId: string; sectionId: string | null; date: string; marks: { studentId: string; status: AttendanceStatus; reason?: string | null }[] }>({
       query: (body) => ({ url: "/classroom/attendance", method: "PUT", body }),
@@ -221,6 +242,9 @@ export const classroomApi = createApi({
 
 export const {
   useGetCalendarQuery,
+  useGetStudentFeedbackQuery,
+  useGetFeedbackInboxQuery,
+  useLazyGetFeedbackInboxQuery,
   useCreateEventMutation,
   useUpdateEventMutation,
   useDeleteEventMutation,
@@ -238,6 +262,8 @@ export const {
   useRemoveLeaveMutation,
   useGetAttendanceQuery,
   useSaveAttendanceMutation,
+  useGetAttendanceAccessQuery,
+  useSaveAttendanceAccessMutation,
   useGetDiaryQuery,
   useGetDayDiaryQuery,
   useSaveDiaryMutation,

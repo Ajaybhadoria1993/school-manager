@@ -69,7 +69,7 @@ describe("the Add student form, as Manage fields shows it", () => {
     expect(screen.getByRole("region", { name: "Add student form" })).toBeInTheDocument();
     expect(ids("Personal info")).toEqual(["firstName", "lastName", "gender", "dateOfBirth", "category", "addressLine1", "addressArea", "addressCity", "addressState", "addressPincode", "bloodGroup"]);
     // The Aadhaar number (asked by a new school, like the blood group) is with the class, so the steps are about as tall as each other.
-    expect(ids("Academic")).toEqual(["classId", "rollNumber", "admissionDate", "previousSchoolName", "previousSchoolLastClass", "previousSchoolTcNumber", "previousSchoolTcDate", "house", "aadhaarNumber"]);
+    expect(ids("Academic")).toEqual(["classId", "rollNumber", "admissionDate", "previousSchoolName", "previousSchoolLastClass", "previousSchoolTcNumber", "previousSchoolTcDate", "formNumber", "house", "aadhaarNumber"]);
     expect(ids("Parents")).toEqual(["guardianName", "guardianRelation", "guardianMobile", "guardianAlternate", "guardianOccupation", "guardianEmail", "secondParent"]);
     expect(ids("More details")).toEqual([]);
     // What a school may ask and does not, under each step, dimmed: a few in every step.
@@ -78,7 +78,7 @@ describe("the Add student form, as Manage fields shows it", () => {
     expect(notAsked("Parents")).toEqual(["emergencyMobile", "rteSeat", "bpl"]);
     expect(notAsked("More details")).toEqual(["religion", "samagraId", "apaarId", "nationality", "disability", "medicalNotes", "feeConcession", "transportRoute", "transportStop"]);
     const count = (step: string) => ids(step).length + notAsked(step).length;
-    expect([count("Personal info"), count("Academic"), count("Parents"), count("More details")]).toEqual([11, 11, 10, 9]);
+    expect([count("Personal info"), count("Academic"), count("Parents"), count("More details")]).toEqual([11, 12, 10, 9]);
     expect(within(block("Personal info")).getByText("First name")).toBeInTheDocument();
   });
 
@@ -186,7 +186,7 @@ describe("the Add student form, as Manage fields shows it", () => {
     expect(latest.current.placements.find((p) => p.key === "bloodGroup")?.step).toBe("parents");
     // A drop that did not start from a detail changes nothing.
     fireEvent.drop(block("Academic"));
-    expect(ids("Academic")).toHaveLength(8);
+    expect(ids("Academic")).toHaveLength(9);
     // A box the form always has is not draggable.
     expect(rowOf("Personal info", "firstName")).not.toHaveAttribute("draggable", "true");
   });

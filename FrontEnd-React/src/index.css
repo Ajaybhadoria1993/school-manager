@@ -58,6 +58,10 @@
   --info: #0369a1;
   --info-soft: #f0f9ff;
   --info-line: #bae6fd;
+  /* A half day (attendance, 2026-12-18). */
+  --half: #7c3aed;
+  --half-soft: #f5f3ff;
+  --half-line: #ddd6fe;
 
   --radius-card: 1rem;
 
@@ -132,6 +136,9 @@
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
   --color-info-line: var(--info-line);
+  --color-half: var(--half);
+  --color-half-soft: var(--half-soft);
+  --color-half-line: var(--half-line);
 
   --shadow-card: var(--elev-card);
   --shadow-raised: var(--elev-raised);

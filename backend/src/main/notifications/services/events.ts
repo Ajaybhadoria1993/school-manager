@@ -133,13 +133,13 @@ export const Notify = {
   // ---- Attendance --------------------------------------------------------------------------------------------------------------------
 
   /**
-   * A day's attendance was saved: the class teacher and the school get the counts; a parent hears when their child was marked absent or
-   * late (only when that mark is new, so saving the day again says nothing more).
+   * A day's attendance was saved: the class teacher and the school get the counts; a parent hears when their child was marked absent,
+   * late or half day (only when that mark is new, so saving the day again says nothing more).
    */
   attendanceSaved(
     tenantId: string,
     actorId: string,
-    facts: { unit: Unit; date: string; counts: { present: number; absent: number; late: number; leave: number }; by: string; marked: { id: string; name: string; status: "absent" | "late"; reason?: string | null }[] }
+    facts: { unit: Unit; date: string; counts: { present: number; absent: number; late: number; half_day: number; leave: number }; by: string; marked: { id: string; name: string; status: "absent" | "late" | "half_day"; periods?: number; reason?: string | null }[] }
   ) {
     NotificationService.later(tenantId, actorId, async () => {
       const { unit, date, counts } = facts;
@@ -148,7 +148,7 @@ export const Notify = {
       const staff = {
         kind: "attendance.saved" as const,
         title: `Attendance of ${unit.label}`,
-        body: joined(shortDay(date), `${counts.present} present, ${counts.absent} absent, ${counts.late} late, ${counts.leave} on leave`, `by ${facts.by}`),
+        body: joined(shortDay(date), `${counts.present} present, ${counts.absent} absent, ${counts.late} late, ${counts.half_day ? `${counts.half_day} half day, ` : ""}${counts.leave} on leave`, `by ${facts.by}`),
         link: classWorkLink(unit, "attendance"),
       };
       return [
@@ -156,7 +156,9 @@ export const Notify = {
           facts.marked.map((m) => ({ id: m.id, parents: parents.get(m.id) ?? [] })),
           (id) => {
             const child = nameOf.get(id)!;
-            return { kind: "attendance.saved", title: child.status === "absent" ? `${child.name} was absent` : `${child.name} came late`, body: joined(shortDay(date), unit.label, child.reason) };
+            const title = child.status === "absent" ? `${child.name} was absent` : child.status === "late" ? `${child.name} came late` : `${child.name} left early (half day)`;
+            const periods = child.periods ? `there for ${child.periods} ${child.periods === 1 ? "period" : "periods"}` : null;
+            return { kind: "attendance.saved", title, body: joined(shortDay(date), unit.label, periods, child.reason) };
           }
         ),
         { ...staff, to: await Audience.classTeachersOf(tenantId, unit) },
@@ -517,9 +519,9 @@ export const Notify = {
   // ---- A teacher's attendance (2026-11-06) ---------------------------------------------------------------------------------------------
 
   /** The school marked or corrected a teacher's day: the teacher (if they have a login) is told what it is now, by whom, and why. */
-  teacherAttendanceChanged(tenantId: string, actorId: string, facts: { teacherId: string; date: string; status: "present" | "absent" | "leave"; note: string | null; by: string }) {
+  teacherAttendanceChanged(tenantId: string, actorId: string, facts: { teacherId: string; date: string; status: "present" | "absent" | "leave" | "half_day"; note: string | null; by: string }) {
     NotificationService.later(tenantId, actorId, async () => {
-      const word = facts.status === "present" ? "Present" : facts.status === "absent" ? "Absent" : "Leave";
+      const word = { present: "Present", absent: "Absent", leave: "Leave", half_day: "Half day" }[facts.status];
       return [{ kind: "teacher.attendance" as const, title: `Your attendance of ${shortDay(facts.date)} is marked ${word}`, body: joined(facts.note, `by ${facts.by}`), link: "/dashboard", to: await Audience.teacherLogins(tenantId, [facts.teacherId]) }];
     });
   },
@@ -543,6 +545,17 @@ export const Notify = {
       const teachers = await Audience.teachersOfClasses(tenantId, unit.yearId, [unit.classId]);
       const to = [...teachers.entries()].filter(([, units]) => units.some((u) => u.sectionId === unit.sectionId)).map(([login]) => login);
       return [{ kind: "timetable.published" as const, title: `Time table of ${unit.label} is ready`, link: classWorkLink(unit), to }];
+    });
+  },
+
+  /** A teacher wrote feedback about a child: the child's class teacher and the school hear it (never the parent, never the class's other teachers). */
+  studentFeedback(tenantId: string, actorId: string, facts: { studentId: string; studentName: string; writer: string; text: string; unit: UnitRef }) {
+    NotificationService.later(tenantId, actorId, async () => {
+      const title = `${facts.writer} wrote feedback about ${facts.studentName}`;
+      return [
+        { kind: "student.feedback" as const, title, body: facts.text, link: classWorkLink(facts.unit), to: await Audience.classTeachersOf(tenantId, facts.unit) },
+        { kind: "student.feedback" as const, title, body: facts.text, link: `/school/students/${facts.studentId}`, to: "admins" as const },
+      ];
     });
   },
 
@@ -651,7 +664,7 @@ export const Notify = {
    * A teacher was given the student attendance of a class on a day its class teacher is away (2026-11-24), or had it taken off: that teacher hears it.
    * The bell opens the class's Attendance tab (a cover can take that day's attendance there and nothing else of the class).
    */
-  attendanceCover(tenantId: string, actorId: string, change: "added" | "removed", facts: { teacherId: string; date: string; /** The last day, when it runs on through a leave (2026-11-24: "jab tak leave par hai"). */ till: string | null; today: boolean; unit: Unit; absentName: string; /** The class teacher has come (2026-11-24). */ back?: boolean }) {
+  attendanceCover(tenantId: string, actorId: string, change: "added" | "removed", facts: { teacherId: string; date: string; /** The last day, when it runs on through a leave (2026-11-24: "jab tak leave par hai"). */ till: string | null; today: boolean; unit: Unit; /** The class teacher; null for a class that has none. */ absentName: string | null; /** The class teacher has come (2026-11-24). */ back?: boolean }) {
     NotificationService.later(tenantId, actorId, async () => {
       const when = facts.till ? `from ${shortDay(facts.date)} to ${shortDay(facts.till)}` : facts.today ? "today" : `on ${shortDay(facts.date)}`;
       const title = change === "added" ? `You take the attendance of ${facts.unit.label} ${when}` : `Attendance of ${facts.unit.label} taken off ${when}`;
@@ -659,9 +672,31 @@ export const Notify = {
         {
           kind: "timetable.substitute" as const,
           title,
-          body: joined(facts.back ? `${facts.absentName}, the class teacher, is back` : `in place of ${facts.absentName}, the class teacher`),
+          body: joined(facts.absentName === null ? "given by the school" : facts.back ? `${facts.absentName}, the class teacher, is back` : `in place of ${facts.absentName}, the class teacher`),
           link: change === "added" ? classWorkLink(facts.unit, "attendance") : "/dashboard",
           to: await Audience.teacherLogins(tenantId, [facts.teacherId]),
+        },
+      ];
+    });
+  },
+
+  /**
+   * The class teacher or the school handed a class's attendance to a teacher, or took it back (2026-12-18, owner: "notification chalana chahiye"):
+   * the other of the two hears it. `byName` is the class teacher who did it (the people who run the school are told); null: the school did it (the
+   * class teacher is told, when the class has one). The teacher chosen has their own message (`attendanceCover`).
+   */
+  attendanceHanded(tenantId: string, actorId: string, change: "added" | "removed", facts: { byName: string | null; classTeacherId: string | null; teacherName: string; date: string; till: string | null; today: boolean; unit: Unit }) {
+    NotificationService.later(tenantId, actorId, async () => {
+      if (facts.byName === null && facts.classTeacherId === null) return [];
+      const who = facts.byName ?? "The school";
+      const { classId, sectionId, label } = facts.unit;
+      return [
+        {
+          kind: "timetable.substitute" as const,
+          title: change === "added" ? `${who} gave the attendance of ${label} to ${facts.teacherName}` : `${who} took back the attendance of ${label} from ${facts.teacherName}`,
+          body: facts.till ? `${shortDay(facts.date)} to ${shortDay(facts.till)}` : facts.today ? "today" : `on ${shortDay(facts.date)}`,
+          link: facts.byName === null ? classWorkLink(facts.unit, "attendance") : `/attendance/students?class=${classId}${sectionId ? `&section=${sectionId}` : ""}&date=${facts.date}`,
+          to: facts.byName === null ? await Audience.teacherLogins(tenantId, [facts.classTeacherId]) : ("admins" as const),
         },
       ];
     });

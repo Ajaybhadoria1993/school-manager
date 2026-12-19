@@ -1,10 +1,13 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
+import { indiaNow } from "../../../utils/clock";
+import { AttendanceCover } from "../../timetable/models/AttendanceCover";
 import { SpecialDayService } from "../../timetable/services/specialDay.service";
 import { seatedIn } from "../../academics/services/viewedYear";
 import { AttendanceDay, type AttendanceStatus } from "../../classroom/models/AttendanceDay";
 import { LeaveRequest } from "../../classroom/models/LeaveRequest";
 import { CalendarService, toDay } from "../../classroom/services/calendar.service";
+import { givenOn, type AttendanceGivenDto } from "../../classroom/services/handOver";
 import { ClassTeacher } from "../../staff/models/ClassTeacher";
 import { Teacher } from "../../staff/models/Teacher";
 import { Enrolment } from "../../students/models/Enrolment";
@@ -15,7 +18,7 @@ import { sectionedName, shownUnits } from "../../timetable/services/unit";
 import type { DayQuery } from "../schemas/attendance.schemas";
 
 type Counts = Record<AttendanceStatus, number>;
-const none = (): Counts => ({ present: 0, absent: 0, late: 0, leave: 0 });
+const none = (): Counts => ({ present: 0, absent: 0, late: 0, half_day: 0, leave: 0 });
 const countOf = (statuses: AttendanceStatus[]): Counts => {
   const counts = none();
   for (const s of statuses) counts[s] += 1;
@@ -33,6 +36,8 @@ export interface DayLine {
   position: number;
   status: AttendanceStatus;
   reason: string | null;
+  /** A half day: for how many periods the child was there. */
+  periods?: number;
   /** The day was saved and has no mark for this child (they joined after it): not Present, and in no count. */
   unmarked?: true;
   /** A child on Leave: from which day to which, how many days and why. Said only to a caller who may see the children's leave. */
@@ -49,6 +54,8 @@ export interface DayGroup {
   motherWay?: true;
   /** The class teacher saved the day's sheet (a day the school marked one child at a time is not). */
   saved: boolean;
+  /** The teacher the day's attendance is handed to, when it is (the class teacher or the school gave it). */
+  given?: AttendanceGivenDto;
   /** Every child of the class or section, and their counts: a search narrows `students`, never these. */
   total: number;
   counts: Counts;
@@ -64,7 +71,8 @@ export interface DayGroup {
  * whole school, not one per class. Why a child is on an approved leave is said only to a caller who may see the children's leave.
  */
 export class StudentDayService {
-  static async day(tenantId: string, query: DayQuery, may: { seesLeave: boolean }) {
+  static async day(tenantId: string, query: DayQuery, may: { seesLeave: boolean; givesAttendance?: boolean }) {
+    const gives = may.givesAttendance && query.date >= indiaNow().date;
     const school = asId(tenantId);
     const all = await shownUnits(tenantId);
     // How many sections each class has: a class with one is named as the class alone.
@@ -92,12 +100,19 @@ export class StudentDayService {
     const yearId = units[0].yearId;
     const day = new Date(`${query.date}T00:00:00.000Z`);
     const classIds = [...new Set(units.map((u) => u.classId))].map(asId);
-    const [enrolments, docs, heads, motherWeeks] = await Promise.all([
+    const [enrolments, docs, heads, motherWeeks, covers] = await Promise.all([
       Enrolment.find({ tenantId: school, academicYearId: yearId, classId: { $in: classIds }, ...seatedIn(yearId) }).select("studentId classId sectionId rollNumber").lean(),
       AttendanceDay.find({ tenantId: school, classId: { $in: classIds }, date: day }).select("classId sectionId marks partial").lean(),
       ClassTeacher.find({ tenantId: school, academicYearId: yearId, classId: { $in: classIds } }).select("classId sectionId teacherId").lean(),
       Timetable.find({ tenantId: school, academicYearId: yearId, classId: { $in: classIds }, style: "mother" }).select("classId sectionId").lean(),
+      AttendanceCover.find({ tenantId: school, classId: { $in: classIds }, date: query.date }).select("classId sectionId coverTeacherId").lean(),
     ]);
+    // Read as the class's own sheet reads it, so both say the last day. Only the classes handed over that day, few at most.
+    const givenOf = new Map(
+      await Promise.all(
+        covers.map(async (c) => [keyOf(c.classId, c.sectionId), await givenOn(tenantId, { classId: c.classId.toString(), sectionId: c.sectionId?.toString() ?? null }, query.date)] as const)
+      )
+    );
     const mother = new Set(motherWeeks.map((t) => keyOf(t.classId, t.sectionId)));
     const studentIds = enrolments.map((e) => e.studentId);
     const [students, leaves, teachers] = await Promise.all([
@@ -147,6 +162,7 @@ export class StudentDayService {
           status,
           // What was written on the day; for a child on leave with nothing written, the leave's own reason.
           reason: mark?.reason ?? (status === "leave" && may.seesLeave ? (onLeave.get(c.id) ?? null) : null),
+          ...(mark?.status === "half_day" && mark.periods ? { periods: mark.periods } : {}),
           ...(saved && !mark && !onLeave.has(c.id) ? { unmarked: true as const } : {}),
           ...(status === "leave" && may.seesLeave && leaveOf.has(c.id) ? { leave: leaveOf.get(c.id) } : {}),
         };
@@ -162,18 +178,20 @@ export class StudentDayService {
       const shown = word ? lines.filter(found) : lines;
       if (word && shown.length === 0) continue;
       const head = headOf.get(key);
+      const given = givenOf.get(key);
       groups.push({
         classId: u.classId,
         sectionId: u.sectionId,
         label: sectionedName(u.className, u.sectionName, sectionsOf.get(u.classId) ?? 0),
         classTeacher: head && teacherName.has(head) ? { id: head, name: teacherName.get(head)! } : null,
         ...(head && teacherName.has(head) && mother.has(key) ? { motherWay: true as const } : {}),
+        ...(given ? { given } : {}),
         saved,
         total: lines.length,
         counts: own,
         students: shown,
       });
     }
-    return { date: query.date, holiday, groups, summary: { students: everyone, classes, taken, counts } };
+    return { date: query.date, holiday, ...(gives ? { canGive: true as const } : {}), groups, summary: { students: everyone, classes, taken, counts } };
   }
 }

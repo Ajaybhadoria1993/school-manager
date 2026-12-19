@@ -111,6 +111,7 @@ export const MENU: MenuEntry[] = [
     permission: ['classwork.view'],
     teachersOnly: true,
   }),
+  entry('Teaching', 'Feedback', 'Feedback', 'chat', 'violet', ['teacher']),
 
   entry(
     'People',
@@ -150,6 +151,8 @@ export const MENU: MenuEntry[] = [
     HEADS,
     school('inquiries.view'),
   ),
+  // What the teachers wrote about children (2026-12-18, docs/feedback.md): every note, newest first.
+  entry('People', 'Feedback Inbox', 'Feedback', 'chat', 'violet', HEADS),
   // Change requests (2026-12-08, docs/requests.md): the newest on top; the principal too when the admin allows it.
   entry('People', 'Requests', 'Requests', 'lock', 'red', HEADS, {
     decidersOnly: true,

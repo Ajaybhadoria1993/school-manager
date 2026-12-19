@@ -39,7 +39,7 @@ function every<Tag extends string>(api: { reducerPath: string; util: { invalidat
 
 const academics = every(academicsApi, "Structure", "ClassList", "Class", "AcademicYear");
 const attendance = every(attendanceApi, "StudentAttendance", "TeacherAttendance", "MyAttendance", "StaffAttendance", "MyStaffAttendance", "StaffLeaves", "MyLeaves", "AttendanceQr");
-const classroom = every(classroomApi, "Calendar", "Leaves", "MyClasses", "Attendance", "Diary", "Tests", "Progress", "Reminder", "ClassAway", "Targets");
+const classroom = every(classroomApi, "Calendar", "Leaves", "MyClasses", "Attendance", "Diary", "Tests", "Progress", "Reminder", "ClassAway", "Targets", "Feedback");
 const dashboard = every(dashboardApi, "Dashboard");
 // The money and the front office on the home page: the fees, the day book, salary and inquiries change it.
 const office = every(dashboardApi, "Office");

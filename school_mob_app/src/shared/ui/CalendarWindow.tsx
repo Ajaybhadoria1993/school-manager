@@ -79,7 +79,10 @@ export function CalendarWindow({
   onPick: (days: Days) => void;
   onClose: () => void;
 }) {
-  const [month, setMonth] = useState((days.to || max || today).slice(0, 7));
+  // With no day yet and every day before `min` closed, a month of closed days is not where to open.
+  const [month, setMonth] = useState(
+    (days.to || max || (min && min > today ? min : today)).slice(0, 7),
+  );
   const [from, setFrom] = useState(days.from);
   /** '' after the first tap, until the last day is tapped. */
   const [to, setTo] = useState(days.to);

@@ -29,8 +29,8 @@ export interface SchoolDashboard {
   attendance: {
     working: boolean;
     holiday: string | null;
-    students: { present: number; late: number; absent: number; leave: number; percent: number | null; classesTaken: number; classesTotal: number };
-    teachers: { total: number; present: number; late: number; absent: number };
+    students: { present: number; late: number; half_day: number; absent: number; leave: number; percent: number | null; classesTaken: number; classesTotal: number };
+    teachers: { total: number; present: number; late: number; half_day: number; absent: number };
   };
   /** The last six months, oldest first, this month last: "2026-11". */
   admissions: { month: string; count: number }[];
@@ -43,10 +43,12 @@ export interface SchoolDashboard {
     from: string;
     to: string;
     previous: { from: string; to: string };
+    /** How many of those days the school runs (a weekday of its timings that is not a holiday), the days still to come too. */
+    workingDays: number;
     students: { admitted: number; admittedBefore: number };
     /** Every child's mark of those days: late is there, leave and absent are not. `percent` is null when nothing was marked. */
-    attendance: { present: number; late: number; absent: number; leave: number; percent: number | null; before: { absent: number; percent: number | null } };
-    teachers: { present: number; late: number; absent: number; percent: number | null; before: { percent: number | null } };
+    attendance: { present: number; late: number; half_day: number; absent: number; leave: number; percent: number | null; before: { absent: number; percent: number | null } };
+    teachers: { present: number; late: number; half_day: number; absent: number; percent: number | null; before: { percent: number | null } };
     leaves: { asked: number; askedBefore: number };
     absentClasses: { classId: string; name: string; absent: number; marks: number }[];
   };
@@ -91,7 +93,7 @@ export interface SchoolOffice {
 }
 
 /** Where a teacher or a staff member is today; "not_in": a working day with no mark yet. */
-export type PersonToday = "present" | "late" | "absent" | "leave" | "not_in";
+export type PersonToday = "present" | "late" | "half_day" | "absent" | "leave" | "not_in";
 
 export interface PeopleToday {
   total: number;
@@ -110,7 +112,7 @@ export interface ReceptionDashboard {
     total: number;
     classes: number;
     taken: number;
-    counts: { present: number; late: number; absent: number; leave: number };
+    counts: { present: number; late: number; half_day: number; absent: number; leave: number };
     notTaken: string[];
     absent: { id: string; name: string; admissionNumber: string; className: string; reason: string | null; parent: { name: string; relation: string; mobile: string | null } | null }[];
   } | null;

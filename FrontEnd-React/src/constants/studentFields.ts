@@ -46,6 +46,8 @@ export const STUDENT_FORM_FIELDS = [
   { key: "apaarId", label: "APAAR ID", group: "IDs", default: "hidden", message: "Enter the APAAR ID" },
   { key: "pen", label: "PEN (UDISE+)", group: "IDs", default: "hidden", message: "Enter the PEN" },
   { key: "srNumber", label: "SR / Scholar number", group: "IDs", default: "hidden", message: "Enter the SR / Scholar number" },
+  // Asked, not needed (as on the server): the number of the paper form in the office, so it can be found again.
+  { key: "formNumber", label: "Form number", group: "IDs", default: "optional", message: "Enter the form number" },
   { key: "previousSchoolName", label: "Previous school", group: "Previous school", default: "required", message: "Enter the previous school's name" },
   { key: "previousSchoolLastClass", label: "Last class there", group: "Previous school", default: "required", message: "Enter the last class at the previous school" },
   { key: "previousSchoolTcNumber", label: "TC number", group: "Previous school", default: "required", message: "Enter the TC number" },
@@ -108,6 +110,7 @@ export const EXPORT_COLUMNS = [
   { key: "apaarId", heading: "APAAR ID", group: "IDs" },
   { key: "pen", heading: "PEN", group: "IDs" },
   { key: "srNumber", heading: "SR / Scholar No.", group: "IDs" },
+  { key: "formNumber", heading: "Form No.", group: "IDs" },
   { key: "religion", heading: "Religion", group: "More" },
   { key: "nationality", heading: "Nationality", group: "More" },
   { key: "emergencyMobile", heading: "Emergency / WhatsApp No.", group: "More" },
@@ -210,6 +213,7 @@ export function effectiveSteps(saved: readonly StepDef[] | null | undefined): St
 
 export const MOVABLE_FIELDS = [
   { key: "bloodGroup", step: "personal" },
+  { key: "formNumber", step: "academic" },
   { key: "house", step: "academic" },
   { key: "srNumber", step: "academic" },
   { key: "pen", step: "academic" },

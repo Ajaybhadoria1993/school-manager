@@ -7,6 +7,7 @@ import type { IconName } from '@/shared/ui/Icon';
 export type DayStatus =
   | 'present'
   | 'late'
+  | 'half_day'
   | 'absent'
   | 'leave'
   | 'off'
@@ -23,6 +24,8 @@ export interface MyDay {
   status: DayStatus;
   checkedInTime: string | null;
   checkedOutTime?: string | null;
+  /** Why they left early, on a half day. */
+  leftReason?: string | null;
   lateByMinutes: number | null;
   school: { start: string | null; end: string | null };
   canCheckIn: boolean;
@@ -69,7 +72,8 @@ export function scanWords(scan: ScanResult): { title: string; detail: string } {
 
 const DAY_LOOK: Record<DayStatus, { label: string; tone: Tone }> = {
   present: { label: 'Present', tone: 'green' },
-  late: { label: 'Late', tone: 'amber' },
+  late: { label: 'Present · Late', tone: 'amber' },
+  half_day: { label: 'Half day', tone: 'violet' },
   absent: { label: 'Absent', tone: 'red' },
   leave: { label: 'On leave', tone: 'sky' },
   off: { label: 'Day off', tone: 'grey' },
@@ -97,6 +101,15 @@ export function dayWords(day: MyDay): { title: string; detail: string | null } {
     day.school.start && day.school.end
       ? `School ${clock12(day.school.start)} to ${clock12(day.school.end)}`
       : null;
+  if (day.status === 'half_day') {
+    const left = [
+      day.checkedOutTime ? `Left at ${clock12(day.checkedOutTime)}` : null,
+      day.leftReason,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    return { title, detail: left || hours };
+  }
   return { title, detail: late ?? day.why ?? hours };
 }
 
@@ -208,13 +221,20 @@ export interface SchoolDashboard {
     students: {
       present: number;
       late: number;
+      half_day?: number;
       absent: number;
       leave: number;
       percent: number | null;
       classesTaken: number;
       classesTotal: number;
     };
-    teachers: { total: number; present: number; late: number; absent: number };
+    teachers: {
+      total: number;
+      present: number;
+      late: number;
+      half_day?: number;
+      absent: number;
+    };
   };
   attention: { kind: AttentionKind; count: number; amount?: number }[];
   upcoming: CalendarItem[];
@@ -223,10 +243,13 @@ export interface SchoolDashboard {
   period?: {
     from: string;
     to: string;
+    /** The school's working days among the days asked (timings and holidays). */
+    workingDays: number;
     students: { admitted: number; admittedBefore: number };
     attendance: {
       present: number;
       late: number;
+      half_day?: number;
       absent: number;
       leave: number;
       percent: number | null;
@@ -235,6 +258,7 @@ export interface SchoolDashboard {
     teachers: {
       present: number;
       late: number;
+      half_day?: number;
       absent: number;
       percent: number | null;
       before: { percent: number | null };
@@ -279,7 +303,13 @@ export interface SchoolOffice {
 }
 
 /** Where a teacher or a staff member is today; "not_in": a working day with no mark yet. */
-export type PersonToday = 'present' | 'late' | 'absent' | 'leave' | 'not_in';
+export type PersonToday =
+  | 'present'
+  | 'late'
+  | 'half_day'
+  | 'absent'
+  | 'leave'
+  | 'not_in';
 
 export interface PeopleToday {
   total: number;
@@ -307,7 +337,13 @@ export interface ReceptionDashboard {
     total: number;
     classes: number;
     taken: number;
-    counts: { present: number; late: number; absent: number; leave: number };
+    counts: {
+      present: number;
+      late: number;
+      half_day?: number;
+      absent: number;
+      leave: number;
+    };
     notTaken: string[];
     absent: {
       id: string;
@@ -339,7 +375,8 @@ export interface ReceptionDashboard {
 
 export const PERSON_LOOK: Record<PersonToday, { label: string; tone: Tone }> = {
   present: { label: 'In', tone: 'green' },
-  late: { label: 'Late', tone: 'amber' },
+  late: { label: 'Present · Late', tone: 'amber' },
+  half_day: { label: 'Half day', tone: 'blue' },
   absent: { label: 'Absent', tone: 'red' },
   leave: { label: 'On leave', tone: 'violet' },
   not_in: { label: 'Not in yet', tone: 'grey' },

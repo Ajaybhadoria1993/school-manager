@@ -136,6 +136,7 @@ const NEED: Record<string, string> = {
   apaarId: 'Enter the APAAR ID',
   pen: 'Enter the PEN',
   srNumber: 'Enter the SR / Scholar number',
+  formNumber: 'Enter the form number',
   previousSchoolName: "Enter the previous school's name",
   previousSchoolLastClass: 'Enter the last class at the previous school',
   previousSchoolTcNumber: 'Enter the TC number',
@@ -166,6 +167,7 @@ const PATH_OF: Record<string, string> = {
 /** The details that can be put in any step, and the step each is in until the school moves it. */
 const MOVABLE: { key: string; step: string }[] = [
   { key: 'bloodGroup', step: 'personal' },
+  { key: 'formNumber', step: 'academic' },
   { key: 'srNumber', step: 'academic' },
   { key: 'pen', step: 'academic' },
   { key: 'aadhaarNumber', step: 'academic' },
@@ -191,6 +193,7 @@ export const RECORD_KEYS = [
   'apaarId',
   'pen',
   'srNumber',
+  'formNumber',
   'religion',
   'nationality',
   'emergencyMobile',
@@ -659,6 +662,7 @@ const RECORD_CHECKS: Partial<
     /^\d{12}$/.test(digits(v)) ? undefined : 'APAAR ID is 12 digits',
   pen: v => (/^\d{11}$/.test(digits(v)) ? undefined : 'PEN is 11 digits'),
   srNumber: v => textProblem(v, 'SR / Scholar number', 30),
+  formNumber: v => textProblem(v, 'form number', 20),
   nationality: v => textProblem(v, 'nationality', 40),
   emergencyMobile: v =>
     isMobile(v)

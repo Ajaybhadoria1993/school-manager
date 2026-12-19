@@ -2,8 +2,9 @@ import { listedOnce } from "../../../utils/listedOnce";
 import { z } from "zod";
 import { MAX_CHAPTER_NAME, MAX_CHAPTERS } from "../models/ClassWork";
 import { MAX_TARGET_CHAPTERS, MAX_TARGETS, TARGET_WHEN } from "../models/SubjectTarget";
-import { ATTENDANCE_STATUSES, MAX_REASON } from "../models/AttendanceDay";
+import { ATTENDANCE_STATUSES, MAX_PERIODS, MAX_REASON } from "../models/AttendanceDay";
 import { CALENDAR_KINDS } from "../models/CalendarEvent";
+import { MAX_FEEDBACK } from "../models/StudentFeedback";
 
 /** The request shapes of the daily flow of parents and teachers (docs/parent-teacher-flow.md). */
 
@@ -79,6 +80,25 @@ export type RecordLeaveInput = z.infer<typeof recordLeaveSchema>;
 
 export const studentIdParamSchema = z.object({ studentId: objectId });
 
+/** A note about a child (docs/feedback.md): words, trimmed, not endless. */
+export const addFeedbackSchema = z.object({
+  studentId: objectId,
+  text: z.string({ required_error: "Write the feedback" }).trim().min(1, "Write the feedback").max(MAX_FEEDBACK, `Keep it within ${MAX_FEEDBACK} letters`),
+});
+export type AddFeedbackInput = z.infer<typeof addFeedbackSchema>;
+/** The school's list of all feedback: a page of `limit` notes older than the one at `before` (its time) and `beforeId` (its id). */
+export const feedbackInboxQuerySchema = z
+  .object({
+    before: z.string().datetime({ message: "Invalid time" }).optional(),
+    /** The id of the last note read: with `before` it is the cursor, so notes of the same millisecond are not skipped. */
+    beforeId: objectId.optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(30),
+  })
+  .refine((v) => !v.beforeId || !!v.before, { message: "Give the time with the id", path: ["before"] });
+export type FeedbackInboxQuery = z.infer<typeof feedbackInboxQuerySchema>;
+export const feedbackQuerySchema = z.object({ studentId: objectId });
+export type FeedbackQuery = z.infer<typeof feedbackQuerySchema>;
+
 export const decideLeaveSchema = z.object({
   status: z.enum(["approved", "declined"], { errorMap: () => ({ message: "Approve or decline" }) }),
   note: optionalNote,
@@ -116,7 +136,15 @@ export const saveAttendanceSchema = z.object({
     .array(
       z.object({
         studentId: objectId,
-        status: z.enum(ATTENDANCE_STATUSES, { errorMap: () => ({ message: "Present, absent, late or leave" }) }),
+        status: z.enum(ATTENDANCE_STATUSES, { errorMap: () => ({ message: "Present, absent, late, half day or leave" }) }),
+        // Half day: how many periods the child was there.
+        periods: z
+          .number({ invalid_type_error: "Say how many periods the child was there" })
+          .int("Periods are whole numbers")
+          .min(1, "Say how many periods the child was there")
+          .max(MAX_PERIODS, `At most ${MAX_PERIODS} periods`)
+          .nullable()
+          .optional(),
         // Why the child was absent or late (optional); empty is none.
         reason: z
           .string({ invalid_type_error: "The reason must be text" })
@@ -126,11 +154,28 @@ export const saveAttendanceSchema = z.object({
           .optional()
           .transform((v) => (v ? v : null)),
       })
+      .superRefine((v, ctx) => {
+        if (v.status === "half_day" && !v.periods) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["periods"], message: "Say how many periods the child was there" });
+      })
     )
     .max(500, "Too many children")
     .superRefine(listedOnce),
 });
 export type SaveAttendanceInput = z.infer<typeof saveAttendanceSchema>;
+
+/** The class's attendance of one day, to see or to change whom it is handed to (2026-12-18). */
+export const attendanceAccessQuerySchema = z.object({ classId: objectId, sectionId: sectionOrNone.optional().default("none"), date: dayText("day") });
+export type AttendanceAccessQuery = z.infer<typeof attendanceAccessQuerySchema>;
+
+/** `teacherId` null takes it back. `toDate`: the last day, when it is for more than one. */
+export const attendanceAccessSchema = z.object({
+  classId: objectId,
+  sectionId: objectId.nullable().default(null),
+  date: dayText("day"),
+  toDate: dayText("last day").optional(),
+  teacherId: objectId.nullable(),
+});
+export type AttendanceAccessInput = z.infer<typeof attendanceAccessSchema>;
 
 /** The school marks one child on one day (a cell of the register): there or not there, nothing else. */
 export const markStudentSchema = z.object({

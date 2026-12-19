@@ -12,6 +12,7 @@ import type { CustomFieldDef } from "../../constants/studentFields";
 import type { StudentDetail } from "../../types";
 import { EditStudentForm } from "../../components/students/detail/EditStudentForm";
 import { StudentDocumentsCard } from "../../components/students/detail/StudentDocumentsCard";
+import { StudentFeedbackCard } from "../../components/students/detail/StudentFeedbackCard";
 import { StudentFeesCard } from "../../components/students/detail/StudentFeesCard";
 import { MissingDetailsCard } from "../../components/students/detail/MissingDetailsCard";
 import { StudentHeroCard, StudentStatusCard, StudentTiles } from "../../components/students/detail/StudentHero";
@@ -294,6 +295,8 @@ function StudentView({
           <StudentOverview student={student} custom={custom} />
           {/* Under the details: this year's fees and the way to the student's fee page, for whoever may see the fees (never a teacher). */}
           <StudentFeesCard studentId={student.id} />
+          {/* What the child's teachers wrote about them: for the people who run the school only. */}
+          <StudentFeedbackCard studentId={student.id} />
         </div>
       </div>
 

@@ -23,6 +23,9 @@ import { HistoryScreen } from '@/features/history/ui/HistoryScreen';
 import { CalendarScreen } from '@/features/calendar/ui/CalendarScreen';
 import { NotificationsScreen } from '@/features/notifications/ui/NotificationsScreen';
 import { ChatThreadScreen } from '@/features/chat/ui/ChatThreadScreen';
+import { FeedbackInboxScreen } from '@/features/feedback/ui/FeedbackInboxScreen';
+import { FeedbackScreen } from '@/features/feedback/ui/FeedbackScreen';
+import { StudentFeedbackScreen } from '@/features/feedback/ui/StudentFeedbackScreen';
 import { MyLeaveScreen } from '@/features/leave/ui/MyLeaveScreen';
 import { LetterScreen } from '@/features/office/ui/LetterScreen';
 import { AddExpenseScreen } from '@/features/accounts/ui/AddExpenseScreen';
@@ -136,6 +139,33 @@ export function RootNavigator() {
               {({ navigation, route }) => (
                 <ChatThreadScreen
                   userId={route.params.userId}
+                  name={route.params.name}
+                  onBack={() => navigation.goBack()}
+                />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="Feedback">
+              {({ navigation }) => (
+                <FeedbackScreen
+                  onBack={() => navigation.goBack()}
+                  onOpen={student =>
+                    navigation.navigate('StudentFeedback', {
+                      studentId: student.id,
+                      name: student.name,
+                    })
+                  }
+                />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="FeedbackInbox">
+              {({ navigation }) => (
+                <FeedbackInboxScreen onBack={() => navigation.goBack()} />
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="StudentFeedback">
+              {({ navigation, route }) => (
+                <StudentFeedbackScreen
+                  studentId={route.params.studentId}
                   name={route.params.name}
                   onBack={() => navigation.goBack()}
                 />

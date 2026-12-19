@@ -32,6 +32,18 @@ export function eachDay(from: string, to: string): string[] {
 
 export const weekdayOf = (day: string): number => new Date(`${day}T00:00:00Z`).getUTCDay() || 7;
 
+/**
+ * How many days of these days (both included, the days still to come too) the school runs (2026-12-18): a weekday a timing of the school
+ * has, and not a holiday (a special day without classes counts as one). What the attendance pages and the dashboard call "working days".
+ */
+export async function workingDaysBetween(tenantId: string, from: string, to: string): Promise<number> {
+  if (from > to) return 0;
+  return workingCount(await schoolDays(tenantId, from, to));
+}
+
+/** How many of these days the school runs (a timing has the weekday, and it is not a holiday): a sheet that has read its days counts them without reading again. */
+export const workingCount = (days: SchoolDay[]): number => days.filter((d) => d.working && !d.holiday).length;
+
 export async function schoolDays(tenantId: string, from: string, to: string): Promise<SchoolDay[]> {
   const days = eachDay(from, to);
   if (days.length === 0) return [];

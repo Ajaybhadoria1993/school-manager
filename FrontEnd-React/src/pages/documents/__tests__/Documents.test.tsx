@@ -38,7 +38,7 @@ const REPORT: ReportCard = {
     { subject: "Hindi", marks: null, outOf: 0, absent: false, percent: null, grade: null, passed: null },
   ],
   totals: { marks: 60, outOf: 250, percent: 24, grade: "E", result: "fail" },
-  attendance: { present: 80, absent: 10, late: 5, leave: 5, days: 100, percent: 85 },
+  attendance: { present: 80, absent: 10, late: 5, half_day: 0, leave: 5, days: 100, percent: 85 },
   classTeacher: "Meena Singh",
   passPercent: 33,
   gradeBands: [{ min: 91, grade: "A1" }, { min: 81, grade: "A2" }, { min: 71, grade: "B1" }, { min: 61, grade: "B2" }, { min: 51, grade: "C1" }, { min: 41, grade: "C2" }, { min: 33, grade: "D" }, { min: 0, grade: "E" }],

@@ -10,6 +10,8 @@ import {
   pickedPeriod,
   quickDays,
   stepPeriod,
+  workingDayTag,
+  workingDaysText,
   upTo,
   type Period,
 } from '@/core/utils/dateRange';
@@ -182,5 +184,27 @@ describe('one day', () => {
     await press('Expense date calendar');
     await press('7 Nov 2026');
     expect(change).toHaveBeenCalledWith('2026-11-07');
+  });
+
+  it('with no day yet, the calendar opens on the month of the first day allowed', async () => {
+    await show(<DateField label="Till" value="" min="2099-03-10" onChange={jest.fn()} />);
+    await press('Till calendar');
+    expect(words()).toContain('March 2099');
+    expect(find('9 Mar 2099')?.props.disabled).toBe(true);
+    expect(find('10 Mar 2099')?.props.disabled).toBe(false);
+  });
+});
+
+describe('the working days of the days chosen', () => {
+  it('says them in words, one day singular, none as no working days', () => {
+    expect(workingDaysText(21)).toBe('21 working days');
+    expect(workingDaysText(1)).toBe('1 working day');
+    expect(workingDaysText(0)).toBe('No working days');
+  });
+
+  it('the home line says Working day for one day, the count for more days', () => {
+    expect(workingDayTag(1, true)).toBe('Working day');
+    expect(workingDayTag(0, true)).toBe('No working day');
+    expect(workingDayTag(21, false)).toBe('21 working days');
   });
 });

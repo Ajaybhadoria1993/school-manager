@@ -1,6 +1,11 @@
 /** A teacher's classes, as `/classroom/my-class` and `/classroom/attendance` send them. */
 import { clock12 } from '@/core/utils/dates';
-import type { LeaveInfo, Mark, MarkCounts } from '@/features/attendance/model';
+import type {
+  Given,
+  LeaveInfo,
+  Mark,
+  MarkCounts,
+} from '@/features/attendance/model';
 
 export type ClassPost = 'class_teacher' | 'mother_teacher' | 'helper_teacher';
 
@@ -16,6 +21,7 @@ export interface MyClassRef {
 export type TeacherStatus =
   | 'present'
   | 'late'
+  | 'half_day'
   | 'absent'
   | 'leave'
   | 'off'
@@ -52,10 +58,11 @@ export const POST_WORDS: Record<ClassPost, string> = {
 /** The words and colour of a teacher's day, as the website says them. */
 export const TEACHER_STATUS: Record<
   TeacherStatus,
-  { label: string; tone: 'green' | 'amber' | 'red' | 'sky' | 'grey' }
+  { label: string; tone: 'green' | 'amber' | 'red' | 'sky' | 'violet' | 'grey' }
 > = {
   present: { label: 'Present', tone: 'green' },
-  late: { label: 'Late', tone: 'amber' },
+  late: { label: 'Present · Late', tone: 'amber' },
+  half_day: { label: 'Half day', tone: 'violet' },
   absent: { label: 'Absent', tone: 'red' },
   leave: { label: 'Leave', tone: 'sky' },
   off: { label: 'Off', tone: 'grey' },
@@ -103,6 +110,8 @@ export interface MyClassRoster extends MyClassRef {
 export interface MyClassData {
   classes: MyClassRef[];
   open: MyClassRoster | null;
+  /** The classes whose attendance I was handed for today (held by me or not). */
+  given?: { classId: string; sectionId: string | null; label: string }[];
 }
 
 export interface SheetStudent {
@@ -114,6 +123,8 @@ export interface SheetStudent {
   /** `null` on a day nobody took, when only looking. */
   status: Mark | null;
   reason?: string | null;
+  /** A half day: how many periods the child was there. */
+  periods?: number | null;
   unmarked?: true;
   /** A child on leave: the days and why. */
   leave?: LeaveInfo;
@@ -132,6 +143,8 @@ export interface ClassDay {
   total?: number;
   /** The caller may write a leave down for a child of this class (the class teacher, the school). */
   canRecordLeave?: true;
+  /** I may hand this day to another teacher: whom it is with now. */
+  handOver?: { given: Given | null };
   classTeacher?: { id: string; name: string } | null;
   motherWay?: boolean;
   students: SheetStudent[];
@@ -149,8 +162,11 @@ export const unitParams = (c: Pick<MyClassRef, 'classId' | 'sectionId'>) => ({
   sectionId: c.sectionId ?? 'none',
 });
 
-/** The reasons the website offers; a reason goes only with an absence or a late coming. */
-export const REASONS: Record<'absent' | 'late', readonly string[]> = {
+/** The reasons the website offers; a reason goes only with an absence, a late coming or a half day. */
+export const REASONS: Record<
+  'absent' | 'late' | 'half_day',
+  readonly string[]
+> = {
   absent: [
     'Sick / fever',
     'Family function',
@@ -158,7 +174,16 @@ export const REASONS: Record<'absent' | 'late', readonly string[]> = {
     'Family emergency',
   ],
   late: ['School bus late', 'Traffic', 'Woke up late', 'Doctor visit'],
+  half_day: [
+    'Went home sick',
+    'Family work',
+    'Doctor visit',
+    'Left after lunch',
+  ],
 };
+
+/** A half day says how long the child was there: 1 to this many periods. */
+export const MAX_PERIODS = 12;
 
 /** Why a child will not come, the usual words (the website offers the same). */
 export const LEAVE_REASONS = [
@@ -174,14 +199,20 @@ export function marksToSend(
   students: SheetStudent[],
   marks: Marks,
   reasons: Record<string, string>,
+  periods: Record<string, number> = {},
 ) {
   return students.map(s => {
     const status = marks[s.id] ?? s.status ?? 'present';
     const reason = (reasons[s.id] ?? s.reason ?? '').trim();
+    const there = periods[s.id] ?? s.periods;
     return {
       studentId: s.id,
       status,
-      ...((status === 'absent' || status === 'late') && reason
+      ...(status === 'half_day' && there ? { periods: there } : {}),
+      ...((status === 'absent' ||
+        status === 'late' ||
+        status === 'half_day') &&
+      reason
         ? { reason }
         : {}),
     };

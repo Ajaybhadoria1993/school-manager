@@ -14,13 +14,15 @@ import { Card, Note, Pill, Stats } from '@/shared/ui/kit';
 import { PageScreen } from '@/shared/ui/Screen';
 import { EmptyCard, ErrorCard, Skeleton } from '@/shared/ui/states';
 import { attendanceApi } from '../api';
+import { GiveAttendance } from './GiveAttendance';
 import { RegisterView } from './RegisterView';
 import {
   cameCount,
   isSunday,
   leaveWords,
-  MARK_LETTER,
   MARK_WORD,
+  periodWords,
+  seenLetter,
   missedCount,
   type DayGroup,
   type DayLine,
@@ -31,6 +33,7 @@ const MARK_TONE = {
   present: 'green',
   absent: 'red',
   late: 'amber',
+  half_day: 'violet',
   leave: 'sky',
 } as const satisfies Record<Mark, keyof typeof tones>;
 
@@ -50,6 +53,8 @@ function Child({ line, taken }: { line: DayLine; taken: boolean }) {
         .join(': ')
     : line.status === 'absent' || line.status === 'late'
     ? line.reason || 'Not informed'
+    : line.status === 'half_day'
+    ? [periodWords(line.periods), line.reason].filter(Boolean).join(' · ')
     : null;
   return (
     <View style={styles.child}>
@@ -71,7 +76,7 @@ function Child({ line, taken }: { line: DayLine; taken: boolean }) {
           style={[styles.mark, { backgroundColor: soft }]}
         >
           <AppText size={12} weight={800} color={ink}>
-            {MARK_LETTER[line.status]}
+            {seenLetter(line.status)}
           </AppText>
         </View>
       ) : (
@@ -86,11 +91,15 @@ function Group({
   open,
   onToggle,
   noSchool,
+  date,
+  canGive,
 }: {
   group: DayGroup;
   open: boolean;
   onToggle: () => void;
   noSchool: boolean;
+  date: string;
+  canGive: boolean;
 }) {
   // Every day of the class, not only this one: who came and who did not.
   const [register, setRegister] = useState(false);
@@ -135,6 +144,16 @@ function Group({
           <Icon name="next" size={16} stroke={2} color={colors.chevron} />
         </View>
       </Pressable>
+      {open && (canGive || !!group.given) && (
+        <View style={styles.give}>
+          <GiveAttendance
+            unit={group}
+            date={date}
+            given={group.given ?? null}
+            canChange={canGive}
+          />
+        </View>
+      )}
       {open && (
         <Pressable
           onPress={() => setRegister(v => !v)}
@@ -278,6 +297,8 @@ export function AttendanceScreen({
                   open={isOpen(group)}
                   onToggle={() => toggle(group)}
                   noSchool={!!noSchool}
+                  date={day.date}
+                  canGive={!!day.canGive}
                 />
               ))}
             </Card>
@@ -289,6 +310,7 @@ export function AttendanceScreen({
 }
 
 const styles = StyleSheet.create({
+  give: { paddingHorizontal: 14, paddingTop: 4 },
   registerLink: { paddingHorizontal: 14, paddingVertical: 10 },
   registerBody: { padding: 10, gap: 10 },
   groups: { padding: 0, overflow: 'hidden' },
@@ -313,7 +335,8 @@ const styles = StyleSheet.create({
   roll: { minWidth: 24 },
   childText: { flex: 1, gap: 2 },
   mark: {
-    width: 34,
+    minWidth: 34,
+    paddingHorizontal: 4,
     height: 30,
     borderRadius: 10,
     alignItems: 'center',

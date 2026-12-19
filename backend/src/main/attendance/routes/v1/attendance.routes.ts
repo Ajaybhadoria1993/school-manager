@@ -25,6 +25,8 @@ import {
   listStaffLeaves,
   markMePresent,
   markStaffPresent,
+  takeMyHalfDay,
+  takeStaffHalfDay,
   setAttendanceRule,
   undoMePresent,
   undoStaffPresent,
@@ -36,6 +38,7 @@ import {
   attendanceRuleSchema,
   markPresentSchema,
   undoPresentSchema,
+  halfDaySchema,
   dayQuerySchema,
   decideStaffLeaveSchema,
   leaveIdParamSchema,
@@ -75,6 +78,7 @@ router.get("/teachers", teacherSheets, validate(teacherSheetQuerySchema, "query"
 router.get("/teachers/me", requireRole("teacher"), validate(myDayQuerySchema, "query"), getMyDay);
 router.post("/teachers/me/present", requireRole("teacher"), validate(markPresentSchema), markMePresent);
 router.post("/teachers/me/undo", requireRole("teacher"), validate(undoPresentSchema), undoMePresent);
+router.post("/teachers/me/half-day", requireRole("teacher"), validate(halfDaySchema), takeMyHalfDay);
 router.get("/teachers/me/month", requireRole("teacher"), validate(monthQuerySchema, "query"), getMyMonth);
 
 // The school marks or corrects a teacher's day (Present with the time, Absent, Leave): 404 before 400.
@@ -89,6 +93,7 @@ router.get("/staff", staffSheets, validate(staffSheetQuerySchema, "query"), getS
 router.get("/staff/me", staffLogins, validate(myDayQuerySchema, "query"), getMyStaffDay);
 router.post("/staff/me/present", staffLogins, validate(markPresentSchema), markStaffPresent);
 router.post("/staff/me/undo", staffLogins, validate(undoPresentSchema), undoStaffPresent);
+router.post("/staff/me/half-day", staffLogins, validate(halfDaySchema), takeStaffHalfDay);
 router.get("/staff/me/month", staffLogins, validate(monthQuerySchema, "query"), getMyStaffMonth);
 
 // Leave of the teachers and the staff (2026-11-24): a person applies from their own login, sees their own applications and takes one back; the school (admin

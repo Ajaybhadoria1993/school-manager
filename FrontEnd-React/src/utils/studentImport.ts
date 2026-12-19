@@ -51,6 +51,7 @@ export type ImportField =
   | "apaarId"
   | "pen"
   | "srNumber"
+  | "formNumber"
   | "house"
   | "religion"
   | "nationality"
@@ -117,6 +118,7 @@ export const IMPORT_FIELDS: readonly FieldDef[] = [
   { key: "apaarId", label: "APAAR ID", kind: "optional", input: "text", hint: "12 digits", synonyms: ["apaarid", "apaar", "apaarno", "aparid", "apar", "abcid"] },
   { key: "pen", label: "PEN", kind: "optional", input: "text", hint: "11 digits (UDISE+)", synonyms: ["pen", "penno", "pennumber", "permanenteducationnumber", "udisepen", "studentpen"] },
   { key: "srNumber", label: "SR / Scholar no.", kind: "optional", input: "text", hint: "The old register's number", synonyms: ["srscholarno", "srno", "srnumber", "scholarno", "scholarnumber", "scholarregisterno"] },
+  { key: "formNumber", label: "Form no.", kind: "optional", input: "text", hint: "The number of the form in your office file", synonyms: ["formno", "formnumber", "formnum", "formid", "applicationformno", "applicationno", "applicationnumber"] },
   { key: "house", label: "House", kind: "optional", input: "text", hint: "For example Blue House", synonyms: ["house", "housename", "schoolhouse", "studenthouse"] },
   { key: "religion", label: "Religion", kind: "optional", input: "religion", hint: "Hindu, Muslim, Sikh...", synonyms: ["religion", "dharm", "dharma", "धर्म"] },
   { key: "nationality", label: "Nationality", kind: "optional", input: "text", hint: "Indian", synonyms: ["nationality", "citizenship"] },
@@ -152,6 +154,7 @@ const RULE_OF_FIELD: Partial<Record<ImportField, FormFieldKey>> = {
   apaarId: "apaarId",
   pen: "pen",
   srNumber: "srNumber",
+  formNumber: "formNumber",
   house: "house",
   religion: "religion",
   nationality: "nationality",
@@ -771,6 +774,7 @@ const PATH_FIELDS: Record<string, ImportField[]> = {
   apaarId: ["apaarId"],
   pen: ["pen"],
   srNumber: ["srNumber"],
+  formNumber: ["formNumber"],
   house: ["house"],
   religion: ["religion"],
   nationality: ["nationality"],
@@ -981,6 +985,7 @@ export function prepareRow(
     apaarId: idDigits(get("apaarId")),
     pen: idDigits(get("pen")),
     srNumber: get("srNumber"),
+    formNumber: get("formNumber"),
     house: get("house"),
     religion: normaliseReligion(get("religion")),
     nationality: get("nationality"),

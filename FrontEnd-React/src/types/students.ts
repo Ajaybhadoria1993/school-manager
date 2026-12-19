@@ -33,6 +33,7 @@ export interface StudentRecords {
   apaarId: string | null;
   pen: string | null;
   srNumber: string | null;
+  formNumber: string | null;
   /** The house (a group such as Blue House) the student belongs to. */
   house: string | null;
   religion: string | null;
@@ -68,6 +69,8 @@ export interface StudentRow {
   dateOfBirth: string | null;
   admissionDate: string;
   status: "active" | "inactive";
+  /** The number of the student's form in the office file (the list only: the search finds it). */
+  formNumber?: string | null;
   /** How many details the student still lacks (the list only); 0 or none is a complete student. */
   missingCount?: number;
   place: StudentPlace | null;
@@ -145,7 +148,14 @@ export interface StaffChoice {
 }
 export type StaffWardInput = Omit<StaffWard, "name">;
 
-export interface StudentDetail extends Omit<StudentRow, "primaryGuardian">, StudentRecords {
+/** The student who already has a form number (the live check while it is typed). */
+export interface FormNumberHolder {
+  name: string;
+  admissionNumber: string;
+  inactive: boolean;
+}
+
+export interface StudentDetail extends Omit<StudentRow, "primaryGuardian" | "formNumber">, StudentRecords {
   /** What the student still lacks, in the form's words (the same names as the boxes of the form); empty for a complete student. */
   missing: string[];
   staffWard?: StaffWard | null;

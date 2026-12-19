@@ -75,11 +75,11 @@ export function StudentToolbar({
       {/* Takes whatever room the other controls leave, so the row is always full; on a phone it is a row of its own. */}
       <div className="min-w-[14rem] flex-1">
         <Input
-          aria-label="Search students by name or admission number"
+          aria-label="Search students by name, admission number or form number"
           icon={Search}
           value={text}
           maxLength={60}
-          placeholder="Search by name or admission number"
+          placeholder="Search by name, admission or form number"
           onFocus={() => (typing.current = true)}
           onBlur={() => (typing.current = false)}
           onChange={(e) => {

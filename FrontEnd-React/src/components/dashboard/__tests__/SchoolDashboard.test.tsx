@@ -40,8 +40,8 @@ const dashboard = (over: Partial<Dashboard> = {}): Dashboard => ({
   attendance: {
     working: true,
     holiday: null,
-    students: { present: 90, late: 4, absent: 20, leave: 2, percent: 81, classesTaken: 2, classesTotal: 3 },
-    teachers: { total: 8, present: 5, late: 1, absent: 1 },
+    students: { present: 90, late: 4, half_day: 0, absent: 20, leave: 2, percent: 81, classesTaken: 2, classesTotal: 3 },
+    teachers: { total: 8, present: 5, late: 1, half_day: 0, absent: 1 },
   },
   admissions: months.map((month, i) => ({ month, count: [0, 0, 4, 9, 6, 2][i] })),
   attention: [
@@ -58,9 +58,10 @@ const dashboard = (over: Partial<Dashboard> = {}): Dashboard => ({
     from: TODAY,
     to: TODAY,
     previous: { from: "2026-11-09", to: "2026-11-09" },
+    workingDays: 1,
     students: { admitted: 3, admittedBefore: 1 },
-    attendance: { present: 90, late: 4, absent: 20, leave: 2, percent: 81, before: { absent: 10, percent: 75 } },
-    teachers: { present: 5, late: 1, absent: 1, percent: 86, before: { percent: 80 } },
+    attendance: { present: 90, late: 4, half_day: 0, absent: 20, leave: 2, percent: 81, before: { absent: 10, percent: 75 } },
+    teachers: { present: 5, late: 1, half_day: 0, absent: 1, percent: 86, before: { percent: 80 } },
     leaves: { asked: 4, askedBefore: 2 },
     absentClasses: [
       { classId: "c2", name: "Class 2", absent: 12, marks: 70 },
@@ -86,7 +87,7 @@ const NEW_SCHOOL: Dashboard = dashboard({
   classes: 22,
   students: { total: 0, byClass: [], gender: { male: 0, female: 0, other: 0 } },
   people: { teachers: 0, staff: 0 },
-  attendance: { working: true, holiday: null, students: { present: 0, late: 0, absent: 0, leave: 0, percent: null, classesTaken: 0, classesTotal: 0 }, teachers: { total: 0, present: 0, late: 0, absent: 0 } },
+  attendance: { working: true, holiday: null, students: { present: 0, late: 0, half_day: 0, absent: 0, leave: 0, percent: null, classesTaken: 0, classesTotal: 0 }, teachers: { total: 0, present: 0, late: 0, half_day: 0, absent: 0 } },
   admissions: months.map((month) => ({ month, count: 0 })),
   attention: [],
   upcoming: [],
@@ -94,9 +95,10 @@ const NEW_SCHOOL: Dashboard = dashboard({
     from: TODAY,
     to: TODAY,
     previous: { from: "2026-11-09", to: "2026-11-09" },
+    workingDays: 1,
     students: { admitted: 0, admittedBefore: 0 },
-    attendance: { present: 0, late: 0, absent: 0, leave: 0, percent: null, before: { absent: 0, percent: null } },
-    teachers: { present: 0, late: 0, absent: 0, percent: null, before: { percent: null } },
+    attendance: { present: 0, late: 0, half_day: 0, absent: 0, leave: 0, percent: null, before: { absent: 0, percent: null } },
+    teachers: { present: 0, late: 0, half_day: 0, absent: 0, percent: null, before: { percent: null } },
     leaves: { asked: 0, askedBefore: 0 },
     absentClasses: [],
   },
@@ -434,6 +436,36 @@ describe("one request each, and nothing made up", () => {
     fireEvent.click(screen.getByRole("button", { name: "This Week" }));
     expect(screen.queryByText("Loading the dashboard")).not.toBeInTheDocument();
     expect(within(tile("Students present")).getByText("81%")).toBeInTheDocument();
+  });
+});
+
+describe("the school's working days of the days picked", () => {
+  // The server counts them: the Monday to Friday days of the range (a school that runs Monday to Friday).
+  const counted = (query: URLSearchParams) => {
+    const base = dashboard();
+    const [from, to] = [query.get("from")!, query.get("to")!];
+    let n = 0;
+    for (let ms = Date.parse(from); ms <= Date.parse(to); ms += 86400000) if ([1, 2, 3, 4, 5].includes(new Date(ms).getUTCDay())) n++;
+    return { ...base, period: { ...base.period, from, to, workingDays: n } };
+  };
+  const pill = (text: string) => screen.findByText(text);
+
+  it("shows a tag in the header: Working day for one day, the count for the week, the month and the whole year", async () => {
+    openDashboard(counted);
+    expect(await pill("Working day")).toBeInTheDocument();
+    expect(screen.queryByText("1 working day")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "This Week" }));
+    expect(await pill("5 working days")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "This Month" }));
+    expect(await pill("21 working days")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "This Year" }));
+    expect(await pill("261 working days")).toBeInTheDocument();
+  });
+
+  it("says there are none on a day without school", async () => {
+    const base = dashboard();
+    openDashboard({ ...base, period: { ...base.period, workingDays: 0 } });
+    expect(await pill("No working day")).toBeInTheDocument();
   });
 });
 

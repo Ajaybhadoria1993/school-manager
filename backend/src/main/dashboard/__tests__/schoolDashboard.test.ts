@@ -113,7 +113,7 @@ describe("today's attendance", () => {
     expect((await home(s.token)).body.data.attendance).toMatchObject({
       working: true,
       holiday: null,
-      students: { present: 1, late: 0, absent: 1, leave: 0, percent: 50, classesTaken: 1, classesTotal: 2 },
+      students: { present: 1, late: 0, half_day: 0, absent: 1, leave: 0, percent: 50, classesTaken: 1, classesTotal: 2 },
     });
   });
 
@@ -128,7 +128,7 @@ describe("today's attendance", () => {
 
   it("has no percentage until a class has taken it (not 0%)", async () => {
     const s = await setUp();
-    expect((await home(s.token)).body.data.attendance.students).toEqual({ present: 0, late: 0, absent: 0, leave: 0, percent: null, classesTaken: 0, classesTotal: 2 });
+    expect((await home(s.token)).body.data.attendance.students).toEqual({ present: 0, late: 0, half_day: 0, absent: 0, leave: 0, percent: null, classesTaken: 0, classesTotal: 2 });
   });
 
   it("on a holiday it says so, and nothing is asked", async () => {
@@ -145,14 +145,14 @@ describe("today's attendance", () => {
     at(THU, "08:15");
     expect((await request(app).post("/api/v1/attendance/teachers/me/present").set(auth(s.tokens.meena))).status).toBe(201);
     const { teachers } = (await home(s.token)).body.data.attendance;
-    expect(teachers).toEqual({ total: 3, present: 1, late: 0, absent: 0 });
+    expect(teachers).toEqual({ total: 3, present: 1, late: 0, half_day: 0, absent: 0 });
   });
 
   it("a teacher who came after school started is late (and is in school)", async () => {
     const s = await setUp();
     at(THU, "09:00");
     await request(app).post("/api/v1/attendance/teachers/me/present").set(auth(s.tokens.meena));
-    expect((await home(s.token)).body.data.attendance.teachers).toEqual({ total: 3, present: 0, late: 1, absent: 0 });
+    expect((await home(s.token)).body.data.attendance.teachers).toEqual({ total: 3, present: 0, late: 1, half_day: 0, absent: 0 });
   });
 });
 

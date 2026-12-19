@@ -30,10 +30,10 @@ describe("a school's own steps on Add student", () => {
     const s = await createSchool("Sunrise Public School");
     const places = (await get(s.token)).body.data.placements as { key: string; step: string }[];
     const count = (step: string) => places.filter((p) => p.step === step).length;
-    // The blood group and the Aadhaar number are the only two a new school asks, so they are in different steps (Personal info and Academic).
+    // The blood group and the Aadhaar number (and the form number, which is optional) are what a new school asks, so they are in different steps (Personal info and Academic).
     expect(places.filter((p) => p.step === "personal").map((p) => p.key)).toEqual(["bloodGroup"]);
-    expect([count("personal"), count("academic"), count("parents"), count("more")]).toEqual([1, 4, 3, 9]);
-    expect(places.filter((p) => p.step === "academic").map((p) => p.key)).toEqual(["house", "srNumber", "pen", "aadhaarNumber"]);
+    expect([count("personal"), count("academic"), count("parents"), count("more")]).toEqual([1, 5, 3, 9]);
+    expect(places.filter((p) => p.step === "academic").map((p) => p.key)).toEqual(["formNumber", "house", "srNumber", "pen", "aadhaarNumber"]);
   });
 
   it("a step of its own is added with a name, kept in the order sent, and a detail can be placed in it", async () => {

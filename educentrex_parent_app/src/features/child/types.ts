@@ -40,14 +40,25 @@ export interface ChildDetail extends ChildSummary {
   }[];
 }
 
-export type AttendanceStatus = 'present' | 'absent' | 'late' | 'leave';
+export type AttendanceStatus =
+  | 'present'
+  | 'absent'
+  | 'late'
+  | 'half_day'
+  | 'leave';
 export type AttendanceTally = Record<AttendanceStatus, number> & {
   days: number;
   percent: number | null;
 };
 export interface ChildAttendance {
   month: string;
-  days: { date: string; status: AttendanceStatus; reason?: string | null }[];
+  days: {
+    date: string;
+    status: AttendanceStatus;
+    reason?: string | null;
+    /** A half day: how many periods the child was there. */
+    periods?: number | null;
+  }[];
   monthTally: AttendanceTally;
   year: AttendanceTally;
 }

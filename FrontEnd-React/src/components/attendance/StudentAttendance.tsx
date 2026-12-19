@@ -13,6 +13,7 @@ import { STUDENT_PAGE_SIZES } from "../../constants/students";
 import { todayInIndia } from "../../utils/students";
 import type { AttendanceStatus, RegisterDay, StudentRangeDay, StudentRangeRow } from "../../types";
 import { StatTile } from "../dashboard/school/StatTile";
+import { WorkingDaysPill } from "./WorkingDaysPill";
 import { StudentPager } from "../students/StudentPager";
 import { Card } from "../ui/Card";
 import { DateRangeControl } from "../ui/DateRangeControl";
@@ -23,13 +24,14 @@ import { StudentDaysDialog } from "./StudentDaysDialog";
 
 /**
  * What is said of a mark (the hover and the screen reader: the true word and the reason). What is SHOWN is two things only (2026-11-17):
- * a P for a child who came (present or late) and an A for one who did not (absent or leave), so only `present` and `absent` are drawn.
+ * a P for a child who came and an A for one who did not (absent or leave); since 2026-12-18 a late child is P·L and a half day is H.
  * `tone` is the soft mark of a month grid; `strong` the fuller circle of a week's register (the reference's).
  */
 const MARK: Record<AttendanceStatus, { letter: string; word: string; tone: string; strong: string }> = {
   present: { letter: "P", word: "Present", tone: "bg-success-soft text-success", strong: "bg-success/20 text-success" },
   absent: { letter: "A", word: "Absent", tone: "bg-danger-soft text-danger", strong: "bg-danger/20 text-danger" },
-  late: { letter: "L", word: "Late", tone: "bg-warning-soft text-warning", strong: "bg-warning/25 text-warning" },
+  late: { letter: "P·L", word: "Late", tone: "bg-warning-soft text-warning", strong: "bg-warning/25 text-warning" },
+  half_day: { letter: "H", word: "Half day", tone: "bg-half-soft text-half", strong: "bg-half/20 text-half" },
   leave: { letter: "Lv", word: "Leave", tone: "bg-info-soft text-info", strong: "bg-info/20 text-info" },
 };
 const WEEKDAY_NAME = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -140,7 +142,7 @@ export function StudentAttendance() {
   // Counts only mean something once attendance was taken on at least one of the days; before that every number would be a 0 that says nothing.
   const taken = data ? data.days.some((d) => d.taken) : false;
   const sum = data?.summary;
-  const thereDays = sum ? sum.present + sum.late : 0;
+  const thereDays = sum ? sum.present + sum.late + sum.half_day : 0;
   const notThereDays = sum ? sum.absent + sum.leave : 0;
 
   return (
@@ -163,7 +165,10 @@ export function StudentAttendance() {
         </FilterRow>
         {/* The days: one box with arrows and the window "Select date range" (the whole app's date filter), not two date boxes and a row of buttons. */}
         <FilterRow label="Date Range" tall>
-          <DateRangeControl range={range} noFuture onChange={(r) => change({ from: r.from, to: r.to })} />
+          <div className="flex flex-wrap items-center gap-2.5">
+            <DateRangeControl range={range} noFuture onChange={(r) => change({ from: r.from, to: r.to })} />
+            {data && <WorkingDaysPill days={data.workingDays} />}
+          </div>
         </FilterRow>
       </section>
 
@@ -263,7 +268,7 @@ export function StudentAttendance() {
                       const rule = last ? "" : "border-b";
                       // Days there (late is there) and days not there (leave is not); nothing marked for the child is a dash, not a 0.
                       const marked = s.tally.days > 0;
-                      const there = s.tally.present + s.tally.late;
+                      const there = s.tally.present + s.tally.late + s.tally.half_day;
                       const away = s.tally.absent + s.tally.leave;
                       return (
                         <tr key={s.id} className="hover:bg-background">
@@ -291,9 +296,9 @@ export function StudentAttendance() {
                                 );
                               }
                               const m = MARK[r.status];
-                              // The true word and the reason are in the hover; what is drawn is P (came) or A (did not).
+                              // The true word and the reason are in the hover; what is drawn is P (came), P·L (came late), H (half day) or A (did not).
                               const said = `${s.name}, ${shortDay(d.date)}: ${m.word}${r.reason ? `, ${r.reason}` : ""}`;
-                              const shownMark = cameToSchool(r.status) ? MARK.present : MARK.absent;
+                              const shownMark = r.status === "late" || r.status === "half_day" ? m : cameToSchool(r.status) ? MARK.present : MARK.absent;
                               return (
                                 <td key={d.date} className={cn("px-1 py-1.5 text-center", line, todayTint)}>
                                   <span

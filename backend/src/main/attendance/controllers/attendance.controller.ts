@@ -5,7 +5,7 @@ import { sendCreated, sendOk } from "../../../utils/response";
 import { Types } from "mongoose";
 import { FULL_ACCESS_ROLES } from "../../permissions/constants";
 import { Teacher } from "../../staff/models/Teacher";
-import type { AttendanceRuleInput, MarkPresentInput, ScanQrInput, UndoPresentInput } from "../schemas/attendance.schemas";
+import type { AttendanceRuleInput, HalfDayInput, MarkPresentInput, ScanQrInput, UndoPresentInput } from "../schemas/attendance.schemas";
 import type { ApplyStaffLeaveInput, DayQuery, DecideStaffLeaveInput, MonthQuery, MyDayQuery, SetTeacherDayInput, StaffLeaveQuery, StaffSheetQuery, StudentsQuery, TeacherSheetQuery } from "../schemas/attendance.schemas";
 import { StaffLeaveService } from "../services/staffLeave.service";
 import { AttendanceQrService } from "../services/qr.service";
@@ -26,8 +26,8 @@ export const scanAttendanceQr = asyncHandler(async (req: Request, res: Response)
   const { userId } = who(req);
   // Their own side of the school: a teacher's open medium does not change whose gate they came through.
   const tenantId = req.user!.homeTenantId ?? who(req).tenantId;
-  const { code, location } = req.validatedBody as ScanQrInput;
-  const done = await AttendanceQrService.scan(tenantId, { userId, role: req.user!.role }, code, location);
+  const { code, location, early } = req.validatedBody as ScanQrInput;
+  const done = await AttendanceQrService.scan(tenantId, { userId, role: req.user!.role }, code, location, early);
   return sendOk(res, done, SCANNED[done.action]);
 });
 
@@ -49,7 +49,8 @@ export const getStudentsDay = asyncHandler(async (req: Request, res: Response) =
   const { tenantId } = who(req);
   // The route's permission check has read a staff member's list; the school admin and the principal may do everything.
   const seesLeave = FULL_ACCESS_ROLES.includes(req.user!.role) || !!req.user!.schoolPermissions?.includes("leaves.view");
-  return sendOk(res, await StudentDayService.day(tenantId, req.validatedQuery as DayQuery, { seesLeave }));
+  const givesAttendance = FULL_ACCESS_ROLES.includes(req.user!.role) || !!req.user!.schoolPermissions?.includes("timetable.edit");
+  return sendOk(res, await StudentDayService.day(tenantId, req.validatedQuery as DayQuery, { seesLeave, givesAttendance }));
 });
 export const getStudentsToday = asyncHandler(async (req: Request, res: Response) => sendOk(res, await StudentAttendanceService.today(who(req).tenantId)));
 export const getMyMonth = asyncHandler(async (req: Request, res: Response) => {
@@ -83,6 +84,15 @@ export const undoMePresent = asyncHandler(async (req: Request, res: Response) =>
 export const undoStaffPresent = asyncHandler(async (req: Request, res: Response) => {
   const { tenantId, userId } = who(req);
   return sendOk(res, await StaffAttendanceService.undo(tenantId, userId, (req.validatedBody as UndoPresentInput).reason), "Your present mark is taken back");
+});
+/** A half day from their own login (2026-12-18): logged out from now. */
+export const takeMyHalfDay = asyncHandler(async (req: Request, res: Response) => {
+  const { tenantId, userId } = who(req);
+  return sendOk(res, await TeacherAttendanceService.halfDay(tenantId, userId, (req.validatedBody as HalfDayInput).reason), "Half day saved");
+});
+export const takeStaffHalfDay = asyncHandler(async (req: Request, res: Response) => {
+  const { tenantId, userId } = who(req);
+  return sendOk(res, await StaffAttendanceService.halfDay(tenantId, userId, (req.validatedBody as HalfDayInput).reason), "Half day saved");
 });
 /** The school's way of marking: the button or the QR, and a scan on the way out (2026-12-08). */
 export const setAttendanceRule = asyncHandler(async (req: Request, res: Response) =>

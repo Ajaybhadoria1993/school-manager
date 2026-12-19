@@ -14,6 +14,7 @@ import { Segments } from "./StatCard";
 const COUNTS: { status: AttendanceStatus; label: string; tone: string; bar: string }[] = [
   { status: "present", label: "Present", tone: "bg-success-soft text-success", bar: "bg-success" },
   { status: "late", label: "Late", tone: "bg-warning-soft text-warning", bar: "bg-orange" },
+  { status: "half_day", label: "Half day", tone: "bg-half-soft text-half", bar: "bg-half" },
   { status: "absent", label: "Absent", tone: "bg-danger-soft text-danger", bar: "bg-danger" },
   { status: "leave", label: "Leave", tone: "bg-info-soft text-info", bar: "bg-sky" },
 ];
@@ -53,7 +54,7 @@ export function ClassDay({ item, date, today }: { item: MyClass; date: string; t
         <p className="text-sm font-semibold text-foreground-muted">{instead === "Not taken" ? "Attendance not taken yet" : instead}</p>
       ) : (
         <div className="space-y-3">
-          <dl className="grid grid-cols-4 gap-2">
+          <dl className="grid grid-cols-5 gap-2">
             {COUNTS.map((c) => (
               <div key={c.status} className={cn("flex flex-col rounded-xl px-2 py-2 text-center", c.tone)}>
                 <dt className="order-2 text-xs font-semibold">{c.label}</dt>
@@ -64,7 +65,7 @@ export function ClassDay({ item, date, today }: { item: MyClass; date: string; t
           {day.total > 0 && (
             <div className="flex items-center gap-3">
               <Segments parts={COUNTS.map((c) => ({ size: day.counts[c.status], tone: c.bar }))} className="min-w-0 flex-1" />
-              <span className="shrink-0 text-xs font-bold text-success">{`${Math.round(((day.counts.present + day.counts.late) / day.total) * 100)}% in school`}</span>
+              <span className="shrink-0 text-xs font-bold text-success">{`${Math.round(((day.counts.present + day.counts.late + day.counts.half_day) / day.total) * 100)}% in school`}</span>
             </div>
           )}
           {absent.length > 0 && (

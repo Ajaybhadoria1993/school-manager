@@ -19,6 +19,7 @@ import {
   Mail,
   MailCheck,
   MessagesSquare,
+  MessageSquareText,
   FileLock2,
   MailOpen,
   NotebookPen,
@@ -266,6 +267,14 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ["school_admin", "principal"],
     permission: ["inquiries.view"],
     schoolWide: true,
+    group: "People",
+  },
+  {
+    // What the teachers wrote about children (2026-12-18, docs/feedback.md): the school admin and the principal read it all, newest first.
+    label: "Feedback Inbox",
+    href: "/feedback-inbox",
+    icon: MessageSquareText,
+    roles: ["school_admin", "principal"],
     group: "People",
   },
   {

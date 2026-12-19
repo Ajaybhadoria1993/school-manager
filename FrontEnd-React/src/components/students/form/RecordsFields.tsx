@@ -33,9 +33,9 @@ function RecordBox({
   );
 }
 
-const ID_RULES: MovableKey[] = ["aadhaarNumber", "samagraId", "apaarId", "pen", "srNumber"];
+const ID_RULES: MovableKey[] = ["formNumber", "aadhaarNumber", "samagraId", "apaarId", "pen", "srNumber"];
 
-/** The student's government and school IDs: Aadhaar, Samagra (Madhya Pradesh), APAAR, PEN (UDISE+) and the old register's number. */
+/** The student's government and school IDs: Aadhaar, Samagra (Madhya Pradesh), APAAR, PEN (UDISE+) the old register's number and the number of the form in the office. */
 export function IdFields({ form, index = 0 }: { form: StudentForm; index?: number }) {
   if (!ID_RULES.some((k) => asks(form.rules, k))) return null;
   return (
@@ -43,7 +43,7 @@ export function IdFields({ form, index = 0 }: { form: StudentForm; index?: numbe
       index={index}
       icon={Fingerprint}
       title="IDs and records"
-      tip="An Aadhaar number is 12 digits (any 12 digits are accepted) and is kept once per student: a number already in your school is refused, with whose it is."
+      tip="An Aadhaar number is 12 digits (any 12 digits are accepted) and is kept once per student: a number already in your school is refused, with whose it is. The same goes for the form number."
     >
       <div className={FORM_GRID}>
         {ID_RULES.map((rule) => (

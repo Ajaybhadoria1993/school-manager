@@ -1,6 +1,6 @@
 import { Schema, model, Types } from "mongoose";
 import { tenantScope } from "../../tenants/plugins/tenantScope";
-import { MAX_NOTE, TEACHER_MARKS, type TeacherMark } from "./TeacherAttendance";
+import { MAX_NOTE, SCHOOL_MARKS, TEACHER_MARKS, type SchoolMark, type TeacherMark } from "./TeacherAttendance";
 
 /**
  * A staff member's mark for one day (2026-11-22): the people who work for the school without teaching (a receptionist, an accountant, a peon),
@@ -23,8 +23,12 @@ export interface IStaffAttendance {
   /** Minutes after the school's start time when they came (0: in time); null when not Present, or the start time is not known. */
   lateByMinutes: number | null;
   source: "self" | "school";
+  /** They came, and were there for half the day only (2026-12-18): they said so themselves, or the school did. */
+  halfDay?: boolean;
+  /** Why they left before school ended. */
+  leftReason?: string | null;
   note: string | null;
-  log: { at: Date; action: "checked_in" | "checked_out" | "marked_by_school"; status: TeacherMark; by: { name: string; role: string }; note: string | null }[];
+  log: { at: Date; action: "checked_in" | "checked_out" | "marked_by_school"; status: SchoolMark; by: { name: string; role: string }; note: string | null }[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -39,6 +43,8 @@ const staffAttendanceSchema = new Schema<IStaffAttendance>(
     checkedOutAt: { type: Date, default: null },
     lateByMinutes: { type: Number, default: null, min: 0 },
     source: { type: String, enum: ["self", "school"], default: "self", required: true },
+    halfDay: { type: Boolean, default: false },
+    leftReason: { type: String, default: null, maxlength: MAX_NOTE },
     note: { type: String, default: null, maxlength: MAX_NOTE },
     log: {
       type: [
@@ -46,7 +52,7 @@ const staffAttendanceSchema = new Schema<IStaffAttendance>(
           {
             at: { type: Date, required: true },
             action: { type: String, enum: ["checked_in", "checked_out", "marked_by_school"], required: true },
-            status: { type: String, enum: TEACHER_MARKS, default: "present" },
+            status: { type: String, enum: SCHOOL_MARKS, default: "present" },
             by: { type: new Schema({ name: String, role: String }, { _id: false }), required: true },
             note: { type: String, default: null, maxlength: MAX_NOTE },
           },

@@ -44,7 +44,7 @@ export async function siblingsOf(kind: StaffLeaveKind, tenantId: string, personI
   return found.flat();
 }
 
-const MARKED = ["mark", "source", "checkedInAt", "checkedOutAt", "lateByMinutes", "note", "log"] as const;
+const MARKED = ["mark", "source", "checkedInAt", "checkedOutAt", "lateByMinutes", "halfDay", "leftReason", "note", "log"] as const;
 
 /** Writes one side's mark of a day to another side. A side with no running year has no attendance to write. */
 async function copyDay(kind: StaffLeaveKind, from: Sibling, to: Sibling, date: Date): Promise<void> {

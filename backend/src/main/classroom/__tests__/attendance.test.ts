@@ -92,9 +92,9 @@ describe("a child who joined after the day was saved (found in the real app, 202
       ["Kabir Rao", false],
       ["Zoya Khan", true],
     ]);
-    expect(read).toMatchObject({ saved: true, total: 3, counts: { present: 1, absent: 1, late: 0, leave: 0 } });
+    expect(read).toMatchObject({ saved: true, total: 3, counts: { present: 1, absent: 1, late: 0, half_day: 0, leave: 0 } });
     const again = await save(s.tokens.meena, s.a, today, [s.asha, s.kabir, zoya].map((c) => ({ studentId: c.id, status: "present" })));
-    expect(again.body.data.counts).toEqual({ present: 3, absent: 0, late: 0, leave: 0 });
+    expect(again.body.data.counts).toEqual({ present: 3, absent: 0, late: 0, half_day: 0, leave: 0 });
     expect(again.body.data.students.some((c: { unmarked?: true }) => c.unmarked)).toBe(false);
     // A day nobody saved flags nobody: it starts as everyone Present.
     expect((await sheet(s.tokens.meena, s.a, yesterday)).body.data.students.some((c: { unmarked?: true }) => c.unmarked)).toBe(false);
@@ -190,7 +190,7 @@ describe("taking attendance", () => {
       const res = await find(s.token, s.a, "kabir");
       expect(res.body.data.students).toHaveLength(1);
       expect(res.body.data.total).toBe(2);
-      expect(res.body.data.counts).toEqual({ present: 1, absent: 1, late: 0, leave: 0 });
+      expect(res.body.data.counts).toEqual({ present: 1, absent: 1, late: 0, half_day: 0, leave: 0 });
     });
 
     it("says nobody when nobody matches (and takes odd characters as plain text, not as a pattern); no search, or a blank one, is the whole class", async () => {
@@ -230,13 +230,13 @@ describe("taking attendance", () => {
       { studentId: s.kabir.id, status: "absent" },
     ]);
     expect(saved.status).toBe(200);
-    expect(saved.body.data).toMatchObject({ saved: true, counts: { present: 1, absent: 1, late: 0, leave: 0 }, markedBy: { name: "Meena Singh" } });
+    expect(saved.body.data).toMatchObject({ saved: true, counts: { present: 1, absent: 1, late: 0, half_day: 0, leave: 0 }, markedBy: { name: "Meena Singh" } });
     expect((await sheet(s.token, s.a, today)).body.data.students.map((st: { status: string }) => st.status)).toEqual(["present", "absent"]);
     const again = await save(s.tokens.meena, s.a, today, [
       { studentId: s.asha.id, status: "late" },
       { studentId: s.kabir.id, status: "present" },
     ]);
-    expect(again.body.data.counts).toEqual({ present: 1, absent: 0, late: 1, leave: 0 });
+    expect(again.body.data.counts).toEqual({ present: 1, absent: 0, late: 1, half_day: 0, leave: 0 });
   });
 
   it("is not taken on a holiday, in the future, or for a child who is not in that class", async () => {
@@ -285,7 +285,7 @@ describe("a parent sees the attendance", () => {
     ]);
     const res = await request(app).get(`/api/v1/parent/children/${s.asha.id}/attendance?month=${today.slice(0, 7)}`).set(auth(s.tokens.ravi));
     expect(res.status).toBe(200);
-    expect(res.body.data.year).toEqual({ present: 0, absent: 1, late: 1, leave: 0, days: 2, percent: 50 });
+    expect(res.body.data.year).toEqual({ present: 0, absent: 1, late: 1, half_day: 0, leave: 0, days: 2, percent: 50 });
     const days = res.body.data.days.map((d: { date: string; status: string }) => [d.date, d.status]);
     expect(days).toContainEqual([today, "late"]);
     if (yesterday.slice(0, 7) === today.slice(0, 7)) expect(days).toContainEqual([yesterday, "absent"]);

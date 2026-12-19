@@ -4,7 +4,7 @@ import { STAFF_MEMBER_ROLE_KEYS } from "../../staff/constants";
 import { clockToMinutes } from "../../timetable/time";
 import { MAX_RANGE_DAYS } from "../constants";
 import { ATTENDANCE_METHODS } from "../models/AttendanceQr";
-import { MAX_NOTE, TEACHER_MARKS } from "../models/TeacherAttendance";
+import { MAX_NOTE, SCHOOL_MARKS } from "../models/TeacherAttendance";
 
 /** The request shapes of attendance for the school. */
 
@@ -73,7 +73,7 @@ export const teacherIdParamSchema = z.object({ teacherId: objectId });
 /** The school marks a teacher's day: Present (with the time they came, now or the start of school when left out), Absent or Leave, with a note. */
 export const setTeacherDaySchema = z.object({
   date: dayText("day"),
-  status: z.enum(TEACHER_MARKS, { errorMap: () => ({ message: "Present, absent or leave" }) }),
+  status: z.enum(SCHOOL_MARKS, { errorMap: () => ({ message: "Present, half day, absent or leave" }) }),
   time: z
     .string({ invalid_type_error: "Enter a time like 9:30 AM" })
     .refine((v) => clockToMinutes(v) !== null, "Enter a time like 9:30 AM")
@@ -136,6 +136,31 @@ export type DecideStaffLeaveInput = z.infer<typeof decideStaffLeaveSchema>;
 
 export const leaveIdParamSchema = z.object({ id: objectId });
 
+// ---- Half day, and leaving early (2026-12-18) ----------------------------------------------------------------------------------------
+
+const TOLD_MESSAGE = "Tick that you have told the management team";
+const halfDayReason = z
+  .string({ required_error: "Write why you are taking a half day", invalid_type_error: "Write why you are taking a half day" })
+  .trim()
+  .min(1, "Write why you are taking a half day")
+  .max(MAX_NOTE, `At most ${MAX_NOTE} letters`);
+
+/** A half day from their own login: why, and that the management team has been told. */
+export const halfDaySchema = z.object({ reason: halfDayReason, told: z.literal(true, { errorMap: () => ({ message: TOLD_MESSAGE }) }) });
+export type HalfDayInput = z.infer<typeof halfDaySchema>;
+
+/** What a scan on the way out before school ends says: a half day (with the tick), or another reason. */
+const earlySchema = z
+  .object({
+    halfDay: z.boolean({ required_error: "Choose half day or another reason", invalid_type_error: "Choose half day or another reason" }),
+    reason: z.string({ invalid_type_error: "Write why you are leaving early" }).trim().max(MAX_NOTE, `At most ${MAX_NOTE} letters`).optional().default(""),
+    told: z.boolean().optional().default(false),
+  })
+  .superRefine((v, ctx) => {
+    if (v.halfDay && !v.told) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["told"], message: TOLD_MESSAGE });
+    if (!v.halfDay && !v.reason) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["reason"], message: "Write why you are leaving early" });
+  });
+
 /** What the app read from the QR picture. */
 /** Where the phone is (2026-12-16): sent when the school has a pin and marking is tied to it (services/atSchool.ts). */
 const spotSchema = z.object({
@@ -144,7 +169,7 @@ const spotSchema = z.object({
   accuracy: z.number().min(0),
 });
 
-export const scanQrSchema = z.object({ location: spotSchema.optional(), code: z.string({ required_error: "Scan the QR code" }).trim().min(1, "Scan the QR code").max(300, "This is not your school's attendance QR code.") });
+export const scanQrSchema = z.object({ early: earlySchema.optional(), location: spotSchema.optional(), code: z.string({ required_error: "Scan the QR code" }).trim().min(1, "Scan the QR code").max(300, "This is not your school's attendance QR code.") });
 export type ScanQrInput = z.infer<typeof scanQrSchema>;
 
 /** "I am present" (2026-12-08): on a day of approved leave the person ticks that they came anyway. */

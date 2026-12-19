@@ -294,6 +294,7 @@ const DASHBOARD = {
   period: {
     from: today,
     to: today,
+    workingDays: 1,
     students: { admitted: 2, admittedBefore: 1 },
     attendance: { present: 100, late: 5, absent: 15, leave: 0, percent: 88, before: { absent: 10, percent: 85 } },
     teachers: { present: 9, late: 0, absent: 1, percent: 90, before: { percent: 90 } },
@@ -309,6 +310,8 @@ describe("the school's home", () => {
     await show(<AdminHome onProfile={jest.fn()} onAttendance={jest.fn()} />);
     const text = words();
     expect(text).toContain('88%');
+    expect(text).toContain('Working day');
+    expect(text).not.toContain('1 working day');
     expect(text).toContain('↑ 3 pts');
     expect(text).toContain('vs yesterday');
     expect(text).toContain('In Balance');

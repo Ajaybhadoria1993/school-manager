@@ -3,6 +3,7 @@ import { Select } from "../ui/Select";
 /** The usual reasons of an absence, a late coming and a leave; anything else is written in the box beside them. */
 export const ABSENT_REASONS = ["Sick / fever", "Family function", "Out of town", "Family emergency"] as const;
 export const LATE_REASONS = ["School bus late", "Traffic", "Woke up late", "Doctor visit"] as const;
+export const HALF_DAY_REASONS = ["Went home sick", "Family work", "Doctor visit", "Left after lunch"] as const;
 export const LEAVE_REASONS = ["Sick / fever", "Family function", "Out of town", "Family emergency", "Medical appointment"] as const;
 
 /** An absence or a late coming nobody gave a reason for: nothing is saved, and it is read back as these words. */

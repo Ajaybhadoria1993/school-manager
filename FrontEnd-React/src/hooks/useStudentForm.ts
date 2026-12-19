@@ -56,6 +56,8 @@ export function useStudentForm(
   initial: StudentFormValues,
   options: {
     mode: "admit" | "edit";
+    /** The student being changed (their own form number is not "taken"). */
+    studentId?: string;
     /** Whether a class has sections this year (then a section is required). */
     classHasSections: (classId: string) => boolean;
     /** The admission form's lookup of a parent by mobile number. */
@@ -77,7 +79,7 @@ export function useStudentForm(
   const latest = useRef(values);
   latest.current = values;
 
-  const { classHasSections, lookup, mode, rules: schoolRules, classNameOf, custom: allCustom } = options;
+  const { classHasSections, lookup, mode, studentId, rules: schoolRules, classNameOf, custom: allCustom } = options;
   // What the school needs of THIS admission: its rules with the address always needed and the previous school needed by the class chosen.
   const rules = useMemo(() => (schoolRules ? effectiveRules(schoolRules, classNameOf?.(values.classId)) : undefined), [schoolRules, classNameOf, values.classId]);
   // The school's own fields asked for the class chosen (Subject group for Class 11 and 12 only: not before a class is picked, not for LKG).
@@ -320,6 +322,7 @@ export function useStudentForm(
     /** The school's own fields (the card of its own shows the ones that are asked). */
     custom: custom ?? [],
     lookups,
+    studentId,
     errorOf,
     set,
     touch,

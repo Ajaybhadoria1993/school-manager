@@ -62,12 +62,12 @@ describe("a teacher's time in words", () => {
 });
 
 describe("how a teacher's day looks", () => {
-  it("each status has its word and a letter for the grid: present P, late L, absent A, off and holiday a dash", () => {
+  it("each status has its word and a letter for the grid: present P, late P·L, absent A, off a dash and holiday Ho", () => {
     expect(teacherLook("present")).toMatchObject({ label: "Present", letter: "P" });
-    expect(teacherLook("late")).toMatchObject({ label: "Late", letter: "L" });
+    expect(teacherLook("late")).toMatchObject({ label: "Present · Late", letter: "P·L" });
     expect(teacherLook("absent")).toMatchObject({ label: "Absent", letter: "A" });
     expect(teacherLook("off")).toMatchObject({ label: "Off", letter: "–" });
-    expect(teacherLook("holiday")).toMatchObject({ label: "Holiday", letter: "H" });
+    expect(teacherLook("holiday")).toMatchObject({ label: "Holiday", letter: "Ho" });
     expect(teacherLook("pending")).toMatchObject({ label: "Not yet", letter: "·" });
     expect(teacherLook("upcoming")).toMatchObject({ label: "Coming", letter: "·" });
     // "Not joined" read as if the person never joined (2026-12-01): each case says what it is.
@@ -139,7 +139,7 @@ describe("a day of a class, split into who was there and who was not", () => {
     rollNumber: roll,
     section: null,
     records,
-    tally: { present: 0, absent: 0, late: 0, leave: 0, days: records.length, percent: null },
+    tally: { present: 0, absent: 0, late: 0, half_day: 0, leave: 0, days: records.length, percent: null },
   });
   const students = [
     kid("a", "Asha", 1, [{ date: "2026-11-03", status: "present", reason: null }]),
@@ -205,5 +205,16 @@ describe("the whole week is in the register, also the days that have not come (2
     const columns = weekColumns([], { from: "2026-11-23", to: "2026-11-28" }, "2026-11-16");
     expect(columns.map((c) => c.date)).toEqual(["2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28"]);
     expect(columns.every((c) => c.coming)).toBe(true);
+  });
+});
+
+describe("half day, and late (2026-12-18)", () => {
+  it("reads H, a late coming reads P and L, and a holiday no longer takes the H", () => {
+    expect(teacherLook("half_day")).toMatchObject({ label: "Half day", letter: "H" });
+    expect(teacherLook("late")).toMatchObject({ label: "Present · Late", letter: "P·L" });
+    expect(teacherLook("holiday").letter).toBe("Ho");
+  });
+  it("counts a half day as came", () => {
+    expect(cameToSchool("half_day")).toBe(true);
   });
 });

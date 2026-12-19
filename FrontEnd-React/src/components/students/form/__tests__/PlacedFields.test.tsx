@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Provider } from "react-redux";
+import store from "../../../../redux/store";
 import { DEFAULT_FIELD_RULES, effectivePlacements, type AdmitStepKey, type CustomFieldDef, type FieldRules, type Placement } from "../../../../constants/studentFields";
 import { useStudentForm } from "../../../../hooks/useStudentForm";
 import { emptyStudentForm } from "../../../../utils/students";
@@ -19,7 +21,12 @@ const asking = (...keys: (keyof FieldRules)[]): FieldRules => ({ ...DEFAULT_FIEL
 /** One step's card of "other details" with a real form behind it. */
 function Step({ step, rules, custom = [], placements, onAddField }: { step: AdmitStepKey; rules: FieldRules; custom?: CustomFieldDef[]; placements?: Placement[]; onAddField?: () => void }) {
   const form = useStudentForm(emptyStudentForm(rules), { mode: "admit", classHasSections: () => false, rules, custom });
-  return <PlacedFields form={form} step={step} placements={placements ?? effectivePlacements(null, custom)} onAddField={onAddField} />;
+  // The Form number box asks the server whose number it is, so the card needs the store.
+  return (
+    <Provider store={store}>
+      <PlacedFields form={form} step={step} placements={placements ?? effectivePlacements(null, custom)} onAddField={onAddField} />
+    </Provider>
+  );
 }
 
 const idsInOrder = () => [...document.querySelectorAll<HTMLElement>("[id^='student-']")].map((e) => e.id).filter((id) => !id.endsWith("-label") && !id.endsWith("-error"));
@@ -42,7 +49,7 @@ describe("the details placed in a step of Add student", () => {
     unmount();
     render(<Step step="academic" rules={rules} placements={placements} />);
     // The Aadhaar number is asked by a new school, and a new school has it in Academic.
-    expect(idsInOrder()).toEqual(["student-house", "student-aadhaarNumber", "student-pen"]);
+    expect(idsInOrder()).toEqual(["student-formNumber", "student-house", "student-aadhaarNumber", "student-pen"]);
   });
 
   it("is no card at all when nothing the school asks is placed in the step", () => {
@@ -135,7 +142,7 @@ describe("the details placed in a step of Add student", () => {
     expect(idsInOrder()).toEqual([]);
     unmount();
     render(<Step step="academic" rules={DEFAULT_FIELD_RULES} custom={[ROOM]} placements={placements} />);
-    expect(idsInOrder()).toEqual(["student-house", "student-aadhaarNumber", "student-custom-c_roomno1"]);
+    expect(idsInOrder()).toEqual(["student-formNumber", "student-house", "student-aadhaarNumber", "student-custom-c_roomno1"]);
   });
 
   it("the ticks come after the boxes, in one row, whatever their place among them", () => {

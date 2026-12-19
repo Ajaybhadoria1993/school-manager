@@ -152,7 +152,7 @@ export function TeacherDashboard() {
             icon={<Users className="size-[18px]" />}
             iconClass="bg-success-soft text-success"
             label="Class attendance"
-            value={classDay && !instead ? outOf(classDay.counts.present + classDay.counts.late, classDay.total) : null}
+            value={classDay && !instead ? outOf(classDay.counts.present + classDay.counts.late + classDay.counts.half_day, classDay.total) : null}
             hint={future ? "Not yet" : !classDay ? undefined : (instead ?? `${classDay.counts.absent} absent · ${classDay.counts.leave} on leave`)}
             bar={
               classDay &&
@@ -162,6 +162,7 @@ export function TeacherDashboard() {
                   parts={[
                     { size: classDay.counts.present, tone: "bg-success" },
                     { size: classDay.counts.late, tone: "bg-orange" },
+                    { size: classDay.counts.half_day, tone: "bg-half" },
                     { size: classDay.counts.absent, tone: "bg-danger" },
                     { size: classDay.counts.leave, tone: "bg-sky" },
                   ]}

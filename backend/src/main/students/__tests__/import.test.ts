@@ -229,6 +229,32 @@ describe("reading an uploaded file", () => {
   });
 });
 
+describe("a form number twice in one file (dry run and import)", () => {
+  it("the first row keeps it, the second is refused before anything is written, whatever the letters, and a number the school already has is refused too", async () => {
+    const s = await school();
+    await request(app).post(api).set(auth(s.token)).send(studentBody(s.class5, s.a, { firstName: "Old", formNumber: "7", ...family("Old Parent", "9000000001") }));
+    const rows = [
+      row(3, studentBody(s.class5, s.a, { firstName: "Kabir", formNumber: "55", ...family("Anil Rao", "9111111111") })),
+      row(4, studentBody(s.class5, s.a, { firstName: "Mira", formNumber: "55", ...family("Sunil Das", "9111111112") })),
+      row(5, studentBody(s.class5, s.a, { firstName: "Dev", formNumber: "x-9", ...family("Raj Jain", "9111111113") })),
+      row(6, studentBody(s.class5, s.a, { firstName: "Eli", formNumber: "X-9", ...family("Om Jain", "9111111114") })),
+      row(7, studentBody(s.class5, s.a, { firstName: "Fia", formNumber: "7", ...family("Pat Roy", "9111111115") })),
+    ];
+    for (const dryRun of [true, false]) {
+      const res = await importRows(s.token, { dryRun, allowOverCapacity: true, rows });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      const byRow = Object.fromEntries(res.body.data.results.map((r: { row: number }) => [r.row, r]));
+      expect(byRow[3].ok).toBe(true);
+      expect(byRow[4]).toMatchObject({ ok: false, code: "FORM_NUMBER_TAKEN" });
+      expect(byRow[4].errors[0]).toMatchObject({ path: "formNumber" });
+      expect(byRow[4].errors[0].message).toContain("row 3");
+      expect(byRow[5].ok).toBe(true);
+      expect(byRow[6]).toMatchObject({ ok: false, code: "FORM_NUMBER_TAKEN" });
+      expect(byRow[7]).toMatchObject({ ok: false, code: "FORM_NUMBER_TAKEN" });
+    }
+  });
+});
+
 describe("checking the rows (dry run)", () => {
   it("judges each row like an admission, says what is wrong by box, and writes nothing", async () => {
     const s = await school();

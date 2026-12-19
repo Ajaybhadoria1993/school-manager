@@ -45,7 +45,8 @@ export type NotificationKind =
   | "transport.speeding"
   | "transport.trip_paused"
   | "transport.trip_resumed"
-  | "transport.handover";
+  | "transport.handover"
+  | "student.feedback";
 
 /** One line of the signed-in person's bell. `link` is the page it opens; `childId` the child it is about (for a parent). */
 export interface NotificationItem {

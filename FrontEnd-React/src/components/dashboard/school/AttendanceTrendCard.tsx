@@ -91,7 +91,7 @@ export function AttendanceTrendCard({ days, period, versus }: { days: { from: st
   const change = oneDay ? pointsChange(period.attendance.percent, period.attendance.before.percent) : trend ? pointsChange(trend.percent, trend.before) : null;
   const percent = oneDay ? period.attendance.percent : (trend?.percent ?? null);
   const a = period.attendance;
-  const none = oneDay ? a.present + a.late + a.absent + a.leave === 0 : !!trend && trend.points.every((p) => p.percent === null);
+  const none = oneDay ? a.present + a.late + a.half_day + a.absent + a.leave === 0 : !!trend && trend.points.every((p) => p.percent === null);
 
   return (
     <DashCard title="Attendance" description={rangeLabel(days)} icon={<TrendingUp className="size-4" />}>
@@ -126,6 +126,7 @@ export function AttendanceTrendCard({ days, period, versus }: { days: { from: st
               segments={[
                 { key: "present", label: "Present", value: a.present, color: STATUS.good },
                 { key: "late", label: "Late", value: a.late, color: STATUS.warning },
+                { key: "half_day", label: "Half day", value: a.half_day, color: "var(--half)" },
                 { key: "absent", label: "Absent", value: a.absent, color: STATUS.critical },
                 { key: "leave", label: "Leave", value: a.leave, color: STATUS.leave },
               ]}

@@ -114,6 +114,7 @@ export const STUDENT_SHEET_COLUMNS = [
   { key: "apaarId", header: "APAAR ID", kind: "optional", width: 15, note: "12 digits." },
   { key: "pen", header: "PEN", kind: "optional", width: 14, note: "The 11-digit Permanent Education Number (UDISE+)." },
   { key: "srNumber", header: "SR / Scholar No.", kind: "optional", width: 15, note: "The number in the school's old register." },
+  { key: "formNumber", header: "Form No.", kind: "optional", width: 12, note: "The number of the student's form in your office file. Used once in the school." },
   { key: "house", header: "House", kind: "optional", width: 14, note: "The house the student belongs to, for example Blue House." },
   { key: "religion", header: "Religion", kind: "optional", width: 14, note: "As in the list." },
   { key: "nationality", header: "Nationality", kind: "optional", width: 13, note: "For example Indian." },
@@ -176,6 +177,8 @@ export const STUDENT_FORM_FIELDS = [
   { key: "apaarId", label: "APAAR ID", group: "IDs", default: "hidden", message: "Enter the APAAR ID" },
   { key: "pen", label: "PEN (UDISE+)", group: "IDs", default: "hidden", message: "Enter the PEN" },
   { key: "srNumber", label: "SR / Scholar number", group: "IDs", default: "hidden", message: "Enter the SR / Scholar number" },
+  // Asked, not needed: the number of the paper form in the office, so it can be found again. A school can make it mandatory.
+  { key: "formNumber", label: "Form number", group: "IDs", default: "optional", message: "Enter the form number" },
   { key: "previousSchoolName", label: "Previous school", group: "Previous school", default: "required", message: "Enter the previous school's name" },
   { key: "previousSchoolLastClass", label: "Last class there", group: "Previous school", default: "required", message: "Enter the last class at the previous school" },
   { key: "previousSchoolTcNumber", label: "TC number", group: "Previous school", default: "required", message: "Enter the TC number" },
@@ -278,6 +281,7 @@ export const EXPORT_COLUMNS = [
   { key: "apaarId", heading: "APAAR ID" },
   { key: "pen", heading: "PEN" },
   { key: "srNumber", heading: "SR / Scholar No." },
+  { key: "formNumber", heading: "Form No." },
   { key: "religion", heading: "Religion" },
   { key: "nationality", heading: "Nationality" },
   { key: "emergencyMobile", heading: "Emergency / WhatsApp No." },
@@ -320,6 +324,7 @@ export const RULE_OF_COLUMN: Partial<Record<ExportColumnKey, FormFieldKey>> = {
   apaarId: "apaarId",
   pen: "pen",
   srNumber: "srNumber",
+  formNumber: "formNumber",
   previousSchool: "previousSchoolName",
   lastClass: "previousSchoolLastClass",
   tcNumber: "previousSchoolTcNumber",
@@ -416,12 +421,13 @@ export function customFieldIsFor(field: Pick<CustomFieldDef, "classNumbers">, cl
  * steps are always there; "More details" and the steps a school adds (`StepDef`) come after them, in the order the school chose.
  * `step` is where a new school has each detail, and the order of this list is the order a new school has them in within a step. The
  * places are chosen so that the four steps of Manage fields are about as tall as each other for a new school: the blood group and the
- * Aadhaar number are the only two it asks (the others are spread over the four steps), so they are in different steps (1 / 3 / 3 / 9).
+ * Aadhaar number are the ones it asks (the others are spread over the four steps; the optional form number sits with the Aadhaar number), so the steps are 1 / 4 / 3 / 9.
  */
 export const ADMIT_STEPS = ["personal", "academic", "parents", "more"] as const;
 export type AdmitStep = (typeof ADMIT_STEPS)[number];
 export const MOVABLE_FIELDS = [
   { key: "bloodGroup", step: "personal" },
+  { key: "formNumber", step: "academic" },
   { key: "house", step: "academic" },
   { key: "srNumber", step: "academic" },
   { key: "pen", step: "academic" },

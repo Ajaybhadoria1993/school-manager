@@ -25,6 +25,7 @@ interface SheetRow {
     status: string;
     checkedInTime: string | null;
     checkedOutTime?: string | null;
+    leftReason?: string | null;
     lateByMinutes: number | null;
     note?: string | null;
   }[];
@@ -32,7 +33,8 @@ interface SheetRow {
 
 const STATUS: Record<string, [string, Tone]> = {
   present: ['Present', 'green'],
-  late: ['Late', 'amber'],
+  late: ['Present · Late', 'amber'],
+  half_day: ['Half day', 'violet'],
   absent: ['Absent', 'red'],
   leave: ['Leave', 'violet'],
   off: ['Off', 'grey'],
@@ -48,7 +50,7 @@ const STATUS: Record<string, [string, Tone]> = {
 function periodRow(r: SheetRow): PRow {
   const of = (...status: string[]) =>
     r.records.filter(x => status.includes(x.status));
-  const came = of('present', 'late').length;
+  const came = of('present', 'late', 'half_day').length;
   const counted = came + of('absent', 'leave', 'pending').length;
   return {
     id: r.id,
@@ -57,6 +59,7 @@ function periodRow(r: SheetRow): PRow {
     sub: dot(
       `Came ${came} of ${counted}`,
       of('late').length ? `${of('late').length} late` : '',
+      of('half_day').length ? `${of('half_day').length} half day` : '',
       of('absent').length ? `${of('absent').length} absent` : '',
       of('leave').length ? `${of('leave').length} leave` : '',
     ),
@@ -94,7 +97,10 @@ function sheetRows(rows: SheetRow[], oneDay: boolean): PRow[] {
       ),
       tag: word,
       tone,
-      details: rec?.note ? [['Note', rec.note]] : [],
+      details: [
+        ...(rec?.leftReason ? [['Left early', rec.leftReason]] : []),
+        ...(rec?.note ? [['Note', rec.note]] : []),
+      ] as [string, string][],
     };
   });
 }
@@ -112,6 +118,10 @@ const sheetNote = (s: Sheet) =>
     ? 'No school on this day.'
     : undefined;
 
+/** The half days have a box only when there are some. */
+const halfStat = (value: number | undefined) =>
+  value ? [{ value, label: 'Half day', tone: 'violet' as const }] : [];
+
 export const teacherAttendance: PageDef = {
   title: 'Teacher attendance',
   area: 'attendance',
@@ -125,6 +135,7 @@ export const teacherAttendance: PageDef = {
           teachers: number;
           present: number;
           late: number;
+          half_day?: number;
           absent: number;
         };
       }
@@ -133,11 +144,13 @@ export const teacherAttendance: PageDef = {
       note: sheetNote(s),
       stats: [
         {
-          value: s.summary.present + s.summary.late,
+          value:
+            s.summary.present + s.summary.late + (s.summary.half_day ?? 0),
           label: 'Came',
           tone: 'green',
         },
         { value: s.summary.late, label: 'Late', tone: 'amber' },
+        ...halfStat(s.summary.half_day),
         { value: s.summary.absent, label: 'Absent', tone: 'red' },
         { value: s.summary.teachers, label: 'Teachers', tone: 'blue' },
       ],
@@ -161,6 +174,7 @@ export const staffAttendance: PageDef = {
           staff: number;
           present: number;
           late: number;
+          half_day?: number;
           absent: number;
           leave: number;
         };
@@ -170,11 +184,13 @@ export const staffAttendance: PageDef = {
       note: sheetNote(s),
       stats: [
         {
-          value: s.summary.present + s.summary.late,
+          value:
+            s.summary.present + s.summary.late + (s.summary.half_day ?? 0),
           label: 'Came',
           tone: 'green',
         },
         { value: s.summary.late, label: 'Late', tone: 'amber' },
+        ...halfStat(s.summary.half_day),
         { value: s.summary.absent, label: 'Absent', tone: 'red' },
         { value: s.summary.staff, label: 'Staff', tone: 'blue' },
       ],

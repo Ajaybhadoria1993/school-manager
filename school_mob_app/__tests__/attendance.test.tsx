@@ -14,6 +14,7 @@ const counts = (present: number, absent: number, late = 0, leave = 0) => ({
   present,
   absent,
   late,
+  half_day: 0,
   leave,
 });
 
@@ -81,15 +82,35 @@ const day = (date: string) => ({
 
 const asked: Record<string, unknown>[] = [];
 let holiday: { title: string } | null = null;
+/** Whether the school may hand a class's attendance over on this day. */
+let canGive = false;
+const puts: unknown[] = [];
 
 function serve() {
   authedApi.defaults.adapter = async config => {
     const url = String(config.url);
     const params = (config.params ?? {}) as Record<string, unknown>;
     let data: unknown;
-    if (url === '/attendance/students/day') {
+    if (url === '/classroom/attendance/access') {
+      if (config.method === 'put') {
+        puts.push(JSON.parse(String(config.data)));
+      }
+      data = {
+        classId: 'c5',
+        sectionId: null,
+        label: 'Class 5',
+        date: todayInIndia(),
+        classTeacher: { id: 't', name: 'Poonam Jain' },
+        given: null,
+        teachers: [{ id: 't9', name: 'Kiran Rao' }],
+      };
+    } else if (url === '/attendance/students/day') {
       asked.push(params);
-      data = { ...day(String(params.date)), holiday };
+      data = {
+        ...day(String(params.date)),
+        holiday,
+        ...(canGive ? { canGive: true } : {}),
+      };
     } else if (url === '/classroom/attendance/register') {
       asked.push({ register: true, ...params });
       data = {
@@ -186,6 +207,8 @@ async function show() {
 beforeEach(() => {
   asked.length = 0;
   holiday = null;
+  canGive = false;
+  puts.length = 0;
   serve();
   useSession.setState({
     user: {
@@ -205,6 +228,42 @@ afterEach(async () => {
 it('counts a late child as there and leave as not there', () => {
   expect(cameCount(counts(10, 2, 3, 1))).toBe(13);
   expect(missedCount(counts(10, 2, 3, 1))).toBe(3);
+});
+
+describe('handing a class’s attendance to a teacher', () => {
+  it('is done from the opened class', async () => {
+    canGive = true;
+    await show();
+    await press('Class 5');
+    await press('Give to another teacher');
+    await press('Teacher');
+    await press('Kiran Rao');
+    await press('Save');
+    expect(puts).toEqual([
+      {
+        classId: 'c5',
+        sectionId: null,
+        date: todayInIndia(),
+        teacherId: 't9',
+      },
+    ]);
+  });
+
+  it('keeps what is being typed in From while the new day is read', async () => {
+    canGive = true;
+    await show();
+    await press('Class 5');
+    await press('Give to another teacher');
+    const box = () =>
+      tree.root
+        .findAllByType(TextInput)
+        .find(n => n.props.accessibilityLabel === 'From day')!;
+    // One digit already makes a day with the month and year there: the window must not be drawn again from nothing.
+    const digit = todayInIndia().endsWith('-03') ? '4' : '3';
+    await act(async () => box().props.onChangeText(digit));
+    await settle();
+    expect(box().props.value).toBe(digit);
+  });
 });
 
 describe('the day of every class', () => {
