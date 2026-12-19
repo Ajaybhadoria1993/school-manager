@@ -2,7 +2,7 @@
 # Failures of git and ssh are read from their exit code; "throw" stops the script.
 $ErrorActionPreference = "Continue"
 
-$Server = "root@217.216.65.76"
+$Server = "root@13.140.71.205"
 $SshKey = Join-Path $env:USERPROFILE ".ssh\contabo-school"
 $TestApp = @{ Id = "oqvzn7cmwwkg4blerwjrkmmv"; Url = "https://test.educentrex.in" }
 $LiveApp = @{ Id = "fliiyopgxzku6lbim0fwkw9k"; Url = "https://educentrex.in" }

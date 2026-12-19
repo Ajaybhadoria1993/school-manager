@@ -8,7 +8,7 @@
 # The files hold the schools' data: keep the folder on this computer only, and do not share it.
 param(
     [switch]$Install,
-    [string]$Server = "root@217.216.65.76",
+    [string]$Server = "root@13.140.71.205",
     [string]$Key = "$env:USERPROFILE\.ssh\contabo-school",
     [string]$Folder = "$env:USERPROFILE\EduCentrex-backups",
     [string]$ServerFolder = "/var/backups/educentrex",
