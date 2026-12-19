@@ -36,6 +36,8 @@ export interface Slot {
   label: string;
   start: string;
   end: string;
+  /** A period cut short by a lunch or a break: the minutes it is meant to have, so it is not read back as a time of its own. */
+  fullMinutes?: number;
 }
 
 export interface Schedule {
@@ -59,12 +61,51 @@ export interface SchoolDayInput {
   departmentId?: string | null;
   days: { day: number; slots: Slot[] }[];
   /**
-   * The winter shift, whole school only: the minutes (negative: earlier) every other timing of the school (each class's and department's
-   * own) moves by in the same save, so that when school starts later they start later too.
+   * Whole school only (2026-12-19): the days other classes' and departments' timings are to have, each with its rows (a ticked one follows the
+   * school's times; a department is given the school's new usual days); saved and checked for clashes together with the school's week. A timing
+   * sent with no day is taken away.
    */
-  shiftOthers?: number;
-  /** Which of the other timings move, by id (2026-11-22: only the ticked ones); all of them when missing. */
-  shiftOnly?: string[];
+  retimed?: { id: string; days: { day: number; slots: Slot[] }[] }[];
+}
+
+/** One of the two lessons of a clash a change of the timings would make, with the hours it would have. */
+export interface ClashLesson {
+  /** Null for a lesson of the school's other medium, which is changed there. */
+  classId: string | null;
+  sectionId: string | null;
+  label: string;
+  period: number | null;
+  subjectId: string | null;
+  subjectName: string;
+  start: string;
+  end: string;
+  /** The teachers who could take it; null when the teacher cannot be changed here. */
+  free: { id: string; name: string }[] | null;
+  /** The week whose own timetable holds it: the week a change of its teacher is saved in. */
+  week: number;
+}
+
+/** A teacher (or a room) who would be in two places (`TIMETABLE_CLASHES` of a timing save, in `details`). */
+export interface TimingClash {
+  code: string;
+  day: number;
+  /** The first week they meet in (1 to 4). */
+  week: number;
+  /** The academic year's name when it is not the running one, else null. */
+  year: string | null;
+  who: string;
+  lessons: ClashLesson[];
+}
+
+/** `PUT /timetable/lesson-teacher`: one period of one lesson is given to another teacher. */
+export interface LessonTeacherInput {
+  classId: string;
+  sectionId: string | null;
+  week: number;
+  day: number;
+  period: number;
+  subjectId: string;
+  teacherId: string;
 }
 
 /**

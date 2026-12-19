@@ -4,7 +4,7 @@ import type { Schedule, Slot } from "../types";
 import { daySummaryOf } from "./classWeek";
 import { dayProblem, daySummary, departmentRows, readWeek } from "./schoolWeek";
 import { isPrePrimaryName } from "./timetable";
-import { clashMessage, clockToMinutes, formatMinutes, generateDay, slotProblems, type BreakClash, type DaySetup } from "./timings";
+import { clockToMinutes, formatMinutes, generateDay, slotProblems, wholeRow, type BreakClash, type DaySetup, shiftClock } from "./timings";
 
 /**
  * A department's own day on the School timings page. Most departments set it like the school's: when school starts, how long a period is,
@@ -23,15 +23,19 @@ export interface Hours {
   periodMinutes?: number;
   /** Time to come in after school starts, before the first period (2026-11-22: school time and class time apart, an "Arrival" row); none when missing. */
   arrivalMinutes?: number;
+  /** Periods with a time of their own (2026-12-19), by period number; the rest are of the usual length. */
+  periodLengths?: Record<number, number>;
 }
 
 /** The length of a period of a day set by hours: its own, else the school's. */
 const lengthOf = (hours: Hours, schoolPeriod: number) => hours.periodMinutes ?? schoolPeriod;
 
+const lengthOfRow = (s: Slot) => s.fullMinutes ?? (clockToMinutes(s.end) ?? 0) - (clockToMinutes(s.start) ?? 0);
+
 /** The length most periods of some rows have (the usual one), or null when there is no period. */
 function usualLength(rows: readonly Slot[]): number | null {
   const counts = new Map<number, number>();
-  for (const s of rows) if (s.kind === "period") counts.set((clockToMinutes(s.end) ?? 0) - (clockToMinutes(s.start) ?? 0), (counts.get((clockToMinutes(s.end) ?? 0) - (clockToMinutes(s.start) ?? 0)) ?? 0) + 1);
+  for (const s of rows) if (s.kind === "period") counts.set(lengthOfRow(s), (counts.get(lengthOfRow(s)) ?? 0) + 1);
   return [...counts].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? null;
 }
 
@@ -50,6 +54,14 @@ export function hoursFromRows(rows: readonly Slot[]): Hours {
   const start = rows[0]?.start ?? "";
   const firstPeriod = rows.find((s) => s.kind === "period");
   const before = firstPeriod ? (clockToMinutes(firstPeriod.start) ?? 0) - (clockToMinutes(start) ?? 0) : 0;
+  // The last period is as long as is left before school ends, so it is a time of its own only when the end alone would not make it: much longer
+  // than the usual one (a shorter one, or one a few minutes longer, comes out of the end of school as it is).
+  const periods = rows.filter((s) => s.kind === "period");
+  const own = periods.flatMap((p, i) => {
+    const minutes = lengthOfRow(p);
+    const last = i === periods.length - 1;
+    return length && minutes !== length && (!last || minutes >= length + MIN_PERIOD_MINUTES) ? [[i + 1, minutes] as const] : [];
+  });
   return {
     start,
     end: rows[rows.length - 1]?.end ?? "",
@@ -57,13 +69,14 @@ export function hoursFromRows(rows: readonly Slot[]): Hours {
     lunchEnd: lunch?.end ?? null,
     ...(before > 0 ? { arrivalMinutes: before } : {}),
     ...(length ? { periodMinutes: length } : {}),
+    ...(own.length > 0 ? { periodLengths: Object.fromEntries(own) } : {}),
   };
 }
 
 /**
  * The rows of a day that runs from `hours.start` to `hours.end`: periods of `periodMinutes` one after another, the lunch at its own time,
- * the last period cut to end where the day ends (a bit left that is too short for a period is left out, so the day ends with the last
- * whole one). Null when the hours make no day: a time is missing, the end is not after the start, or there is no room for a period.
+ * the last period cut to end where the day ends (a bit left that is too short for a period goes to the last one, so the day still ends
+ * when it was said to). Null when the hours make no day: a time is missing, the end is not after the start, or there is no room for a period.
  */
 export function hoursRows(hours: Hours, periodMinutes: number): Slot[] | null {
   const from = clockToMinutes(hours.start);
@@ -72,6 +85,7 @@ export function hoursRows(hours: Hours, periodMinutes: number): Slot[] | null {
   const { slots } = generateDay({
     start: hours.start,
     periodMinutes: lengthOf(hours, periodMinutes),
+    periodLengths: hours.periodLengths,
     periods: MAX_PERIODS,
     assemblyMinutes: 0,
     arrivalMinutes: hours.arrivalMinutes,
@@ -90,12 +104,40 @@ export function hoursRows(hours: Hours, periodMinutes: number): Slot[] | null {
       continue;
     }
     // This row runs past the end of the day: a period is cut to end with it (when that is still a period), a break is dropped.
+    const last = rows[rows.length - 1];
     if (slot.kind === "period" && to - opens >= MIN_PERIOD_MINUTES) rows.push({ ...slot, end: hours.end });
+    else if (slot.kind === "period" && last?.kind === "period") rows[rows.length - 1] = { ...last, end: hours.end };
     break;
   }
   // A day does not end with a break.
   while (rows.length > 0 && rows[rows.length - 1].kind !== "period") rows.pop();
+  // The last period is as long as it is (a lunch it was cut by may have been dropped with the end of the day).
+  if (rows.length > 0) rows[rows.length - 1] = wholeRow(rows[rows.length - 1]);
   return rows.length > 0 ? rows : null;
+}
+
+/**
+ * One period of a day of hours given a time of its own (the usual length takes its own away). The periods after it keep their lengths, so a
+ * lunch after it and the end of school move by the same minutes.
+ */
+export function withHoursPeriodLength(hours: Hours, schoolPeriod: number, period: number, minutes: number): Hours {
+  const slot = hoursRows(hours, schoolPeriod)?.filter((s) => s.kind === "period")[period - 1];
+  if (!slot) return hours;
+  const to = clockToMinutes(slot.end) ?? 0;
+  const delta = minutes - (to - (clockToMinutes(slot.start) ?? 0));
+  const end = shiftClock(hours.end, delta);
+  if (end === null) return hours;
+  const next: Hours = { ...hours, end };
+  if (hours.lunchStart !== null && hours.lunchEnd !== null && (clockToMinutes(hours.lunchStart) ?? 0) >= to) {
+    next.lunchStart = shiftClock(hours.lunchStart, delta) ?? hours.lunchStart;
+    next.lunchEnd = shiftClock(hours.lunchEnd, delta) ?? hours.lunchEnd;
+  }
+  const lengths = { ...hours.periodLengths };
+  if (minutes === lengthOf(hours, schoolPeriod)) delete lengths[period];
+  else lengths[period] = minutes;
+  next.periodLengths = lengths;
+  if (Object.keys(lengths).length === 0) delete next.periodLengths;
+  return next;
 }
 
 /** What is wrong with the hours themselves (a time missing, the end before the start, a lunch outside them), before the periods are looked at. */
@@ -133,15 +175,15 @@ export interface EndClash {
 }
 
 /**
- * Where a day set by hours does not line up with whole periods (2026-11-22: every period is the same length): a lunch that starts inside a period,
- * or else the day's end inside one. Said only once the hours themselves are right; nothing when every period fits.
+ * Where a day set by hours does not line up with whole periods: a lunch that starts inside a period, or else the day's end inside one.
+ * Allowed (2026-12-19: fully custom timing), only said. Said only once the hours themselves are right; nothing when every period fits.
  */
 export function hoursClash(hours: Hours, schoolPeriod: number): { lunch: BreakClash | null; end: EndClash | null } {
   const none = { lunch: null, end: null };
   if (hoursBasics(hours)) return none;
   const length = lengthOf(hours, schoolPeriod);
   const to = clockToMinutes(hours.end)!;
-  const { slots, clashes } = generateDay({ start: hours.start, periodMinutes: length, periods: MAX_PERIODS, assemblyMinutes: 0, arrivalMinutes: hours.arrivalMinutes, lunchStart: hours.lunchStart, lunchEnd: hours.lunchEnd, breakStart: null, breakEnd: null });
+  const { slots, clashes } = generateDay({ start: hours.start, periodMinutes: length, periodLengths: hours.periodLengths, periods: MAX_PERIODS, assemblyMinutes: 0, arrivalMinutes: hours.arrivalMinutes, lunchStart: hours.lunchStart, lunchEnd: hours.lunchEnd, breakStart: null, breakEnd: null });
   const lunch = clashes.find((c) => c.kind === "lunch" && (clockToMinutes(c.periodStart) ?? 0) < to) ?? null;
   if (lunch) return { lunch, end: null };
   let period = 0;
@@ -155,21 +197,17 @@ export function hoursClash(hours: Hours, schoolPeriod: number): { lunch: BreakCl
   return none;
 }
 
-/** "School ends at 12:30, in the middle of Period 5 (12:10 to 12:50). End it 20 min earlier (at 12:10) or 20 min later (at 12:50) so that every period is 40 min." */
+/** "Period 5 is 20 min because school ends at 12:00 PM." */
 export function endMessage(clash: EndClash): string {
-  const between = (a: string, b: string) => Math.abs((clockToMinutes(b) ?? 0) - (clockToMinutes(a) ?? 0));
-  const later = `${between(clash.end, clash.later)} min later (at ${clock12(clash.later)})`;
-  const ways = clash.earlier ? `${between(clash.earlier, clash.end)} min earlier (at ${clock12(clash.earlier)}) or ${later}` : later;
-  return `School ends at ${clock12(clash.end)}, in the middle of Period ${clash.period} (${clock12(clash.periodStart)} to ${clock12(clash.periodEnd)}). End it ${ways} so that every period is ${formatMinutes(clash.periodMinutes)}.`;
+  const left = (clockToMinutes(clash.end) ?? 0) - (clockToMinutes(clash.periodStart) ?? 0);
+  if (left < MIN_PERIOD_MINUTES && clash.earlier) return `The last period runs to ${clock12(clash.end)}, when school ends.`;
+  return `Period ${clash.period} is ${formatMinutes(left)} because school ends at ${clock12(clash.end)}.`;
 }
 
-/** The first thing wrong with the hours, said before anything is sent: the hours themselves, then a lunch or an end that does not line up with whole periods. */
+/** The first thing wrong with the hours, said before anything is sent: the hours themselves, then the rows they make. */
 export function hoursProblem(hours: Hours, periodMinutes: number): string | undefined {
   const basic = hoursBasics(hours);
   if (basic) return basic;
-  const clash = hoursClash(hours, periodMinutes);
-  if (clash.lunch) return clashMessage(clash.lunch);
-  if (clash.end) return endMessage(clash.end);
   const rows = hoursRows(hours, periodMinutes);
   if (!rows) return "These hours are too short for a period";
   return slotProblems(rows)[0]?.message;
@@ -177,7 +215,10 @@ export function hoursProblem(hours: Hours, periodMinutes: number): string | unde
 
 /** What a department starts from when it is given a timing of its own: the school's usual day, as the kind of numbers the department is set with. */
 export function startingSetup(departmentName: string, usual: DaySetup): DeptSetup {
-  return isHoursDepartment(departmentName) ? { kind: "hours", hours: { ...hoursFromRows(generateDay(usual).slots), periodMinutes: usual.periodMinutes } } : { kind: "periods", setup: { ...usual } };
+  if (!isHoursDepartment(departmentName)) return { kind: "periods", setup: { ...usual } };
+  const hours: Hours = { ...hoursFromRows(generateDay(usual).slots), periodMinutes: usual.periodMinutes, periodLengths: usual.periodLengths };
+  if (!usual.periodLengths) delete hours.periodLengths;
+  return { kind: "hours", hours };
 }
 
 /**

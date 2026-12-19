@@ -6,6 +6,7 @@ import { validate } from "../../../../middleware/validate";
 import { teacherExists } from "../../../staff/controllers/staff.controller";
 import {
   autofillGrid,
+  changeLessonTeacher,
   copyGrid,
   createSchedule,
   createSpecialDay,
@@ -54,6 +55,7 @@ import {
   copySchema,
   createScheduleSchema,
   idParamSchema,
+  lessonTeacherSchema,
   myDayQuerySchema,
   myClassWeekQuerySchema,
   overviewQuerySchema,
@@ -109,6 +111,8 @@ router.put("/teacher-timings/:id", validate(idParamSchema, "params"), department
 router.delete("/teacher-timings/:id", validate(idParamSchema, "params"), departmentExists, removeTeacherTiming);
 
 router.put("/grid", validate(saveGridSchema), saveGrid);
+// One period of one lesson is given to another teacher, from the list of clashes a timing change would make (2026-12-19).
+router.put("/lesson-teacher", validate(lessonTeacherSchema), changeLessonTeacher);
 // One period of one date is given to another teacher; the week stays as it is (2026-12-10).
 router.put("/one-day", validate(oneDaySchema), saveOneDay);
 router.delete("/one-day/:id", validate(idParamSchema, "params"), removeOneDay);

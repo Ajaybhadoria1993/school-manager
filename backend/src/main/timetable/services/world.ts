@@ -190,7 +190,8 @@ async function otherSidesBusy(tenantId: string, yearId: Types.ObjectId, teachers
     const there = await loadWorld(side.id.toString(), theirYear._id, { outside: false, week });
     for (const busy of busyFrom(there, null)) {
       const local = busy.teacherId ? asMine.get(busy.teacherId) : undefined;
-      if (local) found.push({ ...busy, teacherId: local, room: null, where: `${busy.where}, ${side.label}` });
+      // Its lesson is the other side's to change: not named here.
+      if (local) found.push({ ...busy, at: undefined, teacherId: local, room: null, where: `${busy.where}, ${side.label}` });
     }
   }
   return found;
@@ -252,9 +253,10 @@ export function busyFrom(world: World, exceptKey: string | null, only?: (t: Stor
           end: span.end,
           where,
           subjectName: world.subjects.get(lesson.subjectId)?.name ?? "A subject",
+          at: { classId: timetable.classId, sectionId: timetable.sectionId, period: cell.period, subjectId: lesson.subjectId },
         });
       }
-      if (helper) busy.push({ teacherId: helper, room: null, day: cell.day, start: span.start, end: span.end, where, subjectName: "Helper" });
+      if (helper) busy.push({ teacherId: helper, room: null, day: cell.day, start: span.start, end: span.end, where, subjectName: "Helper", at: { classId: timetable.classId, sectionId: timetable.sectionId, period: cell.period, subjectId: null } });
     }
   }
   // The other mediums' lessons of the same people, unless a caller narrowed to some timetables (a teacher sees the published ones of this side).

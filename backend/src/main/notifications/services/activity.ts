@@ -108,6 +108,7 @@ const RULES: Rule[] = [
   at("POST", "/payroll/payments(/batch)?/:id/undo", "undid a salary payment", "/accounts/payroll"),
   // The rest of the school
   at("PUT", "/timetable/grid", "saved a class timetable", "/school/timetable"),
+  at("PUT", "/timetable/lesson-teacher", "changed a period's teacher", "/school/timetable"),
   at("POST", "/timetable/grid/publish", "published a class timetable", "/school/timetable"),
   at("(POST|PATCH|DELETE)", "/academics/(departments|classes|sections)(/.*)?", "changed the classes and sections", "/school-class"),
   at("(POST|PATCH)", "/subjects(/quick-add|/:id)?", "changed the subjects", "/school/timetable/subjects"),

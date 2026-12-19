@@ -48,7 +48,7 @@ interface OrphanedUnit {
 
 type ScheduleLike = Pick<IBellSchedule, "_id" | "name" | "days" | "scope" | "classIds" | "slots"> & { departmentId?: Types.ObjectId | null };
 
-export const toSlotDto = (s: Slot): SlotDto => ({ kind: s.kind, label: s.label, start: minutesToClock(s.start), end: minutesToClock(s.end) });
+export const toSlotDto = (s: Slot): SlotDto => ({ kind: s.kind, label: s.label, start: minutesToClock(s.start), end: minutesToClock(s.end), ...(s.fullMinutes ? { fullMinutes: s.fullMinutes } : {}) });
 
 /** The classes of each department now: a department's timing is followed by these. */
 async function classesByDepartment(tenantId: string): Promise<Map<string, string[]>> {
@@ -84,7 +84,7 @@ export const toRule = (s: ScheduleLike, departments: Map<string, string[]> = new
   scope: s.scope,
   classIds: classIdsOf(s, departments),
   departmentId: s.departmentId ? s.departmentId.toString() : null,
-  slots: s.slots.map((slot) => ({ kind: slot.kind, label: slot.label ?? "", start: slot.start, end: slot.end })),
+  slots: s.slots.map((slot) => ({ kind: slot.kind, label: slot.label ?? "", start: slot.start, end: slot.end, ...(slot.fullMinutes ? { fullMinutes: slot.fullMinutes } : {}) })),
 });
 
 const NOT_FOUND = () => ApiError.notFound("Timing not found", "SCHEDULE_NOT_FOUND");
@@ -101,6 +101,20 @@ export async function loadRules(tenantId: string): Promise<ScheduleRule[]> {
 }
 
 const dayList = (days: number[]) => days.map((d) => DAY_NAMES[d]).join(", ");
+
+/** The days whose rows are the same, as one group: the days with school first, the group with the most days first. */
+function byRows(days: readonly { day: number; slots: Slot[] }[]): { days: number[]; slots: Slot[] }[] {
+  const groups = new Map<string, { days: number[]; slots: Slot[] }>();
+  for (const { day, slots } of days) {
+    const key = JSON.stringify(slots.map((s) => [s.kind, s.label, s.start, s.end, s.fullMinutes ?? null]));
+    const group = groups.get(key) ?? { days: [], slots };
+    group.days.push(day);
+    groups.set(key, group);
+  }
+  return [...groups.values()]
+    .map((g) => ({ ...g, days: [...g.days].sort((a, b) => a - b) }))
+    .sort((a, b) => Number(a.slots.length === 0) - Number(b.slots.length === 0) || b.days.length - a.days.length || a.days[0] - b.days[0]);
+}
 
 export class ScheduleService {
   static async list(tenantId: string): Promise<{ items: ScheduleDto[] }> {
@@ -292,30 +306,20 @@ export class ScheduleService {
     const problems = input.days.flatMap((d, i) =>
       departmentId && d.slots.length === 0 ? [] : slotProblems(d.slots).map((p) => ({ path: `days.${i}.${p.path}`, message: p.message }))
     );
+    // The rows of other timings sent along (`retimed`) are held to the same rules.
+    (input.retimed ?? []).forEach((r, i) =>
+      r.days.forEach((d, j) => problems.push(...slotProblems(d.slots).map((p) => ({ path: `retimed.${i}.days.${j}.${p.path}`, message: p.message }))))
+    );
     if (problems.length > 0) throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", problems);
     if (!input.days.some((d) => d.slots.some((s) => s.kind === "period"))) {
       throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", [{ path: "days", message: "Keep at least one day with school" }]);
     }
 
-    // The days whose rows are the same, as one group: the days with school first, the group with the most days first.
-    const groups = new Map<string, { days: number[]; slots: Slot[] }>();
-    for (const { day, slots } of input.days) {
-      const key = JSON.stringify(slots.map((s) => [s.kind, s.label, s.start, s.end]));
-      const group = groups.get(key) ?? { days: [], slots };
-      group.days.push(day);
-      groups.set(key, group);
-    }
-    const ordered = [...groups.values()]
-      .map((g) => ({ ...g, days: [...g.days].sort((a, b) => a - b) }))
-      .sort((a, b) => Number(a.slots.length === 0) - Number(b.slots.length === 0) || b.days.length - a.days.length || a.days[0] - b.days[0]);
+    const ordered = byRows(input.days);
 
     const rules = await loadRules(tenantId);
     const replaced = (r: ScheduleRule) => (departmentId ? r.departmentId === departmentId : r.scope === "all");
     const kept = rules.filter((r) => !replaced(r));
-    if (kept.length + ordered.length > MAX_SCHEDULES) {
-      throw ApiError.conflict(`A school can have up to ${MAX_SCHEDULES} timings.`, "LIMIT_REACHED");
-    }
-
     // The winter shift: the other timings move by the same minutes (only those `shiftOnly` names, when it is sent). All of them are checked first
     // (none may go past midnight), written after.
     const shift = departmentId ? 0 : (input.shiftOthers ?? 0);
@@ -330,7 +334,6 @@ export class ScheduleService {
         { path: "shiftOthers", message: `${outside.name} would go past midnight if the timings move by ${Math.abs(shift)} minutes ${shift > 0 ? "later" : "earlier"}` },
       ]);
     }
-    const shiftedById = new Map(moved.map((r) => [r.id, r]));
 
     const usualName = department ? department.name : (rules.filter(replaced).sort((a, b) => b.days.length - a.days.length || a.id.localeCompare(b.id))[0]?.name ?? "Regular");
     const daysName = (days: number[]) => (days.length === 1 ? DAY_NAMES[days[0]] : days.map((d) => DAY_NAMES[d].slice(0, 3)).join(", "));
@@ -347,8 +350,36 @@ export class ScheduleService {
         : { id: `new-${i}`, name, days: g.days, scope: "all", classIds: [], departmentId: null, slots: g.slots };
     });
 
-    const proposed = [...kept.map((r) => shiftedById.get(r.id) ?? r), ...named];
-    await ScheduleService.assertNoClashes(tenantId, proposed, named);
+    // And the timings whose days and rows were sent: only another timing of this school (one of `kept`), for the same classes. Its days with
+    // the same rows stay in it; days with other rows become a timing of their own; with no day left it is taken away.
+    const sent = new Map(departmentId ? [] : (input.retimed ?? []).map((r) => [r.id, r.days]));
+    const changed = new Map(moved.map((r) => [r.id, r]));
+    const gone = new Set<string>();
+    const extra: ScheduleRule[] = [];
+    for (const r of named) taken.add(nameKeyOf(r.name));
+    for (const rule of kept) {
+      const days = sent.get(rule.id);
+      if (!days) continue;
+      const [first, ...others] = byRows(days);
+      if (!first) {
+        gone.add(rule.id);
+        continue;
+      }
+      changed.set(rule.id, { ...rule, days: first.days, slots: first.slots });
+      for (const g of others) {
+        const suffix = ` - ${daysName(g.days)}`;
+        let name = `${rule.name.slice(0, MAX_SCHEDULE_NAME - suffix.length)}${suffix}`.slice(0, MAX_SCHEDULE_NAME);
+        for (let n = 2; taken.has(nameKeyOf(name)); n += 1) name = `${rule.name.slice(0, MAX_SCHEDULE_NAME - 3)} ${n}`;
+        taken.add(nameKeyOf(name));
+        extra.push({ ...rule, id: `more-${extra.length}`, name, days: g.days, slots: g.slots });
+      }
+    }
+    if (kept.length - gone.size + extra.length + ordered.length > MAX_SCHEDULES) {
+      throw ApiError.conflict(`A school can have up to ${MAX_SCHEDULES} timings.`, "LIMIT_REACHED");
+    }
+
+    const proposed = [...kept.filter((r) => !gone.has(r.id)).map((r) => changed.get(r.id) ?? r), ...extra, ...named];
+    await ScheduleService.assertNoClashes(tenantId, proposed, [...named, ...changed.values(), ...extra]);
     await ScheduleService.assertNoOrphans(tenantId, proposed);
     await assertNoNewClashes(tenantId, proposed);
 
@@ -368,9 +399,24 @@ export class ScheduleService {
         slots: r.slots,
       }))
     );
-    // The other timings, moved (the same rows an hour later, say): only their hours change, so no lesson loses its period.
-    for (const r of moved) {
-      await BellSchedule.updateOne({ _id: new Types.ObjectId(r.id), tenantId: school }, { $set: { slots: r.slots } });
+    // The other timings, moved (the same rows an hour later, say) or given the days and rows sent for them: their classes stay.
+    for (const id of gone) await BellSchedule.deleteOne({ _id: new Types.ObjectId(id), tenantId: school });
+    for (const r of changed.values()) {
+      await BellSchedule.updateOne({ _id: new Types.ObjectId(r.id), tenantId: school }, { $set: { days: r.days, slots: r.slots } });
+    }
+    if (extra.length > 0) {
+      await BellSchedule.create(
+        extra.map((r) => ({
+          tenantId,
+          name: r.name,
+          nameKey: nameKeyOf(r.name),
+          days: r.days,
+          scope: r.scope,
+          classIds: r.departmentId ? [] : r.classIds,
+          departmentId: r.departmentId ? new Types.ObjectId(r.departmentId) : null,
+          slots: r.slots,
+        }))
+      );
     }
     return ScheduleService.list(tenantId);
   }
@@ -391,17 +437,7 @@ export class ScheduleService {
     const problems = input.days.flatMap((d, i) => (d.slots.length === 0 ? [] : slotProblems(d.slots).map((p) => ({ path: `days.${i}.${p.path}`, message: p.message }))));
     if (problems.length > 0) throw ApiError.badRequest("Invalid request data", "VALIDATION_ERROR", problems);
 
-    // The days whose rows are the same, as one group: the days with school first, the group with the most days first.
-    const groups = new Map<string, { days: number[]; slots: Slot[] }>();
-    for (const { day, slots } of input.days) {
-      const key = JSON.stringify(slots.map((s) => [s.kind, s.label, s.start, s.end]));
-      const group = groups.get(key) ?? { days: [], slots };
-      group.days.push(day);
-      groups.set(key, group);
-    }
-    const ordered = [...groups.values()]
-      .map((g) => ({ ...g, days: [...g.days].sort((a, b) => a - b) }))
-      .sort((a, b) => Number(a.slots.length === 0) - Number(b.slots.length === 0) || b.days.length - a.days.length || a.days[0] - b.days[0]);
+    const ordered = byRows(input.days);
 
     const rules = await loadRules(tenantId);
     const isOwn = (r: ScheduleRule) => r.scope === "only" && !r.departmentId && r.classIds.length === 1 && r.classIds[0] === classId;

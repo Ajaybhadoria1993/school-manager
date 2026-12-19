@@ -21,7 +21,7 @@ describe("a length of time in words", () => {
   });
 });
 
-describe("a break that starts inside a period (2026-11-22: every period is the same length, so the break moves)", () => {
+describe("a break that starts inside a period: allowed, said, with where it could move to", () => {
   it("is none when the periods end as the lunch starts", () => {
     expect(breakClash(SETUP)).toBeNull();
   });
@@ -29,7 +29,7 @@ describe("a break that starts inside a period (2026-11-22: every period is the s
   it("names the period it would cut, that period at its full length, and where the break goes (keeping its length)", () => {
     const clash = breakClash({ ...SETUP, assemblyMinutes: 15 });
     expect(clash).toEqual({ kind: "lunch", what: "lunch", period: 3, periodStart: "10:05", periodEnd: "10:45", periodMinutes: 40, breakStart: "10:30", moveTo: { start: "10:45", end: "11:15" }, earlier: { start: "10:05", end: "10:35" } });
-    expect(clashMessage(clash!)).toBe("Lunch starts at 10:30 AM, in the middle of Period 3 (10:05 AM to 10:45 AM). Move it 25 min earlier (to 10:05 AM) or 15 min later (to 10:45 AM) so that every period is 40 min.");
+    expect(clashMessage(clash!)).toBe("Period 3 is 25 min because lunch starts at 10:30 AM.");
     // Moved there, the day fits.
     expect(breakClash({ ...SETUP, assemblyMinutes: 15, lunchStart: "10:45", lunchEnd: "11:15" })).toBeNull();
   });
@@ -37,7 +37,7 @@ describe("a break that starts inside a period (2026-11-22: every period is the s
   it("the short break too", () => {
     const clash = breakClash({ ...SETUP, lunchStart: null, lunchEnd: null, breakStart: "09:00", breakEnd: "09:10" });
     expect(clash).toMatchObject({ kind: "break", period: 1, moveTo: { start: "09:10", end: "09:20" } });
-    expect(clashMessage(clash!)).toBe("The short break starts at 9:00 AM, in the middle of Period 1 (8:30 AM to 9:10 AM). Move it 10 min later (to 9:10 AM) so that every period is 40 min.");
+    expect(clashMessage(clash!)).toBe("Period 1 is 30 min because the short break starts at 9:00 AM.");
   });
 
   it("is not said while the break times themselves are wrong (an overlap is said first)", () => {

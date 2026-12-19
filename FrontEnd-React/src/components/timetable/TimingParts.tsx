@@ -162,10 +162,11 @@ export function MiniBar({ slots }: { slots: readonly Slot[] }) {
 
 /**
  * The figures of a day, from its rows (2026-11-22): **School time** (first row to last, how long), **Class time** (first period to the end, and what
- * comes before it: "After arrival 5 min + assembly 15 min"), **Periods** ("6 × 40 min", the length most have) and the **Lunch** (from when to when,
- * how long). The same four on the School timings page and in a department's window; two in a row when the box they are in is narrow.
+ * comes before it: "After arrival 5 min + assembly 15 min"), **Periods** ("6 × 40 min", or "6 periods" with "35–40 min each") and the **Lunch** (from when to when,
+ * how long). Four on the School timings page; two in a row when the box they are in is narrow. `compact` is for a department's window
+ * (2026-12-19, owner: the cards were too tall there): three small cards in one line, without Periods (the window lists every period).
  */
-export function DayFigures({ slots }: { slots: readonly Slot[] }) {
+export function DayFigures({ slots, compact = false }: { slots: readonly Slot[]; compact?: boolean }) {
   const length = (s: Slot) => (clockToMinutes(s.end) ?? 0) - (clockToMinutes(s.start) ?? 0);
   const first = slots[0];
   const last = slots[slots.length - 1];
@@ -175,6 +176,8 @@ export function DayFigures({ slots }: { slots: readonly Slot[] }) {
   const counts = new Map<number, number>();
   for (const p of periods) counts.set(length(p), (counts.get(length(p)) ?? 0) + 1);
   const usual = [...counts].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0];
+  // Periods of different lengths (2026-12-19): how many, and the shortest to the longest under it.
+  const mixed = counts.size > 1;
   const before = firstPeriod ? slots.slice(0, slots.indexOf(firstPeriod)) : [];
   // What comes before the classes, each with its times (2026-11-22, user chose this over "After arrival 5 min + assembly 15 min").
   const between = before.map((s) => `${isArrival(s) ? "Arrival" : s.label || "Break"} ${clock12(s.start)}–${clock12(s.end)}`).join(" · ");
@@ -182,12 +185,12 @@ export function DayFigures({ slots }: { slots: readonly Slot[] }) {
   return (
     <div className="@container">
       {/* Class time is the widest: its line says the arrival and the assembly. */}
-      <div className="grid grid-cols-2 gap-4 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,0.85fr)_minmax(0,1fr)]">
-        <FigureTile icon={CalendarDays} label="School time" value={first && last ? `${clock12(first.start)}–${clock12(last.end)}` : "–"} hint={open > 0 ? formatMinutes(open) : undefined} tone="info" />
-        <FigureTile icon={UsersRound} label="Class time" value={firstPeriod && last ? `${clock12(firstPeriod.start)}–${clock12(last.end)}` : "–"} hint={firstPeriod ? between || "From when school starts" : undefined} tone="primary" />
-        <FigureTile icon={Hourglass} label="Periods" value={periods.length > 0 && usual ? `${periods.length} × ${usual} min` : "–"} tone="success" />
+      <div className={cn("grid", compact ? "grid-cols-1 gap-2 @lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,1fr)]" : "grid-cols-2 gap-4 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,0.85fr)_minmax(0,1fr)]")}>
+        <FigureTile small={compact} icon={CalendarDays} label="School time" value={first && last ? `${clock12(first.start)}–${clock12(last.end)}` : "–"} hint={open > 0 ? formatMinutes(open) : undefined} tone="info" />
+        <FigureTile small={compact} icon={UsersRound} label="Class time" value={firstPeriod && last ? `${clock12(firstPeriod.start)}–${clock12(last.end)}` : "–"} hint={firstPeriod ? between || "From when school starts" : undefined} tone="primary" />
+        {!compact && <FigureTile icon={Hourglass} label="Periods" value={periods.length > 0 && usual ? (mixed ? `${periods.length} periods` : `${periods.length} × ${usual} min`) : "–"} hint={mixed ? `${Math.min(...counts.keys())}–${Math.max(...counts.keys())} min each` : undefined} tone="success" />}
         {/* From when to when the lunch is, and how long (2026-11-22: "lunch kitne baje se kitne baje tak hai"). */}
-        <FigureTile icon={UtensilsCrossed} label="Lunch" value={lunch ? `${clock12(lunch.start)}–${clock12(lunch.end)}` : "None"} hint={lunch ? formatMinutes(length(lunch)) : undefined} tone="warning" />
+        <FigureTile small={compact} icon={UtensilsCrossed} label="Lunch" value={lunch ? `${clock12(lunch.start)}–${clock12(lunch.end)}` : "None"} hint={lunch ? formatMinutes(length(lunch)) : undefined} tone="warning" />
       </div>
     </div>
   );
@@ -199,18 +202,18 @@ export function DayFigures({ slots }: { slots: readonly Slot[] }) {
  * PM). The same card on the School timings page, in a department's and a special day's window, and at the top of Class timetables; tight padding
  * keeps it close to the height of the Classes page's tiles.
  */
-export function FigureTile({ label, value, hint, icon: Icon, tone = "primary" }: { label: string; value: ReactNode; hint?: string; icon: LucideIcon; tone?: Tone }) {
+export function FigureTile({ label, value, hint, icon: Icon, tone = "primary", small = false }: { label: string; value: ReactNode; hint?: string; icon: LucideIcon; tone?: Tone; small?: boolean }) {
   // A time and its AM / PM never part when the line wraps.
   const figure = typeof value === "string" ? value.replace(/ (?=[AP]M\b)/g, " ") : value;
   return (
-    <div className="flex min-w-0 items-center gap-4 rounded-[var(--radius-card)] border border-border bg-surface px-4 py-3 shadow-card">
-      <span className={cn("flex size-11 shrink-0 items-center justify-center rounded-xl", TONES[tone].tile)}>
-        <Icon className="size-5" aria-hidden />
+    <div className={cn("flex min-w-0 items-center rounded-[var(--radius-card)] border border-border bg-surface shadow-card", small ? "gap-2.5 px-3 py-2" : "gap-4 px-4 py-3")}>
+      <span className={cn("flex shrink-0 items-center justify-center", small ? "size-8 rounded-lg" : "size-11 rounded-xl", TONES[tone].tile)}>
+        <Icon className={small ? "size-4" : "size-5"} aria-hidden />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-body-label">{label}</p>
-        <p className="text-stat-value">{figure ?? <span className="text-foreground-muted/60">-</span>}</p>
-        <p className="min-h-4 text-xs font-medium text-foreground-muted" title={hint || undefined}>
+        <p className={small ? "text-xs font-medium text-foreground-muted" : "text-body-label"}>{label}</p>
+        <p className={small ? "text-sm font-bold tabular-nums text-foreground" : "text-stat-value"}>{figure ?? <span className="text-foreground-muted/60">-</span>}</p>
+        <p className={cn("font-medium text-foreground-muted", small ? "text-[11px]" : "min-h-4 text-xs")} title={hint || undefined}>
           {hint}
         </p>
       </div>

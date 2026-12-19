@@ -29,10 +29,10 @@ describe("Pre-Primary's day as hours: from when to when, the periods follow from
     expect(rows.at(-1)).toMatchObject({ kind: "period", end: "12:00" });
   });
 
-  it("a bit left over that is too short for a period is not a period: the day ends with the last whole one", () => {
+  it("a bit left over that is too short for a period goes to the last one, so the day ends when it was said to", () => {
     const rows = hoursRows(hours({ end: "09:45" }), 40)!;
     expect(rows).toHaveLength(1);
-    expect(rows[0].end).toBe("09:40");
+    expect(rows[0].end).toBe("09:45");
   });
 
   it("has no day when the start or the end is missing, the end is not after the start, or there is no room for a period", () => {
@@ -53,14 +53,13 @@ describe("Pre-Primary's day as hours: from when to when, the periods follow from
   });
 
   it("says what is wrong with the hours, in words", () => {
-    // 9:00 AM to 12:00 PM is four and a half periods of 40: the end is said (every period is the same length, 2026-11-22); 9:00 AM to 12:20 PM is five.
-    expect(hoursProblem(hours(), 40)).toBe("School ends at 12:00 PM, in the middle of Period 5 (11:40 AM to 12:20 PM). End it 20 min earlier (at 11:40 AM) or 20 min later (at 12:20 PM) so that every period is 40 min.");
+    // 9:00 AM to 12:00 PM is four and a half periods of 40: allowed, the last one is shorter (2026-12-19).
+    expect(hoursProblem(hours(), 40)).toBeUndefined();
     expect(hoursProblem(hours({ end: "12:20" }), 40)).toBeUndefined();
     expect(hoursProblem(hours({ end: "12:00", periodMinutes: 45 }), 40)).toBeUndefined();
     expect(hoursProblem(hours({ start: "" }), 40)).toBe("Enter when school starts and ends");
     expect(hoursProblem(hours({ end: "08:00" }), 40)).toBe("School must end after it starts");
-    // Shorter than one period: where the first period would end.
-    expect(hoursProblem(hours({ end: "09:05" }), 40)).toBe("School ends at 9:05 AM, in the middle of Period 1 (9:00 AM to 9:40 AM). End it 35 min later (at 9:40 AM) so that every period is 40 min.");
+    expect(hoursProblem(hours({ end: "09:05" }), 40)).toBe("These hours are too short for a period");
     expect(hoursProblem(hours({ lunchStart: "10:30", lunchEnd: "" }), 40)).toBe("Enter the lunch times");
     expect(hoursProblem(hours({ lunchStart: "11:00", lunchEnd: "10:30" }), 40)).toBe("The lunch must end after it starts");
     expect(hoursProblem(hours({ lunchStart: "08:00", lunchEnd: "08:30" }), 40)).toBe("The lunch must be inside the school hours");
@@ -78,7 +77,7 @@ describe("a day of hours lines up with whole periods (2026-11-22)", () => {
   it("an end inside a period: where the day could end instead (not before the first period)", () => {
     const clash = hoursClash(hours({ end: "12:00" }), 40);
     expect(clash.end).toEqual({ end: "12:00", period: 5, periodStart: "11:40", periodEnd: "12:20", periodMinutes: 40, earlier: "11:40", later: "12:20" });
-    expect(endMessage(clash.end!)).toBe("School ends at 12:00 PM, in the middle of Period 5 (11:40 AM to 12:20 PM). End it 20 min earlier (at 11:40 AM) or 20 min later (at 12:20 PM) so that every period is 40 min.");
+    expect(endMessage(clash.end!)).toBe("Period 5 is 20 min because school ends at 12:00 PM.");
     expect(hoursClash(hours({ end: "09:20" }), 40).end).toMatchObject({ period: 1, earlier: null, later: "09:40" });
   });
 

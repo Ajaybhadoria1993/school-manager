@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETUP, generateDay, shiftClock, shiftSetup, shiftSlots, type DaySetup } from "../timings";
+import { DEFAULT_SETUP, generateDay, shiftClock, shiftSetup, type DaySetup } from "../timings";
 import { moveStart, readWeek, shiftMinutes, type WeekPlan } from "../schoolWeek";
 import type { Schedule } from "../../types";
 
 /**
  * The winter shift (2026-11-17): when the school starts an hour later, so do its lunch and the other days of its week that have hours of their
- * own; the classes' and departments' own timings move with it on the server (`shiftOthers`).
+ * own; a class's or department's own timing changes only when ticked (`followSchool.test.ts`).
  */
 
 const plan = (over: Partial<WeekPlan> = {}): WeekPlan => {
@@ -51,16 +51,6 @@ describe("moving a day's numbers", () => {
 
   it("is null when any of it would leave the day", () => {
     expect(shiftSetup({ ...DEFAULT_SETUP, start: "20:00", lunchStart: "23:00", lunchEnd: "23:30" }, 60)).toBeNull();
-  });
-
-  it("the rows of a day move together and keep their kinds and names", () => {
-    const rows = generateDay(DEFAULT_SETUP).slots;
-    const later = shiftSlots(rows, 60);
-    expect(later?.map((r) => r.kind)).toEqual(rows.map((r) => r.kind));
-    expect(later?.[0]).toMatchObject({ kind: "period", start: "09:30", end: "10:10" });
-    expect(later?.find((r) => r.kind === "lunch")).toMatchObject({ start: "11:30", end: "12:00" });
-    expect(shiftSlots(rows, 600)).toBeNull();
-    expect(shiftSlots([], 60)).toEqual([]);
   });
 });
 

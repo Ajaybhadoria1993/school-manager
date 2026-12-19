@@ -63,15 +63,15 @@ afterEach(() => {
 });
 
 describe("a timing that does not work", () => {
-  const lunchInPeriod3 = (): MediumPlan => ({ ...savedPlan(), week: { days: [1, 2, 3, 4, 5], usual: generateDay({ ...DEFAULT_SETUP, lunchStart: "10:20", lunchEnd: "11:00" }).slots, saturday: null } });
-  const message = () => screen.getAllByRole("alert").find((el) => /Fix the warning above/.test(el.textContent ?? ""));
+  const tooShort = (): MediumPlan => ({ ...savedPlan(), week: { days: [1, 2, 3, 4, 5], usual: generateDay({ ...DEFAULT_SETUP, periodMinutes: 5, lunchStart: null, lunchEnd: null }).slots, saturday: null } });
+  const message = () => screen.getAllByRole("alert").find((el) => /A period lasts/.test(el.textContent ?? ""));
 
-  it("is not saved: Save & Continue says to fix the warning, and shakes the message every time it is pressed", async () => {
-    const { user, onSubmit } = show(initial([lunchInPeriod3()]));
+  it("is not saved: Save & Continue says what is wrong, and shakes the message every time it is pressed", async () => {
+    const { user, onSubmit } = show(initial([tooShort()]));
     await save(user);
     await waitFor(() => expect(message()).toHaveClass("shake"));
     expect(onSubmit).not.toHaveBeenCalled();
-    expect(message()).toHaveTextContent("lunch starts in the middle of Period 3, so every period cannot be 40 min");
+    expect(message()).toHaveTextContent("A period lasts 10 to 120 minutes");
 
     // The shake ends by itself; the next press shakes again, though the words are the same.
     await waitFor(() => expect(message()).not.toHaveClass("shake"), { timeout: 2000 });

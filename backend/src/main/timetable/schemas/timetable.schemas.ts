@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isRealDay } from "../../../utils/calendarDay";
-import { DAY_NAMES, MAX_LABEL, MAX_LESSONS_PER_CELL, MAX_PERIODS, MAX_PROGRAM_NAME, MAX_SPECIAL_NOTE, MAX_ROOM, MAX_SCHEDULE_NAME, MAX_SPECIAL_DAYS, MAX_SPECIAL_TITLE, SCHEDULE_SCOPES, SLOT_KINDS, TIMETABLE_STYLES } from "../constants";
+import { DAY_NAMES, MAX_LABEL, MAX_LESSONS_PER_CELL, MAX_PERIODS, MAX_PROGRAM_NAME, MAX_SPECIAL_NOTE, MAX_ROOM, MAX_SCHEDULE_NAME, MAX_SPECIAL_DAYS, MAX_SPECIAL_TITLE, SCHEDULE_SCOPES, SLOT_KINDS, TIMETABLE_STYLES, MIN_PERIOD_MINUTES, MAX_PERIOD_MINUTES } from "../constants";
 import { MAX_PERIODS_PER_WEEK } from "../../subjects/constants";
 import { clockToMinutes } from "../time";
 import { idParamSchema, label, objectId } from "../../subjects/schemas/subjects.schemas";
@@ -36,6 +36,8 @@ export const slotSchema = z
     label: slotLabel,
     start: clock,
     end: clock,
+    /** A period cut short by a lunch or a break: the minutes it is meant to have. */
+    fullMinutes: z.number().int().min(MIN_PERIOD_MINUTES, "A period is too short").max(MAX_PERIOD_MINUTES, "A period is too long").optional(),
   })
   // A lunch and a break are always called something.
   .transform((slot) => ({ ...slot, label: slot.label || (slot.kind === "lunch" ? "Lunch" : slot.kind === "break" ? "Break" : "") }));
@@ -110,8 +112,26 @@ export const schoolDaySchema = z
      * is). Every other timing when missing; an id that is not another timing of the school moves nothing.
      */
     shiftOnly: z.array(objectId).max(60, "Too many timings").optional(),
+    /**
+     * Whole school only (2026-12-19, "follows the school's times"): the days other timings (a ticked class's or department's) are to have, each
+     * with its rows, saved and checked for clashes together with the school's week. Days with other rows become a timing of their own; a timing
+     * sent with no day is taken away. An id that is not another timing of the school changes nothing.
+     */
+    retimed: z
+      .array(
+        z.object({
+          id: objectId,
+          days: z
+            .array(z.object({ day: z.number().int().min(1, DAY_MESSAGE).max(7, DAY_MESSAGE), slots: fields.slots }))
+            .max(7, "A week has seven days")
+            .refine((value) => new Set(value.map((d) => d.day)).size === value.length, "Choose each day once"),
+        })
+      )
+      .max(60, "Too many timings")
+      .optional(),
   })
-  .refine((value) => !value.shiftOthers || !value.departmentId, { message: "Only the whole school's save can move the other timings", path: ["shiftOthers"] });
+  .refine((value) => !value.shiftOthers || !value.departmentId, { message: "Only the whole school's save can move the other timings", path: ["shiftOthers"] })
+  .refine((value) => !value.retimed?.length || !value.departmentId, { message: "Only the whole school's save can change the other timings", path: ["retimed"] });
 export type SchoolDayInput = z.infer<typeof schoolDaySchema>;
 
 /** When a department's teachers come and leave, on the days chosen (2026-12-04). */
@@ -221,6 +241,18 @@ export const oneDaySchema = z.object({
   teacherId: objectId,
 });
 export type OneDayInput = z.infer<typeof oneDaySchema>;
+
+/** `PUT /timetable/lesson-teacher`: one period of one lesson of the class's week is given to another teacher (the clash list of the timings page). */
+export const lessonTeacherSchema = z.object({
+  ...unit,
+  day: z.number().int().min(1, "Choose a day from 1 to 7").max(7, "Choose a day from 1 to 7"),
+  period: z.number({ invalid_type_error: "Choose the period" }).int("Choose the period").min(1, "Choose the period").max(MAX_PERIODS, "Choose the period"),
+  subjectId: objectId,
+  teacherId: objectId,
+  /** The week whose own timetable holds the lesson (1 for one that follows Week 1). */
+  week: week.default(1),
+});
+export type LessonTeacherInput = z.infer<typeof lessonTeacherSchema>;
 
 /**
  * `PUT /timetable/teacher-periods`: a teacher is given a subject of a class and its periods, in one request. `slots` are the days (1 = Monday)

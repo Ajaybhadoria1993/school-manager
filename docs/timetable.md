@@ -220,6 +220,7 @@ All under `/api/v1`. Writers: school admin, principal. Readers add teachers (pub
 | `DELETE /timetable/school-day/:departmentId` | the department follows the school's timing again (refused while a lesson would lose its period) |
 | `GET /timetable/grid?classId&sectionId` | one unit's week: its days and rows, lessons, subjects, teachers, what other classes take, the checks |
 | `PUT /timetable/grid` | save the whole grid (409 `TIMETABLE_CLASHES` with `dXpY` paths when it cannot be); `changes` says what a new teacher of a period means (see "A period's teacher changed") |
+| `PUT /timetable/lesson-teacher` | one period of one lesson for another teacher (see "Clash list on a refused timing save") |
 | `PUT /timetable/one-day`, `DELETE /timetable/one-day/:id` | (2026-12-10, `timetable.edit`) one period of one date is given to another teacher, or that is taken back |
 | `PUT /timetable/teacher-periods` | (2026-11-13, `timetable.edit`) a teacher is given a subject of a class AND its days and periods in one request: `{ classId, sectionId, subjectId, teacherId, periodsPerWeek?, slots: [{day, period}] }` (`periodsPerWeek` only for a subject the class does not study yet; left out, the slots say it). Everything is checked first and a refusal changes nothing: 400 `teacherId` (not the school's / left), 400 `periodsPerWeek`, 400 `slots` (more periods than the subject has a week, counting those already in the timetable; the same period twice), 409 `PERIOD_TAKEN` (the class has another subject there: "Monday period 3 already has Mathematics"), 409 `TIMETABLE_CLASHES` (the teacher is teaching another class then, does not come that day, the class has no such period). Then the subject goes to the teacher (`AllotmentService.assignTeacher`) and the lessons are kept (`GridService.save`); the lessons name nobody, they follow the subject's teacher. Answers the class's grid. `services/teacherPeriods.service.ts` |
 | `POST /timetable/grid/publish` | not used by any screen: saving makes a week live |
@@ -291,10 +292,22 @@ teacher. **No class teacher** is at the foot of the Class teacher button's list 
 then sends the class with no teacher (`PUT /staff/class-teachers { teacherId: null }`); in a Pre-Primary class the periods that had them have no teacher until Save.
 
 **Winter shift (2026-11-17).** The school changes its timing by hand (no dated "winter timing"): in the *School timings* page, moving *School starts*
-moves the usual day's lunch and short break and every "Different" day of the week by the same minutes, and the one save
-(`PUT /timetable/school-day { days, shiftOthers }`, minutes, whole school only, at most 12 hours either way) moves every other timing too: each class's
-own, each department's own and any made for some classes. Everything is checked first (none may go before 00:00 or past 23:59, else
-`VALIDATION_ERROR` naming the timing) and written after; the periods stay the same, so no lesson loses its period.
+moves the usual day's lunch and short break and every "Different" day of the week by the same minutes. The classes and departments with hours of
+their own each have a tick, none ticked (see below). The API still takes `shiftOthers` / `shiftOnly` (whole school only, at most 12 hours either
+way, nothing past midnight), which moves other timings by the same minutes; the web no longer sends them.
+
+**The tick: follow the school's times (2026-12-19, owner: "tick ko aisa bana do").** Moving only by the minutes the start moved left a class's periods
+out of line with the school's, so a teacher met herself. Now, whenever the school's week is changed, each class and department with hours of its own is
+offered **Put these on the school's times too?**; a ticked one gets the school's rows (assembly, periods with their own lengths, breaks, lunch), day by
+day (`followSchool`, `utils/schoolWeek.ts`): on the school's usual day as many periods as it has; on a day the school keeps different, no more than
+the school has that day; a day the school is closed is left out. The box says each day that differs. Changing a tick takes away the clash list of the
+last refusal.
+
+**One save (2026-12-19).** What changes for classes and departments goes with the school's week:
+`PUT /timetable/school-day { days, retimed: [{ id, days: [{ day, slots }] }] }` (whole school only; an id that is not another timing of the school
+changes nothing). Days with other rows become a timing of their own for the same classes; a timing sent with no day is taken away. A department whose
+days are no longer the school's usual days is given them here too (its own holiday stays), not in a second request, so a refusal leaves nothing half
+saved and the clash check sees everything together.
 
 **The past keeps its timing (2026-11-17).** A timing has no dates, so every save of the timings (`create`, `update`, `remove`, `replaceSchoolDay`,
 `replaceClassDay`, `removeDepartmentDay`) first REMEMBERS what it replaces (`timetable/models/BellScheduleVersion.ts`, `services/scheduleHistory.ts`):
@@ -396,7 +409,7 @@ teachers signing in to see or propose changes; parents' and students' views (the
   timing at a time); a new subject from the grid: `gridNewSubject.test.ts`.
 * Backend, the week in one save: `timetable/__tests__/schoolDay.test.ts` (days grouped, replaced not added, the usual name kept, timings of
   some classes left alone, a lesson left without its period refused with nothing changed, boxes named by day, a clash, who may, one school only).
-* Backend, special days and arrangements (2026-11-22): `timetable/__tests__/specialDays.test.ts`, `arrangements.test.ts` (also: the days to come of an approved leave, 2026-11-24), `attendanceCover.test.ts` (the class attendance of an away class teacher, 2026-11-24), `arrival.test.ts` (a teacher who was away comes, take the rest), `shiftOthers.test.ts` (`shiftOnly`).
+* Backend, special days and arrangements (2026-11-22): `timetable/__tests__/specialDays.test.ts`, `arrangements.test.ts` (also: the days to come of an approved leave, 2026-11-24), `attendanceCover.test.ts` (the class attendance of an away class teacher, 2026-11-24), `arrival.test.ts` (a teacher who was away comes, take the rest), `shiftOthers.test.ts` (`shiftOnly`, `retimed`).
 * Frontend (`npm test`): `utils/__tests__/timings.test.ts`, `schoolWeek.test.ts`, `timetable.test.ts`; `pages/school/__tests__/Timetable*.test.tsx`, `Arrangements.test.tsx`, `ClassTimetables.test.tsx` (a year that is over);
   `components/timetable/__tests__/ClassSubjectsEditor.test.tsx`.
 * A browser journey (real Chrome, throwaway backend 5001 / app 5174 / database `school_erp_md`) walks the whole flow: timings, subjects,
@@ -422,6 +435,31 @@ every teacher's week checked by the clock). None needed a change to an old modul
 Known limits (said, not hidden): two people saving two classes in the same second can still both pass the check (no transactions): the next read
 shows the clash in red and Publish refuses it; the program's fill is a rule of thumb, not a search for the best timetable, so a very tight school
 (teachers with almost no free period) may get "Maths: 2 missing" and has to move a lesson by hand.
+
+## Fully custom timing (2026-12-19)
+
+Reverses "every period the same length" (2026-11-22). Frontend only; the server already took any rows (a period 10 to 120 minutes).
+
+- **Each period** is the default. **Time of each period** gives any period its own (`DaySetup.periodLengths`, `withPeriodLength` in
+  `utils/timings.ts`). A lunch or short break after that period moves by the same minutes. **All N min** takes the own times away.
+- A lunch, short break or end of day inside a period cuts that period short. It is said, with a button to move it, and Save stays open.
+- A day set by hours (Pre-Primary): a bit left over that is too short for a period is added to the last one.
+  It has **Time of each period** too (`withHoursPeriodLength`, `utils/departmentDay.ts`): the other periods keep their times, so a lunch after the
+  changed one and **School ends** move by the same minutes.
+- A period cut by a lunch or a break keeps the length it is meant to have (`slots[].fullMinutes`), so it is not read back as a time of its own and
+  grows again when the break is moved. Rows saved before this have none: the one-off
+  `npm run migrate:cut-periods` (backend; safe to run again, run it once when this is deployed) gives them the day's usual length; **All N min** does
+  the same for one timing.
+
+## Clash list on a refused timing save (2026-12-19)
+
+A timing save that would put a teacher or a room in two places is still refused (`TIMETABLE_CLASHES`), now with every new clash in `details[].clash`
+(both lessons, the hours they would have, and the teachers free both now and then, in every week the lesson is taught in). Every week 1 to 4 and every
+open year (this one and the next) is checked; a clash says its `week` and, for another year, its `year`. Up to 40 are listed and
+`details[0].total` says how many there are. The web lists them under the save (`TimingClashList`), with **Change teacher**
+(`PUT /timetable/lesson-teacher { ..., week }`: one period of that week's own timetable, saved at once; the main teacher and who writes the chapters
+stay; the school's History says who did it) and a link to the class's timetable (`?week=N` when the lesson is in Week 2 to 4; the page opens on that week). Rooms, helpers and another medium's lessons are listed but not
+changed there.
 
 ## Teacher timings (2026-12-04)
 

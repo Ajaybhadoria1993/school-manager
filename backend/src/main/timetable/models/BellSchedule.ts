@@ -14,6 +14,8 @@ export interface IScheduleSlot {
   /** Minutes after midnight. */
   start: number;
   end: number;
+  /** A period cut short by a lunch or a break: the minutes it is meant to have (see `Slot.fullMinutes`). */
+  fullMinutes?: number;
 }
 
 export interface IBellSchedule {
@@ -43,6 +45,7 @@ export const slotSchema = new Schema<IScheduleSlot>(
     label: { type: String, default: "", trim: true, maxlength: MAX_LABEL },
     start: { type: Number, required: true, min: 0, max: 1439 },
     end: { type: Number, required: true, min: 1, max: 1439 },
+    fullMinutes: { type: Number },
   },
   { _id: false }
 );

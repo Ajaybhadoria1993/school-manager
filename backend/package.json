@@ -15,6 +15,7 @@
     "migrate:inactive-students": "tsx src/scripts/migrateInactiveStudents.ts",
     "migrate:route-drivers": "tsx src/scripts/migrateRouteDrivers.ts",
     "migrate:exam-publish": "tsx src/scripts/migrateExamPublish.ts",
+    "migrate:cut-periods": "tsx src/scripts/migrateCutPeriods.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },

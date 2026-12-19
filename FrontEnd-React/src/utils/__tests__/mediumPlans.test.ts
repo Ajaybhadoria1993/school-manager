@@ -176,17 +176,11 @@ describe("what is wrong with a plan", () => {
     expect(planErrors(filled({ usual: { ...DEFAULT_SETUP, lunchEnd: "10:00" } }), prefix)).toEqual({ [`${prefix}.week.usual`]: "The lunch must end after it starts" });
   });
 
-  it("refuses a lunch or a short break that starts in the middle of a period, as the timings page does, until the warning is fixed", () => {
+  it("takes a lunch or a short break that starts in the middle of a period, as the timings page does (2026-12-19)", () => {
     const lunchInPeriod3 = { ...DEFAULT_SETUP, lunchStart: "10:20", lunchEnd: "11:00" };
-    expect(planErrors(filled({ usual: lunchInPeriod3 }), prefix)).toEqual({
-      [`${prefix}.week.usual`]: "Fix the warning above: lunch starts in the middle of Period 3, so every period cannot be 40 min.",
-    });
     const breakInPeriod1 = { ...DEFAULT_SETUP, breakStart: "09:00", breakEnd: "09:10" };
-    expect(planErrors(filled({ usual: breakInPeriod1 }), prefix)[`${prefix}.week.usual`]).toBe("Fix the warning above: the short break starts in the middle of Period 1, so every period cannot be 40 min.");
-    // Moved to where a period ends, it is fine.
-    expect(planErrors(filled({ usual: { ...DEFAULT_SETUP, lunchStart: "10:30", lunchEnd: "11:00" } }), prefix)).toEqual({});
-    // Saturday's own timing is held to the same rule.
-    expect(planErrors(filled({ saturday: lunchInPeriod3 }), prefix)[`${prefix}.week.saturday`]).toContain("Fix the warning above");
+    expect(planErrors(filled({ usual: lunchInPeriod3 }), prefix)).toEqual({});
+    expect(planErrors(filled({ usual: breakInPeriod1, saturday: lunchInPeriod3 }), prefix)).toEqual({});
   });
 
   it("checks Saturday's own timing only when Saturday is a school day", () => {

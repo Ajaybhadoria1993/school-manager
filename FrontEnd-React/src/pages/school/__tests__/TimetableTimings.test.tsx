@@ -518,20 +518,20 @@ describe("School timings: school time and class time", () => {
 });
 
 /**
- * Every period is the same length (2026-11-22, user: "sab period ek hi time par rahega; lunch beech me aaye to warning, aur lunch time aage badha
- * do"): a lunch (or short break) that would start inside a period does not cut that period short. It is said, Save waits, and one click moves the
- * lunch to the end of that period (it keeps its length); "Change lunch time" puts the cursor in the lunch box.
+ * Fully custom timing (2026-12-19, owner; it used to be refused): a lunch (or short break) that starts inside a period cuts it short. It is said,
+ * Save stays open, and one click moves the lunch to where the period would end (it keeps its length); "Change lunch time" puts the cursor in the
+ * lunch box.
  */
-describe("School timings: no period is cut short by the lunch", () => {
-  it("an assembly that pushes Period 3 into the lunch: a warning says where, and Save waits", async () => {
+describe("School timings: a period cut short by the lunch is said, not refused", () => {
+  it("an assembly that pushes Period 3 into the lunch: a warning says so, and it can still be saved", async () => {
     const { calls, user } = openPage([REGULAR]);
     await screen.findByLabelText("Usual day: school starts");
     await user.click(box("Usual day: assembly"));
     const warning = await screen.findByRole("alert");
-    expect(warning).toHaveTextContent("Lunch starts at 10:30 AM, in the middle of Period 3 (10:05 AM to 10:45 AM). Move it 25 min earlier (to 10:05 AM) or 15 min later (to 10:45 AM) so that every period is 40 min.");
-    expect(saveButton()).toBeDisabled();
+    expect(warning).toHaveTextContent("Period 3 is 25 min because lunch starts at 10:30 AM.");
     await user.click(saveButton());
-    expect(sent(calls)).toHaveLength(0);
+    await waitFor(() => expect(sent(calls)).toHaveLength(1));
+    expect(sent(calls)[0].days[0].slots.filter((s) => s.kind === "period")[2]).toMatchObject({ start: "10:05", end: "10:30" });
   });
 
   it("Move lunch to 10:45 AM moves it to the end of that period, keeping its 30 min; the warning goes and the periods are all 40 min", async () => {
@@ -581,15 +581,43 @@ describe("School timings: no period is cut short by the lunch", () => {
     await screen.findByLabelText("Usual day: school starts");
     await user.clear(box("Usual day: minutes in a period"));
     await user.type(box("Usual day: minutes in a period"), "45");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Lunch starts at 10:30 AM, in the middle of Period 3 (10:00 AM to 10:45 AM). Move it 30 min earlier (to 10:00 AM) or 15 min later (to 10:45 AM) so that every period is 45 min.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Period 3 is 30 min because lunch starts at 10:30 AM.");
     await user.click(screen.getByRole("button", { name: "Move lunch to 10:45 AM" }));
     await user.click(box("Usual day: short break"));
     fireEvent.change(box("Usual day: short break from"), { target: { value: "09:00" } });
     fireEvent.change(box("Usual day: short break to"), { target: { value: "09:10" } });
-    expect(await screen.findByRole("alert")).toHaveTextContent("The short break starts at 9:00 AM, in the middle of Period 1 (8:30 AM to 9:15 AM). Move it 15 min later (to 9:15 AM) so that every period is 45 min.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Period 1 is 30 min because the short break starts at 9:00 AM.");
     await user.click(screen.getByRole("button", { name: "Move the short break to 9:15 AM" }));
     expect(box("Usual day: short break from")).toHaveValue("9:15 AM");
     expect(box("Usual day: short break to")).toHaveValue("9:25 AM");
+  });
+});
+
+describe("School timings: each period can have its own time", () => {
+  it("first period 35 minutes: the lunch stays after Period 3, the day is saved that way, and one button puts it back", async () => {
+    const { calls, user } = openPage([REGULAR]);
+    await screen.findByLabelText("Usual day: school starts");
+    await user.clear(box("Usual day: minutes in period 1"));
+    await user.type(box("Usual day: minutes in period 1"), "35");
+    expect(box("Usual day: lunch from")).toHaveValue("10:25 AM");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByText("35–40 min each")).toBeInTheDocument();
+    await user.click(saveButton());
+    await waitFor(() => expect(sent(calls)).toHaveLength(1));
+    const slots = sent(calls)[0].days[0].slots;
+    expect(slots.filter((s) => s.kind === "period").slice(0, 2)).toMatchObject([{ start: "08:30", end: "09:05" }, { start: "09:05", end: "09:45" }]);
+    expect(slots.find((s) => s.kind === "lunch")).toMatchObject({ start: "10:25", end: "10:55" });
+  });
+
+  it("All 40 min takes the periods' own times away and moves the lunch back", async () => {
+    const { user } = openPage([REGULAR]);
+    await screen.findByLabelText("Usual day: school starts");
+    await user.click(screen.getByRole("button", { name: "Usual day: minutes in period 2: less" }));
+    expect(box("Usual day: minutes in period 2")).toHaveValue(35);
+    await user.click(screen.getByRole("button", { name: "All 40 min" }));
+    expect(box("Usual day: minutes in period 2")).toHaveValue(40);
+    expect(box("Usual day: lunch from")).toHaveValue("10:30 AM");
+    expect(screen.queryByRole("button", { name: "All 40 min" })).not.toBeInTheDocument();
   });
 });
 
@@ -829,5 +857,126 @@ describe("School timings: assembly, lunch and short break side by side", () => {
     expect(screen.getByText("No assembly")).toBeInTheDocument();
     fireEvent.click(box("Usual day: assembly"));
     expect(box("Usual day: assembly minutes")).toHaveValue(15);
+  });
+});
+
+/** 2026-12-19, owner: "niche time table de do jisme click karke change kar du": the clashes are listed under the page, each fixed there. */
+describe("School timings: a change that would put a teacher in two places lists every clash", () => {
+  const ZOYA = { id: "t-zoya", name: "Zoya Khan" };
+  const lesson = (classId: string, label: string, period: number, start: string, end: string, free: { id: string; name: string }[] | null = [ZOYA], week = 1) => ({ classId, sectionId: null, label, period, subjectId: "music", subjectName: "Music", start, end, free, week });
+  const clash = (day: number, week = 1) => ({ code: "TEACHER_BUSY", day, week, year: null, who: "Deepak Verma", lessons: [lesson("c1", "Class 1", 2, "09:40", "10:20", [ZOYA], week), lesson("c2", "Class 2", 1, "09:50", "10:30", [], week)] });
+  const REFUSED = server(409, "This change would put a teacher in two places at the same time. Class 1: ...", "TIMETABLE_CLASHES", [
+    { path: "timings", message: "Class 1: Deepak Verma is teaching Class 2 (Music) at the same time" },
+    { path: "clash", message: "Deepak Verma", clash: clash(1) },
+    { path: "clash", message: "Deepak Verma", clash: clash(2) },
+  ]);
+  const refused = async (schedules: Schedule[] = [REGULAR]) => {
+    const opened = openPage(schedules, { "PUT /timetable/school-day": REFUSED, "PUT /timetable/lesson-teacher": () => ({}) });
+    await screen.findByLabelText("Usual day: school starts");
+    fireEvent.change(box("Usual day: school starts"), { target: { value: "09:00" } });
+    await opened.user.click(saveButton());
+    const list = await screen.findByRole("region", { name: "Teacher clashes" });
+    return { ...opened, list };
+  };
+
+  it("shows each clash with its day, teacher, classes, periods and hours, and a way to open the class's timetable", async () => {
+    const { list } = await refused();
+    expect(list).toHaveTextContent("2 clashes");
+    const monday = within(list).getByRole("group", { name: "Monday: Deepak Verma" });
+    expect(monday).toHaveTextContent("Class 1");
+    expect(monday).toHaveTextContent("Period 2 · Music · 9:40 AM – 10:20 AM");
+    expect(monday).toHaveTextContent("Period 1 · Music · 9:50 AM – 10:30 AM");
+    expect(monday).toHaveTextContent("No teacher is free then");
+    const link = within(monday).getByRole("link", { name: "Open Class 1's timetable" });
+    expect(link).toHaveAttribute("href", "/school/timetable?class=c1");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(within(list).getByRole("group", { name: "Tuesday: Deepak Verma" })).toBeInTheDocument();
+  });
+
+  it("the Timetable link of a clash in Week 2 opens Week 2 of that class", async () => {
+    const inWeekTwo = server(409, "This change would put a teacher in two places at the same time. Class 1: ...", "TIMETABLE_CLASHES", [{ path: "clash", message: "Deepak Verma", clash: clash(1, 2) }]);
+    const { user } = openPage([REGULAR], { "PUT /timetable/school-day": inWeekTwo });
+    await screen.findByLabelText("Usual day: school starts");
+    fireEvent.change(box("Usual day: school starts"), { target: { value: "09:00" } });
+    await user.click(saveButton());
+    const list = await screen.findByRole("region", { name: "Teacher clashes" });
+    expect(within(list).getByRole("link", { name: "Open Class 1's timetable" })).toHaveAttribute("href", "/school/timetable?class=c1&week=2");
+  });
+
+  it("says in words what the problem is and how to fix it", async () => {
+    const { list } = await refused();
+    expect(list).toHaveTextContent("Not saved: 2 clashes. One teacher would have two classes at the same time.");
+    expect(list).toHaveTextContent("How to fix: in each box below, give one of the two classes another teacher. Then press Save changes. To keep the old timing, press Discard.");
+    const monday = within(list).getByRole("group", { name: "Monday: Deepak Verma" });
+    expect(monday).toHaveTextContent("Problem: Deepak Verma would be in Class 1 and Class 2 together, from 9:50 AM to 10:20 AM.");
+    // Only Class 1 has a free teacher, so only it is offered.
+    expect(monday).toHaveTextContent("Fix: give Class 1 (Period 2) another teacher.");
+  });
+
+  it("ticking a class to follow the school takes the old list away: it was about the times without the tick", async () => {
+    const { user } = await refused([REGULAR, LITTLE]);
+    await user.click(screen.getByLabelText("Change Nursery too"));
+    expect(screen.queryByRole("region", { name: "Teacher clashes" })).not.toBeInTheDocument();
+  });
+
+  it("Change teacher sends that one period and takes the clash off the list; with none left it says to press Save", async () => {
+    const { calls, list, user } = await refused();
+    for (const day of ["Monday", "Tuesday"]) {
+      await user.click(within(within(list).getByRole("group", { name: `${day}: Deepak Verma` })).getByRole("button", { name: "Change teacher of Class 1, period 2" }));
+      const dialog = await screen.findByRole("dialog", { name: "Change teacher" });
+      await user.click(within(dialog).getByRole("radio", { name: "Zoya Khan" }));
+      await user.click(within(dialog).getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    }
+    expect(calls.filter((c) => c.path === "/timetable/lesson-teacher").map((c) => c.body)).toEqual([
+      { classId: "c1", sectionId: null, week: 1, day: 1, period: 2, subjectId: "music", teacherId: "t-zoya" },
+      { classId: "c1", sectionId: null, week: 1, day: 2, period: 2, subjectId: "music", teacherId: "t-zoya" },
+    ]);
+    expect(screen.getByRole("region", { name: "Teacher clashes" })).toHaveTextContent("All clashes are fixed. Press Save changes.");
+    expect(saveButton()).toBeEnabled();
+  });
+
+  const many = (week: number, total: number) =>
+    server(409, "This change would put a teacher in two places at the same time. Class 1: ...", "TIMETABLE_CLASHES", [
+      { path: "timings", message: "Class 1: ...", total },
+      { path: "clash", message: "Deepak Verma", clash: clash(1, week) },
+    ]);
+  const open = async (answer: ReturnType<typeof many>) => {
+    const opened = openPage([REGULAR], { "PUT /timetable/school-day": answer, "PUT /timetable/lesson-teacher": () => ({}) });
+    await screen.findByLabelText("Usual day: school starts");
+    fireEvent.change(box("Usual day: school starts"), { target: { value: "09:00" } });
+    await opened.user.click(saveButton());
+    return { ...opened, list: await screen.findByRole("region", { name: "Teacher clashes" }) };
+  };
+  const fixMonday = async (user: ReturnType<typeof userEvent.setup>, list: HTMLElement) => {
+    await user.click(within(list).getByRole("button", { name: "Change teacher of Class 1, period 2" }));
+    const dialog = await screen.findByRole("dialog", { name: "Change teacher" });
+    await user.click(within(dialog).getByRole("radio", { name: "Zoya Khan" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  };
+
+  it("with more clashes than are listed, says how many there are and never that all are fixed", async () => {
+    const { list, user } = await open(many(1, 48));
+    expect(list).toHaveTextContent("Not saved: 48 clashes.");
+    expect(list).toHaveTextContent("1 is shown here. The other 47 come after you press Save changes.");
+    await fixMonday(user, list);
+    expect(list).not.toHaveTextContent("All clashes are fixed");
+    expect(list).toHaveTextContent("These are fixed. 47 more clashes are left: press Save changes to see them.");
+  });
+
+  it("says the week of a clash and changes the teacher in that week", async () => {
+    const { calls, list, user } = await open(many(2, 1));
+    expect(within(list).getByRole("group", { name: "Monday: Deepak Verma, Week 2" })).toHaveTextContent("Week 2 · Monday · Deepak Verma");
+    await fixMonday(user, list);
+    expect(calls.find((c) => c.path === "/timetable/lesson-teacher")?.body).toMatchObject({ week: 2 });
+  });
+
+  it("what is fixed stays fixed when another tab is opened and this one again", async () => {
+    const { list, user } = await open(many(1, 1));
+    await fixMonday(user, list);
+    await user.click(screen.getByRole("tab", { name: "Class Timings" }));
+    await user.click(screen.getByRole("tab", { name: "Usual Timings" }));
+    expect(screen.getByRole("region", { name: "Teacher clashes" })).toHaveTextContent("All clashes are fixed. Press Save changes.");
   });
 });

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useBlocker, useSearchParams } from "react-router";
 import { ArrowRight, CalendarDays, Check, Clock3, Info, Landmark, Presentation, Save, Send, Star, TriangleAlert, UsersRound } from "lucide-react";
 import { Button as HeroButton } from "@heroui/react";
-import { DAY_NAMES } from "../../constants/timetable";
+import { DAY_SHORT, DAY_NAMES } from "../../constants/timetable";
 import { useGetStructureQuery } from "../../redux/api/academicsApi";
 import { useGetSchedulesQuery, useGetSpecialDaysQuery, useSaveSchoolDayMutation } from "../../redux/api/timetableApi";
 import { getApiError } from "../../utils/apiErrors";
@@ -10,9 +10,9 @@ import { classOwnTimings, periodCount } from "../../utils/classWeek";
 import { clock12 } from "../../utils/exams";
 import { cn } from "../../utils/helpers";
 import { deptRows, deptSummary, storedSetup } from "../../utils/departmentDay";
-import { WEEK_DAYS, daySummary, departmentRows, departmentRowsBody, moveStart, readWeek, setupOf, shiftMinutes, usualDays, weekBody, weekProblems, type DayMode, type WeekPlan } from "../../utils/schoolWeek";
-import { visibleClash, clockToMinutes, formatMinutes, generateDay, shiftSlots, type DaySetup } from "../../utils/timings";
-import type { ClassItem, DepartmentItem, Schedule, SchoolDayInput, SpecialDay } from "../../types";
+import { WEEK_DAYS, daySummary, followSchool, mainTiming, moveStart, readWeek, setupOf, usualDays, weekBody, weekProblems, type DayMode, type WeekPlan } from "../../utils/schoolWeek";
+import { clockToMinutes, generateDay, type DaySetup } from "../../utils/timings";
+import type { ClassItem, DepartmentItem, Schedule, SchoolDayInput, Slot, SpecialDay, TimingClash } from "../../types";
 import { StudentFormHeader } from "../students/StudentFormHeader";
 import { AppModal, ModalError } from "../ui/AppModal";
 import { Button } from "../ui/Button";
@@ -31,6 +31,9 @@ import { FixedSaveBar } from "./FixedSaveBar";
 import { DayBar, DayFigures } from "./TimingParts";
 import { SpecialDayDialog, SpecialDaysCard } from "./SpecialDays";
 import { TeacherTimingsCard } from "./TeacherTimings";
+import { TimingClashList } from "./TimingClashList";
+import { useClashesLeft } from "./useClashesLeft";
+import { timingClashTotal, timingClashes } from "../../utils/timingClashes";
 
 
 /** The page's title, its one line under it, and the trail; `status` at the right (Saved / Unsaved changes). */
@@ -72,7 +75,7 @@ function whatChanged(before: WeekPlan, after: WeekPlan, isNew: boolean): string 
   const parts = [
     a.start !== b.start && "School start",
     (a.arrivalMinutes ?? 0) !== (b.arrivalMinutes ?? 0) && "Classes start",
-    a.periodMinutes !== b.periodMinutes && "Period length",
+    (a.periodMinutes !== b.periodMinutes || JSON.stringify(a.periodLengths) !== JSON.stringify(b.periodLengths)) && "Period length",
     a.periods !== b.periods && "Periods",
     a.assemblyMinutes !== b.assemblyMinutes && "Assembly",
     (a.lunchStart !== b.lunchStart || a.lunchEnd !== b.lunchEnd) && "Lunch time",
@@ -222,7 +225,7 @@ function WeekDays({ plan, problemOf, setMode, setOwn }: { plan: WeekPlan; proble
             </div>
             <DayFields adaptive idPrefix={`day-school-${d}`} name={name} value={day.setup} onChange={(next) => setOwn(d, next)} />
             <DayPreview name={name} value={day.setup} />
-            {problemOf(d) && !visibleClash(day.setup) && (
+            {problemOf(d) && (
               <p role="alert" className="text-sm font-medium text-danger">
                 {problemOf(d)}
               </p>
@@ -235,9 +238,15 @@ function WeekDays({ plan, problemOf, setMode, setOwn }: { plan: WeekPlan; proble
 }
 
 /** What the server refused, and the days it named ("days.5.slots.0.end" is the sixth day sent). */
+const NO_CLASHES: TimingClash[] = [];
+
 interface Failure {
   message: string;
   lines: string[];
+  /** How many clashes there are that the list does not hold. */
+  more: number;
+  /** Teachers who would be in two places, listed with a way to fix each; empty for any other refusal. */
+  clashes: TimingClash[];
 }
 
 /** What the server refused, by day: "days.5.slots.0.end" is the sixth day sent. */
@@ -326,6 +335,7 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
   const schoolSig = useMemo(() => JSON.stringify(schedules.filter((s) => s.scope === "all")), [schedules]);
   const [schoolEdit, setSchoolEdit] = useState<{ sig: string; plan: WeekPlan } | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
+  const [clashesLeft, setClashesLeft] = useClashesLeft(failure?.clashes ?? NO_CLASHES);
   // When this visit last saved the week ("2:51 PM"), for the Saved line at the top; null until then.
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -361,23 +371,21 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
   const problems = weekProblems(plan);
   const problemOf = (where: "usual" | "week" | number) => problems.find((p) => p.where === where)?.message;
 
-  // ---- The winter shift (2026-11-17) -------------------------------------------------------------------------------------------------------
-  // School starts later (or earlier) than it was saved: the lunch and the days of its own moved in the boxes at once; the timings of the
-  // classes and departments that keep hours of their own move with it when this is saved (the server does it in the same save).
-  // Each class or department with hours of its own has a tick (2026-11-22, user: "check na kare to time nahi badhega, check kare to badh jayega"):
-  // only the ticked ones move, none until ticked; the server moves them in the same save (`shiftOnly`).
-  const shift = read.isNew || !dirty ? 0 : (shiftMinutes(read.plan.usual.start, plan.usual.start) ?? 0);
+  // ---- Classes and departments that follow the school --------------------------------------------------------------------------------------
+  // Each class or department with hours of its own has a tick (2026-11-22; none until ticked). Since 2026-12-19 (owner: "tick ko aisa bana do") a
+  // ticked one is put on the school's times (`followSchool`), not only moved by the minutes the start moved: it is offered whenever the school's
+  // week was changed, and its new rows go in the same save (`retimed`), so the clash check sees both together.
   const others = schedules.filter((s) => s.scope !== "all" && periodCount(s.slots) > 0);
   const classNameOf = (id: string) => classes.find((c) => c.id === id)?.name;
   const movable = movableGroups(others, (s) => (s.departmentId ? departments.find((d) => d.id === s.departmentId)?.name : s.classIds.length === 1 ? classNameOf(s.classIds[0]) : undefined) ?? s.name);
+  const offered = read.isNew || !dirty ? [] : movable;
   const ticked = new Set(ticks && ticks.sig === schoolSig ? ticks.keys : []);
-  const toggleTick = (key: string) => setTicks({ sig: schoolSig, keys: ticked.has(key) ? [...ticked].filter((k) => k !== key) : [...ticked, key] });
-  const moving = shift === 0 ? [] : movable.filter((g) => ticked.has(g.key)).flatMap((g) => g.timings);
-  const shiftProblem = shift === 0 ? null : (() => {
-    const stuck = moving.find((s) => shiftSlots(s.slots, shift) === null);
-    return stuck ? `${stuck.name} would go past midnight if everything starts ${formatMinutes(Math.abs(shift))} ${shift > 0 ? "later" : "earlier"}` : null;
-  })();
-  const firstProblem = problems[0]?.message ?? shiftProblem ?? null;
+  const toggleTick = (key: string) => {
+    setTicks({ sig: schoolSig, keys: ticked.has(key) ? [...ticked].filter((k) => k !== key) : [...ticked, key] });
+    // What the last save was refused for was about the other choice.
+    setFailure(null);
+  };
+  const firstProblem = problems[0]?.message ?? null;
 
   // ---- The departments --------------------------------------------------------------------------------------------------------------------
   // The school's length of a period: a department set by hours (Pre-Primary) gets periods of it.
@@ -390,16 +398,29 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
   const ownClasses = new Set(classOwnTimings(schedules).map((o) => o.classId));
   const ownDepartments = new Set(rows.filter((r) => r.own).map((r) => r.department.id));
   const followers = classes.filter((c) => !ownClasses.has(c.id) && !(c.departmentId && ownDepartments.has(c.departmentId))).length;
-  // A department's timing covers the school's usual days: when the school's week is saved with other usual days, a department that has a
-  // timing of its own is sent again with it, with the rows it had.
+  // A department's timing covers the school's usual days (a holiday of its own stays): when the school's week is saved with other usual days,
+  // it is given them in the same save (2026-12-19: one request, so a refusal leaves nothing half saved).
   const usual = usualDays(plan);
-  const resends =
-    schoolEdited && dirty && usual.length > 0
-      ? departments.filter((d) => {
-          const days = [...new Set(schedules.filter((s) => s.departmentId === d.id && periodCount(s.slots) > 0).flatMap((s) => s.days))].sort((a, b) => a - b);
-          return days.length > 0 && JSON.stringify(days) !== JSON.stringify(usual);
-        })
-      : [];
+  const holidaysOf = (departmentId: string) => schedules.filter((s) => s.departmentId === departmentId && periodCount(s.slots) === 0).flatMap((s) => s.days);
+  /** The days a group's department is to be given; none for a class, and when its days are those already. */
+  const newDaysOf = (g: MovableGroup): number[] => {
+    const departmentId = g.timings[0].departmentId;
+    if (!departmentId || !schoolEdited || !dirty) return [];
+    const off = holidaysOf(departmentId);
+    const want = usual.filter((day) => !off.includes(day));
+    const have = [...new Set(g.timings.flatMap((s) => s.days))].sort((a, b) => a - b);
+    return JSON.stringify(have) === JSON.stringify(want) ? [] : want;
+  };
+  const followedOf = (g: MovableGroup) => followSchool(g.timings, plan, newDaysOf(g));
+  // A group's days are said on its main timing; its other timings are sent with none, so the server makes them again where days differ.
+  const retimed = movable.flatMap((g) => {
+    const follows = offered.length > 0 && ticked.has(g.key);
+    const moved = newDaysOf(g);
+    if (!follows && moved.length === 0) return [];
+    const main = mainTiming(g.timings);
+    const days = follows ? followedOf(g) : moved.map((day) => ({ day, slots: main.slots }));
+    return g.timings.map((s) => ({ id: s.id, days: s === main ? days : [] }));
+  });
 
   // ---- Changing --------------------------------------------------------------------------------------------------------------------------
   const editPlan = (next: WeekPlan) => {
@@ -429,37 +450,23 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
   async function saveAll(): Promise<string | null> {
     if (firstProblem) return firstProblem;
     setFailure(null);
-    interface Job {
-      label: string;
-      sent: SchoolDayInput;
-    }
-    const jobs: Job[] = [];
-    // The school's week carries the winter shift: the server moves the ticked timings by the same minutes in this one save (nothing to say when none is ticked).
-    const moveBy = moving.length > 0 ? shift : 0;
-    if (dirty) jobs.push({ label: "School timings", sent: { ...weekBody(plan), ...(moveBy !== 0 ? { shiftOthers: moveBy, shiftOnly: moving.map((s) => s.id) } : {}) } });
-    // A department sent again with the school's week goes with the same shift when it was ticked (its rows were moved by the server a moment ago).
-    for (const d of resends) {
-      const rowsNow = departmentRows(schedules, d.id);
-      const moved = moveBy !== 0 && moving.some((s) => s.departmentId === d.id);
-      jobs.push({ label: `${d.name}'s timing`, sent: departmentRowsBody(plan, moved ? (shiftSlots(rowsNow, moveBy) ?? rowsNow) : rowsNow, d.id) });
-    }
+    if (!dirty) return null;
+    // The school's week carries what changes for the classes and departments, so the server saves and checks them together.
+    const sent: SchoolDayInput = { ...weekBody(plan), ...(retimed.length > 0 ? { retimed } : {}) };
     setSaving(true);
     try {
-      for (const job of jobs) {
-        try {
-          await saveWeek(job.sent).unwrap();
-        } catch (err) {
-          const e = getApiError(err);
-          const message = e?.message ?? "Could not save the timings. Please try again.";
-          const lines = refusedByDay(e?.details, job.sent.days);
-          setFailure({ message, lines });
-          return [message, ...lines].join(" ");
-        }
-      }
+      await saveWeek(sent).unwrap();
+    } catch (err) {
+      const e = getApiError(err);
+      const message = e?.message ?? "Could not save the timings. Please try again.";
+      const clashes = timingClashes(e);
+      const lines = clashes.length > 0 ? [] : refusedByDay(e?.details, sent.days);
+      setFailure({ message, lines, clashes, more: timingClashTotal(e) - clashes.length });
+      return [message, ...lines].join(" ");
     } finally {
       setSaving(false);
     }
-    push("success", jobs.length === 1 ? `${jobs[0].label} saved` : "Timings saved");
+    push("success", retimed.length > 0 ? "Timings saved" : "School timings saved");
     setSavedAt(nowIn12());
     return null;
   }
@@ -517,19 +524,13 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
             <div className="border-t border-border pt-5">
               <DayFields adaptive idPrefix="usual" name="Usual day" value={plan.usual} onChange={editUsual} />
             </div>
-            {/* A break inside a period is said by the boxes, with the way to move it (2026-11-22): not again here. */}
-            {problemOf("usual") && !visibleClash(plan.usual) && (
+            {problemOf("usual") && (
               <p role="alert" className="text-sm font-medium text-danger">
                 {problemOf("usual")}
               </p>
             )}
             {/* Only when the start moved and some class or department keeps hours of its own: a tick for each, to move it too when this is saved. */}
-            {shift !== 0 && movable.length > 0 && <MoveTooBox shift={shift} groups={movable} ticked={ticked} onToggle={toggleTick} />}
-            {shiftProblem && (
-              <p role="alert" className="text-sm font-medium text-danger">
-                {shiftProblem}
-              </p>
-            )}
+            {offered.length > 0 && <FollowSchoolBox groups={offered} plan={plan} followedOf={followedOf} ticked={ticked} onToggle={toggleTick} />}
           </Card>
 
           <WeekDays plan={plan} problemOf={(d) => problemOf(d)} setMode={setMode} setOwn={(d, next) => editPlan({ ...plan, days: { ...plan.days, [d]: { mode: "own", setup: next } } })} />
@@ -545,7 +546,8 @@ function Loaded({ schedules, departments, classes, onNext }: { schedules: Schedu
               {problemOf("week")}
             </p>
           )}
-          {failure && (
+          {failure && failure.clashes.length > 0 && <TimingClashList left={clashesLeft} more={failure.more} onLeft={setClashesLeft} saveLabel="Save changes" cancelLabel="Discard" />}
+          {failure && failure.clashes.length === 0 && (
             <div role="alert" className="rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger">
               <p className="font-medium">{failure.message}</p>
               {failure.lines.map((line) => (
@@ -693,37 +695,45 @@ function movableGroups(timings: readonly Schedule[], nameOf: (s: Schedule) => st
 }
 
 /**
- * School starts later (or earlier) than saved and some classes or departments keep hours of their own: a tick for each (2026-11-22). A ticked one
- * starts as many minutes later too when this is saved ("09:30–11:40 → 10:30–12:40"); an unticked one keeps its hours. None is ticked to begin with.
+ * The school's week was changed and some classes or departments keep hours of their own: a tick for each (2026-11-22). A ticked one is put on the
+ * school's times when this is saved, keeping its own number of periods ("8:30 AM–12:10 PM → 8:30 AM–12:45 PM", 2026-12-19); an unticked one keeps
+ * its hours. None is ticked to begin with.
  */
-function MoveTooBox({ shift, groups, ticked, onToggle }: { shift: number; groups: MovableGroup[]; ticked: Set<string>; onToggle: (key: string) => void }) {
-  const when = `${formatMinutes(Math.abs(shift))} ${shift > 0 ? "later" : "earlier"}`;
+function FollowSchoolBox({ groups, plan, followedOf, ticked, onToggle }: { groups: MovableGroup[]; plan: WeekPlan; followedOf: (g: MovableGroup) => { day: number; slots: Slot[] }[]; ticked: Set<string>; onToggle: (key: string) => void }) {
+  const span = (rows: readonly Slot[]) => (rows.length > 0 ? `${clock12(rows[0].start)}–${clock12(rows[rows.length - 1].end)}` : "–");
   return (
     <div className="rounded-xl border border-primary/20 bg-primary-soft px-4 py-3 text-sm text-primary-deep">
       <p className="flex items-center gap-2 font-semibold">
         <Info className="size-4 shrink-0" aria-hidden />
-        Also start {when}?
+        Put these on the school&apos;s times too?
       </p>
-      <ul aria-label={`Start ${when} too`} className="mt-2 space-y-1.5">
+      <ul aria-label="Follow the school's times" className="mt-2 space-y-1.5">
         {groups.map((g) => {
-          // The hours of its main timing (the one with the most days), and where they go.
-          const main = g.timings.reduce((best, t) => (t.days.length > best.days.length ? t : best), g.timings[0]);
-          const from = main.slots[0]?.start;
-          const to = main.slots[main.slots.length - 1]?.end;
-          const moved = shiftSlots(main.slots, shift);
+          // The hours of its main timing, what its usual day would become, and the days that would differ from that.
+          const main = mainTiming(g.timings);
+          const next = followedOf(g);
+          const usual = next.find((d) => plan.days[d.day].mode === "usual") ?? next[0];
+          const closed = [...new Set(g.timings.flatMap((s) => s.days))].filter((day) => !next.some((d) => d.day === day)).sort((a, b) => a - b);
+          const others = usual
+            ? [...next.filter((d) => span(d.slots) !== span(usual.slots)).map((d) => `${DAY_SHORT[d.day]} ${span(d.slots)}`), ...closed.map((day) => `${DAY_SHORT[day]} closed`)]
+            : [];
+          const count = periodCount(main.slots);
           const on = ticked.has(g.key);
           return (
             <li key={g.key}>
               <label className="flex cursor-pointer flex-wrap items-center gap-x-2.5 gap-y-1">
-                <input type="checkbox" aria-label={`Move ${g.name} too`} className="size-4 accent-[var(--color-primary)]" checked={on} onChange={() => onToggle(g.key)} />
+                <input type="checkbox" aria-label={`Change ${g.name} too`} className="size-4 accent-[var(--color-primary)]" checked={on} onChange={() => onToggle(g.key)} />
                 <span className="font-semibold text-foreground">{g.name}</span>
+                <span className="text-foreground-muted">
+                  {count} period{count === 1 ? "" : "s"}
+                </span>
                 <span className="tabular-nums text-foreground-muted">
-                  {from && to ? `${clock12(from)}–${clock12(to)}` : "–"}
-                  {/* Where it would go, always said (2026-11-22, user: "aage likho, 1 ghante aage ka time"): bold when ticked. */}
-                  {moved && moved.length > 0 && (
+                  {span(main.slots)}
+                  {/* What it would become, always said: bold when ticked. */}
+                  {usual && (
                     <span className={cn(on ? "font-semibold text-primary-deep" : "text-foreground-muted")}>
                       {" "}
-                      → {clock12(moved[0].start)}–{clock12(moved[moved.length - 1].end)}
+                      → {[span(usual.slots), ...others].join(" · ")}
                     </span>
                   )}
                 </span>
