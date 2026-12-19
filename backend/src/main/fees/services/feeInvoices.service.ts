@@ -13,6 +13,7 @@ import { sumOf } from "./accountCalc";
 import { accountDto, type AccountDto } from "./accountView";
 import type { FeeYear } from "./accountSync";
 import { accountOf, studentOf } from "./studentFees.service";
+import { fileBytes } from "../../storage/storedFiles";
 
 /** A paper made for download or sharing: the file's name and its bytes. */
 export interface PdfFile {
@@ -31,8 +32,8 @@ const schoolOf = (dto: AccountDto, logo?: Buffer) => ({ name: dto.school.name, a
 /** The school's logo for a paper (another medium shows the school's one logo). A WebP cannot be drawn on a PDF, so it is left out. */
 async function logoOf(school: Types.ObjectId): Promise<Buffer | undefined> {
   const tenant = await Tenant.findById(school).select("parentTenantId").lean();
-  const logo = await SchoolLogo.findOne({ tenantId: tenant?.parentTenantId ?? school }).select("data contentType").lean();
-  return logo && /^image\/(png|jpeg)$/.test(logo.contentType) ? Buffer.from(logo.data.buffer) : undefined;
+  const logo = await SchoolLogo.findOne({ tenantId: tenant?.parentTenantId ?? school }).select("data storageKey contentType").lean();
+  return logo && /^image\/(png|jpeg)$/.test(logo.contentType) ? fileBytes(logo.storageKey, logo.data) : undefined;
 }
 
 const STATUS_TEXT: Record<string, string> = { paid: "Paid", upcoming: "To come", due: "Due", late: "Overdue" };

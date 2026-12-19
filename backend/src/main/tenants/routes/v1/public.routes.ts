@@ -2,6 +2,7 @@ import { Request, Response, Router } from "express";
 import { Types } from "mongoose";
 import { ApiError } from "../../../../utils/ApiError";
 import { asyncHandler } from "../../../../utils/asyncHandler";
+import { fileBytes } from "../../../storage/storedFiles";
 import { SchoolLogo } from "../../models/SchoolLogo";
 import { Tenant } from "../../models/Tenant";
 
@@ -18,7 +19,7 @@ router.get(
     if (!Types.ObjectId.isValid(req.params.id)) throw notFound();
     // Another medium of a school shows the school's one logo.
     const parent = (await Tenant.findById(req.params.id).select("parentTenantId").lean())?.parentTenantId;
-    const logo = await SchoolLogo.findOne({ tenantId: parent ?? new Types.ObjectId(req.params.id) }).select("data contentType").lean();
+    const logo = await SchoolLogo.findOne({ tenantId: parent ?? new Types.ObjectId(req.params.id) }).select("data storageKey contentType").lean();
     if (!logo) throw notFound();
     res.set({
       "Content-Type": logo.contentType,
@@ -27,7 +28,7 @@ router.get(
       // The web app can live on another address than the API.
       "Cross-Origin-Resource-Policy": "cross-origin",
     });
-    res.send(Buffer.from(logo.data.buffer));
+    res.send(await fileBytes(logo.storageKey, logo.data));
   })
 );
 

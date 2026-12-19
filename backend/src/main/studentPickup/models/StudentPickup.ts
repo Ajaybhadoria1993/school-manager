@@ -22,6 +22,8 @@ export interface IStudentPickup {
   mobile: string | null;
   note: string | null;
   photo: Buffer | null;
+  /** Set instead of `photo` when the picture is in object storage. */
+  photoKey: string | null;
   photoContentType: string | null;
   releasedAt: Date;
   releasedBy: Types.ObjectId;
@@ -49,6 +51,7 @@ const studentPickupSchema = new Schema<IStudentPickup>(
     mobile: { type: String, default: null, match: /^[6-9]\d{9}$/ },
     note: { type: String, default: null, trim: true, maxlength: 200 },
     photo: { type: Buffer, default: null, select: false },
+    photoKey: { type: String, default: null },
     photoContentType: { type: String, default: null },
     releasedAt: { type: Date, required: true },
     releasedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },

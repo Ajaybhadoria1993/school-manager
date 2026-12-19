@@ -33,6 +33,8 @@ Naya badlaav hote hi uski ek line yahan judti hai. (2026-12-03: "SAB TEST CHALAO
 
 | # | Kya khula hai | Kyun |
 |---|---|---|
+| 1 | **Naya server `13.140.71.205` (2026-12-19)**: deploy scripts aur backup copy ka IP badla | Backup copy aur server se SSH chala kar dekha. Naye server se `push-test.ps1` / Coolify Redeploy abhi nahi chalaya |
+| 2 | **Files R2 me rakhne ka code (2026-12-20)**: `FILE_STORAGE=db` (default) par pehle jaisa; `r2` par nayi photo/document private R2 bucket me. `docs/file-storage.md`. Branch `feature/r2-storage` | Sirf files wale backend tests chale (database aur nakli R2 dono), typecheck theek. Asli R2 bucket se abhi kuch nahi chalaya; poora run baaki |
 
 (2026-12-19: "SAB TEST CHALAO" ke baad sab lines "Pass ho chuka" mein gayi.)
 

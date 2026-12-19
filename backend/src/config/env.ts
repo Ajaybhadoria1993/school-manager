@@ -1,5 +1,6 @@
 import dotenv from "dotenv";
 import { readAppEnvironment } from "./appEnvironment";
+import { readFileStorage } from "./fileStorage";
 
 dotenv.config();
 
@@ -85,6 +86,9 @@ export const env = {
   // APP_CLIENT_KEY). Set it only after the app versions that send it are out: from then on a request with no Origin and no key gets the
   // captcha like a browser does. Empty = a request with no Origin passes (middleware/captcha.ts).
   appClientKey: (process.env.APP_CLIENT_KEY ?? "").trim(),
+
+  // Uploaded files: in MongoDB ("db", the default) or in a private Cloudflare R2 bucket ("r2") (docs/file-storage.md).
+  files: readFileStorage(process.env, nodeEnv === "test"),
 
   // WhatsApp (Meta Cloud API): the codes the parent app signs in with go out on an approved AUTHENTICATION template with a "Copy code" button.
   whatsapp: {

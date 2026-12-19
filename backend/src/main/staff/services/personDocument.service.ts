@@ -4,6 +4,7 @@ import type { PhotoOwner } from "../../profile/services/personPhoto.service";
 import { typeOfDocument } from "../../students/services/studentFile.service";
 import { ChangeRequestService, requestTargetOf, type Changer } from "../../requests/services/changeRequest.service";
 import { sideFilter, type FileSide } from "../../students/models/StudentFile";
+import { deleteFileRecords, fileBytes, putRecordFile } from "../../storage/storedFiles";
 import { PersonDocument, type DocumentOwnerType } from "../models/PersonDocument";
 import { StaffMember } from "../models/StaffMember";
 import { Teacher } from "../models/Teacher";
@@ -91,7 +92,7 @@ export class PersonDocumentService {
     await PersonDocumentService.kindOf(owners, key);
     for (const owner of PersonDocumentService.records(owners)) {
       const found = await PersonDocument.findOne({ ...owner, key, side: sideFilter(side) }).lean();
-      if (found) return { buffer: Buffer.from((found.data as unknown as { buffer: Uint8Array }).buffer), fileName: found.fileName, contentType: found.contentType };
+      if (found) return { buffer: await fileBytes(found.storageKey, found.data), fileName: found.fileName, contentType: found.contentType };
     }
     throw notFound("No file has been uploaded for this document");
   }
@@ -115,7 +116,8 @@ export class PersonDocumentService {
       const where = { tenantId: owner.tenantId, _id: owner.ownerId };
       const person = owner.ownerType === "teacher" ? await Teacher.findOne(where).select("name").lean() : await StaffMember.findOne(where).select("name").lean();
       const fileName = `${`${label} ${person?.name ?? ""}`.replace(/[\u0000-\u001f<>:"|?*/\\()]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120)}.${ENDINGS[contentType]}`;
-      await PersonDocument.updateOne({ ...owner, key, side: sideFilter(side) }, { $set: { side, data: file, contentType, size: file.length, fileName, uploadedBy: new Types.ObjectId(who.userId) } }, { upsert: true });
+      const fields = { side, size: file.length, fileName, uploadedBy: new Types.ObjectId(who.userId) };
+      await putRecordFile(PersonDocument, { ...owner, key, side: sideFilter(side) }, "person-document", owner.tenantId, { data: file, contentType }, fields);
     }
     return { ...(await PersonDocumentService.list(owners)), uploaded: kind.label };
   }
@@ -125,7 +127,7 @@ export class PersonDocumentService {
     const kind = await PersonDocumentService.kindOf(owners, key);
     if (!(await PersonDocumentService.has(owners, key, side))) return PersonDocumentService.list(owners);
     await PersonDocumentService.unlock(owners, who, key, side, kind.label);
-    for (const owner of PersonDocumentService.records(owners)) await PersonDocument.deleteOne({ ...owner, key, side: sideFilter(side) });
+    for (const owner of PersonDocumentService.records(owners)) await deleteFileRecords(PersonDocument, { ...owner, key, side: sideFilter(side) });
     return PersonDocumentService.list(owners);
   }
 

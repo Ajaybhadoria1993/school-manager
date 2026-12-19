@@ -8,6 +8,7 @@ import { Inquiry } from "../models/Inquiry";
 import { InquiryResume } from "../models/InquiryResume";
 import { PersonInquiry, type IPersonInquiry } from "../models/PersonInquiry";
 import type { CreatePersonInput, PersonListQuery, UpdatePersonInput } from "../schemas/inquiries.schemas";
+import { deleteFileRecords, fileBytes, putRecordFile } from "../../storage/storedFiles";
 
 const asId = (id: string | Types.ObjectId) => new Types.ObjectId(id.toString());
 /** Added on these days, in India (the days a person came to the school). */
@@ -125,7 +126,7 @@ export class PeopleInquiryService {
     const tenantId = asId(school);
     const inquiryId = asId(id);
     const fileName = resumeFileName(file.originalname, contentType);
-    await InquiryResume.updateOne({ tenantId, inquiryId }, { $set: { data: file.buffer, contentType, fileName } }, { upsert: true });
+    await putRecordFile(InquiryResume, { tenantId, inquiryId }, "inquiry-resume", tenantId, { data: file.buffer, contentType }, { fileName });
     const changed = await PersonInquiry.findOneAndUpdate(
       { _id: inquiryId, tenantId },
       { $set: { resume: { fileName, size: file.buffer.length, uploadedAt: new Date() } } },
@@ -136,9 +137,9 @@ export class PeopleInquiryService {
   }
 
   static async resumeFile(school: string, id: string) {
-    const found = await InquiryResume.findOne({ tenantId: asId(school), inquiryId: asId(id) }).select("data contentType fileName").lean();
+    const found = await InquiryResume.findOne({ tenantId: asId(school), inquiryId: asId(id) }).select("data storageKey contentType fileName").lean();
     if (!found) throw ApiError.notFound("No resume has been uploaded", "RESUME_NOT_FOUND");
-    return { buffer: Buffer.from((found.data as unknown as { buffer: Uint8Array }).buffer), fileName: found.fileName, contentType: found.contentType };
+    return { buffer: await fileBytes(found.storageKey, found.data), fileName: found.fileName, contentType: found.contentType };
   }
 
   static async removeResume(school: string, caller: RequestCaller, id: string): Promise<PersonInquiryDto> {
@@ -146,7 +147,7 @@ export class PeopleInquiryService {
     const tenantId = asId(school);
     const changed = await PersonInquiry.findOneAndUpdate({ _id: asId(id), tenantId }, { $set: { resume: null } }, { new: true }).lean();
     if (!changed) throw NOT_FOUND();
-    await InquiryResume.deleteOne({ tenantId, inquiryId: asId(id) });
+    await deleteFileRecords(InquiryResume, { tenantId, inquiryId: asId(id) });
     return dtoOf(changed as IPersonInquiry);
   }
 }

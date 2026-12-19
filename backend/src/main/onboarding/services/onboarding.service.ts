@@ -17,6 +17,7 @@ import {
   type OnboardingProgress,
 } from "../../tenants/services/tenantState";
 import { User, type IUser } from "../../users/models/User";
+import { deleteFileRecords, putRecordFile } from "../../storage/storedFiles";
 import {
   step1Schema,
   step2Schema,
@@ -440,7 +441,7 @@ export class OnboardingService {
     if (!contentType) throw ApiError.badRequest("The logo must be a PNG, JPG or WebP picture.", "LOGO_NOT_IMAGE", [{ path: "logo", message: "The logo must be a PNG, JPG or WebP picture." }]);
     const tooBig = `The logo is too big in pixels. Use a picture up to ${MAX_LOGO_SIDE} x ${MAX_LOGO_SIDE}.`;
     if (tooBigToDraw(file)) throw ApiError.badRequest(tooBig, "LOGO_TOO_BIG", [{ path: "logo", message: tooBig }]);
-    await SchoolLogo.findOneAndUpdate({ tenantId: tenant._id }, { $set: { data: file, contentType } }, { upsert: true, setDefaultsOnInsert: true });
+    await putRecordFile(SchoolLogo, { tenantId: tenant._id }, "school-logo", tenant._id, { data: file, contentType });
     await Tenant.updateMany(wholeSchool(tenant._id), { $set: { "profile.logoUpdatedAt": new Date() } });
     return OnboardingService.getState(caller);
   }
@@ -448,7 +449,7 @@ export class OnboardingService {
   static async removeLogo(caller: Caller): Promise<OnboardingState> {
     const { tenant } = await load(caller);
     if (!mayChangeLogo(tenant)) throw LOCKED();
-    await SchoolLogo.deleteOne({ tenantId: tenant._id });
+    await deleteFileRecords(SchoolLogo, { tenantId: tenant._id });
     await Tenant.updateMany(wholeSchool(tenant._id), { $unset: { "profile.logoUpdatedAt": "" } });
     return OnboardingService.getState(caller);
   }

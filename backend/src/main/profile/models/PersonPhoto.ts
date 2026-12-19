@@ -1,5 +1,6 @@
 import { Schema, model, Types } from "mongoose";
 import { tenantScope } from "../../tenants/plugins/tenantScope";
+import { storedFileFields } from "../../storage/storedFiles";
 
 export const PHOTO_OWNERS = ["user", "teacher", "staff"] as const;
 export type PhotoOwnerType = (typeof PHOTO_OWNERS)[number];
@@ -14,7 +15,9 @@ export interface IPersonPhoto {
   tenantId: Types.ObjectId;
   ownerType: PhotoOwnerType;
   ownerId: Types.ObjectId;
-  data: Buffer;
+  /** The bytes, or null when they are in object storage under storageKey. */
+  data: Buffer | null;
+  storageKey: string | null;
   contentType: string;
   createdAt: Date;
   updatedAt: Date;
@@ -24,7 +27,7 @@ const personPhotoSchema = new Schema<IPersonPhoto>(
   {
     ownerType: { type: String, enum: PHOTO_OWNERS, required: true, immutable: true },
     ownerId: { type: Schema.Types.ObjectId, required: true, immutable: true },
-    data: { type: Buffer, required: true },
+    ...storedFileFields,
     contentType: { type: String, required: true },
   },
   { timestamps: true }

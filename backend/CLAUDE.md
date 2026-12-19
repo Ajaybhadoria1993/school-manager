@@ -32,5 +32,8 @@ runs on its own `school_erp_test` database), `npm run typecheck`.
   a new role (reception) is one line. **404 before 400**: a route with a record id and a body checks that the record is the caller's school's
   (a small middleware such as `studentExists`) before `validate(body)`. A lookup by a personal identifier (a mobile number) is a POST with
   a body, never a query string. Forms' messages are written once in the module's schemas; the frontend repeats the same words.
+- **Uploaded files go through `src/main/storage/storedFiles.ts`** (`putRecordFile`, `withKeptFiles`, `fileBytes`, `deleteFileRecords`), since
+  a file may be in MongoDB or in Cloudflare R2. A file model spreads `storedFileFields`; never read `data` or delete such a record directly.
+  `docs/file-storage.md`.
 - **No transactions** (standalone MongoDB): a request that writes several records checks everything first, then only adds, undoes what it
   made if a later step fails, and lets unique indexes settle races. Example: `students/services/admission.service.ts`, `docs/students.md`.

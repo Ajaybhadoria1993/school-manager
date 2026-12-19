@@ -62,6 +62,11 @@ To restore one, copy it back to the server and run, in `/opt/educentrex/deploy` 
 Copy the code again (the `git archive` line), then `docker compose up -d --build` in `/opt/educentrex/deploy`.
 `.env` and `api.env` are not part of the code and stay.
 
+## Uploaded files (Cloudflare R2)
+
+Photos and documents are kept in MongoDB unless the live app's environment variables say `FILE_STORAGE=r2`. Names of the variables,
+and what the backup then does not hold: `docs/file-storage.md`.
+
 ## Coolify
 
 **Coolify deploys the live app** (since 2026-12-14): project EduCentrex, this repository's `main` branch,
@@ -78,7 +83,7 @@ base directory `/deploy`, file `/docker-compose.coolify.yml`, proxy "Custom" (Ca
 Coolify itself is in `/data/coolify`. Ports 8000, 6001, 6002 and 8080 are dropped from the internet by `coolify-lockdown.service`
 (Docker's ports skip ufw). Open the dashboard through SSH, then go to `http://localhost:8000`:
 
-    ssh -i "$env:USERPROFILE\.ssh\contabo-school" -N -L 8000:127.0.0.1:8000 -L 6001:127.0.0.1:6001 -L 6002:127.0.0.1:6002 root@217.216.65.76
+    ssh -i "$env:USERPROFILE\.ssh\contabo-school" -N -L 8000:127.0.0.1:8000 -L 6001:127.0.0.1:6001 -L 6002:127.0.0.1:6002 root@13.140.71.205
 
 Keep a copy of `/data/coolify/source/.env` in a password manager. Root signs in to the server with the SSH key only
 (`/etc/ssh/sshd_config.d/00-no-root-password.conf`); the Contabo console still takes the password.

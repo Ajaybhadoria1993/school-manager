@@ -1,5 +1,6 @@
 import { ApiError } from "../../../utils/ApiError";
 import { ChangeRequestService, requestTargetOf, type Changer } from "../../requests/services/changeRequest.service";
+import { deleteFileRecords, fileBytes, putRecordFile } from "../../storage/storedFiles";
 import { TeacherResume } from "../models/TeacherResume";
 import type { PhotoOwner } from "./personPhoto.service";
 
@@ -41,7 +42,7 @@ export class ResumeService {
   private static async find(owners: PhotoOwner[], withFile: boolean) {
     for (const key of ResumeService.teachers(owners)) {
       const found = await TeacherResume.findOne(key)
-        .select(withFile ? "data contentType fileName" : "fileName size updatedAt")
+        .select(withFile ? "data storageKey contentType fileName" : "fileName size updatedAt")
         .lean();
       if (found) return found;
     }
@@ -63,7 +64,7 @@ export class ResumeService {
   static async file(owners: PhotoOwner[]) {
     const found = await ResumeService.find(owners, true);
     if (!found) throw ApiError.notFound("No resume has been uploaded", "RESUME_NOT_FOUND");
-    return { buffer: Buffer.from((found.data as unknown as { buffer: Uint8Array }).buffer), fileName: found.fileName, contentType: found.contentType };
+    return { buffer: await fileBytes(found.storageKey, found.data), fileName: found.fileName, contentType: found.contentType };
   }
 
   static async save(owners: PhotoOwner[], file: { buffer: Buffer; originalname: string } | undefined, who: Changer) {
@@ -71,14 +72,14 @@ export class ResumeService {
     const contentType = documentType(file.buffer);
     if (!contentType) throw bad("RESUME_NOT_DOCUMENT", "The resume must be a PDF or Word file.");
     await ResumeService.unlock(owners, who);
-    const set = { data: file.buffer, contentType, fileName: resumeFileName(file.originalname, contentType), size: file.buffer.length };
-    for (const key of ResumeService.teachers(owners)) await TeacherResume.updateOne(key, { $set: set }, { upsert: true });
+    const named = { fileName: resumeFileName(file.originalname, contentType), size: file.buffer.length };
+    for (const key of ResumeService.teachers(owners)) await putRecordFile(TeacherResume, key, "teacher-resume", key.tenantId, { data: file.buffer, contentType }, named);
     return ResumeService.info(owners);
   }
 
   static async remove(owners: PhotoOwner[], who: Changer): Promise<{ resume: null; requestTarget: string | null }> {
     await ResumeService.unlock(owners, who);
-    for (const key of ResumeService.teachers(owners)) await TeacherResume.deleteOne(key);
+    for (const key of ResumeService.teachers(owners)) await deleteFileRecords(TeacherResume, key);
     return { resume: null, requestTarget: requestTargetOf(owners) };
   }
 }

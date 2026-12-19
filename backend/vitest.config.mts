@@ -23,6 +23,13 @@ export default defineConfig({
       DISABLE_RATE_LIMIT: "1",
       LOGIN_RATE_LIMIT_MAX: "5",
       SMTP_HOST: "",
+      // Files stay in the database, whatever backend/.env says, and no test can reach a real R2 bucket. TEST_FILE_STORAGE=memory runs
+      // the same tests with files kept in the stand-in for R2.
+      FILE_STORAGE: process.env.TEST_FILE_STORAGE || "db",
+      R2_ENDPOINT: "",
+      R2_BUCKET: "",
+      R2_ACCESS_KEY_ID: "",
+      R2_SECRET_ACCESS_KEY: "",
       // Off here whatever backend/.env says; google.test.ts and captcha tests set their own.
       GOOGLE_CLIENT_ID: "",
       TURNSTILE_SECRET_KEY: "",

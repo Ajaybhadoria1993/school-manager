@@ -1,5 +1,6 @@
 import { Schema, model, Types } from "mongoose";
 import { tenantScope } from "../../tenants/plugins/tenantScope";
+import { storedFileFields } from "../../storage/storedFiles";
 
 /**
  * A teacher's resume (docs/profiles.md), one per teacher record. Kept apart from the record, which is read all the time, and never served at
@@ -9,7 +10,9 @@ export interface ITeacherResume {
   _id: Types.ObjectId;
   tenantId: Types.ObjectId;
   teacherId: Types.ObjectId;
-  data: Buffer;
+  /** The bytes, or null when they are in object storage under storageKey. */
+  data: Buffer | null;
+  storageKey: string | null;
   contentType: string;
   fileName: string;
   size: number;
@@ -20,7 +23,7 @@ export interface ITeacherResume {
 const teacherResumeSchema = new Schema<ITeacherResume>(
   {
     teacherId: { type: Schema.Types.ObjectId, ref: "Teacher", required: true, immutable: true },
-    data: { type: Buffer, required: true },
+    ...storedFileFields,
     contentType: { type: String, required: true },
     fileName: { type: String, required: true, maxlength: 160 },
     size: { type: Number, required: true },

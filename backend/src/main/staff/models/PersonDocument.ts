@@ -1,6 +1,7 @@
 import { Schema, model, Types } from "mongoose";
 import { tenantScope } from "../../tenants/plugins/tenantScope";
 import { FILE_SIDES, type FileSide } from "../../students/models/StudentFile";
+import { storedFileFields } from "../../storage/storedFiles";
 
 export const DOCUMENT_OWNERS = ["teacher", "staff"] as const;
 export type DocumentOwnerType = (typeof DOCUMENT_OWNERS)[number];
@@ -21,7 +22,9 @@ export interface IPersonDocument {
   contentType: string;
   /** In bytes. */
   size: number;
-  data: Buffer;
+  /** The bytes, or null when they are in object storage under storageKey. */
+  data: Buffer | null;
+  storageKey: string | null;
   uploadedBy: Types.ObjectId | null;
   createdAt: Date;
   updatedAt: Date;
@@ -36,7 +39,7 @@ const personDocumentSchema = new Schema<IPersonDocument>(
     fileName: { type: String, required: true, maxlength: 140 },
     contentType: { type: String, required: true },
     size: { type: Number, required: true },
-    data: { type: Buffer, required: true },
+    ...storedFileFields,
     uploadedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
   },
   { timestamps: true }

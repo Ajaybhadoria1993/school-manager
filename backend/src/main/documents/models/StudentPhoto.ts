@@ -1,5 +1,6 @@
 import { Schema, model, Types } from "mongoose";
 import { tenantScope } from "../../tenants/plugins/tenantScope";
+import { storedFileFields } from "../../storage/storedFiles";
 
 /**
  * A student's photo, one per student, for the ID card. Kept apart from the student's own record (which is read all the time) so the picture is only
@@ -10,7 +11,9 @@ export interface IStudentPhoto {
   _id: Types.ObjectId;
   tenantId: Types.ObjectId;
   studentId: Types.ObjectId;
-  data: Buffer;
+  /** The bytes, or null when they are in object storage under storageKey. */
+  data: Buffer | null;
+  storageKey: string | null;
   contentType: string;
   createdAt: Date;
   updatedAt: Date;
@@ -19,7 +22,7 @@ export interface IStudentPhoto {
 const studentPhotoSchema = new Schema<IStudentPhoto>(
   {
     studentId: { type: Schema.Types.ObjectId, ref: "Student", required: true, immutable: true },
-    data: { type: Buffer, required: true },
+    ...storedFileFields,
     contentType: { type: String, required: true },
   },
   { timestamps: true }

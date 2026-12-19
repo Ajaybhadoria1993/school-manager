@@ -1,5 +1,6 @@
 import { Schema, model, Types } from "mongoose";
 import { tenantScope } from "../../tenants/plugins/tenantScope";
+import { storedFileFields } from "../../storage/storedFiles";
 
 export const DIARY_PARTS = ["taught", "homework"] as const;
 export type DiaryPart = (typeof DIARY_PARTS)[number];
@@ -21,7 +22,9 @@ export interface IDiaryFile {
   contentType: string;
   /** In bytes. */
   size: number;
-  data: Buffer;
+  /** The bytes, or null when they are in object storage under storageKey. */
+  data: Buffer | null;
+  storageKey: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -37,7 +40,7 @@ const diaryFileSchema = new Schema<IDiaryFile>(
     fileName: { type: String, required: true, maxlength: 140 },
     contentType: { type: String, required: true },
     size: { type: Number, required: true },
-    data: { type: Buffer, required: true },
+    ...storedFileFields,
   },
   { timestamps: true }
 );

@@ -1,6 +1,6 @@
 import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
-import { diaryBytes, diaryFileName, diaryFileType } from "../../classroom/services/diaryFiles";
+import { diaryFileName, diaryFileType } from "../../classroom/services/diaryFiles";
 import { RUNNER_ROLES, teacherOfUser } from "../../classroom/services/access";
 import type { Caller } from "../../classroom/services/leave.service";
 import { chapterSubjects } from "../../timetable/services/mainTeacher";
@@ -13,6 +13,7 @@ import type { ExamChaptersInput } from "../schemas/exams.schemas";
 import { chapterFileInfos, dropFiles, pickFiles, TOO_MANY_CHAPTER_FILES, type ChapterFileInfo } from "./chapterFiles";
 import { asId } from "./dto";
 import { LIVE, refuseClosedYear } from "./live";
+import { deleteFileRecords, fileBytes, withKeptFiles } from "../../storage/storedFiles";
 
 /**
  * The chapters of a paper for one class (2026-12-09, the owner; docs/exams.md > Chapters of a paper): the subject's teacher in that class
@@ -108,7 +109,9 @@ export class ExamChaptersService {
     const fresh = uploads.map((f) => ({ fileName: diaryFileName(f.originalname), contentType: diaryFileType(f.buffer), size: f.size, data: f.buffer }));
     if (previous && previous.text === text && fresh.length === 0 && named.map(String).join() === kept.map(String).join()) throw SAME();
 
-    const added = fresh.length > 0 ? await ExamChapterFile.insertMany(fresh.map((f) => ({ ...f, tenantId: school, academicYearId: paper.academicYearId, paperId: paper._id, classId: asId(classId) }))) : [];
+    const added = await withKeptFiles("exam-chapter", school, fresh, async (stored) =>
+      stored.length > 0 ? ExamChapterFile.insertMany(stored.map((f) => ({ ...f, tenantId: school, academicYearId: paper.academicYearId, paperId: paper._id, classId: asId(classId) }))) : []
+    );
     try {
       const user = await User.findById(caller.userId).select("name").lean();
       const version = { text, files: [...kept, ...added.map((a) => a._id)], by: { userId: asId(caller.userId), name: user?.name ?? "The school" }, at: new Date() };
@@ -129,7 +132,7 @@ export class ExamChaptersService {
   static async dropOf(tenantId: string | Types.ObjectId, paperId: Types.ObjectId, classIds?: Types.ObjectId[]): Promise<void> {
     if (classIds && classIds.length === 0) return;
     const filter = { tenantId: asId(tenantId), paperId, ...(classIds ? { classId: { $in: classIds } } : {}) };
-    await ExamChapterFile.deleteMany(filter);
+    await deleteFileRecords(ExamChapterFile, filter);
     await ExamChapters.deleteMany(filter);
   }
 
@@ -139,6 +142,6 @@ export class ExamChaptersService {
     const found = Types.ObjectId.isValid(id) ? await ExamChapterFile.findOne({ tenantId: school, _id: asId(id) }).lean() : null;
     const paper = found ? await ExamPaper.findOne({ ...LIVE, tenantId: school, _id: found.paperId }).select("examId").lean() : null;
     if (!found || !paper || !(await Exam.exists({ ...LIVE, tenantId: school, _id: paper.examId }))) throw FILE_NOT_FOUND();
-    return { buffer: diaryBytes(found.data), fileName: found.fileName, contentType: found.contentType };
+    return { buffer: await fileBytes(found.storageKey, found.data), fileName: found.fileName, contentType: found.contentType };
   }
 }
