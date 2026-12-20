@@ -41,7 +41,7 @@ function open(element: React.ReactElement, handlers: Record<string, Handler>) {
   return { calls, user: userEvent.setup() };
 }
 
-const NONE = { schoolName: "Sunrise Public School", branchName: null, code: null, createdAt: null, method: "button" as "button" | "qr", scanOut: true };
+const NONE = { schoolName: "Sunrise Public School", branchName: null, code: null, createdAt: null, newCodeAskedAt: null as string | null, method: "button" as "button" | "qr", scanOut: true };
 const MADE = { ...NONE, code: "educentrex-attendance:abc", createdAt: "2026-12-05T04:00:00.000Z" };
 const posts = (calls: { method: string; path: string }[]) => calls.filter((c) => c.method === "POST").map((c) => c.path);
 
@@ -80,14 +80,23 @@ describe("Attendance > QR code", () => {
     expect(sheet.querySelector("svg")).not.toBeNull();
   });
 
-  it("asks before making a new one, because the printed one stops working", async () => {
-    const { calls, user } = open(<QrAttendancePage />, { "GET /attendance/qr": () => MADE, "POST /attendance/qr": () => MADE });
+  // 2026-12-20, asked for: "regenerate tab karna hai jab superadmin usko approve kare, tab tak old QR hi dikhna chahiye".
+  it("only asks for a new one, and keeps showing the old one until the super admin approves", async () => {
+    let qr = MADE;
+    const { calls, user } = open(<QrAttendancePage />, {
+      "GET /attendance/qr": () => qr,
+      "POST /attendance/qr": () => (qr = { ...MADE, newCodeAskedAt: "2026-12-20T05:00:00.000Z" }),
+    });
     await user.click(await screen.findByRole("button", { name: "New QR code" }));
     const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent("The printed QR code will stop working");
+    expect(dialog).toHaveTextContent("EduCentrex has to approve a new QR code");
     expect(posts(calls)).toEqual([]);
-    await user.click(within(dialog).getByRole("button", { name: "Make new" }));
-    await waitFor(() => expect(posts(calls)).toEqual(["/attendance/qr"]));
+    await user.click(within(dialog).getByRole("button", { name: "Send request" }));
+    expect(await screen.findByText(/It is waiting for approval/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New QR code" })).not.toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Attendance QR code of Sunrise Public School" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Print" })).toBeInTheDocument();
+    expect(posts(calls)).toEqual(["/attendance/qr"]);
   });
 });
 

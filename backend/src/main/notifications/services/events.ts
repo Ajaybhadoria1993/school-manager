@@ -95,6 +95,19 @@ interface LeaveFacts {
 }
 
 export const Notify = {
+  /** The super admin answered the school's request for a new attendance QR. */
+  qrRequestDecided(tenantId: string, approved: boolean) {
+    NotificationService.later(tenantId, null, async () => [
+      {
+        to: "admins",
+        kind: "attendance.qr",
+        title: approved ? "New attendance QR code is ready" : "New attendance QR code was not approved",
+        body: approved ? "The old printed QR code no longer works. Print the new one and put it up." : "Your old QR code keeps working.",
+        link: "/attendance/qr",
+      },
+    ]);
+  },
+
   /** A parent asked for leave: the class teacher (who answers it), the school, and the staff who may answer it. */
   leaveApplied(tenantId: string, actorId: string, leave: LeaveFacts, unit: UnitRef | null) {
     NotificationService.later(tenantId, actorId, async () => {

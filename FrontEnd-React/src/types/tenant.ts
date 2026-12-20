@@ -105,6 +105,15 @@ export interface SchoolReview {
   whatsapp: WhatsAppAccess;
 }
 
+/** A school (or one of its branches) waiting for the super admin to allow a new attendance QR. */
+export interface QrRequest {
+  id: string;
+  schoolName: string;
+  branchName: string | null;
+  askedAt: string;
+  askedBy: string | null;
+}
+
 /** `allowed`: the super admin's permission. `enabled`: the school's own switch. */
 export interface WhatsAppAccess {
   allowed: boolean;

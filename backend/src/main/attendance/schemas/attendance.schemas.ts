@@ -135,6 +135,7 @@ export const decideStaffLeaveSchema = z.object({
 export type DecideStaffLeaveInput = z.infer<typeof decideStaffLeaveSchema>;
 
 export const leaveIdParamSchema = z.object({ id: objectId });
+export const qrRequestIdParamSchema = z.object({ id: objectId });
 
 // ---- Half day, and leaving early (2026-12-18) ----------------------------------------------------------------------------------------
 

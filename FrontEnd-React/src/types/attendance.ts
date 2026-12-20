@@ -318,6 +318,8 @@ export interface AttendanceQr {
   branchName: string | null;
   code: string | null;
   createdAt: string | null;
+  /** When a new QR was asked for and still waits for the super admin; null when none does. */
+  newCodeAskedAt: string | null;
   /** How the teachers and staff mark (2026-12-08), and whether a later scan of the day is leaving. */
   method: AttendanceMethod;
   scanOut: boolean;

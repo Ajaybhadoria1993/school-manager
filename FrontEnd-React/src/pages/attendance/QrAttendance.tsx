@@ -12,7 +12,7 @@ import { useToast } from "../../components/ui/toast-context";
 import { useGetAttendanceQrQuery, useMakeAttendanceQrMutation, useSetAttendanceRuleMutation } from "../../redux/api/attendanceApi";
 import type { AttendanceMethod, AttendanceQr } from "../../types/attendance";
 import { getApiError } from "../../utils/apiErrors";
-import { cn } from "../../utils/helpers";
+import { cn, formatDate } from "../../utils/helpers";
 
 const WAYS: { key: AttendanceMethod; label: string; line: string; icon: typeof QrCode }[] = [
   { key: "button", label: "I am present button", line: "They press the button in the app or on the website.", icon: MousePointerClick },
@@ -110,7 +110,8 @@ export default function QrAttendancePage() {
 
   async function generate() {
     try {
-      await make().unwrap();
+      const made = await make().unwrap();
+      if (made.data.newCodeAskedAt) toast.push("success", "Your old QR code works until it is approved.", "Request sent");
       setAsking(false);
     } catch (error) {
       toast.push("error", getApiError(error)?.message ?? "Try again.", "Could not make the QR code");
@@ -145,11 +146,18 @@ export default function QrAttendancePage() {
                   <Printer aria-hidden className="size-4" />
                   Print
                 </Button>
-                <Button variant="outline" onClick={() => setAsking(true)}>
-                  <RefreshCw aria-hidden className="size-4" />
-                  New QR code
-                </Button>
+                {!qr.newCodeAskedAt && (
+                  <Button variant="outline" onClick={() => setAsking(true)}>
+                    <RefreshCw aria-hidden className="size-4" />
+                    New QR code
+                  </Button>
+                )}
               </div>
+              {qr.newCodeAskedAt && (
+                <p role="status" className="rounded-xl bg-warning-soft p-3 text-xs font-semibold text-warning">
+                  New QR code asked on {formatDate(qr.newCodeAskedAt)}. It is waiting for approval; this one works until then.
+                </p>
+              )}
             </>
           ) : (
             <>
@@ -188,12 +196,14 @@ export default function QrAttendancePage() {
                 Cancel
               </Button>
               <Button loading={making} onClick={generate}>
-                Make new
+                Send request
               </Button>
             </>
           }
         >
-          <p className="text-sm text-foreground">The printed QR code will stop working. Print the new one and put it up in its place.</p>
+          <p className="text-sm text-foreground">
+            EduCentrex has to approve a new QR code. Your printed one keeps working until then. After approval it stops working: print the new one and put it up in its place.
+          </p>
         </AppModal>
       )}
     </div>
