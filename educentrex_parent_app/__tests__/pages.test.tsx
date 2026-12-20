@@ -13,7 +13,8 @@ import {
   type RootStackParamList,
   type TabKey,
 } from '@/navigation/routes';
-import { reportCard, serve, session } from './support/fakeServer';
+import type { ChildExams, ReportCard } from '@/features/child/types';
+import { ANSWERS, reportCard, serve, session } from './support/fakeServer';
 import { screenText } from './support/screenText';
 
 let tree: ReactTestRenderer.ReactTestRenderer;
@@ -149,6 +150,29 @@ it('marks: once the class teacher has published, the child\u2019s total, each su
     await until(line);
     expect(text()).toContain(line);
   }
+});
+
+it('a grade the teacher gave is shown as the grade, on the marks and on the report card', async () => {
+  const exams = ANSWERS['/parent/children/c1/exams'] as ChildExams;
+  const card = ANSWERS['/parent/children/c1/report-card'] as ReportCard;
+  const [exam] = exams.items;
+  const given = { ...exam.papers[0], result: { marks: 42.5, absent: false, percent: 85, grade: 'A' } };
+  const ok = (data: unknown) => () => ({ status: 200, body: { success: true, data } });
+  serve({
+    '/parent/children/c1/exams': ok({ ...exams, items: [{ ...exam, papers: [given] }] }),
+    '/parent/children/c1/report-card': ok({
+      ...card,
+      subjects: [{ ...card.subjects[0], marks: 42.5, outOf: 50, given: 'A' }],
+    }),
+  });
+  await open();
+  await showMarks();
+  await until('Grade A');
+  expect(text()).toContain('Grade A');
+  expect(text()).not.toContain('42.5');
+  await go('ReportCard', { examId: 'e1' });
+  await until('Grade A');
+  expect(text()).not.toContain('42.5');
 });
 
 it('marks: before the class teacher publishes, there are no marks and no report card', async () => {

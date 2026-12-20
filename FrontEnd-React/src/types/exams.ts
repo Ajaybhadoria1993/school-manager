@@ -196,7 +196,7 @@ export interface MarksSheet {
   average: number | null;
   /** Held to the rule (docs/requests.md): a child's marks entered are `locked`, changed only with a request the school admin accepts. */
   limited?: boolean;
-  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; marks: number | null; absent: boolean; locked?: boolean }[];
+  students: { id: string; name: string; admissionNumber: string; rollNumber: number | null; marks: number | null; absent: boolean; locked?: boolean; grade?: string | null }[];
 }
 
 export interface MarksInput {
@@ -211,7 +211,7 @@ export interface ChildPaper extends PaperOfClass {
   chapters?: string | null;
   chapterFiles?: ChapterFile[];
   /** The child's own result in it; null until the marks are entered. */
-  result: { marks: number | null; absent: boolean; percent: number | null } | null;
+  result: { marks: number | null; absent: boolean; percent: number | null; grade?: string } | null;
 }
 
 export interface ChildExam extends Exam {
@@ -486,7 +486,7 @@ export interface ClassResult {
     name: string;
     admissionNumber: string;
     rollNumber: number | null;
-    results: ({ marks: number | null; absent: boolean; outOf: number | null } | null)[];
+    results: ({ marks: number | null; absent: boolean; outOf: number | null; grade?: string } | null)[];
     total: number | null;
     outOf: number;
     percent: number | null;

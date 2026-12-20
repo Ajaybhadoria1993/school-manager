@@ -123,6 +123,26 @@ describe("a grade where marks would be", () => {
   });
 });
 
+describe("what a parent sees of a grade", () => {
+  it("is the grade on the child's marks and report card, once the class is published", async () => {
+    const { s, exam, addPaper, save, setScale } = await setUp();
+    const paper = await addPaper(s.english);
+    await setScale(s.tokens.dev);
+    await save(paper.id, s.tokens.dev, [
+      { studentId: s.asha.id, marks: null, grade: "A" },
+      { studentId: s.kabir.id, marks: 30 },
+    ]);
+    const published = await request(app).post(`${api}/${exam.id}/publish`).set(auth(s.tokens.meena)).send({ classId: s.a.classId, sectionId: s.a.sectionId });
+    expect(published.status, JSON.stringify(published.body)).toBe(200);
+
+    const child = `/api/v1/parent/children/${s.asha.id}`;
+    const exams = await request(app).get(`${child}/exams`).set(auth(s.tokens.ravi));
+    expect(exams.body.data.items[0].papers[0].result).toMatchObject({ grade: "A", marks: 42.5 });
+    const card = await request(app).get(`${child}/report-card?examId=${exam.id}`).set(auth(s.tokens.ravi));
+    expect(card.body.data.subjects[0]).toMatchObject({ given: "A" });
+  });
+});
+
 describe("the lines of a subject, from the school's marksheet template", () => {
   it("are asked for line by line, and add up to the paper's marks out of the lines' own total", async () => {
     const { s, addPaper, sheet, save, setScale, template } = await setUp();

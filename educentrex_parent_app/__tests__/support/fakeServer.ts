@@ -70,7 +70,7 @@ const paper = {
   result: { marks: 60, absent: false, percent: 75 },
 };
 
-const ANSWERS: Record<string, unknown> = {
+export const ANSWERS: Record<string, unknown> = {
   '/auth/me': { user: session.user, tenant: session.tenant },
   '/parent/schools': [
     {
