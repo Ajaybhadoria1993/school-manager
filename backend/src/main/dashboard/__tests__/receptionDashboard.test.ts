@@ -8,6 +8,8 @@ import { schoolDayOnOrBefore } from "../../../test/schoolDay";
 import { addColleague } from "../../../test/schools";
 import { auth } from "../../../test/timetable";
 import { Inquiry } from "../../inquiries/models/Inquiry";
+import { StaffMember } from "../../staff/models/StaffMember";
+import { Teacher } from "../../staff/models/Teacher";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 
 /**
@@ -17,6 +19,15 @@ import { todayInIndia } from "../../students/schemas/students.schemas";
  */
 
 const date = schoolDayOnOrBefore(todayInIndia());
+
+/**
+ * A person counts from the day they were added to the app (teacher.service.ts `startOf`). On a Sunday `date` is yesterday, before these
+ * tests' people were added, so they are written as added some days ago.
+ */
+async function addedDaysAgo() {
+  const change = { $set: { createdAt: new Date(Date.now() - 10 * 86_400_000) } };
+  await Promise.all([Teacher.collection.updateMany({}, change), StaffMember.collection.updateMany({}, change)]);
+}
 const desk = (token: string) => request(app).get("/api/v1/dashboard/reception").query({ date }).set(auth(token));
 const person = { userId: "64b000000000000000000001", name: "Priya" };
 
@@ -27,6 +38,7 @@ beforeEach(async () => {
   await seedSuperAdmin();
   s = await classroomSchool();
   reception = await addColleague(s.tenantId, "receptionist");
+  await addedDaysAgo();
   await request(app)
     .put("/api/v1/classroom/attendance")
     .set(auth(s.tokens.meena))
@@ -62,6 +74,7 @@ describe("the children of the day", () => {
 describe("the teachers and the staff of the day", () => {
   it("says where each one is: in (with the time), absent, or not in yet", async () => {
     await postStaff(s.token, { name: "Ramesh Kumar", role: "peon" });
+    await addedDaysAgo();
     const data = (await desk(reception)).body.data;
     const meena = data.teachers.people.find((p: { name: string }) => p.name === "Meena Singh");
     expect(meena).toMatchObject({ status: "present", time: "00:00" });
@@ -114,6 +127,7 @@ describe("who sees what", () => {
   it("another school sees only its own day", async () => {
     const other = await classroomSchool("Other Public School", "oth.");
     const otherDesk = await addColleague(other.tenantId, "receptionist");
+    await addedDaysAgo();
     const data = (await desk(otherDesk)).body.data;
     expect(data.students).toMatchObject({ taken: 0, absent: [] });
     // Its own Meena Singh was marked by nobody.
