@@ -10,6 +10,8 @@ import { createSchool } from "../../../test/schools";
 import { addedToTheApp } from "../../../test/teachers";
 import { addTiming, auth } from "../../../test/timetable";
 import { itKeepsSchoolsApart } from "../../../test/tenantIsolation";
+import { Notification } from "../../notifications/models/Notification";
+import { NotificationService } from "../../notifications/services/notification.service";
 import { StaffMember } from "../../staff/models/StaffMember";
 import { AttendanceQr } from "../models/AttendanceQr";
 
@@ -33,6 +35,12 @@ const answer = (token: string, id: string, how: "approve" | "reject") => request
 
 const superAdminToken = async () =>
   (await request(app).post("/api/v1/auth/login").send({ email: process.env.SUPER_ADMIN_EMAIL, password: process.env.SUPER_ADMIN_PASSWORD })).body.data.accessToken as string;
+
+/** What the school's bell says about its QR requests. */
+const bell = async (tenantId: string) => {
+  await NotificationService.idle();
+  return (await Notification.find({ tenantId, kind: "attendance.qr" }).lean()).map((n) => n.title);
+};
 
 type Row = { id: string; records: { status: string; checkedInTime: string | null; checkedOutTime: string | null; log: { action: string; time: string }[] }[] };
 const dayOfRow = (res: request.Response, list: "teachers" | "staff", id: string) => (res.body.data[list] as Row[]).find((p) => p.id === id)!.records[0];
@@ -113,6 +121,7 @@ describe("asking for a new one", () => {
     const root = await superAdminToken();
     const [{ id }] = (await waiting(root)).body.data;
     expect((await answer(root, id, "reject")).status).toBe(200);
+    expect(await bell(s.tenantId)).toEqual(["New attendance QR code was not approved"]);
     expect((await readQr(s.token)).body.data).toMatchObject({ code, newCodeAskedAt: null });
     expect((await answer(root, id, "approve")).body.code).toBe("QR_REQUEST_NOT_FOUND");
     expect((await makeQr(s.token)).body.data.newCodeAskedAt).not.toBeNull();
@@ -182,6 +191,7 @@ describe("scanning it", () => {
     const root = await superAdminToken();
     const [request_] = (await waiting(root)).body.data;
     expect((await answer(root, request_.id, "approve")).status).toBe(200);
+    expect(await bell(s.tenantId)).toEqual(["New attendance QR code is ready"]);
     const fresh = (await readQr(s.token)).body.data;
     expect(fresh.newCodeAskedAt).toBeNull();
     expect(fresh.code).not.toBe(code);
