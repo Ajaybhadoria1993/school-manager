@@ -12,7 +12,7 @@ import { AppThemeProvider } from "../../../theme/AppThemeProvider";
 import type { MyProfile, OnboardingState, UserRole } from "../../../types";
 import SettingsPage from "../Settings";
 
-/** Settings (docs/profiles.md): the sections listed at the left (Personal details, Appearance, School details, Letter templates), the chosen one beside them. */
+/** Settings (docs/profiles.md): the sections listed at the left (Personal details, Appearance, School details, Letter templates, Marksheet template), the chosen one beside them. */
 
 const ADMIN: MyProfile = {
   kind: "account",
@@ -99,7 +99,7 @@ describe("Settings: who sees what", () => {
   it("the administrator opens on Personal details; the sections are listed under their headings", async () => {
     const { calls } = openPage("school_admin");
     expect(await field(/^Name/)).toHaveValue("Asha Verma");
-    expect(tabs()).toEqual(["Personal details", "Appearance", "School details", "Letter templates"]);
+    expect(tabs()).toEqual(["Personal details", "Appearance", "School details", "Letter templates", "Marksheet template"]);
     const list = within(screen.getByRole("navigation", { name: "Settings sections" }));
     expect(list.getByText("Your account")).toBeInTheDocument();
     expect(list.getByText("School")).toBeInTheDocument();

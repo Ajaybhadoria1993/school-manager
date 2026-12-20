@@ -18,6 +18,7 @@ export * from "./transport";
 export * from "./fees";
 export * from "./profile";
 export * from "./letters";
+export * from "./marksheet";
 export * from "./studentPickup";
 export * from "./subscription";
 export * from "./inquiries";

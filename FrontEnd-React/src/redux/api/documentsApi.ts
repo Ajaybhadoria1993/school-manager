@@ -1,5 +1,5 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
-import type { AdmitCard, ApiResponse, Certificate, CertificateSheet, CertificateType, DocumentOptions, DocumentSettings, GradeBand, IdCard, ReportCard } from "../../types";
+import type { MarksheetLetterhead, MarksheetPage, MarksheetTemplate, MarksheetTemplateBody, AdmitCard, ApiResponse, Certificate, CertificateSheet, CertificateType, DocumentOptions, DocumentSettings, GradeBand, IdCard, ReportCard } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
 /**
@@ -9,7 +9,7 @@ import { baseQueryWithReauth } from "./baseQueryWithReauth";
 export const documentsApi = createApi({
   reducerPath: "documentsApi",
   baseQuery: baseQueryWithReauth,
-  tagTypes: ["Documents"],
+  tagTypes: ["Documents", "Marksheet"],
   refetchOnMountOrArgChange: true,
   endpoints: (build) => ({
     getDocumentOptions: build.query<ApiResponse<DocumentOptions>, void>({ query: () => "/documents/options", providesTags: ["Documents"] }),
@@ -33,6 +33,35 @@ export const documentsApi = createApi({
     getClassAdmitCards: build.query<ApiResponse<{ items: AdmitCard[] }>, { classId: string; examId: string; sectionId?: string }>({
       query: ({ classId, examId, sectionId }) => ({ url: `/documents/classes/${classId}/admit-cards`, params: { examId, ...(sectionId ? { sectionId } : {}) } }),
       providesTags: ["Documents"],
+    }),
+    getMarksheet: build.query<ApiResponse<MarksheetPage>, void>({ query: () => "/documents/marksheet", providesTags: ["Marksheet"] }),
+    saveMarksheetLetterhead: build.mutation<ApiResponse<MarksheetLetterhead>, MarksheetLetterhead>({
+      query: (body) => ({ url: "/documents/marksheet/letterhead", method: "PUT", body }),
+      invalidatesTags: ["Marksheet"],
+    }),
+    saveMarksheetLogo: build.mutation<ApiResponse<{ boardLogo: string | null }>, File>({
+      query: (file) => {
+        const body = new FormData();
+        body.append("logo", file);
+        return { url: "/documents/marksheet/logo", method: "PUT", body };
+      },
+      invalidatesTags: ["Marksheet"],
+    }),
+    removeMarksheetLogo: build.mutation<ApiResponse<{ boardLogo: string | null }>, void>({
+      query: () => ({ url: "/documents/marksheet/logo", method: "DELETE" }),
+      invalidatesTags: ["Marksheet"],
+    }),
+    createMarksheetTemplate: build.mutation<ApiResponse<MarksheetTemplate>, MarksheetTemplateBody>({
+      query: (body) => ({ url: "/documents/marksheet/templates", method: "POST", body }),
+      invalidatesTags: ["Marksheet"],
+    }),
+    saveMarksheetTemplate: build.mutation<ApiResponse<MarksheetTemplate>, MarksheetTemplate>({
+      query: ({ id, ...body }) => ({ url: `/documents/marksheet/templates/${id}`, method: "PUT", body }),
+      invalidatesTags: ["Marksheet"],
+    }),
+    removeMarksheetTemplate: build.mutation<ApiResponse<{ id: string }>, string>({
+      query: (id) => ({ url: `/documents/marksheet/templates/${id}`, method: "DELETE" }),
+      invalidatesTags: ["Marksheet"],
     }),
     saveRemark: build.mutation<ApiResponse<{ remark: string | null }>, { studentId: string; examId: string; remark: string }>({
       query: (body) => ({ url: "/documents/remarks", method: "PUT", body }),
@@ -70,6 +99,13 @@ export const documentsApi = createApi({
 
 export const {
   useGetDocumentOptionsQuery,
+  useGetMarksheetQuery,
+  useSaveMarksheetLetterheadMutation,
+  useCreateMarksheetTemplateMutation,
+  useSaveMarksheetLogoMutation,
+  useRemoveMarksheetLogoMutation,
+  useSaveMarksheetTemplateMutation,
+  useRemoveMarksheetTemplateMutation,
   useGetIdCardQuery,
   useGetReportCardQuery,
   useGetClassIdCardsQuery,

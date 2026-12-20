@@ -5810,6 +5810,395 @@
     }
   },
   {
+    "model": "MarksheetLetterhead",
+    "collection": "marksheetletterheads",
+    "timestamps": true,
+    "optimisticConcurrency": false,
+    "indexes": [
+      {
+        "keys": {
+          "tenantId": 1
+        },
+        "unique": true,
+        "name": "one_marksheet_letterhead_per_school",
+        "background": true
+      }
+    ],
+    "fields": {
+      "__v": {
+        "type": "Number"
+      },
+      "_id": {
+        "type": "ObjectId"
+      },
+      "address": {
+        "type": "String",
+        "maxlength": 250,
+        "trim": true,
+        "default": null
+      },
+      "color": {
+        "type": "String",
+        "default": "#1e2a6e"
+      },
+      "createdAt": {
+        "type": "Date",
+        "immutable": true
+      },
+      "email": {
+        "type": "String",
+        "maxlength": 120,
+        "trim": true,
+        "default": null
+      },
+      "fieldStyle": {
+        "type": "String",
+        "enum": [
+          "lines",
+          "boxes"
+        ],
+        "default": "lines"
+      },
+      "footerNote": {
+        "type": "String",
+        "maxlength": 200,
+        "trim": true,
+        "default": null
+      },
+      "layout": {
+        "type": "String",
+        "enum": [
+          "classic",
+          "modern",
+          "compact",
+          "frame",
+          "stripe",
+          "cream"
+        ],
+        "default": "classic"
+      },
+      "name": {
+        "type": "String",
+        "maxlength": 150,
+        "trim": true,
+        "default": null
+      },
+      "phone": {
+        "type": "String",
+        "maxlength": 120,
+        "trim": true,
+        "default": null
+      },
+      "showLogo": {
+        "type": "Boolean",
+        "default": true
+      },
+      "showSession": {
+        "type": "Boolean",
+        "default": false
+      },
+      "signatures": {
+        "type": "Array",
+        "default": [],
+        "items": {
+          "type": "String"
+        }
+      },
+      "signaturesInTable": {
+        "type": "Boolean",
+        "default": false
+      },
+      "tenantId": {
+        "type": "ObjectId",
+        "required": true,
+        "immutable": true,
+        "ref": "Tenant"
+      },
+      "textSize": {
+        "type": "String",
+        "enum": [
+          "small",
+          "medium",
+          "large"
+        ],
+        "default": "medium"
+      },
+      "title": {
+        "type": "String",
+        "maxlength": 80,
+        "trim": true,
+        "default": "STUDENT PROGRESS REPORT CARD"
+      },
+      "titleColor": {
+        "type": "String",
+        "default": null
+      },
+      "topLine": {
+        "type": "String",
+        "maxlength": 200,
+        "trim": true,
+        "default": null
+      },
+      "updatedAt": {
+        "type": "Date"
+      },
+      "watermarkLogo": {
+        "type": "Boolean",
+        "default": false
+      },
+      "watermarkName": {
+        "type": "Boolean",
+        "default": false
+      }
+    }
+  },
+  {
+    "model": "MarksheetLogo",
+    "collection": "marksheetlogos",
+    "timestamps": true,
+    "optimisticConcurrency": false,
+    "indexes": [
+      {
+        "keys": {
+          "tenantId": 1
+        },
+        "unique": true,
+        "name": "one_marksheet_logo_per_school",
+        "background": true
+      }
+    ],
+    "fields": {
+      "__v": {
+        "type": "Number"
+      },
+      "_id": {
+        "type": "ObjectId"
+      },
+      "contentType": {
+        "type": "String",
+        "required": true
+      },
+      "createdAt": {
+        "type": "Date",
+        "immutable": true
+      },
+      "data": {
+        "type": "Buffer",
+        "required": "(code)",
+        "default": null
+      },
+      "storageKey": {
+        "type": "String",
+        "default": null
+      },
+      "tenantId": {
+        "type": "ObjectId",
+        "required": true,
+        "immutable": true,
+        "ref": "Tenant"
+      },
+      "updatedAt": {
+        "type": "Date"
+      }
+    }
+  },
+  {
+    "model": "MarksheetTemplate",
+    "collection": "marksheettemplates",
+    "timestamps": true,
+    "optimisticConcurrency": false,
+    "indexes": [
+      {
+        "keys": {
+          "tenantId": 1,
+          "nameKey": 1
+        },
+        "unique": true,
+        "name": "one_marksheet_template_per_name",
+        "background": true
+      }
+    ],
+    "fields": {
+      "__v": {
+        "type": "Number"
+      },
+      "_id": {
+        "type": "ObjectId"
+      },
+      "classIds": {
+        "type": "Array",
+        "default": [],
+        "items": {
+          "type": "ObjectId",
+          "ref": "SchoolClass"
+        }
+      },
+      "columns": {
+        "type": "Array",
+        "default": [],
+        "fields": {
+          "counts": {
+            "type": "Number",
+            "default": 100
+          },
+          "label": {
+            "type": "String",
+            "required": true,
+            "maxlength": 30,
+            "trim": true
+          }
+        }
+      },
+      "createdAt": {
+        "type": "Date",
+        "immutable": true
+      },
+      "name": {
+        "type": "String",
+        "required": true,
+        "maxlength": 60,
+        "trim": true
+      },
+      "nameKey": {
+        "type": "String",
+        "required": true
+      },
+      "percentageRow": {
+        "type": "String",
+        "maxlength": 40,
+        "trim": true,
+        "default": null
+      },
+      "studentFields": {
+        "type": "Array",
+        "default": [],
+        "fields": {
+          "key": {
+            "type": "String",
+            "required": true,
+            "enum": [
+              "name",
+              "fatherName",
+              "motherName",
+              "className",
+              "section",
+              "dateOfBirth",
+              "rollNumber",
+              "admissionNumber",
+              "formNumber",
+              "address",
+              "custom"
+            ]
+          },
+          "label": {
+            "type": "String",
+            "required": true,
+            "maxlength": 40,
+            "trim": true
+          },
+          "size": {
+            "type": "String",
+            "enum": [
+              "full",
+              "half",
+              "small"
+            ],
+            "default": "half"
+          }
+        }
+      },
+      "subjects": {
+        "type": "Array",
+        "default": [],
+        "fields": {
+          "name": {
+            "type": "String",
+            "required": true,
+            "maxlength": 60,
+            "trim": true
+          },
+          "parts": {
+            "type": "Array",
+            "default": [],
+            "fields": {
+              "cells": {
+                "type": "Array",
+                "default": [],
+                "items": {
+                  "type": "Mixed"
+                }
+              },
+              "name": {
+                "type": "String",
+                "maxlength": 20,
+                "trim": true,
+                "default": ""
+              }
+            }
+          }
+        }
+      },
+      "summary": {
+        "type": "Array",
+        "default": [],
+        "fields": {
+          "key": {
+            "type": "String",
+            "required": true,
+            "enum": [
+              "total",
+              "percentage",
+              "grade",
+              "division",
+              "rank",
+              "attendance",
+              "result",
+              "remark",
+              "custom"
+            ]
+          },
+          "label": {
+            "type": "String",
+            "required": true,
+            "maxlength": 40,
+            "trim": true
+          }
+        }
+      },
+      "summaryPairs": {
+        "type": "Boolean",
+        "default": false
+      },
+      "tableTitle": {
+        "type": "String",
+        "maxlength": 40,
+        "trim": true,
+        "default": null
+      },
+      "tenantId": {
+        "type": "ObjectId",
+        "required": true,
+        "immutable": true,
+        "ref": "Tenant"
+      },
+      "totalColumn": {
+        "type": "String",
+        "maxlength": 40,
+        "trim": true,
+        "default": null
+      },
+      "totalRow": {
+        "type": "String",
+        "maxlength": 40,
+        "trim": true,
+        "default": null
+      },
+      "updatedAt": {
+        "type": "Date"
+      }
+    }
+  },
+  {
     "model": "Notification",
     "collection": "notifications",
     "timestamps": {

@@ -1,6 +1,9 @@
 import { Router } from "express";
+import { createTemplate, getMarksheet, marksheetExists, removeMarksheetLogo, removeTemplate, saveLetterhead, saveMarksheetLogo, saveTemplate } from "../../controllers/marksheet.controller";
+import { marksheetLetterheadSchema, marksheetTemplateSchema } from "../../schemas/marksheet.schemas";
 import { requireAuth } from "../../../../middleware/auth";
 import { requireSchoolPermission } from "../../../../middleware/permission";
+import { logoFile } from "../../../../middleware/uploadLogo";
 import { photoFile } from "../../../../middleware/uploadPhoto";
 import { validate } from "../../../../middleware/validate";
 import { cancelCertificate, getAdmitCard, getCertificate, getClassAdmitCards, getClassIdCards, getClassReportCards, getIdCard, getOptions, getPhoto, getReportCard, getSettings, getStaffDocumentStatus, getStudentsDocumentStatus, getTeachersDocumentStatus, issueCertificate, listCertificates, removePhoto, resetSettings, searchStudents, saveRemark, savePhoto, saveSettings } from "../../controllers/documents.controller";
@@ -48,5 +51,14 @@ router.get("/certificates", see, validate(certificatesQuerySchema, "query"), lis
 router.get("/certificates/:id", see, validate(idParamSchema, "params"), getCertificate);
 router.post("/students/:id/certificates", manage, validate(idParamSchema, "params"), validate(issueCertificateSchema), issueCertificate);
 router.post("/certificates/:id/cancel", manage, validate(idParamSchema, "params"), validate(cancelCertificateSchema), cancelCertificate);
+
+// Marksheet templates (2026-12-20): one header and footer for the school, a format for each group of classes. For whoever sets the grading.
+router.get("/marksheet", manage, getMarksheet);
+router.put("/marksheet/letterhead", manage, validate(marksheetLetterheadSchema), saveLetterhead);
+router.put("/marksheet/logo", manage, logoFile, saveMarksheetLogo);
+router.delete("/marksheet/logo", manage, removeMarksheetLogo);
+router.post("/marksheet/templates", manage, validate(marksheetTemplateSchema), createTemplate);
+router.put("/marksheet/templates/:id", manage, validate(idParamSchema, "params"), marksheetExists, validate(marksheetTemplateSchema), saveTemplate);
+router.delete("/marksheet/templates/:id", manage, validate(idParamSchema, "params"), removeTemplate);
 
 export default router;

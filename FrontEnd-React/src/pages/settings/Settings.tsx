@@ -1,5 +1,5 @@
 import { Link, useSearchParams } from "react-router";
-import { Building2, Check, MailOpen, Moon, Palette, Pencil, Sun, UserRound, type LucideIcon } from "lucide-react";
+import { Building2, Check, FileSpreadsheet, MailOpen, Moon, Palette, Pencil, Sun, UserRound, type LucideIcon } from "lucide-react";
 import { FeatureGate } from "../../features/FeatureGate";
 import { PROFILE_ROLES } from "../../constants/profile";
 import { useAuth } from "../../hooks/useAuth";
@@ -7,6 +7,7 @@ import { LetterTemplatesTab } from "../../components/settings/LetterTemplatesTab
 import { PersonalDetailsTab } from "../../components/settings/PersonalDetailsTab";
 import { SchoolDetailsTab } from "../../components/settings/SchoolDetailsTab";
 import { SchoolOverview } from "../../components/settings/SchoolOverview";
+import { MarksheetTab } from "../../components/settings/marksheet/MarksheetTab";
 import { WhatsAppSettingCard } from "../../components/settings/WhatsAppSettingCard";
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { Button } from "../../components/ui/Button";
@@ -19,7 +20,7 @@ import { canOnSchool } from "../../utils/permissions";
 const choice =
   "flex min-h-14 items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20";
 
-type SectionId = "personal" | "appearance" | "school" | "letters";
+type SectionId = "personal" | "appearance" | "school" | "letters" | "marksheet";
 interface Section {
   id: SectionId;
   label: string;
@@ -30,7 +31,7 @@ interface Section {
  * Settings (opened from the account menu at the top): the sections are listed at the left under their headings and the chosen one is beside
  * them (2026-12-20). **Personal details** (everyone who works at the school, docs/profiles.md), **Appearance** (this device's look), **School
  * details** (the admin, and whoever was given *school.settings*: the school as saved, and *Edit Profile* for its form, branches and WhatsApp
- * messages) and **Letter templates** (who may change letters, docs/letters.md). The section is kept in the address. A new setting is one more
+ * messages) **Letter templates** (who may change letters, docs/letters.md) and **Marksheet template** (who may manage documents). The section is kept in the address. A new setting is one more
  * row in `groups` and its content below.
  */
 export default function SettingsPage() {
@@ -51,6 +52,7 @@ export default function SettingsPage() {
       items: [
         ...(ofSchool("school.settings") ? [{ id: "school" as const, label: "School details", icon: Building2 }] : []),
         ...(ofSchool("letters.manage") ? [{ id: "letters" as const, label: "Letter templates", icon: MailOpen }] : []),
+        ...(ofSchool("documents.manage") ? [{ id: "marksheet" as const, label: "Marksheet template", icon: FileSpreadsheet }] : []),
       ],
     },
   ].filter((group) => group.items.length > 0);
@@ -117,6 +119,11 @@ export default function SettingsPage() {
             </>
           )}
           {section.id === "letters" && <LetterTemplatesTab />}
+          {section.id === "marksheet" && (
+            <FeatureGate feature="documents" className="block">
+              <MarksheetTab />
+            </FeatureGate>
+          )}
         </section>
       </div>
     </div>
