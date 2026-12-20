@@ -4,6 +4,7 @@ import { AcademicYear } from "../../academics/models/AcademicYear";
 import { SchoolClass } from "../../academics/models/SchoolClass";
 import { Section } from "../../academics/models/Section";
 import { sectionCounts } from "../../academics/sectionName";
+import { PhotoService } from "../../documents/services/photo.service";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { isDuplicateKey } from "../../academics/services/shared";
 import { seatedIn } from "../../academics/services/viewedYear";
@@ -238,7 +239,7 @@ export class StudentService {
    * database: one aggregation over the year's enrolments, so a screen never downloads every student to filter them. Each row carries
    * the class and section names and the primary guardian.
    */
-  static async list(tenantId: string, query: ListStudentsQuery, currentYearOnly = false): Promise<StudentPage> {
+  static async list(tenantId: string, query: ListStudentsQuery, currentYearOnly = false, withPhotos = true): Promise<StudentPage> {
     const school = new Types.ObjectId(tenantId);
     const year = currentYearOnly ? await activeYear(school) : await shownYear(school);
     if (!year) return { academicYear: null, items: [], page: query.page, limit: query.limit, total: 0, totalPages: 1 };
@@ -349,6 +350,7 @@ export class StudentService {
       await StudentSettingsService.needs(tenantId),
       new Map(pageRows.map((row) => [row.student._id.toString(), row.rollNumber ?? null]))
     );
+    const photos = await PhotoService.manyOf(school, withPhotos ? pageRows.map((row) => row.student._id) : []);
 
     return {
       academicYear: { id: year._id.toString(), name: year.name },
@@ -356,6 +358,7 @@ export class StudentService {
         ...summaryOf(row.student),
         formNumber: row.student.formNumber ?? null,
         missingCount: lacking.get(row.student._id.toString())?.length ?? 0,
+        photo: photos.get(row.student._id.toString()) ?? null,
         place: {
           enrolmentId: row._id.toString(),
           classId: row.classId.toString(),

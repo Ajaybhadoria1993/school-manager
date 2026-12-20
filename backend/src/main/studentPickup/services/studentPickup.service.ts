@@ -81,7 +81,7 @@ export class StudentPickupService {
       dir: "asc",
     };
     // Dismissal always uses the running year, even if an admin is browsing a closed year elsewhere.
-    const page = await StudentService.list(tenantId, listQuery, true);
+    const page = await StudentService.list(tenantId, listQuery, true, false);
     if (!page.academicYear) return { ...page, items: [] };
     const day = indiaNow().date;
     const ids = page.items.map((student) => new Types.ObjectId(student.id));

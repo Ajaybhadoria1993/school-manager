@@ -183,7 +183,7 @@ export function InactiveStudentsList() {
                       )}
                       <td className="px-4 py-3 align-middle">
                         <div className="flex items-center gap-3">
-                          <StudentFace gender={s.gender} size="sm" />
+                          <StudentFace gender={s.gender} photo={s.photo} size="sm" />
                           <div className="min-w-0">
                             <Link to={`/school/students/${s.id}`} className="block truncate font-bold text-foreground hover:text-primary-deep focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20">
                               {s.name}

@@ -228,12 +228,20 @@ describe("Students, a school that has students", () => {
     expect(screen.getAllByText(/to fill in/).every((el) => /^3 to fill in$/.test(el.textContent ?? ""))).toBe(true);
   });
 
-  it("shows a drawn girl for a girl, a boy for a boy and a plain person when the gender is not known, in the list (it keeps no photos)", async () => {
+  it("shows a drawn girl for a girl, a boy for a boy and a plain person when the gender is not known, in the list when no photo is saved", async () => {
     school([ASHA, { ...KABIR, gender: "Male" }, { ...KABIR, id: "s3", name: "Neel Rao", firstName: "Neel", admissionNumber: "ADM-2026-0003", gender: null }]);
     openPage();
     await screen.findByText("Asha Verma");
     await waitFor(() => expect(document.querySelectorAll("svg[data-avatar]")).toHaveLength(3));
     expect(Array.from(document.querySelectorAll("svg[data-avatar]")).map((el) => el.getAttribute("data-avatar"))).toEqual(["girl", "boy", "neutral"]);
+  });
+
+  it("shows the student's own photo instead of the drawing once one is saved", async () => {
+    school([{ ...ASHA, photo: "data:image/png;base64,QUJD" }]);
+    openPage();
+    await screen.findByText("Asha Verma");
+    await waitFor(() => expect(document.querySelector('img[src="data:image/png;base64,QUJD"]')).not.toBeNull());
+    expect(document.querySelector("svg[data-avatar]")).toBeNull();
   });
 
   it("Add student carries the class and section chosen in the list, so the form opens with them filled in", async () => {
