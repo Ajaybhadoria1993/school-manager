@@ -73,6 +73,8 @@ export interface StudentRow {
   formNumber?: string | null;
   /** How many details the student still lacks (the list only); 0 or none is a complete student. */
   missingCount?: number;
+  /** The student's photo as a `data:` address (the list only); null when none is saved. */
+  photo?: string | null;
   place: StudentPlace | null;
   primaryGuardian: { id: string; name: string; relation: Relation; mobile: string | null } | null;
 }
@@ -597,6 +599,7 @@ export interface InactiveStudent {
   id: string;
   name: string;
   gender: Gender | null;
+  photo?: string | null;
   admissionNumber: string;
   dateOfBirth: string | null;
   className: string | null;

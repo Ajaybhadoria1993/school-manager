@@ -154,7 +154,7 @@ export function StudentTable({
               )}
               <td className="px-4 py-3 align-middle">
                 <div className="flex items-center gap-3">
-                  <StudentFace gender={student.gender} size="sm" className={cn("transition-transform duration-200 group-hover:scale-105", boxed && "size-11")} />
+                  <StudentFace gender={student.gender} photo={student.photo} size="sm" className={cn("transition-transform duration-200 group-hover:scale-105", boxed && "size-11")} />
                   <div className="min-w-0">
                     {onOpen ? (
                       <button type="button" onClick={() => onOpen(student)} aria-label={`${student.name}, ${student.admissionNumber}, ${where(student)}`} className={NAME}>

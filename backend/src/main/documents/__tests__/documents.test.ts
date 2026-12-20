@@ -75,6 +75,18 @@ describe("the ID card", () => {
     expect((await get(s.token, `/students/${s.asha.id}/id-card`)).body.data.student.photo).toBeNull();
   });
 
+  it("shows the photo in the student list too, and in the inactive list", async () => {
+    const s = await school();
+    await request(app).put(`${api}/students/${s.asha.id}/photo`).set(auth(s.token)).attach("photo", PNG, { filename: "asha.png", contentType: "image/png" });
+    const rows = async (path: string) => (await request(app).get(`/api/v1/students${path}`).set(auth(s.token))).body.data.items as { id: string; photo: string | null }[];
+    const active = await rows("");
+    expect(active.find((r) => r.id === s.asha.id)!.photo).toMatch(/^data:image\/png;base64,/);
+    expect(active.find((r) => r.id === s.kabir.id)!.photo).toBeNull();
+    const made = await request(app).post("/api/v1/students/deactivate").set(auth(s.token)).send({ ids: [s.asha.id] });
+    expect(made.status, JSON.stringify(made.body)).toBe(200);
+    expect((await rows("/inactive")).find((r) => r.id === s.asha.id)!.photo).toMatch(/^data:image\/png;base64,/);
+  });
+
   it("refuses what is not a picture (whatever its name says), a picture that is too big, a missing file and a student that is not the school's", async () => {
     const s = await school();
     const put = (id: string, buffer: Buffer | null, filename = "x.png") => {

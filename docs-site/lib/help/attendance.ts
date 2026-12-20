@@ -54,7 +54,7 @@ export const attendance: Article[] = [
       menu("/attendance/qr", "QR code"),
       look("Choose the way", "Choose how teachers and staff mark attendance: with the I am present button, or by scanning a QR code at school.", { text: "Scan the QR code" }),
       look("Fix the school's spot", "Set the pin saves where your school is on the map. Without it, people can mark from anywhere.", { text: "Set the pin" }),
-      look("Make the code", "Click Make QR code, print it and put it up in the school.", { text: "Make QR code" }),
+      look("Make the code", "Click Make QR code, print it and put it up in the school. A new code later needs EduCentrex to approve it; the old one works until then.", { text: "Make QR code" }),
       look("Save", "Click Save to keep your choice.", { text: "Save" }),
     ],
   },

@@ -10,6 +10,8 @@ import { createSchool } from "../../../test/schools";
 import { addedToTheApp } from "../../../test/teachers";
 import { addTiming, auth } from "../../../test/timetable";
 import { itKeepsSchoolsApart } from "../../../test/tenantIsolation";
+import { Notification } from "../../notifications/models/Notification";
+import { NotificationService } from "../../notifications/services/notification.service";
 import { StaffMember } from "../../staff/models/StaffMember";
 import { AttendanceQr } from "../models/AttendanceQr";
 
@@ -26,6 +28,19 @@ const at = (hhmm: string) => vi.spyOn(clock, "now").mockReturnValue(new Date(`${
 const makeQr = (token: string) => request(app).post(`${api}/qr`).set(auth(token));
 const readQr = (token: string) => request(app).get(`${api}/qr`).set(auth(token));
 const scan = (token: string, code: string) => request(app).post(`${api}/qr/scan`).set(auth(token)).send({ code });
+
+const requests = "/api/v1/tenants/qr-requests";
+const waiting = (token: string) => request(app).get(requests).set(auth(token));
+const answer = (token: string, id: string, how: "approve" | "reject") => request(app).post(`${requests}/${id}/${how}`).set(auth(token));
+
+const superAdminToken = async () =>
+  (await request(app).post("/api/v1/auth/login").send({ email: process.env.SUPER_ADMIN_EMAIL, password: process.env.SUPER_ADMIN_PASSWORD })).body.data.accessToken as string;
+
+/** What the school's bell says about its QR requests. */
+const bell = async (tenantId: string) => {
+  await NotificationService.idle();
+  return (await Notification.find({ tenantId, kind: "attendance.qr" }).lean()).map((n) => n.title);
+};
 
 type Row = { id: string; records: { status: string; checkedInTime: string | null; checkedOutTime: string | null; log: { action: string; time: string }[] }[] };
 const dayOfRow = (res: request.Response, list: "teachers" | "staff", id: string) => (res.body.data[list] as Row[]).find((p) => p.id === id)!.records[0];
@@ -85,6 +100,42 @@ describe("the school's attendance QR", () => {
   });
 });
 
+describe("asking for a new one", () => {
+  it("keeps the old QR working and tells the super admin which school asked", async () => {
+    const { s, code } = await setUp();
+    const madeAt = (await readQr(s.token)).body.data.createdAt;
+    const asked = await makeQr(s.token);
+    expect(asked.body).toMatchObject({ message: "Request sent. The old QR code works until it is approved.", data: { code } });
+    expect(asked.body.data.newCodeAskedAt).not.toBeNull();
+    expect(asked.body.data.createdAt).toBe(madeAt);
+    // Asking again is the same one request.
+    await makeQr(s.token);
+    expect((await waiting(await superAdminToken())).body.data).toMatchObject([{ schoolName: "Sunrise Public School", branchName: null }]);
+    at("08:10");
+    expect((await scan(s.tokens.meena, code)).body.data.action).toBe("in");
+  });
+
+  it("keeps the old QR when the super admin refuses, and lets the school ask again", async () => {
+    const { s, code } = await setUp();
+    await makeQr(s.token);
+    const root = await superAdminToken();
+    const [{ id }] = (await waiting(root)).body.data;
+    expect((await answer(root, id, "reject")).status).toBe(200);
+    expect(await bell(s.tenantId)).toEqual(["New attendance QR code was not approved"]);
+    expect((await readQr(s.token)).body.data).toMatchObject({ code, newCodeAskedAt: null });
+    expect((await answer(root, id, "approve")).body.code).toBe("QR_REQUEST_NOT_FOUND");
+    expect((await makeQr(s.token)).body.data.newCodeAskedAt).not.toBeNull();
+  });
+
+  it("is answered by the super admin only", async () => {
+    const { s } = await setUp();
+    await makeQr(s.token);
+    const [{ id }] = (await waiting(await superAdminToken())).body.data;
+    expect((await waiting(s.token)).status).toBe(403);
+    expect((await answer(s.token, id, "approve")).status).toBe(403);
+  });
+});
+
 describe("scanning it", () => {
   it("a teacher's first scan is coming, a later one is leaving, both with the time", async () => {
     const { s, code, teacherDay } = await setUp();
@@ -134,13 +185,19 @@ describe("scanning it", () => {
     expect((await teacherDay()).checkedInTime).toBeNull();
   });
 
-  it("a new QR ends the old one", async () => {
+  it("a new QR, once the super admin approves it, ends the old one", async () => {
     const { s, code } = await setUp();
-    const fresh = (await makeQr(s.token)).body.data.code as string;
-    expect(fresh).not.toBe(code);
+    await makeQr(s.token);
+    const root = await superAdminToken();
+    const [request_] = (await waiting(root)).body.data;
+    expect((await answer(root, request_.id, "approve")).status).toBe(200);
+    expect(await bell(s.tenantId)).toEqual(["New attendance QR code is ready"]);
+    const fresh = (await readQr(s.token)).body.data;
+    expect(fresh.newCodeAskedAt).toBeNull();
+    expect(fresh.code).not.toBe(code);
     at("08:10");
     expect((await scan(s.tokens.meena, code)).body.code).toBe("QR_NOT_YOURS");
-    expect((await scan(s.tokens.meena, fresh)).body.data.action).toBe("in");
+    expect((await scan(s.tokens.meena, fresh.code)).body.data.action).toBe("in");
   });
 
   it("another branch's QR is refused to someone who does not work there", async () => {

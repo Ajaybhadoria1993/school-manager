@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
 import { AcademicYear } from "../../academics/models/AcademicYear";
+import { PhotoService } from "../../documents/services/photo.service";
 import { rupees } from "../../fees/services/accountCalc";
 import { FeeLeavingService, type LeftDues } from "../../fees/services/leaving.service";
 import { Enrolment } from "../models/Enrolment";
@@ -180,6 +181,7 @@ export class StudentStatusService {
     const { places } = await StudentStatusService.placesFor(school, students.map((s) => s._id));
     const primaryIds = students.flatMap((s) => s.guardians.filter((g) => g.isPrimary).map((g) => g.guardianId));
     const parents = new Map((await Guardian.find({ tenantId: school, _id: { $in: primaryIds } }).select("name mobile").lean()).map((g) => [g._id.toString(), g]));
+    const photos = await PhotoService.manyOf(school, students.map((s) => s._id));
 
     return {
       items: students.map((s) => {
@@ -189,6 +191,7 @@ export class StudentStatusService {
           id: s._id.toString(),
           name: fullName(s),
           gender: s.gender,
+          photo: photos.get(s._id.toString()) ?? null,
           admissionNumber: s.admissionNumber,
           dateOfBirth: s.dateOfBirth ? day(s.dateOfBirth) : null,
           className: place?.className ?? null,

@@ -259,8 +259,13 @@ when leaving. Under Attendance, below Staff, a tab to make it. Every school's QR
 message: only for one's own school."
 
 **Web** (**Attendance > QR code**, `/attendance/qr`, school admin, principal and a staff role with `attendance.qr`): **Make QR code**, then **Print** (one A4 sheet with the
-school's name, and the branch's) and **New QR code** (asks first; the printed one stops working). The Teacher and Staff sheets show **Left at**
+school's name, and the branch's) and **New QR code** (only asks the super admin, 2026-12-20; see below). The Teacher and Staff sheets show **Left at**
 beside the time of coming, and the day's log says "Left at ...".
+
+**A new code needs the super admin** (2026-12-20). The first code is made at once. After that, **New QR code** (`POST /qr`) only records a
+request (`newCodeAskedAt` on `GET /qr`); the old code is shown, printed and scanned as before. The super admin sees the request on **Schools**
+(counted in the menu's number) and presses **Approve** (the new code replaces the old one) or **Reject** (the old one stays):
+`GET /tenants/qr-requests`, `POST /tenants/qr-requests/:id/approve|reject`. The people who run the school hear the answer on the bell.
 
 **Which QR.** One for a school; a school with branches has one for each branch (the one open in the top bar). The mediums of a branch share it.
 
@@ -268,7 +273,7 @@ beside the time of coming, and the day's log says "Left at ...".
 
 | Request | Who | Answer |
 | --- | --- | --- |
-| `GET /qr`, `POST /qr` | school admin, principal | `{ schoolName, branchName, code, createdAt }`; POST makes a new code |
+| `GET /qr`, `POST /qr` | school admin, principal | `{ schoolName, branchName, code, createdAt, newCodeAskedAt }`; POST makes the first code, later asks for a new one |
 | `POST /qr/scan` `{ code }` (the text read from the picture) | teacher, staff logins | `{ action, date, time, lateByMinutes, name, schoolName, branchName }` |
 
 `action`: `in` (came), `out` (left), `already_in` (scanned again within 5 minutes of coming: not leaving). After coming, every later scan

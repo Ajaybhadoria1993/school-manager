@@ -4,6 +4,7 @@ export type NotificationKind =
   | "leave.cancelled"
   | "leave.decided"
   | "attendance.saved"
+  | "attendance.qr"
   | "diary.saved"
   | "diary.reminder"
   | "syllabus.behind"

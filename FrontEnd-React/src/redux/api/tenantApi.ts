@@ -11,6 +11,7 @@ import type {
   TenantListItem,
   SchoolFeatures,
   WhatsAppAccess,
+  QrRequest,
 } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
 
@@ -30,7 +31,7 @@ function decisionBody(decision: TenantDecision, text: string, freeMonths?: numbe
 export const tenantApi = createApi({
   reducerPath: "tenantApi",
   baseQuery: baseQueryWithReauth,
-  tagTypes: ["Tenants", "Counts", "Overview", "Review"],
+  tagTypes: ["Tenants", "Counts", "Overview", "Review", "QrRequests"],
   refetchOnMountOrArgChange: true,
   refetchOnReconnect: true,
   endpoints: (build) => ({
@@ -48,6 +49,17 @@ export const tenantApi = createApi({
     getTenantOverview: build.query<ApiResponse<SchoolOverview>, void>({
       query: () => "/tenants/overview",
       providesTags: ["Overview"],
+    }),
+
+    /** Schools waiting for a new attendance QR (the super admin approves it). */
+    getQrRequests: build.query<ApiResponse<QrRequest[]>, void>({
+      query: () => "/tenants/qr-requests",
+      providesTags: ["QrRequests"],
+    }),
+
+    decideQrRequest: build.mutation<ApiResponse<null>, { id: string; decision: "approve" | "reject" }>({
+      query: ({ id, decision }) => ({ url: `/tenants/qr-requests/${id}/${decision}`, method: "POST" }),
+      invalidatesTags: ["QrRequests"],
     }),
 
     getSchoolReview: build.query<ApiResponse<SchoolReview>, string>({
@@ -102,4 +114,6 @@ export const {
   useResendInviteMutation,
   useDecideTenantMutation,
   useSetSchoolWhatsAppMutation,
+  useGetQrRequestsQuery,
+  useDecideQrRequestMutation,
 } = tenantApi;

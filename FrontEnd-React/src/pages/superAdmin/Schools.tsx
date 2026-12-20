@@ -7,6 +7,7 @@ import { getApiError } from "../../utils/apiErrors";
 import { STATUS_META, STATUS_ORDER, timeAgo } from "../../utils/status";
 import { cn, formatDate } from "../../utils/helpers";
 import { InviteSchoolModal } from "../../components/tenants/InviteSchoolModal";
+import { QrRequestsCard } from "../../components/tenants/QrRequestsCard";
 import { StatusBadge } from "../../components/tenants/StatusBadge";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -143,6 +144,8 @@ export default function Schools() {
           </Button>
         }
       />
+
+      <QrRequestsCard />
 
       {devLink && (
         <div role="status" className="space-y-1 rounded-lg border border-border bg-surface-muted px-4 py-3 text-sm">

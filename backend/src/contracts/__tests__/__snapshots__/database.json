@@ -544,6 +544,14 @@
         ],
         "default": "button"
       },
+      "newCodeAskedAt": {
+        "type": "Date",
+        "default": null
+      },
+      "newCodeAskedBy": {
+        "type": "String",
+        "default": null
+      },
       "scanOut": {
         "type": "Boolean",
         "default": true
@@ -6358,6 +6366,7 @@
           "leave.cancelled",
           "leave.decided",
           "attendance.saved",
+          "attendance.qr",
           "diary.saved",
           "diary.reminder",
           "syllabus.behind",

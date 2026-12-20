@@ -10,6 +10,8 @@ promotion, transfer). Written for developers working on this codebase. The scree
    name or admission number, filtered by class (a dropdown with arrows to the class before and after) and section, and paged
    (numbered pages, rows per page) by the server, A to Z by name (the screen offers no sort; the API below still accepts one). Tiles count the students, the classes that have students, the seats left and the
    full sections.
+   Each row or card shows the student's saved photo (the drawn avatar when none is saved), in the inactive list too: the list answer
+   carries it as `data:` base64 (never an address of its own), and saving or removing a photo reads the lists again.
 2. **Add student** (`/school/students/new`): filled in **steps**, like the school's onboarding (a row of numbered circles with a tick on
    each step done; on a phone "Step 2 of 4" and a bar): **1 Academic** (the class and section of the current year, each section chip
    saying how many seats are left, the roll number, **New student / Old student** (New chosen to start with: the fees differ, docs/fees.md), the admission

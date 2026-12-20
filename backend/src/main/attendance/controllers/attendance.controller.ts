@@ -20,7 +20,21 @@ function who(req: Request): { tenantId: string; userId: string } {
 }
 
 export const getAttendanceQr = asyncHandler(async (req: Request, res: Response) => sendOk(res, await AttendanceQrService.get(who(req).tenantId)));
-export const makeAttendanceQr = asyncHandler(async (req: Request, res: Response) => sendCreated(res, await AttendanceQrService.make(who(req).tenantId), "The QR code is ready"));
+export const makeAttendanceQr = asyncHandler(async (req: Request, res: Response) => {
+  const { tenantId, userId } = who(req);
+  const qr = await AttendanceQrService.make(tenantId, userId);
+  return sendCreated(res, qr, qr.newCodeAskedAt ? "Request sent. The old QR code works until it is approved." : "The QR code is ready");
+});
+// The super admin's side of a new QR (the routes are under /tenants).
+export const listQrRequests = asyncHandler(async (_req: Request, res: Response) => sendOk(res, await AttendanceQrService.requests()));
+export const approveQrRequest = asyncHandler(async (req: Request, res: Response) => {
+  await AttendanceQrService.decide((req.validatedParams as { id: string }).id, true);
+  return sendOk(res, null, "New QR code made");
+});
+export const rejectQrRequest = asyncHandler(async (req: Request, res: Response) => {
+  await AttendanceQrService.decide((req.validatedParams as { id: string }).id, false);
+  return sendOk(res, null, "Request refused");
+});
 const SCANNED = { in: "You are marked present", out: "Your leaving time is saved", already_in: "You are already marked present" } as const;
 export const scanAttendanceQr = asyncHandler(async (req: Request, res: Response) => {
   const { userId } = who(req);

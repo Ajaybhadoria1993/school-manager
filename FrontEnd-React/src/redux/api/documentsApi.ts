@@ -1,6 +1,12 @@
 import { createApi } from "@reduxjs/toolkit/query/react";
 import type { MarksheetLetterhead, MarksheetPage, MarksheetTemplate, MarksheetTemplateBody, AdmitCard, ApiResponse, Certificate, CertificateSheet, CertificateType, DocumentOptions, DocumentSettings, GradeBand, IdCard, ReportCard } from "../../types";
 import { baseQueryWithReauth } from "./baseQueryWithReauth";
+import { studentsApi } from "./studentsApi";
+
+/** The students' lists show the photo too: after a change to one, they are read again. */
+async function refreshStudentLists(_input: unknown, { dispatch, queryFulfilled }: { dispatch: (action: ReturnType<typeof studentsApi.util.invalidateTags>) => unknown; queryFulfilled: PromiseLike<unknown> }) {
+  await queryFulfilled.then(() => dispatch(studentsApi.util.invalidateTags(["StudentList", "StudentInactive"])), () => undefined);
+}
 
 /**
  * What the school prints for a student (2026-11-19): the ID card and the exam report card (one student, or a whole class or section), and the
@@ -92,8 +98,9 @@ export const documentsApi = createApi({
     saveStudentPhoto: build.mutation<ApiResponse<{ photo: string | null }>, { studentId: string; body: FormData }>({
       query: ({ studentId, body }) => ({ url: `/documents/students/${studentId}/photo`, method: "PUT", body }),
       invalidatesTags: ["Documents"],
+      onQueryStarted: refreshStudentLists,
     }),
-    removeStudentPhoto: build.mutation<ApiResponse<{ photo: null }>, string>({ query: (studentId) => ({ url: `/documents/students/${studentId}/photo`, method: "DELETE" }), invalidatesTags: ["Documents"] }),
+    removeStudentPhoto: build.mutation<ApiResponse<{ photo: null }>, string>({ query: (studentId) => ({ url: `/documents/students/${studentId}/photo`, method: "DELETE" }), invalidatesTags: ["Documents"], onQueryStarted: refreshStudentLists }),
   }),
 });
 

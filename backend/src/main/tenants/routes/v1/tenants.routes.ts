@@ -28,6 +28,8 @@ import { whatsappAllowSchema } from "../../../whatsapp/schemas/whatsapp.schemas"
 
 import { getSchoolFeatures, setSchoolFeatures } from "../../../features/controllers/features.controller";
 import { featuresSchema } from "../../../features/schemas/features.schemas";
+import { approveQrRequest, listQrRequests, rejectQrRequest } from "../../../attendance/controllers/attendance.controller";
+import { qrRequestIdParamSchema } from "../../../attendance/schemas/attendance.schemas";
 
 import { approveRoleChange, listRoleChanges, rejectRoleChange } from "../../../roleChange/controllers/roleChange.controller";
 import { listRoleChangesSchema, rejectRoleChangeSchema, roleChangeIdSchema } from "../../../roleChange/schemas/roleChange.schemas";
@@ -45,6 +47,10 @@ router.get("/overview", getOverview);
 router.get("/role-changes", validate(listRoleChangesSchema, "query"), listRoleChanges);
 router.post("/role-changes/:id/approve", validate(roleChangeIdSchema, "params"), approveRoleChange);
 router.post("/role-changes/:id/reject", validate(roleChangeIdSchema, "params"), validate(rejectRoleChangeSchema), rejectRoleChange);
+// A school's new attendance QR is made only when the super admin approves it (2026-12-20).
+router.get("/qr-requests", listQrRequests);
+router.post("/qr-requests/:id/approve", validate(qrRequestIdParamSchema, "params"), approveQrRequest);
+router.post("/qr-requests/:id/reject", validate(qrRequestIdParamSchema, "params"), rejectQrRequest);
 router.post("/invite", inviteLimiter, validate(inviteSchoolSchema), inviteSchool);
 
 router.get("/:id/review", validate(tenantIdParamSchema, "params"), getReview);

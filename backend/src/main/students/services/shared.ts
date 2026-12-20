@@ -46,6 +46,8 @@ export interface StudentRowDto {
   formNumber?: string | null;
   /** How many details the student still lacks (services/missingDetails.ts); 0 is a complete student. The list only. */
   missingCount?: number;
+  /** The student's photo as a `data:` address, or null when none is saved. The list only. */
+  photo?: string | null;
   /** This year's place; null for a student who has none this year. */
   place: PlaceDto | null;
   primaryGuardian: GuardianSummaryDto | null;
