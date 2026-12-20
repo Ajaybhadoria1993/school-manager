@@ -180,6 +180,8 @@ function Report({ child, examId }: { child: ChildSummary; examId: string }) {
                 >
                   {s.absent
                     ? 'Absent'
+                    : s.given
+                    ? `Grade ${s.given}`
                     : s.marks === null
                     ? '—'
                     : `${s.marks} / ${s.outOf}${

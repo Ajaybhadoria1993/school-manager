@@ -112,7 +112,7 @@ export async function describe(tenantId: string, target: ChangeTarget): Promise<
         resolveUnit(tenantId, mark.classId.toString(), mark.sectionId ? mark.sectionId.toString() : null).catch(() => null),
       ]);
       const outOf = mark.outOf ?? paper.maxMarks;
-      const given = mark.absent ? "Absent" : `${mark.marks}${outOf ? ` / ${outOf}` : ""}`;
+      const given = mark.absent ? "Absent" : mark.grade ? `Grade ${mark.grade}` : `${mark.marks}${outOf ? ` / ${outOf}` : ""}`;
       return {
         title: `Marks of ${student ? fullName(student) : "a student"} in ${exam?.name ?? "an exam"}, ${subject?.name ?? "a subject"}`,
         detail: `${unit ? await shownName(tenantId, unit) : "A class"} · Adm. no. ${student?.admissionNumber ?? "-"} · Entered: ${given}`,

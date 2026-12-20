@@ -151,6 +151,8 @@ export interface ExamPaper {
     marks: number | null;
     absent: boolean;
     percent: number | null;
+    /** The grade the teacher gave instead of marks: shown in place of the number. */
+    grade?: string;
   } | null;
 }
 export interface ChildExam {
@@ -314,6 +316,8 @@ export interface ReportCard {
     absent: boolean;
     grade: string | null;
     passed: boolean | null;
+    /** The grade the teacher gave instead of marks. */
+    given?: string;
   }[];
   totals: {
     marks: number;

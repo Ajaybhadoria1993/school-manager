@@ -23,10 +23,16 @@ const percentTone = (percent: number) =>
   percent >= 60 ? 'green' : percent >= 33 ? 'amber' : 'red';
 
 const marksText = (
-  r: { marks: number | null; absent: boolean },
+  r: { marks: number | null; absent: boolean; grade?: string },
   outOf: number | null,
 ) =>
-  r.absent ? 'Absent' : r.marks === null ? '—' : `${r.marks} / ${outOf ?? '—'}`;
+  r.absent
+    ? 'Absent'
+    : r.grade
+    ? `Grade ${r.grade}`
+    : r.marks === null
+    ? '—'
+    : `${r.marks} / ${outOf ?? '—'}`;
 
 function Dates({ child, exams }: { child: ChildSummary; exams: ChildExam[] }) {
   const navigation = useRootNavigation();

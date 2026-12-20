@@ -134,6 +134,12 @@ describe("the report card", () => {
     expect(within(card).getByText(/Pass mark 33%/)).toBeInTheDocument();
   });
 
+  it("says the grade where the teacher gave a grade, not the number it counts as", () => {
+    render(<ReportCardView card={{ ...REPORT, subjects: [{ subject: "Drawing", marks: 42.5, outOf: 50, absent: false, percent: 85, grade: "A2", passed: true, given: "A" }] }} />);
+    const card = screen.getByRole("article", { name: "Report card of Asha Verma" });
+    expect(within(within(card).getByRole("row", { name: /Drawing/ })).getAllByRole("cell").map((c) => c.textContent)).toEqual(["A", "50", "-", "A"]);
+  });
+
   it("while a paper's marks are still to come it says Awaited, not Pass and not failed", () => {
     render(<ReportCardView card={{ ...REPORT, totals: { marks: 90, outOf: 100, percent: 90, grade: "A2", result: "awaited" } }} />);
     expect(screen.getByText("Awaited (marks of some papers are not in yet)")).toBeInTheDocument();
