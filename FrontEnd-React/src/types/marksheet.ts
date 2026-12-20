@@ -15,6 +15,8 @@ export interface MarksheetColumn {
   label: string;
   /** The per cent of this column that goes into the final total. */
   counts: number;
+  /** The school's exam whose marks go in this column (by name, so it holds every year); left out: the exam named as the column is. */
+  exam?: string | null;
 }
 
 /** A subject is one line or several ("Written", "Oral"); `cells` has a box for every column. */
@@ -87,4 +89,6 @@ export interface MarksheetPage {
   templates: MarksheetTemplate[];
   classes: { id: string; name: string; subjects: string[] }[];
   subjects: string[];
+  /** This year's exams, for each column's choice. */
+  exams?: string[];
 }

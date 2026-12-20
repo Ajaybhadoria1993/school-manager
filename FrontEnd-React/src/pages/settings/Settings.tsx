@@ -12,6 +12,7 @@ import { WhatsAppSettingCard } from "../../components/settings/WhatsAppSettingCa
 import { StudentFormHeader } from "../../components/students/StudentFormHeader";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
+import { PageBackNav } from "../../components/ui/PageBackNav";
 import { ACCENT_PRESETS, useAppTheme } from "../../theme/AppThemeProvider";
 import { THEMES } from "../../theme/themes";
 import { cn } from "../../utils/helpers";
@@ -62,11 +63,13 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-5">
-      <StudentFormHeader title="Settings" crumbs={[{ label: "Dashboard", to: "/dashboard" }]} />
+      {/* The marksheet needs the height: the bar at the top already says Settings, so only the way back is drawn, above the list. */}
+      {section.id !== "marksheet" && <StudentFormHeader title="Settings" crumbs={[{ label: "Dashboard", to: "/dashboard" }]} />}
 
       <div className="grid items-start gap-5 lg:grid-cols-[15rem_minmax(0,1fr)]">
         {/* On a small screen the list is a strip above, scrolled sideways. */}
-        <aside className="min-w-0 rounded-2xl border border-border bg-surface p-2 shadow-card lg:sticky lg:top-24">
+        <aside className={cn("min-w-0 rounded-2xl border border-border bg-surface p-2 shadow-card", section.id !== "marksheet" && "lg:sticky lg:top-24")}>
+          {section.id === "marksheet" && <PageBackNav className="px-1 pb-2 pt-1" crumbs={[{ label: "Dashboard", to: "/dashboard" }, { label: "Settings" }]} />}
           <nav aria-label="Settings sections" className="flex gap-1 overflow-x-auto lg:flex-col lg:overflow-visible">
             {groups.map((group, index) => (
               <div key={group.label} className={cn("flex gap-1 lg:flex-col", index > 0 && "lg:mt-1 lg:border-t lg:border-border lg:pt-1")}>
@@ -92,6 +95,9 @@ export default function SettingsPage() {
         </aside>
 
         <section aria-labelledby="settings-section" className="min-w-0 space-y-5">
+          {/* The marksheet fills the screen: its heading is read, not drawn. */}
+          {section.id === "marksheet" && <h2 id="settings-section" className="sr-only">{section.label}</h2>}
+          {section.id !== "marksheet" && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-3 shadow-card sm:px-5">
             <div className="flex min-w-0 items-center gap-3">
               <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
@@ -106,6 +112,7 @@ export default function SettingsPage() {
               </Link>
             )}
           </div>
+          )}
 
           {section.id === "personal" && <PersonalDetailsTab />}
           {section.id === "appearance" && <Appearance />}

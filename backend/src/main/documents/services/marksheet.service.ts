@@ -3,6 +3,7 @@ import { ApiError } from "../../../utils/ApiError";
 import { MAX_LOGO_SIDE, tooBigToDraw } from "../../../utils/pdf/logo";
 import { NOT_INACTIVE } from "../../academics/models/status";
 import { SchoolClass } from "../../academics/models/SchoolClass";
+import { Exam } from "../../exams/models/Exam";
 import { AcademicYear } from "../../academics/models/AcademicYear";
 import { AcademicYearService } from "../../academics/services/academicYear.service";
 import { isDuplicateKey } from "../../academics/services/shared";
@@ -29,7 +30,7 @@ const dto = (t: IMarksheetTemplate) => ({
   name: t.name,
   classIds: t.classIds.map(String),
   studentFields: t.studentFields.map((f) => ({ key: f.key, label: f.label, size: f.size ?? "half" })),
-  columns: t.columns.map((c) => ({ label: c.label, counts: c.counts })),
+  columns: t.columns.map((c) => ({ label: c.label, counts: c.counts, exam: c.exam || null })),
   subjects: t.subjects.map((s) => ({ name: s.name, parts: s.parts.map((p) => ({ name: p.name, cells: [...p.cells] })) })),
   summary: t.summary.map((l) => ({ key: l.key, label: l.label })),
   tableTitle: t.tableTitle ?? null,
@@ -52,6 +53,8 @@ export class MarksheetService {
       Subject.find({ tenantId: school, isActive: true }).sort({ nameKey: 1 }).select("name").lean(),
       AcademicYearService.activeYearId(school),
     ]);
+    // The names a column's "exam" box offers: this year's exams.
+    const exams = academicYearId ? await Exam.find({ tenantId: school, academicYearId, inactiveAt: null }).sort({ startDate: 1 }).select("name").lean() : [];
     const studied = academicYearId ? await Allotment.find({ tenantId: school, academicYearId }).sort({ position: 1 }).select("classId subjectId").lean() : [];
     const names = new Map(subjects.map((s) => [s._id.toString(), s.name]));
     const ofClass = (classId: string) => [...new Set(studied.filter((a) => a.classId.toString() === classId).map((a) => names.get(a.subjectId.toString())).filter((n): n is string => !!n))];
@@ -86,6 +89,7 @@ export class MarksheetService {
       templates: templates.map(dto),
       classes: classes.map((c) => ({ id: c._id.toString(), name: c.name, subjects: ofClass(c._id.toString()) })),
       subjects: subjects.map((s) => s.name),
+      exams: exams.map((e) => e.name),
     };
   }
 

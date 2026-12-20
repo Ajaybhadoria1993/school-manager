@@ -22,8 +22,11 @@ export interface IMarksheetTemplate {
   percentageRow: string | null;
   /** The bottom lines two to a row. */
   summaryPairs: boolean;
-  /** An exam's column: `counts` per cent of what it holds goes into the final total. */
-  columns: { label: string; counts: number }[];
+  /**
+   * An exam's column: `counts` per cent of what it holds goes into the final total. `exam` is the name of the school's exam whose marks go in it
+   * (by name, so it is that exam every year); null: the exam named as the column is.
+   */
+  columns: { label: string; counts: number; exam?: string | null }[];
   /**
    * A subject is one line or several ("Written", "Oral"; a single line may have no name). `cells` has a box for every column: the
    * marks that line is out of in that exam, "grade", or null when the exam does not have it.
@@ -39,7 +42,7 @@ const once = { _id: false };
 const studentField = new Schema({ key: { type: String, enum: MARKSHEET_FIELD_KEYS, required: true }, label: { type: String, required: true, trim: true, maxlength: 40 }, size: { type: String, enum: MARKSHEET_FIELD_SIZES, default: "half" } }, once);
 /** A part of the sheet the school can leave out: null is left out. */
 const optional = { type: String, default: null, trim: true, maxlength: 40 };
-const column = new Schema({ label: { type: String, required: true, trim: true, maxlength: 30 }, counts: { type: Number, default: 100 } }, once);
+const column = new Schema({ label: { type: String, required: true, trim: true, maxlength: 30 }, counts: { type: Number, default: 100 }, exam: { type: String, default: null, trim: true, maxlength: 60 } }, once);
 const part = new Schema({ name: { type: String, default: "", trim: true, maxlength: 20 }, cells: { type: [Schema.Types.Mixed], default: [] } }, once);
 const subject = new Schema({ name: { type: String, required: true, trim: true, maxlength: 60 }, parts: { type: [part], default: [] } }, once);
 const summaryLine = new Schema({ key: { type: String, enum: MARKSHEET_SUMMARY_KEYS, required: true }, label: { type: String, required: true, trim: true, maxlength: 40 } }, once);

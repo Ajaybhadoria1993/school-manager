@@ -2,7 +2,7 @@ import type { MarkBox, MarksheetLetterhead, MarksheetSchool, MarksheetTemplateBo
 
 /** A template as it is being typed: the boxes and the numbers are text. */
 export type TemplateDraft = Omit<MarksheetTemplateBody, "columns" | "subjects"> & {
-  columns: { label: string; counts: string }[];
+  columns: { label: string; counts: string; exam?: string | null }[];
   subjects: { name: string; parts: { name: string; cells: string[] }[] }[];
 };
 
@@ -22,7 +22,7 @@ export const draftOf = (t: MarksheetTemplateBody): TemplateDraft => ({
   name: t.name,
   classIds: [...t.classIds],
   studentFields: t.studentFields.map((f) => ({ ...f })),
-  columns: t.columns.map((c) => ({ label: c.label, counts: String(c.counts) })),
+  columns: t.columns.map((c) => ({ label: c.label, counts: String(c.counts), ...(c.exam ? { exam: c.exam } : {}) })),
   subjects: t.subjects.map((s) => ({ name: s.name, parts: s.parts.map((p) => ({ name: p.name, cells: p.cells.map(cellText) })) })),
   summary: t.summary.map((l) => ({ ...l })),
   tableTitle: t.tableTitle,
@@ -42,7 +42,7 @@ export function templateOf(d: TemplateDraft): { template: MarksheetTemplateBody;
     const counts = Number(c.counts);
     if (!c.label.trim()) errors[`columns.${i}.label`] = "Name this column";
     if (!(counts >= 1 && counts <= 100)) errors[`columns.${i}.counts`] = "1 to 100 per cent";
-    return { label: c.label.trim(), counts };
+    return { label: c.label.trim(), counts, ...(c.exam ? { exam: c.exam } : {}) };
   });
   const subjects = d.subjects.map((s, i) => {
     if (!s.name.trim()) errors[`subjects.${i}.name`] = "Name this subject";
@@ -97,6 +97,17 @@ export const letterheadOf = (head: MarksheetLetterhead, school: MarksheetSchool)
     footerNote: head.footerNote?.trim() || null,
   };
 };
+
+export const ZOOM = { min: 0.25, max: 1.5, step: 0.1 };
+export const clampZoom = (zoom: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, Math.round(zoom * 100) / 100));
+
+/** How big the paper (794 x 1123) is drawn until the person chooses: all of it in the preview, as wide as the room while it is being changed. */
+export function fitZoom(room: { width: number; height: number }, view: "edit" | "preview") {
+  if (!room.width || !room.height) return 1;
+  const across = room.width / 794;
+  // Rounded down, so that what is fitted never needs a scroll bar.
+  return clampZoom(Math.floor((view === "edit" ? Math.min(1, across) : Math.min(across, room.height / 1123)) * 100) / 100);
+}
 
 export const divisionOf = (percent: number) => (percent >= 60 ? "First" : percent >= 45 ? "Second" : percent >= 33 ? "Third" : "-");
 

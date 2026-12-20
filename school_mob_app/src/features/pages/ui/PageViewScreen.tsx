@@ -76,6 +76,8 @@ function MarksRow({ row }: { row: PRow }) {
             ? navigation.navigate('ExamMarks', row.marks)
             : row.reportCards
             ? navigation.navigate('ReportCards', row.reportCards)
+            : row.marksheet
+            ? navigation.navigate('Marksheet', row.marksheet)
             : row.timetable
             ? navigation.navigate('ClassTimetable', row.timetable)
             : row.exam
@@ -247,6 +249,7 @@ function Row({ row }: { row: PRow }) {
     row.classTest ||
     row.marks ||
     row.reportCards ||
+    row.marksheet ||
     row.letter ||
     row.diary ||
     row.timetable ||

@@ -7,6 +7,14 @@ import { tenantScope } from "../../tenants/plugins/tenantScope";
  * it was entered: a class that is deleted takes its rows with it, and a child who moves to another class keeps their results. A child with
  * no row has no result yet. Exactly one of `marks` and `absent` says something: an absent child has no marks.
  */
+export interface IMarkPart {
+  name: string;
+  /** What the line is out of; null: it takes a grade only and is not counted. */
+  max: number | null;
+  marks: number | null;
+  grade: string | null;
+}
+
 export interface IExamMark {
   _id: Types.ObjectId;
   tenantId: Types.ObjectId;
@@ -18,12 +26,21 @@ export interface IExamMark {
   sectionId: Types.ObjectId | null;
   marks: number | null;
   absent: boolean;
+  /** The grade the teacher gave instead of a number (2026-12-20); `marks` then holds the number it counts as. Null or missing: a number was given. */
+  grade?: string | null;
+  /** The subject's lines from the school's marksheet template ("Written", "Oral"), when marks were given line by line; `marks` is their sum. */
+  parts?: IMarkPart[];
   /** What this class's sheet is out of, when its teacher wrote something other than the paper's own (2026-12-04); null follows the paper. */
   outOf: number | null;
   enteredBy: { name: string; role: string };
   createdAt: Date;
   updatedAt: Date;
 }
+
+const markPart = new Schema(
+  { name: { type: String, default: "" }, max: { type: Number, default: null }, marks: { type: Number, default: null, min: 0 }, grade: { type: String, default: null } },
+  { _id: false }
+);
 
 const examMarkSchema = new Schema<IExamMark>(
   {
@@ -35,6 +52,8 @@ const examMarkSchema = new Schema<IExamMark>(
     sectionId: { type: Schema.Types.ObjectId, ref: "Section", default: null },
     marks: { type: Number, default: null, min: 0 },
     absent: { type: Boolean, default: false },
+    grade: { type: String, default: null },
+    parts: { type: [markPart], default: [] },
     outOf: { type: Number, default: null, min: 1, max: 1000 },
     enteredBy: { type: new Schema({ name: String, role: String }, { _id: false }), required: true },
   },

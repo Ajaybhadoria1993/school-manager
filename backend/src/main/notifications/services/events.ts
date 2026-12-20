@@ -429,7 +429,7 @@ export const Notify = {
       maxMarks: number;
       average: number | null;
       by: string;
-      changed: { id: string; name: string; marks: number | null; absent: boolean }[];
+      changed: { id: string; name: string; marks: number | null; absent: boolean; grade?: string | null }[];
       /** False until the class's report cards are published (2026-12-17): then the parents hear nothing of marks, the class teacher and the school still do. */
       toParents?: boolean;
     }
@@ -451,7 +451,8 @@ export const Notify = {
             const c = byId.get(id)!;
             return {
               kind: "exam.marks",
-              title: c.absent ? `${c.name} was absent for the ${subjectName} paper` : `${c.name}: ${c.marks} / ${facts.maxMarks} in ${subjectName}`,
+              // A grade is told as the grade the teacher gave, not the number it counts as.
+              title: c.absent ? `${c.name} was absent for the ${subjectName} paper` : c.grade ? `${c.name}: grade ${c.grade} in ${subjectName}` : `${c.name}: ${c.marks} / ${facts.maxMarks} in ${subjectName}`,
               body: joined(examName, shortDay(facts.date)),
             };
           }

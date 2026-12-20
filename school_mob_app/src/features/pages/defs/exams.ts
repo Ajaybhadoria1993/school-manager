@@ -256,6 +256,7 @@ interface ClassResult {
       marks: number | null;
       absent: boolean;
       outOf: number | null;
+      grade?: string;
     } | null)[];
     total: number | null;
     outOf: number;
@@ -324,6 +325,25 @@ function reportRow(
   };
 }
 
+/** Where a class teacher (and the school) sees the class's marks on the school's marksheet template (2026-12-20). */
+export function marksheetSection(
+  classes: { classId?: string; sectionId?: string | null; label: string }[],
+): PSection[] {
+  const rows: PRow[] = classes.flatMap(c =>
+    c.classId
+      ? [
+          {
+            id: `marksheet-${c.classId}-${c.sectionId ?? ''}`,
+            title: c.label,
+            sub: 'Preview with the marks entered so far',
+            marksheet: { classId: c.classId, sectionId: c.sectionId ?? null, label: c.label },
+          },
+        ]
+      : [],
+  );
+  return rows.length > 0 ? [{ title: 'Marksheet', rows }] : [];
+}
+
 /** A class teacher's class as a marksheet (2026-12-09): a row per child, a line per subject, blank until its teacher enters the marks. */
 export function classSheetSections(classes: ClassResult[], examId?: string): PSection[] {
   return classes.map(c => ({
@@ -345,6 +365,8 @@ export function classSheetSections(classes: ClassResult[], examId?: string): PSe
         const value = r
           ? r.absent
             ? 'Absent'
+            : r.grade
+            ? r.grade
             : r.marks != null
             ? `${r.marks} / ${r.outOf ?? ''}`
             : '–'
@@ -561,6 +583,8 @@ export const myResults: PageDef = {
               : 'amber',
           })),
         },
+        // A server that says where the report cards stand has the marksheets too.
+        ...marksheetSection((mine?.classes ?? []).filter(c => c.report && c.students.length > 0)),
         ...classSheetSections(mine?.classes ?? [], choice),
       ],
     };
@@ -629,6 +653,7 @@ export const schoolResults: PageDef = {
               },
             ]
           : []),
+        ...marksheetSection(r.classes.filter(c => c.report && c.students > 0)),
       ],
     };
   },

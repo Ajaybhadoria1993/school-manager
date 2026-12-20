@@ -6,6 +6,7 @@ import { RUNNER_ROLES } from "../../classroom/services/access";
 import type { Caller } from "../../classroom/services/leave.service";
 import type {
   ExamChaptersInput,
+  GradeScaleInput,
   AddPapersInput,
   ClassExamsQuery,
   CreateExamInput,
@@ -28,6 +29,8 @@ import { DutyService } from "../services/duty.service";
 import { ExamChaptersService } from "../services/chapters.service";
 import { ExamService } from "../services/exam.service";
 import { MarksService } from "../services/marks.service";
+import { GradeScaleService } from "../services/gradeScale.service";
+import { MarksheetsService } from "../services/marksheets.service";
 import { PaperService } from "../services/paper.service";
 import { PublishService } from "../services/publish.service";
 import { ResultsService } from "../services/results.service";
@@ -50,6 +53,13 @@ const paperIdOf = (req: Request) => (req.validatedParams as { paperId: string })
 export const examExists = asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
   await ExamService.find(tenantOf(req), idOf(req));
   next();
+});
+
+export const getGradeScale = asyncHandler(async (req: Request, res: Response) => sendOk(res, await GradeScaleService.read(tenantOf(req), callerOf(req))));
+export const saveGradeScale = asyncHandler(async (req: Request, res: Response) => sendOk(res, await GradeScaleService.save(tenantOf(req), callerOf(req), body<GradeScaleInput>(req).grades), "Saved"));
+export const getClassMarksheets = asyncHandler(async (req: Request, res: Response) => {
+  const q = req.validatedQuery as MarksSheetQuery;
+  sendOk(res, await MarksheetsService.ofClass(tenantOf(req), callerOf(req), { classId: q.classId, sectionId: q.sectionId === "none" ? null : q.sectionId }));
 });
 
 export const listExams = asyncHandler(async (req: Request, res: Response) => sendOk(res, await ExamService.list(tenantOf(req), req.validatedQuery as ListExamsQuery)));

@@ -61,6 +61,7 @@ const preview = () => screen.getByRole("article", { name: "Marksheet preview" })
 const box = (name: string) => screen.getByRole("textbox", { name });
 const press = (user: ReturnType<typeof userEvent.setup>, name: string) => user.click(screen.getByRole("button", { name }));
 const look = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole("tab", { name: "Preview" }));
+const edit = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole("tab", { name: "Edit" }));
 
 describe("Settings > Marksheet template", () => {
   it("is for whoever may set the grading", () => {
@@ -73,6 +74,7 @@ describe("Settings > Marksheet template", () => {
   it("starts a school on Term wise alone with + New beside it, on its own header, and saves it", async () => {
     const { calls, user } = openPage({ "POST /documents/marksheet/templates": (body) => ({ id: "m1", ...(body as object) }) });
     expect(await screen.findByRole("tab", { name: "Term wise", selected: true })).toBeInTheDocument();
+    await edit(user);
     expect(tabNames()).toEqual(["Term wise", "+ New"]);
     expect(box("School name")).toHaveValue("Holy Buds International School");
     await press(user, "Save");
@@ -91,6 +93,7 @@ describe("Settings > Marksheet template", () => {
     window.print = print as unknown as typeof window.print;
     const { user } = openPage({ "POST /documents/marksheet/templates": (body) => ({ id: "m1", ...(body as object) }) });
     await screen.findByRole("tab", { name: "Term wise" });
+    await edit(user);
     expect(screen.queryByRole("button", { name: "Print" })).not.toBeInTheDocument();
     await press(user, "Save");
     await user.click(await screen.findByRole("button", { name: "Print" }));
@@ -110,6 +113,7 @@ describe("Settings > Marksheet template", () => {
     window.print = print as unknown as typeof window.print;
     const { user } = openPage({ "GET /documents/marksheet": () => page([saved]) });
     await screen.findByRole("tab", { name: "Seniors" });
+    await edit(user);
     await press(user, "Download PDF");
     await waitFor(() => expect(downloads).toHaveLength(1));
     expect(downloads[0].name).toBe("Seniors marksheet.pdf");
@@ -119,6 +123,36 @@ describe("Settings > Marksheet template", () => {
     await waitFor(() => expect(screen.queryByRole("article", { name: "Marksheet preview" })).not.toBeInTheDocument());
     await user.type(box("Heading of the sheet"), " X");
     expect(screen.queryByRole("button", { name: "Download PDF" })).not.toBeInTheDocument();
+  });
+
+  it("opens on the whole sheet in the preview, which can be drawn bigger or smaller and made full screen", async () => {
+    const { user } = openPage({ "GET /documents/marksheet": () => page([saved]) });
+    await screen.findByRole("tab", { name: "Seniors" });
+    expect(screen.getByRole("tab", { name: "Preview", selected: true })).toBeInTheDocument();
+    expect(preview()).toHaveTextContent("Aarav Sharma");
+    const size = screen.getByRole("status", { name: "Zoom" });
+    expect(size).toHaveTextContent("100%");
+    await press(user, "Zoom in");
+    expect(size).toHaveTextContent("110%");
+    await press(user, "Zoom out");
+    await press(user, "Zoom out");
+    expect(size).toHaveTextContent("90%");
+    await press(user, "Fit page");
+    expect(size).toHaveTextContent("100%");
+    await press(user, "Full screen");
+    expect(screen.getByRole("button", { name: "Exit full screen" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "Full screen" })).toBeInTheDocument();
+  });
+
+  it("opens a new or copied template ready to be changed", async () => {
+    const { user } = openPage({ "GET /documents/marksheet": () => page([saved]) });
+    await screen.findByRole("tab", { name: "Seniors" });
+    await user.click(screen.getByRole("tab", { name: "+ New" }));
+    expect(screen.getByRole("tab", { name: "Edit", selected: true })).toBeInTheDocument();
+    await look(user);
+    await press(user, "Copy template");
+    expect(screen.getByRole("tab", { name: "Edit", selected: true })).toBeInTheDocument();
   });
 
   it("offers the designs as cards: each brings its theme colour, the marks stay the same, and it is saved for the school", async () => {
@@ -140,6 +174,7 @@ describe("Settings > Marksheet template", () => {
   it("changes every box on the sheet itself; Reset takes it back and nothing is sent", async () => {
     const { calls, user } = openPage({ "GET /documents/marksheet": () => page([saved]) });
     expect(await screen.findByRole("tab", { name: "Seniors", selected: true })).toBeInTheDocument();
+    await edit(user);
     expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
     await user.clear(box("English Written TERM - I"));
     await user.type(box("English Written TERM - I"), "40");
@@ -158,6 +193,7 @@ describe("Settings > Marksheet template", () => {
   it("adds an exam and a line of a subject, and removes a subject", async () => {
     const { user } = openPage({ "GET /documents/marksheet": () => page([saved]) });
     await screen.findByRole("tab", { name: "Seniors" });
+    await edit(user);
     await press(user, "Add exam");
     expect(box("Exam 5 name")).toHaveValue("EXAM 5");
     expect(box("English Written EXAM 5")).toHaveValue("100");
@@ -171,6 +207,7 @@ describe("Settings > Marksheet template", () => {
   it("keeps one heading and header over every template: typed once, it is there on the next tab, without asking", async () => {
     const { user } = openPage({ "GET /documents/marksheet": () => page([saved]) });
     await screen.findByRole("tab", { name: "Seniors" });
+    await edit(user);
     await user.clear(box("Heading of the sheet"));
     await user.type(box("Heading of the sheet"), "PROGRESS CARD");
     await user.click(screen.getByRole("tab", { name: "+ New" }));
@@ -182,6 +219,7 @@ describe("Settings > Marksheet template", () => {
   it("has a grand total column, total and percentage rows, the session and signatures inside the table when asked", async () => {
     const { user } = openPage({ "GET /documents/marksheet": () => page([saved]) });
     await screen.findByRole("tab", { name: "Seniors" });
+    await edit(user);
     await press(user, "Add total column");
     await press(user, "Add percentage row");
     await press(user, "Add heading above the table");
@@ -195,6 +233,7 @@ describe("Settings > Marksheet template", () => {
   it("copies a template for other classes, and saves it as another", async () => {
     const { calls, user } = openPage({ "GET /documents/marksheet": () => page([saved]), "POST /documents/marksheet/templates": (body) => ({ id: "m2", ...(body as object) }) });
     await screen.findByRole("tab", { name: "Seniors" });
+    await edit(user);
     await press(user, "Copy template");
     expect(screen.getByLabelText(/Template name/)).toHaveValue("Seniors copy");
     await press(user, "Width of field 1");
@@ -203,9 +242,22 @@ describe("Settings > Marksheet template", () => {
     expect(writes(calls)[0]).toMatchObject({ method: "POST", path: "/documents/marksheet/templates", body: { name: "Seniors copy", classIds: [], totalRow: "Total" } });
   });
 
+  it("takes each column's marks from the exam chosen for it", async () => {
+    const { calls, user } = openPage({ "GET /documents/marksheet": () => ({ ...page([saved]), exams: ["Half-Yearly Exam"] }), "PUT /documents/marksheet/templates/m1": (body) => ({ id: "m1", ...(body as object) }) });
+    await screen.findByRole("tab", { name: "Seniors" });
+    await user.click(screen.getByRole("button", { name: /^Exams/ }));
+    await user.click(screen.getByRole("button", { name: /TERM - I$/ }));
+    await user.click(await screen.findByRole("option", { name: "Half-Yearly Exam" }));
+    await press(user, "Save");
+    await waitFor(() => expect(writes(calls)).toHaveLength(1));
+    const columns = (writes(calls)[0].body as { columns: { exam?: string }[] }).columns;
+    expect(columns.map((c) => c.exam)).toEqual(["Half-Yearly Exam", undefined, undefined, undefined]);
+  });
+
   it("changes the header for every template: typed over where it stands, and an emptied line is not printed", async () => {
     const { calls, user } = openPage({ "GET /documents/marksheet": () => page([saved]), "PUT /documents/marksheet/letterhead": (body) => body });
     await screen.findByRole("tab", { name: "Seniors" });
+    await edit(user);
     await user.clear(box("School name"));
     await user.type(box("School name"), "HOLY BUDS SCHOOL");
     await user.clear(box("Address"));

@@ -10,7 +10,25 @@ export interface MarksStudent {
   absent: boolean;
   /** Entered, and the person is held to the rule: changing this child's marks takes a request the school admin accepts (2026-12-08). */
   locked?: boolean;
+  /** The grade given instead of a number (2026-12-20); `marks` is then what it counts as. An older server leaves it and `parts` out. */
+  grade?: string | null;
+  parts?: { name: string; marks: number | null; grade: string | null }[];
 }
+
+/** A box of the school's marksheet template ("Written" out of 80); `max` null takes a grade only. */
+export interface MarkLine {
+  name: string;
+  max: number | null;
+}
+
+/** What a teacher counts a grade as: from and to, per cent. */
+export interface GradeRange {
+  name: string;
+  from: number;
+  to: number;
+}
+
+export const GRADE_NAMES = ['A+', 'A', 'B+', 'B', 'C+', 'C', 'D+', 'D'];
 
 /** One class's marks sheet of one paper, as `GET /exams/papers/:id/marks` sends it. */
 export interface MarksSheet {
@@ -38,6 +56,10 @@ export interface MarksSheet {
   marked: number;
   average: number | null;
   students: MarksStudent[];
+  /** The boxes of each child, when the school's marksheet has lines for this subject; none: one box. */
+  lines?: MarkLine[];
+  /** The ranges of whoever is reading; empty until they have said. */
+  scale?: GradeRange[];
 }
 
 /** Where a class's report cards stand (backend exams/services/published.ts): what still waits, and whether the parents can see them. */
@@ -70,6 +92,8 @@ export interface ReportCardData {
     absent: boolean;
     grade: string | null;
     passed: boolean | null;
+    /** The grade the teacher gave instead of marks: shown in place of the number. */
+    given?: string;
   }[];
   totals: {
     marks: number;
@@ -96,16 +120,133 @@ export interface SheetRef {
   sectionId: string | null;
 }
 
-/** What a teacher has typed for one child and not saved yet. */
-export interface Entry {
+/** One box as typed: a number, or a grade. */
+export interface Box {
   marks: string;
-  absent: boolean;
+  grade: string | null;
 }
 
-export const savedEntry = (s: MarksStudent): Entry => ({
-  marks: s.marks === null ? '' : String(s.marks),
-  absent: s.absent,
+/** What a teacher has typed for one child and not saved yet; `parts` follow the sheet's lines. */
+export interface Entry extends Partial<Pick<Box, 'grade'>> {
+  marks: string;
+  absent: boolean;
+  parts?: Box[];
+}
+
+const boxOf = (marks: number | null, grade: string | null): Box => ({
+  marks: grade || marks === null ? '' : String(marks),
+  grade,
 });
+
+export const savedEntry = (s: MarksStudent, lines: MarkLine[] = []): Entry => ({
+  ...boxOf(s.marks, s.grade ?? null),
+  absent: s.absent,
+  ...(lines.length > 0
+    ? {
+        parts: lines.map(line => {
+          const p = s.parts?.find(x => x.name === line.name);
+          return boxOf(p?.marks ?? null, p?.grade ?? null);
+        }),
+      }
+    : {}),
+});
+
+const hasValue = (b: Box | Entry) => b.marks !== '' || !!b.grade;
+
+/** Whether anything is written for the child: marks, a grade, or Absent. */
+export const isFilled = (e: Entry) =>
+  e.absent || (e.parts ? e.parts.some(hasValue) : hasValue(e));
+
+/** What is wrong with the lines as typed; null when they can be saved. A child's lines are filled all, or none. */
+export function linesProblem(
+  lines: MarkLine[],
+  entries: Entry[],
+): string | null {
+  for (const e of entries) {
+    const boxes = e.parts ?? [];
+    if (e.absent || !boxes.some(hasValue)) {
+      continue;
+    }
+    if (boxes.some(b => !hasValue(b))) {
+      return 'Fill every box of a child, or leave all of them empty';
+    }
+    for (let i = 0; i < boxes.length; i += 1) {
+      const { marks, grade } = boxes[i];
+      const { name, max } = lines[i];
+      if (grade || max === null) {
+        continue;
+      }
+      if (!isHalfMark(Number(marks))) {
+        return 'Marks are whole or half marks';
+      }
+      if (Number(marks) > max) {
+        return `${name} is out of ${max}`;
+      }
+    }
+  }
+  return null;
+}
+
+/** One child as the server takes them. A grade is said only where one is chosen now or was saved. */
+export function sendOf(
+  s: MarksStudent,
+  e: Entry,
+  lines: MarkLine[] = [],
+): SentMarks {
+  const num = (b: Box | Entry) =>
+    b.grade || b.marks === '' ? null : Number(b.marks);
+  if (lines.length > 0 && !e.absent) {
+    return {
+      studentId: s.id,
+      marks: null,
+      absent: false,
+      parts: lines.map((line, i) => {
+        const b = e.parts?.[i] ?? { marks: '', grade: null };
+        return { name: line.name, marks: num(b), grade: b.grade };
+      }),
+    };
+  }
+  return {
+    studentId: s.id,
+    marks: e.absent ? null : num(e),
+    absent: e.absent,
+    ...(!e.absent && (e.grade || s.grade) ? { grade: e.grade ?? null } : {}),
+  };
+}
+
+export interface SentMarks {
+  studentId: string;
+  marks: number | null;
+  absent: boolean;
+  grade?: string | null;
+  parts?: { name: string; marks: number | null; grade: string | null }[];
+}
+
+/** What is wrong with the grade ranges as typed (the server says the same); null when they can be saved. */
+export function scaleProblem(
+  typed: { name: string; from: string; to: string }[],
+): string | null {
+  const used = typed.filter(r => r.from !== '' || r.to !== '');
+  if (used.length === 0) {
+    return 'Write the numbers of at least one grade';
+  }
+  for (const r of used) {
+    const from = Number(r.from);
+    const to = Number(r.to);
+    if (r.from === '' || r.to === '' || !(from >= 0 && to <= 100)) {
+      return `${r.name}: write both numbers, 0 to 100`;
+    }
+    if (from >= to) {
+      return `${r.name}: the first number must be the smaller one`;
+    }
+  }
+  const sorted = [...used].sort((a, b) => Number(a.from) - Number(b.from));
+  return sorted.some(
+    (r, i) => i > 0 && Number(r.from) < Number(sorted[i - 1].to),
+  )
+    ? 'Two ranges cover the same numbers'
+    : null;
+}
 
 /** Only digits and one point, six letters at most. */
 export const markText = (v: string) => v.replace(/[^\d.]/g, '').slice(0, 6);
@@ -162,20 +303,26 @@ export function nothingChanged(
   typed: Readonly<Record<string, Entry>>,
   out: string,
   savedOut: string,
+  lines: MarkLine[] = [],
 ): boolean {
   const num = (v: string) => (v.trim() === '' ? null : Number(v));
   if (num(out) !== num(savedOut)) {
     return false;
   }
+  const same = (a: Box | Entry, b: Box | Entry | undefined) =>
+    num(a.marks) === num(b?.marks ?? '') &&
+    (a.grade ?? null) === (b?.grade ?? null);
   return students.every(s => {
     const now = typed[s.id];
     if (!now) {
       return true;
     }
-    const was = savedEntry(s);
+    const was = savedEntry(s, now.parts ? lines : []);
     if (now.absent || was.absent) {
       return now.absent === was.absent;
     }
-    return num(now.marks) === num(was.marks);
+    return now.parts
+      ? now.parts.every((box, i) => same(box, was.parts?.[i]))
+      : same(now, was);
   });
 }

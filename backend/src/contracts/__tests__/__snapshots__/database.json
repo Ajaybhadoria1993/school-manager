@@ -3324,6 +3324,10 @@
         "required": true,
         "ref": "Exam"
       },
+      "grade": {
+        "type": "String",
+        "default": null
+      },
       "marks": {
         "type": "Number",
         "min": 0,
@@ -3339,6 +3343,29 @@
         "type": "ObjectId",
         "required": true,
         "ref": "ExamPaper"
+      },
+      "parts": {
+        "type": "Array",
+        "default": [],
+        "fields": {
+          "grade": {
+            "type": "String",
+            "default": null
+          },
+          "marks": {
+            "type": "Number",
+            "min": 0,
+            "default": null
+          },
+          "max": {
+            "type": "Number",
+            "default": null
+          },
+          "name": {
+            "type": "String",
+            "default": ""
+          }
+        }
       },
       "sectionId": {
         "type": "ObjectId",
@@ -4907,6 +4934,71 @@
     }
   },
   {
+    "model": "GradeScale",
+    "collection": "gradescales",
+    "timestamps": true,
+    "optimisticConcurrency": false,
+    "indexes": [
+      {
+        "keys": {
+          "tenantId": 1,
+          "userId": 1
+        },
+        "unique": true,
+        "name": "one_grade_scale_per_person",
+        "background": true
+      }
+    ],
+    "fields": {
+      "__v": {
+        "type": "Number"
+      },
+      "_id": {
+        "type": "ObjectId"
+      },
+      "createdAt": {
+        "type": "Date",
+        "immutable": true
+      },
+      "grades": {
+        "type": "Array",
+        "default": [],
+        "fields": {
+          "from": {
+            "type": "Number",
+            "required": true,
+            "min": 0,
+            "max": 100
+          },
+          "name": {
+            "type": "String",
+            "required": true
+          },
+          "to": {
+            "type": "Number",
+            "required": true,
+            "min": 0,
+            "max": 100
+          }
+        }
+      },
+      "tenantId": {
+        "type": "ObjectId",
+        "required": true,
+        "immutable": true,
+        "ref": "Tenant"
+      },
+      "updatedAt": {
+        "type": "Date"
+      },
+      "userId": {
+        "type": "ObjectId",
+        "required": true,
+        "ref": "User"
+      }
+    }
+  },
+  {
     "model": "Guardian",
     "collection": "guardians",
     "timestamps": true,
@@ -6040,6 +6132,12 @@
           "counts": {
             "type": "Number",
             "default": 100
+          },
+          "exam": {
+            "type": "String",
+            "maxlength": 60,
+            "trim": true,
+            "default": null
           },
           "label": {
             "type": "String",

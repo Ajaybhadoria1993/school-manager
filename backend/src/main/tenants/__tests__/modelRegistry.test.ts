@@ -31,6 +31,7 @@ const PLATFORM_MODELS: Record<string, string> = {
  */
 const YEAR_FREE_MODELS: Record<string, string> = {
   AcademicYear: "is the session itself",
+  GradeScale: "what a teacher counts each grade as; theirs from one session to the next",
   RoleChangeRequest: "the main admin's post is not of one session",
   LoginDay: "who signed in and for how long goes by dates, and old days drop off by themselves",
   ChangeLog: "who changed what and when (the History panel) is a lasting trail of the school; it must outlive every session",

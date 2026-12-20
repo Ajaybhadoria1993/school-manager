@@ -38,6 +38,7 @@ export const marksheetTemplateSchema = z
         z.object({
           label: word("Name this column", 30),
           counts: z.number({ invalid_type_error: "Enter a percentage" }).min(1, "1 to 100 per cent").max(100, "1 to 100 per cent").default(100),
+          exam: orNull(60),
         })
       )
       .min(1, "Add at least one column")

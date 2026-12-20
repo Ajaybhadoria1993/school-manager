@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MARKSHEET_DEFAULT } from "../../constants/marksheet";
 import type { MarksheetSchool, MarksheetTemplateBody } from "../../types";
-import { cellOf, divisionOf, draftOf, letterheadOf, sampleSheet, templateOf } from "../marksheet";
+import { cellOf, divisionOf, draftOf, fitZoom, letterheadOf, sampleSheet, templateOf } from "../marksheet";
 
 const termWise = () => MARKSHEET_DEFAULT;
 
@@ -67,6 +67,15 @@ describe("the sample marksheet", () => {
     ]);
     expect(sheet.lines.map((l) => l.total)).toEqual(["/180", "/20"]);
     expect(sheet.graded[0].cells).toEqual(["", ""]);
+  });
+
+  it("draws the whole page in the preview, and as wide as the room while it is being changed", () => {
+    expect(fitZoom({ width: 800, height: 600 }, "preview")).toBe(0.53);
+    expect(fitZoom({ width: 400, height: 900 }, "preview")).toBe(0.5);
+    expect(fitZoom({ width: 635.2, height: 600 }, "edit")).toBe(0.8);
+    expect(fitZoom({ width: 2000, height: 600 }, "edit")).toBe(1);
+    expect(fitZoom({ width: 100, height: 100 }, "preview")).toBe(0.25);
+    expect(fitZoom({ width: 0, height: 0 }, "preview")).toBe(1);
   });
 
   it("says the division of a percentage", () => {

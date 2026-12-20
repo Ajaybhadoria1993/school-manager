@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
-import { Copy, Download, Palette, Printer, RotateCcw, Save, Trash2 } from "lucide-react";
-import { MARKSHEET_BLANK, MARKSHEET_COLORS, MARKSHEET_DEFAULT, MARKSHEET_TEXT_SIZES } from "../../../constants/marksheet";
+import { useCallback, useState, type CSSProperties, type ReactNode } from "react";
+import { CalendarCheck, ChevronDown, Copy, Download, LayoutTemplate, Palette, Printer, RotateCcw, Save, Trash2, type LucideIcon } from "lucide-react";
+import { MARKSHEET_BLANK, MARKSHEET_COLORS, MARKSHEET_DEFAULT, MARKSHEET_LAYOUTS, MARKSHEET_TEXT_SIZES } from "../../../constants/marksheet";
 import {
   useCreateMarksheetTemplateMutation,
   useGetMarksheetQuery,
@@ -31,6 +31,8 @@ import { Switch } from "../../ui/Switch";
 import { useToast } from "../../ui/toast-context";
 import { LayoutCards } from "./LayoutCards";
 import { MarksheetEditor } from "./MarksheetEditor";
+import { SheetStage } from "./SheetStage";
+import { useRestOfScreen } from "./useRestOfScreen";
 
 /** The template on the screen: `baseline` is what it was when it was opened or last saved; `tab` is the tab it is under. */
 interface Editing {
@@ -55,17 +57,26 @@ function tabsOf(page: MarksheetPage) {
   return [...(saved.length ? saved : [{ id: FIRST, label: MARKSHEET_DEFAULT.name, open: first }]), { id: NEW, label: "+ New", open: () => editing(NEW, null, { ...MARKSHEET_BLANK, name }) }];
 }
 
-/** The paper is 794 px wide: it is drawn smaller to fit beside the controls, never under 70% (a narrower screen scrolls it sideways). */
-function useFit() {
-  const [box, setBox] = useState<HTMLDivElement | null>(null);
-  const [zoom, setZoom] = useState(1);
-  useEffect(() => {
-    if (!box || typeof ResizeObserver === "undefined") return;
-    const watch = new ResizeObserver(([entry]) => setZoom(Math.max(0.7, Math.min(1, entry.contentRect.width / 794))));
-    watch.observe(box);
-    return () => watch.disconnect();
-  }, [box]);
-  return [setBox, zoom] as const;
+/** A part of the controls that opens and closes under its heading. */
+/** A column with no exam chosen takes the marks of the exam named as it is. */
+const SAME_NAME = "same-name";
+
+function Part({ icon: Icon, title, note, open, onToggle, children }: { icon: LucideIcon; title: string; note?: string; open: boolean; onToggle: () => void; children: ReactNode }) {
+  return (
+    <div className="rounded-xl border border-border">
+      <button type="button" aria-expanded={open} onClick={onToggle} className="flex w-full cursor-pointer items-center gap-3 rounded-xl p-2.5 text-left focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
+          <Icon className="size-4" aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold text-foreground">{title}</span>
+          {note && <span className="block text-xs text-foreground-muted">{note}</span>}
+        </span>
+        <ChevronDown className={cn("size-4 shrink-0 text-foreground-muted transition-transform", open && "rotate-180")} aria-hidden />
+      </button>
+      {open && <div className="space-y-3 border-t border-border p-2">{children}</div>}
+    </div>
+  );
 }
 
 function Designer({ page }: { page: MarksheetPage }) {
@@ -73,8 +84,11 @@ function Designer({ page }: { page: MarksheetPage }) {
   const [current, setCurrent] = useState<Editing>(() => tabs[0].open());
   const [head, setHead] = useState<MarksheetLetterhead>(page.letterhead);
   const [headBaseline, setHeadBaseline] = useState<MarksheetLetterhead>(page.letterhead);
-  const [view, setView] = useState<"edit" | "preview">("edit");
+  const [view, setView] = useState<"edit" | "preview">("preview");
+  const [layouts, setLayouts] = useState(true);
   const [design, setDesign] = useState(false);
+  const [examsOpen, setExamsOpen] = useState(false);
+  const [screenRef, height] = useRestOfScreen();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [leaving, setLeaving] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -87,7 +101,6 @@ function Designer({ page }: { page: MarksheetPage }) {
   const [saveLogo] = useSaveMarksheetLogoMutation();
   const [removeLogo] = useRemoveMarksheetLogoMutation();
   const { push } = useToast();
-  const [fitRef, zoom] = useFit();
   const [downloading, setDownloading] = useState(false);
   const downloaded = useCallback(() => setDownloading(false), []);
   const notDownloaded = useCallback(() => push("error", "Could not download the file. Please try again."), [push]);
@@ -102,6 +115,8 @@ function Designer({ page }: { page: MarksheetPage }) {
     const tab = tabs.find((t) => t.id === tabId) ?? tabs[0];
     setCurrent(tab.open());
     setErrors({});
+    // An empty one is there to be filled.
+    if (tabId === NEW) setView("edit");
   };
   /** Moving to another template throws away its changes: asked first. The header and footer are every template's, so they stay. */
   const pick = (tabId: string) => (changed ? setLeaving(tabId) : open(tabId));
@@ -123,6 +138,7 @@ function Designer({ page }: { page: MarksheetPage }) {
     const draft = { ...current.draft, name, classIds: [] };
     setCurrent({ tab: NEW, id: null, draft, baseline: draft });
     setErrors({});
+    setView("edit");
   }
 
   async function boardLogo(file: File | null) {
@@ -167,41 +183,43 @@ function Designer({ page }: { page: MarksheetPage }) {
   const taken = page.templates.filter((t) => t.id !== current.id).flatMap((t) => t.classIds);
 
   return (
-    <div className="space-y-4">
-      <PageTabs
-        label="Marksheet template"
-        variant="card"
-        value={tabs.some((t) => t.id === current.tab) ? current.tab : tabs[0].id}
-        onChange={pick}
-        tabs={tabs.map((t) => ({ id: t.id, label: t.label }))}
-      />
-
-      <div className="grid items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
-        {/* Stays in sight while the sheet is scrolled, so Save is always at hand. */}
-        <Card className="min-w-0 space-y-3 p-4 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
-          <div className="space-y-2 border-b border-border pb-3">
-            {(changed || headDirty) && <p className="text-sm font-semibold text-warning">Unsaved changes</p>}
-            <Button size="sm" className="w-full" loading={busy} disabled={!canSave} onClick={() => void submit()}>
-              <Save className="size-4" aria-hidden />
-              Save
-            </Button>
-            {current.id !== null && !changed && !headDirty && (
-              <>
-                <Button variant="secondary" size="sm" className="w-full" loading={downloading} disabled={downloading} onClick={() => setDownloading(true)}>
-                  <Download className="size-4" aria-hidden />
-                  Download PDF
-                </Button>
-                <Button variant="secondary" size="sm" className="w-full" onClick={() => setPrinting(true)}>
-                  <Printer className="size-4" aria-hidden />
-                  Print
-                </Button>
-              </>
-            )}
-            <Button variant="outline" size="sm" className="w-full" disabled={!(changed || headDirty) || busy} onClick={reset}>
+    // Beside each other they fill the screen: the controls and the sheet scroll by themselves, the page does not.
+    <div ref={screenRef} style={height ? ({ "--rest": `${height}px` } as CSSProperties) : undefined} className="grid gap-4 lg:h-[var(--rest,auto)] lg:grid-cols-[17rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[20rem_minmax(0,1fr)]">
+      <div className="flex min-h-0 min-w-0 flex-col gap-3">
+        <Card className="shrink-0 space-y-2 p-3">
+          <div className="flex min-h-8 items-center justify-between gap-2">
+            <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              {(changed || headDirty) && (
+                <>
+                  <span className="size-2 rounded-full bg-warning" aria-hidden />
+                  Unsaved changes
+                </>
+              )}
+            </p>
+            <Button variant="ghost" size="sm" disabled={!(changed || headDirty) || busy} onClick={reset}>
               <RotateCcw className="size-4" aria-hidden />
               Reset
             </Button>
           </div>
+          <Button size="sm" className="w-full" loading={busy} disabled={!canSave} onClick={() => void submit()}>
+            <Save className="size-4" aria-hidden />
+            Save
+          </Button>
+          {current.id !== null && !changed && !headDirty && (
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="secondary" size="sm" aria-label="Download PDF" loading={downloading} disabled={downloading} onClick={() => setDownloading(true)}>
+                <Download className="size-4" aria-hidden />
+                PDF
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => setPrinting(true)}>
+                <Printer className="size-4" aria-hidden />
+                Print
+              </Button>
+            </div>
+          )}
+        </Card>
+
+        <Card className="ms-scroll space-y-3 p-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
           <Field id="ms-name" label="Template name">
             <Input id="ms-name" value={current.draft.name} maxLength={60} aria-invalid={!!errors.name} onChange={(e) => change({ name: e.target.value })} />
           </Field>
@@ -215,22 +233,26 @@ function Designer({ page }: { page: MarksheetPage }) {
               placeholder="Choose classes"
             />
           </Field>
-          <PageTabs
-            label="Edit or preview"
-            variant="pill"
-            value={view}
-            onChange={setView}
-            tabs={[
-              { id: "edit", label: "Edit" },
-              { id: "preview", label: "Preview" },
-            ]}
-          />
-          <LayoutCards
-            value={head.layout}
-            color={head.color}
-            onPick={(layout, color) => changeHead({ layout, color, titleColor: null })}
-            paper={(layout, color) => <MarksheetSheet school={page.school} letterhead={{ ...letterheadOf(head, page.school), layout, color }} template={templateOf(current.draft).template} boardLogo={page.boardLogo} />}
-          />
+          <Part icon={CalendarCheck} title="Exams" open={examsOpen} onToggle={() => setExamsOpen((v) => !v)}>
+            {current.draft.columns.map((c, i) => (
+              <Field key={i} id={`ms-exam-${i}`} label={c.label || `Column ${i + 1}`}>
+                <Select
+                  id={`ms-exam-${i}`}
+                  value={c.exam ?? SAME_NAME}
+                  // An exam chosen in an earlier year stays in the list until this year has it too.
+                  options={[{ value: SAME_NAME, label: "Same name" }, ...[...new Set([...(page.exams ?? []), ...(c.exam ? [c.exam] : [])])].map((name) => ({ value: name, label: name }))]}
+                  onChange={(exam) => change({ columns: current.draft.columns.map((x, k) => (k !== i ? x : { label: x.label, counts: x.counts, ...(exam === SAME_NAME ? {} : { exam }) })) })}
+                />
+              </Field>
+            ))}
+          </Part>
+          <Part icon={LayoutTemplate} title="Layout" note={MARKSHEET_LAYOUTS.find((l) => l.value === head.layout)?.label} open={layouts} onToggle={() => setLayouts((v) => !v)}>
+            <LayoutCards
+              value={head.layout}
+              color={head.color}
+              onPick={(layout, color) => changeHead({ layout, color, titleColor: null })}
+              paper={(layout, color) => <MarksheetSheet school={page.school} letterhead={{ ...letterheadOf(head, page.school), layout, color }} template={templateOf(current.draft).template} boardLogo={page.boardLogo} />}
+            />
             <div role="group" aria-label="Colour" className="flex flex-wrap items-center gap-2">
               {MARKSHEET_COLORS.map((color) => (
                 <button
@@ -245,28 +267,23 @@ function Designer({ page }: { page: MarksheetPage }) {
               ))}
               <input type="color" aria-label="Own colour" value={head.color} onChange={(e) => changeHead({ color: e.target.value })} className="size-8 cursor-pointer rounded border border-border bg-transparent" />
             </div>
-          <Button variant="outline" size="sm" className="w-full" aria-expanded={design} onClick={() => setDesign((v) => !v)}>
-            <Palette className="size-4" aria-hidden />
-            Design
-          </Button>
-          {design && (
-            <div className="space-y-3 rounded-xl border border-border p-3">
-              <label className="flex items-center justify-between gap-2 text-sm font-medium text-foreground">
-                Heading colour
-                <input type="color" aria-label="Heading colour" value={head.titleColor ?? head.color} onChange={(e) => changeHead({ titleColor: e.target.value })} className="size-8 cursor-pointer rounded border border-border bg-transparent" />
-              </label>
-              <Switch checked={head.fieldStyle === "boxes"} onChange={(on) => changeHead({ fieldStyle: on ? "boxes" : "lines" })}>
-                Student details in boxes
-              </Switch>
-              <Switch checked={head.watermarkLogo} onChange={(watermarkLogo) => changeHead({ watermarkLogo })}>
-                Logo watermark
-              </Switch>
-              <Switch checked={head.watermarkName} onChange={(watermarkName) => changeHead({ watermarkName })}>
-                Name watermark
-              </Switch>
-              <Select aria-label="Text size" value={head.textSize} options={MARKSHEET_TEXT_SIZES} onChange={(v) => changeHead({ textSize: v as MarksheetLetterhead["textSize"] })} />
-            </div>
-          )}
+          </Part>
+          <Part icon={Palette} title="Design" open={design} onToggle={() => setDesign((v) => !v)}>
+            <label className="flex items-center justify-between gap-2 text-sm font-medium text-foreground">
+              Heading colour
+              <input type="color" aria-label="Heading colour" value={head.titleColor ?? head.color} onChange={(e) => changeHead({ titleColor: e.target.value })} className="size-8 cursor-pointer rounded border border-border bg-transparent" />
+            </label>
+            <Switch checked={head.fieldStyle === "boxes"} onChange={(on) => changeHead({ fieldStyle: on ? "boxes" : "lines" })}>
+              Student details in boxes
+            </Switch>
+            <Switch checked={head.watermarkLogo} onChange={(watermarkLogo) => changeHead({ watermarkLogo })}>
+              Logo watermark
+            </Switch>
+            <Switch checked={head.watermarkName} onChange={(watermarkName) => changeHead({ watermarkName })}>
+              Name watermark
+            </Switch>
+            <Select aria-label="Text size" value={head.textSize} options={MARKSHEET_TEXT_SIZES} onChange={(v) => changeHead({ textSize: v as MarksheetLetterhead["textSize"] })} />
+          </Part>
           <div className="space-y-2 border-t border-border pt-3">
             <Button variant="outline" size="sm" className="w-full" onClick={copy}>
               <Copy className="size-4" aria-hidden />
@@ -280,30 +297,37 @@ function Designer({ page }: { page: MarksheetPage }) {
             )}
           </div>
         </Card>
+      </div>
 
-        <div className="min-w-0 space-y-4">
-          {problems.length > 0 && (
-            <div role="alert" className="rounded-xl border border-danger/40 bg-surface px-4 py-3 text-sm font-medium text-danger">
+      <SheetStage
+        view={view}
+        onView={setView}
+        tabs={
+          <PageTabs
+            label="Marksheet template"
+            variant="card"
+            className="w-fit max-w-full shadow-none"
+            value={tabs.some((t) => t.id === current.tab) ? current.tab : tabs[0].id}
+            onChange={pick}
+            tabs={tabs.map((t) => ({ id: t.id, label: t.label }))}
+          />
+        }
+        notice={
+          problems.length > 0 && (
+            <div role="alert" className="border-b border-danger/40 px-4 py-2 text-sm font-medium text-danger">
               {problems.map((text) => (
                 <p key={text}>{text}</p>
               ))}
             </div>
-          )}
-
-          {/* No height limit: the whole sheet shows. */}
-          <div className="overflow-x-auto rounded-2xl bg-surface-muted p-2">
-            <div ref={fitRef}>
-              <div className="mx-auto w-fit shadow-card" style={{ zoom }}>
-                {view === "edit" ? (
-                  <MarksheetEditor draft={current.draft} change={change} head={head} changeHead={changeHead} page={page} errors={errors} onBoardLogo={(file) => void boardLogo(file)} />
-                ) : (
-                  <MarksheetSheet school={page.school} letterhead={letterheadOf(head, page.school)} template={templateOf(current.draft).template} boardLogo={page.boardLogo} />
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+          )
+        }
+      >
+        {view === "edit" ? (
+          <MarksheetEditor draft={current.draft} change={change} head={head} changeHead={changeHead} page={page} errors={errors} onBoardLogo={(file) => void boardLogo(file)} />
+        ) : (
+          <MarksheetSheet school={page.school} letterhead={letterheadOf(head, page.school)} template={templateOf(current.draft).template} boardLogo={page.boardLogo} />
+        )}
+      </SheetStage>
 
       {leaving && (
         <ConfirmModal

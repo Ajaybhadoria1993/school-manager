@@ -142,3 +142,7 @@
   .print-root .marksheet { width: 210mm; min-height: 296mm; overflow: visible; }
   .print-root .marksheet, .print-root .marksheet * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* Thinner than the app's scroll bar, for the controls and the sheet beside them (not in a layer, so that it wins over the app's). */
+.ms-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+@supports not selector(::-webkit-scrollbar) { .ms-scroll { scrollbar-width: thin; } }

@@ -76,6 +76,8 @@ export interface PRow {
     sectionId: string | null;
     label: string;
   };
+  /** Opens a class's marksheets on the school's template. */
+  marksheet?: { classId: string; sectionId: string | null; label: string };
   /** Lines read only when the row is opened (an exam's time table), so the list costs one request. */
   lazy?: {
     key: string;
