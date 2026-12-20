@@ -45,6 +45,9 @@ describe("a file's record", () => {
   });
 
   const save = (text: string) => putRecordFile(StudentPhoto, filter, "student-photo", school, picture(text));
+  const keys = () => [...memoryObjects.keys()];
+  const inUse = () => keys().filter((key) => !key.startsWith("trash/"));
+  const trashed = () => keys().filter((key) => key.startsWith("trash/")).map((key) => memoryObjects.get(key)!.toString());
 
   it("names the object instead of holding the bytes, and a new file takes the old one's place", async () => {
     await save("first");
@@ -53,7 +56,8 @@ describe("a file's record", () => {
     expect(first.storageKey).toMatch(new RegExp(`^${env.appEnv}/${school.toString()}/student-photo/`));
     await save("second");
     expect(await read()).toBe("second");
-    expect([...memoryObjects.keys()]).toEqual([(await record())!.storageKey]);
+    expect(inUse()).toEqual([(await record())!.storageKey]);
+    expect(trashed()).toEqual(["first"]);
   });
 
   it("moves to object storage on the next upload, and back again", async () => {
@@ -70,21 +74,23 @@ describe("a file's record", () => {
     expect(await read()).toBe("back");
   });
 
-  it("takes the object with the record, and leaves nothing behind when the record cannot be written", async () => {
+  it("moves the object to the trash with its record, and when the record cannot be written", async () => {
     await save("photo");
     await deleteFileRecords(StudentPhoto, filter);
     expect(await record()).toBeNull();
-    expect(memoryObjects.size).toBe(0);
+    expect(inUse()).toEqual([]);
+    expect(trashed()).toEqual(["photo"]);
 
     await expect(
       withKeptFiles("student-photo", school, [picture("lost")], async () => {
         throw new Error("write failed");
       })
     ).rejects.toThrow("write failed");
-    expect(memoryObjects.size).toBe(0);
+    expect(inUse()).toEqual([]);
+    expect(trashed().sort()).toEqual(["lost", "photo"]);
   });
 
-  it("never deletes another server's object", async () => {
+  it("never removes another server's object", async () => {
     const other = `another-server/${school.toString()}/student-photo/x`;
     memoryObjects.set(other, Buffer.from("theirs"));
     await removeStoredFiles([other]);

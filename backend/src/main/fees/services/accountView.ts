@@ -29,6 +29,12 @@ const receipt = (p: IFeePayment) => receiptsOf([p])[0];
 /** Cheques and drafts not cleared yet: money handed over that pays nothing until the bank does. */
 const chequesOf = (account: Pick<IFeeAccount, "payments">) => account.payments.filter((p) => statusOf(p) === "pending").map((p) => ({ number: p.number, amount: p.amount }));
 
+/**
+ * The parts of an account that its figures (figureOf) and the money of a day come from. What reads many accounts at once loads only these,
+ * not the names, notes and keys on every receipt.
+ */
+export const FIGURE_FIELDS = "studentId academicYearId classId type custom discount lines payments.amount payments.paidOn payments.source payments.cancelled payments.allocations payments.clearance";
+
 /** The account's fees as they stand today. */
 export function figureOf(account: Pick<IFeeAccount, "lines" | "payments" | "discount">, student: Pick<IStudent, "admissionDate">, today = todayInIndia()) {
   return figure(account.lines.map(lineOf), moneyFor(account.payments), account.discount, today, dayOf(student.admissionDate));

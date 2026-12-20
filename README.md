@@ -1,19 +1,37 @@
-# EduCentrex — India-Focused School Management & ERP SaaS
+# EduCentrex: school management for Indian schools
 
-Multi-tenant School ERP, built step by step from the specs in [`docs/`](docs/) (BRD, FRD, user journeys, edge cases).
+A multi-tenant school ERP: a web app, an API server and two Android apps (staff and parents). Live at
+<https://educentrex.in>, with a help guide at <https://docs.educentrex.in>.
 
-> **Status: restarted from scratch.** The earlier prototype was removed and the project is being rebuilt one step
-> at a time. The previous code is still in git history (`git log`, commit `b969204` and earlier).
+| Folder | What it is |
+| :-- | :-- |
+| `backend/` | API server: Node 24, Express, TypeScript, MongoDB (Mongoose), Zod, socket.io |
+| `FrontEnd-React/` | The web app: React 19, Vite, Redux Toolkit, Tailwind CSS 4 |
+| `school_mob_app/` | Staff Android app (React Native) |
+| `educentrex_parent_app/` | Parents' Android app (React Native) |
+| `website/`, `docs-site/` | Public website and help guide (Next.js, built into static pages) |
+| `deploy/` | Docker Compose files, Caddy, backup and deploy scripts ([deploy/README.md](deploy/README.md)) |
+| `docs/` | Design, rules and decisions of each module |
 
-## What works today
+## Modules
+
+Design notes of each: [academic years](docs/academic-years.md), [students](docs/students.md), [teachers](docs/teachers.md),
+[staff](docs/staff.md), [attendance](docs/attendance.md), [timetable](docs/timetable.md), [exams](docs/exams.md),
+[fees](docs/fees.md), [accounts](docs/accounts.md), [transport](docs/transport.md), [documents](docs/documents.md),
+[letters](docs/letters.md), [events](docs/events.md), [inquiries](docs/inquiries.md), [chat](docs/chat.md),
+[notifications](docs/notifications.md), [WhatsApp](docs/whatsapp.md), [permissions](docs/permissions.md),
+[subscription](docs/subscription.md), [parent app sign-in](docs/parent-app-login.md), [uploaded files](docs/file-storage.md),
+[test server](docs/test-server.md).
+
+## How a school joins
 
 **Step 1: Super Admin**
 
 - **Super admin** account, created from `.env` by a seed script.
 - **Sign in / sign out**, 15-minute access token + 30-day rotating refresh token (one session per device type),
   silent refresh in the browser, sign-out on all tabs.
-- **Forgot / reset password** by email (one-time link, 15 minutes). Email is sent through your **Gmail** account
-  (App Password); without it the link is printed in the backend terminal.
+- **Forgot / reset password** by email (one-time link, 15 minutes). Email goes through Brevo or an SMTP account;
+  on a developer's computer without either, the link is printed in the backend terminal.
 - Account / role checks happen on every request, so disabling a user takes effect immediately.
 
 **Step 2: Invite a school**
@@ -140,14 +158,11 @@ Multi-tenant School ERP, built step by step from the specs in [`docs/`](docs/) (
 - Design, the API, the rules, what is and is not covered, the problems found and fixed: [docs/timetable.md](docs/timetable.md); the
   screens: [`FrontEnd-React/README.md`](FrontEnd-React/README.md#manage-school-timetable).
 
-## Fees (the set-up of what a school charges; nothing is collected yet)
+## Fees
 
-- Menu **Fees** (one row, four pages): **Fee structure** (each class's fee chart for a session: registration, admission, tuition, exam, uniform...; amount, how often,
-  the months, who pays, optional or not; add a fee to many classes at once, copy a class to others, copy last session's fees with a raise, set the **upcoming** session up
-  before it starts), **Fee heads** (the school's list of fees, with "Add the usual fees"), **Concessions** (sibling, staff child, RTE seat, merit...) and **Fee rules** (due day,
-  grace, late fine, what is held while fees are due). Backend module `fees`; permissions `fees.view` / `fees.manage` (the accountant starts with both).
-- Design, API, the researched list of what Indian schools charge, the legal limits (development fee 15%, Madhya Pradesh's 10% rule) and what is not built (a student's fee account,
-  collecting, receipts, dues, refunds): [docs/fees.md](docs/fees.md).
+- Each class's fee structure, every student's fee account (new / old, own fees, discount, optional and bus fees), payments with
+  receipts, cheques, refunds, late fines, due lists, upload of paid fees from Excel, and the parent's view in the app.
+- Permissions `fees.view` / `fees.manage` (the accountant starts with both). Design, API and rules: [docs/fees.md](docs/fees.md).
 
 ## Letters (joining and experience letters)
 
@@ -159,38 +174,9 @@ Multi-tenant School ERP, built step by step from the specs in [`docs/`](docs/) (
 
 - What is waiting to be tested, the commands, and the line that starts a full run: [TESTING.md](TESTING.md).
 
-## Next steps (planned, in order)
-
-5. Staff: principal / teacher / staff invited by email, with a front-desk **reception** role that can admit students (one line in
-   `backend/src/main/students/constants.ts`).
-6. Teacher allocation (class teacher and subject teachers per section, per academic year); teachers then read their own sections' students.
-7. Attendance (per enrolment), then fees.
-8. The parent mobile app (React Native). Its sign-in and APIs are built (docs/parent-app-login.md); the app itself is next.
-
-## Tech stack
-
-| Layer | Choice |
-| :-- | :-- |
-| Frontend | Next.js 16 (App Router), TypeScript, Tailwind CSS v4 |
-| Backend | Node.js, Express, TypeScript, Zod |
-| Database | MongoDB (Mongoose), **local** via Docker |
-| Auth | JWT access + rotating refresh tokens, bcrypt |
-| Email | Nodemailer over Gmail SMTP |
-
-## Design
-
-Blue and navy, Plus Jakarta Sans, from a Google Stitch design system. The rules and the token table are in
-[`docs/design/stitch-design-system.md`](docs/design/stitch-design-system.md); every colour, shadow and radius comes
-from one block in `frontend/app/globals.css`.
-
-**Signed-in shell:** navy sidebar (grouped, foldable, slide-in drawer on phones), top bar with date, notifications and account menu,
-and a school dashboard with a welcome banner, KPI tiles and animated charts. Numbers that come from the school's own
-registration are real; every module that is not built yet (attendance, fees, students and the rest of the menu) opens a
-"planned" preview page, and the sample charts are labelled "Sample data". Module list: `frontend/lib/modules.ts`.
-
 ## Run it locally
 
-Needs Node 20+ and Docker Desktop.
+Needs Node 24 and MongoDB 7 (Docker Desktop, or a MongoDB service on 127.0.0.1:27017).
 
 ```bash
 # 1. Database (from the repo root)
@@ -228,7 +214,6 @@ Test an invitation on your own mailbox with a plus address, e.g. `you+school1@gm
 cd backend && npm test          # needs the Docker MongoDB running; uses its own school_erp_test database
 cd backend && npm run typecheck
 cd FrontEnd-React && npm test && npm run typecheck && npm run lint && npm run build   # unit, component and page tests (no server needed)
-cd frontend && npm run lint && npx tsc --noEmit && npm run build
 ```
 
 ### One school never sees another's data
@@ -262,9 +247,10 @@ Every school is a tenant, and every record that belongs to a school carries its 
 backend/src/
   main/<feature>/{controllers,services,models,routes/v1,schemas,__tests__}   one folder per feature
   middleware/  utils/  templates/  config/  seed/  scripts/  routes/index.ts (mounts each feature)
-frontend/
-  app/            pages (App Router); app/(app)/ = signed-in area
-  components/     ui kit, layout, auth
-  lib/            api client (token refresh), auth context
-docs/             BRD / FRD / scenarios; docs/design/ = the design system
+FrontEnd-React/src/    the web app (its own README.md)
 ```
+
+## Branches and deploys
+
+A change is tried on the test server (branch `test`, <https://test.educentrex.in>) before it goes to live (branch `main`).
+Deploys are made from Coolify: [deploy/README.md](deploy/README.md), [docs/test-server.md](docs/test-server.md).

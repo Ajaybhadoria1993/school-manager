@@ -38,6 +38,9 @@ Daily backup at 02:30: `crontab -e`, then add
 
 The server's clock is UTC, so this is 08:00 in India.
 
+When the app has R2 settings, each backup is also copied to the R2 bucket under `backups/` (`docs/file-storage.md`). The copy of
+`backup.sh` that cron runs is not updated by Coolify: copy it to `/opt/educentrex/deploy` again when it changes.
+
 ### A copy off the server
 
 On the Windows computer that has the SSH key, once:

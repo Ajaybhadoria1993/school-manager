@@ -113,7 +113,9 @@ export async function syncAccounts(school: Types.ObjectId, year: FeeYear, only: 
   const [students, structures, accounts] = await Promise.all([
     Student.find({ tenantId: school, _id: { $in: ids } }).select("status admissionDate").lean(),
     FeeStructure.find({ tenantId: school, academicYearId: year._id }).lean(),
-    FeeAccount.find({ tenantId: school, academicYearId: year._id, studentId: { $in: ids } }).lean<(IFeeAccount & { __v: number })[]>(),
+    FeeAccount.find({ tenantId: school, academicYearId: year._id, studentId: { $in: ids } })
+      .select("studentId classId type custom lines payments.cancelled payments.allocations __v")
+      .lean<(IFeeAccount & { __v: number })[]>(),
   ]);
   const studentOf = new Map(students.map((s) => [s._id.toString(), s]));
   const structureOf = new Map(structures.map((s) => [s.classId.toString(), s]));

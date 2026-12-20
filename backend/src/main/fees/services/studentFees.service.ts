@@ -13,7 +13,7 @@ import { FeeAccount, type IFeeAccount } from "../models/FeeAccount";
 import type { BusInput, DiscountInput, OwnLinesInput, PlanInput, StudentListQuery } from "../schemas/fees.schemas";
 import { busLines, customLines, isSystemLine, monthsOf, discountShares, mergeLines, planLines, rupees, sortLines, sumOf, wantedLines, type Line } from "./accountCalc";
 import { dayOf, lineOf, moneyFor, newId, runningYear, storedLine, structureCalc, syncAccounts, type FeeYear } from "./accountSync";
-import { accountDto, classLabels, figureOf, offeredTo, STUDENT_FIELDS, structureOf, type StudentLean } from "./accountView";
+import { accountDto, classLabels, FIGURE_FIELDS, figureOf, offeredTo, STUDENT_FIELDS, structureOf, type StudentLean } from "./accountView";
 import { settleAdvance } from "./advance";
 import { FINE_NOT_FOUND, lateFineRule, settleFines } from "./fines";
 
@@ -34,6 +34,7 @@ export interface Held {
 }
 
 const YEAR_FIELDS = "name status startDate endDate";
+const ACCOUNTS_PER_BATCH = 200;
 
 /** The student, when they are the school's own; asked before anything else of a request is looked at (404 before 400). */
 export async function studentOf(school: Types.ObjectId, studentId: string): Promise<StudentLean> {
@@ -357,12 +358,11 @@ export class StudentFeesService {
     await syncAccounts(school, year);
 
     const before = await AcademicYear.find({ tenantId: school, startDate: { $lt: year.startDate } }).select("startDate").lean();
-    const [now, earlier, classes] = await Promise.all([
-      FeeAccount.find({ tenantId: school, academicYearId: year._id }).lean<IFeeAccount[]>(),
-      before.length > 0 ? FeeAccount.find({ tenantId: school, academicYearId: { $in: before.map((y) => y._id) } }).lean<IFeeAccount[]>() : Promise.resolve([] as IFeeAccount[]),
+    const ofThese = { tenantId: school, academicYearId: { $in: [year._id, ...before.map((y) => y._id)] } };
+    const [ids, classes] = await Promise.all([
+      FeeAccount.distinct("studentId", ofThese),
       SchoolClass.find({ tenantId: school }).sort({ order: 1, nameKey: 1 }).select("name status").lean(),
     ]);
-    const ids = [...new Map([...now, ...earlier].map((a) => [a.studentId.toString(), a.studentId])).values()];
     const students = await Student.find({ tenantId: school, _id: { $in: ids } }).select(STUDENT_FIELDS).lean<StudentLean[]>();
     const guardians = await Guardian.find({ tenantId: school, _id: { $in: students.flatMap((s) => s.guardians.map((g) => g.guardianId)) } })
       .select("name mobile")
@@ -370,26 +370,40 @@ export class StudentFeesService {
     const guardianOf = new Map(guardians.map((g) => [g._id.toString(), g]));
     const yearStart = new Map(before.map((y) => [y._id.toString(), y.startDate.getTime()]));
     const classOrder = new Map(classes.map((c, i) => [c._id.toString(), i]));
-    const currentOf = new Map(now.map((a) => [a.studentId.toString(), a]));
-    const earlierOf = new Map<string, IFeeAccount[]>();
-    for (const a of [...earlier].sort((x, y) => (yearStart.get(y.academicYearId.toString()) ?? 0) - (yearStart.get(x.academicYearId.toString()) ?? 0))) {
-      const key = a.studentId.toString();
-      earlierOf.set(key, [...(earlierOf.get(key) ?? []), a]);
+    const studentById = new Map(students.map((s) => [s._id.toString(), s]));
+
+    // One account at a time, keeping only its figures: every receipt of every year would not fit in memory at once for a big school.
+    const currentOf = new Map<string, { classId: string; type: StudentType; custom: boolean; totals: ReturnType<typeof figureOf>["totals"] }>();
+    const earlierOf = new Map<string, { classId: string; due: number; from: number }[]>();
+    const todayOf = new Map<string, number>();
+    const classesNow = new Set<string>();
+    const accounts = FeeAccount.find(ofThese).select(FIGURE_FIELDS).lean<IFeeAccount>().cursor({ batchSize: ACCOUNTS_PER_BATCH });
+    for await (const account of accounts as AsyncIterable<IFeeAccount>) {
+      const id = account.studentId.toString();
+      const classId = account.classId.toString();
+      const current = account.academicYearId.equals(year._id);
+      if (current) classesNow.add(classId);
+      const student = studentById.get(id);
+      if (!student) continue;
+      const paidToday = account.payments.filter((p) => countedToday(p, today));
+      if (paidToday.length > 0) todayOf.set(id, sumOf([{ amount: todayOf.get(id) ?? 0 }, ...paidToday]));
+      const { totals } = figureOf(account, student, today);
+      if (current) currentOf.set(id, { classId, type: account.type, custom: account.custom, totals });
+      else earlierOf.set(id, [...(earlierOf.get(id) ?? []), { classId, due: totals.due, from: yearStart.get(account.academicYearId.toString()) ?? 0 }]);
     }
 
-    const paidToday = (accounts: IFeeAccount[]) =>
-      sumOf(accounts.flatMap((a) => a.payments.filter((p) => countedToday(p, today))));
     let collected = 0;
     const rows = students.flatMap((student) => {
       const id = student._id.toString();
       const account = currentOf.get(id) ?? null;
-      const old = earlierOf.get(id) ?? [];
-      const classId = (account ?? old[0])!.classId.toString();
-      if (query.classId && classId !== query.classId) return [];
-      collected = sumOf([{ amount: collected }, { amount: paidToday(account ? [account, ...old] : old) }]);
-      const previousDue = sumOf(old.map((a) => ({ amount: figureOf(a, student, today).totals.due })));
+      // The latest earlier year first: its class is the student's when they have no account this year.
+      const old = (earlierOf.get(id) ?? []).sort((a, b) => b.from - a.from);
+      const classId = (account ?? old[0])?.classId;
+      if (!classId || (query.classId && classId !== query.classId)) return [];
+      collected = sumOf([{ amount: collected }, { amount: todayOf.get(id) ?? 0 }]);
+      const previousDue = sumOf(old.map((a) => ({ amount: a.due })));
       if (!account && previousDue <= 0) return [];
-      const totals = account ? figureOf(account, student, today).totals : { total: 0, paid: 0, due: 0, dueNow: 0, late: 0 };
+      const totals = account ? account.totals : { total: 0, paid: 0, due: 0, dueNow: 0, late: 0 };
       const links = [...student.guardians].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
       const guardian = links.map((l) => guardianOf.get(l.guardianId.toString())).find((g) => !!g);
       return [{ student, account, classId, previousDue, totals, guardian, mobiles: links.map((l) => guardianOf.get(l.guardianId.toString())?.mobile ?? "") }];
@@ -407,7 +421,7 @@ export class StudentFeesService {
       previousDue: total((r) => r.previousDue),
     };
     const byClass = classes
-      .filter((c) => c.status !== "inactive" || now.some((a) => a.classId.equals(c._id)))
+      .filter((c) => c.status !== "inactive" || classesNow.has(c._id.toString()))
       .map((c) => {
         const here = rows.filter((r) => r.account && r.classId === c._id.toString());
         return {

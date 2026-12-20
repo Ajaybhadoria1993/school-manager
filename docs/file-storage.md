@@ -32,6 +32,22 @@ by the API, after the same checks as before.
 
 Set `FILE_STORAGE` to `db` and **keep the four `R2_*` values**: files already in R2 are still read and deleted there.
 
+## Removed files and backups
+
+A removed or replaced file is not deleted at once: it moves to `trash/<its old name>` in the same bucket. The daily database backup
+also goes to the bucket, under `backups/` (`deploy/backup.sh`).
+
+The bucket deletes both by itself. Set this up once, in Cloudflare > R2 > the bucket > Settings > Object lifecycle rules:
+
+| Prefix | Delete objects after |
+|---|---|
+| `trash/` | 30 days |
+| `backups/` | 30 days |
+
+Without these rules nothing in `trash/` or `backups/` is ever deleted.
+
+To get a removed file back, copy it from `trash/` to its old name and point its record at that name again.
+
 ## Keep in mind
 
 - **The MongoDB backup does not hold the files that are in R2.** It holds their names only.

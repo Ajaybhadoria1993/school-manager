@@ -55,15 +55,16 @@ export async function fileBytes(storageKey: string | null | undefined, inline: u
 }
 
 /**
- * Takes files out of object storage, after their records stopped naming them. Only this server's own (by the key's first part): a
- * server running on a copy of another's database must not delete that one's files. A failure leaves an unused object, not a broken record.
+ * Moves files to the trash in object storage, after their records stopped naming them. Only this server's own (by the key's first
+ * part): a server running on a copy of another's database must not remove that one's files. A failure leaves an unused object, not a
+ * broken record.
  */
 export async function removeStoredFiles(keys: readonly (string | null | undefined)[]): Promise<void> {
   const own = keys.filter((key): key is string => !!key && key.startsWith(`${env.appEnv}/`));
   await Promise.all(
     own.map(async (key) => {
       try {
-        await objectStore().remove(key);
+        await objectStore().moveToTrash(key);
       } catch (err) {
         reportError(err, { source: "fileStorage.remove", key });
       }

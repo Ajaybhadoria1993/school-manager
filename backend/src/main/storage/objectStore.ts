@@ -1,12 +1,15 @@
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import type { R2Settings } from "../../config/fileStorage";
 import { env } from "../../config/env";
 
 export interface ObjectStore {
   put(key: string, body: Buffer, contentType: string): Promise<void>;
   get(key: string): Promise<Buffer>;
-  remove(key: string): Promise<void>;
+  /** Moves an object under trash/. A rule on the bucket deletes it from there after 30 days (docs/file-storage.md). */
+  moveToTrash(key: string): Promise<void>;
 }
+
+const inTrash = (key: string) => `trash/${key}`;
 
 /** What the tests' stand-in for R2 holds (FILE_STORAGE=memory is refused outside tests). */
 export const memoryObjects = new Map<string, Buffer>();
@@ -20,7 +23,9 @@ const memoryStore: ObjectStore = {
     if (!found) throw new Error(`No object ${key}`);
     return found;
   },
-  async remove(key) {
+  async moveToTrash(key) {
+    const found = memoryObjects.get(key);
+    if (found) memoryObjects.set(inTrash(key), found);
     memoryObjects.delete(key);
   },
 };
@@ -43,7 +48,8 @@ function r2Store({ endpoint, bucket, accessKeyId, secretAccessKey }: R2Settings)
       const found = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
       return Buffer.from(await found.Body!.transformToByteArray());
     },
-    async remove(key) {
+    async moveToTrash(key) {
+      await client.send(new CopyObjectCommand({ Bucket: bucket, CopySource: `${bucket}/${key}`, Key: inTrash(key) }));
       await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
     },
   };
