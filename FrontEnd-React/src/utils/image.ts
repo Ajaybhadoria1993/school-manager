@@ -27,6 +27,11 @@ async function redraw(file: File, longestSide: number, type: string, quality: nu
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));
     const context = canvas.getContext("2d");
     if (!context) return null;
+    // A JPEG has no see-through: without a white sheet under it, a see-through picture would turn black.
+    if (type === "image/jpeg") {
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+    }
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
   } catch {

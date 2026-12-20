@@ -153,7 +153,7 @@ Ring today, Late, Admitted, Not interested, All) are gone; the status and the fo
 
 - `PersonInquiry` (year-free, never deleted): `kind` teacher / staff / other, `name` and `mobile` (needed), `email`, `wants` (the subject,
   the work, or what they came for), `notes`, and `resume` (name, size, when). The file itself is `InquiryResume` (one per person), so a
-  list never reads it. A PDF or Word file up to 2 MB, checked by its bytes (`profile/services/resume.service.ts` `documentType`).
+  list never reads it. A PDF up to 10 MB (compressed to within 2 MB) or a Word file up to 2 MB, checked by its bytes (`profile/services/resume.service.ts` `documentType`).
 - API: `GET /inquiries/people?kind=&search=&page=`, `POST /inquiries/people`, `PUT /inquiries/people/:id`,
   `PUT|DELETE /inquiries/people/:id/resume`, `GET /inquiries/people/:id/resume/file`. Same permissions as the families:
   `inquiries.view` reads, `inquiries.manage` writes, the school admin and the principal only read (403 `INQUIRIES_READ_ONLY`).

@@ -33,6 +33,7 @@ Naya badlaav hote hi uski ek line yahan judti hai. (2026-12-03: "SAB TEST CHALAO
 
 | # | Kya khula hai | Kyun |
 |---|---|---|
+| 9 | **Photo aur PDF compress, upload ka loader (2026-12-20)**: documents, resume, diary, syllabus, phone upload, web aur school app | Backend ke judi 22 files 267 tests aur contract tests pass; web ki 34 files (684 tests), school app ke 81 tests pass; server image me asli Ghostscript aur local Chrome me loader check ho gaya. Poora run, test server par check aur school app ka naya APK baaki |
 | 8 | **Demand draft ko "cheque" nahi likhna (2026-12-20)**: receipt, fee bill, fee account, message, WhatsApp, dashboard alert, history, school app | Web 86 files / 1168 tests, school app ke judi tests, backend ki judi 25 files 326 / 326 aur contract tests pass. Poora backend run isi badlaav ke beech chala tha (neeche 'Pass ho chuka'), saaf poora run abhi baaki. School app ka badlaav phone par naye APK se hi jayega |
 
 (2026-12-19: "SAB TEST CHALAO" ke baad sab lines "Pass ho chuka" mein gayi.)

@@ -15,7 +15,7 @@ function drawingBrowser(out: number | ((width: number) => number), picture = { w
   const real = document.createElement.bind(document);
   vi.spyOn(document, "createElement").mockImplementation((tag: string) => {
     if (tag !== "canvas") return real(tag);
-    const canvas = { width: 0, height: 0, getContext: () => ({ drawImage: () => undefined }), toBlob: (done: (b: Blob) => void, type: string) => {
+    const canvas = { width: 0, height: 0, getContext: () => ({ drawImage: () => undefined, fillRect: () => undefined }), toBlob: (done: (b: Blob) => void, type: string) => {
       asked.push({ width: canvas.width, height: canvas.height, type });
       done(new Blob([new Uint8Array(typeof out === "function" ? out(canvas.width) : out)], { type }));
     } };

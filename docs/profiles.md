@@ -39,7 +39,7 @@ The top bar shows the person's photo (their initials without one).
 
 * Optional. **Add teacher** (saved right after the teacher is made), the teacher's page and **Change teacher** (upload, replace, download,
   remove), and the teacher's own **Settings > Personal details** (also a staff member who teaches). Not for other staff.
-* PDF or Word (.pdf, .doc, .docx), checked by the bytes, at most 2 MB. Saved as it is, one per teacher; the same one for a teacher of two
+* PDF or Word (.pdf, .doc, .docx), checked by the bytes. A Word file at most 2 MB; a PDF up to 10 MB, compressed to within 2 MB (docs/file-storage.md). Saved one per teacher; the same one for a teacher of two
   mediums. Never at a public address: downloaded after sign-in.
 * Who: see and download with `teachers.view`, `teachers.add` or `teachers.edit` (like the teacher's page); upload where there is none with
   `teachers.add`; replace and remove with `teachers.edit`; the teacher their own. Other teachers and parents never.
@@ -71,7 +71,7 @@ The teacher's page (Overview) has the record at the left and a **Profile** card 
 
 **None is compulsory.** The teacher's list (`TEACHER_DOCUMENTS` in `staff/services/personDocument.service.ts`): Aadhaar card, PAN card, address proof, Class 10 and 12 certificates, graduation and post graduation degrees, B.Ed / D.El.Ed, CTET / TET, experience certificate, relieving letter, last salary slip, bank passbook or cancelled cheque, PF / UAN details, police verification, medical fitness, signed joining letter; with the photo and the resume. A staff member who does not teach has the same without B.Ed and CTET / TET, and with a driving licence (`STAFF_DOCUMENTS`). The school cannot yet add its own to these lists.
 
-- One file each, PDF / JPG / PNG / WebP, up to 2 MB (checked from the file's bytes).
+- One file each, PDF / JPG / PNG / WebP, kept within 2 MB (checked from the file's bytes; docs/file-storage.md).
 - **Their own** (2026-12-05): **My documents** (`/my-documents`, menu > My work) for teachers and staff with a login. They see what has come, download, upload and upload again; **removing is the school's**. A teacher has the resume there too. API: `GET /profile/documents`, `GET` / `PUT /profile/documents/:key`; a login with no teacher or staff record (the school admin) gets `PERSON_NOT_FOUND`.
 - **The school's pages**: a teacher's are on their page (above); a staff member's open from **Documents** on their row of the Staff list (`/staff?documents=<id>`).
 - API: `GET /staff/teachers/:id/documents` and `GET /staff/members/:id/documents` (whoever may see the person); `GET` / `PUT` / `DELETE .../:key` for whoever may add or change them (remove: change only), because these papers carry Aadhaar, PAN and bank numbers.

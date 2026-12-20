@@ -1,5 +1,6 @@
 import { authedApi, unwrap } from '@/core/network/apiClient';
 import { ApiEndpoints } from '@/core/network/endpoints';
+import { withProgress } from '@/core/network/uploadProgress';
 import { toBase64 } from '@/features/classwork/api';
 import type {
   DocumentList,
@@ -51,12 +52,15 @@ export const officeApi = {
     const form = new FormData();
     // React Native sends a file as { uri, name, type }.
     form.append('document', photo as unknown as Blob);
-    const res = await authedApi.put(`${base}/${key}`, form, {
-      params: sideParams(side),
-      headers: { 'Content-Type': 'multipart/form-data' },
-      // A photo on a slow line.
-      timeout: 120_000,
-    });
+    const res = await withProgress(onUploadProgress =>
+      authedApi.put(`${base}/${key}`, form, {
+        params: sideParams(side),
+        headers: { 'Content-Type': 'multipart/form-data' },
+        onUploadProgress,
+        // A photo on a slow line.
+        timeout: 120_000,
+      }),
+    );
     return unwrap<{ documents: PersonDocument[] }>(res.data).documents;
   },
 };

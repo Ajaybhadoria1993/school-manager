@@ -208,7 +208,7 @@ admission number, birthday, class and section). The screen shows them with a lin
 * The usual list (`STUDENT_DOCUMENTS`): birth certificate, student's and parent's Aadhaar, address proof, TC and marksheet (Class 1 and
   above), caste certificate (SC / ST / OBC), medical record; plus the photo of the ID card. **Documents list** (`students.settings`)
   switches them on or off and adds the school's own. A file already received stays listed whatever the list says.
-* One file a document, PDF / JPG / PNG / WebP up to 2 MB (a bigger picture is made smaller in the browser), kept in `StudentFile`
+* One file a document, PDF / JPG / PNG / WebP kept within 2 MB (pictures are made smaller in the browser, a big PDF on the server: docs/file-storage.md), kept in `StudentFile`
   (year-free, tenant scoped). API: `GET /students/:id/profile`, `PUT|GET|DELETE /students/:id/files/:key`,
   `GET|PUT /students/document-list`. `StudentFileService`, `components/students/profile/`.
 * Not built: a parent uploading from the parent app.

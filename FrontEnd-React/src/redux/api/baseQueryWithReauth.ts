@@ -11,6 +11,7 @@ import { sessionEnded } from "../slices/authSlice";
 import { mediumChanged } from "../slices/mediumSlice";
 import { yearViewChanged } from "../slices/yearViewSlice";
 import { getSocketId } from "../../realtime/ownWrites";
+import { xhrFetch } from "../../utils/xhrFetch";
 
 /** "/api/v1" in development (the Vite dev server forwards it to the backend); a full URL in production. */
 export const API_URL: string = (import.meta.env.VITE_API_BASE_URL ?? "/api/v1").replace(/\/+$/, "");
@@ -105,6 +106,9 @@ function endSession(api: BaseQueryApi, reason: SessionEndReason) {
 const rawBaseQuery = fetchBaseQuery({
   baseUrl: API_URL,
   cache: "no-store",
+  // A request with files goes another way, so the loader can say how much has been sent.
+  fetchFn: (input, init) =>
+    input instanceof Request && input.headers.get("content-type")?.startsWith("multipart/form-data") ? xhrFetch(input) : fetch(input, init),
   // Read on every request, so a token that was just refreshed (here or in another tab) is used straight away.
   prepareHeaders: (headers, { getState }) => {
     const token = getToken();

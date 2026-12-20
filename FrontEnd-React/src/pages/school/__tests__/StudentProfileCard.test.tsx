@@ -119,12 +119,12 @@ describe("a student's profile card", () => {
     await waitFor(() => expect(profile).toHaveTextContent(/Documents\s*0 of 3/));
   });
 
-  it("refuses a PDF over 2 MB before sending it", async () => {
+  it("refuses a PDF over 10 MB before sending it", async () => {
     const { calls, user } = openPage();
     const profile = await card();
-    const big = new File([new Uint8Array(2 * 1024 * 1024 + 1)], "big.pdf", { type: "application/pdf" });
+    const big = new File([new Uint8Array(10 * 1024 * 1024 + 1)], "big.pdf", { type: "application/pdf" });
     await user.upload(within(profile).getByLabelText("Choose a file for Student's Aadhaar card"), big);
-    expect(await within(profile).findByRole("alert")).toHaveTextContent("bigger than 2 MB");
+    expect(await within(profile).findByRole("alert")).toHaveTextContent("bigger than 10 MB");
     expect(calls.filter((c) => c.method === "PUT")).toHaveLength(0);
   });
 

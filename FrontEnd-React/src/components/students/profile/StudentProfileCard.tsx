@@ -10,7 +10,8 @@ import { useDownloadSheetMutation, useGetStudentProfileQuery, useRemoveStudentFi
 import type { StudentDetail, StudentFileInfo } from "../../../types";
 import { getApiError } from "../../../utils/apiErrors";
 import { cn } from "../../../utils/helpers";
-import { MAX_PHOTO_BYTES, photoForm, shrinkPhoto, shrinkPicture } from "../../../utils/image";
+import { documentForm, documentTooBig } from "../../../utils/documents";
+import { MAX_PHOTO_BYTES, photoForm, shrinkPhoto } from "../../../utils/image";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
 import { Skeleton } from "../../ui/Skeleton";
@@ -21,7 +22,6 @@ import { ProfileRing } from "./ProfileRing";
 import { DocumentListDialog } from "./DocumentListDialog";
 
 /** The most the server takes for a document. A bigger picture is made smaller first; a bigger PDF is refused here, before it is sent. */
-const MAX_DOCUMENT_BYTES = 2 * 1024 * 1024;
 const ACCEPT = "application/pdf,image/jpeg,image/png,image/webp";
 
 /**
@@ -88,14 +88,11 @@ export function StudentProfileCard({ student, readOnlyYear, onEdit }: { student:
   }
 
   async function sendDocument(key: string, label: string, chosen: File, side: Side = "front") {
-    // A phone's photo of a paper is often bigger than the limit: drawn again smaller, still easy to read.
-    const file = chosen.size > MAX_DOCUMENT_BYTES && chosen.type.startsWith("image/") ? await shrinkPicture(chosen, 2000, "image/jpeg", 0.85) : chosen;
-    if (file.size > MAX_DOCUMENT_BYTES) {
-      setProblem(`${label}: the file is bigger than 2 MB. Choose a smaller file.`);
+    const body = await documentForm(chosen);
+    if (!body) {
+      setProblem(documentTooBig(label, chosen));
       return;
     }
-    const body = new FormData();
-    body.append("document", file, chosen.name);
     await run(
       runKey(key, side),
       async () => {

@@ -1,5 +1,6 @@
 import { authedApi, unwrap } from '@/core/network/apiClient';
 import { ApiEndpoints } from '@/core/network/endpoints';
+import { withProgress } from '@/core/network/uploadProgress';
 import {
   diaryBody,
   type DayDiary,
@@ -34,14 +35,18 @@ export const classworkApi = {
   },
   async save(words: DiaryWords, photos: DiaryPhotos): Promise<void> {
     const body = diaryBody(words, photos);
-    await authedApi.put(ApiEndpoints.diary, body, {
-      headers:
-        body instanceof FormData
-          ? { 'Content-Type': 'multipart/form-data' }
-          : undefined,
-      // A few photos on a slow line.
-      timeout: 120_000,
-    });
+    if (!(body instanceof FormData)) {
+      await authedApi.put(ApiEndpoints.diary, body);
+      return;
+    }
+    await withProgress(onUploadProgress =>
+      authedApi.put(ApiEndpoints.diary, body, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        onUploadProgress,
+        // A few photos on a slow line.
+        timeout: 120_000,
+      }),
+    );
   },
   /** A saved photo as an address an Image can show. */
   async photo(id: string, contentType: string): Promise<string> {

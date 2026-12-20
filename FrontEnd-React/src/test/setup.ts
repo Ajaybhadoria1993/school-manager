@@ -1,11 +1,14 @@
 import "@testing-library/jest-dom/vitest";
-import { afterEach } from "vitest";
+import { afterEach, vi } from "vitest";
 import { cleanup } from "@testing-library/react";
 import { configure } from "@testing-library/dom";
 
 // findBy... and waitFor give a slow page 5 s (the default is 1 s): the biggest pages take seconds to answer when several test files run at
 // once, and a test that fails for load, not for a bug, hides the ones that do.
 configure({ asyncUtilTimeout: 5000 });
+
+// An upload goes by XMLHttpRequest, for its progress; the page tests stub `fetch` only (utils/__tests__/xhrFetch.test.ts tests the real one).
+vi.mock("../utils/xhrFetch", () => ({ xhrFetch: (request: Request) => fetch(request) }));
 
 // Each test starts from an empty page.
 afterEach(() => cleanup());

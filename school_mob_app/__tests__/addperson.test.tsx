@@ -199,7 +199,7 @@ describe('the screen', () => {
     expect(uploaded[0].form).toBeInstanceOf(FormData);
   });
 
-  it('a picture or a file over 2 MB is refused at once; closing the files sends nothing', async () => {
+  it('a picture or a PDF over 10 MB is refused at once; closing the files sends nothing', async () => {
     (pick as jest.Mock)
       .mockResolvedValueOnce([
         {
@@ -214,7 +214,7 @@ describe('the screen', () => {
           uri: 'content://big',
           name: 'big.pdf',
           type: 'application/pdf',
-          size: 3 * 1024 * 1024,
+          size: 11 * 1024 * 1024,
         },
       ])
       .mockRejectedValueOnce({ code: 'OPERATION_CANCELED' });
@@ -225,7 +225,7 @@ describe('the screen', () => {
     await press('Choose resume');
     await settle();
     expect(words()).toContain(
-      'The resume is bigger than 2 MB. Choose a smaller file.',
+      'The resume is bigger than 10 MB. Choose a smaller file.',
     );
     await press('Choose resume');
     await settle();

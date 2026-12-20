@@ -395,7 +395,7 @@ On 2026-12-09 a teacher's chapters waited for the school admin to accept them; t
   * A class that does not write the paper gets `404 CLASS_NOT_IN_PAPER`; the same words and photos again get `409 NOTHING_CHANGED`.
   * A teacher saves the chapters once and may change them **twice** (`MAX_CHAPTER_CHANGES`), then `409 CHAPTERS_LOCKED`. The school (admin,
     principal) writes them as often as needed. `changesLeft` comes from the server; the screens only show it.
-  * **Photos of the syllabus**: up to 3 (JPG, PNG, WebP, PDF, 2 MB), with the words or alone (`ExamChapterFile`, `services/chapterFiles.ts`).
+  * **Photos of the syllabus**: up to 3 (JPG, PNG, WebP, PDF, kept within 2 MB: docs/file-storage.md), with the words or alone (`ExamChapterFile`, `services/chapterFiles.ts`).
     The same `PUT` as a form: `data` = `{ classId, text, keep }`, `files`. A JSON save keeps the photos. Replaced photos are removed.
 * **What goes with a paper** (code review, 2026-12-17): the chapters, their photos and the marks sheets belong to the paper, its subject and its
   class (`ExamChaptersService.dropOf`, `PaperService.dropWhatBelonged`). A paper taken off (inactive) drops none of them: they wait with it. A paper whose **subject**
