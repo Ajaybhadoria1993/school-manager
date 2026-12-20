@@ -8,6 +8,7 @@ import { nextFee, rupees } from "../../../utils/fees";
 import { cn } from "../../../utils/helpers";
 import { Card } from "../../ui/Card";
 import { Skeleton } from "../../ui/Skeleton";
+import { waitingIn } from "../../../constants/fees";
 
 /** Who sees a student's fees on their page: whoever may look at the fees (the school admin, the principal, the accountant, reception, the vice principal, the director); never a teacher. */
 export const FEES_SEEN_BY = ["fees.view", "fees.collect", "fees.manage"] as const;
@@ -63,7 +64,7 @@ export function StudentFeesCard({ studentId }: { studentId: string }) {
       ) : (
         <dl className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Figure label="Total fee" value={rupees(t.total)} hint={t.discount > 0 ? `${rupees(t.discount)} discount` : undefined} />
-          <Figure label="Paid" value={rupees(t.paid)} tone="green" hint={t.pending > 0 ? `${rupees(t.pending)} by cheque, not cleared` : undefined} />
+          <Figure label="Paid" value={rupees(t.paid)} tone="green" hint={t.pending > 0 ? `${rupees(t.pending)} by ${waitingIn(account.payments)}, not cleared` : undefined} />
           <Figure label="Still to pay" value={rupees(t.due)} tone="orange" hint={t.dueNow > 0 ? `${rupees(t.dueNow)} to pay now${t.late > 0 ? `, ${rupees(t.late)} late` : ""}` : undefined} />
           <Figure
             label="Next fee"

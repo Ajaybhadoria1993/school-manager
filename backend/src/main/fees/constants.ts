@@ -64,6 +64,13 @@ export const STORED_MODES = [...PAYMENT_MODES, "advance"] as const;
 export type StoredMode = (typeof STORED_MODES)[number];
 /** Paid by cheque or demand draft: counted only when the school marks it cleared (2026-12-07, owner). */
 export const CLEARED_LATER: readonly PaymentMode[] = ["cheque", "dd"];
+export const startCapital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
+/** What waits to be cleared, in words: "cheque", "demand draft" or both (`many` for a list's heading). */
+export const waitingWords = (modes: readonly string[], many = false) => {
+  const s = many ? "s" : "";
+  if (!modes.includes("dd")) return `cheque${s}`;
+  return modes.includes("cheque") ? `cheque${s} and demand draft${s}` : `demand draft${s}`;
+};
 /** Reasons and notes, cheque and transaction numbers. */
 export const MAX_NOTE = 200;
 export const MAX_REFERENCE = 60;

@@ -66,12 +66,19 @@ export function CollectFeeScreen({
     id: string;
     amount: number;
     waits: boolean;
+    draft: boolean;
   } | null>(null);
 
   if (saved) {
     return (
       <PageScreen
-        title={saved.waits ? 'Cheque saved' : 'Fee received'}
+        title={
+          saved.waits
+            ? saved.draft
+              ? 'Demand draft saved'
+              : 'Cheque saved'
+            : 'Fee received'
+        }
         sub={name}
         onBack={onBack}
       >
@@ -139,7 +146,12 @@ function PaymentForm({
   dueNow: number;
   /** What one fee of the list comes to (with what is owed before it); else all that is due now. */
   asked?: number;
-  onSaved: (s: { id: string; amount: number; waits: boolean }) => void;
+  onSaved: (s: {
+    id: string;
+    amount: number;
+    waits: boolean;
+    draft: boolean;
+  }) => void;
 }) {
   const client = useQueryClient();
   const user = useSession(s => s.user);
@@ -177,8 +189,14 @@ function PaymentForm({
         ...(plan.over > 0 && { advance: true }),
       }),
     onSuccess: (r, paid) => {
-      showToast(waits ? 'Cheque saved.' : 'Fee received.');
-      onSaved({ id: r.receiptId, amount: paid, waits });
+      const kept = mode === 'dd' ? 'Demand draft saved.' : 'Cheque saved.';
+      showToast(waits ? kept : 'Fee received.');
+      onSaved({
+        id: r.receiptId,
+        amount: paid,
+        waits,
+        draft: mode === 'dd',
+      });
       void client.invalidateQueries({ queryKey: ['page'] });
     },
     onError: e => {

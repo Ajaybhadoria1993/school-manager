@@ -20,7 +20,7 @@ import { PageBackNav } from "../../components/ui/PageBackNav";
 import { Select } from "../../components/ui/Select";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { useToast } from "../../components/ui/toast-context";
-import { modeLabel } from "../../constants/fees";
+import { modeLabel, waitingIn } from "../../constants/fees";
 import { useCan } from "../../hooks/useCan";
 import { useReadOnlyYear } from "../../hooks/useReadOnlyYear";
 import { useGetFeeAccountQuery, useResetOwnFeesMutation, useSetStudentTypeMutation } from "../../redux/api/feesApi";
@@ -414,7 +414,7 @@ export default function StudentAccountPage() {
           tone="orange"
           label="Still to pay"
           value={rupees(totals.due)}
-          hint={totals.pending > 0 ? `${rupees(totals.pending)} by cheque, not cleared` : totals.due > totals.dueNow ? `${rupees(totals.due - totals.dueNow)} later in the year` : undefined}
+          hint={totals.pending > 0 ? `${rupees(totals.pending)} by ${waitingIn(account.payments)}, not cleared` : totals.due > totals.dueNow ? `${rupees(totals.due - totals.dueNow)} later in the year` : undefined}
         />
         <SummaryCard icon={AlarmClock} tone="purple" label="To pay now" value={rupees(totals.dueNow)} hint={totals.late > 0 ? `${rupees(totals.late)} of it late` : totals.dueNow === 0 ? "Nothing due today" : undefined} />
       </section>

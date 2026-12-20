@@ -214,6 +214,16 @@ const toR = (paise: number) => paise / 100;
 
 /** A cheque or a demand draft counts only when the school marks it cleared (2026-12-07, owner). */
 export const CLEARED_LATER = ['cheque', 'dd'];
+/** What waits to be cleared, in words: "cheque", "demand draft" or both. */
+export const waitingWords = (modes: readonly string[]) => {
+  if (!modes.includes('dd')) {
+    return 'cheque';
+  }
+  return modes.includes('cheque') ? 'cheque and demand draft' : 'demand draft';
+};
+/** The same, for the receipts of an account that are still waiting. */
+export const waitingIn = (payments: readonly FeePayment[]) =>
+  waitingWords(payments.filter(p => p.status === 'pending').map(p => p.mode));
 
 /**
  * One per Collect fee screen: the same payment sent again (the network failed, Save pressed again) gives back the same receipt
@@ -255,7 +265,9 @@ export function payPlan(
     over,
     tooMuch: `The amount is more than the ${rupees(toR(room))} still to pay${
       totals.pending > 0
-        ? ` (${rupees(totals.pending)} is by a cheque not cleared yet)`
+        ? ` (${rupees(totals.pending)} is by a ${waitingIn(
+            account.payments,
+          )} not cleared yet)`
         : ''
     }`,
   };
@@ -280,7 +292,12 @@ export function feeFacts(account: FeeAccount): string[] {
     out.push(`Advance with the school: ${rupees(account.totals.advance)}`);
   }
   if (account.totals.pending > 0) {
-    out.push(`Cheque not cleared yet: ${rupees(account.totals.pending)}`);
+    const waiting = waitingIn(account.payments);
+    out.push(
+      `${waiting[0].toUpperCase()}${waiting.slice(1)} not cleared yet: ${rupees(
+        account.totals.pending,
+      )}`,
+    );
   }
   const bus = account.bus;
   if (bus) {

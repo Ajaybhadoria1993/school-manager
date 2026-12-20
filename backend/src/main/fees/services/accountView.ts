@@ -27,7 +27,7 @@ const validRefunds = (account: Pick<IFeeAccount, "refunds">) => account.refunds.
 const statusOf = (p: IFeePayment) => (p.clearance?.status === "bounced" ? "bounced" : p.cancelled ? "cancelled" : p.clearance?.status === "pending" ? "pending" : "valid");
 const receipt = (p: IFeePayment) => receiptsOf([p])[0];
 /** Cheques and drafts not cleared yet: money handed over that pays nothing until the bank does. */
-const chequesOf = (account: Pick<IFeeAccount, "payments">) => account.payments.filter((p) => statusOf(p) === "pending").map((p) => ({ number: p.number, amount: p.amount }));
+const chequesOf = (account: Pick<IFeeAccount, "payments">) => account.payments.filter((p) => statusOf(p) === "pending").map((p) => ({ number: p.number, amount: p.amount, mode: p.mode }));
 
 /**
  * The parts of an account that its figures (figureOf) and the money of a day come from. What reads many accounts at once loads only these,

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { BadgePercent, Ban, CircleCheck, RotateCcw, IndianRupee, ListChecks, ListPlus, Lock, LogOut, Plus, Trash2, Undo2, type LucideIcon } from "lucide-react";
-import { CLEARED_LATER, EARLIER_DAY_ROLES, modeLabel, PAYMENT_MODES } from "../../constants/fees";
+import { CLEARED_LATER, EARLIER_DAY_ROLES, modeLabel, PAYMENT_MODES, waitingIn } from "../../constants/fees";
 import { useAppSelector } from "../../redux/hooks";
 import {
   useBouncePaymentMutation,
@@ -194,7 +194,7 @@ export function PaymentDialog({ account, view, startAmount, onClose, onSaved }: 
   // More than is owed: kept as the student's advance, only when the school says so (2026-12-07, owner).
   const over = paying > room ? (Math.round(paying * 100) - Math.round(room * 100)) / 100 : 0;
   const goes = !useOnce && !waits && paying > 0 ? whereMoneyGoes(account.lines, Math.min(paying, totals.due)) : [];
-  const tooMuch = `The amount is more than the ${rupees(room)} still to pay${totals.pending > 0 ? ` (${rupees(totals.pending)} is by a cheque not cleared yet)` : ""}`;
+  const tooMuch = `The amount is more than the ${rupees(room)} still to pay${totals.pending > 0 ? ` (${rupees(totals.pending)} is by a ${waitingIn(account.payments)} not cleared yet)` : ""}`;
 
   async function save() {
     form.reset();
@@ -695,7 +695,7 @@ export function ClearDialog({ view, onClose, payment }: Omit<Props, "account"> &
     form.reset();
     try {
       await clear({ view, paymentId: payment.id }).unwrap();
-      push("success", "Cheque cleared");
+      push("success", payment.mode === "dd" ? "Demand draft cleared" : "Cheque cleared");
       onClose();
     } catch (err) {
       form.fail(err);

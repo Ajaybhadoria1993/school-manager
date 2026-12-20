@@ -116,10 +116,21 @@ describe("a cheque counts when it is cleared", () => {
     expect(message(await post(s.token, `/students/${asha.id}/payments/${id}/bounce`, { reason: "" }))).toBe("Say why it came back");
     a = books((await post(s.token, `/students/${asha.id}/payments/${id}/bounce`, { reason: "Not enough money", charge: 300 })).body.data);
     expect(a.payments.find((p) => p.id === id)).toMatchObject({ status: "bounced", clearance: { status: "bounced" }, cancelled: { reason: "Not enough money" } });
-    expect(a.lines.find((l) => l.name === "Cheque bounce charge")).toMatchObject({ amount: 300, due: 300, dueDate: day(0) });
+    expect(a.lines.find((l) => l.name === "Demand draft bounce charge")).toMatchObject({ amount: 300, due: 300, dueDate: day(0) });
     expect(a.totals).toMatchObject({ paid: 5000, pending: 0, total: NEW_TOTAL + 300 });
     expect((await post(s.token, `/students/${asha.id}/payments/${id}/clear`)).body.code).toBe("FEE_NOT_WAITING");
     expect((await dayBook(s.token)).totals.fees).toBe(5000);
+  });
+
+  it("calls a demand draft a demand draft, and both by name when both wait", async () => {
+    const s = await feeSchool();
+    const asha = await admit(s.token, s.c1, "Asha");
+    const draft = await pay(s.token, asha.id, 5000, { mode: "dd", reference: "DD-1" });
+    expect(message(await pay(s.token, asha.id, NEW_TOTAL - 5000 + 1))).toBe("The amount is more than the ₹22,600 still to pay (₹5,000 is by a demand draft not cleared yet)");
+    await pay(s.token, asha.id, 1000, { mode: "cheque", reference: "CHQ-3" });
+    expect(message(await pay(s.token, asha.id, NEW_TOTAL))).toContain("(₹6,000 is by a cheque and demand draft not cleared yet)");
+    const cleared = await post(s.token, `/students/${asha.id}/payments/${draft.body.data.receiptId}/clear`);
+    expect(cleared.body.message).toBe("Demand draft cleared");
   });
 
   it("cleared after the fees were paid another way: its money is kept as advance, not lost", async () => {

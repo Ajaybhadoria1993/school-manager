@@ -1,4 +1,4 @@
-import { modeLabel } from "../../constants/fees";
+import { modeLabel, startCapital, waitingIn, waitingWords } from "../../constants/fees";
 import { API_URL } from "../../redux/api/baseQueryWithReauth";
 import type { FeeAccount, FeePayment } from "../../types";
 import { formatDay } from "../../utils/academicYear";
@@ -102,7 +102,7 @@ function SessionFees({ account }: { account: FeeAccount }) {
       {now > 0 && <p style={{ margin: "6px 0 0", fontWeight: 700 }}>{`Due now: ${rupees(now)}`}</p>}
       {next && <p style={{ margin: "4px 0 0", fontWeight: 700 }}>{`Next payment: ${rupees(next.amount)} by ${formatDay(next.date)} (${next.names.join(", ")})`}</p>}
       {!now && !next && <p style={{ margin: "6px 0 0", fontWeight: 700 }}>No further amount is due</p>}
-      {cheques.length > 0 && <p style={{ margin: "4px 0 0" }}>{`Cheques not cleared yet (not counted as paid): ${cheques.map((c) => `${c.number} ${rupees(c.amount)}`).join(", ")}`}</p>}
+      {cheques.length > 0 && <p style={{ margin: "4px 0 0" }}>{`${startCapital(waitingWords(cheques.map((c) => c.mode), true))} not cleared yet (not counted as paid): ${cheques.map((c) => `${c.number} ${rupees(c.amount)}`).join(", ")}`}</p>}
     </>
   );
 }
@@ -114,7 +114,7 @@ export function ReceiptSheet({ account, payment }: { account: FeeAccount; paymen
     <section className="print-page" aria-label={`Receipt ${payment.number}`} style={PAGE}>
       <Letterhead school={account.school} title="Fee receipt" />
       {cancelled && <p style={{ margin: "8px 0 0", border: "2px solid #b91c1c", color: "#b91c1c", fontSize: 14, fontWeight: 700, padding: 6, textAlign: "center" }}>{`${payment.status === "bounced" ? "BOUNCED" : "CANCELLED"}: ${payment.cancelled?.reason ?? ""}`}</p>}
-      {payment.status === "pending" && <p style={{ margin: "8px 0 0", border: "2px solid #b45309", color: "#b45309", fontSize: 14, fontWeight: 700, padding: 6, textAlign: "center" }}>NOT CLEARED YET: counted when the cheque is cleared</p>}
+      {payment.status === "pending" && <p style={{ margin: "8px 0 0", border: "2px solid #b45309", color: "#b45309", fontSize: 14, fontWeight: 700, padding: 6, textAlign: "center" }}>{`NOT CLEARED YET: counted when the ${waitingWords([payment.mode])} is cleared`}</p>}
       <Who account={account} extra={[["Receipt no.", payment.number], ["Date", formatDay(payment.paidOn)]]} />
       <table style={TABLE}>
         <thead>
@@ -227,7 +227,7 @@ export function BillSheet({ account }: { account: FeeAccount }) {
         </>
       )}
       {account.totals.refunded > 0 && <p style={{ margin: "6px 0 0" }}>{`Given back: ${rupees(account.totals.refunded)}`}</p>}
-      {account.totals.pending > 0 && <p style={{ margin: "6px 0 0" }}>{`Cheques not cleared yet: ${rupees(account.totals.pending)}`}</p>}
+      {account.totals.pending > 0 && <p style={{ margin: "6px 0 0" }}>{`${startCapital(waitingIn(account.payments, true))} not cleared yet: ${rupees(account.totals.pending)}`}</p>}
       {account.totals.advance > 0 && <p style={{ margin: "6px 0 0" }}>{`Advance with the school: ${rupees(account.totals.advance)}`}</p>}
     </section>
   );

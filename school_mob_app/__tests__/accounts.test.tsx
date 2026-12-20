@@ -673,6 +673,19 @@ describe('collecting a fee', () => {
     expect(posts()).toHaveLength(0);
   });
 
+  it('a demand draft waiting is called a demand draft, never a cheque', async () => {
+    answers['/fees/students/st1'] = {
+      ...baseAccount,
+      totals: { ...baseAccount.totals, pending: 2000 },
+      payments: [...baseAccount.payments, { id: 'p11', number: 'REC/2026-27/0011', paidOn: `${month}-02`, mode: 'dd', reference: '7', amount: 2000, status: 'pending' }],
+    };
+    await screen();
+    expect(words()).toContain('Demand draft not cleared yet: ₹2,000');
+    await press('Save payment');
+    expect(words()).toContain('(₹2,000 is by a demand draft not cleared yet)');
+    expect(posts()).toHaveLength(0);
+  });
+
   it('a cheque needs its number, is said to count when cleared, and is saved as a cheque', async () => {
     await screen();
     const paidBy = tree.root.findAll(n => typeof n.props.onChange === 'function' && n.props.label === 'Paid by *').at(0);

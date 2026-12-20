@@ -68,9 +68,11 @@ export const takePayment = asyncHandler(async (req: Request, res: Response) =>
 export const cancelPayment = asyncHandler(async (req: Request, res: Response) =>
   sendOk(res, await FeePaymentsService.cancel(school(req), who(req), params(req).studentId, params(req).paymentId, body<{ reason: string }>(req).reason), "Receipt cancelled")
 );
-export const clearPayment = asyncHandler(async (req: Request, res: Response) =>
-  sendOk(res, await FeePaymentsService.clear(school(req), who(req), params(req).studentId, params(req).paymentId), "Cheque cleared")
-);
+export const clearPayment = asyncHandler(async (req: Request, res: Response) => {
+  const account = await FeePaymentsService.clear(school(req), who(req), params(req).studentId, params(req).paymentId);
+  const draft = account.payments.find((p) => p.id === params(req).paymentId)?.mode === "dd";
+  sendOk(res, account, draft ? "Demand draft cleared" : "Cheque cleared");
+});
 export const bouncePayment = asyncHandler(async (req: Request, res: Response) =>
   sendOk(res, await FeePaymentsService.bounce(school(req), who(req), params(req).studentId, params(req).paymentId, body<BounceInput>(req)), "Marked as bounced")
 );

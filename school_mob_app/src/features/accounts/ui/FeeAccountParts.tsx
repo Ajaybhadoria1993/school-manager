@@ -26,6 +26,7 @@ import {
   nextFee,
   nowLines,
   receiptLine,
+  waitingIn,
   type FeeAccount,
   type FeeLine,
   type FeePayment,
@@ -108,7 +109,9 @@ export function FeeFigures({ account }: { account: FeeAccount }) {
           value: rupees(t.paid),
           note:
             t.pending > 0
-              ? `${rupees(t.pending)} by cheque, not cleared`
+              ? `${rupees(t.pending)} by ${waitingIn(
+                  account.payments,
+                )}, not cleared`
               : undefined,
           icon: 'check',
           tone: 'green',
@@ -309,7 +312,8 @@ export function FeeAccountBlock({
   const failed = (e: unknown) => setRefused(refusalOf(e).message);
   const clear = useMutation({
     mutationFn: (p: FeePayment) => accountsApi.clear(studentId, p.id),
-    onSuccess: () => done('Cheque cleared'),
+    onSuccess: (_, p) =>
+      done(p.mode === 'dd' ? 'Demand draft cleared' : 'Cheque cleared'),
     onError: failed,
   });
   const bounce = useMutation({

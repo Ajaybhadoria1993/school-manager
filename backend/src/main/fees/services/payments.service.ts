@@ -2,7 +2,7 @@ import { Types } from "mongoose";
 import { ApiError } from "../../../utils/ApiError";
 import { todayInIndia } from "../../students/schemas/students.schemas";
 import { personOf } from "../../users/services/personOf";
-import { CLEARED_LATER, PAY_DAYS_BEFORE_SESSION, type PaymentMode } from "../constants";
+import { CLEARED_LATER, PAY_DAYS_BEFORE_SESSION, waitingWords, type PaymentMode } from "../constants";
 import { FeeAccount, type IFeeAccount, type IFeePayment, type Person } from "../models/FeeAccount";
 import { FeeCounter } from "../models/FeeCounter";
 import { FeeStructure } from "../models/FeeStructure";
@@ -18,7 +18,7 @@ const asId = (id: string | Types.ObjectId) => new Types.ObjectId(id.toString());
 const RECEIPT_NOT_FOUND = () => ApiError.notFound("That receipt is not on this student", "FEE_RECEIPT_NOT_FOUND");
 const REFUND_NOT_FOUND = () => ApiError.notFound("That return is not on this student", "FEE_REFUND_NOT_FOUND");
 const DAY_MS = 86_400_000;
-export const BOUNCE_CHARGE = "Cheque bounce charge";
+export const bounceCharge = (mode: string) => (mode === "dd" ? "Demand draft bounce charge" : "Cheque bounce charge");
 
 const plain = (held: Held) => held.doc.toObject<IFeeAccount>();
 
@@ -46,7 +46,7 @@ async function allocationsFor(school: Types.ObjectId, held: Held, input: { amoun
   const waiting = purseOfAccount(account).pending;
   const over = (most: number) => {
     if (input.amount <= most || input.advance) return;
-    throw problem("amount", `The amount is more than the ${rupees(Math.max(0, most))} still to pay${waiting > 0 ? ` (${rupees(waiting)} is by a cheque not cleared yet)` : ""}`);
+    throw problem("amount", `The amount is more than the ${rupees(Math.max(0, most))} still to pay${waiting > 0 ? ` (${rupees(waiting)} is by a ${waitingWords(account.payments.filter((p) => !p.cancelled && p.clearance?.status === "pending").map((p) => p.mode))} not cleared yet)` : ""}`);
   };
   const room = sumOf([{ amount: totals.due }, { amount: -waiting }]);
   if (!input.once) {
@@ -198,7 +198,7 @@ export class FeePaymentsService {
   }
 
   /**
-   * The bank has paid the cheque (2026-12-07, owner): its money goes on the fees of today, oldest first (the whole yearly fee at once with its
+   * The bank has paid the cheque or draft (2026-12-07, owner): its money goes on the fees of today, oldest first (the whole yearly fee at once with its
    * discount when it was given for that and the discount still stands); what is over is the student's advance.
    */
   static async clear(tenantId: string, userId: string, studentId: string, paymentId: string) {
@@ -220,7 +220,7 @@ export class FeePaymentsService {
     return answer(school, held);
   }
 
-  /** The cheque came back unpaid: the receipt is cancelled with the reason; the school may ask a charge for it (a fee due today). */
+  /** The cheque or draft came back unpaid: the receipt is cancelled with the reason; the school may ask a charge for it (a fee due today). */
   static async bounce(tenantId: string, userId: string, studentId: string, paymentId: string, input: { reason: string; charge: number | null }) {
     const school = asId(tenantId);
     const by = await personOf(userId);
@@ -232,7 +232,7 @@ export class FeePaymentsService {
         const today = todayInIndia();
         payment.clearance = { status: "bounced", on: toDate(today), by };
         payment.cancelled = { at: new Date(), by, reason: input.reason };
-        if (input.charge) now.doc.lines.push(storedLine({ id: newId(), kind: "own", itemId: null, name: BOUNCE_CHARGE, dueDate: today, amount: input.charge, optional: false, since: today }));
+        if (input.charge) now.doc.lines.push(storedLine({ id: newId(), kind: "own", itemId: null, name: bounceCharge(payment.mode), dueDate: today, amount: input.charge, optional: false, since: today }));
       }
     );
     return answer(school, held);

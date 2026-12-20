@@ -431,7 +431,7 @@ export const ATTENTION: Record<AttentionKind, Attention> = {
   cheques_pending: {
     words: (n, a) =>
       `${n} ${
-        n === 1 ? 'cheque is' : 'cheques are'
+        n === 1 ? 'cheque or demand draft is' : 'cheques or demand drafts are'
       } waiting to clear · ${rupees(a ?? 0)}`,
     icon: 'card',
     tone: 'amber',
